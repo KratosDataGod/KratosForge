@@ -1,0 +1,5 @@
+promo_code,promo_name,start_date,end_date,discount_pct
+SPRING25,Spring garden 2025,2025-03-15,2025-04-15,10
+SUMMER25,Summer living 2025,2025-06-20,2025-07-20,15
+BFRI25,Black Friday 2025,2025-11-24,2025-12-01,25
+SPRING26,Spring garden 2026,2026-03-14,2026-04-14,10

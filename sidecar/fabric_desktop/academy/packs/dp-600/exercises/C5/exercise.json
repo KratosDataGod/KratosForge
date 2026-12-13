@@ -1,0 +1,505 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "C5",
+  "version": 1,
+  "status": "draft",
+  "title": "Capstone: rescue a broken semantic model",
+  "objectives": [
+    "3.1.2",
+    "3.1.3",
+    "3.2.1",
+    "3.2.2",
+    "1.1.3",
+    "3.1.4"
+  ],
+  "objective_text": "Take over a semantic model nobody documented, find with SQL why its totals are wrong, its visuals slow and its security leaky, then repair its relationships, tables, roles and measures, and measure that the repaired model returns the right numbers.",
+  "scenario": "Larkspur Home Goods' sales model was built in a hurry by someone who has left. Region totals add up to more than the grand total, finance can't reproduce the margin, the region matrix takes five seconds, the ship-date chart shows order dates, and a regional manager says she can see every region's sales. There's no documentation. You have the model's description, its tables, its measures and a Performance analyzer export: diagnose it, repair it, and prove the repair with numbers.",
+  "prerequisites": [],
+  "minutes": 200,
+  "mode": "troubleshoot",
+  "class": "local_verified",
+  "adapter": "python_lab",
+  "engine_label": "Python with DuckDB on this PC",
+  "lesson": "lesson.md",
+  "starter": "rescue.py",
+  "files": [
+    "data.sql",
+    "model.json",
+    "measures.dax",
+    "performance_log.csv"
+  ],
+  "fault": {
+    "summary": "A semantic model with a duplicated dimension key, two active paths to Date, a fact related to a bridge many-to-many, an inactive relationship and editor roles that defeat its row-level security, high-cardinality columns nobody uses, measures with wrong totals or extra work, and no descriptions.",
+    "symptom": "Region totals add up to more than the grand total, the margin total can't be reproduced, the region matrix is slow, Sales by Ship Date shows sales by order date, and a regional manager sees every region.",
+    "planted": "Six customers are in both CRM and ERP (three with a new region); Sales[CustomerID] to Customer is many-to-many and both directions; Sales[ShipDateKey] to Date is active as well as the order date; Sales[ProductKey] relates to PromotionProduct many-to-many; Store to Region is inactive; the role compares Region to \"West\" and RegionalManagers are Contributors; Sales carries OrderDateTime and RowGuid, both unique per row, and a text order number; Margin % averages line ratios, Large Order Sales filters the whole Sales table with FILTER, Sales YoY % evaluates the prior year twice."
+  },
+  "datasets": [
+    {
+      "name": "Sales",
+      "rows": 1200,
+      "size": "small",
+      "seeded": "arithmetic on row numbers in data.sql, the same on every run"
+    },
+    {
+      "name": "Customer",
+      "rows": 46,
+      "size": "small",
+      "seeded": "arithmetic on row numbers in data.sql, six customers from two systems"
+    },
+    {
+      "name": "Product, Store, Region, Date, Promotion, PromotionProduct",
+      "rows": 617,
+      "size": "small",
+      "seeded": "fixed values and a date range in data.sql"
+    }
+  ],
+  "parity": null,
+  "starting_environment": "data.sql builds the model's eight tables in DuckDB; model.json describes the model as it is today; measures.dax holds its measures; performance_log.csv is a Performance analyzer export of the report's five visuals; rescue.py loads the data and copies the model to out/.",
+  "required": [
+    "out/dim_customer.parquet: CustomerID, CustomerName, Region, one row per customer, from the newest record.",
+    "out/fact_sales.parquet: exactly SalesOrderNumber (BIGINT, without the SO prefix), LineNumber, OrderDateKey, ShipDateKey, CustomerID, ProductKey, StoreKey, Quantity, SalesAmount, CostAmount, unique by order number and line.",
+    "out/model.json: Sales to Customer many-to-one and single; one active relationship to Date[DateKey], from Sales[OrderDateKey]; no many-to-many relationship, with PromotionProduct related many-to-one to Product (both directions) and to Promotion; only one relationship filtering both ways.",
+    "out/model.json: Store to Region active; the Regional Managers role filters Region[ManagerEmail] to the signed-in user; RegionalManagers are Viewers.",
+    "out/diagnosis.json: the slowest visual and the category that dominates it, the visual a faster measure won't help, and the fix for each of four measures.",
+    "out/measure_results.json: the repaired measures' numbers, as the lesson lists them.",
+    "out/findings.md, and a description on every table and measure in out/model.json."
+  ],
+  "expected": {
+    "description": "Six files in out/ as listed under required. measure_results.json: total_sales 142840, regions that add up to it, margin_pct 35.07, and the rest as the reference computes them."
+  },
+  "validation": [
+    {
+      "kind": "notebook_ran",
+      "pass": "Your script ran to the end.",
+      "fail": "Your script stopped with an error; read its output."
+    },
+    {
+      "kind": "data_quality",
+      "path": "out/dim_customer.parquet",
+      "format": "parquet",
+      "rules": [
+        {
+          "rule": "unique",
+          "column": "CustomerID"
+        },
+        {
+          "rule": "not_null",
+          "columns": [
+            "CustomerID",
+            "Region"
+          ]
+        },
+        {
+          "rule": "row_count",
+          "equals": 40
+        }
+      ],
+      "pass": "dim_customer has one row per customer.",
+      "fail": "dim_customer still has a customer twice, or lost one: the one side of a relationship must hold unique values."
+    },
+    {
+      "kind": "schema_matches",
+      "path": "out/fact_sales.parquet",
+      "format": "parquet",
+      "columns": [
+        {
+          "name": "SalesOrderNumber",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "LineNumber"
+        },
+        {
+          "name": "OrderDateKey",
+          "type": "INTEGER"
+        },
+        {
+          "name": "ShipDateKey",
+          "type": "INTEGER"
+        },
+        {
+          "name": "CustomerID"
+        },
+        {
+          "name": "ProductKey"
+        },
+        {
+          "name": "StoreKey"
+        },
+        {
+          "name": "Quantity"
+        },
+        {
+          "name": "SalesAmount"
+        },
+        {
+          "name": "CostAmount"
+        }
+      ],
+      "exact": true,
+      "key": [
+        "SalesOrderNumber",
+        "LineNumber"
+      ],
+      "pass": "fact_sales keeps only the columns the model uses, with a numeric order number.",
+      "fail": "fact_sales isn't the slimmed table: see the detail. Remove the columns no report uses, and store the order number as a number."
+    },
+    {
+      "kind": "config_matches",
+      "path": "out/model.json",
+      "rules": [
+        {
+          "path": "relationships",
+          "count": 1,
+          "where": {
+            "from": "Sales[CustomerID]",
+            "to": "Customer[CustomerID]",
+            "cardinality": "many-to-one",
+            "cross_filter": "single",
+            "active": true
+          },
+          "why": "Once Customer has one row per CustomerID, Sales relates to it many-to-one, filtering from the one side."
+        },
+        {
+          "path": "relationships",
+          "count": 0,
+          "where": {
+            "cardinality": "many-to-many"
+          },
+          "why": "A many-to-many relationship has no guaranteed one side. Two dimensions relate through a bridging table, and we don't recommend relating many-to-many dimension tables directly."
+        },
+        {
+          "path": "relationships",
+          "count": 0,
+          "where": {
+            "to": "PromotionProduct[ProductKey]"
+          }
+        },
+        {
+          "path": "relationships",
+          "count": 1,
+          "where": {
+            "from": "PromotionProduct[ProductKey]",
+            "to": "Product[ProductKey]",
+            "cardinality": "many-to-one",
+            "cross_filter": "both",
+            "active": true
+          },
+          "why": "When relating two dimension tables, a bridging table is required, with a bi-directional filter so filters propagate across it."
+        },
+        {
+          "path": "relationships",
+          "count": 1,
+          "where": {
+            "from": "PromotionProduct[PromotionKey]",
+            "to": "Promotion[PromotionKey]",
+            "cardinality": "many-to-one",
+            "active": true
+          }
+        },
+        {
+          "path": "relationships",
+          "count": 1,
+          "where": {
+            "to": "Date[DateKey]",
+            "active": true
+          },
+          "why": "There can only be one active filter propagation path between two model tables; other paths must be inactive, and USERELATIONSHIP uses one in a calculation."
+        },
+        {
+          "path": "relationships",
+          "count": 1,
+          "where": {
+            "from": "Sales[OrderDateKey]",
+            "active": true
+          }
+        },
+        {
+          "path": "relationships",
+          "count": 1,
+          "where": {
+            "cross_filter": "both"
+          },
+          "why": "Bi-directional relationships can negatively impact query performance and introduce ambiguous paths: keep only the one the bridge needs."
+        }
+      ],
+      "pass": "The relationships are one-to-many from the dimensions, with one path to Date and the bridge in place.",
+      "fail": "A relationship in out/model.json is still wrong: see the detail."
+    },
+    {
+      "kind": "config_matches",
+      "path": "out/model.json",
+      "rules": [
+        {
+          "path": "relationships",
+          "count": 1,
+          "where": {
+            "from": "Store[Region]",
+            "to": "Region[Region]",
+            "active": true
+          },
+          "why": "RLS filters only propagate through active relationships."
+        },
+        {
+          "path": "relationships",
+          "count": 1,
+          "where": {
+            "from": "Sales[StoreKey]",
+            "to": "Store[StoreKey]",
+            "active": true
+          }
+        },
+        {
+          "path": "roles.Regional Managers.table",
+          "equals": "Region"
+        },
+        {
+          "path": "roles.Regional Managers.column",
+          "equals": "ManagerEmail",
+          "why": "A rule that compares Region to one value gives every manager the same region; compare the manager's e-mail to the signed-in user."
+        },
+        {
+          "path": "roles.Regional Managers.compare_to",
+          "one_of": [
+            "USERPRINCIPALNAME()",
+            "USERNAME()"
+          ],
+          "why": "In the Power BI service, username() and userprincipalname() both return the user's User Principal Name."
+        },
+        {
+          "path": "roles.Regional Managers.members",
+          "contains": "RegionalManagers"
+        },
+        {
+          "path": "workspace_roles.RegionalManagers",
+          "equals": "Viewer",
+          "why": "RLS only restricts data access for users with Viewer permissions; it doesn't apply to workspace Admin, Member or Contributor roles."
+        }
+      ],
+      "pass": "Each regional manager's filter reaches Sales, and applies to them.",
+      "fail": "The Regional Managers role still lets someone see more than their region: see the detail."
+    },
+    {
+      "kind": "config_matches",
+      "path": "out/diagnosis.json",
+      "rules": [
+        {
+          "path": "slowest_visual",
+          "equals": "Sales by region matrix"
+        },
+        {
+          "path": "slowest_visual_category",
+          "equals": "DAX query",
+          "why": "DAX query is the time between the visual sending its query and the model returning the results."
+        },
+        {
+          "path": "display_bound_visual",
+          "equals": "Store map",
+          "why": "Visual display is the time the visual takes to draw on screen, including retrieving web images or geocoding; a faster measure doesn't shorten it."
+        },
+        {
+          "path": "measure_fixes",
+          "count": 1,
+          "where": {
+            "measure": "Large Order Sales",
+            "fix": "boolean filter"
+          },
+          "why": "FILTER evaluates its expression for each row of the table; a Boolean filter argument filters the column, which in-memory column stores are optimized for."
+        },
+        {
+          "path": "measure_fixes",
+          "count": 1,
+          "where": {
+            "measure": "Sales YoY %",
+            "fix": "variable"
+          },
+          "why": "The prior-year expression is evaluated twice; a variable evaluates it once."
+        },
+        {
+          "path": "measure_fixes",
+          "count": 1,
+          "where": {
+            "measure": "Margin %",
+            "fix": "ratio of sums"
+          }
+        },
+        {
+          "path": "measure_fixes",
+          "count": 1,
+          "where": {
+            "measure": "Sales by Ship Date",
+            "fix": "USERELATIONSHIP"
+          },
+          "why": "USERELATIONSHIP activates an inactive relationship only while the measure is evaluated."
+        }
+      ],
+      "pass": "You found the slow visual's cause and the fix for each measure.",
+      "fail": "out/diagnosis.json doesn't match what the log and the measures show: see the detail."
+    },
+    {
+      "kind": "config_matches",
+      "path": "out/measure_results.json",
+      "rules": [
+        {
+          "path": "total_sales",
+          "min": 142839.99,
+          "max": 142840.01
+        },
+        {
+          "path": "sales_by_customer_region.North",
+          "min": 38783.09,
+          "max": 38783.11,
+          "why": "Each sale belongs to one customer and so to one region: with Customer deduplicated, the regions add up to the total."
+        },
+        {
+          "path": "sales_by_customer_region.South",
+          "min": 22370.29,
+          "max": 22370.31
+        },
+        {
+          "path": "sales_by_customer_region.East",
+          "min": 46854.49,
+          "max": 46854.51
+        },
+        {
+          "path": "sales_by_customer_region.West",
+          "min": 34832.09,
+          "max": 34832.11
+        },
+        {
+          "path": "margin_pct",
+          "min": 35.06,
+          "max": 35.08,
+          "why": "The margin of the total is total margin over total sales, not the average of each line's margin."
+        },
+        {
+          "path": "large_order_sales",
+          "min": 71789.99,
+          "max": 71790.01
+        },
+        {
+          "path": "sales_2026_h1",
+          "min": 48727.49,
+          "max": 48727.51
+        },
+        {
+          "path": "sales_yoy_pct_2026_h1",
+          "min": 6.46,
+          "max": 6.48
+        },
+        {
+          "path": "shipped_june_2026",
+          "min": 7371.99,
+          "max": 7372.01,
+          "why": "Sales by Ship Date filters on Sales[ShipDateKey], not on the order date."
+        },
+        {
+          "path": "sales_by_promotion.Spring home refresh",
+          "min": 22399.99,
+          "max": 22400.01
+        },
+        {
+          "path": "sales_by_promotion.Kitchen week",
+          "min": 18249.99,
+          "max": 18250.01
+        },
+        {
+          "path": "sales_by_promotion.Cosy winter",
+          "min": 54299.99,
+          "max": 54300.01,
+          "why": "Through the bridge, a product in two promotions counts toward both."
+        },
+        {
+          "path": "west_manager_total_sales",
+          "min": 35894.99,
+          "max": 35895.01,
+          "why": "The West manager sees the sales of West stores, through Region to Store to Sales."
+        }
+      ],
+      "pass": "The repaired measures return the right numbers.",
+      "fail": "A number in out/measure_results.json isn't what the repaired model returns: see the detail."
+    },
+    {
+      "kind": "artifact_present",
+      "items": [
+        {
+          "path": "out/findings.md",
+          "kind": "file",
+          "min_bytes": 300
+        },
+        {
+          "path": "out/model.json",
+          "kind": "json",
+          "keys": [
+            "tables.Sales.description",
+            "tables.Customer.description",
+            "tables.Product.description",
+            "tables.Store.description",
+            "tables.Region.description",
+            "tables.Date.description",
+            "tables.Promotion.description",
+            "tables.PromotionProduct.description",
+            "measures.Total Sales.description",
+            "measures.Total Cost.description",
+            "measures.Margin %.description",
+            "measures.Large Order Sales.description",
+            "measures.Sales YoY %.description",
+            "measures.Sales by Ship Date.description"
+          ]
+        }
+      ],
+      "pass": "The model is documented and your findings are written down.",
+      "fail": "Documentation is missing: every table and measure needs a description, and out/findings.md needs your write-up."
+    }
+  ],
+  "verifies": [
+    "Your script ran on this PC and wrote a customer table with one row per customer and a sales table with only the columns the model uses, read back and checked here.",
+    "Your repaired model description has the relationships, role, workspace roles and descriptions the checks ask for, checked as data against rules taken from the Learn pages in the lesson.",
+    "Your diagnosis names the slow visual, what dominates it and each measure's fix, and the numbers you computed with SQL match what the repaired model should return."
+  ],
+  "does_not_verify": [
+    "No semantic model is loaded: model.json is a description, checked as data, and nothing builds relationships, roles or storage from it.",
+    "The DAX in measures.dax isn't run or read, yours or the original: no DAX engine runs here. Your SQL reproduces what the repaired measures should return, and the diagnosis records each fix by name.",
+    "Speed isn't measured: performance_log.csv is a fixed export, and no visual is timed before or after.",
+    "Row-level security isn't enforced: west_manager_total_sales is your SQL's answer to what the role should show.",
+    "findings.md is checked only for being there; what it says isn't graded.",
+    "Nothing runs in Fabric or Power BI."
+  ],
+  "hints": [
+    "Start with the one sides: count CustomerID in Customer. Then add up sales by customer region the way the model joins them, and compare with the total.",
+    "count(DISTINCT column) against count(*) shows which Sales columns have a value per row.",
+    "Two relationships from Sales reach Date. Which one should a measure have to ask for?",
+    "Follow the role's filter: Region to Store to Sales. Is every step active? And who does RLS apply to?",
+    "In performance_log.csv, add up each visual's three durations, then look at which one dominates.",
+    "Margin of a total is (sum of sales - sum of cost) / sum of sales.",
+    "measure_fixes is a list of {measure, fault, fix}; fix is one of: boolean filter, variable, ratio of sums, USERELATIONSHIP."
+  ],
+  "explanation": "Each symptom has one cause you can find with SQL. Customer holds six ids twice, so the Sales relationship had no one side and was set many-to-many in both directions; three of those customers moved region, so their sales were counted in two regions and the region rows added up to more than the total. Keeping the newest record gives one row per customer, and the relationship becomes many-to-one from the one side. Sales reached Date through two active relationships, but there can only be one active path between two tables: ship date becomes inactive, and Sales by Ship Date uses USERELATIONSHIP, which activates it only while the measure is evaluated (a second, role-playing Ship Date table also works). Promotions cover several products and products several promotions, which is a many-to-many between two dimensions: a bridging table models it, and the one bi-directional relationship it needs is the only one left. The role failed three ways: RLS filters only propagate through active relationships, and Store to Region was inactive; the rule compared Region to West for everyone instead of the manager's e-mail to the signed-in user; and RLS only restricts Viewers, while RegionalManagers were Contributors. OrderDateTime and RowGuid hold a value per row and no report uses them, so they're removed, and the order number becomes a whole number without its prefix: numeric columns use value encoding while text uses hash encoding, and the saving is largest on unique or high-cardinality columns. Performance analyzer splits a visual's time into DAX query, visual display and other: the region matrix's time is its DAX query, where Large Order Sales passes FILTER over the whole Sales table, evaluated for each row, instead of a Boolean filter, while the store map's time is drawing, which no measure fixes. Sales YoY % evaluated the prior year twice, which a variable avoids. Margin % averaged each line's ratio, so its total wasn't total margin over total sales. Descriptions and a findings file leave the model documented for the next person.",
+  "troubleshooting": [
+    "dim_customer has 46 rows: the six customers in both systems are still there twice. Keep the newest record of each.",
+    "The regions add up to more than 142,840: the join to Customer still finds two rows for some customers.",
+    "fact_sales has columns the exercise doesn't ask for: drop OrderDateTime and RowGuid.",
+    "SalesOrderNumber is VARCHAR: remove the SO prefix and cast it to BIGINT.",
+    "Two relationships to Date[DateKey] are active: make the ship date one inactive, or relate it to a separate Ship Date table.",
+    "margin_pct is 36.02: that's the average of the lines' margins."
+  ],
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/transform-model/desktop-relationships-understand",
+    "https://learn.microsoft.com/power-bi/guidance/relationships-many-to-many",
+    "https://learn.microsoft.com/power-bi/guidance/relationships-active-inactive",
+    "https://learn.microsoft.com/power-bi/guidance/relationships-bidirectional-filtering",
+    "https://learn.microsoft.com/fabric/security/service-admin-row-level-security",
+    "https://learn.microsoft.com/power-bi/guidance/import-modeling-data-reduction",
+    "https://learn.microsoft.com/power-bi/create-reports/performance-analyzer",
+    "https://learn.microsoft.com/dax/best-practices/dax-avoid-avoid-filter-as-filter-argument",
+    "https://learn.microsoft.com/dax/best-practices/dax-variables"
+  ],
+  "reset": "Reset puts rescue.py back as it started and empties out/; data.sql, model.json, measures.dax and performance_log.csv are never changed.",
+  "review_notes": [
+    "LOCAL VERIFIED for what the script writes and the checks read back: the two parquet tables, the JSON model description, diagnosis and results, and the findings file. The model itself is a description checked as data; nothing builds or runs a semantic model or DAX. Larkspur Home Goods and all its data are made up, generated by arithmetic on row numbers in data.sql.",
+    "Stages: script ran; dim_customer one row per customer; fact_sales exact columns and types; relationships; security; diagnosis (Performance analyzer export and measure fixes); measure results; documentation (presence only). Seven planted wrong answers, each failing a different stage (two also fail the results stage, as their wrong table changes the numbers). An alternative answer (a role-playing Ship Date table instead of an inactive relationship, arg_max for the newest customer, replace() for the SO prefix, USERNAME() in the role) passes.",
+    "Objectives 3.1.4 and 3.2.2 are covered only by naming each measure's fix and reproducing the repaired measures' numbers in SQL; the DAX text isn't run or read until a DAX lab exists. 3.2.1 is covered by reading a fixed Performance analyzer export, not by timing anything. 1.1.3 by the RLS role, relationship and workspace-role repairs, checked as data.",
+    "Learn pages read with WebFetch (stored copies, retrieved 2026-11-06 to 2026-12-13; the tool may have served a stored copy): power-bi/transform-model/desktop-relationships-understand (one side holds unique values; cross filter single or both; one active path between two tables, USERELATIONSHIP; bi-directional relationships can introduce ambiguous paths; limited relationships with many-to-many cardinality have no guaranteed one side; blank virtual rows are unknown members), power-bi/guidance/relationships-many-to-many (bridging table; don't relate many-to-many dimension tables directly; non-additive totals), power-bi/guidance/relationships-active-inactive (only one active; USERELATIONSHIP only during evaluation; RLS never propagates through inactive relationships; role-playing tables may be duplicated), power-bi/guidance/relationships-bidirectional-filtering (minimize bi-directional relationships; negative performance impact; a bridging table needs a bi-directional filter; CROSSFILTER), fabric/security/service-admin-row-level-security (RLS only restricts Viewer, not Admin, Member or Contributor; DAX filter per row; username() and userprincipalname() return the UPN in the service; Test as role), power-bi/guidance/rls-guidance (RLS filters only propagate through active relationships; roles are additive), power-bi/guidance/relationships-troubleshoot (same value for every group; wrong values; blank groups), power-bi/guidance/import-modeling-data-reduction (remove unnecessary columns; value versus hash encoding; SO123456 prefix to a whole number; high-cardinality columns), power-bi/create-reports/performance-analyzer (DAX query, Visual display, Other durations; Copy query), dax/best-practices/dax-avoid-avoid-filter-as-filter-argument, dax/best-practices/dax-variables, dax/divide-function-dax."
+  ]
+}

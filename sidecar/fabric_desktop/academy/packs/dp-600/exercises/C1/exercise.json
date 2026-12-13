@@ -1,0 +1,691 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "C1",
+  "version": 1,
+  "status": "draft",
+  "title": "Capstone: enterprise retail model from raw extracts to regional security",
+  "objectives": [
+    "2.2.3",
+    "2.2.7",
+    "3.1.2",
+    "3.1.4",
+    "1.1.3"
+  ],
+  "objective_text": "Profile and clean a retailer's raw extracts, build a star schema with surrogate keys and special members, document the semantic model's date table, relationships and regional roles, and prove what its DAX measures and roles return.",
+  "scenario": "Larkspur Home & Garden, a made-up chain of eight stores in four regions, wants one semantic model for sales, stock and promotions. The till extracts arrive resent, with lines missing a quantity or price, store codes typed by hand, walk-in sales with no customer and codes the master data doesn't have. Finance wants year-to-date sales against last year, operations wants closing stock, and each regional manager may see only their own region.",
+  "prerequisites": [
+    "E11"
+  ],
+  "minutes": 240,
+  "mode": "challenge",
+  "class": "local_verified",
+  "adapter": "python_lab",
+  "engine_label": "Python with DuckDB on this PC",
+  "lesson": "lesson.md",
+  "starter": "build_model.py",
+  "files": [
+    "measures.dax",
+    "stores.csv",
+    "products.csv",
+    "customers.csv",
+    "promotions.csv",
+    "sales_lines.csv",
+    "inventory_snapshots.csv",
+    "users.csv",
+    "region_access.csv"
+  ],
+  "datasets": [
+    {
+      "name": "sales_lines.csv",
+      "rows": 2197,
+      "size": "small",
+      "seeded": "grading/C1/make_data.py, seed 6001"
+    },
+    {
+      "name": "inventory_snapshots.csv",
+      "rows": 3456,
+      "size": "small",
+      "seeded": "grading/C1/make_data.py, seed 6001"
+    },
+    {
+      "name": "customers.csv",
+      "rows": 63,
+      "size": "small",
+      "seeded": "grading/C1/make_data.py, seed 6001"
+    },
+    {
+      "name": "stores.csv, products.csv, promotions.csv, users.csv, region_access.csv",
+      "rows": 49,
+      "size": "small",
+      "seeded": "fixed lists in grading/C1/make_data.py"
+    }
+  ],
+  "parity": null,
+  "starting_environment": "Eight CSV extracts from Larkspur's tills, master data and stock counts, measures.dax with the base measures written and the rest left as TODOs, and a starter build_model.py that loads the extracts into DuckDB and profiles the sales lines.",
+  "required": [
+    "out/findings.json counts each planted problem: duplicate_lines_removed, rejected_missing_quantity, rejected_missing_price (among lines that have a quantity), store_codes_cleaned, lines_missing_customer, lines_unknown_customer and lines_unknown_product (among the lines kept), and customer_duplicates_removed.",
+    "model/ holds dim_date (every day of 2025 and 2026), dim_store, dim_product (with Unknown, -1), dim_customer (newest row per customer, with Missing, 0, and Unknown, -1), dim_promotion (with No promotion, 0), fact_sales (one row per line that has a quantity and a price, every key filled) and fact_inventory (one row per snapshot date, store and product).",
+    "out/measures.json has what the measures in measures.dax return in the contexts the lesson lists, money to 2 decimal places and percentages as fractions to 4.",
+    "out/rls.json has, for each user in users.csv (by the name before the @), the stores they see and Sales YTD at June 2026 as they see it.",
+    "out/model.json documents the date table, every relationship (from_table, from_column, to_table, to_column, cardinality, cross_filter, active) and the two roles (name, table, filter).",
+    "out/findings.md is your findings report."
+  ],
+  "expected": {
+    "description": "Seven parquet tables at the right grain with unique keys and special members, data-quality counts that match what was planted, the measures' and roles' numbers within a cent, and a model document with eight single-direction many-to-one relationships and the Regional and Head office roles."
+  },
+  "verifies": [
+    "Your script ran on this PC and the star schema it wrote has the right rows: a full date table, one row per member with unique surrogate keys, special members for missing and unknown values, and facts at their grain with every key filled.",
+    "Your data-quality counts, the numbers you report for each measure (base, time intelligence and closing stock) and what each user sees under the roles all match the reference answer on the same extracts.",
+    "Your model document has the date table, eight active single-direction many-to-one relationships, no relationship from the mapping table, and the two roles on dim_store."
+  ],
+  "does_not_verify": [
+    "The DAX text itself isn't run: measures.dax is kept for your portfolio and for a later DAX lab, and only the numbers your script computes for each measure are checked.",
+    "Row-level security isn't enforced anywhere: rls.json is your prediction of what each user sees, checked against the reference, and no role or member is set in a semantic model.",
+    "Nothing is built in Fabric or Power BI: no lakehouse, warehouse, semantic model or report, and no Direct Lake or import refresh.",
+    "Your findings report is checked only for being there; nobody reads its wording.",
+    "Performance and storage: the tables are small, and no query plan or model size is checked."
+  ],
+  "hints": [
+    "Profile before you model: compare count(*) with count(DISTINCT line_id), count each column's empty values, and list the distinct store codes.",
+    "Remove the exact copies first, then reject what can't be valued, then count the rest; that order gives each line one finding.",
+    "Give each dimension a special row before you load the facts: 0 for a value the source didn't send, -1 for a code the lookup can't find. Then every fact key is filled and nothing is dropped.",
+    "The date table runs from 1 January 2025 to 31 December 2026 a day at a time, however many days had sales.",
+    "Sales PY YTD at June 2026 is 1 January to 30 June 2025: SAMEPERIODLASTYEAR shifts the dates in context back a year.",
+    "Closing Units looks for the last date in context that has a snapshot. For the year 2026 that's 30 June 2026.",
+    "Roles are additive, and someone in no role, or in a role whose filter matches nothing, sees no rows."
+  ],
+  "explanation": "The extracts carry the usual problems, and each gets a decision you can count: exact copies are removed, lines with no quantity or price can't be valued and stay out, store codes are trimmed and upper-cased before the lookup, and lookups that fail keep their sales on special members (0 for Missing, -1 for Unknown) so every fact key is filled and totals still add up. Each dimension gets a surrogate key and the facts store those keys, at one grain per table: a sales line, and a stock count per month end, store and product. The date table covers every day of both years, so its dates are unique and contiguous, as marking it as the date table requires. Sales YTD and Sales PY YTD use the dates in context and the same dates a year earlier, so June 2026 compares with January to June 2025, not all of 2025. Stock is semi-additive: it adds up across stores and products but not across time, so Closing Units takes the last date that has a snapshot. Relationships run many-to-one from each fact to its dimensions and filter in one direction. The Regional role filters dim_store by the regions mapped to the signed-in user; roles are additive, so Hal, who is also in Head office, sees everything, while Finn, whose role matches no region, and Gwen, who is in no role, see nothing.",
+  "troubleshooting": [
+    "dim_date has fewer than 730 rows: it was built from the sales dates. Generate every day from 1 January 2025 to 31 December 2026.",
+    "fact_sales has more than 2,157 rows: the resent copies are still in, or a customer sent twice matched two dimension rows.",
+    "fact_sales has fewer rows: an inner join dropped lines whose store code wasn't cleaned or whose customer or product isn't in the master data.",
+    "Sales PY YTD is close to all of 2025's sales: the previous year was taken whole, not the same dates.",
+    "A closing stock number is about three times too big: the month-end snapshots in the quarter were added up.",
+    "Finn or Gwen sees every store: a user whose roles match nothing sees no rows, not all of them."
+  ],
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/guidance/star-schema",
+    "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-dimension-tables",
+    "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-fact-tables",
+    "https://learn.microsoft.com/power-bi/transform-model/desktop-relationships-understand",
+    "https://learn.microsoft.com/power-bi/transform-model/desktop-date-tables",
+    "https://learn.microsoft.com/power-bi/enterprise/service-admin-rls",
+    "https://learn.microsoft.com/power-query/data-profiling-tools"
+  ],
+  "reset": "Reset puts the starter build_model.py back and removes the model and out folders your runs wrote.",
+  "review_notes": [
+    "DRAFT. LOCAL VERIFIED in the narrow sense the verifies list gives: the learner's Python and SQL run on this PC and their tables and numbers are graded. The DAX in measures.dax isn't run (there's no DAX lab yet); the stages that grade measures grade the numbers the learner reproduces in SQL, and the reference DAX is kept in grading/C1/measures.dax for a later dax_lab. Objectives 3.1.4 and 1.1.3 need Fabric for full completion, so this pass doesn't complete them on its own.",
+    "Data: synthetic, made by grading/C1/make_data.py with seed 6001; Larkspur Home & Garden and every name, place and address in it are made up (example domain larkspur.example). Planted problems and their exact counts: 30 resent lines, 4 lines with no quantity, 6 with no price, 40 hand-typed store codes, 5 lines for an unknown customer, 7 for an unknown product, 3 customers sent twice, 313 walk-in lines among those kept. Rebuild the CSVs only with that script, then rerun the reference and update the expected numbers.",
+    "Expected numbers come from grading/C1/solution.py. An independently written alternative (Polars for the cleaning and pandas for the measures, different surrogate key order) passed every check on 2026-12-13.",
+    "Measure checks allow a cent (0.0001 for fractions) so float and decimal arithmetic both pass. The fail detail names the bound it missed, which shows the expected number; acceptable for a portfolio capstone but worth a look before it goes live.",
+    "Learn pages read on 2026-12-13 (WebFetch; some answers came from stored copies dated 2026-10-27 to 2026-12-13, so copies may be stored): power-bi/guidance/star-schema (dimension and fact tables; surrogate keys as the one side of a relationship; one-to-many with the one side a dimension), fabric/data-warehouse/dimensional-modeling-dimension-tables (surrogate keys; special members 0 Missing and -1 Unknown; the date dimension holds the known range of dates and future dates for targets, budgets or forecasts), fabric/data-warehouse/dimensional-modeling-fact-tables (additive and semi-additive measures; periodic snapshot facts such as inventory; dimension keys NOT NULL using special members), power-bi/transform-model/desktop-relationships-understand (one-to-many; single and both cross filter direction, bi-directional only as needed; blank virtual rows for unmatched values; relationships don't enforce integrity), power-bi/transform-model/desktop-date-tables (a date table's column has unique, non-null, contiguous dates), power-bi/enterprise/service-admin-rls (roles with DAX filters; dynamic RLS with USERPRINCIPALNAME and a mapping table; roles additive; users in no role see no data; RLS applies to Viewers only), power-query/data-profiling-tools (column quality and distribution), dax/totalytd-function-dax, dax/sameperiodlastyear-function-dax, dax/lastnonblank-function-dax, dax/best-practices/dax-divide-function-operator.",
+    "Objective 1.1.3 lists column-, object- and file-level security too; C1 covers only row-level security (E08 and E09 cover the rest)."
+  ],
+  "validation": [
+    {
+      "kind": "notebook_ran",
+      "pass": "build_model.py ran to the end.",
+      "fail": "build_model.py stopped with an error; read its output."
+    },
+    {
+      "kind": "data_quality",
+      "path": "model/dim_date.parquet",
+      "format": "parquet",
+      "rules": [
+        {
+          "rule": "row_count",
+          "equals": 730
+        },
+        {
+          "rule": "unique",
+          "column": "date_key"
+        },
+        {
+          "rule": "unique",
+          "column": "date"
+        },
+        {
+          "rule": "not_null",
+          "columns": [
+            "date_key",
+            "date",
+            "year",
+            "quarter",
+            "month"
+          ]
+        }
+      ],
+      "pass": "dim_date has every day of 2025 and 2026 once, so it can be marked as the date table.",
+      "fail": "dim_date isn't a full date table: it needs every day of 2025 and 2026 once, including days with no sales and the rest of 2026."
+    },
+    {
+      "kind": "data_quality",
+      "path": "model/dim_store.parquet",
+      "format": "parquet",
+      "rules": [
+        {
+          "rule": "row_count",
+          "equals": 8
+        },
+        {
+          "rule": "unique",
+          "column": "store_key"
+        },
+        {
+          "rule": "unique",
+          "column": "store_code"
+        },
+        {
+          "rule": "not_null",
+          "columns": [
+            "store_key",
+            "store_code",
+            "region"
+          ]
+        }
+      ],
+      "pass": "dim_store has one row per store, with a unique key.",
+      "fail": "dim_store isn't right: one row per store in stores.csv, each with its own store_key."
+    },
+    {
+      "kind": "data_quality",
+      "path": "model/dim_product.parquet",
+      "format": "parquet",
+      "rules": [
+        {
+          "rule": "row_count",
+          "equals": 25
+        },
+        {
+          "rule": "unique",
+          "column": "product_key"
+        },
+        {
+          "rule": "unique",
+          "column": "product_code"
+        },
+        {
+          "rule": "not_null",
+          "columns": [
+            "product_key",
+            "product_code",
+            "category"
+          ]
+        }
+      ],
+      "pass": "dim_product has each product once and an Unknown row.",
+      "fail": "dim_product isn't right: each product once, plus one Unknown row (key -1) for codes products.csv doesn't have."
+    },
+    {
+      "kind": "data_quality",
+      "path": "model/dim_customer.parquet",
+      "format": "parquet",
+      "rules": [
+        {
+          "rule": "row_count",
+          "equals": 62
+        },
+        {
+          "rule": "unique",
+          "column": "customer_key"
+        },
+        {
+          "rule": "unique",
+          "column": "customer_id"
+        },
+        {
+          "rule": "not_null",
+          "columns": [
+            "customer_key",
+            "customer_id"
+          ]
+        }
+      ],
+      "pass": "dim_customer has each customer once, with Missing and Unknown rows.",
+      "fail": "dim_customer isn't right: each customer once (customers.csv sends some twice), plus a Missing row (0) and an Unknown row (-1)."
+    },
+    {
+      "kind": "data_quality",
+      "path": "model/dim_promotion.parquet",
+      "format": "parquet",
+      "rules": [
+        {
+          "rule": "row_count",
+          "equals": 5
+        },
+        {
+          "rule": "unique",
+          "column": "promotion_key"
+        },
+        {
+          "rule": "unique",
+          "column": "promo_code"
+        }
+      ],
+      "pass": "dim_promotion has the four promotions and a No promotion row.",
+      "fail": "dim_promotion isn't right: the four promotions plus a No promotion row (key 0)."
+    },
+    {
+      "kind": "schema_matches",
+      "path": "model/fact_sales.parquet",
+      "format": "parquet",
+      "columns": [
+        {
+          "name": "line_id"
+        },
+        {
+          "name": "date_key"
+        },
+        {
+          "name": "store_key"
+        },
+        {
+          "name": "product_key"
+        },
+        {
+          "name": "customer_key"
+        },
+        {
+          "name": "promotion_key"
+        },
+        {
+          "name": "quantity"
+        },
+        {
+          "name": "unit_price"
+        },
+        {
+          "name": "discount_amount"
+        },
+        {
+          "name": "net_amount"
+        }
+      ],
+      "key": [
+        "line_id"
+      ],
+      "pass": "fact_sales has the columns the lesson lists and one row per line_id.",
+      "fail": "fact_sales's columns or key aren't right: see the detail."
+    },
+    {
+      "kind": "data_quality",
+      "path": "model/fact_sales.parquet",
+      "format": "parquet",
+      "rules": [
+        {
+          "rule": "row_count",
+          "equals": 2157
+        },
+        {
+          "rule": "not_null",
+          "columns": [
+            "date_key",
+            "store_key",
+            "product_key",
+            "customer_key",
+            "promotion_key",
+            "net_amount"
+          ]
+        }
+      ],
+      "pass": "fact_sales keeps every line that can be valued, each with all its keys.",
+      "fail": "fact_sales has the wrong lines: every line that has a quantity and a price stays, once, and every key is filled (a special member, never NULL)."
+    },
+    {
+      "kind": "data_quality",
+      "path": "model/fact_inventory.parquet",
+      "format": "parquet",
+      "rules": [
+        {
+          "rule": "row_count",
+          "equals": 3456
+        },
+        {
+          "rule": "unique",
+          "columns": [
+            "date_key",
+            "store_key",
+            "product_key"
+          ]
+        },
+        {
+          "rule": "not_null",
+          "columns": [
+            "date_key",
+            "store_key",
+            "product_key",
+            "units_on_hand"
+          ]
+        }
+      ],
+      "pass": "fact_inventory has one snapshot row per month end, store and product.",
+      "fail": "fact_inventory isn't at its grain: one row per snapshot date, store and product."
+    },
+    {
+      "kind": "config_matches",
+      "path": "out/findings.json",
+      "rules": [
+        {
+          "path": "duplicate_lines_removed",
+          "equals": 30,
+          "why": "A line resent by the tills is an exact copy: count rows, then distinct rows."
+        },
+        {
+          "path": "rejected_missing_quantity",
+          "equals": 4,
+          "why": "A line with no quantity can't be valued, so it stays out of fact_sales."
+        },
+        {
+          "path": "rejected_missing_price",
+          "equals": 6,
+          "why": "Count lines with no price among those that do have a quantity, so no line is counted twice."
+        },
+        {
+          "path": "store_codes_cleaned",
+          "equals": 40,
+          "why": "Count the kept lines whose store_code changes when trimmed and upper-cased."
+        },
+        {
+          "path": "lines_missing_customer",
+          "equals": 313,
+          "why": "Count the kept lines with no customer_id: walk-in sales, which get the Missing member."
+        },
+        {
+          "path": "lines_unknown_customer",
+          "equals": 5,
+          "why": "Count the kept lines whose customer_id isn't in customers.csv: they get the Unknown member."
+        },
+        {
+          "path": "lines_unknown_product",
+          "equals": 7,
+          "why": "Count the kept lines whose product_code isn't in products.csv."
+        },
+        {
+          "path": "customer_duplicates_removed",
+          "equals": 3,
+          "why": "customers.csv sends some customers twice; keep each customer's newest row."
+        }
+      ],
+      "pass": "Your data-quality counts match what's planted in the extracts.",
+      "fail": "A data-quality count in out/findings.json is off: see the detail."
+    },
+    {
+      "kind": "config_matches",
+      "path": "out/measures.json",
+      "rules": [
+        {
+          "path": "base.sales_total",
+          "min": 443449.58,
+          "max": 443449.6,
+          "why": "Sales over every line in fact_sales, Unknown and Missing members included."
+        },
+        {
+          "path": "base.sales_2025",
+          "min": 291990.07,
+          "max": 291990.09,
+          "why": "Sales with dim_date[year] = 2025."
+        },
+        {
+          "path": "base.units_2025",
+          "equals": 2758,
+          "why": "Units with dim_date[year] = 2025; returns count as negative units."
+        },
+        {
+          "path": "base.returns_2025",
+          "min": -4307.44,
+          "max": -4307.42,
+          "why": "Returns in 2025: Sales on lines with a negative quantity, so a negative number."
+        },
+        {
+          "path": "base.promo_share_2025",
+          "min": 0.1991,
+          "max": 0.1993,
+          "why": "Promo Sales % for 2025, as a fraction to 4 decimal places."
+        },
+        {
+          "path": "base.sales_unknown_product",
+          "min": 1645.71,
+          "max": 1645.73,
+          "why": "Sales for the Unknown product (key -1): those lines stay in the model."
+        }
+      ],
+      "pass": "The base measures return the right numbers.",
+      "fail": "A base measure's number in out/measures.json is off: see the detail."
+    },
+    {
+      "kind": "config_matches",
+      "path": "out/measures.json",
+      "rules": [
+        {
+          "path": "time_intelligence.sales_ytd_2026_06",
+          "min": 151459.5,
+          "max": 151459.52,
+          "why": "Sales YTD with June 2026 in context: 1 January to 30 June 2026."
+        },
+        {
+          "path": "time_intelligence.sales_py_ytd_2026_06",
+          "min": 147500.7,
+          "max": 147500.72,
+          "why": "Sales PY YTD with June 2026 in context: the same dates a year earlier, not all of 2025."
+        },
+        {
+          "path": "time_intelligence.yoy_pct_2026_06",
+          "min": 0.0267,
+          "max": 0.0269,
+          "why": "Sales YoY % with June 2026 in context, as a fraction to 4 decimal places."
+        },
+        {
+          "path": "time_intelligence.sales_ytd_2025_12_north",
+          "min": 72030.57,
+          "max": 72030.59,
+          "why": "Sales YTD with December 2025 and the North region in context."
+        }
+      ],
+      "pass": "The time intelligence measures return the right numbers.",
+      "fail": "A time intelligence number in out/measures.json is off: see the detail."
+    },
+    {
+      "kind": "config_matches",
+      "path": "out/measures.json",
+      "rules": [
+        {
+          "path": "inventory.closing_units_2026_06",
+          "equals": 5997,
+          "why": "Closing Units with June 2026 in context."
+        },
+        {
+          "path": "inventory.closing_units_2025_q4",
+          "equals": 6104,
+          "why": "Closing Units with Q4 2025 in context: the snapshot on its last date, not the three month ends added up."
+        },
+        {
+          "path": "inventory.closing_units_2026",
+          "equals": 5997,
+          "why": "Closing Units with the year 2026 in context: the last date with a snapshot, since 31 December 2026 has none yet."
+        },
+        {
+          "path": "inventory.closing_units_2025_north",
+          "equals": 1713,
+          "why": "Closing Units with 2025 and the North region in context."
+        }
+      ],
+      "pass": "Closing stock is taken at the last snapshot in context, never added up over time.",
+      "fail": "A closing stock number in out/measures.json is off: see the detail."
+    },
+    {
+      "kind": "config_matches",
+      "path": "out/rls.json",
+      "rules": [
+        {
+          "path": "users.ava.stores",
+          "equals": 2,
+          "why": "How many stores ava sees under the roles users.csv gives them."
+        },
+        {
+          "path": "users.ava.sales_2026_ytd",
+          "min": 37785.33,
+          "max": 37785.35,
+          "why": "Sales YTD at June 2026 as ava sees it."
+        },
+        {
+          "path": "users.ben.stores",
+          "equals": 2,
+          "why": "How many stores ben sees under the roles users.csv gives them."
+        },
+        {
+          "path": "users.ben.sales_2026_ytd",
+          "min": 38187.03,
+          "max": 38187.05,
+          "why": "Sales YTD at June 2026 as ben sees it."
+        },
+        {
+          "path": "users.cara.stores",
+          "equals": 4,
+          "why": "How many stores cara sees under the roles users.csv gives them."
+        },
+        {
+          "path": "users.cara.sales_2026_ytd",
+          "min": 75487.12,
+          "max": 75487.14,
+          "why": "Sales YTD at June 2026 as cara sees it."
+        },
+        {
+          "path": "users.eli.stores",
+          "equals": 8,
+          "why": "How many stores eli sees under the roles users.csv gives them."
+        },
+        {
+          "path": "users.eli.sales_2026_ytd",
+          "min": 151459.5,
+          "max": 151459.52,
+          "why": "Sales YTD at June 2026 as eli sees it."
+        },
+        {
+          "path": "users.finn.stores",
+          "equals": 0,
+          "why": "How many stores finn sees under the roles users.csv gives them."
+        },
+        {
+          "path": "users.finn.sales_2026_ytd",
+          "min": -0.01,
+          "max": 0.01,
+          "why": "Sales YTD at June 2026 as finn sees it."
+        },
+        {
+          "path": "users.gwen.stores",
+          "equals": 0,
+          "why": "How many stores gwen sees under the roles users.csv gives them."
+        },
+        {
+          "path": "users.gwen.sales_2026_ytd",
+          "min": -0.01,
+          "max": 0.01,
+          "why": "Sales YTD at June 2026 as gwen sees it."
+        },
+        {
+          "path": "users.hal.stores",
+          "equals": 8,
+          "why": "How many stores hal sees under the roles users.csv gives them."
+        },
+        {
+          "path": "users.hal.sales_2026_ytd",
+          "min": 151459.5,
+          "max": 151459.52,
+          "why": "Sales YTD at June 2026 as hal sees it."
+        }
+      ],
+      "pass": "Each user sees exactly the stores their roles allow.",
+      "fail": "A user sees the wrong stores in out/rls.json: see the detail."
+    },
+    {
+      "kind": "config_matches",
+      "path": "out/model.json",
+      "rules": [
+        {
+          "path": "date_table.table",
+          "equals": "dim_date",
+          "why": "Mark dim_date as the date table on its date column."
+        },
+        {
+          "path": "date_table.column",
+          "equals": "date"
+        },
+        {
+          "path": "relationships",
+          "count": 8,
+          "why": "Five dimensions relate to fact_sales and three to fact_inventory."
+        },
+        {
+          "path": "relationships",
+          "count": 8,
+          "where": {
+            "cardinality": "many_to_one"
+          },
+          "why": "Each fact relates to a dimension many-to-one, on the dimension's key."
+        },
+        {
+          "path": "relationships",
+          "count": 8,
+          "where": {
+            "cross_filter": "single"
+          },
+          "why": "Filters flow from each dimension to the facts; both directions only when a calculation needs it."
+        },
+        {
+          "path": "relationships",
+          "count": 8,
+          "where": {
+            "active": true
+          }
+        },
+        {
+          "path": "relationships",
+          "count": 2,
+          "where": {
+            "to_table": "dim_store",
+            "to_column": "store_key"
+          },
+          "why": "Both facts relate to dim_store, so the Regional role filters sales and stock."
+        },
+        {
+          "path": "relationships",
+          "count": 0,
+          "where": {
+            "from_table": "region_access"
+          },
+          "why": "The mapping table isn't related to the model; the role reads it with USERPRINCIPALNAME."
+        },
+        {
+          "path": "rls_roles",
+          "count": 1,
+          "where": {
+            "name": "Regional",
+            "table": "dim_store"
+          }
+        },
+        {
+          "path": "rls_roles",
+          "count": 1,
+          "where": {
+            "name": "Head office",
+            "table": "dim_store"
+          }
+        }
+      ],
+      "pass": "out/model.json documents a star: the date table, single-direction many-to-one relationships and the two roles.",
+      "fail": "out/model.json doesn't document the model the lesson asks for: see the detail."
+    },
+    {
+      "kind": "artifact_present",
+      "items": [
+        {
+          "path": "out/findings.md",
+          "kind": "file",
+          "min_bytes": 300
+        }
+      ],
+      "pass": "Your findings report is there.",
+      "fail": "Write your findings report to out/findings.md: what you found, what you did about it, the headline numbers."
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+// C5 Larkspur Sales: the model's measures as they are today. Nothing here is run on this PC.
+// Find what's wrong with each, keep your repaired copy in your portfolio, and record each fix in
+// out/diagnosis.json. Your SQL reproduces what the repaired measures return (out/measure_results.json).
+
+Total Sales = SUM ( Sales[SalesAmount] )
+
+Total Cost = SUM ( Sales[CostAmount] )
+
+// Finance says the total row of every visual shows a margin nobody can reproduce.
+Margin % =
+AVERAGEX ( Sales, DIVIDE ( Sales[SalesAmount] - Sales[CostAmount], Sales[SalesAmount] ) ) * 100
+
+// Orders of three or more units. The region matrix that uses it is the slowest visual in the report.
+Large Order Sales =
+CALCULATE ( [Total Sales], FILTER ( Sales, Sales[Quantity] >= 3 ) )
+
+Sales YoY % =
+DIVIDE (
+    [Total Sales] - CALCULATE ( [Total Sales], SAMEPERIODLASTYEAR ( 'Date'[Date] ) ),
+    CALCULATE ( [Total Sales], SAMEPERIODLASTYEAR ( 'Date'[Date] ) )
+) * 100
+
+// Meant to total sales by the date they shipped. It only does what its name says while the
+// Sales[ShipDateKey] relationship is the one that filters.
+Sales by Ship Date = [Total Sales]

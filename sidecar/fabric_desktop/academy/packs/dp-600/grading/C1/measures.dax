@@ -1,0 +1,33 @@
+// C1 Larkspur Retail: reference measures and roles. Kept for a future DAX lab; the checks grade the numbers.
+
+Sales = SUM ( fact_sales[net_amount] )
+
+Units = SUM ( fact_sales[quantity] )
+
+Returns =
+    CALCULATE ( [Sales], fact_sales[quantity] < 0 )
+
+Promo Sales % =
+    DIVIDE ( CALCULATE ( [Sales], dim_promotion[promotion_key] <> 0 ), [Sales] )
+
+Sales YTD =
+    TOTALYTD ( [Sales], dim_date[date] )
+
+Sales PY YTD =
+    CALCULATE ( [Sales YTD], SAMEPERIODLASTYEAR ( dim_date[date] ) )
+
+Sales YoY % =
+    VAR cy = [Sales YTD]
+    VAR py = [Sales PY YTD]
+    RETURN DIVIDE ( cy - py, py )
+
+Closing Units =
+    CALCULATE (
+        SUM ( fact_inventory[units_on_hand] ),
+        LASTNONBLANK ( dim_date[date], CALCULATE ( SUM ( fact_inventory[units_on_hand] ) ) )
+    )
+
+// Role "Regional", table dim_store:
+//     dim_store[region] IN CALCULATETABLE ( VALUES ( region_access[region] ), region_access[user_upn] = USERPRINCIPALNAME () )
+// Role "Head office", table dim_store:
+//     TRUE ()

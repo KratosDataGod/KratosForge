@@ -1,0 +1,489 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "C4",
+  "version": 1,
+  "status": "draft",
+  "title": "Capstone: audit and repair a governed analytics estate",
+  "objectives": [
+    "1.1.1",
+    "1.1.2",
+    "1.1.4",
+    "1.2.1",
+    "1.2.3",
+    "1.2.4"
+  ],
+  "objective_text": "Audit an existing Fabric analytics estate with planted faults and repair it: least workspace roles, semantic model permissions, who labels the model and where its label lands, which workspace is in Git, the deployment pipeline's rules, and an impact analysis before a breaking change, with a findings report for each area.",
+  "scenario": "Larkspur Home Goods' Retail analytics estate grew fast: three pipeline workspaces, a semantic model shared with three other teams, and a departed contractor still on the access list. An audit found that store managers see every region, the data science team can't reach the model through XMLA, Production changed when someone merged to main, and a column rename is planned with no warning to anyone downstream. Find every fault, repair it, and write down what you found.",
+  "prerequisites": [
+    "E01",
+    "E02",
+    "E03",
+    "E12",
+    "E15",
+    "E19",
+    "E20",
+    "E22"
+  ],
+  "minutes": 120,
+  "mode": "troubleshoot",
+  "class": "simulated",
+  "adapter": "config_model",
+  "engine_label": "Simulation of service behaviour: a model of a governed estate's roles, permissions, labels, Git, deployment rules and lineage, checked on this PC",
+  "lesson": "lesson.md",
+  "starter": "environment.json",
+  "config": null,
+  "datasets": [],
+  "parity": null,
+  "fault": {
+    "summary": "The estate was set up in a hurry: roles were handed out generously, permissions were copied between groups, Production was connected to Git as well as the pipeline, and the labelling, deployment rules and impact analysis plans were drafted by people who didn't check what each needs.",
+    "symptom": "Store managers see every region's sales; the data science team's XMLA connection is refused; Production changed when a branch was merged; release engineers' commits from LHG-Dev are refused; Test's Retail Sales still reads Development's lakehouse after a deployment.",
+    "planted": [
+      {
+        "where": "workspace_roles",
+        "what": "Ezra, a departed contractor, is Admin; release engineers and pricing analysts are Members; store managers are Contributors, so RLS doesn't apply to them"
+      },
+      {
+        "where": "item_permissions",
+        "what": "Pricing analysts have Reshare, the data science team lacks Build, and Finance auditors have Build"
+      },
+      {
+        "where": "sensitivity_labels",
+        "what": "A Viewer is to apply the label, and the predictions assume it lands everywhere, a .csv export and a Fabric notebook included"
+      },
+      {
+        "where": "git",
+        "what": "LHG-Prod is synced with main, a Contributor connected Git, release engineers lack Contribute, and labelled items are assumed always to commit"
+      },
+      {
+        "where": "deployment_pipeline",
+        "what": "A rule in Development, rules created by someone who doesn't own the item, a data source rule on a parameterised source, a data source rule on a notebook, no Test rule for Retail Sales and no Production rule for Churn features"
+      },
+      {
+        "where": "impact_analysis",
+        "what": "A Viewer runs it from the semantic model on Child items only, with no notification"
+      }
+    ]
+  },
+  "verifies": [
+    "Simulation of service behaviour: your repaired estate's workspace roles, semantic model permissions, labelling plan and label predictions, Git connections and permissions, deployment rules and impact analysis plan meet every need, as the Microsoft Learn pages cited in the lesson describe them, checked against a model on this PC.",
+    "Simulation of service behaviour: your findings report names at least one fault and fix in each of the six areas (its structure only, not its wording)."
+  ],
+  "does_not_verify": [
+    "Nothing is set in Fabric: no role changes, no label is applied, no workspace is connected to Git, no pipeline deploys and no impact analysis runs.",
+    "The wording or quality of your findings: only that each area has an entry.",
+    "Row-level security roles inside the model, app audiences, licences beyond the labelling rule, and tenant settings: E02, E04 and E11 cover the security side.",
+    "Branching out, pull requests and the content of the repository: E14 and E15 cover them.",
+    "No DAX or SQL runs in this capstone."
+  ],
+  "expected": {
+    "description": "environment.json repaired so every need holds, with a findings entry for each of the six areas."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "pass": "Every person and group in LHG-Prod has the least workspace role that covers their work, or none.",
+      "fail": "Some LHG-Prod workspace role gives more, or less, than the need.",
+      "rules": [
+        {
+          "path": "workspace_roles.LHG-Prod.Odile",
+          "equals": "Admin",
+          "why": "Members can't change existing users' roles; only an Admin can add or remove any user in a workspace role."
+        },
+        {
+          "path": "workspace_roles.LHG-Prod.Ezra",
+          "equals": null
+        },
+        {
+          "path": "workspace_roles.LHG-Prod.Release engineers",
+          "equals": "Contributor",
+          "why": "Creating, editing and deleting content is a Contributor row; adding people and publishing apps are Admin and Member rows, which they never do."
+        },
+        {
+          "path": "workspace_roles.LHG-Prod.Store managers",
+          "equals": "Viewer",
+          "why": "RLS only restricts Viewers; it doesn't apply to Admin, Member or Contributor, so as Contributors they saw every region."
+        },
+        {
+          "path": "workspace_roles.LHG-Prod.Pricing analysts",
+          "equals": null,
+          "why": "A workspace role opens every item in LHG-Prod; item permissions on Retail Sales give only the model."
+        },
+        {
+          "path": "workspace_roles.LHG-Prod.Data science team",
+          "equals": null,
+          "why": "A workspace role opens every item in LHG-Prod; item permissions on Retail Sales give only the model."
+        },
+        {
+          "path": "workspace_roles.LHG-Prod.Finance auditors",
+          "equals": null,
+          "why": "A workspace role opens every item in LHG-Prod; item permissions on Retail Sales give only the model."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "Each group has exactly the permissions it needs on Retail Sales.",
+      "fail": "Someone's permissions on Retail Sales are off.",
+      "rules": [
+        {
+          "path": "item_permissions.LHG-Prod/Retail Sales.Pricing analysts",
+          "contains": "Read"
+        },
+        {
+          "path": "item_permissions.LHG-Prod/Retail Sales.Pricing analysts",
+          "contains": "Build",
+          "why": "Building new content, such as reports, on a semantic model needs Build."
+        },
+        {
+          "path": "item_permissions.LHG-Prod/Retail Sales.Pricing analysts",
+          "not_contains": "Reshare",
+          "why": "With Reshare and Build they could give the people they share with Build on the model; nobody here shares the model on."
+        },
+        {
+          "path": "item_permissions.LHG-Prod/Retail Sales.Data science team",
+          "contains": "Read"
+        },
+        {
+          "path": "item_permissions.LHG-Prod/Retail Sales.Data science team",
+          "contains": "Build",
+          "why": "Access to the data through the XMLA endpoint needs Build."
+        },
+        {
+          "path": "item_permissions.LHG-Prod/Retail Sales.Data science team",
+          "not_contains": "Reshare"
+        },
+        {
+          "path": "item_permissions.LHG-Prod/Retail Sales.Finance auditors",
+          "contains": "Read"
+        },
+        {
+          "path": "item_permissions.LHG-Prod/Retail Sales.Finance auditors",
+          "not_contains": "Build",
+          "why": "Users with only Read can still export summarized data; Build would also let them export underlying data."
+        },
+        {
+          "path": "item_permissions.LHG-Prod/Retail Sales.Finance auditors",
+          "not_contains": "Reshare"
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "The right person applies the label, and you predicted where it lands.",
+      "fail": "The labelling plan or a prediction of where the label lands is wrong.",
+      "rules": [
+        {
+          "path": "sensitivity_labels.applied_by",
+          "equals": "Odile",
+          "why": "Applying a label needs edit permissions on the item and a Pro or Premium Per User licence: Wren is a Viewer and Kit has a free licence and no role in LHG-Prod."
+        },
+        {
+          "path": "sensitivity_labels.label_on_Retail Sales",
+          "equals": "Confidential"
+        },
+        {
+          "path": "sensitivity_labels.apply_downstream",
+          "equals": true
+        },
+        {
+          "path": "sensitivity_labels.predicted.Store Ops",
+          "equals": "Confidential",
+          "why": "In user consent mode the label lands on a downstream item where the user has edit permissions; Odile is Admin in LHG-Prod."
+        },
+        {
+          "path": "sensitivity_labels.predicted.Exec Summary",
+          "equals": "Highly Confidential",
+          "why": "Downstream inheritance never overwrites labels applied manually, or a label with a less restrictive one."
+        },
+        {
+          "path": "sensitivity_labels.predicted.Pricing Board",
+          "equals": "none",
+          "why": "In user consent mode the user needs edit permissions on the downstream item; Odile has no role in Pricing Analytics."
+        },
+        {
+          "path": "sensitivity_labels.predicted.Margin Forecast",
+          "equals": "none",
+          "why": "Downstream inheritance from a Power BI item to a Fabric item isn't supported."
+        },
+        {
+          "path": "sensitivity_labels.predicted.Store Ops exported to PDF",
+          "equals": "Confidential",
+          "why": "Export to PDF is a supported path: the label stays with the data."
+        },
+        {
+          "path": "sensitivity_labels.predicted.Store Ops exported to CSV",
+          "equals": "none",
+          "why": "Export to .csv isn't a supported path."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "Only LHG-Dev is in Git, connected by the Admin, and release engineers can commit.",
+      "fail": "The Git connections or permissions don't match how changes should move.",
+      "rules": [
+        {
+          "path": "git.workspaces.LHG-Dev.connected",
+          "equals": true
+        },
+        {
+          "path": "git.workspaces.LHG-Dev.branch",
+          "equals": "main"
+        },
+        {
+          "path": "git.workspaces.LHG-Dev.folder",
+          "equals": "retail"
+        },
+        {
+          "path": "git.workspaces.LHG-Test.connected",
+          "equals": false
+        },
+        {
+          "path": "git.workspaces.LHG-Prod.connected",
+          "equals": false,
+          "why": "With deployment pipelines, Git is connected only until the dev stage; Test and Prod get the previous stage's content through the pipeline."
+        },
+        {
+          "path": "git.connected_by",
+          "equals": "Odile",
+          "why": "Connecting a workspace to a Git repo needs the Admin role."
+        },
+        {
+          "path": "git.repo_permissions.Release engineers",
+          "contains": "Read"
+        },
+        {
+          "path": "git.repo_permissions.Release engineers",
+          "contains": "Contribute",
+          "why": "Committing workspace changes to Git needs Read and Contribute in the repository."
+        },
+        {
+          "path": "git.labelled_items_can_always_be_committed",
+          "equals": false,
+          "why": "Sensitivity labels aren't supported in Git integration, and exporting items with sensitivity labels might be disabled."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "Each item reads its own stage's RetailLH through the right kind of rule, created by its owner.",
+      "fail": "The deployment rules aren't right.",
+      "rules": [
+        {
+          "path": "deployment_pipeline.stages",
+          "equals": [
+            "Development",
+            "Test",
+            "Production"
+          ]
+        },
+        {
+          "path": "deployment_pipeline.rules",
+          "count": 4
+        },
+        {
+          "path": "deployment_pipeline.rules",
+          "count": 0,
+          "where": {
+            "stage": "Development"
+          },
+          "why": "Deployment rules can't be created in the development stage."
+        },
+        {
+          "path": "deployment_pipeline.rules",
+          "count": 0,
+          "where": {
+            "created_by": "Odile"
+          },
+          "why": "To create a deployment rule you must be the owner of the item; Odile owns neither."
+        },
+        {
+          "path": "deployment_pipeline.rules",
+          "count": 1,
+          "where": {
+            "stage": "Test",
+            "item": "Retail Sales",
+            "rule": "parameter",
+            "value": {
+              "RetailLHEndpoint": "LHG-Test/RetailLH"
+            },
+            "created_by": "Nadia"
+          },
+          "why": "Retail Sales reads RetailLH through a parameter, and data source rules aren't supported on parameterised data sources: use a parameter rule."
+        },
+        {
+          "path": "deployment_pipeline.rules",
+          "count": 1,
+          "where": {
+            "stage": "Production",
+            "item": "Retail Sales",
+            "rule": "parameter",
+            "value": {
+              "RetailLHEndpoint": "LHG-Prod/RetailLH"
+            },
+            "created_by": "Nadia"
+          }
+        },
+        {
+          "path": "deployment_pipeline.rules",
+          "count": 1,
+          "where": {
+            "stage": "Test",
+            "item": "Churn features",
+            "rule": "default lakehouse",
+            "value": "LHG-Test/RetailLH",
+            "created_by": "Kit"
+          },
+          "why": "A notebook takes only a default lakehouse rule, never a data source rule."
+        },
+        {
+          "path": "deployment_pipeline.rules",
+          "count": 1,
+          "where": {
+            "stage": "Production",
+            "item": "Churn features",
+            "rule": "default lakehouse",
+            "value": "LHG-Prod/RetailLH",
+            "created_by": "Kit"
+          }
+        },
+        {
+          "path": "deployment_pipeline.rules_take_effect",
+          "equals": "on the next deployment to that stage",
+          "why": "Deployment rules only take effect the next time you deploy to that stage."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "The impact analysis runs from RetailLH, by someone who can, and warns every downstream workspace.",
+      "fail": "The impact analysis plan would miss people downstream.",
+      "rules": [
+        {
+          "path": "impact_analysis.run_by",
+          "equals": "Nadia",
+          "why": "Impact analysis on an item needs write permissions to it; Wren is a Viewer."
+        },
+        {
+          "path": "impact_analysis.start_from",
+          "equals": "RetailLH",
+          "why": "Start from the item you're changing: impact analysis shows what depends on it downstream."
+        },
+        {
+          "path": "impact_analysis.tab",
+          "equals": "All downstream items",
+          "why": "Child items shows only direct children, one step downstream; the reports are two steps away."
+        },
+        {
+          "path": "impact_analysis.direct_children",
+          "equals": 2
+        },
+        {
+          "path": "impact_analysis.all_downstream_items",
+          "equals": 6,
+          "why": "Count every item reachable downstream from RetailLH, and nothing upstream or unconnected."
+        },
+        {
+          "path": "impact_analysis.notify_contacts",
+          "equals": true,
+          "why": "Notify contacts sends an email to the contact lists of all the impacted workspaces."
+        },
+        {
+          "path": "impact_analysis.pricing_items_shown_as",
+          "equals": "Limited access",
+          "why": "Items you don't have access to are listed as Limited access; Nadia has no role in Pricing Analytics."
+        },
+        {
+          "path": "impact_analysis.pricing_contacts_get_the_email",
+          "equals": true,
+          "why": "Notify contacts messages still reach the contact lists of workspaces you don't have access to."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "Your findings report has at least one entry for each area you repaired.",
+      "fail": "Your findings report is missing an area: write one entry {area, fault, fix} for each fault you repaired.",
+      "rules": [
+        {
+          "path": "findings",
+          "count_min": 1,
+          "where": {
+            "area": "workspace roles"
+          }
+        },
+        {
+          "path": "findings",
+          "count_min": 1,
+          "where": {
+            "area": "item permissions"
+          }
+        },
+        {
+          "path": "findings",
+          "count_min": 1,
+          "where": {
+            "area": "sensitivity labels"
+          }
+        },
+        {
+          "path": "findings",
+          "count_min": 1,
+          "where": {
+            "area": "git"
+          }
+        },
+        {
+          "path": "findings",
+          "count_min": 1,
+          "where": {
+            "area": "deployment pipeline"
+          }
+        },
+        {
+          "path": "findings",
+          "count_min": 1,
+          "where": {
+            "area": "impact analysis"
+          }
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "Work one area at a time and read the needs line for each person or group first. For roles, find the single row of the roles table that their hardest task needs.",
+    "Who does row-level security restrict? Which semantic model permission covers the XMLA endpoint, and which one lets people export underlying data?",
+    "A label needs two things from the person applying it. Downstream, user consent needs one more thing on each item, and one direction of inheritance isn't supported.",
+    "In the deployment-pipelines option, how far does Git go? Which role connects a workspace, and which repository permission does a commit need?",
+    "Look at how each item reads RetailLH before choosing the rule type, and at who owns it before choosing who creates the rule.",
+    "Impact analysis starts from the item you change. Follow the lineage two steps down, and remember which workspaces Nadia can't open."
+  ],
+  "explanation": "Governance and deployment fail together when nobody checks what each setting really grants. Odile keeps Admin because Members can't change existing roles; Ezra loses his role; release engineers need only Contributor; store managers must be Viewers, because RLS doesn't apply to Contributors. The other three groups get no workspace role, only item permissions on Retail Sales: Read and Build for pricing analysts and for the XMLA queries, without Reshare, and only Read for auditors, which still exports summarized data. Odile applies the label because it needs edit permissions and a Pro or PPU licence; in user consent mode it lands on Store Ops but not on Pricing Board, where she has no role, never replaces the manual Highly Confidential, never flows to the Fabric notebook, and stays on a PDF export but not a .csv. Only LHG-Dev is in Git, connected by the Admin, and committing needs Contribute; labelled items may not commit. Rules live in Test and Production, created by each item's owner: a parameter rule for the parameterised model and a default lakehouse rule for the notebook, taking effect on the next deployment. Nadia runs impact analysis on RetailLH over All downstream items (six items), sees Pricing Board as Limited access, and notifies contacts, which reaches every impacted workspace.",
+  "remediation": [
+    "https://learn.microsoft.com/en-us/power-bi/collaborate-share/service-roles-new-workspaces",
+    "https://learn.microsoft.com/en-us/fabric/security/service-admin-row-level-security",
+    "https://learn.microsoft.com/en-us/power-bi/connect-data/service-datasets-build-permissions",
+    "https://learn.microsoft.com/en-us/fabric/fundamentals/apply-sensitivity-labels",
+    "https://learn.microsoft.com/en-us/fabric/governance/information-protection",
+    "https://learn.microsoft.com/en-us/fabric/governance/service-security-sensitivity-label-downstream-inheritance",
+    "https://learn.microsoft.com/en-us/fabric/cicd/manage-deployment",
+    "https://learn.microsoft.com/fabric/cicd/git-integration/git-integration-process",
+    "https://learn.microsoft.com/fabric/cicd/deployment-pipelines/create-rules",
+    "https://learn.microsoft.com/fabric/governance/impact-analysis"
+  ],
+  "reset": "Reset puts the original environment.json back, faults and all.",
+  "review_notes": [
+    "SIMULATED: a settings model checked against rules; nothing is set in Fabric. Draft, version 1; the lead adds C4 to the registry's capstones for 1.1.1, 1.1.2, 1.1.4, 1.2.1, 1.2.3 and 1.2.4.",
+    "Pages read with WebFetch on 2026-12-13; the fetch tool served stored copies retrieved between 2026-11-15 and 2026-12-13, so a page may have changed since.",
+    "service-roles-new-workspaces (last updated 2026-02-24): Add or remove any user in a workspace role is Admin only; Add members or others with lower permissions and Publish an app are Admin and Member; Create, edit, and delete content is Admin, Member, Contributor; note 'Members can't change existing users' roles'; note 'Use the Viewer role to enforce RLS'.",
+    "service-admin-row-level-security (last updated 2026-05-13): RLS only restricts Viewers and doesn't apply to Admin, Member or Contributor.",
+    "service-datasets-build-permissions (last updated 2026-09-24): Build builds new content, exports underlying data and accesses the data via the XMLA endpoint; with only Read users can still export summarized data; with Reshare and Build a sharer can give recipients Build; at least Contributor brings Build.",
+    "apply-sensitivity-labels (last updated 2025-01-26): Pro or PPU licence and edit permissions on the item. information-protection (last updated 2026-07-16): Power BI item to Fabric item inheritance not supported; labels stay with export to PDF; .csv export unsupported. service-security-sensitivity-label-downstream-inheritance (last updated 2026-07-13): user consent needs Power BI edit permissions (admin, member or contributor) on the downstream item; never overwrites manual labels; never less restrictive.",
+    "manage-deployment (last updated 2026-10-19): Option 3, 'Git is connected only until the dev stage', Test and Prod deploy the previous stage's content. git-integration-process (footer 2026-06-15): Connect workspace to Git is Admin; Commit needs Read=Allow and Contribute=Allow; 'Sensitivity labels aren't supported and exporting items with sensitivity labels might be disabled.' manage-branches (2026-10-19): a workspace connects to a single branch.",
+    "create-rules (last updated 2026-09-01): semantic model takes data source and parameter rules, notebook only default lakehouse rules; owner of the item creates the rule; no rules in the development stage; data source rules not supported on parameterised data sources; rules take effect the next time you deploy to that stage.",
+    "impact-analysis (last updated 2023-05-23): write permissions needed; Child items versus All downstream items; Limited access; Notify contacts emails the contact lists of all impacted workspaces, including ones you can't access.",
+    "Not graded: whether the pipeline's own workspace counts as impacted (the page doesn't say), the commit branch policy row, and whether a deployment pipeline admin needs a workspace role; the scenario keeps them out.",
+    "An equally correct answer (permissions and rules in another order, findings reordered with an extra entry) was checked to pass on 2026-12-13; it isn't stored in grading/ because self_test reads only solution and wrong-* files.",
+    "Wording follows the study guide: a tenant with published sensitivity labels; no product name for the labelling service."
+  ]
+}

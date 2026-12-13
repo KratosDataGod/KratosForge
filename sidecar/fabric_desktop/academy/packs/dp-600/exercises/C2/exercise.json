@@ -1,0 +1,761 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "C2",
+  "version": 1,
+  "status": "draft",
+  "title": "Capstone: FP&A model with a fiscal calendar, currencies and a calculation group",
+  "objectives": [
+    "2.2.2",
+    "3.1.4",
+    "3.1.5"
+  ],
+  "objective_text": "Enrich the data with a fiscal calendar and a flattened org hierarchy, bring actuals, budget and forecast into USD at the right rates, and prove what a time intelligence calculation group returns, including on semi-additive measures, and which format string each cell gets.",
+  "scenario": "Aldergrove Instruments, a made-up instrument maker, closes its books in USD, EUR and GBP on a July to June fiscal year. Finance has closed December 2025, half-way through FY2026, and the CFO wants one model for the board pack: actuals against last year and budget, a full-year outlook from the Q2 forecast, headcount and cash, by any level of the org, without a separate measure for every combination.",
+  "prerequisites": [],
+  "minutes": 240,
+  "mode": "challenge",
+  "class": "local_verified",
+  "adapter": "python_lab",
+  "engine_label": "Python with DuckDB on this PC",
+  "lesson": "lesson.md",
+  "starter": "build_fpa_model.py",
+  "files": [
+    "model.dax",
+    "org.csv",
+    "cost_center_entities.csv",
+    "accounts.csv",
+    "fx_rates.csv",
+    "gl_actuals.csv",
+    "budget.csv",
+    "forecast.csv",
+    "headcount.csv",
+    "cash_balances.csv"
+  ],
+  "datasets": [
+    {
+      "name": "gl_actuals.csv",
+      "rows": 645,
+      "size": "small",
+      "seeded": "grading/C2/make_data.py, seed 6002"
+    },
+    {
+      "name": "budget.csv and forecast.csv",
+      "rows": 306,
+      "size": "small",
+      "seeded": "grading/C2/make_data.py, seed 6002"
+    },
+    {
+      "name": "headcount.csv, cash_balances.csv and fx_rates.csv",
+      "rows": 246,
+      "size": "small",
+      "seeded": "grading/C2/make_data.py, seed 6002"
+    },
+    {
+      "name": "org.csv, cost_center_entities.csv and accounts.csv",
+      "rows": 27,
+      "size": "small",
+      "seeded": "fixed lists in grading/C2/make_data.py"
+    }
+  ],
+  "parity": null,
+  "starting_environment": "Nine CSV extracts from Aldergrove's ledger, planning tool and HR and treasury systems, model.dax with the base measures and two calculation items written and the rest left as TODOs, and a starter build_fpa_model.py that loads the extracts into DuckDB.",
+  "required": [
+    "model/dim_date has every day from 1 July 2024 to 30 June 2026 with fiscal_year (FY2025, FY2026), fiscal_month_no (July is 1) and fiscal_quarter; out/calendar.json gives those three for the dates the lesson lists.",
+    "model/dim_org flattens org.csv into level1 to level4 (with codes), every level filled: a level below a member's depth repeats the member.",
+    "model/fact_finance has one row per scenario, month end, cost centre and account in USD: actuals at each month's average rate, budget and forecast as given. fact_headcount and fact_cash are month-end snapshots, cash at the closing rate.",
+    "out/measures.json has what each calculation item returns for Revenue, Opex, Headcount and Cash with December 2025 in context, plus the org totals and converted amounts the lesson lists.",
+    "out/formats.json has the format string each listed cell ends up with; out/model.json documents the model settings and the calculation group.",
+    "out/findings.md is your variance commentary."
+  ],
+  "expected": {
+    "description": "Six parquet tables at their grain with the fiscal and hierarchy columns filled, the calculation group's numbers within a dollar (0.0001 for fractions), the format string each cell gets, and a model document with implicit measures discouraged and an eight-item calculation group at precedence 20."
+  },
+  "verifies": [
+    "Your script ran on this PC and wrote a date table with the right fiscal year, month and quarter for each sample date, an org dimension with every level filled, and facts at their grain with every scenario in USD.",
+    "The numbers you report for each calculation item on Revenue, Opex, Headcount and Cash, the org totals and the converted amounts match the reference answer on the same extracts.",
+    "The format string you give each cell and your model document match the model the lesson describes."
+  ],
+  "does_not_verify": [
+    "The DAX text itself isn't run: model.dax is kept for your portfolio and for a later DAX lab, and only the numbers and format strings your script reports are checked.",
+    "No calculation group, dynamic format string or semantic model is created in Power BI or Fabric, and nothing checks how a visual shows a formatted value.",
+    "Field parameters, which the same objective lists, aren't part of this capstone.",
+    "Your variance commentary is checked only for being there; nobody reads its wording.",
+    "Accounting judgment beyond the rules the lesson gives: which rate to use is stated, not asked."
+  ],
+  "hints": [
+    "The fiscal year is named for the year it ends in: 1 July 2025 is month 1 of FY2026. (calendar month + 5) mod 12 + 1 gives the fiscal month.",
+    "Walk org.csv from the top with a recursive query, keeping the path; then level n is the path's nth item, or the member itself when the path is shorter.",
+    "USD isn't in fx_rates.csv: its rate is 1. P&L uses avg_rate_to_usd for the month the posting falls in; cash uses closing_rate_to_usd.",
+    "With December 2025 in context, FYTD is 1 July to 31 December 2025, not 1 January.",
+    "Headcount and Cash take the last date in context that has a snapshot. A calculation item changes the dates in context, not that rule, so FYTD of Headcount is December's headcount.",
+    "A format string expression on a calculation item wins over the measure's own; an item without one keeps the measure's, which for Revenue and Opex depends on the cell's value."
+  ],
+  "explanation": "The date table is enriched with fiscal columns so reports can slice by fiscal year, and it covers both fiscal years a day at a time; the time intelligence gives DATESYTD the 30 June year end. The org arrives parent-child, so it's naturalized into level columns, and because the hierarchy is ragged a member that stops early repeats itself in the levels below it, which keeps every level filled and every total reachable. Finance's rules convert P&L actuals at the average rate of the month they're posted in and balances, such as cash, at the month-end closing rate. A calculation group replaces a measure per combination: its items wrap SELECTEDMEASURE() with the dates and scenario they need, and the same eight items work for every base measure. Headcount and Cash are semi-additive: they find the last date with a snapshot in whatever dates are in context, so FYTD and PY FYTD give the December snapshots instead of six months added up. Revenue and Opex carry a dynamic format string that switches between thousands and millions by the value; the percentage items set their own format string expression, which wins over the measure's, while the others keep the measure's format. A calculation group only applies to explicit measures, which is why the model discourages implicit ones.",
+  "troubleshooting": [
+    "fiscal_year shows FY2024 or a July date is month 7: the fiscal columns follow the calendar year.",
+    "A level column is empty for the Office of the CEO or a division: a ragged member repeats itself in the levels below it.",
+    "Engineering's opex is 0: the total was taken on the node itself, but costs are posted on its two teams.",
+    "Field service revenue is a little off: it was converted at the closing rate, which is for balances.",
+    "FYTD equals the whole calendar year 2025: the year started on 1 January, not 1 July.",
+    "Headcount FYTD is about six times December's: the month-end snapshots were added up.",
+    "Var to Budget has the wrong sign: it's actual minus budget.",
+    "YoY % shows as $0K: the percentage items need their own format string expression."
+  ],
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/transform-model/calculation-groups",
+    "https://learn.microsoft.com/analysis-services/tabular-models/calculation-groups",
+    "https://learn.microsoft.com/power-bi/create-reports/desktop-dynamic-format-strings",
+    "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-fact-tables",
+    "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-dimension-tables",
+    "https://learn.microsoft.com/dax/datesytd-function-dax",
+    "https://learn.microsoft.com/dax/understanding-functions-for-parent-child-hierarchies-in-dax"
+  ],
+  "reset": "Reset puts the starter build_fpa_model.py back and removes the model and out folders your runs wrote.",
+  "review_notes": [
+    "DRAFT. LOCAL VERIFIED in the narrow sense the verifies list gives: the learner's Python and SQL run on this PC and their tables, numbers and format strings are graded. The DAX in model.dax isn't run (there's no DAX lab yet); the reference DAX is kept in grading/C2/model.dax for a later dax_lab. Objective 3.1.4 needs Fabric for full completion. Field parameters (part of 3.1.5) are left out and said so.",
+    "Data: synthetic, made by grading/C2/make_data.py with seed 6002; Aldergrove Instruments, its entities and cost centres are made up. Rebuild the CSVs only with that script, then rerun the reference and update the expected numbers. Revenue for December 2025 is 1,005,956 USD, just above the 1M switch in the dynamic format string, on purpose; any rebuild must keep a cell on each side of it.",
+    "The conversion rules (P&L at the month's average rate, balances at the closing rate) are the exercise's stated business rules, not claims from a Learn page.",
+    "Expected numbers come from grading/C2/solution.py. An independently written alternative (Polars and plain Python, parent-child walked in Python, no rounding per fact row) passed every check on 2026-12-13. Money checks allow a dollar and fractions 0.0001, so rounding per row or per total both pass. A failing check's detail shows the bound it missed, which reveals the expected number.",
+    "Learn pages read on 2026-12-13 (WebFetch; some answers came from stored copies dated 2026-10-27 to 2026-12-13, so copies may be stored): power-bi/transform-model/calculation-groups (calculation items reduce redundant measures; SELECTEDMEASURE; precedence; items use the measure's formatting by default and a dynamic format string can override it; Discourage implicit measures must be on because items apply only to explicit measures), analysis-services/tabular-models/calculation-groups (the time intelligence items with DATESYTD and SAMEPERIODLASTYEAR; sideways recursion; the highest-precedence calculation group's dynamic format string is the only one applied and a measure's own dynamic format string counts as lower precedence; SELECTEDMEASUREFORMATSTRING), power-bi/create-reports/desktop-dynamic-format-strings (a DAX expression returns the format string; the measure keeps its numeric type, unlike FORMAT), fabric/data-warehouse/dimensional-modeling-fact-tables (semi-additive measures; periodic snapshots can't be summed across time), fabric/data-warehouse/dimensional-modeling-dimension-tables (naturalize a parent-child hierarchy into level columns; in a ragged hierarchy missing level values repeat the parent's value; the date dimension includes future dates for budgets and forecasts), dax/datesytd-function-dax (year_end_date such as \"6-30\", default 31 December), dax/sameperiodlastyear-function-dax, dax/lastnonblank-function-dax, dax/understanding-functions-for-parent-child-hierarchies-in-dax (PATH, PATHITEM, PATHLENGTH)."
+  ],
+  "validation": [
+    {
+      "kind": "notebook_ran",
+      "pass": "build_fpa_model.py ran to the end.",
+      "fail": "build_fpa_model.py stopped with an error; read its output."
+    },
+    {
+      "kind": "data_quality",
+      "path": "model/dim_date.parquet",
+      "format": "parquet",
+      "rules": [
+        {
+          "rule": "row_count",
+          "equals": 730
+        },
+        {
+          "rule": "unique",
+          "column": "date_key"
+        },
+        {
+          "rule": "unique",
+          "column": "date"
+        },
+        {
+          "rule": "not_null",
+          "columns": [
+            "date",
+            "fiscal_year",
+            "fiscal_month_no",
+            "fiscal_quarter",
+            "month_end"
+          ]
+        },
+        {
+          "rule": "accepted",
+          "column": "fiscal_year",
+          "values": [
+            "FY2025",
+            "FY2026"
+          ]
+        },
+        {
+          "rule": "accepted",
+          "column": "fiscal_quarter",
+          "values": [
+            "Q1",
+            "Q2",
+            "Q3",
+            "Q4"
+          ]
+        },
+        {
+          "rule": "range",
+          "column": "fiscal_month_no",
+          "min": 1,
+          "max": 12
+        }
+      ],
+      "pass": "dim_date covers FY2025 and FY2026 a day at a time, with its fiscal columns filled.",
+      "fail": "dim_date isn't right: every day from 1 July 2024 to 30 June 2026, each with a fiscal year named for the year it ends in (FY2025, FY2026), a quarter and a fiscal month from 1 to 12."
+    },
+    {
+      "kind": "config_matches",
+      "path": "out/calendar.json",
+      "rules": [
+        {
+          "path": "2024-07-01.fiscal_year",
+          "equals": "FY2025",
+          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June."
+        },
+        {
+          "path": "2024-07-01.fiscal_month_no",
+          "equals": 1,
+          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June."
+        },
+        {
+          "path": "2024-07-01.fiscal_quarter",
+          "equals": "Q1",
+          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June."
+        },
+        {
+          "path": "2025-06-30.fiscal_year",
+          "equals": "FY2025",
+          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June."
+        },
+        {
+          "path": "2025-06-30.fiscal_month_no",
+          "equals": 12,
+          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June."
+        },
+        {
+          "path": "2025-06-30.fiscal_quarter",
+          "equals": "Q4",
+          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June."
+        },
+        {
+          "path": "2025-12-31.fiscal_year",
+          "equals": "FY2026",
+          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June."
+        },
+        {
+          "path": "2025-12-31.fiscal_month_no",
+          "equals": 6,
+          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June."
+        },
+        {
+          "path": "2025-12-31.fiscal_quarter",
+          "equals": "Q2",
+          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June."
+        },
+        {
+          "path": "2026-01-01.fiscal_year",
+          "equals": "FY2026",
+          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June."
+        },
+        {
+          "path": "2026-01-01.fiscal_month_no",
+          "equals": 7,
+          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June."
+        },
+        {
+          "path": "2026-01-01.fiscal_quarter",
+          "equals": "Q3",
+          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June."
+        },
+        {
+          "path": "2026-04-15.fiscal_year",
+          "equals": "FY2026",
+          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June."
+        },
+        {
+          "path": "2026-04-15.fiscal_month_no",
+          "equals": 10,
+          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June."
+        },
+        {
+          "path": "2026-04-15.fiscal_quarter",
+          "equals": "Q4",
+          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June."
+        }
+      ],
+      "pass": "Your fiscal calendar puts each sample date in the right fiscal year, month and quarter.",
+      "fail": "A sample date is in the wrong fiscal year, month or quarter: see the detail."
+    },
+    {
+      "kind": "data_quality",
+      "path": "model/dim_org.parquet",
+      "format": "parquet",
+      "rules": [
+        {
+          "rule": "row_count",
+          "equals": 13
+        },
+        {
+          "rule": "unique",
+          "column": "cost_center"
+        },
+        {
+          "rule": "not_null",
+          "columns": [
+            "level1_code",
+            "level1",
+            "level2_code",
+            "level2",
+            "level3_code",
+            "level3",
+            "level4_code",
+            "level4",
+            "depth"
+          ]
+        },
+        {
+          "rule": "range",
+          "column": "depth",
+          "min": 1,
+          "max": 4
+        }
+      ],
+      "pass": "dim_org flattens the hierarchy into four filled levels, one row per cost centre.",
+      "fail": "dim_org isn't right: one row per cost centre in org.csv, with every level filled; a level below a member's depth repeats the member."
+    },
+    {
+      "kind": "data_quality",
+      "path": "model/fact_finance.parquet",
+      "format": "parquet",
+      "rules": [
+        {
+          "rule": "row_count",
+          "equals": 612
+        },
+        {
+          "rule": "unique",
+          "columns": [
+            "scenario",
+            "date_key",
+            "cost_center",
+            "account"
+          ]
+        },
+        {
+          "rule": "accepted",
+          "column": "scenario",
+          "values": [
+            "Actual",
+            "Budget",
+            "Forecast"
+          ]
+        },
+        {
+          "rule": "not_null",
+          "columns": [
+            "scenario",
+            "date_key",
+            "cost_center",
+            "account",
+            "amount_usd"
+          ]
+        }
+      ],
+      "pass": "fact_finance has one row per scenario, month end, cost centre and account.",
+      "fail": "fact_finance isn't at its grain: sum the postings to one row per scenario, month end, cost centre and account, for Actual, Budget and Forecast."
+    },
+    {
+      "kind": "data_quality",
+      "path": "model/fact_headcount.parquet",
+      "format": "parquet",
+      "rules": [
+        {
+          "rule": "row_count",
+          "equals": 144
+        },
+        {
+          "rule": "unique",
+          "columns": [
+            "date_key",
+            "cost_center"
+          ]
+        },
+        {
+          "rule": "not_null",
+          "columns": [
+            "date_key",
+            "cost_center",
+            "headcount"
+          ]
+        }
+      ],
+      "pass": "fact_headcount has one snapshot per month end and cost centre.",
+      "fail": "fact_headcount isn't at its grain: one row per month end and cost centre."
+    },
+    {
+      "kind": "data_quality",
+      "path": "model/fact_cash.parquet",
+      "format": "parquet",
+      "rules": [
+        {
+          "rule": "row_count",
+          "equals": 54
+        },
+        {
+          "rule": "unique",
+          "columns": [
+            "date_key",
+            "entity"
+          ]
+        },
+        {
+          "rule": "not_null",
+          "columns": [
+            "date_key",
+            "entity",
+            "cash_usd"
+          ]
+        }
+      ],
+      "pass": "fact_cash has one snapshot per month end and entity, in USD.",
+      "fail": "fact_cash isn't at its grain: one row per month end and entity, with cash_usd filled."
+    },
+    {
+      "kind": "config_matches",
+      "path": "out/measures.json",
+      "rules": [
+        {
+          "path": "by_org.products_revenue_fytd",
+          "min": 3399552.98,
+          "max": 3399554.98,
+          "why": "Revenue FYTD for level 2 Products: everything posted under it."
+        },
+        {
+          "path": "by_org.services_revenue_fytd",
+          "min": 2039345.51,
+          "max": 2039347.51,
+          "why": "Revenue FYTD for level 2 Services."
+        },
+        {
+          "path": "by_org.engineering_opex_fytd",
+          "min": 1121228.54,
+          "max": 1121230.54,
+          "why": "Opex FYTD for level 3 Engineering: its two teams roll up to it."
+        },
+        {
+          "path": "by_org.ceo_office_opex_fytd",
+          "min": 266798.23,
+          "max": 266800.23,
+          "why": "Opex FYTD for level 4 Office of the CEO: a ragged member, repeated down to level 4."
+        }
+      ],
+      "pass": "The org hierarchy rolls up the right totals at every level.",
+      "fail": "An org total in out/measures.json is off: see the detail."
+    },
+    {
+      "kind": "config_matches",
+      "path": "out/measures.json",
+      "rules": [
+        {
+          "path": "currency.field_service_revenue_fytd",
+          "min": 1523707.52,
+          "max": 1523709.52,
+          "why": "Field service books in EUR, and Finance's rule converts P&L at each month's average rate."
+        },
+        {
+          "path": "currency.training_revenue_fytd",
+          "min": 515636.99,
+          "max": 515638.99,
+          "why": "Training books in GBP, and Finance's rule converts P&L at each month's average rate."
+        },
+        {
+          "path": "currency.cash_de_2025_12",
+          "min": 854102.74,
+          "max": 854104.74,
+          "why": "Finance's rule converts balances such as cash at the month-end closing rate."
+        }
+      ],
+      "pass": "Each currency converts at the right rate.",
+      "fail": "A converted amount in out/measures.json is off: see the detail."
+    },
+    {
+      "kind": "config_matches",
+      "path": "out/measures.json",
+      "rules": [
+        {
+          "path": "revenue.month",
+          "min": 1005955.23,
+          "max": 1005957.23,
+          "why": "Current with December 2025 in context: that month's actuals."
+        },
+        {
+          "path": "revenue.fytd",
+          "min": 5438899.49,
+          "max": 5438901.49,
+          "why": "FYTD with December 2025 in context: 1 July to 31 December 2025."
+        },
+        {
+          "path": "revenue.py_fytd",
+          "min": 5212376.27,
+          "max": 5212378.27,
+          "why": "PY FYTD: the same dates a year earlier, 1 July to 31 December 2024."
+        },
+        {
+          "path": "revenue.yoy_pct",
+          "min": 0.0434,
+          "max": 0.0436,
+          "why": "YoY % as a fraction to 4 decimal places."
+        },
+        {
+          "path": "opex.month",
+          "min": 814285.25,
+          "max": 814287.25,
+          "why": "Current with December 2025 in context: that month's actuals."
+        },
+        {
+          "path": "opex.fytd",
+          "min": 4692504.7,
+          "max": 4692506.7,
+          "why": "FYTD with December 2025 in context: 1 July to 31 December 2025."
+        },
+        {
+          "path": "opex.py_fytd",
+          "min": 4496725.75,
+          "max": 4496727.75,
+          "why": "PY FYTD: the same dates a year earlier, 1 July to 31 December 2024."
+        },
+        {
+          "path": "opex.yoy_pct",
+          "min": 0.0434,
+          "max": 0.0436,
+          "why": "YoY % as a fraction to 4 decimal places."
+        }
+      ],
+      "pass": "The time intelligence items return the right numbers for Revenue and Opex.",
+      "fail": "A time intelligence number for Revenue or Opex is off: see the detail."
+    },
+    {
+      "kind": "config_matches",
+      "path": "out/measures.json",
+      "rules": [
+        {
+          "path": "headcount.month",
+          "equals": 83,
+          "why": "The snapshot at 31 December 2025."
+        },
+        {
+          "path": "headcount.fytd",
+          "equals": 83,
+          "why": "FYTD of a snapshot is still the last snapshot in the period, never the six month ends added up."
+        },
+        {
+          "path": "headcount.py_fytd",
+          "equals": 71,
+          "why": "PY FYTD: the snapshot at 31 December 2024."
+        },
+        {
+          "path": "headcount.yoy_pct",
+          "min": 0.1689,
+          "max": 0.1691,
+          "why": "YoY % as a fraction to 4 decimal places."
+        },
+        {
+          "path": "cash.month",
+          "min": 3509796.75,
+          "max": 3509798.75,
+          "why": "The snapshot at 31 December 2025."
+        },
+        {
+          "path": "cash.fytd",
+          "min": 3509796.75,
+          "max": 3509798.75,
+          "why": "FYTD of a snapshot is still the last snapshot in the period, never the six month ends added up."
+        },
+        {
+          "path": "cash.py_fytd",
+          "min": 3447730.32,
+          "max": 3447732.32,
+          "why": "PY FYTD: the snapshot at 31 December 2024."
+        },
+        {
+          "path": "cash.yoy_pct",
+          "min": 0.0179,
+          "max": 0.0181,
+          "why": "YoY % as a fraction to 4 decimal places."
+        }
+      ],
+      "pass": "Headcount and cash are taken at the last snapshot in context, through every calculation item.",
+      "fail": "A headcount or cash number in out/measures.json is off: see the detail."
+    },
+    {
+      "kind": "config_matches",
+      "path": "out/measures.json",
+      "rules": [
+        {
+          "path": "revenue.budget_fytd",
+          "min": 5446363.2,
+          "max": 5446365.2,
+          "why": "Budget FYTD: the Budget scenario from 1 July to 31 December 2025."
+        },
+        {
+          "path": "revenue.var_budget",
+          "min": -7464.71,
+          "max": -7462.71,
+          "why": "Var to Budget is actual minus budget: negative when actuals are below budget."
+        },
+        {
+          "path": "revenue.var_budget_pct",
+          "min": -0.0015,
+          "max": -0.0013,
+          "why": "Var to Budget % is Var to Budget over Budget FYTD, to 4 decimal places."
+        },
+        {
+          "path": "revenue.fy_outlook",
+          "min": 10820976.62,
+          "max": 10820978.62,
+          "why": "FY Outlook: actuals July to December 2025 plus the forecast for January to June 2026."
+        },
+        {
+          "path": "opex.budget_fytd",
+          "min": 4806096.6,
+          "max": 4806098.6,
+          "why": "Budget FYTD: the Budget scenario from 1 July to 31 December 2025."
+        },
+        {
+          "path": "opex.var_budget",
+          "min": -113592.9,
+          "max": -113590.9,
+          "why": "Var to Budget is actual minus budget: negative when actuals are below budget."
+        },
+        {
+          "path": "opex.var_budget_pct",
+          "min": -0.0237,
+          "max": -0.0235,
+          "why": "Var to Budget % is Var to Budget over Budget FYTD, to 4 decimal places."
+        },
+        {
+          "path": "opex.fy_outlook",
+          "min": 9441547.46,
+          "max": 9441549.46,
+          "why": "FY Outlook: actuals July to December 2025 plus the forecast for January to June 2026."
+        }
+      ],
+      "pass": "Budget, variance and the full-year outlook are right.",
+      "fail": "A budget, variance or outlook number in out/measures.json is off: see the detail."
+    },
+    {
+      "kind": "config_matches",
+      "path": "out/model.json",
+      "rules": [
+        {
+          "path": "discourage_implicit_measures",
+          "equals": true,
+          "why": "A calculation group applies only to explicit measures, so the model must discourage implicit ones."
+        },
+        {
+          "path": "date_table.table",
+          "equals": "dim_date"
+        },
+        {
+          "path": "date_table.fiscal_year_end",
+          "equals": "6-30",
+          "why": "DATESYTD takes the fiscal year end as a string such as \"6-30\"."
+        },
+        {
+          "path": "calculation_groups",
+          "count": 1
+        },
+        {
+          "path": "calculation_groups.0.name",
+          "equals": "Time Intelligence"
+        },
+        {
+          "path": "calculation_groups.0.precedence",
+          "equals": 20
+        },
+        {
+          "path": "calculation_groups.0.items",
+          "count": 8,
+          "why": "Current, FYTD, PY FYTD, YoY %, Budget FYTD, Var to Budget, Var to Budget % and FY Outlook."
+        },
+        {
+          "path": "calculation_groups.0.items",
+          "count": 2,
+          "where": {
+            "format_string": "0.0%"
+          },
+          "why": "The two percentage items override the measure's format with \"0.0%\"."
+        },
+        {
+          "path": "measures",
+          "count": 2,
+          "where": {
+            "semi_additive": true
+          },
+          "why": "Headcount and Cash are snapshots."
+        },
+        {
+          "path": "measures",
+          "count": 2,
+          "where": {
+            "format_string_expression": true
+          },
+          "why": "Revenue and Opex carry the dynamic format string."
+        }
+      ],
+      "pass": "out/model.json documents the calculation group, its format strings and the model settings it needs.",
+      "fail": "out/model.json doesn't document the model the lesson asks for: see the detail."
+    },
+    {
+      "kind": "config_matches",
+      "path": "out/formats.json",
+      "rules": [
+        {
+          "path": "revenue.month",
+          "equals": "$#,0.0,,\"M\"",
+          "why": "A calculation item's format string expression wins over the measure's dynamic format string; an item without one keeps the measure's format, worked out from the cell's value."
+        },
+        {
+          "path": "revenue.fytd",
+          "equals": "$#,0.0,,\"M\"",
+          "why": "A calculation item's format string expression wins over the measure's dynamic format string; an item without one keeps the measure's format, worked out from the cell's value."
+        },
+        {
+          "path": "revenue.yoy_pct",
+          "equals": "0.0%",
+          "why": "A calculation item's format string expression wins over the measure's dynamic format string; an item without one keeps the measure's format, worked out from the cell's value."
+        },
+        {
+          "path": "revenue.var_budget",
+          "equals": "$#,0,\"K\"",
+          "why": "A calculation item's format string expression wins over the measure's dynamic format string; an item without one keeps the measure's format, worked out from the cell's value."
+        },
+        {
+          "path": "revenue.var_budget_pct",
+          "equals": "0.0%",
+          "why": "A calculation item's format string expression wins over the measure's dynamic format string; an item without one keeps the measure's format, worked out from the cell's value."
+        },
+        {
+          "path": "opex.month",
+          "equals": "$#,0,\"K\"",
+          "why": "A calculation item's format string expression wins over the measure's dynamic format string; an item without one keeps the measure's format, worked out from the cell's value."
+        },
+        {
+          "path": "opex.fytd",
+          "equals": "$#,0.0,,\"M\"",
+          "why": "A calculation item's format string expression wins over the measure's dynamic format string; an item without one keeps the measure's format, worked out from the cell's value."
+        },
+        {
+          "path": "opex.var_budget",
+          "equals": "$#,0,\"K\"",
+          "why": "A calculation item's format string expression wins over the measure's dynamic format string; an item without one keeps the measure's format, worked out from the cell's value."
+        },
+        {
+          "path": "headcount.fytd",
+          "equals": "#,0",
+          "why": "A calculation item's format string expression wins over the measure's dynamic format string; an item without one keeps the measure's format, worked out from the cell's value."
+        },
+        {
+          "path": "headcount.yoy_pct",
+          "equals": "0.0%",
+          "why": "A calculation item's format string expression wins over the measure's dynamic format string; an item without one keeps the measure's format, worked out from the cell's value."
+        },
+        {
+          "path": "cash.month",
+          "equals": "$#,0.0,,\"M\"",
+          "why": "A calculation item's format string expression wins over the measure's dynamic format string; an item without one keeps the measure's format, worked out from the cell's value."
+        }
+      ],
+      "pass": "Each cell gets the format string the model would apply.",
+      "fail": "A cell in out/formats.json has the wrong format string: see the detail."
+    },
+    {
+      "kind": "artifact_present",
+      "items": [
+        {
+          "path": "out/findings.md",
+          "kind": "file",
+          "min_bytes": 300
+        }
+      ],
+      "pass": "Your variance commentary is there.",
+      "fail": "Write your variance commentary to out/findings.md: the half-year against last year, budget and outlook."
+    }
+  ]
+}

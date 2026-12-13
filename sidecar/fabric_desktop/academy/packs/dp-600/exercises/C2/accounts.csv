@@ -1,0 +1,7 @@
+account,account_name,account_type
+4000,Product revenue,Revenue
+4100,Service revenue,Revenue
+5000,Salaries,Expense
+5100,Travel,Expense
+5200,Materials,Expense
+5300,Rent and facilities,Expense

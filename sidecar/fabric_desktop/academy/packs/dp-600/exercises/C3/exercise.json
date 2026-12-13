@@ -1,0 +1,311 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "C3",
+  "version": 1,
+  "status": "draft",
+  "title": "Capstone: a manufacturing and supply chain star with several fact tables",
+  "objectives": [
+    "2.2.3",
+    "3.1.3",
+    "3.2.1",
+    "3.2.2"
+  ],
+  "objective_text": "Turn messy production, quality, inventory, shipment and supplier extracts into a star schema with five fact tables, a product-supplier bridge and an unknown member, then rewrite a slow scorecard query so it reads the star and returns numbers finance can trust, including a semi-additive inventory count.",
+  "scenario": "Kestrel Valve Works makes valves, pumps and fittings in three plants. The plant team's scorecard reads raw extracts with a correlated subquery per number, and finance has stopped trusting it: suppliers appear twice, some runs were extracted twice, plant codes arrive in the wrong case, shipments name a part the product master doesn't have, and inventory counts are added up over weeks. You build the model the scorecard should read, and the scorecard itself.",
+  "prerequisites": [],
+  "minutes": 180,
+  "mode": "challenge",
+  "class": "local_verified",
+  "adapter": "duckdb_lab",
+  "engine_label": "DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "scorecard.sql",
+  "files": [
+    "measures.dax",
+    "findings.md"
+  ],
+  "datasets": [
+    {
+      "name": "src_production_runs",
+      "rows": 543,
+      "size": "small",
+      "seeded": "arithmetic on row numbers in setup.sql, the same on every run"
+    },
+    {
+      "name": "src_quality_inspections",
+      "rows": 589,
+      "size": "small",
+      "seeded": "arithmetic on row numbers in setup.sql, the same on every run"
+    },
+    {
+      "name": "src_inventory_snapshots",
+      "rows": 390,
+      "size": "small",
+      "seeded": "arithmetic on row numbers in setup.sql, the same on every run"
+    },
+    {
+      "name": "src_shipments",
+      "rows": 300,
+      "size": "small",
+      "seeded": "arithmetic on row numbers in setup.sql, the same on every run"
+    },
+    {
+      "name": "src_supplier_receipts",
+      "rows": 120,
+      "size": "small",
+      "seeded": "arithmetic on row numbers in setup.sql, the same on every run"
+    },
+    {
+      "name": "src_plants, src_products, src_suppliers, src_product_suppliers",
+      "rows": 36,
+      "size": "small",
+      "seeded": "fixed values in setup.sql"
+    }
+  ],
+  "parity": null,
+  "starting_environment": "Nine src_ tables of extracts, and scorecard.sql holding the plant team's current query. measures.dax holds the report's DAX measures, and findings.md is an outline for your write-up.",
+  "required": [
+    "dim_plant, dim_product, dim_supplier and dim_date, each with one row per member and a surrogate key. dim_product has a -1 Unknown member; dim_supplier has one row per supplier code, with the newest name.",
+    "bridge_product_supplier has one row per product and approved supplier, with both keys found.",
+    "fact_production, fact_quality, fact_inventory, fact_shipment and fact_receipt carry dimension keys. Each production run is in fact_production once; quality carries the run's date, plant and product keys; a shipment for a product the master doesn't have keeps its row with product_key -1.",
+    "The src_ tables are exactly as they started.",
+    "The last statement is the scorecard: kpi, slice, value, one row per KPI and plant or supplier, as the lesson lists, read from your star without a correlated subquery in a SELECT list, a cross join, or a function on a column in WHERE."
+  ],
+  "expected": {
+    "description": "Ten tables as listed under required, and a 25-row scorecard: five plant KPIs for three plants and two supplier KPIs for five suppliers."
+  },
+  "validation": [
+    {
+      "kind": "table_shape",
+      "table": "dim_product",
+      "columns": {
+        "product_key": "",
+        "product_code": "",
+        "product_name": "",
+        "family": ""
+      },
+      "unique": [
+        "product_key"
+      ],
+      "not_null": [
+        "product_key",
+        "product_code"
+      ],
+      "pass": "dim_product has a unique surrogate key.",
+      "fail": "dim_product's columns or keys are off: see the detail."
+    },
+    {
+      "kind": "table_shape",
+      "table": "dim_supplier",
+      "columns": {
+        "supplier_key": "",
+        "supplier_code": "",
+        "supplier_name": "",
+        "country": ""
+      },
+      "unique": [
+        "supplier_code"
+      ],
+      "not_null": [
+        "supplier_key",
+        "supplier_code",
+        "supplier_name"
+      ],
+      "pass": "dim_supplier has one row per supplier.",
+      "fail": "A supplier is in dim_supplier more than once: the two purchasing systems both send SUP-03."
+    },
+    {
+      "kind": "table_shape",
+      "table": "bridge_product_supplier",
+      "columns": {
+        "product_key": "",
+        "supplier_key": ""
+      },
+      "unique": [
+        "product_key",
+        "supplier_key"
+      ],
+      "not_null": [
+        "product_key",
+        "supplier_key"
+      ],
+      "pass": "The bridge holds each product and supplier pair once, with both keys.",
+      "fail": "bridge_product_supplier has a pair twice or a key it couldn't find: the approved-supplier list was typed by hand."
+    },
+    {
+      "kind": "table_shape",
+      "table": "fact_production",
+      "columns": {
+        "run_id": "",
+        "date_key": "",
+        "plant_key": "",
+        "product_key": "",
+        "units_good": "",
+        "units_scrap": ""
+      },
+      "unique": [
+        "run_id"
+      ],
+      "not_null": [
+        "run_id",
+        "date_key",
+        "plant_key",
+        "product_key"
+      ],
+      "pass": "Each production run is in fact_production once, with all its keys.",
+      "fail": "fact_production has a run twice or a key missing: three runs were extracted twice, and some plant codes arrive in lower case."
+    },
+    {
+      "kind": "table_shape",
+      "table": "fact_quality",
+      "columns": {
+        "inspection_id": "",
+        "date_key": "",
+        "plant_key": "",
+        "product_key": "",
+        "inspected_units": "",
+        "defects": ""
+      },
+      "unique": [
+        "inspection_id"
+      ],
+      "not_null": [
+        "date_key",
+        "plant_key",
+        "product_key"
+      ],
+      "pass": "Inspections carry the date, plant and product keys, so quality relates to the dimensions.",
+      "fail": "fact_quality doesn't carry the dimension keys: relate it to the dimensions, not to fact_production."
+    },
+    {
+      "kind": "table_shape",
+      "table": "fact_shipment",
+      "columns": {
+        "shipment_id": "",
+        "ship_date_key": "",
+        "promised_date_key": "",
+        "delivered_date_key": "",
+        "plant_key": "",
+        "product_key": "",
+        "units": ""
+      },
+      "unique": [
+        "shipment_id"
+      ],
+      "not_null": [
+        "ship_date_key",
+        "promised_date_key",
+        "plant_key",
+        "product_key"
+      ],
+      "pass": "Every shipment has its keys, including those for a part the master doesn't have.",
+      "fail": "fact_shipment has an empty key: a shipment whose product isn't found gets the Unknown member, not NULL."
+    },
+    {
+      "kind": "integrity",
+      "child": "fact_shipment",
+      "column": "product_key",
+      "parent": "dim_product",
+      "pass": "Every shipment finds its product, the Unknown member included.",
+      "fail": "Some shipments point at a product_key that dim_product doesn't have: is there a -1 row for them to find?"
+    },
+    {
+      "kind": "table_shape",
+      "table": "fact_inventory",
+      "columns": {
+        "date_key": "",
+        "plant_key": "",
+        "product_key": "",
+        "on_hand_units": ""
+      },
+      "unique": [
+        "date_key",
+        "plant_key",
+        "product_key"
+      ],
+      "not_null": [
+        "date_key",
+        "plant_key",
+        "product_key"
+      ],
+      "pass": "fact_inventory holds one count per Friday, plant and product.",
+      "fail": "fact_inventory's grain is off: one count per date, plant and product."
+    },
+    {
+      "kind": "unchanged",
+      "tables": [
+        "src_plants",
+        "src_products",
+        "src_suppliers",
+        "src_product_suppliers",
+        "src_production_runs",
+        "src_quality_inspections",
+        "src_inventory_snapshots",
+        "src_shipments",
+        "src_supplier_receipts"
+      ],
+      "pass": "The source extracts are as they started.",
+      "fail": "Your SQL changed a src_ table. Clean the data on its way into the star; leave the extracts as they arrived."
+    },
+    {
+      "kind": "no_findings",
+      "rules": [
+        "SQ015",
+        "SQ006",
+        "SQ002"
+      ],
+      "pass": "No correlated subquery in a SELECT list, no cross join and no function on a column in WHERE.",
+      "fail": "Your SQL still has a pattern that does more work than it needs: see the detail."
+    },
+    {
+      "kind": "result_matches",
+      "pass": "The scorecard returns the numbers the measures should.",
+      "fail": "The scorecard's numbers aren't right: check inventory over time, shipments for unknown products, duplicate runs and the bridge."
+    }
+  ],
+  "verifies": [
+    "Your SQL ran on this PC and built the dimensions, bridge and fact tables with the keys, grain and unknown member the checks ask for, without changing the source extracts.",
+    "Your scorecard query returns the same 25 numbers as the reference, including the last-count inventory and the supplier exposure through the bridge, and has no correlated subquery in a SELECT list, cross join, or function on a column in WHERE."
+  ],
+  "does_not_verify": [
+    "The DAX in measures.dax isn't run or read: no DAX engine runs here. Your SQL reproduces the numbers those measures should return, and the SLOW rewrites are for your portfolio.",
+    "No semantic model is built: relationships, cross-filter directions and storage mode aren't set or checked. C5 checks a model's relationships.",
+    "Speed isn't measured. The no_findings check reads your SQL for patterns that do extra work; it doesn't time anything, and Performance analyzer isn't used.",
+    "findings.md isn't graded.",
+    "Nothing runs in Fabric."
+  ],
+  "hints": [
+    "Write a query that counts each problem before you fix it: supplier codes per upper(trim(code)), runs per run_id, shipments whose product isn't in src_products.",
+    "Match codes on upper(trim(code)) on the way into the star; leave the src_ tables as they are.",
+    "For dim_supplier, keep the newest record of each code: QUALIFY row_number() OVER (PARTITION BY code ORDER BY updated_at DESC) = 1.",
+    "Add the Unknown member to dim_product with UNION ALL, and LEFT JOIN facts to products with coalesce(product_key, -1).",
+    "fact_quality gets its keys by joining inspections to fact_production on run_id once, at load time. The scorecard then never joins two facts.",
+    "Closing inventory for March is the sum at the last count date in March, not over every count in March.",
+    "Supplier exposure joins fact_shipment to the bridge on product_key, then to dim_supplier."
+  ],
+  "explanation": "A star schema classifies each table as a dimension, which describes a business entity, or a fact, which stores events or observations; here production runs, inspections, inventory counts, shipments and receipts are five facts sharing the plant, product and date dimensions. Each dimension gets a surrogate key and one row per member: suppliers arrive twice from two purchasing systems, so the newest record wins, and codes are matched on upper(trim(code)) because the natural keys were typed by hand. A row in a dimension can represent a missing or unknown state, with -1 for a lookup failure during a fact load, so a shipment for a part the master doesn't have keeps its row and its units instead of vanishing. Products and suppliers are a many-to-many relationship between two dimensions, which a bridging table models: one row per product and approved supplier, so a product with two suppliers counts toward both and the supplier rows don't add up to the total. Inventory is a periodic snapshot, whose measures are semi-additive: you can sum on-hand units across plants and products, never across the Friday counts, so March's closing inventory is the last count in March. Quality inspections get the run's date, plant and product keys at load time, because relating two fact tables directly with a many-to-many relationship isn't recommended; fact tables relate to dimension tables with one-to-many relationships. Finally the scorecard reads the star with joins and grouped CTEs instead of the plant team's correlated subquery per number. In DAX the same ideas apply: a Boolean filter argument instead of FILTER over a whole table, and a variable instead of evaluating the same expression twice.",
+  "troubleshooting": [
+    "dim_supplier has SUP-03 twice: you kept both purchasing systems' records. Keep the newest.",
+    "bridge_product_supplier has an empty supplier_key: 'sup-03 ' doesn't equal 'SUP-03' until you trim and upper it.",
+    "fact_production has 543 rows: three runs were extracted twice. It should have 540.",
+    "The integrity check fails on fact_shipment: the four PRD-099 shipments point at -1, and dim_product needs a -1 row.",
+    "closing_inventory_mar is about four times too big: you added every March count instead of taking the last one.",
+    "on_time_ship_pct is a little off for two plants: an inner join to dim_product dropped the PRD-099 shipments."
+  ],
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/guidance/star-schema",
+    "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-dimension-tables",
+    "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-fact-tables",
+    "https://learn.microsoft.com/power-bi/guidance/relationships-many-to-many",
+    "https://learn.microsoft.com/dax/best-practices/dax-avoid-avoid-filter-as-filter-argument",
+    "https://learn.microsoft.com/dax/best-practices/dax-variables"
+  ],
+  "reset": "Reset rebuilds the src_ tables from setup.sql, removes the tables your SQL made, and puts the starter scorecard.sql back.",
+  "review_notes": [
+    "LOCAL VERIFIED on DuckDB; Kestrel Valve Works and all its data are made up, generated by arithmetic on row numbers in setup.sql.",
+    "Stages: dim_product, dim_supplier, bridge, fact_production, fact_quality and fact_shipment shape; fact_shipment to dim_product integrity; fact_inventory grain; src_ tables unchanged; no SQ015, SQ006 or SQ002 findings; scorecard result. Eleven planted wrong answers and every stage fails at least one of them; the inventory-summed and orphans-dropped answers fail only the scorecard. An alternative answer (views, arg_max for the newest supplier, keys numbered from 10 and 100, a different scorecard shape) passes.",
+    "Objectives 3.2.1 and 3.2.2 are only partly covered: 3.2.1 by rewriting the plant team's correlated-subquery SQL (checked by the SQL practice rules, not timed), and 3.2.2 by the SLOW DAX rewrites in measures.dax, which nothing grades until a DAX lab exists. The registry may prefer to list C3 under 2.2.3 and 3.1.3 only.",
+    "Learn pages read with WebFetch (stored copies, retrieved 2026-11-22 to 2026-12-13; the tool may have served a stored copy): power-bi/guidance/star-schema (classify tables as dimension or fact; surrogate key; one-to-many with the one side a dimension; factless fact as bridging table, best practice for relating two dimensions), fabric/data-warehouse/dimensional-modeling-dimension-tables (surrogate keys recommended; natural key; rows for missing, unknown, N/A or error states; -1 Unknown for a lookup failure during a fact load; conformed dimensions), fabric/data-warehouse/dimensional-modeling-fact-tables (transaction, periodic snapshot and accumulating snapshot facts; periodic snapshot measures are always semi-additive and can't be summed across other time periods; dimension keys NOT NULL with special members), power-bi/guidance/relationships-many-to-many (bridging table; one bi-directional relationship to the fact; don't relate two fact tables directly with many-to-many, use dimensions; non-additive customer balances), dax/best-practices/dax-avoid-avoid-filter-as-filter-argument (FILTER evaluates for each row; pass Boolean filter arguments; KEEPFILTERS), dax/best-practices/dax-variables (repeated expression evaluated twice; a variable halves query time in the example), dax/lastnonblank-function-dax (last value of a column where the expression isn't blank), dax/divide-function-dax (BLANK or an alternate result on division by zero)."
+  ]
+}

@@ -1,0 +1,132 @@
+{
+  "_about": "Larkspur Sales, the semantic model as it is today, described as data. Copy it to out/model.json and repair it there. A relationship goes from the many side (from) to the one side (to), as Table[Column]; cardinality is many-to-one, one-to-one or many-to-many; cross_filter is single or both; active is true or false. A role filters one table: rows where column equals compare_to, which is a quoted text value or one of USERPRINCIPALNAME() and USERNAME(). workspace_roles gives each group's role in the workspace: Admin, Member, Contributor or Viewer. The measures' DAX is in measures.dax. Add a description to every table and measure.",
+  "name": "Larkspur Sales",
+  "storage_mode": "Import",
+  "tables": {
+    "Sales": {
+      "kind": "fact",
+      "source": "Sales"
+    },
+    "Customer": {
+      "kind": "dimension",
+      "source": "Customer"
+    },
+    "Product": {
+      "kind": "dimension",
+      "source": "Product"
+    },
+    "Store": {
+      "kind": "dimension",
+      "source": "Store"
+    },
+    "Region": {
+      "kind": "dimension",
+      "source": "Region"
+    },
+    "Date": {
+      "kind": "dimension",
+      "source": "Date"
+    },
+    "Promotion": {
+      "kind": "dimension",
+      "source": "Promotion"
+    },
+    "PromotionProduct": {
+      "kind": "bridge",
+      "source": "PromotionProduct"
+    }
+  },
+  "relationships": [
+    {
+      "from": "Sales[CustomerID]",
+      "to": "Customer[CustomerID]",
+      "cardinality": "many-to-many",
+      "cross_filter": "both",
+      "active": true
+    },
+    {
+      "from": "Sales[OrderDateKey]",
+      "to": "Date[DateKey]",
+      "cardinality": "many-to-one",
+      "cross_filter": "single",
+      "active": true
+    },
+    {
+      "from": "Sales[ShipDateKey]",
+      "to": "Date[DateKey]",
+      "cardinality": "many-to-one",
+      "cross_filter": "single",
+      "active": true
+    },
+    {
+      "from": "Sales[ProductKey]",
+      "to": "Product[ProductKey]",
+      "cardinality": "many-to-one",
+      "cross_filter": "single",
+      "active": true
+    },
+    {
+      "from": "Sales[ProductKey]",
+      "to": "PromotionProduct[ProductKey]",
+      "cardinality": "many-to-many",
+      "cross_filter": "both",
+      "active": true
+    },
+    {
+      "from": "PromotionProduct[PromotionKey]",
+      "to": "Promotion[PromotionKey]",
+      "cardinality": "many-to-one",
+      "cross_filter": "single",
+      "active": true
+    },
+    {
+      "from": "Sales[StoreKey]",
+      "to": "Store[StoreKey]",
+      "cardinality": "many-to-one",
+      "cross_filter": "single",
+      "active": true
+    },
+    {
+      "from": "Store[Region]",
+      "to": "Region[Region]",
+      "cardinality": "many-to-one",
+      "cross_filter": "single",
+      "active": false
+    }
+  ],
+  "measures": {
+    "Total Sales": {
+      "table": "Sales"
+    },
+    "Total Cost": {
+      "table": "Sales"
+    },
+    "Margin %": {
+      "table": "Sales"
+    },
+    "Large Order Sales": {
+      "table": "Sales"
+    },
+    "Sales YoY %": {
+      "table": "Sales"
+    },
+    "Sales by Ship Date": {
+      "table": "Sales"
+    }
+  },
+  "roles": {
+    "Regional Managers": {
+      "table": "Region",
+      "column": "Region",
+      "compare_to": "\"West\"",
+      "members": [
+        "RegionalManagers"
+      ]
+    }
+  },
+  "workspace_roles": {
+    "ModelOwners": "Admin",
+    "RegionalManagers": "Contributor",
+    "SalesAnalysts": "Viewer"
+  }
+}

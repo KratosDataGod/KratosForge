@@ -1,0 +1,6 @@
+visual,measures,dax_query_ms,visual_display_ms,other_ms
+Sales by region matrix,Total Sales;Large Order Sales;Margin %,4820,140,60
+Store map,Total Sales,210,2950,90
+Sales YoY card,Sales YoY %,1680,35,40
+Top products bar,Total Sales,190,85,410
+Ship date line,Sales by Ship Date,260,120,55

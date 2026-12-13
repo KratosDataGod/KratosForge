@@ -1,0 +1,45 @@
+// C2 Aldergrove FP&A: the semantic model's measures and calculation group. Finish the TODOs and keep this file in
+// your portfolio. Nothing runs it here: Check my work grades the numbers and format strings your script reports.
+// dim_date is marked as the date table on dim_date[date]. The fiscal year ends on 30 June.
+
+// ---- Base measures. They don't filter the scenario: the calculation items do.
+Revenue =
+    CALCULATE ( SUM ( fact_finance[amount_usd] ), dim_account[account_type] = "Revenue" )
+    // Format string expression (dynamic):
+    //     IF ( ABS ( SELECTEDMEASURE () ) >= 1000000, "$#,0.0,,""M""", "$#,0,""K""" )
+
+Opex =
+    CALCULATE ( SUM ( fact_finance[amount_usd] ), dim_account[account_type] = "Expense" )
+    // Format string expression: the same as Revenue's.
+
+// TODO Headcount: the headcount on the last date in context that has a snapshot. Format "#,0".
+Headcount =
+
+// TODO Cash: cash_usd on the last date in context that has a snapshot. Format "$#,0.0,,""M""".
+Cash =
+
+// ---- Calculation group 'Time Intelligence', column [Time Calculation], precedence 20.
+// Current, FYTD and PY FYTD show the Actual scenario.
+Current = CALCULATE ( SELECTEDMEASURE (), fact_finance[scenario] = "Actual" )
+// TODO FYTD: Actual from 1 July to the last date in context (DATESYTD with the fiscal year end).
+FYTD =
+// TODO PY FYTD: FYTD for the same dates a year earlier.
+PY FYTD =
+// TODO YoY %: (FYTD - PY FYTD) / PY FYTD. Format string expression: "0.0%".
+YoY % =
+// TODO Budget FYTD: the Budget scenario over the FYTD dates.
+Budget FYTD =
+// TODO Var to Budget: FYTD - Budget FYTD.
+Var to Budget =
+// TODO Var to Budget %: Var to Budget / Budget FYTD. Format string expression: "0.0%".
+Var to Budget % =
+// FY Outlook: Actual for the months closed so far (to 31 December 2025) plus Forecast for the rest of the fiscal
+// year in context.
+FY Outlook =
+    VAR lastClosed = DATE ( 2025, 12, 31 )
+    VAR fy = MAX ( dim_date[fiscal_year] )
+    RETURN
+        CALCULATE ( SELECTEDMEASURE (), REMOVEFILTERS ( dim_date ), dim_date[fiscal_year] = fy,
+                    dim_date[date] <= lastClosed, fact_finance[scenario] = "Actual" )
+            + CALCULATE ( SELECTEDMEASURE (), REMOVEFILTERS ( dim_date ), dim_date[fiscal_year] = fy,
+                          dim_date[date] > lastClosed, fact_finance[scenario] = "Forecast" )

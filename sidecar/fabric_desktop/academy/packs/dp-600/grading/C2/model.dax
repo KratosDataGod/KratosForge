@@ -1,0 +1,49 @@
+// C2 Aldergrove FP&A: reference measures and calculation group. Kept for a future DAX lab; the checks grade the
+// numbers and format strings.
+
+Revenue =
+    CALCULATE ( SUM ( fact_finance[amount_usd] ), dim_account[account_type] = "Revenue" )
+    // Format string expression: IF ( ABS ( SELECTEDMEASURE () ) >= 1000000, "$#,0.0,,""M""", "$#,0,""K""" )
+
+Opex =
+    CALCULATE ( SUM ( fact_finance[amount_usd] ), dim_account[account_type] = "Expense" )
+    // Format string expression: the same as Revenue's.
+
+Headcount =
+    CALCULATE (
+        SUM ( fact_headcount[headcount] ),
+        LASTNONBLANK ( dim_date[date], CALCULATE ( SUM ( fact_headcount[headcount] ) ) )
+    )   // Format "#,0"
+
+Cash =
+    CALCULATE (
+        SUM ( fact_cash[cash_usd] ),
+        LASTNONBLANK ( dim_date[date], CALCULATE ( SUM ( fact_cash[cash_usd] ) ) )
+    )   // Format "$#,0.0,,""M"""
+
+// Calculation group 'Time Intelligence', column [Time Calculation], precedence 20. Discourage implicit measures: on.
+Current = CALCULATE ( SELECTEDMEASURE (), fact_finance[scenario] = "Actual" )
+FYTD = CALCULATE ( SELECTEDMEASURE (), DATESYTD ( dim_date[date], "6-30" ), fact_finance[scenario] = "Actual" )
+PY FYTD =
+    CALCULATE ( SELECTEDMEASURE (), SAMEPERIODLASTYEAR ( dim_date[date] ), 'Time Intelligence'[Time Calculation] = "FYTD" )
+YoY % =   // format string expression "0.0%"
+    VAR cy = CALCULATE ( SELECTEDMEASURE (), 'Time Intelligence'[Time Calculation] = "FYTD" )
+    VAR py = CALCULATE ( SELECTEDMEASURE (), 'Time Intelligence'[Time Calculation] = "PY FYTD" )
+    RETURN DIVIDE ( cy - py, py )
+Budget FYTD = CALCULATE ( SELECTEDMEASURE (), DATESYTD ( dim_date[date], "6-30" ), fact_finance[scenario] = "Budget" )
+Var to Budget =
+    CALCULATE ( SELECTEDMEASURE (), 'Time Intelligence'[Time Calculation] = "FYTD" )
+        - CALCULATE ( SELECTEDMEASURE (), 'Time Intelligence'[Time Calculation] = "Budget FYTD" )
+Var to Budget % =   // format string expression "0.0%"
+    DIVIDE (
+        CALCULATE ( SELECTEDMEASURE (), 'Time Intelligence'[Time Calculation] = "Var to Budget" ),
+        CALCULATE ( SELECTEDMEASURE (), 'Time Intelligence'[Time Calculation] = "Budget FYTD" )
+    )
+FY Outlook =
+    VAR lastClosed = DATE ( 2025, 12, 31 )
+    VAR fy = MAX ( dim_date[fiscal_year] )
+    RETURN
+        CALCULATE ( SELECTEDMEASURE (), REMOVEFILTERS ( dim_date ), dim_date[fiscal_year] = fy,
+                    dim_date[date] <= lastClosed, fact_finance[scenario] = "Actual" )
+            + CALCULATE ( SELECTEDMEASURE (), REMOVEFILTERS ( dim_date ), dim_date[fiscal_year] = fy,
+                          dim_date[date] > lastClosed, fact_finance[scenario] = "Forecast" )

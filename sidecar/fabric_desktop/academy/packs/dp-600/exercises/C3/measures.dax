@@ -1,0 +1,59 @@
+// C3 Kestrel Valve Works: the measures the plant and supplier report will use on your star.
+// Nothing here is run on this PC. The scorecard query you write in scorecard.sql must return the numbers
+// these measures return; keep this file with your portfolio, and rewrite the two marked SLOW.
+// Table and column names are the ones in scorecard.sql.
+
+Units Good = SUM ( fact_production[units_good] )
+
+Scrap Rate % =
+VAR Good = SUM ( fact_production[units_good] )
+VAR Scrap = SUM ( fact_production[units_scrap] )
+RETURN DIVIDE ( Scrap, Good + Scrap ) * 100
+
+Defect Rate % =
+DIVIDE ( SUM ( fact_quality[defects] ), SUM ( fact_quality[inspected_units] ) ) * 100
+
+// On hand is a count taken every Friday, not a movement: it adds up across plants and products,
+// never across dates. Take the last date in the filter context that has a count.
+Closing Inventory =
+CALCULATE (
+    SUM ( fact_inventory[on_hand_units] ),
+    LASTNONBLANK ( dim_date[date], CALCULATE ( SUM ( fact_inventory[on_hand_units] ) ) )
+)
+
+// Delivered shipments only: one still in transit has no delivered_date_key yet.
+On-time Ship % =
+VAR Delivered =
+    CALCULATE ( COUNTROWS ( fact_shipment ), NOT ISBLANK ( fact_shipment[delivered_date_key] ) )
+VAR OnTime =
+    CALCULATE (
+        COUNTROWS ( fact_shipment ),
+        FILTER ( fact_shipment, fact_shipment[delivered_date_key] <= fact_shipment[promised_date_key] )
+    )
+RETURN DIVIDE ( OnTime, Delivered ) * 100
+
+// Units shipped of every product a supplier is approved for. Filters reach fact_shipment through
+// bridge_product_supplier, so a product with two suppliers counts for both: the total over all
+// suppliers is not the sum of the rows.
+Supplier Exposure Units = SUM ( fact_shipment[units] )
+
+Supplier On-time % =
+DIVIDE (
+    CALCULATE (
+        COUNTROWS ( fact_receipt ),
+        FILTER ( fact_receipt, fact_receipt[received_date_key] <= fact_receipt[due_date_key] )
+    ),
+    COUNTROWS ( fact_receipt )
+) * 100
+
+// SLOW: FILTER over the whole product table as a filter argument. Rewrite it with a Boolean filter.
+Valve Units Good =
+CALCULATE ( [Units Good], FILTER ( dim_product, dim_product[family] = "Valves" ) )
+
+// SLOW: the March closing count is evaluated twice. Rewrite it with a variable.
+Inventory vs Jan Close % =
+DIVIDE (
+    [Closing Inventory]
+        - CALCULATE ( [Closing Inventory], dim_date[year_month] = "2026-01" ),
+    CALCULATE ( [Closing Inventory], dim_date[year_month] = "2026-01" )
+) * 100

@@ -1,0 +1,14 @@
+cost_center,cost_center_name,parent_cost_center
+ALD,Aldergrove Instruments,
+PRD,Products,ALD
+SVC,Services,ALD
+COR,Corporate,ALD
+ALD-CEO,Office of the CEO,ALD
+PRD-ENG,Engineering,PRD
+PRD-MFG,Manufacturing,PRD
+PRD-ENG-HW,Hardware engineering,PRD-ENG
+PRD-ENG-FW,Firmware engineering,PRD-ENG
+SVC-FLD,Field service,SVC
+SVC-TRN,Training,SVC
+COR-FIN,Finance,COR
+COR-HR,People,COR

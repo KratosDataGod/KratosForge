@@ -51,7 +51,9 @@
                 "E01",
                 "E02"
               ],
-              "capstones": [],
+              "capstones": [
+                "C4"
+              ],
               "lessons": [],
               "questions_planned": 10,
               "validation": [],
@@ -77,7 +79,9 @@
                 "E03",
                 "E04"
               ],
-              "capstones": [],
+              "capstones": [
+                "C4"
+              ],
               "lessons": [],
               "questions_planned": 10,
               "validation": [],
@@ -104,7 +108,10 @@
                 "E09",
                 "E11"
               ],
-              "capstones": [],
+              "capstones": [
+                "C1",
+                "C5"
+              ],
               "lessons": [],
               "questions_planned": 10,
               "validation": [],
@@ -129,7 +136,9 @@
               "exercises": [
                 "E12"
               ],
-              "capstones": [],
+              "capstones": [
+                "C4"
+              ],
               "lessons": [],
               "questions_planned": 10,
               "validation": [],
@@ -184,7 +193,9 @@
                 "E14",
                 "E15"
               ],
-              "capstones": [],
+              "capstones": [
+                "C4"
+              ],
               "lessons": [],
               "questions_planned": 10,
               "validation": [],
@@ -228,7 +239,9 @@
                 "E19",
                 "E20"
               ],
-              "capstones": [],
+              "capstones": [
+                "C4"
+              ],
               "lessons": [],
               "questions_planned": 10,
               "validation": [],
@@ -252,7 +265,9 @@
               "exercises": [
                 "E22"
               ],
-              "capstones": [],
+              "capstones": [
+                "C4"
+              ],
               "lessons": [],
               "questions_planned": 10,
               "validation": [],
@@ -459,7 +474,9 @@
               "fabric_required": false,
               "best_local": "local_verified",
               "exercises": [],
-              "capstones": [],
+              "capstones": [
+                "C2"
+              ],
               "lessons": [],
               "questions_planned": 10,
               "validation": [],
@@ -477,7 +494,10 @@
               "fabric_required": false,
               "best_local": "local_verified",
               "exercises": [],
-              "capstones": [],
+              "capstones": [
+                "C1",
+                "C3"
+              ],
               "lessons": [],
               "questions_planned": 10,
               "validation": [],
@@ -556,7 +576,9 @@
               "fabric_required": false,
               "best_local": "local_verified",
               "exercises": [],
-              "capstones": [],
+              "capstones": [
+                "C1"
+              ],
               "lessons": [],
               "questions_planned": 10,
               "validation": [],
@@ -732,7 +754,10 @@
               "fabric_required": false,
               "best_local": "local_verified",
               "exercises": [],
-              "capstones": [],
+              "capstones": [
+                "C1",
+                "C5"
+              ],
               "lessons": [],
               "questions_planned": 10,
               "validation": [],
@@ -750,7 +775,10 @@
               "fabric_required": false,
               "best_local": "local_verified",
               "exercises": [],
-              "capstones": [],
+              "capstones": [
+                "C3",
+                "C5"
+              ],
               "lessons": [],
               "questions_planned": 10,
               "validation": [],
@@ -767,7 +795,11 @@
               "fabric_required": true,
               "best_local": "knowledge_only",
               "exercises": [],
-              "capstones": [],
+              "capstones": [
+                "C1",
+                "C2",
+                "C5"
+              ],
               "lessons": [],
               "questions_planned": 10,
               "validation": [],
@@ -787,7 +819,9 @@
               "fabric_required": false,
               "best_local": "local_verified",
               "exercises": [],
-              "capstones": [],
+              "capstones": [
+                "C2"
+              ],
               "lessons": [],
               "questions_planned": 10,
               "validation": [],
@@ -850,7 +884,10 @@
               "fabric_required": true,
               "best_local": "knowledge_only",
               "exercises": [],
-              "capstones": [],
+              "capstones": [
+                "C3",
+                "C5"
+              ],
               "lessons": [],
               "questions_planned": 10,
               "validation": [],
@@ -869,7 +906,10 @@
               "fabric_required": true,
               "best_local": "knowledge_only",
               "exercises": [],
-              "capstones": [],
+              "capstones": [
+                "C3",
+                "C5"
+              ],
               "lessons": [],
               "questions_planned": 10,
               "validation": [],

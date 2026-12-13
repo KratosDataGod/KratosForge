@@ -1,0 +1,212 @@
+{
+  "_about": "A model of the Larkspur Home Goods analytics estate as it is today, after an audit found faults. 'facts' and 'needs' describe the estate and what each person or group must be able to do: don't change them. Everything else is a setting or a prediction you repair. Workspace roles are Admin, Member, Contributor, Viewer, or null for no role. Semantic model permissions are Read, Build and Reshare. Labels are \"none\", \"General\", \"Confidential\" or \"Highly Confidential\". Deployment rules are {stage, item, rule, value, created_by} with rule \"data source\", \"parameter\" or \"default lakehouse\". Impact analysis tabs are \"Child items\" and \"All downstream items\". findings is your findings report: one entry {area, fault, fix} for each fault you repair, with area one of \"workspace roles\", \"item permissions\", \"sensitivity labels\", \"git\", \"deployment pipeline\", \"impact analysis\".",
+  "facts": {
+    "company": "Larkspur Home Goods, a fictional homeware retailer.",
+    "tenant": "A tenant with published sensitivity labels; downstream inheritance runs in user consent mode.",
+    "workspaces": {
+      "LHG-Dev": "Development stage of the Retail pipeline. Odile is Admin; Release engineers (Nadia among them) and Kit are Contributors.",
+      "LHG-Test": "Test stage of the Retail pipeline.",
+      "LHG-Prod": "Production stage of the Retail pipeline. Its roles are the ones under workspace_roles.",
+      "Pricing Analytics": "The pricing team's own workspace. Odile and Nadia have no role in it.",
+      "LHG Data Science": "The data science team's workspace. Odile is a Contributor there.",
+      "LHG Landing": "Ingestion workspace that loads RetailLH.",
+      "LHG HR": "HR reporting; nothing in it reads retail data."
+    },
+    "people": {
+      "Odile": "BI platform owner. Power BI Pro licence. Manages who has which role in LHG-Prod, including changing existing people's roles.",
+      "Ezra": "Contractor whose engagement ended last month. Must have no access.",
+      "Nadia": "Release engineer. Pro licence. Owns RetailLH and the Retail Sales semantic model in every stage.",
+      "Kit": "Data scientist. Free licence. Owns the Churn features notebook in every stage.",
+      "Wren": "Lead of the Store managers group, a Viewer in LHG-Prod. Pro licence."
+    },
+    "items": {
+      "RetailLH": "Lakehouse in each stage's workspace. Table dim_customer holds customers' names and emails.",
+      "Retail Sales": "Semantic model in each stage. Reads RetailLH's SQL analytics endpoint through the Power Query parameter RetailLHEndpoint. Now includes customer emails.",
+      "Churn features": "Notebook in each stage. Reads RetailLH as its default lakehouse.",
+      "Store Ops": "Report in LHG-Prod on Retail Sales. No label yet.",
+      "Exec Summary": "Report in LHG-Prod on Retail Sales. Labelled Highly Confidential by hand.",
+      "Pricing Board": "Report in Pricing Analytics on Retail Sales. No label yet.",
+      "Margin Forecast": "Notebook in LHG Data Science that reads Retail Sales. No label yet.",
+      "Raw Ingest": "Pipeline in LHG Landing that loads RetailLH.",
+      "HR Headcount": "Semantic model in LHG HR, not connected to any retail item."
+    },
+    "lineage": [
+      "Raw Ingest -> RetailLH",
+      "RetailLH -> Retail Sales",
+      "RetailLH -> Churn features",
+      "Retail Sales -> Store Ops",
+      "Retail Sales -> Exec Summary",
+      "Retail Sales -> Pricing Board",
+      "Retail Sales -> Margin Forecast"
+    ]
+  },
+  "needs": [
+    "Odile alone manages access to LHG-Prod, including changing the role of someone who already has one.",
+    "Ezra has no access to anything.",
+    "Release engineers create, edit and delete content in LHG-Prod. They never add people or publish apps.",
+    "Store managers browse Store Ops in the LHG-Prod workspace, and row-level security must limit each to their own region.",
+    "Pricing analysts build their own reports on Retail Sales in Pricing Analytics. They see nothing else in LHG-Prod and don't share the model on.",
+    "The data science team queries Retail Sales through the XMLA endpoint. They see nothing else in LHG-Prod.",
+    "Finance auditors view the reports on Retail Sales and export summarized data, never the underlying rows. They see nothing else in LHG-Prod.",
+    "Retail Sales must be labelled Confidential, with the label applied downstream, by someone who is allowed to.",
+    "Only LHG-Dev is kept in Git, on main in the retail folder. Test and Production change only through the deployment pipeline. Release engineers commit their changes from LHG-Dev.",
+    "In Test and Production, Retail Sales and Churn features read that stage's own RetailLH.",
+    "Before Nadia renames a column in dim_customer, everyone downstream of RetailLH, in every workspace, is warned."
+  ],
+  "workspace_roles": {
+    "LHG-Prod": {
+      "Odile": "Admin",
+      "Ezra": null,
+      "Release engineers": "Contributor",
+      "Store managers": "Viewer",
+      "Pricing analysts": null,
+      "Data science team": null,
+      "Finance auditors": null
+    }
+  },
+  "item_permissions": {
+    "LHG-Prod/Retail Sales": {
+      "Pricing analysts": [
+        "Read",
+        "Build"
+      ],
+      "Data science team": [
+        "Read",
+        "Build"
+      ],
+      "Finance auditors": [
+        "Read"
+      ]
+    }
+  },
+  "sensitivity_labels": {
+    "applied_by": "Odile",
+    "label_on_Retail Sales": "Confidential",
+    "apply_downstream": true,
+    "predicted": {
+      "Store Ops": "Confidential",
+      "Exec Summary": "Highly Confidential",
+      "Pricing Board": "none",
+      "Margin Forecast": "none",
+      "Store Ops exported to PDF": "Confidential",
+      "Store Ops exported to CSV": "none"
+    }
+  },
+  "git": {
+    "workspaces": {
+      "LHG-Dev": {
+        "connected": true,
+        "branch": "main",
+        "folder": "retail"
+      },
+      "LHG-Test": {
+        "connected": false
+      },
+      "LHG-Prod": {
+        "connected": false
+      }
+    },
+    "connected_by": "Odile",
+    "repo_permissions": {
+      "Release engineers": [
+        "Read",
+        "Contribute"
+      ]
+    },
+    "labelled_items_can_always_be_committed": false
+  },
+  "deployment_pipeline": {
+    "stages": [
+      "Development",
+      "Test",
+      "Production"
+    ],
+    "rules": [
+      {
+        "stage": "Test",
+        "item": "Retail Sales",
+        "rule": "parameter",
+        "value": {
+          "RetailLHEndpoint": "LHG-Test/RetailLH"
+        },
+        "created_by": "Nadia"
+      },
+      {
+        "stage": "Production",
+        "item": "Retail Sales",
+        "rule": "parameter",
+        "value": {
+          "RetailLHEndpoint": "LHG-Prod/RetailLH"
+        },
+        "created_by": "Nadia"
+      },
+      {
+        "stage": "Test",
+        "item": "Churn features",
+        "rule": "default lakehouse",
+        "value": "LHG-Test/RetailLH",
+        "created_by": "Kit"
+      },
+      {
+        "stage": "Production",
+        "item": "Churn features",
+        "rule": "default lakehouse",
+        "value": "LHG-Prod/RetailLH",
+        "created_by": "Kit"
+      }
+    ],
+    "rules_take_effect": "on the next deployment to that stage"
+  },
+  "impact_analysis": {
+    "run_by": "Nadia",
+    "start_from": "RetailLH",
+    "tab": "Child items",
+    "direct_children": 2,
+    "all_downstream_items": 2,
+    "notify_contacts": true,
+    "pricing_items_shown_as": "Limited access",
+    "pricing_contacts_get_the_email": true
+  },
+  "findings": [
+    {
+      "area": "workspace roles",
+      "fault": "Ezra, a departed contractor, was Admin.",
+      "fix": "Removed his role."
+    },
+    {
+      "area": "workspace roles",
+      "fault": "Store managers were Contributors, so RLS didn't apply to them.",
+      "fix": "Viewer."
+    },
+    {
+      "area": "workspace roles",
+      "fault": "Release engineers were Members; Pricing analysts had a Member role.",
+      "fix": "Contributor; no role, with item permissions instead."
+    },
+    {
+      "area": "item permissions",
+      "fault": "Pricing analysts could reshare; data science lacked Build for XMLA; auditors had Build.",
+      "fix": "Read and Build; Read and Build; Read."
+    },
+    {
+      "area": "sensitivity labels",
+      "fault": "Wren, a Viewer, was to apply the label, and the predictions assumed it reaches everything.",
+      "fix": "Odile applies it; predictions follow user consent and the supported paths."
+    },
+    {
+      "area": "git",
+      "fault": "LHG-Prod was synced with main and a Contributor connected Git; engineers lacked Contribute.",
+      "fix": "Only LHG-Dev in Git, connected by Odile; Contribute for engineers."
+    },
+    {
+      "area": "deployment pipeline",
+      "fault": "A rule in Development, an admin's rules on items she doesn't own, a data source rule on a parameterised source and a data source rule on a notebook.",
+      "fix": "Parameter and default lakehouse rules in Test and Production, by the owners."
+    },
+    {
+      "area": "impact analysis",
+      "fault": "A Viewer was to run it on Retail Sales, Child items only, without notifying.",
+      "fix": "Nadia runs it on RetailLH, All downstream items, and notifies contacts."
+    }
+  ]
+}

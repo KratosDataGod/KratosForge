@@ -1,0 +1,33 @@
+// C1 Larkspur Retail: the semantic model's measures and roles. Finish the TODOs and keep this file in your
+// portfolio. Nothing runs it here: Check my work grades the numbers your build_model.py reports for each measure.
+// Measures live on fact_sales unless they say otherwise. dim_date is marked as the date table on dim_date[date].
+
+Sales = SUM ( fact_sales[net_amount] )
+
+Units = SUM ( fact_sales[quantity] )
+
+// Sales on lines with a negative quantity (returns). It comes out negative.
+Returns =
+    CALCULATE ( [Sales], fact_sales[quantity] < 0 )
+
+// TODO Promo Sales %: the share of Sales on lines with a promotion (promotion_key isn't 0). Use DIVIDE.
+Promo Sales % =
+
+// TODO Sales YTD: Sales from 1 January to the last date in context.
+Sales YTD =
+
+// TODO Sales PY YTD: Sales YTD for the same dates a year earlier.
+Sales PY YTD =
+
+// TODO Sales YoY %: (Sales YTD - Sales PY YTD) / Sales PY YTD, blank when there's no PY.
+Sales YoY % =
+
+// On fact_inventory: the units on hand at the last date in context that has a snapshot. Snapshots are taken on
+// each month's last day, so a stock level must never be added up across dates.
+// TODO Closing Units =
+Closing Units =
+
+// ---- Roles (Modeling > Manage roles). Members are set in the service; users.csv says who is in which.
+// TODO Role "Regional", table dim_store: the regions mapped to the signed-in user in region_access.
+// Role "Head office", table dim_store:
+//     TRUE ()

@@ -8,7 +8,11 @@ limit in conftest still catches a hang.
 
 A bound on real waiting (a thread, a child process, a socket, a time limit, DuckDB on its own
 threads) has to stay on the wall clock: CPU time leaves the waiting out, so a slow path would pass.
-Mark such a bound with ``# wall clock: <why>`` on its line or the line above."""
+Mark such a bound with ``# wall clock: <why>`` on its line or the line above.
+
+Elapsed wall time collected into a list (``times.append(time.perf_counter() - start)``, for a best of
+three) counts too: the list's least is a bound by another name, and two depth-ratio tests failed on a
+compat job that way while the guard looked only at asserts (WR-949)."""
 
 from __future__ import annotations
 
@@ -77,6 +81,13 @@ def _own_nodes(scope: ast.AST):
         todo.extend(ast.iter_child_nodes(node))
 
 
+def _collected(node: ast.AST, modules: set[str], functions: set[str]) -> bool:
+    """``times.append(<wall clock>() - start)``: elapsed wall time kept for a best-of bound."""
+    return (isinstance(node, ast.Expr) and isinstance(node.value, ast.Call)
+            and isinstance(node.value.func, ast.Attribute) and node.value.func.attr == "append"
+            and len(node.value.args) == 1 and _elapsed(node.value.args[0], set(), modules, functions))
+
+
 def unmarked_wall_clock_bounds(source: str) -> list[int]:
     lines = source.splitlines()
     with warnings.catch_warnings():  # a test file's own invalid escapes are its business, not this check's
@@ -90,7 +101,7 @@ def unmarked_wall_clock_bounds(source: str) -> list[int]:
         names = {t.id for n in own if isinstance(n, ast.Assign)
                  and _elapsed(n.value, set(), modules, functions) for t in n.targets if isinstance(t, ast.Name)}
         for node in own:
-            if isinstance(node, ast.Assert) and _bound(node.test, names, modules, functions):
+            if isinstance(node, ast.Assert) and _bound(node.test, names, modules, functions) or _collected(node, modules, functions):
                 here = lines[node.lineno - 1]
                 above = lines[node.lineno - 2] if node.lineno > 1 else ""
                 if MARK not in here and MARK not in above:
@@ -140,5 +151,9 @@ def test_the_check_finds_each_form_and_accepts_the_marked_and_cpu_ones():
         "def b():",
         "    took = time.thread_time() - start",
         "    assert took < 2",  # another function's took, on thread CPU time
+        "times = []",
+        "times.append(time.perf_counter() - start)",  # 34: collected for a best of three
+        "times.append(time.thread_time() - start)",
+        "times.append(time.monotonic() - start)  # wall clock: waits on the disk",
     ])
-    assert unmarked_wall_clock_bounds(sample) == [4, 5, 6, 7, 8, 18, 19, 23, 24, 29]
+    assert unmarked_wall_clock_bounds(sample) == [4, 5, 6, 7, 8, 18, 19, 23, 24, 29, 34]

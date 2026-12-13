@@ -805,7 +805,9 @@
               "competency": "Know when a model needs the large format and turn it on.",
               "fabric_required": true,
               "best_local": "knowledge_only",
-              "exercises": [],
+              "exercises": [
+                "E108"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -824,7 +826,9 @@
               "competency": "Combine storage modes and sources in one model with the trade-offs understood.",
               "fabric_required": true,
               "best_local": "knowledge_only",
-              "exercises": [],
+              "exercises": [
+                "E110"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -849,7 +853,10 @@
               "competency": "Find slow visuals and queries and fix their cause.",
               "fabric_required": true,
               "best_local": "knowledge_only",
-              "exercises": [],
+              "exercises": [
+                "E111",
+                "E112"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -887,7 +894,11 @@
               "competency": "Set Direct Lake fallback and refresh to match the workload.",
               "fabric_required": true,
               "best_local": "simulated",
-              "exercises": [],
+              "exercises": [
+                "E117",
+                "E118",
+                "E119"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -907,7 +918,9 @@
               "competency": "Pick the Direct Lake flavour from security and fallback needs.",
               "fabric_required": true,
               "best_local": "knowledge_only",
-              "exercises": [],
+              "exercises": [
+                "E120"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -926,7 +939,10 @@
               "competency": "Refresh only the data that changed.",
               "fabric_required": true,
               "best_local": "simulated",
-              "exercises": [],
+              "exercises": [
+                "E122",
+                "E123"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,

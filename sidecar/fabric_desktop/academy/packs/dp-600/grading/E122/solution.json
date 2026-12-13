@@ -1,0 +1,29 @@
+{
+  "_about": "A model of an incremental refresh policy on an Import fact table, refreshed on 13 December 2026 at 04:00. Record each prediction. The answer fields take: true or false, a whole number, or the words listed beside them in this note: filter is ge_lt, ge_le or gt_lt; row_2022_06_01 and the others are removed, archived, refreshed or directquery_partition; older_partitions is merged_into_coarser or kept_as_days; republish_from_desktop is keeps_partitions or replaces_partitions_and_data. realtime_rows_read_at is every_query or each_refresh.",
+  "table": {
+    "name": "fact_meter_reads",
+    "date_column": "ReadAt",
+    "rows_per_day": 12000
+  },
+  "policy": {
+    "archive_data_starting": "3 years before refresh date",
+    "incrementally_refresh_data_starting": "5 days before refresh date",
+    "get_latest_data_in_real_time_with_directquery": true,
+    "only_refresh_complete_days": true,
+    "detect_data_changes": false
+  },
+  "workspace": "Premium Per User",
+  "predictions": {
+    "filter": "ge_lt",
+    "current_year_is_one_partition": false,
+    "row_2022_06_01": "removed",
+    "row_2024_03_15": "archived",
+    "row_2026_12_10": "refreshed",
+    "row_2026_12_13_02_00": "directquery_partition",
+    "rows_refreshed_per_run": 60000,
+    "realtime_rows_read_at": "every_query",
+    "older_partitions": "merged_into_coarser",
+    "real_time_option_works_in_pro_workspace": false,
+    "republish_from_desktop": "replaces_partitions_and_data"
+  }
+}

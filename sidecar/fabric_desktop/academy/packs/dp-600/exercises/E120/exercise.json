@@ -1,0 +1,125 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "settings.json",
+  "reset": "Reset puts the original settings.json back.",
+  "id": "E120",
+  "title": "Direct Lake on OneLake or on the SQL analytics endpoint",
+  "objectives": [
+    "3.2.4"
+  ],
+  "mode": "guided",
+  "minutes": 25,
+  "prerequisites": [],
+  "objective_text": "Choose Direct Lake on OneLake or Direct Lake on SQL analytics endpoint for each of five models from their sources, security and modelling needs, and say which can fall back to DirectQuery.",
+  "scenario": "Bramblewood Health is moving five reporting models to Direct Lake. One spans a lakehouse, a warehouse and an Excel table; one depends on a SQL view; one must respect row-level security defined at the SQL endpoint; one needs a calculated table; and one wants a hybrid table. The architect wants a flavour for each, or a clear no.",
+  "engine_label": "Simulation of service behaviour: a model of five Direct Lake design choices, checked on this PC",
+  "verifies": [
+    "Your choices match the Direct Lake overview's comparison: OneLake for several items, Import tables and calculated tables; SQL endpoint for SQL views and endpoint RLS, with fallback; neither for hybrid tables and model partitions, checked against a model on this PC.",
+    "You know Direct Lake needs a Fabric capacity and what a guardrail breach does on OneLake."
+  ],
+  "does_not_verify": [
+    "That any model was built or queried: nothing connects to Fabric here.",
+    "OneLake security and semantic model RLS designs, and the preview status of calculated tables on OneLake, which can change."
+  ],
+  "expected": {
+    "description": "mA onelake, mB sql_endpoint, mC sql_endpoint, mD onelake, mE neither; fallback only on sql_endpoint; Pro no; over a guardrail refresh_fails."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "pass": "Each model has the right flavour.",
+      "fail": "A model has the wrong Direct Lake flavour.",
+      "rules": [
+        {
+          "path": "models.mA.flavour",
+          "equals": "onelake",
+          "why": "Direct Lake on OneLake can use one or more Fabric items and can sit in a composite model with Import tables; on SQL it can't."
+        },
+        {
+          "path": "models.mB.flavour",
+          "equals": "sql_endpoint",
+          "why": "Only Direct Lake on SQL can use a non-materialized SQL view, by falling back to DirectQuery for it."
+        },
+        {
+          "path": "models.mC.flavour",
+          "equals": "sql_endpoint",
+          "why": "Only Direct Lake on SQL observes RLS defined at the SQL analytics endpoint, by falling back to DirectQuery."
+        },
+        {
+          "path": "models.mD.flavour",
+          "equals": "onelake",
+          "why": "Calculated tables are supported on Direct Lake on OneLake (in preview) and not on SQL."
+        },
+        {
+          "path": "models.mE.flavour",
+          "equals": "neither",
+          "why": "Neither flavour supports hybrid tables or model table partitions; partition at the Delta table level or use Import."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "You know which flavour can fall back.",
+      "fail": "A fallback answer isn't right.",
+      "rules": [
+        {
+          "path": "models.mA.can_fall_back_to_directquery",
+          "equals": false,
+          "why": "Direct Lake on OneLake never falls back to DirectQuery."
+        },
+        {
+          "path": "models.mB.can_fall_back_to_directquery",
+          "equals": true,
+          "why": "Direct Lake on SQL falls back to DirectQuery for the view."
+        },
+        {
+          "path": "models.mC.can_fall_back_to_directquery",
+          "equals": true,
+          "why": "Direct Lake on SQL falls back to DirectQuery for tables with endpoint RLS."
+        },
+        {
+          "path": "models.mD.can_fall_back_to_directquery",
+          "equals": false,
+          "why": "Direct Lake on OneLake never falls back to DirectQuery."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "You know the licensing and the guardrail behaviour.",
+      "fail": "The licensing or guardrail answer isn't right.",
+      "rules": [
+        {
+          "path": "pro_workspace_can_host_direct_lake",
+          "equals": false,
+          "why": "Both Direct Lake flavours need a Fabric capacity SKU."
+        },
+        {
+          "path": "onelake_model_over_a_guardrail",
+          "equals": "refresh_fails",
+          "why": "On Direct Lake on OneLake an exceeded guardrail behaves like Import: refresh fails and the model can't be queried until the tables are back within the guardrails."
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "Which flavour reads OneLake directly, and which goes through the SQL analytics endpoint? A SQL view and endpoint RLS only exist on one side.",
+    "Which flavour can mix with Import tables, span several items and hold calculated tables?",
+    "Check the comparison table's rows for hybrid tables and model partitions: what do both columns say?"
+  ],
+  "explanation": "Direct Lake on OneLake reads Delta tables in OneLake directly: it can span several Fabric items, mix with Import tables and, in preview, hold calculated tables, and it never falls back to DirectQuery; an exceeded guardrail makes refresh fail instead. Direct Lake on SQL analytics endpoint uses the endpoint to find tables and check permissions, so it can use a non-materialized SQL view and observe endpoint RLS by falling back to DirectQuery for those tables. Neither supports hybrid tables or model table partitions, and both need a Fabric capacity.",
+  "remediation": [
+    "https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview",
+    "https://learn.microsoft.com/fabric/fundamentals/direct-lake-how-it-works"
+  ],
+  "review_notes": [
+    "Facts from direct-lake-overview (read 2026-12-13, metadata updated 2026-11-02), 'Compare storage mode capabilities': licensing Fabric capacity SKUs only for both; composite models OneLake Yes, SQL No; calculated tables OneLake Yes (preview), SQL No; hybrid tables No/No; model table partitions No/No (partition at the Delta table level); SQL endpoint RLS OneLake No, SQL Yes but falls back. OneLake reads one or more Fabric items; on OneLake an exceeded guardrail fails refresh and the model can't be queried; OneLake doesn't fall back."
+  ]
+}

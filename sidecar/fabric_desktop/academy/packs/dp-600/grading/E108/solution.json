@@ -1,0 +1,61 @@
+{
+  "_about": "A model of five semantic models and two workspaces at an insurer. For each model record storage_format: small or large. Set the Claims Analytics workspace's default_storage_format (small or large) for new models, the PowerShell TargetStorageMode value that converts an existing model, and the largest file in GB that Power BI Desktop can publish to a large-format model.",
+  "workspaces": {
+    "claims": {
+      "name": "Claims Analytics",
+      "licence": "Fabric F64 capacity",
+      "default_storage_format": "large"
+    },
+    "sandbox": {
+      "name": "Team Sandbox",
+      "licence": "Pro workspace on shared capacity"
+    }
+  },
+  "models": {
+    "m1": {
+      "name": "Claims history",
+      "workspace": "claims",
+      "storage_mode": "Import",
+      "size_gb": 8,
+      "facts": "Grows by about 1 GB a month through incremental refresh in the service; the board wants five more years of history.",
+      "storage_format": "large"
+    },
+    "m2": {
+      "name": "Underwriting KPIs",
+      "workspace": "claims",
+      "storage_mode": "Import",
+      "size_gb": 0.4,
+      "facts": "Deployed every week from Tabular Editor over the XMLA endpoint, which writes its metadata.",
+      "storage_format": "large"
+    },
+    "m3": {
+      "name": "Broker portal",
+      "workspace": "claims",
+      "storage_mode": "Import",
+      "size_gb": 3,
+      "facts": "Hundreds of brokers query it at month end; the team wants query scale-out read-only replicas.",
+      "storage_format": "large"
+    },
+    "m4": {
+      "name": "Pricing experiments",
+      "workspace": "sandbox",
+      "storage_mode": "Import",
+      "size_gb": 0.2,
+      "facts": "One analyst's test model, published from Desktop; nobody else uses it.",
+      "storage_format": "small"
+    },
+    "m5": {
+      "name": "Fraud watchlist",
+      "workspace": "claims",
+      "storage_mode": "Import",
+      "size_gb": 0.05,
+      "facts": "A small lookup model refreshed daily from Desktop-authored files; no XMLA writes, no scale-out, no growth expected.",
+      "storage_format": "small"
+    }
+  },
+  "convert_with_powershell": {
+    "cmdlet": "Set-PowerBIDataset",
+    "target_storage_mode": "PremiumFiles"
+  },
+  "desktop_publish_limit_gb": 10
+}

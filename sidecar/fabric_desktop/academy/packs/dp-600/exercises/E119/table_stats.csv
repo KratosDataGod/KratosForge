@@ -1,0 +1,8 @@
+table,rows,parquet_files,row_groups,size_gb
+fact_sales,1620000000,3100,4800,31.0
+fact_inventory,410000000,7450,7450,9.5
+fact_web_events,980000000,5000,5000,14.0
+fact_returns,55000000,5001,900,1.2
+dim_customer,12000000,40,40,0.8
+dim_product,300000,4,4,0.05
+dim_date,4018,1,1,0.01

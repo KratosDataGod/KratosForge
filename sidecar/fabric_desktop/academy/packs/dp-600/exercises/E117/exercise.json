@@ -1,0 +1,168 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "settings.json",
+  "reset": "Reset puts the original settings.json back.",
+  "id": "E117",
+  "title": "Direct Lake fallback setting: predict each query's path",
+  "objectives": [
+    "3.2.3"
+  ],
+  "mode": "guided",
+  "minutes": 20,
+  "prerequisites": [],
+  "objective_text": "Predict whether each query on a Direct Lake on SQL analytics endpoint model is answered in Direct Lake, falls back to DirectQuery or fails, under each DirectLakeBehavior value, and know why the setting doesn't apply to Direct Lake on OneLake.",
+  "scenario": "Corbel Hardware's Inventory model reads a lakehouse through its SQL analytics endpoint. The security team added row-level security and masking at the endpoint, and an engineer exposed open orders through a SQL view. Reports are sometimes slow and nobody knows which queries still use Direct Lake. The BI lead wants each query's path predicted under every fallback setting before choosing one.",
+  "engine_label": "Simulation of service behaviour: a model of Direct Lake fallback for four queries, checked on this PC",
+  "verifies": [
+    "Your predictions match the Direct Lake documentation for each DirectLakeBehavior value: SQL views, SQL endpoint RLS and masking fall back under Automatic, fail under DirectLakeOnly and everything is DirectQuery under DirectQueryOnly, checked against a model on this PC.",
+    "You know that Direct Lake on OneLake never falls back and can't use a SQL view or the endpoint's RLS."
+  ],
+  "does_not_verify": [
+    "That any query ran or fell back: nothing connects to Fabric here.",
+    "Guardrail fallback, which E119 covers, and query performance once a query falls back."
+  ],
+  "expected": {
+    "description": "Automatic: q1 direct_lake, q2-q4 directquery. DirectLakeOnly: q1 direct_lake, q2-q4 error. DirectQueryOnly: all directquery. Default Automatic; on OneLake all false; fallback returns latest_data."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "pass": "Your Automatic predictions are right.",
+      "fail": "An Automatic prediction isn't right.",
+      "rules": [
+        {
+          "path": "predictions.Automatic.q1",
+          "equals": "direct_lake",
+          "why": "A Delta table within the guardrails is answered in Direct Lake."
+        },
+        {
+          "path": "predictions.Automatic.q2",
+          "equals": "directquery",
+          "why": "A table based on a SQL view that isn't materialized falls back to DirectQuery."
+        },
+        {
+          "path": "predictions.Automatic.q3",
+          "equals": "directquery",
+          "why": "SQL row-level security defined at the endpoint makes queries on that table fall back to DirectQuery."
+        },
+        {
+          "path": "predictions.Automatic.q4",
+          "equals": "directquery",
+          "why": "Dynamic data masking defined at the endpoint also makes queries fall back to DirectQuery."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "Your DirectLakeOnly predictions are right.",
+      "fail": "A DirectLakeOnly prediction isn't right.",
+      "rules": [
+        {
+          "path": "predictions.DirectLakeOnly.q1",
+          "equals": "direct_lake",
+          "why": "DirectLakeOnly doesn't stop queries that Direct Lake can answer."
+        },
+        {
+          "path": "predictions.DirectLakeOnly.q2",
+          "equals": "error",
+          "why": "With DirectLakeOnly a query that would fall back fails instead."
+        },
+        {
+          "path": "predictions.DirectLakeOnly.q3",
+          "equals": "error",
+          "why": "With DirectLakeOnly a query that would fall back fails instead."
+        },
+        {
+          "path": "predictions.DirectLakeOnly.q4",
+          "equals": "error",
+          "why": "With DirectLakeOnly a query that would fall back fails instead."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "Your DirectQueryOnly predictions are right.",
+      "fail": "A DirectQueryOnly prediction isn't right.",
+      "rules": [
+        {
+          "path": "predictions.DirectQueryOnly.q1",
+          "equals": "directquery",
+          "why": "DirectQueryOnly sends every query to DirectQuery."
+        },
+        {
+          "path": "predictions.DirectQueryOnly.q2",
+          "equals": "directquery",
+          "why": "DirectQueryOnly sends every query to DirectQuery."
+        },
+        {
+          "path": "predictions.DirectQueryOnly.q3",
+          "equals": "directquery",
+          "why": "DirectQueryOnly sends every query to DirectQuery."
+        },
+        {
+          "path": "predictions.DirectQueryOnly.q4",
+          "equals": "directquery",
+          "why": "DirectQueryOnly sends every query to DirectQuery."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "You know the default, Direct Lake on OneLake's behaviour and what a fallback returns.",
+      "fail": "The default, an answer about Direct Lake on OneLake, or what a fallback returns isn't right.",
+      "rules": [
+        {
+          "path": "default_behavior",
+          "equals": "Automatic",
+          "why": "Automatic is the default: queries fall back silently when they must."
+        },
+        {
+          "path": "on_onelake.directlakebehavior_applies",
+          "equals": false,
+          "why": "DirectLakeBehavior applies only to Direct Lake on SQL analytics endpoints."
+        },
+        {
+          "path": "on_onelake.sql_view_can_be_a_table",
+          "equals": false,
+          "why": "Direct Lake on OneLake reads Delta tables in OneLake; a non-materialized SQL view isn't one."
+        },
+        {
+          "path": "on_onelake.sql_endpoint_rls_is_enforced",
+          "equals": false,
+          "why": "Direct Lake on OneLake reads OneLake directly, so SQL endpoint RLS doesn't apply; secure the model another way."
+        },
+        {
+          "path": "on_onelake.ever_falls_back",
+          "equals": false,
+          "why": "Direct Lake on OneLake never falls back to DirectQuery."
+        },
+        {
+          "path": "fallback_query_returns",
+          "equals": "latest_data",
+          "why": "A query that falls back to DirectQuery reads the source, so it always returns the latest data."
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "Which three things defined at the SQL analytics endpoint can't Direct Lake honour, so the query has to go through SQL?",
+    "Automatic falls back silently. What does DirectLakeOnly do with a query that would have fallen back?",
+    "Direct Lake on OneLake never goes through the SQL endpoint. What does that mean for views, endpoint RLS and fallback?"
+  ],
+  "explanation": "Direct Lake on SQL analytics endpoint falls back to DirectQuery for a table based on a non-materialized SQL view, for tables with SQL row-level security, object-level security or dynamic data masking at the endpoint, and when a guardrail is exceeded. DirectLakeBehavior decides what happens then: Automatic, the default, falls back silently; DirectLakeOnly makes the query fail; DirectQueryOnly sends every query to DirectQuery. A fallback query reads the source, so it returns the latest data rather than the framed version. Direct Lake on OneLake reads Delta tables in OneLake directly: the setting doesn't apply, a SQL view can't be a table, the endpoint's RLS isn't enforced, and it never falls back.",
+  "remediation": [
+    "https://learn.microsoft.com/fabric/fundamentals/direct-lake-how-it-works",
+    "https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview"
+  ],
+  "review_notes": [
+    "Facts from direct-lake-how-it-works (read 2026-12-13, last updated 2026-08-14): fallback for tables based on unmaterialized SQL views, SQL RLS, DDM or OLS at the endpoint, or a guardrail exceeded; DirectLakeBehavior Automatic (default), DirectLakeOnly (query fails), DirectQueryOnly; applies only to Direct Lake on SQL analytics endpoints; DirectQuery fallback always returns the latest data.",
+    "direct-lake-overview (read 2026-12-13): Direct Lake on OneLake doesn't fall back; SQL endpoint RLS No for OneLake; reads Delta tables in one or more Fabric items."
+  ]
+}

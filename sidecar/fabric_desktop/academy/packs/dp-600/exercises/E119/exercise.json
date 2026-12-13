@@ -1,0 +1,196 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E119",
+  "version": 1,
+  "status": "draft",
+  "title": "Guardrails: will this model fall back on F64?",
+  "objectives": [
+    "3.2.3"
+  ],
+  "objective_text": "Check a Direct Lake model's Delta tables against the capacity guardrails, find which tables exceed them on F32, F64 and F128, pick the fix for each, and say what happens to queries on F64 under each fallback setting and on Direct Lake on OneLake.",
+  "scenario": "Ridgeway Logistics plans to move its sales model to Direct Lake on an F64 capacity. An engineer exported the lakehouse's table statistics: one fact table has grown past a billion rows and two were loaded in thousands of small files. Before the move, the architect wants to know which tables would break the guardrails, whether compaction or a bigger capacity fixes each one, and what users would see.",
+  "minutes": 25,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "python_lab",
+  "engine_label": "Python with Polars and DuckDB on this PC",
+  "lesson": "lesson.md",
+  "starter": "check_guardrails.py",
+  "files": [
+    "table_stats.csv"
+  ],
+  "prerequisites": [
+    "E117"
+  ],
+  "verifies": [
+    "Your script ran on this PC, compared each table's statistics with the guardrails for F32, F64 and F128, and wrote the right tables over, model size verdicts, fixes and F64 outcomes."
+  ],
+  "does_not_verify": [
+    "That a model fell back or a refresh failed: nothing connects to Fabric. A learner-started check on a real capacity would add that later.",
+    "Max memory and column paging, which affect performance rather than fallback.",
+    "Statistics read from real Delta tables: table_stats.csv is seeded."
+  ],
+  "datasets": [],
+  "expected": {
+    "file": "out/guardrails.parquet",
+    "rows": 7
+  },
+  "validation": [
+    {
+      "kind": "notebook_ran",
+      "pass": "Your script ran to the end.",
+      "fail": "Your script stopped with an error; read its output."
+    },
+    {
+      "kind": "data_quality",
+      "path": "out/guardrails.parquet",
+      "format": "parquet",
+      "rules": [
+        {
+          "rule": "row_count",
+          "equals": 7
+        },
+        {
+          "rule": "unique",
+          "column": "table"
+        },
+        {
+          "rule": "not_null",
+          "columns": [
+            "table",
+            "over_f64"
+          ]
+        }
+      ],
+      "pass": "One row per table.",
+      "fail": "guardrails.parquet needs one row per table with over_f64 filled."
+    },
+    {
+      "kind": "config_matches",
+      "path": "out/verdict.json",
+      "pass": "You found the tables over on F64.",
+      "fail": "The tables over on F64 aren't right.",
+      "rules": [
+        {
+          "path": "over_on.F64",
+          "count": 3,
+          "why": "On F64 a table exceeds a guardrail when it has more than 5,000 Parquet files or row groups, or more than 1,500 million rows."
+        },
+        {
+          "path": "over_on.F64",
+          "contains": "fact_sales",
+          "why": "1,620 million rows is over F64's 1,500 million."
+        },
+        {
+          "path": "over_on.F64",
+          "contains": "fact_inventory",
+          "why": "7,450 files and row groups are over 5,000."
+        },
+        {
+          "path": "over_on.F64",
+          "contains": "fact_returns",
+          "why": "5,001 files is over 5,000: the limit itself is still within it."
+        },
+        {
+          "path": "over_on.F64",
+          "not_contains": "fact_web_events",
+          "why": "Exactly 5,000 files and row groups is within the guardrail."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "path": "out/verdict.json",
+      "pass": "You applied each SKU's own limits.",
+      "fail": "A SKU's list or model size verdict isn't right.",
+      "rules": [
+        {
+          "path": "over_on.F32",
+          "count": 4,
+          "why": "F32 allows 1,000 files, 1,000 row groups and 300 million rows per table."
+        },
+        {
+          "path": "over_on.F128",
+          "count": 2,
+          "why": "F128 doubles the row limit to 3,000 million but keeps 5,000 files and row groups."
+        },
+        {
+          "path": "over_on.F128",
+          "not_contains": "fact_sales",
+          "why": "A bigger capacity is enough for fact_sales's rows."
+        },
+        {
+          "path": "model_size_over.F32",
+          "equals": true,
+          "why": "F32's model size guardrail is 40 GB and the tables total about 57 GB."
+        },
+        {
+          "path": "model_size_over.F64",
+          "equals": false,
+          "why": "F64 has no model size limit on disk or in OneLake."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "path": "out/verdict.json",
+      "pass": "Each table has the fix that works.",
+      "fail": "A table's fix won't bring it within the guardrails.",
+      "rules": [
+        {
+          "path": "fix.fact_sales",
+          "equals": "more_capacity_or_fewer_rows",
+          "why": "Compaction doesn't reduce rows; it needs a capacity with a higher row limit or fewer rows."
+        },
+        {
+          "path": "fix.fact_inventory",
+          "equals": "optimize",
+          "why": "Too many small files and row groups: optimizing compacts them under the limit."
+        },
+        {
+          "path": "fix.fact_returns",
+          "equals": "optimize",
+          "why": "One file over: optimizing compacts it under the limit; a bigger capacity has the same file limit."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "path": "out/verdict.json",
+      "pass": "You know what users would see on F64.",
+      "fail": "What happens on F64 under a setup isn't right.",
+      "rules": [
+        {
+          "path": "on_sql_automatic",
+          "equals": "directquery",
+          "why": "On Direct Lake on SQL with Automatic, exceeding a guardrail makes queries fall back to DirectQuery."
+        },
+        {
+          "path": "on_sql_directlakeonly",
+          "equals": "error",
+          "why": "With DirectLakeOnly, a query that would fall back fails instead."
+        },
+        {
+          "path": "on_onelake",
+          "equals": "refresh_fails",
+          "why": "Direct Lake on OneLake never falls back: refresh fails and the model can't be queried until the tables are within the guardrails."
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "Compare with >, not >=: a table at exactly the limit is within it.",
+    "Loop over GUARDRAILS so each SKU uses its own limits; F64 and F128 share the file and row group limits.",
+    "Compaction (OPTIMIZE) reduces files and row groups but never rows. And which Direct Lake flavour can't fall back?"
+  ],
+  "explanation": "Direct Lake guardrails cap Parquet files, row groups and rows per table, and model size on F32. On F64 the limits are 5,000 files, 5,000 row groups and 1,500 million rows, so fact_sales (rows), fact_inventory (files and row groups) and fact_returns (5,001 files) are over, while fact_web_events at exactly 5,000 is within. Compaction fixes file and row group counts; only a capacity with a higher row limit, such as F128, or fewer rows fixes fact_sales. On Direct Lake on SQL, Automatic falls back to DirectQuery and DirectLakeOnly fails the query; Direct Lake on OneLake can't fall back, so refresh fails.",
+  "remediation": [
+    "https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview",
+    "https://learn.microsoft.com/fabric/fundamentals/direct-lake-how-it-works"
+  ],
+  "review_notes": [
+    "Guardrails from direct-lake-overview (read 2026-12-13, metadata updated 2026-11-02): F32 1,000 files, 1,000 row groups, 300 million rows, 40 GB max model size, 10 GB max memory; F64 5,000, 5,000, 1,500 million, unlimited, 25 GB; F128 5,000, 5,000, 3,000 million, unlimited, 50 GB. On OneLake an exceeded guardrail fails refresh and the model can't be queried; on SQL it falls back (Automatic) or fails (DirectLakeOnly) per direct-lake-how-it-works.",
+    "Category CO in the curriculum: completes locally (LOCAL VERIFIED); an optional learner-started Fabric check would come later and isn't part of this exercise."
+  ],
+  "reset": "Reset removes the out folder and puts the starter script back."
+}

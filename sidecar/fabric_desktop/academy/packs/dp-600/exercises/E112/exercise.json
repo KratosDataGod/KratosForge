@@ -1,0 +1,129 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "settings.json",
+  "reset": "Reset puts the original settings.json back.",
+  "id": "E112",
+  "title": "A slow report page: too many visuals, too much detail",
+  "objectives": [
+    "3.2.1"
+  ],
+  "mode": "troubleshoot",
+  "minutes": 25,
+  "prerequisites": [],
+  "objective_text": "Read Performance Analyzer's times for a slow report page, see that most visuals are waiting on each other and one table pulls every row, and fix the page by moving visuals to drillthrough and tooltip pages, filtering the detail table and reducing the queries slicers send.",
+  "scenario": "Saltmarsh Retail's Overview page takes about nine seconds to settle every time a manager changes a slicer. It holds 23 visuals, including 14 KPI cards and a table of every transaction. The BI lead ran Performance Analyzer and wants the page under the team's standard of ten visuals, with nothing the business uses lost.",
+  "engine_label": "Simulation of service behaviour: a model of a report page and its Performance Analyzer times, checked on this PC",
+  "verifies": [
+    "Your fixed page meets the team's standard: at most ten visuals on Overview, the rest moved to drillthrough or tooltip pages rather than deleted, the transactions table filtered to at most 10,000 rows, and Apply buttons on slicers and the filter pane, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That the page is faster: no report renders and no DAX runs here.",
+    "DAX or model changes, such as rewriting measures or reducing column cardinality, which other exercises cover.",
+    "Which visuals a real business needs on its first page; the scenario's standard stands in for that."
+  ],
+  "expected": {
+    "description": "At most 10 visuals on Overview, 23 visuals in all, transactions top_n from 1 to 10,000, both Apply buttons on."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "pass": "Overview is within the standard and every visual is still in the report.",
+      "fail": "Overview still has too many visuals, or a visual was deleted instead of moved.",
+      "rules": [
+        {
+          "path": "visuals",
+          "count_max": 10,
+          "where": {
+            "page": "Overview"
+          },
+          "why": "Limit the visuals on a page to what's necessary; each one adds queries and rendering, and cards wait on each other in Other."
+        },
+        {
+          "path": "visuals",
+          "count": 23,
+          "why": "Move detail to drillthrough and report page tooltips rather than deleting what the business uses."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "The transactions table asks for at most 10,000 rows.",
+      "fail": "The transactions table still asks for every row.",
+      "rules": [
+        {
+          "path": "visuals",
+          "count": 1,
+          "where": {
+            "id": "tx"
+          },
+          "why": "The transactions table must stay in the report."
+        },
+        {
+          "path": "visuals.22.filters.top_n",
+          "min": 1,
+          "max": 10000,
+          "why": "Apply the most restrictive filter a detail table can take: the team allows at most 10,000 rows."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "Slicers and the filter pane send one query per change.",
+      "fail": "Slicers or the filter pane still send a query on every click.",
+      "rules": [
+        {
+          "path": "query_reduction.add_apply_button_to_slicers",
+          "equals": true,
+          "why": "An Apply button on slicers sends the selection as one query."
+        },
+        {
+          "path": "query_reduction.add_apply_button_to_filter_pane",
+          "equals": true,
+          "why": "An Apply button on the filter pane does the same for filters."
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "Sort the visuals by their biggest time. Where do the cards spend their time, and what does Other mean?",
+    "Cards can live on a report page tooltip and maps and detail tables on a drillthrough page; moving isn't deleting.",
+    "Which visual's own DAX query and display take seconds? Apply the most restrictive filter it can take."
+  ],
+  "explanation": "Performance Analyzer splits each visual's time into DAX query, Visual display and Other. The cards' DAX queries take milliseconds, but each waits seconds in Other, which is time spent waiting for other visuals and background work: the page simply has too many visuals. Microsoft's guidance is to limit visuals to what's necessary and use drillthrough pages and report page tooltips for the rest. The transactions table's own DAX query and display are slow because it asks for every row, so it needs the most restrictive filter, such as Top N. Apply buttons on slicers and the filter pane, from Optimize > Query reduction, make each change send its queries once.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/create-reports/desktop-performance-analyzer",
+    "https://learn.microsoft.com/power-bi/guidance/power-bi-optimization",
+    "https://learn.microsoft.com/power-bi/create-reports/desktop-optimize-ribbon"
+  ],
+  "review_notes": [
+    "Facts from desktop-performance-analyzer (read 2026-12-13): DAX query, Direct query, Visual display, Other (query preparation, waiting for other visuals, background work), Evaluated parameters.",
+    "power-bi-optimization (read 2026-12-13): limit visuals on a page to what's necessary; use drillthrough pages and report page tooltips; apply the most restrictive filters, with a Top N example. No number of visuals is documented, so the limit of 10 is the scenario's team standard.",
+    "desktop-optimize-ribbon: query reduction adds Apply buttons to slicers and the filter pane (DP-600 bank 3.2.1, verified 2026-12-12).",
+    "The transactions table is the last entry of visuals (position 22); the starter's order is kept by moving visuals with their page field."
+  ],
+  "fault": {
+    "summary": "Every KPI, chart and detail table was placed on one page, and the transactions table has no filter.",
+    "symptom": "Each slicer change takes about nine seconds; Performance Analyzer shows most cards spend seconds in Other while their DAX query takes milliseconds, and the transactions table's DAX query and visual display take seconds.",
+    "planted": [
+      {
+        "where": "visuals, page",
+        "what": "23 visuals on Overview against a standard of 10"
+      },
+      {
+        "where": "visuals, tx, filters.top_n",
+        "what": "no filter on a table of every transaction"
+      },
+      {
+        "where": "query_reduction",
+        "what": "every slicer click sends queries at once"
+      }
+    ]
+  }
+}

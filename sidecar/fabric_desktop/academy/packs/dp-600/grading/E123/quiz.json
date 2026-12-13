@@ -1,0 +1,200 @@
+{
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "stem": "Marlow Utilities partitions its billing table on BillDate with RangeStart and RangeEnd. Old bills are sometimes corrected weeks later, and each correction sets a ModifiedAt timestamp. The team turns on Detect data changes. Which column should it choose?",
+      "options": [
+        {
+          "id": "a",
+          "text": "BillDate, because it already drives the partitions"
+        },
+        {
+          "id": "b",
+          "text": "ModifiedAt, an audit column that changes whenever a row is corrected"
+        },
+        {
+          "id": "c",
+          "text": "A new calculated column that concatenates every field"
+        },
+        {
+          "id": "d",
+          "text": "No column: detect data changes compares every row automatically"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Detect data changes uses a separate date/time column, typically for auditing, and it shouldn't be the column the RangeStart and RangeEnd filter uses. (a) is the partitioning column, which doesn't change when a bill is corrected. (c) isn't a date/time column in the source. (d) is wrong: the service checks one column's maximum per period, not every row.",
+      "source": "https://learn.microsoft.com/power-bi/connect-data/incremental-refresh-overview"
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "stem": "With Detect data changes on ModifiedAt, a nightly refresh runs over a 30-day refresh period. Only bills from 4 and 19 November were corrected since the last refresh. What does the refresh do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Reloads all 30 days, as it would without the option"
+        },
+        {
+          "id": "b",
+          "text": "Reloads only the whole table's newest day"
+        },
+        {
+          "id": "c",
+          "text": "Reloads only the periods whose maximum ModifiedAt changed, so the partitions holding 4 and 19 November"
+        },
+        {
+          "id": "d",
+          "text": "Skips the refresh because the partitioning column didn't change"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The service checks the maximum value of the detect-data-changes column per period and refreshes only the periods where it changed. (a) is what happens without the option. (b) ignores the corrected periods. (d) is wrong: the partitioning column isn't what's compared.",
+      "source": "https://learn.microsoft.com/power-bi/connect-data/incremental-refresh-overview"
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "stem": "Marlow also wants today's readings in reports within minutes, without refreshing every hour. The workspace is on Premium Per User. Which setting gives that?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Get the latest data in real time with DirectQuery, which adds a DirectQuery partition after the refresh period"
+        },
+        {
+          "id": "b",
+          "text": "A shorter refresh period of one day"
+        },
+        {
+          "id": "c",
+          "text": "Detect data changes on ReadAt"
+        },
+        {
+          "id": "d",
+          "text": "Only refresh complete days on its own"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Get the latest data in real time with DirectQuery adds a DirectQuery partition for rows after the refresh period, so they come from the source. (b) still waits for the next refresh. (c) chooses which periods to refresh; it doesn't make data live. (d) stops incomplete days being refreshed; it doesn't add live data.",
+      "source": "https://learn.microsoft.com/power-bi/connect-data/incremental-refresh-overview"
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "stem": "Once the real-time partition is in place, when are its rows read from the source?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Once a day, at the scheduled refresh"
+        },
+        {
+          "id": "b",
+          "text": "With every model query"
+        },
+        {
+          "id": "c",
+          "text": "Only when a report author presses Refresh in Desktop"
+        },
+        {
+          "id": "d",
+          "text": "Every 15 minutes, on a fixed cache timer"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The DirectQuery partition is queried with every model query, so its rows are always the latest. (a) is how the imported partitions are loaded. (c) and (d) aren't how a DirectQuery partition works.",
+      "source": "https://learn.microsoft.com/power-bi/connect-data/incremental-refresh-overview"
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "stem": "A colleague wants the same real-time partition for a model in an ordinary Pro workspace. What should you tell them?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It works the same in Pro"
+        },
+        {
+          "id": "b",
+          "text": "Pro supports it only for Direct Lake tables"
+        },
+        {
+          "id": "c",
+          "text": "Pro needs a gateway first, then it works"
+        },
+        {
+          "id": "d",
+          "text": "Pro supports incremental refresh, but the real-time DirectQuery partition needs Premium, Premium Per User or Embedded"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Incremental refresh works with Pro, but the real-time DirectQuery partition is supported only with Premium, Premium Per User and Power BI Embedded. (a) and (c) are wrong for that reason. (b) is wrong: Direct Lake tables don't take model partitions at all.",
+      "source": "https://learn.microsoft.com/power-bi/connect-data/incremental-refresh-overview"
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "stem": "The policy refreshes at 04:00 with the real-time option on. Where do readings taken today at 02:00 come from in a report at 09:00?",
+      "options": [
+        {
+          "id": "a",
+          "text": "From the DirectQuery partition: Only refresh complete days keeps today, which isn't complete, out of the imported partitions"
+        },
+        {
+          "id": "b",
+          "text": "From today's imported day partition, loaded at 04:00"
+        },
+        {
+          "id": "c",
+          "text": "Nowhere: they appear in reports tomorrow"
+        },
+        {
+          "id": "d",
+          "text": "From a cache of the 02:00 readings kept by the gateway"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With the real-time option, Only refresh complete days is turned on, so the incomplete current day isn't imported; rows after the refresh period come from the DirectQuery partition. (b) would mean importing an incomplete day. (c) ignores the DirectQuery partition. (d) isn't a documented behaviour.",
+      "source": "https://learn.microsoft.com/power-bi/connect-data/incremental-refresh-configure"
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "stem": "A team asks for the same hybrid table, imported history plus a live partition, on a Direct Lake model. What applies?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Turn on the real-time option in the Direct Lake table's policy"
+        },
+        {
+          "id": "b",
+          "text": "Use DirectLakeBehavior DirectQueryOnly for the newest rows"
+        },
+        {
+          "id": "c",
+          "text": "Direct Lake doesn't support hybrid tables or model table partitions; partition the Delta table instead, or use Import with incremental refresh"
+        },
+        {
+          "id": "d",
+          "text": "Add a calculated table that unions history and today"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The Direct Lake overview's comparison lists hybrid tables and model table partitions as not supported for either Direct Lake flavour, with partitioning done at the Delta table level. (a) has no Direct Lake equivalent. (b) sends every query to DirectQuery, not just the newest rows. (d) doesn't make part of a table live.",
+      "source": "https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview"
+    }
+  ]
+}

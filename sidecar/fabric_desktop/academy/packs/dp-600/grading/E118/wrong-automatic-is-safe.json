@@ -1,0 +1,72 @@
+{
+  "_about": "A model of a nightly load into a lakehouse and a Direct Lake semantic model on its tables, under three settings (cases A, B and C). For each case and each report query time record whether the query sees last night's new sales rows (true or false), and whether a query during the load could see new customers without their sales (true or false). Then choose the case you recommend and answer the questions about what a refresh does. refresh_reads is delta_metadata or every_row; first_query_after_reframe is same_speed or may_load_columns_again.",
+  "pipeline": [
+    {
+      "at": "01:00",
+      "step": "load dim_customer (new customers)",
+      "delta_version_after": {
+        "dim_customer": 13
+      }
+    },
+    {
+      "at": "01:20",
+      "step": "load fact_sales (their first orders)",
+      "delta_version_after": {
+        "fact_sales": 41
+      }
+    },
+    {
+      "at": "01:40",
+      "step": "OPTIMIZE fact_sales",
+      "delta_version_after": {
+        "fact_sales": 42
+      }
+    },
+    {
+      "at": "01:50",
+      "step": "pipeline ends (in case C its last activity refreshes the semantic model)"
+    }
+  ],
+  "cases": {
+    "A": {
+      "keep_direct_lake_data_up_to_date": true,
+      "scheduled_refresh": null,
+      "pipeline_refreshes_model_at_end": false,
+      "sees_new_sales": {
+        "00:30": false,
+        "01:10": false,
+        "03:00": true,
+        "07:00": true
+      },
+      "mid_load_mismatch_possible": false
+    },
+    "B": {
+      "keep_direct_lake_data_up_to_date": false,
+      "scheduled_refresh": "06:00",
+      "pipeline_refreshes_model_at_end": false,
+      "sees_new_sales": {
+        "00:30": false,
+        "01:10": false,
+        "03:00": false,
+        "07:00": true
+      },
+      "mid_load_mismatch_possible": false
+    },
+    "C": {
+      "keep_direct_lake_data_up_to_date": false,
+      "scheduled_refresh": null,
+      "pipeline_refreshes_model_at_end": true,
+      "sees_new_sales": {
+        "00:30": false,
+        "01:10": false,
+        "03:00": true,
+        "07:00": true
+      },
+      "mid_load_mismatch_possible": false
+    }
+  },
+  "recommended_case": "A",
+  "refresh_reads": "delta_metadata",
+  "first_query_after_reframe": "may_load_columns_again",
+  "note": "Automatic updates reframe soon after a change, not instantly; the query times are well after each step except 01:10."
+}

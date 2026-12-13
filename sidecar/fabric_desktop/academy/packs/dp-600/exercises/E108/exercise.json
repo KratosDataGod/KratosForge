@@ -1,0 +1,111 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "settings.json",
+  "reset": "Reset puts the original settings.json back.",
+  "id": "E108",
+  "title": "Large semantic model storage format: when and how",
+  "objectives": [
+    "3.1.6"
+  ],
+  "mode": "guided",
+  "minutes": 20,
+  "prerequisites": [],
+  "objective_text": "Decide which semantic models need the large semantic model storage format, which can't have it, and how to turn it on for one model, as a workspace default and with PowerShell.",
+  "scenario": "Harbor Lane Insurance's BI team has five semantic models in two workspaces. Claims history will pass 10 GB within a few months, a KPI model is deployed with XMLA tools, and the broker portal needs read-only replicas at month end. The team lead wants each model in the right storage format and every new model in Claims Analytics to start in the large format.",
+  "engine_label": "Simulation of service behaviour: a model of five semantic models' storage format settings, checked on this PC",
+  "verifies": [
+    "You chose the large format for the models that grow past 10 GB, take XMLA writes or need query scale-out, and the small format where the workspace doesn't offer it, checked against a model on this PC.",
+    "You know where the workspace default is set, the PowerShell value that converts a model, and the Desktop publish limit."
+  ],
+  "does_not_verify": [
+    "That any setting changed in Power BI or Fabric: nothing connects to a service.",
+    "Capacity memory limits, eviction and on-demand load timings, which only a capacity shows."
+  ],
+  "expected": {
+    "description": "m1, m2 and m3 large; m4 and m5 small; Claims Analytics default large; TargetStorageMode PremiumFiles; Desktop publish limit 10 GB."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "pass": "The models that need the large format have it.",
+      "fail": "A model that grows past 10 GB, takes XMLA writes or needs scale-out is still in the small format.",
+      "rules": [
+        {
+          "path": "models.m1.storage_format",
+          "equals": "large",
+          "why": "Large semantic model storage format is required for a model to grow beyond 10 GB in the service."
+        },
+        {
+          "path": "models.m2.storage_format",
+          "equals": "large",
+          "why": "Microsoft recommends the large format for models that XMLA tools write to, even small ones, because writes run faster."
+        },
+        {
+          "path": "models.m3.storage_format",
+          "equals": "large",
+          "why": "Query scale-out needs the large semantic model storage format on the model."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "The models that don't need or can't have the large format stay small.",
+      "fail": "A model has the large format where the workspace doesn't offer it or nothing calls for it.",
+      "rules": [
+        {
+          "path": "models.m4.storage_format",
+          "equals": "small",
+          "why": "The setting isn't available in an ordinary Pro workspace, where models are limited to 1 GB."
+        },
+        {
+          "path": "models.m5.storage_format",
+          "equals": "small",
+          "why": "Nothing about this model calls for the large format: it is small, takes no XMLA writes, needs no scale-out and won't grow."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "New models in Claims Analytics start in the large format, and you know how to convert and publish.",
+      "fail": "The workspace default, the PowerShell value or the Desktop publish limit isn't right.",
+      "rules": [
+        {
+          "path": "workspaces.claims.default_storage_format",
+          "equals": "large",
+          "why": "Workspace Settings > Premium > Default storage format makes new models in the workspace use the large format."
+        },
+        {
+          "path": "convert_with_powershell.target_storage_mode",
+          "equals": "PremiumFiles",
+          "why": "Set-PowerBIDataset with -TargetStorageMode PremiumFiles converts a model to the large format."
+        },
+        {
+          "path": "desktop_publish_limit_gb",
+          "equals": 10,
+          "why": "A file published from Power BI Desktop is still limited to 10 GB; the model grows past that by refreshing in the service."
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "Read each model's facts for three triggers: growth past 10 GB, XMLA write operations, and query scale-out.",
+    "Which workspace licence doesn't offer the large format at all? A model there stays small whatever it needs.",
+    "The workspace default is under Settings > Premium; the PowerShell storage mode is named after where large models are stored."
+  ],
+  "explanation": "The large semantic model storage format lets a model grow beyond 10 GB in the service, up to the capacity's limits, so Claims history needs it before it grows. Microsoft also recommends it for models that XMLA tools write to, and query scale-out requires it. An ordinary Pro workspace doesn't offer it, and a small model with none of those needs has no reason for it. Default storage format in the workspace's Premium settings applies to new models; Set-PowerBIDataset -TargetStorageMode PremiumFiles converts an existing one. Publishing from Desktop is still limited to 10 GB, so a big model grows in the service through refresh.",
+  "remediation": [
+    "https://learn.microsoft.com/fabric/enterprise/powerbi/service-premium-large-models",
+    "https://learn.microsoft.com/fabric/enterprise/powerbi/service-premium-scale-out"
+  ],
+  "review_notes": [
+    "Facts from service-premium-large-models (read 2026-12-13, last updated 2025-07-22): per-model slider under Large semantic model storage format; workspace Settings > Premium > Default storage format; Desktop publish still limited to 10 GB, default service limit 1 GB; Set-PowerBIDataset -TargetStorageMode PremiumFiles; recommended for XMLA write operations; supported on F, P, A SKUs and PPU, not ordinary Pro workspaces.",
+    "service-premium-scale-out: scale-out needs the large format (DP-600 bank 3.1.6, verified 2026-12-12)."
+  ]
+}

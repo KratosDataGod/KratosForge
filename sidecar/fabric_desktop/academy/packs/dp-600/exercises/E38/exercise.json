@@ -1,0 +1,83 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E38",
+  "version": 1,
+  "status": "draft",
+  "title": "Query a semantic model's OneLake export as Delta",
+  "objectives": [
+    "2.1.5"
+  ],
+  "objective_text": "Read the Delta tables a semantic model exports to OneLake, rebuild a measure from the exported columns, keep the rows that don't match a product the way the report shows them, and record which export version you read.",
+  "scenario": "The finance team's ContosoSales semantic model has OneLake integration on, so each refresh writes its tables to OneLake as Delta. A data scientist wants sales by category from those files without going through the model, and needs to match the report, which shows a (Blank) category.",
+  "prerequisites": [],
+  "minutes": 25,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "delta_lab",
+  "engine_label": "Python with delta-rs and Polars on this PC",
+  "lesson": "lesson.md",
+  "starter": "query_export.py",
+  "verifies": [
+    "Your script ran on this PC and read the exported Delta tables, rebuilt the measure, kept the unmatched sale under (Blank) and recorded the latest export version."
+  ],
+  "does_not_verify": [
+    "A real semantic model's OneLake export: the given code writes a folder shaped like one on this PC, and turning on OneLake integration and refreshing the model happen in Fabric.",
+    "Reading the export through a lakehouse shortcut or the SQL analytics endpoint."
+  ],
+  "datasets": [],
+  "expected": {
+    "description": "by_category: Bikes 1900, Accessories 180, (Blank) 25; sales_rows 7; export_version 1."
+  },
+  "validation": [
+    {
+      "kind": "notebook_ran",
+      "pass": "Your script ran to the end.",
+      "fail": "Your script stopped with an error; read its output."
+    },
+    {
+      "kind": "config_matches",
+      "path": "out/sales_by_category.json",
+      "pass": "Sales by category match the report.",
+      "fail": "Check the measure, the unmatched sale and which version you read.",
+      "rules": [
+        {
+          "path": "by_category.Bikes",
+          "equals": 1900.0,
+          "why": "Bikes: 2 x 500 + 1 x 400 + 1 x 500."
+        },
+        {
+          "path": "by_category.Accessories",
+          "equals": 180.0,
+          "why": "Accessories: 4 x 25 + 3 x 10 + 2 x 25."
+        },
+        {
+          "path": "by_category.(Blank)",
+          "equals": 25.0,
+          "why": "Sale 4's product 99 isn't in Product; the report shows it under (Blank)."
+        },
+        {
+          "path": "sales_rows",
+          "equals": 7,
+          "why": "This morning's refresh has 7 sales."
+        },
+        {
+          "path": "export_version",
+          "equals": 1,
+          "why": "The second refresh wrote version 1 of Sales."
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "read(deltalake.DeltaTable(path)) gives the latest version as a Polars frame; the table's .version() says which it is.",
+    "A left join from Sales keeps sale 4; fill its empty Category with '(Blank)'.",
+    "The measure isn't in the export: multiply Quantity by UnitPrice before adding up."
+  ],
+  "explanation": "The export holds Sales and Product as plain Delta tables, so the measure is rebuilt from columns as Quantity times UnitPrice. A left join from Sales keeps the sale whose product isn't in Product, and labeling it (Blank) matches what the report shows. Reading the latest version gets this morning's refresh (version 1, 7 sales); version 0 is yesterday's. An inner join drops 25.00 of sales, adding up UnitPrice ignores quantities, and an empty category doesn't match the report.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/enterprise/onelake-integration-overview",
+    "https://learn.microsoft.com/fabric/fundamentals/delta-lake-interoperability"
+  ],
+  "reset": "Reset removes the export folder and out/ and puts the starter script back.",
+  "parity": null
+}

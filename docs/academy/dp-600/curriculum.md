@@ -62,7 +62,7 @@ Every LI exercise also has a KO fallback (predict the result, then see the refer
 | Id | Objective | Exercise | Level | Mode | Category | Adapter |
 | --- | --- | --- | --- | --- | --- | --- |
 | E28 | 2.1.1 | Authentication and privacy levels for three sources | Intermediate | guided | SIM | config_model |
-| E29 | 2.1.1 | Connect to CSV, Parquet and SQLite on this PC and profile them | Beginner | guided | NL | python_lab |
+| E29 | 2.1.1 | Connect to CSV, JSON and tab-separated files on this PC and profile them | Beginner | guided | NL | python_lab |
 | E30 | 2.1.1 | Cloud connection, on-premises gateway or VNet gateway? | Beginner | guided | KO | quiz |
 | E31 | 2.1.2 | Find the endorsed table in the OneLake catalog before copying | Beginner | guided | SIM | config_model |
 | E32 | 2.1.2 | Pick the stream in Real-Time hub | Intermediate | guided | SIM | config_model |
@@ -71,10 +71,10 @@ Every LI exercise also has a KO fallback (predict the result, then see the refer
 | E35 | 2.1.3 | Land files in Delta with schema enforcement | Intermediate | guided | NL | delta_lab |
 | E36 | 2.1.4 | Lakehouse, warehouse, eventhouse or semantic model for six workloads | Intermediate | guided | SIM | config_model |
 | E37 | 2.1.5 | Eventhouse OneLake availability: what lands and when | Advanced | guided | SIM | config_model |
-| E38 | 2.1.5 | Query a semantic model's OneLake export as Delta | Intermediate | guided | CO | delta_lab |
+| E38 | 2.1.5 | Query a semantic model's OneLake export as Delta (a local copy; no Fabric check) | Intermediate | guided | NL | delta_lab |
 | E39 | 2.2.1 | A view for the gold sales mart | Beginner | guided | NL | duckdb_lab |
 | E40 | 2.2.1 | A reusable table function (inline TVF pattern) | Intermediate | guided | NL | duckdb_lab |
-| E41 | 2.2.1 | A stored procedure that upserts a dimension | Advanced | guided | NL | sqlproj_lab |
+| E41 | 2.2.1 | A stored procedure that upserts a dimension (checks the procedure builds and its signature; the upsert logic isn't graded) | Advanced | guided | NL | sqlproj_lab |
 | E42 | 2.2.2 | Derived columns: margin, age band, fiscal period | Beginner | guided | NL | duckdb_lab |
 | E43 | 2.2.2 | Date and fiscal calendar table | Intermediate | guided | NL | duckdb_lab |
 | E44 | 2.2.2 | Mapping table to enrich product categories | Beginner | guided | NL | duckdb_lab |
@@ -93,7 +93,7 @@ Every LI exercise also has a KO fallback (predict the result, then see the refer
 | E57 | 2.2.6 | Join fan-out inflates totals: find and fix it | Intermediate | troubleshoot | NL | duckdb_lab |
 | E58 | 2.2.6 | Orphan facts: anti-join for referential integrity | Intermediate | guided | NL | duckdb_lab |
 | E59 | 2.2.6 | UNION ALL two regional sources with aligned columns | Beginner | guided | NL | duckdb_lab |
-| E60 | 2.2.6 | PySpark joins: broadcast a small dimension | Advanced | guided | NL | pyspark_lab |
+| E60 | 2.2.6 | PySpark joins: broadcast a small dimension (checks the joined result; whether Spark broadcast isn't verified) | Advanced | guided | NL | pyspark_lab |
 | E61 | 2.2.7 | Profile, then dedupe customers on the business key | Intermediate | guided | NL | duckdb_lab |
 | E62 | 2.2.7 | Impute or flag missing values with Polars | Intermediate | guided | NL | python_lab |
 | E63 | 2.2.7 | NULLs in aggregates, joins and comparisons | Intermediate | guided | NL | duckdb_lab |

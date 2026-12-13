@@ -75,8 +75,8 @@ folder. Results are below.
 
 ## Spike results (2026-12-10)
 
-Run on Chris's PC under the Security conditions below (S1 to S4). Only versions and yes/no outcomes are
-recorded here.
+Run on Chris's PC under Security's four spike conditions (read-only, scratch folder only, nothing
+kept). Only versions and yes/no outcomes are recorded here.
 
 | Check | Result |
 |---|---|
@@ -84,7 +84,7 @@ recorded here.
 | `PBIDesktop.exe` and the client library signed by Microsoft | Yes |
 | Lab `.pbip` opens cleanly | Yes, with a PBIR report (see below) |
 | Bridge pipe present, with no setting changed | Yes |
-| Bridge methods | `application.state.get/v1`, `report.snapshot.capture/v1`, `report.snapshot.capture/v2`, `file.reload/v1` (no DAX method; the manifest has no version or policy fields) |
+| Bridge methods | `application.state.get/v1`, `report.snapshot.capture/v1`, `report.snapshot.capture/v2`, `file.reload/v1` (no DAX method; `bridge.manifest` has no version or policy fields) |
 | `currentFilePath` is the lab `.pbip` | Yes |
 | `GetNamedPipeServerProcessId` returns the Power BI Desktop process | Yes |
 | Engine found as a child of that process, without administrator rights | Yes (`msmdsrv.exe` 2025.170.97.16, ready in about a second) |
@@ -120,7 +120,8 @@ What this changes in the design:
    image is a Microsoft-signed binary. JSON-RPC replies are size-capped and type-checked. Only
    `application.state.get/v1`, `bridge.manifest` and `file.reload/v1` are called.
 2. **Engine identity, before every query.** The port belongs to an `msmdsrv.exe` whose parent is that
-   process, listening on loopback only. The connection string holds only the integer port and a
+   process, listening on loopback only. The connection string holds only the exact loopback address
+   the engine listens on (`127.0.0.1` or `[::1]`, never `localhost`), the integer port and a
    GUID-pattern database name.
 3. **Query filter.** `//`, `--` and `/* */` comments are stripped before the `DEFINE`/`EVALUATE` check,
    and XML envelope markers are refused. Caps on size, time (with cancel), rows and cells.

@@ -105,7 +105,7 @@
 - Planned new exercises: 125 (5 of them professional-development extras beyond the exam bullets, marked in the curriculum).
 - Planned original questions: 792.
 - Templates: 50. Capstones: 5. Simulated exams: 5.
-- Exercises by execution category: Native local 67, Cloud optional 2, Local integration 21, Local simulation 29, Knowledge 6.
+- Exercises by execution category: Native local 68, Cloud optional 1, Local integration 21, Local simulation 29, Knowledge 6.
 
 ## Gap records
 

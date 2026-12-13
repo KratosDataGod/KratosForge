@@ -1,5 +1,5 @@
 {
-  "_about": "A model of a slow report page. Each visual has the page it's on and the times Performance Analyzer showed for it (read-only facts). Fix the report: move visuals by changing page to one of the pages listed, set filters.top_n on the transactions table (a number, or null for no filter), and turn the query reduction options on or off. Don't delete visuals: the business uses all of them.",
+  "_about": "A model of a slow report page. Each visual has the page it's on and the times Performance Analyzer showed for it (read-only facts). Fix the report: move visuals by changing page to one of the pages listed, set visual_filters.tx.top_n on the transactions table (a number, or null for no filter), and turn the query reduction options on or off. Don't delete visuals: the business uses all of them.",
   "pages": [
     "Overview",
     "Store detail (drillthrough)",
@@ -12,6 +12,11 @@
   "query_reduction": {
     "add_apply_button_to_slicers": true,
     "add_apply_button_to_filter_pane": true
+  },
+  "visual_filters": {
+    "tx": {
+      "top_n": null
+    }
   },
   "visuals": [
     {
@@ -265,9 +270,6 @@
         "dax_query": 4800,
         "visual_display": 2600,
         "other": 300
-      },
-      "filters": {
-        "top_n": null
       }
     }
   ]

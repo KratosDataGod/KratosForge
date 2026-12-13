@@ -43,7 +43,7 @@ def test_index_0_stops_in_try_element_at_too(run, code):
     assert ZERO in str(run(code))
 
 
-@pytest.mark.parametrize("index", ["9", "-9", "k + 2", "-4"])
+@pytest.mark.parametrize("index", ["9", "-9", "k + 2", "-4", "-9223372036854775808"])
 def test_past_either_end(run, index):
     got = run(f"SELECT element_at(a, {index}) FROM t")
     if run.dialect == "databricks":

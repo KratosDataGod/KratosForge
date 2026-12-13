@@ -93,7 +93,7 @@ def _once_arg(new: exp.Expr, name: str = "a") -> exp.Expr | None:
 
 
 def _placed(template: str, *, read_once: bool = False, **parts: exp.Expr) -> exp.Expr:
-    """_once's SQL as a tree, with a copy of each part's node put in its place rather than its text: an outer call
+    """_once's SQL as a tree, with each part's node put in its place rather than its text: an outer call
     written after an inner one keeps the inner one's tree, marks and all (and reads no deeper text than the
     template's). ``read_once``: read the parts once, through a one-element list, also when none is volatile."""
     if read_once or any(part.find(*_VOLATILE) for part in parts.values()):
@@ -103,9 +103,14 @@ def _placed(template: str, *, read_once: bool = False, **parts: exp.Expr) -> exp
     else:
         text = template.format(**{name: f"kf_part_{name}" for name in parts})
     tree = _parse(text)
+    placed: set[str] = set()
     for column in list(tree.find_all(exp.Column)):
         if not column.table and column.name.startswith("kf_part_"):
-            column.replace(parts[column.name[len("kf_part_"):]].copy())
+            name = column.name[len("kf_part_"):]
+            # the part itself goes in its first place, a copy in any other: copying it at every level of a nest
+            # copied the whole inner tree each time, and the time grew with the square of the depth
+            column.replace(parts[name].copy() if name in placed else parts[name])
+            placed.add(name)
     return tree
 
 
@@ -545,10 +550,11 @@ def _ansi_index(base: exp.Expr, index: exp.Expr) -> exp.Expr:
 def _ansi_element(base: exp.Expr, index: exp.Expr) -> exp.Expr:
     """WR-377: Databricks SQL's element_at(a, i) (ANSI on): an index past either end stops with
     INVALID_ARRAY_INDEX_IN_ELEMENT_AT, in Databricks' words, where DuckDB gave NULL; try_element_at still gives NULL.
-    Read once through one lambda, as _ansi_index is."""
+    Read once through one lambda, as _ansi_index is. No ABS: the smallest BIGINT has none (WR-378)."""
     template = sqlglot.parse_one(
         f"(LIST_TRANSFORM([{{'a': kf_ix_base, 'i': kf_ix_index}}], {_ANSI_INDEX} -> CASE "
-        f"WHEN ABS(struct_extract({_ANSI_INDEX}, 'i')) > LEN(struct_extract({_ANSI_INDEX}, 'a')) "
+        f"WHEN struct_extract({_ANSI_INDEX}, 'i') > LEN(struct_extract({_ANSI_INDEX}, 'a')) "
+        f"OR struct_extract({_ANSI_INDEX}, 'i') < -LEN(struct_extract({_ANSI_INDEX}, 'a')) "
         f"THEN ERROR('[INVALID_ARRAY_INDEX_IN_ELEMENT_AT] The index ' || struct_extract({_ANSI_INDEX}, 'i') || "
         f"' is out of bounds. The array has ' || LEN(struct_extract({_ANSI_INDEX}, 'a')) || ' elements. Use "
         "`try_element_at` to tolerate accessing element at invalid index and return NULL instead. If necessary set "

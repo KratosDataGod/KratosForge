@@ -3,7 +3,7 @@
 # it runs only the DAX query daxlab.check_query already accepted, against the engine's loopback address.
 #
 # Request: {"mode": "catalogs" | "query", "dll": <Power BI Desktop's Microsoft.PowerBI.AdomdClient.dll>,
-#           "connection": "Data Source=<127.0.0.1 or [::1]>:<port>[;Initial Catalog=<guid>]",
+#           "connection": "Data Source=<127.0.0.1 or [::1]>:<port>[;Initial Catalog=<guid>[;Roles=<role>[;EffectiveUserName=<user>]]]",
 #           "query"?, "timeout"?, "max_rows"?, "max_cells"?, "max_cell_text"?, "max_text_total"?}
 # The caller has already checked the DLL's folder and its Microsoft signature; the helper checks again.
 $ErrorActionPreference = 'Stop'
@@ -19,7 +19,7 @@ try {
     Reply @{ error = 'The helper got an unreadable request.' }
 }
 
-if ($req.connection -cnotmatch '^Data Source=(127\.0\.0\.1|\[::1\]):\d{1,5}(;Initial Catalog=[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})?$') {
+if ($req.connection -cnotmatch '^Data Source=(127\.0\.0\.1|\[::1\]):\d{1,5}(;Initial Catalog=[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}(;Roles=[A-Za-z0-9](?:[A-Za-z0-9 _.-]{0,98}[A-Za-z0-9_.-])?(;EffectiveUserName=[A-Za-z0-9._+-]{1,64}@[A-Za-z0-9-]{1,63}(\.[A-Za-z0-9-]{1,63}){1,8})?)?)?$') {
     Reply @{ error = 'The helper refused the connection.' }
 }
 

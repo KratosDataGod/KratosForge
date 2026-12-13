@@ -412,3 +412,67 @@ def test_helper_script_matches_the_python_side() -> None:
     assert "localhost" not in ps1.split("$ErrorActionPreference", 1)[1]
     assert f"-cnotmatch '{daxlab.SIGNER_PATTERN}'" in ps1
     assert "max_text_total" in ps1 and "$textUsed -gt $maxTotal" in ps1
+
+
+# ------------------------------------------------------------------ roles for RLS practice (E10)
+
+def test_role_and_user_join_the_connection_string_only_when_safe() -> None:
+    base = f"Data Source=127.0.0.1:51234;Initial Catalog={GUID}"
+    assert daxlab.connection_string("127.0.0.1", 51234, GUID, "Region East") == base + ";Roles=Region East"
+    assert daxlab.connection_string("127.0.0.1", 51234, GUID, "Region East", "ana@contoso.example") == \
+        base + ";Roles=Region East;EffectiveUserName=ana@contoso.example"
+    for bad_role in ("East,West", "East;Password=x", "a=b", "'East'", "", " East", "East ", "x" * 101, 5):
+        with pytest.raises(DaxLabError, match="role"):
+            daxlab.connection_string("127.0.0.1", 51234, GUID, bad_role)
+    for bad_user in ("ana", "ana@contoso", "ana@contoso.example;Roles=Admin", "a b@c.example", 7):
+        with pytest.raises(DaxLabError, match="user"):
+            daxlab.connection_string("127.0.0.1", 51234, GUID, "Region East", bad_user)
+    with pytest.raises(DaxLabError, match="role"):
+        daxlab.connection_string("127.0.0.1", 51234, None, "Region East")   # a role needs the catalog
+    with pytest.raises(DaxLabError, match="role"):
+        daxlab.connection_string("127.0.0.1", 51234, GUID, None, "ana@contoso.example")
+
+
+def test_helper_regex_accepts_exactly_what_python_builds() -> None:
+    ps1 = daxlab.HELPER_SCRIPT.read_text(encoding="utf-8")
+    pattern = re.search(r"-cnotmatch '(\^Data Source=[^']+)'", ps1)
+    assert pattern
+    rx = re.compile(pattern.group(1))
+    good = [daxlab.connection_string("127.0.0.1", 1),
+            daxlab.connection_string("::1", 65535, GUID),
+            daxlab.connection_string("127.0.0.1", 51234, GUID, "Region East"),
+            daxlab.connection_string("127.0.0.1", 51234, GUID, "R.1-x_y", "a.b+c@sub.contoso.example"),
+            daxlab.connection_string("127.0.0.1", 51234, GUID, "A")]
+    assert all(rx.match(c) for c in good)
+    for bad in ("Data Source=localhost:1", "Data Source=127.0.0.1:1;Roles=East",
+                f"Data Source=127.0.0.1:1;Initial Catalog={GUID};Roles=East,West",
+                f"Data Source=127.0.0.1:1;Initial Catalog={GUID};Roles=East;Password=x",
+                f"Data Source=127.0.0.1:1;Initial Catalog={GUID};EffectiveUserName=a@b.example"):
+        assert not rx.match(bad), bad
+
+
+def _lab_with_roles(tmp_path: Path, files: dict[str, str]) -> Path:
+    roles = tmp_path / "Lab.SemanticModel" / "definition" / "roles"
+    roles.mkdir(parents=True)
+    for name, text in files.items():
+        (roles / name).write_text(text, encoding="utf-8")
+    return tmp_path / "Lab.pbip"
+
+
+def test_lab_roles_reads_tmdl_role_names(tmp_path: Path) -> None:
+    lab = _lab_with_roles(tmp_path, {"East.tmdl": "role 'Region East'\n\tmodelPermission: read\n",
+                                     "Mgr.tmdl": "role Managers\n", "Odd.tmdl": "table Sales\n",
+                                     "Q.tmdl": "role 'O''Neil team'\n"})
+    assert daxlab.lab_roles(lab) == {"Region East", "Managers", "O'Neil team"}
+    assert daxlab.lab_roles(tmp_path / "Missing.pbip") == set()
+
+
+def test_run_query_refuses_a_role_the_lab_model_lacks(host: FakeHost, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(daxlab, "lab_roles", lambda lab: {"Region East"})
+    with pytest.raises(DaxLabError, match="no role"):
+        daxlab.run_query(host, LAB, "EVALUATE {1}", role="Admins")
+    with pytest.raises(DaxLabError, match="needs a role"):
+        daxlab.run_query(host, LAB, "EVALUATE {1}", user="ana@contoso.example")
+    daxlab.run_query(host, LAB, "EVALUATE {1}", role="Region East", user="ana@contoso.example")
+    assert host.helper_requests[-1]["connection"].endswith(";Roles=Region East;EffectiveUserName=ana@contoso.example")
+    assert host.helper_requests[0]["connection"] == "Data Source=127.0.0.1:50002"   # catalogs call carries no role

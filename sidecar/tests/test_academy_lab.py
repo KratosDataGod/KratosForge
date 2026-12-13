@@ -445,7 +445,8 @@ def test_every_exercise_starts_in_the_app(svc, eid):   # D10: pyspark_lab and pi
 
 
 def test_only_platform_adapters_have_no_workspace():   # D10
-    local = set(exercises.ADAPTERS) - {p["adapter"] for p in exercises.registry.PLATFORMS.values()}
+    # dax_lab has no workspace here either: the learner works in Power BI Desktop (WR-890)
+    local = set(exercises.ADAPTERS) - {p["adapter"] for p in exercises.registry.PLATFORMS.values()} - set(exercises.EXTERNAL_ADAPTERS)
     assert local <= set(lab.LAB_ADAPTERS)
 
 

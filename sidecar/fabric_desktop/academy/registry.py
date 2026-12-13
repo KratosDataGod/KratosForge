@@ -52,7 +52,10 @@ PLATFORMS: dict[str, dict[str, Any]] = {
 DEFAULT_PLATFORM = "fabric"
 # Verification classes (docs/academy/architecture.md). A local exercise can reach any but the platform's own.
 LOCAL_CLASSES = ("local_verified", "simulated", "knowledge_only")
-CLASSES = (*LOCAL_CLASSES, *(p["verified"] for p in PLATFORMS.values()))
+# ACP-08: a locally installed Microsoft application did the work (Power BI Desktop's engine for dax_lab).
+EXTERNAL_CLASSES = ("external_verified",)
+PLATFORM_CLASSES = tuple(p["verified"] for p in PLATFORMS.values())
+CLASSES = (*LOCAL_CLASSES, *EXTERNAL_CLASSES, *PLATFORM_CLASSES)
 VALIDATORS = ("result_matches", "schema_matches", "data_quality", "delta_table", "notebook_ran", "pipeline_outcome",
               "config_matches", "artifact_present", "faster_than", "assessment", "unchanged", "idempotent",
               "job_graph", "grants", "bundle_resolves", "plan_shows", *(p["check"] for p in PLATFORMS.values()))
@@ -165,7 +168,7 @@ def snapshot(cert: dict[str, Any]) -> str:
 def coverage(cert: dict[str, Any]) -> dict[str, Any]:
     """Counts for the coverage summary: objectives, by best local class, needing Fabric, with exercises."""
     objs, plat = objectives(cert), platform(cert)
-    by_class = {c: sum(o.get("best_local") == c for o in objs) for c in LOCAL_CLASSES}
+    by_class = {c: sum(o.get("best_local") == c for o in objs) for c in (*LOCAL_CLASSES, *EXTERNAL_CLASSES)}
     need = sum(required(o, plat) for o in objs)
     return {"objectives": len(objs), "with_exercises": sum(bool(o.get("exercises")) for o in objs),
             "best_local": by_class, plat["required"]: need, "platform_required": need,
@@ -186,8 +189,9 @@ def _objective_problems(o: dict[str, Any], where: str, gap_ids: set[str], lesson
                         plat: dict[str, Any], planned: bool = False) -> list[str]:
     req, check, name = plat["required"], plat["check"], plat["name"]
     out = [f"{where}: needs {f}" for f in ("text", "competency", "best_local", "status") if not o.get(f)]
-    if o.get("best_local") and o["best_local"] not in LOCAL_CLASSES:
-        out.append(f"{where}: best_local is one of {', '.join(LOCAL_CLASSES)} ({plat['label']} never runs on this PC)")
+    if o.get("best_local") and o["best_local"] not in (*LOCAL_CLASSES, *EXTERNAL_CLASSES):
+        out.append(f"{where}: best_local is one of {', '.join((*LOCAL_CLASSES, *EXTERNAL_CLASSES))} "
+                   f"({plat['label']} never runs on this PC)")
     if o.get("status") and o["status"] not in STATUSES:
         out.append(f"{where}: status is one of {', '.join(STATUSES)}")
     if not isinstance(o.get(req), bool):

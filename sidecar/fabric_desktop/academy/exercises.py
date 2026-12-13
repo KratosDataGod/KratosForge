@@ -30,13 +30,13 @@ import duckdb
 
 from ..learn import checks
 from ..learn import content as learn_content
-from . import configlab, gitlab, pipelab, pylab, quizlab, registry, sqlprojlab, validators
+from . import configlab, daxspec, gitlab, pipelab, pylab, quizlab, registry, sqlprojlab, validators
 
 SCHEMA = "kratosforge/academy-exercise@1"
 MODES = ("guided", "challenge", "troubleshoot")
 STATUSES = ("draft", "live", "retired")
 ADAPTERS = ("duckdb_lab", "dbsql_lab", "python_lab", "pyspark_lab", "delta_lab", "pipeline_lab", "config_model", "git_lab",
-            "sqlproj_lab", "quiz", *(p["adapter"] for p in registry.PLATFORMS.values()))
+            "sqlproj_lab", "quiz", "dax_lab", *(p["adapter"] for p in registry.PLATFORMS.values()))
 # Adapters that run the learner's artifact, so a pass can be LOCAL VERIFIED.
 EXECUTING = ("duckdb_lab", "dbsql_lab", "python_lab", "pyspark_lab", "delta_lab", "pipeline_lab", "git_lab", "sqlproj_lab")
 # What each adapter can check today. Adapters with nothing here aren't built yet (ACD-004, 011, 012, 014).
@@ -47,7 +47,10 @@ ADAPTER_CHECKS: dict[str, tuple[str, ...]] = {"duckdb_lab": ("result_matches", "
                                               **{a: pylab.CHECKS for a in pylab.ADAPTERS},
                                               pipelab.ADAPTER: pipelab.CHECKS, configlab.ADAPTER: configlab.CHECKS,
                                               quizlab.ADAPTER: quizlab.CHECKS, gitlab.ADAPTER: gitlab.CHECKS,
-                                              sqlprojlab.ADAPTER: sqlprojlab.CHECKS}
+                                              sqlprojlab.ADAPTER: sqlprojlab.CHECKS, daxspec.ADAPTER: daxspec.CHECKS}
+# Adapters where an installed Microsoft application runs the learner's work (ACP-08): EXTERNAL VERIFIED and
+# never more. dax_lab isn't in EXECUTING: nothing runs in KratosForge's own sandbox.
+EXTERNAL_ADAPTERS = {daxspec.ADAPTER: daxspec.CLASS}
 # Adapters that check a model of the service, so a pass is SIMULATED and never more.
 MODEL_ADAPTERS = {configlab.ADAPTER: "simulated", quizlab.ADAPTER: "knowledge_only"}
 # Adapters whose answers are SQL files checked in DuckDB (dbsql_lab after translation).
@@ -56,8 +59,12 @@ SQL_ADAPTERS = ("duckdb_lab", "dbsql_lab")
 SOLUTION_FILE = {"pyspark_lab": "solution.py"}
 WRONG_GLOB = {"pyspark_lab": "wrong-*.py"}
 LABELS = {"local_verified": "LOCAL VERIFIED", "simulated": "SIMULATED", "knowledge_only": "KNOWLEDGE ONLY",
+          "external_verified": "EXTERNAL VERIFIED",
           **{p["verified"]: p["label"] for p in registry.PLATFORMS.values()}}
-STRENGTH = {"knowledge_only": 0, "simulated": 1, "local_verified": 2, **{p["verified"]: 3 for p in registry.PLATFORMS.values()}}
+# EXTERNAL VERIFIED sits between SIMULATED and LOCAL VERIFIED (ACP-08): a real engine ran the work, but not one
+# KratosForge controls or can repeat in CI.
+STRENGTH = {"knowledge_only": 0, "simulated": 1, "external_verified": 1.5, "local_verified": 2,
+            **{p["verified"]: 3 for p in registry.PLATFORMS.values()}}
 # A local result may not name a platform's engine as what it proved (docs/academy/README.md, ground rules).
 FABRIC_ENGINE = registry.PLATFORMS["fabric"]["engines"]
 
@@ -132,7 +139,7 @@ def completes(objective: dict[str, Any], cls: str, platform: str = registry.DEFA
     """Whether evidence of class ``cls`` completes ``objective`` (a registry objective of a ``platform``
     pack). Another platform's verified class never counts."""
     plat = registry.PLATFORMS[platform]
-    if cls not in STRENGTH or (cls in registry.CLASSES[len(registry.LOCAL_CLASSES):] and cls != plat["verified"]):
+    if cls not in STRENGTH or (cls in registry.PLATFORM_CLASSES and cls != plat["verified"]):
         return False
     if registry.required(objective, plat):
         return cls == plat["verified"]
@@ -228,6 +235,8 @@ def self_test(pack_id: str, exercise_id: str, root: Path = registry.ROOT) -> dic
         return gitlab.self_test(_folder(pack_id, root) / exercise_id, _grading(pack_id, exercise_id, root), ex)
     if ex["adapter"] == sqlprojlab.ADAPTER:   # the change set applied as text and built in memory
         return sqlprojlab.self_test(_folder(pack_id, root) / exercise_id, _grading(pack_id, exercise_id, root), ex)
+    if ex["adapter"] == daxspec.ADAPTER:   # results recorded from Power BI Desktop, graded again; nothing runs here
+        return daxspec.self_test(_grading(pack_id, exercise_id, root), ex)
     if ex["adapter"] == quizlab.ADAPTER:   # questions scored against their key; nothing runs
         return quizlab.self_test(_grading(pack_id, exercise_id, root), ex)
     if ex["adapter"] == "dbsql_lab":
@@ -238,7 +247,7 @@ def self_test(pack_id: str, exercise_id: str, root: Path = registry.ROOT) -> dic
         return pyspark_lab.self_test(pack_id, exercise_id, root)
     if ex["adapter"] != "duckdb_lab":
         raise ValueError(f"{exercise_id}: only duckdb_lab, dbsql_lab, pyspark_lab, python_lab, delta_lab, "
-                         "pipeline_lab, config_model, git_lab, sqlproj_lab and quiz exercises can be self-tested so far")
+                         "pipeline_lab, config_model, git_lab, sqlproj_lab, dax_lab and quiz exercises can be self-tested so far")
     ref = reference(pack_id, exercise_id, root)
     return {"solution": grade(ref["setup"], ex["validation"], ref["solution"], ref["solution"]),
             "wrong": {name: grade(ref["setup"], ex["validation"], sql, ref["solution"]) for name, sql in ref["wrong"].items()}}
@@ -273,6 +282,10 @@ def _exercise_problems(pack_id: str, folder: Path, ex: dict[str, Any], cert: dic
             out.append(f"{eid}: a {plat['name']} pack can't hold {other['name']} exercises")
     if ex["adapter"] in MODEL_ADAPTERS and ex["class"] != MODEL_ADAPTERS[ex["adapter"]]:
         out.append(f"{eid}: a {ex['adapter']} exercise is {LABELS[MODEL_ADAPTERS[ex['adapter']]]}: nothing runs")
+    if ex["adapter"] in EXTERNAL_ADAPTERS and ex["class"] != EXTERNAL_ADAPTERS[ex["adapter"]]:
+        out.append(f"{eid}: a {ex['adapter']} exercise is {LABELS[EXTERNAL_ADAPTERS[ex['adapter']]]}")
+    if ex["class"] in registry.EXTERNAL_CLASSES and ex["adapter"] not in EXTERNAL_ADAPTERS:
+        out.append(f"{eid}: only {', '.join(EXTERNAL_ADAPTERS)} can give {LABELS[ex['class']]}")
     if ex["class"] == "local_verified" and ex["adapter"] not in EXECUTING:
         out.append(f"{eid}: LOCAL VERIFIED needs an adapter that runs the learner's work ({', '.join(EXECUTING)})")
     for other in registry.PLATFORMS.values():
@@ -375,7 +388,7 @@ def _file_problems(pack_id: str, folder: Path, ex: dict[str, Any], root: Path) -
                 out.append(f"{eid}: uses {ex['uses']}, which isn't a Learn exercise")
         out += [f"{eid}: with uses, {k} comes from the Learn lab" for k in ("setup", "starter") if ex.get(k)]
         if ex.get("adapter") in (*pylab.ADAPTERS, pipelab.ADAPTER, configlab.ADAPTER, quizlab.ADAPTER, gitlab.ADAPTER,
-                                  sqlprojlab.ADAPTER):
+                                  sqlprojlab.ADAPTER, daxspec.ADAPTER):
             out.append(f"{eid}: uses reuses a Learn SQL lab, so it's only for duckdb_lab exercises")
     elif ex.get("adapter") == pipelab.ADAPTER:
         if not str(ex.get("starter") or "").endswith(".json"):
@@ -415,6 +428,8 @@ def _file_problems(pack_id: str, folder: Path, ex: dict[str, Any], root: Path) -
             out.append(f"{eid}: needs a reference change set at grading/{eid}/solution.sql")
         if len(list(grading.glob("wrong-*.sql")) if grading.is_dir() else []) < 2:
             out.append(f"{eid}: needs at least two planted wrong answers (grading/{eid}/wrong-*.sql) that validation must fail")
+    elif ex.get("adapter") == daxspec.ADAPTER:
+        out += daxspec.problems(eid, root / pack_id, grading, ex, root)
     elif ex.get("adapter") in pylab.ADAPTERS:
         if not str(ex.get("starter") or "").endswith(".py"):
             out.append(f"{eid}: a {ex['adapter']} exercise starts from a Python script (starter: answer.py)")

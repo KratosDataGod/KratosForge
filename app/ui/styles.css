@@ -3686,6 +3686,7 @@ button.pill-s.parity-cell.sel { box-shadow: 0 0 0 2px var(--accent); }
 .academy-output { margin: 4px 0 8px; max-height: 320px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); font-size: 12px; background: var(--surface-2); padding: 8px 12px; border-radius: var(--r-md); }
 .academy-pill.local_verified { background: var(--ok-soft); color: var(--ok); }
 .academy-pill.simulated { background: var(--info-soft); color: var(--info); }
+.academy-pill.external_verified { background: var(--ok-soft); color: var(--text); }
 .academy-pill.fabric_verified, .academy-pill.databricks_verified { background: var(--accent); color: var(--on-accent); }
 .academy-chip { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: var(--surface-3); color: var(--text-2); }
 .academy-body .academy-cert-title { margin: 0; }

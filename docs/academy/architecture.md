@@ -61,10 +61,10 @@ Schema `kratosforge/academy-exercise@1`.
 | `prerequisites` | Exercise or lesson ids |
 | `minutes` | Estimated completion time |
 | `mode` | `guided`, `challenge` or `troubleshoot` (primary mode) |
-| `class` | `local_verified`, `simulated`, `fabric_verified` or `knowledge_only` |
+| `class` | `local_verified`, `simulated`, `external_verified`, `fabric_verified` or `knowledge_only` |
 | `verifies` / `does_not_verify` | Plain sentences shown to the learner: what this run proves, and what still needs Fabric |
 | `engine_label` | The engine that ran the work, as the learner sees it ("DuckDB on this PC") |
-| `adapter` | Execution adapter: `duckdb_lab`, `python_lab`, `delta_lab`, `pipeline_lab`, `config_model`, `git_lab`, `sqlproj_lab`, `quiz`, `fabric` |
+| `adapter` | Execution adapter: `duckdb_lab`, `python_lab`, `delta_lab`, `pipeline_lab`, `config_model`, `git_lab`, `sqlproj_lab`, `quiz`, `dax_lab`, `fabric` |
 | `starter` | Files copied into the learner's workspace |
 | `datasets` | Generated datasets with seed and size |
 | `expected` | What the learner must produce: tables, files, a result, a settings document |
@@ -83,6 +83,7 @@ Schema `kratosforge/academy-exercise@1`.
 | --- | --- | --- |
 | LOCAL VERIFIED | The learner's artifact ran on this PC and validation passed. Proves a portable concept (SQL logic, Delta behavior, a pipeline's control flow). | Only for objectives the registry marks portable (`fabric_required: false`) |
 | SIMULATED | The learner's work was checked against a model of the service (settings, permissions, topology, recorded run histories). Nothing ran in Fabric. | No |
+| EXTERNAL VERIFIED | The learner's DAX query ran in Power BI Desktop on this PC, against the lab project they opened there, and its result matched. The label names the engine and its version. Only `dax_lab` gives it, and it sits between SIMULATED and LOCAL VERIFIED in strength. | Only for objectives the registry marks portable, as for LOCAL VERIFIED |
 | FABRIC VERIFIED | The learner's artifact ran in their own Fabric workspace and the service's actual behavior was checked. | Yes |
 | KNOWLEDGE ONLY | Questions or a design answer; no artifact ran. | No |
 
@@ -104,6 +105,7 @@ the learner's process never gets.
 | `config_model` | `academy/configlab.py` over `validators.config_matches` | No code runs; a JSON settings document is checked as data. A pass is SIMULATED |
 | `git_lab` | `academy/gitlab.py` over the PC's own `git` | The learner's session (git commands and `write` blocks) replayed by the engine in a fresh repository built from the exercise's history: allow-listed subcommands only, nothing before the subcommand, no global or system configuration, hooks, editor, credential helper or transports, fixed identity and dates, time limits; each git command in a Job Object on Windows (memory, CPU time, a process cap, no breakaway, everything it started ended with it) or its own limited session elsewhere. A pass is LOCAL VERIFIED (real Git ran it); it proves nothing about Fabric's Git integration |
 | `sqlproj_lab` | `academy/sqlprojlab.py` over `warehouse_project_service.py`, `warehouse_compare.py` and `localdata/tsql.py` | No learner process: the change set (`-- file:` and `-- delete:` sections) is applied to the exercise's project as text, each file must define one object in Fabric's Git layout, and tables and views are translated from T-SQL and built in an in-memory DuckDB with external access off, a memory limit, locked settings and a time limit. A pass is LOCAL VERIFIED; it doesn't prove a Fabric warehouse builds or deploys the project |
+| `dax_lab` | `academy/daxlab.py` (engine) and `academy/daxspec.py` (exercise layout) | KratosForge never launches Power BI Desktop: the learner opens the exercise's `lab` (a `.pbip` under `packs/<pack>/labs/`) and the read-only DEFINE/EVALUATE query is sent to its engine. Grading compares the result with `grading/<id>/expected.json`, which the screen never gets. CI replays results recorded from Desktop (`recorded.json`) so the solution must pass and every `wrong-*.dax` fail. Without Desktop, the exercise's `prediction` questions run as `quiz` (KNOWLEDGE ONLY). A pass is EXTERNAL VERIFIED |
 | `quiz` | `academy/quizlab.py` over the exam engine's question rules (ACD-013) | No code. Questions and key in `grading/<id>/quiz.json`; the screen gets stems and options only. A pass is KNOWLEDGE ONLY |
 | `fabric` | `prove_service.py` confirm and risk check, `fabric_api.py` | Fabric, in the learner's own workspace, with their own identity (ACD-014) |
 

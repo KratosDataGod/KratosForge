@@ -9,7 +9,7 @@ const academyPage = { tab: "home", pack: "dp-700", open: null, panel: "task", le
 const ACADEMY_TABS = [["home", "Home"], ["path", "Path"], ["practice", "Practice"], ["assessments", "Assessments"],
   ["readiness", "Readiness"], ["portfolio", "Portfolio"]];
 const ACADEMY_CLASS = { local_verified: "LOCAL VERIFIED", simulated: "SIMULATED", knowledge_only: "KNOWLEDGE ONLY",
-  fabric_verified: "FABRIC VERIFIED", databricks_verified: "DATABRICKS VERIFIED" };
+  external_verified: "EXTERNAL VERIFIED", fabric_verified: "FABRIC VERIFIED", databricks_verified: "DATABRICKS VERIFIED" };
 const ACADEMY_MODES = { guided: "Guided", challenge: "Challenge", troubleshoot: "Troubleshooting" };
 const ACADEMY_STATES = { shown: "✓ Proved", practised: "Practised", not_started: "Not started" };
 const ACADEMY_MEASURES = [["knowledge", "Knowledge"], ["guided", "Guided"], ["independent", "Independent"],
@@ -142,6 +142,7 @@ function academyLegend() {
   const row = (cls, text) => h("li", {}, academyPill(cls), " ", text);
   return h("section", { class: "card pad", "aria-labelledby": "academy-legend" }, h("h2", { id: "academy-legend" }, "How work is checked"),
     h("ul", { class: "academy-list" }, row("local_verified", "Your work ran on this PC and passed its checks."),
+      row("external_verified", "Ran in Power BI Desktop on this PC and passed its checks."),
       row("simulated", "Checked against a model of the service, not the service itself."),
       row("fabric_verified", "Ran in your own Fabric workspace. Not available yet."),
       row("knowledge_only", "Questions; nothing ran.")));
@@ -416,6 +417,7 @@ const ACADEMY_CLASS_MEANS = {
   local_verified: "Your work runs on this PC and has to pass this exercise's checks.",
   simulated: "Your work is checked against a model of the service, not the service itself.",
   knowledge_only: "Questions only, and nothing you write runs.",
+  external_verified: "Your query runs in Power BI Desktop on this PC, in the lab project you open, and its result has to match.",
   fabric_verified: "Your work runs in your own Fabric workspace, signed in as you.",
   databricks_verified: "Your work runs in your own Databricks workspace, signed in as you.",
 };

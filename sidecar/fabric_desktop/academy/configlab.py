@@ -34,7 +34,7 @@ MAX_BYTES = 1024 * 1024   # an exercise's settings document is a few KB
 TESTS = ("equals", "one_of", "absent", "present", "min", "max", "contains", "not_contains", "count", "count_min",
          "count_max")
 _COUNTS = ("count", "count_min", "count_max")
-_RULE_KEYS = (*TESTS, "path", "why", "where")
+_RULE_KEYS = (*TESTS, "path", "why", "where", "hide_expected")
 
 
 def _no(kind: str, detail: str) -> dict[str, Any]:
@@ -79,6 +79,8 @@ def check_problems(c: dict[str, Any]) -> list[str]:
             out.append(f"check config_matches rule {n} ({rule['path']}): counts are whole numbers from 0")
         if "one_of" in rule and (not isinstance(rule["one_of"], list) or not rule["one_of"]):
             out.append(f"check config_matches rule {n} ({rule['path']}): one_of is a list")
+        if "hide_expected" in rule and not isinstance(rule["hide_expected"], bool):
+            out.append(f"check config_matches rule {n} ({rule['path']}): hide_expected is true or false")
         if "why" in rule and not (isinstance(rule["why"], str) and rule["why"].strip()):
             out.append(f"check config_matches rule {n} ({rule['path']}): why is a sentence")
     return out

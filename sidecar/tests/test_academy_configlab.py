@@ -106,6 +106,7 @@ def test_outline_lists_every_setting_for_run():
     ({"kind": "config_matches", "rules": [{"path": "a", "count": True}]}, "counts are whole numbers"),
     ({"kind": "config_matches", "rules": [{"path": "a", "one_of": "x"}]}, "one_of is a list"),
     ({"kind": "config_matches", "rules": [{"path": "a", "equals": 1, "why": ""}]}, "why is a sentence"),
+    ({"kind": "config_matches", "rules": [{"path": "a", "equals": 1, "hide_expected": "yes"}]}, "hide_expected is true or false"),
 ])
 def test_check_problems(check, said):
     assert any(said in p for p in configlab.check_problems(check)), configlab.check_problems(check)
@@ -113,6 +114,7 @@ def test_check_problems(check, said):
 
 def test_well_formed_checks_have_no_problems():
     assert [p for c in VALIDATION for p in configlab.check_problems(c)] == []
+    assert configlab.check_problems({"kind": "config_matches", "rules": [{"path": "a", "equals": 1, "hide_expected": True}]}) == []
     assert configlab.check_problems({"kind": "config_matches", "rules": [{"path": "n", "min": 1, "max": 4}]}) == []
 
 

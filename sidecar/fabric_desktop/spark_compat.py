@@ -1194,6 +1194,8 @@ _IGNORING_NULLS = re.compile(r'^"?(first|last)"?\((.*)\) FILTER \(WHERE (\()?\2 
 
 # Spark's window functions, as DuckDB writes them: their checks and int types are spark_windows'.
 _WINDOW_CALL = re.compile(r'^"?(row_number|rank|dense_rank|ntile|percent_rank|cume_dist|lag|lead)"?\(', re.I)
+# F.median's text, bare or in F.expr's cast to DOUBLE (DuckDB 1.5 and 2.0)
+_MEDIAN_CALL = re.compile(r'(?:list_transform\(main\.list_value\(|\(LIST_TRANSFORM\(\[)?"?median"?\(', re.I)
 _SPARK_RANK_NAMES = {"rank": "RANK()", "dense_rank": "DENSE_RANK()", "percent_rank": "PERCENT_RANK()"}
 
 
@@ -1208,6 +1210,9 @@ def _over(self: Column, window: WindowSpec) -> Column:
         except sqlglot.errors.ParseError:
             pass  # silent-ok: not a call sqlglot reads; DuckDB reads it below as before
     if called is not None and (why := spark_windows.refusal(called, bool(window._order), window._frame or None)):
+        raise ValueError(why)
+    if _MEDIAN_CALL.match(text) and (why := spark_windows.whole_partition_refusal(
+            "median", bool(window._order), bool(window._frame))):  # F.median, F.expr("median(x)") (WR-198)
         raise ValueError(why)
     over = spark_windows.over_wrapped(text, window.sql()) or f"{text} OVER ({window.sql()})"
     if called in ("row_number", "rank", "dense_rank", "ntile"):  # an int in Spark, a bigint in DuckDB

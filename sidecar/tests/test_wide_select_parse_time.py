@@ -13,8 +13,8 @@ took 3.3 to 5.5 times as long after the fix, and 14 to 15.5 times before it. The
 The garbage collector is off while timing (WR-945). Thread CPU time counts its collections, and late in a
 compat job's worker the heap holds tens of thousands of tests' objects: each full collection walks all of
 it, and the 2,000-column read makes enough new objects to set off more of them. Compat jobs read 8.0 and
-8.8 times that way; here a heap of 10 million objects takes 2,000 columns from 0.61 s to 1.13 s (5.4 times
-500's) with the collector on, and leaves it at 0.61 s (4.0 times) with it off.
+8.8 times that way. Here, with 20 million other objects on the heap, 2,000 columns took 1.04 to 1.13 s
+(6.9 to 7.9 times 500's) with the collector on, and 0.60 to 0.62 s (3.9 to 4.2 times) with it off.
 """
 
 from __future__ import annotations

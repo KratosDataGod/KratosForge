@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated": "2026-12-12",
+  "updated": "2026-12-13",
   "scoring": {
     "benefit_weights": {
       "developer_value": 0.25,
@@ -9281,7 +9281,8 @@
         "Databricks/Spark: median(DISTINCT x) and percentile(DISTINCT x, p) run as Spark answers them (#3867, WR-366); zip_with and array_sort comparators count nesting correctly (#3864, WR-365); index-chain timing tests take the best of three runs (#3870, test-only) on main at 7ed22afc",
         "Databricks/Spark: arrays_zip with one column name (#3873, WR-359), size, cardinality and explode of a MAP (#3872, WR-367), a DISTINCT aggregate used as a window (#3876, WR-368), posexplode and explode_outer of a MAP (#3877, WR-369) and bad percentile arguments (#3879, WR-371) stop by name or answer as Spark on main at 56edebf6",
         "size of NULL is NULL in Databricks SQL (ANSI) and -1 in Spark SQL (#3896, WR-372) on main at b5de4a5f",
-        "Databricks/Spark: the remaining MAP forms (#3897, WR-370), element_at keeps rewrites inside its index (#3910, WR-373), inner array_position and array_contains (#3919, WR-374), sequence counts as Spark does (#3920, WR-375); map_contains_key with a NULL key on DuckDB 2.0.1 (#3913) on main at 44fd4347"
+        "Databricks/Spark: the remaining MAP forms (#3897, WR-370), element_at keeps rewrites inside its index (#3910, WR-373), inner array_position and array_contains (#3919, WR-374), sequence counts as Spark does (#3920, WR-375); map_contains_key with a NULL key on DuckDB 2.0.1 (#3913) on main at 44fd4347",
+        "Window frames the wrong way round answer or stop as in Spark (#3924, WR-376); element_at out of range stops under Databricks ANSI and try_element_at refuses index 0 (#3925, WR-377) on main at a5492131"
       ],
       "features": [
         "FEAT-EXT-05"
@@ -9362,7 +9363,9 @@
         3910,
         3913,
         3919,
-        3920
+        3920,
+        3924,
+        3925
       ],
       "computed": {
         "benefit": 3.8,
@@ -9428,7 +9431,7 @@
       "title": "Commercialization: editions, catalog and entitlements",
       "category": "Enterprise Administration and FinOps",
       "problem": "There is no single record of which capability belongs to which edition, how ready each one is, or how the app would know what a person is entitled to.",
-      "capability": "Owned and specified by the commercialization program (docs/product/commercial/: README, backlog WR-900 to WR-919, providers and risks; Chris's master prompt 2026-12-11 19:08Z, cmsg_018T4o2pQdpbLBNhHpgVNNGpF7t8ycvisvCqUDCeouYbGt, 'begin Phase 1 immediately'); not restated here. The commercial catalog maps every inventory row exactly once; everything stays Community Preview and nothing is gated.",
+      "capability": "Owned and specified by the commercialization program (docs/product/commercial/: README, backlog WR-900 to WR-919, providers and risks; Chris's master prompt 2026-12-11 19:08Z, cmsg_018T4o2pQdpbLBNhHpgVNNGpF7t8ycvisvCqUDCeouYbGt, 'begin Phase 1 immediately'); not restated here. The commercial catalog (sidecar/fabric_desktop/commercial/catalog.json) maps every inventory row exactly once; everything stays Community Preview and nothing is gated.",
       "evidence": [
         "Started on Chris's master prompt (2026-12-11 19:08Z, 'begin Phase 1 immediately'); commercial catalog, feature registry and entitlement interface, Community Preview with nothing gated (#3880, WR-900 to WR-903); the six WR-904 inventory rows mapped in the catalog (#3899) on main at 44fd4347"
       ],

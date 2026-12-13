@@ -1794,7 +1794,7 @@ def _ansi_overflow(value: str, whole_part: str, duck_type: str, spark_type: str)
     digits = (f"CASE WHEN typeof({value}) = 'FLOAT' THEN TRY_CAST((LIST_TRANSFORM([TRY_CAST({value} AS FLOAT)], "
               f"lambda kf_f: list_filter([{shortest}], lambda kf_t: TRY_CAST(kf_t AS FLOAT) = kf_f)[1]))[1] AS "
               f"DOUBLE) ELSE {number} END")
-    as_java = f"(LIST_TRANSFORM([{digits}], lambda kf_j: {spark_builtins_sql.java_double_text('kf_j')}))[1]"
+    as_java = f"(LIST_TRANSFORM([{digits}], lambda kf_j: {spark_builtins_sql.java_double_text('kf_j', double=True)}))[1]"
     # Java's text once (it is long): a finite double's is followed by D; a float's, NaN and an infinity are bare
     shown = (f"{as_java} || CASE WHEN typeof({value}) = 'FLOAT' OR isnan({number}) OR isinf({number}) THEN '' "
              "ELSE 'D' END")
@@ -1853,7 +1853,7 @@ def spark_decimal_cast(value: str, precision: int, scale: int, mode: str) -> str
     pass a column, a literal or a lambda's name."""
     duck = f"DECIMAL({precision}, {scale})"
     string = _decimal_text_read(f"CAST({value} AS VARCHAR)", precision, scale, mode, number=False)
-    java = spark_builtins_sql.java_double_text(f"TRY_CAST({value} AS DOUBLE)")
+    java = spark_builtins_sql.java_double_text(f"TRY_CAST({value} AS DOUBLE)", double=True)
     # the double's text is bound once: the read names it many times
     double = (f"CASE WHEN NOT isfinite(TRY_CAST({value} AS DOUBLE)) THEN NULL ELSE (LIST_TRANSFORM([{java}], "
               f"lambda kf_dt: {_decimal_text_read('kf_dt', precision, scale, mode, number=True)}))[1] END")
@@ -2126,7 +2126,7 @@ def spark_text_cast(value: str, difference: bool = False, plain: bool | None = N
     java = spark_builtins_sql.java_double_text
     return (f"CASE WHEN typeof({value}) = 'TIMESTAMP WITH TIME ZONE' THEN "
             f"regexp_replace(CAST({value} AS VARCHAR), '[+-][0-9][0-9](:[0-9][0-9])?$', '') "
-            f"WHEN typeof({value}) = 'DOUBLE' THEN {java(f'TRY_CAST({value} AS DOUBLE)')} "
+            f"WHEN typeof({value}) = 'DOUBLE' THEN {java(f'TRY_CAST({value} AS DOUBLE)', double=True)} "
             f"WHEN typeof({value}) = 'FLOAT' THEN {java(f'TRY_CAST({value} AS FLOAT)')} "
             f"WHEN typeof({value}) LIKE 'DECIMAL(%)' THEN "
             f"{spark_builtins_sql.java_decimal_text(value, spark_builtins_sql._ANSI.get() if plain is None else plain)} "

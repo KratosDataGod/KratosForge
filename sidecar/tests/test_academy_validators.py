@@ -474,7 +474,7 @@ def test_ordinary_names_with_key_are_shown(name: str) -> None:
 
 @pytest.mark.parametrize("value", ["api_key", "AccountKey=abc", "private-key", "key=abc", "key: abc", "client_secret",
                                    "MyPassword1", "pwd=x", "sig=abc", "Bearer abc", "eyJhbGciOi", "sas key",
-                                   "storageKey", "credentials"])
+                                   "storageKey", "credentials", "mykey=3", "SubscriptionKey: x"])
 def test_credential_looking_values_stay_hidden(value: str) -> None:
     assert v._say(value) == '"a different value"' or "a different value" in v._say(value)
 

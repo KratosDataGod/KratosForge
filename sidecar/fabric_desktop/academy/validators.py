@@ -209,10 +209,10 @@ def _lookup(doc: Any, path: str) -> Any:
 
 
 # Words that mark a secret. "key" alone is too wide (customer_key, key_column are ordinary names), so it
-# counts only as a credential's name (api_key, AccountKey, private-key) or as "key=" / "key:".
+# counts only as a credential's name (api_key, AccountKey, private-key) or right before = or : (mykey=3).
 _SECRETISH = re.compile(r"(?i)(secret|passw|pwd|token|sig=|bearer|eyJ|credential|"
                         r"(?:api|access|account|shared|private|client|subscription|master|storage|sas)[ _-]?key|"
-                        r"\bkey\s*[=:])")
+                        r"key\s*[=:])")
 
 
 def _say(value: Any) -> str:

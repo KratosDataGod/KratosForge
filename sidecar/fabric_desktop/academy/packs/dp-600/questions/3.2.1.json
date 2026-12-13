@@ -224,30 +224,30 @@
   {
    "id": "3.2.1-q8",
    "type": "single",
-   "stem": "On a busy report page, Performance Analyzer shows one card with DAX query 40 ms and Visual display 30 ms, but Other 4,800 ms. What is the most likely cause?",
+   "stem": "A visual on a Direct Lake on SQL model is slower than expected. In Performance Analyzer its entry shows a Direct query duration next to DAX query. What does that tell the developer?",
    "options": [
     {
      "id": "a",
-     "text": "The card's custom visual code takes long to draw, so it should be swapped for a core visual"
+     "text": "The visual uses a DirectQuery table that the model added for paging, which is normal for Direct Lake"
     },
     {
      "id": "b",
-     "text": "The card's measure is slow in the formula engine, so its DAX should be rewritten with variables"
+     "text": "The visual's DAX was too complex for VertiPaq, so the formula engine ran it as a SQL query"
     },
     {
      "id": "c",
-     "text": "The card waited for other visuals on the page to finish, so fewer visuals per page would help"
+     "text": "The query fell back to DirectQuery, so it read through the SQL analytics endpoint"
     },
     {
      "id": "d",
-     "text": "The DirectQuery source is slow to answer, so an index should be added to the source table"
+     "text": "The model is still framing after a Delta change, and the Direct query time is the framing time"
     }
    ],
    "answer": [
     "c"
    ],
-   "explanation": "Other is time the visual spends preparing queries, waiting for other visuals to complete, or doing other background work, so a crowded page is the usual cause. (b) is wrong because DAX time shows in DAX query, which is only 40 ms. (a) is wrong because drawing time shows in Visual display, which is only 30 ms. (d) is wrong because source time for DirectQuery shows under DAX query and Direct query, not Other.",
-   "source": "https://learn.microsoft.com/power-bi/create-reports/desktop-performance-analyzer",
+   "explanation": "A Direct query duration appears only when the visual's query was answered in DirectQuery mode, which on Direct Lake on SQL means a fallback through the SQL analytics endpoint (for example, a SQL view, SQL-based security or a guardrail). (a) is wrong because Direct Lake doesn't add DirectQuery tables for paging; columns are paged into memory. (b) is wrong because complexity alone doesn't send a query to SQL; fallback happens for the documented reasons. (d) is wrong because framing is a refresh operation, not a query duration.",
+   "source": "https://learn.microsoft.com/fabric/fundamentals/direct-lake-analyze-query-processing",
    "version": 1,
    "status": "draft"
   },

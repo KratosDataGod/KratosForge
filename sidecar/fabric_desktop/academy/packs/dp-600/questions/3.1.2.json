@@ -427,7 +427,7 @@
     "c"
    ],
    "explanation": "Keys exist to relate tables and fact columns are better reached through explicit measures, so guidance hides them; dimension attributes stay visible for filtering and grouping. (a) would leave nothing to slice by. (b) is wrong: the date table's columns are what authors slice by. (d) is wrong: cardinality isn't a reason to hide a useful attribute.",
-   "source": "https://learn.microsoft.com/power-bi/guidance/relationships-many-to-many",
+   "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
    "version": 1,
    "status": "draft"
   },

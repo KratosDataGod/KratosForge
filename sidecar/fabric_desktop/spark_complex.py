@@ -860,8 +860,15 @@ def _sequence(node: exp.Expr, start: Any, end: Any) -> None:
         parts["b"] = step
     if start.is_type(*_WHOLE) and end.is_type(*_WHOLE):
         whole = max((start.this, end.this), key=_WHOLE.index).value
-        by = "{b}" if step is not None else "CASE WHEN {s} <= {e} THEN 1 ELSE -1 END"
-        node.replace(_parse(_once(f"CAST(GENERATE_SERIES({{s}}, {{e}}, {by}) AS {whole}[])", **parts)))
+        if step is None:
+            by = "CASE WHEN {s} <= {e} THEN 1 ELSE -1 END"
+            node.replace(_parse(_once(f"CAST(GENERATE_SERIES({{s}}, {{e}}, {by}) AS {whole}[])", **parts)))
+            return
+        # a step that can't reach stop stops, as Spark's does; start = stop is [start] by any step (WR-381)
+        node.replace(_placed(
+            f"CASE WHEN {{s}} = {{e}} THEN CAST([{{s}}] AS {whole}[]) "
+            f"WHEN ({{s}} < {{e}} AND {{b}} <= 0) OR ({{s}} > {{e}} AND {{b}} >= 0) THEN {_illegal_steps('{s}', '{e}', '{b}')} "
+            f"ELSE CAST(GENERATE_SERIES({{s}}, {{e}}, {{b}}) AS {whole}[]) END", read_once=True, **parts))
         return
     if not (start.is_type(*_DATES) and end.is_type(*_DATES)):
         return
@@ -873,14 +880,24 @@ def _sequence(node: exp.Expr, start: Any, end: Any) -> None:
         kind = "TIMESTAMP"
     point = "TIMESTAMPTZ" if kind == "TIMESTAMPTZ" else "TIMESTAMP"
     by = "{b}" if step is not None else "CASE WHEN {s} <= {e} THEN INTERVAL 1 DAY ELSE -INTERVAL 1 DAY END"
+    if step is not None:  # a step that can't reach stop stops, as Spark's does (WR-381)
+        stuck = (f"({{s}} < {{e}} AND CAST({{s}} AS {point}) + {{b}} <= CAST({{s}} AS {point})) OR "
+                 f"({{s}} > {{e}} AND CAST({{s}} AS {point}) + {{b}} >= CAST({{s}} AS {point}))")
     # DuckDB's series has at least as many values as Spark's (a month added again and again can only fall back a
     # day at a month's end), so its length bounds i; each value past stop is dropped
     values = (f"LIST_TRANSFORM(RANGE(LEN(GENERATE_SERIES(CAST({{s}} AS {point}), CAST({{e}} AS {point}), {by}))), "
               f"kf_i -> CAST(CAST({{s}} AS {point}) + {by} * kf_i AS {kind}))")
     kept = f"LIST_FILTER({values}, kf_v -> CASE WHEN {{s}} <= {{e}} THEN kf_v <= {{e}} ELSE kf_v >= {{e}} END)"
     # start, stop and step are read once, outside the lambdas: a column named kf_i or kf_v isn't shadowed
-    node.replace(_placed(f"CASE WHEN {{s}} IS NULL OR {{e}} IS NULL THEN NULL ELSE {kept} END", read_once=True,
+    refused = f"WHEN {stuck} THEN {_illegal_steps('{s}', '{e}', '{b}')} " if step is not None else ""
+    node.replace(_placed(f"CASE WHEN {{s}} IS NULL OR {{e}} IS NULL THEN NULL {refused}ELSE {kept} END", read_once=True,
                          **parts))
+
+
+def _illegal_steps(start: str, stop: str, step: str) -> str:
+    """Spark's own words for a sequence step that can't reach stop (WR-381)."""
+    return (f"ERROR('requirement failed: Illegal sequence boundaries: ' || CAST({start} AS VARCHAR) || ' to ' || "
+            f"CAST({stop} AS VARCHAR) || ' by ' || CAST({step} AS VARCHAR))")
 
 
 def _arg_type(arg: exp.Expr, types: dict[int, Any]) -> Any:

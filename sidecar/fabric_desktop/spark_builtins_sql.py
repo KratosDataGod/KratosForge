@@ -982,6 +982,10 @@ def _empty_match(pattern: str) -> bool:
         return False
 
 
+# Split around '' gives each character; Spark gives [""] for empty text, as DuckDB 2.0.0 did, but DuckDB 2.0.1 gives [].
+_EMPTY_TEXT_PARTS = "CASE WHEN fj_arg0 = '' THEN [''] ELSE {chars} END"
+
+
 def _split(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression | None:
     """split(str, regex, limit), as Spark's: with a limit above 0, at most that many parts, the last holding
     the rest of the text (as spark_compat.split); 0 or less splits at every match."""
@@ -993,6 +997,8 @@ def _split(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression |
                          "always matches a character, or run the cell in Fabric.")
     limit = node.args.get("limit")
     if limit is None:
+        if isinstance(pattern, exp.Literal) and pattern.is_string and pattern.this == "":
+            return _read_once(_EMPTY_TEXT_PARTS.format(chars="STRING_SPLIT(fj_arg0, '')"), [node.this])
         return None
     if not (isinstance(limit, exp.Literal) and not limit.is_string) and not (
             isinstance(limit, exp.Neg) and isinstance(limit.this, exp.Literal)):
@@ -1002,7 +1008,7 @@ def _split(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression |
     text, pattern = node.this, node.expression
     if isinstance(pattern, exp.Literal) and pattern.is_string and pattern.this == "":
         chars = "STRING_SPLIT(fj_arg0, '')"
-        return _with_args(chars if n <= 0 else f"{chars}[1:{n}]", [text])
+        return _read_once(_EMPTY_TEXT_PARTS.format(chars=chars if n <= 0 else f"{chars}[1:{n}]"), [text])
     parts = "REGEXP_SPLIT_TO_ARRAY(fj_arg0, fj_arg1)"
     if n <= 0:
         return _with_args(parts, [text, pattern])

@@ -99,3 +99,32 @@ def test_columns_named_like_the_rewrite_lambdas_keep_their_values(run, code, wan
                        "INSERT INTO kf_shadow VALUES (2, DATE'2024-03-30')")).startswith("error")
     rows = run(code)
     assert rows is not None and len(rows) == 1 and str(rows[0][0]) == want, rows
+
+
+ILLEGAL = "requirement failed: Illegal sequence boundaries: {} to {} by {}"
+
+
+@pytest.mark.parametrize("code, shown", [
+    ("SELECT sequence(1, 5, -1) FROM t", ("1", "5", "-1")),
+    ("SELECT sequence(1, 5, 0) FROM t", ("1", "5", "0")),
+    ("SELECT sequence(5, 1, 1) FROM t", ("5", "1", "1")),
+    ("SELECT sequence(k, 5, k - 2) FROM t", ("2", "5", "0")),
+    ("SELECT sequence(DATE'2024-01-01', DATE'2024-01-05', INTERVAL -1 DAY) FROM t", ("2024-01-01", "2024-01-05", "-1 day")),
+    ("SELECT sequence(DATE'2024-01-05', DATE'2024-01-01', INTERVAL 1 DAY) FROM t", ("2024-01-05", "2024-01-01", "1 day")),
+])
+def test_a_step_that_cannot_reach_stop_stops_as_in_spark(run, code, shown):
+    """WR-381: Spark 3.5.5 stops on these ("Illegal sequence boundaries"), where DuckDB's series gave []."""
+    got = run(code)
+    assert str(got).startswith("error") and ILLEGAL.format(*shown) in str(got), got
+
+
+@pytest.mark.parametrize("code, want", [
+    ("SELECT sequence(1, 1, 0) FROM t", "[1]"),
+    ("SELECT sequence(1, 1, -1) FROM t", "[1]"),
+    ("SELECT sequence(5, 1, -2) FROM t", "[5, 3, 1]"),
+    ("SELECT sequence(1, 5, CAST(NULL AS INT)) FROM t", "None"),
+    ("SELECT sequence(DATE'2024-01-05', DATE'2024-01-01', INTERVAL -2 DAY) FROM t", _days(5, 3, 1)),
+])
+def test_a_step_that_reaches_stop_answers_as_in_spark(run, code, want):
+    rows = run(code)
+    assert rows is not None and len(rows) == 1 and str(rows[0][0]) == want, rows

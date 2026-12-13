@@ -454,14 +454,18 @@ class CloudMixin:
                 schema, _, name = table.rpartition(".")
                 try:
                     uri = TableRef(run["workspace_id"], run["lakehouse_id"], schema or "dbo", name, flat=flat).uri
+                    options = storage_options(token)
+                    loaded = maintenance.load(uri, options)  # its log, read once for health and the footers
+                    if loaded is None:  # not written yet
+                        out["tables"].append({"table": table, "v_ordered": None, "files": None, "last_optimize": None})
+                        continue
                     # Its footers are read below, all of them, so health doesn't read a one-file table's too.
-                    h = maintenance.health(uri, storage_options(token), read_footer=False)
+                    h = maintenance.health(uri, options, table=loaded, read_footer=False)
                     entry = {"table": table, "v_ordered": None, "files": h.get("files"), "last_optimize": h.get("last_optimize")}
-                    if h["exists"]:
-                        # The files' footers say whether they're V-Ordered; the Delta log only hints.
-                        f = maintenance.vorder_files(uri, storage_options(token))
-                        entry |= {"v_ordered": f["files"] > 0 and f["v_ordered"] == f["checked"],
-                                  "files": f["files"], "checked": f["checked"], "v_ordered_files": f["v_ordered"]}
+                    # The files' footers say whether they're V-Ordered; the Delta log only hints.
+                    f = maintenance.vorder_files(uri, options, table=loaded)
+                    entry |= {"v_ordered": f["files"] > 0 and f["v_ordered"] == f["checked"],
+                              "files": f["files"], "checked": f["checked"], "v_ordered_files": f["v_ordered"]}
                     out["tables"].append(entry)
                 except Exception as exc:  # noqa: BLE001 - one table not readable doesn't hide the others
                     out["tables"].append({"table": table, "v_ordered": None, "message": describe(exc)})

@@ -17,7 +17,7 @@ import stat
 from pathlib import Path, PurePosixPath
 from typing import Any, cast
 
-from . import model_ossie, model_ossie_deployments, model_ossie_redact, ossie_validate, tmdl
+from . import jsonfile, model_ossie, model_ossie_deployments, model_ossie_redact, ossie_validate, tmdl
 from .fabric_api import definition_text
 from .jsonfile import write_text
 from .meta.store import OneLakeStore
@@ -562,7 +562,7 @@ class ModelOssieMixin:
                 continue
             _no_links(root, old.parent)  # checked again just before the unlink
             if _real(old, stat.S_ISREG) and old.resolve().is_relative_to(folder.resolve()):
-                old.unlink()
+                jsonfile.unlink(old, missing_ok=False)
                 removed.append(old.relative_to(project.root).as_posix())
         return {"folder": folder.relative_to(project.root).as_posix(), "files": len(written), "removed": removed}
 

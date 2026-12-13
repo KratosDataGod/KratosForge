@@ -17,7 +17,7 @@ from typing import Any, Callable, Iterator
 
 import polars as pl
 
-from . import audit, delta_profile, duties, lakehouse, risk, sealed_settings
+from . import audit, delta_profile, duties, jsonfile, lakehouse, risk, sealed_settings
 from .meta import keys as keys_mod
 from .meta import change_impact, lineage, lineage_push, openlineage, release
 from .meta import mesh
@@ -214,7 +214,7 @@ class MetaMixin:
                       "Files On-Demand downloads first, so this can take a while.", path, new)
             shutil.copytree(path, work, symlinks=True)
             write_text(work / _COPIED_FROM, path)
-            work.rename(new)
+            jsonfile.rename(work, new)  # the indexer or a scanner often holds a file just copied
         except OSError as exc:
             _log.warning("Couldn't copy the metadata project out of OneDrive (%s to %s); it stays where it is: %s",
                          path, new, describe_error(exc))
@@ -681,7 +681,7 @@ class MetaMixin:
         downstream = impact(project, name)
         if downstream:
             raise GateError("save", [f"can't delete {name}: {', '.join(downstream)} read it"])
-        project.entities[name].path.unlink()
+        jsonfile.unlink(project.entities[name].path, missing_ok=False)
         return {"deleted": name}
 
     def meta_set_layers(self, layers: list[dict[str, Any]]) -> dict[str, Any]:
@@ -1321,7 +1321,7 @@ class MetaMixin:
         users = [e.name for e in project.entities.values() if name in [k["table"] for k in keys_mod.entity_keys(e)]]
         if users:
             raise GateError("save", [f"can't delete key table {name}: {', '.join(users)} use it"])
-        project.key_tables[name].path.unlink()
+        jsonfile.unlink(project.key_tables[name].path, missing_ok=False)
         return self.meta_keys(env)
 
     def meta_key_lookup(self, table: str, value: str, env: str = "dev") -> dict[str, Any] | None:

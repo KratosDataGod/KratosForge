@@ -25,6 +25,7 @@ import hashlib
 import re
 from typing import Any
 
+from . import jsonfile
 from .sql_templates_service import MAX_BYTES
 
 METHODS = {"sql_queries_list", "sql_query_save", "sql_query_delete"}
@@ -152,8 +153,5 @@ class SqlQueriesMixin:
 
     def sql_query_delete(self, place: str, name: str) -> dict[str, Any]:
         path = self._template_file(place, name, FOLDER, MINE, "query")  # type: ignore[attr-defined]
-        try:
-            path.unlink()
-        except FileNotFoundError:
-            pass
+        jsonfile.unlink(path)
         return {"place": place, "name": name, "deleted": True}

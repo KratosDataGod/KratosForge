@@ -186,3 +186,21 @@ def test_date_steps_and_equal_bounds_answer_as_in_spark(run, code, want):
         assert str(got).startswith("error") and DATE_STEP in str(got), got
     else:
         assert got is not None and len(got) == 1 and str(got[0][0]) == want, got
+
+
+@pytest.mark.parametrize("code, want", [
+    # Spark 3.5.5: a NULL start or stop gives NULL, and a stop cast from text counts by day (WR-389)
+    ("SELECT sequence(DATE'2024-01-01', CAST(NULL AS DATE)) FROM t", "None"),
+    ("SELECT sequence(DATE'2024-01-01', NULL) FROM t", "None"),
+    ("SELECT sequence(NULL, DATE'2024-01-01') FROM t", "None"),
+    ("SELECT sequence(TIMESTAMP'2024-01-01 00:00:00', NULL) FROM t", "None"),
+    ("SELECT sequence(DATE'2024-01-01', CAST('2024-01-03' AS DATE)) FROM t", _days(1, 2, 3)),
+])
+def test_a_null_or_cast_stop_answers_as_in_spark(run, code, want):
+    rows = run(code)
+    assert rows is not None and len(rows) == 1 and str(rows[0][0]) == want, rows
+
+
+def test_a_date_step_of_hours_stops(run):  # WR-390: Spark 3.5.5's words
+    got = run("SELECT sequence(DATE'2024-01-01', DATE'2024-01-02', INTERVAL 6 HOURS) FROM t")
+    assert str(got).startswith("error") and DATE_STEP in str(got), got

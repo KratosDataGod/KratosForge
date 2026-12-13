@@ -392,8 +392,13 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
         if kind == "typeof" and _int_shift_type(arg, types) is not None:
             node.replace(exp.Literal.string("int"))  # a shift of an int is an int, though its SQL is a long
             continue
+        end_type = None
         if kind == "sequence":
             dtype = _sequence_end_type(arg, types)  # an element of an inner sequence has its type (WR-382)
+            end_type = _sequence_end_type(node.args["end"], types)
+            # a NULL start or stop is typed as the other end, so the sequence is NULL of that type (WR-389)
+            null_start, null_end = _null_typed(dtype, arg), _null_typed(end_type, node.args["end"])
+            dtype, end_type = (end_type if null_start else dtype), (dtype if null_end else end_type)
         if dtype is None or dtype.is_type(exp.DataType.Type.UNKNOWN, exp.DataType.Type.NULL):
             continue
         is_map = dtype.is_type(exp.DataType.Type.MAP)
@@ -401,7 +406,7 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
         if kind == "size" and is_map:
             node.replace(_size_tree(value, True, bool(node.meta.get(_ANSI))))
         elif kind == "sequence":
-            _sequence(node, dtype, _sequence_end_type(node.args["end"], types))
+            _sequence(node, dtype, end_type)
         elif kind == "explode" and is_map:
             _explode_map(node, value)
         elif kind == "lateral" and is_map:
@@ -905,6 +910,11 @@ def _illegal_steps(start: str, stop: str, step: str) -> str:
             f"CAST({stop} AS VARCHAR) || ' by ' || CAST({step} AS VARCHAR))")
 
 
+def _null_typed(kind: Any, value: exp.Expr) -> bool:
+    """Whether ``value`` is a bare NULL (typed NULL, or not typed at all)."""
+    return isinstance(value.unnest(), exp.Null) or (kind is not None and kind.is_type(exp.DataType.Type.NULL))
+
+
 def _nested_sequence(parts: dict[str, exp.Expr]) -> bool:
     """A sequence inside start, stop or step: the outer one reads its parts once, so nesting grows linearly."""
     return any(part.find(exp.GenerateSeries) is not None for part in parts.values())
@@ -912,11 +922,17 @@ def _nested_sequence(parts: dict[str, exp.Expr]) -> bool:
 
 def _sequence_end_type(arg: exp.Expr, types: dict[int, Any]) -> Any:
     """A sequence's start or stop type: its own, or, for an element of an inner sequence (element_at(sequence(k,
-    1), 1), sequence(...)[0]), the inner one's element type, the wider of its start's and stop's (WR-382)."""
+    1), 1), sequence(...)[0]), the inner one's element type, the wider of its start's and stop's (WR-382); for a
+    cast a rewrite wrote as a CASE (CAST(s AS DATE), to_date(s) in Spark SQL), the type its casts give (WR-389)."""
     own = _arg_type(arg, types)
     if own is not None and not own.is_type(exp.DataType.Type.UNKNOWN, exp.DataType.Type.NULL):
         return own
     inner = arg.unnest()
+    if isinstance(inner, exp.Case):  # a cast a rewrite wrote as a CASE (Spark's text to DATE, to_date): its casts' type
+        casts = {v.to.sql() : v.to for v in [*(i.args.get("true") for i in inner.args.get("ifs") or []),
+                                              inner.args.get("default")] if isinstance(v, (exp.Cast, exp.TryCast))}
+        kinds = list(casts.values())
+        return kinds[0] if len(kinds) == 1 and kinds[0].is_type(*_DATES, *_WHOLE) else own
     if not (isinstance(inner, exp.Bracket) and isinstance(inner.this.unnest(), exp.GenerateSeries)):
         return own
     series = inner.this.unnest()

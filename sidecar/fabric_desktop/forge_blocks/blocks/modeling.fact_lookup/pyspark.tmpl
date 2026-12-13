@@ -1,0 +1,32 @@
+from pyspark.sql import functions as F
+
+keys = {{keys|py}}
+surrogate_key = {{surrogate_key|py}}
+unknown_key = {{unknown_key|num}}
+max_unmatched_pct = {{max_unmatched_pct|num}}
+fact = {{fact|py_ident}}
+dimension = {{dimension|py_ident}}
+fact_columns = fact.columns
+key_columns = [F.col("`" + k.replace("`", "``") + "`") for k in keys]
+repeated_keys = dimension.groupBy(*key_columns).count().filter(F.col("count") > 1).count()
+if surrogate_key in fact_columns:
+    raise ValueError(f"Fact lookup: the fact already has {surrogate_key!r}.")
+if repeated_keys:
+    raise ValueError(f"Fact lookup: {repeated_keys} business keys in {keys} appear more than once in the dimension, which would repeat fact rows.")
+# A left join keeps every fact row; a key the dimension doesn't have (or a missing key) points to the unknown member.
+lookup = dimension.select(*key_columns, F.col("`" + surrogate_key.replace("`", "``") + "`").alias("_matched_key"))
+joined = fact.join(lookup, on=keys, how="left")
+fact_rows, unmatched = joined.count(), joined.filter(F.col("_matched_key").isNull()).count()
+kept = [c for c in fact_columns{% if drop_keys %} if c not in keys{% endif %}]
+{{frame_name|py_ident}} = joined.select(*[F.col("`" + c.replace("`", "``") + "`") for c in kept],
+    F.coalesce(F.col("_matched_key"), F.lit(unknown_key)).alias(surrogate_key))
+unmatched_pct = round(100 * unmatched / fact_rows, 4) if fact_rows else 0.0
+{{metrics_name|py_ident}} = {"fact_rows": fact_rows, "unmatched": unmatched, "unmatched_pct": unmatched_pct,
+    "unknown_key": unknown_key, "max_unmatched_pct": max_unmatched_pct, "passed": unmatched_pct <= max_unmatched_pct}
+print({{metrics_name|py_ident}})
+if not {{metrics_name|py_ident}}["passed"]:
+    message = (f"Fact lookup: {unmatched} of {fact_rows} fact rows ({unmatched_pct}%) had no match in the dimension "
+               f"and point to {unknown_key}; {max_unmatched_pct}% allowed.")
+{% if severity == "error" %}    raise ValueError(message)
+{% else %}    print("Warning:", message)
+{% endif %}

@@ -1,0 +1,718 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "modeling.scd2_changes",
+  "version": "1.0.0",
+  "name": "Find SCD type 2 changes",
+  "description": "Compares incoming rows with each member's current version and returns the versions to close (valid_to set, no longer current) and the new versions to add (valid from the effective time, open-ended, current). Nothing is written.",
+  "category": "modeling",
+  "tags": [
+    "SCD2",
+    "slowly changing dimension",
+    "history",
+    "versioning",
+    "valid_from",
+    "change tracking",
+    "modeling"
+  ],
+  "purpose": "A type 2 dimension keeps history: when a tracked attribute changes, the old version is closed and a new one starts. Computing both sides before the merge keeps the history consistent and shows exactly what the load changes.",
+  "learning_objectives": [
+    "Explain slowly changing dimension type 2 (versioned history).",
+    "Choose which attributes are tracked.",
+    "Close and open versions at one effective time."
+  ],
+  "inputs": [
+    {
+      "name": "incoming",
+      "kind": "dataframe",
+      "description": "This load's rows, one per business key, without validity columns."
+    },
+    {
+      "name": "current",
+      "kind": "dataframe",
+      "description": "The dimension with its history and validity columns."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "closed_name",
+      "kind": "dataframe",
+      "description": "Current versions that changed, with valid_to set and is_current false."
+    },
+    {
+      "name": "new_versions_name",
+      "kind": "dataframe",
+      "description": "New and changed members as new current versions."
+    },
+    {
+      "name": "metrics_name",
+      "kind": "dict",
+      "description": "incoming, new_keys, changed_keys, unchanged, effective_at."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "incoming",
+      "label": "Incoming rows",
+      "type": "dataframe",
+      "default": "customers_df",
+      "help": "The DataFrame variable with this load's rows."
+    },
+    {
+      "name": "current",
+      "label": "Dimension",
+      "type": "dataframe",
+      "default": "dim_customer",
+      "help": "The DataFrame variable of the dimension with its history."
+    },
+    {
+      "name": "keys",
+      "label": "Business key columns",
+      "type": "columns",
+      "help": "The columns that identify a member."
+    },
+    {
+      "name": "tracked",
+      "label": "Tracked columns",
+      "type": "columns",
+      "help": "The attributes whose change starts a new version."
+    },
+    {
+      "name": "effective_at",
+      "label": "Effective at",
+      "type": "text",
+      "required": false,
+      "help": "When the changes take effect, like 2026-12-01T00:00:00. Leave blank for now (UTC)."
+    },
+    {
+      "name": "valid_from",
+      "label": "Valid-from column",
+      "type": "column",
+      "default": "valid_from",
+      "help": "The dimension's version start column."
+    },
+    {
+      "name": "valid_to",
+      "label": "Valid-to column",
+      "type": "column",
+      "default": "valid_to",
+      "help": "The dimension's version end column; empty while current."
+    },
+    {
+      "name": "is_current",
+      "label": "Current flag column",
+      "type": "column",
+      "default": "is_current",
+      "help": "The dimension's true/false current-version column."
+    },
+    {
+      "name": "closed_name",
+      "label": "Closed versions variable",
+      "type": "variable",
+      "default": "closed_versions_df",
+      "help": "Name for the versions to close."
+    },
+    {
+      "name": "new_versions_name",
+      "label": "New versions variable",
+      "type": "variable",
+      "default": "new_versions_df",
+      "help": "Name for the versions to add."
+    },
+    {
+      "name": "metrics_name",
+      "label": "Counts variable",
+      "type": "variable",
+      "default": "scd2_counts",
+      "help": "Name for the counts."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "incoming": "customers_df",
+      "current": "dim_customer",
+      "keys": [
+        "customer_id"
+      ],
+      "tracked": [
+        "city",
+        "segment"
+      ]
+    }
+  },
+  "expected_results": "closed_versions_df has the current versions whose city or segment changed, now ended; new_versions_df has those members' new versions plus new customers.",
+  "error_handling": "Raises ValueError when an incoming row has no business key or repeats one, a member has two current versions, the incoming rows already have validity columns, effective_at can't be read, or it isn't after the valid_from of a version it would close.",
+  "limitations": [
+    "Returns frames only: update the closed versions and insert the new ones with your platform's MERGE, in one transaction.",
+    "New versions have no surrogate key and only the incoming columns; add keys and other attributes before writing.",
+    "Members missing from the incoming rows stay current (no deletes); an open version has an empty valid_to."
+  ],
+  "performance": "Joins on the business key against current versions only, plus duplicate checks.",
+  "security": "Column names reach the code as quoted literals or identifiers; the effective time goes to DuckDB as a query parameter.",
+  "owner": "Data Engineering agent (pipeline operations) with the Platform agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "model-scd2"
+  ],
+  "tests": [
+    {
+      "name": "a move back, a tier change, an unchanged member with a missing city, a new member",
+      "config": {
+        "incoming": "inc",
+        "current": "dim",
+        "keys": [
+          "id"
+        ],
+        "tracked": [
+          "city",
+          "tier"
+        ],
+        "effective_at": "2026-12-01T00:00:00"
+      },
+      "inputs": {
+        "inc": {
+          "columns": {
+            "id": "string",
+            "city": "string",
+            "tier": "string"
+          },
+          "rows": [
+            [
+              "C1",
+              "Oslo",
+              "gold"
+            ],
+            [
+              "C2",
+              "Rome",
+              "gold"
+            ],
+            [
+              "C3",
+              null,
+              "bronze"
+            ],
+            [
+              "C4",
+              "Lima",
+              "silver"
+            ]
+          ]
+        },
+        "dim": {
+          "columns": {
+            "id": "string",
+            "city": "string",
+            "tier": "string",
+            "valid_from": "timestamp",
+            "valid_to": "timestamp",
+            "is_current": "bool"
+          },
+          "rows": [
+            [
+              "C1",
+              "Oslo",
+              "gold",
+              "2025-01-01T00:00:00",
+              "2026-01-01T00:00:00",
+              false
+            ],
+            [
+              "C1",
+              "Bergen",
+              "gold",
+              "2026-01-01T00:00:00",
+              null,
+              true
+            ],
+            [
+              "C2",
+              "Rome",
+              "silver",
+              "2025-06-01T00:00:00",
+              null,
+              true
+            ],
+            [
+              "C3",
+              null,
+              "bronze",
+              "2025-06-01T00:00:00",
+              null,
+              true
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "tables": {
+          "closed_versions_df": {
+            "columns": [
+              "id",
+              "city",
+              "tier",
+              "valid_from",
+              "valid_to",
+              "is_current"
+            ],
+            "rows": [
+              [
+                "C1",
+                "Bergen",
+                "gold",
+                "2026-01-01 00:00:00",
+                "2026-12-01 00:00:00",
+                false
+              ],
+              [
+                "C2",
+                "Rome",
+                "silver",
+                "2025-06-01 00:00:00",
+                "2026-12-01 00:00:00",
+                false
+              ]
+            ]
+          },
+          "new_versions_df": {
+            "columns": [
+              "id",
+              "city",
+              "tier",
+              "valid_from",
+              "valid_to",
+              "is_current"
+            ],
+            "rows": [
+              [
+                "C1",
+                "Oslo",
+                "gold",
+                "2026-12-01 00:00:00",
+                null,
+                true
+              ],
+              [
+                "C2",
+                "Rome",
+                "gold",
+                "2026-12-01 00:00:00",
+                null,
+                true
+              ],
+              [
+                "C4",
+                "Lima",
+                "silver",
+                "2026-12-01 00:00:00",
+                null,
+                true
+              ]
+            ]
+          }
+        },
+        "values": {
+          "scd2_counts": {
+            "incoming": 4,
+            "new_keys": 1,
+            "changed_keys": 2,
+            "unchanged": 1,
+            "effective_at": "2026-12-01 00:00:00"
+          }
+        }
+      }
+    },
+    {
+      "name": "an untracked change doesn't start a version; a time zone becomes UTC",
+      "config": {
+        "incoming": "inc",
+        "current": "dim",
+        "keys": [
+          "id"
+        ],
+        "tracked": [
+          "tier"
+        ],
+        "effective_at": "2026-12-01T02:00:00+02:00"
+      },
+      "inputs": {
+        "inc": {
+          "columns": {
+            "id": "string",
+            "city": "string",
+            "tier": "string"
+          },
+          "rows": [
+            [
+              "C1",
+              "Oslo",
+              "gold"
+            ],
+            [
+              "C2",
+              "Rome",
+              "gold"
+            ],
+            [
+              "C3",
+              null,
+              "bronze"
+            ],
+            [
+              "C4",
+              "Lima",
+              "silver"
+            ]
+          ]
+        },
+        "dim": {
+          "columns": {
+            "id": "string",
+            "city": "string",
+            "tier": "string",
+            "valid_from": "timestamp",
+            "valid_to": "timestamp",
+            "is_current": "bool"
+          },
+          "rows": [
+            [
+              "C1",
+              "Oslo",
+              "gold",
+              "2025-01-01T00:00:00",
+              "2026-01-01T00:00:00",
+              false
+            ],
+            [
+              "C1",
+              "Bergen",
+              "gold",
+              "2026-01-01T00:00:00",
+              null,
+              true
+            ],
+            [
+              "C2",
+              "Rome",
+              "silver",
+              "2025-06-01T00:00:00",
+              null,
+              true
+            ],
+            [
+              "C3",
+              null,
+              "bronze",
+              "2025-06-01T00:00:00",
+              null,
+              true
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "tables": {
+          "closed_versions_df": {
+            "columns": [
+              "id",
+              "city",
+              "tier",
+              "valid_from",
+              "valid_to",
+              "is_current"
+            ],
+            "rows": [
+              [
+                "C2",
+                "Rome",
+                "silver",
+                "2025-06-01 00:00:00",
+                "2026-12-01 00:00:00",
+                false
+              ]
+            ]
+          }
+        },
+        "values": {
+          "scd2_counts": {
+            "changed_keys": 1,
+            "unchanged": 2
+          }
+        }
+      }
+    },
+    {
+      "name": "refuses an effective time before the version it closes",
+      "config": {
+        "incoming": "inc",
+        "current": "dim",
+        "keys": [
+          "id"
+        ],
+        "tracked": [
+          "city"
+        ],
+        "effective_at": "2025-12-31T00:00:00"
+      },
+      "inputs": {
+        "inc": {
+          "columns": {
+            "id": "string",
+            "city": "string",
+            "tier": "string"
+          },
+          "rows": [
+            [
+              "C1",
+              "Oslo",
+              "gold"
+            ],
+            [
+              "C2",
+              "Rome",
+              "gold"
+            ],
+            [
+              "C3",
+              null,
+              "bronze"
+            ],
+            [
+              "C4",
+              "Lima",
+              "silver"
+            ]
+          ]
+        },
+        "dim": {
+          "columns": {
+            "id": "string",
+            "city": "string",
+            "tier": "string",
+            "valid_from": "timestamp",
+            "valid_to": "timestamp",
+            "is_current": "bool"
+          },
+          "rows": [
+            [
+              "C1",
+              "Oslo",
+              "gold",
+              "2025-01-01T00:00:00",
+              "2026-01-01T00:00:00",
+              false
+            ],
+            [
+              "C1",
+              "Bergen",
+              "gold",
+              "2026-01-01T00:00:00",
+              null,
+              true
+            ],
+            [
+              "C2",
+              "Rome",
+              "silver",
+              "2025-06-01T00:00:00",
+              null,
+              true
+            ],
+            [
+              "C3",
+              null,
+              "bronze",
+              "2025-06-01T00:00:00",
+              null,
+              true
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "raises": "SCD2: effective_at 2025-12-31 00:00:00 isn't after the valid_from of 1 current versions it would close."
+      }
+    },
+    {
+      "name": "refuses two current versions of a member",
+      "config": {
+        "incoming": "inc",
+        "current": "dim",
+        "keys": [
+          "id"
+        ],
+        "tracked": [
+          "city"
+        ],
+        "effective_at": "2026-12-01T00:00:00"
+      },
+      "inputs": {
+        "inc": {
+          "columns": {
+            "id": "string",
+            "city": "string",
+            "tier": "string"
+          },
+          "rows": [
+            [
+              "C1",
+              "Oslo",
+              "gold"
+            ],
+            [
+              "C2",
+              "Rome",
+              "gold"
+            ],
+            [
+              "C3",
+              null,
+              "bronze"
+            ],
+            [
+              "C4",
+              "Lima",
+              "silver"
+            ]
+          ]
+        },
+        "dim": {
+          "columns": {
+            "id": "string",
+            "city": "string",
+            "tier": "string",
+            "valid_from": "timestamp",
+            "valid_to": "timestamp",
+            "is_current": "bool"
+          },
+          "rows": [
+            [
+              "C1",
+              "Oslo",
+              "gold",
+              "2025-01-01T00:00:00",
+              null,
+              true
+            ],
+            [
+              "C1",
+              "Bergen",
+              "gold",
+              "2026-01-01T00:00:00",
+              null,
+              true
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "raises": "SCD2: 1 business keys in ['id'] have more than one current version."
+      }
+    },
+    {
+      "name": "refuses incoming rows that already have validity columns",
+      "config": {
+        "incoming": "inc",
+        "current": "dim",
+        "keys": [
+          "id"
+        ],
+        "tracked": [
+          "city"
+        ]
+      },
+      "inputs": {
+        "inc": {
+          "columns": {
+            "id": "string",
+            "city": "string",
+            "is_current": "bool"
+          },
+          "rows": [
+            [
+              "C1",
+              "x",
+              true
+            ]
+          ]
+        },
+        "dim": {
+          "columns": {
+            "id": "string",
+            "city": "string",
+            "tier": "string",
+            "valid_from": "timestamp",
+            "valid_to": "timestamp",
+            "is_current": "bool"
+          },
+          "rows": [
+            [
+              "C1",
+              "Oslo",
+              "gold",
+              "2025-01-01T00:00:00",
+              "2026-01-01T00:00:00",
+              false
+            ],
+            [
+              "C1",
+              "Bergen",
+              "gold",
+              "2026-01-01T00:00:00",
+              null,
+              true
+            ],
+            [
+              "C2",
+              "Rome",
+              "silver",
+              "2025-06-01T00:00:00",
+              null,
+              true
+            ],
+            [
+              "C3",
+              null,
+              "bronze",
+              "2025-06-01T00:00:00",
+              null,
+              true
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "raises": "SCD2: the incoming rows already have ['is_current']"
+      }
+    }
+  ]
+}

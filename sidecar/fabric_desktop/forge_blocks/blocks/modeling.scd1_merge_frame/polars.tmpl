@@ -1,0 +1,24 @@
+import polars as pl
+
+keys = {{keys|py}}
+compare = {{compare_columns|py}}
+incoming = {{incoming|py_ident}}
+current = {{current|py_ident}}
+missing_keys = incoming.filter(pl.any_horizontal([pl.col(k).is_null() for k in keys])).height
+repeated_incoming = incoming.filter(pl.struct(keys).is_duplicated()).select(keys).unique().height
+repeated_current = current.filter(pl.struct(keys).is_duplicated()).select(keys).unique().height
+if missing_keys:
+    raise ValueError(f"SCD1: {missing_keys} incoming rows have no business key in {keys}.")
+if repeated_incoming:
+    raise ValueError(f"SCD1: {repeated_incoming} business keys in {keys} appear more than once in the incoming rows; deduplicate first.")
+if repeated_current:
+    raise ValueError(f"SCD1: {repeated_current} business keys in {keys} appear more than once in the dimension.")
+# Inserts: keys the dimension doesn't have. Updates: keys it has where a compared column differs (missing counts as a value).
+{{inserts_name|py_ident}} = incoming.join(current.select(keys), on=keys, how="anti")
+current_values = current.select([*keys, *[pl.col(c).alias(f"_current_{i}") for i, c in enumerate(compare)]])
+changed = pl.any_horizontal([pl.col(c).ne_missing(pl.col(f"_current_{i}")) for i, c in enumerate(compare)])
+{{updates_name|py_ident}} = incoming.join(current_values, on=keys, how="inner").filter(changed).select(incoming.columns)
+incoming_rows, insert_rows, update_rows = incoming.height, {{inserts_name|py_ident}}.height, {{updates_name|py_ident}}.height
+{{metrics_name|py_ident}} = {"incoming": incoming_rows, "inserts": insert_rows, "updates": update_rows,
+    "unchanged": incoming_rows - insert_rows - update_rows}
+print({{metrics_name|py_ident}})

@@ -1,0 +1,49 @@
+import polars as pl
+from datetime import datetime, timezone
+
+keys = {{keys|py}}
+tracked = {{tracked|py}}
+valid_from, valid_to, is_current = {{valid_from|py}}, {{valid_to|py}}, {{is_current|py}}
+effective_text = {{effective_at|py}}
+if effective_text:
+    try:
+        effective_at = datetime.fromisoformat(effective_text)
+    except ValueError:
+        raise ValueError(f"SCD2: effective_at {effective_text!r} isn't a date and time like 2026-12-01T06:00:00.") from None
+    if effective_at.tzinfo is not None:
+        effective_at = effective_at.astimezone(timezone.utc).replace(tzinfo=None)
+else:
+    effective_at = datetime.now(timezone.utc).replace(tzinfo=None)
+
+incoming = {{incoming|py_ident}}
+incoming_columns = incoming.columns
+current = {{current|py_ident}}.filter(pl.col(is_current))
+missing_keys = incoming.filter(pl.any_horizontal([pl.col(k).is_null() for k in keys])).height
+repeated_incoming = incoming.filter(pl.struct(keys).is_duplicated()).select(keys).unique().height
+repeated_current = current.filter(pl.struct(keys).is_duplicated()).select(keys).unique().height
+taken = [c for c in (valid_from, valid_to, is_current) if c in incoming_columns]
+if taken:
+    raise ValueError(f"SCD2: the incoming rows already have {taken}; the block adds them.")
+if missing_keys:
+    raise ValueError(f"SCD2: {missing_keys} incoming rows have no business key in {keys}.")
+if repeated_incoming:
+    raise ValueError(f"SCD2: {repeated_incoming} business keys in {keys} appear more than once in the incoming rows; deduplicate first.")
+if repeated_current:
+    raise ValueError(f"SCD2: {repeated_current} business keys in {keys} have more than one current version.")
+# Compare with each key's current version only; a tracked column that differs (missing counts as a value) closes it.
+current_values = current.select([*keys, *[pl.col(c).alias(f"_current_{i}") for i, c in enumerate(tracked)]])
+differs = pl.any_horizontal([pl.col(c).ne_missing(pl.col(f"_current_{i}")) for i, c in enumerate(tracked)])
+changed = incoming.join(current_values, on=keys, how="inner").filter(differs).select(incoming_columns)
+new = incoming.join(current.select(keys), on=keys, how="anti")
+to_close = current.join(changed.select(keys), on=keys, how="semi")
+moment = pl.lit(effective_at).cast(current.schema[valid_from])
+not_after = to_close.filter(pl.col(valid_from) >= moment).height
+if not_after:
+    raise ValueError(f"SCD2: effective_at {effective_at} isn't after the valid_from of {not_after} current versions it would close.")
+{{closed_name|py_ident}} = to_close.with_columns(moment.alias(valid_to), pl.lit(False).alias(is_current))
+{{new_versions_name|py_ident}} = pl.concat([changed, new]).with_columns(
+    moment.alias(valid_from), pl.lit(None).cast(current.schema[valid_to]).alias(valid_to), pl.lit(True).alias(is_current))
+incoming_rows, new_keys, changed_keys = incoming.height, new.height, changed.height
+{{metrics_name|py_ident}} = {"incoming": incoming_rows, "new_keys": new_keys, "changed_keys": changed_keys,
+    "unchanged": incoming_rows - new_keys - changed_keys, "effective_at": effective_at.isoformat(sep=" ")}
+print({{metrics_name|py_ident}})

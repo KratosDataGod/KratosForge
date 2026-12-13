@@ -1,0 +1,32 @@
+import duckdb
+
+keys = {{keys|py}}
+compare = {{compare_columns|py}}
+missing_keys = duckdb.sql({% pystr %}SELECT count(*) FROM {{incoming|sql_ident}} WHERE {% for k in keys sep " OR " %}{{k|sql_ident}} IS NULL{% endfor %}{% endpystr %}).fetchall()[0][0]
+repeated_incoming = duckdb.sql({% pystr %}
+    SELECT count(*) FROM (SELECT {% for k in keys sep ", " %}{{k|sql_ident}}{% endfor %} FROM {{incoming|sql_ident}} GROUP BY ALL HAVING count(*) > 1)
+{% endpystr %}).fetchall()[0][0]
+repeated_current = duckdb.sql({% pystr %}
+    SELECT count(*) FROM (SELECT {% for k in keys sep ", " %}{{k|sql_ident}}{% endfor %} FROM {{current|sql_ident}} GROUP BY ALL HAVING count(*) > 1)
+{% endpystr %}).fetchall()[0][0]
+if missing_keys:
+    raise ValueError(f"SCD1: {missing_keys} incoming rows have no business key in {keys}.")
+if repeated_incoming:
+    raise ValueError(f"SCD1: {repeated_incoming} business keys in {keys} appear more than once in the incoming rows; deduplicate first.")
+if repeated_current:
+    raise ValueError(f"SCD1: {repeated_current} business keys in {keys} appear more than once in the dimension.")
+# Inserts: keys the dimension doesn't have. Updates: keys it has where a compared column differs (missing counts as a value).
+{{inserts_name|py_ident}} = duckdb.sql({% pystr %}
+    SELECT i.* FROM {{incoming|sql_ident}} i
+    ANTI JOIN {{current|sql_ident}} c ON {% for k in keys sep " AND " %}i.{{k|sql_ident}} = c.{{k|sql_ident}}{% endfor %}
+{% endpystr %})
+{{updates_name|py_ident}} = duckdb.sql({% pystr %}
+    SELECT i.* FROM {{incoming|sql_ident}} i
+    SEMI JOIN {{current|sql_ident}} c ON {% for k in keys sep " AND " %}i.{{k|sql_ident}} = c.{{k|sql_ident}}{% endfor %}
+        AND ({% for c in compare_columns sep " OR " %}i.{{c|sql_ident}} IS DISTINCT FROM c.{{c|sql_ident}}{% endfor %})
+{% endpystr %})
+incoming_rows = duckdb.sql({% pystr %}SELECT count(*) FROM {{incoming|sql_ident}}{% endpystr %}).fetchall()[0][0]
+insert_rows, update_rows = {{inserts_name|py_ident}}.shape[0], {{updates_name|py_ident}}.shape[0]
+{{metrics_name|py_ident}} = {"incoming": incoming_rows, "inserts": insert_rows, "updates": update_rows,
+    "unchanged": incoming_rows - insert_rows - update_rows}
+print({{metrics_name|py_ident}})

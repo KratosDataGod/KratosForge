@@ -1,0 +1,32 @@
+import duckdb
+
+key = {{key|py}}
+unknown_key = {{unknown_key|py}}
+label_column = {{label_column|py}}
+unknown_label = {{unknown_label|py}}
+
+
+def key_value(numeric):
+    # A whole-number key gets a number; a text key gets the text as written.
+    if not numeric:
+        return unknown_key
+    try:
+        return int(unknown_key)
+    except ValueError:
+        raise ValueError(f"Unknown member: {key!r} holds whole numbers, so the unknown key must be one, not {unknown_key!r}.") from None
+
+source_relation = duckdb.sql({% pystr %}SELECT * FROM {{source|sql_ident}} LIMIT 0{% endpystr %})
+types = {c: str(t) for c, t in zip(source_relation.columns, source_relation.types)}
+value = key_value(types[key] in ("TINYINT", "SMALLINT", "INTEGER", "BIGINT", "HUGEINT", "UTINYINT", "USMALLINT", "UINTEGER", "UBIGINT", "UHUGEINT"))
+if label_column and types[label_column] != "VARCHAR":
+    raise ValueError(f"Unknown member: the label column {label_column!r} must hold text.")
+present = duckdb.sql({% pystr %}SELECT count(*) FROM {{source|sql_ident}} WHERE {{key|sql_ident}} = $value{% endpystr %},
+                     params={"value": value}).fetchall()[0][0] > 0
+# BY NAME fills every other column with NULL.
+{{frame_name|py_ident}} = duckdb.sql({% pystr %}
+    SELECT * FROM {{source|sql_ident}}
+    UNION ALL BY NAME
+    SELECT $value AS {{key|sql_ident}}{% if label_column %}, CAST($label AS VARCHAR) AS {{label_column|sql_ident}}{% endif %} WHERE NOT $present
+{% endpystr %}, params={"value": value, "present": present{% if label_column %}, "label": unknown_label{% endif %}})
+{{added_name|py_ident}} = {"key": value, "added": not present}
+print({{added_name|py_ident}})

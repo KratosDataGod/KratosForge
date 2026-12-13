@@ -1,0 +1,31 @@
+from pyspark.sql import SparkSession
+from datetime import date, timedelta
+
+start_text = {{start_date|py}}
+end_text = {{end_date|py}}
+try:
+    first, last = date.fromisoformat(start_text), date.fromisoformat(end_text)
+except ValueError:
+    raise ValueError(f"Date dimension: {start_text!r} to {end_text!r} needs two dates like 2026-01-01.") from None
+if last < first:
+    raise ValueError(f"Date dimension: the end {last} is before the start {first}.")
+if (last - first).days >= 36600:
+    raise ValueError("Date dimension: keep the range to 100 years or less.")
+MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+# One row per day, built in Python, so every engine gets the same calendar (ISO weeks start on Monday).
+dates = []
+for offset in range((last - first).days + 1):
+    d = first + timedelta(days=offset)
+    iso_year, iso_week, iso_day = d.isocalendar()
+    dates.append({"date_key": d.year * 10000 + d.month * 100 + d.day, "date": d, "year": d.year,
+                  "quarter": (d.month - 1) // 3 + 1, "month": d.month, "month_name": MONTHS[d.month - 1], "day": d.day,
+                  "day_of_week": iso_day, "weekday_name": WEEKDAYS[iso_day - 1], "iso_year": iso_year, "iso_week": iso_week,
+                  "day_of_year": d.timetuple().tm_yday, "is_weekend": iso_day >= 6})
+
+names = ['date_key', 'date', 'year', 'quarter', 'month', 'month_name', 'day', 'day_of_week', 'weekday_name', 'iso_year', 'iso_week', 'day_of_year', 'is_weekend']
+{{frame_name|py_ident}} = SparkSession.getActiveSession().createDataFrame(
+    [tuple(d[n] for n in names) for d in dates],
+    "date_key int, date date, year int, quarter tinyint, month tinyint, month_name string, day tinyint, day_of_week tinyint, "
+    "weekday_name string, iso_year int, iso_week tinyint, day_of_year smallint, is_weekend boolean")
+print(({{frame_name|py_ident}}.count(), len(names)))

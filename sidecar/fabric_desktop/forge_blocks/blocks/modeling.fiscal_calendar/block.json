@@ -1,0 +1,394 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "modeling.fiscal_calendar",
+  "version": "1.0.0",
+  "name": "Add fiscal calendar columns",
+  "description": "Adds fiscal year, fiscal quarter and fiscal period (1 to 12) to data with a date column, for a fiscal year that starts in the month you choose and is named by the year it ends or starts in.",
+  "category": "modeling",
+  "tags": [
+    "fiscal year",
+    "fiscal calendar",
+    "financial year",
+    "period",
+    "quarter",
+    "date dimension",
+    "modeling"
+  ],
+  "purpose": "Finance reports by fiscal year, which rarely starts in January. Deriving fiscal year, quarter and period in one place keeps every report on the same definition.",
+  "learning_objectives": [
+    "Map calendar months to fiscal periods for any start month.",
+    "Choose whether a fiscal year is named by its start or end year.",
+    "Add fiscal columns to a date dimension once, not in each report."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "Data with a date or timestamp column, such as a date dimension."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "frame_name",
+      "kind": "dataframe",
+      "description": "The data with fiscal_year, fiscal_quarter and fiscal_period added."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "source",
+      "label": "Data",
+      "type": "dataframe",
+      "default": "dim_date",
+      "help": "The DataFrame variable to add to."
+    },
+    {
+      "name": "column",
+      "label": "Date column",
+      "type": "column",
+      "help": "The date or timestamp to read the fiscal calendar from."
+    },
+    {
+      "name": "start_month",
+      "label": "First month of the fiscal year",
+      "type": "int",
+      "default": 7,
+      "min": 1,
+      "max": 12,
+      "help": "1 for January, 7 for July, 10 for October."
+    },
+    {
+      "name": "year_label",
+      "label": "Name the fiscal year by",
+      "type": "option",
+      "options": [
+        "end",
+        "start"
+      ],
+      "default": "end",
+      "help": "end: July 2026 to June 2027 is FY2027. start: the same year is FY2026."
+    },
+    {
+      "name": "frame_name",
+      "label": "Result variable",
+      "type": "variable",
+      "default": "dim_date_fiscal",
+      "help": "Name for the data with fiscal columns."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "source": "dim_date",
+      "column": "date",
+      "start_month": 7
+    }
+  },
+  "expected_results": "dim_date_fiscal has fiscal_year 2027, fiscal_quarter 1 and fiscal_period 1 on 2026-07-01.",
+  "error_handling": "Raises ValueError when the data already has a fiscal_year, fiscal_quarter or fiscal_period column. A missing date gives missing fiscal values.",
+  "limitations": [
+    "Periods are calendar months; 4-4-5 and 52/53-week fiscal calendars aren't covered.",
+    "With a January start, the fiscal year is the calendar year whichever naming you pick.",
+    "Timestamps use their date in the engine's time zone."
+  ],
+  "performance": "Column expressions only, no join.",
+  "security": "The column name reaches the code as a quoted literal or identifier; the start month is a number.",
+  "owner": "Data Engineering agent (pipeline operations) with the Platform agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "model-fiscal-calendar"
+  ],
+  "tests": [
+    {
+      "name": "July start named by the end year",
+      "config": {
+        "source": "df",
+        "column": "d",
+        "start_month": 7
+      },
+      "inputs": {
+        "df": {
+          "columns": {
+            "d": "date"
+          },
+          "rows": [
+            [
+              "2026-06-30"
+            ],
+            [
+              "2026-07-01"
+            ],
+            [
+              "2026-12-31"
+            ],
+            [
+              "2027-01-01"
+            ],
+            [
+              "2027-03-31"
+            ],
+            [
+              "2027-04-01"
+            ],
+            [
+              null
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "tables": {
+          "dim_date_fiscal": {
+            "columns": [
+              "d",
+              "fiscal_year",
+              "fiscal_quarter",
+              "fiscal_period"
+            ],
+            "rows": [
+              [
+                "2026-06-30",
+                2026,
+                4,
+                12
+              ],
+              [
+                "2026-07-01",
+                2027,
+                1,
+                1
+              ],
+              [
+                "2026-12-31",
+                2027,
+                2,
+                6
+              ],
+              [
+                "2027-01-01",
+                2027,
+                3,
+                7
+              ],
+              [
+                "2027-03-31",
+                2027,
+                3,
+                9
+              ],
+              [
+                "2027-04-01",
+                2027,
+                4,
+                10
+              ],
+              [
+                null,
+                null,
+                null,
+                null
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "April start named by the start year",
+      "config": {
+        "source": "df",
+        "column": "d",
+        "start_month": 4,
+        "year_label": "start"
+      },
+      "inputs": {
+        "df": {
+          "columns": {
+            "d": "date"
+          },
+          "rows": [
+            [
+              "2026-06-30"
+            ],
+            [
+              "2026-07-01"
+            ],
+            [
+              "2026-12-31"
+            ],
+            [
+              "2027-01-01"
+            ],
+            [
+              "2027-03-31"
+            ],
+            [
+              "2027-04-01"
+            ],
+            [
+              null
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "tables": {
+          "dim_date_fiscal": {
+            "columns": [
+              "d",
+              "fiscal_year",
+              "fiscal_quarter",
+              "fiscal_period"
+            ],
+            "rows": [
+              [
+                "2026-06-30",
+                2026,
+                1,
+                3
+              ],
+              [
+                "2026-07-01",
+                2026,
+                2,
+                4
+              ],
+              [
+                "2026-12-31",
+                2026,
+                3,
+                9
+              ],
+              [
+                "2027-01-01",
+                2026,
+                4,
+                10
+              ],
+              [
+                "2027-03-31",
+                2026,
+                4,
+                12
+              ],
+              [
+                "2027-04-01",
+                2027,
+                1,
+                1
+              ],
+              [
+                null,
+                null,
+                null,
+                null
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "January start is the calendar year, from a timestamp",
+      "config": {
+        "source": "df",
+        "column": "at",
+        "start_month": 1
+      },
+      "inputs": {
+        "df": {
+          "columns": {
+            "at": "timestamp"
+          },
+          "rows": [
+            [
+              "2026-12-31T23:00:00"
+            ],
+            [
+              "2027-05-02T01:00:00"
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "tables": {
+          "dim_date_fiscal": {
+            "columns": [
+              "at",
+              "fiscal_year",
+              "fiscal_quarter",
+              "fiscal_period"
+            ],
+            "rows": [
+              [
+                "2026-12-31 23:00:00",
+                2026,
+                4,
+                12
+              ],
+              [
+                "2027-05-02 01:00:00",
+                2027,
+                2,
+                5
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "refuses data that already has fiscal columns",
+      "config": {
+        "source": "df",
+        "column": "d"
+      },
+      "inputs": {
+        "df": {
+          "columns": {
+            "d": "date",
+            "fiscal_year": "int"
+          },
+          "rows": [
+            [
+              "2026-01-01",
+              2026
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "raises": "Fiscal calendar: the data already has ['fiscal_year']"
+      }
+    }
+  ]
+}

@@ -1,0 +1,363 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "keys.unknown_member",
+  "version": "1.0.0",
+  "name": "Add an unknown member",
+  "description": "Makes sure a dimension has an unknown member, such as key -1 named Unknown, that facts with a missing or unmatched key can point to. Adds the row only when it isn't there yet.",
+  "category": "keys",
+  "tags": [
+    "unknown member",
+    "default member",
+    "dimension",
+    "surrogate key",
+    "-1",
+    "star schema",
+    "late arriving"
+  ],
+  "purpose": "A fact whose customer is missing or not yet loaded still has to join to the customer dimension, or it drops out of reports. An unknown member row gives it somewhere to point, and totals stay complete.",
+  "learning_objectives": [
+    "Explain why a dimension needs an unknown member.",
+    "Add it once, so reruns don't duplicate it.",
+    "Map unmatched facts to it with a fact lookup."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "The dimension."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "frame_name",
+      "kind": "dataframe",
+      "description": "The dimension with the unknown member."
+    },
+    {
+      "name": "added_name",
+      "kind": "dict",
+      "description": "key and whether the row was added."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "source",
+      "label": "Dimension",
+      "type": "dataframe",
+      "default": "dim_customer",
+      "help": "The DataFrame variable of the dimension."
+    },
+    {
+      "name": "key",
+      "label": "Key column",
+      "type": "column",
+      "help": "The dimension's key, usually its surrogate key."
+    },
+    {
+      "name": "unknown_key",
+      "label": "Unknown key",
+      "type": "text",
+      "default": "-1",
+      "help": "The unknown member's key: a whole number for a number key, such as -1, or text such as UNKNOWN."
+    },
+    {
+      "name": "label_column",
+      "label": "Name column (optional)",
+      "type": "column",
+      "required": false,
+      "help": "A text column to fill with the unknown member's name."
+    },
+    {
+      "name": "unknown_label",
+      "label": "Unknown name",
+      "type": "text",
+      "default": "Unknown",
+      "help": "The name shown for the unknown member."
+    },
+    {
+      "name": "frame_name",
+      "label": "Result variable",
+      "type": "variable",
+      "default": "dim_with_unknown",
+      "help": "Name for the dimension with the unknown member."
+    },
+    {
+      "name": "added_name",
+      "label": "Result details variable",
+      "type": "variable",
+      "default": "unknown_member",
+      "help": "Name for whether the row was added."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "source": "dim_customer",
+      "key": "customer_sk",
+      "label_column": "name"
+    }
+  },
+  "expected_results": "dim_with_unknown has a row with customer_sk -1 and name Unknown (once), every other column empty.",
+  "error_handling": "Raises ValueError when a number key's unknown key isn't a whole number, or when the name column doesn't hold text.",
+  "limitations": [
+    "Other columns of the unknown row are empty; fill them afterwards if your reports need values there.",
+    "Only whole-number and text keys are supported.",
+    "The row is added to this DataFrame; write it to the dimension table yourself."
+  ],
+  "performance": "One filtered count, plus a one-row union when the member is missing.",
+  "security": "Column names reach the code as quoted literals or identifiers; the key and name go to DuckDB as query parameters.",
+  "owner": "Data Engineering agent (pipeline operations) with the Platform agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "model-unknown-member"
+  ],
+  "tests": [
+    {
+      "name": "adds -1 Unknown when it's missing",
+      "config": {
+        "source": "dim",
+        "key": "customer_sk",
+        "label_column": "name"
+      },
+      "inputs": {
+        "dim": {
+          "columns": {
+            "customer_sk": "int",
+            "name": "string",
+            "since": "date"
+          },
+          "rows": [
+            [
+              1,
+              "Ann",
+              "2020-01-01"
+            ],
+            [
+              2,
+              "Bob",
+              null
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "tables": {
+          "dim_with_unknown": {
+            "columns": [
+              "customer_sk",
+              "name",
+              "since"
+            ],
+            "rows": [
+              [
+                1,
+                "Ann",
+                "2020-01-01"
+              ],
+              [
+                2,
+                "Bob",
+                null
+              ],
+              [
+                -1,
+                "Unknown",
+                null
+              ]
+            ]
+          }
+        },
+        "values": {
+          "unknown_member": {
+            "key": -1,
+            "added": true
+          }
+        }
+      }
+    },
+    {
+      "name": "leaves the dimension alone when it's there",
+      "config": {
+        "source": "dim",
+        "key": "customer_sk",
+        "label_column": "name"
+      },
+      "inputs": {
+        "dim": {
+          "columns": {
+            "customer_sk": "int",
+            "name": "string"
+          },
+          "rows": [
+            [
+              -1,
+              "Not known"
+            ],
+            [
+              1,
+              "Ann"
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "tables": {
+          "dim_with_unknown": {
+            "columns": [
+              "customer_sk",
+              "name"
+            ],
+            "rows": [
+              [
+                -1,
+                "Not known"
+              ],
+              [
+                1,
+                "Ann"
+              ]
+            ]
+          }
+        },
+        "values": {
+          "unknown_member": {
+            "key": -1,
+            "added": false
+          }
+        }
+      }
+    },
+    {
+      "name": "a text key, no name column, an empty dimension",
+      "config": {
+        "source": "dim",
+        "key": "code",
+        "unknown_key": "UNKNOWN"
+      },
+      "inputs": {
+        "dim": {
+          "columns": {
+            "code": "string",
+            "region": "string"
+          },
+          "rows": []
+        }
+      },
+      "expect": {
+        "tables": {
+          "dim_with_unknown": {
+            "columns": [
+              "code",
+              "region"
+            ],
+            "rows": [
+              [
+                "UNKNOWN",
+                null
+              ]
+            ]
+          }
+        },
+        "values": {
+          "unknown_member": {
+            "key": "UNKNOWN",
+            "added": true
+          }
+        }
+      }
+    },
+    {
+      "name": "refuses a text unknown key for a number key",
+      "config": {
+        "source": "dim",
+        "key": "customer_sk",
+        "unknown_key": "N/A"
+      },
+      "inputs": {
+        "dim": {
+          "columns": {
+            "customer_sk": "int",
+            "name": "string",
+            "since": "date"
+          },
+          "rows": [
+            [
+              1,
+              "Ann",
+              "2020-01-01"
+            ],
+            [
+              2,
+              "Bob",
+              null
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "raises": "Unknown member: 'customer_sk' holds whole numbers, so the unknown key must be one, not 'N/A'."
+      }
+    },
+    {
+      "name": "refuses a name column that isn't text",
+      "config": {
+        "source": "dim",
+        "key": "customer_sk",
+        "label_column": "since"
+      },
+      "inputs": {
+        "dim": {
+          "columns": {
+            "customer_sk": "int",
+            "name": "string",
+            "since": "date"
+          },
+          "rows": [
+            [
+              1,
+              "Ann",
+              "2020-01-01"
+            ],
+            [
+              2,
+              "Bob",
+              null
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "raises": "the label column 'since' must hold text"
+      }
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+from pyspark.sql import functions as F
+from datetime import datetime, timezone
+
+keys = {{keys|py}}
+tracked = {{tracked|py}}
+valid_from, valid_to, is_current = {{valid_from|py}}, {{valid_to|py}}, {{is_current|py}}
+effective_text = {{effective_at|py}}
+if effective_text:
+    try:
+        effective_at = datetime.fromisoformat(effective_text)
+    except ValueError:
+        raise ValueError(f"SCD2: effective_at {effective_text!r} isn't a date and time like 2026-12-01T06:00:00.") from None
+    if effective_at.tzinfo is not None:
+        effective_at = effective_at.astimezone(timezone.utc).replace(tzinfo=None)
+else:
+    effective_at = datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def quoted(alias, name):
+    return F.col(alias + ".`" + name.replace("`", "``") + "`")
+
+
+incoming = {{incoming|py_ident}}
+incoming_columns = incoming.columns
+current = {{current|py_ident}}.filter(F.col("`" + is_current.replace("`", "``") + "`"))
+key_columns = [F.col("`" + k.replace("`", "``") + "`") for k in keys]
+any_key_missing = F.lit(False)
+for c in key_columns:
+    any_key_missing = any_key_missing | c.isNull()
+missing_keys = incoming.filter(any_key_missing).count()
+repeated_incoming = incoming.groupBy(*key_columns).count().filter(F.col("count") > 1).count()
+repeated_current = current.groupBy(*key_columns).count().filter(F.col("count") > 1).count()
+taken = [c for c in (valid_from, valid_to, is_current) if c in incoming_columns]
+if taken:
+    raise ValueError(f"SCD2: the incoming rows already have {taken}; the block adds them.")
+if missing_keys:
+    raise ValueError(f"SCD2: {missing_keys} incoming rows have no business key in {keys}.")
+if repeated_incoming:
+    raise ValueError(f"SCD2: {repeated_incoming} business keys in {keys} appear more than once in the incoming rows; deduplicate first.")
+if repeated_current:
+    raise ValueError(f"SCD2: {repeated_current} business keys in {keys} have more than one current version.")
+# Compare with each key's current version only; a tracked column that differs (missing counts as a value) closes it.
+same_key = F.lit(True)
+for k in keys:
+    same_key = same_key & (quoted("i", k) == quoted("c", k))
+all_equal = F.lit(True)
+for c in tracked:
+    all_equal = all_equal & quoted("i", c).eqNullSafe(quoted("c", c))
+changed = incoming.alias("i").join(current.alias("c"), same_key & ~all_equal, "left_semi")
+new = incoming.alias("i").join(current.alias("c"), same_key, "left_anti")
+to_close = current.alias("c").join(changed.alias("i"), same_key, "left_semi")
+fields = {f.name: f.dataType for f in current.schema.fields}
+moment = F.lit(effective_at).cast(fields[valid_from])
+not_after = to_close.filter(F.col("`" + valid_from.replace("`", "``") + "`") >= moment).count()
+if not_after:
+    raise ValueError(f"SCD2: effective_at {effective_at} isn't after the valid_from of {not_after} current versions it would close.")
+{{closed_name|py_ident}} = to_close.withColumn(valid_to, F.lit(effective_at).cast(fields[valid_to])).withColumn(is_current, F.lit(False))
+{{new_versions_name|py_ident}} = (changed.unionByName(new)
+    .withColumn(valid_from, moment)
+    .withColumn(valid_to, F.lit(None).cast(fields[valid_to]))
+    .withColumn(is_current, F.lit(True)))
+incoming_rows, new_keys, changed_keys = incoming.count(), new.count(), changed.count()
+{{metrics_name|py_ident}} = {"incoming": incoming_rows, "new_keys": new_keys, "changed_keys": changed_keys,
+    "unchanged": incoming_rows - new_keys - changed_keys, "effective_at": effective_at.isoformat(sep=" ")}
+print({{metrics_name|py_ident}})

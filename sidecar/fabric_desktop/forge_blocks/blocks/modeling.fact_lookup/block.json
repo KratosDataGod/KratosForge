@@ -1,0 +1,636 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "modeling.fact_lookup",
+  "version": "1.0.0",
+  "name": "Look up surrogate keys for a fact",
+  "description": "Replaces a fact's business keys with a dimension's surrogate key, sending facts whose key is missing or unknown to the unknown member, counting them, and stopping the run when more are unmatched than you allow.",
+  "category": "modeling",
+  "tags": [
+    "fact table",
+    "surrogate key",
+    "lookup",
+    "dimension",
+    "unknown member",
+    "star schema",
+    "modeling"
+  ],
+  "purpose": "Facts must join to their dimensions on surrogate keys, and none may be lost because a customer arrived late. Mapping unmatched keys to the unknown member keeps totals complete and makes the gap visible as a count.",
+  "learning_objectives": [
+    "Swap business keys for surrogate keys in a fact table.",
+    "Route unmatched facts to the unknown member instead of dropping them.",
+    "Watch the unmatched share as a data quality signal."
+  ],
+  "inputs": [
+    {
+      "name": "fact",
+      "kind": "dataframe",
+      "description": "Fact rows with business keys."
+    },
+    {
+      "name": "dimension",
+      "kind": "dataframe",
+      "description": "The dimension with business and surrogate keys."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "frame_name",
+      "kind": "dataframe",
+      "description": "The fact with the surrogate key added last (business keys kept or dropped)."
+    },
+    {
+      "name": "metrics_name",
+      "kind": "dict",
+      "description": "fact_rows, unmatched, unmatched_pct, unknown_key, max_unmatched_pct, passed."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "fact",
+      "label": "Fact rows",
+      "type": "dataframe",
+      "default": "orders_df",
+      "help": "The DataFrame variable of the fact."
+    },
+    {
+      "name": "dimension",
+      "label": "Dimension",
+      "type": "dataframe",
+      "default": "dim_customer",
+      "help": "The DataFrame variable of the dimension (current versions only for SCD2)."
+    },
+    {
+      "name": "keys",
+      "label": "Business key columns",
+      "type": "columns",
+      "help": "The key columns, with the same names in the fact and the dimension."
+    },
+    {
+      "name": "surrogate_key",
+      "label": "Surrogate key column",
+      "type": "column",
+      "help": "The dimension's key to bring into the fact, such as customer_sk."
+    },
+    {
+      "name": "unknown_key",
+      "label": "Unknown member key",
+      "type": "int",
+      "default": -1,
+      "help": "The key for facts with no match; add that member with Add an unknown member."
+    },
+    {
+      "name": "drop_keys",
+      "label": "Drop the business keys",
+      "type": "bool",
+      "default": false,
+      "help": "On: the fact keeps only the surrogate key."
+    },
+    {
+      "name": "max_unmatched_pct",
+      "label": "Unmatched allowed (%)",
+      "type": "number",
+      "default": 100,
+      "min": 0,
+      "max": 100,
+      "help": "The share of fact rows that may go to the unknown member."
+    },
+    {
+      "name": "severity",
+      "label": "When the check fails",
+      "type": "option",
+      "options": [
+        "error",
+        "warning"
+      ],
+      "default": "error",
+      "help": "error stops the run with a message; warning prints it and carries on."
+    },
+    {
+      "name": "frame_name",
+      "label": "Result variable",
+      "type": "variable",
+      "default": "fact_keyed_df",
+      "help": "Name for the fact with surrogate keys."
+    },
+    {
+      "name": "metrics_name",
+      "label": "Counts variable",
+      "type": "variable",
+      "default": "lookup_counts",
+      "help": "Name for the counts."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "fact": "orders_df",
+      "dimension": "dim_customer",
+      "keys": [
+        "customer_id"
+      ],
+      "surrogate_key": "customer_sk",
+      "max_unmatched_pct": 1
+    }
+  },
+  "expected_results": "fact_keyed_df has every order with customer_sk, -1 where the customer isn't in dim_customer; the run stops if over 1% are unmatched.",
+  "error_handling": "Raises ValueError when a business key repeats in the dimension, the fact already has the surrogate key column, or (severity error) too many facts are unmatched.",
+  "limitations": [
+    "Key columns must have the same names in both DataFrames; rename first if they don't.",
+    "For a type 2 dimension, pass only current versions, or filter versions by the fact's date first.",
+    "The surrogate key is a whole number; text keys aren't supported here."
+  ],
+  "performance": "One left join on the business key, plus a duplicate check on the dimension.",
+  "security": "Column names reach the code as quoted literals or identifiers; the unknown key is a number.",
+  "owner": "Data Engineering agent (pipeline operations) with the Platform agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "model-fact-lookup"
+  ],
+  "tests": [
+    {
+      "name": "known keys get their key; unknown and missing keys get -1",
+      "config": {
+        "fact": "fact",
+        "dimension": "dim",
+        "keys": [
+          "customer_id"
+        ],
+        "surrogate_key": "customer_sk"
+      },
+      "inputs": {
+        "fact": {
+          "columns": {
+            "order_id": "int",
+            "customer_id": "string",
+            "amount": "float"
+          },
+          "rows": [
+            [
+              10,
+              "C1",
+              5.0
+            ],
+            [
+              11,
+              "C2",
+              7.5
+            ],
+            [
+              12,
+              "C9",
+              1.0
+            ],
+            [
+              13,
+              null,
+              2.0
+            ],
+            [
+              14,
+              "C1",
+              3.0
+            ]
+          ]
+        },
+        "dim": {
+          "columns": {
+            "customer_sk": "int",
+            "customer_id": "string",
+            "name": "string"
+          },
+          "rows": [
+            [
+              -1,
+              null,
+              "Unknown"
+            ],
+            [
+              1,
+              "C1",
+              "Ann"
+            ],
+            [
+              2,
+              "C2",
+              "Bob"
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "tables": {
+          "fact_keyed_df": {
+            "columns": [
+              "order_id",
+              "customer_id",
+              "amount",
+              "customer_sk"
+            ],
+            "rows": [
+              [
+                10,
+                "C1",
+                5.0,
+                1
+              ],
+              [
+                11,
+                "C2",
+                7.5,
+                2
+              ],
+              [
+                12,
+                "C9",
+                1.0,
+                -1
+              ],
+              [
+                13,
+                null,
+                2.0,
+                -1
+              ],
+              [
+                14,
+                "C1",
+                3.0,
+                1
+              ]
+            ]
+          }
+        },
+        "values": {
+          "lookup_counts": {
+            "fact_rows": 5,
+            "unmatched": 2,
+            "unmatched_pct": 40.0,
+            "passed": true
+          }
+        }
+      }
+    },
+    {
+      "name": "drop the business keys; another unknown key",
+      "config": {
+        "fact": "fact",
+        "dimension": "dim",
+        "keys": [
+          "customer_id"
+        ],
+        "surrogate_key": "customer_sk",
+        "drop_keys": true,
+        "unknown_key": 0
+      },
+      "inputs": {
+        "fact": {
+          "columns": {
+            "order_id": "int",
+            "customer_id": "string",
+            "amount": "float"
+          },
+          "rows": [
+            [
+              10,
+              "C1",
+              5.0
+            ],
+            [
+              11,
+              "C2",
+              7.5
+            ],
+            [
+              12,
+              "C9",
+              1.0
+            ],
+            [
+              13,
+              null,
+              2.0
+            ],
+            [
+              14,
+              "C1",
+              3.0
+            ]
+          ]
+        },
+        "dim": {
+          "columns": {
+            "customer_sk": "int",
+            "customer_id": "string",
+            "name": "string"
+          },
+          "rows": [
+            [
+              -1,
+              null,
+              "Unknown"
+            ],
+            [
+              1,
+              "C1",
+              "Ann"
+            ],
+            [
+              2,
+              "C2",
+              "Bob"
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "tables": {
+          "fact_keyed_df": {
+            "columns": [
+              "order_id",
+              "amount",
+              "customer_sk"
+            ],
+            "rows": [
+              [
+                10,
+                5.0,
+                1
+              ],
+              [
+                11,
+                7.5,
+                2
+              ],
+              [
+                12,
+                1.0,
+                0
+              ],
+              [
+                13,
+                2.0,
+                0
+              ],
+              [
+                14,
+                3.0,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "error severity stops when too many are unmatched",
+      "config": {
+        "fact": "fact",
+        "dimension": "dim",
+        "keys": [
+          "customer_id"
+        ],
+        "surrogate_key": "customer_sk",
+        "max_unmatched_pct": 10
+      },
+      "inputs": {
+        "fact": {
+          "columns": {
+            "order_id": "int",
+            "customer_id": "string",
+            "amount": "float"
+          },
+          "rows": [
+            [
+              10,
+              "C1",
+              5.0
+            ],
+            [
+              11,
+              "C2",
+              7.5
+            ],
+            [
+              12,
+              "C9",
+              1.0
+            ],
+            [
+              13,
+              null,
+              2.0
+            ],
+            [
+              14,
+              "C1",
+              3.0
+            ]
+          ]
+        },
+        "dim": {
+          "columns": {
+            "customer_sk": "int",
+            "customer_id": "string",
+            "name": "string"
+          },
+          "rows": [
+            [
+              -1,
+              null,
+              "Unknown"
+            ],
+            [
+              1,
+              "C1",
+              "Ann"
+            ],
+            [
+              2,
+              "C2",
+              "Bob"
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "raises": "Fact lookup: 2 of 5 fact rows (40.0%) had no match in the dimension and point to -1; 10% allowed."
+      }
+    },
+    {
+      "name": "warning severity carries on",
+      "config": {
+        "fact": "fact",
+        "dimension": "dim",
+        "keys": [
+          "customer_id"
+        ],
+        "surrogate_key": "customer_sk",
+        "max_unmatched_pct": 10,
+        "severity": "warning"
+      },
+      "inputs": {
+        "fact": {
+          "columns": {
+            "order_id": "int",
+            "customer_id": "string",
+            "amount": "float"
+          },
+          "rows": [
+            [
+              10,
+              "C1",
+              5.0
+            ],
+            [
+              11,
+              "C2",
+              7.5
+            ],
+            [
+              12,
+              "C9",
+              1.0
+            ],
+            [
+              13,
+              null,
+              2.0
+            ],
+            [
+              14,
+              "C1",
+              3.0
+            ]
+          ]
+        },
+        "dim": {
+          "columns": {
+            "customer_sk": "int",
+            "customer_id": "string",
+            "name": "string"
+          },
+          "rows": [
+            [
+              -1,
+              null,
+              "Unknown"
+            ],
+            [
+              1,
+              "C1",
+              "Ann"
+            ],
+            [
+              2,
+              "C2",
+              "Bob"
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "values": {
+          "lookup_counts": {
+            "unmatched": 2,
+            "passed": false
+          }
+        }
+      }
+    },
+    {
+      "name": "refuses a dimension with a repeated key",
+      "config": {
+        "fact": "fact",
+        "dimension": "dim",
+        "keys": [
+          "customer_id"
+        ],
+        "surrogate_key": "customer_sk"
+      },
+      "inputs": {
+        "fact": {
+          "columns": {
+            "order_id": "int",
+            "customer_id": "string",
+            "amount": "float"
+          },
+          "rows": [
+            [
+              10,
+              "C1",
+              5.0
+            ],
+            [
+              11,
+              "C2",
+              7.5
+            ],
+            [
+              12,
+              "C9",
+              1.0
+            ],
+            [
+              13,
+              null,
+              2.0
+            ],
+            [
+              14,
+              "C1",
+              3.0
+            ]
+          ]
+        },
+        "dim": {
+          "columns": {
+            "customer_sk": "int",
+            "customer_id": "string"
+          },
+          "rows": [
+            [
+              1,
+              "C1"
+            ],
+            [
+              7,
+              "C1"
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "raises": "Fact lookup: 1 business keys in ['customer_id'] appear more than once in the dimension"
+      }
+    }
+  ]
+}

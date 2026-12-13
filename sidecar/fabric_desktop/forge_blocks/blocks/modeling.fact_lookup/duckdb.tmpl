@@ -1,0 +1,36 @@
+import duckdb
+
+keys = {{keys|py}}
+surrogate_key = {{surrogate_key|py}}
+unknown_key = {{unknown_key|num}}
+max_unmatched_pct = {{max_unmatched_pct|num}}
+fact_columns = duckdb.sql({% pystr %}SELECT * FROM {{fact|sql_ident}} LIMIT 0{% endpystr %}).columns
+repeated_keys = duckdb.sql({% pystr %}
+    SELECT count(*) FROM (SELECT {% for k in keys sep ", " %}{{k|sql_ident}}{% endfor %} FROM {{dimension|sql_ident}} GROUP BY ALL HAVING count(*) > 1)
+{% endpystr %}).fetchall()[0][0]
+if surrogate_key in fact_columns:
+    raise ValueError(f"Fact lookup: the fact already has {surrogate_key!r}.")
+if repeated_keys:
+    raise ValueError(f"Fact lookup: {repeated_keys} business keys in {keys} appear more than once in the dimension, which would repeat fact rows.")
+# A left join keeps every fact row; a key the dimension doesn't have (or a missing key) points to the unknown member.
+joined = duckdb.sql({% pystr %}
+    SELECT f.*, d.{{surrogate_key|sql_ident}} AS _matched_key
+    FROM {{fact|sql_ident}} f
+    LEFT JOIN {{dimension|sql_ident}} d ON {% for k in keys sep " AND " %}f.{{k|sql_ident}} = d.{{k|sql_ident}}{% endfor %}
+{% endpystr %})
+fact_rows, unmatched = duckdb.sql("SELECT count(*), count(*) - count(_matched_key) FROM joined").fetchall()[0]
+{{frame_name|py_ident}} = duckdb.sql({% pystr %}
+    SELECT * EXCLUDE (_matched_key{% if drop_keys %}{% for k in keys %}, {{k|sql_ident}}{% endfor %}{% endif %}),
+        coalesce(_matched_key, $unknown) AS {{surrogate_key|sql_ident}}
+    FROM joined
+{% endpystr %}, params={"unknown": unknown_key})
+unmatched_pct = round(100 * unmatched / fact_rows, 4) if fact_rows else 0.0
+{{metrics_name|py_ident}} = {"fact_rows": fact_rows, "unmatched": unmatched, "unmatched_pct": unmatched_pct,
+    "unknown_key": unknown_key, "max_unmatched_pct": max_unmatched_pct, "passed": unmatched_pct <= max_unmatched_pct}
+print({{metrics_name|py_ident}})
+if not {{metrics_name|py_ident}}["passed"]:
+    message = (f"Fact lookup: {unmatched} of {fact_rows} fact rows ({unmatched_pct}%) had no match in the dimension "
+               f"and point to {unknown_key}; {max_unmatched_pct}% allowed.")
+{% if severity == "error" %}    raise ValueError(message)
+{% else %}    print("Warning:", message)
+{% endif %}

@@ -1,0 +1,30 @@
+import duckdb
+
+keys = {{keys|py}}
+surrogate_key = {{surrogate_key|py}}
+start_at = {{start_at|num}}
+incoming_columns = duckdb.sql({% pystr %}SELECT * FROM {{incoming|sql_ident}} LIMIT 0{% endpystr %}).columns
+missing_keys = duckdb.sql({% pystr %}SELECT count(*) FROM {{incoming|sql_ident}} WHERE {% for k in keys sep " OR " %}{{k|sql_ident}} IS NULL{% endfor %}{% endpystr %}).fetchall()[0][0]
+repeated_keys = duckdb.sql({% pystr %}
+    SELECT count(*) FROM (SELECT {% for k in keys sep ", " %}{{k|sql_ident}}{% endfor %} FROM {{incoming|sql_ident}} GROUP BY ALL HAVING count(*) > 1)
+{% endpystr %}).fetchall()[0][0]
+highest = duckdb.sql({% pystr %}SELECT max({{surrogate_key|sql_ident}}) FROM {{current|sql_ident}}{% endpystr %}).fetchall()[0][0]
+if surrogate_key in incoming_columns:
+    raise ValueError(f"Surrogate keys: the incoming rows already have {surrogate_key!r}.")
+if missing_keys:
+    raise ValueError(f"Surrogate keys: {missing_keys} incoming rows have no business key in {keys}.")
+if repeated_keys:
+    raise ValueError(f"Surrogate keys: {repeated_keys} business keys in {keys} appear more than once in the incoming rows; deduplicate first.")
+# New keys follow the highest key in use (an unknown member such as -1 doesn't lower it), never below start_at.
+next_key = start_at if highest is None else max(highest + 1, start_at)
+# Only business keys the dimension doesn't have yet, numbered in business-key order so reruns give the same keys.
+{{frame_name|py_ident}} = duckdb.sql({% pystr %}
+    SELECT CAST(row_number() OVER (ORDER BY {% for k in keys sep ", " %}n.{{k|sql_ident}}{% endfor %}) + $next_key - 1 AS BIGINT) AS {{surrogate_key|sql_ident}}, n.*
+    FROM (SELECT i.* FROM {{incoming|sql_ident}} i
+          ANTI JOIN {{current|sql_ident}} c ON {% for k in keys sep " AND " %}i.{{k|sql_ident}} = c.{{k|sql_ident}}{% endfor %}) n
+{% endpystr %}, params={"next_key": next_key})
+incoming_rows = duckdb.sql({% pystr %}SELECT count(*) FROM {{incoming|sql_ident}}{% endpystr %}).fetchall()[0][0]
+new_rows = {{frame_name|py_ident}}.shape[0]
+{{metrics_name|py_ident}} = {"incoming": incoming_rows, "existing": incoming_rows - new_rows, "new_members": new_rows,
+    "first_key": next_key if new_rows else None, "last_key": next_key + new_rows - 1 if new_rows else None}
+print({{metrics_name|py_ident}})

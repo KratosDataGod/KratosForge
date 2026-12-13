@@ -1,0 +1,576 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "modeling.scd1_merge_frame",
+  "version": "1.0.0",
+  "name": "Find SCD type 1 inserts and updates",
+  "description": "Compares incoming rows with a dimension by business key and returns two DataFrames: members to insert and members whose compared columns changed and should be overwritten. Nothing is written; feed the results to your merge.",
+  "category": "modeling",
+  "tags": [
+    "SCD1",
+    "slowly changing dimension",
+    "upsert",
+    "merge",
+    "change detection",
+    "dimension",
+    "modeling"
+  ],
+  "purpose": "A type 1 dimension keeps only the latest values. Working out which rows are new and which really changed, before the merge, avoids rewriting unchanged rows and shows what the load will do.",
+  "learning_objectives": [
+    "Explain slowly changing dimension type 1 (overwrite).",
+    "Detect real changes, counting a missing value as a value.",
+    "Split a load into inserts and updates before writing."
+  ],
+  "inputs": [
+    {
+      "name": "incoming",
+      "kind": "dataframe",
+      "description": "This load's rows."
+    },
+    {
+      "name": "current",
+      "kind": "dataframe",
+      "description": "The dimension as it is."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "inserts_name",
+      "kind": "dataframe",
+      "description": "Incoming rows whose business key isn't in the dimension."
+    },
+    {
+      "name": "updates_name",
+      "kind": "dataframe",
+      "description": "Incoming rows whose key is there but a compared column differs."
+    },
+    {
+      "name": "metrics_name",
+      "kind": "dict",
+      "description": "incoming, inserts, updates, unchanged."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "incoming",
+      "label": "Incoming rows",
+      "type": "dataframe",
+      "default": "customers_df",
+      "help": "The DataFrame variable with this load's rows."
+    },
+    {
+      "name": "current",
+      "label": "Dimension",
+      "type": "dataframe",
+      "default": "dim_customer",
+      "help": "The DataFrame variable of the dimension as it is now."
+    },
+    {
+      "name": "keys",
+      "label": "Business key columns",
+      "type": "columns",
+      "help": "The columns that identify a member, in both DataFrames."
+    },
+    {
+      "name": "compare_columns",
+      "label": "Columns to compare",
+      "type": "columns",
+      "help": "The attributes whose change means an update, in both DataFrames."
+    },
+    {
+      "name": "inserts_name",
+      "label": "Inserts variable",
+      "type": "variable",
+      "default": "inserts_df",
+      "help": "Name for the new members."
+    },
+    {
+      "name": "updates_name",
+      "label": "Updates variable",
+      "type": "variable",
+      "default": "updates_df",
+      "help": "Name for the changed members."
+    },
+    {
+      "name": "metrics_name",
+      "label": "Counts variable",
+      "type": "variable",
+      "default": "scd1_counts",
+      "help": "Name for the counts."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "incoming": "customers_df",
+      "current": "dim_customer",
+      "keys": [
+        "customer_id"
+      ],
+      "compare_columns": [
+        "name",
+        "city",
+        "segment"
+      ]
+    }
+  },
+  "expected_results": "inserts_df has customers not yet in dim_customer; updates_df those whose name, city or segment changed.",
+  "error_handling": "Raises ValueError when an incoming row has no business key, or a business key repeats in the incoming rows or in the dimension.",
+  "limitations": [
+    "Returns frames only: write them with your platform's MERGE or overwrite.",
+    "Rows in the dimension but not in the incoming rows are ignored (no deletes).",
+    "Columns compare by value and type exactly; trim or standardize text first if spaces or case don't matter."
+  ],
+  "performance": "One anti join and one semi join on the business key, plus duplicate checks.",
+  "security": "Column names reach the code as quoted literals or identifiers; values are only compared.",
+  "owner": "Data Engineering agent (pipeline operations) with the Platform agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "model-scd1"
+  ],
+  "tests": [
+    {
+      "name": "a new member, a changed name, a filled-in city, one unchanged",
+      "config": {
+        "incoming": "inc",
+        "current": "cur",
+        "keys": [
+          "id"
+        ],
+        "compare_columns": [
+          "name",
+          "city"
+        ]
+      },
+      "inputs": {
+        "inc": {
+          "columns": {
+            "id": "string",
+            "name": "string",
+            "city": "string"
+          },
+          "rows": [
+            [
+              "C1",
+              "Ann",
+              "Oslo"
+            ],
+            [
+              "C2",
+              "Bob",
+              "Lima"
+            ],
+            [
+              "C3",
+              "Cyd",
+              "Rome"
+            ],
+            [
+              "C4",
+              "Di",
+              null
+            ]
+          ]
+        },
+        "cur": {
+          "columns": {
+            "customer_sk": "int",
+            "id": "string",
+            "name": "string",
+            "city": "string"
+          },
+          "rows": [
+            [
+              1,
+              "C1",
+              "Ann",
+              "Oslo"
+            ],
+            [
+              2,
+              "C2",
+              "Bob",
+              null
+            ],
+            [
+              3,
+              "C3",
+              "Cy",
+              "Rome"
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "tables": {
+          "inserts_df": {
+            "columns": [
+              "id",
+              "name",
+              "city"
+            ],
+            "rows": [
+              [
+                "C4",
+                "Di",
+                null
+              ]
+            ]
+          },
+          "updates_df": {
+            "columns": [
+              "id",
+              "name",
+              "city"
+            ],
+            "rows": [
+              [
+                "C2",
+                "Bob",
+                "Lima"
+              ],
+              [
+                "C3",
+                "Cyd",
+                "Rome"
+              ]
+            ]
+          }
+        },
+        "values": {
+          "scd1_counts": {
+            "incoming": 4,
+            "inserts": 1,
+            "updates": 2,
+            "unchanged": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "a column not compared doesn't make an update",
+      "config": {
+        "incoming": "inc",
+        "current": "cur",
+        "keys": [
+          "id"
+        ],
+        "compare_columns": [
+          "name"
+        ]
+      },
+      "inputs": {
+        "inc": {
+          "columns": {
+            "id": "string",
+            "name": "string",
+            "city": "string"
+          },
+          "rows": [
+            [
+              "C1",
+              "Ann",
+              "Oslo"
+            ],
+            [
+              "C2",
+              "Bob",
+              "Lima"
+            ],
+            [
+              "C3",
+              "Cyd",
+              "Rome"
+            ],
+            [
+              "C4",
+              "Di",
+              null
+            ]
+          ]
+        },
+        "cur": {
+          "columns": {
+            "customer_sk": "int",
+            "id": "string",
+            "name": "string",
+            "city": "string"
+          },
+          "rows": [
+            [
+              1,
+              "C1",
+              "Ann",
+              "Oslo"
+            ],
+            [
+              2,
+              "C2",
+              "Bob",
+              null
+            ],
+            [
+              3,
+              "C3",
+              "Cy",
+              "Rome"
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "tables": {
+          "updates_df": {
+            "columns": [
+              "id",
+              "name",
+              "city"
+            ],
+            "rows": [
+              [
+                "C3",
+                "Cyd",
+                "Rome"
+              ]
+            ]
+          }
+        },
+        "values": {
+          "scd1_counts": {
+            "updates": 1,
+            "unchanged": 2
+          }
+        }
+      }
+    },
+    {
+      "name": "a two-column key and a value that became missing",
+      "config": {
+        "incoming": "inc",
+        "current": "cur",
+        "keys": [
+          "country",
+          "id"
+        ],
+        "compare_columns": [
+          "v"
+        ]
+      },
+      "inputs": {
+        "inc": {
+          "columns": {
+            "country": "string",
+            "id": "int",
+            "v": "int"
+          },
+          "rows": [
+            [
+              "NL",
+              1,
+              null
+            ],
+            [
+              "DE",
+              1,
+              5
+            ]
+          ]
+        },
+        "cur": {
+          "columns": {
+            "country": "string",
+            "id": "int",
+            "v": "int"
+          },
+          "rows": [
+            [
+              "NL",
+              1,
+              7
+            ],
+            [
+              "DE",
+              1,
+              5
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "tables": {
+          "updates_df": {
+            "columns": [
+              "country",
+              "id",
+              "v"
+            ],
+            "rows": [
+              [
+                "NL",
+                1,
+                null
+              ]
+            ]
+          },
+          "inserts_df": {
+            "columns": [
+              "country",
+              "id",
+              "v"
+            ],
+            "rows": []
+          }
+        }
+      }
+    },
+    {
+      "name": "refuses a repeated key in the dimension",
+      "config": {
+        "incoming": "inc",
+        "current": "cur",
+        "keys": [
+          "id"
+        ],
+        "compare_columns": [
+          "name"
+        ]
+      },
+      "inputs": {
+        "inc": {
+          "columns": {
+            "id": "string",
+            "name": "string",
+            "city": "string"
+          },
+          "rows": [
+            [
+              "C1",
+              "Ann",
+              "Oslo"
+            ],
+            [
+              "C2",
+              "Bob",
+              "Lima"
+            ],
+            [
+              "C3",
+              "Cyd",
+              "Rome"
+            ],
+            [
+              "C4",
+              "Di",
+              null
+            ]
+          ]
+        },
+        "cur": {
+          "columns": {
+            "id": "string",
+            "name": "string"
+          },
+          "rows": [
+            [
+              "C1",
+              "a"
+            ],
+            [
+              "C1",
+              "b"
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "raises": "SCD1: 1 business keys in ['id'] appear more than once in the dimension."
+      }
+    },
+    {
+      "name": "refuses a missing incoming key",
+      "config": {
+        "incoming": "inc",
+        "current": "cur",
+        "keys": [
+          "id"
+        ],
+        "compare_columns": [
+          "name"
+        ]
+      },
+      "inputs": {
+        "inc": {
+          "columns": {
+            "id": "string",
+            "name": "string"
+          },
+          "rows": [
+            [
+              null,
+              "x"
+            ]
+          ]
+        },
+        "cur": {
+          "columns": {
+            "customer_sk": "int",
+            "id": "string",
+            "name": "string",
+            "city": "string"
+          },
+          "rows": [
+            [
+              1,
+              "C1",
+              "Ann",
+              "Oslo"
+            ],
+            [
+              2,
+              "C2",
+              "Bob",
+              null
+            ],
+            [
+              3,
+              "C3",
+              "Cy",
+              "Rome"
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "raises": "SCD1: 1 incoming rows have no business key"
+      }
+    }
+  ]
+}

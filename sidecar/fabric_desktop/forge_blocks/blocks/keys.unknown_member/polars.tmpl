@@ -1,0 +1,29 @@
+import polars as pl
+
+key = {{key|py}}
+unknown_key = {{unknown_key|py}}
+label_column = {{label_column|py}}
+unknown_label = {{unknown_label|py}}
+
+
+def key_value(numeric):
+    # A whole-number key gets a number; a text key gets the text as written.
+    if not numeric:
+        return unknown_key
+    try:
+        return int(unknown_key)
+    except ValueError:
+        raise ValueError(f"Unknown member: {key!r} holds whole numbers, so the unknown key must be one, not {unknown_key!r}.") from None
+
+source = {{source|py_ident}}
+value = key_value(source.schema[key].is_integer())
+if label_column and source.schema[label_column] != pl.String:
+    raise ValueError(f"Unknown member: the label column {label_column!r} must hold text.")
+present = source.filter(pl.col(key) == value).height > 0
+row = {c: None for c in source.columns}
+row[key] = value
+if label_column:
+    row[label_column] = unknown_label
+{{frame_name|py_ident}} = source if present else pl.concat([source, pl.DataFrame([row], schema=source.schema)])
+{{added_name|py_ident}} = {"key": value, "added": not present}
+print({{added_name|py_ident}})

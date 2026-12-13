@@ -1,0 +1,30 @@
+from pyspark.sql import Window, functions as F
+
+keys = {{keys|py}}
+surrogate_key = {{surrogate_key|py}}
+start_at = {{start_at|num}}
+incoming = {{incoming|py_ident}}
+incoming_columns = incoming.columns
+key_columns = [F.col("`" + k.replace("`", "``") + "`") for k in keys]
+any_key_missing = F.lit(False)
+for c in key_columns:
+    any_key_missing = any_key_missing | c.isNull()
+missing_keys = incoming.filter(any_key_missing).count()
+repeated_keys = incoming.groupBy(*key_columns).count().filter(F.col("count") > 1).count()
+highest = {{current|py_ident}}.agg(F.max(F.col("`" + surrogate_key.replace("`", "``") + "`"))).collect()[0][0]
+if surrogate_key in incoming_columns:
+    raise ValueError(f"Surrogate keys: the incoming rows already have {surrogate_key!r}.")
+if missing_keys:
+    raise ValueError(f"Surrogate keys: {missing_keys} incoming rows have no business key in {keys}.")
+if repeated_keys:
+    raise ValueError(f"Surrogate keys: {repeated_keys} business keys in {keys} appear more than once in the incoming rows; deduplicate first.")
+# New keys follow the highest key in use (an unknown member such as -1 doesn't lower it), never below start_at.
+next_key = start_at if highest is None else max(highest + 1, start_at)
+# Only business keys the dimension doesn't have yet, numbered in business-key order so reruns give the same keys.
+new_members = incoming.join({{current|py_ident}}.select(*key_columns).distinct(), on=keys, how="left_anti")
+numbered = new_members.withColumn(surrogate_key, (F.row_number().over(Window.orderBy(*[c.asc_nulls_last() for c in key_columns])) + next_key - 1).cast("long"))
+{{frame_name|py_ident}} = numbered.select(surrogate_key, *incoming_columns)
+incoming_rows, new_rows = incoming.count(), new_members.count()
+{{metrics_name|py_ident}} = {"incoming": incoming_rows, "existing": incoming_rows - new_rows, "new_members": new_rows,
+    "first_key": next_key if new_rows else None, "last_key": next_key + new_rows - 1 if new_rows else None}
+print({{metrics_name|py_ident}})

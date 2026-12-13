@@ -1,0 +1,487 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "keys.surrogate_assign",
+  "version": "1.0.0",
+  "name": "Assign surrogate keys",
+  "description": "Gives new dimension members integer surrogate keys that continue after the highest key already in use, numbered in business-key order so a rerun gives the same keys. Members the dimension already has are left out.",
+  "category": "keys",
+  "tags": [
+    "surrogate key",
+    "identity",
+    "dimension",
+    "new members",
+    "business key",
+    "star schema",
+    "SCD"
+  ],
+  "purpose": "Facts join to dimensions on small integer keys that never change, not on business keys that might. Assigning them deterministically after the current maximum keeps keys stable across reruns and engines.",
+  "learning_objectives": [
+    "Tell a business key from a surrogate key.",
+    "Number new members after the highest key in use.",
+    "Make key assignment repeatable by ordering on the business key."
+  ],
+  "inputs": [
+    {
+      "name": "current",
+      "kind": "dataframe",
+      "description": "The dimension as it is, with its surrogate keys."
+    },
+    {
+      "name": "incoming",
+      "kind": "dataframe",
+      "description": "Rows that may hold new members."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "frame_name",
+      "kind": "dataframe",
+      "description": "The new members only, with the surrogate key first."
+    },
+    {
+      "name": "metrics_name",
+      "kind": "dict",
+      "description": "incoming, existing, new_members, first_key, last_key."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "current",
+      "label": "Dimension",
+      "type": "dataframe",
+      "default": "dim_customer",
+      "help": "The DataFrame variable of the dimension as it is now."
+    },
+    {
+      "name": "incoming",
+      "label": "Incoming rows",
+      "type": "dataframe",
+      "default": "customers_df",
+      "help": "The DataFrame variable with this load's members."
+    },
+    {
+      "name": "keys",
+      "label": "Business key columns",
+      "type": "columns",
+      "help": "The columns that identify a member, in both DataFrames."
+    },
+    {
+      "name": "surrogate_key",
+      "label": "Surrogate key column",
+      "type": "column",
+      "help": "The dimension's integer key, such as customer_sk."
+    },
+    {
+      "name": "start_at",
+      "label": "First key",
+      "type": "int",
+      "default": 1,
+      "min": 0,
+      "help": "The key for the first member of an empty dimension."
+    },
+    {
+      "name": "frame_name",
+      "label": "New members variable",
+      "type": "variable",
+      "default": "new_members_df",
+      "help": "Name for the new members with their keys."
+    },
+    {
+      "name": "metrics_name",
+      "label": "Counts variable",
+      "type": "variable",
+      "default": "key_assignment",
+      "help": "Name for the counts and key range."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "current": "dim_customer",
+      "incoming": "customers_df",
+      "keys": [
+        "customer_id"
+      ],
+      "surrogate_key": "customer_sk"
+    }
+  },
+  "expected_results": "new_members_df has the customers not yet in dim_customer, keyed from one above its highest customer_sk.",
+  "error_handling": "Raises ValueError when an incoming row has no business key, a business key repeats in the incoming rows, or the incoming rows already have the surrogate key column.",
+  "limitations": [
+    "Numbering uses one ordered window, so on Spark it runs in a single partition; fine for dimensions, slow for billions of rows.",
+    "Two loads running at the same time could hand out the same keys; run key assignment for a dimension one load at a time.",
+    "Business keys compare exactly: text is case- and space-sensitive."
+  ],
+  "performance": "One anti join, one max and one ordered numbering over the new members only.",
+  "security": "Column names reach the code as quoted literals or identifiers; the starting key goes to DuckDB as a query parameter.",
+  "owner": "Data Engineering agent (pipeline operations) with the Platform agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "model-surrogate-keys"
+  ],
+  "tests": [
+    {
+      "name": "new members numbered after the highest key, in business-key order",
+      "config": {
+        "current": "dim",
+        "incoming": "new",
+        "keys": [
+          "customer_id"
+        ],
+        "surrogate_key": "customer_sk"
+      },
+      "inputs": {
+        "dim": {
+          "columns": {
+            "customer_sk": "int",
+            "customer_id": "string"
+          },
+          "rows": [
+            [
+              -1,
+              "UNKNOWN"
+            ],
+            [
+              1,
+              "C01"
+            ],
+            [
+              2,
+              "C02"
+            ]
+          ]
+        },
+        "new": {
+          "columns": {
+            "customer_id": "string",
+            "name": "string"
+          },
+          "rows": [
+            [
+              "C09",
+              "Zed"
+            ],
+            [
+              "C02",
+              "Bob"
+            ],
+            [
+              "C03",
+              "Cy"
+            ],
+            [
+              "C10",
+              "Al"
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "tables": {
+          "new_members_df": {
+            "columns": [
+              "customer_sk",
+              "customer_id",
+              "name"
+            ],
+            "rows": [
+              [
+                3,
+                "C03",
+                "Cy"
+              ],
+              [
+                4,
+                "C09",
+                "Zed"
+              ],
+              [
+                5,
+                "C10",
+                "Al"
+              ]
+            ]
+          }
+        },
+        "values": {
+          "key_assignment": {
+            "incoming": 4,
+            "existing": 1,
+            "new_members": 3,
+            "first_key": 3,
+            "last_key": 5
+          }
+        }
+      }
+    },
+    {
+      "name": "an empty dimension starts at start_at; two-column business key",
+      "config": {
+        "current": "dim",
+        "incoming": "new",
+        "keys": [
+          "country",
+          "id"
+        ],
+        "surrogate_key": "sk",
+        "start_at": 100
+      },
+      "inputs": {
+        "dim": {
+          "columns": {
+            "sk": "int",
+            "country": "string",
+            "id": "int"
+          },
+          "rows": []
+        },
+        "new": {
+          "columns": {
+            "country": "string",
+            "id": "int"
+          },
+          "rows": [
+            [
+              "NL",
+              2
+            ],
+            [
+              "DE",
+              9
+            ],
+            [
+              "NL",
+              1
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "tables": {
+          "new_members_df": {
+            "columns": [
+              "sk",
+              "country",
+              "id"
+            ],
+            "rows": [
+              [
+                100,
+                "DE",
+                9
+              ],
+              [
+                101,
+                "NL",
+                1
+              ],
+              [
+                102,
+                "NL",
+                2
+              ]
+            ]
+          }
+        },
+        "values": {
+          "key_assignment": {
+            "new_members": 3,
+            "first_key": 100,
+            "last_key": 102
+          }
+        }
+      }
+    },
+    {
+      "name": "nothing new gives no rows",
+      "config": {
+        "current": "dim",
+        "incoming": "new",
+        "keys": [
+          "customer_id"
+        ],
+        "surrogate_key": "customer_sk"
+      },
+      "inputs": {
+        "dim": {
+          "columns": {
+            "customer_sk": "int",
+            "customer_id": "string"
+          },
+          "rows": [
+            [
+              -1,
+              "UNKNOWN"
+            ],
+            [
+              1,
+              "C01"
+            ],
+            [
+              2,
+              "C02"
+            ]
+          ]
+        },
+        "new": {
+          "columns": {
+            "customer_id": "string"
+          },
+          "rows": [
+            [
+              "C01"
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "tables": {
+          "new_members_df": {
+            "columns": [
+              "customer_sk",
+              "customer_id"
+            ],
+            "rows": []
+          }
+        },
+        "values": {
+          "key_assignment": {
+            "existing": 1,
+            "new_members": 0,
+            "first_key": null
+          }
+        }
+      }
+    },
+    {
+      "name": "refuses a repeated business key",
+      "config": {
+        "current": "dim",
+        "incoming": "new",
+        "keys": [
+          "customer_id"
+        ],
+        "surrogate_key": "customer_sk"
+      },
+      "inputs": {
+        "dim": {
+          "columns": {
+            "customer_sk": "int",
+            "customer_id": "string"
+          },
+          "rows": [
+            [
+              -1,
+              "UNKNOWN"
+            ],
+            [
+              1,
+              "C01"
+            ],
+            [
+              2,
+              "C02"
+            ]
+          ]
+        },
+        "new": {
+          "columns": {
+            "customer_id": "string"
+          },
+          "rows": [
+            [
+              "C05"
+            ],
+            [
+              "C05"
+            ],
+            [
+              "C06"
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "raises": "Surrogate keys: 1 business keys in ['customer_id'] appear more than once"
+      }
+    },
+    {
+      "name": "refuses a missing business key",
+      "config": {
+        "current": "dim",
+        "incoming": "new",
+        "keys": [
+          "customer_id"
+        ],
+        "surrogate_key": "customer_sk"
+      },
+      "inputs": {
+        "dim": {
+          "columns": {
+            "customer_sk": "int",
+            "customer_id": "string"
+          },
+          "rows": [
+            [
+              -1,
+              "UNKNOWN"
+            ],
+            [
+              1,
+              "C01"
+            ],
+            [
+              2,
+              "C02"
+            ]
+          ]
+        },
+        "new": {
+          "columns": {
+            "customer_id": "string"
+          },
+          "rows": [
+            [
+              "C05"
+            ],
+            [
+              null
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "raises": "Surrogate keys: 1 incoming rows have no business key"
+      }
+    }
+  ]
+}

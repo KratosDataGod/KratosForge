@@ -18,6 +18,13 @@ use them from the command line. Nothing here reaches Fabric or Databricks.
 | `cleansing.deduplicate` | Keeps the latest (or earliest) row per key, and stops on ties by default |
 | `cleansing.standardize_text` | Trims, collapses spaces, changes case, blank to missing |
 | `keys.hash_key` | A SHA-256 hash key from one or more columns, the same on every engine |
+| `keys.unknown_member` | Adds a -1 Unknown member to a dimension, once |
+| `keys.surrogate_assign` | Integer keys for new dimension members, after the highest in use, in business-key order |
+| `modeling.date_dimension` | One row per day with year, quarter, month, ISO week, weekday and a yyyymmdd key |
+| `modeling.fiscal_calendar` | Adds fiscal year, quarter and period for any start month |
+| `modeling.scd1_merge_frame` | Splits a load into inserts and changed rows for a type 1 dimension (no writes) |
+| `modeling.scd2_changes` | Versions to close and new versions for a type 2 dimension (no writes) |
+| `modeling.fact_lookup` | Swaps a fact's business keys for surrogate keys; unmatched rows go to the unknown member |
 | `incremental.watermark_filter` | Only rows changed since the last watermark, and proposes the next one without saving it |
 | `operations.row_count_reconcile` | Compares rows read with rows written plus rejected |
 

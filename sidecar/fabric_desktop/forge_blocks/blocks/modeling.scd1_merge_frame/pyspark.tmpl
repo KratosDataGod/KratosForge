@@ -1,0 +1,38 @@
+from pyspark.sql import functions as F
+
+keys = {{keys|py}}
+compare = {{compare_columns|py}}
+incoming = {{incoming|py_ident}}
+current = {{current|py_ident}}
+
+
+def quoted(alias, name):
+    return F.col(alias + ".`" + name.replace("`", "``") + "`")
+
+
+any_key_missing = F.lit(False)
+for k in keys:
+    any_key_missing = any_key_missing | quoted("i", k).isNull()
+missing_keys = incoming.alias("i").filter(any_key_missing).count()
+key_columns = [F.col("`" + k.replace("`", "``") + "`") for k in keys]
+repeated_incoming = incoming.groupBy(*key_columns).count().filter(F.col("count") > 1).count()
+repeated_current = current.groupBy(*key_columns).count().filter(F.col("count") > 1).count()
+if missing_keys:
+    raise ValueError(f"SCD1: {missing_keys} incoming rows have no business key in {keys}.")
+if repeated_incoming:
+    raise ValueError(f"SCD1: {repeated_incoming} business keys in {keys} appear more than once in the incoming rows; deduplicate first.")
+if repeated_current:
+    raise ValueError(f"SCD1: {repeated_current} business keys in {keys} appear more than once in the dimension.")
+# Inserts: keys the dimension doesn't have. Updates: keys it has where a compared column differs (missing counts as a value).
+same_key = F.lit(True)
+for k in keys:
+    same_key = same_key & (quoted("i", k) == quoted("c", k))
+all_equal = F.lit(True)
+for c in compare:
+    all_equal = all_equal & quoted("i", c).eqNullSafe(quoted("c", c))
+{{inserts_name|py_ident}} = incoming.alias("i").join(current.alias("c"), same_key, "left_anti")
+{{updates_name|py_ident}} = incoming.alias("i").join(current.alias("c"), same_key & ~all_equal, "left_semi")
+incoming_rows, insert_rows, update_rows = incoming.count(), {{inserts_name|py_ident}}.count(), {{updates_name|py_ident}}.count()
+{{metrics_name|py_ident}} = {"incoming": incoming_rows, "inserts": insert_rows, "updates": update_rows,
+    "unchanged": incoming_rows - insert_rows - update_rows}
+print({{metrics_name|py_ident}})

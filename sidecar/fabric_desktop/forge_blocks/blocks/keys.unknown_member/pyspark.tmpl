@@ -1,0 +1,27 @@
+from pyspark.sql import SparkSession, functions as F, types as T
+
+key = {{key|py}}
+unknown_key = {{unknown_key|py}}
+label_column = {{label_column|py}}
+unknown_label = {{unknown_label|py}}
+
+
+def key_value(numeric):
+    # A whole-number key gets a number; a text key gets the text as written.
+    if not numeric:
+        return unknown_key
+    try:
+        return int(unknown_key)
+    except ValueError:
+        raise ValueError(f"Unknown member: {key!r} holds whole numbers, so the unknown key must be one, not {unknown_key!r}.") from None
+
+source = {{source|py_ident}}
+fields = {f.name: f.dataType for f in source.schema.fields}
+value = key_value(isinstance(fields[key], (T.ByteType, T.ShortType, T.IntegerType, T.LongType)))
+if label_column and not isinstance(fields[label_column], T.StringType):
+    raise ValueError(f"Unknown member: the label column {label_column!r} must hold text.")
+present = source.filter(F.col("`" + key.replace("`", "``") + "`") == F.lit(value)).limit(1).count() > 0
+row = tuple(value if c == key else unknown_label if c == label_column else None for c in source.columns)
+{{frame_name|py_ident}} = source if present else source.unionByName(SparkSession.getActiveSession().createDataFrame([row], source.schema))
+{{added_name|py_ident}} = {"key": value, "added": not present}
+print({{added_name|py_ident}})

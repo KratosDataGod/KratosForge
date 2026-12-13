@@ -1,0 +1,25 @@
+import polars as pl
+
+keys = {{keys|py}}
+surrogate_key = {{surrogate_key|py}}
+start_at = {{start_at|num}}
+incoming = {{incoming|py_ident}}
+incoming_columns = incoming.columns
+missing_keys = incoming.filter(pl.any_horizontal([pl.col(k).is_null() for k in keys])).height
+repeated_keys = incoming.select(keys).filter(pl.struct(keys).is_duplicated()).unique().height
+highest = {{current|py_ident}}.select(pl.col(surrogate_key).max()).item()
+if surrogate_key in incoming_columns:
+    raise ValueError(f"Surrogate keys: the incoming rows already have {surrogate_key!r}.")
+if missing_keys:
+    raise ValueError(f"Surrogate keys: {missing_keys} incoming rows have no business key in {keys}.")
+if repeated_keys:
+    raise ValueError(f"Surrogate keys: {repeated_keys} business keys in {keys} appear more than once in the incoming rows; deduplicate first.")
+# New keys follow the highest key in use (an unknown member such as -1 doesn't lower it), never below start_at.
+next_key = start_at if highest is None else max(highest + 1, start_at)
+# Only business keys the dimension doesn't have yet, numbered in business-key order so reruns give the same keys.
+new_members = incoming.join({{current|py_ident}}.select(keys).unique(), on=keys, how="anti").sort(keys)
+{{frame_name|py_ident}} = new_members.with_row_index(surrogate_key, offset=next_key).with_columns(pl.col(surrogate_key).cast(pl.Int64))
+incoming_rows, new_rows = incoming.height, new_members.height
+{{metrics_name|py_ident}} = {"incoming": incoming_rows, "existing": incoming_rows - new_rows, "new_members": new_rows,
+    "first_key": next_key if new_rows else None, "last_key": next_key + new_rows - 1 if new_rows else None}
+print({{metrics_name|py_ident}})

@@ -1,0 +1,308 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "modeling.date_dimension",
+  "version": "1.0.0",
+  "name": "Build a date dimension",
+  "description": "Generates one row per day between two dates with the attributes reports group by: year, quarter, month and its name, day, ISO week and weekday, day of year, a weekend flag and a yyyymmdd integer key.",
+  "category": "modeling",
+  "tags": [
+    "date dimension",
+    "calendar",
+    "dim_date",
+    "star schema",
+    "time intelligence",
+    "ISO week",
+    "modeling"
+  ],
+  "purpose": "Every star schema needs a calendar table so reports can group by week or quarter and show days with no sales. Generating it gives the same calendar on every engine without a source file.",
+  "learning_objectives": [
+    "Explain why a star schema has a date dimension.",
+    "Use a yyyymmdd integer key to join facts to dates.",
+    "Tell calendar weeks from ISO weeks."
+  ],
+  "inputs": [
+    {
+      "name": "start_date",
+      "kind": "value",
+      "description": "The first date, as text."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "frame_name",
+      "kind": "dataframe",
+      "description": "date_key, date, year, quarter, month, month_name, day, day_of_week, weekday_name, iso_year, iso_week, day_of_year, is_weekend."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "start_date",
+      "label": "First date",
+      "type": "text",
+      "default": "2020-01-01",
+      "help": "Like 2020-01-01."
+    },
+    {
+      "name": "end_date",
+      "label": "Last date",
+      "type": "text",
+      "default": "2030-12-31",
+      "help": "Like 2030-12-31; included. At most 100 years after the first date."
+    },
+    {
+      "name": "frame_name",
+      "label": "Result variable",
+      "type": "variable",
+      "default": "dim_date",
+      "help": "Name for the date dimension."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "start_date": "2024-01-01",
+      "end_date": "2028-12-31"
+    }
+  },
+  "expected_results": "dim_date has 1,827 rows, one per day of 2024 to 2028, with date_key 20240101 to 20281231.",
+  "error_handling": "Raises ValueError when a date can't be read, the end is before the start, or the range is over 100 years.",
+  "limitations": [
+    "Month and weekday names are in English; add your own columns for other languages.",
+    "Weeks follow ISO 8601 (Monday first; week 1 holds the first Thursday). For fiscal years, add Add fiscal calendar columns.",
+    "Holidays aren't included; join a holiday list of your own."
+  ],
+  "performance": "Built in Python then handed to the engine in one call; 100 years is about 36,500 rows.",
+  "security": "Reads nothing; the only input is two dates.",
+  "owner": "Data Engineering agent (pipeline operations) with the Platform agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "model-date-dimension"
+  ],
+  "tests": [
+    {
+      "name": "a week across a year end, with ISO weeks",
+      "config": {
+        "start_date": "2026-12-30",
+        "end_date": "2027-01-04"
+      },
+      "expect": {
+        "tables": {
+          "dim_date": {
+            "columns": [
+              "date_key",
+              "date",
+              "year",
+              "quarter",
+              "month",
+              "month_name",
+              "day",
+              "day_of_week",
+              "weekday_name",
+              "iso_year",
+              "iso_week",
+              "day_of_year",
+              "is_weekend"
+            ],
+            "ordered": true,
+            "rows": [
+              [
+                20261230,
+                "2026-12-30",
+                2026,
+                4,
+                12,
+                "December",
+                30,
+                3,
+                "Wednesday",
+                2026,
+                53,
+                364,
+                false
+              ],
+              [
+                20261231,
+                "2026-12-31",
+                2026,
+                4,
+                12,
+                "December",
+                31,
+                4,
+                "Thursday",
+                2026,
+                53,
+                365,
+                false
+              ],
+              [
+                20270101,
+                "2027-01-01",
+                2027,
+                1,
+                1,
+                "January",
+                1,
+                5,
+                "Friday",
+                2026,
+                53,
+                1,
+                false
+              ],
+              [
+                20270102,
+                "2027-01-02",
+                2027,
+                1,
+                1,
+                "January",
+                2,
+                6,
+                "Saturday",
+                2026,
+                53,
+                2,
+                true
+              ],
+              [
+                20270103,
+                "2027-01-03",
+                2027,
+                1,
+                1,
+                "January",
+                3,
+                7,
+                "Sunday",
+                2026,
+                53,
+                3,
+                true
+              ],
+              [
+                20270104,
+                "2027-01-04",
+                2027,
+                1,
+                1,
+                "January",
+                4,
+                1,
+                "Monday",
+                2027,
+                1,
+                4,
+                false
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "a single day in a leap year",
+      "config": {
+        "start_date": "2028-02-29",
+        "end_date": "2028-02-29"
+      },
+      "expect": {
+        "tables": {
+          "dim_date": {
+            "columns": [
+              "date_key",
+              "date",
+              "year",
+              "quarter",
+              "month",
+              "month_name",
+              "day",
+              "day_of_week",
+              "weekday_name",
+              "iso_year",
+              "iso_week",
+              "day_of_year",
+              "is_weekend"
+            ],
+            "rows": [
+              [
+                20280229,
+                "2028-02-29",
+                2028,
+                1,
+                2,
+                "February",
+                29,
+                2,
+                "Tuesday",
+                2028,
+                9,
+                60,
+                false
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "refuses an end before the start",
+      "config": {
+        "start_date": "2026-02-01",
+        "end_date": "2026-01-31"
+      },
+      "expect": {
+        "raises": "Date dimension: the end 2026-01-31 is before the start 2026-02-01."
+      }
+    },
+    {
+      "name": "refuses a date that can't be read",
+      "config": {
+        "start_date": "2026-02-30",
+        "end_date": "2026-03-01"
+      },
+      "expect": {
+        "raises": "needs two dates like 2026-01-01"
+      }
+    },
+    {
+      "name": "refuses more than 100 years",
+      "config": {
+        "start_date": "1900-01-01",
+        "end_date": "2026-12-31"
+      },
+      "expect": {
+        "raises": "keep the range to 100 years or less"
+      }
+    }
+  ]
+}

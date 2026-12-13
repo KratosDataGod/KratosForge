@@ -1,0 +1,65 @@
+import duckdb
+from datetime import datetime, timezone
+
+keys = {{keys|py}}
+tracked = {{tracked|py}}
+valid_from, valid_to, is_current = {{valid_from|py}}, {{valid_to|py}}, {{is_current|py}}
+effective_text = {{effective_at|py}}
+if effective_text:
+    try:
+        effective_at = datetime.fromisoformat(effective_text)
+    except ValueError:
+        raise ValueError(f"SCD2: effective_at {effective_text!r} isn't a date and time like 2026-12-01T06:00:00.") from None
+    if effective_at.tzinfo is not None:
+        effective_at = effective_at.astimezone(timezone.utc).replace(tzinfo=None)
+else:
+    effective_at = datetime.now(timezone.utc).replace(tzinfo=None)
+
+incoming_columns = duckdb.sql({% pystr %}SELECT * FROM {{incoming|sql_ident}} LIMIT 0{% endpystr %}).columns
+current = duckdb.sql({% pystr %}SELECT * FROM {{current|sql_ident}} WHERE {{is_current|sql_ident}}{% endpystr %})
+missing_keys = duckdb.sql({% pystr %}SELECT count(*) FROM {{incoming|sql_ident}} WHERE {% for k in keys sep " OR " %}{{k|sql_ident}} IS NULL{% endfor %}{% endpystr %}).fetchall()[0][0]
+repeated_incoming = duckdb.sql({% pystr %}
+    SELECT count(*) FROM (SELECT {% for k in keys sep ", " %}{{k|sql_ident}}{% endfor %} FROM {{incoming|sql_ident}} GROUP BY ALL HAVING count(*) > 1)
+{% endpystr %}).fetchall()[0][0]
+repeated_current = duckdb.sql({% pystr %}
+    SELECT count(*) FROM (SELECT {% for k in keys sep ", " %}{{k|sql_ident}}{% endfor %} FROM current GROUP BY ALL HAVING count(*) > 1)
+{% endpystr %}).fetchall()[0][0]
+taken = [c for c in (valid_from, valid_to, is_current) if c in incoming_columns]
+if taken:
+    raise ValueError(f"SCD2: the incoming rows already have {taken}; the block adds them.")
+if missing_keys:
+    raise ValueError(f"SCD2: {missing_keys} incoming rows have no business key in {keys}.")
+if repeated_incoming:
+    raise ValueError(f"SCD2: {repeated_incoming} business keys in {keys} appear more than once in the incoming rows; deduplicate first.")
+if repeated_current:
+    raise ValueError(f"SCD2: {repeated_current} business keys in {keys} have more than one current version.")
+# Compare with each key's current version only; a tracked column that differs (missing counts as a value) closes it.
+changed = duckdb.sql({% pystr %}
+    SELECT i.* FROM {{incoming|sql_ident}} i
+    SEMI JOIN current c ON {% for k in keys sep " AND " %}i.{{k|sql_ident}} = c.{{k|sql_ident}}{% endfor %}
+        AND ({% for c in tracked sep " OR " %}i.{{c|sql_ident}} IS DISTINCT FROM c.{{c|sql_ident}}{% endfor %})
+{% endpystr %})
+new = duckdb.sql({% pystr %}
+    SELECT i.* FROM {{incoming|sql_ident}} i
+    ANTI JOIN current c ON {% for k in keys sep " AND " %}i.{{k|sql_ident}} = c.{{k|sql_ident}}{% endfor %}
+{% endpystr %})
+to_close = duckdb.sql({% pystr %}
+    SELECT c.* FROM current c
+    SEMI JOIN changed i ON {% for k in keys sep " AND " %}i.{{k|sql_ident}} = c.{{k|sql_ident}}{% endfor %}
+{% endpystr %})
+not_after = duckdb.sql({% pystr %}SELECT count(*) FROM to_close WHERE {{valid_from|sql_ident}} >= CAST($at AS TIMESTAMP){% endpystr %},
+                       params={"at": effective_at}).fetchall()[0][0]
+if not_after:
+    raise ValueError(f"SCD2: effective_at {effective_at} isn't after the valid_from of {not_after} current versions it would close.")
+{{closed_name|py_ident}} = duckdb.sql({% pystr %}
+    SELECT * REPLACE (CAST($at AS TIMESTAMP) AS {{valid_to|sql_ident}}, false AS {{is_current|sql_ident}}) FROM to_close
+{% endpystr %}, params={"at": effective_at})
+{{new_versions_name|py_ident}} = duckdb.sql({% pystr %}
+    SELECT *, CAST($at AS TIMESTAMP) AS {{valid_from|sql_ident}}, CAST(NULL AS TIMESTAMP) AS {{valid_to|sql_ident}}, true AS {{is_current|sql_ident}}
+    FROM (SELECT * FROM changed UNION ALL SELECT * FROM new)
+{% endpystr %}, params={"at": effective_at})
+incoming_rows = duckdb.sql({% pystr %}SELECT count(*) FROM {{incoming|sql_ident}}{% endpystr %}).fetchall()[0][0]
+new_keys, changed_keys = new.shape[0], changed.shape[0]
+{{metrics_name|py_ident}} = {"incoming": incoming_rows, "new_keys": new_keys, "changed_keys": changed_keys,
+    "unchanged": incoming_rows - new_keys - changed_keys, "effective_at": effective_at.isoformat(sep=" ")}
+print({{metrics_name|py_ident}})

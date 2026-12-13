@@ -1,0 +1,17 @@
+import duckdb
+
+column = {{column|py}}
+start_month = {{start_month|num}}
+# A fiscal year named by the calendar year it ends in (FY2027 = July 2026 to June 2027), or the one it starts in.
+year_offset = 1 if {{year_label|py}} == "end" and start_month > 1 else 0
+source_columns = duckdb.sql({% pystr %}SELECT * FROM {{source|sql_ident}} LIMIT 0{% endpystr %}).columns
+taken = [c for c in ("fiscal_year", "fiscal_quarter", "fiscal_period") if c in source_columns]
+if taken:
+    raise ValueError(f"Fiscal calendar: the data already has {taken}; rename or drop them first.")
+{{frame_name|py_ident}} = duckdb.sql({% pystr %}
+    SELECT *,
+        CAST(year({{column|sql_ident}}) - CASE WHEN month({{column|sql_ident}}) < $start THEN 1 ELSE 0 END + $offset AS INTEGER) AS fiscal_year,
+        CAST((((month({{column|sql_ident}}) - $start + 12) % 12) // 3) + 1 AS INTEGER) AS fiscal_quarter,
+        CAST(((month({{column|sql_ident}}) - $start + 12) % 12) + 1 AS INTEGER) AS fiscal_period
+    FROM {{source|sql_ident}}
+{% endpystr %}, params={"start": start_month, "offset": year_offset})

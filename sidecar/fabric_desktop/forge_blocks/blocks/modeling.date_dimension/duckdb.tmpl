@@ -1,0 +1,34 @@
+import duckdb
+from datetime import date, timedelta
+
+start_text = {{start_date|py}}
+end_text = {{end_date|py}}
+try:
+    first, last = date.fromisoformat(start_text), date.fromisoformat(end_text)
+except ValueError:
+    raise ValueError(f"Date dimension: {start_text!r} to {end_text!r} needs two dates like 2026-01-01.") from None
+if last < first:
+    raise ValueError(f"Date dimension: the end {last} is before the start {first}.")
+if (last - first).days >= 36600:
+    raise ValueError("Date dimension: keep the range to 100 years or less.")
+MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+# One row per day, built in Python, so every engine gets the same calendar (ISO weeks start on Monday).
+dates = []
+for offset in range((last - first).days + 1):
+    d = first + timedelta(days=offset)
+    iso_year, iso_week, iso_day = d.isocalendar()
+    dates.append({"date_key": d.year * 10000 + d.month * 100 + d.day, "date": d, "year": d.year,
+                  "quarter": (d.month - 1) // 3 + 1, "month": d.month, "month_name": MONTHS[d.month - 1], "day": d.day,
+                  "day_of_week": iso_day, "weekday_name": WEEKDAYS[iso_day - 1], "iso_year": iso_year, "iso_week": iso_week,
+                  "day_of_year": d.timetuple().tm_yday, "is_weekend": iso_day >= 6})
+
+{{frame_name|py_ident}} = duckdb.sql("""
+    SELECT CAST(date_key AS INTEGER) AS date_key, CAST(date AS DATE) AS date, CAST(year AS INTEGER) AS year,
+        CAST(quarter AS TINYINT) AS quarter, CAST(month AS TINYINT) AS month, CAST(month_name AS VARCHAR) AS month_name,
+        CAST(day AS TINYINT) AS day, CAST(day_of_week AS TINYINT) AS day_of_week, CAST(weekday_name AS VARCHAR) AS weekday_name,
+        CAST(iso_year AS INTEGER) AS iso_year, CAST(iso_week AS TINYINT) AS iso_week, CAST(day_of_year AS SMALLINT) AS day_of_year,
+        CAST(is_weekend AS BOOLEAN) AS is_weekend
+    FROM (SELECT unnest($dates, recursive := true))
+""", params={"dates": dates})
+print({{frame_name|py_ident}}.shape)

@@ -107,3 +107,24 @@ def test_a_user_coalesce_around_count_if_is_not_moved(ns, df):
     F, W = ns["F"], ns["W"]
     with pytest.raises(duckdb.ParserException):
         df.select(F.coalesce(F.count_if(F.col("x") > 1), F.lit(0)).over(W.partitionBy("g"))).collect()
+
+
+
+@pytest.mark.parametrize("text", [
+    "CAST(COALESCE(count_if((x > 1)), 0) AS BIGINT)",  # DuckDB 1.5
+    'CAST(coalesce(count_if(("x" > 1)), 0) AS BIGINT)',  # DuckDB 2.0
+])
+def test_count_ifs_own_wrapper_takes_over_inside(text):
+    assert spark_windows.over_wrapped(text, "PARTITION BY g") == text.replace("), 0)", ") OVER (PARTITION BY g), 0)", 1)
+
+
+@pytest.mark.parametrize("text", [
+    "CAST(COALESCE(sum(x), 0) AS BIGINT)",  # another aggregate in the same shape
+    "CAST(COALESCE(count_if((x > 1)), 7) AS BIGINT)",  # another fallback
+    "CAST(COALESCE(count_if((x > 1)), 0) AS INTEGER)",  # another type
+])
+def test_a_user_cast_coalesce_shaped_like_count_ifs_is_not_moved(text):
+    """F.count_if's wrapper is matched by its call and its whole tail (Fifth's mutants): a user's own
+    CAST(COALESCE(sum(x), 0) AS BIGINT), or count_if with another fallback or type, keeps its old text over a
+    window, which DuckDB refuses as Spark does (MISSING_GROUP_BY)."""
+    assert spark_windows.over_wrapped(text, "PARTITION BY g") is None

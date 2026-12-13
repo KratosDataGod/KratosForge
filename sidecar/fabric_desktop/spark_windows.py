@@ -183,7 +183,7 @@ def checked_frame(frame: str) -> str:
     if window is None or not isinstance(window.args.get("spec"), exp.WindowSpec):
         return frame
     _check_frame_order(window)
-    return cast(exp.Expression, window.args["spec"]).sql("duckdb")
+    return cast(exp.Expression, window.args["spec"]).sql("duckdb", unsupported_level=sqlglot.ErrorLevel.RAISE)
 
 
 DISTINCT_WINDOW = ("{call} can't take DISTINCT inside a window (OVER), so nothing ran. Spark stops on it too "

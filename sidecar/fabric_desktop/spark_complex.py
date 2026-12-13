@@ -882,9 +882,21 @@ def _sequence(node: exp.Expr, start: Any, end: Any) -> None:
               f"kf_i -> CAST(CAST({{s}} AS {point}) + {by} * kf_i AS {kind}))")
     kept = f"LIST_FILTER({values}, kf_v -> CASE WHEN {{s}} <= {{e}} THEN kf_v <= {{e}} ELSE kf_v >= {{e}} END)"
     # start, stop and step are read once, outside the lambdas: a column named kf_i or kf_v isn't shadowed
-    refused = f"WHEN {stuck} THEN {_illegal_steps('{s}', '{e}', '{b}')} " if step is not None else ""
+    refused = ""
+    if step is not None:
+        if kind == "DATE":  # Spark takes a date step of whole days (or months) only, and not 0 (WR-382)
+            moved = "CAST({s} AS TIMESTAMP) + {b}"
+            refused += (f"WHEN {moved} = CAST({{s}} AS TIMESTAMP) OR CAST({moved} AS TIME) <> TIME '00:00:00' "
+                        f"THEN ERROR('{_DATE_STEP}') ")
+        # start = stop is [start] by any other step, as Spark's (WR-382)
+        refused += (f"WHEN {{s}} = {{e}} THEN [CAST({{s}} AS {kind})] "
+                    f"WHEN {stuck} THEN {_illegal_steps('{s}', '{e}', '{b}')} ")
     node.replace(_placed(f"CASE WHEN {{s}} IS NULL OR {{e}} IS NULL THEN NULL {refused}ELSE {kept} END", read_once=True,
                          **parts))
+
+
+_DATE_STEP = ("sequence step must be an interval day to second of day granularity if start and end values are "
+              "dates")
 
 
 def _illegal_steps(start: str, stop: str, step: str) -> str:

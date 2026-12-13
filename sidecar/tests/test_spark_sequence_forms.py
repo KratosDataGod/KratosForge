@@ -108,6 +108,7 @@ ILLEGAL = "requirement failed: Illegal sequence boundaries: {} to {} by {}"
     ("SELECT sequence(1, 5, -1) FROM t", ("1", "5", "-1")),
     ("SELECT sequence(1, 5, 0) FROM t", ("1", "5", "0")),
     ("SELECT sequence(5, 1, 1) FROM t", ("5", "1", "1")),
+    ("SELECT sequence(5, 1, 0) FROM t", ("5", "1", "0")),
     ("SELECT sequence(k, 5, k - 2) FROM t", ("2", "5", "0")),
     ("SELECT sequence(DATE'2024-01-01', DATE'2024-01-05', INTERVAL -1 DAY) FROM t", ("2024-01-01", "2024-01-05", "-1 day")),
     ("SELECT sequence(DATE'2024-01-05', DATE'2024-01-01', INTERVAL 1 DAY) FROM t", ("2024-01-05", "2024-01-01", "1 day")),
@@ -166,3 +167,22 @@ def test_nested_flatten_grows_the_sql_linearly():
         return len(sql.duckdb_sql(sql.parse(query, "spark")[0]))
     small, middle, large = size(2), size(4), size(8)
     assert large - middle < 2.5 * (middle - small)
+
+
+DATE_STEP = "sequence step must be an interval day to second of day granularity if start and end values are dates"
+
+
+@pytest.mark.parametrize("code, want", [
+    # Spark 3.5.5: a date step of 0, or of part of a day, stops; start = stop is [start] by any other step
+    ("SELECT sequence(DATE'2024-01-01', DATE'2024-01-01', INTERVAL 0 DAY) FROM t", DATE_STEP),
+    ("SELECT sequence(DATE'2024-01-05', DATE'2024-01-01', INTERVAL 0 DAY) FROM t", DATE_STEP),
+    ("SELECT sequence(DATE'2024-01-01', DATE'2024-01-03', INTERVAL 12 HOUR) FROM t", DATE_STEP),
+    ("SELECT sequence(DATE'2024-01-01', DATE'2024-01-01', INTERVAL -1 DAY) FROM t", _days(1)),
+    ("SELECT sequence(DATE'2024-01-01', DATE'2024-01-01', INTERVAL 1 MONTH) FROM t", _days(1)),
+])
+def test_date_steps_and_equal_bounds_answer_as_in_spark(run, code, want):
+    got = run(code)
+    if want == DATE_STEP:
+        assert str(got).startswith("error") and DATE_STEP in str(got), got
+    else:
+        assert got is not None and len(got) == 1 and str(got[0][0]) == want, got

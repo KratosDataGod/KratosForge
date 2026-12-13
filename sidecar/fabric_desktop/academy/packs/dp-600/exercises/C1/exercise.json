@@ -119,7 +119,8 @@
     "Expected numbers come from grading/C1/solution.py. An independently written alternative (Polars for the cleaning and pandas for the measures, different surrogate key order) passed every check on 2026-12-13.",
     "Measure checks allow a cent (0.0001 for fractions) so float and decimal arithmetic both pass. The fail detail names the bound it missed, which shows the expected number; acceptable for a portfolio capstone but worth a look before it goes live.",
     "Learn pages read on 2026-12-13 (WebFetch; some answers came from stored copies dated 2026-10-27 to 2026-12-13, so copies may be stored): power-bi/guidance/star-schema (dimension and fact tables; surrogate keys as the one side of a relationship; one-to-many with the one side a dimension), fabric/data-warehouse/dimensional-modeling-dimension-tables (surrogate keys; special members 0 Missing and -1 Unknown; the date dimension holds the known range of dates and future dates for targets, budgets or forecasts), fabric/data-warehouse/dimensional-modeling-fact-tables (additive and semi-additive measures; periodic snapshot facts such as inventory; dimension keys NOT NULL using special members), power-bi/transform-model/desktop-relationships-understand (one-to-many; single and both cross filter direction, bi-directional only as needed; blank virtual rows for unmatched values; relationships don't enforce integrity), power-bi/transform-model/desktop-date-tables (a date table's column has unique, non-null, contiguous dates), power-bi/enterprise/service-admin-rls (roles with DAX filters; dynamic RLS with USERPRINCIPALNAME and a mapping table; roles additive; users in no role see no data; RLS applies to Viewers only), power-query/data-profiling-tools (column quality and distribution), dax/totalytd-function-dax, dax/sameperiodlastyear-function-dax, dax/lastnonblank-function-dax, dax/best-practices/dax-divide-function-operator.",
-    "Objective 1.1.3 lists column-, object- and file-level security too; C1 covers only row-level security (E08 and E09 cover the rest)."
+    "Objective 1.1.3 lists column-, object- and file-level security too; C1 covers only row-level security (E08 and E09 cover the rest).",
+    "12-13: every config_matches rule sets hide_expected, so a failed number, format or setting names the field and what the learner wrote, never the expected value."
   ],
   "validation": [
     {
@@ -368,42 +369,50 @@
         {
           "path": "duplicate_lines_removed",
           "equals": 30,
-          "why": "A line resent by the tills is an exact copy: count rows, then distinct rows."
+          "why": "A line resent by the tills is an exact copy: count rows, then distinct rows.",
+          "hide_expected": true
         },
         {
           "path": "rejected_missing_quantity",
           "equals": 4,
-          "why": "A line with no quantity can't be valued, so it stays out of fact_sales."
+          "why": "A line with no quantity can't be valued, so it stays out of fact_sales.",
+          "hide_expected": true
         },
         {
           "path": "rejected_missing_price",
           "equals": 6,
-          "why": "Count lines with no price among those that do have a quantity, so no line is counted twice."
+          "why": "Count lines with no price among those that do have a quantity, so no line is counted twice.",
+          "hide_expected": true
         },
         {
           "path": "store_codes_cleaned",
           "equals": 40,
-          "why": "Count the kept lines whose store_code changes when trimmed and upper-cased."
+          "why": "Count the kept lines whose store_code changes when trimmed and upper-cased.",
+          "hide_expected": true
         },
         {
           "path": "lines_missing_customer",
           "equals": 313,
-          "why": "Count the kept lines with no customer_id: walk-in sales, which get the Missing member."
+          "why": "Count the kept lines with no customer_id: walk-in sales, which get the Missing member.",
+          "hide_expected": true
         },
         {
           "path": "lines_unknown_customer",
           "equals": 5,
-          "why": "Count the kept lines whose customer_id isn't in customers.csv: they get the Unknown member."
+          "why": "Count the kept lines whose customer_id isn't in customers.csv: they get the Unknown member.",
+          "hide_expected": true
         },
         {
           "path": "lines_unknown_product",
           "equals": 7,
-          "why": "Count the kept lines whose product_code isn't in products.csv."
+          "why": "Count the kept lines whose product_code isn't in products.csv.",
+          "hide_expected": true
         },
         {
           "path": "customer_duplicates_removed",
           "equals": 3,
-          "why": "customers.csv sends some customers twice; keep each customer's newest row."
+          "why": "customers.csv sends some customers twice; keep each customer's newest row.",
+          "hide_expected": true
         }
       ],
       "pass": "Your data-quality counts match what's planted in the extracts.",
@@ -417,36 +426,42 @@
           "path": "base.sales_total",
           "min": 443449.58,
           "max": 443449.6,
-          "why": "Sales over every line in fact_sales, Unknown and Missing members included."
+          "why": "Sales over every line in fact_sales, Unknown and Missing members included.",
+          "hide_expected": true
         },
         {
           "path": "base.sales_2025",
           "min": 291990.07,
           "max": 291990.09,
-          "why": "Sales with dim_date[year] = 2025."
+          "why": "Sales with dim_date[year] = 2025.",
+          "hide_expected": true
         },
         {
           "path": "base.units_2025",
           "equals": 2758,
-          "why": "Units with dim_date[year] = 2025; returns count as negative units."
+          "why": "Units with dim_date[year] = 2025; returns count as negative units.",
+          "hide_expected": true
         },
         {
           "path": "base.returns_2025",
           "min": -4307.44,
           "max": -4307.42,
-          "why": "Returns in 2025: Sales on lines with a negative quantity, so a negative number."
+          "why": "Returns in 2025: Sales on lines with a negative quantity, so a negative number.",
+          "hide_expected": true
         },
         {
           "path": "base.promo_share_2025",
           "min": 0.1991,
           "max": 0.1993,
-          "why": "Promo Sales % for 2025, as a fraction to 4 decimal places."
+          "why": "Promo Sales % for 2025, as a fraction to 4 decimal places.",
+          "hide_expected": true
         },
         {
           "path": "base.sales_unknown_product",
           "min": 1645.71,
           "max": 1645.73,
-          "why": "Sales for the Unknown product (key -1): those lines stay in the model."
+          "why": "Sales for the Unknown product (key -1): those lines stay in the model.",
+          "hide_expected": true
         }
       ],
       "pass": "The base measures return the right numbers.",
@@ -460,25 +475,29 @@
           "path": "time_intelligence.sales_ytd_2026_06",
           "min": 151459.5,
           "max": 151459.52,
-          "why": "Sales YTD with June 2026 in context: 1 January to 30 June 2026."
+          "why": "Sales YTD with June 2026 in context: 1 January to 30 June 2026.",
+          "hide_expected": true
         },
         {
           "path": "time_intelligence.sales_py_ytd_2026_06",
           "min": 147500.7,
           "max": 147500.72,
-          "why": "Sales PY YTD with June 2026 in context: the same dates a year earlier, not all of 2025."
+          "why": "Sales PY YTD with June 2026 in context: the same dates a year earlier, not all of 2025.",
+          "hide_expected": true
         },
         {
           "path": "time_intelligence.yoy_pct_2026_06",
           "min": 0.0267,
           "max": 0.0269,
-          "why": "Sales YoY % with June 2026 in context, as a fraction to 4 decimal places."
+          "why": "Sales YoY % with June 2026 in context, as a fraction to 4 decimal places.",
+          "hide_expected": true
         },
         {
           "path": "time_intelligence.sales_ytd_2025_12_north",
           "min": 72030.57,
           "max": 72030.59,
-          "why": "Sales YTD with December 2025 and the North region in context."
+          "why": "Sales YTD with December 2025 and the North region in context.",
+          "hide_expected": true
         }
       ],
       "pass": "The time intelligence measures return the right numbers.",
@@ -491,22 +510,26 @@
         {
           "path": "inventory.closing_units_2026_06",
           "equals": 5997,
-          "why": "Closing Units with June 2026 in context."
+          "why": "Closing Units with June 2026 in context.",
+          "hide_expected": true
         },
         {
           "path": "inventory.closing_units_2025_q4",
           "equals": 6104,
-          "why": "Closing Units with Q4 2025 in context: the snapshot on its last date, not the three month ends added up."
+          "why": "Closing Units with Q4 2025 in context: the snapshot on its last date, not the three month ends added up.",
+          "hide_expected": true
         },
         {
           "path": "inventory.closing_units_2026",
           "equals": 5997,
-          "why": "Closing Units with the year 2026 in context: the last date with a snapshot, since 31 December 2026 has none yet."
+          "why": "Closing Units with the year 2026 in context: the last date with a snapshot, since 31 December 2026 has none yet.",
+          "hide_expected": true
         },
         {
           "path": "inventory.closing_units_2025_north",
           "equals": 1713,
-          "why": "Closing Units with 2025 and the North region in context."
+          "why": "Closing Units with 2025 and the North region in context.",
+          "hide_expected": true
         }
       ],
       "pass": "Closing stock is taken at the last snapshot in context, never added up over time.",
@@ -519,79 +542,93 @@
         {
           "path": "users.ava.stores",
           "equals": 2,
-          "why": "How many stores ava sees under the roles users.csv gives them."
+          "why": "How many stores ava sees under the roles users.csv gives them.",
+          "hide_expected": true
         },
         {
           "path": "users.ava.sales_2026_ytd",
           "min": 37785.33,
           "max": 37785.35,
-          "why": "Sales YTD at June 2026 as ava sees it."
+          "why": "Sales YTD at June 2026 as ava sees it.",
+          "hide_expected": true
         },
         {
           "path": "users.ben.stores",
           "equals": 2,
-          "why": "How many stores ben sees under the roles users.csv gives them."
+          "why": "How many stores ben sees under the roles users.csv gives them.",
+          "hide_expected": true
         },
         {
           "path": "users.ben.sales_2026_ytd",
           "min": 38187.03,
           "max": 38187.05,
-          "why": "Sales YTD at June 2026 as ben sees it."
+          "why": "Sales YTD at June 2026 as ben sees it.",
+          "hide_expected": true
         },
         {
           "path": "users.cara.stores",
           "equals": 4,
-          "why": "How many stores cara sees under the roles users.csv gives them."
+          "why": "How many stores cara sees under the roles users.csv gives them.",
+          "hide_expected": true
         },
         {
           "path": "users.cara.sales_2026_ytd",
           "min": 75487.12,
           "max": 75487.14,
-          "why": "Sales YTD at June 2026 as cara sees it."
+          "why": "Sales YTD at June 2026 as cara sees it.",
+          "hide_expected": true
         },
         {
           "path": "users.eli.stores",
           "equals": 8,
-          "why": "How many stores eli sees under the roles users.csv gives them."
+          "why": "How many stores eli sees under the roles users.csv gives them.",
+          "hide_expected": true
         },
         {
           "path": "users.eli.sales_2026_ytd",
           "min": 151459.5,
           "max": 151459.52,
-          "why": "Sales YTD at June 2026 as eli sees it."
+          "why": "Sales YTD at June 2026 as eli sees it.",
+          "hide_expected": true
         },
         {
           "path": "users.finn.stores",
           "equals": 0,
-          "why": "How many stores finn sees under the roles users.csv gives them."
+          "why": "How many stores finn sees under the roles users.csv gives them.",
+          "hide_expected": true
         },
         {
           "path": "users.finn.sales_2026_ytd",
           "min": -0.01,
           "max": 0.01,
-          "why": "Sales YTD at June 2026 as finn sees it."
+          "why": "Sales YTD at June 2026 as finn sees it.",
+          "hide_expected": true
         },
         {
           "path": "users.gwen.stores",
           "equals": 0,
-          "why": "How many stores gwen sees under the roles users.csv gives them."
+          "why": "How many stores gwen sees under the roles users.csv gives them.",
+          "hide_expected": true
         },
         {
           "path": "users.gwen.sales_2026_ytd",
           "min": -0.01,
           "max": 0.01,
-          "why": "Sales YTD at June 2026 as gwen sees it."
+          "why": "Sales YTD at June 2026 as gwen sees it.",
+          "hide_expected": true
         },
         {
           "path": "users.hal.stores",
           "equals": 8,
-          "why": "How many stores hal sees under the roles users.csv gives them."
+          "why": "How many stores hal sees under the roles users.csv gives them.",
+          "hide_expected": true
         },
         {
           "path": "users.hal.sales_2026_ytd",
           "min": 151459.5,
           "max": 151459.52,
-          "why": "Sales YTD at June 2026 as hal sees it."
+          "why": "Sales YTD at June 2026 as hal sees it.",
+          "hide_expected": true
         }
       ],
       "pass": "Each user sees exactly the stores their roles allow.",
@@ -604,16 +641,19 @@
         {
           "path": "date_table.table",
           "equals": "dim_date",
-          "why": "Mark dim_date as the date table on its date column."
+          "why": "Mark dim_date as the date table on its date column.",
+          "hide_expected": true
         },
         {
           "path": "date_table.column",
-          "equals": "date"
+          "equals": "date",
+          "hide_expected": true
         },
         {
           "path": "relationships",
           "count": 8,
-          "why": "Five dimensions relate to fact_sales and three to fact_inventory."
+          "why": "Five dimensions relate to fact_sales and three to fact_inventory.",
+          "hide_expected": true
         },
         {
           "path": "relationships",
@@ -621,7 +661,8 @@
           "where": {
             "cardinality": "many_to_one"
           },
-          "why": "Each fact relates to a dimension many-to-one, on the dimension's key."
+          "why": "Each fact relates to a dimension many-to-one, on the dimension's key.",
+          "hide_expected": true
         },
         {
           "path": "relationships",
@@ -629,14 +670,16 @@
           "where": {
             "cross_filter": "single"
           },
-          "why": "Filters flow from each dimension to the facts; both directions only when a calculation needs it."
+          "why": "Filters flow from each dimension to the facts; both directions only when a calculation needs it.",
+          "hide_expected": true
         },
         {
           "path": "relationships",
           "count": 8,
           "where": {
             "active": true
-          }
+          },
+          "hide_expected": true
         },
         {
           "path": "relationships",
@@ -645,7 +688,8 @@
             "to_table": "dim_store",
             "to_column": "store_key"
           },
-          "why": "Both facts relate to dim_store, so the Regional role filters sales and stock."
+          "why": "Both facts relate to dim_store, so the Regional role filters sales and stock.",
+          "hide_expected": true
         },
         {
           "path": "relationships",
@@ -653,7 +697,8 @@
           "where": {
             "from_table": "region_access"
           },
-          "why": "The mapping table isn't related to the model; the role reads it with USERPRINCIPALNAME."
+          "why": "The mapping table isn't related to the model; the role reads it with USERPRINCIPALNAME.",
+          "hide_expected": true
         },
         {
           "path": "rls_roles",
@@ -661,7 +706,8 @@
           "where": {
             "name": "Regional",
             "table": "dim_store"
-          }
+          },
+          "hide_expected": true
         },
         {
           "path": "rls_roles",
@@ -669,7 +715,8 @@
           "where": {
             "name": "Head office",
             "table": "dim_store"
-          }
+          },
+          "hide_expected": true
         }
       ],
       "pass": "out/model.json documents a star: the date table, single-direction many-to-one relationships and the two roles.",

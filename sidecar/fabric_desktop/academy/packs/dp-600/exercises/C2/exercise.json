@@ -116,7 +116,8 @@
     "Data: synthetic, made by grading/C2/make_data.py with seed 6002; Aldergrove Instruments, its entities and cost centres are made up. Rebuild the CSVs only with that script, then rerun the reference and update the expected numbers. Revenue for December 2025 is 1,005,956 USD, just above the 1M switch in the dynamic format string, on purpose; any rebuild must keep a cell on each side of it.",
     "The conversion rules (P&L at the month's average rate, balances at the closing rate) are the exercise's stated business rules, not claims from a Learn page.",
     "Expected numbers come from grading/C2/solution.py. An independently written alternative (Polars and plain Python, parent-child walked in Python, no rounding per fact row) passed every check on 2026-12-13. Money checks allow a dollar and fractions 0.0001, so rounding per row or per total both pass. A failing check's detail shows the bound it missed, which reveals the expected number.",
-    "Learn pages read on 2026-12-13 (WebFetch; some answers came from stored copies dated 2026-10-27 to 2026-12-13, so copies may be stored): power-bi/transform-model/calculation-groups (calculation items reduce redundant measures; SELECTEDMEASURE; precedence; items use the measure's formatting by default and a dynamic format string can override it; Discourage implicit measures must be on because items apply only to explicit measures), analysis-services/tabular-models/calculation-groups (the time intelligence items with DATESYTD and SAMEPERIODLASTYEAR; sideways recursion; the highest-precedence calculation group's dynamic format string is the only one applied and a measure's own dynamic format string counts as lower precedence; SELECTEDMEASUREFORMATSTRING), power-bi/create-reports/desktop-dynamic-format-strings (a DAX expression returns the format string; the measure keeps its numeric type, unlike FORMAT), fabric/data-warehouse/dimensional-modeling-fact-tables (semi-additive measures; periodic snapshots can't be summed across time), fabric/data-warehouse/dimensional-modeling-dimension-tables (naturalize a parent-child hierarchy into level columns; in a ragged hierarchy missing level values repeat the parent's value; the date dimension includes future dates for budgets and forecasts), dax/datesytd-function-dax (year_end_date such as \"6-30\", default 31 December), dax/sameperiodlastyear-function-dax, dax/lastnonblank-function-dax, dax/understanding-functions-for-parent-child-hierarchies-in-dax (PATH, PATHITEM, PATHLENGTH)."
+    "Learn pages read on 2026-12-13 (WebFetch; some answers came from stored copies dated 2026-10-27 to 2026-12-13, so copies may be stored): power-bi/transform-model/calculation-groups (calculation items reduce redundant measures; SELECTEDMEASURE; precedence; items use the measure's formatting by default and a dynamic format string can override it; Discourage implicit measures must be on because items apply only to explicit measures), analysis-services/tabular-models/calculation-groups (the time intelligence items with DATESYTD and SAMEPERIODLASTYEAR; sideways recursion; the highest-precedence calculation group's dynamic format string is the only one applied and a measure's own dynamic format string counts as lower precedence; SELECTEDMEASUREFORMATSTRING), power-bi/create-reports/desktop-dynamic-format-strings (a DAX expression returns the format string; the measure keeps its numeric type, unlike FORMAT), fabric/data-warehouse/dimensional-modeling-fact-tables (semi-additive measures; periodic snapshots can't be summed across time), fabric/data-warehouse/dimensional-modeling-dimension-tables (naturalize a parent-child hierarchy into level columns; in a ragged hierarchy missing level values repeat the parent's value; the date dimension includes future dates for budgets and forecasts), dax/datesytd-function-dax (year_end_date such as \"6-30\", default 31 December), dax/sameperiodlastyear-function-dax, dax/lastnonblank-function-dax, dax/understanding-functions-for-parent-child-hierarchies-in-dax (PATH, PATHITEM, PATHLENGTH).",
+    "12-13: every config_matches rule sets hide_expected, so a failed number, format or setting names the field and what the learner wrote, never the expected value."
   ],
   "validation": [
     {
@@ -186,77 +187,92 @@
         {
           "path": "2024-07-01.fiscal_year",
           "equals": "FY2025",
-          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June."
+          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June.",
+          "hide_expected": true
         },
         {
           "path": "2024-07-01.fiscal_month_no",
           "equals": 1,
-          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June."
+          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June.",
+          "hide_expected": true
         },
         {
           "path": "2024-07-01.fiscal_quarter",
           "equals": "Q1",
-          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June."
+          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June.",
+          "hide_expected": true
         },
         {
           "path": "2025-06-30.fiscal_year",
           "equals": "FY2025",
-          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June."
+          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June.",
+          "hide_expected": true
         },
         {
           "path": "2025-06-30.fiscal_month_no",
           "equals": 12,
-          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June."
+          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June.",
+          "hide_expected": true
         },
         {
           "path": "2025-06-30.fiscal_quarter",
           "equals": "Q4",
-          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June."
+          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June.",
+          "hide_expected": true
         },
         {
           "path": "2025-12-31.fiscal_year",
           "equals": "FY2026",
-          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June."
+          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June.",
+          "hide_expected": true
         },
         {
           "path": "2025-12-31.fiscal_month_no",
           "equals": 6,
-          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June."
+          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June.",
+          "hide_expected": true
         },
         {
           "path": "2025-12-31.fiscal_quarter",
           "equals": "Q2",
-          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June."
+          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June.",
+          "hide_expected": true
         },
         {
           "path": "2026-01-01.fiscal_year",
           "equals": "FY2026",
-          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June."
+          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June.",
+          "hide_expected": true
         },
         {
           "path": "2026-01-01.fiscal_month_no",
           "equals": 7,
-          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June."
+          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June.",
+          "hide_expected": true
         },
         {
           "path": "2026-01-01.fiscal_quarter",
           "equals": "Q3",
-          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June."
+          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June.",
+          "hide_expected": true
         },
         {
           "path": "2026-04-15.fiscal_year",
           "equals": "FY2026",
-          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June."
+          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June.",
+          "hide_expected": true
         },
         {
           "path": "2026-04-15.fiscal_month_no",
           "equals": 10,
-          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June."
+          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June.",
+          "hide_expected": true
         },
         {
           "path": "2026-04-15.fiscal_quarter",
           "equals": "Q4",
-          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June."
+          "why": "The fiscal year starts on 1 July: July is fiscal month 1 of the year that ends the next June.",
+          "hide_expected": true
         }
       ],
       "pass": "Your fiscal calendar puts each sample date in the right fiscal year, month and quarter.",
@@ -404,25 +420,29 @@
           "path": "by_org.products_revenue_fytd",
           "min": 3399552.98,
           "max": 3399554.98,
-          "why": "Revenue FYTD for level 2 Products: everything posted under it."
+          "why": "Revenue FYTD for level 2 Products: everything posted under it.",
+          "hide_expected": true
         },
         {
           "path": "by_org.services_revenue_fytd",
           "min": 2039345.51,
           "max": 2039347.51,
-          "why": "Revenue FYTD for level 2 Services."
+          "why": "Revenue FYTD for level 2 Services.",
+          "hide_expected": true
         },
         {
           "path": "by_org.engineering_opex_fytd",
           "min": 1121228.54,
           "max": 1121230.54,
-          "why": "Opex FYTD for level 3 Engineering: its two teams roll up to it."
+          "why": "Opex FYTD for level 3 Engineering: its two teams roll up to it.",
+          "hide_expected": true
         },
         {
           "path": "by_org.ceo_office_opex_fytd",
           "min": 266798.23,
           "max": 266800.23,
-          "why": "Opex FYTD for level 4 Office of the CEO: a ragged member, repeated down to level 4."
+          "why": "Opex FYTD for level 4 Office of the CEO: a ragged member, repeated down to level 4.",
+          "hide_expected": true
         }
       ],
       "pass": "The org hierarchy rolls up the right totals at every level.",
@@ -436,19 +456,22 @@
           "path": "currency.field_service_revenue_fytd",
           "min": 1523707.52,
           "max": 1523709.52,
-          "why": "Field service books in EUR, and Finance's rule converts P&L at each month's average rate."
+          "why": "Field service books in EUR, and Finance's rule converts P&L at each month's average rate.",
+          "hide_expected": true
         },
         {
           "path": "currency.training_revenue_fytd",
           "min": 515636.99,
           "max": 515638.99,
-          "why": "Training books in GBP, and Finance's rule converts P&L at each month's average rate."
+          "why": "Training books in GBP, and Finance's rule converts P&L at each month's average rate.",
+          "hide_expected": true
         },
         {
           "path": "currency.cash_de_2025_12",
           "min": 854102.74,
           "max": 854104.74,
-          "why": "Finance's rule converts balances such as cash at the month-end closing rate."
+          "why": "Finance's rule converts balances such as cash at the month-end closing rate.",
+          "hide_expected": true
         }
       ],
       "pass": "Each currency converts at the right rate.",
@@ -462,49 +485,57 @@
           "path": "revenue.month",
           "min": 1005955.23,
           "max": 1005957.23,
-          "why": "Current with December 2025 in context: that month's actuals."
+          "why": "Current with December 2025 in context: that month's actuals.",
+          "hide_expected": true
         },
         {
           "path": "revenue.fytd",
           "min": 5438899.49,
           "max": 5438901.49,
-          "why": "FYTD with December 2025 in context: 1 July to 31 December 2025."
+          "why": "FYTD with December 2025 in context: 1 July to 31 December 2025.",
+          "hide_expected": true
         },
         {
           "path": "revenue.py_fytd",
           "min": 5212376.27,
           "max": 5212378.27,
-          "why": "PY FYTD: the same dates a year earlier, 1 July to 31 December 2024."
+          "why": "PY FYTD: the same dates a year earlier, 1 July to 31 December 2024.",
+          "hide_expected": true
         },
         {
           "path": "revenue.yoy_pct",
           "min": 0.0434,
           "max": 0.0436,
-          "why": "YoY % as a fraction to 4 decimal places."
+          "why": "YoY % as a fraction to 4 decimal places.",
+          "hide_expected": true
         },
         {
           "path": "opex.month",
           "min": 814285.25,
           "max": 814287.25,
-          "why": "Current with December 2025 in context: that month's actuals."
+          "why": "Current with December 2025 in context: that month's actuals.",
+          "hide_expected": true
         },
         {
           "path": "opex.fytd",
           "min": 4692504.7,
           "max": 4692506.7,
-          "why": "FYTD with December 2025 in context: 1 July to 31 December 2025."
+          "why": "FYTD with December 2025 in context: 1 July to 31 December 2025.",
+          "hide_expected": true
         },
         {
           "path": "opex.py_fytd",
           "min": 4496725.75,
           "max": 4496727.75,
-          "why": "PY FYTD: the same dates a year earlier, 1 July to 31 December 2024."
+          "why": "PY FYTD: the same dates a year earlier, 1 July to 31 December 2024.",
+          "hide_expected": true
         },
         {
           "path": "opex.yoy_pct",
           "min": 0.0434,
           "max": 0.0436,
-          "why": "YoY % as a fraction to 4 decimal places."
+          "why": "YoY % as a fraction to 4 decimal places.",
+          "hide_expected": true
         }
       ],
       "pass": "The time intelligence items return the right numbers for Revenue and Opex.",
@@ -517,47 +548,55 @@
         {
           "path": "headcount.month",
           "equals": 83,
-          "why": "The snapshot at 31 December 2025."
+          "why": "The snapshot at 31 December 2025.",
+          "hide_expected": true
         },
         {
           "path": "headcount.fytd",
           "equals": 83,
-          "why": "FYTD of a snapshot is still the last snapshot in the period, never the six month ends added up."
+          "why": "FYTD of a snapshot is still the last snapshot in the period, never the six month ends added up.",
+          "hide_expected": true
         },
         {
           "path": "headcount.py_fytd",
           "equals": 71,
-          "why": "PY FYTD: the snapshot at 31 December 2024."
+          "why": "PY FYTD: the snapshot at 31 December 2024.",
+          "hide_expected": true
         },
         {
           "path": "headcount.yoy_pct",
           "min": 0.1689,
           "max": 0.1691,
-          "why": "YoY % as a fraction to 4 decimal places."
+          "why": "YoY % as a fraction to 4 decimal places.",
+          "hide_expected": true
         },
         {
           "path": "cash.month",
           "min": 3509796.75,
           "max": 3509798.75,
-          "why": "The snapshot at 31 December 2025."
+          "why": "The snapshot at 31 December 2025.",
+          "hide_expected": true
         },
         {
           "path": "cash.fytd",
           "min": 3509796.75,
           "max": 3509798.75,
-          "why": "FYTD of a snapshot is still the last snapshot in the period, never the six month ends added up."
+          "why": "FYTD of a snapshot is still the last snapshot in the period, never the six month ends added up.",
+          "hide_expected": true
         },
         {
           "path": "cash.py_fytd",
           "min": 3447730.32,
           "max": 3447732.32,
-          "why": "PY FYTD: the snapshot at 31 December 2024."
+          "why": "PY FYTD: the snapshot at 31 December 2024.",
+          "hide_expected": true
         },
         {
           "path": "cash.yoy_pct",
           "min": 0.0179,
           "max": 0.0181,
-          "why": "YoY % as a fraction to 4 decimal places."
+          "why": "YoY % as a fraction to 4 decimal places.",
+          "hide_expected": true
         }
       ],
       "pass": "Headcount and cash are taken at the last snapshot in context, through every calculation item.",
@@ -571,49 +610,57 @@
           "path": "revenue.budget_fytd",
           "min": 5446363.2,
           "max": 5446365.2,
-          "why": "Budget FYTD: the Budget scenario from 1 July to 31 December 2025."
+          "why": "Budget FYTD: the Budget scenario from 1 July to 31 December 2025.",
+          "hide_expected": true
         },
         {
           "path": "revenue.var_budget",
           "min": -7464.71,
           "max": -7462.71,
-          "why": "Var to Budget is actual minus budget: negative when actuals are below budget."
+          "why": "Var to Budget is actual minus budget: negative when actuals are below budget.",
+          "hide_expected": true
         },
         {
           "path": "revenue.var_budget_pct",
           "min": -0.0015,
           "max": -0.0013,
-          "why": "Var to Budget % is Var to Budget over Budget FYTD, to 4 decimal places."
+          "why": "Var to Budget % is Var to Budget over Budget FYTD, to 4 decimal places.",
+          "hide_expected": true
         },
         {
           "path": "revenue.fy_outlook",
           "min": 10820976.62,
           "max": 10820978.62,
-          "why": "FY Outlook: actuals July to December 2025 plus the forecast for January to June 2026."
+          "why": "FY Outlook: actuals July to December 2025 plus the forecast for January to June 2026.",
+          "hide_expected": true
         },
         {
           "path": "opex.budget_fytd",
           "min": 4806096.6,
           "max": 4806098.6,
-          "why": "Budget FYTD: the Budget scenario from 1 July to 31 December 2025."
+          "why": "Budget FYTD: the Budget scenario from 1 July to 31 December 2025.",
+          "hide_expected": true
         },
         {
           "path": "opex.var_budget",
           "min": -113592.9,
           "max": -113590.9,
-          "why": "Var to Budget is actual minus budget: negative when actuals are below budget."
+          "why": "Var to Budget is actual minus budget: negative when actuals are below budget.",
+          "hide_expected": true
         },
         {
           "path": "opex.var_budget_pct",
           "min": -0.0237,
           "max": -0.0235,
-          "why": "Var to Budget % is Var to Budget over Budget FYTD, to 4 decimal places."
+          "why": "Var to Budget % is Var to Budget over Budget FYTD, to 4 decimal places.",
+          "hide_expected": true
         },
         {
           "path": "opex.fy_outlook",
           "min": 9441547.46,
           "max": 9441549.46,
-          "why": "FY Outlook: actuals July to December 2025 plus the forecast for January to June 2026."
+          "why": "FY Outlook: actuals July to December 2025 plus the forecast for January to June 2026.",
+          "hide_expected": true
         }
       ],
       "pass": "Budget, variance and the full-year outlook are right.",
@@ -626,33 +673,40 @@
         {
           "path": "discourage_implicit_measures",
           "equals": true,
-          "why": "A calculation group applies only to explicit measures, so the model must discourage implicit ones."
+          "why": "A calculation group applies only to explicit measures, so the model must discourage implicit ones.",
+          "hide_expected": true
         },
         {
           "path": "date_table.table",
-          "equals": "dim_date"
+          "equals": "dim_date",
+          "hide_expected": true
         },
         {
           "path": "date_table.fiscal_year_end",
           "equals": "6-30",
-          "why": "DATESYTD takes the fiscal year end as a string such as \"6-30\"."
+          "why": "DATESYTD takes the fiscal year end as a string such as \"6-30\".",
+          "hide_expected": true
         },
         {
           "path": "calculation_groups",
-          "count": 1
+          "count": 1,
+          "hide_expected": true
         },
         {
           "path": "calculation_groups.0.name",
-          "equals": "Time Intelligence"
+          "equals": "Time Intelligence",
+          "hide_expected": true
         },
         {
           "path": "calculation_groups.0.precedence",
-          "equals": 20
+          "equals": 20,
+          "hide_expected": true
         },
         {
           "path": "calculation_groups.0.items",
           "count": 8,
-          "why": "Current, FYTD, PY FYTD, YoY %, Budget FYTD, Var to Budget, Var to Budget % and FY Outlook."
+          "why": "Current, FYTD, PY FYTD, YoY %, Budget FYTD, Var to Budget, Var to Budget % and FY Outlook.",
+          "hide_expected": true
         },
         {
           "path": "calculation_groups.0.items",
@@ -660,7 +714,8 @@
           "where": {
             "format_string": "0.0%"
           },
-          "why": "The two percentage items override the measure's format with \"0.0%\"."
+          "why": "The two percentage items override the measure's format with \"0.0%\".",
+          "hide_expected": true
         },
         {
           "path": "measures",
@@ -668,7 +723,8 @@
           "where": {
             "semi_additive": true
           },
-          "why": "Headcount and Cash are snapshots."
+          "why": "Headcount and Cash are snapshots.",
+          "hide_expected": true
         },
         {
           "path": "measures",
@@ -676,7 +732,8 @@
           "where": {
             "format_string_expression": true
           },
-          "why": "Revenue and Opex carry the dynamic format string."
+          "why": "Revenue and Opex carry the dynamic format string.",
+          "hide_expected": true
         }
       ],
       "pass": "out/model.json documents the calculation group, its format strings and the model settings it needs.",
@@ -689,57 +746,68 @@
         {
           "path": "revenue.month",
           "equals": "$#,0.0,,\"M\"",
-          "why": "A calculation item's format string expression wins over the measure's dynamic format string; an item without one keeps the measure's format, worked out from the cell's value."
+          "why": "A calculation item's format string expression wins over the measure's dynamic format string; an item without one keeps the measure's format, worked out from the cell's value.",
+          "hide_expected": true
         },
         {
           "path": "revenue.fytd",
           "equals": "$#,0.0,,\"M\"",
-          "why": "A calculation item's format string expression wins over the measure's dynamic format string; an item without one keeps the measure's format, worked out from the cell's value."
+          "why": "A calculation item's format string expression wins over the measure's dynamic format string; an item without one keeps the measure's format, worked out from the cell's value.",
+          "hide_expected": true
         },
         {
           "path": "revenue.yoy_pct",
           "equals": "0.0%",
-          "why": "A calculation item's format string expression wins over the measure's dynamic format string; an item without one keeps the measure's format, worked out from the cell's value."
+          "why": "A calculation item's format string expression wins over the measure's dynamic format string; an item without one keeps the measure's format, worked out from the cell's value.",
+          "hide_expected": true
         },
         {
           "path": "revenue.var_budget",
           "equals": "$#,0,\"K\"",
-          "why": "A calculation item's format string expression wins over the measure's dynamic format string; an item without one keeps the measure's format, worked out from the cell's value."
+          "why": "A calculation item's format string expression wins over the measure's dynamic format string; an item without one keeps the measure's format, worked out from the cell's value.",
+          "hide_expected": true
         },
         {
           "path": "revenue.var_budget_pct",
           "equals": "0.0%",
-          "why": "A calculation item's format string expression wins over the measure's dynamic format string; an item without one keeps the measure's format, worked out from the cell's value."
+          "why": "A calculation item's format string expression wins over the measure's dynamic format string; an item without one keeps the measure's format, worked out from the cell's value.",
+          "hide_expected": true
         },
         {
           "path": "opex.month",
           "equals": "$#,0,\"K\"",
-          "why": "A calculation item's format string expression wins over the measure's dynamic format string; an item without one keeps the measure's format, worked out from the cell's value."
+          "why": "A calculation item's format string expression wins over the measure's dynamic format string; an item without one keeps the measure's format, worked out from the cell's value.",
+          "hide_expected": true
         },
         {
           "path": "opex.fytd",
           "equals": "$#,0.0,,\"M\"",
-          "why": "A calculation item's format string expression wins over the measure's dynamic format string; an item without one keeps the measure's format, worked out from the cell's value."
+          "why": "A calculation item's format string expression wins over the measure's dynamic format string; an item without one keeps the measure's format, worked out from the cell's value.",
+          "hide_expected": true
         },
         {
           "path": "opex.var_budget",
           "equals": "$#,0,\"K\"",
-          "why": "A calculation item's format string expression wins over the measure's dynamic format string; an item without one keeps the measure's format, worked out from the cell's value."
+          "why": "A calculation item's format string expression wins over the measure's dynamic format string; an item without one keeps the measure's format, worked out from the cell's value.",
+          "hide_expected": true
         },
         {
           "path": "headcount.fytd",
           "equals": "#,0",
-          "why": "A calculation item's format string expression wins over the measure's dynamic format string; an item without one keeps the measure's format, worked out from the cell's value."
+          "why": "A calculation item's format string expression wins over the measure's dynamic format string; an item without one keeps the measure's format, worked out from the cell's value.",
+          "hide_expected": true
         },
         {
           "path": "headcount.yoy_pct",
           "equals": "0.0%",
-          "why": "A calculation item's format string expression wins over the measure's dynamic format string; an item without one keeps the measure's format, worked out from the cell's value."
+          "why": "A calculation item's format string expression wins over the measure's dynamic format string; an item without one keeps the measure's format, worked out from the cell's value.",
+          "hide_expected": true
         },
         {
           "path": "cash.month",
           "equals": "$#,0.0,,\"M\"",
-          "why": "A calculation item's format string expression wins over the measure's dynamic format string; an item without one keeps the measure's format, worked out from the cell's value."
+          "why": "A calculation item's format string expression wins over the measure's dynamic format string; an item without one keeps the measure's format, worked out from the cell's value.",
+          "hide_expected": true
         }
       ],
       "pass": "Each cell gets the format string the model would apply.",

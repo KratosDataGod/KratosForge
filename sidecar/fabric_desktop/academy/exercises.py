@@ -429,7 +429,7 @@ def _file_problems(pack_id: str, folder: Path, ex: dict[str, Any], root: Path) -
         if len(list(grading.glob("wrong-*.sql")) if grading.is_dir() else []) < 2:
             out.append(f"{eid}: needs at least two planted wrong answers (grading/{eid}/wrong-*.sql) that validation must fail")
     elif ex.get("adapter") == daxspec.ADAPTER:
-        out += daxspec.problems(eid, root / pack_id, grading, ex, root)
+        out += daxspec.problems(eid, grading, ex, root)
     elif ex.get("adapter") in pylab.ADAPTERS:
         if not str(ex.get("starter") or "").endswith(".py"):
             out.append(f"{eid}: a {ex['adapter']} exercise starts from a Python script (starter: answer.py)")

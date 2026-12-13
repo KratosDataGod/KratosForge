@@ -76,7 +76,7 @@ NOT_READY_MESSAGE = "Power BI Desktop reports the file isn't ready (a broken rep
 _GUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 # RLS practice (E10): a model role name and an optional test user. No ';', ',', '=', quotes or control
 # characters, so neither can add a connection-string property or a second role. Kept in step with dax_query.ps1.
-_ROLE = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _.-]{0,99}")
+_ROLE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9 _.-]{0,98}[A-Za-z0-9_.-])?")   # no leading or trailing space
 _USER = re.compile(r"[A-Za-z0-9._+-]{1,64}@[A-Za-z0-9-]{1,63}(\.[A-Za-z0-9-]{1,63}){1,8}")
 MAX_ROLE_FILES = 200
 MAX_ROLE_FILE_BYTES = 256 * 1024
@@ -214,7 +214,7 @@ def lab_roles(lab_pbip: Path) -> set[str]:
     first line ``role Name`` or ``role 'Name'``). Read-only, bounded, no symlinks."""
     model = lab_pbip.with_name(lab_pbip.stem + ".SemanticModel") / "definition" / "roles"
     names: set[str] = set()
-    if not model.is_dir() or model.is_symlink():
+    if not model.is_dir() or any(p.is_symlink() for p in (model, model.parent, model.parent.parent)):
         return names
     for n, f in enumerate(sorted(model.glob("*.tmdl"))):
         if n >= MAX_ROLE_FILES:

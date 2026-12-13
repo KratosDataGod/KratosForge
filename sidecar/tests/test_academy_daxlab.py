@@ -421,7 +421,7 @@ def test_role_and_user_join_the_connection_string_only_when_safe() -> None:
     assert daxlab.connection_string("127.0.0.1", 51234, GUID, "Region East") == base + ";Roles=Region East"
     assert daxlab.connection_string("127.0.0.1", 51234, GUID, "Region East", "ana@contoso.example") == \
         base + ";Roles=Region East;EffectiveUserName=ana@contoso.example"
-    for bad_role in ("East,West", "East;Password=x", "a=b", "'East'", "", " East", "x" * 101, 5):
+    for bad_role in ("East,West", "East;Password=x", "a=b", "'East'", "", " East", "East ", "x" * 101, 5):
         with pytest.raises(DaxLabError, match="role"):
             daxlab.connection_string("127.0.0.1", 51234, GUID, bad_role)
     for bad_user in ("ana", "ana@contoso", "ana@contoso.example;Roles=Admin", "a b@c.example", 7):
@@ -441,7 +441,8 @@ def test_helper_regex_accepts_exactly_what_python_builds() -> None:
     good = [daxlab.connection_string("127.0.0.1", 1),
             daxlab.connection_string("::1", 65535, GUID),
             daxlab.connection_string("127.0.0.1", 51234, GUID, "Region East"),
-            daxlab.connection_string("127.0.0.1", 51234, GUID, "R.1-x_y", "a.b+c@sub.contoso.example")]
+            daxlab.connection_string("127.0.0.1", 51234, GUID, "R.1-x_y", "a.b+c@sub.contoso.example"),
+            daxlab.connection_string("127.0.0.1", 51234, GUID, "A")]
     assert all(rx.match(c) for c in good)
     for bad in ("Data Source=localhost:1", "Data Source=127.0.0.1:1;Roles=East",
                 f"Data Source=127.0.0.1:1;Initial Catalog={GUID};Roles=East,West",

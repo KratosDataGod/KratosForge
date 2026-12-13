@@ -19,7 +19,7 @@ try {
     Reply @{ error = 'The helper got an unreadable request.' }
 }
 
-if ($req.connection -cnotmatch '^Data Source=(127\.0\.0\.1|\[::1\]):\d{1,5}(;Initial Catalog=[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}(;Roles=[A-Za-z0-9][A-Za-z0-9 _.-]{0,99}(;EffectiveUserName=[A-Za-z0-9._+-]{1,64}@[A-Za-z0-9-]{1,63}(\.[A-Za-z0-9-]{1,63}){1,8})?)?)?$') {
+if ($req.connection -cnotmatch '^Data Source=(127\.0\.0\.1|\[::1\]):\d{1,5}(;Initial Catalog=[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}(;Roles=[A-Za-z0-9](?:[A-Za-z0-9 _.-]{0,98}[A-Za-z0-9_.-])?(;EffectiveUserName=[A-Za-z0-9._+-]{1,64}@[A-Za-z0-9-]{1,63}(\.[A-Za-z0-9-]{1,63}){1,8})?)?)?$') {
     Reply @{ error = 'The helper refused the connection.' }
 }
 

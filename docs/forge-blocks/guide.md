@@ -41,6 +41,35 @@ fabric-desktop blocks library path/to/repo/forge-library
 problem. The first line of generated code is a comment naming the block, version, engine and settings,
 so the block can be reopened later; delete it if you don't want that link.
 
+## Recipes: several blocks as one notebook
+
+A recipe lists configured blocks in order, and `blocks compose` turns it into one notebook:
+
+```json
+{
+  "schema": "kratosforge/forge-recipe@1",
+  "name": "Clean customers",
+  "engine": "polars",
+  "inputs": ["customers"],
+  "steps": [
+    {"block": "cleansing.standardize_text", "config": {"source": "customers", "columns": ["email"], "case": "lower"}},
+    {"block": "quality.required_fields", "config": {"source": "clean_df", "columns": ["customer_id", "email"]}}
+  ]
+}
+```
+
+```
+fabric-desktop blocks compose clean-customers.json                       # print the code
+fabric-desktop blocks compose clean-customers.json --engine duckdb --out clean.ipynb
+```
+
+Every step is checked before anything is written. Each step's settings are checked as `generate` checks
+them, and each DataFrame a step reads must be in `inputs` or made by an earlier step. Every problem is
+listed by step, and a recipe with any problem writes nothing. `--out` writes a new notebook and never
+replaces a file. The notebook starts with a Markdown cell naming the steps and what they need, then each
+block's own cells. Nothing runs. Change `--engine` to write the same steps for DuckDB or PySpark, as long
+as every block has that engine. A step can carry a short `note`, shown in the first cell.
+
 ## What "verified" means
 
 Each block shows a status per place it can run:

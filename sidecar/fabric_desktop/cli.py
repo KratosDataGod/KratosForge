@@ -348,6 +348,11 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--config", default="{}", help="the configuration as JSON, or @file.json")
     p.add_argument("--name", required=True, help="the asset's name")
     p.add_argument("--folder", required=True, help="the library folder (a repository's forge-library folder, say)")
+    p = fb_sub.add_parser("compose", help="turn a recipe (several configured blocks, in order) into one notebook; "
+                                          "every step is checked first and nothing runs")
+    p.add_argument("recipe", help="the recipe JSON file (kratosforge/forge-recipe@1)")
+    p.add_argument("--engine", choices=["polars", "duckdb", "pyspark"], help="write it for this engine instead of the recipe's")
+    p.add_argument("--out", help="write a new .ipynb file (it must not exist yet); default: print the code")
     p = fb_sub.add_parser("library", help="list the assets in a library folder")
     p.add_argument("folder", help="the library folder")
     p.add_argument("--search", default="", help="only assets whose name, description or tags hold these words")
@@ -1269,6 +1274,8 @@ def _blocks(args: argparse.Namespace) -> int:
                 return 0
             print(json.dumps(gen, indent=2) if args.json else gen["code"], end="" if not args.json else "\n")
             return 0
+        if args.blocks_command == "compose":
+            return _blocks_compose(args)
         if args.blocks_command == "library":
             from .forge_blocks import library
             for a in library.list_assets(Path(args.folder), args.search):
@@ -1324,6 +1331,46 @@ def _compat_word(fb: Any, rows: dict) -> str:
         if word in statuses:
             return f"{word} on {sum(1 for s in statuses if s == word)} of {len(statuses)}" if word == "verified" else word
     return "unverified"
+
+
+def _blocks_compose(args: argparse.Namespace) -> int:
+    """blocks compose: a recipe file to a notebook (printed code, or a new .ipynb file)."""
+    from pathlib import Path
+
+    from .forge_blocks import recipe as fr
+    from .jsonfile import write_text
+    from .notebook import to_ipynb
+
+    path = Path(args.recipe)
+    if path.stat().st_size > 1024 * 1024:
+        print(f"{path} is larger than 1 MB; a recipe is a short list of block settings.")
+        return 2
+    data = json.loads(path.read_text(encoding="utf-8-sig"))
+    if isinstance(data, dict) and args.engine:
+        data["engine"] = args.engine
+    try:
+        nb = fr.compose(data)
+    except fr.RecipeError as exc:
+        print("The recipe can't be composed:")
+        for where, what in exc.problems.items():
+            for line in what:
+                print(f"  {where}: {line}")
+        return 1
+    for w in nb["warnings"]:
+        print(f"Note: {w}")
+    if not args.out:
+        print("\n\n".join(c["source"].rstrip("\n") for c in nb["cells"] if c["type"] == "code"))
+        return 0
+    out = Path(args.out)
+    if out.suffix != ".ipynb":
+        print("The new notebook's name must end in .ipynb")
+        return 2
+    if out.exists():
+        print(f"{out} already exists; pick a new name")
+        return 2
+    write_text(out, json.dumps(to_ipynb(nb["cells"], None), indent=1) + "\n", newline="\n")
+    print(f"Created {out}: {len(nb['steps'])} steps for {nb['engine']}. Nothing has run yet.")
+    return 0
 
 
 def _templates(args: argparse.Namespace) -> int:

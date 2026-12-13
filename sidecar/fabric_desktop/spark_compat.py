@@ -848,8 +848,9 @@ def split(str: Any, pattern: str, limit: int = -1) -> Column:  # noqa: A002 - Py
     parts, the last holding the rest, as in Spark. An empty pattern splits into characters."""
     s, limit = _arg(str), int(limit)
     if pattern == "":
-        chars = f"string_split({s}, '')"
-        return _sql(chars if limit <= 0 else f"{chars}[1:{limit}]")
+        # empty text is [""], as in Spark (DuckDB 2.0.1 splits '' around '' into []); the text is read once
+        chars = "string_split(kf_s, '')" if limit <= 0 else f"string_split(kf_s, '')[1:{limit}]"
+        return _sql(f"(list_transform([{s}], lambda kf_s: CASE WHEN kf_s = '' THEN [''] ELSE {chars} END))[1]")
     parts = f"regexp_split_to_array({s}, {_text(pattern)})"
     if limit <= 0:
         return _sql(parts)

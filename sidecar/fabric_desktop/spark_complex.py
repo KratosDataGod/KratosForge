@@ -123,7 +123,9 @@ def _size_tree(arg: exp.Expr, is_map: bool | None, ansi: bool = False) -> exp.Ex
     ANSI off (spark.sql.legacy.sizeOfNull), NULL with it on, as in Databricks SQL (``ansi``, WR-372)."""
     count = "CARDINALITY({a})" if is_map else "ARRAY_LENGTH({a})"
     empty = "NULL" if is_map is None or ansi else "-1"
-    nested = any(n.meta.get(_SIZED) for n in arg.walk())
+    # a size, or a call this module writes later (size(sequence(5, 1))), is read once: a second copy of the call
+    # isn't one it fixes (WR-382)
+    nested = any(n.meta.get(_SIZED) or n.meta.get(_WRITTEN) for n in arg.walk())
     new = _placed(f"CASE WHEN {{a}} IS NULL THEN {empty} ELSE CAST({count} AS INT) END", read_once=nested, a=arg)
     new.meta[_SIZED] = True
     return new
@@ -177,7 +179,9 @@ def spark_complex_results(statement: exp.Expression, ansi: bool = False) -> exp.
     # inner one's NULL for "not found" where Spark gives 0 (WR-374)
     # An inner one already written is read once by the outer one, so nesting grows the SQL linearly.
     for node in _mine(_innermost_first(statement, exp.ArrayContains, exp.ArrayPosition)):
-        nested = any(n.meta.get(_SEARCHED) for part in (node.this, node.expression) for n in part.walk())
+        # an inner search, or a call written later (array_position(sequence(5, 1), 4)), is read once (WR-382)
+        nested = any(n.meta.get(_SEARCHED) or n.meta.get(_WRITTEN) for part in (node.this, node.expression)
+                     for n in part.walk())
         if isinstance(node, exp.ArrayContains):
             new = _put(node, _placed("CASE WHEN {a} IS NULL OR {v} IS NULL THEN NULL WHEN LIST_CONTAINS({a}, {v}) "
                                      "THEN TRUE WHEN LIST_COUNT({a}) < ARRAY_LENGTH({a}) THEN NULL ELSE FALSE END",
@@ -385,6 +389,8 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
         if kind == "typeof" and _int_shift_type(arg, types) is not None:
             node.replace(exp.Literal.string("int"))  # a shift of an int is an int, though its SQL is a long
             continue
+        if kind == "sequence":
+            dtype = _sequence_end_type(arg, types)  # an element of an inner sequence has its type (WR-382)
         if dtype is None or dtype.is_type(exp.DataType.Type.UNKNOWN, exp.DataType.Type.NULL):
             continue
         is_map = dtype.is_type(exp.DataType.Type.MAP)
@@ -392,7 +398,7 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
         if kind == "size" and is_map:
             node.replace(_size_tree(value, True, bool(node.meta.get(_ANSI))))
         elif kind == "sequence":
-            _sequence(node, dtype, _arg_type(node.args["end"], types))
+            _sequence(node, dtype, _sequence_end_type(node.args["end"], types))
         elif kind == "explode" and is_map:
             _explode_map(node, value)
         elif kind == "lateral" and is_map:
@@ -843,7 +849,10 @@ def _sequence(node: exp.Expr, start: Any, end: Any) -> None:
         whole = max((start.this, end.this), key=_WHOLE.index).value
         if step is None:
             by = "CASE WHEN {s} <= {e} THEN 1 ELSE -1 END"
-            node.replace(_parse(_once(f"CAST(GENERATE_SERIES({{s}}, {{e}}, {by}) AS {whole}[])", **parts)))
+            # placed, not rebuilt from text: a sequence inside start or stop keeps its node, and is written in
+            # turn (WR-382)
+            node.replace(_placed(f"CAST(GENERATE_SERIES({{s}}, {{e}}, {by}) AS {whole}[])",
+                                 read_once=_nested_sequence(parts), **parts))
             return
         # a step that can't reach stop stops, as Spark's does; start = stop is [start] by any step (WR-381)
         node.replace(_placed(
@@ -879,6 +888,33 @@ def _illegal_steps(start: str, stop: str, step: str) -> str:
     """Spark's own words for a sequence step that can't reach stop (WR-381)."""
     return (f"ERROR('requirement failed: Illegal sequence boundaries: ' || CAST({start} AS VARCHAR) || ' to ' || "
             f"CAST({stop} AS VARCHAR) || ' by ' || CAST({step} AS VARCHAR))")
+
+
+def _nested_sequence(parts: dict[str, exp.Expr]) -> bool:
+    """A sequence inside start, stop or step: the outer one reads its parts once, so nesting grows linearly."""
+    return any(part.find(exp.GenerateSeries) is not None for part in parts.values())
+
+
+def _sequence_end_type(arg: exp.Expr, types: dict[int, Any]) -> Any:
+    """A sequence's start or stop type: its own, or, for an element of an inner sequence (element_at(sequence(k,
+    1), 1), sequence(...)[0]), the inner one's element type, the wider of its start's and stop's (WR-382)."""
+    own = _arg_type(arg, types)
+    if own is not None and not own.is_type(exp.DataType.Type.UNKNOWN, exp.DataType.Type.NULL):
+        return own
+    inner = arg.unnest()
+    if not (isinstance(inner, exp.Bracket) and isinstance(inner.this.unnest(), exp.GenerateSeries)):
+        return own
+    series = inner.this.unnest()
+    start = _sequence_end_type(series.args["start"], types)
+    end = _sequence_end_type(series.args["end"], types)
+    if start is None or end is None:
+        return own
+    if start.is_type(*_WHOLE) and end.is_type(*_WHOLE):
+        return max((start, end), key=lambda t: _WHOLE.index(t.this))
+    if start.is_type(*_DATES) and end.is_type(*_DATES):
+        return start if start.is_type(exp.DataType.Type.DATE) and end.is_type(exp.DataType.Type.DATE) else (
+            end if start.is_type(exp.DataType.Type.DATE) else start)
+    return own
 
 
 def _arg_type(arg: exp.Expr, types: dict[int, Any]) -> Any:

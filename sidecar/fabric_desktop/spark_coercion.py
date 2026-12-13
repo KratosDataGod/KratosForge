@@ -342,7 +342,7 @@ def _text_sql(value: str, t: Type, depth: int) -> str:
         # A float keeps its own shortest digits (0.1, where as a double it is 0.10000000149011612)
         name = f"kf_coerce_d{depth}"
         return (f"(LIST_TRANSFORM([TRY_CAST({value} AS {_duck_name(t)})], lambda {name}: "
-                f"{java_double_text(name, double=t[0] == 'double')}))[1]")
+                f"{java_double_text(name, kind=t[0].upper())}))[1]")
     if t[0] == "ts":
         return f"regexp_replace(CAST({value} AS VARCHAR), '[+-][0-9][0-9](:[0-9][0-9])?$', '')"
     return f"CAST({value} AS VARCHAR)"

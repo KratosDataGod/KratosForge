@@ -88,7 +88,8 @@ include = ["fabric_desktop*"]
 # The Rayfin CLI's pinned package.json and lockfile, installed as App Studio's app tools (fabricapps/tools.py)
 "fabric_desktop.fabricapps" = ["app_tools/*.json", "templates/*/*.json"]
 # Academy certification packs (academy/registry.py), one folder per certification.
-"fabric_desktop.academy" = ["packs/*/*.json", "packs/*/*/*", "packs/*/*/*/*"]
+"fabric_desktop.academy" = ["packs/*/*.json", "packs/*/*/*", "packs/*/*/*/*",
+                            "dax_query.ps1"]  # the DAX helper Windows PowerShell runs (daxlab.py)
 # Developer classes and talent trees (mastery/catalog.py).
 "fabric_desktop.mastery" = ["catalog/*.json", "catalog/classes/*.json"]
 # The commercial catalog: product families, editions and the feature registry (commercial/catalog.py).

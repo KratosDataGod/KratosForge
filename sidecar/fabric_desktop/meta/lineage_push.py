@@ -41,8 +41,8 @@ _GONE = ("ConnectionError", "ConnectTimeout", "ReadTimeout", "Timeout", "SSLErro
 
 def check_url(address: Any) -> str | None:
     """What's wrong with an ``openlineage_url``, or None when it can be used (or isn't set)."""
-    if address is None or address == "":
-        return None
+    if address is None or (isinstance(address, str) and not address.strip()):
+        return None  # blank is the same as not set: off
     if not isinstance(address, str):
         return "must be an address in quotes, like \"https://lineage.example/api/v1/lineage\""
     if len(address) > MAX_URL:

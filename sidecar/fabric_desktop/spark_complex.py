@@ -142,6 +142,8 @@ def mark_calls(statement: exp.Expression) -> exp.Expression:
     for node in statement.find_all(exp.Bracket):  # a[i] as written: Spark's index from 0 (WR-356)
         if not node.args.get("offset") and len(node.expressions) == 1 and not isinstance(node.expressions[0], exp.Slice):
             node.meta[_INDEX] = True
+        elif node.args.get("offset") == 1 and not node.args.get("safe") and len(node.expressions) == 1:
+            node.meta[_INDEX] = node.meta[_ELEMENT] = True  # element_at(a, i): Databricks' bounds (WR-377)
     return statement
 
 
@@ -207,6 +209,7 @@ def spark_complex_results(statement: exp.Expression, ansi: bool = False) -> exp.
         _mark(node, "reverse", node.this)
     for node in _mine(list(statement.find_all(exp.GenerateSeries))):
         _mark(node, "sequence", node.args["start"])
+        node.args["end"].meta[_ARG] = True  # its type too: the wider of the two is the elements' (WR-375)
     for lateral in _mine(list(statement.find_all(exp.Lateral))):
         call = lateral.this
         # exp.Inline: stack, json_tuple and inline, as spark_builtins_sql writes them after LATERAL VIEW
@@ -366,7 +369,8 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
         source = node.meta.pop("kf_complex_source", None)
         plain = bool(node.meta.pop(_PLAIN, False))
         # a shift's own argument, not the shift itself when it is in turn another fix's argument (typeof)
-        found = next((a for a in node.walk() if a.meta.get(_ARG) and not (kind == "int_shift" and a is node)), None)
+        found = next((a for a in node.walk() if a.meta.get(_ARG) and not (kind in ("int_shift", "sequence") and a is node)),
+                     None)  # a sequence that is in turn typeof's argument: its start (WR-375)
         if kind == "reverse":
             continue  # written by _reverse_arrays, innermost first, once every other fix is in
         if found is None:
@@ -382,14 +386,8 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
         value = source if source is not None else arg
         if kind == "size" and is_map:
             node.replace(_size_tree(value, True, bool(node.meta.get(_ANSI))))
-        elif kind == "sequence" and dtype.is_type(*exp.DataType.INTEGER_TYPES):
-            whole = "INT" if dtype.is_type(exp.DataType.Type.INT) else "BIGINT"
-            parts = {"s": node.args["start"], "e": node.args["end"]}
-            step = node.args.get("step")
-            if step is not None:
-                parts["b"] = step
-            by = "{b}" if step is not None else "CASE WHEN {s} <= {e} THEN 1 ELSE -1 END"
-            node.replace(_parse(_once(f"CAST(GENERATE_SERIES({{s}}, {{e}}, {by}) AS {whole}[])", **parts)))
+        elif kind == "sequence":
+            _sequence(node, dtype, _arg_type(node.args["end"], types))
         elif kind == "explode" and is_map:
             _explode_map(node, value)
         elif kind == "lateral" and is_map:
@@ -456,6 +454,7 @@ def _reverse_arrays(statement: exp.Expr, conn: Any) -> exp.Expr:
 
 
 _INDEX = "kf_complex_index"
+_ELEMENT = "kf_complex_element"  # an _INDEX bracket that is element_at's (from 1, and from the end below 0)
 
 
 def _index_offsets(statement: exp.Expr, conn: Any, ansi: bool = False) -> exp.Expr:
@@ -492,6 +491,10 @@ def _index_offsets(statement: exp.Expr, conn: Any, ansi: bool = False) -> exp.Ex
         if isinstance(node.this, (exp.Binary, exp.Concat)):  # concat(a, b)[n] is written a || b[n] (WR-363)
             node.set("this", exp.Paren(this=node.this))
         base, index = found.get(node.meta.pop(_INDEX), (None, None))
+        if node.meta.pop(_ELEMENT, False):
+            if ansi and _is_array(base):
+                node.replace(_ansi_element(node.this, node.expressions[0]))
+            continue
         if base is None:
             continue
         if base.is_type(exp.DataType.Type.MAP):
@@ -534,6 +537,23 @@ def _ansi_index(base: exp.Expr, index: exp.Expr) -> exp.Expr:
         f"LEN(struct_extract({_ANSI_INDEX}, 'a')) || ' elements. Use the SQL function `get()` to tolerate accessing "
         "element at invalid index and return NULL instead. If necessary set ansi_mode to false to bypass this error.') "
         f"ELSE struct_extract({_ANSI_INDEX}, 'a')[struct_extract({_ANSI_INDEX}, 'i') + 1] END))[1]", read="duckdb")
+    for name, value in (("kf_ix_base", base), ("kf_ix_index", index)):
+        next(c for c in template.find_all(exp.Column) if c.name == name).replace(value)
+    return template
+
+
+def _ansi_element(base: exp.Expr, index: exp.Expr) -> exp.Expr:
+    """WR-377: Databricks SQL's element_at(a, i) (ANSI on): an index past either end stops with
+    INVALID_ARRAY_INDEX_IN_ELEMENT_AT, in Databricks' words, where DuckDB gave NULL; try_element_at still gives NULL.
+    Read once through one lambda, as _ansi_index is."""
+    template = sqlglot.parse_one(
+        f"(LIST_TRANSFORM([{{'a': kf_ix_base, 'i': kf_ix_index}}], {_ANSI_INDEX} -> CASE "
+        f"WHEN ABS(struct_extract({_ANSI_INDEX}, 'i')) > LEN(struct_extract({_ANSI_INDEX}, 'a')) "
+        f"THEN ERROR('[INVALID_ARRAY_INDEX_IN_ELEMENT_AT] The index ' || struct_extract({_ANSI_INDEX}, 'i') || "
+        f"' is out of bounds. The array has ' || LEN(struct_extract({_ANSI_INDEX}, 'a')) || ' elements. Use "
+        "`try_element_at` to tolerate accessing element at invalid index and return NULL instead. If necessary set "
+        "ansi_mode to false to bypass this error.') "
+        f"ELSE struct_extract({_ANSI_INDEX}, 'a')[struct_extract({_ANSI_INDEX}, 'i')] END))[1]", read="duckdb")
     for name, value in (("kf_ix_base", base), ("kf_ix_index", index)):
         next(c for c in template.find_all(exp.Column) if c.name == name).replace(value)
     return template
@@ -794,6 +814,48 @@ def _array_shaped(node: exp.Expr) -> bool:
         return (isinstance(inner, exp.Transform) and isinstance(inner.expression, exp.Lambda)
                 and _array_shaped(inner.expression.this))
     return False
+
+
+_WHOLE = (exp.DataType.Type.TINYINT, exp.DataType.Type.SMALLINT, exp.DataType.Type.INT, exp.DataType.Type.BIGINT)
+_DATES = (exp.DataType.Type.DATE, exp.DataType.Type.TIMESTAMP, exp.DataType.Type.TIMESTAMPTZ,
+          exp.DataType.Type.TIMESTAMPLTZ, exp.DataType.Type.TIMESTAMPNTZ)
+
+
+def _sequence(node: exp.Expr, start: Any, end: Any) -> None:
+    """Spark's sequence: without a step it counts down when start is past stop, by 1 or by a day (DuckDB's
+    generate_series counts up only, and takes no dates); its elements are the wider of start's and stop's types
+    (tinyint to bigint, a date, or a timestamp); a date or timestamp step is added to start once per element
+    (start + i * step, so 2024-01-31 by a month reaches 2024-03-31, where DuckDB's series adds it to the last
+    value and gives 2024-03-29) (WR-375). Left as DuckDB's when either type isn't known or is another type."""
+    if end is None or end.is_type(exp.DataType.Type.UNKNOWN, exp.DataType.Type.NULL):
+        return
+    parts = {"s": node.args["start"], "e": node.args["end"]}
+    step = node.args.get("step")
+    if step is not None:
+        parts["b"] = step
+    if start.is_type(*_WHOLE) and end.is_type(*_WHOLE):
+        whole = max((start.this, end.this), key=_WHOLE.index).value
+        by = "{b}" if step is not None else "CASE WHEN {s} <= {e} THEN 1 ELSE -1 END"
+        node.replace(_parse(_once(f"CAST(GENERATE_SERIES({{s}}, {{e}}, {by}) AS {whole}[])", **parts)))
+        return
+    if not (start.is_type(*_DATES) and end.is_type(*_DATES)):
+        return
+    if start.is_type(exp.DataType.Type.DATE) and end.is_type(exp.DataType.Type.DATE):
+        kind = "DATE"
+    elif any(t.is_type(exp.DataType.Type.TIMESTAMPTZ, exp.DataType.Type.TIMESTAMPLTZ) for t in (start, end)):
+        kind = "TIMESTAMPTZ"
+    else:
+        kind = "TIMESTAMP"
+    point = "TIMESTAMPTZ" if kind == "TIMESTAMPTZ" else "TIMESTAMP"
+    by = "{b}" if step is not None else "CASE WHEN {s} <= {e} THEN INTERVAL 1 DAY ELSE -INTERVAL 1 DAY END"
+    # DuckDB's series has at least as many values as Spark's (a month added again and again can only fall back a
+    # day at a month's end), so its length bounds i; each value past stop is dropped
+    values = (f"LIST_TRANSFORM(RANGE(LEN(GENERATE_SERIES(CAST({{s}} AS {point}), CAST({{e}} AS {point}), {by}))), "
+              f"kf_i -> CAST(CAST({{s}} AS {point}) + {by} * kf_i AS {kind}))")
+    kept = f"LIST_FILTER({values}, kf_v -> CASE WHEN {{s}} <= {{e}} THEN kf_v <= {{e}} ELSE kf_v >= {{e}} END)"
+    # start, stop and step are read once, outside the lambdas: a column named kf_i or kf_v isn't shadowed
+    node.replace(_placed(f"CASE WHEN {{s}} IS NULL OR {{e}} IS NULL THEN NULL ELSE {kept} END", read_once=True,
+                         **parts))
 
 
 def _arg_type(arg: exp.Expr, types: dict[int, Any]) -> Any:

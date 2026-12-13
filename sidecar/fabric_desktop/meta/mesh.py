@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..jsonfile import write_text
 from ..redact import one_line
+from . import lineage_push
 
 if TYPE_CHECKING:
     from .project import Project
@@ -523,6 +524,9 @@ def validate(project: Project) -> list[str]:
         for d in (project.environments.get(env, {}).get("workspaces") or {}):
             if d not in DESIGNATIONS:
                 errors.append(f"environments.toml: {env} has an unknown workspace designation {d}")
+        address = project.environments.get(env, {}).get("openlineage_url")
+        if (why := lineage_push.check_url(address)) is not None:
+            errors.append(f"environments.toml: {env} openlineage_url {why}")
     for p in project.products.values():
         where = f"products/{p.name}"
         if not _NAME.fullmatch(p.name):

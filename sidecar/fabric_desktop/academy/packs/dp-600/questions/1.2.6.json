@@ -27,9 +27,9 @@
       "answer": [
         "b"
       ],
-      "explanation": "A .pbit template holds the report pages and visuals, the data model definition and all query definitions, but no data, so each analyst connects to their own data. (a) is wrong because a .pbids file only describes one connection; it carries no pages, model or queries. (c) is wrong because a .pbix still contains the imported data even if visuals are filtered. (d) is wrong because publishing the .pbix shares the lead's report and data rather than giving analysts a starting point for their own.",
+      "explanation": "A .pbit template holds the report pages and visuals, the data model definition and all query definitions, but doesn't contain any data, and it's a starting point for a new report's layout, data model and queries; each analyst then connects to their own data. (a) is wrong because what gives a starting point with the pages, data model and queries is a template, a .pbit file. (c) and (d) are wrong because they share the .pbix report, while only a template leaves out the data, which is why templates are smaller than reports.",
       "source": "https://learn.microsoft.com/en-us/power-bi/create-reports/desktop-templates",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -41,7 +41,7 @@
           "text": "The template includes the model's relationships and measures."
         },
         {
-          "text": "The template includes the rows that were imported into the model."
+          "text": "The template carries the modeler's credentials, so authors connect to the data with them."
         },
         {
           "text": "A visual filter value such as Company = Contoso can be saved in the template's metadata."
@@ -56,9 +56,9 @@
         "yes",
         "yes"
       ],
-      "explanation": "1 Yes: a template contains the data model definition, including the schema, relationships and measures. 2 No: templates don't contain any data, which is why they're smaller than the report. 3 Yes: report metadata can be saved with data values, such as a filter value of Contoso on a visual. 4 Yes: when you open a template, a dialog can ask for values for the parameters defined in the report it's based on.",
+      "explanation": "1 Yes: a template contains the data model definition, including the schema, relationships and measures. 2 No: after any parameters are provided, the author is prompted for the location of the underlying data and connects based on their own credentials. 3 Yes: report metadata can be saved with data values, such as a filter value of Contoso on a visual. 4 Yes: when you open a template, a dialog can ask for values for the parameters defined in the report it's based on.",
       "source": "https://learn.microsoft.com/en-us/power-bi/create-reports/desktop-templates",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -228,9 +228,9 @@
       "answer": [
         "b"
       ],
-      "explanation": "PBIDS files support only a single data source in one file, and specifying more than one results in an error, so each source needs its own file. (a) is wrong because more than one data source in a file is an error. (c) is wrong because options doesn't hold a second data source. (d) is wrong because Export PBIDS exports the one data source you select in Data source settings.",
+      "explanation": "PBIDS files support only a single data source in one file, and specifying more than one results in an error, so each source needs its own file. (a) and (c) are wrong because a file supports a single data source, wherever the second one is put. (d) is wrong because Export PBIDS exports the one data source you select in Data source settings.",
       "source": "https://learn.microsoft.com/en-us/power-bi/connect-data/desktop-data-sources",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -258,9 +258,9 @@
       "answer": [
         "c"
       ],
-      "explanation": "You create a .pbids file from File, Options and settings, Data source settings: select the data source and choose Export PBIDS. (a) is wrong because that exports a .pbit template, and renaming it doesn't make it a data source file. (b) is wrong because Manage parameters edits query parameters and has no .pbids export. (d) is wrong because Save as saves a report, not a data source file.",
+      "explanation": "You create a .pbids file from File, Options and settings, Data source settings: select the data source and choose Export PBIDS, then name the file in the Save As dialog. (a), (b) and (d) are wrong because Export PBIDS in Data source settings is how the page has Power BI Desktop generate the file; otherwise you create it by hand in a text editor.",
       "source": "https://learn.microsoft.com/en-us/power-bi/connect-data/desktop-data-sources",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -288,9 +288,9 @@
       "answer": [
         "a"
       ],
-      "explanation": "In live connection mode you can't modify the data model itself, but you can create report measures, along with calculated columns, visual calculations and calculated tables. (b) is wrong because the data model can't be changed in a live connection, and modeling is disabled. (c) is wrong because workspace members can't replace the original shared report; they're prompted to rename the file. (d) is wrong because you can't add new tables to the model in live connection mode.",
+      "explanation": "In live connection mode you can't modify the data model itself, but you can create report measures, along with calculated columns, visual calculations and calculated tables. (b) is wrong because the data model itself can't be modified in a live connection. (c) is wrong because workspace members can't replace the original shared report; they're prompted to rename the file. (d) is wrong because you can't add new tables to the model in live connection mode.",
       "source": "https://learn.microsoft.com/en-us/power-bi/connect-data/desktop-report-lifecycle-datasets",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -343,9 +343,9 @@
         "c",
         "d"
       ],
-      "explanation": "Owners assign Build to specific users or security groups on the Manage permissions page. An Admin or Member publishing an app can give app users Build on the underlying models. Users with at least the Contributor role have Build on the workspace's models and can copy its reports. A user with Reshare and Build who shares a report can give recipients Build. (e) is wrong because the developers must edit and copy reports in the workspace, which the read-only Viewer role doesn't allow. (f) is wrong because promoting helps others discover a model; it grants no permission.",
+      "explanation": "Owners assign Build to specific users or security groups on the Manage permissions page. An Admin or Member publishing an app can give app users Build on the underlying models. Users with at least the Contributor role have Build on the workspace's models and permission to copy its reports. A user with Reshare and Build who shares a report can give recipients Build. (e) is wrong because the page gives permission to copy reports in a workspace to users with at least the Contributor role. (f) is wrong because promoting the model isn't one of the ways the page lists to give Build permission.",
       "source": "https://learn.microsoft.com/en-us/power-bi/connect-data/service-datasets-build-permissions",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -411,9 +411,9 @@
       "id": "1.2.6-q12",
       "type": "yesno",
       "stem": "A data team plans to hand out Power BI data source (.pbids) files to new report authors. For each statement, choose Yes if it is true. Otherwise, choose No.",
-      "explanation": "A .pbids file doesn't include authentication information or table and schema information: Desktop prompts for credentials and then shows the Navigator to select tables, so statements 1 and 3 are No. If mode is missing or null, the user is prompted to choose DirectQuery or Import, so statement 2 is Yes. The dataflow example uses the powerbi-dataflows protocol with the workspace ID in its address, so statement 4 is Yes.",
+      "explanation": "A .pbids file doesn't include authentication information or table and schema information: Desktop prompts for credentials and then shows the Navigator to select tables, so statements 1 and 3 are No. If mode is missing or null, the user is prompted to choose DirectQuery or Import, so statement 2 is Yes. Some data sources return an error if columns are encrypted, for example two or more encrypted columns in an Azure SQL Database during an Import, so statement 4 is Yes.",
       "source": "https://learn.microsoft.com/en-us/power-bi/connect-data/desktop-data-sources",
-      "version": 1,
+      "version": 2,
       "status": "draft",
       "parts": [
         {
@@ -426,7 +426,7 @@
           "text": "The file can name the tables to load, so the Navigator dialog is skipped."
         },
         {
-          "text": "A file can point to the dataflows in a workspace by the workspace's ID."
+          "text": "Importing from an Azure SQL Database where two columns are encrypted can return an error."
         }
       ],
       "answer": [
@@ -558,9 +558,9 @@
       "id": "1.2.6-q16",
       "type": "single",
       "stem": "A contractor got Build on a semantic model through an app that granted Build to its audience. The contractor was removed from the app's audience, but can still build reports on the model. What else must the owner do?",
-      "explanation": "Removing someone from an app's audience doesn't automatically remove their Reshare and Build permissions; after updating the app's audience, you revoke Build on the semantic model, for example through Manage direct access. (a) is wrong because the Viewer role doesn't give Build by default, so removing it doesn't remove the Build the app granted. (c) is wrong because removing Reshare leaves the Build permission in place. (d) is wrong because the permissions aren't removed automatically; they must be removed separately.",
+      "explanation": "Removing people's access to an app doesn't automatically remove their Reshare and Build permissions; after updating the app's audience, you remove Build on the semantic model, for example through Manage direct access. (a) is wrong because the contractor's Build came from the app, and the page's fix is to remove that permission on the semantic model, not to change a workspace role. (c) is wrong because removing Reshare leaves the Build permission in place. (d) is wrong because the permissions aren't removed automatically; they must be removed separately.",
       "source": "https://learn.microsoft.com/en-us/power-bi/connect-data/service-datasets-build-permissions",
-      "version": 1,
+      "version": 2,
       "status": "draft",
       "options": [
         {
@@ -618,9 +618,9 @@
       "id": "1.2.6-q18",
       "type": "order",
       "stem": "An analyst builds a new report in Power BI Desktop on a certified shared semantic model and publishes it. Put the steps in order.",
-      "explanation": "You start from Get data, Power BI semantic models, which opens the OneLake catalog, where you can filter to Endorsed in your org. You select the model and choose Connect, and Desktop loads its fields and values. You then build the report on them and publish it by selecting Publish and choosing a workspace.",
+      "explanation": "You start from Get data, Power BI semantic models, which opens the OneLake catalog, where you can filter to semantic models Endorsed in your org. You select the model and choose Connect to establish a live connection to it. You then build the report on its fields and publish it by selecting Publish and choosing a workspace.",
       "source": "https://learn.microsoft.com/en-us/power-bi/connect-data/desktop-report-lifecycle-datasets",
-      "version": 1,
+      "version": 2,
       "status": "draft",
       "options": [
         {

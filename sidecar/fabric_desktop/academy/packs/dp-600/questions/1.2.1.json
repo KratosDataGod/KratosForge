@@ -27,9 +27,9 @@
       "answer": [
         "b"
       ],
-      "explanation": "By default, switching branch and checking out a new branch need the workspace Admin role. A workspace admin can turn on the workspace setting Allow users with at least Contributor role to change Git branch, which needs an active Git connection; Contributors and Members with write access to all items can then switch and create branches. (a) is wrong because there's no tenant-level switch for this; it's set per workspace. (c) is wrong because the Member role alone doesn't allow switching branches while the setting is off. (d) is wrong because Git-side permissions don't override the Fabric workspace role needed to change the connection.",
+      "explanation": "By default, switching branch and checking out a new branch need the workspace Admin role. A workspace admin can turn on the workspace setting Allow users with at least Contributor role to change Git branch, which needs an active Git connection; Contributors and Members with write access to all items can then switch and create branches. (a) is wrong because the setting is configured per workspace, and there's no tenant-level switch for it. (c) is wrong because the Member role alone doesn't allow switching branches while the setting is off. (d) is wrong because the actions you can take depend on your permissions in both the workspace and the Git repo, and by default switching and checking out branches need the workspace Admin role.",
       "source": "https://learn.microsoft.com/en-us/fabric/cicd/git-integration/git-get-started",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -57,9 +57,9 @@
       "answer": [
         "b"
       ],
-      "explanation": "For a workspace with hundreds of items, the guidance is to split it into smaller sets of items, each in its own workspace, linked either to a different Git branch or to a single branch organized into different folders. With one branch, each workspace connects to its own folder. (a) is wrong because a workspace connects to one branch and one folder at a time. (c) is wrong because Git submodules aren't supported. (d) is wrong because Fabric Git integration works at the workspace level; you don't connect individual items.",
+      "explanation": "For a workspace with hundreds of items, the guidance is to split it into smaller sets of items, each in its own workspace, linked either to a different Git branch or to a single branch organized into different folders. With one branch, each workspace connects to its own folder. (a) and (d) are wrong because the guidance is to place each set of items in a separate workspace, linked to its own branch or folder, rather than to connect one workspace to several folders or connect item groups on their own. (c) is wrong because Git submodules aren't supported.",
       "source": "https://learn.microsoft.com/en-us/fabric/cicd/git-integration/git-integration-process",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -177,39 +177,39 @@
       "answer": [
         "b"
       ],
-      "explanation": "Commits are limited to 25 MB with the Azure DevOps connector using a service principal, and to 125 MB with the default single sign-on Microsoft Entra account (user principal). A 60 MB commit fits the user limit but not the service principal one. (a) is wrong because service principals can commit; the limit is on size. (c) is wrong because no 10 MB rule is documented; the documented maximum file size is 25 MB, and the same commit works for a user. (d) is wrong because cross-geo export is about regions, and it would block the user's commit as well.",
+      "explanation": "Commits are limited to 25 MB with the Azure DevOps connector using a service principal, and to 125 MB with the default single sign-on Microsoft Entra account (user principal). A 60 MB commit fits the user limit but not the service principal one. (a) is wrong because service principals can commit; the limit is on size. (c) is wrong because the documented maximum file size is 25 MB, and the same commit works for a user. (d) is wrong because the cross-geo export requirement depends on the regions of the workspace and the repo, not on who commits, so it would affect the user's commit too.",
       "source": "https://learn.microsoft.com/en-us/fabric/cicd/git-integration/git-integration-process",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
       "id": "1.2.1-q6",
       "type": "single",
-      "stem": "A Contributor in a Git-connected workspace can see the Git status and update the workspace from Git, but every commit fails. In Azure Repos, she has only Read=Allow on the repository, and main has no branch policy. What does she need?",
+      "stem": "A notebook in the Dev workspace uses that workspace's identity, and a developer commits the notebook to the connected Git branch. The team plans to bring it into other workspaces from Git, including one made with Branch out to another workspace. What should the team know?",
       "options": [
         {
           "id": "a",
-          "text": "The Admin role in the workspace"
+          "text": "It can be updated from Git only in a workspace connected to the same identity"
         },
         {
           "id": "b",
-          "text": "Contribute=Allow on the repository"
+          "text": "Each Update from Git switches it to that workspace's own identity"
         },
         {
           "id": "c",
-          "text": "Create branch=Allow on the repository"
+          "text": "Branch out is exempt, because it copies the source workspace's identity"
         },
         {
           "id": "d",
-          "text": "A reconnection of the workspace under her account"
+          "text": "Its identity must be set again by hand after every update from Git"
         }
       ],
       "answer": [
-        "b"
+        "a"
       ],
-      "explanation": "Committing workspace changes needs Read=Allow and Contribute=Allow in Git, and the branch policy must allow direct commit; the Contributor workspace role, with write permission on all items, covers the Fabric side. Updating from Git needs only Read=Allow, which is why that works. (a) is wrong because the Admin role isn't needed to commit; Contributor is enough in the workspace. (c) is wrong because Create branch is for creating branches, not for committing to the connected one. (d) is wrong because disconnecting needs no Git permissions and wouldn't help her commit.",
+      "explanation": "If you use a workspace identity in an item and commit it to Git, it can be updated back to a Fabric workspace only in a workspace connected to the same identity, and this also affects features like branch out. (b) is wrong because the item isn't switched to another workspace's identity; it can be updated only where the same identity is connected. (c) is wrong because the guidance warns that the restriction also affects branch out. (d) is wrong because the restriction is about which workspaces the item can be updated into, not about setting the identity again after an update.",
       "source": "https://learn.microsoft.com/en-us/fabric/cicd/git-integration/git-integration-process",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -280,9 +280,9 @@
       "answer": [
         "b"
       ],
-      "explanation": "When the folder structures differ you must commit before updating, because updating first lets the Git folder structure overwrite the workspace folder structure. When you can't commit to the connected branch, check out a new branch, commit the folder changes there, then merge them into the original branch through a pull request. (a) is wrong because updating first overwrites the workspace's folder structure with Git's. (c) is wrong because folders are part of what Git integration syncs; moving items to the root throws the structure away. (d) is wrong because a reconnect still meets the same branch policy and the same folder difference.",
+      "explanation": "When the folder structures differ you must commit before updating, because updating first lets the Git folder structure overwrite the workspace folder structure. When you can't commit to the connected branch, check out a new branch, commit the folder changes there, then merge them into the original branch through a pull request. (a) is wrong because updating first overwrites the workspace's folder structure with Git's. (c) and (d) are wrong because, when you can't commit to the connected branch because of a branch policy, the recommended path is to check out a new branch, commit the folder changes there and merge them through a pull request.",
       "source": "https://learn.microsoft.com/en-us/fabric/cicd/git-integration/git-integration-process",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -310,9 +310,9 @@
       "answer": [
         "c"
       ],
-      "explanation": "The tenant admin must enable cross-geo export when the workspace and the Azure repo are in different regions; this restriction doesn't apply to GitHub. (a) is wrong because nothing requires moving the workspace to the repository's region. (b) is wrong because a service principal doesn't change the region rule. (d) is wrong because the restriction is a tenant setting, and the workspace setting for Contributors only concerns changing branches.",
+      "explanation": "The tenant admin must enable cross-geo export when the workspace and the Azure repo are in different regions; this restriction doesn't apply to GitHub. (a) is wrong because the documented requirement for different regions is that the tenant admin enable cross-geo export, not that the workspace move. (b) is wrong because a service principal doesn't change the region rule. (d) is wrong because the restriction is a tenant setting, and the workspace setting for Contributors only concerns changing branches.",
       "source": "https://learn.microsoft.com/en-us/fabric/cicd/git-integration/git-integration-process",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {

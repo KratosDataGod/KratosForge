@@ -27,9 +27,9 @@
       "answer": [
         "b"
       ],
-      "explanation": "A workspace can be assigned to a stage only if it isn't assigned to any other deployment pipeline, so you unassign it from the old pipeline first. (a) is wrong because you're already the workspace admin, which is the role assignment needs. (c) is wrong because the workspace must reside on a Fabric capacity, and no license lets a workspace sit in two pipelines. (d) is wrong because deployment rules change data sources, parameters or a notebook's default lakehouse for items in a stage; they don't assign workspaces.",
+      "explanation": "A workspace can be assigned to a stage only if it isn't assigned to any other deployment pipeline, so you unassign it from the old pipeline first. (a) is wrong because you're already the workspace admin, which is the role assignment needs. (c) is wrong because the workspace must reside on a Fabric capacity, and no license lets a workspace sit in two pipelines. (d) is wrong because a workspace appears in the list only when it meets the assignment conditions, and one of them is that it isn't assigned to any other pipeline; no rule changes that.",
       "source": "https://learn.microsoft.com/en-us/fabric/cicd/deployment-pipelines/assign-pipeline",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -57,9 +57,9 @@
       "answer": [
         "a"
       ],
-      "explanation": "A stage must be vacant before you assign a workspace to it, so you unassign the current workspace first, and unassigning a workspace loses the stage's deployment history and configured rules. (b) is wrong because each stage has one workspace. (c) is wrong because deploying copies content into the workspace already assigned to the target stage; it doesn't switch workspaces. (d) is wrong because names pair items, not workspaces, and a rename doesn't assign anything to the stage.",
+      "explanation": "A stage must be vacant before you assign a workspace to it, so you unassign the current workspace first, and unassigning a workspace loses the stage's deployment history and configured rules. (b) is wrong because to assign a workspace to a stage that already has one, you must unassign the current workspace first. (c) is wrong because a deployment doesn't change which workspace is assigned; the page's way to replace it is to unassign the current workspace and assign the new one. (d) is wrong because name, type and folder are pairing criteria for items, not for workspaces, and a rename doesn't assign anything to the stage.",
       "source": "https://learn.microsoft.com/en-us/fabric/cicd/deployment-pipelines/assign-pipeline",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -138,9 +138,9 @@
       "answer": [
         "c"
       ],
-      "explanation": "Different from source covers deployment rules that were set for an item but not applied yet; rules take effect only at the next deployment to that stage, and the comparison already uses the new rule. (a) is wrong because an unpaired item isn't created by adding a rule; pairing happens on assignment or deployment. (b) is wrong because a refresh changes the model's data, while the comparison looks at the item itself, such as its schema and properties. (d) is wrong because the page's reasons for Different from source are changes to the item's content or rules not yet applied, and nothing in either stage's content changed.",
+      "explanation": "Different from source covers deployment rules that were set for an item but not applied yet; rules take effect only at the next deployment to that stage, and a comparison made before then is based on the new rule. (a) is wrong because pairing is created only once, during the first deployment of one stage to another or during assignment of a workspace, not by adding a rule. (b) and (d) are wrong because the page's reasons for Different from source are a schema change, a property change such as a name change, or deployment rules not yet applied, and nothing in either stage's item changed.",
       "source": "https://learn.microsoft.com/en-us/fabric/cicd/deployment-pipelines/compare-pipeline-content",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -158,7 +158,7 @@
           "text": "If the parameter named in a parameter rule is removed in the source stage, the next deployment fails."
         },
         {
-          "text": "Unassigning a workspace from its stage and assigning it again keeps the stage's deployment rules."
+          "text": "If an item with a rule is deleted from the stage and deployed there again later, its rule is restored."
         }
       ],
       "answer": [
@@ -167,9 +167,9 @@
         "yes",
         "no"
       ],
-      "explanation": "1 No: deployment rules can't be created in the development stage; you create them in the target stage. 2 Yes: you must be the owner of an item to create its rules. 3 Yes: if a data source or parameter in a rule is changed or removed in the source stage, the rule becomes invalid and deployment fails. 4 No: unassigning and reassigning a workspace loses its rules, and you must configure them again.",
+      "explanation": "1 No: deployment rules can't be created in the development stage; you create them in the target stage. 2 Yes: you must be the owner of an item to create its rules. 3 Yes: if a data source or parameter in a rule is changed or removed in the source stage, the rule isn't valid anymore and deployment fails. 4 No: when an item is removed or deleted, its rules are deleted too, and they can't be restored.",
       "source": "https://learn.microsoft.com/en-us/fabric/cicd/deployment-pipelines/create-rules",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -197,9 +197,9 @@
       "answer": [
         "d"
       ],
-      "explanation": "Data source credentials and refresh schedules are among the semantic model properties a deployment doesn't copy, so they're configured in the target stage. (a) is wrong because rules change data sources, parameters or a default lakehouse, not schedules, and they are created in the target stage. (b) is wrong because Select related adds dependent items to the deployment; it doesn't copy settings that are never copied. (c) is wrong because credentials and the refresh schedule are among the properties a deployment never copies, so they still have to be set in Production whatever the workspace assignment.",
+      "explanation": "Data source credentials and refresh schedules are among the semantic model properties a deployment doesn't copy, so they're configured in the target stage. (a) is wrong because deployment rules are supported for data sources and parameters, while the refresh schedule is a property that isn't copied. (b) is wrong because Select related selects the related items that provide dependencies to the items you deploy; it doesn't copy settings that are never copied. (c) is wrong because credentials and the refresh schedule are among the properties a deployment never copies, so they still have to be set in Production whatever the workspace assignment.",
       "source": "https://learn.microsoft.com/en-us/fabric/cicd/deployment-pipelines/understand-the-deployment-process",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -265,9 +265,9 @@
       "answer": [
         "a"
       ],
-      "explanation": "The change review window supports schema changes for textual item types, which today are semantic models (excluding data modeling format v1) and dataflows, so Compare is disabled for an unsupported item type. (b) is wrong because Different from source means the item has a paired item in the source stage. (c) is wrong because the page doesn't make Compare depend on the target workspace role. (d) is wrong because pending rules are one reason for the Different label label, not a reason to disable Compare.",
+      "explanation": "The change review window supports schema changes for textual item types, which today are semantic models (excluding data modeling format v1) and dataflows, so Compare is disabled for an unsupported item type. (b) is wrong because Different from source means the item has a paired item in the source stage. (c) is wrong because the page doesn't make Compare depend on the target workspace role. (d) is wrong because pending rules are one reason for the Different label, not a reason to disable Compare.",
       "source": "https://learn.microsoft.com/en-us/fabric/cicd/deployment-pipelines/compare-pipeline-content",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -295,9 +295,9 @@
       "answer": [
         "c"
       ],
-      "explanation": "A deployed Direct Lake semantic model doesn't bind automatically to items in the target stage. For Direct Lake on SQL you use a data source rule to bind it to the item in the target stage (Direct Lake on OneLake uses M parameters and parameter rules instead). (a) is wrong because the rule belongs on the semantic model, and lakehouses don't take parameter rules. (b) is wrong because default lakehouse rules are for notebooks. (d) is wrong because Select related only adds dependencies to the deployment; it doesn't change Direct Lake binding.",
-      "source": "https://learn.microsoft.com/en-us/fabric/cicd/deployment-pipelines/assign-pipeline",
-      "version": 1,
+      "explanation": "A deployed Direct Lake semantic model doesn't bind automatically to items in the target stage. For Direct Lake on SQL you use data source rules to bind it to an item in the target stage (Direct Lake on OneLake uses M parameters and parameter rules instead). (a) is wrong because parameter rules can only be used with semantic models and dataflows, not lakehouses. (b) is wrong because for Direct Lake on SQL the page says to use data source rules. (d) is wrong because Select related only selects the related items that provide dependencies; the deployed model still binds to the lakehouse in the source stage.",
+      "source": "https://learn.microsoft.com/en-us/fabric/cicd/deployment-pipelines/understand-the-deployment-process",
+      "version": 2,
       "status": "draft"
     },
     {
@@ -381,19 +381,19 @@
       "id": "1.2.3-q12",
       "type": "yesno",
       "stem": "A semantic model and its report are deployed from Test to a Production stage where both are already paired with earlier copies. For each statement, choose Yes if it is true. Otherwise, choose No.",
-      "explanation": "Deployment overwrites the paired target item's content, including report pages and visuals, so statement 2 is Yes. For semantic models, role assignments and endorsement settings aren't copied, so statements 1 and 3 are No. The target item's ID, URL and permissions stay the same, so statement 4 is Yes.",
+      "explanation": "Deployment overwrites the paired target item's content, including report pages and visuals, so statement 2 is Yes. Data isn't copied, only metadata, so statement 1 is No. App content and settings aren't copied, and you update apps separately, so statement 3 is No. The target item's ID, URL and permissions stay the same, so statement 4 is Yes.",
       "source": "https://learn.microsoft.com/en-us/fabric/cicd/deployment-pipelines/understand-the-deployment-process",
-      "version": 1,
+      "version": 2,
       "status": "draft",
       "parts": [
         {
-          "text": "The Production model's role assignments are replaced with the role assignments from Test."
+          "text": "The imported data in the Production model is replaced with the data from Test."
         },
         {
           "text": "The report's pages and visuals in Production are replaced with the ones from Test."
         },
         {
-          "text": "The Production model's endorsement setting is replaced with the setting from Test."
+          "text": "The Production workspace's app is updated with the new report automatically."
         },
         {
           "text": "The Production model keeps its own ID and URL after the deployment."
@@ -448,9 +448,9 @@
       "id": "1.2.3-q14",
       "type": "single",
       "stem": "A semantic model named Sales was renamed Sales Model in Development and then deployed through Test to Production. In Production's deployment history, the release manager can't find Sales Model in any deployment before the rename. Why?",
-      "explanation": "Deployment history displays an item's name during deployment, and when you change an item's name, history treats it as a new item that appears in the log for the first time after it's deployed. (a) is wrong because the log lists up to the 1000 most recent deployments. (c) is wrong because the Note column shows a note only if one exists, and detailed information is displayed for deployments from June 2022. (d) is wrong because each row of the log is a single deployment, and the log lists all past deployments.",
+      "explanation": "Deployment history displays an item's name during deployment, and when you change an item's name, history treats it as a new item that appears in the log for the first time after it's deployed. (a) is wrong because the log lists up to the 1000 most recent deployments. (c) is wrong because the Note column shows a note only if one exists, and detailed information is displayed for deployments from June 2022. (d) is wrong because each row of the log is a deployment, and its Items column lists the deployed items by category.",
       "source": "https://learn.microsoft.com/en-us/fabric/cicd/deployment-pipelines/deployment-history",
-      "version": 1,
+      "version": 2,
       "status": "draft",
       "options": [
         {

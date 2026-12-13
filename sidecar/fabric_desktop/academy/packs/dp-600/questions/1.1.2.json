@@ -27,9 +27,9 @@
       "answer": [
         "c"
       ],
-      "explanation": "Build lets a user build new content from the semantic model and find content that uses it. (a) is wrong because Write lets her republish the model and change it through XMLA, which she must not do. (b) is wrong because Reshare only lets her grant others access to the model. (d) is wrong because a workspace role gives her access to the whole workspace and edit rights, wider than one item needs.",
+      "explanation": "Build lets a user build new content from the semantic model and find content that uses it. (a) is wrong because Write lets her republish the model and change it through XMLA, which she must not do. (b) is wrong because Reshare only lets her grant others access to the model. (d) is wrong because the Contributor role gives her Write permission on the model through her workspace role, which lets her republish it.",
       "source": "https://learn.microsoft.com/en-us/power-bi/connect-data/service-datasets-permissions",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -117,9 +117,9 @@
       "answer": [
         "b"
       ],
-      "explanation": "When RLS is defined, users with only Read or Build permission can't read data unless they belong to an RLS role, while users with Write permission read data whatever their role membership. (a) is wrong because RLS doesn't fall back to showing everything to people outside the roles. (c) is wrong because Write permission reads data regardless of RLS roles. (d) is wrong because Build doesn't bypass RLS; it's Write that does.",
+      "explanation": "When RLS is defined, users with only Read or Build permission can't read data unless they belong to an RLS role, while users with Write permission read data whatever their role membership. (a) is wrong because Omar has only Build and belongs to no RLS role, so he can't read data. (c) is wrong because Write permission reads data regardless of RLS roles. (d) is wrong because a user with only Build can't read data outside the RLS roles; it's Write that reads data regardless of them.",
       "source": "https://learn.microsoft.com/en-us/power-bi/connect-data/service-datasets-permissions",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -231,7 +231,7 @@
     {
       "id": "1.1.2-q8",
       "type": "multiple",
-      "stem": "Sales reps see a Power BI app whose report reads a lakehouse in Direct Lake mode through single sign-on. The reps have no workspace role, and the report shows no data for them. Which two changes let them see the data without giving them a workspace role? Each correct answer is a complete solution.",
+      "stem": "Sales reps see a Power BI app whose report reads a lakehouse in Direct Lake on SQL analytics endpoint mode through single sign-on. The reps have no workspace role, and the report shows no data for them. Which two changes let them see the data without giving them a workspace role? Each correct answer is a complete solution.",
       "options": [
         {
           "id": "a",
@@ -260,7 +260,7 @@
       ],
       "explanation": "With Direct Lake the report reads data directly from the lakehouse, so recipients need access to it. You can give ReadData permission on the lakehouse directly (c), or switch the data source credential from SSO to a fixed identity that has access to the files (d). (a), (b) and (e) are wrong because the page's two fixes for Direct Lake with SSO are access to the lakehouse's data or a fixed identity; Build and Reshare on Power BI items and Execute on the lakehouse aren't either of those.",
       "source": "https://learn.microsoft.com/en-us/fabric/security/permission-model",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -426,31 +426,31 @@
     {
       "id": "1.1.2-q12",
       "type": "single",
-      "stem": "Tomas has no Pro or PPU license. He has Build permission on a semantic model hosted on a Fabric F64 capacity, and he authors a report on it. Where can he store the report, and can he share it?",
+      "stem": "A warehouse is shared with an analyst who has no workspace role, with no additional permissions selected. She can connect to the warehouse but can't query any table. She must read only the Sales and Region tables. What do you do?",
       "options": [
         {
           "id": "a",
-          "text": "In any workspace on the F64 capacity, and he can share it with Viewers"
+          "text": "Re-share the warehouse with Read all data using SQL (ReadData)"
         },
         {
           "id": "b",
-          "text": "In the model's own workspace, because Build covers publishing there"
+          "text": "Grant her access to only those two tables with a T-SQL GRANT statement in the warehouse"
         },
         {
           "id": "c",
-          "text": "Only in My workspace, and he can't share it"
+          "text": "Re-share the warehouse with Read all data using Apache Spark (ReadAll)"
         },
         {
           "id": "d",
-          "text": "Nowhere, because Build without a Pro license only allows reading"
+          "text": "Give her the Viewer role in the workspace"
         }
       ],
       "answer": [
-        "c"
+        "b"
       ],
-      "explanation": "By using Build permission, users without a Pro or PPU license can author reports from shared semantic models hosted on Premium or Fabric F64 or higher capacity, but they can store the reports only in My workspace and can't share them. (a) and (b) are wrong because his reports can be stored only in My workspace, and (a) also because he can't share them. (d) is wrong because Build lets him author reports from the model on F64 capacity even without a Pro license.",
-      "source": "https://learn.microsoft.com/en-us/power-bi/connect-data/service-datasets-permissions",
-      "version": 1,
+      "explanation": "The recipient of a share with no additional permissions gets Read, which only lets her connect to the SQL analytics endpoint; she can't query any table or view unless she's given access to objects within the warehouse with a T-SQL GRANT statement. (a) is wrong because ReadData lets her read all the tables and views in the warehouse, not only the two. (c) is wrong because ReadAll is for recipients who want complete access to the warehouse's files using the Spark engine. (d) is wrong because the Viewer role gets ReadData by default, which covers every table and view.",
+      "source": "https://learn.microsoft.com/en-us/fabric/data-warehouse/share-warehouse-manage-permissions",
+      "version": 2,
       "status": "draft"
     },
     {
@@ -527,7 +527,7 @@
         },
         {
           "id": "c",
-          "text": "Query it through an external API such as XMLA"
+          "text": "See the model's hidden data fields"
         },
         {
           "id": "d",
@@ -542,9 +542,9 @@
         "a",
         "c"
       ],
-      "explanation": "Build allows users to build composite models and allows querying using external APIs such as XMLA. (b) is wrong because republishing the semantic model is a Write capability. (d) is wrong because manually triggering a refresh with Refresh now is also a Write capability. (e) is wrong because granting semantic model access is what Reshare allows.",
+      "explanation": "Build allows users to build composite models and to see hidden data fields. (b) is wrong because republishing the semantic model is a Write capability. (d) is wrong because manually triggering a refresh with Refresh now is also a Write capability. (e) is wrong because granting semantic model access is what Reshare allows.",
       "source": "https://learn.microsoft.com/en-us/power-bi/connect-data/service-datasets-permissions",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -668,7 +668,7 @@
         },
         {
           "id": "d",
-          "text": "Remove links for Specific people and grant those users direct access"
+          "text": "Remove links for Specific people and grant those users direct access instead"
         }
       ],
       "answer": [
@@ -676,7 +676,7 @@
       ],
       "explanation": "Each report can't have more than 1,000 sharing links. If you reach this limit, remove links for Specific people and grant those users direct access. (a) is wrong because the page's way to deal with the limit is to remove Specific people links and grant direct access. (b) is wrong because the page's remedy for the limit is to remove Specific people links and use direct access, not to republish. (c) is wrong because a People with existing access link doesn't give any access to the report, so new colleagues still couldn't open it.",
       "source": "https://learn.microsoft.com/en-us/power-bi/collaborate-share/service-share-dashboards",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     }
   ]

@@ -215,9 +215,9 @@
       "answer": [
         "a"
       ],
-      "explanation": "The XMLA endpoint allows fine-grained refresh, such as refreshing individual incremental refresh historical partitions without reloading all historical data, from SSMS, PowerShell or TOM-based code. (b) is wrong because the page names XMLA refresh, not a service refresh, as the way to refresh one historical partition. (c) is wrong because republishing replaces the model and doesn't reload a chosen month. (d) is wrong because changing the archive period changes how much history is kept, not which partition is refreshed.",
+      "explanation": "The XMLA endpoint allows fine-grained refresh, such as refreshing certain incremental refresh historical partitions without having to reload all historical data, from tools such as SSMS, PowerShell or TOM-based code. (b) is wrong because the page names XMLA refresh, not a service refresh, as the way to refresh one historical partition. (c) and (d) are wrong because neither is the fine-grained partition refresh through the XMLA endpoint that the page describes for this.",
       "source": "https://learn.microsoft.com/en-us/fabric/enterprise/powerbi/service-premium-connect-tools",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -300,9 +300,9 @@
       "answer": [
         "c"
       ],
-      "explanation": "With Block republish and disable package refresh enabled, a user discovers only the semantic models they own through the XMLA endpoint, and on models they don't own they're equivalent to a database reader even as Admin, Member or Contributor. (a) is wrong because the metadata format isn't what filters the list. (b) is wrong because the setting filters by ownership, not by Build permission. (d) is wrong because read-only access still lets users discover models; the setting filters by owner.",
+      "explanation": "With Block republish and disable package refresh enabled, a user discovers only the semantic models they own through the XMLA endpoint, and on models they don't own they're equivalent to a database reader even as Admin, Member or Contributor. (a) is wrong because the metadata format isn't what filters the list. (b) is wrong because the setting filters by ownership, not by Build permission. (d) is wrong because the setting limits discovery to the models the user owns; it doesn't hide every model.",
       "source": "https://learn.microsoft.com/en-us/fabric/enterprise/powerbi/service-premium-connect-tools",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -407,27 +407,27 @@
     {
       "id": "1.2.5-q11",
       "type": "single",
-      "stem": "A team deploys a tabular model project from Visual Studio to a Premium workspace whose XMLA endpoint is Read Write. The deployment is refused because the model is at compatibility level 1400. What should they do?",
-      "explanation": "Visual Studio can deploy a tabular model to a Premium workspace only when the model is at the 1500 or higher compatibility level. (a) is wrong because deploying from Visual Studio requires XMLA read-write. (c) is wrong because Do Not Process only skips processing; it doesn't change the model's compatibility level. (d) is wrong because version 18.9 is the requirement for SSMS, not for deploying from Visual Studio.",
+      "stem": "A developer's personal workspace (My workspace) is assigned to a Fabric capacity. She wants to connect an XMLA-based client to a semantic model in it. Which connection string should she use?",
+      "explanation": "A personal workspace assigned to a PPU, Premium or Fabric capacity takes a connection string in v2 format that references the workspace owner by UPN or object ID: powerbi://api.powerbi.com/v2.0/[tenantId]/home/myworkspace/[URI_encoded_UPN]. (a) and (c) are wrong because they use the v1.0 format, while personal workspaces need the v2 format. (c) also doesn't reference the owner by UPN or object ID. (d) is wrong because the v2 format takes the tenant ID followed by home/myworkspace, not myorg.",
       "source": "https://learn.microsoft.com/en-us/fabric/enterprise/powerbi/service-premium-connect-tools",
-      "version": 1,
+      "version": 2,
       "status": "draft",
       "options": [
         {
           "id": "a",
-          "text": "Set the XMLA endpoint to Read Only and deploy again"
+          "text": "powerbi://api.powerbi.com/v1.0/myorg/My%20workspace"
         },
         {
           "id": "b",
-          "text": "Raise the model's compatibility level to 1500 or higher"
+          "text": "powerbi://api.powerbi.com/v2.0/[tenantId]/home/myworkspace/[URI_encoded_UPN]"
         },
         {
           "id": "c",
-          "text": "Set the Processing Option to Do Not Process and deploy"
+          "text": "powerbi://api.powerbi.com/v1.0/[tenantId]/home/myworkspace"
         },
         {
           "id": "d",
-          "text": "Install SQL Server Management Studio 18.9 or higher"
+          "text": "powerbi://api.powerbi.com/v2.0/myorg/[URI_encoded_UPN]"
         }
       ],
       "answer": [
@@ -591,31 +591,31 @@
     {
       "id": "1.2.5-q16",
       "type": "single",
-      "stem": "A Premium semantic model must be refreshed about 60 times a day, which is more than the service's scheduled refreshes allow. Which approach should the team use?",
-      "explanation": "Refresh operations through the XMLA endpoint aren't limited to 48 refreshes per day, and they can be run with PowerShell, which requires XMLA read-write and the SqlServer PowerShell module. (a) is wrong because Azure Analysis Services cmdlets in the Az.AnalysisServices module aren't supported for Power BI semantic models. (b) is wrong because SQL Server Profiler is a tracing tool. (c) is wrong because Power BI Report Builder is for authoring paginated reports and requires only XMLA read-only.",
+      "stem": "A Premium semantic model's refresh in the service keeps running into the scheduled refresh timeout, and the team also needs more than 48 refreshes a day. Which approach meets both needs?",
+      "explanation": "Unlike configuring refresh in the Power BI service, refresh operations through the XMLA endpoint aren't limited to 48 refreshes per day, and the scheduled refresh timeout isn't imposed; the page names Azure Functions using TOM among the ways to run them. (b) is wrong because refresh configured in the service is the kind that's limited to 48 a day and has the timeout. (c) is wrong because Power BI Report Builder is a tool for authoring paginated reports. (d) is wrong because SQL Server Profiler is for tracing and debugging semantic model events; it doesn't run refreshes.",
       "source": "https://learn.microsoft.com/en-us/fabric/enterprise/powerbi/service-premium-connect-tools",
-      "version": 1,
+      "version": 2,
       "status": "draft",
       "options": [
         {
           "id": "a",
-          "text": "Run the refreshes with Az.AnalysisServices cmdlets in Azure Automation"
+          "text": "Refresh the model through the XMLA endpoint, for example from Azure Functions by using TOM"
         },
         {
           "id": "b",
-          "text": "Trigger the refreshes by tracing the model in SQL Server Profiler"
+          "text": "Add more refresh times to the scheduled refresh in the service"
         },
         {
           "id": "c",
-          "text": "Connect Power BI Report Builder to the model and refresh it there"
+          "text": "Run the refreshes from Power BI Report Builder"
         },
         {
           "id": "d",
-          "text": "Run the refreshes from a PowerShell script that uses the SqlServer module"
+          "text": "Trace the refreshes in SQL Server Profiler"
         }
       ],
       "answer": [
-        "d"
+        "a"
       ]
     },
     {

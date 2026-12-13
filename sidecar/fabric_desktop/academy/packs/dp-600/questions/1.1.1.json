@@ -5,31 +5,31 @@
     {
       "id": "1.1.1-q1",
       "type": "single",
-      "stem": "Contoso's finance workspace holds Power BI reports on a semantic model with row-level security roles. Forty business users must browse the workspace's reports, and the RLS roles must limit the rows each of them sees. Which workspace role do you assign them?",
+      "stem": "Analysts in the Reporting workspace build a Dataflow Gen2 that uses the dataflow connector to consume data from a Dataflow Gen2 in the Ingest workspace. What is the least privileged role in the Ingest workspace that you can give the analysts?",
       "options": [
         {
           "id": "a",
-          "text": "Contributor, with each user also added to an RLS role on the semantic model"
+          "text": "Viewer, because every role can read data stored in workspace dataflows"
         },
         {
           "id": "b",
-          "text": "Member, so that they can also open the semantic model's Security page"
+          "text": "Contributor"
         },
         {
           "id": "c",
-          "text": "Viewer"
+          "text": "Member"
         },
         {
           "id": "d",
-          "text": "Contributor, because Viewers can't open reports that use RLS"
+          "text": "Admin"
         }
       ],
       "answer": [
-        "c"
+        "b"
       ],
-      "explanation": "The page notes that to enforce row-level security on Power BI items for users who browse content in a workspace, you assign them the Viewer role. (a) is wrong because the page ties enforcing RLS for people who browse a workspace to the Viewer role, not Contributor. (b) is wrong for the same reason, and Member gives far more access than browsing needs. (d) is wrong because Viewers can open reports, and the Viewer role is the one that makes RLS apply.",
-      "source": "https://learn.microsoft.com/en-us/fabric/fundamentals/give-access-workspaces",
-      "version": 1,
+      "explanation": "Consuming data from a Dataflow Gen2 with the dataflow connector requires Admin, Member or Contributor permissions, so Contributor is the least role that fits. (a) is wrong because Viewer permissions aren't sufficient and aren't supported for consuming data from a Dataflow Gen2, even though Viewers can read data stored in workspace dataflows. (c) is wrong because Member also lets the analysts add people and publish apps, which they don't need. (d) is wrong because Admin also lets them update and delete the workspace and add or remove any user.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/collaborate-share/service-roles-new-workspaces",
+      "version": 2,
       "status": "draft"
     },
     {
@@ -211,7 +211,7 @@
       "id": "1.1.1-q7",
       "type": "hotarea",
       "stem": "Tailspin plans the role for each group in its Power BI workspace. Each group must get the least privileged role that meets its need. Complete the plan.",
-      "snippet": "Group               Need                                                Role\nSG-ReportReaders    Browse reports, with RLS limiting their rows        {{1}}\nSG-ModelAuthors     Create, edit and delete content in the workspace    {{2}}\nSG-BI-Leads         Manage semantic model permissions                   {{3}}\nWorkspace owner     Allow Contributors to update the workspace app      {{4}}",
+      "snippet": "Group               Need                                                Role\nSG-ReportReaders    View and interact with the workspace's reports      {{1}}\nSG-ModelAuthors     Create, edit and delete content in the workspace    {{2}}\nSG-BI-Leads         Manage semantic model permissions                   {{3}}\nWorkspace owner     Allow Contributors to update the workspace app      {{4}}",
       "snippet_label": "Workspace role plan",
       "parts": [
         {
@@ -289,9 +289,9 @@
         "c",
         "b"
       ],
-      "explanation": "1: Viewer. Use the Viewer role to enforce RLS for users who browse content in a workspace; Contributor and Member would bypass RLS. 2: Contributor. Contributors can create, edit and delete content; Viewer can't, and Member adds sharing and people management they don't need. 3: Member. Managing semantic model permissions is for Admins and Members; Contributor can't, and Admin is more than needed. 4: Admin. Only Admins can allow Contributors to update the app for the workspace; Member and Contributor can't.",
+      "explanation": "1: Viewer. Viewing and interacting with an item is available to every role, Viewer included; Contributor and Member add content editing they don't need. 2: Contributor. Contributors can create, edit and delete content; Viewer can't, and Member adds sharing and people management they don't need. 3: Member. Managing semantic model permissions is for Admins and Members; Contributor can't, and Admin is more than needed. 4: Admin. Only Admins can allow Contributors to update the app for the workspace; Member and Contributor can't.",
       "source": "https://learn.microsoft.com/en-us/power-bi/collaborate-share/service-roles-new-workspaces",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -420,30 +420,30 @@
     {
       "id": "1.1.1-q12",
       "type": "yesno",
-      "stem": "Joon has the Viewer role in a Fabric workspace that holds a lakehouse and a notebook. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "stem": "Wingtip plans access to its Sales workspace in Power BI. For each statement, choose Yes if it is true. Otherwise, choose No.",
       "parts": [
         {
-          "text": "Joon can connect to the lakehouse's SQL analytics endpoint."
+          "text": "A Viewer can use Analyze in Excel on the workspace's semantic models once given Build permission on them."
         },
         {
-          "text": "Joon can browse the lakehouse's data in Lakehouse explorer."
+          "text": "Contributors and Viewers can share items in an app, including semantic models, if the app creator selected Allow users to share the semantic models in this app."
         },
         {
-          "text": "Joon can subscribe to the lakehouse's OneLake events."
+          "text": "A Contributor here can create a report in another workspace on this workspace's semantic model while holding only the Viewer role in that other workspace."
         },
         {
-          "text": "Through the Job Scheduler API, Joon can check the status of a notebook run and read its exit value."
+          "text": "A Viewer can download a report as a PBIX file."
         }
       ],
       "answer": [
         "yes",
+        "yes",
         "no",
-        "no",
-        "yes"
+        "no"
       ],
-      "explanation": "1: Yes. All four roles, Viewer included, can connect to the SQL analytics endpoint of a lakehouse. 2: No. Reading lakehouse data through Lakehouse explorer (ReadAll) is for Admin, Member and Contributor. 3: No. Subscribing to OneLake events is also for Admin, Member and Contributor only. 4: Yes. For Job Scheduler API execution, all roles including Viewer can monitor run status and view execution output, including exit values returned by notebook runs.",
-      "source": "https://learn.microsoft.com/en-us/fabric/fundamentals/roles-workspaces",
-      "version": 1,
+      "explanation": "1: Yes. To allow users with the Viewer role to Analyze in Excel or export underlying data from the workspace's semantic models, you give them Build permission on those models. 2: Yes. Contributors and Viewers can share items in a workspace or an app, including semantic models, if the app creator selected Allow users to share the semantic models in this app. 3: No. Creating a report in another workspace based on a semantic model in this workspace requires Build permission and at least the Contributor role on both the source and destination workspaces. 4: No. Downloading a PBIX file is available to Admin, Member and Contributor, not Viewer.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/collaborate-share/service-roles-new-workspaces",
+      "version": 2,
       "status": "draft"
     },
     {
@@ -461,7 +461,7 @@
         },
         {
           "id": "c",
-          "text": "The records remain, but she can't use those items while disabled"
+          "text": "The records remain, but she can't access or interact with those items while she's disabled"
         },
         {
           "id": "d",
@@ -473,7 +473,7 @@
       ],
       "explanation": "Disabling a user in Microsoft Entra ID doesn't remove the access records for Power BI workspaces or other items the user was granted access to, so access can be restored if the account is reenabled. The records remain until the user is permanently (hard) deleted, and while the user is disabled, they can't access or interact with any items associated with those records. (a) is wrong because only a hard delete removes the records. (b) is wrong because a disabled user can't access any items tied to the records. (d) is wrong because the records stay in place for the user, which is what lets access be restored when the account is reenabled.",
       "source": "https://learn.microsoft.com/en-us/power-bi/collaborate-share/service-roles-new-workspaces",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {

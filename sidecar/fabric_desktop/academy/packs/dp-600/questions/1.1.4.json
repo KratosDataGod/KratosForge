@@ -27,9 +27,9 @@
       "answer": [
         "c"
       ],
-      "explanation": "To apply a sensitivity label to a Fabric item you need a Power BI Pro or Premium Per User license and edit permissions on the item. She already has a Pro license, so what's missing is edit permission on the semantic model, which the Viewer role doesn't give. (a) is wrong because a Pro license already meets the license requirement, so Premium Per User adds nothing. (b) is wrong because endorsement has nothing to do with labeling, and promoting the model also needs write permission. (d) is wrong because labels aren't applied from the workspace's Git integration; they're applied from the item header flyout or the item settings.",
+      "explanation": "To apply a sensitivity label to a Fabric item you need a Power BI Pro or Premium Per User license and edit permissions on the item. She already has a Pro license, so what's missing is edit permission on the semantic model, which the Viewer role doesn't give. (a) is wrong because a Pro license already meets the license requirement, so Premium Per User adds nothing. (b) and (d) are wrong because the only requirements are the license and edit permissions on the item; neither an endorsement nor a Git connection is one of them.",
       "source": "https://learn.microsoft.com/en-us/fabric/fundamentals/apply-sensitivity-labels",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -62,9 +62,9 @@
         "b",
         "d"
       ],
-      "explanation": "The two common ways to apply a label to a Fabric item are the flyout menu that opens when you select the sensitivity indication in the item's header, and the sensitivity section of the item's settings. (a) is wrong because the Git integration page of workspace settings connects the workspace to a repository; it doesn't label items. (c) is wrong because a deployment pipeline's stage settings don't set labels on items. (e) is wrong because the admin portal's tenant settings control who can use labels, not the label on one item.",
+      "explanation": "The two common ways to apply a label to a Fabric item are the flyout menu that opens when you select the sensitivity indication in the item's header, and the sensitivity section of the item's settings. (a), (c) and (e) are wrong because the Git integration page, a deployment pipeline's stage settings and the admin portal's tenant settings aren't among those two ways of applying a label to an item.",
       "source": "https://learn.microsoft.com/en-us/fabric/fundamentals/apply-sensitivity-labels",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -92,9 +92,9 @@
       "answer": [
         "b"
       ],
-      "explanation": "In the Power BI service, labeling doesn't affect access to content: access is managed solely by Power BI permissions, and the label's encryption settings aren't applied while the content stays in the service. They apply only to data that leaves through a supported export path. As a workspace Viewer he can open the report. (a) is wrong because label encryption isn't enforced on viewing in the service. (c) is wrong because there's no masking of a labeled report's visuals; the label doesn't change what the report shows. (d) is wrong because a label doesn't send access requests or require owner approval.",
+      "explanation": "In the Power BI service, labeling doesn't affect access to content: access is managed solely by Power BI permissions, and the label's encryption settings aren't applied while the content stays in the service. They apply only to data that leaves through a supported export path. As a workspace Viewer he can open the report. (a) is wrong because label encryption isn't enforced on viewing in the service. (c) and (d) are wrong because labeling doesn't affect access to content in the service: what he can open and see is decided by his Power BI permissions alone.",
       "source": "https://learn.microsoft.com/en-us/power-bi/enterprise/service-security-sensitivity-label-overview",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -151,9 +151,9 @@
       "answer": [
         "b"
       ],
-      "explanation": "When you download to .pbix and the report and its semantic model have different labels, the more restrictive of the two is applied to the file, so it carries Confidential. (a) is wrong because the report's label isn't preferred; the more restrictive label wins. (c) is wrong because a label is applied, not dropped, on this supported export path. (d) is wrong because the download doesn't use a tenant default label when the items already carry labels.",
+      "explanation": "When you download to .pbix and the report and its semantic model have different labels, the more restrictive of the two is applied to the file, so it carries Confidential. (a) is wrong because the report's label isn't preferred; the more restrictive label wins. (c) and (d) are wrong because the download applies the more restrictive of the report's and the semantic model's labels to the file.",
       "source": "https://learn.microsoft.com/en-us/power-bi/enterprise/service-security-sensitivity-label-overview",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -228,9 +228,9 @@
       "answer": [
         "b"
       ],
-      "explanation": "A PivotTable with a live connection to a semantic model inherits the model's label, and a more restrictive label on the model updates the workbook on refresh. When the model's label becomes less restrictive, no inheritance or update takes place: an Excel file never inherits a less restrictive label, so the workbook stays Confidential. (a) is wrong because the downgrade isn't inherited. (c) is wrong because the label isn't removed; the workbook keeps Confidential. (d) is wrong because the refresh isn't blocked by the label change.",
+      "explanation": "A PivotTable with a live connection to a semantic model inherits the model's label, and a more restrictive label on the model updates the workbook on refresh. When the model's label becomes less restrictive, no inheritance or update takes place: an Excel file never inherits a less restrictive label, so the workbook stays Confidential. (a) is wrong because the downgrade isn't inherited. (c) and (d) are wrong because when the model's label is less restrictive, no label inheritance or update takes place, so the workbook simply keeps Confidential.",
       "source": "https://learn.microsoft.com/en-us/power-bi/enterprise/service-security-sensitivity-label-overview",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -258,9 +258,9 @@
       "answer": [
         "b"
       ],
-      "explanation": "A label that has sublabels is a parent label and can't be applied. Export from an item with a parent label fails, and mandatory label policies aren't applied to it, so the fix is to apply a suitable sublabel to each item. (a) is wrong because removing the label leaves the items unlabeled rather than protected. (c) is wrong because exporting to .csv is an unsupported export path: no label or protection is applied, so the data would leave unprotected. (d) is wrong because downstream inheritance doesn't change a parent label on the item that already carries it.",
+      "explanation": "A label that has sublabels is a parent label and can't be applied. Export from an item with a parent label fails, and mandatory label policies aren't applied to it, so the fix is to apply a suitable sublabel to each item. (a) is wrong because the guidance for an item that has a parent label is to apply the appropriate sublabel, not to remove the label. (c) is wrong because exporting to .csv is an unsupported export path: no label or protection is applied, so the data would leave unprotected. (d) is wrong because parent labels aren't inherited, and the fix for an item that has a parent label is to apply a sublabel to it.",
       "source": "https://learn.microsoft.com/en-us/power-bi/enterprise/service-security-sensitivity-label-overview",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -433,9 +433,9 @@
       "answer": [
         "d"
       ],
-      "explanation": "Downstream inheritance is limited to 80 items. If the number of downstream items exceeds 80, no downstream inheritance takes place, and only the item the label was applied to receives it. With 95 downstream items, only the model is labeled. (a) is wrong because fully automated mode provides no checkbox for user consent; the label propagates automatically. (b) is wrong because fully automated inheritance propagates the label without regard to edit permissions on the downstream items or usage rights on the label. (c) is wrong because over the limit no downstream item is labeled at all, not the first 80.",
+      "explanation": "Downstream inheritance is limited to 80 items. If the number of downstream items exceeds 80, no downstream inheritance takes place, and only the item the label was applied to receives it. With 95 downstream items, only the model is labeled. (a) and (b) are wrong because in fully automated mode the label is propagated automatically, without regard to edit permissions on the downstream items or usage rights on the label; user consent is the other mode. (c) is wrong because over the limit no downstream item is labeled at all, not the first 80.",
       "source": "https://learn.microsoft.com/en-us/power-bi/enterprise/service-security-sensitivity-label-downstream-inheritance",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -684,9 +684,9 @@
         "c",
         "a"
       ],
-      "explanation": "In Power BI Desktop, the default label is applied to a new or unlabeled .pbix file when it's opened; if the user is working offline, the label is applied when the user signs in. For a non-Power BI Fabric item such as a lakehouse, changes to certain attributes, such as name and description, cause the default label to be applied, but only when made in the item's flyout menu. Changes made in the experience interface, such as editing a notebook in the notebook experience, don't currently get default labeling. Default label policies aren't supported for external guest (B2B) users, so no default label is applied automatically for them. For a Power BI item, a change to any of its attributes causes the default label to be applied if the user doesn't apply a label.",
+      "explanation": "In Power BI Desktop, the default label is applied to a new or unlabeled .pbix file when it's opened; if the user is working offline, the label is applied when the user signs in. For a non-Power BI Fabric item such as a lakehouse, changes to certain attributes, such as name and description, cause the default label to be applied, but only when made in the item's flyout menu. For changes made in the experience interface, such as a notebook's own editor rather than its flyout menu, default labeling isn't currently supported. Default label policies aren't supported for external guest (B2B) users, so no default label is applied automatically for them. For a Power BI item, a change to any of its attributes causes the default label to be applied if the user doesn't apply a label.",
       "source": "https://learn.microsoft.com/en-us/power-bi/enterprise/service-security-sensitivity-label-default-label-policy",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     }
   ]

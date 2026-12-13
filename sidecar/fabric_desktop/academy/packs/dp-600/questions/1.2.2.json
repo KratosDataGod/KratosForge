@@ -35,31 +35,31 @@
     {
       "id": "1.2.2-q2",
       "type": "single",
-      "stem": "A developer clones a teammate's Power BI project from Git and opens it in Power BI Desktop. The report and the full model definition open, but every visual is empty. Why?",
+      "stem": "Mia's Power BI project has a local .pbi/cache.abf file from her last edit. She pulls a teammate's commit that adds two measures to the project's TMDL files, then opens the project in Power BI Desktop. What does Desktop load?",
       "options": [
         {
           "id": "a",
-          "text": "Git integration strips measures from the model.bim file"
+          "text": "The cached data, with the model definition from the project's files"
         },
         {
           "id": "b",
-          "text": "The cache.abf file is excluded from Git by default"
+          "text": "The cached model and data, without the new measures until she refreshes"
         },
         {
           "id": "c",
-          "text": "The localSettings.json file that holds the data was ignored"
+          "text": "The project's model definition with no data, because the cache is out of date"
         },
         {
           "id": "d",
-          "text": "TMDL projects never store data, unlike TMSL projects"
+          "text": "Nothing until she deletes cache.abf, because the cache and the files differ"
         }
       ],
       "answer": [
-        "b"
+        "a"
       ],
-      "explanation": "The default .gitignore excludes .pbi/cache.abf, the local cached copy of the model's data. Without cache.abf, Power BI Desktop opens the report connected to a model with its entire definition but without data, so the developer refreshes to load it. (a) is wrong because the model definition opened; only the data is missing. (c) is wrong because localSettings.json holds user- and computer-specific settings, not data. (d) is wrong because a TMDL project opens with its data when cache.abf is present; the format isn't the cause.",
+      "explanation": "If a cache.abf exists, Power BI Desktop loads the data and overwrites the model definition with the semantic model metadata in the project, so the teammate's measures appear. (b) is wrong because the project's metadata overwrites the cached model definition. (c) is wrong because Desktop opens a model with its definition but without data when there's no cache.abf file, not when one exists. (d) is wrong because Desktop loads the project with its cache.abf, and it can also open a project without one.",
       "source": "https://learn.microsoft.com/en-us/power-bi/developer/projects/projects-dataset",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -345,9 +345,9 @@
       "answer": [
         "b"
       ],
-      "explanation": "A report.json at the root of the report folder means the PBIR-Legacy format, which doesn't support external editing. When you edit and save a PBIR-Legacy report, Power BI converts it to PBIR, which stores each page and visual as a separate, publicly documented JSON file that scripts can change. (a) is wrong because report.json in PBIR-Legacy doesn't support external editing. (c) is wrong because mobileState.json holds mobile rendering settings and doesn't support external editing. (d) is wrong because semanticModelDiagramLayout.json holds model diagrams, not visual filters, and doesn't support external editing.",
+      "explanation": "A report.json file holds the report definition in the PBIR-Legacy format, which doesn't support external editing; in PBIR, the definition folder replaces it. When you edit and save a PBIR-Legacy report, Power BI converts it to PBIR, which stores each page and visual as a separate, publicly documented JSON file that scripts can change. (a) is wrong because report.json in PBIR-Legacy doesn't support external editing. (c) is wrong because mobileState.json holds mobile rendering settings and doesn't support external editing. (d) is wrong because semanticModelDiagramLayout.json holds model diagrams, not visual filters, and doesn't support external editing.",
       "source": "https://learn.microsoft.com/en-us/power-bi/developer/projects/projects-report",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -535,9 +535,9 @@
         "a",
         "c"
       ],
-      "explanation": "To find an object's folder, enable File > Options and settings > Report settings > Report objects > Copy object names when right clicking on report objects, then right-click the object and select Copy object name. You can then rename the name property in the JSON and the folder; sales_overview follows the naming convention of letters, digits, underscores and hyphens. After renaming files or folders, restart Power BI Desktop, which then keeps the new names when saving.",
+      "explanation": "To find an object's folder, enable File > Options and settings > Report settings > Report objects > Copy object names when right clicking on report objects, then right-click the object and select Copy object name. You can then rename the name property in the JSON and the folder; sales_overview follows the naming convention of letters, digits, underscores and hyphens. After renaming any PBIR files or folders, you must restart Power BI Desktop, which then preserves the file and folder names when saving.",
       "source": "https://learn.microsoft.com/en-us/power-bi/developer/projects/projects-report",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -630,31 +630,31 @@
     {
       "id": "1.2.2-q18",
       "type": "single",
-      "stem": "A team has 200 .pbix files that it wants to keep as Power BI projects in Git, and it hopes to run the conversion as an overnight script. What does Microsoft document about converting them?",
+      "stem": "Developers edit a Power BI project's files both in Power BI Desktop and in other tools. Their Git diffs keep showing whole files as changed, although only a few lines differ. What does Microsoft recommend?",
       "options": [
         {
           "id": "a",
-          "text": "A Fabric REST API call converts each .pbix into a project folder"
+          "text": "Save the externally edited files as UTF-8 with a byte order mark"
         },
         {
           "id": "b",
-          "text": "The Power BI Report Server version of Desktop saves them as projects"
+          "text": "Configure Git to handle line endings by enabling autocrlf"
         },
         {
           "id": "c",
-          "text": "Each one is converted with File > Save as in Power BI Desktop"
+          "text": "Keep the project under a short root folder, such as C:\\PBI"
         },
         {
           "id": "d",
-          "text": "A script that unzips each .pbix produces the project folders"
+          "text": "Save the project directly to a SharePoint document library"
         }
       ],
       "answer": [
-        "c"
+        "b"
       ],
-      "explanation": "Converting between PBIX and PBIP is possible in both directions through File > Save as in Power BI Desktop, and it can't be done programmatically. (a) and (d) are wrong because the conversion can't be done programmatically. (b) is wrong because Power BI projects aren't supported in the Power BI Report Server version of Power BI Desktop.",
+      "explanation": "Power BI Desktop uses CRLF as end-of-line, so to avoid problems in your diffs, configure Git to handle line endings by enabling autocrlf. (a) is wrong because PBIP files edited outside Power BI Desktop should be saved as UTF-8 without BOM. (c) is wrong because a short root folder mitigates the 260-character path limit on Windows, which causes save errors, not diff noise. (d) is wrong because Power BI Desktop can't save a PBIP directly to OneDrive or SharePoint.",
       "source": "https://learn.microsoft.com/en-us/power-bi/developer/projects/projects-overview",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     }
   ]

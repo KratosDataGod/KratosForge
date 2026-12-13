@@ -139,9 +139,9 @@
       "answer": [
         "a"
       ],
-      "explanation": "RLS only restricts data for users with Viewer permissions and doesn't apply to the Admin, Member or Contributor roles, so the managers must be Viewers. (b) is wrong because bidirectional security filtering changes how filters flow between tables, not who RLS applies to. (c) is wrong because Contributors still have edit access to the model, which is why RLS doesn't apply. (d) is wrong because role membership doesn't matter while their workspace role exempts them.",
+      "explanation": "RLS only restricts data access for users with Viewer permissions and doesn't apply to the Admin, Member or Contributor roles, so the managers must be Viewers. (b) is wrong because the managers' Contributor role is what exempts them from RLS, whatever the relationship settings. (c) is wrong because RLS doesn't apply to the Contributor role, so removing Build doesn't bring them under it. (d) is wrong because role membership doesn't matter while their workspace role exempts them.",
       "source": "https://learn.microsoft.com/en-us/fabric/security/service-admin-row-level-security",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -177,7 +177,7 @@
     {
       "id": "1.1.3-q5",
       "type": "single",
-      "stem": "A Power BI report uses a Direct Lake semantic model on a Fabric warehouse. After a security policy for row-level security is added to a warehouse table, the report's queries on that table get slower. What is the most likely cause?",
+      "stem": "A Power BI report uses a semantic model in Direct Lake on SQL analytics endpoint mode on a Fabric warehouse. After a security policy for row-level security is added to a warehouse table, the report's queries on that table get slower. What is the most likely cause?",
       "options": [
         {
           "id": "a",
@@ -201,7 +201,7 @@
       ],
       "explanation": "Power BI queries on a warehouse in Direct Lake mode fall back to DirectQuery mode to abide by row-level security. (a) is wrong because the model isn't switched off; the affected queries fall back. (c) is wrong because RLS doesn't trigger refreshes. (d) is wrong because a security policy applies a filter predicate to the table; it doesn't copy data.",
       "source": "https://learn.microsoft.com/en-us/fabric/data-warehouse/row-level-security",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -288,9 +288,9 @@
       "answer": [
         "b"
       ],
-      "explanation": "OneLake security roles govern users in the Viewer role or with Read item permission. Admins, Members and Contributors already have read and write access to all data in the workspace, so roles don't restrict them. (a) is wrong because roles don't wait for a redeployment. (c) is wrong because the data in a role can be tables, folders or schemas. (d) is wrong because DefaultReader is for users with ReadAll, and Ali's access comes from his workspace role.",
+      "explanation": "OneLake security roles grant access to data for users in the Viewer role or with Read permission on the item. Workspace Admins, Members and Contributors already have read and write permissions on all data in a workspace, so they're not affected by OneLake security roles. (a) is wrong because Ali's access comes from his Contributor role, which OneLake security roles don't affect. (c) is wrong because the data in a role can be tables, folders or schemas. (d) is wrong because DefaultReader is for users with ReadAll, and Ali's access comes from his workspace role.",
       "source": "https://learn.microsoft.com/en-us/fabric/onelake/security/get-started-security",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -462,9 +462,9 @@
         "yes",
         "no"
       ],
-      "explanation": "1: Yes. Users in multiple roles get the union of those roles, so a user in both Sales and Marketing sees data for both. 2: No. The Test as role feature doesn't work for DirectQuery semantic models with single sign-on (SSO) enabled. 3: Yes. If you previously defined roles and rules in the Power BI service, you must re-create them in Power BI Desktop. 4: No. If a table takes part in multiple bi-directional relationships, you can only select this option for one of those relationships.",
+      "explanation": "1: Yes. A user can belong to multiple roles, and the roles are additive, so a user in both Sales and Marketing sees data for both. 2: No. The Test as role feature doesn't work for DirectQuery semantic models with single sign-on (SSO) enabled. 3: Yes. If you previously defined roles and rules in the Power BI service, you must re-create them in Power BI Desktop. 4: No. If a table takes part in multiple bi-directional relationships, you can only select this option for one of those relationships.",
       "source": "https://learn.microsoft.com/en-us/fabric/security/service-admin-row-level-security",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -514,7 +514,7 @@
         },
         {
           "id": "d",
-          "text": "The INSERT succeeds, and the rep can't read the row afterward"
+          "text": "The INSERT succeeds, but the rep can't read the row afterward because it's filtered"
         }
       ],
       "answer": [
@@ -522,7 +522,7 @@
       ],
       "explanation": "With a filter predicate, the application can INSERT rows even if they will be filtered during any other operation. Filter predicates are applied while reading data from the base table and affect SELECT, DELETE and UPDATE, so the rep can't select the new row. (a) is wrong because filter predicates don't stop inserts. (b) is wrong because the application can insert rows; filter predicates silently filter the rows available to read operations. (c) is wrong because filter predicates are applied every time data is read from the base table.",
       "source": "https://learn.microsoft.com/en-us/fabric/data-warehouse/row-level-security",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -657,9 +657,9 @@
         "c",
         "a"
       ],
-      "explanation": "Dynamic Data Masking isn't supported in OneLake security and is defined with SQL in delegated mode, so (b). In user's identity mode, the endpoint passes the user's identity to OneLake and RLS is defined as part of OneLake security roles, giving consistent governance across tools, so (a). CREATE SECURITY POLICY is how RLS is defined in delegated mode; in user's identity mode you can't define RLS with T-SQL, so (b). GRANT EXECUTE on stored procedures works in both modes, so (c). Shortcuts to source tables with OneLake RLS or CLS aren't accessible through the endpoint in delegated mode, and the page says to use user identity mode for them, so (a).",
+      "explanation": "Dynamic Data Masking isn't supported in OneLake security, and in delegated mode it's defined with SQL ALTER TABLE and the MASKED option, so (b). In user's identity mode, the endpoint passes the signed-in user's identity to OneLake, read access is governed entirely by the security rules defined within OneLake, and RLS is defined as part of OneLake security roles, so (a). CREATE SECURITY POLICY is how RLS is defined in delegated mode, so (b). GRANT EXECUTE on stored procedures works in both modes, so (c). Shortcuts to source tables with OneLake RLS or CLS aren't accessible through the endpoint in delegated mode, and the page says to use user identity mode for them, so (a).",
       "source": "https://learn.microsoft.com/en-us/fabric/onelake/security/sql-analytics-endpoint-onelake-security",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -677,18 +677,18 @@
           "text": "Members can write data in Files/uploads through the SQL analytics endpoint."
         },
         {
-          "text": "Adding a workspace Contributor to the role gives the Contributor write access they didn't have before."
+          "text": "Members can create a subfolder in Files/uploads."
         }
       ],
       "answer": [
         "yes",
         "yes",
         "no",
-        "no"
+        "yes"
       ],
-      "explanation": "1: Yes. ReadWrite lets users upload or edit files, and write operations can be done through Spark notebooks, the OneLake file explorer or OneLake APIs. 2: Yes. ReadWrite also lets users create, delete or rename a shortcut. 3: No. Users with ReadWrite permission can write to that data only through OneLake. 4: No. Assigning ReadWrite to a workspace Admin, Member or Contributor has no effect, because these roles already have write access.",
+      "explanation": "1: Yes. ReadWrite lets users upload or edit files, and write operations can be done through Spark notebooks, the OneLake file explorer or OneLake APIs. 2: Yes. ReadWrite also lets users create, delete or rename a shortcut. 3: No. Users with ReadWrite permission can write to that data only through OneLake. 4: Yes. ReadWrite lets users create, delete or rename a folder or table.",
       "source": "https://learn.microsoft.com/en-us/fabric/onelake/security/data-access-control-model",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {

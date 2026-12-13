@@ -27,9 +27,9 @@
       "answer": [
         "b"
       ],
-      "explanation": "Make discoverable is active only on a promoted or certified semantic model, and the user who marks it must have the Admin or Member role in the workspace where the model lives. She has only the Contributor role, so she needs Admin or Member. (a) is wrong because a promoted model can be made discoverable; certification isn't required. (c) is wrong because Master data is a separate badge and isn't what makes a model discoverable. (d) is wrong because Build permission is what other users request once they discover the model, not what the author needs to mark it.",
+      "explanation": "Make discoverable is active only on a promoted or certified semantic model, and the user who marks it must have the Admin or Member role in the workspace where the model lives. She has only the Contributor role, so she needs Admin or Member. (a) is wrong because a promoted model can be made discoverable; certification isn't required. (c) is wrong because the checkbox is active when the model is promoted or certified, and this model is already promoted. (d) is wrong because Build permission is what other users request once they discover the model, not what the author needs to mark it.",
       "source": "https://learn.microsoft.com/en-us/power-bi/collaborate-share/service-discovery",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -119,9 +119,9 @@
       "answer": [
         "b"
       ],
-      "explanation": "The authorized certifiers field of the Certification tenant setting accepts security groups only; you can't enter named users. The administrator puts the three stewards in a security group and specifies that group. (a) is wrong because named users can't be entered in that field. (c) is wrong because a workspace role gives write permission but doesn't authorize anyone to certify. (d) is wrong because the documentation URL only becomes the Learn more link for people asking about certification; it doesn't authorize certifiers.",
+      "explanation": "The authorized certifiers field of the Certification tenant setting accepts security groups only; you can't enter named users. The administrator puts the three stewards in a security group and specifies that group. (a) is wrong because named users can't be entered in that field. (c) is wrong because authorized certifiers are the members of the security groups specified in the Certification setting; a workspace role doesn't make anyone one. (d) is wrong because the documentation URL only becomes the Learn more link for people asking about certification; it doesn't authorize certifiers.",
       "source": "https://learn.microsoft.com/en-us/fabric/admin/endorsement-certification-enable",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -317,9 +317,9 @@
       "answer": [
         "b"
       ],
-      "explanation": "Endorsed items are clearly labeled with a badge in the UI, and in some lists they're given precedence and listed first, which makes trusted content easier to find. (a) is wrong because endorsement doesn't grant access to anyone. (c) is wrong because endorsement doesn't remove or hide other items. (d) is wrong because endorsement doesn't move items between workspaces or domains.",
+      "explanation": "Endorsed items are clearly labeled with a badge in the UI, and in some lists they're given precedence and listed first, which makes trusted content easier to find. (a), (c) and (d) are wrong because endorsement helps people find trusted content through the badge and list precedence; giving access, hiding other items or moving the lakehouse isn't part of it.",
       "source": "https://learn.microsoft.com/en-us/fabric/governance/endorsement-overview",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -385,31 +385,31 @@
     {
       "id": "1.1.5-q12",
       "type": "single",
-      "stem": "Priya has the Viewer role in the Marketing workspace and thinks the Campaign report there is ready for others to reuse. She wants to give it the Promoted badge. What does she need?",
+      "stem": "Raj owns the Product codes lakehouse and wants it endorsed as Master data, but he isn't authorized to apply that badge. In the endorsement section of the lakehouse's settings, the Master data button is greyed out. What should he do?",
       "options": [
         {
           "id": "a",
-          "text": "Write permissions on the Campaign report"
+          "text": "Select How do I get content endorsed as Master data"
         },
         {
           "id": "b",
-          "text": "Authorization from a Fabric administrator to promote items"
+          "text": "Promote the lakehouse first, which makes the Master data button available"
         },
         {
           "id": "c",
-          "text": "Certification of the Campaign report by an authorized reviewer"
+          "text": "Ask a certifier to certify the lakehouse, which unlocks the Master data badge"
         },
         {
           "id": "d",
-          "text": "A request sent through How do I get content certified"
+          "text": "Ask for the Admin role in the workspace so that he can apply the badge"
         }
       ],
       "answer": [
         "a"
       ],
-      "explanation": "Any item owner, or anyone with write permissions on the item, can promote it; write permission is the prerequisite for promoting. (b) is wrong because only certification and master data need users authorized by the Fabric administrator; promotion doesn't. (c) is wrong because certification is a separate endorsement, not a step before promotion. (d) is wrong because that link is for users who want certification and aren't authorized to certify; it doesn't promote anything.",
+      "explanation": "The Master data button is greyed out if you're not authorized to endorse items as master data. To find out how to get the item endorsed, select the How do I get content endorsed as Master data link in the endorsement section, and follow the organization's guidelines. (b) and (c) are wrong because labeling an item as master data needs authorization by the Fabric administrator and write permission on the item; promotion and certification aren't steps toward it. (d) is wrong because what he lacks is authorization by the Fabric administrator, which is a separate requirement from write permission on the item.",
       "source": "https://learn.microsoft.com/en-us/fabric/fundamentals/endorsement-promote-certify",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {

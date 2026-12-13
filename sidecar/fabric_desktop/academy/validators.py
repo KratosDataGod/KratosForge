@@ -47,11 +47,25 @@ def _ident(name: str) -> str:
     return '"' + str(name).replace('"', '""') + '"'
 
 
+def _parts(table: str) -> tuple[str | None, str]:
+    """A table named ``schema.table`` or ``table``: (schema or None, table)."""
+    schema, dot, name = str(table).partition(".")
+    return (schema, name) if dot else (None, schema)
+
+
+def _table(table: str) -> str:
+    """A table name as SQL, with ``schema.table`` quoted part by part."""
+    schema, name = _parts(table)
+    return _ident(name) if schema is None else f"{_ident(schema)}.{_ident(name)}"
+
+
 def _columns(con: duckdb.DuckDBPyConnection, table: str) -> dict[str, tuple[str, str, bool]]:
-    """lower name -> (name, TYPE, nullable), in table order."""
+    """lower name -> (name, TYPE, nullable), in table order. ``schema.table`` looks in that schema only."""
+    schema, name = _parts(table)
     rows = con.execute(
         "SELECT column_name, data_type, is_nullable FROM information_schema.columns "
-        "WHERE lower(table_name) = lower(?) ORDER BY ordinal_position", [table]).fetchall()
+        "WHERE lower(table_name) = lower(?) AND (? IS NULL OR lower(table_schema) = lower(?)) ORDER BY ordinal_position",
+        [name, schema, schema]).fetchall()
     return {r[0].lower(): (r[0], str(r[1]).upper(), str(r[2]).upper() == "YES") for r in rows}
 
 
@@ -76,7 +90,7 @@ def schema_matches(con: duckdb.DuckDBPyConnection, table: str, columns: list[dic
         if typ and not got[1].startswith(str(typ).upper()):
             return _no(kind, f"{table}.{got[0]} is {got[1]}; it should be {str(typ).upper()}.")
         if col.get("nullable") is False and got[2]:
-            nulls = one_row(con.execute(f"SELECT count(*) FROM {_ident(table)} WHERE {_ident(got[0])} IS NULL"))[0]
+            nulls = one_row(con.execute(f"SELECT count(*) FROM {_table(table)} WHERE {_ident(got[0])} IS NULL"))[0]
             if nulls:
                 return _no(kind, f"{table}.{got[0]} must never be empty; {nulls:,} rows are NULL.")
     wanted = [str(c["name"]).lower() for c in columns]
@@ -95,7 +109,7 @@ def schema_matches(con: duckdb.DuckDBPyConnection, table: str, columns: list[dic
             return _no(kind, f"{table} has no column {missing[0]} for its key.")
         cols = ", ".join(_ident(have[k.lower()][0]) for k in key)
         dupes = one_row(con.execute(
-            f"SELECT count(*) FROM (SELECT {cols} FROM {_ident(table)} GROUP BY ALL HAVING count(*) > 1)"))[0]
+            f"SELECT count(*) FROM (SELECT {cols} FROM {_table(table)} GROUP BY ALL HAVING count(*) > 1)"))[0]
         if dupes:
             return _no(kind, f"{dupes:,} values of the key {', '.join(key)} appear more than once in {table}.")
     return _ok(kind, f"{table} has the columns{', types' if any(c.get('type') for c in columns) else ''}"
@@ -107,7 +121,7 @@ def schema_matches(con: duckdb.DuckDBPyConnection, table: str, columns: list[dic
 def _rule_count(con: duckdb.DuckDBPyConnection, table: str, rule: dict[str, Any],
                 have: dict[str, tuple[str, str, bool]]) -> tuple[int, str]:
     """(rows breaking the rule, how to say it)."""
-    t = _ident(table)
+    t = _table(table)
     name = str(rule.get("rule"))
     cols = [str(c) for c in (rule.get("columns") or ([rule["column"]] if "column" in rule else []))]
     for c in cols:
@@ -147,7 +161,7 @@ def _rule_count(con: duckdb.DuckDBPyConnection, table: str, rule: dict[str, Any]
         pc = str(rule.get("parent_column") or cols[0])
         n = one_row(con.execute(
             f"SELECT count(*) FROM {t} c WHERE c.{q[0]} IS NOT NULL AND NOT EXISTS "
-            f"(SELECT 1 FROM {_ident(parent)} p WHERE p.{_ident(pc)} = c.{q[0]})"))[0]
+            f"(SELECT 1 FROM {_table(parent)} p WHERE p.{_ident(pc)} = c.{q[0]})"))[0]
         return int(n), f"{n:,} rows have a {cols[0]} that {parent} doesn't have"
     if name == "row_count":
         n = int(one_row(con.execute(f"SELECT count(*) FROM {t}"))[0])
@@ -194,7 +208,11 @@ def _lookup(doc: Any, path: str) -> Any:
     return here
 
 
-_SECRETISH = re.compile(r"(?i)(secret|password|token|key|sig=|bearer|eyJ)")
+# Words that mark a secret. "key" alone is too wide (customer_key, key_column are ordinary names), so it
+# counts only as a credential's name (api_key, AccountKey, private-key) or as "key=" / "key:".
+_SECRETISH = re.compile(r"(?i)(secret|passw|pwd|token|sig=|bearer|eyJ|credential|"
+                        r"(?:api|access|account|shared|private|client|subscription|master|storage|sas)[ _-]?key|"
+                        r"\bkey\s*[=:])")
 
 
 def _say(value: Any) -> str:
@@ -250,29 +268,41 @@ def config_matches(doc: Any, rules: list[dict[str, Any]]) -> dict[str, Any]:
         path = str(rule["path"])
         value = _lookup(doc, path)
         why = f" {rule['why']}" if rule.get("why") else ""
+        # hide_expected: a failed rule names the field and what it holds, never the value it wants, so a
+        # failed check doesn't give the answer away.
+        hide = bool(rule.get("hide_expected"))
         if rule.get("absent"):
             if value is not _MISSING:
                 return _no(kind, f"{path} is set to {_say(value)}; it shouldn't be there.{why}")
             continue
         if value is _MISSING:
             return _no(kind, f"{path} isn't set.{why}")
+        wrong = f"{path} is {_say(value)}; that isn't the expected value.{why}"
         if any(k in rule for k in ("count", "count_min", "count_max")):
             said = _count_problem(path, value, rule)
             if said:
-                return _no(kind, f"{said}{why}")
+                return _no(kind, f"{path} doesn't have the expected number of entries.{why}" if hide else f"{said}{why}")
             continue
         if "equals" in rule and not _same(value, rule["equals"]):
+            if hide:
+                return _no(kind, wrong)
             return _no(kind, f"{path} is {_say(value)}; it should be {_say(rule['equals'])}.{why}")
         if "one_of" in rule and not any(_same(value, o) for o in rule["one_of"]):
+            if hide:
+                return _no(kind, wrong)
             return _no(kind, f"{path} is {_say(value)}; it should be one of {', '.join(map(_say, rule['one_of']))}.{why}")
         for bound, bad in (("min", lambda v, b: v < b), ("max", lambda v, b: v > b)):
             if bound in rule:
                 if isinstance(value, bool) or not isinstance(value, (int, float)):
                     return _no(kind, f"{path} is {_say(value)}; it should be a number.{why}")
                 if bad(value, rule[bound]):
+                    if hide:
+                        return _no(kind, wrong)
                     return _no(kind, f"{path} is {_say(value)}; it should be at {'least' if bound == 'min' else 'most'} {rule[bound]}.{why}")
         if "contains" in rule:
             if not isinstance(value, (list, str)) or rule["contains"] not in value:
+                if hide:
+                    return _no(kind, f"{path} doesn't include the expected value.{why}")
                 return _no(kind, f"{path} doesn't include {_say(rule['contains'])}.{why}")
         if "not_contains" in rule and isinstance(value, (list, str)) and rule["not_contains"] in value:
             return _no(kind, f"{path} includes {_say(rule['not_contains'])}; it shouldn't.{why}")
@@ -530,7 +560,7 @@ def snapshot(con: duckdb.DuckDBPyConnection, tables: list[str]) -> dict[str, tup
         if not _columns(con, table):
             out[table] = None
             continue
-        n, fp = one_row(con.execute(f"SELECT count(*), coalesce(sum(hash(t)::HUGEINT), 0) FROM {_ident(table)} t"))
+        n, fp = one_row(con.execute(f"SELECT count(*), coalesce(sum(hash(t)::HUGEINT), 0) FROM {_table(table)} t"))
         out[table] = (int(n), int(fp))
     return out
 
@@ -541,6 +571,10 @@ def unchanged(con: duckdb.DuckDBPyConnection, tables: list[str],
     when every listed table holds the same rows, which shows the fix changed nothing else."""
     kind = "unchanged"
     after = snapshot(con, tables)
+    # A table that was never there proves nothing: say so rather than pass (a misspelt or unknown name).
+    missing = [t for t in tables if before.get(t) is None and after[t] is None]
+    if missing:
+        return _no(kind, f"Can't check {', '.join(missing[:8])}: no such table, before or after the answer.")
     changed = [t for t in tables if before.get(t) != after[t]]
     if changed:
         said = []

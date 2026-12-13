@@ -117,7 +117,7 @@ the learner's process never gets.
 | `pipeline_outcome` | Run status, per-activity status, outputs and parameters |
 | `repo_matches` | A Git repository meets the rules: branches, the branch checked out, file text or JSON at a ref, merged into, merge commits, commits ahead, clean, no conflict markers |
 | `project_builds`, `objects_present`, `deploy_safe` | A database project: every file defines one object in place and builds; named objects and columns are there; a deploy from the warehouse drops nothing and rebuilds no table |
-| `config_matches` | Settings document meets the rules (least privilege, required settings); `count` with `where` counts list entries in any order |
+| `config_matches` | Settings document meets the rules (least privilege, required settings); `count` with `where` counts list entries in any order. A rule with `hide_expected: true` says only which field is wrong when it fails, never the value it wants |
 | `artifact_present` | Required files or items exist with the right shape |
 | `faster_than` | Measured on this PC only, with the reference answer checked first (existing) |
 | `fabric_check` | A read-only check of the learner's Fabric item (ACD-014) |

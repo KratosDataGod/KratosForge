@@ -427,3 +427,71 @@ def test_config_messages_show_short_plain_lists_but_never_secret_looking_items()
     assert "abc" not in out["detail"] and "a list of 2" in out["detail"]
     out = v.config_matches({"ops": list(range(9))}, [{"path": "ops", "equals": []}])
     assert "a list of 9" in out["detail"]
+
+
+# ---- capstone follow-ups (WR-892): schema tables, names with "key", hide_expected
+
+def test_unchanged_sees_a_schema_qualified_table(con: duckdb.DuckDBPyConnection) -> None:
+    con.execute("CREATE SCHEMA src")
+    con.execute("CREATE TABLE src.customer (id INTEGER, name VARCHAR)")
+    con.execute("INSERT INTO src.customer VALUES (1, 'a'), (2, 'b')")
+    before = v.snapshot(con, ["src.customer"])
+    assert before["src.customer"] == (2, before["src.customer"][1])
+    assert v.unchanged(con, ["src.customer"], before)["passed"]
+    con.execute("UPDATE src.customer SET name = 'c' WHERE id = 2")
+    out = v.unchanged(con, ["src.customer"], before)
+    assert not out["passed"] and "src.customer has 2 rows as before" in out["detail"]
+
+
+def test_a_schema_qualified_table_is_looked_for_in_that_schema_only(con: duckdb.DuckDBPyConnection) -> None:
+    con.execute("CREATE SCHEMA a")
+    con.execute("CREATE SCHEMA b")
+    con.execute("CREATE TABLE a.t (x INTEGER)")
+    con.execute("CREATE TABLE b.t (y INTEGER, z INTEGER)")
+    assert list(v._columns(con, "a.t")) == ["x"] and list(v._columns(con, "b.t")) == ["y", "z"]
+    assert v._columns(con, "c.t") == {}
+    assert v._table('s"x.t') == '"s""x"."t"'
+
+
+def test_unchanged_fails_for_a_table_that_was_never_there(con: duckdb.DuckDBPyConnection) -> None:
+    before = v.snapshot(con, ["nope.customer", "dim_customer"])
+    out = v.unchanged(con, ["nope.customer", "dim_customer"], before)
+    assert not out["passed"] and "Can't check nope.customer" in out["detail"]
+
+
+def test_data_quality_reads_a_schema_qualified_table(con: duckdb.DuckDBPyConnection) -> None:
+    con.execute("CREATE SCHEMA silver")
+    con.execute("CREATE TABLE silver.c (id INTEGER)")
+    con.execute("INSERT INTO silver.c VALUES (1), (1)")
+    out = v.data_quality(con, "silver.c", [{"rule": "unique", "column": "id"}])
+    assert not out["passed"]
+
+
+@pytest.mark.parametrize("name", ["customer_key", "key_column", "ProductKey", "monkey", "keys"])
+def test_ordinary_names_with_key_are_shown(name: str) -> None:
+    assert v._say(name) == json.dumps(name)
+
+
+@pytest.mark.parametrize("value", ["api_key", "AccountKey=abc", "private-key", "key=abc", "key: abc", "client_secret",
+                                   "MyPassword1", "pwd=x", "sig=abc", "Bearer abc", "eyJhbGciOi", "sas key",
+                                   "storageKey", "credentials"])
+def test_credential_looking_values_stay_hidden(value: str) -> None:
+    assert v._say(value) == '"a different value"' or "a different value" in v._say(value)
+
+
+def test_hide_expected_names_the_field_but_not_the_answer() -> None:
+    doc = {"a": "x", "n": 3, "l": ["p"], "c": [1, 2]}
+    rules = [({"path": "a", "equals": "secretanswer"}, "a is \"x\"; that isn't the expected value."),
+             ({"path": "a", "one_of": ["answer1", "answer2"]}, "a is \"x\"; that isn't the expected value."),
+             ({"path": "n", "min": 17}, "n is 3; that isn't the expected value."),
+             ({"path": "n", "max": 1}, "n is 3; that isn't the expected value."),
+             ({"path": "l", "contains": "answer"}, "l doesn't include the expected value."),
+             ({"path": "c", "count": 5}, "c doesn't have the expected number of entries.")]
+    for rule, says in rules:
+        out = v.config_matches(doc, [{**rule, "hide_expected": True, "why": "Least privilege."}])
+        assert not out["passed"] and out["detail"] == f"{says} Least privilege."
+        assert "answer" not in out["detail"] and "17" not in out["detail"] and "5" not in out["detail"]
+        shown = v.config_matches(doc, [rule])
+        assert not shown["passed"] and shown["detail"] != out["detail"]
+    assert v.config_matches(doc, [{"path": "a", "equals": "x", "hide_expected": True}])["passed"]
+    assert "isn't set" in v.config_matches({}, [{"path": "a", "equals": "x", "hide_expected": True}])["detail"]

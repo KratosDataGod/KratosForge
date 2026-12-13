@@ -150,14 +150,17 @@ def _offset(bound: object, side: object) -> Decimal | None:
 
 def _interval_offset(bound: object, side: object) -> tuple[str, Decimal] | None:
     """A frame bound written as INTERVAL n UNIT, as (UNIT, -n) PRECEDING or (UNIT, n) FOLLOWING; None for another
-    bound. Only bounds in the same unit are compared: Spark refuses mixed units by another name (WR-379)."""
+    bound. Only bounds in the same unit, singular or plural, are compared: Spark refuses mixed units by another name
+    (WR-379)."""
     if not isinstance(bound, exp.Interval) or not isinstance(bound.args.get("unit"), exp.Var):
         return None
     amount = bound.this
     if not isinstance(amount, exp.Literal) or not re.fullmatch(r"\d+(\.\d*)?|\.\d+", str(amount.this)):
         return None
     value = Decimal(str(amount.this))
-    return bound.args["unit"].name.upper(), -value if str(side).upper() == "PRECEDING" else value
+    unit = bound.args["unit"].name.upper()
+    unit = unit[:-1] if unit.endswith("S") else unit  # 2 HOURS is 2 HOUR to Spark
+    return unit, -value if str(side).upper() == "PRECEDING" else value
 
 
 def _check_frame_order(window: exp.Expression) -> None:

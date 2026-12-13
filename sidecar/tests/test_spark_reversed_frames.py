@@ -95,6 +95,10 @@ TIMES = ("CREATE OR REPLACE TABLE wt (t TIMESTAMP, x DECIMAL(4, 1), v INT); INSE
      "INTERVAL '2' DAY PRECEDING"),
     ("t", "INTERVAL '1' DAY FOLLOWING AND INTERVAL '1' DAY PRECEDING", "INTERVAL '1' DAY FOLLOWING",
      "INTERVAL '1' DAY PRECEDING"),
+    ("t", "INTERVAL 1 HOUR PRECEDING AND INTERVAL 2 HOURS PRECEDING", "INTERVAL '1' HOUR PRECEDING",
+     "INTERVAL '2' HOURS PRECEDING"),
+    ("t", "INTERVAL 1 DAY PRECEDING AND INTERVAL 2 DAYS PRECEDING", "INTERVAL '1' DAY PRECEDING",
+     "INTERVAL '2' DAYS PRECEDING"),
 ])
 def test_decimal_and_interval_bounds_the_wrong_way_round_stop_by_name(run, order, frame, start, end):
     """WR-379: decimal and same-unit interval bounds are compared too; Spark 3.5.5 stops on each of these with

@@ -4781,7 +4781,8 @@
         "A job's table in a lakehouse without schemas goes in Tables/<table> (#3817, WR-828); the main window saves the open notebook before it closes (#3825, WR-829); drill test fix (#3821) on main at 2251880d",
         "The first cell after Restart sees the attached lakehouse (#3816, WR-827); Monitor never shows a negative Took (#3824, WR-830); CI compat lanes split in two jobs (#3881) on main at 56edebf6",
         "Mutation batches 790-812 (#3900, #3901); deltalake 1.7 allowed and tested in CI (#3792, WR-185); browser and branch coverage (#3893, WR-687; #3892, WR-686); agent crash log kept small (#3883, WR-920); a stuck Fabric view asks to keep waiting or close (#3884, WR-692); change impact cleanup (#3885, WR-689); merge batches preflighted on preflight/* branches (#3895) on main at b5de4a5f",
-        "Mutation batches 814-822 (#3912); tests for App Studio's builder, Semantic model tab, deploy_source guards and Delta history (#3905, WR-699; #3908, WR-940; #3916, WR-942; #3909, WR-921); queued writes don't count as waiting on OneLake (#3903, WR-698); Catalog lists only real columns (#3904, WR-690); Windows sweep for scanners (#3906, WR-696); Sign out deletes the saved sign-in under antivirus (#3914, WR-941); focus stays on Open Fabric here (#3922, WR-944) on main at 44fd4347"
+        "Mutation batches 814-822 (#3912); tests for App Studio's builder, Semantic model tab, deploy_source guards and Delta history (#3905, WR-699; #3908, WR-940; #3916, WR-942; #3909, WR-921); queued writes don't count as waiting on OneLake (#3903, WR-698); Catalog lists only real columns (#3904, WR-690); Windows sweep for scanners (#3906, WR-696); Sign out deletes the saved sign-in under antivirus (#3914, WR-941); focus stays on Open Fabric here (#3922, WR-944) on main at 44fd4347",
+        "Mutation batches 824-834 (#3946); timing tests on thread CPU time and with GC off (#3937, WR-949; #3933, WR-945); tests for Databricks SQL statements and deployment preview paths (#3940, WR-947) on main at 99893e08"
       ],
       "features": [
         "FEAT-SHL-09",
@@ -5593,7 +5594,11 @@
         3912,
         3914,
         3916,
-        3922
+        3922,
+        3933,
+        3937,
+        3940,
+        3946
       ],
       "issues": [
         910,
@@ -5793,7 +5798,8 @@
         "F.percentile in the DataFrame API, as Spark's percentile (#3845, WR-188) on main at 1af5fa7e",
         "F.expr quantiles of an interval column give an interval (#3874, WR-189); .over(w) on collect_set, collect_list and F.expr quantiles (#3875, WR-195) on main at 56edebf6",
         "F.percentile_approx reads a lit() percentage (#3902, WR-196); differential test of Spark SQL arrays, maps, lambdas and windows against Spark 3.5.5 (#3894, WR-697) on main at b5de4a5f",
-        "Spark 3.5.3 query corpus for window, GROUP BY and ORDER BY (#3911, WR-922); count_if and regr_count give 0 (#3915, WR-923); IGNORE NULLS keeps Spark's decimal type (#3918, WR-924); a named WINDOW gets the same checks as OVER (#3923, WR-925) on main at 44fd4347"
+        "Spark 3.5.3 query corpus for window, GROUP BY and ORDER BY (#3911, WR-922); count_if and regr_count give 0 (#3915, WR-923); IGNORE NULLS keeps Spark's decimal type (#3918, WR-924); a named WINDOW gets the same checks as OVER (#3923, WR-925) on main at 44fd4347",
+        "Spark 3.5.5 differential recaptured twice (#3927, #3934, WR-697); F.percentile and F.percentile_approx named as Spark names them (#3939, WR-197) on main at 99893e08"
       ],
       "features": [
         "FEAT-NB-04",
@@ -6135,7 +6141,10 @@
         3911,
         3915,
         3918,
-        3923
+        3923,
+        3927,
+        3934,
+        3939
       ]
     },
     {
@@ -9282,7 +9291,8 @@
         "Databricks/Spark: arrays_zip with one column name (#3873, WR-359), size, cardinality and explode of a MAP (#3872, WR-367), a DISTINCT aggregate used as a window (#3876, WR-368), posexplode and explode_outer of a MAP (#3877, WR-369) and bad percentile arguments (#3879, WR-371) stop by name or answer as Spark on main at 56edebf6",
         "size of NULL is NULL in Databricks SQL (ANSI) and -1 in Spark SQL (#3896, WR-372) on main at b5de4a5f",
         "Databricks/Spark: the remaining MAP forms (#3897, WR-370), element_at keeps rewrites inside its index (#3910, WR-373), inner array_position and array_contains (#3919, WR-374), sequence counts as Spark does (#3920, WR-375); map_contains_key with a NULL key on DuckDB 2.0.1 (#3913) on main at 44fd4347",
-        "Window frames the wrong way round answer or stop as in Spark (#3924, WR-376); element_at out of range stops under Databricks ANSI and try_element_at refuses index 0 (#3925, WR-377) on main at a5492131"
+        "Window frames the wrong way round answer or stop as in Spark (#3924, WR-376); element_at out of range stops under Databricks ANSI and try_element_at refuses index 0 (#3925, WR-377) on main at a5492131",
+        "Databricks/Spark: a subscript of concat and the smallest BIGINT index (#3930, WR-378); reversed RANGE frames with decimal or interval bounds (#3929, WR-379); nested array functions in linear time (#3928, WR-380); a sequence step that can't reach stop (#3932, WR-381); split of empty text on DuckDB 2.0.1 (#3931, #3935) on main at 99893e08"
       ],
       "features": [
         "FEAT-EXT-05"
@@ -9365,7 +9375,13 @@
         3919,
         3920,
         3924,
-        3925
+        3925,
+        3928,
+        3929,
+        3930,
+        3931,
+        3932,
+        3935
       ],
       "computed": {
         "benefit": 3.8,
@@ -9433,7 +9449,8 @@
       "problem": "There is no single record of which capability belongs to which edition, how ready each one is, or how the app would know what a person is entitled to.",
       "capability": "Owned and specified by the commercialization program (docs/product/commercial/: README, backlog WR-900 to WR-919, providers and risks; Chris's master prompt 2026-12-11 19:08Z, cmsg_018T4o2pQdpbLBNhHpgVNNGpF7t8ycvisvCqUDCeouYbGt, 'begin Phase 1 immediately'); not restated here. The commercial catalog (sidecar/fabric_desktop/commercial/catalog.json) maps every inventory row exactly once; everything stays Community Preview and nothing is gated.",
       "evidence": [
-        "Started on Chris's master prompt (2026-12-11 19:08Z, 'begin Phase 1 immediately'); commercial catalog, feature registry and entitlement interface, Community Preview with nothing gated (#3880, WR-900 to WR-903); the six WR-904 inventory rows mapped in the catalog (#3899) on main at 44fd4347"
+        "Started on Chris's master prompt (2026-12-11 19:08Z, 'begin Phase 1 immediately'); commercial catalog, feature registry and entitlement interface, Community Preview with nothing gated (#3880, WR-900 to WR-903); the six WR-904 inventory rows mapped in the catalog (#3899) on main at 44fd4347",
+        "Commercial readiness evidence report (#3936, WR-912) on main at 99893e08"
       ],
       "features": [],
       "acceptance": [
@@ -9461,7 +9478,8 @@
       "state": "In progress",
       "prs": [
         3880,
-        3899
+        3899,
+        3936
       ],
       "computed": {
         "benefit": 2.9,

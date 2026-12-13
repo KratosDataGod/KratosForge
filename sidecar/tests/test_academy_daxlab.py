@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import time
 from pathlib import Path
 from typing import Any
@@ -61,29 +62,33 @@ def test_size_and_type_caps() -> None:
     with pytest.raises(DaxLabError, match="longer than"):
         daxlab.check_query("EVALUATE {1} " + " " * daxlab.MAX_QUERY_CHARS)
     with pytest.raises(DaxLabError, match="text"):
-        daxlab.check_query(b"EVALUATE {1}")  # type: ignore[arg-type]
+        daxlab.check_query(b"EVALUATE {1}")
 
 
 @pytest.mark.parametrize("hostile", ["'" * 60_000, '"' * 60_000, "[" * 60_000, "/*" * 30_000, "--\n" * 20_000,
                                      "'a''" * 15_000])
 def test_filter_is_linear_on_hostile_text(hostile: str) -> None:
-    start = time.perf_counter()
+    start = time.thread_time()
     with pytest.raises(DaxLabError):
         daxlab.check_query(hostile)
-    assert time.perf_counter() - start < 1.0
+    assert time.thread_time() - start < 1.0
 
 
 # ------------------------------------------------------------------ connection string
 
 def test_connection_string_holds_only_an_int_port_and_a_guid() -> None:
-    assert daxlab.connection_string(51234) == "Data Source=localhost:51234"
-    assert daxlab.connection_string(51234, GUID) == f"Data Source=localhost:51234;Initial Catalog={GUID}"
+    assert daxlab.connection_string("127.0.0.1", 51234) == "Data Source=127.0.0.1:51234"
+    assert daxlab.connection_string("::1", 51234) == "Data Source=[::1]:51234"
+    assert daxlab.connection_string("127.0.0.1", 51234, GUID) == f"Data Source=127.0.0.1:51234;Initial Catalog={GUID}"
     for bad in (True, "51234", 0, 70000, 1.5, None):
         with pytest.raises(DaxLabError):
-            daxlab.connection_string(bad)
+            daxlab.connection_string("127.0.0.1", bad)
+    for bad_addr in ("localhost", "0.0.0.0", "10.0.0.5", "127.0.0.2", "[::1]", None):  # noqa: S104 - strings only
+        with pytest.raises(DaxLabError, match="address"):
+            daxlab.connection_string(bad_addr, 51234)
     for bad_db in ("Sales", f"{GUID};Data Source=evil", GUID + "x", "", 5):
         with pytest.raises(DaxLabError):
-            daxlab.connection_string(51234, bad_db)
+            daxlab.connection_string("127.0.0.1", 51234, bad_db)
 
 
 # ------------------------------------------------------------------ bridge framing
@@ -135,7 +140,8 @@ def test_app_state_types() -> None:
 
 def test_host_not_ready_is_retried_within_a_budget_then_stops() -> None:
     not_ready = {"jsonrpc": "2.0", "id": 1, "error": {"code": -32000, "message": "HostNotReady"}}
-    calls, rechecks, sleeps = [0], [0], []
+    calls, rechecks = [0], [0]
+    sleeps: list[float] = []
 
     def call() -> dict[str, Any]:
         calls[0] += 1
@@ -219,7 +225,7 @@ def test_runs_on_the_lab_window_only(host: FakeHost) -> None:
     result = daxlab.run_query(host, LAB, "EVALUATE SUMMARIZECOLUMNS(Sales[Region], \"Total\", [Total])")
     assert result.rows == [["East", 15.0], ["West", 20.0]] and result.engine_version == "17.0.97.16"
     q = host.helper_requests[-1]
-    assert q["connection"] == f"Data Source=localhost:50002;Initial Catalog={GUID}"
+    assert q["connection"] == f"Data Source=127.0.0.1:50002;Initial Catalog={GUID}"
     assert q["dll"] == str(INSTALL / "Microsoft.PowerBI.AdomdClient.dll")
     # The other window was only asked which file it has open.
     assert all(m == "application.state.get/v1" for _, m, _ in host.calls)
@@ -290,6 +296,7 @@ def test_results_are_capped_and_type_checked(host: FakeHost) -> None:
     assert len(res.rows) == daxlab.MAX_ROWS and res.truncated
     host.reply = {"columns": ["[x]"], "rows": [["y" * (daxlab.MAX_CELL_TEXT + 10)]]}
     assert len(daxlab.run_query(host, LAB, "EVALUATE {1}").rows[0][0]) == daxlab.MAX_CELL_TEXT
+    bad: dict[str, Any]
     for bad in ({"columns": "x", "rows": []}, {"columns": ["a"], "rows": [[{"k": 1}]]},
                 {"columns": ["a", "b"], "rows": [[1]]}, {"columns": [], "rows": []}):
         host.reply = bad
@@ -368,3 +375,40 @@ def test_helper_script_ships_with_the_engine() -> None:
     assert "CommandTimeout" in text and "Initial Catalog=[0-9A-Fa-f]{8}" in text
     pyproject = (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(encoding="utf-8")
     assert '"dax_query.ps1"' in pyproject
+
+
+def test_engine_on_ipv6_loopback_only_is_reached_by_that_exact_address(host: FakeHost) -> None:
+    host.ports[21] = [("::1", 50002)]
+    daxlab.run_query(host, LAB, "EVALUATE {1}")
+    assert all(r["connection"].startswith("Data Source=[::1]:50002") for r in host.helper_requests)
+
+
+def test_listener_moving_off_the_chosen_address_is_refused(host: FakeHost) -> None:
+    real_helper = host.helper
+
+    def helper(request: dict[str, Any], timeout_s: float) -> dict[str, Any]:
+        out = real_helper(request, timeout_s)
+        if request["mode"] == "catalogs":
+            host.ports[21] = [("::1", 50002)]   # the IPv4 listener went away; same port on the other family
+        return out
+    host.helper = helper  # type: ignore[method-assign]
+    with pytest.raises(DaxLabError, match="engine changed"):
+        daxlab.run_query(host, LAB, "EVALUATE {1}")
+
+
+def test_signed_check_passes_the_path_out_of_band_and_anchors_the_signer() -> None:
+    script = daxlab.SIGNED_CHECK_SCRIPT
+    assert "$env:KF_DAXLAB_SIGNED_PATH" in script and "$args" not in script
+    assert "-cmatch '(^|, )O=Microsoft Corporation(,|$)'" in script
+    pattern = re.compile(daxlab.SIGNER_PATTERN)
+    assert pattern.search("CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US")
+    assert not pattern.search("CN=x, O=Microsoft Corporation Fake Ltd, C=US")
+    assert not pattern.search("CN=x, OU=O=Microsoft Corporation, O=Evil")
+
+
+def test_helper_script_matches_the_python_side() -> None:
+    ps1 = daxlab.HELPER_SCRIPT.read_text(encoding="utf-8")
+    assert "-cnotmatch '^Data Source=(127\\.0\\.0\\.1|\\[::1\\]):" in ps1
+    assert "localhost" not in ps1.split("$ErrorActionPreference", 1)[1]
+    assert f"-cnotmatch '{daxlab.SIGNER_PATTERN}'" in ps1
+    assert "max_text_total" in ps1 and "$textUsed -gt $maxTotal" in ps1

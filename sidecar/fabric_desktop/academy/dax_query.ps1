@@ -1,10 +1,10 @@
 # KratosForge DAX helper (dax_lab, WR-890). Started by daxlab.WindowsHost with Windows PowerShell's full
 # path and no shell. Reads one JSON request on stdin, writes one JSON reply on stdout. Read-only:
-# it runs only the DAX query daxlab.check_query already accepted, against localhost.
+# it runs only the DAX query daxlab.check_query already accepted, against the engine's loopback address.
 #
 # Request: {"mode": "catalogs" | "query", "dll": <Power BI Desktop's Microsoft.PowerBI.AdomdClient.dll>,
-#           "connection": "Data Source=localhost:<port>[;Initial Catalog=<guid>]",
-#           "query"?, "timeout"?, "max_rows"?, "max_cells"?, "max_cell_text"?}
+#           "connection": "Data Source=<127.0.0.1 or [::1]>:<port>[;Initial Catalog=<guid>]",
+#           "query"?, "timeout"?, "max_rows"?, "max_cells"?, "max_cell_text"?, "max_text_total"?}
 # The caller has already checked the DLL's folder and its Microsoft signature; the helper checks again.
 $ErrorActionPreference = 'Stop'
 
@@ -19,7 +19,7 @@ try {
     Reply @{ error = 'The helper got an unreadable request.' }
 }
 
-if ($req.connection -notmatch '^Data Source=localhost:\d{1,5}(;Initial Catalog=[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})?$') {
+if ($req.connection -cnotmatch '^Data Source=(127\.0\.0\.1|\[::1\]):\d{1,5}(;Initial Catalog=[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})?$') {
     Reply @{ error = 'The helper refused the connection.' }
 }
 
@@ -28,7 +28,7 @@ if (-not ([IO.Path]::GetFileName($dll) -eq 'Microsoft.PowerBI.AdomdClient.dll') 
     Reply @{ error = 'The DAX client library was not found.' }
 }
 $sig = Get-AuthenticodeSignature -LiteralPath $dll
-if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') {
+if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -cnotmatch '(^|, )O=Microsoft Corporation(,|$)') {
     Reply @{ error = 'The DAX client library is not signed by Microsoft.' }
 }
 
@@ -62,6 +62,7 @@ try {
     if ($req.mode -ne 'query') { Reply @{ error = 'The helper got an unknown request.' } }
 
     $maxRows = [int]$req.max_rows; $maxCells = [int]$req.max_cells; $maxText = [int]$req.max_cell_text
+    $maxTotal = [long]$req.max_text_total; $textUsed = [long]0
     $cmd = [Activator]::CreateInstance($byName[$need[1]], [object[]]@([string]$req.query, $conn))
     $cmd.CommandTimeout = [int]$req.timeout
     $reader = $cmd.ExecuteReader()
@@ -80,8 +81,10 @@ try {
                 elseif ($v -is [bool]) { $cells += ,$v }
                 elseif ($v -is [int] -or $v -is [long] -or $v -is [double] -or $v -is [decimal] -or $v -is [single]) { $cells += ,([double]$v) }
                 elseif ($v -is [datetime]) { $cells += ,($v.ToString('s')) }
-                else { $s = [string]$v; if ($s.Length -gt $maxText) { $s = $s.Substring(0, $maxText) }; $cells += ,$s }
+                else { $s = [string]$v; if ($s.Length -gt $maxText) { $s = $s.Substring(0, $maxText) }; $textUsed += $s.Length; $cells += ,$s }
             }
+            # Stop before the reply grows past what the caller reads (text total, not just per cell).
+            if ($textUsed -gt $maxTotal) { $truncated = $true; break }
             [void]$rows.Add($cells)
         }
     } finally {

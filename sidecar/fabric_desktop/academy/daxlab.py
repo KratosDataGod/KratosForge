@@ -19,7 +19,8 @@ What happens for one query (``run_query``):
    identity is checked again before every query.
 4. A helper (Windows PowerShell, started by full path without a shell) loads Power BI Desktop's own
    ADOMD.NET client from Desktop's protected install folder after an Authenticode check, connects to
-   ``localhost:<port>`` with a GUID catalog name, runs the query with a timeout and returns capped rows
+   the exact loopback address the engine listens on (``127.0.0.1:<port>`` or ``[::1]:<port>``, never
+   ``localhost``, which could resolve to a same-user listener on the other family) with a GUID catalog name, runs the query with a timeout and returns capped rows
    as JSON. Nothing is redistributed.
 5. ``grade`` compares the rows with the exercise's expected rows. A pass is EXTERNAL VERIFIED and names
    the engine: "Power BI Desktop (Analysis Services) <version>".
@@ -58,6 +59,9 @@ MAX_CELLS = 200_000
 MAX_CELL_TEXT = 4_000
 QUERY_TIMEOUT_S = 30.0
 MAX_HELPER_OUTPUT = 16 * 1024 * 1024
+# Total characters of text cells the helper returns before it stops reading (truncated). With JSON
+# escaping (at most 6 bytes a character) and numeric cells this keeps a reply well under MAX_HELPER_OUTPUT.
+MAX_TEXT_TOTAL = 1_000_000
 # Bridge replies: a header line and a JSON body, both small.
 MAX_HEADER_BYTES = 1024
 MAX_BODY_BYTES = 1024 * 1024
@@ -173,11 +177,16 @@ def is_guid(value: Any) -> bool:
     return isinstance(value, str) and _GUID.fullmatch(value) is not None
 
 
-def connection_string(port: Any, database: Any | None = None) -> str:
-    """Loopback only, an integer port and (when given) a GUID catalog name. Nothing else is accepted."""
+def connection_string(address: Any, port: Any, database: Any | None = None) -> str:
+    """The exact loopback address the engine listens on, an integer port and (when given) a GUID catalog
+    name. Nothing else is accepted. Never ``localhost``: it can resolve to the other address family,
+    where a same-user process could listen on the same port."""
+    if address not in _LOOPBACK:
+        raise DaxLabError("The engine's address isn't on this PC.")
     if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
         raise DaxLabError("The engine's port isn't valid.")
-    text = f"Data Source=localhost:{port}"
+    host = "[::1]" if address == "::1" else "127.0.0.1"
+    text = f"Data Source={host}:{port}"
     if database is not None:
         if not is_guid(database):
             raise DaxLabError("The engine's database name isn't the one Power BI Desktop creates.")
@@ -314,6 +323,7 @@ class Host(Protocol):
 class Engine:
     desktop_pid: int
     engine_pid: int
+    address: str
     port: int
     client_dll: Path
 
@@ -329,6 +339,11 @@ class QueryResult:
 
 
 _LOOPBACK = ("127.0.0.1", "::1")
+# Signer check: the subject's O= RDN must be exactly Microsoft Corporation. Shared with dax_query.ps1.
+SIGNER_PATTERN = "(^|, )O=Microsoft Corporation(,|$)"
+SIGNED_CHECK_SCRIPT = ("$s = Get-AuthenticodeSignature -LiteralPath $env:KF_DAXLAB_SIGNED_PATH; "
+                       "if ($s.Status -eq 'Valid' -and $s.SignerCertificate.Subject -cmatch "
+                       f"'{SIGNER_PATTERN}') {{ 'ok' }} else {{ 'no' }}")
 
 
 def _same_file(a: str, b: Path) -> bool:
@@ -392,10 +407,13 @@ def find_engine(host: Host, desktop_pid: int, install: Path) -> Engine:
     numbers = {port for _, port in ports}
     if len(numbers) != 1:
         raise DaxLabError("Power BI Desktop's engine has more than one port, so it isn't used.")
+    port = numbers.pop()
+    addresses = {addr for addr, _ in ports}
+    address = "127.0.0.1" if "127.0.0.1" in addresses else "::1"
     dll = install / "Microsoft.PowerBI.AdomdClient.dll"
     if not host.install_root_ok(dll) or not host.microsoft_signed(dll):
         raise DaxLabError("Power BI Desktop's own DAX client library wasn't found or isn't signed by Microsoft.")
-    return Engine(desktop_pid, engine.pid, numbers.pop(), dll)
+    return Engine(desktop_pid, engine.pid, address, port, dll)
 
 
 def _still_same(host: Host, eng: Engine) -> None:
@@ -404,7 +422,8 @@ def _still_same(host: Host, eng: Engine) -> None:
     if now is None or now.parent != eng.desktop_pid or now.name.lower() != "msmdsrv.exe":
         raise DaxLabError("Power BI Desktop's engine changed. Run the query again.")
     ports = host.listening_ports(eng.engine_pid)
-    if not ports or any(addr not in _LOOPBACK for addr, _ in ports) or {p for _, p in ports} != {eng.port}:
+    if not ports or any(addr not in _LOOPBACK for addr, _ in ports) or {p for _, p in ports} != {eng.port} \
+            or (eng.address, eng.port) not in ports:
         raise DaxLabError("Power BI Desktop's engine changed. Run the query again.")
 
 
@@ -440,15 +459,16 @@ def run_query(host: Host, lab_pbip: Path, text: Any, timeout_s: float = QUERY_TI
     desktop_pid, install = find_desktop(host, lab_pbip)
     eng = find_engine(host, desktop_pid, install)
     catalogs = host.helper({"mode": "catalogs", "dll": str(eng.client_dll),
-                            "connection": connection_string(eng.port)}, timeout_s)
+                            "connection": connection_string(eng.address, eng.port)}, timeout_s)
     names = catalogs.get("catalogs")
     if not isinstance(names, list) or len(names) != 1 or not is_guid(names[0]):
         raise DaxLabError("Power BI Desktop's engine doesn't hold exactly one model for this window.")
     _still_same(host, eng)
     reply = host.helper({"mode": "query", "dll": str(eng.client_dll),
-                         "connection": connection_string(eng.port, names[0]), "query": query,
+                         "connection": connection_string(eng.address, eng.port, names[0]), "query": query,
                          "timeout": int(math.ceil(timeout_s)), "max_rows": MAX_ROWS,
-                         "max_cells": MAX_CELLS, "max_cell_text": MAX_CELL_TEXT}, timeout_s + 5)
+                         "max_cells": MAX_CELLS, "max_cell_text": MAX_CELL_TEXT,
+                         "max_text_total": MAX_TEXT_TOTAL}, timeout_s + 5)
     if reply.get("error"):
         raise DaxLabError(_engine_message(reply.get("error")))
     columns, rows, truncated = _cap_rows(reply)
@@ -627,13 +647,14 @@ class WindowsHost:  # pragma: no cover - exercised on Windows (PC test run), the
     def microsoft_signed(self, path: Path) -> bool:
         key = os.path.normcase(str(path))
         if key not in self._signed:
-            script = ("$s = Get-AuthenticodeSignature -LiteralPath $args[0]; "
-                      "if ($s.Status -eq 'Valid' -and $s.SignerCertificate.Subject -match "
-                      "'O=Microsoft Corporation') { 'ok' } else { 'no' }")
+            # The path goes in an environment variable, never in the command text: Windows PowerShell
+            # joins everything after -Command into code, so a path argument would be parsed as script.
+            env = dict(os.environ)
+            env["KF_DAXLAB_SIGNED_PATH"] = str(path)
             try:
                 done = subprocess.run([str(_powershell()), "-NoProfile", "-NonInteractive", "-ExecutionPolicy",
-                                       "Bypass", "-Command", script, str(path)],
-                                      capture_output=True, text=True, timeout=20, shell=False,
+                                       "Bypass", "-Command", SIGNED_CHECK_SCRIPT],
+                                      capture_output=True, text=True, timeout=20, shell=False, env=env,
                                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
                 self._signed[key] = done.returncode == 0 and done.stdout.strip() == "ok"
             except (OSError, subprocess.SubprocessError):

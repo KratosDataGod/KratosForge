@@ -27,7 +27,7 @@
       "answer": [
         "d"
       ],
-      "explanation": "Private is the most restrictive level: Private data can't fold into any other source, so Power Query blocks the combination that could send workbook data to SQL Server. (a) is wrong because Organizational data can fold into Private and Organizational sources; no gateway setup is needed for that. (c) is wrong because Power Query merges files with relational sources all the time; the privacy levels caused this block. (b) is wrong because making the SQL table Public wouldn't let the Private workbook's data fold into it.",
+      "explanation": "Private is the most restrictive level: Private data can't fold into any other source, so Power Query blocks the combination that could send workbook data to SQL Server. (a) is wrong because Organizational data can fold into Private and Organizational sources; the block comes from the Private workbook. (c) is wrong because the page's own example merges a workbook with a SQL Server table; privacy levels caused the block. (b) is wrong because making the SQL table Public wouldn't let the Private workbook's data fold into it.",
       "source": "https://learn.microsoft.com/power-query/privacy-levels",
       "version": 1,
       "status": "draft"
@@ -68,25 +68,21 @@
       "stem": "An analyst sets privacy levels in Power BI Desktop. For each statement, choose Yes if it is true. Otherwise, choose No.",
       "parts": [
         {
-          "text": "Organizational data can fold into a Public data source."
+          "text": "Ignore the Privacy Levels (Fast Combine) is turned on by default."
         },
         {
-          "text": "Private data can fold into another Private data source."
+          "text": "Privacy level options can be set globally or for the current file."
         },
         {
-          "text": "Organizational data can fold into a Private data source."
-        },
-        {
-          "text": "Public data can fold into other data sources."
+          "text": "The default global option combines data according to each file's privacy level settings."
         }
       ],
       "answer": [
         "no",
-        "no",
         "yes",
         "yes"
       ],
-      "explanation": "Organizational data can fold into Private and Organizational sources but not Public ones. Private data can't fold into any other source, including another Private one. Public data can fold into other sources, which is why it's the least restrictive level.",
+      "explanation": "Fast Combine is off by default; you turn it on in the privacy options when you accept the risk. Privacy options exist both globally and for the current file. The default global option is to combine data according to each file's privacy level settings.",
       "source": "https://learn.microsoft.com/power-query/privacy-levels",
       "version": 1,
       "status": "draft"
@@ -116,7 +112,7 @@
       "answer": [
         "a"
       ],
-      "explanation": "Fast Combine doesn't work for semantic models published from Power BI Desktop to the Power BI service, so the file-level option stays a Desktop setting. (b) is wrong because the page says Fast Combine doesn't carry to published semantic models. (c) is wrong because viewers don't choose privacy behavior; privacy levels belong to data source connections. (d) is wrong because nothing turns a file option into a tenant setting.",
+      "explanation": "Fast Combine doesn't work for semantic models published from Power BI Desktop to the Power BI service, so the file-level option stays a Desktop setting. (b) is wrong because the page says reports published to the service don't adhere to the setting. (c) and (d) are wrong because the page says published reports simply don't adhere to the setting; it describes no viewer choice or tenant setting.",
       "source": "https://learn.microsoft.com/power-query/privacy-levels",
       "version": 1,
       "status": "draft"
@@ -194,7 +190,7 @@
         "b",
         "d"
       ],
-      "explanation": "The cloud connection example offers Basic, OAuth2 and Service Principal authentication. (e) is wrong because an account key isn't one of the methods in the SQL Server example. (a) is wrong because Anonymous isn't offered for this SQL connection type. (c) is wrong because a shared access signature is a storage credential, not one of the SQL connection's methods.",
+      "explanation": "The cloud connection example offers Basic, OAuth2 and Service Principal authentication. (a), (c) and (e) are wrong because Anonymous, a shared access signature and an account key aren't among the methods in the SQL Server example.",
       "source": "https://learn.microsoft.com/fabric/data-factory/data-source-management",
       "version": 1,
       "status": "draft"
@@ -224,7 +220,7 @@
       "answer": [
         "b"
       ],
-      "explanation": "The connection page notes that the optional privacy level doesn't affect DirectQuery connections. (a) is wrong because that blocking applies to Power Query combining data, not to DirectQuery use of the connection. (c) is wrong because privacy levels classify data for combining; they aren't an encryption setting. (d) is wrong because a privacy level never changes a model's storage mode.",
+      "explanation": "The connection page notes that the optional privacy level doesn't affect DirectQuery connections. (a) is wrong because that blocking applies to Power Query combining data, not to DirectQuery use of the connection. (c) and (d) are wrong because the page says the privacy level doesn't affect DirectQuery connections at all.",
       "source": "https://learn.microsoft.com/fabric/data-factory/data-source-management",
       "version": 1,
       "status": "draft"
@@ -232,7 +228,7 @@
     {
       "id": "2.1.1-q8",
       "type": "single",
-      "stem": "A pipeline developer leaves a company. Their colleague must keep running pipelines that use the developer's shareable cloud connection, and must also be able to add other users to it. Which role should the owner give the colleague on the connection?",
+      "stem": "A pipeline developer is moving to another team and still owns a shareable cloud connection. A colleague must keep running pipelines that use it, and must also be able to add other users to it. Which role should the developer give the colleague on the connection?",
       "options": [
         {
           "id": "a",
@@ -254,7 +250,7 @@
       "answer": [
         "a"
       ],
-      "explanation": "Connections have three roles: User, User with resharing and Owner. User with resharing lets the colleague use the connection and share it with others, which the task needs, without full ownership. (b) is wrong because User can use the connection but not share it. (c) and (d) are wrong because Viewer and Contributor are workspace roles, not connection roles.",
+      "explanation": "The page lists three connection roles: User, User with resharing and Owner. User with resharing lets the colleague use the connection and share it with others without taking full ownership. (b) is wrong because plain User doesn't include resharing. (c) and (d) are wrong because they aren't connection roles; the page lists only User, User with resharing and Owner.",
       "source": "https://learn.microsoft.com/fabric/data-factory/data-source-management",
       "version": 1,
       "status": "draft"
@@ -304,7 +300,7 @@
         },
         {
           "id": "c",
-          "text": "An on-premises data gateway in standard mode"
+          "text": "An on-premises data gateway (not personal mode)"
         },
         {
           "id": "d",
@@ -314,7 +310,7 @@
       "answer": [
         "c"
       ],
-      "explanation": "A standard on-premises data gateway lets multiple users connect to multiple on-premises sources, and one installation works with all supported services, including Power BI and Fabric. (a) is wrong because personal mode serves one user, can't be shared and works only with Power BI, so pipelines can't use it. (b) is wrong because cloud services need a gateway to reach on-premises sources. (d) is wrong because a VNet data gateway is for sources secured by Azure virtual networks, not an on-premises server.",
+      "explanation": "An on-premises data gateway (not personal mode) lets multiple users connect to multiple on-premises sources, and one installation works with all supported services, including Power BI and Fabric. (a) is wrong because personal mode serves one user, can't be shared and works only with Power BI, so pipelines can't use it. (b) is wrong because cloud services need a gateway to reach on-premises sources. (d) is wrong because a VNet data gateway is for sources secured by Azure virtual networks, not an on-premises server.",
       "source": "https://learn.microsoft.com/data-integration/gateway/service-gateway-onprem",
       "version": 1,
       "status": "draft"
@@ -358,7 +354,7 @@
           "text": "A VNet data gateway must be installed on a virtual machine inside the virtual network."
         },
         {
-          "text": "An on-premises data gateway in personal mode can be shared with other users."
+          "text": "Microsoft actively supports only the last six releases of the on-premises data gateway."
         },
         {
           "text": "Each gateway cluster can have at most 1,000 data sources."
@@ -369,11 +365,11 @@
       ],
       "answer": [
         "no",
-        "no",
+        "yes",
         "yes",
         "yes"
       ],
-      "explanation": "A VNet data gateway is a Microsoft-managed service, so no installation is required. Personal mode is for one user and can't be shared. The page states a limit of 1,000 data sources on each enterprise or personal gateway cluster, and a 16-MB uncompressed data response limit when Power BI uses the gateway in DirectQuery mode.",
+      "explanation": "A VNet data gateway is a Microsoft-managed service, so no installation is required. Only the last six gateway releases are actively supported, so gateways need regular updates. The page states a limit of 1,000 data sources on each enterprise or personal gateway cluster, and a 16-MB uncompressed data response limit when Power BI uses the gateway in DirectQuery mode.",
       "source": "https://learn.microsoft.com/data-integration/gateway/service-gateway-onprem",
       "version": 1,
       "status": "draft"
@@ -433,7 +429,7 @@
       "answer": [
         "c"
       ],
-      "explanation": "A .pbids file holds the connection details (protocol, address and optional options and mode) and no authentication information, so each author signs in with their own credentials when they open it. (a) is wrong because a .pbix carries the loaded data, not just a connection. (b) is wrong because a .pbit template doesn't keep a saved password, and the lead wants no credentials shared. (d) is wrong because a project folder is for source control of a whole report and model, not a ready-made connection.",
+      "explanation": "A .pbids file holds the connection details (protocol, address and optional options and mode) and no authentication information, so each author signs in with their own credentials when they open it. (a), (b) and (d) are wrong because the page describes only the PBIDS file as a data source file that starts a connection without authentication information.",
       "source": "https://learn.microsoft.com/power-bi/connect-data/desktop-data-sources",
       "version": 1,
       "status": "draft"
@@ -521,7 +517,7 @@
         "c",
         "b"
       ],
-      "explanation": "The SQL Server example uses the tds protocol with server and optional database in address, and mode DirectQuery. sql-server and odbc aren't the protocol names used in the PBIDS examples, and analysis-services is for an Analysis Services server. mode accepts DirectQuery or Import; Live Connect isn't a supported PBIDS type, and Dual is a table storage mode, not a PBIDS mode.",
+      "explanation": "The SQL Server example uses the tds protocol with server and optional database in address, and mode DirectQuery. sql-server and odbc aren't the protocol names used in the PBIDS examples, and analysis-services is for an Analysis Services server. The mode is DirectQuery or Import; Dual and LiveConnect aren't valid values, and Live Connect isn't supported in PBIDS files.",
       "source": "https://learn.microsoft.com/power-bi/connect-data/desktop-data-sources",
       "version": 1,
       "status": "draft"
@@ -619,7 +615,7 @@
         "b",
         "c"
       ],
-      "explanation": "Blocking sharing needs Power BI Service Administrator privileges and the tenant administration toggle turned on; then Blocking shareable cloud connections can be turned on with an optional allowlist of users who may still share. (a) is wrong because removing owners would break management of the connections and isn't how sharing is blocked. (d) is wrong because a personal gateway serves one user in Power BI and doesn't control cloud connection sharing. (e) is wrong because privacy levels decide how data combines, not who can share a connection.",
+      "explanation": "Blocking sharing needs Power BI Service Administrator privileges and the tenant administration toggle turned on; then Blocking shareable cloud connections can be turned on with an optional allowlist of users who may still share. (a), (d) and (e) are wrong because they aren't part of the Restrict connection sharing steps, which need Service Administrator privileges, the tenant administration toggle and the Blocking shareable cloud connections setting with its optional allowlist.",
       "source": "https://learn.microsoft.com/fabric/data-factory/data-source-management",
       "version": 1,
       "status": "draft"

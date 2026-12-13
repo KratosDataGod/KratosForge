@@ -35,88 +35,59 @@
     {
       "id": "2.1.5-q2",
       "type": "single",
-      "stem": "After enabling OneLake availability on an Eventhouse table, a lakehouse shortcut to it shows new rows hours late. Ingestion is light. What explains the delay?",
+      "stem": "OneLake availability was turned on for an Eventhouse table long ago. A lakehouse shortcut to it shows new rows hours late, while tables turned on recently show new rows in near real time. What should the engineer do?",
       "options": [
         {
           "id": "a",
-          "text": "The shortcut caches data for 24 hours by default before it refreshes"
+          "text": "Recreate the lakehouse shortcut so it stops caching the table for 24 hours"
         },
         {
           "id": "b",
-          "text": "OneLake availability copies data once a day at midnight UTC"
+          "text": "Turn OneLake availability off and back on for the table"
         },
         {
           "id": "c",
-          "text": "Writes are batched for up to 3 hours by default"
+          "text": "Wait for the daily copy to OneLake, which runs at midnight UTC"
         },
         {
           "id": "d",
-          "text": "The table has an update policy, which delays OneLake writes until it runs"
+          "text": "Remove the table's update policy, which holds OneLake writes until it runs"
         }
       ],
       "answer": [
-        "c"
+        "b"
       ],
-      "explanation": "The Eventhouse can delay writes to OneLake until there's enough data for good Parquet files: by default up to 3 hours, or until files of sufficient size, typically 200-256 MB, are created. (a) is wrong because the shortcut reads the Delta table directly; no 24-hour cache applies. (b) is wrong because writes aren't a daily schedule. (d) is wrong because the page ties the delay to batching, not to update policies.",
+      "explanation": "An eventhouse now makes newly ingested data available in OneLake in near real time, but tables where availability was turned on earlier might still use delayed batching; turning availability off and back on switches them to near-real-time updates. (a), (c) and (d) are wrong because the page ties late data only to that older delayed batching; it describes no shortcut cache, daily copy or update-policy delay.",
       "source": "https://learn.microsoft.com/fabric/real-time-intelligence/event-house-onelake-availability",
       "version": 1,
       "status": "draft"
     },
     {
       "id": "2.1.5-q3",
-      "type": "hotarea",
-      "stem": "A data engineer wants an Eventhouse table's data written to OneLake within about 5 minutes. Complete the command.",
-      "snippet_label": "KQL management command",
-      "snippet": ".alter-merge table Telemetry policy {{1}} dataformat=parquet with (IsEnabled=true, {{2}}=5);",
-      "parts": [
+      "type": "single",
+      "stem": "A data engineer wants to track OneLake availability progress for an Eventhouse table and investigate a failure. Where do they look?",
+      "options": [
         {
-          "label": "policy",
-          "options": [
-            {
-              "id": "a",
-              "text": "retention"
-            },
-            {
-              "id": "b",
-              "text": "update"
-            },
-            {
-              "id": "c",
-              "text": "caching"
-            },
-            {
-              "id": "d",
-              "text": "mirroring"
-            }
-          ]
+          "id": "a",
+          "text": "The pipeline runs listed in the Monitor hub for the workspace"
         },
         {
-          "label": "setting",
-          "options": [
-            {
-              "id": "a",
-              "text": "MaxBatchingTimeSpan"
-            },
-            {
-              "id": "b",
-              "text": "TargetLatencyInMinutes"
-            },
-            {
-              "id": "c",
-              "text": "HotCachePeriod"
-            },
-            {
-              "id": "d",
-              "text": "SoftDeletePeriod"
-            }
-          ]
+          "id": "b",
+          "text": "The MirroredDatabaseTableExecution table in the workspace monitoring database"
+        },
+        {
+          "id": "c",
+          "text": "The properties pane of the lakehouse shortcut that reads the table"
+        },
+        {
+          "id": "d",
+          "text": "The table's retention policy, which logs each write to OneLake"
         }
       ],
       "answer": [
-        "d",
         "b"
       ],
-      "explanation": "The mirroring policy controls OneLake availability, and TargetLatencyInMinutes sets the write delay, from 5 minutes to 3 hours. Retention, caching and update are other table policies. SoftDeletePeriod is a retention setting, MaxBatchingTimeSpan belongs to the ingestion batching policy, and HotCachePeriod belongs to the caching policy. Shorter delays can create many small files, and the OneLake table can't be optimized afterwards.",
+      "explanation": "To track mirroring progress or investigate a failure, the page says to query the MirroredDatabaseTableExecution table in the workspace monitoring database. (a), (c) and (d) are wrong because the page sends mirroring progress and failures to that table, not to pipeline runs, shortcut properties or a retention policy.",
       "source": "https://learn.microsoft.com/fabric/real-time-intelligence/event-house-onelake-availability",
       "version": 1,
       "status": "draft"
@@ -153,29 +124,29 @@
     {
       "id": "2.1.5-q5",
       "type": "single",
-      "stem": "A data engineer must change a column's data type in an Eventhouse table that has OneLake availability turned on. What is the documented approach?",
+      "stem": "Many small batches arrive in an Eventhouse table that has OneLake availability turned on. What happens to the Delta table's Parquet files in OneLake?",
       "options": [
         {
           "id": "a",
-          "text": "Run .alter column directly; OneLake updates the Delta schema"
+          "text": "They stay as written, so the engineer must run OPTIMIZE on the OneLake copy"
         },
         {
           "id": "b",
-          "text": "Change the type in the lakehouse shortcut instead"
+          "text": "Writes wait until files of about 200 to 256 MB can be created"
         },
         {
           "id": "c",
-          "text": "Create a new table in OneLake with the new type"
+          "text": "The service compacts small Parquet files into larger ones in the background"
         },
         {
           "id": "d",
-          "text": "Turn off availability, change the column type, then turn availability back on"
+          "text": "Each batch replaces the whole Delta table with a new set of files"
         }
       ],
       "answer": [
-        "d"
+        "c"
       ],
-      "explanation": "Altering a column type isn't allowed while availability is on; the workaround is to turn it off, make the change and turn it back on, which makes the data available again with backfill. (a) is wrong because the change is blocked while it's on. (c) is wrong because the OneLake table is read-only. (b) is wrong because a shortcut can't change the schema of its target.",
+      "explanation": "An eventhouse makes new data available in OneLake in near real time, even when it arrives in small batches, and the service continuously optimizes the Delta table by compacting small Parquet files into larger ones. (a) is wrong because compaction happens without an engineer. (b) is wrong because data no longer waits for large files before it's written. (d) is wrong because new data is added to the table, not written as a replacement.",
       "source": "https://learn.microsoft.com/fabric/real-time-intelligence/event-house-onelake-availability",
       "version": 1,
       "status": "draft"
@@ -217,19 +188,19 @@
       "options": [
         {
           "id": "a",
-          "text": "A OneLake shortcut"
-        },
-        {
-          "id": "b",
-          "text": "Direct Lake mode"
-        },
-        {
-          "id": "c",
           "text": "A notebook reading the abfss path with the delta format"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "A .pbids file"
+        },
+        {
+          "id": "c",
+          "text": "A OneLake shortcut"
+        },
+        {
+          "id": "d",
+          "text": "Direct Lake mode"
         }
       ],
       "parts": [
@@ -244,9 +215,9 @@
         }
       ],
       "answer": [
-        "a",
-        "b",
-        "c"
+        "c",
+        "d",
+        "a"
       ],
       "explanation": "You can create a OneLake shortcut from a lakehouse or warehouse, query the data in Power BI with Direct Lake, or read it in a notebook from its abfss path with spark.read.format(\"delta\"). A .pbids file is a Power BI Desktop connection file, not a way to reach Eventhouse OneLake data.",
       "source": "https://learn.microsoft.com/fabric/real-time-intelligence/event-house-onelake-availability",
@@ -308,7 +279,7 @@
       "answer": [
         "d"
       ],
-      "explanation": "OneLake integration for semantic models writes data imported into model tables to Delta tables in OneLake, where T-SQL, Spark and other engines can query it. (b) is wrong because Direct Lake reads Delta tables; it doesn't export a model's Import tables. (c) is wrong because OneLake availability is an Eventhouse feature, and a semantic model has no Eventhouse. (a) is wrong because a .pbit template carries no data.",
+      "explanation": "OneLake integration for semantic models writes data imported into model tables to Delta tables in OneLake, where T-SQL, Spark and other engines can query it. (b) is wrong because Direct Lake reads Delta tables; it doesn't export a model's Import tables. (a) and (c) are wrong because the page's feature for writing a model's Import tables to OneLake is OneLake integration; templates and Eventhouse availability aren't part of it.",
       "source": "https://learn.microsoft.com/fabric/enterprise/powerbi/onelake-integration-overview",
       "version": 1,
       "status": "draft"
@@ -549,7 +520,7 @@
         "d",
         "d"
       ],
-      "explanation": "A manual export uses the TMSL export command with layout delta and type full, run against a model in a workspace with XMLA read-write enabled. refresh reloads data from sources, backup writes an .abf file and createOrReplace defines model objects. The layout value is delta, the table format OneLake integration writes; parquet, csv and onelake aren't the documented layout.",
+      "explanation": "A manual export uses the TMSL export command with layout delta and type full, run against a model in a workspace with XMLA read-write enabled. backup, refresh and createOrReplace aren't the command the page documents for the export. The layout value is delta, the table format OneLake integration writes; parquet, csv and onelake aren't the documented layout.",
       "source": "https://learn.microsoft.com/fabric/enterprise/powerbi/onelake-integration-overview",
       "version": 1,
       "status": "draft"
@@ -609,7 +580,7 @@
       "answer": [
         "c"
       ],
-      "explanation": "The page notes that currency values larger than 18 decimal points can lose some precision when exported to Delta files. (a) is wrong because Spark doesn't round decimals that way. (b) is wrong because the page doesn't describe a float conversion. (d) is wrong because DirectQuery tables aren't exported at all.",
+      "explanation": "The page notes that currency values larger than 18 decimal points can lose some precision when exported to Delta files. (a) and (b) are wrong because the page's only documented cause is that precision limit. (d) is wrong because DirectQuery tables aren't exported at all.",
       "source": "https://learn.microsoft.com/fabric/enterprise/powerbi/onelake-integration-overview",
       "version": 1,
       "status": "draft"
@@ -623,22 +594,22 @@
           "text": "Analyze data with offers the SQL analytics endpoint."
         },
         {
-          "text": "The OneLake Delta table can be optimized after it's created."
+          "text": "Partitioning of the Delta table is set with the .alter-merge table policy mirroring command."
         },
         {
           "text": "Partitioning the Delta table adds columns that the source table doesn't have."
         },
         {
-          "text": ".show table mirroring operations shows a latency of 00:00:00 when all data is in OneLake."
+          "text": "By default, new data reaches the OneLake copy only after up to 3 hours of batching."
         }
       ],
       "answer": [
         "yes",
-        "no",
         "yes",
-        "yes"
+        "yes",
+        "no"
       ],
-      "explanation": "With OneLake availability and schema synchronization both on, Analyze data with offers the SQL analytics endpoint to query the Delta copy. The OneLake table is read-only and can't be optimized after creation. Partitioning through the mirroring policy turns each partition into its own column, so the copy has more columns than the source. A latency of 00:00:00 means all data is in OneLake.",
+      "explanation": "With OneLake availability and schema synchronization both on, Analyze data with offers the SQL analytics endpoint to query the Delta copy. Partitions are set with the .alter-merge table policy mirroring command, and each partition becomes its own column, so the copy has more columns than the source. New data now reaches OneLake in near real time, even in small batches, rather than after hours of batching.",
       "source": "https://learn.microsoft.com/fabric/real-time-intelligence/event-house-onelake-availability",
       "version": 1,
       "status": "draft"

@@ -98,29 +98,29 @@
     {
       "id": "2.2.4-q4",
       "type": "single",
-      "stem": "After a merge, the Product query has a new column called Category that shows nested table values. What should the analyst do to denormalize the category name into Product?",
+      "stem": "An analyst wants to merge Product with Category but keep both existing queries unchanged and get the result as a separate query. Which command should they start from?",
       "options": [
         {
           "id": "a",
-          "text": "Expand the Category column and select only CategoryName"
+          "text": "Merge queries, with Product selected"
         },
         {
           "id": "b",
-          "text": "Delete the Category column, because the merge already copied the fields"
+          "text": "Merge queries as new"
         },
         {
           "id": "c",
-          "text": "Pivot the Category column on CategoryName"
+          "text": "Append queries as new"
         },
         {
           "id": "d",
-          "text": "Change the Category column's data type to text"
+          "text": "Append queries, with Product selected"
         }
       ],
       "answer": [
-        "a"
+        "b"
       ],
-      "explanation": "The merge adds a column named after the right table holding matching rows; you expand or aggregate it to bring fields into the left table. (b) is wrong because nothing is copied until you expand. (c) is wrong because pivoting turns values into columns. (d) is wrong because a nested table can't be typed as text to extract a field.",
+      "explanation": "Merge queries as new opens the Merge dialog without preselected tables and creates a new query, so Product and Category stay as they are. (a) is wrong because Merge queries adds the merged column to the selected query, which changes Product. (c) and (d) are wrong because appending stacks rows from tables instead of matching them on a key.",
       "source": "https://learn.microsoft.com/power-query/merge-queries-overview",
       "version": 1,
       "status": "draft"
@@ -170,16 +170,16 @@
           "text": "The guidance suggests denormalizing fact tables to include dimension attributes."
         },
         {
-          "text": "A snowflake dimension is the exception that may be denormalized into a single model table."
+          "text": "Exports and extracts from source systems are usually normalized."
         }
       ],
       "answer": [
         "yes",
         "yes",
         "no",
-        "yes"
+        "no"
       ],
-      "explanation": "Storing only keys makes a sales table normalized, and storing product details beyond the key makes it denormalized. The guidance says to strive for normalized fact and dimension tables, with one exception: a snowflake dimension may be denormalized into a single model table.",
+      "explanation": "Storing only keys makes a sales table normalized, and storing product details beyond the key makes it denormalized. The guidance says to strive for normalized fact and dimension tables, with one exception: a snowflake dimension may be denormalized into a single model table. Exports and extracts from source systems aren't usually normalized, so they often need reshaping into a star schema.",
       "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
       "version": 1,
       "status": "draft"
@@ -269,7 +269,7 @@
       "answer": [
         "d"
       ],
-      "explanation": "In a ragged hierarchy, missing levels repeat the parent value, so for New Zealand the country is stored in the StateProvince column. (a) is wrong because NULLs break the hierarchy in reports. (c) is wrong because deleting rows loses facts. (b) is wrong because -1 is the special member for a failed fact lookup, not a missing hierarchy level.",
+      "explanation": "In a ragged hierarchy, missing levels repeat the value of the parent, so for New Zealand the country is stored in the StateProvince column. (a) is wrong because the guidance repeats the parent value rather than leaving the level empty. (c) is wrong because deleting rows loses facts. (b) is wrong because -1 is the special member for a failed fact lookup, not a missing hierarchy level.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-dimension-tables",
       "version": 1,
       "status": "draft"
@@ -328,8 +328,8 @@
         "b",
         "b"
       ],
-      "explanation": "LEFT JOIN keeps every product even when a subcategory or category is missing, so no product disappears from the dimension; a missing lookup shows as NULL to fix in the ETL. CROSS JOIN would pair every product with every subcategory. RIGHT JOIN would keep unmatched subcategories and categories and could drop products, and FULL JOIN would add rows for categories that have no products. CREATE TABLE AS SELECT is a supported way to populate a warehouse table.",
-      "source": "https://learn.microsoft.com/fabric/data-warehouse/data-warehousing",
+      "explanation": "LEFT JOIN keeps every product even when a subcategory or category is missing, so no product disappears from the dimension; a missing lookup shows as NULL to fix in the ETL. CROSS JOIN would pair every product with every subcategory. RIGHT JOIN would keep unmatched subcategories and categories and could drop products, and FULL JOIN would add rows for categories that have no products.",
+      "source": "https://learn.microsoft.com/sql/t-sql/queries/from-transact-sql",
       "version": 1,
       "status": "draft"
     },
@@ -344,7 +344,7 @@
         },
         {
           "id": "b",
-          "text": "Storage size always shrinks"
+          "text": "The model no longer needs a relationship to the fact table"
         },
         {
           "id": "c",
@@ -363,7 +363,7 @@
         "a",
         "e"
       ],
-      "explanation": "A single model table lets you define a hierarchy from the highest to the lowest grain and keeps the Data pane simpler, with shorter filter chains. (c) is wrong because fact date keys are unrelated. (d) is wrong because denormalizing doesn't change filter direction. (b) is wrong because denormalized storage is redundant and can increase size.",
+      "explanation": "A single model table lets you define a hierarchy from the highest to the lowest grain and keeps the Data pane simpler, with shorter filter chains. (c) is wrong because fact date keys are unrelated. (d) is wrong because denormalizing doesn't change filter direction. (b) is wrong because the single Product table still relates to the fact table.",
       "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
       "version": 1,
       "status": "draft"
@@ -401,29 +401,29 @@
     {
       "id": "2.2.4-q13",
       "type": "single",
-      "stem": "A team flattens customer and region attributes into a wide sales table in the warehouse to simplify a few reports. Which drawback must they plan for?",
+      "stem": "A report needs sales by order date and by ship date, and the model has one Date dimension. What does the star schema guidance describe for this role-playing dimension?",
       "options": [
         {
           "id": "a",
-          "text": "The SQL analytics endpoint can't query wide tables"
+          "text": "Relate Date to both date keys, with one inactive relationship that a measure activates with USERELATIONSHIP"
         },
         {
           "id": "b",
-          "text": "Wide tables can't be read by Power BI"
+          "text": "Flatten the order date and ship date attributes into the sales fact table as extra text columns"
         },
         {
           "id": "c",
-          "text": "Warehouse tables can't hold more than 30 columns"
+          "text": "Relate Date to both date keys with two active relationships that filter in both directions"
         },
         {
           "id": "d",
-          "text": "A region rename must update every row that repeats it"
+          "text": "Merge the order date and ship date keys into one column so a single relationship covers both"
         }
       ],
       "answer": [
-        "d"
+        "a"
       ],
-      "explanation": "Denormalizing repeats attribute values on every row, so a change to them must be applied to all the rows that carry them, and storage grows; this is why the guidance keeps facts normalized. (b) is wrong because Power BI reads wide tables. (c) is wrong because no such column cap applies. (a) is wrong because column count doesn't stop queries.",
+      "explanation": "A role-playing dimension filters facts in more than one way; in Power BI you can relate it to each key, with only one relationship active and the others used through USERELATIONSHIP, or load a separate copy of the table for each role. (b) is wrong because it denormalizes date attributes into the fact. (c) is wrong because only one relationship between two tables can be active. (d) is wrong because merging the keys loses the difference between the two dates.",
       "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
       "version": 1,
       "status": "draft"
@@ -435,7 +435,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Denormalize into one model table"
+          "text": "Consolidate into a junk dimension"
         },
         {
           "id": "b",
@@ -443,26 +443,26 @@
         },
         {
           "id": "c",
-          "text": "Naturalize into level columns"
+          "text": "Repeat the parent value in the missing level"
         }
       ],
       "parts": [
         {
-          "text": "Product, Subcategory and Category tables for one business entity"
+          "text": "A geography hierarchy where some countries have no state level"
+        },
+        {
+          "text": "Several low-cardinality flag columns such as IsOnline and IsPromotion"
         },
         {
           "text": "Order lines with product keys and amounts"
-        },
-        {
-          "text": "A parent-child employee hierarchy used for org reporting"
         }
       ],
       "answer": [
+        "c",
         "a",
-        "b",
-        "c"
+        "b"
       ],
-      "explanation": "A snowflake for one entity may be denormalized into a single model table. Fact tables should stay normalized with keys and measures. A parent-child hierarchy is best naturalized into columns because parent-child queries are complex and slow.",
+      "explanation": "In a ragged hierarchy, missing levels repeat the parent value. A junk dimension consolidates many low-cardinality attributes, such as flags and indicators, into one dimension table. Order lines with keys and amounts are facts, which the guidance keeps normalized.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-dimension-tables",
       "version": 1,
       "status": "draft"
@@ -575,13 +575,13 @@
         },
         {
           "id": "d",
-          "text": "Store the wide table as a materialized view"
+          "text": "Copy the wide table into a second table each night with CREATE TABLE AS SELECT"
         }
       ],
       "answer": [
         "c"
       ],
-      "explanation": "A view gives readers the denormalized shape while the facts and dimensions stay normalized underneath; views are supported in Fabric Warehouse. (b) is wrong because it removes the source of truth. (a) and (d) are wrong because triggers and materialized views aren't supported.",
+      "explanation": "A view gives readers the denormalized shape while the facts and dimensions stay normalized underneath; views are supported in Fabric Warehouse. (b) is wrong because it removes the source of truth. (a) is wrong because triggers aren't supported. (d) is wrong because a nightly copy drifts from the star schema between loads and becomes a second source.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
       "version": 1,
       "status": "draft"
@@ -623,15 +623,15 @@
       "options": [
         {
           "id": "a",
-          "text": "Balanced"
+          "text": "Ragged"
         },
         {
           "id": "b",
-          "text": "Unbalanced"
+          "text": "Balanced"
         },
         {
           "id": "c",
-          "text": "Ragged"
+          "text": "Unbalanced"
         }
       ],
       "parts": [
@@ -646,9 +646,9 @@
         }
       ],
       "answer": [
-        "a",
         "b",
-        "c"
+        "c",
+        "a"
       ],
       "explanation": "A balanced hierarchy has the same number of levels everywhere, like a calendar. An unbalanced hierarchy is a parent-child structure whose depth depends on the rows. A ragged hierarchy has a parent that isn't at the level immediately above, so missing levels repeat the parent value.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-dimension-tables",

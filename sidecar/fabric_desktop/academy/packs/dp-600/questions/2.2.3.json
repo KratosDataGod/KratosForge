@@ -265,7 +265,7 @@
         },
         {
           "id": "d",
-          "text": "Load related fact rows with a time-based lookup that picks the version valid on the fact date"
+          "text": "Load the related fact rows once the dimension holds the new version"
         }
       ],
       "answer": [
@@ -274,7 +274,7 @@
         "a",
         "d"
       ],
-      "explanation": "The change is detected first. The current version is then expired by updating its end validity and current flag, and a new current version is inserted starting from the previous end. Facts are loaded afterwards with a time-based lookup so each fact gets the dimension key that was valid on its date.",
+      "explanation": "The change is detected first. The current version is then expired by updating its end validity and current flag, and a new current version is inserted starting from the previous end. Facts are loaded afterwards, once the dimension holds the version they need.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-dimension-tables",
       "version": 1,
       "status": "draft"
@@ -323,10 +323,10 @@
         }
       ],
       "answer": [
-        "a",
-        "e",
-        "c",
         "d",
+        "e",
+        "a",
+        "c",
         "b"
       ],
       "explanation": "The surrogate key identifies each version uniquely, while the natural key EmployeeID repeats across versions. RecIsCurrent retrieves current versions only. RecValidFromKey and RecValidToKey hold the validity dates, with 01/01/9999 suggested for current versions. RecReason optionally stores why the version was inserted.",
@@ -359,7 +359,7 @@
       "answer": [
         "a"
       ],
-      "explanation": "The guidance's special members use -1 for Unknown, a lookup failure during a fact load. (b) is wrong because 0 means Missing, not available in the source system. (c) is wrong because -2 means not applicable. (d) is wrong because dimension keys in facts should be NOT NULL, with special members covering these states.",
+      "explanation": "The guidance's special members use -1 for Unknown, a lookup failure during a fact load. (b) is wrong because 0 means Missing, not available in the source system. (c) is wrong because -2 means not applicable. (d) is wrong because the guidance covers these states with special members instead of NULL.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-dimension-tables",
       "version": 1,
       "status": "draft"
@@ -536,7 +536,7 @@
           "text": "Order quantity"
         },
         {
-          "text": "Stock balance across dates"
+          "text": "Revenue with a currency key, across currencies"
         },
         {
           "text": "Unit price"
@@ -555,7 +555,7 @@
         "c",
         "a"
       ],
-      "explanation": "Additive measures, such as order quantity and single-currency revenue, sum across any dimension. Semi-additive measures, such as a stock balance, sum across some dimensions but not time. Non-additive measures, such as unit price and temperature, can't be summed across any dimension but can be counted, averaged or given a min or max.",
+      "explanation": "Additive measures, such as order quantity and single-currency revenue, sum across any dimension. Semi-additive measures sum across some dimensions but not others: revenue stored in several currencies can't be summed across the currency dimension. Non-additive measures, such as unit price and temperature, can't be summed across any dimension but can be counted, averaged or given a min or max.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-fact-tables",
       "version": 1,
       "status": "draft"
@@ -794,7 +794,7 @@
       "answer": [
         "d"
       ],
-      "explanation": "Fabric Warehouse supports foreign key constraints but can't enforce them, so the ETL must check integrity; unenforced keys are still recommended so tools like Power BI Desktop can detect relationships. (b) is wrong because the constraints are supported. (c) is wrong because they can't be enforced. (a) is wrong because foreign keys go on dimension key columns, and the sample fact has no primary key at all.",
+      "explanation": "Fabric Warehouse supports foreign key constraints but can't enforce them, so the ETL must check integrity; unenforced keys are still recommended so tools like Power BI Desktop can detect relationships. (b) is wrong because the constraints are supported. (c) is wrong because they can't be enforced. (a) is wrong because foreign keys relate the fact's dimension key columns to the dimensions.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-dimension-tables",
       "version": 1,
       "status": "draft"

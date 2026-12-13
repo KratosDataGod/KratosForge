@@ -27,7 +27,7 @@
       "answer": [
         "b"
       ],
-      "explanation": "A shortcut points to data in another location, inside or outside OneLake, without copying it, and ADLS Gen2 is a supported external target. (a) and (c) are wrong because both copy the data, which the team wants to avoid. (d) is wrong because mirroring replicates databases and catalogs; it doesn't point at files in a storage account.",
+      "explanation": "A shortcut points to data in another location, inside or outside OneLake, without copying it, and ADLS Gen2 is a supported external target. (a) and (c) are wrong because both copy the data, which the team wants to avoid. (d) is wrong because it creates a replica rather than pointing at the data in place.",
       "source": "https://learn.microsoft.com/fabric/onelake/onelake-shortcuts",
       "version": 1,
       "status": "draft"
@@ -209,10 +209,10 @@
       ],
       "parts": [
         {
-          "text": "Copy CDC-enabled tables from SQL Server to Azure SQL Database: a full load, then automatic incremental loads"
+          "text": "Move petabytes of raw binary data into a lakehouse on a schedule"
         },
         {
-          "text": "Clean data and apply business rules in Power Query before loading several destinations"
+          "text": "Transform semi-structured data with custom PySpark code"
         },
         {
           "text": "Land a nightly bulk extract of many files into a bronze lakehouse with a drag-and-drop UI"
@@ -222,12 +222,12 @@
         }
       ],
       "answer": [
-        "a",
-        "b",
+        "c",
+        "e",
         "c",
         "d"
       ],
-      "explanation": "The guide's scenarios use Copy job for an initial full load and then incremental loads from CDC-enabled tables, Dataflow Gen2 for Power Query cleaning and business logic, the pipeline Copy activity for scheduled bulk ingestion into a bronze lakehouse with a drag-and-drop canvas, and Eventstream for real-time events without managing extraction schedules (its comparison table lists Kafka among Eventstream sources). A Spark notebook needs code, which none of these jobs asks for.",
+      "explanation": "The guide uses the pipeline Copy activity for scheduled bulk ingestion, including very large volumes of raw data, into a bronze lakehouse with a drag-and-drop canvas, so it fits both batch jobs. A Spark notebook fits work that needs custom code. Eventstream handles real-time events without managing extraction schedules (its comparison table lists Kafka among Eventstream sources). Copy job and Dataflow Gen2 don't fit any of these four best.",
       "source": "https://learn.microsoft.com/fabric/fundamentals/decision-guide-pipeline-dataflow-spark",
       "version": 1,
       "status": "draft"
@@ -370,13 +370,13 @@
         },
         {
           "id": "d",
-          "text": "OneLake shortcut"
+          "text": "Pipeline Copy activity"
         }
       ],
       "answer": [
         "c"
       ],
-      "explanation": "Copy job is no-code and the decision guide's scenario uses it for exactly this: an initial full load from CDC-enabled tables, then automatic incremental loads on a schedule. (b) is wrong because Spark needs code. (a) is wrong because Eventstream processes event streams, not scheduled table copies to Azure SQL Database. (d) is wrong because a shortcut reads data in place and can't write into Azure SQL Database.",
+      "explanation": "Copy job is no-code and the decision guide's scenario uses it for exactly this: an initial full load from CDC-enabled tables, then an automatic switch to incremental loads on a schedule. (b) is wrong because Spark needs code. (a) is wrong because Eventstream processes event streams, not scheduled table copies to Azure SQL Database. (d) is wrong because the guide picks Copy job for this scenario; the automatic switch from full to CDC-based incremental loads is listed as a Copy job capability.",
       "source": "https://learn.microsoft.com/fabric/fundamentals/decision-guide-pipeline-dataflow-spark",
       "version": 1,
       "status": "draft"
@@ -522,7 +522,7 @@
         "a",
         "d"
       ],
-      "explanation": "Shortcuts in a lakehouse's Tables section are read through the SQL analytics endpoint under the dbo schema, Spark reads them with a relative path such as Tables/Returns, and a KQL database treats a shortcut as an external table read with external_table(). Files is for unmanaged files, not a SQL schema, and table() and materialized_view() read KQL tables and views, not shortcuts.",
+      "explanation": "Shortcuts in a lakehouse's Tables section are read through the SQL analytics endpoint under the dbo schema, Spark reads them with a relative path such as Tables/Returns, and the page says a KQL database treats a shortcut like an external table, read with external_table(). Files is for unmanaged files, not a SQL schema, and table() and materialized_view() aren't the documented way to read a shortcut.",
       "source": "https://learn.microsoft.com/fabric/onelake/onelake-shortcuts",
       "version": 1,
       "status": "draft"
@@ -576,7 +576,7 @@
         },
         {
           "id": "d",
-          "text": "The initial snapshot and then changes replicate from the source"
+          "text": "Changes are published from the source to the Fabric landing zone"
         }
       ],
       "answer": [
@@ -585,7 +585,7 @@
         "a",
         "c"
       ],
-      "explanation": "You first configure the mirrored database with the source connection. Data then replicates, a snapshot and then ongoing changes, and Fabric merges incoming changes into the target Delta tables in OneLake. Once tables exist, analysts query them through the SQL analytics endpoint that mirroring creates.",
+      "explanation": "You first configure the mirrored database with the source connection. Changes are then published from the source, Delta files arrive in Fabric incrementally, and Fabric merges the incoming changes into the target Delta tables in OneLake. Once tables exist, analysts query them through the SQL analytics endpoint that mirroring creates.",
       "source": "https://learn.microsoft.com/fabric/mirroring/overview",
       "version": 1,
       "status": "draft"
@@ -593,7 +593,7 @@
     {
       "id": "2.1.3-q18",
       "type": "single",
-      "stem": "A team needs data from a file share behind the corporate firewall to appear in a lakehouse without copying it. What makes this possible?",
+      "stem": "A team needs data from S3-compatible storage hosted on-premises behind the corporate firewall to appear in a lakehouse without copying it. What makes this possible?",
       "options": [
         {
           "id": "a",
@@ -601,21 +601,21 @@
         },
         {
           "id": "b",
-          "text": "A personal-mode gateway on one analyst's PC"
+          "text": "A pipeline Copy activity that copies the files into the lakehouse each night"
         },
         {
           "id": "c",
-          "text": "Opening an inbound firewall port for OneLake"
+          "text": "A Dataflow Gen2 that loads the files into a lakehouse table"
         },
         {
           "id": "d",
-          "text": "Mirroring the file share as a database"
+          "text": "A mirrored database that replicates the storage into OneLake"
         }
       ],
       "answer": [
         "a"
       ],
-      "explanation": "Shortcuts can reach on-premises or network-restricted locations through the Fabric on-premises data gateway, so the data stays in place. (b) is wrong because personal mode gateways only serve one user in Power BI. (c) is wrong because the gateway needs no inbound ports. (d) is wrong because mirroring sources are databases and catalogs, not file shares.",
+      "explanation": "Shortcuts can reach on-premises or network-restricted locations through the Fabric on-premises data gateway, and S3-compatible storage is one of the shortcut types that can use it, so the data stays in place. (b) and (c) are wrong because both copy the data. (d) is wrong because mirroring creates a replica rather than pointing at the data in place.",
       "source": "https://learn.microsoft.com/fabric/onelake/onelake-shortcuts",
       "version": 1,
       "status": "draft"

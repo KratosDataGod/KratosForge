@@ -27,7 +27,7 @@
       "answer": [
         "a"
       ],
-      "explanation": "The Explore tab is where you find and understand Fabric items, and the Endorsed items filter lists certified items first, then promoted ones. (b) is wrong because the Secure tab is for reviewing and managing workspace and OneLake security roles, not for discovering items. (c) is wrong because tenant settings control features, not item discovery. (d) is wrong because Real-Time hub lists streams and KQL tables, not semantic models.",
+      "explanation": "The Explore tab is where you find and understand Fabric items: it lists all the items you have access to, and the Endorsed items filter lists certified items first, then promoted ones. (b), (c) and (d) are wrong because they aren't where the catalog says items are discovered; the Explore tab's items list and filters are.",
       "source": "https://learn.microsoft.com/fabric/governance/onelake-catalog-explore",
       "version": 1,
       "status": "draft"
@@ -134,7 +134,7 @@
       "answer": [
         "b"
       ],
-      "explanation": "The domain selector limits Explore to workspaces and items in the selected domain or subdomain, and the selection persists for later sessions. (a) is wrong because favorites need marking item by item and miss new items. (c) is wrong because tenant settings don't hide domains per user. (d) is wrong because tags need manual tagging and tag filters only appear when tags are enabled.",
+      "explanation": "The domain selector limits Explore to workspaces and items in the selected domain or subdomain, and the selection persists for later sessions. (a), (c) and (d) are wrong because they aren't the documented way to limit Explore to one domain; the domain selector does that, and only it keeps the choice for later visits.",
       "source": "https://learn.microsoft.com/fabric/governance/onelake-catalog-explore",
       "version": 1,
       "status": "draft"
@@ -148,7 +148,7 @@
           "text": "The Endorsed items filter lists promoted items before certified items."
         },
         {
-          "text": "A semantic model configured as discoverable can appear even if the analyst has no access to it."
+          "text": "The tag selector is shown only if tags are enabled in the organization."
         },
         {
           "text": "Streaming semantic models are listed so they can be migrated."
@@ -163,7 +163,7 @@
         "no",
         "yes"
       ],
-      "explanation": "Endorsed items lists certified items first, followed by promoted ones. Discoverable semantic models appear to people who don't have access, so they can find and request them. Streaming semantic models are retired and aren't shown. Expanding an item's objects, one level at a time down to tables, needs Read or higher control-plane permission on the item.",
+      "explanation": "Endorsed items lists certified items first, followed by promoted ones. The tag selector appears only when tags are enabled in the organization. Streaming semantic models are retired and aren't shown. Expanding an item's objects, one level at a time down to tables, needs Read or higher control-plane permission on the item.",
       "source": "https://learn.microsoft.com/fabric/governance/onelake-catalog-explore",
       "version": 1,
       "status": "draft"
@@ -193,7 +193,7 @@
       "answer": [
         "d"
       ],
-      "explanation": "Supported items have an expand arrow in the items list; objects load one level at a time down to tables, and selecting a table opens its details page with its columns. (b) is wrong because Govern shows governance status, not table columns. (c) is wrong because reading a Delta log by hand isn't needed and isn't the catalog experience. (a) is wrong because a .pbids file holds a connection, not a table schema.",
+      "explanation": "Supported items have an expand arrow in the items list; objects load one level at a time down to tables, and selecting a table opens its details page with its columns. (a), (b) and (c) are wrong because they aren't the documented way to see a table's columns; the page describes expanding the item in the items list.",
       "source": "https://learn.microsoft.com/fabric/governance/onelake-catalog-explore",
       "version": 1,
       "status": "draft"
@@ -223,7 +223,7 @@
       "answer": [
         "c"
       ],
-      "explanation": "Semantic models configured as discoverable are shown to people without access, so they can find the model and ask for access. (a) is wrong because certification doesn't grant visibility to everyone; endorsement and discoverability are separate settings. (b) is wrong because Real-Time hub has no group that controls catalog visibility. (d) is wrong because favorites don't keep an item visible after access is gone.",
+      "explanation": "Semantic models configured as discoverable are shown to people without access, so they can find the model and ask for access. (a), (b) and (d) are wrong because the page names discoverable semantic models as the items listed to people without access; certification, groups and favorites aren't on that list.",
       "source": "https://learn.microsoft.com/fabric/governance/onelake-catalog-explore",
       "version": 1,
       "status": "draft"
@@ -259,7 +259,7 @@
         "c",
         "e"
       ],
-      "explanation": "The items list shows Name, Type, Owner, Refreshed, Location, Endorsement and Sensitivity, so the steward can see whether the model is endorsed, how it's labeled and when its data last refreshed. (b) is wrong because row counts aren't a list column. (d) is wrong because query duration is a monitoring metric, not a catalog column.",
+      "explanation": "The items list shows Name, Type, Owner, Refreshed, Location, Endorsement and Sensitivity, so the steward can see whether the model is endorsed, how it's labeled and when its data last refreshed. (b) and (d) are wrong because the list's columns are Name, Type, Owner, Refreshed, Location, Endorsement and Sensitivity only.",
       "source": "https://learn.microsoft.com/fabric/governance/onelake-catalog-explore",
       "version": 1,
       "status": "draft"
@@ -289,8 +289,8 @@
       "answer": [
         "a"
       ],
-      "explanation": "Real-Time hub is the single tenant-wide place for streaming data. Its Streaming data page lists the eventstream outputs and KQL database tables you can access across the tenant. (b) is wrong because Secure manages roles, not streams. (c) is wrong because opening workspaces one at a time is what the hub saves you from doing. (d) is wrong because the Monitor hub tracks job runs, not stream discovery.",
-      "source": "https://learn.microsoft.com/fabric/real-time-hub/get-started-real-time-hub",
+      "explanation": "In Real-Time hub, all the stream outputs from eventstreams and the tables from KQL databases that you can access show up automatically, across the organization. (b), (c) and (d) are wrong because none of them is Real-Time hub, the place where streams and KQL tables you can access are listed together.",
+      "source": "https://learn.microsoft.com/fabric/real-time-hub/real-time-hub-overview",
       "version": 1,
       "status": "draft"
     },
@@ -355,7 +355,7 @@
           "text": "React when a OneLake file is created"
         },
         {
-          "text": "Connect a new Amazon Kinesis stream"
+          "text": "Connect a new streaming source to create a data stream"
         },
         {
           "text": "React to changes to blobs in Azure Blob Storage"
@@ -370,7 +370,7 @@
         "c",
         "e"
       ],
-      "explanation": "Fabric events covers system events such as a job completing or a OneLake file being created. Add data brings in data from streaming sources such as Kinesis. Azure events covers system events from Azure services, such as blob changes. Rules (preview) lists Activator rules where you review status, start or stop them and see recent activations. Streaming data is the home list of existing streams and tables, which none of these needs.",
+      "explanation": "Fabric events covers system events such as a job completing or a OneLake file being created. Add data brings data into the hub from streaming sources, Azure services and diagnostic data. Azure events covers system events from Azure services, such as blob changes. Rules (preview) lists Activator rules where you review status, start or stop them and see recent activations. Streaming data is the home list of existing streams and tables, which none of these needs.",
       "source": "https://learn.microsoft.com/fabric/real-time-hub/get-started-real-time-hub",
       "version": 1,
       "status": "draft"
@@ -464,7 +464,7 @@
       "answer": [
         "d"
       ],
-      "explanation": "To process a stream, you open its parent eventstream in the editor and add transformations such as Aggregate, Expand, Filter, Group by, Manage fields and Union, then send the output to a destination. (a) is wrong because the schema registry holds schemas, not processing steps. (c) is wrong because shortcuts point to stored data and don't process a stream. (b) is wrong because transformations aren't set in the Admin portal.",
+      "explanation": "To process a stream, you open its parent eventstream in the editor and add transformations such as Aggregate, Expand, Filter, Group by, Manage fields and Union, then send the output to a destination. (a), (b) and (c) are wrong because the page's steps for processing a stream go through the parent eventstream; the schema registry, the Admin portal and shortcuts aren't part of them.",
       "source": "https://learn.microsoft.com/fabric/real-time-hub/real-time-hub-overview",
       "version": 1,
       "status": "draft"
@@ -560,29 +560,29 @@
     {
       "id": "2.1.2-q18",
       "type": "single",
-      "stem": "A governance lead needs one place to see Governance Insights and Recommended Actions for the items they own, instead of checking each workspace. Where do they go?",
+      "stem": "A user opens OneLake catalog from the Fabric navigation pane. Which tab does it open on by default?",
       "options": [
         {
           "id": "a",
-          "text": "Each workspace's settings pane"
+          "text": "The Govern tab"
         },
         {
           "id": "b",
-          "text": "The Explore tab's Favorites filter"
+          "text": "The Secure tab"
         },
         {
           "id": "c",
-          "text": "The Real-Time hub's Rules page"
+          "text": "The Explore tab"
         },
         {
           "id": "d",
-          "text": "The Govern tab of OneLake catalog"
+          "text": "The tab the user opened last time"
         }
       ],
       "answer": [
-        "d"
+        "c"
       ],
-      "explanation": "The Govern tab helps you understand and improve the Governance Health of data you own, with Governance Insights and Recommended Actions. (b) is wrong because Favorites just lists items you marked. (c) is wrong because Rules lists Activator rules for events. (a) is wrong because checking each workspace is what the Govern tab replaces.",
+      "explanation": "OneLake catalog opens on the Explore tab by default, where you browse and find items. (a) is wrong because Govern is a separate tab for governance insights on data you own. (b) is wrong because Secure is a separate tab for reviewing security roles. (d) is wrong because the default doesn't depend on the last tab used.",
       "source": "https://learn.microsoft.com/fabric/governance/onelake-catalog-overview",
       "version": 1,
       "status": "draft"
@@ -590,29 +590,25 @@
     {
       "id": "2.1.2-q19",
       "type": "yesno",
-      "stem": "An analyst works with KQL tables listed in Real-Time hub. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "stem": "An analyst looks for data in Real-Time hub. For each statement, choose Yes if it is true. Otherwise, choose No.",
       "parts": [
         {
-          "text": "A KQL table in the hub can be added to a data agent."
+          "text": "Outputs of eventstreams the analyst can access show up in the hub automatically."
         },
         {
-          "text": "Tables from running KQL databases that the analyst can access show up in the hub automatically."
+          "text": "Tables from KQL databases the analyst can access show up in the hub automatically."
         },
         {
           "text": "A KQL table must be registered by hand before it appears in the hub."
-        },
-        {
-          "text": "The analyst can open the underlying KQL database from the table."
         }
       ],
       "answer": [
         "yes",
         "yes",
-        "no",
-        "yes"
+        "no"
       ],
-      "explanation": "Actions on a KQL table include exploring data, opening the underlying KQL database, endorsing, detecting anomalies, creating real-time dashboards and adding the table to a data agent. Tables from KQL databases you can access show up automatically, so no manual registration is needed.",
-      "source": "https://learn.microsoft.com/fabric/real-time-hub/get-started-real-time-hub",
+      "explanation": "All the stream outputs from eventstreams and the tables from KQL databases that you can access show up in Real-Time hub automatically, so no manual registration is needed.",
+      "source": "https://learn.microsoft.com/fabric/real-time-hub/real-time-hub-overview",
       "version": 1,
       "status": "draft"
     },

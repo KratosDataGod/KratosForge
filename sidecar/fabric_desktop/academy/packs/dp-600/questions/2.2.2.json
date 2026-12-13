@@ -68,7 +68,7 @@
       "stem": "A data analyst uses Column from examples. For each statement, choose Yes if it is true. Otherwise, choose No.",
       "parts": [
         {
-          "text": "It looks only at the top 100 rows of the data preview."
+          "text": "Conditional column is among the supported transformations."
         },
         {
           "text": "The M formula it finds is shown above the table preview."
@@ -86,7 +86,7 @@
         "no",
         "yes"
       ],
-      "explanation": "Column from examples works on the top 100 rows of the preview and shows the matching M formula above the table. The page says many, but not all, transformations are supported. Bucketing and ranges are on the supported list, as in the Monthly Income example with the bin 15,000 to 20,000.",
+      "explanation": "Conditional column is on the list of supported transformations, and the M formula that Column from examples finds is shown above the table. The page says many, but not all, transformations are supported. Bucketing and ranges are on the supported list, as in the Monthly Income example with the bin 15,000 to 20,000.",
       "source": "https://learn.microsoft.com/power-query/column-from-example",
       "version": 1,
       "status": "draft"
@@ -146,7 +146,7 @@
       "answer": [
         "b"
       ],
-      "explanation": "A calculated column adds a column to a table already in the model with a DAX formula, computed for every row, and the page's example builds CityState this way. (a) is wrong because a Power Query custom column is part of the query, which the author wants to leave alone. (c) is wrong because a measure is evaluated over filtered data in a report and doesn't store a value per row. (d) is wrong because a calculated table adds a whole new table instead of a column on Geography.",
+      "explanation": "A calculated column adds a column to a table already in the model with a DAX formula, computed for every row, and the page's example builds CityState this way. (a) is wrong because a Power Query custom column is part of the query, which the author wants to leave alone. (c) is wrong because a measure doesn't add a column to Geography. (d) is wrong because a calculated table adds a whole new table instead of a column on Geography.",
       "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-calculated-columns",
       "version": 1,
       "status": "draft"
@@ -154,7 +154,7 @@
     {
       "id": "2.2.2-q6",
       "type": "matching",
-      "stem": "A modeler checks how calculated columns are stored. Match each table storage mode to how a calculated column on it is stored. Each answer may be used once, more than once, or not at all.",
+      "stem": "A modeler checks how calculated columns are stored in the standard (default) context. Match each table storage mode to how a calculated column on it is stored. Each answer may be used once, more than once, or not at all.",
       "options": [
         {
           "id": "a",
@@ -381,14 +381,14 @@
       "type": "hotarea",
       "stem": "An analyst writes custom columns in Power Query Online for an Orders query. Complete the formulas.",
       "snippet_label": "Power Query M custom column formulas",
-      "snippet": "Gross   = [Units] {{1}} [Unit Price]\nNet     = [Gross] * ({{2}} - [Discount])",
+      "snippet": "Margin = [Revenue] {{1}} [Cost]\nLabel  = [City] {{2}} \", \" & [State]",
       "parts": [
         {
-          "label": "Operator",
+          "label": "Operator for Margin",
           "options": [
             {
               "id": "a",
-              "text": "/"
+              "text": "-"
             },
             {
               "id": "b",
@@ -396,41 +396,41 @@
             },
             {
               "id": "c",
-              "text": "+"
+              "text": "*"
             },
             {
               "id": "d",
-              "text": "*"
+              "text": "/"
             }
           ]
         },
         {
-          "label": "Value",
+          "label": "Operator for Label",
           "options": [
             {
               "id": "a",
-              "text": "0"
+              "text": "&"
             },
             {
               "id": "b",
-              "text": "100"
+              "text": "+"
             },
             {
               "id": "c",
-              "text": "1"
+              "text": "*"
             },
             {
               "id": "d",
-              "text": "[Discount]"
+              "text": "-"
             }
           ]
         }
       ],
       "answer": [
-        "d",
-        "c"
+        "a",
+        "a"
       ],
-      "explanation": "Gross multiplies units by unit price, so the operator is *. Net applies the discount as (1 - [Discount]), which leaves the share of the price that is kept. & joins text, + would add units to a price, and / divides. 0 would make the result negative, 100 assumes a percent scale the Discount column doesn't use, and [Discount] would give zero.",
+      "explanation": "Margin subtracts cost from revenue, so the operator is -. Label joins text values, so it uses the & operator, as the rest of the formula does. For Margin, & joins text, and * and / would multiply or divide. For Label, +, * and - are numeric operators that don't join text.",
       "source": "https://learn.microsoft.com/power-query/add-custom-column",
       "version": 1,
       "status": "draft"
@@ -472,7 +472,7 @@
       "options": [
         {
           "id": "a",
-          "text": "A .pbids file with both tables"
+          "text": "An Import table loaded from a CSV export of every pair"
         },
         {
           "id": "b",
@@ -490,7 +490,7 @@
       "answer": [
         "d"
       ],
-      "explanation": "Calculated tables suit intermediate data stored in the model, such as a union or cross join of two existing tables. (b) is wrong because a calculated column adds one column, and UNION appends rows rather than pairing them. (c) is wrong because a measure returns a value, not a stored table. (a) is wrong because a .pbids file only holds a connection.",
+      "explanation": "Calculated tables suit intermediate data stored in the model, such as a union or cross join of two existing tables. (b) is wrong because a calculated column adds one column, and UNION appends rows rather than pairing them. (c) is wrong because a measure returns a value, not a stored table. (a) is wrong because it brings the pairs in from outside instead of building them from the two tables already in the model.",
       "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-calculated-tables",
       "version": 1,
       "status": "draft"
@@ -531,7 +531,7 @@
       "stem": "An analyst enriches an Orders query in Power Query Online. For each statement, choose Yes if it is true. Otherwise, choose No.",
       "parts": [
         {
-          "text": "The Custom column dialog lets them pick the new column's data type."
+          "text": "The Custom column dialog lists the available columns to insert into the formula."
         },
         {
           "text": "A syntax error in the formula shows a yellow warning icon with a reason."
@@ -549,84 +549,62 @@
         "yes",
         "no"
       ],
-      "explanation": "The Data type selection appears in Power Query Online. A syntax error shows a yellow warning icon with the message and reason. A Copilot prompt in a dialog with an existing formula can fully replace it. The formula is Power Query M, not DAX.",
+      "explanation": "The Custom column dialog lists the available columns, which you can insert into the formula. A syntax error shows a yellow warning icon with the message and reason. A Copilot prompt in a dialog with an existing formula can fully replace it. The formula is Power Query M, not DAX.",
       "source": "https://learn.microsoft.com/power-query/add-custom-column",
       "version": 1,
       "status": "draft"
     },
     {
       "id": "2.2.2-q18",
-      "type": "matching",
-      "stem": "A team enriches data in different tools. Match each need to the best tool. Each tool may be used once, more than once, or not at all.",
-      "options": [
-        {
-          "id": "a",
-          "text": "Power Query custom column"
-        },
-        {
-          "id": "b",
-          "text": "DAX calculated column"
-        },
-        {
-          "id": "c",
-          "text": "DAX calculated table"
-        },
-        {
-          "id": "d",
-          "text": "Warehouse ALTER TABLE ADD"
-        }
-      ],
+      "type": "yesno",
+      "stem": "A modeler adds a DAX calculated table to a semantic model. For each statement, choose Yes if it is true. Otherwise, choose No.",
       "parts": [
         {
-          "text": "Add a Margin column while loading data in a Dataflow Gen2"
+          "text": "The calculated table is recalculated when the tables it pulls data from are refreshed."
         },
         {
-          "text": "Add a stored column to a warehouse table that SQL users query"
+          "text": "The calculated table can have relationships with other tables."
         },
         {
-          "text": "Add a combined CityState column to a table already in a semantic model"
-        },
-        {
-          "text": "Build a table in the model that appends two loaded tables"
+          "text": "The calculated table's formula is written in Power Query M."
         }
       ],
       "answer": [
-        "a",
-        "d",
-        "b",
-        "c"
+        "yes",
+        "yes",
+        "no"
       ],
-      "explanation": "A Dataflow Gen2 uses Power Query, so a custom column adds Margin during the load. A warehouse table gets a new nullable column with ALTER TABLE ADD. A calculated column adds a column to a table already loaded in a semantic model. A calculated table with UNION appends two loaded tables.",
-      "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-calculated-columns",
+      "explanation": "Calculated tables are recalculated when any of the tables they pull data from are refreshed or updated. Like other tables, they can have relationships with other tables. Their formula is a DAX expression, not Power Query M.",
+      "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-calculated-tables",
       "version": 1,
       "status": "draft"
     },
     {
       "id": "2.2.2-q19",
       "type": "single",
-      "stem": "A modeler uses a DAX calculated column on a DirectQuery table, and visuals that use it are slow. What explains this?",
+      "stem": "A modeler adds many DAX calculated columns to a large Import table, and the model's refresh now takes much longer. What explains this?",
       "options": [
         {
           "id": "a",
-          "text": "The column is stored in OneLake and read over the network"
+          "text": "The columns are written to OneLake and read back during each refresh"
         },
         {
           "id": "b",
-          "text": "Calculated columns on DirectQuery tables are materialized during refresh"
+          "text": "The columns are materialized, so they're computed and stored during refresh"
         },
         {
           "id": "c",
-          "text": "DirectQuery tables can't have calculated columns"
+          "text": "Import tables can't have calculated columns, so refresh retries each one"
         },
         {
           "id": "d",
-          "text": "They're unmaterialized and computed at query time"
+          "text": "The columns are unmaterialized and computed at query time"
         }
       ],
       "answer": [
-        "d"
+        "b"
       ],
-      "explanation": "On DirectQuery tables calculated columns are unmaterialized, which can slow queries because they're computed as queries run. (b) is wrong because materialization applies to Import tables. (c) is wrong because DirectQuery tables can have them. (a) is wrong because they aren't written to OneLake.",
+      "explanation": "In Import tables calculated columns are materialized: they're computed and stored when the model refreshes, which can slow refresh. (d) is wrong because unmaterialized columns are the DirectQuery case, which slows queries instead. (c) is wrong because Import tables can have calculated columns. (a) is wrong because the page doesn't describe calculated columns being written to OneLake.",
       "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-calculated-columns",
       "version": 1,
       "status": "draft"

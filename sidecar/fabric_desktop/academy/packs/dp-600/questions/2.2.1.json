@@ -13,7 +13,7 @@
         },
         {
           "id": "b",
-          "text": "A materialized view that stores the cleaned columns and refreshes when the table changes"
+          "text": "A synonym that gives the Delta table a cleaner name for report authors"
         },
         {
           "id": "c",
@@ -27,7 +27,7 @@
       "answer": [
         "a"
       ],
-      "explanation": "You can create T-SQL views, functions and procedures on top of the tables in a lakehouse's SQL analytics endpoint, and a view adds no copy of the data. (b) is wrong because materialized views aren't supported. (c) is wrong because creating tables is supported only in a Warehouse, not the SQL analytics endpoint. (d) is wrong because triggers aren't supported.",
+      "explanation": "You can create T-SQL views, functions and procedures on top of the tables in a lakehouse's SQL analytics endpoint, and a view adds no copy of the data. (b) is wrong because synonyms aren't supported. (c) is wrong because creating tables is supported only in a Warehouse, not the SQL analytics endpoint. (d) is wrong because triggers aren't supported.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
       "version": 1,
       "status": "draft"
@@ -43,7 +43,7 @@
         },
         {
           "id": "b",
-          "text": "Procedures in the SQL analytics endpoint can delete only from #temp tables"
+          "text": "The procedure must first create a persisted staging table to hold the rows to delete"
         },
         {
           "id": "c",
@@ -57,7 +57,7 @@
       "answer": [
         "d"
       ],
-      "explanation": "The SQL analytics endpoint supports read-only access to table data, so a procedure there can't create or modify persisted tables or their data. (a) is wrong because ENCRYPTION only hides the definition. (c) is wrong because SET XACT_ABORT ON isn't supported in procedures at all. (b) is wrong because the page doesn't describe such an exception for the endpoint.",
+      "explanation": "The SQL analytics endpoint supports read-only access to table data, so a procedure there can't create or modify persisted tables or their data. (a) is wrong because ENCRYPTION only hides the definition. (c) is wrong because SET XACT_ABORT ON isn't supported in procedures at all. (b) is wrong because a procedure in the endpoint can't create persisted tables either.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/develop-procedures",
       "version": 1,
       "status": "draft"
@@ -68,10 +68,10 @@
       "stem": "A warehouse developer checks which T-SQL features Fabric Data Warehouse supports. For each statement, choose Yes if it is true. Otherwise, choose No.",
       "parts": [
         {
-          "text": "MERGE is supported."
+          "text": "TRUNCATE TABLE is supported."
         },
         {
-          "text": "Triggers are supported."
+          "text": "SET ROWCOUNT is supported."
         },
         {
           "text": "Recursive CTEs are supported."
@@ -86,7 +86,7 @@
         "no",
         "yes"
       ],
-      "explanation": "MERGE is supported and generally available, and session-scoped #temp tables are supported in Warehouse. Triggers and recursive queries are on the list of unsupported commands. Standard and sequential CTEs are supported (nested CTEs are in preview), but recursive queries aren't.",
+      "explanation": "TRUNCATE TABLE is supported, and so are session-scoped #temp tables in Warehouse. SET ROWCOUNT and recursive queries are on the list of unsupported commands. Standard and sequential CTEs are supported (nested CTEs are in preview), but recursive queries aren't.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
       "version": 1,
       "status": "draft"
@@ -293,7 +293,7 @@
         "b",
         "c"
       ],
-      "explanation": "OUTPUT must be specified in both the definition and the call for the value to come back to the caller's variable. RETURN sends an integer status code, not a named parameter value. READONLY is for table-valued parameters, DEFAULT isn't a parameter direction, and WITH RECOMPILE and RESULT SETS NONE are execute options that don't return values.",
+      "explanation": "OUTPUT must be specified in both the definition and the call for the value to come back to the caller's variable. RETURN sends an integer status code, not a named parameter value. READONLY and DEFAULT aren't part of the parameter syntax the page shows for returning a value, and WITH RECOMPILE and RESULT SETS NONE are execute options that don't return values.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/develop-procedures",
       "version": 1,
       "status": "draft"
@@ -465,7 +465,7 @@
       "answer": [
         "d"
       ],
-      "explanation": "Parameters should be used for values to avoid SQL injection, but they can't replace table or column names, and concatenating untrusted input is still unsafe. (a) is wrong because the page discusses dynamic SQL rather than banning it. (c) is wrong because dynamic SQL needs separate permission checks; ownership chaining doesn't cover it. (b) is wrong because isolation isn't affected.",
+      "explanation": "Parameters should be used for values to avoid SQL injection, but they can't replace table or column names, and concatenating untrusted input is still unsafe. (a) is wrong because the page discusses dynamic SQL rather than banning it. (c) is wrong because dynamic SQL needs separate permission checks; ownership chaining doesn't cover it. (b) is wrong because Fabric enforces snapshot isolation, and dynamic SQL doesn't change that.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/develop-procedures",
       "version": 1,
       "status": "draft"
@@ -495,7 +495,7 @@
       "answer": [
         "c"
       ],
-      "explanation": "sys.procedures lists procedures and sys.parameters lists their parameters; sys.objects, sys.sql_modules and sys.sql_expression_dependencies also help. (b) is wrong because those describe tables and columns. (a) is wrong because it shows running requests. (d) is wrong because it lists views, not procedures.",
+      "explanation": "sys.procedures lists procedures and sys.parameters lists their parameters; sys.objects, sys.sql_modules and sys.sql_expression_dependencies also help. (b) is wrong because those describe tables and columns. (a) and (d) are wrong because they aren't among the views the page lists for working with procedures.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/develop-procedures",
       "version": 1,
       "status": "draft"
@@ -554,7 +554,7 @@
       "answer": [
         "a"
       ],
-      "explanation": "CLR procedures aren't supported; for custom Python logic the page suggests Fabric user data functions (preview). (b) is wrong because no setting enables CLR. (c) is wrong because a T-SQL function can't host Python. (d) is wrong because EXECUTE AS isn't supported in procedures and wouldn't run Python anyway.",
+      "explanation": "CLR procedures (AS EXTERNAL NAME) aren't supported; for custom Python logic the page suggests Fabric user data functions (preview). (b) and (c) are wrong because the page says CLR procedures aren't supported and points to user data functions for custom Python logic. (d) is wrong because EXECUTE AS isn't supported in procedures and wouldn't run Python anyway.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/develop-procedures",
       "version": 1,
       "status": "draft"
@@ -645,7 +645,7 @@
         },
         {
           "id": "c",
-          "text": "A materialized view"
+          "text": "A view over the staging table"
         },
         {
           "id": "d",
@@ -655,7 +655,7 @@
       "answer": [
         "b"
       ],
-      "explanation": "MERGE is supported in Fabric Data Warehouse and generally available, and it updates and inserts in one statement. (a) is wrong because triggers aren't supported. (c) is wrong because materialized views aren't supported and don't load tables. (d) is wrong because SELECT FOR XML isn't supported and only formats output.",
+      "explanation": "MERGE is supported in Fabric Data Warehouse and generally available, and it updates and inserts in one statement. (a) is wrong because triggers aren't supported. (c) is wrong because a view only defines a query; it doesn't change the dimension's rows. (d) is wrong because SELECT FOR XML isn't supported and only formats output.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
       "version": 1,
       "status": "draft"

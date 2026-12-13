@@ -263,7 +263,7 @@
     "b"
    ],
    "explanation": "Calculation groups can be authored in Desktop's Model view and with tools that edit the model's metadata, such as Tabular Editor. (a) Power Query shapes data, not model calculations. (c) report JSON holds visuals, not model objects. (d) is wrong: no notebook is required.",
-   "source": "https://learn.microsoft.com/analysis-services/tabular-models/calculation-groups",
+   "source": "https://learn.microsoft.com/power-bi/transform-model/calculation-groups",
    "version": 1,
    "status": "draft"
   }

@@ -61,6 +61,9 @@ def test_option_length_is_not_a_cue_either_way(bank):
         shortest += key < min(lengths.values())
     assert longest < 0.35 * len(singles), f"key longest in {longest} of {len(singles)}"
     assert shortest < 0.35 * len(singles), f"key shortest in {shortest} of {len(singles)}"
+    # A key that is almost never the longest (or shortest) option is a cue too.
+    assert longest >= 0.10 * len(singles), f"key longest in only {longest} of {len(singles)}"
+    assert shortest >= 0.10 * len(singles), f"key shortest in only {shortest} of {len(singles)}"
 
 
 def _norm(text: str) -> str:

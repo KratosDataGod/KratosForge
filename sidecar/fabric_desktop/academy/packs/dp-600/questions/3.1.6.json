@@ -155,29 +155,29 @@
   {
    "id": "3.1.6-q6",
    "type": "single",
-   "stem": "Which benefit comes with large semantic model storage format besides size?",
+   "stem": "A large-format semantic model was evicted from capacity memory overnight. What helps it answer the first morning query quickly?",
    "options": [
     {
      "id": "a",
-     "text": "On-demand load: data pages are paged in as queries need them"
+     "text": "On-demand load: only the data pages the query needs are paged in"
     },
     {
      "id": "b",
-     "text": "Reports can't be downloaded"
+     "text": "A refresh starts automatically and must finish before any query runs"
     },
     {
      "id": "c",
-     "text": "DAX queries are answered by the SQL analytics endpoint instead of the model's own engine"
+     "text": "The SQL analytics endpoint answers queries until the model is reloaded"
     },
     {
      "id": "d",
-     "text": "Refresh no longer needs memory"
+     "text": "Nothing: large models are never evicted from memory"
     }
    ],
    "answer": [
     "a"
    ],
-   "explanation": "On-demand load is on by default for large models: data pages are paged into memory as queries need them, so evicted models are available quickly. (b) isn't a benefit or a documented effect of the setting. (c) is unrelated: the model still answers DAX itself. (d) is wrong: refresh still needs memory, up to about double the model.",
+   "explanation": "On-demand load is on by default for large models: relevant data pages are paged into memory as queries need them, so evicted models become available quickly. (b) is wrong: eviction doesn't trigger a refresh, and the data is reloaded from storage. (c) is wrong: an Import model's engine answers its own queries. (d) is wrong: eviction is documented for Premium and Fabric capacities, and a single model is still limited by the SKU's memory.",
    "source": "https://learn.microsoft.com/fabric/enterprise/powerbi/service-premium-large-models",
    "version": 1,
    "status": "draft"
@@ -185,7 +185,7 @@
   {
    "id": "3.1.6-q7",
    "type": "single",
-   "stem": "A capacity admin wants every new semantic model in a workspace to use the large storage format automatically. Where is this set?",
+   "stem": "A workspace admin wants every new semantic model in a workspace to use the large storage format automatically. Where is this set?",
    "options": [
     {
      "id": "a",

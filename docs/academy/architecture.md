@@ -80,6 +80,7 @@ Schema `kratosforge/academy-exercise@1`.
 | `mistakes` / `practice` / `performance` | Optional: common mistakes, enterprise practice and performance notes, each a list of sentences |
 | `templates` | Optional: related template ids (`T01`..`T99`) |
 | `level` | Optional: `Beginner`, `Intermediate`, `Advanced` or `Expert` |
+| `extra` | Optional: `true` for professional material beyond the exam bullets. Its objective lists it under `extras` in the registry, not `exercises`, so it never counts as exam coverage; a pass is recorded but counts toward no objective in Readiness |
 
 The optional fields are checked by `exercises.problems()`; the exercise screen doesn't show them yet.
 

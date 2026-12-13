@@ -5,9 +5,9 @@
     {
       "id": "2.3.3-q1",
       "type": "hotarea",
-      "stem": "An analyst counts failed requests per hour over the last day in an Eventhouse table. Complete the query.",
+      "stem": "An analyst counts failed requests per operation name over the last day in an Eventhouse table. Complete the query.",
       "snippet_label": "KQL query",
-      "snippet": "Requests\n| where Timestamp > {{1}}(1d) and Success == false\n| {{2}} Failures = count() by bin(Timestamp, 1h)",
+      "snippet": "Requests\n| where Timestamp > {{1}}(1d) and Success == false\n| {{2}} Failures = count() by name",
       "parts": [
         {
           "label": "Time function",
@@ -22,11 +22,7 @@
             },
             {
               "id": "c",
-              "text": "now"
-            },
-            {
-              "id": "d",
-              "text": "startofday"
+              "text": "getdate"
             }
           ]
         },
@@ -56,9 +52,9 @@
         "b",
         "d"
       ],
-      "explanation": "ago(1d) gives the time one day before now, so the filter keeps the last day, which is how the cheat sheet translates getdate()-1. summarize with count() by bin(Timestamp, 1h) groups rows into hourly buckets. now() alone is the current time, datetime() needs a literal, and startofday() rounds to midnight. project and extend shape columns, and top returns the first rows by a column.",
+      "explanation": "The cheat sheet translates WHERE timestamp > getdate()-1 into where timestamp > ago(1d), so ago(1d) keeps the last day; getdate is the SQL form, and datetime() gives a literal date such as datetime(2016-10-01). A SQL GROUP BY with an aggregate becomes summarize ... by, as in summarize Count = count() by name. project selects columns, extend adds a computed column, and top returns the top n rows by a measure.",
       "source": "https://learn.microsoft.com/kusto/query/sql-cheat-sheet?view=microsoft-fabric",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -68,23 +64,23 @@
       "options": [
         {
           "id": "a",
-          "text": "project"
-        },
-        {
-          "id": "b",
-          "text": "take"
-        },
-        {
-          "id": "c",
-          "text": "summarize ... by"
-        },
-        {
-          "id": "d",
           "text": "where"
         },
         {
-          "id": "e",
+          "id": "b",
           "text": "sort by"
+        },
+        {
+          "id": "c",
+          "text": "project"
+        },
+        {
+          "id": "d",
+          "text": "summarize ... by"
+        },
+        {
+          "id": "e",
+          "text": "take"
         }
       ],
       "parts": [
@@ -105,15 +101,15 @@
         }
       ],
       "answer": [
-        "a",
-        "b",
         "c",
+        "e",
         "d",
-        "e"
+        "a",
+        "b"
       ],
       "explanation": "The cheat sheet maps a column list to project, TOP 100 to take 100, GROUP BY to summarize ... by, WHERE to where (with == for equality), and ORDER BY to sort by.",
       "source": "https://learn.microsoft.com/kusto/query/sql-cheat-sheet?view=microsoft-fabric",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -141,9 +137,9 @@
       "answer": [
         "b"
       ],
-      "explanation": "KQL has no HAVING; you name the aggregate in summarize and filter it with a later where, as the cheat sheet shows. (a) is wrong because count() can't be used in where before summarizing. (c) and (d) are wrong because KQL has no having keyword.",
+      "explanation": "The cheat sheet translates GROUP BY name HAVING COUNT(*) > 3 into summarize Count = count() by name followed by where Count > 3: you name the aggregate in summarize and filter it with a later where. (a), (c) and (d) are wrong because they aren't the form the cheat sheet gives.",
       "source": "https://learn.microsoft.com/kusto/query/sql-cheat-sheet?view=microsoft-fabric",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -171,9 +167,9 @@
       "answer": [
         "a"
       ],
-      "explanation": "Placing a -- comment line and explain before a SQL query returns the equivalent KQL. (b) is wrong because there's no TRANSLATE keyword. (c) is wrong because the endpoint doesn't output KQL. (d) is wrong because .show queries lists past queries.",
+      "explanation": "Prefacing a SQL query with a comment line, --, and the keyword explain returns the KQL version of the query. (b), (c) and (d) are wrong because they aren't the way the page gives to translate SQL into KQL.",
       "source": "https://learn.microsoft.com/kusto/query/sql-cheat-sheet?view=microsoft-fabric",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -290,9 +286,9 @@
       "answer": [
         "a"
       ],
-      "explanation": "dcount gives an approximate distinct count, which the cheat sheet suggests for large sets, and the summarize page's example counts storm types per state this way. (b) is wrong because count() counts rows. (c) is wrong because distinct lists states. (d) is wrong because EventType isn't numeric.",
-      "source": "https://learn.microsoft.com/kusto/query/summarize-operator?view=microsoft-fabric",
-      "version": 1,
+      "explanation": "The cheat sheet translates COUNT(DISTINCT type) ... GROUP BY name into summarize by name, type | summarize count() by name, or, approximate for large sets, summarize dcount(type) by name. (b) is wrong because count() is the cheat sheet's translation of COUNT(*), which counts rows. (c) is wrong because distinct translates SELECT DISTINCT and lists values. (d) is wrong because sum isn't the distinct-count form the cheat sheet gives.",
+      "source": "https://learn.microsoft.com/kusto/query/sql-cheat-sheet?view=microsoft-fabric",
+      "version": 2,
       "status": "draft"
     },
     {
@@ -380,9 +376,9 @@
       "answer": [
         "b"
       ],
-      "explanation": "arg_max finds the row with the largest StartTime in each group and, with *, returns all its columns. (a) is wrong because max returns only the value. (c) is wrong because top 1 returns one row overall, not per state. (d) is wrong because distinct returns every pair.",
+      "explanation": "arg_max finds the row with the largest StartTime in each group and, with *, returns all its columns. (a) is wrong because max returns only the value. (c) and (d) are wrong because they aren't the arg_max form the page gives for returning each group's row with the largest value.",
       "source": "https://learn.microsoft.com/kusto/query/arg-max-aggregation-function?view=microsoft-fabric",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -443,9 +439,9 @@
       "answer": [
         "d"
       ],
-      "explanation": "The cheat sheet translates a trailing wildcard to startswith, or to matches regex \"^Azure.*\". (b) and (c) are wrong because % isn't a wildcard in KQL and == tests equality. (a) is wrong because KQL has no like operator.",
+      "explanation": "The cheat sheet translates the wildcard filter LIKE 'Azure%' to where type startswith \"Azure\", or to matches regex \"^Azure.*\". (a) is wrong because like is the SQL form. (b) is wrong because has is the cheat sheet's translation of a substring match such as LIKE '%blob%'. (c) is wrong because == is its translation of an equality test such as type = \"Azure blob\".",
       "source": "https://learn.microsoft.com/kusto/query/sql-cheat-sheet?view=microsoft-fabric",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -493,7 +489,7 @@
         },
         {
           "id": "c",
-          "text": "count() of an empty input with no by returns no rows"
+          "text": "avg() counts null values as zero"
         },
         {
           "id": "d",
@@ -508,9 +504,9 @@
         "a",
         "b"
       ],
-      "explanation": "bin() reduces ranges to discrete values, and the output has one row per distinct combination of group values. (e) is wrong because automatic hourly bins are no longer supported; bin explicitly. (c) is wrong because without by, empty input returns a single (empty) row, not no rows. (d) is wrong because the page's examples add sort by to order results.",
+      "explanation": "bin() reduces ranges to discrete values, and the output has as many rows as there are distinct combinations of by values. (e) is wrong because automatic hourly bins for datetime columns are no longer supported; use explicit binning. (c) is wrong because avg sums and counts only the non-null values, ignoring nulls. (d) is wrong because the page's examples add sort by to order results.",
       "source": "https://learn.microsoft.com/kusto/query/summarize-operator?view=microsoft-fabric",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -576,7 +572,7 @@
           "options": [
             {
               "id": "a",
-              "text": "limit"
+              "text": "project"
             },
             {
               "id": "b",
@@ -597,9 +593,9 @@
         "b",
         "b"
       ],
-      "explanation": "avg computes the average duration per name, and top 5 by AvgD desc returns the five highest, matching the cheat sheet's TOP ... ORDER BY translation. sum and max give totals and peaks, and dcount counts distinct values. take and limit return arbitrary rows without ordering, and sort orders rows but doesn't take a count.",
+      "explanation": "avg is the cheat sheet's translation of AVG(duration), and top 5 by AvgD desc follows its top n by measure translation of TOP ... ORDER BY ... DESC. dcount is its approximate distinct count, and sum and max aren't averages. take is the translation of SELECT TOP 100 * with no ORDER BY, sort by translates ORDER BY without a count, and project selects columns.",
       "source": "https://learn.microsoft.com/kusto/query/sql-cheat-sheet?view=microsoft-fabric",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -656,9 +652,9 @@
       "answer": [
         "b"
       ],
-      "explanation": "In summarize you name columns with Name = expression, for both the aggregate and the group key. (a) is wrong because as isn't how KQL names these columns. (c) is wrong because project doesn't aggregate. (d) is wrong because extend doesn't take a by clause.",
+      "explanation": "The cheat sheet translates SELECT operationName as Name, AVG(duration) as AvgD ... into summarize AvgD = avg(duration) by Name=operationName, naming both the aggregate and the group key with Name = expression. (a) is wrong because as is the SQL form. (c) is wrong because project selects columns and the aggregation is done with summarize. (d) is wrong because extend adds a computed column, as in the cheat sheet's strcat example, and grouping is done with summarize ... by.",
       "source": "https://learn.microsoft.com/kusto/query/sql-cheat-sheet?view=microsoft-fabric",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {

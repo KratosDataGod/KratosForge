@@ -17,19 +17,19 @@
         },
         {
           "id": "c",
-          "text": "A Spark notebook attached to the warehouse's lakehouse shortcut"
+          "text": "The Data preview of the warehouse, opened from the Explorer"
         },
         {
           "id": "d",
-          "text": "SQL Server Management Studio, connected with the warehouse connection string"
+          "text": "A client tool connected with the warehouse's SQL connection string"
         }
       ],
       "answer": [
         "b"
       ],
-      "explanation": "The visual query editor builds queries by dragging tables onto a canvas and combining them, with no SQL needed. (a) is wrong because the SQL query editor needs T-SQL. (c) is wrong because notebooks need Spark code. (d) is wrong because SSMS is a T-SQL tool for people who write SQL.",
-      "source": "https://learn.microsoft.com/fabric/data-warehouse/query-warehouse",
-      "version": 1,
+      "explanation": "The visual query editor gives a no-code experience for creating queries: you drag tables onto the canvas and, for example, merge DimCity and FactSale on a common key. (a) is wrong because the SQL query editor is for writing T-SQL queries. (c) is wrong because the Data preview is for quickly viewing data. (d) is wrong because tools that use a SQL connection string are a separate way to query the data, not the no-code editor.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/visual-query-editor",
+      "version": 2,
       "status": "draft"
     },
     {
@@ -80,18 +80,18 @@
           "text": "Queries are saved automatically every few seconds."
         },
         {
-          "text": "Visualize results supports queries with an ORDER BY clause."
+          "text": "A query built in the editor can be saved as a view."
         }
       ],
       "answer": [
         "no",
         "yes",
         "yes",
-        "no"
+        "yes"
       ],
-      "explanation": "The visual query editor runs only DQL, read-only SELECT statements; DDL and DML aren't supported. Only a subset of Power Query operations that support query folding is available. Queries save automatically every few seconds. Visualize results doesn't currently support SQL queries with an ORDER BY clause.",
+      "explanation": "The visual query editor runs only DQL, read-only SELECT statements; DDL and DML aren't supported. Only a subset of Power Query operations that support query folding is available. Queries save automatically every few seconds. Save as view saves the query as a view, which then appears in the Explorer.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/visual-query-editor",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -119,9 +119,9 @@
       "answer": [
         "c"
       ],
-      "explanation": "View query shows the resulting T-SQL and Edit SQL script opens it in the SQL query editor. (b) is wrong because a .pbids file holds a connection. (a) is wrong because the visual query editor shows T-SQL through View query; the M isn't the SQL sent to the warehouse. (d) is wrong because a table's DDL doesn't show the query.",
+      "explanation": "View query shows the resulting T-SQL and Edit SQL script opens it to edit in the query editor. (a), (b) and (d) are wrong because the page shows a visual query's T-SQL through View query, not through the M code, a .pbids file or a saved table.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/visual-query-editor",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -221,19 +221,19 @@
       "options": [
         {
           "id": "a",
-          "text": "Save as view"
-        },
-        {
-          "id": "b",
-          "text": "Save as table"
-        },
-        {
-          "id": "c",
           "text": "Download Excel file"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "Visualize results"
+        },
+        {
+          "id": "c",
+          "text": "Save as table"
+        },
+        {
+          "id": "d",
+          "text": "Save as view"
         }
       ],
       "parts": [
@@ -251,14 +251,14 @@
         }
       ],
       "answer": [
-        "a",
-        "b",
+        "d",
         "c",
-        "d"
+        "a",
+        "b"
       ],
-      "explanation": "Save as view stores the query as a view that runs on demand. Save as table loads the result with CREATE TABLE AS SELECT. Download Excel file opens the results in Excel. Visualize results creates a report on the results.",
+      "explanation": "Save as view saves the query as a view. Save as table loads the query's results into a table with CREATE TABLE AS SELECT. Download Excel file lets you view the results in Excel. Visualize results creates a report on the results.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/visual-query-editor",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -354,7 +354,7 @@
     {
       "id": "2.3.1-q12",
       "type": "yesno",
-      "stem": "A team decides who can use the warehouse query editors. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "stem": "A team checks where and how the visual query editor can be used. For each statement, choose Yes if it is true. Otherwise, choose No.",
       "parts": [
         {
           "text": "The visual query editor can be used on a Warehouse item."
@@ -366,18 +366,18 @@
           "text": "Tables can be added to the canvas only by typing a FROM clause."
         },
         {
-          "text": "The visual query editor can run CREATE TABLE statements typed by the user."
+          "text": "The visual query editor can be used on a Mirrored Database."
         }
       ],
       "answer": [
         "yes",
         "yes",
         "no",
-        "no"
+        "yes"
       ],
-      "explanation": "The visual query editor applies to Warehouse, the SQL analytics endpoint and Mirrored Database. Tables are added by dragging them from the Explorer onto the canvas, with no SQL typed. It runs only read-only SELECT statements, so DDL such as CREATE TABLE isn't supported; Save as table generates its own CTAS.",
+      "explanation": "The visual query editor applies to Warehouse, the SQL analytics endpoint and Mirrored Database. Tables are added by dragging them from the Object explorer onto the canvas, as a no-code experience, with no SQL typed.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/visual-query-editor",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -405,9 +405,9 @@
       "answer": [
         "b"
       ],
-      "explanation": "Right-clicking a table in Explorer and choosing Select TOP 100 rows generates a script you then run. (a) is wrong because notebooks aren't needed. (c) is wrong because Download Excel file belongs to a query's results. (d) is wrong because saving a view needs a query.",
+      "explanation": "Right-clicking a table in the Explorer and choosing Select TOP 100 rows generates a script automatically, which you then run with the Run button to see the results. (a), (c) and (d) are wrong because the page's way to see a table's first rows from the Explorer is Select TOP 100 rows.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/query-warehouse",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -512,9 +512,9 @@
         "d",
         "b"
       ],
-      "explanation": "Delete until end removes a step and all later ones. Rename opens Step properties. Expand/Collapse, from the context menu or by double-clicking, shows or hides a query's steps. Delete removes a single step.",
+      "explanation": "Delete until end removes a step and all later ones. Rename opens Step properties. Expand/Collapse, from the button at the top right of a query or by double-clicking an expanded query, shows or hides a query's steps. Delete removes a single step.",
       "source": "https://learn.microsoft.com/power-query/diagram-view",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -602,68 +602,90 @@
       "answer": [
         "d"
       ],
-      "explanation": "Visualize results currently doesn't support queries with ORDER BY. (b) is wrong because it works on query results. (c) is wrong because role isn't the issue. (a) is wrong because ORDER BY is valid T-SQL in the warehouse.",
+      "explanation": "Visualize results currently doesn't support SQL queries with an ORDER BY clause. (b) is wrong because Visualize results creates a report on a query's results. (c) is wrong because the page names the ORDER BY limitation, not a role. (a) is wrong because the limitation the page states applies to Visualize results.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/visual-query-editor",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
       "id": "2.3.1-q20",
       "type": "hotarea",
-      "stem": "An analyst merges DimCity and FactSale in the visual query editor on their common key, with Join kind set to Inner, and then selects View query. Complete the T-SQL it shows.",
-      "snippet_label": "T-SQL from View query",
-      "snippet": "SELECT c.City, s.Quantity\nFROM dbo.DimCity AS c\n{{1}} dbo.FactSale AS s\n    ON s.{{2}} = c.CityKey;",
+      "stem": "An analyst wants a visual query's results stored as a new warehouse table. Complete the description of how Save as table works.",
+      "snippet_label": "Save as table in the visual query editor",
+      "snippet": "Save as table saves the results for the query that has {{1}} turned on.\nThe analyst selects the {{2}} to save in, a schema they can create tables in, and a table name.\nThe results load with CREATE TABLE AS SELECT, and the new table appears in the {{3}}.",
       "parts": [
         {
-          "label": "Join",
+          "label": "Query setting",
           "options": [
             {
               "id": "a",
-              "text": "INNER JOIN"
+              "text": "Auto refresh"
             },
             {
               "id": "b",
-              "text": "LEFT OUTER JOIN"
+              "text": "Enable load"
             },
             {
               "id": "c",
-              "text": "CROSS JOIN"
+              "text": "Query folding"
             },
             {
               "id": "d",
-              "text": "FULL OUTER JOIN"
+              "text": "Incremental refresh"
             }
           ]
         },
         {
-          "label": "Key column",
+          "label": "Save location",
           "options": [
             {
               "id": "a",
-              "text": "City"
+              "text": "workspace"
             },
             {
               "id": "b",
-              "text": "Quantity"
+              "text": "capacity"
             },
             {
               "id": "c",
-              "text": "CityKey"
+              "text": "warehouse"
             },
             {
               "id": "d",
-              "text": "SaleKey"
+              "text": "lakehouse shortcut"
+            }
+          ]
+        },
+        {
+          "label": "Where the table appears",
+          "options": [
+            {
+              "id": "a",
+              "text": "Explorer"
+            },
+            {
+              "id": "b",
+              "text": "Shared queries folder"
+            },
+            {
+              "id": "c",
+              "text": "My queries folder"
+            },
+            {
+              "id": "d",
+              "text": "Data preview"
             }
           ]
         }
       ],
       "answer": [
-        "a",
-        "c"
+        "b",
+        "c",
+        "a"
       ],
-      "explanation": "The page's example merges DimCity and FactSale with CityKey as the common key in each table and Join kind Inner, which is an INNER JOIN on CityKey. A left or full outer join would keep rows without a match, and a cross join pairs every row with every row. City is a name rather than the key, SaleKey identifies sales, and Quantity is a measure.",
+      "explanation": "Save as table saves the query results into a table for the query with load enabled, which you set with Enable load on the query's context menu. You select the warehouse in which to save the results, a schema you have access to create tables in, and a table name, and the results load with a CREATE TABLE AS SELECT statement. When the table is created, it appears in the Explorer; My queries and Shared queries are folders for saved queries.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/visual-query-editor",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     }
   ]

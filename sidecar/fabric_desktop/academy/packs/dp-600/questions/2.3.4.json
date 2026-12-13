@@ -27,9 +27,9 @@
       "answer": [
         "a"
       ],
-      "explanation": "DAX query view runs DAX queries that return data from the model without creating items in the model or visuals in the report. (b) is wrong because Performance Analyzer records queries that visuals send, so it needs a visual. (c) is wrong because the Advanced editor edits M, not DAX measures. (d) is wrong because a calculated table adds an object to the model.",
+      "explanation": "DAX query view runs DAX queries that return data from the model without creating items in the model or visuals in the report. (b) is wrong because Performance Analyzer shows the DAX query a visual creates, so it needs visuals to refresh. (c) and (d) are wrong because they aren't the page's way to return a measure's data, and DAX queries return it without creating items in the model.",
       "source": "https://learn.microsoft.com/power-bi/transform-model/dax-query-view",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -115,9 +115,9 @@
         "b",
         "a"
       ],
-      "explanation": "DEFINE starts the optional block where query-scoped measures are declared, and EVALUATE returns the table, here a SUMMARIZECOLUMNS summary over Color. VAR and RETURN belong to variable expressions, MEASURE is already the line's keyword, SELECT isn't DAX, and ORDER BY sorts results after EVALUATE but can't replace it.",
+      "explanation": "DEFINE is optional and lets you define DAX formulas, like a measure, to use in the query, and EVALUATE is required and specifies what data the query returns, here a SUMMARIZECOLUMNS summary over Color. RETURN, VAR, MEASURE and SELECT aren't the statements the page names for these parts of a DAX query, and ORDER BY sorts the returned rows.",
       "source": "https://learn.microsoft.com/power-bi/transform-model/dax-query-view",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -157,19 +157,19 @@
       "options": [
         {
           "id": "a",
-          "text": "Show top 100 rows"
+          "text": "Define all measures in the model"
         },
         {
           "id": "b",
-          "text": "Show column statistics"
-        },
-        {
-          "id": "c",
           "text": "Evaluate"
         },
         {
+          "id": "c",
+          "text": "Show top 100 rows"
+        },
+        {
           "id": "d",
-          "text": "Define all measures in the model"
+          "text": "Show column statistics"
         }
       ],
       "parts": [
@@ -187,14 +187,14 @@
         }
       ],
       "answer": [
-        "a",
-        "b",
         "c",
-        "d"
+        "d",
+        "b",
+        "a"
       ],
       "explanation": "Show top 100 rows on a table builds a SELECTCOLUMNS query with ORDER BY. Show column statistics profiles a column. Evaluate on a measure uses SUMMARIZECOLUMNS to return its value. Define all measures in the model brings every measure's DEFINE into the query, unless there are more than 500.",
       "source": "https://learn.microsoft.com/power-bi/transform-model/dax-query-view",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -242,7 +242,7 @@
         },
         {
           "id": "c",
-          "text": "Use Power BI Desktop with a live connection"
+          "text": "Use Power BI Desktop with a live connection, with Build permission"
         },
         {
           "id": "d",
@@ -252,9 +252,9 @@
       "answer": [
         "c"
       ],
-      "explanation": "DAX query view on the web needs write permission on the model and the workspace setting for editing data models; Viewers can use Desktop with live connect instead. (b) is wrong because a tenant admin role isn't the requirement. (a) is wrong because the web view works only on nondefault semantic models. (d) is wrong because the service discards query tabs on close.",
+      "explanation": "Writing DAX queries on the web needs write permission on the semantic model and the workspace setting for editing data models; workspace viewers with build permission can use Power BI Desktop to live connect and run DAX queries in DAX query view. (b) is wrong because a tenant admin role isn't the requirement. (a) is wrong because the web view works only on nondefault semantic models. (d) is wrong because the service discards query tabs on close.",
       "source": "https://learn.microsoft.com/power-bi/transform-model/dax-query-view",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -263,7 +263,7 @@
       "stem": "A developer runs large DAX queries. For each statement, choose Yes if it is true. Otherwise, choose No.",
       "parts": [
         {
-          "text": "A query can return at most 1,000,000 values."
+          "text": "A query is limited to 15 MB of data."
         },
         {
           "text": "In the web, a query returns at most 99,999 rows."
@@ -281,9 +281,9 @@
         "no",
         "no"
       ],
-      "explanation": "Queries are limited to 15 MB and 1,000,000 values, and the web returns at most 99,999 rows. The grid doesn't show formatting such as Currency or thousands separators. Sorting and filtering apply only to returned rows, so a truncated result isn't fully sorted.",
+      "explanation": "Queries are limited to 15 MB of data, and the web returns at most 99,999 rows per query. The grid doesn't show formatting such as Currency or thousands separators. Sorting and filtering apply only to returned rows, so a truncated result isn't fully sorted.",
       "source": "https://learn.microsoft.com/power-bi/transform-model/dax-query-view",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -439,31 +439,31 @@
     {
       "id": "2.3.4-q14",
       "type": "single",
-      "stem": "A developer writes a new measure in DAX query view, with /// description lines above the MEASURE line. When do the measure and its description reach the semantic model?",
+      "stem": "A developer writes a new measure in DAX query view and wants a description saved to the semantic model with it. Where do the /// description lines go?",
       "options": [
         {
           "id": "a",
-          "text": "At the next scheduled refresh of the model"
+          "text": "Directly below the EVALUATE statement line"
         },
         {
           "id": "b",
-          "text": "As soon as the query runs without errors"
+          "text": "At the end of the measure's formula line"
         },
         {
           "id": "c",
-          "text": "When the DAX query view tab is saved"
+          "text": "Directly above the MEASURE definition"
         },
         {
           "id": "d",
-          "text": "When they select Update model with changes"
+          "text": "In a separate query tab named after it"
         }
       ],
       "answer": [
-        "d"
+        "c"
       ],
-      "explanation": "Measures in a DEFINE block are query scoped until Update model with changes adds them, with their /// descriptions, to the model. (b) is wrong because running the query keeps the measure query scoped. (c) is wrong because saving the query keeps it as a query. (a) is wrong because a data refresh doesn't add query-scoped measures to the model.",
+      "explanation": "Add one or more /// comment lines directly above the MEASURE definition and select Update model with changes; the description is then saved to the model along with the measure definition. (a), (b) and (d) are wrong because the page places the /// lines directly above the MEASURE definition.",
       "source": "https://learn.microsoft.com/power-bi/transform-model/dax-query-view",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -524,15 +524,15 @@
         },
         {
           "id": "d",
-          "text": "Use a DEFINE TABLE block"
+          "text": "Use RELATED"
         }
       ],
       "answer": [
         "b"
       ],
-      "explanation": "VAR stores an expression's result to reuse it, with RETURN giving the final value, as in the page's TotalQty example. (a) is wrong because EARLIER refers to an outer row context. (c) is wrong because a calculated column stores per-row values, not a measure's reuse. (d) is wrong because a DAX query's DEFINE block isn't part of a measure.",
+      "explanation": "VAR stores the result of an expression as a named variable to reuse, with RETURN giving the final value, as in the page's TotalQty example. (a) is wrong because EARLIER stores the row context from the preceding operation. (c) is wrong because a calculated column stores a value for each row of a table. (d) is wrong because RELATED fetches a value from a related table.",
       "source": "https://learn.microsoft.com/dax/dax-overview",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -589,9 +589,9 @@
       "answer": [
         "d"
       ],
-      "explanation": "EVALUATE returns the table that FILTER produces, as in the overview's example, which adds ORDER BY to sort it. (b) is wrong because it's SQL, not DAX. (c) is wrong because EVALUATE needs a table, and SUM returns a scalar. (a) is wrong because DEFINE alone doesn't return data.",
+      "explanation": "A DAX query is a statement similar to a SELECT statement in T-SQL, and the most basic type is an evaluate statement: EVALUATE FILTER('DimProduct', [SafetyStockLevel] < 200) returns a table listing only those products, as in the overview's example, which adds ORDER BY to sort it. (a), (b) and (c) are wrong because none is the evaluate statement over the filtered table that the page gives.",
       "source": "https://learn.microsoft.com/dax/dax-overview",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -624,9 +624,9 @@
         "a",
         "b"
       ],
-      "explanation": "ADDCOLUMNS adds calculated columns to a table, and SUMMARIZECOLUMNS returns a summary table over a set of groups. (c) is wrong because SUMX returns a scalar from a table. (e) is wrong because ISBLANK tests for blank. (d) is wrong because RELATED returns a value from a related table.",
+      "explanation": "ADDCOLUMNS adds calculated columns to a specified table, and SUMMARIZECOLUMNS returns a summary table over a set of groups. (c) is wrong because SUMX takes a table as its first argument but doesn't return one. (e) is wrong because ISBLANK tests for blank. (d) is wrong because RELATED fetches a value from a related table.",
       "source": "https://learn.microsoft.com/dax/dax-overview",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {

@@ -72,7 +72,7 @@
         },
         {
           "id": "b",
-          "text": "GROUP BY *"
+          "text": "GROUP BY CUBE (Region, Territory)"
         },
         {
           "id": "c",
@@ -80,15 +80,15 @@
         },
         {
           "id": "d",
-          "text": "GROUP BY ROLLUP"
+          "text": "GROUP BY ROLLUP (Region, Territory)"
         }
       ],
       "answer": [
         "a"
       ],
-      "explanation": "In Fabric Data Warehouse and the SQL analytics endpoint, GROUP BY ALL groups by all non-aggregated expressions in the SELECT list. (b) is wrong because GROUP BY * isn't valid. (c) is wrong because () is the empty group, a grand total. (d) is wrong because ROLLUP needs a column list and adds subtotals.",
+      "explanation": "In Fabric Data Warehouse and the SQL analytics endpoint, GROUP BY ALL groups rows by all non-aggregated expressions in the SELECT list, without listing them in the GROUP BY clause. (b) is wrong because CUBE creates groups for all combinations of the listed columns. (c) is wrong because () is the empty group, which generates the grand total. (d) is wrong because ROLLUP also rolls the results up into subtotals and grand totals.",
       "source": "https://learn.microsoft.com/sql/t-sql/queries/select-group-by-transact-sql",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -163,7 +163,7 @@
           "options": [
             {
               "id": "a",
-              "text": "GROUP BY"
+              "text": "ORDER BY"
             },
             {
               "id": "b",
@@ -171,11 +171,11 @@
             },
             {
               "id": "c",
-              "text": "DISTRIBUTE BY"
+              "text": "RANGE"
             },
             {
               "id": "d",
-              "text": "ORDER BY"
+              "text": "ROWS"
             }
           ]
         },
@@ -188,7 +188,7 @@
             },
             {
               "id": "b",
-              "text": "0"
+              "text": "10"
             },
             {
               "id": "c",
@@ -205,9 +205,9 @@
         "b",
         "d"
       ],
-      "explanation": "PARTITION BY restarts the computation for each territory, and ROWS UNBOUNDED PRECEDING starts the window at the partition's first row, giving a running total. GROUP BY and DISTRIBUTE BY aren't valid inside OVER, and ORDER BY is already used for the order. 1 PRECEDING would sum only the current and previous row, and CURRENT isn't valid with PRECEDING.",
+      "explanation": "PARTITION BY divides the result set into partitions, and computation restarts for each partition, so each territory gets its own total. UNBOUNDED PRECEDING starts the window at the first row of the partition, which gives a running total. ORDER BY defines the logical order of rows within each partition and is already used here, and ROWS or RANGE limits the rows within the partition by start and end points. A number before PRECEDING gives the number of rows to precede the current row, so 1 or 10 covers only that many earlier rows, and the current row is written CURRENT ROW.",
       "source": "https://learn.microsoft.com/sql/t-sql/queries/select-over-clause-transact-sql",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -354,37 +354,37 @@
         },
         {
           "id": "d",
-          "text": "A HAVING clause on the Category column"
+          "text": "A HAVING clause that filters on the Category column's total"
         }
       ],
       "answer": [
         "a"
       ],
-      "explanation": "A window SUM partitioned by Category returns the category total on each row, so the division gives each product's share; multiplying by 1. first avoids integer division, as the page's example does. (b) is wrong because grouping by product gives the product total, not the category total. (c) is wrong because it divides by a row count. (d) is wrong because HAVING filters groups.",
+      "explanation": "A window SUM partitioned by Category returns the category total on each row, so dividing by it gives each product's share, the same pattern as the page's percentage example. (b) is wrong because grouping by product gives the product total, not the category total. (c) is wrong because it divides by a row count. (d) is wrong because HAVING filters groups.",
       "source": "https://learn.microsoft.com/sql/t-sql/queries/select-over-clause-transact-sql",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
       "id": "2.3.2-q12",
       "type": "matching",
-      "stem": "A warehouse developer writes queries in Fabric. Match each need to the syntax. Each may be used once, more than once, or not at all.",
+      "stem": "A warehouse developer writes T-SQL in Fabric. Match each need to the syntax. Each may be used once, more than once, or not at all.",
       "options": [
         {
           "id": "a",
-          "text": "QUALIFY"
+          "text": "FROM-first syntax"
         },
         {
           "id": "b",
-          "text": "GROUP BY ALL"
+          "text": "QUALIFY"
         },
         {
           "id": "c",
-          "text": "APPROX_QUANTILE"
+          "text": "sp_rename"
         },
         {
           "id": "d",
-          "text": "FROM-first syntax"
+          "text": "APPROX_QUANTILE"
         }
       ],
       "parts": [
@@ -392,24 +392,24 @@
           "text": "Keep rows where a window function's result meets a condition"
         },
         {
-          "text": "Group by every non-aggregated SELECT column without listing them"
+          "text": "Change the name of a column in a user table"
         },
         {
-          "text": "Estimate the 90th percentile quickly over billions of rows"
+          "text": "Estimate a percentile with an approximate function"
         },
         {
           "text": "Start a query with the FROM clause"
         }
       ],
       "answer": [
-        "a",
         "b",
         "c",
-        "d"
+        "d",
+        "a"
       ],
-      "explanation": "The Warehouse and SQL analytics endpoint support SELECT - QUALIFY for filtering on window results, GROUP BY ALL, approximate functions such as APPROX_QUANTILE, and both SELECT-first and FROM-first syntax.",
+      "explanation": "Fabric Data Warehouse and the SQL analytics endpoint support the SELECT - QUALIFY syntax, analytical and aggregate functions including APPROX_QUANTILE, and both SELECT-first and FROM-first syntax. To change the name of a column in a user table in a warehouse, you use the sp_rename stored procedure.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -467,9 +467,9 @@
       "answer": [
         "b"
       ],
-      "explanation": "DISTINCT aggregates such as COUNT(DISTINCT ...) work with ROLLUP, CUBE and GROUPING SETS. (a) and (c) are wrong for that reason. (d) is wrong because OVER can't be used with DISTINCT aggregations at all.",
+      "explanation": "DISTINCT aggregates such as COUNT(DISTINCT ...) work with ROLLUP, CUBE and GROUPING SETS. (a) and (c) are wrong for that reason. (d) is wrong because distinct counts don't need a window: COUNT(DISTINCT ...) already works with ROLLUP.",
       "source": "https://learn.microsoft.com/sql/t-sql/queries/select-group-by-transact-sql",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -574,7 +574,7 @@
           "text": "MEDIAN and QUANTILE are supported."
         },
         {
-          "text": "GROUP BY ALL is supported."
+          "text": "TRUNCATE TABLE is supported in the SQL analytics endpoint."
         },
         {
           "text": "Nested CTEs are generally available."
@@ -585,84 +585,76 @@
       ],
       "answer": [
         "yes",
-        "yes",
+        "no",
         "no",
         "yes"
       ],
-      "explanation": "The Warehouse and SQL analytics endpoint support MEDIAN, QUANTILE and their approximate versions, plus GROUP BY ALL and ORDER BY ALL. CTEs are generally available, but nested CTEs are currently a preview feature.",
+      "explanation": "The Warehouse and SQL analytics endpoint support MEDIAN, QUANTILE and their approximate versions, plus ORDER BY ALL without a column list. TRUNCATE TABLE is listed as supported in Fabric Data Warehouse, and table changes such as delete operations are only supported in the Warehouse, not in the SQL analytics endpoint. CTEs are generally available, but nested CTEs are currently a preview feature.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
       "id": "2.3.2-q19",
       "type": "single",
-      "stem": "A query must return customers whose total 2026 spend exceeds 50,000, sorted from highest. Which order of clauses is valid?",
+      "stem": "A developer writes SELECT YEAR(OrderDate) AS OrderYear, SUM(Amount) FROM dbo.Sales GROUP BY OrderYear, and the query fails. Which change follows the GROUP BY rules?",
       "options": [
         {
           "id": "a",
-          "text": "WHERE, GROUP BY, HAVING, then ORDER BY"
+          "text": "Add ORDER BY OrderYear so the alias resolves"
         },
         {
           "id": "b",
-          "text": "HAVING, WHERE, GROUP BY, then ORDER BY"
+          "text": "Replace the GROUP BY list with GROUP BY ()"
         },
         {
           "id": "c",
-          "text": "WHERE, ORDER BY, GROUP BY, then HAVING"
+          "text": "Group by YEAR(OrderDate) instead of the alias"
         },
         {
           "id": "d",
-          "text": "WHERE, HAVING, GROUP BY, then ORDER BY"
+          "text": "Move the OrderYear alias into a HAVING clause"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
-      "explanation": "WHERE removes rows before grouping, GROUP BY forms customer groups, HAVING filters on the group total and ORDER BY sorts, since GROUP BY doesn't order results. (b), (c) and (d) are wrong because they put clauses out of the valid order.",
+      "explanation": "A GROUP BY column expression can't contain a column alias that you define in the SELECT list, so the query groups by the expression itself; it could use a column alias for a derived table defined in the FROM clause. (a) is wrong because ORDER BY orders the result set. (b) is wrong because GROUP BY () is the empty group, which generates the grand total. (d) is wrong because HAVING filters groups in the result set.",
       "source": "https://learn.microsoft.com/sql/t-sql/queries/select-group-by-transact-sql",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
       "id": "2.3.2-q20",
       "type": "code",
       "language": "tsql",
-      "stem": "A developer lists each region's total and keeps only the top region per country, using window functions. Complete the query.",
-      "snippet": "SELECT Country, Region, SUM(Amount) AS Total\nFROM dbo.Sales\nGROUP BY {{1}}\n{{2}} RANK() OVER (PARTITION BY Country ORDER BY SUM(Amount) DESC) = 1;",
+      "stem": "A developer lists each region's total, keeps only the top region per country and sorts the result by total. Complete the query.",
+      "snippet": "SELECT Country, Region, SUM(Amount) AS Total\nFROM dbo.Sales\nGROUP BY Country, Region\n{{1}} RANK() OVER (PARTITION BY Country ORDER BY SUM(Amount) DESC) = 1\n{{2}} Total DESC;",
       "options": [
         {
           "id": "a",
-          "text": "ALL"
-        },
-        {
-          "id": "b",
-          "text": "QUALIFY"
-        },
-        {
-          "id": "c",
           "text": "HAVING"
         },
         {
-          "id": "d",
+          "id": "b",
+          "text": "ORDER BY"
+        },
+        {
+          "id": "c",
           "text": "WHERE"
         },
         {
-          "id": "e",
-          "text": "ROLLUP"
-        },
-        {
-          "id": "f",
-          "text": "TOP"
+          "id": "d",
+          "text": "QUALIFY"
         }
       ],
       "answer": [
-        "a",
+        "d",
         "b"
       ],
-      "explanation": "GROUP BY ALL groups by Country and Region without listing them, and QUALIFY filters on the window function, keeping the top-ranked region per country. Both are supported in Fabric Data Warehouse. HAVING and WHERE can't filter on a window function, ROLLUP would add subtotal rows, and TOP limits rows overall rather than per country.",
-      "source": "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
-      "version": 1,
+      "explanation": "QUALIFY filters rows after window functions are evaluated, so it can keep the top-ranked region per country, a top-N per group pattern. QUALIFY is evaluated after WHERE, GROUP BY and HAVING and before ORDER BY, so ORDER BY sorts the result last. WHERE filters individual rows before grouping and before window functions, and HAVING filters grouped results after GROUP BY aggregates, so neither filters on the window function's result.",
+      "source": "https://learn.microsoft.com/sql/t-sql/queries/select-qualify-clause-transact-sql",
+      "version": 2,
       "status": "draft"
     }
   ]

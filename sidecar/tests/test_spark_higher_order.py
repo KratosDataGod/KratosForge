@@ -247,4 +247,4 @@ def test_array_sort_with_a_comparator_refuses_more_than_3000_elements():
 def test_array_sort_with_a_comparator_still_sorts_a_short_array_near_the_limit():
     # The limit is "more than 3,000" (sorting 3,000 itself takes a few seconds, too slow for a test).
     assert answer("SELECT array_sort(sequence(1, 300), (l, r) -> r - l)[0]", "databricks") == 300
-    assert "LENGTH(kf_l) > 3000" in sql.duckdb_sql(_databricks("SELECT array_sort(a, (l, r) -> r - l) FROM t")[-1])
+    assert 'LENGTH("=l") > 3000' in sql.duckdb_sql(_databricks("SELECT array_sort(a, (l, r) -> r - l) FROM t")[-1])

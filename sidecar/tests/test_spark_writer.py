@@ -9,6 +9,7 @@ import pyarrow as pa
 import pytest
 from deltalake import DeltaTable, write_deltalake
 
+from fabric_desktop import delta_history
 from fabric_desktop import lakehouse, onelake
 from fabric_desktop import publish as publish_mod
 from fabric_desktop.notebook import Kernel
@@ -493,4 +494,4 @@ def test_a_dynamic_overwrite_keeps_no_fingerprint_so_a_later_overwrite_is_never_
     _partitioned(lake)
     status, text = run("df.write.mode('overwrite').option('partitionOverwriteMode', 'dynamic').saveAsTable('dbo.parts')")
     assert status == "ok", text
-    assert ROWS_KEY not in DeltaTable(str(lake / "dbo" / "parts")).history(1)[0]
+    assert ROWS_KEY not in delta_history.history(DeltaTable(str(lake / "dbo" / "parts")), 1)[0]

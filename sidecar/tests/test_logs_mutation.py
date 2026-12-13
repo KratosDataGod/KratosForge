@@ -32,6 +32,7 @@ def _quiet_faulthandler(monkeypatch, seen=None):
     monkeypatch.setattr(faulthandler, "enable",
                         lambda file, all_threads: (seen if seen is not None else []).append(all_threads))
     monkeypatch.setattr(logs, "_crash_file", None)
+    monkeypatch.setattr(logs, "watch_crash_log", lambda path: None)  # no trimming thread left running
 
 
 def test_a_crash_log_of_exactly_the_limit_is_kept(tmp_path, monkeypatch):

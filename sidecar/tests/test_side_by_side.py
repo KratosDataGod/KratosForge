@@ -13,6 +13,7 @@ import pyarrow as pa
 import pytest
 from deltalake import DeltaTable, write_deltalake
 
+from fabric_desktop import delta_history
 from fabric_desktop import benchmark, lakehouse
 from fabric_desktop import side_by_side as sbs
 from fabric_desktop import side_by_side_service
@@ -50,7 +51,7 @@ class LocalTables(sbs.Tables):
         return out
 
     def history(self, table):
-        return DeltaTable(str(self.path(table))).history()
+        return delta_history.history(DeltaTable(str(self.path(table))))
 
     def dataset(self, table, version):
         return DeltaTable(str(self.path(table)), version=version).to_pyarrow_dataset()

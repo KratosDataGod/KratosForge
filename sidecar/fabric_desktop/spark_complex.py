@@ -8,7 +8,8 @@ Databricks SQL share it):
 - flatten is NULL when one of the inner arrays is NULL.
 - map_concat stops with Spark's message when two maps share a key (spark.sql.mapKeyDedupPolicy is
   EXCEPTION by default).
-- size and cardinality are -1 for NULL (spark.sql.legacy.sizeOfNull, true with ANSI off), and an int.
+- size and cardinality are -1 for NULL (spark.sql.legacy.sizeOfNull, true with ANSI off), NULL in Databricks SQL
+  (ANSI on), and an int.
 - LATERAL VIEW OUTER explode (and posexplode) of an empty or NULL array keeps the row, with NULLs.
 
 Some answers depend on whether a column is an array or a map, which only the bound tables tell. Once
@@ -50,8 +51,8 @@ def _parse(text: str) -> exp.Expr:
     return sql_dialects.parse_one(text, read="duckdb")
 
 
-def _put(node: exp.Expr, text: str) -> exp.Expr:
-    new = _parse(text)
+def _put(node: exp.Expr, text: str | exp.Expr) -> exp.Expr:
+    new = _parse(text) if isinstance(text, str) else text
     new.meta.update({k: v for k, v in node.meta.items() if k.startswith("kf_order")})  # spark_ordering's marks
     node.replace(new)
     return new
@@ -91,14 +92,42 @@ def _once_arg(new: exp.Expr, name: str = "a") -> exp.Expr | None:
     return None
 
 
-def _size_sql(arg: exp.Expr, is_map: bool) -> str:
+def _placed(template: str, *, read_once: bool = False, **parts: exp.Expr) -> exp.Expr:
+    """_once's SQL as a tree, with a copy of each part's node put in its place rather than its text: an outer call
+    written after an inner one keeps the inner one's tree, marks and all (and reads no deeper text than the
+    template's). ``read_once``: read the parts once, through a one-element list, also when none is volatile."""
+    if read_once or any(part.find(*_VOLATILE) for part in parts.values()):
+        fields = ", ".join(f"'kf_{name}': kf_part_{name}" for name in parts)
+        body = template.format(**{name: f"kf_once.kf_{name}" for name in parts})
+        text = f"(LIST_TRANSFORM([{{{fields}}}], kf_once -> {body}))[1]"
+    else:
+        text = template.format(**{name: f"kf_part_{name}" for name in parts})
+    tree = _parse(text)
+    for column in list(tree.find_all(exp.Column)):
+        if not column.table and column.name.startswith("kf_part_"):
+            column.replace(parts[column.name[len("kf_part_"):]].copy())
+    return tree
+
+
+_SIZED = "kf_complex_sized"  # a size spark_complex wrote: a size around it reads it once (WR-370)
+
+
+def _size_tree(arg: exp.Expr, is_map: bool | None, ansi: bool = False) -> exp.Expr:
+    """size(arg) as a tree, arg's own node in place. A size inside it (size(map('x', size(m)))) is read once, so
+    nesting grows the SQL linearly. ``is_map`` None: array_size, NULL for NULL as in Spark. Size of NULL is -1 with
+    ANSI off (spark.sql.legacy.sizeOfNull), NULL with it on, as in Databricks SQL (``ansi``, WR-372)."""
     count = "CARDINALITY({a})" if is_map else "ARRAY_LENGTH({a})"
-    return _once(f"CASE WHEN {{a}} IS NULL THEN -1 ELSE CAST({count} AS INT) END", a=arg)
+    empty = "NULL" if is_map is None or ansi else "-1"
+    nested = any(n.meta.get(_SIZED) for n in arg.walk())
+    new = _placed(f"CASE WHEN {{a}} IS NULL THEN {empty} ELSE CAST({count} AS INT) END", read_once=nested, a=arg)
+    new.meta[_SIZED] = True
+    return new
 
 
 _CALLS = (exp.ArrayContains, exp.ArrayPosition, exp.Flatten, exp.ArraySize, exp.Reverse, exp.GenerateSeries,
           exp.Explode, exp.Lateral, exp.Anonymous, exp.JSONFormat)
 _WRITTEN = "kf_complex_written"
+_ANSI = "kf_complex_ansi"  # Databricks SQL (ANSI on): size of NULL is NULL (WR-372)
 _POS, _OUTER = "kf_complex_pos", "kf_complex_outer"
 # spark_builtins_sql's explode_outer and posexplode_outer templates tag what they write (the kind) and its
 # argument, so a map's form replaces them once the argument's type is known (WR-369)
@@ -113,26 +142,48 @@ def mark_calls(statement: exp.Expression) -> exp.Expression:
     for node in statement.find_all(exp.Bracket):  # a[i] as written: Spark's index from 0 (WR-356)
         if not node.args.get("offset") and len(node.expressions) == 1 and not isinstance(node.expressions[0], exp.Slice):
             node.meta[_INDEX] = True
+        elif node.args.get("offset") == 1 and not node.args.get("safe") and len(node.expressions) == 1:
+            node.meta[_INDEX] = node.meta[_ELEMENT] = True  # element_at(a, i): Databricks' bounds (WR-377)
     return statement
+
+
+_SEARCHED = "kf_complex_searched"  # an array_contains or array_position spark_complex_results wrote
+
+
+def _innermost_first(statement: exp.Expr, *kinds: type) -> list[Any]:
+    """The nodes of these kinds in ``statement``, each one inside another before it."""
+    def depth(node: exp.Expr) -> int:
+        count = 0
+        while node.parent is not None:
+            node, count = node.parent, count + 1
+        return count
+    return sorted(statement.find_all(*kinds), key=depth, reverse=True)
 
 
 def _mine(nodes: Any) -> list[Any]:
     return [n for n in nodes if n.meta.pop(_WRITTEN, False)]
 
 
-def spark_complex_results(statement: exp.Expression) -> exp.Expression:
-    """``statement`` with the fixes in the module docstring that don't need its types."""
+def spark_complex_results(statement: exp.Expression, ansi: bool = False) -> exp.Expression:
+    """``statement`` with the fixes in the module docstring that don't need its types; ``ansi`` for Databricks SQL."""
     holder = exp.Tuple(expressions=[statement])  # so the statement itself can be replaced, as in spark_expr
-    for node in _mine(list(statement.find_all(exp.ArrayContains))):
-        new = _put(node, _once("CASE WHEN {a} IS NULL OR {v} IS NULL THEN NULL WHEN LIST_CONTAINS({a}, {v}) THEN TRUE "
-                               "WHEN LIST_COUNT({a}) < ARRAY_LENGTH({a}) THEN NULL ELSE FALSE END",
-                               a=node.this, v=node.expression))
-        spark_coercion.carry(node, new, "ARRAY_CONTAINS")
-    for node in _mine(list(statement.find_all(exp.ArrayPosition))):
-        new = _put(node, _once("CASE WHEN {a} IS NULL OR {v} IS NULL THEN NULL "
-                               "ELSE CAST(COALESCE(LIST_POSITION({a}, {v}), 0) AS BIGINT) END",
-                               a=node.this, v=node.expression))
-        spark_coercion.carry(node, new, "LIST_POSITION")
+    # array_contains and array_position innermost first: each is written from its arguments' text, so an outer one
+    # written first held an inner one as DuckDB's, and array_position(array(0), array_position(a, 9)) read the
+    # inner one's NULL for "not found" where Spark gives 0 (WR-374)
+    # An inner one already written is read once by the outer one, so nesting grows the SQL linearly.
+    for node in _mine(_innermost_first(statement, exp.ArrayContains, exp.ArrayPosition)):
+        nested = any(n.meta.get(_SEARCHED) for part in (node.this, node.expression) for n in part.walk())
+        if isinstance(node, exp.ArrayContains):
+            new = _put(node, _placed("CASE WHEN {a} IS NULL OR {v} IS NULL THEN NULL WHEN LIST_CONTAINS({a}, {v}) "
+                                     "THEN TRUE WHEN LIST_COUNT({a}) < ARRAY_LENGTH({a}) THEN NULL ELSE FALSE END",
+                                     read_once=nested, a=node.this, v=node.expression))
+            spark_coercion.carry(node, new, "ARRAY_CONTAINS")
+        else:
+            new = _put(node, _placed("CASE WHEN {a} IS NULL OR {v} IS NULL THEN NULL "
+                                     "ELSE CAST(COALESCE(LIST_POSITION({a}, {v}), 0) AS BIGINT) END",
+                                     read_once=nested, a=node.this, v=node.expression))
+            spark_coercion.carry(node, new, "LIST_POSITION")
+        new.meta[_SEARCHED] = True
     for node in _mine(list(statement.find_all(exp.Flatten))):
         _put(node, _once("CASE WHEN {a} IS NULL OR LIST_COUNT({a}) < ARRAY_LENGTH({a}) THEN NULL ELSE FLATTEN({a}) END",
                          a=node.this))
@@ -145,17 +196,20 @@ def spark_complex_results(statement: exp.Expression) -> exp.Expression:
             stop = exp.Literal.string(_MAP_KEYS).sql("duckdb").replace("{", "{{").replace("}", "}}")
             _put(node, _once(f"CASE WHEN {nulls} THEN NULL WHEN ARRAY_LENGTH(MAP_KEYS({joined})) < {keys} "
                              f"THEN ERROR({stop}) ELSE {joined} END", **maps))
-    for node in _mine(list(statement.find_all(exp.ArraySize))):
+    # inner first, each put in the outer one as its tree: size(map('x', size(m))) keeps its inner size's mark (WR-370)
+    for node in _mine(reversed(list(statement.find_all(exp.ArraySize)))):
         if node.meta.get(spark_sql_names._NAME) == "array_size":  # NULL for NULL, and arrays only, as in Spark
-            _put(node, _once("CASE WHEN {a} IS NULL THEN NULL ELSE CAST(ARRAY_LENGTH({a}) AS INT) END", a=node.this))
+            _put(node, _size_tree(node.this, None))
             continue
         literal_map = isinstance(node.this, (exp.Map, exp.VarMap, exp.MapFromEntries))
-        new = _put(node, _size_sql(node.this, is_map=literal_map))
+        new = _put(node, _size_tree(node.this, literal_map, ansi))
+        new.meta[_ANSI] = ansi
         _mark(new, "size", _once_arg(new) or cast(exp.Is, new.find(exp.Is)).this)
     for node in _mine(list(statement.find_all(exp.Reverse))):
         _mark(node, "reverse", node.this)
     for node in _mine(list(statement.find_all(exp.GenerateSeries))):
         _mark(node, "sequence", node.args["start"])
+        node.args["end"].meta[_ARG] = True  # its type too: the wider of the two is the elements' (WR-375)
     for lateral in _mine(list(statement.find_all(exp.Lateral))):
         call = lateral.this
         # exp.Inline: stack, json_tuple and inline, as spark_builtins_sql writes them after LATERAL VIEW
@@ -248,19 +302,26 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
     args = [n for n in statement.walk() if n.meta.get(_ARG)]
     for i, arg in enumerate(args):
         arg.meta[_ID] = i
-    def worked_out(keep: Any, alike: bool = False) -> dict[int, Any]:
+    map_args = {a.meta[_ID] for n in marked if n.meta[_KEY] in ("size", "explode", "lateral")
+                for a in n.walk() if _ID in a.meta}
+    def worked_out(keep: Any, alike: bool = False, overwrite: bool = False) -> dict[int, Any]:
         copy = qualify(statement.copy(), schema=schema, dialect="spark", validate_qualify_columns=False,
                        quote_identifiers=False, identify=False)
         for n in copy.walk():  # only the types rewrites gave (``keep``) are kept; the rest are worked out here
             if not keep(n):
                 n.type = None
-        annotate_types(copy, schema=schema, dialect="spark", overwrite_types=False)
+        annotate_types(copy, schema=schema, dialect="spark", overwrite_types=overwrite)
         seen: dict[int, Any] = {}
         for n in list(copy.find_all(exp.Reverse)):  # sqlglot types reverse as text; of an array it is that array
             typed = _value_type(n, seen)  # (WR-348), reverse(reverse(a)) too (WR-354)
             if typed is not None and typed.is_type(exp.DataType.Type.ARRAY):
                 n.type = typed
         found = {n.meta[_ID]: n.type for n in copy.walk() if _ID in n.meta}
+        for n in copy.walk():  # a map a rewrite built (map_filter, map_concat, ...): sqlglot can't type it (WR-370)
+            if n.meta.get(_ID) in map_args and (n.type is None or n.type.is_type(exp.DataType.Type.UNKNOWN)):
+                typed = _value_type(n, seen)
+                if typed is not None and typed.is_type(exp.DataType.Type.MAP):
+                    found[n.meta[_ID]] = typed
         if alike:  # a column written in several places (sql.spark_text_cast) is typed in some: any of them will do
             typed = {n.sql(): n.type for n in copy.find_all(exp.Column) if n.type is not None
                      and not n.is_type(exp.DataType.Type.UNKNOWN)}
@@ -271,6 +332,8 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
     try:
         schema = _schema(conn)
         types = worked_out(lambda n: n.meta.get(TYPED))
+        untyped = [n for n in marked if n.meta[_KEY] in ("size", "explode", "lateral") and any(
+            types.get(a.meta[_ID]) is None for a in n.walk() if a.meta.get(_ARG) and _ID in a.meta)]
         if any(n.meta[_KEY] == "text" for n in marked):
             # A text cast keeps its type (STRING) for what reads it, which leaves what it casts untyped: sqlglot
             # doesn't type inside a typed node. Its argument's type is worked out with the types rewrites gave
@@ -279,6 +342,14 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
             for node in (n for n in marked if n.meta[_KEY] == "text"):
                 for i in (a.meta[_ID] for a in node.walk() if a.meta.get(_ARG) and _ID in a.meta):
                     types[i] = types.get(i) or texts.get(i)
+        if untyped:
+            # a map form inside a cast (Spark's overflow-checked size(m) * 2): sqlglot doesn't type inside a cast,
+            # whose type is its target's, so its map is typed with every type worked out afresh (WR-370)
+            fresh = worked_out(lambda n: False, overwrite=True)
+            for node in untyped:
+                for i in (a.meta[_ID] for a in node.walk() if a.meta.get(_ARG) and _ID in a.meta):
+                    if types.get(i) is None and fresh.get(i) is not None and fresh[i].is_type(exp.DataType.Type.MAP):
+                        types[i] = fresh[i]
     except Exception as exc:  # noqa: BLE001 - a type fix only: untyped statements keep the array forms; logged
         log.info("Spark map forms not applied: %s: %s", type(exc).__name__, exc)
         if to_json:
@@ -286,6 +357,10 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
         return _unmark(statement)
     # to_json is written last, innermost first, from its argument as the other fixes leave it
     json_types = [(n, types.get(n.this.meta.get(_ID, -1))) for n in to_json]
+    sizes = iter(reversed([n for n in marked if n.meta.get(_KEY) == "size"]))
+    # a size inside another's argument (size(map('x', size(m)))) first: the outer one is written from its argument's
+    # text, where an inner one not yet written would keep the array form (WR-370)
+    marked = [next(sizes) if n.meta.get(_KEY) == "size" else n for n in marked]
     for node in marked:
         if any(node is n for n in to_json):
             node.meta.pop(_KEY)
@@ -294,7 +369,8 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
         source = node.meta.pop("kf_complex_source", None)
         plain = bool(node.meta.pop(_PLAIN, False))
         # a shift's own argument, not the shift itself when it is in turn another fix's argument (typeof)
-        found = next((a for a in node.walk() if a.meta.get(_ARG) and not (kind == "int_shift" and a is node)), None)
+        found = next((a for a in node.walk() if a.meta.get(_ARG) and not (kind in ("int_shift", "sequence") and a is node)),
+                     None)  # a sequence that is in turn typeof's argument: its start (WR-375)
         if kind == "reverse":
             continue  # written by _reverse_arrays, innermost first, once every other fix is in
         if found is None:
@@ -309,15 +385,9 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
         is_map = dtype.is_type(exp.DataType.Type.MAP)
         value = source if source is not None else arg
         if kind == "size" and is_map:
-            node.replace(_parse(_size_sql(value, is_map=True)))
-        elif kind == "sequence" and dtype.is_type(*exp.DataType.INTEGER_TYPES):
-            whole = "INT" if dtype.is_type(exp.DataType.Type.INT) else "BIGINT"
-            parts = {"s": node.args["start"], "e": node.args["end"]}
-            step = node.args.get("step")
-            if step is not None:
-                parts["b"] = step
-            by = "{b}" if step is not None else "CASE WHEN {s} <= {e} THEN 1 ELSE -1 END"
-            node.replace(_parse(_once(f"CAST(GENERATE_SERIES({{s}}, {{e}}, {by}) AS {whole}[])", **parts)))
+            node.replace(_size_tree(value, True, bool(node.meta.get(_ANSI))))
+        elif kind == "sequence":
+            _sequence(node, dtype, _arg_type(node.args["end"], types))
         elif kind == "explode" and is_map:
             _explode_map(node, value)
         elif kind == "lateral" and is_map:
@@ -384,6 +454,7 @@ def _reverse_arrays(statement: exp.Expr, conn: Any) -> exp.Expr:
 
 
 _INDEX = "kf_complex_index"
+_ELEMENT = "kf_complex_element"  # an _INDEX bracket that is element_at's (from 1, and from the end below 0)
 
 
 def _index_offsets(statement: exp.Expr, conn: Any, ansi: bool = False) -> exp.Expr:
@@ -420,6 +491,10 @@ def _index_offsets(statement: exp.Expr, conn: Any, ansi: bool = False) -> exp.Ex
         if isinstance(node.this, (exp.Binary, exp.Concat)):  # concat(a, b)[n] is written a || b[n] (WR-363)
             node.set("this", exp.Paren(this=node.this))
         base, index = found.get(node.meta.pop(_INDEX), (None, None))
+        if node.meta.pop(_ELEMENT, False):
+            if ansi and _is_array(base):
+                node.replace(_ansi_element(node.this, node.expressions[0]))
+            continue
         if base is None:
             continue
         if base.is_type(exp.DataType.Type.MAP):
@@ -462,6 +537,23 @@ def _ansi_index(base: exp.Expr, index: exp.Expr) -> exp.Expr:
         f"LEN(struct_extract({_ANSI_INDEX}, 'a')) || ' elements. Use the SQL function `get()` to tolerate accessing "
         "element at invalid index and return NULL instead. If necessary set ansi_mode to false to bypass this error.') "
         f"ELSE struct_extract({_ANSI_INDEX}, 'a')[struct_extract({_ANSI_INDEX}, 'i') + 1] END))[1]", read="duckdb")
+    for name, value in (("kf_ix_base", base), ("kf_ix_index", index)):
+        next(c for c in template.find_all(exp.Column) if c.name == name).replace(value)
+    return template
+
+
+def _ansi_element(base: exp.Expr, index: exp.Expr) -> exp.Expr:
+    """WR-377: Databricks SQL's element_at(a, i) (ANSI on): an index past either end stops with
+    INVALID_ARRAY_INDEX_IN_ELEMENT_AT, in Databricks' words, where DuckDB gave NULL; try_element_at still gives NULL.
+    Read once through one lambda, as _ansi_index is."""
+    template = sqlglot.parse_one(
+        f"(LIST_TRANSFORM([{{'a': kf_ix_base, 'i': kf_ix_index}}], {_ANSI_INDEX} -> CASE "
+        f"WHEN ABS(struct_extract({_ANSI_INDEX}, 'i')) > LEN(struct_extract({_ANSI_INDEX}, 'a')) "
+        f"THEN ERROR('[INVALID_ARRAY_INDEX_IN_ELEMENT_AT] The index ' || struct_extract({_ANSI_INDEX}, 'i') || "
+        f"' is out of bounds. The array has ' || LEN(struct_extract({_ANSI_INDEX}, 'a')) || ' elements. Use "
+        "`try_element_at` to tolerate accessing element at invalid index and return NULL instead. If necessary set "
+        "ansi_mode to false to bypass this error.') "
+        f"ELSE struct_extract({_ANSI_INDEX}, 'a')[struct_extract({_ANSI_INDEX}, 'i')] END))[1]", read="duckdb")
     for name, value in (("kf_ix_base", base), ("kf_ix_index", index)):
         next(c for c in template.find_all(exp.Column) if c.name == name).replace(value)
     return template
@@ -724,6 +816,48 @@ def _array_shaped(node: exp.Expr) -> bool:
     return False
 
 
+_WHOLE = (exp.DataType.Type.TINYINT, exp.DataType.Type.SMALLINT, exp.DataType.Type.INT, exp.DataType.Type.BIGINT)
+_DATES = (exp.DataType.Type.DATE, exp.DataType.Type.TIMESTAMP, exp.DataType.Type.TIMESTAMPTZ,
+          exp.DataType.Type.TIMESTAMPLTZ, exp.DataType.Type.TIMESTAMPNTZ)
+
+
+def _sequence(node: exp.Expr, start: Any, end: Any) -> None:
+    """Spark's sequence: without a step it counts down when start is past stop, by 1 or by a day (DuckDB's
+    generate_series counts up only, and takes no dates); its elements are the wider of start's and stop's types
+    (tinyint to bigint, a date, or a timestamp); a date or timestamp step is added to start once per element
+    (start + i * step, so 2024-01-31 by a month reaches 2024-03-31, where DuckDB's series adds it to the last
+    value and gives 2024-03-29) (WR-375). Left as DuckDB's when either type isn't known or is another type."""
+    if end is None or end.is_type(exp.DataType.Type.UNKNOWN, exp.DataType.Type.NULL):
+        return
+    parts = {"s": node.args["start"], "e": node.args["end"]}
+    step = node.args.get("step")
+    if step is not None:
+        parts["b"] = step
+    if start.is_type(*_WHOLE) and end.is_type(*_WHOLE):
+        whole = max((start.this, end.this), key=_WHOLE.index).value
+        by = "{b}" if step is not None else "CASE WHEN {s} <= {e} THEN 1 ELSE -1 END"
+        node.replace(_parse(_once(f"CAST(GENERATE_SERIES({{s}}, {{e}}, {by}) AS {whole}[])", **parts)))
+        return
+    if not (start.is_type(*_DATES) and end.is_type(*_DATES)):
+        return
+    if start.is_type(exp.DataType.Type.DATE) and end.is_type(exp.DataType.Type.DATE):
+        kind = "DATE"
+    elif any(t.is_type(exp.DataType.Type.TIMESTAMPTZ, exp.DataType.Type.TIMESTAMPLTZ) for t in (start, end)):
+        kind = "TIMESTAMPTZ"
+    else:
+        kind = "TIMESTAMP"
+    point = "TIMESTAMPTZ" if kind == "TIMESTAMPTZ" else "TIMESTAMP"
+    by = "{b}" if step is not None else "CASE WHEN {s} <= {e} THEN INTERVAL 1 DAY ELSE -INTERVAL 1 DAY END"
+    # DuckDB's series has at least as many values as Spark's (a month added again and again can only fall back a
+    # day at a month's end), so its length bounds i; each value past stop is dropped
+    values = (f"LIST_TRANSFORM(RANGE(LEN(GENERATE_SERIES(CAST({{s}} AS {point}), CAST({{e}} AS {point}), {by}))), "
+              f"kf_i -> CAST(CAST({{s}} AS {point}) + {by} * kf_i AS {kind}))")
+    kept = f"LIST_FILTER({values}, kf_v -> CASE WHEN {{s}} <= {{e}} THEN kf_v <= {{e}} ELSE kf_v >= {{e}} END)"
+    # start, stop and step are read once, outside the lambdas: a column named kf_i or kf_v isn't shadowed
+    node.replace(_placed(f"CASE WHEN {{s}} IS NULL OR {{e}} IS NULL THEN NULL ELSE {kept} END", read_once=True,
+                         **parts))
+
+
 def _arg_type(arg: exp.Expr, types: dict[int, Any]) -> Any:
     """``arg``'s type: the one a fix already gave it (a shift of an int cast to INT, written before the shift
     around it), else the one worked out before any fix."""
@@ -867,7 +1001,7 @@ def frame_text_casts(statement: exp.Expr, schema: Any, casts: list[tuple[exp.Exp
 
 def _unmark(statement: exp.Expr) -> exp.Expr:
     for node in statement.walk():
-        for key in (_KEY, _ARG, _ID, TYPED, "kf_complex_source", _PLAIN, _POS, _OUTER, OUTER_ARG):
+        for key in (_KEY, _ARG, _ID, TYPED, "kf_complex_source", _PLAIN, _ANSI, _POS, _OUTER, OUTER_ARG, _SIZED, _SEARCHED):
             node.meta.pop(key, None)
     return statement
 

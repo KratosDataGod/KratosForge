@@ -53,7 +53,7 @@ METHODS = {"environment", "pending_writes_left", "readiness_check", "readiness_w
            "meta_create_designation_workspace", "meta_keys_to_platform", "meta_keys_to_lakehouse",
            "meta_project", "meta_init", "meta_open", "meta_set_environment", "meta_create_workspace", "meta_entity", "meta_save_entity",
            "meta_new_entity", "meta_delete_entity", "meta_set_layers", "meta_set_delta_features", "meta_run", "meta_preflight", "meta_runs", "meta_runs_all", "meta_run_detail",
-           "meta_promote_check", "meta_promote", "meta_last_release", "meta_releases", "meta_rollback_preview", "meta_rollback", "meta_lineage", "meta_impact", "meta_edit_impact", "meta_openlineage_preview", "meta_openlineage_export", "meta_keys", "meta_set_keys_workspace",
+           "meta_promote_check", "meta_promote", "meta_last_release", "meta_releases", "meta_rollback_preview", "meta_rollback", "meta_lineage", "meta_impact", "meta_edit_impact", "meta_openlineage_preview", "meta_openlineage_export", "meta_allow_lineage_host", "meta_keys", "meta_set_keys_workspace",
            "meta_new_key_table", "meta_delete_key_table", "meta_key_lookup", "meta_save_source_system",
            "meta_delete_source_system", "meta_source_read", "meta_sources_move", "meta_keys_sync", "meta_key_notebook",
            "run_notebook_in_fabric", "notebook_fabric_step_check", "notebook_vorder_cell", "run_notebook_fabric_step", "notebook_fabric_step_result", "fabric_runs", "cancel_fabric_run", "notebook_schedules", "add_notebook_schedule",
@@ -616,14 +616,13 @@ def _report_native_crashes(log: IO[str], folder: Path | None = None) -> None:
     (logs.report_native_crashes, under a line per start), not to the engine's log: on Windows it also
     reports faults native code handles itself, thousands of them when Delta tables are opened on
     OneLake, and they buried the engine's own lines (WR-825). That file is kept under 1 MB while the
-    engine runs (logs.watch_crash_log). Only when it can't be kept does the report go to ``log``, as
-    before. It writes to the file itself, which the redacting stream can't sit in front of; the support
-    bundle redacts it with the rest."""
+    engine runs (logs.watch_crash_log, which report_native_crashes starts). Only when it can't be kept
+    does the report go to ``log``, as before. It writes to the file itself, which the redacting stream
+    can't sit in front of; the support bundle redacts it with the rest."""
     import faulthandler
 
     from . import logs
     if folder is not None and logs.report_native_crashes(folder, logs.ENGINE_CRASH_LOG, "engine"):
-        logs.watch_crash_log(folder / logs.ENGINE_CRASH_LOG)
         return
     try:  # with PYTHONFAULTHANDLER set too (report_native_crashes leaves that alone), as before WR-825
         faulthandler.enable(file=log, all_threads=True)

@@ -9,10 +9,17 @@ The test compares 2,000 columns with 500 in the same run, so it holds on any mac
 took 3.3 to 5.5 times as long after the fix, and 14 to 15.5 times before it. The sizes are read in turn
 (WR-655): a compat job once read 500 at the usual 0.21 s and 2,000 at 1.75 s in all three of its reads,
 8.5 times, while the same code reads 3.3 to 5.0 times on both DuckDB 1.5.6 and 2.0.1 here.
+
+The garbage collector is off while timing (WR-945). Thread CPU time counts its collections, and late in a
+compat job's worker the heap holds tens of thousands of tests' objects: each full collection walks all of
+it, and the 2,000-column read makes enough new objects to set off more of them. Compat jobs read 8.0 and
+8.8 times that way. Here, with 20 million other objects on the heap, 2,000 columns took 1.04 to 1.13 s
+(6.9 to 7.9 times 500's) with the collector on, and 0.60 to 0.62 s (3.9 to 4.2 times) with it off.
 """
 
 from __future__ import annotations
 
+import gc
 import time
 
 import pytest
@@ -27,14 +34,22 @@ def wide(n: int, item: str) -> str:
 
 def took(read, narrow: str, broad: str, rounds: int = 3) -> tuple[float, float]:
     """The least thread CPU time of each text over a few rounds. The two are read in turn, so load on the
-    runner reaches both sizes alike (WR-655), and a burst in one read doesn't count."""
+    runner reaches both sizes alike (WR-655), and a burst in one read doesn't count. The collector is off
+    meanwhile, so the time is the reading's own and not the walk of everything else on the heap (WR-945)."""
     best = [float("inf"), float("inf")]
-    for _ in range(rounds):
-        for i, text in enumerate((narrow, broad)):
-            started = time.thread_time()
-            statements = read(text)
-            best[i] = min(best[i], time.thread_time() - started)
-            assert len(statements) == 1
+    was_on = gc.isenabled()
+    gc.collect()
+    gc.disable()
+    try:
+        for _ in range(rounds):
+            for i, text in enumerate((narrow, broad)):
+                started = time.thread_time()
+                statements = read(text)
+                best[i] = min(best[i], time.thread_time() - started)
+                assert len(statements) == 1
+    finally:
+        if was_on:
+            gc.enable()
     return best[0], best[1]
 
 

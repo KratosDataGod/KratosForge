@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
 import pytest
 
 from fabric_desktop import deploy_source as ds
+from tests.module_time import own_module
 
 WS = "11111111-1111-1111-1111-111111111111"
 
@@ -411,3 +413,90 @@ def test_missing_pyyaml_is_a_finding_not_a_crash(tmp_path: Path, monkeypatch: py
     got = ds.load_parameters(root, "TEST")
     assert [(f["id"], f["fix"]) for f in got["findings"]] == [("param.pyyaml-missing", "Reinstall KratosForge to restore it.")]
     assert got["findings"][0]["text"] == "parameter.yml can't be read here, because this engine is missing the PyYAML package."
+
+
+def test_a_file_that_cant_be_read_is_named_and_its_item_isnt_compared(tmp_path, monkeypatch):
+    # A file locked by another program, or one without permission, used to stop the whole preview with a raw
+    # error. Only the item holding it is set aside, and the finding names the file.
+    root = repo(tmp_path)
+    locked = root / "nb_silver.Notebook" / "notebook-content.py"
+    real = Path.read_bytes
+    monkeypatch.setattr(Path, "read_bytes",
+                        lambda self: (_ for _ in ()).throw(PermissionError(13, "Permission denied")) if self == locked else real(self))
+    got = ds.read_source(root)
+    nb, pl = {i.name: i for i in got["items"]}["nb_silver"], {i.name: i for i in got["items"]}["pl_daily"]
+    assert (nb.complete, pl.complete) == (False, True)
+    assert "can't be read, so it wasn't compared" in nb.reason
+    assert [(f["id"], f["where"]) for f in got["findings"]] == [("source.unreadable", "nb_silver.Notebook/notebook-content.py")]
+    assert pl.files  # the other item is read as before
+
+
+def test_a_folder_that_cant_be_listed_is_named(tmp_path, monkeypatch):
+    # os.walk skips a folder it can't list. Inside an item, that left the item looking changed (files missing);
+    # outside one, its items were left out without a word.
+    root = repo(tmp_path)
+    (root / "nb_silver.Notebook" / "lib").mkdir()
+    (root / "nb_silver.Notebook" / "lib" / "util.py").write_text("x = 1\n", encoding="utf-8", newline="\n")
+    item(root, "nb_gold", "Notebook", {"notebook-content.py": "print(2)\n"}, folder="gold/nb_gold.Notebook")
+    blocked = {root / "nb_silver.Notebook" / "lib", root / "gold"}
+
+    def walk(top, onerror=None, followlinks=False):   # as os.walk does when it can't list a folder it goes into
+        for dirpath, dirnames, filenames in os.walk(top, onerror=onerror, followlinks=followlinks):
+            yield dirpath, dirnames, filenames
+            for d in [d for d in dirnames if Path(dirpath) / d in blocked]:   # still there after the caller pruned
+                dirnames.remove(d)
+                onerror(PermissionError(13, "Permission denied", os.path.join(dirpath, d)))
+
+    own_module(monkeypatch, ds, "os").walk = walk
+    got = ds.read_source(root)
+    names = {i.name: i for i in got["items"]}
+    assert set(names) == {"nb_silver", "pl_daily"}
+    assert names["nb_silver"].complete is False and names["pl_daily"].complete is True
+    assert sorted((f["id"], f["where"]) for f in got["findings"]) == [
+        ("source.unreadable", "nb_silver.Notebook/lib"), ("source.unreadable-folder", "gold")]
+
+
+def test_item_files_over_the_total_limit_stop_the_read(tmp_path, monkeypatch):
+    # The 512 MB guard counts every item's files together; reaching the limit exactly is still read.
+    root = repo(tmp_path)
+    total = sum(len(data) for i in ds.read_source(root)["items"] for data in i.files.values())
+    monkeypatch.setattr(ds, "MAX_TOTAL_BYTES", total)
+    assert {i.name for i in ds.read_source(root)["items"]} == {"nb_silver", "pl_daily"}
+    monkeypatch.setattr(ds, "MAX_TOTAL_BYTES", total - 1)
+    with pytest.raises(ds.SourceError, match="over 512 MB of item files"):
+        ds.read_source(root)
+
+
+def test_only_the_first_twenty_unreadable_files_are_named(tmp_path, monkeypatch):
+    # An item with many locked files names 20 of them, and its reason still counts them all.
+    root = tmp_path / "repo"
+    root.mkdir()
+    here = item(root, "nb_many", "Notebook", {f"f{n:02}.py": "x = 1\n" for n in range(25)})
+    real = Path.read_bytes
+    monkeypatch.setattr(Path, "read_bytes",
+                        lambda self: (_ for _ in ()).throw(PermissionError(13, "Permission denied"))
+                        if self.parent == here and self.name != ".platform" else real(self))
+    got = ds.read_source(root)
+    (nb,) = got["items"]
+    assert nb.complete is False and nb.reason.startswith("25 of its files or folders can't be read")
+    assert [f["where"] for f in got["findings"]] == [f"nb_many.Notebook/f{n:02}.py" for n in range(20)]
+
+
+def test_an_item_folder_that_cant_be_listed_names_the_item_folder(tmp_path, monkeypatch):
+    # os.walk reports the item's own folder when it can't list it; the finding names that folder, not "x/.".
+    root = repo(tmp_path)
+    blocked = root / "nb_silver.Notebook"
+    real_walk = os.walk
+
+    def walk(top, onerror=None, followlinks=False):   # as os.walk does when it can't list its top folder
+        if Path(top) == blocked:
+            onerror(PermissionError(13, "Permission denied", os.fspath(top)))
+            return
+        yield from real_walk(top, onerror=onerror, followlinks=followlinks)
+
+    own_module(monkeypatch, ds, "os").walk = walk
+    got = ds.read_source(root)
+    names = {i.name: i for i in got["items"]}
+    assert names["nb_silver"].complete is False and names["nb_silver"].files == {}
+    assert names["pl_daily"].complete is True
+    assert [(f["id"], f["where"]) for f in got["findings"]] == [("source.unreadable", "nb_silver.Notebook")]

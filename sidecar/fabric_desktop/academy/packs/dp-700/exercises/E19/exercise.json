@@ -4,7 +4,7 @@
   "version": 1,
   "status": "live",
   "reviewed": "2026-12-08",
-  "title": "Parameterised pipeline: ForEach over tables with dynamic expressions",
+  "title": "Parameterized pipeline: ForEach over tables with dynamic expressions",
   "objectives": [
     "1.4.3"
   ],
@@ -23,7 +23,7 @@
   ],
   "does_not_verify": [
     "Copying data: the Copy activity here is a stand-in with a fixed result, so no data moves and no connection is tested.",
-    "Running in a Fabric workspace, its schedule or trigger, or parallel ForEach behaviour under load."
+    "Running in a Fabric workspace, its schedule or trigger, or parallel ForEach behavior under load."
   ],
   "datasets": [],
   "parameters": {

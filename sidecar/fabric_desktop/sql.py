@@ -222,7 +222,7 @@ def _spark_fixes(statement: exp.Expression, databricks: bool) -> exp.Expression:
     statement = _spark_timestampdiff(spark_builtins_sql.rewrite(
         _spark_functions(databricks, _spark_json(databricks, spark_substring(_spark_dates(spark_integer_casts(_spark_concat_text(_spark_cast_functions(spark_strings.spark_text_results(spark_aggregates.spark_aggregate_results(spark_complex.mark_calls(spark_coercion.mark(_spark_names(spark_windows.check_windows(statement))))))))))))),
         ansi=databricks))
-    statement = spark_aggregates.null_keeping_by(spark_windows.spark_window_results(spark_complex.spark_complex_results(statement)))
+    statement = spark_aggregates.null_keeping_by(spark_windows.spark_window_results(spark_complex.spark_complex_results(statement, ansi=databricks)))
     if databricks:
         return spark_builtins_sql.expand_concat_ws_texts(
             _guard_concat_parts(_spark_range(spark_time_zone.fix(_ansi_divisions(statement)))))
@@ -1091,8 +1091,12 @@ def _spark_functions(databricks: bool, statement: exp.Expression) -> exp.Express
     for node in reversed(found):
         if isinstance(node, exp.MapContainsKey):
             # Spark's map_contains_key is array_contains(map_keys(m), k), NULL key included; sqlglot
-            # writes the map and the key the other way round (#1325).
-            node.replace(_from_template("ARRAY_CONTAINS(MAP_KEYS({0}), {1})", [node.this, node.args["key"]]))
+            # writes the map and the key the other way round (#1325). A NULL key is NULL even for an empty
+            # map, where DuckDB 2.0.1's list_contains says false. The map is still read first, so a NULL key
+            # inside it stops the query as in Spark.
+            node.replace(_from_template_once(
+                "(ARRAY_CONTAINS(MAP_KEYS({0}), {1}) OR CASE WHEN {1} IS NULL THEN NULL ELSE FALSE END)",
+                [node.this, node.args["key"]]))
         elif isinstance(node, exp.DayOfWeek):
             node.replace(exp.paren(exp.Add(this=node.copy(), expression=exp.Literal.number(1))))
         elif isinstance(node, _SORTS) and (sorted_by := _array_sort_by(node)) is not None:
@@ -3020,7 +3024,10 @@ def spark_substring(node: exp.Expression) -> exp.Expression:
         if not isinstance(agg, (exp.First, exp.Last, exp.FirstValue, exp.LastValue)):
             continue
         name = "first" if isinstance(agg, (exp.First, exp.FirstValue)) else "last"
-        value = duckdb_sql(agg.this)
+        # the value goes back in as the node it is, not as DuckDB text read again: d / 3 read back is
+        # d / NULLIF(3, 0), which spark_decimals types as a division by an int column (decimal(21,13), not
+        # Spark's decimal(14,6) for the literal 3) and which no longer stops on 0 with ANSI on (WR-924)
+        value = "__fd_ignored_value__"
         if isinstance(ignore.parent, exp.Window):  # sqlglot drops the IGNORE NULLS DuckDB's windows take
             window = ignore.parent.copy()
             window.set("this", exp.column("__fd_ignoring__"))
@@ -3028,7 +3035,13 @@ def spark_substring(node: exp.Expression) -> exp.Expression:
             target: exp.Expression = ignore.parent
         else:
             text, target = f"{name}({value}) FILTER (WHERE {value} IS NOT NULL)", ignore
-        swapped = target.replace(cast(exp.Expression, sqlglot.parse_one(text, read="duckdb")))
+        written = cast(exp.Expression, sqlglot.parse_one(text, read="duckdb"))
+        # only inside the function: the window's PARTITION BY and ORDER BY are the user's text, where a column of
+        # the placeholder's name is their own column
+        scope = written.this if isinstance(written, exp.Window) else written
+        for n, place in enumerate([c for c in scope.find_all(exp.Column) if c.name == value]):
+            place.replace(agg.this if n == 0 else agg.this.copy())
+        swapped = target.replace(written)
         node = swapped if target is node else node
     for months in list(node.find_all(exp.AddMonths)):  # Spark's add_months is a date, whatever it's given
         months.set("this", exp.TryCast(this=exp.TryCast(this=months.this, to=exp.DataType.build("TIMESTAMP")),
@@ -3061,8 +3074,8 @@ def spark_substring(node: exp.Expression) -> exp.Expression:
             part.set(key, sqlglot.parse_one(
                 f"CASE WHEN {v} {test} THEN error({exp.Literal.string(message).sql('duckdb')}) ELSE {v} END",
                 read="duckdb"))
-    for item in list(node.find_all(exp.Bracket)):  # element_at: an array's index 0 is refused
-        if item.args.get("offset") != 1 or item.args.get("safe") or len(item.expressions) != 1:
+    for item in list(node.find_all(exp.Bracket)):  # element_at: an array's index 0 is refused, try_element_at's too
+        if item.args.get("offset") != 1 or len(item.expressions) != 1:  # (WR-377: Spark refuses both)
             continue
         v = duckdb_sql(item.expressions[0])
         try:
@@ -3070,9 +3083,15 @@ def spark_substring(node: exp.Expression) -> exp.Expression:
                 continue
         except ValueError:
             pass
-        item.set("expressions", [sqlglot.parse_one(
-            f"CASE WHEN TRY_CAST({v} AS BIGINT) = 0 AND typeof({duckdb_sql(item.this)}) LIKE '%[]' "
-            f"THEN error({exp.Literal.string(_SLICE_INDEX_0).sql('duckdb')}) ELSE {v} END", read="duckdb")])
+        # The index goes in as its node (_with_args): written from text, a rewrite inside it was lost, so
+        # element_at(m, a[k]) read a[k] from 1 and element_at(m, get(a, 0)) called DuckDB's get (WR-373). It is
+        # read once, through a one-element list, so nested element_at calls grow the SQL linearly.
+        index = item.expressions[0]
+        item.set("expressions", [_with_args(
+            "(LIST_TRANSFORM([{'kf_i': fj_arg0, 'kf_a': typeof(fj_arg1) LIKE '%[]'}], kf_e -> "
+            f"CASE WHEN kf_e.kf_a AND TRY_CAST(kf_e.kf_i AS BIGINT) = 0 "
+            f"THEN error({exp.Literal.string(_SLICE_INDEX_0).sql('duckdb')}) ELSE kf_e.kf_i END))[1]",
+            [index, item.this.copy()], copy=False)])
     for between in list(node.find_all(exp.MonthsBetween)):
         later, earlier = (_as_timestamp(between.this), _as_timestamp(between.expression))
         month_count = (f"((year({later}) * 12 + month({later})) - (year({earlier}) * 12 + month({earlier})))")
@@ -3486,6 +3505,7 @@ def duckdb_sql(statement: exp.Expr) -> str:
     here that is a ValueError instead, and nothing runs (#1253)."""
     try:
         statement = _window_chains_resolved(statement)
+        _bracketed_concats(statement)
         if duckdb_major() >= 2:  # DuckDB 1.5 binds a volatile key, and sorts by the key as written
             statement = _window_keys_without_error(statement)
         return statement.sql(KfDuckDB, unsupported_level=sqlglot.ErrorLevel.RAISE)
@@ -3495,6 +3515,16 @@ def duckdb_sql(statement: exp.Expr) -> str:
         reason = str(exc).splitlines()[0] if str(exc) else "sqlglot can't write part of it in DuckDB SQL."
         raise ValueError(f"Part of this query can't run on this PC the way it runs in Fabric, so nothing ran: "
                          f"{reason} Run it in Fabric, or rewrite that part.") from None
+
+
+def _bracketed_concats(statement: exp.Expr) -> None:
+    """A subscript of a concat, or of another operator, in parentheses: sqlglot writes get(concat(a, b), 1) and
+    element_at(concat(a, b), 2) as a || b[...], which DuckDB reads as a || (b[...]) and refuses (cannot concatenate
+    INTEGER[] and INTEGER), or answers wrongly for text (WR-378). spark_complex._index_offsets did this for a[i]
+    only (WR-363)."""
+    for node in list(statement.find_all(exp.Bracket)):
+        if isinstance(node.this, (exp.Binary, exp.Concat)):
+            node.set("this", exp.Paren(this=node.this))
 
 
 def _connect() -> duckdb.DuckDBPyConnection:

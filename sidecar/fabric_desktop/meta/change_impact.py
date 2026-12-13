@@ -180,8 +180,8 @@ def column_impact(project: Project, name: str, column: str, change: str, new_nam
     if column not in cols:
         raise LookupError(f"{name} doesn't write {column}")
     gone = change in ("drop", "rename")
-    verb = {"drop": "dropped", "rename": f"renamed to {new_name}" if new_name else "renamed",
-            "retype": f"changed to {new_type}" if new_type else "given a new type"}[change]
+    # Only a column that goes is described by what happened to it; a retype keeps the name.
+    verb = "" if not gone else "dropped" if change == "drop" else f"renamed to {new_name}" if new_name else "renamed"
     items = _Items()
     e = project.entities[name]
     # A rename to the name it has, or a new type that is the one it has, changes nothing.

@@ -22,6 +22,14 @@ CRASHES = textwrap.dedent("""
 """)
 
 
+@pytest.fixture(autouse=True)
+def watched(monkeypatch):
+    """The files whose trimming thread would start (logs.watch_crash_log); none is left running."""
+    paths: list[Path] = []
+    monkeypatch.setattr(logs, "watch_crash_log", paths.append)
+    return paths
+
+
 @pytest.mark.skipif(not hasattr(faulthandler, "_sigsegv"), reason="needs faulthandler._sigsegv")
 def test_a_native_crash_leaves_a_traceback_in_the_agents_crash_log(tmp_path):
     env = {**os.environ, "PYTHONPATH": str(SIDECAR)}
@@ -36,7 +44,7 @@ def test_a_native_crash_leaves_a_traceback_in_the_agents_crash_log(tmp_path):
     assert start < text.index("File "), text  # the start line comes first, so a trace after it is this run's
 
 
-def test_a_big_crash_log_is_set_aside_at_the_next_start(tmp_path, monkeypatch):
+def test_a_big_crash_log_is_set_aside_at_the_next_start(tmp_path, monkeypatch, watched):
     monkeypatch.setattr(faulthandler, "is_enabled", lambda: False)
     turned_on = []
     monkeypatch.setattr(faulthandler, "enable", lambda file, all_threads: turned_on.append(file.name))
@@ -49,6 +57,7 @@ def test_a_big_crash_log_is_set_aside_at_the_next_start(tmp_path, monkeypatch):
     assert turned_on == [str(folder / logs.CRASH_LOG)]
     [line] = (folder / logs.CRASH_LOG).read_text(encoding="utf-8").splitlines()
     assert logs.START_LINE in line and f"pid {os.getpid()}" in line
+    assert watched == [folder / logs.CRASH_LOG]  # kept small while the agent runs, as the engine's is (WR-920)
     logs._crash_file.close()
 
 
@@ -71,7 +80,7 @@ def test_a_folder_that_cant_be_written_still_starts_the_agent(tmp_path, monkeypa
     assert logs.report_native_crashes(tmp_path / "logs") is False
 
 
-def test_a_crash_file_faulthandler_refused_is_closed(tmp_path, monkeypatch):
+def test_a_crash_file_faulthandler_refused_is_closed(tmp_path, monkeypatch, watched):
     monkeypatch.setattr(faulthandler, "is_enabled", lambda: False)
     opened = []
 
@@ -82,6 +91,7 @@ def test_a_crash_file_faulthandler_refused_is_closed(tmp_path, monkeypatch):
     monkeypatch.setattr(logs, "_crash_file", None)
     assert logs.report_native_crashes(tmp_path / "logs") is False
     assert opened[0].closed and logs._crash_file is None
+    assert watched == []  # nothing to trim: no report is kept
 
 
 def test_faulthandler_already_on_is_left_as_it_is(tmp_path, monkeypatch):

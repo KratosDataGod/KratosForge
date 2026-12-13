@@ -1,0 +1,38 @@
+name: Preflight clean-up
+
+# Deletes preflight branches (.github/scripts/preflight.sh, WR-688) whose newest commit is over 3 days old:
+# preflight/* and an agent's claude/*-preflight-batch-*. Nothing else is touched; each name is matched again
+# before its delete, and one that fails is reported without stopping the rest.
+on:
+  schedule:
+    - cron: "37 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  delete-old:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write   # deleting a branch
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+      - name: Delete preflight branches over 3 days old
+        run: |
+          git fetch --quiet --no-tags origin '+refs/heads/preflight/*:refs/remotes/origin/preflight/*' \
+            '+refs/heads/claude/*:refs/remotes/origin/claude/*'
+          cutoff=$(( $(date +%s) - 3 * 24 * 3600 ))
+          failed=0
+          while read -r when name; do
+            case "$name" in preflight/*|claude/*-preflight-batch-*) ;; *) continue ;; esac
+            if [ "$when" -lt "$cutoff" ]; then
+              echo "Deleting $name"
+              git push --quiet origin --delete "refs/heads/$name" || { echo "::warning::Couldn't delete $name"; failed=1; }
+            fi
+          done < <(git for-each-ref --format='%(committerdate:unix) %(refname:lstrip=3)' \
+                     'refs/remotes/origin/preflight/' 'refs/remotes/origin/claude/')
+          exit "$failed"

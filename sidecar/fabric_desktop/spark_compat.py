@@ -389,9 +389,16 @@ def monotonically_increasing_id() -> Column:
 
 
 def percentile_approx(col: Any, percentage: Any, accuracy: int = 10000) -> Column:
+    """DuckDB's approximate quantile of ``col``. A percentage outside 0.0 to 1.0 is refused, as in Spark and in
+    percentile() (WR-371): DuckDB read a negative one as from the top."""
+    many = isinstance(percentage, (list, tuple))
+    given = [_percentage_value(p) for p in percentage] if many else [_percentage_value(percentage)]  # lit(0.5): 0.5
+    for p in given:
+        if isinstance(p, bool) or not isinstance(p, (int, float)) or not 0.0 <= float(p) <= 1.0:
+            raise ValueError(_PERCENTAGE_RANGE.replace("percentile()", "percentile_approx()").format(value=p))
     if accuracy != 10000:
         print("Note: percentile_approx's accuracy is ignored on this PC; DuckDB's approximation is used.")
-    return _call(f"percentile_approx({{0}}, {_lit(percentage)})", col)
+    return _call(f"percentile_approx({{0}}, {_lit(given if many else given[0])})", col)
 
 
 def median(col: Any) -> Column:
@@ -409,7 +416,7 @@ def percentile(col: Any, percentage: Any, frequency: Any = 1) -> Column:
     if not _frequency_is_1(frequency):
         raise ValueError(_PERCENTILE_FREQUENCY)
     many = isinstance(percentage, (list, tuple))
-    given = list(percentage) if many else [_percentage_value(percentage)]
+    given = [_percentage_value(p) for p in percentage] if many else [_percentage_value(percentage)]
     for p in given:
         if isinstance(p, bool) or not isinstance(p, (int, float)) or not 0.0 <= float(p) <= 1.0:
             raise ValueError(_PERCENTAGE_RANGE.format(value=p))
@@ -442,9 +449,38 @@ def _percentage_value(percentage: Any) -> Any:
     """A percentage given as a number, or as lit() of one (its constant)."""
     if isinstance(percentage, Column):
         text = str(percentage.expr).strip()
-        number = _LIT_NUMBER.fullmatch(text)
+        if len(text) > _CONSTANT_TEXT_MAX:  # lit(0.5) under 4 casts is under 200 characters
+            return text
+        inner = text
+        for _ in range(4):  # lit(0.5).cast("double") is a cast of lit()'s own CAST, written over a few lines on 2.0
+            peeled = _peel_number_cast(inner)
+            if peeled is None:
+                break
+            inner = peeled
+        number = _LIT_NUMBER.fullmatch(inner)
         return float(number[1]) if number else text  # not a constant number: refused by the range check
     return percentage
+
+
+_CONSTANT_TEXT_MAX = 512
+
+
+def _peel_number_cast(text: str) -> str | None:
+    """``text`` inside a number type's CAST, or None: CAST(x AS DOUBLE), and CAST((\\nx\\n) AS DOUBLE) as DuckDB 2.0
+    writes lit(0.5).cast("double"). String checks and an end-anchored type match, so the work is linear (Security)."""
+    if not text[:5].upper() == "CAST(":
+        return None
+    suffix = _NUMBER_TYPE_END.search(text)
+    if suffix is None:
+        return None
+    inner = text[5:suffix.start()].strip()
+    if inner.startswith("(") and inner.endswith(")"):
+        inner = inner[1:-1].strip()
+    return inner
+
+
+# " AS <number type>)" at the end of a CAST: the type's name is at most a few characters
+_NUMBER_TYPE_END = re.compile(r' AS "?(?:DOUBLE|FLOAT|REAL|DECIMAL\(\d{1,2},\s?\d{1,2}\))"?\)\Z', re.I)
 
 
 # lit(0.5) as DuckDB writes it back: 0.5, or CAST(0.5 AS "DOUBLE")

@@ -145,7 +145,7 @@
     "Keep both: main's \"timeout\": \"0.02:00:00\" and your \"retry\": 3. Then git add the file and git commit to finish the merge.",
     "-X ours or -X theirs would end the conflict by throwing one side's change away."
   ],
-  "explanation": "With Git integration a workspace's items are text files, so two people changing the same item is an ordinary Git conflict. Git can merge changes on different lines by itself, but changes on neighbouring lines of the same file need a person to decide. Resolving means writing the file as it should be, here with main's timeout and your retries, and committing the merge. Picking one side with -X ours or -X theirs makes the conflict go away by silently losing the other person's change.",
+  "explanation": "With Git integration a workspace's items are text files, so two people changing the same item is an ordinary Git conflict. Git can merge changes on different lines by itself, but changes on neighboring lines of the same file need a person to decide. Resolving means writing the file as it should be, here with main's timeout and your retries, and committing the merge. Picking one side with -X ours or -X theirs makes the conflict go away by silently losing the other person's change.",
   "remediation": [
     "https://learn.microsoft.com/fabric/cicd/git-integration/intro-to-git-integration",
     "https://learn.microsoft.com/fabric/cicd/git-integration/git-integration-process",

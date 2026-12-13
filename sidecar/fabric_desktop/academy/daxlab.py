@@ -74,6 +74,12 @@ NOT_READY = "HostNotReady"
 NOT_READY_MESSAGE = "Power BI Desktop reports the file isn't ready (a broken report?). Fix or reopen it in Desktop."
 
 _GUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+# RLS practice (E10): a model role name and an optional test user. No ';', ',', '=', quotes or control
+# characters, so neither can add a connection-string property or a second role. Kept in step with dax_query.ps1.
+_ROLE = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _.-]{0,99}")
+_USER = re.compile(r"[A-Za-z0-9._+-]{1,64}@[A-Za-z0-9-]{1,63}(\.[A-Za-z0-9-]{1,63}){1,8}")
+MAX_ROLE_FILES = 200
+MAX_ROLE_FILE_BYTES = 256 * 1024
 # XMLA / TMSL envelope markers. DAX itself uses "<" only as an operator, never before these words.
 _ENVELOPE = ("<?xml", "<envelope", "<execute", "<statement", "<discover", "<batch", "<alter", "<create",
              "<delete", "<process", "<refresh", "<command", "<soap", "<!doctype", "<![cdata[")
@@ -177,7 +183,8 @@ def is_guid(value: Any) -> bool:
     return isinstance(value, str) and _GUID.fullmatch(value) is not None
 
 
-def connection_string(address: Any, port: Any, database: Any | None = None) -> str:
+def connection_string(address: Any, port: Any, database: Any | None = None, role: Any | None = None,
+                      user: Any | None = None) -> str:
     """The exact loopback address the engine listens on, an integer port and (when given) a GUID catalog
     name. Nothing else is accepted. Never ``localhost``: it can resolve to the other address family,
     where a same-user process could listen on the same port."""
@@ -191,7 +198,34 @@ def connection_string(address: Any, port: Any, database: Any | None = None) -> s
         if not is_guid(database):
             raise DaxLabError("The engine's database name isn't the one Power BI Desktop creates.")
         text += f";Initial Catalog={database}"
+    if role is not None or user is not None:
+        if database is None or not isinstance(role, str) or _ROLE.fullmatch(role) is None:
+            raise DaxLabError("That role name can't be used in a lab.")
+        text += f";Roles={role}"
+        if user is not None:
+            if not isinstance(user, str) or _USER.fullmatch(user) is None:
+                raise DaxLabError("That test user name can't be used in a lab.")
+            text += f";EffectiveUserName={user}"
     return text
+
+
+def lab_roles(lab_pbip: Path) -> set[str]:
+    """Role names the lab model defines in TMDL (``<name>.SemanticModel/definition/roles/*.tmdl``,
+    first line ``role Name`` or ``role 'Name'``). Read-only, bounded, no symlinks."""
+    model = lab_pbip.with_name(lab_pbip.stem + ".SemanticModel") / "definition" / "roles"
+    names: set[str] = set()
+    if not model.is_dir() or model.is_symlink():
+        return names
+    for n, f in enumerate(sorted(model.glob("*.tmdl"))):
+        if n >= MAX_ROLE_FILES:
+            break
+        if f.is_symlink() or not f.is_file() or f.stat().st_size > MAX_ROLE_FILE_BYTES:
+            continue
+        first = f.read_text(encoding="utf-8-sig", errors="replace").lstrip().split("\n", 1)[0].strip()
+        m = re.fullmatch(r"role\s+(?:'((?:[^']|'')+)'|(\S+))", first)
+        if m:
+            names.add((m.group(1) or m.group(2)).replace("''", "'"))
+    return names
 
 
 # ----------------------------------------------------------------- bridge framing (condition 1)
@@ -452,9 +486,14 @@ def _cap_rows(reply: dict[str, Any]) -> tuple[list[str], list[list[Any]], bool]:
     return list(columns), out, truncated
 
 
-def run_query(host: Host, lab_pbip: Path, text: Any, timeout_s: float = QUERY_TIMEOUT_S) -> QueryResult:
+def run_query(host: Host, lab_pbip: Path, text: Any, timeout_s: float = QUERY_TIMEOUT_S,
+              role: str | None = None, user: str | None = None) -> QueryResult:
     """Run one learner DAX query on Power BI Desktop's engine for the lab's project. Read-only."""
     query = check_query(text)
+    if role is not None and role not in lab_roles(lab_pbip):
+        raise DaxLabError("The lab model has no role with that name.")
+    if user is not None and role is None:
+        raise DaxLabError("A test user needs a role.")
     started = time.monotonic()
     desktop_pid, install = find_desktop(host, lab_pbip)
     eng = find_engine(host, desktop_pid, install)
@@ -465,7 +504,7 @@ def run_query(host: Host, lab_pbip: Path, text: Any, timeout_s: float = QUERY_TI
         raise DaxLabError("Power BI Desktop's engine doesn't hold exactly one model for this window.")
     _still_same(host, eng)
     reply = host.helper({"mode": "query", "dll": str(eng.client_dll),
-                         "connection": connection_string(eng.address, eng.port, names[0]), "query": query,
+                         "connection": connection_string(eng.address, eng.port, names[0], role, user), "query": query,
                          "timeout": int(math.ceil(timeout_s)), "max_rows": MAX_ROWS,
                          "max_cells": MAX_CELLS, "max_cell_text": MAX_CELL_TEXT,
                          "max_text_total": MAX_TEXT_TOTAL}, timeout_s + 5)

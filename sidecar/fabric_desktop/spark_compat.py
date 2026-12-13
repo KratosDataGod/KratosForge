@@ -1196,6 +1196,16 @@ _IGNORING_NULLS = re.compile(r'^"?(first|last)"?\((.*)\) FILTER \(WHERE (\()?\2 
 _WINDOW_CALL = re.compile(r'^"?(row_number|rank|dense_rank|ntile|percent_rank|cume_dist|lag|lead)"?\(', re.I)
 # F.median's text, bare or in F.expr's cast to DOUBLE (DuckDB 1.5 and 2.0)
 _MEDIAN_CALL = re.compile(r'(?:list_transform\(main\.list_value\(|\(LIST_TRANSFORM\(\[)?"?median"?\(', re.I)
+# Spark's name for F.expr("percentile_cont(...) WITHIN GROUP (...)"): its DuckDB text is F.percentile's quantile_cont
+_WHOLE_PARTITION_NAME = re.compile(r"(median|percentile_cont|percentile_disc)\(", re.I)
+
+
+def _whole_partition_call(col: Column, text: str) -> str | None:
+    """median, percentile_cont or percentile_disc when ``col`` is one of them (by Spark's name, else by its text)."""
+    named = vars(col).get("_fd_name")
+    if isinstance(named, str) and (m := _WHOLE_PARTITION_NAME.match(named)):
+        return m.group(1).lower()
+    return "median" if _MEDIAN_CALL.match(text) else None
 _SPARK_RANK_NAMES = {"rank": "RANK()", "dense_rank": "DENSE_RANK()", "percent_rank": "PERCENT_RANK()"}
 
 
@@ -1211,8 +1221,8 @@ def _over(self: Column, window: WindowSpec) -> Column:
             pass  # silent-ok: not a call sqlglot reads; DuckDB reads it below as before
     if called is not None and (why := spark_windows.refusal(called, bool(window._order), window._frame or None)):
         raise ValueError(why)
-    if _MEDIAN_CALL.match(text) and (why := spark_windows.whole_partition_refusal(
-            "median", bool(window._order), bool(window._frame))):  # F.median, F.expr("median(x)") (WR-198)
+    if (whole := _whole_partition_call(self, text)) and (why := spark_windows.whole_partition_refusal(
+            whole, bool(window._order), window._frame or None)):  # F.median, F.expr("median(x)") (WR-198)
         raise ValueError(why)
     over = spark_windows.over_wrapped(text, window.sql()) or f"{text} OVER ({window.sql()})"
     if called in ("row_number", "rank", "dense_rank", "ntile"):  # an int in Spark, a bigint in DuckDB

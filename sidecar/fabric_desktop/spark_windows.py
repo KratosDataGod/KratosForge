@@ -54,9 +54,14 @@ WHOLE_PARTITION_ONLY = ("{name}() works over a whole partition only, so nothing 
 _WHOLE_PARTITION = {exp.Median: "median", exp.PercentileCont: "percentile_cont", exp.PercentileDisc: "percentile_disc"}
 
 
-def whole_partition_refusal(name: str, ordered: bool, framed: bool) -> str | None:
-    """Why Spark stops on the aggregate ``name`` (lowercase) over a window with an ORDER BY or a frame, or None."""
-    if name in _WHOLE_PARTITION.values() and (ordered or framed):
+WHOLE_FRAME = "ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING"
+
+
+def whole_partition_refusal(name: str, ordered: bool, frame: str | None) -> str | None:
+    """Why Spark stops on the aggregate ``name`` (lowercase) over a window with an ORDER BY or a frame (its text,
+    upper case, or None), or None. Spark's CheckAnalysis lets an unordered window name its own default frame,
+    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING (Fourth); RANGE or any other frame is refused."""
+    if name in _WHOLE_PARTITION.values() and (ordered or (frame is not None and frame != WHOLE_FRAME)):
         return WHOLE_PARTITION_ONLY.format(name=name)
     return None
 
@@ -236,7 +241,7 @@ def _check_whole_partition(window: exp.Window, name: str) -> None:
     if resolved is None:
         return  # a name no WINDOW clause defines: DuckDB stops on it
     order, spec = resolved
-    if why := whole_partition_refusal(name, order is not None and bool(order.expressions), spec is not None):
+    if why := whole_partition_refusal(name, order is not None and bool(order.expressions), _frame(spec)):
         raise ValueError(why)
 
 

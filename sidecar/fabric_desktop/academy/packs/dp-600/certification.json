@@ -382,7 +382,9 @@
               "competency": "Make eventhouse and semantic model data available in OneLake.",
               "fabric_required": true,
               "best_local": "simulated",
-              "exercises": [],
+              "exercises": [
+                "E38"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,

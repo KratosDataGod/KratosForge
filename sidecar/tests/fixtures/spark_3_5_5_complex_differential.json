@@ -6,6 +6,386 @@
 "cases": [
 {
 "dialect": "spark",
+"sql": "SELECT id, forall(b, y0 -> try_element_at(CAST(array() AS ARRAY<INT>), k) IS NOT NULL) AS r FROM t ORDER BY id",
+"error": "[INVALID_INDEX_OF_ZERO] The index 0 is invalid. An index shall be either < 0 or > 0 (the first element has index 1)."
+},
+{
+"dialect": "spark",
+"sql": "SELECT id, exists(map_keys(map_concat(m, map(8, 'w'))), n -> try_element_at(a, n) > n) AS r FROM t ORDER BY id",
+"error": "[INVALID_INDEX_OF_ZERO] The index 0 is invalid. An index shall be either < 0 or > 0 (the first element has index 1)."
+},
+{
+"dialect": "spark",
+"sql": "SELECT id, zip_with(a, array(try_element_at(a, k), cardinality(array(1, NULL, 2))), (y, y_) -> try_element_at(zip_with(CAST(array() AS ARRAY<INT>), CAST(array() AS ARRAY<INT>), (e2, w2) -> 2), y_)) AS r FROM t ORDER BY id",
+"error": "[INVALID_INDEX_OF_ZERO] The index 0 is invalid. An index shall be either < 0 or > 0 (the first element has index 1)."
+},
+{
+"dialect": "spark",
+"sql": "SELECT id, element_at(zip_with(array(1, NULL, 2), transform(a, z -> aggregate(b, CAST(0 AS BIGINT), (acc, y) -> acc + coalesce(y, 0))), (acc, y) -> array_min(b)), element_at(array_except(a, CAST(array() AS ARRAY<INT>)), -1)) AS r FROM t ORDER BY id",
+"rows": [
+[
+1,
+3
+],
+[
+2,
+3
+],
+[
+3,
+null
+],
+[
+4,
+null
+],
+[
+5,
+null
+],
+[
+6,
+null
+]
+]
+},
+{
+"dialect": "spark",
+"sql": "SELECT id, element_at(map(1, 'x', 2, 'y'), array_position(transform(a, w -> w), element_at(a, -1))) AS r FROM t ORDER BY id",
+"rows": [
+[
+1,
+null
+],
+[
+2,
+"x"
+],
+[
+3,
+null
+],
+[
+4,
+null
+],
+[
+5,
+"y"
+],
+[
+6,
+"x"
+]
+]
+},
+{
+"dialect": "spark",
+"sql": "SELECT id, (element_at(array_remove(a, -2), -3) + size(map(1, 'x', 2, 'y'))) AS r FROM t ORDER BY id",
+"rows": [
+[
+1,
+3
+],
+[
+2,
+null
+],
+[
+3,
+null
+],
+[
+4,
+null
+],
+[
+5,
+null
+],
+[
+6,
+null
+]
+]
+},
+{
+"dialect": "spark",
+"sql": "SELECT id, coalesce(element_at(array_distinct(CAST(array() AS ARRAY<INT>)), element_at(array(1, NULL, 2), -1)), -3) AS r FROM t ORDER BY id",
+"rows": [
+[
+1,
+-3
+],
+[
+2,
+-3
+],
+[
+3,
+-3
+],
+[
+4,
+-3
+],
+[
+5,
+-3
+],
+[
+6,
+-3
+]
+]
+},
+{
+"dialect": "spark",
+"sql": "SELECT id, exists(array(1, NULL, 2), n -> aggregate(a, 0, (acc, y) -> acc + coalesce(y, 0), acc -> acc * 10) > element_at(a, -1)) AS r FROM t ORDER BY id",
+"rows": [
+[
+1,
+true
+],
+[
+2,
+true
+],
+[
+3,
+null
+],
+[
+4,
+null
+],
+[
+5,
+true
+],
+[
+6,
+true
+]
+]
+},
+{
+"dialect": "spark",
+"sql": "SELECT id, m[element_at(sort_array(a, false), -1)] AS r FROM t ORDER BY id",
+"rows": [
+[
+1,
+"a"
+],
+[
+2,
+null
+],
+[
+3,
+null
+],
+[
+4,
+null
+],
+[
+5,
+"z"
+],
+[
+6,
+null
+]
+]
+},
+{
+"dialect": "spark",
+"sql": "SELECT id, coalesce(element_at(sort_array(array(1, NULL, 2)), element_at(b, -1)), 1) AS r FROM t ORDER BY id",
+"rows": [
+[
+1,
+1
+],
+[
+2,
+2
+],
+[
+3,
+1
+],
+[
+4,
+1
+],
+[
+5,
+1
+],
+[
+6,
+1
+]
+]
+},
+{
+"dialect": "spark",
+"sql": "SELECT id, exists(array_except(sort_array(a, false), zip_with(CAST(array() AS ARRAY<INT>), a, (z0, y) -> z0)), e -> element_at(b, e) > coalesce(id, -2)) AS r FROM t ORDER BY id",
+"rows": [
+[
+1,
+true
+],
+[
+2,
+null
+],
+[
+3,
+false
+],
+[
+4,
+null
+],
+[
+5,
+null
+],
+[
+6,
+null
+]
+]
+},
+{
+"dialect": "spark",
+"sql": "SELECT id, element_at(map(1, 'x', 2, 'y'), element_at(array_intersect(b, CAST(array() AS ARRAY<INT>)), -1)) AS r FROM t ORDER BY id",
+"rows": [
+[
+1,
+null
+],
+[
+2,
+null
+],
+[
+3,
+null
+],
+[
+4,
+null
+],
+[
+5,
+null
+],
+[
+6,
+null
+]
+]
+},
+{
+"dialect": "spark",
+"sql": "SELECT id, map_filter(m, (k1, v1) -> v1 IS NOT NULL)[element_at(array_distinct(a), id)] AS r FROM t ORDER BY id",
+"rows": [
+[
+1,
+"a"
+],
+[
+2,
+null
+],
+[
+3,
+null
+],
+[
+4,
+null
+],
+[
+5,
+null
+],
+[
+6,
+null
+]
+]
+},
+{
+"dialect": "spark",
+"sql": "SELECT id, (size(array_distinct(a)) > array_position(array_append(array(1, NULL, 2), k), element_at(CAST(array() AS ARRAY<INT>), -1))) AS r FROM t ORDER BY id",
+"rows": [
+[
+1,
+null
+],
+[
+2,
+null
+],
+[
+3,
+null
+],
+[
+4,
+null
+],
+[
+5,
+null
+],
+[
+6,
+null
+]
+]
+},
+{
+"dialect": "spark",
+"sql": "SELECT id, element_at(zip_with(array_intersect(a, array(1, NULL, 2)), array_union(array(1, NULL, 2), a), (z, n0) -> coalesce(z, 7)), id) AS r FROM t ORDER BY id",
+"rows": [
+[
+1,
+1
+],
+[
+2,
+1
+],
+[
+3,
+7
+],
+[
+4,
+null
+],
+[
+5,
+7
+],
+[
+6,
+null
+]
+]
+},
+{
+"dialect": "spark",
+"sql": "SELECT id, map_entries(map(get(concat(a, b), size(a)), element_at(map(1, 'x', 2, 'y'), element_at(a, -1)))) AS r FROM t ORDER BY id",
+"error": "[NULL_MAP_KEY] Cannot use null as map key."
+},
+{
+"dialect": "spark",
 "sql": "SELECT id, k AS r FROM t ORDER BY id",
 "rows": [
 [
@@ -546,6 +926,84 @@ null
 },
 {
 "dialect": "spark",
+"sql": "SELECT id, element_at(map_filter(map_from_entries(transform(array_distinct(filter(CAST(array() AS ARRAY<INT>), x -> x IS NOT NULL)), x -> struct(x, CAST(x * 2 AS STRING)))), (k1, v1) -> v1 IS NOT NULL), get(a, array_size(a))) AS r FROM t ORDER BY id",
+"rows": [
+[
+1,
+null
+],
+[
+2,
+null
+],
+[
+3,
+null
+],
+[
+4,
+null
+],
+[
+5,
+null
+],
+[
+6,
+null
+]
+]
+},
+{
+"dialect": "spark",
+"sql": "SELECT id, sequence(3, 2) AS r FROM t ORDER BY id",
+"rows": [
+[
+1,
+[
+3,
+2
+]
+],
+[
+2,
+[
+3,
+2
+]
+],
+[
+3,
+[
+3,
+2
+]
+],
+[
+4,
+[
+3,
+2
+]
+],
+[
+5,
+[
+3,
+2
+]
+],
+[
+6,
+[
+3,
+2
+]
+]
+]
+},
+{
+"dialect": "spark",
 "sql": "SELECT id, array_except(array_distinct(array(1, NULL, 2)), array_append(transform(a, x0 -> aggregate(a, CAST(0 AS BIGINT), (acc, x) -> acc + x)), 2)) AS r FROM t ORDER BY id",
 "rows": [
 [
@@ -917,36 +1375,6 @@ null
 ]
 ]
 }
-]
-]
-},
-{
-"dialect": "spark",
-"sql": "SELECT id, element_at(zip_with(array(1, NULL, 2), transform(a, z -> aggregate(b, CAST(0 AS BIGINT), (acc, y) -> acc + coalesce(y, 0))), (acc, y) -> array_min(b)), element_at(array_except(a, CAST(array() AS ARRAY<INT>)), -1)) AS r FROM t ORDER BY id",
-"rows": [
-[
-1,
-3
-],
-[
-2,
-3
-],
-[
-3,
-null
-],
-[
-4,
-null
-],
-[
-5,
-null
-],
-[
-6,
-null
 ]
 ]
 },
@@ -3038,6 +3466,36 @@ null
 },
 {
 "dialect": "spark",
+"sql": "SELECT id, array_position(array_intersect(reverse(a), CAST(array() AS ARRAY<INT>)), (array_position(a, 2) + size(m))) AS r FROM t ORDER BY id",
+"rows": [
+[
+1,
+0
+],
+[
+2,
+0
+],
+[
+3,
+0
+],
+[
+4,
+null
+],
+[
+5,
+0
+],
+[
+6,
+0
+]
+]
+},
+{
+"dialect": "spark",
 "sql": "SELECT id, array_intersect(slice(transform(arrays_zip(a, a), w -> coalesce(w['0'], 0) + coalesce(w['1'], 0)), 5, 1), a) AS r FROM t ORDER BY id",
 "error": "[FIELD_NOT_FOUND] No such struct field `0` in `a`, `a`."
 },
@@ -3707,6 +4165,36 @@ null
 },
 {
 "dialect": "spark",
+"sql": "SELECT id, element_at(m, (get(a, k) - size(m))) AS r FROM t ORDER BY id",
+"rows": [
+[
+1,
+"a"
+],
+[
+2,
+null
+],
+[
+3,
+null
+],
+[
+4,
+null
+],
+[
+5,
+null
+],
+[
+6,
+null
+]
+]
+},
+{
+"dialect": "spark",
 "sql": "SELECT id, count(DISTINCT v) OVER (PARTITION BY g) AS r FROM t ORDER BY id",
 "error": "[DISTINCT_WINDOW_FUNCTION_UNSUPPORTED] Distinct window functions are not supported: \"count(DISTINCT v) OVER (PARTITION BY g ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)\".; line 1 pos 11;"
 },
@@ -4022,36 +4510,6 @@ null
 },
 {
 "dialect": "spark",
-"sql": "SELECT id, element_at(map(1, 'x', 2, 'y'), array_position(transform(a, w -> w), element_at(a, -1))) AS r FROM t ORDER BY id",
-"rows": [
-[
-1,
-null
-],
-[
-2,
-"x"
-],
-[
-3,
-null
-],
-[
-4,
-null
-],
-[
-5,
-"y"
-],
-[
-6,
-"x"
-]
-]
-},
-{
-"dialect": "spark",
 "sql": "SELECT id, map_filter(map_filter(map_from_arrays(array_distinct(filter(b, x -> x IS NOT NULL)), transform(array_distinct(filter(b, x -> x IS NOT NULL)), x -> CAST(x AS STRING))), (k1, v1) -> k1 > 4), (k1, v1) -> v1 IS NOT NULL) AS r FROM t ORDER BY id",
 "rows": [
 [
@@ -4213,36 +4671,6 @@ null
 },
 {
 "dialect": "spark",
-"sql": "SELECT id, (element_at(array_remove(a, -2), -3) + size(map(1, 'x', 2, 'y'))) AS r FROM t ORDER BY id",
-"rows": [
-[
-1,
-3
-],
-[
-2,
-null
-],
-[
-3,
-null
-],
-[
-4,
-null
-],
-[
-5,
-null
-],
-[
-6,
-null
-]
-]
-},
-{
-"dialect": "spark",
 "sql": "SELECT id, 1 AS r FROM t ORDER BY id",
 "rows": [
 [
@@ -4363,36 +4791,6 @@ null
 [
 6,
 -2
-]
-]
-},
-{
-"dialect": "spark",
-"sql": "SELECT id, coalesce(element_at(array_distinct(CAST(array() AS ARRAY<INT>)), element_at(array(1, NULL, 2), -1)), -3) AS r FROM t ORDER BY id",
-"rows": [
-[
-1,
--3
-],
-[
-2,
--3
-],
-[
-3,
--3
-],
-[
-4,
--3
-],
-[
-5,
--3
-],
-[
-6,
--3
 ]
 ]
 },
@@ -5071,66 +5469,6 @@ null
 },
 {
 "dialect": "spark",
-"sql": "SELECT id, exists(array(1, NULL, 2), n -> aggregate(a, 0, (acc, y) -> acc + coalesce(y, 0), acc -> acc * 10) > element_at(a, -1)) AS r FROM t ORDER BY id",
-"rows": [
-[
-1,
-true
-],
-[
-2,
-true
-],
-[
-3,
-null
-],
-[
-4,
-null
-],
-[
-5,
-true
-],
-[
-6,
-true
-]
-]
-},
-{
-"dialect": "spark",
-"sql": "SELECT id, m[element_at(sort_array(a, false), -1)] AS r FROM t ORDER BY id",
-"rows": [
-[
-1,
-"a"
-],
-[
-2,
-null
-],
-[
-3,
-null
-],
-[
-4,
-null
-],
-[
-5,
-"z"
-],
-[
-6,
-null
-]
-]
-},
-{
-"dialect": "spark",
 "sql": "SELECT id, sum(v) OVER (ORDER BY v, id) AS r FROM t ORDER BY id",
 "rows": [
 [
@@ -5306,36 +5644,6 @@ null
 [
 6,
 11
-]
-]
-},
-{
-"dialect": "spark",
-"sql": "SELECT id, coalesce(element_at(sort_array(array(1, NULL, 2)), element_at(b, -1)), 1) AS r FROM t ORDER BY id",
-"rows": [
-[
-1,
-1
-],
-[
-2,
-2
-],
-[
-3,
-1
-],
-[
-4,
-1
-],
-[
-5,
-1
-],
-[
-6,
-1
 ]
 ]
 },
@@ -5535,6 +5843,11 @@ null
 },
 {
 "dialect": "spark",
+"sql": "SELECT id, filter(sequence(0, -3), (w, y0) -> arrays_overlap(array_insert(CAST(array() AS ARRAY<INT>), 0, 4), array_intersect(CAST(array() AS ARRAY<INT>), a))) AS r FROM t ORDER BY id",
+"error": "[INVALID_INDEX_OF_ZERO] The index 0 is invalid. An index shall be either < 0 or > 0 (the first element has index 1)."
+},
+{
+"dialect": "spark",
 "sql": "SELECT id, array_intersect(filter(array_append(b, k), acc -> (4 % 2 = 0)), array_prepend(a, size(a))) AS r FROM t ORDER BY id",
 "rows": [
 [
@@ -5599,36 +5912,6 @@ null
 [
 6,
 -2
-]
-]
-},
-{
-"dialect": "spark",
-"sql": "SELECT id, exists(array_except(sort_array(a, false), zip_with(CAST(array() AS ARRAY<INT>), a, (z0, y) -> z0)), e -> element_at(b, e) > coalesce(id, -2)) AS r FROM t ORDER BY id",
-"rows": [
-[
-1,
-true
-],
-[
-2,
-null
-],
-[
-3,
-false
-],
-[
-4,
-null
-],
-[
-5,
-null
-],
-[
-6,
-null
 ]
 ]
 },
@@ -6015,36 +6298,6 @@ null,
 },
 {
 "dialect": "spark",
-"sql": "SELECT id, element_at(map(1, 'x', 2, 'y'), element_at(array_intersect(b, CAST(array() AS ARRAY<INT>)), -1)) AS r FROM t ORDER BY id",
-"rows": [
-[
-1,
-null
-],
-[
-2,
-null
-],
-[
-3,
-null
-],
-[
-4,
-null
-],
-[
-5,
-null
-],
-[
-6,
-null
-]
-]
-},
-{
-"dialect": "spark",
 "sql": "SELECT id, (array_min(array_remove(b, id)) + n) AS r FROM t ORDER BY id",
 "rows": [
 [
@@ -6164,36 +6417,6 @@ null
 [
 6,
 1
-]
-]
-},
-{
-"dialect": "spark",
-"sql": "SELECT id, map_filter(m, (k1, v1) -> v1 IS NOT NULL)[element_at(array_distinct(a), id)] AS r FROM t ORDER BY id",
-"rows": [
-[
-1,
-"a"
-],
-[
-2,
-null
-],
-[
-3,
-null
-],
-[
-4,
-null
-],
-[
-5,
-null
-],
-[
-6,
-null
 ]
 ]
 },
@@ -6617,6 +6840,72 @@ null
 3,
 7,
 10
+]
+]
+]
+},
+{
+"dialect": "spark",
+"sql": "SELECT id, sequence(1, -3) AS r FROM t ORDER BY id",
+"rows": [
+[
+1,
+[
+1,
+0,
+-1,
+-2,
+-3
+]
+],
+[
+2,
+[
+1,
+0,
+-1,
+-2,
+-3
+]
+],
+[
+3,
+[
+1,
+0,
+-1,
+-2,
+-3
+]
+],
+[
+4,
+[
+1,
+0,
+-1,
+-2,
+-3
+]
+],
+[
+5,
+[
+1,
+0,
+-1,
+-2,
+-3
+]
+],
+[
+6,
+[
+1,
+0,
+-1,
+-2,
+-3
 ]
 ]
 ]
@@ -7261,36 +7550,6 @@ null
 },
 {
 "dialect": "spark",
-"sql": "SELECT id, (size(array_distinct(a)) > array_position(array_append(array(1, NULL, 2), k), element_at(CAST(array() AS ARRAY<INT>), -1))) AS r FROM t ORDER BY id",
-"rows": [
-[
-1,
-null
-],
-[
-2,
-null
-],
-[
-3,
-null
-],
-[
-4,
-null
-],
-[
-5,
-null
-],
-[
-6,
-null
-]
-]
-},
-{
-"dialect": "spark",
 "sql": "SELECT id, filter(sort_array(a), (y0, w) -> arrays_overlap(array_insert(a, -1, k), map_keys(m))) AS r FROM t ORDER BY id",
 "rows": [
 [
@@ -7805,6 +8064,54 @@ null
 [
 6,
 []
+]
+]
+},
+{
+"dialect": "spark",
+"sql": "SELECT id, slice(filter(sequence(2, -3), acc -> (acc % 2 = 0)), 2, 9) AS r FROM t ORDER BY id",
+"rows": [
+[
+1,
+[
+0,
+-2
+]
+],
+[
+2,
+[
+0,
+-2
+]
+],
+[
+3,
+[
+0,
+-2
+]
+],
+[
+4,
+[
+0,
+-2
+]
+],
+[
+5,
+[
+0,
+-2
+]
+],
+[
+6,
+[
+0,
+-2
+]
 ]
 ]
 },
@@ -8674,6 +8981,36 @@ null
 },
 {
 "dialect": "spark",
+"sql": "SELECT id, element_at(map_concat(map_filter(m, (k1, v1) -> v1 IS NOT NULL), map(8, 'w')), (cardinality(a) - array_size(a))) AS r FROM t ORDER BY id",
+"rows": [
+[
+1,
+null
+],
+[
+2,
+null
+],
+[
+3,
+null
+],
+[
+4,
+null
+],
+[
+5,
+null
+],
+[
+6,
+"q"
+]
+]
+},
+{
+"dialect": "spark",
 "sql": "SELECT id, cume_dist() OVER (PARTITION BY g ORDER BY v, id) AS r FROM t ORDER BY id",
 "rows": [
 [
@@ -8867,6 +9204,78 @@ null
 [
 6,
 []
+]
+]
+},
+{
+"dialect": "spark",
+"sql": "SELECT id, sequence(4, -1) AS r FROM t ORDER BY id",
+"rows": [
+[
+1,
+[
+4,
+3,
+2,
+1,
+0,
+-1
+]
+],
+[
+2,
+[
+4,
+3,
+2,
+1,
+0,
+-1
+]
+],
+[
+3,
+[
+4,
+3,
+2,
+1,
+0,
+-1
+]
+],
+[
+4,
+[
+4,
+3,
+2,
+1,
+0,
+-1
+]
+],
+[
+5,
+[
+4,
+3,
+2,
+1,
+0,
+-1
+]
+],
+[
+6,
+[
+4,
+3,
+2,
+1,
+0,
+-1
+]
 ]
 ]
 },
@@ -10997,36 +11406,6 @@ null,
 },
 {
 "dialect": "spark",
-"sql": "SELECT id, element_at(zip_with(array_intersect(a, array(1, NULL, 2)), array_union(array(1, NULL, 2), a), (z, n0) -> coalesce(z, 7)), id) AS r FROM t ORDER BY id",
-"rows": [
-[
-1,
-1
-],
-[
-2,
-1
-],
-[
-3,
-7
-],
-[
-4,
-null
-],
-[
-5,
-7
-],
-[
-6,
-null
-]
-]
-},
-{
-"dialect": "spark",
 "sql": "SELECT id, array_contains(filter(slice(a, 5, 9), (acc0, w) -> forall(a, n2 -> id IS NOT NULL)), k) AS r FROM t ORDER BY id",
 "rows": [
 [
@@ -11622,6 +12001,81 @@ null
 },
 {
 "dialect": "databricks",
+"sql": "SELECT id, forall(b, y0 -> try_element_at(CAST(array() AS ARRAY<INT>), k) IS NOT NULL) AS r FROM t ORDER BY id",
+"error": "[INVALID_INDEX_OF_ZERO] The index 0 is invalid. An index shall be either < 0 or > 0 (the first element has index 1)."
+},
+{
+"dialect": "databricks",
+"sql": "SELECT id, exists(map_keys(map_concat(m, map(8, 'w'))), n -> try_element_at(a, n) > n) AS r FROM t ORDER BY id",
+"error": "[INVALID_INDEX_OF_ZERO] The index 0 is invalid. An index shall be either < 0 or > 0 (the first element has index 1)."
+},
+{
+"dialect": "databricks",
+"sql": "SELECT id, zip_with(a, array(try_element_at(a, k), cardinality(array(1, NULL, 2))), (y, y_) -> try_element_at(zip_with(CAST(array() AS ARRAY<INT>), CAST(array() AS ARRAY<INT>), (e2, w2) -> 2), y_)) AS r FROM t ORDER BY id",
+"error": "[INVALID_INDEX_OF_ZERO] The index 0 is invalid. An index shall be either < 0 or > 0 (the first element has index 1)."
+},
+{
+"dialect": "databricks",
+"sql": "SELECT id, element_at(zip_with(array(1, NULL, 2), transform(a, z -> aggregate(b, CAST(0 AS BIGINT), (acc, y) -> acc + coalesce(y, 0))), (acc, y) -> array_min(b)), element_at(array_except(a, CAST(array() AS ARRAY<INT>)), -1)) AS r FROM t ORDER BY id",
+"error": "[INVALID_ARRAY_INDEX_IN_ELEMENT_AT] The index -1 is out of bounds. The array has 0 elements. Use `try_element_at` to tolerate accessing element at invalid index and return NULL instead. If necessary s"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT id, element_at(map(1, 'x', 2, 'y'), array_position(transform(a, w -> w), element_at(a, -1))) AS r FROM t ORDER BY id",
+"error": "[INVALID_ARRAY_INDEX_IN_ELEMENT_AT] The index -1 is out of bounds. The array has 0 elements. Use `try_element_at` to tolerate accessing element at invalid index and return NULL instead. If necessary s"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT id, (element_at(array_remove(a, -2), -3) + size(map(1, 'x', 2, 'y'))) AS r FROM t ORDER BY id",
+"error": "[INVALID_ARRAY_INDEX_IN_ELEMENT_AT] The index -3 is out of bounds. The array has 0 elements. Use `try_element_at` to tolerate accessing element at invalid index and return NULL instead. If necessary s"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT id, coalesce(element_at(array_distinct(CAST(array() AS ARRAY<INT>)), element_at(array(1, NULL, 2), -1)), -3) AS r FROM t ORDER BY id",
+"error": "[INVALID_ARRAY_INDEX_IN_ELEMENT_AT] The index 2 is out of bounds. The array has 0 elements. Use `try_element_at` to tolerate accessing element at invalid index and return NULL instead. If necessary se"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT id, exists(array(1, NULL, 2), n -> aggregate(a, 0, (acc, y) -> acc + coalesce(y, 0), acc -> acc * 10) > element_at(a, -1)) AS r FROM t ORDER BY id",
+"error": "[INVALID_ARRAY_INDEX_IN_ELEMENT_AT] The index -1 is out of bounds. The array has 0 elements. Use `try_element_at` to tolerate accessing element at invalid index and return NULL instead. If necessary s"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT id, m[element_at(sort_array(a, false), -1)] AS r FROM t ORDER BY id",
+"error": "[INVALID_ARRAY_INDEX_IN_ELEMENT_AT] The index -1 is out of bounds. The array has 0 elements. Use `try_element_at` to tolerate accessing element at invalid index and return NULL instead. If necessary s"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT id, coalesce(element_at(sort_array(array(1, NULL, 2)), element_at(b, -1)), 1) AS r FROM t ORDER BY id",
+"error": "[INVALID_ARRAY_INDEX_IN_ELEMENT_AT] The index 4 is out of bounds. The array has 3 elements. Use `try_element_at` to tolerate accessing element at invalid index and return NULL instead. If necessary se"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT id, exists(array_except(sort_array(a, false), zip_with(CAST(array() AS ARRAY<INT>), a, (z0, y) -> z0)), e -> element_at(b, e) > coalesce(id, -2)) AS r FROM t ORDER BY id",
+"error": "[INVALID_ARRAY_INDEX_IN_ELEMENT_AT] The index 3 is out of bounds. The array has 2 elements. Use `try_element_at` to tolerate accessing element at invalid index and return NULL instead. If necessary se"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT id, element_at(map(1, 'x', 2, 'y'), element_at(array_intersect(b, CAST(array() AS ARRAY<INT>)), -1)) AS r FROM t ORDER BY id",
+"error": "[INVALID_ARRAY_INDEX_IN_ELEMENT_AT] The index -1 is out of bounds. The array has 0 elements. Use `try_element_at` to tolerate accessing element at invalid index and return NULL instead. If necessary s"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT id, map_filter(m, (k1, v1) -> v1 IS NOT NULL)[element_at(array_distinct(a), id)] AS r FROM t ORDER BY id",
+"error": "[INVALID_ARRAY_INDEX_IN_ELEMENT_AT] The index 3 is out of bounds. The array has 0 elements. Use `try_element_at` to tolerate accessing element at invalid index and return NULL instead. If necessary se"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT id, (size(array_distinct(a)) > array_position(array_append(array(1, NULL, 2), k), element_at(CAST(array() AS ARRAY<INT>), -1))) AS r FROM t ORDER BY id",
+"error": "[INVALID_ARRAY_INDEX_IN_ELEMENT_AT] The index -1 is out of bounds. The array has 0 elements. Use `try_element_at` to tolerate accessing element at invalid index and return NULL instead. If necessary s"
+},
+{
+"dialect": "databricks",
+"sql": "SELECT id, element_at(zip_with(array_intersect(a, array(1, NULL, 2)), array_union(array(1, NULL, 2), a), (z, n0) -> coalesce(z, 7)), id) AS r FROM t ORDER BY id",
+"error": "[INVALID_ARRAY_INDEX_IN_ELEMENT_AT] The index 6 is out of bounds. The array has 3 elements. Use `try_element_at` to tolerate accessing element at invalid index and return NULL instead. If necessary se"
+},
+{
+"dialect": "databricks",
 "sql": "SELECT id, k AS r FROM t ORDER BY id",
 "rows": [
 [
@@ -12157,6 +12611,84 @@ null,
 [
 6,
 null
+]
+]
+},
+{
+"dialect": "databricks",
+"sql": "SELECT id, element_at(map_filter(map_from_entries(transform(array_distinct(filter(CAST(array() AS ARRAY<INT>), x -> x IS NOT NULL)), x -> struct(x, CAST(x * 2 AS STRING)))), (k1, v1) -> v1 IS NOT NULL), get(a, array_size(a))) AS r FROM t ORDER BY id",
+"rows": [
+[
+1,
+null
+],
+[
+2,
+null
+],
+[
+3,
+null
+],
+[
+4,
+null
+],
+[
+5,
+null
+],
+[
+6,
+null
+]
+]
+},
+{
+"dialect": "databricks",
+"sql": "SELECT id, sequence(3, 2) AS r FROM t ORDER BY id",
+"rows": [
+[
+1,
+[
+3,
+2
+]
+],
+[
+2,
+[
+3,
+2
+]
+],
+[
+3,
+[
+3,
+2
+]
+],
+[
+4,
+[
+3,
+2
+]
+],
+[
+5,
+[
+3,
+2
+]
+],
+[
+6,
+[
+3,
+2
+]
 ]
 ]
 },
@@ -14574,6 +15106,36 @@ null
 },
 {
 "dialect": "databricks",
+"sql": "SELECT id, array_position(array_intersect(reverse(a), CAST(array() AS ARRAY<INT>)), (array_position(a, 2) + size(m))) AS r FROM t ORDER BY id",
+"rows": [
+[
+1,
+0
+],
+[
+2,
+0
+],
+[
+3,
+0
+],
+[
+4,
+null
+],
+[
+5,
+0
+],
+[
+6,
+0
+]
+]
+},
+{
+"dialect": "databricks",
 "sql": "SELECT id, array_intersect(slice(transform(arrays_zip(a, a), w -> coalesce(w['0'], 0) + coalesce(w['1'], 0)), 5, 1), a) AS r FROM t ORDER BY id",
 "error": "[FIELD_NOT_FOUND] No such struct field `0` in `a`, `a`."
 },
@@ -15238,6 +15800,36 @@ null
 ]
 ]
 }
+]
+]
+},
+{
+"dialect": "databricks",
+"sql": "SELECT id, element_at(m, (get(a, k) - size(m))) AS r FROM t ORDER BY id",
+"rows": [
+[
+1,
+"a"
+],
+[
+2,
+null
+],
+[
+3,
+null
+],
+[
+4,
+null
+],
+[
+5,
+null
+],
+[
+6,
+null
 ]
 ]
 },
@@ -16891,6 +17483,11 @@ null
 },
 {
 "dialect": "databricks",
+"sql": "SELECT id, filter(sequence(0, -3), (w, y0) -> arrays_overlap(array_insert(CAST(array() AS ARRAY<INT>), 0, 4), array_intersect(CAST(array() AS ARRAY<INT>), a))) AS r FROM t ORDER BY id",
+"error": "[INVALID_INDEX_OF_ZERO] The index 0 is invalid. An index shall be either < 0 or > 0 (the first element has index 1)."
+},
+{
+"dialect": "databricks",
 "sql": "SELECT id, array_intersect(filter(array_append(b, k), acc -> (4 % 2 = 0)), array_prepend(a, size(a))) AS r FROM t ORDER BY id",
 "rows": [
 [
@@ -17435,6 +18032,36 @@ null
 },
 {
 "dialect": "databricks",
+"sql": "SELECT id, sum(size(a)) OVER (PARTITION BY s ORDER BY v DESC, id) AS r FROM t ORDER BY id",
+"rows": [
+[
+1,
+3
+],
+[
+2,
+5
+],
+[
+3,
+0
+],
+[
+4,
+3
+],
+[
+5,
+2
+],
+[
+6,
+1
+]
+]
+},
+{
+"dialect": "databricks",
 "sql": "SELECT id, array_contains(b, (array_max(a) - 1)) AS r FROM t ORDER BY id",
 "rows": [
 [
@@ -17569,6 +18196,36 @@ null
 "dialect": "databricks",
 "sql": "SELECT id, array_intersect(array_except(a, transform(arrays_zip(b, array(1, NULL, 2)), z0 -> coalesce(z0['0'], 0) + coalesce(z0['1'], 0))), transform(sequence(1, 9, 3), (z, z_) -> try_element_at(b, z_))) AS r FROM t ORDER BY id",
 "error": "[FIELD_NOT_FOUND] No such struct field `0` in `b`, `1`."
+},
+{
+"dialect": "databricks",
+"sql": "SELECT id, sum(size(a)) OVER (PARTITION BY g, s ORDER BY n, id ROWS BETWEEN 2 PRECEDING AND 2 FOLLOWING) AS r FROM t ORDER BY id",
+"rows": [
+[
+1,
+3
+],
+[
+2,
+5
+],
+[
+3,
+0
+],
+[
+4,
+null
+],
+[
+5,
+2
+],
+[
+6,
+5
+]
+]
 },
 {
 "dialect": "databricks",
@@ -17823,6 +18480,72 @@ null
 3,
 7,
 10
+]
+]
+]
+},
+{
+"dialect": "databricks",
+"sql": "SELECT id, sequence(1, -3) AS r FROM t ORDER BY id",
+"rows": [
+[
+1,
+[
+1,
+0,
+-1,
+-2,
+-3
+]
+],
+[
+2,
+[
+1,
+0,
+-1,
+-2,
+-3
+]
+],
+[
+3,
+[
+1,
+0,
+-1,
+-2,
+-3
+]
+],
+[
+4,
+[
+1,
+0,
+-1,
+-2,
+-3
+]
+],
+[
+5,
+[
+1,
+0,
+-1,
+-2,
+-3
+]
+],
+[
+6,
+[
+1,
+0,
+-1,
+-2,
+-3
 ]
 ]
 ]
@@ -18501,6 +19224,36 @@ null
 },
 {
 "dialect": "databricks",
+"sql": "SELECT id, cardinality(b) AS r FROM t ORDER BY id",
+"rows": [
+[
+1,
+2
+],
+[
+2,
+2
+],
+[
+3,
+1
+],
+[
+4,
+0
+],
+[
+5,
+3
+],
+[
+6,
+null
+]
+]
+},
+{
+"dialect": "databricks",
 "sql": "SELECT id, transform_values(map_concat(map(id, s), map(7, 'w')), (k1, v1) -> concat(v1, CAST(k1 AS STRING))) AS r FROM t ORDER BY id",
 "rows": [
 [
@@ -18903,6 +19656,59 @@ null
 []
 ]
 ]
+},
+{
+"dialect": "databricks",
+"sql": "SELECT id, slice(filter(sequence(2, -3), acc -> (acc % 2 = 0)), 2, 9) AS r FROM t ORDER BY id",
+"rows": [
+[
+1,
+[
+0,
+-2
+]
+],
+[
+2,
+[
+0,
+-2
+]
+],
+[
+3,
+[
+0,
+-2
+]
+],
+[
+4,
+[
+0,
+-2
+]
+],
+[
+5,
+[
+0,
+-2
+]
+],
+[
+6,
+[
+0,
+-2
+]
+]
+]
+},
+{
+"dialect": "databricks",
+"sql": "SELECT id, array_position(transform(sequence(4, -3), w -> aggregate(b, 0, (acc, y) -> acc * 2 + coalesce(y, 1))), a[array_size(CAST(array() AS ARRAY<INT>))]) AS r FROM t ORDER BY id",
+"error": "[INVALID_ARRAY_INDEX] The index 0 is out of bounds. The array has 0 elements. Use the SQL function `get()` to tolerate accessing element at invalid index and return NULL instead. If necessary set \"spa"
 },
 {
 "dialect": "databricks",
@@ -19740,6 +20546,36 @@ null
 },
 {
 "dialect": "databricks",
+"sql": "SELECT id, element_at(map_concat(map_filter(m, (k1, v1) -> v1 IS NOT NULL), map(8, 'w')), (cardinality(a) - array_size(a))) AS r FROM t ORDER BY id",
+"rows": [
+[
+1,
+null
+],
+[
+2,
+null
+],
+[
+3,
+null
+],
+[
+4,
+null
+],
+[
+5,
+null
+],
+[
+6,
+"q"
+]
+]
+},
+{
+"dialect": "databricks",
 "sql": "SELECT id, cume_dist() OVER (PARTITION BY g ORDER BY v, id) AS r FROM t ORDER BY id",
 "rows": [
 [
@@ -19933,6 +20769,78 @@ null
 [
 6,
 []
+]
+]
+},
+{
+"dialect": "databricks",
+"sql": "SELECT id, sequence(4, -1) AS r FROM t ORDER BY id",
+"rows": [
+[
+1,
+[
+4,
+3,
+2,
+1,
+0,
+-1
+]
+],
+[
+2,
+[
+4,
+3,
+2,
+1,
+0,
+-1
+]
+],
+[
+3,
+[
+4,
+3,
+2,
+1,
+0,
+-1
+]
+],
+[
+4,
+[
+4,
+3,
+2,
+1,
+0,
+-1
+]
+],
+[
+5,
+[
+4,
+3,
+2,
+1,
+0,
+-1
+]
+],
+[
+6,
+[
+4,
+3,
+2,
+1,
+0,
+-1
+]
 ]
 ]
 },
@@ -21112,6 +22020,36 @@ null
 },
 {
 "dialect": "databricks",
+"sql": "SELECT id, sum(size(a)) OVER (PARTITION BY g, s ORDER BY v NULLS LAST, id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS r FROM t ORDER BY id",
+"rows": [
+[
+1,
+3
+],
+[
+2,
+5
+],
+[
+3,
+0
+],
+[
+4,
+null
+],
+[
+5,
+2
+],
+[
+6,
+1
+]
+]
+},
+{
+"dialect": "databricks",
 "sql": "SELECT id, lead(v, 1, -9) OVER (PARTITION BY g, s ORDER BY k DESC, id) AS r FROM t ORDER BY id",
 "rows": [
 [
@@ -21406,6 +22344,36 @@ null
 [
 6,
 "-4,-3,-2,-1,0,1,2,3"
+]
+]
+},
+{
+"dialect": "databricks",
+"sql": "SELECT id, lag(size(a), 0) OVER (PARTITION BY g ORDER BY n, id) AS r FROM t ORDER BY id",
+"rows": [
+[
+1,
+3
+],
+[
+2,
+4
+],
+[
+3,
+0
+],
+[
+4,
+null
+],
+[
+5,
+2
+],
+[
+6,
+1
 ]
 ]
 },
@@ -22008,6 +22976,36 @@ false
 [
 6,
 0
+]
+]
+},
+{
+"dialect": "databricks",
+"sql": "SELECT id, (size(m) % 2 = 0) AS r FROM t ORDER BY id",
+"rows": [
+[
+1,
+true
+],
+[
+2,
+false
+],
+[
+3,
+true
+],
+[
+4,
+null
+],
+[
+5,
+false
+],
+[
+6,
+false
 ]
 ]
 },

@@ -98,3 +98,13 @@ def test_upper_of_upper_is_written_once(spark):
     once = sql.duckdb_sql(sql.parse("SELECT upper(x) FROM t")[0])
     thrice = sql.duckdb_sql(sql.parse("SELECT upper(upper(upper(x))) FROM t")[0])
     assert len(thrice) < len(once) + 100  # only the column name, upper(upper(upper(x))), is longer
+
+
+@pytest.mark.parametrize("sql, want", [  # checked against Spark 3.5.5
+    ("SELECT split(x, '') FROM VALUES (''), ('xy') AS t(x)", [[""], ["x", "y"]]),
+    ("SELECT split(x, '', 2) FROM VALUES (''), ('xy') AS t(x)", [[""], ["x", "y"]]),
+    ("SELECT split(x, '', -1) FROM VALUES (''), (CAST(NULL AS STRING)) AS t(x)", [[""], None]),
+])
+def test_split_of_empty_text_around_nothing_is_one_empty_part(spark, sql, want):
+    # DuckDB 2.0.1 splits '' around '' into [], where 2.0.0 and Spark give [""]
+    assert [row[0] for row in spark.sql(sql).collect()] == want

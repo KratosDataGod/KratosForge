@@ -122,7 +122,7 @@
       ],
       "explanation": "Merge queries as new opens the Merge dialog without preselected tables and creates a new query, so Product and Category stay as they are. (a) is wrong because Merge queries adds the merged column to the selected query, which changes Product. (c) and (d) are wrong because appending stacks rows from tables instead of matching them on a key.",
       "source": "https://learn.microsoft.com/power-query/merge-queries-overview",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -181,7 +181,7 @@
       ],
       "explanation": "Storing only keys makes a sales table normalized, and storing product details beyond the key makes it denormalized. The guidance says to strive for normalized fact and dimension tables, with one exception: a snowflake dimension may be denormalized into a single model table. Exports and extracts from source systems aren't usually normalized, so they often need reshaping into a star schema.",
       "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -271,7 +271,7 @@
       ],
       "explanation": "In a ragged hierarchy, missing levels repeat the value of the parent, so for New Zealand the country is stored in the StateProvince column. (a) is wrong because the guidance repeats the parent value rather than leaving the level empty. (c) is wrong because deleting rows loses facts. (b) is wrong because -1 is the special member for a failed fact lookup, not a missing hierarchy level.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-dimension-tables",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -330,7 +330,7 @@
       ],
       "explanation": "LEFT JOIN keeps every product even when a subcategory or category is missing, so no product disappears from the dimension; a missing lookup shows as NULL to fix in the ETL. CROSS JOIN would pair every product with every subcategory. RIGHT JOIN would keep unmatched subcategories and categories and could drop products, and FULL JOIN would add rows for categories that have no products.",
       "source": "https://learn.microsoft.com/sql/t-sql/queries/from-transact-sql",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -365,7 +365,7 @@
       ],
       "explanation": "A single model table lets you define a hierarchy from the highest to the lowest grain and keeps the Data pane simpler, with shorter filter chains. (c) is wrong because fact date keys are unrelated. (d) is wrong because denormalizing doesn't change filter direction. (b) is wrong because the single Product table still relates to the fact table.",
       "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -425,7 +425,7 @@
       ],
       "explanation": "A role-playing dimension filters facts in more than one way; in Power BI you can relate it to each key, with only one relationship active and the others used through USERELATIONSHIP, or load a separate copy of the table for each role. (b) is wrong because it denormalizes date attributes into the fact. (c) is wrong because only one relationship between two tables can be active. (d) is wrong because merging the keys loses the difference between the two dates.",
       "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -464,7 +464,7 @@
       ],
       "explanation": "In a ragged hierarchy, missing levels repeat the parent value. A junk dimension consolidates many low-cardinality attributes, such as flags and indicators, into one dimension table. Order lines with keys and amounts are facts, which the guidance keeps normalized.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-dimension-tables",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -583,7 +583,7 @@
       ],
       "explanation": "A view gives readers the denormalized shape while the facts and dimensions stay normalized underneath; views are supported in Fabric Warehouse. (b) is wrong because it removes the source of truth. (a) is wrong because triggers aren't supported. (d) is wrong because a nightly copy drifts from the star schema between loads and becomes a second source.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -652,7 +652,7 @@
       ],
       "explanation": "A balanced hierarchy has the same number of levels everywhere, like a calendar. An unbalanced hierarchy is a parent-child structure whose depth depends on the rows. A ragged hierarchy has a parent that isn't at the level immediately above, so missing levels repeat the parent value.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-dimension-tables",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     }
   ]

@@ -29,7 +29,7 @@
       ],
       "explanation": "A shortcut points to data in another location, inside or outside OneLake, without copying it, and ADLS Gen2 is a supported external target. (a) and (c) are wrong because both copy the data, which the team wants to avoid. (d) is wrong because it creates a replica rather than pointing at the data in place.",
       "source": "https://learn.microsoft.com/fabric/onelake/onelake-shortcuts",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -229,7 +229,7 @@
       ],
       "explanation": "The guide uses the pipeline Copy activity for scheduled bulk ingestion, including very large volumes of raw data, into a bronze lakehouse with a drag-and-drop canvas, so it fits both batch jobs. A Spark notebook fits work that needs custom code. Eventstream handles real-time events without managing extraction schedules (its comparison table lists Kafka among Eventstream sources). Copy job and Dataflow Gen2 don't fit any of these four best.",
       "source": "https://learn.microsoft.com/fabric/fundamentals/decision-guide-pipeline-dataflow-spark",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -378,7 +378,7 @@
       ],
       "explanation": "Copy job is no-code and the decision guide's scenario uses it for exactly this: an initial full load from CDC-enabled tables, then an automatic switch to incremental loads on a schedule. (b) is wrong because Spark needs code. (a) is wrong because Eventstream processes event streams, not scheduled table copies to Azure SQL Database. (d) is wrong because the guide picks Copy job for this scenario; the automatic switch from full to CDC-based incremental loads is listed as a Copy job capability.",
       "source": "https://learn.microsoft.com/fabric/fundamentals/decision-guide-pipeline-dataflow-spark",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -524,7 +524,7 @@
       ],
       "explanation": "Shortcuts in a lakehouse's Tables section are read through the SQL analytics endpoint under the dbo schema, Spark reads them with a relative path such as Tables/Returns, and the page says a KQL database treats a shortcut like an external table, read with external_table(). Files is for unmanaged files, not a SQL schema, and table() and materialized_view() aren't the documented way to read a shortcut.",
       "source": "https://learn.microsoft.com/fabric/onelake/onelake-shortcuts",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -587,7 +587,7 @@
       ],
       "explanation": "You first configure the mirrored database with the source connection. Changes are then published from the source, Delta files arrive in Fabric incrementally, and Fabric merges the incoming changes into the target Delta tables in OneLake. Once tables exist, analysts query them through the SQL analytics endpoint that mirroring creates.",
       "source": "https://learn.microsoft.com/fabric/mirroring/overview",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -617,7 +617,7 @@
       ],
       "explanation": "Shortcuts can reach on-premises or network-restricted locations through the Fabric on-premises data gateway, and S3-compatible storage is one of the shortcut types that can use it, so the data stays in place. (b) and (c) are wrong because both copy the data. (d) is wrong because mirroring creates a replica rather than pointing at the data in place.",
       "source": "https://learn.microsoft.com/fabric/onelake/onelake-shortcuts",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {

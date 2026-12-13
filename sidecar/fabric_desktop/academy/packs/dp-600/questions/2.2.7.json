@@ -27,9 +27,9 @@
       "answer": [
         "c"
       ],
-      "explanation": "Data profiling uses the first 1,000 rows by default; changing the message in the lower-left corner to Column profiling based on entire data set profiles all rows. (a) is wrong because Empty is one of the column quality categories for any type. (b) is wrong because blanks are reported as Empty in column quality, not hidden in distribution. (d) is wrong because sampling is by row position, not refresh time.",
+      "explanation": "Data profiling uses the first 1,000 rows by default; selecting the message in the lower-left corner and changing it to Column profiling based on entire data set profiles all rows. (a) is wrong because Empty is one of the column quality categories. (b) is wrong because blanks are reported as Empty in column quality, not hidden in distribution. (d) is wrong because profiling uses the first 1,000 rows, not refresh history.",
       "source": "https://learn.microsoft.com/power-query/data-profiling-tools",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -39,15 +39,15 @@
       "options": [
         {
           "id": "a",
-          "text": "Column quality"
+          "text": "Column profile"
         },
         {
           "id": "b",
-          "text": "Column distribution"
+          "text": "Column quality"
         },
         {
           "id": "c",
-          "text": "Column profile"
+          "text": "Column distribution"
         }
       ],
       "parts": [
@@ -58,17 +58,17 @@
           "text": "How many different values exist, and how many appear only once"
         },
         {
-          "text": "Detailed statistics such as minimum, maximum and count for the selected column"
+          "text": "An in-depth look at one column, with a column statistics chart beside the value distribution"
         }
       ],
       "answer": [
-        "a",
         "b",
-        "c"
+        "c",
+        "a"
       ],
       "explanation": "Column quality shows the share of valid, error and empty values. Column distribution shows value frequency with distinct and unique counts. Column profile adds a column statistics chart for an in-depth look at one column.",
       "source": "https://learn.microsoft.com/power-query/data-profiling-tools",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -107,7 +107,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Group by Category with All rows"
+          "text": "Select all columns and choose Keep duplicates"
         },
         {
           "id": "b",
@@ -115,7 +115,7 @@
         },
         {
           "id": "c",
-          "text": "Select only Category and choose Keep duplicates"
+          "text": "Select only Category, then choose Keep duplicates"
         },
         {
           "id": "d",
@@ -125,9 +125,9 @@
       "answer": [
         "d"
       ],
-      "explanation": "Selecting only Category and removing duplicates keeps one row per Category value. (b) is wrong because using all columns removes only rows that repeat in every column. (c) is wrong because Keep duplicates keeps only the repeated rows. (a) is wrong because All rows keeps every row nested inside each group.",
+      "explanation": "Selecting only Category and removing duplicates keeps one row per Category value. (b) is wrong because using all columns removes only rows that repeat in every column. (c) is wrong because Keep duplicates keeps only the repeated rows. (a) is wrong because Keep duplicates on all columns keeps only rows that appear more than once across all columns.",
       "source": "https://learn.microsoft.com/power-query/working-with-duplicates",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -141,7 +141,7 @@
         },
         {
           "id": "b",
-          "text": "Turn on fuzzy grouping in the Remove duplicates dialog so similar names collapse"
+          "text": "Run Remove duplicates on Name a second time, since a second pass ignores text case"
         },
         {
           "id": "c",
@@ -155,9 +155,9 @@
       "answer": [
         "c"
       ],
-      "explanation": "Power Query is case-sensitive when comparing values; the documented workaround is to apply an uppercase or lowercase transform before removing duplicates. (b) is wrong because Remove duplicates has no fuzzy option. (a) is wrong because profiling doesn't change comparison. (d) is wrong because the rows aren't errors.",
+      "explanation": "Power Query is case-sensitive when comparing values; the documented workaround is to apply an uppercase or lowercase transform before removing duplicates. (b) is wrong because Power Query considers the case of the text every time it compares values. (a) is wrong because profiling doesn't change comparison. (d) is wrong because the rows aren't errors.",
       "source": "https://learn.microsoft.com/power-query/working-with-duplicates",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -235,7 +235,7 @@
           "text": "Keep duplicates with all columns selected keeps rows that appear more than once across all columns."
         },
         {
-          "text": "Power Query ignores text case when comparing duplicates."
+          "text": "Keep duplicates is under Home > Reduce rows > Remove rows."
         }
       ],
       "answer": [
@@ -244,9 +244,9 @@
         "yes",
         "no"
       ],
-      "explanation": "Remove duplicates is in Home > Reduce rows > Remove rows. If the step can't be folded to the source, memory use can rise significantly. Keep duplicates on all columns keeps rows that repeat across every column. Power Query is case-sensitive, so it doesn't ignore case.",
+      "explanation": "Remove duplicates is in Home > Reduce rows > Remove rows. If the step can't be folded to the source, memory use can rise significantly. Keep duplicates on all columns keeps rows that repeat across every column. Keep duplicates is under Home > Reduce rows > Keep rows, not Remove rows.",
       "source": "https://learn.microsoft.com/power-query/working-with-duplicates",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -443,7 +443,7 @@
       "options": [
         {
           "id": "a",
-          "text": "COALESCE(Phone, 'Not provided')"
+          "text": "COALESCE('Not provided', Phone)"
         },
         {
           "id": "b",
@@ -451,7 +451,7 @@
         },
         {
           "id": "c",
-          "text": "Phone = NULL"
+          "text": "COALESCE(Phone, 'Not provided')"
         },
         {
           "id": "d",
@@ -459,11 +459,11 @@
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
-      "explanation": "COALESCE returns the first non-null value among its arguments, so a NULL phone becomes 'Not provided'. (b) is wrong because NULLIF returns NULL when two values are equal, the opposite of what's needed. (c) is wrong because comparing to NULL with = doesn't test for NULL. (d) is wrong because ISNUMERIC checks the format of a value.",
+      "explanation": "COALESCE evaluates its arguments in order and returns the value of the first expression that doesn't evaluate to NULL, so a NULL phone becomes 'Not provided' and other phones are kept. (a) is wrong because its first argument is never NULL, so every row shows 'Not provided'. (b) and (d) are wrong because neither returns the first non-null value among its arguments.",
       "source": "https://learn.microsoft.com/sql/t-sql/language-elements/coalesce-transact-sql",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -520,9 +520,9 @@
         "a",
         "b"
       ],
-      "explanation": "ROW_NUMBER gives each row in a CustomerID partition a distinct number, ordered newest first, so rn = 1 keeps exactly one latest row per customer. RANK can give ties the same number and keep two rows, NTILE splits rows into buckets, and COUNT counts rows rather than numbering them. > 1 or <> 1 would keep the older duplicates, and >= 1 keeps everything.",
+      "explanation": "ROW_NUMBER returns the sequential number of a row within a partition, starting at 1 for the first row in each partition, so with the newest row ordered first, rn = 1 keeps exactly one latest row per customer. RANK provides the same numeric value for ties, so two rows could both get 1; ROW_NUMBER is the function that numbers all rows sequentially. > 1 or <> 1 would keep the older duplicates, and >= 1 keeps everything.",
       "source": "https://learn.microsoft.com/sql/t-sql/functions/row-number-transact-sql",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -615,9 +615,9 @@
       "answer": [
         "a"
       ],
-      "explanation": "Selecting the ellipsis on the column quality bar opens quick action buttons for operations on the values. (b) is wrong because Applied steps lists steps already made. (c) is wrong because Properties renames and describes the query. (d) is wrong because the Advanced editor edits M code.",
+      "explanation": "Selecting the ellipsis button (...) on the column quality bar opens quick action buttons for operations on the values. (b), (c) and (d) are wrong because the quick actions are on the column quality ellipsis, not in those places.",
       "source": "https://learn.microsoft.com/power-query/data-profiling-tools",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -626,27 +626,27 @@
       "stem": "An analyst fills missing values in Power Query. For each statement, choose Yes if it is true. Otherwise, choose No.",
       "parts": [
         {
-          "text": "Fill down replaces null values with the value above until a new value appears."
+          "text": "Fill down changes cells that already have a value."
         },
         {
-          "text": "Fill down treats empty-looking text cells as null."
+          "text": "Fill > Up is available on the Transform tab."
         },
         {
           "text": "Fill up fills null values in earlier rows with the next value found below them."
         },
         {
-          "text": "Fill is opened by right-clicking the column and choosing Fill."
+          "text": "Fill > Down is available on the column's right-click menu."
         }
       ],
       "answer": [
-        "yes",
         "no",
+        "yes",
         "yes",
         "yes"
       ],
-      "explanation": "Fill down fills nulls with the nearest value above until it finds a new value, and fill up fills nulls in the previous rows from the value below. Empty-looking cells aren't null, so they must be replaced with null before either operation fills them. Both are on the column's right-click menu under Fill.",
+      "explanation": "Fill down fills only null values in the following rows until it finds a new value, so cells that already have a value stay as they are. Fill up finds the last value and fills null values in the previous rows. The page opens Fill > Down by right-clicking the column, and Fill > Up from the Transform tab.",
       "source": "https://learn.microsoft.com/power-query/fill-values-column",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     }
   ]

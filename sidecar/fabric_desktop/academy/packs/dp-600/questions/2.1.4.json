@@ -29,7 +29,7 @@
       ],
       "explanation": "Fabric Data Warehouse offers full DDL and DML with multi-table ACID transactions and fits SQL-based BI with star schemas. (a) is wrong because the guide places a lakehouse's SQL analytics endpoint with T-SQL users who don't need to write INSERT, UPDATE or DELETE, and this team must write. (b) is wrong because an Eventhouse is for high-granularity streaming event data, not multi-table transactional loads. (d) is wrong because Cosmos DB in Fabric is a NoSQL database for app developers.",
       "source": "https://learn.microsoft.com/fabric/fundamentals/decision-guide-data-store",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -110,7 +110,7 @@
       ],
       "explanation": "An Eventhouse is for streaming, high-granularity event data with interactive analytics. Fabric Data Warehouse fits enterprise data warehousing and SQL-based BI with full transaction support. SQL database in Fabric is for operational, transactional or normalized databases. A lakehouse fits big data and machine learning over unstructured and semi-structured data with PySpark. Cosmos DB in Fabric isn't the best fit for any of these four.",
       "source": "https://learn.microsoft.com/fabric/fundamentals/decision-guide-data-store",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -169,7 +169,7 @@
       ],
       "explanation": "The guide says SQL database in Fabric tunes itself, including automatic creation and removal of nonclustered indexes, and supports isolation levels from serializable to read committed snapshot. Warehouse data is stored in Delta tables in OneLake, not a proprietary format. The guide points vector data use cases to SQL database in Fabric or Cosmos DB in Fabric.",
       "source": "https://learn.microsoft.com/fabric/fundamentals/decision-guide-data-store",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -294,7 +294,7 @@
       ],
       "explanation": "SQL database in Fabric fits operational OLTP with ACID transactions and enforced foreign keys and tunes itself automatically. Every Fabric database includes a SQL analytics endpoint, so reporting through Spark or Direct Lake doesn't load the operational database. (a) is wrong because a warehouse is for analytical workloads, not an app's OLTP traffic. (b) is wrong because the guide aligns a lakehouse with big data and machine learning, not OLTP. (d) is wrong because an Eventhouse is for event analytics, not an app's system of record.",
       "source": "https://learn.microsoft.com/fabric/fundamentals/decision-guide-data-store",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -472,7 +472,7 @@
       ],
       "explanation": "Fabric Data Warehouse supports cross-database queries, so one T-SQL query can join warehouse tables with tables in a lakehouse's SQL analytics endpoint in the same workspace, with no copy. (b) is wrong because the copy isn't needed. (c) is wrong because it moves the work to KQL instead of T-SQL. (d) is wrong because the SQL analytics endpoint lets T-SQL read lakehouse tables.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/data-warehousing",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -550,7 +550,7 @@
       ],
       "explanation": "A lakehouse gets a SQL analytics endpoint automatically, and every SQL database in Fabric includes one too, so T-SQL users can query their tables. (b), (d) and (e) are wrong because an eventstream, a semantic model and a KQL queryset aren't data stores that provision a SQL analytics endpoint.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/data-warehousing",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -580,7 +580,7 @@
       ],
       "explanation": "Scalar user-defined functions are supported, including in the SQL analytics endpoint, so a function can clean values inside a SELECT. (b) is wrong because multi-statement table-valued functions aren't supported. (c) is wrong because a stored procedure can't be called from inside a SELECT. (d) is wrong because the endpoint can hold views, functions and procedures over its tables.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {

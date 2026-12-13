@@ -88,7 +88,7 @@
       ],
       "explanation": "Conditional column is on the list of supported transformations, and the M formula that Column from examples finds is shown above the table. The page says many, but not all, transformations are supported. Bucketing and ranges are on the supported list, as in the Monthly Income example with the bin 15,000 to 20,000.",
       "source": "https://learn.microsoft.com/power-query/column-from-example",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -148,7 +148,7 @@
       ],
       "explanation": "A calculated column adds a column to a table already in the model with a DAX formula, computed for every row, and the page's example builds CityState this way. (a) is wrong because a Power Query custom column is part of the query, which the author wants to leave alone. (c) is wrong because a measure doesn't add a column to Geography. (d) is wrong because a calculated table adds a whole new table instead of a column on Geography.",
       "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-calculated-columns",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -191,7 +191,7 @@
       ],
       "explanation": "In Import tables calculated columns are materialized, which can slow refresh. In DirectQuery they're unmaterialized, which can slow queries. In Dual they're materialized for Import queries and unmaterialized for DirectQuery queries. In Direct Lake on OneLake they're unmaterialized, a preview feature that can't be used in relationships.",
       "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-calculated-columns",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -432,7 +432,7 @@
       ],
       "explanation": "Margin subtracts cost from revenue, so the operator is -. Label joins text values, so it uses the & operator, as the rest of the formula does. For Margin, & joins text, and * and / would multiply or divide. For Label, +, * and - are numeric operators that don't join text.",
       "source": "https://learn.microsoft.com/power-query/add-custom-column",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -492,7 +492,7 @@
       ],
       "explanation": "Calculated tables suit intermediate data stored in the model, such as a union or cross join of two existing tables. (b) is wrong because a calculated column adds one column, and UNION appends rows rather than pairing them. (c) is wrong because a measure returns a value, not a stored table. (a) is wrong because it brings the pairs in from outside instead of building them from the two tables already in the model.",
       "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-calculated-tables",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -551,7 +551,7 @@
       ],
       "explanation": "The Custom column dialog lists the available columns, which you can insert into the formula. A syntax error shows a yellow warning icon with the message and reason. A Copilot prompt in a dialog with an existing formula can fully replace it. The formula is Power Query M, not DAX.",
       "source": "https://learn.microsoft.com/power-query/add-custom-column",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -576,7 +576,7 @@
       ],
       "explanation": "Calculated tables are recalculated when any of the tables they pull data from are refreshed or updated. Like other tables, they can have relationships with other tables. Their formula is a DAX expression, not Power Query M.",
       "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-calculated-tables",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -606,7 +606,7 @@
       ],
       "explanation": "In Import tables calculated columns are materialized: they're computed and stored when the model refreshes, which can slow refresh. (d) is wrong because unmaterialized columns are the DirectQuery case, which slows queries instead. (c) is wrong because Import tables can have calculated columns. (a) is wrong because the page doesn't describe calculated columns being written to OneLake.",
       "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-calculated-columns",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {

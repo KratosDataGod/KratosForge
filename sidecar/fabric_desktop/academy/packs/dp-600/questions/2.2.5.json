@@ -88,7 +88,7 @@
       ],
       "explanation": "Percentile is available only in Power Query Online, while Count distinct rows is available in Desktop and Online. All rows outputs the grouped rows in a table value with no aggregation, and Median is one of the column operations in both Desktop and Online.",
       "source": "https://learn.microsoft.com/power-query/group-by",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -118,7 +118,7 @@
       ],
       "explanation": "Selecting Use fuzzy grouping (Power Query Online only) groups similar values; the similarity threshold defaults to 0.8, and Ignore case is on by default. (a) is wrong because 1 groups only exact matches. (c) is wrong because Advanced only adds grouping columns and doesn't match similar text. (d) is wrong because counting doesn't merge spellings.",
       "source": "https://learn.microsoft.com/power-query/group-by",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -169,7 +169,7 @@
       ],
       "explanation": "Group by combining text parts joins parts such as Micro and soft. A transformation table, with columns named exactly From and To, maps values like NY to New York. Ignore case compares text without regard to upper and lower case. Show similarity scores displays the scores and needs an operation such as All rows.",
       "source": "https://learn.microsoft.com/power-query/group-by",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -348,7 +348,7 @@
       ],
       "explanation": "SQL Profiler provides the Query Processing\\Aggregate Table Rewrite Query extended event, whose JSON shows matchingResult, dataRequest and mapping. (a), (b) and (d) are wrong because the page names SQL Profiler's Aggregate Table Rewrite Query event for this, not those tools.",
       "source": "https://learn.microsoft.com/power-bi/transform-model/aggregations-advanced",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -407,7 +407,7 @@
       ],
       "explanation": "Fabric Data Warehouse and the SQL analytics endpoint support MEDIAN as an aggregate function and GROUP BY ALL without a column list. AVG returns a mean, not a median, and PERCENTILE_CONT and MODE aren't among the functions the page lists (APPROX_MEDIAN, APPROX_QUANTILE, MEDIAN and QUANTILE). GROUP BY Region alone would fail because Year isn't grouped, and ROLLUP or CUBE would add subtotal rows the query didn't ask for.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -437,7 +437,7 @@
       ],
       "explanation": "Fabric Data Warehouse and the SQL analytics endpoint support APPROX_MEDIAN and APPROX_QUANTILE alongside MEDIAN and QUANTILE, and the approximate median fits a dashboard that accepts a small error for speed. (b) is wrong because MEDIAN computes the exact value, which the dashboard doesn't need. (c) is wrong because AVG returns the mean, not the middle value. (d) is wrong because it isn't one of the median or quantile functions the page lists.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -467,7 +467,7 @@
       ],
       "explanation": "Any measure in a periodic snapshot fact table can't be summed across other time periods, so summing a month of daily balances overstates stock. (b) is wrong because snapshot measures are semi-additive, not additive. (c) is wrong because a primary key doesn't change how the balance sums. (a) is wrong because the rule is about summing across time periods, not every use of SUM.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-fact-tables",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -500,7 +500,7 @@
       ],
       "explanation": "You start from the column to group by and open the Group by dialog. Selecting Use fuzzy grouping turns on fuzzy matching, and Fuzzy group options then let you set the similarity threshold and other options. Selecting OK creates the groups.",
       "source": "https://learn.microsoft.com/power-query/group-by",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -535,7 +535,7 @@
       ],
       "explanation": "It isn't easy to split measures down to a lower grain once stored higher, and single-currency revenue is additive across any dimension. (b), (c) and (e) are wrong because temperature, unit price and exchange rates are non-additive; use average, min or max instead.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-fact-tables",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -654,7 +654,7 @@
       ],
       "explanation": "HAVING specifies a search condition for a group or an aggregate, so it filters the grouped totals. (a), (c) and (d) are wrong because only HAVING is described as filtering groups or aggregates after GROUP BY.",
       "source": "https://learn.microsoft.com/sql/t-sql/queries/select-having-transact-sql",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     }
   ]

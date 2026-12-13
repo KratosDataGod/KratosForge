@@ -60,31 +60,31 @@
     {
       "id": "2.2.6-q2",
       "type": "single",
-      "stem": "A data steward must list products in the Product query that never appear in Sales, to retire them. Product is the left table. Which join kind returns exactly those rows?",
+      "stem": "An analyst merges Sales (left) with Countries (right). Every sale and every country must appear in the output, matched where a match exists. Which join kind fits?",
       "options": [
         {
           "id": "a",
-          "text": "Left anti"
+          "text": "Right outer"
         },
         {
           "id": "b",
-          "text": "Inner"
+          "text": "Left outer"
         },
         {
           "id": "c",
-          "text": "Right anti"
+          "text": "Full outer"
         },
         {
           "id": "d",
-          "text": "Full outer"
+          "text": "Inner"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
-      "explanation": "Left anti returns only rows from the left table that have no match in the right table, here products with no sales. (b) is wrong because inner returns products that do have sales. (c) is wrong because right anti returns unmatched rows from Sales. (d) is wrong because full outer returns all rows from both tables.",
+      "explanation": "Full outer returns all rows from both tables. (a) is wrong because right outer returns all rows from the right table but only matching rows from the left, so sales without a country drop out. (b) is wrong because left outer returns all rows from the left table but only matching rows from the right, so countries without sales drop out. (d) is wrong because inner returns only matching rows from both tables.",
       "source": "https://learn.microsoft.com/power-query/merge-queries-overview",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -112,9 +112,9 @@
       "answer": [
         "d"
       ],
-      "explanation": "Column names don't need to match, but the columns must share a data type or the merge might give wrong results. (a) is wrong because names aren't required to match. (c) is wrong because merging as new only changes which query holds the result. (b) is wrong because a full outer join would still find no matches between mismatched types.",
+      "explanation": "Column names don't need to match, but the columns must be of the same data type, otherwise the merge might not yield correct results. (a) is wrong because matching column names isn't a requirement. (c) is wrong because Merge queries as new only opens the Merge dialog without preselected tables; it doesn't change how the columns match. (b) is wrong because the join kind only decides which rows the output keeps; the columns still must be of the same data type.",
       "source": "https://learn.microsoft.com/power-query/merge-queries-overview",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -171,9 +171,9 @@
       "answer": [
         "b"
       ],
-      "explanation": "Fuzzy matching matches similar text values, and it's turned on with Use fuzzy matching to perform the merge. (a) is wrong because a regular inner join needs exact matches. (c) is wrong because append stacks rows rather than matching them. (d) is wrong because grouping doesn't match across tables.",
+      "explanation": "Fuzzy merge applies fuzzy matching algorithms when comparing columns, and you turn it on by selecting Use fuzzy matching to perform the merge in the Merge dialog. (a), (c) and (d) are wrong because none of them turns on fuzzy matching, which is enabled only with that option in the Merge dialog.",
       "source": "https://learn.microsoft.com/power-query/merge-queries-fuzzy-match",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -282,9 +282,9 @@
       "answer": [
         "c"
       ],
-      "explanation": "Fuzzy matching is only supported on merge operations over text columns. (b) is wrong because join kind isn't the restriction. (a) is wrong because the threshold doesn't enable it for numbers. (d) is wrong because the restriction is about column type, not product.",
+      "explanation": "Fuzzy matching is only supported on merge operations over text columns. (b) is wrong because join kind isn't the restriction. (a) is wrong because the threshold doesn't enable it for numbers. (d) is wrong because the documented restriction is text columns only.",
       "source": "https://learn.microsoft.com/power-query/merge-queries-fuzzy-match",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -412,7 +412,7 @@
     {
       "id": "2.2.6-q13",
       "type": "single",
-      "stem": "A warehouse join of Orders to Customers on Region returns fewer rows than expected. Some rows in both tables have NULL in Region. Why are those rows missing?",
+      "stem": "A T-SQL join of Orders to Customers on Region returns fewer rows than expected. Region has the same data type in both tables, and some rows in both tables have NULL in Region. Why are those rows missing?",
       "options": [
         {
           "id": "a",
@@ -434,9 +434,9 @@
       "answer": [
         "b"
       ],
-      "explanation": "When the joined columns contain nulls, the null values don't match each other, so an inner join drops those rows. (a) is wrong because sorting has nothing to do with matching. (c) is wrong because moving the condition doesn't make NULL equal NULL. (d) is wrong because the types already match.",
+      "explanation": "When there are null values in the columns being joined, the null values don't match each other, so an inner join drops those rows. (a) is wrong because the rows drop out because nulls don't match, not because of sorting. (c) is wrong because null values don't match each other wherever the join condition is written; only an outer join can return them. (d) is wrong because Region has the same data type in both tables, and CAST is needed only when types can't be implicitly converted.",
       "source": "https://learn.microsoft.com/sql/relational-databases/performance/joins",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -472,7 +472,7 @@
     {
       "id": "2.2.6-q15",
       "type": "hotarea",
-      "stem": "A developer writes a warehouse query that lists customers with no orders. Complete it.",
+      "stem": "A developer writes a T-SQL query that lists customers with no orders. Complete it.",
       "snippet_label": "T-SQL",
       "snippet": "SELECT c.CustomerID, c.Name\nFROM dbo.Customers AS c\n{{1}} dbo.Orders AS o ON o.CustomerID = c.CustomerID\nWHERE o.CustomerID {{2}};",
       "parts": [
@@ -523,15 +523,15 @@
         "d",
         "d"
       ],
-      "explanation": "A left outer join keeps every customer, padding order columns with NULL where no order matches; filtering on IS NULL keeps only those unmatched customers. An inner join would drop exactly the rows needed, a cross join pairs everything and a full outer join adds orders without customers. = NULL never evaluates true because nulls don't compare equal, IS NOT NULL keeps customers who do have orders, and <> 0 tests a value rather than a missing match.",
+      "explanation": "Null values don't match each other, and a NULL that represents a failure to join can be returned only by an outer join. A LEFT OUTER JOIN keeps every customer and returns NULL in the order columns where no order matched, so filtering on o.CustomerID IS NULL keeps only the customers with no orders. IS NOT NULL would keep the customers that do have orders.",
       "source": "https://learn.microsoft.com/sql/relational-databases/performance/joins",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
       "id": "2.2.6-q16",
       "type": "multiple",
-      "stem": "A developer reviews join behavior in a warehouse. Which two statements are true? Each correct answer is a complete solution.",
+      "stem": "A developer reviews join behavior in T-SQL. Which two statements are true? Each correct answer is a complete solution.",
       "options": [
         {
           "id": "a",
@@ -543,11 +543,11 @@
         },
         {
           "id": "c",
-          "text": "NULLs in join columns match each other"
+          "text": "Cross joins can be written in the WHERE clause"
         },
         {
           "id": "d",
-          "text": "Outer joins can be written in the WHERE clause"
+          "text": "Join columns of different data types always need CAST"
         },
         {
           "id": "e",
@@ -558,9 +558,9 @@
         "a",
         "e"
       ],
-      "explanation": "Inner joins can go in FROM or WHERE, and putting join conditions in FROM is the recommended method because it separates them from other search conditions. (b) is wrong because column names needn't match. (d) is wrong because outer joins go in FROM only. (c) is wrong because nulls don't match each other.",
+      "explanation": "Inner joins can go in FROM or WHERE, and putting join conditions in FROM is the recommended method because it separates them from other search conditions. (b) is wrong because join columns aren't required to have the same name. (c) is wrong because cross joins can be specified in the FROM clause only. (d) is wrong because CAST is needed only when the data types can't be implicitly converted.",
       "source": "https://learn.microsoft.com/sql/relational-databases/performance/joins",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -596,31 +596,31 @@
     {
       "id": "2.2.6-q18",
       "type": "single",
-      "stem": "Two queries are merged on OrderID, and the result has more rows than the left table. What usually causes this?",
+      "stem": "An analyst merges Sales (left) with Products (right) and selects OK. Before anything is expanded, what does the query's base table contain?",
       "options": [
         {
           "id": "a",
-          "text": "The right table has several rows for some OrderID values"
+          "text": "All Sales columns plus a new column named Products"
         },
         {
           "id": "b",
-          "text": "The merge used an inner join instead of a left outer join"
+          "text": "Only the columns used as join keys from both tables"
         },
         {
           "id": "c",
-          "text": "The merge used Left anti"
+          "text": "All Products columns plus a new column named Sales"
         },
         {
           "id": "d",
-          "text": "The columns have different names"
+          "text": "All columns from both tables, side by side"
         }
       ],
       "answer": [
         "a"
       ],
-      "explanation": "A merge returns the matching right rows for each left row, so when the right table has several rows per key, expanding them repeats the left row once per match. (b) is wrong because the join kind decides which rows are kept; an inner join keeps only matching rows and doesn't explain the repeats, which come from several matches per key. (c) is wrong because left anti returns only unmatched left rows, never more. (d) is wrong because column names don't affect matching.",
+      "explanation": "After you select OK, the base table has all the columns from the left table, and a new column with the same name as the right table holds the right table's values row by row, ready to expand or aggregate. (b) is wrong because all the left table's columns stay. (c) is wrong because Sales is the left table, so its columns form the base table and the new column takes the right table's name. (d) is wrong because the right table's fields stay in the new column until you expand or aggregate them.",
       "source": "https://learn.microsoft.com/power-query/merge-queries-overview",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {

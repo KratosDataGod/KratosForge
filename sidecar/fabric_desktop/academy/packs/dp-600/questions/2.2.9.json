@@ -27,9 +27,9 @@
       "answer": [
         "a"
       ],
-      "explanation": "The auto filter list loads only the top 1,000 distinct values, shows a message that the list might be incomplete, and offers Load more for another 1,000. (b) is wrong because ordering isn't why values are missing. (c) is wrong because spaces don't hide values. (d) is wrong because changing to Any doesn't load more values and is discouraged.",
+      "explanation": "The auto filter list loads only the top 1,000 distinct values, shows a message that the list might be incomplete, and offers Load more for another 1,000. (b) is wrong because ordering isn't why values are missing. (c) is wrong because spaces don't hide values. (d) is wrong because changing to Any doesn't load more values.",
       "source": "https://learn.microsoft.com/power-query/filter-values",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -136,13 +136,13 @@
           "text": "Query folding can translate the filter into the source's native query."
         },
         {
-          "text": "CSV files support query folding."
+          "text": "With partial folding, the data source processes every transformation."
         },
         {
           "text": "The Power Query engine might reorder steps during optimization."
         },
         {
-          "text": "Folding indicators beside applied steps are available in Power Query Online."
+          "text": "The query plan shows which operations run at the data source and which run in the Power Query engine."
         }
       ],
       "answer": [
@@ -151,9 +151,9 @@
         "yes",
         "yes"
       ],
-      "explanation": "Query folding translates supported M transformations into operations the source runs, which SQL Server supports. Sources without a query engine, such as CSV and Excel, don't fold. The engine might reorder query steps during optimization. Folding indicators beside applied steps are a Power Query Online feature.",
+      "explanation": "Query folding translates supported M transformations into operations the source runs, which SQL Server supports. With partial folding, the source processes only the transformations that translate to its native language, and the Power Query engine does the rest. The engine might reorder query steps during optimization. The query plan shows which operations run at the data source and which run in the engine.",
       "source": "https://learn.microsoft.com/power-query/query-folding-basics",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -163,27 +163,27 @@
       "options": [
         {
           "id": "a",
-          "text": "Add an index column before the filter"
+          "text": "Filter on the date in the Power Query engine after every row arrives"
         },
         {
           "id": "b",
-          "text": "Load all rows and filter in a report-level filter"
+          "text": "Export the table to a CSV file and filter the file instead"
         },
         {
           "id": "c",
-          "text": "Convert the date column to text before filtering"
+          "text": "Export the table to an Excel workbook and filter that"
         },
         {
           "id": "d",
-          "text": "Filter on the date in a step that folds, so the database returns only last year's rows"
+          "text": "Filter on the date in a step that folds to the database"
         }
       ],
       "answer": [
         "d"
       ],
-      "explanation": "When the filter folds, the data source processes it and returns only the rows needed, which is often faster than extracting everything. (b) is wrong because the refresh still reads every row. (c) is wrong because converting to text adds work and may stop folding. (a) is wrong because adding an index column before the filter can stop the later steps from folding.",
+      "explanation": "When the filter folds, the database processes it, which often gives faster query execution than extracting all the data and running the transforms in the Power Query engine. (a) is wrong because that's the slower path of extracting all the data and transforming it in the engine. (b) and (c) are wrong because sources without a query engine, such as CSV and Excel files, don't support query folding.",
       "source": "https://learn.microsoft.com/power-query/query-folding-basics",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -193,15 +193,15 @@
       "options": [
         {
           "id": "a",
-          "text": "The data source processes all query transformations"
-        },
-        {
-          "id": "b",
           "text": "The source processes the steps it can translate; the engine does the rest"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "The source returns raw data and the engine processes every step"
+        },
+        {
+          "id": "c",
+          "text": "The data source processes all query transformations"
         }
       ],
       "parts": [
@@ -216,13 +216,13 @@
         }
       ],
       "answer": [
+        "c",
         "a",
-        "b",
-        "c"
+        "b"
       ],
       "explanation": "Full folding sends every transformation to the source. Partial folding sends what can be translated to the native language and finishes the rest in the Power Query engine. With no folding, the source returns the requested data and the engine processes all transformations.",
       "source": "https://learn.microsoft.com/power-query/query-folding-basics",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -240,19 +240,19 @@
         },
         {
           "id": "c",
-          "text": "Column profile"
+          "text": "Script view > Query script in the formula bar"
         },
         {
           "id": "d",
-          "text": "Query settings > Properties"
+          "text": "The Applied steps pane"
         }
       ],
       "answer": [
         "b"
       ],
-      "explanation": "View Native Query, or View data source query, shows the request Power Query sends to the source, depending on the connector. (a) is wrong because the Advanced editor shows M, not the native query. (c) is wrong because profiling shows data quality. (d) is wrong because Properties holds the name and description.",
+      "explanation": "View Native Query, or View data source query, shows the request Power Query sends to the source, depending on the connector. (a) and (c) are wrong because the Advanced editor and the query script view show the M script, not the request sent to the source. (d) is wrong because Applied steps shows the steps in the query, not the native request.",
       "source": "https://learn.microsoft.com/power-query/query-folding-basics",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -309,9 +309,9 @@
         "b",
         "a"
       ],
-      "explanation": "Fabric Data Warehouse and the SQL analytics endpoint support SELECT - QUALIFY, which filters on a window function's result, so QUALIFY ... = 1 keeps the newest order per customer. WHERE and HAVING can't reference a window function directly, and FILTER isn't a T-SQL clause. > 1, <> 1 and >= 1 would keep older orders or every row.",
-      "source": "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
-      "version": 1,
+      "explanation": "QUALIFY, which applies to the Warehouse and the SQL analytics endpoint in Fabric, filters rows on a search condition that can reference window functions without a subquery or CTE, so QUALIFY ... = 1 keeps the newest order per customer. Only QUALIFY filters rows after window functions are evaluated: WHERE filters rows before window functions, and HAVING filters grouped results. > 1, <> 1 and >= 1 would keep older orders or every row.",
+      "source": "https://learn.microsoft.com/sql/t-sql/queries/select-qualify-clause-transact-sql",
+      "version": 2,
       "status": "draft"
     },
     {
@@ -329,7 +329,7 @@
         },
         {
           "id": "c",
-          "text": "SELECT * FROM dbo.Orders WHERE ROWNUM <= 5"
+          "text": "SELECT TOP (5) WITH TIES * FROM dbo.Orders"
         },
         {
           "id": "d",
@@ -339,27 +339,27 @@
       "answer": [
         "d"
       ],
-      "explanation": "TOP limits the rows returned, and ORDER BY decides which rows are first, so TOP (5) with ORDER BY Amount DESC returns the five largest orders. (b) is wrong because TOP (5) PERCENT returns the first 5 percent of rows, not five rows. (c) is wrong because ROWNUM isn't T-SQL. (a) is wrong because without ORDER BY, TOP returns an undefined set of rows.",
+      "explanation": "When you use TOP with ORDER BY, the result is limited to the first n ordered rows, so TOP (5) with ORDER BY Amount DESC returns the five largest orders. (b) is wrong because TOP (5) PERCENT returns the first 5 percent of rows, not five rows. (c) is wrong because WITH TIES can be used only if you also specify ORDER BY. (a) is wrong because without ORDER BY, TOP returns the first n rows in an undefined order.",
       "source": "https://learn.microsoft.com/sql/t-sql/queries/top-transact-sql",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
       "id": "2.2.9-q11",
       "type": "yesno",
-      "stem": "A warehouse developer filters rows in T-SQL. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "stem": "A warehouse developer writes queries for Fabric Data Warehouse. For each statement, choose Yes if it is true. Otherwise, choose No.",
       "parts": [
         {
           "text": "SET ROWCOUNT is supported in Fabric Data Warehouse."
         },
         {
-          "text": "QUALIFY is supported in the Warehouse and the SQL analytics endpoint."
+          "text": "ORDER BY ALL is supported without a column list."
         },
         {
           "text": "FROM-first syntax is supported."
         },
         {
-          "text": "TOP without ORDER BY returns a defined set of rows."
+          "text": "Synonyms are supported."
         }
       ],
       "answer": [
@@ -368,9 +368,9 @@
         "yes",
         "no"
       ],
-      "explanation": "SET ROWCOUNT is on the unsupported list, while SELECT - QUALIFY and FROM-first syntax are supported in both the Warehouse and the SQL analytics endpoint. TOP without ORDER BY returns rows in an undefined order, so the set isn't defined.",
+      "explanation": "SET ROWCOUNT and synonyms are on the list of commands that aren't supported. The Warehouse and the SQL analytics endpoint support ORDER BY ALL without a column list, and they support both SELECT-first and FROM-first syntax.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -380,7 +380,7 @@
       "options": [
         {
           "id": "a",
-          "text": "The Advanced editor"
+          "text": "The Advanced editor, to type a filter step in M by hand"
         },
         {
           "id": "b",
@@ -400,7 +400,7 @@
       ],
       "explanation": "Right-clicking a cell and pointing to the filter icon gives filters based on that cell's value. (a) is wrong because writing M by hand isn't a quick filter. (c) is wrong because Copy copies data. (d) is wrong because merging combines tables.",
       "source": "https://learn.microsoft.com/power-query/filter-values",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -452,15 +452,15 @@
         },
         {
           "id": "d",
-          "text": "CSV files have no query engine, so the whole file is read before Power Query filters it"
+          "text": "CSV has no query engine, so the filter can't fold"
         }
       ],
       "answer": [
         "d"
       ],
-      "explanation": "Sources without a query engine, such as CSV and Excel, don't support query folding, so Power Query reads the data and applies the filter itself. (b) is wrong because the filter runs in Power Query, not the model. (c) is wrong because 1,000 rows is the profiling and filter list sample, not a filter limit. (a) is wrong because CSV sources don't fold any steps.",
+      "explanation": "Sources without a query engine, such as CSV and Excel files, don't support query folding, so the data source returns the data and the Power Query engine processes the filter. (b) and (c) are wrong because, with no folding, the Power Query engine processes all required transformations, including the filter, on the data the source returns. (a) is wrong because CSV files don't support query folding.",
       "source": "https://learn.microsoft.com/power-query/query-folding-basics",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -494,36 +494,36 @@
     {
       "id": "2.2.9-q16",
       "type": "multiple",
-      "stem": "An analyst wants filters that reduce refresh time for an Azure SQL source. Which two practices help? Each correct answer is a complete solution.",
+      "stem": "An analyst reviews how Power Query evaluates a query that reads from two data sources. Which two statements are true? Each correct answer is a complete solution.",
       "options": [
         {
           "id": "a",
-          "text": "Turn off privacy levels"
+          "text": "Every step in the M script is evaluated, even if the output doesn't need it"
         },
         {
           "id": "b",
-          "text": "Check the native query to confirm the filter is in it"
+          "text": "Folding can combine supported steps into a single data source query"
         },
         {
           "id": "c",
-          "text": "Apply row filters in steps that fold to the source"
+          "text": "Renaming a step in the editor leaves the M script unchanged"
         },
         {
           "id": "d",
-          "text": "Convert all columns to Any"
+          "text": "The privacy level of each data source is considered during evaluation"
         },
         {
           "id": "e",
-          "text": "Add a custom column before filtering"
+          "text": "Steps that can't fold make the whole query fail"
         }
       ],
       "answer": [
         "b",
-        "c"
+        "d"
       ],
-      "explanation": "Filters that fold make the source return fewer rows, and the native query view confirms the filter reached the source. (e) is wrong because adding a custom column first can stop folding of later steps. (a) is wrong because privacy levels decide how sources combine and turning them off isn't a filtering practice. (d) is wrong because Any types are discouraged.",
+      "explanation": "Query folding can translate and combine supported transformations into a single data source query, and when multiple sources are involved, the data privacy level of each source is taken into consideration. (a) is wrong because, with lazy evaluation, transforms that aren't needed in the output aren't evaluated. (c) is wrong because renaming a step in the editor also changes its name in the M script. (e) is wrong because transformations that can't be folded run in the Power Query engine.",
       "source": "https://learn.microsoft.com/power-query/query-folding-basics",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -551,9 +551,9 @@
       "answer": [
         "a"
       ],
-      "explanation": "A half-open date range keeps every timestamp in 2026, and AND with <> excludes cancelled orders. (b) is wrong because a date doesn't equal 2026 and OR keeps rows that meet either test. (c) is wrong because HAVING filters groups, and the query has no GROUP BY. (d) is wrong because OR Status = 'Cancelled' adds cancelled rows back in.",
+      "explanation": "WHERE specifies the search condition for the rows returned, and predicates joined with AND must all be met: an OrderDate from 2026-01-01 up to but not including 2027-01-01, and a Status other than Cancelled. (b) is wrong because OR returns rows that meet any of the conditions, and a date compared with the number 2026 isn't a 2026 date range. (c) is wrong because the condition is on individual rows, which is what WHERE specifies. (d) is wrong because OR Status = 'Cancelled' also returns cancelled rows.",
       "source": "https://learn.microsoft.com/sql/t-sql/queries/where-transact-sql",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
@@ -571,7 +571,7 @@
           "text": "Clear filter appears only when a filter is applied to the column."
         },
         {
-          "text": "If Load more finds exactly 1,000 values again, the list may still be incomplete."
+          "text": "If fewer than 1,000 distinct values are found, the full list of values is shown."
         }
       ],
       "answer": [
@@ -580,69 +580,69 @@
         "yes",
         "yes"
       ],
-      "explanation": "The filter list has a search bar. Selected values are kept and unselected values are filtered out. Clear filter appears only when the column has a filter. If Load more again finds exactly 1,000 values, the list may still be incomplete.",
+      "explanation": "The auto filter list has a search bar. Selected values are kept and unselected values are ignored by the filter. Clear filter appears only when the column has a filter. If fewer than 1,000 distinct values are found, the full list of values is shown.",
       "source": "https://learn.microsoft.com/power-query/filter-values",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     },
     {
       "id": "2.2.9-q19",
       "type": "single",
-      "stem": "A model only needs current-year sales, but the report author adds a page-level filter instead of filtering in Power Query. What is the drawback?",
+      "stem": "A Sales fact table holds 20 years of history, but reports only use the last five years. What does the Power BI data reduction guidance recommend?",
       "options": [
         {
           "id": "a",
-          "text": "Page filters break query folding"
+          "text": "Load all history by default so reports can always filter it later"
         },
         {
           "id": "b",
-          "text": "Page filters don't work on dates"
+          "text": "Apply a time-based Power Query filter, such as the past five years"
         },
         {
           "id": "c",
-          "text": "The model still loads and stores every year's rows"
+          "text": "Load every row and rely on VertiPaq compression to shrink the model"
         },
         {
           "id": "d",
-          "text": "Page filters remove rows from OneLake"
-        }
-      ],
-      "answer": [
-        "c"
-      ],
-      "explanation": "Filtering in Power Query, ideally in a step that folds, keeps unneeded rows out of the refresh and the model; a report filter only hides rows that were already loaded. (b) is wrong because page filters work on dates. (a) is wrong because report filters don't affect Power Query folding. (d) is wrong because report filters don't change stored data.",
-      "source": "https://learn.microsoft.com/power-query/query-folding-basics",
-      "version": 1,
-      "status": "draft"
-    },
-    {
-      "id": "2.2.9-q20",
-      "type": "single",
-      "stem": "An analyst needs to remove the rows that have blank values in every column of a table. Where is a command that does this?",
-      "options": [
-        {
-          "id": "a",
-          "text": "Transform > Detect data type"
-        },
-        {
-          "id": "b",
-          "text": "Home > Reduce Rows > Remove Rows > Remove blank rows"
-        },
-        {
-          "id": "c",
-          "text": "Add column > Index column"
-        },
-        {
-          "id": "d",
-          "text": "Home > Combine > Append queries"
+          "text": "Load all years, since retrospective time filter changes break reports"
         }
       ],
       "answer": [
         "b"
       ],
-      "explanation": "Remove blank rows is under Home > Reduce Rows > Remove Rows. (a) is wrong because it sets types. (c) is wrong because it numbers rows. (d) is wrong because it stacks queries.",
+      "explanation": "The guidance says to load model tables with as few rows as possible, and filtering by time limits the data history loaded into fact tables; time-based Power Query filters can even be relative to the refresh date, such as the past five years. (a) is wrong because the guidance recommends not loading all available history by default unless it's a known reporting requirement. (c) is wrong because, despite the efficiencies of the VertiPaq storage engine, you should strive to minimize the data loaded into models. (d) is wrong because a retrospective change to time filters won't break reports.",
+      "source": "https://learn.microsoft.com/power-bi/guidance/import-modeling-data-reduction",
+      "version": 2,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.9-q20",
+      "type": "single",
+      "stem": "An analyst wants to run Remove empty from the ribbon instead of the column's sort and filter menu. Where else can they select it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Home > Reduce Rows > Keep Rows"
+        },
+        {
+          "id": "b",
+          "text": "Home > Reduce Rows > Remove Rows"
+        },
+        {
+          "id": "c",
+          "text": "Transform > Detect data type"
+        },
+        {
+          "id": "d",
+          "text": "Home > Combine > Append queries as new"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The page says Remove empty can also be selected from the Home tab, in the Reduce Rows group, in the Remove Rows drop-down. (a), (c) and (d) are wrong because the page names only the Remove Rows drop-down in the Reduce Rows group of the Home tab, besides the sort and filter menu.",
       "source": "https://learn.microsoft.com/power-query/filter-values",
-      "version": 1,
+      "version": 2,
       "status": "draft"
     }
   ]

@@ -250,6 +250,323 @@
    "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
    "version": 1,
    "status": "draft"
+  },
+  {
+   "id": "3.1.2-q9",
+   "type": "single",
+   "stem": "A modeler says the Sales fact table is \"at order-line grain\". What does that tell you?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Each row is one order, with its lines summed into it"
+    },
+    {
+     "id": "b",
+     "text": "Each row represents one line of one order, which is the level of detail every measure starts from"
+    },
+    {
+     "id": "c",
+     "text": "The table can only be related to dimensions keyed by order number, so product and date dimensions can't filter it at all"
+    },
+    {
+     "id": "d",
+     "text": "Order lines are stored in a separate dimension table"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "Grain is the level of detail one fact row represents; at order-line grain each row is one line of one order. (a) describes order (header) grain. (c) is wrong: grain says nothing about which dimension keys the table holds. (d) is wrong: order lines are the facts here, not a dimension.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.2-q10",
+   "type": "single",
+   "stem": "A report needs two separate slicers, one for order date and one for ship date, used at the same time. What does star schema guidance suggest?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Make both date relationships active and set them to filter in both directions, so either slicer reaches the sales rows through the same date table"
+    },
+    {
+     "id": "b",
+     "text": "Store the ship date as text in the fact table and filter it with a search box"
+    },
+    {
+     "id": "c",
+     "text": "Add a second date table so each date role has its own dimension and active relationship"
+    },
+    {
+     "id": "d",
+     "text": "Merge the order date and ship date into one column of the fact table"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "Date here is a role-playing dimension. When both roles must filter at once, guidance is a separate dimension table per role, each with an active relationship. (a) is impossible: only one active path between two tables is allowed. (b) loses the date dimension's attributes and relationships. (d) destroys the information the slicers need.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.2-q11",
+   "type": "single",
+   "stem": "A sales report must show each sale under the region the customer belonged to on the day of the sale, even after customers move. Which dimension design does this?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Overwrite the customer's region each time it changes"
+    },
+    {
+     "id": "b",
+     "text": "Store only the current region and a moved flag"
+    },
+    {
+     "id": "c",
+     "text": "Add a CurrentRegion column to the fact table at each refresh, filled from the customer's latest record"
+    },
+    {
+     "id": "d",
+     "text": "Add a new customer row for each change, with its own surrogate key and validity dates"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "This is a Type 2 slowly changing dimension: each version is a row with its own surrogate key, and the fact references the version valid at the time. (a) is Type 1 and loses history. (b) knows a move happened but not where from. (c) stamps today's region on old sales, which is the opposite of what's asked.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.2-q12",
+   "type": "single",
+   "stem": "Why does a Type 2 customer dimension need a surrogate key rather than relating on the business key CustomerID?",
+   "options": [
+    {
+     "id": "a",
+     "text": "CustomerID repeats across versions, so it can't be the unique key on the one side"
+    },
+    {
+     "id": "b",
+     "text": "Surrogate keys are required for every Power BI relationship"
+    },
+    {
+     "id": "c",
+     "text": "Business keys can't be integers"
+    },
+    {
+     "id": "d",
+     "text": "The surrogate key stores the customer's whole change history as JSON, which the business key can't hold"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "Each change adds a row with the same CustomerID, so the business key isn't unique and can't be the one side of a one-to-many relationship; a surrogate key identifies one version. (b) is wrong: relationships can use any unique column. (c) is wrong: business keys can be any type. (d) is wrong: history is in rows, not in the key.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.2-q13",
+   "type": "single",
+   "stem": "An Attendance table has one row each time a student attends a class: StudentKey, ClassKey and DateKey, with no numeric columns. What is it?",
+   "options": [
+    {
+     "id": "a",
+     "text": "A bridge table between Student and Class that should be hidden from authors and never counted in a measure"
+    },
+    {
+     "id": "b",
+     "text": "A factless fact table: count its rows to measure attendance"
+    },
+    {
+     "id": "c",
+     "text": "A dimension, because it has no measures"
+    },
+    {
+     "id": "d",
+     "text": "An aggregation table for a DirectQuery fact"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "A fact table with only dimension keys records that events happened; you measure it by counting rows. (a) is wrong: it records events, so its row count is the measure. (c) is wrong: it describes events at a grain, not entities. (d) is wrong: nothing here summarises a detail table.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.2-q14",
+   "type": "single",
+   "stem": "In a finished star schema model, which columns should normally be hidden from report authors?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Every column of every dimension, leaving only measures visible"
+    },
+    {
+     "id": "b",
+     "text": "Every date column, including the date table's own columns, because time intelligence functions read the date table without them"
+    },
+    {
+     "id": "c",
+     "text": "The key columns used only to relate tables, and fact columns that measures summarise"
+    },
+    {
+     "id": "d",
+     "text": "Text columns with more than 100 distinct values"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "Keys exist to relate tables and fact columns are better reached through explicit measures, so guidance hides them; dimension attributes stay visible for filtering and grouping. (a) would leave nothing to slice by. (b) is wrong: the date table's columns are what authors slice by. (d) is wrong: cardinality isn't a reason to hide a useful attribute.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/relationships-many-to-many",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.2-q15",
+   "type": "single",
+   "stem": "When does Microsoft's guidance say the Auto date/time option is appropriate?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Whenever the model has more than one fact table"
+    },
+    {
+     "id": "b",
+     "text": "Only for simple needs based on calendar periods, because it doesn't support one date table shared by the model"
+    },
+    {
+     "id": "c",
+     "text": "Always, because time intelligence functions need it"
+    },
+    {
+     "id": "d",
+     "text": "Only for DirectQuery models"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "Guidance keeps Auto date/time for simple, calendar-period needs; it creates a separate hidden date table per date column, so it doesn't support a single date table design. (a) is the case where one shared date table matters most. (c) is wrong: time intelligence works with your own marked date table. (d) is wrong: it isn't a DirectQuery feature.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/model-date-tables",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.2-q16",
+   "type": "matching",
+   "stem": "Match each dimension design to the requirement it meets.",
+   "explanation": "Keeping the attribute as it was at the time is Type 2 (new row per change). A correction that should apply to all history is Type 1 (overwrite). Combining small flags into one table is a junk dimension. One dimension used in several roles is role-playing.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
+   "options": [
+    {
+     "id": "a",
+     "text": "Type 1 slowly changing dimension"
+    },
+    {
+     "id": "b",
+     "text": "Type 2 slowly changing dimension"
+    },
+    {
+     "id": "c",
+     "text": "Role-playing dimension"
+    },
+    {
+     "id": "d",
+     "text": "Junk dimension"
+    }
+   ],
+   "parts": [
+    {
+     "text": "Sales must stay under the region a customer had when they bought"
+    },
+    {
+     "text": "A misspelt product name is corrected and should read correctly everywhere"
+    },
+    {
+     "text": "Five low-cardinality flags are moved off the fact table into one small table"
+    },
+    {
+     "text": "One date table filters sales by order date and, in other measures, by ship date"
+    }
+   ],
+   "answer": [
+    "b",
+    "a",
+    "d",
+    "c"
+   ],
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.2-q17",
+   "type": "single",
+   "stem": "Daily Sales and monthly Targets must be compared by month and product category. What does Microsoft's guidance recommend?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Split Targets into daily rows so both facts share the same grain"
+    },
+    {
+     "id": "b",
+     "text": "Keep each fact at its own grain and relate both to shared dimensions at the level each one has"
+    },
+    {
+     "id": "c",
+     "text": "Merge Targets into the Sales table as an extra column"
+    },
+    {
+     "id": "d",
+     "text": "Create one combined fact table with a row per product per day, and spread each monthly target evenly over its days"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "Facts at different grains stay separate and are related to the dimensions they share, at the level they have; measures then compare them at a common level such as month and category. (a) invents daily targets that were never set. (c) repeats the monthly target on every sale row, so summing it overstates it. (d) has the same problem as (a) for targets set by month.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/relationships-many-to-many",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.2-q18",
+   "type": "single",
+   "stem": "A Customer dimension has 180 columns, and reports use 14 of them. What should the modeller do first?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Keep all 180 columns but hide the ones not used"
+    },
+    {
+     "id": "b",
+     "text": "Split the dimension into several smaller tables joined one-to-one, so each one stays narrow and is easier to browse"
+    },
+    {
+     "id": "c",
+     "text": "Remove the columns no report or measure uses, so the model is smaller and faster to refresh"
+    },
+    {
+     "id": "d",
+     "text": "Set the unused columns to Do not summarize"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "Removing columns that aren't needed is the first data-reduction technique Microsoft lists: it cuts model size and refresh time. (a) hides them but still loads, stores and refreshes them. (b) adds relationships without reducing data. (d) changes default aggregation only.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/import-modeling-data-reduction",
+   "version": 1,
+   "status": "draft"
   }
  ]
 }

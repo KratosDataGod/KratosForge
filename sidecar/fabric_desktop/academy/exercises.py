@@ -70,6 +70,8 @@ _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 # Optional parts of the exercise standard (WR-882): an independent ``challenge`` (text), common ``mistakes``,
 # enterprise ``practice`` and ``performance`` notes (lists of sentences), related ``templates`` (T01..T99) and a
 # ``level``. The screen doesn't show them yet; problems() checks their shape so content can carry them now.
+# ``extra: true`` marks professional material beyond the exam bullets: its objective lists it under ``extras``,
+# never ``exercises``, and a pass is evidence of the work but counts toward no objective (progress.from_academy).
 LEVELS = ("Beginner", "Intermediate", "Advanced", "Expert")
 _TEMPLATE = re.compile(r"^T\d{2}$")
 _REQUIRED = ("id", "version", "status", "title", "objectives", "objective_text", "scenario", "minutes", "mode", "class",
@@ -292,6 +294,8 @@ def _exercise_problems(pack_id: str, folder: Path, ex: dict[str, Any], cert: dic
             out.append(f"{eid}: {key} is a list of sentences")
     if "challenge" in ex and not (isinstance(ex["challenge"], str) and ex["challenge"].strip()):
         out.append(f"{eid}: challenge is the independent task, in words")
+    if "extra" in ex and not isinstance(ex["extra"], bool):
+        out.append(f"{eid}: extra is true or false")
     if "level" in ex and ex["level"] not in LEVELS:
         out.append(f"{eid}: level is one of {', '.join(LEVELS)}")
     templates = ex.get("templates") or []
@@ -302,7 +306,9 @@ def _exercise_problems(pack_id: str, folder: Path, ex: dict[str, Any], cert: dic
     for oid in ex["objectives"]:
         if oid not in objs:
             out.append(f"{eid}: unknown objective {oid}")
-        elif eid not in objs[oid]["exercises"] + objs[oid].get("capstones", []):
+        elif ex.get("extra") is True and eid not in objs[oid].get("extras", []):
+            out.append(f"{eid}: an extra exercise is listed in objective {oid}'s extras in the registry")
+        elif ex.get("extra") is not True and eid not in objs[oid]["exercises"] + objs[oid].get("capstones", []):
             out.append(f"{eid}: objective {oid} doesn't list this exercise in the registry")
     for p in ex.get("prerequisites") or []:
         if not (_ID.fullmatch(str(p)) and (folder.parent / p).is_dir()) and not (learn_content.is_id(p)

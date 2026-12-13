@@ -117,3 +117,59 @@ def test_an_optional_part_that_is_wrong(tmp_path, over, message):
 
 def test_the_bundled_exercises_still_have_no_problems():
     assert exercises.problems() == []
+
+
+# ---- extra material (beyond the exam bullets)
+
+def test_an_extra_exercise_is_listed_under_extras_not_exercises(tmp_path, monkeypatch):
+    pack = "dp-700"
+    eid = next(e for e in exercises.ids(pack) if e.startswith("E") and len(exercises.get(pack, e)["objectives"]) == 1)
+    ex = exercises.get(pack, eid)
+    oid = ex["objectives"][0]
+    cert = registry.certification(pack)
+    folder = registry.ROOT / pack / "exercises" / eid
+    original = registry.objectives(cert)
+
+    def problems(extra, listed):
+        objs = [{**o, "exercises": [e for e in o["exercises"] if e != eid] if listed == "extras" else o["exercises"],
+                 **({"extras": [eid]} if listed == "extras" and o["id"] == oid else {})} for o in original]
+        monkeypatch.setattr(registry, "objectives", lambda c: objs)
+        return exercises._exercise_problems(pack, folder, {**ex, **({"extra": extra} if extra is not None else {})}, cert,
+                                            registry.ROOT)
+
+    assert not [p for p in problems(True, "extras") if "registry" in p]
+    assert f"{eid}: an extra exercise is listed in objective {oid}'s extras in the registry" in problems(True, "exercises")
+    assert f"{eid}: objective {oid} doesn't list this exercise in the registry" in problems(None, "extras")
+    assert f"{eid}: extra is true or false" in problems("yes", "exercises")
+
+
+def test_the_registry_checks_extras():
+    plat = registry.PLATFORMS[registry.DEFAULT_PLATFORM]
+    o = {"text": "x", "competency": "c", "best_local": "local_verified", "status": "live", plat["required"]: False,
+         "exercises": ["E01"], "extras": ["E02", "X9", "E01"], "validation": ["result_matches"], "questions_planned": 4}
+    out = registry._objective_problems(o, "1.1.1", set(), set(), plat)
+    assert "1.1.1: 'X9' in extras isn't an exercise id like E01" in out
+    assert "1.1.1: E01 is in both exercises and extras" in out
+
+
+def test_an_extra_pass_is_evidence_that_counts_toward_no_objective():
+    from fabric_desktop import progress
+    cert = {"id": "dp-700", "version": "2026-01-01"}
+    ex = {"id": "E79", "status": "live", "version": 1, "objectives": ["2.1.1"], "class": "local_verified", "mode": "guided",
+          "title": "Extra"}
+    result = {"passed": True, "results": [{"kind": "result_matches", "passed": True}]}
+    plain = progress.from_academy(result, ex, cert)
+    extra = progress.from_academy(result, {**ex, "extra": True}, cert)
+    assert plain["detail"]["objectives"] == ["2.1.1"] and "extra" not in plain["detail"]
+    assert extra["detail"]["objectives"] == [] and extra["detail"]["extra"] is True
+
+
+def test_next_exercises_never_suggests_extra_material(monkeypatch):
+    from fabric_desktop.academy import readiness
+    exs = [{"id": "E01", "title": "a", "objectives": ["1.1.1"], "mode": "guided", "class": "local_verified", "minutes": 5,
+            "extra": True},
+           {"id": "E02", "title": "b", "objectives": ["1.1.1"], "mode": "guided", "class": "local_verified", "minutes": 5}]
+    monkeypatch.setattr(readiness.exercises, "exercises", lambda pack, include_drafts=False: exs)
+    states = [{"id": "1.1.1", "domain": "1", "state": "not_started",
+               "measures": {m: [] for m in readiness.MEASURES}}]
+    assert [p["exercise"] for p in readiness.next_exercises(states, "dp-700")] == ["E02"]

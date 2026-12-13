@@ -47,9 +47,9 @@ FRAMED_RANK = ("{name} works over {frame} only, so nothing ran: Spark stops on a
                "Frame ... must match the required frame\"). Remove the ROWS or RANGE clause from its OVER clause.")
 
 
-WHOLE_PARTITION_ONLY = ("{name} works over a whole partition only, so nothing ran: Spark stops on an ORDER BY or a "
-                        "window frame for it too (INVALID_WINDOW_SPEC_FOR_AGGREGATION_FUNC). Use only PARTITION BY in "
-                        "its OVER clause.")
+WHOLE_PARTITION_ONLY = ("{name}() works over a whole partition only, so nothing ran. Spark stops on an ORDER BY or a "
+                        "window frame for it too ([INVALID_WINDOW_SPEC_FOR_AGGREGATION_FUNC]). Use only PARTITION BY "
+                        "in its OVER clause.")
 # Spark's aggregates that take no ORDER BY or frame in a window (WR-198); percentile and percentile_approx do
 _WHOLE_PARTITION = {exp.Median: "median", exp.PercentileCont: "percentile_cont", exp.PercentileDisc: "percentile_disc"}
 

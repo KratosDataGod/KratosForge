@@ -37,7 +37,7 @@ def df(spark):
     return frame
 
 
-REFUSED = "works over a whole partition only, so nothing ran"
+REFUSED = r"\(\) works over a whole partition only, so nothing ran\. "
 
 
 def _last(frame):
@@ -48,7 +48,7 @@ def _last(frame):
                                     lambda W: W.orderBy("k").rowsBetween(W.unboundedPreceding, W.unboundedFollowing)])
 @pytest.mark.parametrize("column", [lambda F: F.median("x"), lambda F: F.expr("median(x)")])
 def test_dataframe_median_over_an_ordered_or_framed_window_is_refused(df, F, W, window, column):
-    with pytest.raises(ValueError, match=f"^median {REFUSED}"):
+    with pytest.raises(ValueError, match=f"^median{REFUSED}"):
         df.select(column(F).over(window(W)))
 
 
@@ -72,14 +72,14 @@ def test_percentile_and_others_still_run_over_an_ordered_window(df, F, W):
     ("percentile_disc(0.5) WITHIN GROUP (ORDER BY x) OVER (PARTITION BY g ORDER BY k)", "percentile_disc"),
 ])
 def test_sql_and_select_expr_are_refused(spark, df, over, name):
-    with pytest.raises(ValueError, match=f"^{name} {REFUSED}"):
+    with pytest.raises(ValueError, match=f"^{name}{REFUSED}"):
         spark.sql(f"SELECT {over} FROM t").collect()
-    with pytest.raises(ValueError, match=f"^{name} {REFUSED}"):
+    with pytest.raises(ValueError, match=f"^{name}{REFUSED}"):
         df.selectExpr(over).collect()
 
 
 def test_a_named_window_with_an_order_is_refused(spark, df):
-    with pytest.raises(ValueError, match=f"^median {REFUSED}"):
+    with pytest.raises(ValueError, match=f"^median{REFUSED}"):
         spark.sql("SELECT median(x) OVER w FROM t WINDOW w AS (ORDER BY k)").collect()
 
 

@@ -1,0 +1,8 @@
+EVALUATE
+SUMMARIZECOLUMNS (
+    'Date'[YearMonth],
+    TREATAS ( { "2025-01" }, 'Date'[YearMonth] ),
+    TREATAS ( { "Add freight" }, 'Freight'[Freight option] ),
+    TREATAS ( { "With tax" }, 'Tax'[Tax option] ),
+    "Sales", [Sales Amount]
+)

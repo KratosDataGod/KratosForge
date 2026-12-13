@@ -1,0 +1,25 @@
+table 'Tax'
+	lineageTag: t-tax
+
+	calculationGroup
+		precedence: 200
+
+		calculationItem 'With tax' = SELECTEDMEASURE() * 1.25
+			ordinal: 0
+
+	column 'Tax option'
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Name
+		sortByColumn: Ordinal
+		lineageTag: c-tax-option
+
+	column Ordinal
+		dataType: int64
+		isHidden
+		summarizeBy: sum
+		sourceColumn: Ordinal
+		lineageTag: c-tax-option-ordinal
+
+	partition 'Tax' = calculationGroup
+		mode: import

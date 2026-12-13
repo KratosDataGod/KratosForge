@@ -1,0 +1,88 @@
+{
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "stem": "What does Query 1 return for Bags?",
+      "options": [
+        {
+          "id": "a",
+          "text": "64.06"
+        },
+        {
+          "id": "b",
+          "text": "136.25"
+        },
+        {
+          "id": "c",
+          "text": "60.56"
+        },
+        {
+          "id": "d",
+          "text": "85"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Bags sold 18 units for 1,090, so 60.56 per unit.",
+      "source": "https://learn.microsoft.com/dax/sumx-function-dax"
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "stem": "What does `AVERAGE(Sales[UnitPrice])` return for Bags?",
+      "options": [
+        {
+          "id": "a",
+          "text": "64.06"
+        },
+        {
+          "id": "b",
+          "text": "60.56"
+        },
+        {
+          "id": "c",
+          "text": "512.50"
+        },
+        {
+          "id": "d",
+          "text": "29.33"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The 8 Bags lines' unit prices average 64.06; the large four-unit line at 45 counts once, like a one-unit line.",
+      "source": "https://learn.microsoft.com/dax/average-function-dax"
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "stem": "Why does `SUM(Sales[Qty]) * SUM(Sales[UnitPrice])` not give revenue?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It does give revenue when the visual is grouped by category"
+        },
+        {
+          "id": "b",
+          "text": "SUM ignores the row context, but SUMX would give the same"
+        },
+        {
+          "id": "c",
+          "text": "It multiplies two totals, pairing every line's quantity with every line's price, instead of multiplying within each row"
+        },
+        {
+          "id": "d",
+          "text": "It counts blank prices as zero"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Revenue is the sum of each row's Qty * UnitPrice, which needs a row context: an iterator such as SUMX.",
+      "source": "https://learn.microsoft.com/dax/sumx-function-dax"
+    }
+  ]
+}

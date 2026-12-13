@@ -1,0 +1,10 @@
+DEFINE
+    MEASURE Sales[Bags (predicate)] = CALCULATE ( [Sales Amount], FILTER ( ALL ( 'Product' ), 'Product'[Category] = "Bags" ) )
+    MEASURE Sales[Bags (FILTER ALL)] = CALCULATE ( [Sales Amount], FILTER ( ALL ( 'Product' ), 'Product'[Category] = "Bags" ) )
+EVALUATE
+SUMMARIZECOLUMNS (
+    'Product'[Product],
+    TREATAS ( { 2025 }, 'Date'[Year] ),
+    "Sales", [Sales Amount], "Predicate", [Bags (predicate)], "FILTER ALL", [Bags (FILTER ALL)]
+)
+ORDER BY 'Product'[Product]

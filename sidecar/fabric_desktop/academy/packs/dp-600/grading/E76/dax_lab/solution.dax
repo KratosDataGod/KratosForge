@@ -1,0 +1,7 @@
+EVALUATE
+SUMMARIZECOLUMNS (
+    'Product'[Category],
+    'Date'[Year],
+    "Sales", [Sales Amount]
+)
+ORDER BY 'Product'[Category], 'Date'[Year]

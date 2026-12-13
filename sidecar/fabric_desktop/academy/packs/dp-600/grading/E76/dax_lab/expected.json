@@ -1,0 +1,42 @@
+{
+  "note": "Worked out by hand from the seeded rows; to be confirmed in Power BI Desktop (dax_lab, WR-890).",
+  "ordered": true,
+  "tolerance": 1e-06,
+  "columns": [
+    "Product[Category]",
+    "Date[Year]",
+    "[Sales]"
+  ],
+  "rows": [
+    [
+      "Bags",
+      2024,
+      485.0
+    ],
+    [
+      "Bags",
+      2025,
+      605.0
+    ],
+    [
+      "Gear",
+      2024,
+      260.0
+    ],
+    [
+      "Gear",
+      2025,
+      180.0
+    ],
+    [
+      "Jackets",
+      2024,
+      460.0
+    ],
+    [
+      "Jackets",
+      2025,
+      645.0
+    ]
+  ]
+}

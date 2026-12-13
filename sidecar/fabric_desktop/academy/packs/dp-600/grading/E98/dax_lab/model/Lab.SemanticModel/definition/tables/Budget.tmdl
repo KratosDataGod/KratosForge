@@ -1,0 +1,39 @@
+table Budget
+	lineageTag: t-budget
+
+	column Category
+		dataType: string
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Category]
+		lineageTag: c-budget-category
+
+	column Year
+		dataType: int64
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Year]
+		lineageTag: c-budget-year
+
+	column Budget
+		dataType: double
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Budget]
+		lineageTag: c-budget-budget
+
+	partition Budget = calculated
+		mode: import
+		source = ```
+				DATATABLE(
+					"Category", STRING, "Year", INTEGER, "Budget", DOUBLE,
+					{
+					{"Bags", 2024, 800},
+					{"Jackets", 2024, 1000},
+					{"Gear", 2024, 250},
+					{"Bags", 2025, 900},
+					{"Jackets", 2025, 1200},
+					{"Gear", 2025, 300}
+					}
+				)
+				```

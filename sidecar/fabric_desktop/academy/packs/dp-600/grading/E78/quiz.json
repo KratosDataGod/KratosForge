@@ -1,0 +1,88 @@
+{
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "stem": "Which products does Query 1 return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Rain Shell (700) and Day Pack (535)"
+        },
+        {
+          "id": "b",
+          "text": "Rain Shell (700) only"
+        },
+        {
+          "id": "c",
+          "text": "Rain Shell (700) and Trail Pack (555)"
+        },
+        {
+          "id": "d",
+          "text": "Headlamp (440) and Fleece (405)"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Over both years the product totals are Rain Shell 700, Trail Pack 555, Day Pack 535, Headlamp 440, Fleece 405.",
+      "source": "https://learn.microsoft.com/dax/topn-function-dax"
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "stem": "How many rows does Query 2 return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3"
+        },
+        {
+          "id": "b",
+          "text": "4"
+        },
+        {
+          "id": "c",
+          "text": "2"
+        },
+        {
+          "id": "d",
+          "text": "5"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "2025 totals: Rain Shell 360, Trail Pack 320, Fleece 285, Day Pack 285, Headlamp 180. Fleece and Day Pack tie for third at 285, and TOPN keeps every tied row, so it returns 4.",
+      "source": "https://learn.microsoft.com/dax/topn-function-dax"
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "stem": "Why does Query 2 put CALCULATETABLE inside TOPN rather than filtering the result afterwards?",
+      "options": [
+        {
+          "id": "a",
+          "text": "CALCULATETABLE makes TOPN sort its result"
+        },
+        {
+          "id": "b",
+          "text": "TOPN can't take a SUMMARIZECOLUMNS table any other way"
+        },
+        {
+          "id": "c",
+          "text": "It doesn't matter: both give the same rows"
+        },
+        {
+          "id": "d",
+          "text": "So the ranking is done over 2025's sales; filtering afterwards would rank on both years' sales"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "TOPN ranks the table it's given. The year filter has to apply before ranking, when the Sales values are computed.",
+      "source": "https://learn.microsoft.com/dax/calculatetable-function-dax"
+    }
+  ]
+}

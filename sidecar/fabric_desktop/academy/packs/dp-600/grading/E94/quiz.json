@@ -1,0 +1,88 @@
+{
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "stem": "In Query 1, what is the Jackets column on the Bags row?",
+      "options": [
+        {
+          "id": "a",
+          "text": "(blank)"
+        },
+        {
+          "id": "b",
+          "text": "1,090"
+        },
+        {
+          "id": "c",
+          "text": "1,105"
+        },
+        {
+          "id": "d",
+          "text": "2,635"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The filter on Category replaces the row's Bags filter, so every row shows Jackets' sales: 1,105.",
+      "source": "https://learn.microsoft.com/dax/calculate-function-dax"
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "stem": "In Query 1, what is the Jackets kept column on the Bags row?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1,105"
+        },
+        {
+          "id": "b",
+          "text": "(blank)"
+        },
+        {
+          "id": "c",
+          "text": "1,090"
+        },
+        {
+          "id": "d",
+          "text": "0"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "KEEPFILTERS keeps the Bags filter and adds Jackets; no product is both, so the result is blank.",
+      "source": "https://learn.microsoft.com/dax/keepfilters-function-dax"
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "stem": "What does the No transition column of Query 2 return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "527"
+        },
+        {
+          "id": "b",
+          "text": "(blank)"
+        },
+        {
+          "id": "c",
+          "text": "700"
+        },
+        {
+          "id": "d",
+          "text": "2,635"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "SUM in a row context doesn't filter by the current product, so each of the 5 rows sees every sale; the average of five copies of 2,635 is 2,635. Per product, with the measure, is 527.",
+      "source": "https://learn.microsoft.com/dax/calculate-function-dax"
+    }
+  ]
+}

@@ -1,0 +1,88 @@
+{
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "stem": "What does Query 1 return for Jackets in 2025?",
+      "options": [
+        {
+          "id": "a",
+          "text": "460"
+        },
+        {
+          "id": "b",
+          "text": "645"
+        },
+        {
+          "id": "c",
+          "text": "1,105"
+        },
+        {
+          "id": "d",
+          "text": "1,430"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Jackets are Rain Shell and Fleece. Their 2025 order lines add up to 645.",
+      "source": "https://learn.microsoft.com/dax/summarizecolumns-function-dax"
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "stem": "How many rows does Query 2 return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3"
+        },
+        {
+          "id": "b",
+          "text": "1"
+        },
+        {
+          "id": "c",
+          "text": "0"
+        },
+        {
+          "id": "d",
+          "text": "2"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "North sold Bags and Jackets in 2025 but no Gear. SUMMARIZECOLUMNS drops the Gear group because its only expression is blank, so 2 rows remain.",
+      "source": "https://learn.microsoft.com/dax/summarizecolumns-function-dax"
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "stem": "Query 2 has no ORDER BY clause in a copy a colleague made. What can you rely on about the order of its rows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They come back alphabetically by category"
+        },
+        {
+          "id": "b",
+          "text": "They come back in the order the categories were loaded"
+        },
+        {
+          "id": "c",
+          "text": "Nothing: without ORDER BY the order of a query's rows isn't guaranteed"
+        },
+        {
+          "id": "d",
+          "text": "They come back largest Sales first"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "ORDER BY is the only way a DAX query promises an order.",
+      "source": "https://learn.microsoft.com/dax/dax-queries"
+    }
+  ]
+}

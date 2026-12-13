@@ -1,0 +1,88 @@
+{
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "stem": "What does Predicate return on the Rain Shell row of Query 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "(blank)"
+        },
+        {
+          "id": "b",
+          "text": "605"
+        },
+        {
+          "id": "c",
+          "text": "360"
+        },
+        {
+          "id": "d",
+          "text": "0"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The predicate replaces only Category. Product is still Rain Shell, which isn't a bag, so no rows match.",
+      "source": "https://learn.microsoft.com/dax/calculate-function-dax"
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "stem": "What does FILTER ALL return on the Rain Shell row of Query 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "(blank)"
+        },
+        {
+          "id": "b",
+          "text": "360"
+        },
+        {
+          "id": "c",
+          "text": "965"
+        },
+        {
+          "id": "d",
+          "text": "605"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "ALL('Product') removes the product filter too, so the row shows all 2025 Bags sales, 605.",
+      "source": "https://learn.microsoft.com/dax/best-practices/dax-avoid-avoid-filter-as-filter-argument"
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "stem": "In a table grouped by Category, what does `CALCULATE ( [Sales Amount], KEEPFILTERS ( 'Product'[Category] = \"Bags\" ) )` return on the Jackets row?",
+      "options": [
+        {
+          "id": "a",
+          "text": "(blank)"
+        },
+        {
+          "id": "b",
+          "text": "605"
+        },
+        {
+          "id": "c",
+          "text": "645"
+        },
+        {
+          "id": "d",
+          "text": "0"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "KEEPFILTERS keeps the row's Category = Jackets and adds Category = Bags. No category is both.",
+      "source": "https://learn.microsoft.com/dax/keepfilters-function-dax"
+    }
+  ]
+}

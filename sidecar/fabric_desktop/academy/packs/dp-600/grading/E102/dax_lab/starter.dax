@@ -1,0 +1,10 @@
+DEFINE
+    MEASURE Sales[Budget] = // Budget[Budget] for the category and year in context
+    MEASURE Sales[Variance] = [Sales Amount] - [Budget]
+EVALUATE
+SUMMARIZECOLUMNS (
+    'Product'[Category],
+    TREATAS ( { 2025 }, 'Date'[Year] ),
+    "Sales", [Sales Amount], "Budget", [Budget], "Variance", [Variance]
+)
+ORDER BY 'Product'[Category]

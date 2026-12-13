@@ -93,7 +93,9 @@
               "competency": "Restrict rows, columns, objects and files to the people allowed to see them.",
               "fabric_required": true,
               "best_local": "simulated",
-              "exercises": [],
+              "exercises": [
+                "E10"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -634,7 +636,11 @@
               "competency": "Query a semantic model with DAX.",
               "fabric_required": true,
               "best_local": "knowledge_only",
-              "exercises": [],
+              "exercises": [
+                "E76",
+                "E77",
+                "E78"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -706,7 +712,9 @@
               "competency": "Model many-to-many cases correctly, with bridge tables where needed.",
               "fabric_required": false,
               "best_local": "local_verified",
-              "exercises": [],
+              "exercises": [
+                "E89"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -723,7 +731,24 @@
               "competency": "Write correct, readable DAX measures for business questions.",
               "fabric_required": true,
               "best_local": "knowledge_only",
-              "exercises": [],
+              "exercises": [
+                "E92",
+                "E93",
+                "E94",
+                "E95",
+                "E96",
+                "E97",
+                "E98",
+                "E99",
+                "E100",
+                "E101",
+                "E102",
+                "E103",
+                "E107",
+                "E114",
+                "E115",
+                "E116"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,

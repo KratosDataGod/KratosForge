@@ -1,0 +1,6 @@
+role 'Region managers'
+	modelPermission: read
+
+	tablePermission Region = [Region] IN CALCULATETABLE(VALUES(Security[Region]), Security[UserEmail] = USERPRINCIPALNAME())
+
+	tablePermission Security = FALSE()

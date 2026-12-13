@@ -1,0 +1,23 @@
+{
+  "note": "Worked out by hand from the seeded rows; to be confirmed in Power BI Desktop (dax_lab, WR-890).",
+  "ordered": true,
+  "tolerance": 1e-06,
+  "columns": [
+    "Region[Region]",
+    "[AOV]"
+  ],
+  "rows": [
+    [
+      "East",
+      150.0
+    ],
+    [
+      "North",
+      117.0
+    ],
+    [
+      "West",
+      166.66666666666666
+    ]
+  ]
+}

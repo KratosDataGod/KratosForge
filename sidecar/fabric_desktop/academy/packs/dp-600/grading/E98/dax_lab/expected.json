@@ -1,0 +1,25 @@
+{
+  "note": "Worked out by hand from the seeded rows; to be confirmed in Power BI Desktop (dax_lab, WR-890).",
+  "ordered": true,
+  "tolerance": 1e-06,
+  "columns": [
+    "Product[Category]",
+    "[Sales]",
+    "[% of all]",
+    "[% of selected]"
+  ],
+  "rows": [
+    [
+      "Bags",
+      605.0,
+      0.4230769230769231,
+      0.484
+    ],
+    [
+      "Jackets",
+      645.0,
+      0.45104895104895104,
+      0.516
+    ]
+  ]
+}

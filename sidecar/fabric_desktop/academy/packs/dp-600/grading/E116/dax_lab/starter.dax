@@ -1,0 +1,5 @@
+DEFINE
+    MEASURE Sales[Bags (row by row)] = SUMX ( FILTER ( Sales, RELATED ( 'Product'[Category] ) = "Bags" ), Sales[Qty] * Sales[UnitPrice] )
+    MEASURE Sales[Bags (rewritten)] = // same result, filtering a column
+EVALUATE
+ROW ( "Row by row", [Bags (row by row)], "Rewritten", [Bags (rewritten)] )

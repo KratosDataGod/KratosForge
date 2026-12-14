@@ -25,6 +25,9 @@ def engine(tmp_path_factory):
     e = local.engine(local.create("Clock")["id"])
     e.execute("CREATE TABLE dbo.times AS SELECT * FROM (VALUES (1, TIME '12:30:00', 2024, 2, 29, 999), "
               "(2, NULL, 2023, 2, 29, 0)) v(id, tm, y, m, d, ms)", dialect="duckdb")
+    # tm is a datetime2 here, so a query reading both tables has a name that is a time in one and not the other
+    e.execute("CREATE TABLE dbo.stamps AS SELECT * FROM (VALUES (1, TIMESTAMP '2024-02-29 13:05:07')) v(id, tm)",
+              dialect="duckdb")
     yield e
     local.close_all()
 
@@ -122,6 +125,19 @@ def test_999_milliseconds_is_refused_by_name(engine, sql):
 def test_year_month_day_of_a_time_column(engine):
     rows = engine.execute("SELECT YEAR(tm), MONTH(tm), DAY(tm) FROM dbo.times ORDER BY id", dialect="tsql")["rows"]
     assert rows == [[1900, 1, 1], [None, None, None]]
+
+
+def test_year_month_day_of_a_datetime2_column_is_its_date(engine):
+    """Only a time gives the base date: a datetime2 column named like a time column keeps its own date."""
+    assert engine.execute("SELECT YEAR(tm), MONTH(tm), DAY(tm) FROM dbo.stamps", dialect="tsql")["rows"] == [
+        [2024, 2, 29]]
+
+
+def test_a_name_that_is_a_time_in_only_one_table_keeps_its_date(engine):
+    """tm is a time in dbo.times and a datetime2 in dbo.stamps: it isn't taken as a time, so b.tm keeps its date."""
+    rows = engine.execute("SELECT YEAR(b.tm), DAY(b.tm) FROM dbo.times a JOIN dbo.stamps b ON a.id = b.id",
+                          dialect="tsql")["rows"]
+    assert rows == [[2024, 29]]
 
 
 def test_utc_forms_keep_their_type_inside_another_call(engine):

@@ -23,7 +23,6 @@ from sqlglot import exp
 from . import tsql_types
 
 _NOT_YET = "This T-SQL can't be run on the local engine: "
-_DONE = "kf_clock"  # a clock already given its T-SQL type
 _DATETIME2_CLOCK = "kf_datetime2_clock"  # as tsql.py marks SYSDATETIME()
 _BASE = {exp.Year: 1900, exp.Month: 1, exp.Day: 1}
 
@@ -33,23 +32,18 @@ MILLISECONDS_999 = (_NOT_YET + "DATETIMEFROMPARTS with 999 milliseconds isn't ma
 
 
 def _clock(datetime2: bool) -> exp.Expression:
-    now = exp.CurrentTimestamp()
-    now.meta[_DONE] = True
     kind = "DATETIME2(7)" if datetime2 else "DATETIME"
-    return exp.Cast(this=now, to=exp.DataType.build(kind, dialect="tsql"))
+    return exp.Cast(this=exp.CurrentTimestamp(), to=exp.DataType.build(kind, dialect="tsql"))
 
 
 def clocks(tree: exp.Expression) -> None:
-    """Each current-time call in ``tree`` as a cast to its T-SQL type."""
+    """Each current-time call in ``tree`` as a cast to its T-SQL type. The calls are listed before any is replaced,
+    so a new cast's own clock isn't read again; ``GETUTCDATE(1)`` and ``dbo.GETUTCDATE()`` were refused before this
+    pass (Msg 174, and a user-defined function)."""
     for node in list(tree.find_all(exp.CurrentTimestamp, exp.Anonymous)):
         if isinstance(node, exp.CurrentTimestamp):
-            if node.meta.get(_DONE):
-                continue
             node.replace(_clock(bool(node.meta.get(_DATETIME2_CLOCK))))
-        elif node.name.upper() in ("GETUTCDATE", "SYSUTCDATETIME") and not isinstance(node.parent, exp.Dot):
-            if node.expressions:
-                raise ValueError(f"The {node.name.lower()} function requires 0 argument(s), so nothing ran "
-                                 "(T-SQL stops on it too).")
+        elif node.name.upper() in ("GETUTCDATE", "SYSUTCDATETIME"):
             node.replace(_clock(node.name.upper() == "SYSUTCDATETIME"))
 
 

@@ -107,7 +107,7 @@ _DRIVE_FIXED = 3  # GetDriveTypeW: a drive inside this PC (2 removable, 4 networ
 
 def _drive_type(root: str) -> int:
     import ctypes
-    return int(ctypes.windll.kernel32.GetDriveTypeW(root))
+    return int(ctypes.windll.kernel32.GetDriveTypeW(root))  # type: ignore[attr-defined]  # Windows-only
 
 
 def folder_on_this_pc(text: str, drive_type: Callable[[str], int] | None = None) -> bool | None:

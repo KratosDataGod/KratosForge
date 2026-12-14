@@ -20,7 +20,8 @@ def kinds(**by_letter):
     return drive_type, asked
 
 
-@pytest.mark.parametrize("path", [r"\\files\team\spill", "//files/team/spill", r"\\?\UNC\files\team\spill"])
+@pytest.mark.parametrize("path", [r"\\files\team\spill", "//files/team/spill", r"\\?\UNC\files\team\spill",
+                                  r"\\?\GLOBALROOT\Device\Mup\files\team\spill", "//?/globalroot/Device/Mup/files/x"])
 def test_a_share_in_any_form_is_away_without_asking_windows(path):
     drive_type, asked = kinds()
     assert readiness.folder_on_this_pc(path, drive_type) is False and asked == []

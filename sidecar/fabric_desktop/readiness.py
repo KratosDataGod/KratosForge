@@ -107,7 +107,7 @@ _DRIVE_FIXED = 3  # GetDriveTypeW: a drive inside this PC (2 removable, 4 networ
 
 def _drive_type(root: str) -> int:
     import ctypes
-    return int(ctypes.windll.kernel32.GetDriveTypeW(root))
+    return int(ctypes.windll.kernel32.GetDriveTypeW(root))  # type: ignore[attr-defined]  # Windows-only
 
 
 def folder_on_this_pc(text: str, drive_type: Callable[[str], int] | None = None) -> bool | None:
@@ -115,7 +115,10 @@ def folder_on_this_pc(text: str, drive_type: Callable[[str], int] | None = None)
     form, or a drive letter Windows reports as removable, a network drive, a CD or a RAM disk; True for a
     fixed drive; None when it can't tell (an empty or relative path, a drive with no root, or not
     Windows), which warns of nothing. Reads only; the folder needn't exist."""
-    text = win_paths.plain(str(text or "").strip())
+    raw = str(text or "").strip()
+    if raw.replace("/", "\\").upper().startswith("\\\\?\\GLOBALROOT\\"):
+        return False  # a device path (\\?\GLOBALROOT\Device\Mup\server\share) may reach a share too
+    text = win_paths.plain(raw)
     if not text:
         return None
     if win_paths.is_share(text):

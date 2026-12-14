@@ -593,13 +593,41 @@ _SET_TIME_ZONE = re.compile(r"\s*SET\s+TIME\s+ZONE\s+(?P<zone>'[^']*'|\"[^\"]*\"
 _SPARK_RESET = re.compile(r"\s*RESET(?:\s+(?P<key>spark\.[\w.]+))?\s*;?\s*", re.I)
 # ALTER TABLE t SET or UNSET TBLPROPERTIES, at the start of any statement in the call (WR-666). Refused by name: a
 # table's properties aren't changed from notebook code here, and its retention is set where Optimize keeps it.
-_TBLPROPERTIES = re.compile(r"(?:^|;)\s*ALTER\s+TABLE\s+(?P<table>(?:`[^`]*`|[^\s`;])+)\s+(?P<verb>SET|UNSET)\s+"
-                            r"TBLPROPERTIES\b", re.I)
+_TBLPROPERTIES = re.compile(r"(?:^|;)\s*ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?P<table>(?:`[^`]*`|[^\s`;])+)\s+"
+                            r"(?P<verb>SET|UNSET)\s+TBLPROPERTIES\b", re.I)
+
+
+def _without_comments(query: str) -> str:
+    """``query`` with each -- and /* */ comment outside quotes made a blank, read once from start to end."""
+    out, i, n, quote = [], 0, len(query), ""
+    while i < n:
+        c = query[i]
+        if quote:
+            out.append(c)
+            quote = "" if c == quote else quote
+            i += 1
+        elif c in "'\"`":
+            out.append(c)
+            quote = c
+            i += 1
+        elif query.startswith("--", i):
+            end = query.find("\n", i)
+            out.append(" ")
+            i = n if end < 0 else end
+        elif query.startswith("/*", i):
+            end = query.find("*/", i + 2)
+            out.append(" ")
+            i = n if end < 0 else end + 2
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out)
 
 
 def _tblproperties_refusal(query: str) -> str | None:
-    """Why ``query`` isn't run when one of its statements changes a table's properties, else None."""
-    m = _TBLPROPERTIES.search(query)
+    """Why ``query`` isn't run when one of its statements changes a table's properties, else None. A comment
+    anywhere in the statement (ALTER /* c */ TABLE) or IF EXISTS doesn't hide it."""
+    m = _TBLPROPERTIES.search(_without_comments(query))
     if m is None:
         return None
     return (f"ALTER TABLE {m['table']} {m['verb'].upper()} TBLPROPERTIES isn't run from notebook code on this PC, "

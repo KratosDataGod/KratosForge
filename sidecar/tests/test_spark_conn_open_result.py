@@ -7,12 +7,14 @@ Fabric's Spark) have no such state: the next statement ends the old result.
 
 from __future__ import annotations
 
-import io
 import contextlib
+import io
+import time
 
 import duckdb
 import pytest
 
+from fabric_desktop import spark_local
 from fabric_desktop.duckdb_rows import duckdb_major
 from fabric_desktop.notebook import Kernel
 
@@ -74,3 +76,65 @@ def test_statements_run_at_once(spark):
 def test_the_connection_itself_is_at_hand(spark):
     assert isinstance(spark.conn.connection, duckdb.DuckDBPyConnection)
     assert duckdb.sql("SELECT 42", connection=spark.conn.connection).fetchall() == [(42,)]
+
+
+_BIG = "SELECT range, md5(range::VARCHAR) FROM range(50000000)"  # seconds of work when run to its end
+
+
+def test_the_next_query_after_a_part_read_result_is_quick(spark):
+    # the rest of a peeked result is dropped, not run (complete() took the whole query's time first)
+    spark.conn.execute(_BIG).fetchone()
+    started = time.thread_time()
+    assert spark.conn.execute("SELECT 1").fetchall() == [(1,)]
+    spark.conn.execute(_BIG).fetchone()
+    assert spark.range(2).count() == 2
+    assert time.thread_time() - started < 1.0
+
+
+def test_cancel_with_an_unread_result_is_quick(spark):
+    # Cancel (spark_local.interrupt) goes straight to the connection: it doesn't run the open result first
+    spark.conn.execute(_BIG)
+    started = time.thread_time()
+    spark_local.interrupt()
+    spark.conn.query_progress()
+    assert time.thread_time() - started < 1.0
+    spark.conn.execute("SELECT 1").fetchall()  # the interrupt is used up by the dropped result or this
+    assert spark.range(2).count() == 2
+
+
+def test_cancel_progress_and_close_never_touch_the_open_result(monkeypatch):
+    from fabric_desktop.spark_connection import SessionConnection
+    con = SessionConnection(duckdb.connect())
+    con.execute("SELECT * FROM range(5)").fetchone()
+    monkeypatch.setattr(con, "settle", lambda: pytest.fail("settled"))
+    con.query_progress()
+    con.interrupt()
+    con.close()
+
+
+def test_cancel_stops_a_cell_reading_a_spark_conn_result(spark):
+    # Cancel runs on another thread while the cell reads: it must reach the query, not wait on or drop the result
+    import threading
+    reading, outcome = threading.Event(), []
+
+    def cell() -> None:
+        try:
+            result = spark.conn.execute("SELECT range % 13 AS x FROM range(2000000000)")
+            while result.fetchmany(100000):
+                reading.set()
+            outcome.append("read to the end")
+        except duckdb.InterruptException:
+            outcome.append("cancelled")
+        except Exception as exc:  # noqa: BLE001 - the test says what happened instead
+            outcome.append(repr(exc))
+        finally:
+            reading.set()
+
+    thread = threading.Thread(target=cell, daemon=True)
+    thread.start()
+    assert reading.wait(60)
+    spark_local.interrupt()
+    thread.join(60)
+    assert not thread.is_alive() and outcome == ["cancelled"]
+    spark.conn.execute("SELECT 1").fetchall()
+    assert spark.range(2).count() == 2

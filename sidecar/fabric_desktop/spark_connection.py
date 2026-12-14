@@ -4,9 +4,10 @@
 ``spark.conn.execute("SELECT ...").fetchone()`` in a cell left the rest of that result on the session's
 connection, and every later ``show()``, ``collect()`` or ``display()`` stopped with "connection has an unfinished
 result from execute()" until the kernel was restarted. On DuckDB 1.x the next statement simply ended the old
-result, and Fabric's Spark keeps no such state. So the session ends such a result (``complete()``, which runs it
-to its end as 1.x's ``execute`` did) before it runs anything of its own on the connection: a call on
-``spark.conn`` other than reading the result, or a DataFrame's relation.
+result, and Fabric's Spark keeps no such state. So the session drops such a result (``abort()``, at once, as 1.x
+did; a statement in it has already run to its end) before it runs anything of its own on the connection: a call
+on ``spark.conn`` other than reading the result, or a DataFrame's relation. Cancel (``interrupt``), the running
+cell's progress line (``query_progress``) and ``close`` go straight to the connection.
 """
 
 from __future__ import annotations
@@ -19,6 +20,9 @@ import duckdb
 _READS = frozenset({"fetchone", "fetchmany", "fetchall", "fetchdf", "fetch_df", "fetch_df_chunk", "df", "fetchnumpy",
                     "fetch_arrow_table", "fetch_record_batch", "arrow", "pl", "torch", "tf", "to_arrow_table",
                     "to_arrow_reader", "description", "rowcount"})
+# Called while a cell's query runs (Cancel, the progress line, from another thread) or to end the connection:
+# never wait for or drop the result first
+_DIRECT = frozenset({"interrupt", "query_progress", "close"})
 
 
 class SessionConnection:
@@ -30,10 +34,12 @@ class SessionConnection:
         self._open = False
 
     def settle(self) -> None:
-        """Run a result that ``execute`` left part read to its end, so the connection takes a new query."""
+        """Drop the rest of a result that ``execute`` left part read, so the connection takes a new query. Its
+        statement has already run to its end (an INSERT ... RETURNING has written every row); only unread rows of
+        a query are dropped, at once, where ``complete()`` would run the whole query first."""
         if self._open:
             self._open = False
-            self.connection.complete()  # type: ignore[attr-defined]  # DuckDB 2.0 only; the 1.x stubs have none
+            self.connection.abort()  # type: ignore[attr-defined]  # DuckDB 2.0 only; the 1.x stubs have none
 
     def execute(self, *args: Any, **kwargs: Any) -> SessionConnection:
         self.settle()
@@ -48,7 +54,7 @@ class SessionConnection:
         return self
 
     def __getattr__(self, name: str) -> Any:
-        if name not in _READS:
+        if name not in _READS and name not in _DIRECT:
             self.settle()
         return getattr(self.connection, name)
 

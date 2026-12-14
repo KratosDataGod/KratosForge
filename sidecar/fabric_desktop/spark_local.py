@@ -1460,7 +1460,7 @@ class LocalSparkSession(SparkSession):
         super().__init__(SparkContext("local"))
         if duckdb_major() >= 2:  # a result spark.conn.execute() left part read no longer blocks the session (WR-932)
             self.conn = spark_connection.SessionConnection(self.conn)  # type: ignore[assignment]
-            spark_connection.install_settled_relations(DataFrame)
+            spark_connection.install_settled_relations(DataFrame)  # for the whole process; a no-op without a wrapper
         self.conn.execute("SET TimeZone = 'UTC'")  # like Fabric's Spark sessions, not this PC's zone
         keep_try_cast(self.conn)
         spark_hash.register(self.conn)  # sha2 at 224, 384 and 512 bits

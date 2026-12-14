@@ -71,8 +71,16 @@
         "Clean up leftover dataflow staging lakehouses",
         "Sync pinned workspaces with Fabric"
       ],
-      "ready": [],
+      "ready": [
+        {
+          "story": "WR-795"
+        },
+        {
+          "story": "WR-797"
+        }
+      ],
       "backlog": [
+        "WR-796",
         "PB-003",
         "PB-052",
         "PB-040",
@@ -85,10 +93,14 @@
         "PB-002, PB-003, PB-049 and PB-052 live runs wait on Chris's yes (issues closed until approved)",
         "WR-218's live check and Run 11 part 2 wait on Chris's yes (kf_tenant_test only)",
         "The T-SQL variables and control-flow interpreter is a new capability: waits on Chris's go",
-        "#799 staging cleaner held"
+        "#799 staging cleaner held",
+        "WR-796's live check on kf_tenant_test waits on Chris's tap"
       ],
       "last_completed": "Week of 12-07: WR-241 DATETIMEOFFSET and AT TIME ZONE (#3860), WR-711 to WR-722 (#3835), WR-737 to WR-739 (#3850, #3862), WR-742 and WR-743 (#3701, #3746), WR-790 to WR-793 (#3857, #3865, #3871), SQL translator sweeps (#3731, #3753, #3787 to #3834). Week of 11-23: WR-238 refused statements named by place (#3184), WR-247 arithmetic error numbers (#3248), WR-246 (#3227), WR-253, WR-255, WR-257 and WR-259 in the SQL translator thread, WR-270 to WR-274 translator sweeps, WR-700. Week of 11-16: WR-248 (#3100) with Prod typed-name follow-ups WR-249 (#3111) and #3114, #3129, #3144 (their titles reuse WR-250 to WR-252), WR-246 (#3179), WR-245 (#3135), WR-244 (#3145), WR-243 (#3075), WR-236 (#3067), WR-235 (#2999), WR-234 (#2996), WR-233 (#2993), WR-232 (#2981), WR-231 (#2965), WR-230 (#2954), WR-229 (#2952), WR-228 (#2932), WR-227 (#2898), WR-226 (#2888), WR-225 (#2887), WR-224 (#2874), WR-223 (#2870), WR-222 (#2865), WR-221 (#2861), WR-220 (#2847), WR-219 (#2841), WR-218 prepared, not run (#2840), WR-208 to WR-217 (#2783 to #2837); SQL translator thread WR-250 to WR-254 (#3101), WR-257 (#3181); PB-110 slices 2 and 3 (#2910, #3039, #3064, #3077, #3107); PB-115 BPA live test (#2913). Earlier: WR-201 to WR-207",
-      "next_action": "Queue empty: every queued story merged (WR-241 #3860, WR-737 #3850 and the rest, WR-738, WR-739 #3862, WR-790 #3857, WR-791 #3871, WR-792 and WR-793 #3865). Warehouse proposes two ready stories from WR-794 and Warehouse B from WR-744; the SQL translator sweep keeps going. Live runs and the T-SQL interpreter wait on Chris."
+      "next_action": "WR-794 (Level 15 severities; lists the other lanes' assertions it changes), then WR-795 AT TIME ZONE shapes and WR-797 refusal next steps (UX checks copy). WR-796 VARCHAR truncation waits on a live check card. Warehouse B was asked for stories from WR-744; if it doesn't answer, DIFFERENCE stays refused. Next free Warehouse id WR-798.",
+      "active": {
+        "story": "WR-794"
+      }
     },
     {
       "key": "dbx-snow",
@@ -160,7 +172,14 @@
         "Make every screen action-first",
         "Run continuous product management"
       ],
-      "ready": [],
+      "ready": [
+        {
+          "story": "WR-536"
+        },
+        {
+          "story": "WR-537"
+        }
+      ],
       "backlog": [
         "PB-087",
         "PB-034"
@@ -171,7 +190,10 @@
         "Embed Studio (#1136) is merged as Preview; Chris's live report test isn't recorded"
       ],
       "last_completed": "Week of 12-07: WR-518 to WR-529 (PB-034 notebook from a table #3808, WR-527 axe check, PB-041 engine and checks), WR-534 PB-085 picker (#3840). Week of 11-23: WR-130 kernel lifecycle (#3314), WR-132 .ipynb round trip (#3320), WR-133 display and show() (#3315), WR-134 to WR-138 (#3328, #3368, #3373, #3386, #3427), WR-510 VS Code cell statuses (#3413 in review), accessibility audit of every tab (#3439 in review). Week of 11-16: WR-131 Prod guard on every cell write path (#3168); WR-504 editor parity (#2908, #2956); WR-502 docs audits 22 to 25 (#2807, #2911, #3014, #3142) and the docs accuracy sweep (#3193); accessibility on every page (#3016, #3055, #3094, #3143, #3197); notebook debugger rounds 3 to 5 (#3011, #3090, #3161, #3196). Earlier: WR-501 (#2319, #2519, #2573), WR-503 (#2325)",
-      "next_action": "Queue empty. PB-041 Deployment preview (WR-528 to WR-532): engine and checks merged, the Deploy tab #3852 is a draft waiting on Chris. Next DevEx id WR-535 (WR-533 is free). The UX and Debugger lanes propose two ready stories."
+      "next_action": "WR-535 ellipsis sweep in small batches, then WR-536 Academy US spelling and WR-537 errors without a next step (list first). PB-041's Deploy tab (#3852) and the Academy and Forge Blocks screens are drafts waiting on Chris. Next DevEx id WR-538 (WR-533 is free).",
+      "active": {
+        "story": "WR-535"
+      }
     },
     {
       "key": "platform",
@@ -1477,6 +1499,78 @@
         "Each new test fails without the fix"
       ],
       "agent": "Local data engine and OneLake publishing"
+    },
+    "WR-535": {
+      "title": "Visible UI text uses a real ellipsis",
+      "priority": "P3",
+      "problem": "About 245 user-visible strings in app/ui/*.js end in three dots instead of an ellipsis (meta.js, app.js including the default Loading text, shortcuts.js, kf-environment.js, estate.js and others).",
+      "acceptance": [
+        "Visible strings use the ellipsis character; code, syntax placeholders and quoted vendor text stay as they are",
+        "Copy only, no logic change; tests that match the strings change with them",
+        "Shipped in small batches of a few files per PR"
+      ],
+      "agent": "UX and simplicity oversight"
+    },
+    "WR-536": {
+      "title": "Visible Academy copy uses US spelling",
+      "priority": "P3",
+      "problem": "Academy shows Practised and practise, and the DP-600 certification pack shows practise and behaviour.",
+      "acceptance": [
+        "Visible text uses Practiced, practice and behavior",
+        "The stored state key practised and other identifiers stay as they are, so no data migration"
+      ],
+      "agent": "UX and simplicity oversight"
+    },
+    "WR-537": {
+      "title": "Engine errors that reach the UI say what to do next",
+      "priority": "P2",
+      "problem": "Some engine error messages shown in the app give no next step, against the house rule that every error does.",
+      "acceptance": [
+        "A list of engine error strings that reach the UI without a next step comes first",
+        "Each is fixed in batches with one next step",
+        "A guard test keeps new ones out"
+      ],
+      "agent": "UX and simplicity oversight"
+    },
+    "WR-794": {
+      "title": "Local T-SQL prints SQL Server's Level 15 for Msg 4112, 10759, 174 and 189",
+      "priority": "P2",
+      "problem": "These errors print Level 16 locally; a Fabric Warehouse gives Level 15, so the user sees the wrong severity.",
+      "acceptance": [
+        "Each message prints Level 15 as SQL Server does",
+        "Tests in other lanes that assert the old level are listed in the PR and updated with it"
+      ],
+      "agent": "Build full warehouse development experience"
+    },
+    "WR-795": {
+      "title": "AT TIME ZONE reads a column's digits, matches zone names in any case, and handles an inner zone under CAST",
+      "priority": "P2",
+      "problem": "These shapes are refused or fail loudly locally where a Fabric Warehouse answers.",
+      "acceptance": [
+        "Each shape answers as a Fabric Warehouse or is refused by name",
+        "Each new test fails without the fix"
+      ],
+      "agent": "Build full warehouse development experience"
+    },
+    "WR-796": {
+      "title": "Local T-SQL refuses a too-short VARCHAR target instead of cutting text silently",
+      "priority": "P1",
+      "problem": "Inserting text longer than a VARCHAR target is cut silently locally.",
+      "acceptance": [
+        "The local engine stops as a Fabric Warehouse does",
+        "One live check on kf_tenant_test confirms Fabric's behaviour (needs Chris's tap)"
+      ],
+      "agent": "Build full warehouse development experience"
+    },
+    "WR-797": {
+      "title": "The SYSDATETIMEOFFSET and FORMAT 38-decimals refusals name a next step",
+      "priority": "P3",
+      "problem": "These refusals say what is refused but not what to do instead.",
+      "acceptance": [
+        "Each refusal names one next step",
+        "UX checks the copy"
+      ],
+      "agent": "Build full warehouse development experience"
     }
   },
   "side_programs": [

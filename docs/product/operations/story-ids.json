@@ -35,7 +35,7 @@
       "thread": "Build full warehouse development experience",
       "workstream": "fabric",
       "blocks": [{"first": "WR-200", "last": "WR-269"}, {"first": "WR-700", "last": "WR-749"}, {"first": "WR-790", "last": "WR-809"}],
-      "next": "WR-794"
+      "next": "WR-798"
     },
     {
       "key": "warehouse-b",
@@ -75,7 +75,7 @@
       "thread": "UX and simplicity oversight",
       "workstream": "devex",
       "blocks": [{"first": "WR-500", "last": "WR-599"}],
-      "next": "WR-535",
+      "next": "WR-538",
       "note": "WR-507 is the extension channel fuzz story. WR-533 was granted and returned unused; it stays free."
     },
     {

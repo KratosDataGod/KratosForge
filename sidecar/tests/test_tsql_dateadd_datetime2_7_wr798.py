@@ -1,7 +1,10 @@
 """WR-798: DATEADD of a datetime2(7) value. A datetime2(7) is a TIMESTAMP_NS in DuckDB, and DuckDB 2.0.1 can't
 compare one with the DATE bounds of the WR-719 overflow check, so DATEADD(ms, 1, CAST('2024-01-01' AS datetime2(7)))
 stopped with a conversion error instead of giving 2024-01-01 00:00:00.001. The check now reads the value as a
-TIMESTAMP, which compares on DuckDB 1.5.6, 2.0.0 and 2.0.1."""
+TIMESTAMP, which compares on DuckDB 1.5.6, 2.0.0 and 2.0.1.
+
+The overflow case uses datetime2(3): a datetime2(7) value can't reach 9999, because DuckDB's TIMESTAMP_NS stops at
+2262-04-11, a limit this change leaves as it was."""
 
 from __future__ import annotations
 

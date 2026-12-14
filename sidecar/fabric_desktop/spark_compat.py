@@ -2738,13 +2738,14 @@ def _int_cast(original: Any) -> Any:
             stamp = str(dataType.duckdb_type)
         else:
             stamp = None
-        double = _DOUBLE_CAST_NAMES.get(name or "") if not _plainly_a_number(_col_sql(self)) else None
+        # a number cast to a FLOAT is read too: a DOUBLE past its range is Infinity (WR-931; DuckDB's cast stopped)
+        double = _DOUBLE_CAST_NAMES.get(name or "") if name == "float" or not _plainly_a_number(_col_sql(self)) else None
         decimal = _decimal_cast_target(dataType)
         if target is None and stamp is None and double is None and decimal is None:
             return original(self, dataType)
         named = original(self, dataType).expr.get_name()   # the name DuckDB's own cast would give the column
         if double is not None:
-            cast_sql = spark_sql.spark_double_cast("kf_cast", double, "legacy")
+            cast_sql = spark_sql.spark_double_cast("kf_cast", double, "legacy", float_from_double=double == "FLOAT")
             return _sql(f"(LIST_TRANSFORM([{_col_sql(self)}], lambda kf_cast: {cast_sql}))[1]").alias(named)
         # A number cast to a timestamp is its seconds since 1970 (EA-014), as spark_timestamp_cast writes it.
         if decimal is not None:  # text with an exponent read exactly (WR-158)

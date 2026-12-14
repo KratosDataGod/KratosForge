@@ -1962,11 +1962,12 @@ def java_double_literal(text: str) -> str | None:
     return None
 
 
-def spark_double_cast(value: str, duck_type: str, mode: str) -> str:
+def spark_double_cast(value: str, duck_type: str, mode: str, float_from_double: bool = False) -> str:
     """DuckDB SQL casting ``value`` to a DOUBLE or FLOAT as Spark does: text as Java's Double.parseDouble reads it
     (spark_text_compare.double_text), so '1.5d', ' 1.5 ' and '0x1p3' are numbers and '1_000' is NULL; DuckDB gave
     NULL for '1.5d' and 1000 for '1_000'. ``mode`` is as for spark_integer_cast: text that isn't a number is NULL,
-    or with "ansi" (Databricks SQL's CAST) an error. Any other type keeps DuckDB's own cast."""
+    or with "ansi" (Databricks SQL's CAST) an error. Any other type keeps DuckDB's own cast, but with
+    ``float_from_double`` a DOUBLE cast to a FLOAT is +-Infinity past FLOAT's range, as Java's d2f gives (WR-931)."""
     from .spark_text_compare import double_text
     invalid = "NULL"
     if mode == "ansi":
@@ -1974,8 +1975,8 @@ def spark_double_cast(value: str, duck_type: str, mode: str) -> str:
                    f"cannot be cast to \"{duck_type}\" because it is malformed. Use try_cast to tolerate malformed "
                    f"input and return NULL instead.') AS {duck_type})")
     cast_ = "CAST" if mode == "ansi" else "TRY_CAST"
-    return (f"CASE WHEN typeof({value}) = 'VARCHAR' THEN {double_text(value, duck_type, invalid)} "
-            f"ELSE {cast_}({value} AS {duck_type}) END")
+    other = spark_float_cast(value, mode) if float_from_double else f"{cast_}({value} AS {duck_type})"
+    return f"CASE WHEN typeof({value}) = 'VARCHAR' THEN {double_text(value, duck_type, invalid)} ELSE {other} END"
 
 
 def _java_narrowed(number: str, duck_type: str, from_double: bool = False) -> str:
@@ -2309,6 +2310,22 @@ def _float_from_double(value: str) -> str:
             f"WHEN {number} < 0 THEN CAST('-Infinity' AS FLOAT) END)")
 
 
+def _past_float(node: exp.Expression) -> bool:
+    """Whether ``node`` is a number literal that a FLOAT can't hold: Java's d2f rounds to the nearest float, ties to
+    even, so from halfway between the largest float and 2**128 (3.4028235677973366e38) it is Infinity, and
+    3.40282356e38 rounds down to the largest float."""
+    if not (isinstance(node, exp.Literal) and not node.is_string):
+        return False
+    try:
+        number = float(str(node.this))
+    except ValueError:  # silent-ok: not a number Python reads; the cast is left as it was
+        return False
+    return math.isfinite(number) and abs(number) >= _FLOAT_HALFWAY_PAST
+
+
+_FLOAT_HALFWAY_PAST = math.ldexp(2 - 2 ** -24, 127)
+
+
 def spark_binary_cast(value: str) -> str:
     """CAST(value AS BINARY) as Spark casts it: a whole number as its big-endian bytes (4 for an int, 8 for a
     long), text as its UTF-8 bytes."""
@@ -2443,6 +2460,11 @@ def spark_integer_casts(statement: exp.Expression) -> exp.Expression:
             write = functools.partial(spark_timestamp_cast, duck_type=to, mode=mode)
         elif kind in _FLOAT_CASTS and _may_be_a_timestamp(source):
             _timestamp_seconds(node, mode)
+            continue
+        elif kind == exp.DataType.Type.FLOAT and _past_float(source.unnest()):
+            # a number literal past FLOAT's range (4.67936e38, a DOUBLE in Spark) is Infinity, as Java's d2f gives
+            # (WR-931): its plain cast stopped in Databricks SQL, and its TRY_CAST was NULL in a notebook
+            node.set("this", exp.Literal.string("-Infinity" if str(source.unnest().this).startswith("-") else "Infinity"))
             continue
         elif kind == exp.DataType.Type.FLOAT and not isinstance(source.unnest(), exp.Literal):
             # a literal (0.1F is CAST(0.1 AS FLOAT)) is never a DOUBLE past the range, and stays a plain cast that

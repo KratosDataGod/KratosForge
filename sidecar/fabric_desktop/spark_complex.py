@@ -503,6 +503,10 @@ def _index_offsets(statement: exp.Expr, conn: Any, ansi: bool = False) -> exp.Ex
                 base = _value_type(n.this, seen)
                 if not _is_array(base) and _array_shaped(n.this):  # reverse(a), split(s, ','): rewritten already
                     base = exp.DataType.build("ARRAY<UNKNOWN>")
+                elif (base is None or base.is_type(exp.DataType.Type.UNKNOWN)) and _map_shaped(n.this):
+                    # map_filter(map_from_arrays(...)) whose parts sqlglot can't type: still a map, so a key, never
+                    # an index sqlglot would add 1 to (WR-383)
+                    base = exp.DataType.build("MAP<UNKNOWN, UNKNOWN>")
                 found[n.meta[_INDEX]] = (base, n.expressions[0].type)
     except Exception as exc:  # noqa: BLE001  # silent-ok: an untyped index is left as sqlglot writes it; logged
         log.info("index not typed: %s: %s", type(exc).__name__, exc)
@@ -802,6 +806,21 @@ _ARRAY_SHAPED = (exp.Array, exp.Transform, exp.ArrayFilter, exp.RegexpSplit, exp
                  *(c for c in (getattr(exp, "SortArray", None),) if c is not None))
 _ARRAY_CALLS = ("MAP_VALUES", "LIST_REVERSE", "LIST_ZIP", "LIST_VALUE", "STRING_SPLIT", "STRING_SPLIT_REGEX", "LIST_SORT",
                 "LIST_REVERSE_SORT", "ARRAY_SORT", "ARRAY_REVERSE_SORT", "LIST_DISTINCT", "LIST_INTERSECT")
+
+
+_MAP_SHAPED = (exp.Map, exp.VarMap, exp.MapFromEntries, exp.ToMap)
+_MAP_CALLS = ("MAP_CONCAT", "MAP_FROM_ENTRIES", "MAP_FILTER", "MAP_ZIP_WITH", "TRANSFORM_KEYS", "TRANSFORM_VALUES")
+
+
+def _map_shaped(node: exp.Expr) -> bool:
+    """Whether ``node`` always gives a map (or NULL): a map built by a call, as rewrites leave it (WR-383)."""
+    while isinstance(node, exp.Paren):
+        node = node.this
+    if isinstance(node, _MAP_SHAPED):
+        return True
+    if isinstance(node, exp.Cast):
+        return node.to.is_type(exp.DataType.Type.MAP)
+    return isinstance(node, exp.Anonymous) and node.name.upper() in _MAP_CALLS
 
 
 def _array_shaped(node: exp.Expr) -> bool:

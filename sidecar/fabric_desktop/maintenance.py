@@ -131,6 +131,14 @@ def vorder_files(uri: str, options: dict[str, str] | None = None, limit: int = F
     return {"files": len(paths), "checked": min(len(paths), limit), "v_ordered": v_ordered}
 
 
+def load(uri: str, options: dict[str, str] | None = None) -> DeltaTable | None:
+    """The Delta table at ``uri``, its log read once, or None when nothing is written there yet."""
+    try:
+        return DeltaTable(uri, storage_options=options)
+    except TableNotFoundError:
+        return None
+
+
 def _footer_v_ordered(uri: str, options: dict[str, str] | None, table: DeltaTable) -> bool:
     """Whether a one-file table's file says it's V-Ordered. One that can't be read says no: health still reports."""
     from .redact import describe

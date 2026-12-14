@@ -71,7 +71,7 @@ def best(fn, runs: int = 3) -> tuple[float, object]:
     for _ in range(runs):
         started = time.perf_counter()
         out = fn()
-        times.append(time.perf_counter() - started)
+        times.append(time.perf_counter() - started)  # wall clock: saves and loads wait on the disk
     return min(times), out
 
 

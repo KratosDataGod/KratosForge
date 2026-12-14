@@ -197,6 +197,18 @@ def _check_frame_order(window: exp.Expression) -> None:
         spec.set("end_side", "FOLLOWING")
 
 
+def checked_frame(frame: str) -> str:
+    """The DataFrame API's frame (WindowSpec.rowsBetween / rangeBetween, as ROWS BETWEEN ... AND ...) checked as
+    _check_frame_order checks SQL's (WR-927, WR-928): refused (ValueError) when its bounds are the wrong way round,
+    and CURRENT ROW AND 1 PRECEDING written so DuckDB reads it as the empty frame Spark does. Returns the frame."""
+    tree = sqlglot.parse_one(f"SELECT sum(kf_frame) OVER ({frame})", read="duckdb")
+    window = tree.find(exp.Window)
+    if window is None or not isinstance(window.args.get("spec"), exp.WindowSpec):
+        return frame
+    _check_frame_order(window)
+    return cast(exp.Expression, window.args["spec"]).sql("duckdb", unsupported_level=sqlglot.ErrorLevel.RAISE)
+
+
 DISTINCT_WINDOW = ("{call} can't take DISTINCT inside a window (OVER), so nothing ran. Spark stops on it too "
                    "([DISTINCT_WINDOW_FUNCTION_UNSUPPORTED]). Work out the DISTINCT value in a subquery grouped by "
                    "the window's PARTITION BY columns and join it back, or for a count use "
@@ -381,10 +393,12 @@ def over_wrapped(text: str, window: str) -> str | None:
 
 def _ours(prefix: str, call: str, suffix: str) -> bool:
     """Whether ``call`` sits in one of this engine's wrappers, whole: F.collect_set / F.collect_list's
-    COALESCE(list(...) FILTER (...), []), F.expr's kf_cast lambda, or its CAST to DOUBLE[]. A wrapper the notebook
+    COALESCE(list(...) FILTER (...), []), F.count_if's CAST(COALESCE(count_if(...), 0) AS BIGINT), F.expr's kf_cast lambda, or its CAST to DOUBLE[]. A wrapper the notebook
     wrote itself (F.coalesce(F.sum(x), 0), .cast("string")) isn't one: Spark refuses those over a window
     (MISSING_GROUP_BY), so they keep the old text, which DuckDB refuses too."""
     head, tail = prefix.lower(), suffix.lower()
+    if head == "cast(coalesce(":  # F.count_if's 0 for no rows (WR-926: OVER went after the CAST, a parser error)
+        return re.match(r'"?count_if"?\s*\(', call, re.I) is not None and tail == ", 0) as bigint)"
     if head == "coalesce(":
         return (_COLLECTED.match(call) is not None and re.search(r"\bfilter\s*\(", call, re.I) is not None
                 and tail in (", main.list_value())", ", [])"))

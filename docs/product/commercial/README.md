@@ -175,6 +175,14 @@ Today no capability is Commercially Ready. Initial classes come from the invento
 Concept; partial or Preview-tagged is Community Preview; built and not Preview-tagged is Public
 Preview. Release management adds the readiness evidence (WR-912).
 
+`python -m fabric_desktop.commercial readiness` reports, for every capability, which criteria have
+recorded evidence (`readiness_evidence` in `catalog.json`, one note per criterion) and which are still
+missing. Add a capability id for one capability's detail, or `--json` for the whole report. Beside each
+missing criterion it shows a signal where the inventory or catalog suggests evidence may already exist
+(tests and docs listed in the inventory, listed limitations, verification, platforms, the value
+statement). A signal only points: it is never counted as evidence, never changes a class and never
+gates anything. Only recorded evidence, added in a reviewed PR, can make a capability sellable.
+
 ## 10. Product owner operating guide
 
 - Change packaging: edit `catalog.json` (editions on a feature, prices, trials), bump

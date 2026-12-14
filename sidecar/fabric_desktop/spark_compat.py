@@ -392,7 +392,9 @@ def percentile_approx(col: Any, percentage: Any, accuracy: int = 10000) -> Colum
     """DuckDB's approximate quantile of ``col``. A percentage outside 0.0 to 1.0 is refused, as in Spark and in
     percentile() (WR-371): DuckDB read a negative one as from the top."""
     many = isinstance(percentage, (list, tuple))
-    given = [_percentage_value(p) for p in percentage] if many else [_percentage_value(percentage)]  # lit(0.5): 0.5
+    if many and any(isinstance(p, Column) for p in percentage):
+        raise ValueError(_COLUMN_IN_LIST.format(fn="percentile_approx"))
+    given = list(percentage) if many else [_percentage_value(percentage)]  # lit(0.5) read as 0.5
     for p in given:
         if isinstance(p, bool) or not isinstance(p, (int, float)) or not 0.0 <= float(p) <= 1.0:
             raise ValueError(_PERCENTAGE_RANGE.replace("percentile()", "percentile_approx()").format(value=p))
@@ -416,13 +418,16 @@ def percentile(col: Any, percentage: Any, frequency: Any = 1) -> Column:
     if not _frequency_is_1(frequency):
         raise ValueError(_PERCENTILE_FREQUENCY)
     many = isinstance(percentage, (list, tuple))
-    given = [_percentage_value(p) for p in percentage] if many else [_percentage_value(percentage)]
+    if many and any(isinstance(p, Column) for p in percentage):
+        raise ValueError(_COLUMN_IN_LIST.format(fn="percentile"))
+    given = list(percentage) if many else [_percentage_value(percentage)]
     for p in given:
         if isinstance(p, bool) or not isinstance(p, (int, float)) or not 0.0 <= float(p) <= 1.0:
             raise ValueError(_PERCENTAGE_RANGE.format(value=p))
-    shown = [repr(float(p)) for p in given]  # as Spark names them: 0.5, array(0.25, 0.75)
+    shown = [_spark_text(p) for p in given]  # as Spark names them: 0.5, 1, 1.0E-5, array(0.25, 0.75) (WR-197)
     spark_name = f"array({', '.join(shown)})" if many else shown[0]
-    duck = f"[{', '.join(shown)}]" if many else shown[0]
+    numbers = [repr(float(p)) for p in given]
+    duck = f"[{', '.join(numbers)}]" if many else numbers[0]
     # the values read as doubles as F.median reads them, so an interval column is found the same way (WR-192)
     value = _col_sql(_call("median(CAST({0} AS DOUBLE))", col))
     if not (value.lower().startswith("median(") and value.endswith(")")):  # DuckDB wrote it back another way
@@ -458,11 +463,16 @@ def _percentage_value(percentage: Any) -> Any:
                 break
             inner = peeled
         number = _LIT_NUMBER.fullmatch(inner)
-        return float(number[1]) if number else text  # not a constant number: refused by the range check
+        if number is None:
+            return text  # not a constant number: refused by the range check
+        return int(number[1]) if number[1].lstrip("-").isdigit() else float(number[1])  # lit(1) is named 1, as Spark
     return percentage
 
 
 _CONSTANT_TEXT_MAX = 512
+# PySpark's lit() of a list refuses a Column in it, so F.percentile(c, [F.lit(0.25), 0.75]) stops there (WR-197)
+_COLUMN_IN_LIST = ("{fn}()'s list of percentages can't hold a column, as in PySpark (COLUMN_IN_LIST), so nothing "
+                   "ran. Give the numbers themselves, as in [0.25, 0.75].")
 
 
 def _peel_number_cast(text: str) -> str | None:
@@ -848,8 +858,9 @@ def split(str: Any, pattern: str, limit: int = -1) -> Column:  # noqa: A002 - Py
     parts, the last holding the rest, as in Spark. An empty pattern splits into characters."""
     s, limit = _arg(str), int(limit)
     if pattern == "":
-        chars = f"string_split({s}, '')"
-        return _sql(chars if limit <= 0 else f"{chars}[1:{limit}]")
+        # empty text is [""], as in Spark (DuckDB 2.0.1 splits '' around '' into []); the text is read once
+        chars = "string_split(kf_s, '')" if limit <= 0 else f"string_split(kf_s, '')[1:{limit}]"
+        return _sql(f"(list_transform([{s}], lambda kf_s: CASE WHEN kf_s = '' THEN [''] ELSE {chars} END))[1]")
     parts = f"regexp_split_to_array({s}, {_text(pattern)})"
     if limit <= 0:
         return _sql(parts)
@@ -1209,7 +1220,9 @@ def _over(self: Column, window: WindowSpec) -> Column:
             pass  # silent-ok: not a call sqlglot reads; DuckDB reads it below as before
     if called is not None and (why := spark_windows.refusal(called, bool(window._order), window._frame or None)):
         raise ValueError(why)
-    over = spark_windows.over_wrapped(text, window.sql()) or f"{text} OVER ({window.sql()})"
+    run = WindowSpec(window._partition, window._order, spark_windows.checked_frame(window._frame)) \
+        if window._frame else window  # the frame as SQL's: wrong way round refused, an empty one empty
+    over = spark_windows.over_wrapped(text, run.sql()) or f"{text} OVER ({run.sql()})"
     if called in ("row_number", "rank", "dense_rank", "ntile"):  # an int in Spark, a bigint in DuckDB
         over = f"CAST({over} AS INTEGER)"
     out = _sql(over)
@@ -1410,6 +1423,8 @@ _FUNCTION_NAMES = {
                                            "floor", "signum", "cbrt", "sin", "cos", "tan", "asin", "acos", "atan",
                                            "sinh", "cosh", "tanh", "degrees", "radians", "rint", "cot", "sec", "csc")},
 }
+# A list given for one argument that Spark names as array(...): percentile_approx(n, array(0.25, 0.75), 10000)
+_ARRAY_ARGUMENTS = {"percentile_approx": ("percentage",), "approx_percentile": ("percentage",)}
 # Arguments Spark shows that PySpark leaves out, by function: (number of arguments given, text added).
 _FUNCTION_DEFAULTS = {"round": (1, "0"), "bround": (1, "0"), "split": (2, "-1"), "regexp_replace": (3, "1"),
                       "percentile_approx": (2, "10000"), "locate": (2, "1"),
@@ -1460,10 +1475,14 @@ def _function_named(name: str, fn: Any) -> Any:
             bound = signature.bind(*args, **kwargs)
         except TypeError:  # silent-ok: fn already took these; only the name is skipped
             return out
-        values: list[Any] = []
-        for value in bound.arguments.values():
-            values.extend(value if isinstance(value, (list, tuple)) else [value])
-        texts = [_spark_text(v) for v in values]
+        texts: list[str] = []
+        for key, value in bound.arguments.items():
+            if not isinstance(value, (list, tuple)):
+                texts.append(_spark_text(value))
+            elif key in _ARRAY_ARGUMENTS.get(name, ()):  # one argument, a literal array in Spark's name
+                texts.append(f"array({', '.join(_spark_text(v) for v in value)})")
+            else:
+                texts.extend(_spark_text(v) for v in value)
         if name == "count" and texts == ["*"]:
             return _named(out, "count(1)")
         if name in ("first", "last", "first_value", "last_value"):  # Spark leaves ignorenulls out

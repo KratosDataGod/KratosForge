@@ -942,11 +942,14 @@ def _nested_sequence(parts: dict[str, exp.Expr]) -> bool:
 def _sequence_end_type(arg: exp.Expr, types: dict[int, Any]) -> Any:
     """A sequence's start or stop type: its own, or, for an element of an inner sequence (element_at(sequence(k,
     1), 1), sequence(...)[0]), the inner one's element type, the wider of its start's and stop's (WR-382); for a
-    cast a rewrite wrote as a CASE (CAST(s AS DATE), to_date(s) in Spark SQL), the type its casts give (WR-389)."""
+    cast a rewrite wrote as a CASE (CAST(s AS DATE), to_date(s) in Spark SQL), the type its casts give (WR-389); for
+    a try_cast, its target's (WR-391)."""
     own = _arg_type(arg, types)
     if own is not None and not own.is_type(exp.DataType.Type.UNKNOWN, exp.DataType.Type.NULL):
         return own
     inner = arg.unnest()
+    if isinstance(inner, (exp.Cast, exp.TryCast)) and inner.to.is_type(*_DATES, *_WHOLE):
+        return inner.to  # a try_cast sqlglot leaves untyped (Databricks' try_to_date(s), WR-391): its target's type
     if isinstance(inner, exp.Case):  # a cast a rewrite wrote as a CASE (Spark's text to DATE, to_date): its casts' type
         casts = {v.to.sql() : v.to for v in [*(i.args.get("true") for i in inner.args.get("ifs") or []),
                                               inner.args.get("default")] if isinstance(v, (exp.Cast, exp.TryCast))}

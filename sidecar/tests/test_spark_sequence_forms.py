@@ -204,3 +204,31 @@ def test_a_null_or_cast_stop_answers_as_in_spark(run, code, want):
 def test_a_date_step_of_hours_stops(run):  # WR-390: Spark 3.5.5's words
     got = run("SELECT sequence(DATE'2024-01-01', DATE'2024-01-02', INTERVAL 6 HOURS) FROM t")
     assert str(got).startswith("error") and DATE_STEP in str(got), got
+
+
+@pytest.mark.parametrize("code, want", [
+    # Spark 3.5.5 with Databricks' ANSI casts: to_date as start or stop counts by day (WR-391)
+    ("SELECT sequence(DATE'2024-01-01', to_date('2024-01-03')) FROM t", _days(1, 2, 3)),
+    ("SELECT sequence(to_date('2024-01-03'), DATE'2024-01-01') FROM t", _days(3, 2, 1)),
+    ("SELECT sequence(to_date('2024-01-01'), to_date(CAST(d AS STRING))) FROM t", _days(1, 2, 3)),
+    ("SELECT sequence(DATE'2024-01-01', to_date(NULL)) FROM t", "None"),
+    ("SELECT size(sequence(DATE'2024-01-01', to_date('2024-01-03'))) FROM t", "3"),
+])
+def test_a_to_date_start_or_stop_counts_by_day(run, code, want):
+    rows = run(code)
+    assert rows is not None and len(rows) == 1 and str(rows[0][0]) == want, rows
+
+
+def test_databricks_try_to_date_and_malformed_to_date_ends():  # WR-391: Databricks' own functions and ANSI stop
+    session = local_sql.DuckDBSession(SessionConfig("nb"))
+    try:
+        def run(code):
+            result = session.execute(CellRequest(code, "sql", "databricks"))
+            output = result.outputs[-1] if result.outputs else {}
+            return output.get("rows") if result.status == "ok" else "error: " + str(output.get("evalue"))
+        assert str(run("SELECT sequence(DATE'2024-01-01', try_to_date('2024-01-02'))")[0][0]) == _days(1, 2)
+        assert run("SELECT sequence(DATE'2024-01-01', try_to_date('nope'))") == [[None]]
+        got = run("SELECT sequence(DATE'2024-01-01', to_date('nope'))")
+        assert str(got).startswith("error") and "CAST_INVALID_INPUT" in str(got), got
+    finally:
+        session.close()

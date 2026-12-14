@@ -36,8 +36,8 @@ from duckdb.experimental.spark.sql.session import SparkSession
 
 from . import free_memory, lakehouse, spark_api, spark_compat, spark_infer, sql as _sql, spark_replace_where, sql_dialects
 from .delta_dml import _LEADING_COMMENTS as delta_dml_comments
-from .duckdb_rows import keep_try_cast
-from . import spark_hash, spark_time_zone
+from .duckdb_rows import duckdb_major, keep_try_cast
+from . import spark_connection, spark_hash, spark_time_zone
 from .spark_complex import spark_complex_types
 from .spark_decimals import spark_decimal_types
 from .spark_branch_types import spark_branch_types
@@ -1458,6 +1458,9 @@ class LocalSparkSession(SparkSession):
 
     def __init__(self) -> None:
         super().__init__(SparkContext("local"))
+        if duckdb_major() >= 2:  # a result spark.conn.execute() left part read no longer blocks the session (WR-932)
+            self.conn = spark_connection.SessionConnection(self.conn)  # type: ignore[assignment]
+            spark_connection.install_settled_relations(DataFrame)
         self.conn.execute("SET TimeZone = 'UTC'")  # like Fabric's Spark sessions, not this PC's zone
         keep_try_cast(self.conn)
         spark_hash.register(self.conn)  # sha2 at 224, 384 and 512 bits

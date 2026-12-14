@@ -53,3 +53,11 @@ def test_no_common_type_stops_as_in_databricks(run, code):
 def test_a_common_type_answers_as_in_databricks(run, code, want):
     rows = run(f"SELECT {code} FROM t")
     assert rows is not None and len(rows) == 1 and rows[0][0] == want, rows
+
+
+
+def test_a_typed_call_beside_others_with_columns(run):
+    # a column in a call left to ANSI's rules (coalesce) is typed only where the array call needs it: typing
+    # every marked call stopped with a KeyError (seen merged with WR-386)
+    assert run("SELECT array_remove(i, n), coalesce(n, 2) FROM t") == [["[2]", 1]]
+    assert run("SELECT array_position(i, n), array(n, 1.5) FROM t")[0][0] == 1

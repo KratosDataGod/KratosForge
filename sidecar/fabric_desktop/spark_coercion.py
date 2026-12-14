@@ -472,7 +472,7 @@ def _type_columns(statement: exp.Expr, conn: Any, schema: MappingSchema | None,
         if _KEY not in node.meta:
             continue
         gid, index = node.meta[_KEY][:2]
-        if groups[gid].get(index) is None:
+        if gid in groups and groups[gid].get(index) is None:  # a call ``codes`` left out isn't typed (WR-396)
             groups[gid][index] = _spark_type(node)
 
 

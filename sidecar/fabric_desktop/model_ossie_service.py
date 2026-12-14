@@ -560,9 +560,13 @@ class ModelOssieMixin:
         for old in sorted(f for group in existing.values() for f in group):
             if old in written:
                 continue
-            _no_links(root, old.parent)  # checked again just before the unlink
-            if _real(old, stat.S_ISREG) and old.resolve().is_relative_to(folder.resolve()):
-                jsonfile.unlink(old, missing_ok=False)
+            def still_ours(old: Path = old) -> bool:
+                # Checked again just before every try, so a retry while a scanner holds the file never
+                # deletes through a link or junction that appeared since.
+                _no_links(root, old.parent)
+                return _real(old, stat.S_ISREG) and old.resolve().is_relative_to(folder.resolve())
+
+            if jsonfile.unlink(old, missing_ok=False, still=still_ours):
                 removed.append(old.relative_to(project.root).as_posix())
         return {"folder": folder.relative_to(project.root).as_posix(), "files": len(written), "removed": removed}
 

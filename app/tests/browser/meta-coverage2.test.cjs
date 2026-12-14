@@ -377,7 +377,7 @@ test("a run's results say which tables were optimized afterwards and which weren
 // ---------- Table health ----------
 
 test("Optimize all with a capacity warning lists its tables; without the tick only the others start", { skip }, async () => {
-  db.optimize.push([{ status: "NotStarted" }, { status: "Failed", warning: true }, { status: "Failed", warning: true }]);
+  db.optimize.push([{ status: "NotStarted" }, { status: "Skipped", warning: true }, { status: "Skipped", warning: true }]);
   await openTab("health", "test");
   const row = page().locator("tbody tr", { hasText: "meta.runs" });
   await row.waitFor();
@@ -410,7 +410,7 @@ test("skipped tables on several warned workspaces, or one, are named in the toas
     { workspace_id: "ws-a", workspace_name: "Sales Test", result: "warning", risk_id: "r1", title: "Busy", tables: ["silver.customers"] },
     { workspace_id: "ws-b", workspace_name: "Ops", result: "warning", risk_id: "r2", title: "Busy too", tables: ["meta.runs"] },
   ];
-  db.optimize.push([{ status: "Failed", warning: true }, { status: "Failed", warning: true }, { status: "Failed", message: "Table is locked" }]);
+  db.optimize.push([{ status: "Skipped", warning: true }, { status: "Skipped", warning: true }, { status: "Failed", message: "Table is locked" }]);
   await openTab("health", "test");
   await page().locator("tbody tr", { hasText: "meta.runs" }).waitFor();
   await page().getByRole("button", { name: "Optimize all in Fabric" }).click();
@@ -422,7 +422,7 @@ test("skipped tables on several warned workspaces, or one, are named in the toas
 
   // One table on one workspace.
   db.check.workspaces = [db.check.workspaces[0]];
-  db.optimize.push([{ status: "Failed", warning: true }]);
+  db.optimize.push([{ status: "Skipped", warning: true }]);
   await page().locator("tbody tr", { hasText: "silver.customers" }).getByRole("button", { name: "Optimize" }).click();
   await dialog().getByRole("checkbox").check();
   await dialog().getByRole("button", { name: "Optimize all 1" }).click();

@@ -207,7 +207,7 @@ def test_maintain_says_a_busy_table_plainly_and_goes_on_to_the_next(monkeypatch)
                         _maintenance_gate=lambda *a: None, _log_fabric_run=lambda r: r | {"status": "NotStarted"})
     rows = [{"lakehouse": "LH_Silver", "schema": "dbo", "table": t, "retention_days": 7} for t in ("orders", "lines")]
     out = CloudMixin._maintain(m, Store(), rows, "dev")
-    assert out[0] == {"table": "dbo.orders", "status": "Failed", "busy": True, "message": busy}
+    assert out[0] == {"table": "dbo.orders", "status": "Skipped", "busy": True, "message": busy}
     assert out[1]["status"] == "NotStarted" and out[1]["job_id"] == "job-2"
 
 

@@ -55,6 +55,8 @@ def test_nothing_earlier_in_the_call_runs(lake):
     ("SELECT 'a\\\\'' AS a, '/*' AS b; ALTER TABLE dbo.sales SET TBLPROPERTIES ('a' = 'b'); SELECT '*/' AS c",
      "ALTER TABLE dbo.sales SET"),
     ("SELECT 'a\\\\'' AS a, '--' AS b; ALTER TABLE dbo.sales SET TBLPROPERTIES ('a' = 'b')", "ALTER TABLE dbo.sales SET"),
+    # only the escape handling refuses this one: the comment before ALTER hides it from the query as written (Fourth)
+    ("SELECT 'it\\\\'s -- x' AS a; /* c */ ALTER TABLE dbo.sales SET TBLPROPERTIES ('a' = 'b')", "ALTER TABLE dbo.sales SET"),
 ])
 def test_a_comment_or_if_exists_doesnt_hide_a_table_property_change(lake, query, said):
     before = config(lake)

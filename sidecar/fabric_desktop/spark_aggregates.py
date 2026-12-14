@@ -55,11 +55,19 @@ def _counted(node: exp.Expr) -> None:
     _cast then writes and the literal 0 is a BIGINT too."""
     outer = _outer(node)
     parent = outer.parent
-    if isinstance(parent, exp.Coalesce) and parent.this is outer:
-        return  # written once already (F.count_if writes coalesce(count_if(x), 0) itself)
+    if isinstance(parent, exp.Coalesce) and parent.this is outer and _zero_only(parent):
+        # written once already (F.count_if writes coalesce(count_if(x), 0) itself), or the user's own with the same
+        # answer; any other fallback, coalesce(count_if(x), 7), is the user's and needs the 0 (WR-930)
+        return
     hold = exp.Null()
     outer.replace(hold)
     hold.replace(exp.Coalesce(this=outer, expressions=[exp.Literal.number(0)]))
+
+
+def _zero_only(coalesce: exp.Coalesce) -> bool:
+    """Whether ``coalesce``'s only fallback is the number 0."""
+    rest = coalesce.expressions
+    return len(rest) == 1 and isinstance(rest[0], exp.Literal) and not rest[0].is_string and rest[0].this == "0"
 
 
 AS_DOUBLE = "kf_spark_as_double"

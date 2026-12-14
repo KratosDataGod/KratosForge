@@ -51,6 +51,10 @@ def test_nothing_earlier_in_the_call_runs(lake):
     ("SELECT 1; /* c */ ALTER TABLE dbo.sales SET TBLPROPERTIES ('a' = 'b')", "ALTER TABLE dbo.sales SET"),
     ("SELECT 1;\\n-- c\\nALTER TABLE dbo.sales SET TBLPROPERTIES ('a' = 'b')", "ALTER TABLE dbo.sales SET"),
     ("SELECT '/*' AS x; ALTER TABLE dbo.sales SET TBLPROPERTIES ('a' = 'b')", "ALTER TABLE dbo.sales SET"),
+    ("SELECT 'it\\\\'s -- x' AS a; ALTER TABLE dbo.sales SET TBLPROPERTIES ('a' = 'b')", "ALTER TABLE dbo.sales SET"),
+    ("SELECT 'a\\\\'' AS a, '/*' AS b; ALTER TABLE dbo.sales SET TBLPROPERTIES ('a' = 'b'); SELECT '*/' AS c",
+     "ALTER TABLE dbo.sales SET"),
+    ("SELECT 'a\\\\'' AS a, '--' AS b; ALTER TABLE dbo.sales SET TBLPROPERTIES ('a' = 'b')", "ALTER TABLE dbo.sales SET"),
 ])
 def test_a_comment_or_if_exists_doesnt_hide_a_table_property_change(lake, query, said):
     before = config(lake)

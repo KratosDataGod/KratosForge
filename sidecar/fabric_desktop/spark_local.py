@@ -598,14 +598,16 @@ _TBLPROPERTIES = re.compile(r"(?:^|;)\s*ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?P<t
 
 
 def _without_comments(query: str) -> str:
-    """``query`` with each -- and /* */ comment outside quotes made a blank, read once from start to end."""
+    """``query`` with each -- and /* */ comment outside quotes made a blank, read once from start to end. In a
+    string a backslash and the character after it are one (\\' doesn't end it)."""
     out, i, n, quote = [], 0, len(query), ""
     while i < n:
         c = query[i]
         if quote:
-            out.append(c)
+            step = 2 if c == "\\" and quote != "`" else 1  # \' inside a string is a quote it holds, as Spark reads it
+            out.append(query[i:i + step])
             quote = "" if c == quote else quote
-            i += 1
+            i += step
         elif c in "'\"`":
             out.append(c)
             quote = c
@@ -627,7 +629,7 @@ def _without_comments(query: str) -> str:
 def _tblproperties_refusal(query: str) -> str | None:
     """Why ``query`` isn't run when one of its statements changes a table's properties, else None. A comment
     anywhere in the statement (ALTER /* c */ TABLE) or IF EXISTS doesn't hide it."""
-    m = _TBLPROPERTIES.search(_without_comments(query))
+    m = _TBLPROPERTIES.search(query) or _TBLPROPERTIES.search(_without_comments(query))  # either one refuses
     if m is None:
         return None
     return (f"ALTER TABLE {m['table']} {m['verb'].upper()} TBLPROPERTIES isn't run from notebook code on this PC, "

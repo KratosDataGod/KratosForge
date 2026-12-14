@@ -1468,12 +1468,12 @@
       "agent": "Fabric and Databricks unified development"
     },
     "WR-954": {
-      "title": "The TBLPROPERTIES refusal sees past SQL comments",
+      "title": "The TBLPROPERTIES check reads statements with comments as Spark does",
       "priority": "P2",
-      "problem": "A comment between keywords could hide a refused TBLPROPERTIES change from the notebook SQL check.",
+      "problem": "Hardening: the notebook SQL check should read comments and string escapes the way Spark does.",
       "acceptance": [
-        "Comments are stripped in one pass, with string escapes read as Spark reads them",
-        "Anything main refused is still refused",
+        "Statements with comments and string escapes are read as Spark reads them",
+        "Everything main refused is still refused",
         "Each new test fails without the fix"
       ],
       "agent": "Lakehouse optimize"
@@ -1527,7 +1527,8 @@
       "problem": "Academy shows Practised and practise, and the DP-600 certification pack shows practise and behaviour.",
       "acceptance": [
         "Visible text uses Practiced, practice and behavior",
-        "The stored state key practised and other identifiers stay as they are, so no data migration"
+        "The stored state key practised and other identifiers stay as they are, so no data migration",
+        "DP-600 pack text changes after the DP-600 drafts (#3844, #3888, #3889) merge, or in step with that lane"
       ],
       "agent": "UX and simplicity oversight"
     },
@@ -1568,7 +1569,7 @@
       "problem": "Inserting text longer than a VARCHAR target is cut silently locally.",
       "acceptance": [
         "The local engine stops as a Fabric Warehouse does",
-        "One live check on kf_tenant_test confirms Fabric's behaviour (needs Chris's tap)"
+        "One live check on kf_tenant_test confirms Fabric's behavior (needs Chris's tap)"
       ],
       "agent": "Build full warehouse development experience"
     },
@@ -1594,19 +1595,19 @@
       "agent": "Finish governance follow-ups"
     },
     "WR-446": {
-      "title": "Decide the class of the lineage_hosts and sql_temp_dir policy keys",
+      "title": "Confirm the policy class of the lineage_hosts and sql_temp_dir keys",
       "priority": "P2",
-      "problem": "Both decide where data is sent or written but are classed as a preference, while a comparable key is LOOSENING.",
+      "problem": "Classification hardening: confirm these two keys have the right policy class, compared with similar keys.",
       "acceptance": [
-        "The class of each is decided with Security",
+        "The class of each is confirmed or changed, with Security",
         "Tests pin the decision"
       ],
       "agent": "Finish governance follow-ups"
     },
     "WR-447": {
-      "title": "Sweep the remaining preference and neutral policy keys for their class",
+      "title": "Confirm the policy class of the remaining preference and neutral keys",
       "priority": "P3",
-      "problem": "38 preference and 2 neutral keys have not been checked against the rule for keys that change where data goes or what is trusted.",
+      "problem": "Classification hardening: 38 preference and 2 neutral keys have not been reviewed against the class rules.",
       "acceptance": [
         "Each key's class is confirmed or changed, with Security",
         "Retention keys are classed consistently, or the difference is recorded"

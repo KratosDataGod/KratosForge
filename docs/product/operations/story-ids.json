@@ -120,7 +120,7 @@
       "thread": "PC live test on kf_tenant_test",
       "workstream": "platform",
       "blocks": [{"first": "WR-810", "last": "WR-849"}],
-      "note": "Bugs found on Chris's PC; WR-810 to WR-823 are aliases of existing stories (listed in the orchestrator's ledger). WR-830 to WR-849 reserved."
+      "note": "Bugs found on Chris's PC; WR-810 to WR-823 are aliases of existing stories (listed in the orchestrator's ledger). WR-824 to WR-830 are taken (824 Windows hardening pop-out close, 825 and 828 Local engine B, 826 Central platform, 827 Governance, 829 close data loss #3825, 830 negative Took #3824); WR-831 to WR-849 reserved."
     },
     {
       "key": "forge-blocks",

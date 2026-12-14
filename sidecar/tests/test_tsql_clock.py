@@ -146,6 +146,20 @@ def test_utc_forms_keep_their_type_inside_another_call(engine):
     assert first(engine, "SELECT YEAR(SYSUTCDATETIME()) - YEAR(GETDATE())") == 0
 
 
+def test_a_clock_column_keeps_its_name(engine):
+    """An unnamed clock column is named after the call, not after the rounding it is written as here."""
+    got = engine.execute("SELECT GETDATE(), SYSUTCDATETIME(), DATEADD(ms, 1, SYSDATETIME())", dialect="tsql")
+    names = [c.get("name") if isinstance(c, dict) else c for c in got["columns"]]
+    assert names[:2] == ["GETDATE()", "SYSUTCDATETIME()"]
+    assert len(names[2]) < 60
+
+
+def test_dateadd_of_a_datetime2_clock(engine):
+    """DATEADD on SYSDATETIME() runs and adds (it stopped on DuckDB 2.0.1 when the clock was a TIMESTAMP_NS)."""
+    assert first(engine, "SELECT DATEDIFF(day, SYSUTCDATETIME(), DATEADD(day, 2, SYSUTCDATETIME()))") == 2
+    assert first(engine, "SELECT DATEDIFF(millisecond, SYSDATETIME(), DATEADD(ms, 5, SYSDATETIME()))") in (5, 6)
+
+
 def test_getutcdate_takes_no_arguments():
     with pytest.raises(ValueError, match="getutcdate function requires 0 argument"):
         translate("SELECT GETUTCDATE(1)")

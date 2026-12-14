@@ -32,7 +32,7 @@ MILLISECONDS_999 = (_NOT_YET + "DATETIMEFROMPARTS with 999 milliseconds isn't ma
 
 
 def _clock(datetime2: bool) -> exp.Expression:
-    kind = "DATETIME2(7)" if datetime2 else "DATETIME"
+    kind = "DATETIME2" if datetime2 else "DATETIME"  # datetime2 is (7); DuckDB keeps it a TIMESTAMP
     return exp.Cast(this=exp.CurrentTimestamp(), to=exp.DataType.build(kind, dialect="tsql"))
 
 
@@ -42,9 +42,18 @@ def clocks(tree: exp.Expression) -> None:
     pass (Msg 174, and a user-defined function)."""
     for node in list(tree.find_all(exp.CurrentTimestamp, exp.Anonymous)):
         if isinstance(node, exp.CurrentTimestamp):
-            node.replace(_clock(bool(node.meta.get(_DATETIME2_CLOCK))))
+            datetime2 = bool(node.meta.get(_DATETIME2_CLOCK))
+            name = "SYSDATETIME()" if datetime2 else "GETDATE()"
         elif node.name.upper() in ("GETUTCDATE", "SYSUTCDATETIME"):
-            node.replace(_clock(node.name.upper() == "SYSUTCDATETIME"))
+            datetime2 = node.name.upper() == "SYSUTCDATETIME"
+            name = f"{node.name.upper()}()"
+        else:
+            continue
+        clock = _clock(datetime2)
+        if isinstance(node.parent, exp.Select) and node.arg_key == "expressions":
+            # A column of its own keeps the call's name, not the cast's whole rounding as DuckDB writes it
+            clock = exp.alias_(clock, name, quoted=True)
+        node.replace(clock)
 
 
 def _is_time(value: exp.Expression, column_types: dict[str, set[str]]) -> bool:

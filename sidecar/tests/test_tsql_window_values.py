@@ -35,6 +35,7 @@ GAPS = [
     ("LAST_VALUE's default frame ends at the row's ties", _at("LAST_VALUE(id) OVER (ORDER BY amt)", 2), 3),
     ("LAST_VALUE's default frame is not the whole partition",
      _at("LAST_VALUE(id) OVER (PARTITION BY g ORDER BY amt)", 1), 1),
+    ("The default frame is RANGE: it takes the row's ties", _at("SUM(id) OVER (ORDER BY amt)", 2), 15),
     ("LAST_VALUE over the whole partition",
      _at("LAST_VALUE(id) OVER (PARTITION BY g ORDER BY id ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)",
          1), 3),

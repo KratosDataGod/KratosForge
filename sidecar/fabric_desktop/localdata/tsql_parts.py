@@ -18,7 +18,7 @@ from collections.abc import Callable
 
 from sqlglot import exp
 
-from . import tsql_datebucket, tsql_isdate, tsql_soundex
+from . import tsql_datebucket, tsql_grouping, tsql_isdate, tsql_soundex
 
 _NOT_YET = "This T-SQL can't be run on the local engine: "
 _ARGUMENTS = {"DATETIME2FROMPARTS": 8, "SMALLDATETIMEFROMPARTS": 5}
@@ -158,6 +158,7 @@ def rewrite(tree: exp.Expression, columns: dict[str, dict[str, dict[str, str]]] 
     DATE_BUCKET's column types."""
     _guard_lambda_names(tree, columns)
     types = _read_columns(tree, columns)
+    tsql_grouping.rewrite(tree)  # WR-746: GROUPING is a tinyint, GROUPING_ID an int
     for sound in reversed(list(tree.find_all(exp.Soundex))):  # WR-742: sqlglot reads SOUNDEX as its own node
         sound.replace(tsql_soundex.soundex(sound.this))
     for call in reversed(list(tree.find_all(exp.Anonymous))):

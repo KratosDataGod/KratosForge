@@ -209,7 +209,7 @@ Set them in **Settings › Advanced › SQL queries**. Your IT team can set any 
 
 A query's memory is the smaller of its share and three quarters of the memory free when it starts, so on a busy PC (other apps holding most of its memory) a large query works within what is left instead of pushing the PC into paging. DuckDB gets half of that as its memory limit and spills what doesn't fit to the temp folder; the other half is for reading the lakehouse's tables, which happens outside DuckDB's limit. The query's process is held to the whole amount: past it, the query stops with a message saying how much memory was free and what to do (close other apps, or narrow the query), instead of being ended by Windows. When even spilling isn't enough within DuckDB's half, the query fails with DuckDB's own out-of-memory message. Results past their retention time, and all but the newest 20, are deleted. Results left by an earlier session are deleted the first time a query runs.
 
-The temp folder holds those spilled results. When you choose one that isn't on a drive inside this PC (a network share, or a mapped or removable drive), Settings shows a warning under the field: others who can open that location may be able to read what's written there. The folder still saves. A folder your organization sets by policy shows no warning.
+The temp folder holds those spilled results. When you choose one that isn't on a drive inside this PC (a network share, or a mapped or removable drive), Settings shows a warning under the field, because others who can open that location may be able to read what's written there. The folder still saves. A folder your organization sets by policy shows no warning.
 
 ## The audit trail
 

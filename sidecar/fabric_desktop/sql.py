@@ -1134,6 +1134,8 @@ def _spark_functions(databricks: bool, statement: exp.Expression) -> exp.Express
             name, args = str(node.this).upper(), list(node.expressions)
             rewritten = _higher_order(node)
             if rewritten is not None:
+                if node.meta.get("kf_complex_arg"):  # spark_complex._ARG: a text cast's map stays its argument (WR-392)
+                    rewritten.meta["kf_complex_arg"] = True
                 node.replace(rewritten)
                 continue
             if name == "BROUND" and len(args) == 1:

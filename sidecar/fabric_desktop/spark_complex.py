@@ -54,6 +54,8 @@ def _parse(text: str) -> exp.Expr:
 def _put(node: exp.Expr, text: str | exp.Expr) -> exp.Expr:
     new = _parse(text) if isinstance(text, str) else text
     new.meta.update({k: v for k, v in node.meta.items() if k.startswith("kf_order")})  # spark_ordering's marks
+    if node.meta.get(_ARG):  # a text cast's argument stays one: CAST(map_concat(m, m2) AS STRING) (WR-392)
+        new.meta[_ARG] = True
     node.replace(new)
     return new
 
@@ -314,7 +316,8 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
     args = [n for n in statement.walk() if n.meta.get(_ARG)]
     for i, arg in enumerate(args):
         arg.meta[_ID] = i
-    map_args = {a.meta[_ID] for n in marked if n.meta[_KEY] in ("size", "explode", "lateral")
+    # a map a rewrite built, under a size, generator or text cast (CAST(map_concat(m, m2) AS STRING), WR-392)
+    map_args = {a.meta[_ID] for n in marked if n.meta[_KEY] in ("size", "explode", "lateral", "text")
                 for a in n.walk() if _ID in a.meta}
     def worked_out(keep: Any, alike: bool = False, overwrite: bool = False) -> dict[int, Any]:
         copy = qualify(statement.copy(), schema=schema, dialect="spark", validate_qualify_columns=False,
@@ -330,9 +333,13 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
                 n.type = typed
         found = {n.meta[_ID]: n.type for n in copy.walk() if _ID in n.meta}
         for n in copy.walk():  # a map a rewrite built (map_filter, map_concat, ...): sqlglot can't type it (WR-370)
-            if n.meta.get(_ID) in map_args and (n.type is None or n.type.is_type(exp.DataType.Type.UNKNOWN)):
+            if n.meta.get(_ID) in map_args and (n.type is None or any(  # array(map_concat(...)): ARRAY<UNKNOWN>
+                    t.is_type(exp.DataType.Type.UNKNOWN) for t in n.type.find_all(exp.DataType))):
                 typed = _value_type(n, seen)
-                if typed is not None and typed.is_type(exp.DataType.Type.MAP):
+                # a map (its keys or values may be untyped: each is then cast to text by what it holds), or an
+                # array or struct of maps, all typed: array(map_concat(m, m2)) cast to STRING (WR-392)
+                if typed is not None and (typed.is_type(exp.DataType.Type.MAP) or typed.is_type(*_COMPLEX) and not any(
+                        t.is_type(exp.DataType.Type.UNKNOWN) for t in typed.find_all(exp.DataType))):
                     found[n.meta[_ID]] = typed
         if alike:  # a column written in several places (sql.spark_text_cast) is typed in some: any of them will do
             typed = {n.sql(): n.type for n in copy.find_all(exp.Column) if n.type is not None

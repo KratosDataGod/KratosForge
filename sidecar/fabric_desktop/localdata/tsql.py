@@ -4835,7 +4835,9 @@ def _date_add_in_range(node: exp.Expression, kind: str) -> None:
     message = _DATE_ADD_OVERFLOW.format(kind=kind)
     if isinstance(outer, exp.LastDay):  # EOMONTH's page names no error, so it has no number here
         message = "EOMONTH''s result is past 9999-12-31 or before 0001-01-01. Check the date and the months you add to it."
-    _checked(node, f"CASE WHEN kf_value < CAST('0001-01-01' AS DATE) OR kf_value >= CAST('10000-01-01' AS DATE) "
+    # a datetime2(7) value is a TIMESTAMP_NS, which DuckDB 2.0.1 can't compare with a DATE; read as TIMESTAMP it can
+    seen = "kf_value" if kind == "date" else "CAST(kf_value AS TIMESTAMP)"
+    _checked(node, f"CASE WHEN {seen} < CAST('0001-01-01' AS DATE) OR {seen} >= CAST('10000-01-01' AS DATE) "
                    f"THEN CAST(error('{message}') AS {to}) ELSE kf_value END")
 
 

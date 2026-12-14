@@ -110,7 +110,7 @@ def test_a_cast_beside_a_changed_column_is_written_again_around_its_value():
     out = spark_text_compare.spark_text_comparison_columns([f"concat(d, {CAST.format('s')}, 'x')"], columns)
     assert out[0] is not None and "kf_frame_text" not in out[0][0]
     assert out[0][0].startswith("CONCAT(") and "LIST_TRANSFORM([s], " in out[0][0]
-    assert "TYPEOF(kf_text) = 'TIMESTAMP WITH TIME ZONE'" in out[0][0]
+    assert "TYPEOF(\"=text\") = 'TIMESTAMP WITH TIME ZONE'" in out[0][0]
 
 
 def test_a_frame_s_scalar_cast_beside_another_fix_runs(spark):

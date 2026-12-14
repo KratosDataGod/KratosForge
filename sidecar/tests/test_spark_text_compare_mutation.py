@@ -92,7 +92,7 @@ def test_in_compares_a_double_as_spark_writes_it_and_a_decimal_as_written(conn):
 
 def test_between_with_ends_of_two_types_casts_the_text_to_each(conn):
     sql = rewrite("SELECT s BETWEEN 1 AND 2.5 FROM t")
-    assert "LIST_TRANSFORM([s], LAMBDA kf_text_cmpx" in sql
+    assert 'LIST_TRANSFORM([s], LAMBDA "=text_cmpx"' in sql
     assert ">= 1 AND" in sql and "<= CAST(2.5 AS DOUBLE)" in sql
     assert answer(conn, "SELECT s BETWEEN 1 AND 2.5 FROM t ORDER BY n") == [(True,), (False,)]
 

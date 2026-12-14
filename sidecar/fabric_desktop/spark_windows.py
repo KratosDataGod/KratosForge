@@ -48,6 +48,25 @@ FRAMED_RANK = ("{name} works over {frame} only, so nothing ran: Spark stops on a
                "Frame ... must match the required frame\"). Remove the ROWS or RANGE clause from its OVER clause.")
 
 
+WHOLE_PARTITION_ONLY = ("{name}() works over a whole partition only, so nothing ran. Spark stops on an ORDER BY or a "
+                        "window frame for it too ([INVALID_WINDOW_SPEC_FOR_AGGREGATION_FUNC]). Use only PARTITION BY "
+                        "in its OVER clause.")
+# Spark's aggregates that take no ORDER BY or frame in a window (WR-198); percentile and percentile_approx do
+_WHOLE_PARTITION = {exp.Median: "median", exp.PercentileCont: "percentile_cont", exp.PercentileDisc: "percentile_disc"}
+
+
+WHOLE_FRAME = "ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING"
+
+
+def whole_partition_refusal(name: str, ordered: bool, frame: str | None) -> str | None:
+    """Why Spark stops on the aggregate ``name`` (lowercase) over a window with an ORDER BY or a frame (its text,
+    upper case, or None), or None. Spark's CheckAnalysis lets an unordered window name its own default frame,
+    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING (Fourth); RANGE or any other frame is refused."""
+    if name in _WHOLE_PARTITION.values() and (ordered or (frame is not None and frame != WHOLE_FRAME)):
+        return WHOLE_PARTITION_ONLY.format(name=name)
+    return None
+
+
 def required_frame(name: str) -> str:
     """The one frame Spark lets the ranking function ``name`` have."""
     return f"{'RANGE' if name == 'cume_dist' else 'ROWS'} BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW"
@@ -197,6 +216,18 @@ def _check_frame_order(window: exp.Expression) -> None:
         spec.set("end_side", "FOLLOWING")
 
 
+def checked_frame(frame: str) -> str:
+    """The DataFrame API's frame (WindowSpec.rowsBetween / rangeBetween, as ROWS BETWEEN ... AND ...) checked as
+    _check_frame_order checks SQL's (WR-927, WR-928): refused (ValueError) when its bounds are the wrong way round,
+    and CURRENT ROW AND 1 PRECEDING written so DuckDB reads it as the empty frame Spark does. Returns the frame."""
+    tree = sqlglot.parse_one(f"SELECT sum(kf_frame) OVER ({frame})", read="duckdb")
+    window = tree.find(exp.Window)
+    if window is None or not isinstance(window.args.get("spec"), exp.WindowSpec):
+        return frame
+    _check_frame_order(window)
+    return cast(exp.Expression, window.args["spec"]).sql("duckdb", unsupported_level=sqlglot.ErrorLevel.RAISE)
+
+
 DISTINCT_WINDOW = ("{call} can't take DISTINCT inside a window (OVER), so nothing ran. Spark stops on it too "
                    "([DISTINCT_WINDOW_FUNCTION_UNSUPPORTED]). Work out the DISTINCT value in a subquery grouped by "
                    "the window's PARTITION BY columns and join it back, or for a count use "
@@ -221,7 +252,11 @@ def check_windows(statement: exp.Expression) -> exp.Expression:
         _check_frame_order(window)
         check_distinct(window)
         func = window.this
-        inner = func.this if isinstance(func, (exp.IgnoreNulls, exp.RespectNulls)) else func
+        inner = func.this if isinstance(func, (exp.IgnoreNulls, exp.RespectNulls, exp.WithinGroup)) else func
+        whole = _WHOLE_PARTITION.get(type(inner)) if isinstance(inner, exp.AggFunc) else None
+        if whole is not None and not window.meta.get("kf_own_window"):
+            _check_whole_partition(window, whole)
+            continue
         if not isinstance(inner, (*_RANKING, *_SHIFTS)) or window.meta.get("kf_own_window"):
             continue
         window.meta[_MINE] = True
@@ -233,6 +268,16 @@ def check_windows(statement: exp.Expression) -> exp.Expression:
         if why:
             raise ValueError(why)
     return statement
+
+
+def _check_whole_partition(window: exp.Window, name: str) -> None:
+    """Refuse median, percentile_cont and percentile_disc over a window with an ORDER BY or a frame (WR-198)."""
+    resolved = _resolved(window)
+    if resolved is None:
+        return  # a name no WINDOW clause defines: DuckDB stops on it
+    order, spec = resolved
+    if why := whole_partition_refusal(name, order is not None and bool(order.expressions), _frame(spec)):
+        raise ValueError(why)
 
 
 _MOST_NAMED = 32  # links of a chain of named windows (w3 AS (w2 ...), w2 AS (w1 ...)) followed
@@ -381,10 +426,13 @@ def over_wrapped(text: str, window: str) -> str | None:
 
 def _ours(prefix: str, call: str, suffix: str) -> bool:
     """Whether ``call`` sits in one of this engine's wrappers, whole: F.collect_set / F.collect_list's
-    COALESCE(list(...) FILTER (...), []), F.expr's kf_cast lambda, or its CAST to DOUBLE[]. A wrapper the notebook
+    COALESCE(list(...) FILTER (...), []), F.count_if's CAST(COALESCE(count_if(...), 0) AS BIGINT), F.expr's kf_cast lambda, or its CAST to DOUBLE[]. A wrapper the notebook
     wrote itself (F.coalesce(F.sum(x), 0), .cast("string")) isn't one: Spark refuses those over a window
     (MISSING_GROUP_BY), so they keep the old text, which DuckDB refuses too."""
-    head, tail = prefix.lower(), suffix.lower()
+    # sql._own_lambda_names writes our kf_cast lambda as "=cast" (WR-385): both spellings are ours
+    head, tail = prefix.lower(), suffix.lower().replace('"=cast"', "kf_cast")
+    if head == "cast(coalesce(":  # F.count_if's 0 for no rows (WR-926: OVER went after the CAST, a parser error)
+        return re.match(r'"?count_if"?\s*\(', call, re.I) is not None and tail == ", 0) as bigint)"
     if head == "coalesce(":
         return (_COLLECTED.match(call) is not None and re.search(r"\bfilter\s*\(", call, re.I) is not None
                 and tail in (", main.list_value())", ", [])"))

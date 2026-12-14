@@ -3,10 +3,13 @@
 The state of development at the end of the last product management cycle. It's replaced each
 cycle, and the history is in Git. The counts come from `python docs/product/tools/product_data.py summary`.
 
-**Product check of 2026-12-13 11:42 UTC, main a5492131.** Covers the PRs merged from #135 to #3925.
+**Product check of 2026-12-13 23:42 UTC, main 99893e08.** Covers the PRs merged from #135 to #3946.
 
 ## Summary
 
+- Evening check, 2026-12-13: 15 PRs merged after a5492131. 1 was product data, and the other 14 were linked by title.
+  No backlog item changed state. A commercial readiness evidence report landed (PB-142), more Databricks/Spark edge
+  cases answer as Spark (PB-140), and the Spark 3.5.5 differential was recaptured twice (PB-103).
 - Morning check, 2026-12-13: 2 PRs merged after 44fd4347, both Databricks/Spark parity (PB-140): window frames the
   wrong way round (#3924) and element_at under ANSI (#3925). No backlog item changed state.
 - Evening check, 2026-12-12: 22 PRs merged after b5de4a5f. 1 was product data, and the other 21 were linked by title.

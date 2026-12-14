@@ -720,6 +720,11 @@ test("Table health on this PC compacts instead and has no V-Order or after-run o
   await page().getByRole("button", { name: "Compact all" }).click();
   await toastSays(/^Skipped 2 tables: Held\.$/);
   assert.ok(!(await page().locator("#toast").getAttribute("class")).includes("error"));
+  // WR-960: on this PC a failure is said first, even beside a row flagged with a warning (Fourth's #3966 note).
+  db.optimize.push([{ status: "Completed" }, { status: "Skipped", warning: true, message: "Warned." }, { status: "Failed", message: "OSError: disk full" }]);
+  await page().getByRole("button", { name: "Compact all" }).click();
+  await toastSays(/^1 of 3 didn't start: OSError: disk full$/);
+  assert.ok((await page().locator("#toast").getAttribute("class")).includes("error"));
 });
 
 test("Table health counts a table whose Delta log is damaged and shows its row as an error", { skip }, async () => {

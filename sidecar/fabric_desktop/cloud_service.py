@@ -623,8 +623,8 @@ class CloudMixin:
                 try:  # the table's own longer retention wins, and a clock out of step keeps more (the job keeps days only)
                     kept, keep = maintenance.fabric_keep_days(uri, days, store.options())
                 except TableNotFoundError:  # not written in this environment yet: no job for a table that isn't there
-                    out.append({"table": label, "status": "Failed", "message": (
-                        f"{label} isn't in OneLake yet, so there's nothing to optimize. Nothing was started.")})
+                    out.append({"table": label, "status": "Skipped", "message": (  # nothing ran, nothing is wrong (WR-960)
+                        f"{label} isn't in OneLake yet, so there's nothing to optimize. Load it first, then run Optimize again.")})
                     continue
                 except RuntimeError as exc:  # its log can't be read, or the skew is past the bound: start nothing
                     out.append({"table": label, "status": "Failed", "message": str(exc)})
@@ -729,8 +729,11 @@ class CloudMixin:
             e = project.entities.get(r["entity"])
             job = jobs.get(f"{e.schema}.{e.table}") if e else None
             if job:
-                r["maintenance"] = ("skipped" if job.get("warning") else "Failed"
-                                    if job.get("status") in ("Failed", "Skipped") else "queued")
+                # "skipped": a capacity warning nobody accepted; "not_started": nothing was started for another
+                # reason (busy, Blocked, not in OneLake yet; WR-960); "Failed": an error stopped it
+                r["maintenance"] = ("skipped" if job.get("warning") and not job.get("error") else
+                                    "not_started" if job.get("status") == "Skipped" else
+                                    "Failed" if job.get("status") == "Failed" else "queued")
                 r["maintenance_message"] = job.get("message", "")
 
     # ---- metadata runs on Fabric capacity (compute = "fabric" in environments.toml)

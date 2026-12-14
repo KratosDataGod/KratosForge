@@ -360,16 +360,21 @@ test("a run's results say which tables were optimized afterwards and which weren
     { entity: "bronze.customers", status: "ok", rows_written: 5, run_id: "r1", maintenance: "queued" },
     { entity: "silver.customers", status: "ok", rows_written: 4, quarantined: 1, run_id: "r2", maintenance: "Failed", maintenance_message: "The capacity is paused" },
     { entity: "gold.sales", status: "ok", rows_written: 3, run_id: "r3", maintenance: "skipped", maintenance_message: "F64 West is 92% used" },
+    { entity: "gold.orders", status: "ok", rows_written: 2, run_id: "r4", maintenance: "not_started", maintenance_message: "Table maintenance is already running on gold.orders in Fabric, so nothing was started." },
   ]);
   await openTab("entities");
   await page().locator(".page-head").getByRole("button", { name: "Run all" }).click();
-  await dialog().getByText("3 of 3 succeeded").waitFor();
+  await dialog().getByText("4 of 4 succeeded").waitFor();
   const rows = dialog().locator(".result-row");
   assert.match(await rows.nth(0).textContent(), /bronze\.customers.*5 rows written.*Optimize queued/);
   assert.match(await rows.nth(1).textContent(), /4 rows written, 1 quarantined.*Optimize not started/);
   assert.strictEqual(await rows.nth(1).locator(".pill-s.wrn").getAttribute("title"), "The capacity is paused");
   assert.match(await rows.nth(2).textContent(), /Not optimized \(capacity warning\)/);
   assert.strictEqual(await rows.nth(2).locator(".pill-s.wrn").getAttribute("title"), "F64 West is 92% used");
+  // WR-960: nothing was started (another run has the table): its own amber pill, the reason as its tooltip.
+  assert.match(await rows.nth(3).textContent(), /gold\.orders.*2 rows written.*Optimize skipped/);
+  assert.doesNotMatch(await rows.nth(3).textContent(), /Optimize not started/);
+  assert.strictEqual(await rows.nth(3).locator(".pill-s.wrn").getAttribute("title"), "Table maintenance is already running on gold.orders in Fabric, so nothing was started.");
   await dialog().locator(".dialog-actions").getByRole("button", { name: "Close" }).click();
   assert.deepStrictEqual(app.errors, []);
 });

@@ -143,7 +143,7 @@ def test_optimize_after_a_run_is_stopped_by_a_blocked_capacity_too(monkeypatch):
     project = SimpleNamespace(entities={"orders": SimpleNamespace(schema="dbo", table="orders")})
     results = [{"entity": "orders", "status": "ok", "rows_written": 5}]
     CloudMixin._after_run(m, project, "dev", store, results)
-    assert results[0]["maintenance"] == "Failed" and "Blocked" in results[0]["maintenance_message"]
+    assert results[0]["maintenance"] == "not_started" and "Blocked" in results[0]["maintenance_message"]
     assert jobs == []
 
 

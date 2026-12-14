@@ -146,10 +146,10 @@
       ],
       "ready": [
         {
-          "story": "WR-446"
+          "story": "WR-448"
         },
         {
-          "story": "WR-447"
+          "story": "WR-449"
         }
       ],
       "backlog": [
@@ -166,9 +166,9 @@
         "Save support bundle (#1679) is merged; Chris's Windows click test isn't recorded"
       ],
       "last_completed": "Week of 12-07: WR-435, WR-436, WR-438 to WR-444 (#3773, #3774, #3777, #3778, #3801 and others). Week of 11-30: WR-422 (#3485), WR-426 to WR-430 (#3631), WR-431 (#3678), WR-432 (#3722), WR-433 (#3737). Week of 11-23: WR-410 audit fail-closed coverage (#3224), WR-411 Event Log anchor failures (#3225), WR-412 deletion proof (#3267), WR-413 (#3268), WR-414 (#3319), WR-416 to WR-421, mutation batch 520. Week of 11-16: WR-405 to WR-409 (#3125, #3126, #3158, #3159), WR-404 (PB-110 slice 2, #2910), WR-402 (#2752), #2258 Group Policy templates, audit and notices hardening (#2926, #2927, #3008, #3032, #3068, #3072, #3088). Earlier: WR-401 (#2282), WR-403 (#2336, #2339, #2426, #2427)",
-      "next_action": "WR-445 template covers every policy key, then WR-446 and WR-447 policy key classes (with Security). #3888 and #3889 (DP-600) stay draft until Chris taps; PB-060 parts C and D need his go. Next free Governance id WR-448.",
+      "next_action": "WR-446 policy key classes (Security agreed; WR-447's sweep folded in), then WR-448 retention floor and WR-449 temp folder warning (UX checks copy). WR-445 closed: the keys left out of the template are left out on purpose and already guarded by a test. #3888 and #3889 (DP-600) stay draft until Chris taps. Next free Governance id WR-450.",
       "active": {
-        "story": "WR-445"
+        "story": "WR-446"
       }
     },
     {
@@ -1583,34 +1583,35 @@
       ],
       "agent": "Build full warehouse development experience"
     },
-    "WR-445": {
-      "title": "The Group Policy template covers every policy setting",
-      "priority": "P2",
-      "problem": "Four policy keys (editor_key_overrides, engine_folder, incident_sla, platform) can be set in policy.json but have no entry in the ADMX/ADML template, and no test checks that direction.",
-      "acceptance": [
-        "Each key has a template entry, or a recorded reason it is file-only",
-        "A test fails when a policy key is missing from the template",
-        "The stale list of keys still to loosen is tidied"
-      ],
-      "agent": "Finish governance follow-ups"
-    },
     "WR-446": {
-      "title": "Confirm the policy class of the lineage_hosts and sql_temp_dir keys",
+      "title": "Confirm the policy class of the lineage_hosts, wh_monitoring_auto and sql_temp_dir keys",
       "priority": "P2",
       "problem": "Classification hardening: confirm these two keys have the right policy class, compared with similar keys.",
       "acceptance": [
         "The class of each is confirmed or changed, with Security",
-        "Tests pin the decision"
+        "Tests pin the decision and keep the IT pages in step with the class list"
       ],
       "agent": "Finish governance follow-ups"
     },
-    "WR-447": {
-      "title": "Confirm the policy class of the remaining preference and neutral keys",
-      "priority": "P3",
-      "problem": "Classification hardening: 38 preference and 2 neutral keys have not been reviewed against the class rules.",
+    "WR-448": {
+      "title": "Retention deletes keep the 30-day floor themselves",
+      "priority": "P2",
+      "problem": "Hardening: the audit and receipt prune functions rely on the settings layer for the minimum day count, and a duplicate minimum constant is unused.",
       "acceptance": [
-        "Each key's class is confirmed or changed, with Security",
-        "Retention keys are classed consistently, or the difference is recorded"
+        "Both prune functions refuse a count under the settings minimum",
+        "One minimum constant",
+        "Tests cover each"
+      ],
+      "agent": "Finish governance follow-ups"
+    },
+    "WR-449": {
+      "title": "Warn when the SQL temp folder is not on a fixed local drive",
+      "priority": "P3",
+      "problem": "Spill files and result snapshots can land on a share or removable drive without notice.",
+      "acceptance": [
+        "A warning, not a refusal, when the folder is on a share or removable drive",
+        "UX checks the copy",
+        "Tests cover fixed, share and removable paths"
       ],
       "agent": "Finish governance follow-ups"
     }

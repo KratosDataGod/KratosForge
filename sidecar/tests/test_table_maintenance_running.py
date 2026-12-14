@@ -386,3 +386,30 @@ def test_the_record_is_in_the_apps_data_folder(monkeypatch, tmp_path):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     fresh = importlib.reload(maintenance_jobs)  # this test's own path(), not the one every test is given
     assert fresh.path() == service.data_dir() / "table_maintenance_jobs.json"
+
+
+def test_a_finished_job_is_no_longer_kept_by_this_process():
+    """WR-955: a job this process started is forgotten once its lakehouse's runs show it finished, so the
+    process's own list doesn't grow for as long as the app runs; a job in another lakehouse is kept."""
+    fabric = Fabric()
+    c = client(fabric)
+    fabric_api._MAINTENANCE_STARTED["elsewhere"] = maintenance_jobs.key("lh2", "dbo", "orders")
+    assert c.run_table_maintenance("ws1", "lh1", "orders", "dbo") == "job-1"
+    fabric.runs[0]["status"] = "Completed"
+    assert c.run_table_maintenance("ws1", "lh1", "orders", "dbo") == "job-2"
+    assert set(fabric_api._MAINTENANCE_STARTED) == {"elsewhere", "job-2"}
+
+
+def test_a_job_forgotten_while_fabric_still_runs_it_still_stops_a_start(monkeypatch):
+    """Fabric's list missed it once, so it was forgotten here; listed again as running, it stops a start."""
+    monkeypatch.setattr(maintenance_jobs, "known", lambda: {})
+    fabric = Fabric()
+    c = client(fabric)
+    c.run_table_maintenance("ws1", "lh1", "orders", "dbo")
+    hidden = fabric.runs.pop()
+    c.run_table_maintenance("ws1", "lh1", "customers", "dbo")
+    assert "job-1" not in fabric_api._MAINTENANCE_STARTED
+    fabric.runs.insert(0, hidden)
+    with pytest.raises(FabricError, match="wasn't started from KratosForge on this PC") as exc:
+        c.run_table_maintenance("ws1", "lh1", "orders", "dbo")
+    assert exc.value.code == MAINTENANCE_BUSY

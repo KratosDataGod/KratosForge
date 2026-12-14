@@ -44,8 +44,28 @@ def test_nothing_earlier_in_the_call_runs(lake):
     assert status == "error"  # the view before it wasn't made
 
 
+@pytest.mark.parametrize("query, said", [  # WR-954: comments anywhere, and IF EXISTS, don't hide it
+    ("ALTER /* c */ TABLE dbo.sales SET TBLPROPERTIES ('a' = 'b')", "ALTER TABLE dbo.sales SET"),
+    ("ALTER TABLE dbo.sales /* c */ SET TBLPROPERTIES ('a' = 'b')", "ALTER TABLE dbo.sales SET"),
+    ("ALTER TABLE IF EXISTS dbo.sales UNSET TBLPROPERTIES ('a')", "ALTER TABLE dbo.sales UNSET"),
+    ("SELECT 1; /* c */ ALTER TABLE dbo.sales SET TBLPROPERTIES ('a' = 'b')", "ALTER TABLE dbo.sales SET"),
+    ("SELECT 1;\\n-- c\\nALTER TABLE dbo.sales SET TBLPROPERTIES ('a' = 'b')", "ALTER TABLE dbo.sales SET"),
+    ("SELECT '/*' AS x; ALTER TABLE dbo.sales SET TBLPROPERTIES ('a' = 'b')", "ALTER TABLE dbo.sales SET"),
+    ("SELECT 'it\\\\'s -- x' AS a; ALTER TABLE dbo.sales SET TBLPROPERTIES ('a' = 'b')", "ALTER TABLE dbo.sales SET"),
+    ("SELECT 'a\\\\'' AS a, '/*' AS b; ALTER TABLE dbo.sales SET TBLPROPERTIES ('a' = 'b'); SELECT '*/' AS c",
+     "ALTER TABLE dbo.sales SET"),
+    ("SELECT 'a\\\\'' AS a, '--' AS b; ALTER TABLE dbo.sales SET TBLPROPERTIES ('a' = 'b')", "ALTER TABLE dbo.sales SET"),
+])
+def test_a_comment_or_if_exists_doesnt_hide_a_table_property_change(lake, query, said):
+    before = config(lake)
+    status, text = run(f"spark.sql(\"{query}\")")
+    assert status == "error" and f"{said} TBLPROPERTIES {REFUSED}" in text and "Parser Error" not in text
+    assert config(lake) == before
+
+
 @pytest.mark.parametrize("query", [
     "SELECT 'ALTER TABLE t SET TBLPROPERTIES' AS words",
+    "SELECT '-- x' AS a, 'ALTER TABLE t SET TBLPROPERTIES' AS b",
     "SELECT 1 AS tblproperties",
 ])
 def test_the_words_elsewhere_arent_refused(lake, query):

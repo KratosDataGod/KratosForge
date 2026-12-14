@@ -130,3 +130,11 @@ def test_duckdbs_error_through_pyarrow_is_in_tsqls_words():
     assert isinstance(said, OSError)
     assert "Arithmetic overflow error converting expression to data type tinyint" in str(said)
     assert not _DUCKDB_ERROR.match("[Errno 2] No such file or directory")  # an OS error of its own stays as it is
+
+
+def test_duckdb_text_with_no_mapping_stays_the_same_oserror():
+    """DuckDB's text that SQL Server has no certain words for comes back as the very same OSError."""
+    from fabric_desktop.localdata.engine import _as_warehouse_says
+
+    raised = OSError("IO Error: Cannot open file \"x.parquet\": No such file or directory")
+    assert _as_warehouse_says(raised, {"sql": "SELECT 1", "kind": "select"}) is raised

@@ -166,16 +166,20 @@ def rename(src: str | os.PathLike[str], dst: str | os.PathLike[str]) -> None:
             time.sleep(REPLACE_BACKOFF * (2 ** attempt))
 
 
-def unlink(path: str | os.PathLike[str]) -> None:
-    """Remove ``path`` if it is there, waiting out Windows refusing it (PermissionError) while a virus
-    scanner or the indexer has it open, as ``replace`` does; still refused after that, the error."""
+def unlink(path: str | os.PathLike[str], missing_ok: bool = True) -> None:
+    """Remove ``path`` (if it is there, unless ``missing_ok`` is False), waiting out Windows refusing it
+    (PermissionError) while a virus scanner or the indexer has it open, as ``replace`` does: about 1.5 s,
+    then the error, naming the file and, where Windows says, the program."""
     for attempt in range(REPLACE_ATTEMPTS):
         try:
-            Path(path).unlink(missing_ok=True)
+            Path(path).unlink(missing_ok=missing_ok)
             return
-        except PermissionError:
+        except PermissionError as exc:
             if attempt == REPLACE_ATTEMPTS - 1:
-                raise
+                held = file_locks.locked_error(exc, path, "deleted")
+                if held is None:
+                    raise
+                raise held from exc
             time.sleep(REPLACE_BACKOFF * (2 ** attempt))
 
 

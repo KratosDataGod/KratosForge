@@ -237,3 +237,70 @@ def test_renaming_a_notebook_waits_out_a_scanner_on_its_file_and_its_resources(t
         notebook._rename_with_resources(folder / "Old.ipynb", folder / "New.ipynb", "New")
     assert (folder / "New.ipynb").exists() and not (folder / "Old.ipynb").exists()
     assert "Old.ipynb" in refused, "the notebook's file was held once and still renamed"
+
+
+def test_unlink_names_the_file_when_it_stays_held_and_can_insist_it_was_there(tmp_path, monkeypatch):
+    target = tmp_path / "Sales.ipynb"
+    target.write_text("{}")
+
+    def held(self, missing_ok=False):
+        exc = PermissionError(13, "being used by another process")
+        exc.winerror = 32  # ERROR_SHARING_VIOLATION, as Windows sets it
+        raise exc
+
+    monkeypatch.setattr(own_time(monkeypatch, jsonfile), "sleep", lambda s: None)
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(Path, "unlink", held)
+        with pytest.raises(PermissionError, match="Sales.ipynb couldn't be deleted because"):
+            jsonfile.unlink(target)
+    assert target.exists()
+    with pytest.raises(FileNotFoundError):
+        jsonfile.unlink(tmp_path / "gone.sql", missing_ok=False)
+    jsonfile.unlink(tmp_path / "gone.sql")  # missing is fine by default
+
+
+def test_deleting_a_notebook_waits_out_a_scanner_on_its_file(tmp_path, monkeypatch):
+    from fabric_desktop import notebook_files
+    from fabric_desktop.notebook import NotebookShelf
+
+    shelf = NotebookShelf(tmp_path / "app" / "notebooks")
+    notebook_files.create(shelf, "Sales", None, [{"type": "code", "source": "x = 1"}], None, None, None)
+    src, real, refused = shelf.folder / "Sales.ipynb", Path.unlink, []
+    assert src.exists()
+
+    def scanned_once(self, missing_ok=False):
+        if self == src and not refused:
+            refused.append(1)
+            raise PermissionError(13, "being used by another process")
+        return real(self, missing_ok=missing_ok)
+
+    monkeypatch.setattr(own_time(monkeypatch, jsonfile), "sleep", lambda s: None)
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(Path, "unlink", scanned_once)
+        notebook_files.delete(shelf, "Sales", [])
+    assert refused and not src.exists()
+    assert [r["name"] for r in notebook_files.deleted(shelf)] == ["Sales"]
+
+
+
+def test_deleting_a_saved_query_waits_out_a_scanner(tmp_path, monkeypatch):
+    from fabric_desktop import sql_queries_service
+
+    path, real, refused = tmp_path / "Sales.sql", Path.unlink, []
+    path.write_text("select 1")
+
+    def scanned_once(self, missing_ok=False):
+        if self == path and not refused:
+            refused.append(1)
+            raise PermissionError(13, "being used by another process")
+        return real(self, missing_ok=missing_ok)
+
+    class Svc(sql_queries_service.SqlQueriesMixin):
+        def _template_file(self, *args):
+            return path
+
+    monkeypatch.setattr(own_time(monkeypatch, jsonfile), "sleep", lambda s: None)
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(Path, "unlink", scanned_once)
+        assert Svc().sql_query_delete("mine", "Sales.sql")["deleted"]
+    assert refused and not path.exists()

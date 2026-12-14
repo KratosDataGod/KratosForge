@@ -1002,9 +1002,13 @@ class LocalEngine:
                                   "seconds": round(time.monotonic() - step_started, 3)})
                 try:
                     yield result, run
-                except duckdb.Error as exc:
-                    # DuckDB 2.0 runs the last query as its result is read, so its error comes from here
+                except (duckdb.Error, OSError) as exc:
+                    # DuckDB 2.0 runs the last query as its result is read, so its error comes from here: as
+                    # DuckDB's own error, or now and then as pyarrow's OSError with DuckDB's text (WR-746)
                     if dialect != "tsql" or isinstance(exc, duckdb.InterruptException) or not statements:
+                        raise
+                    if isinstance(exc, OSError) and (str(exc).startswith("INTERRUPT Error")
+                                                     or not _DUCKDB_ERROR.match(str(exc))):
                         raise
                     said = _as_warehouse_says(exc, statements[-1])
                     if said is exc:
@@ -2229,11 +2233,15 @@ def _refused_in_script(said: Exception, where: "tsql.InScript") -> str:
             "because every statement is checked before the first one runs.")
 
 
+# How DuckDB's own errors start ("Out of Range Error: ..."), also when pyarrow's reader passes one on as OSError
+_DUCKDB_ERROR = re.compile(r"^[A-Z][A-Za-z ]* Error: ")
+
+
 def _as_warehouse_says(exc: Exception, step: dict[str, Any]) -> Exception:
     """WR-233: a DuckDB error from a T-SQL statement in SQL Server's words where they map with certainty, and
     without a suggestion of DuckDB's own system tables; DuckDB's text goes to the log for support."""
     text = str(exc)
-    if not isinstance(exc, duckdb.Error):
+    if not isinstance(exc, (duckdb.Error, OSError)):
         words = tsql_errors.numbered(tsql_errors.own(text))  # WR-234: such as the duplicate CTE name (WR-738: 213)
         return exc if words == text else _same_kind(exc, words)
     mapped = tsql_errors.warehouse(text, step.get("sql") or "", step.get("kind") or "")

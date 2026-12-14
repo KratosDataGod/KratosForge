@@ -118,3 +118,15 @@ def test_grouping_is_a_tinyint_in_arithmetic(engine):
 def test_grouping_orders_totals_last(engine):
     rows = engine.execute(f"SELECT g FROM {_S} GROUP BY ROLLUP (g) ORDER BY GROUPING(g), g", dialect="tsql")["rows"]
     assert rows == [[None], ["A"], ["B"], [None]]
+
+
+def test_duckdbs_error_through_pyarrow_is_in_tsqls_words():
+    """DuckDB 2.0 runs a query as its result streams, and pyarrow's reader now and then passes DuckDB's error on as
+    OSError: it gets SQL Server's words as DuckDB's own error does (it came out as DuckDB's text, now and then)."""
+    from fabric_desktop.localdata.engine import _DUCKDB_ERROR, _as_warehouse_says
+
+    said = _as_warehouse_says(OSError("Out of Range Error: Overflow in addition of UINT8 (1 + 255)!"),
+                              {"sql": "SELECT 1", "kind": "select"})
+    assert isinstance(said, OSError)
+    assert "Arithmetic overflow error converting expression to data type tinyint" in str(said)
+    assert not _DUCKDB_ERROR.match("[Errno 2] No such file or directory")  # an OS error of its own stays as it is

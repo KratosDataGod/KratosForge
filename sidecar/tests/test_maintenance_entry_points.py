@@ -122,7 +122,7 @@ def test_a_blocked_workspace_starts_no_maintenance_job_and_changes_no_table(monk
     m, jobs, retention = mixin({"ws-dev": paused, "ws-serve": _optimize_capacity("running")}, monkeypatch)
     out = CloudMixin._maintain(m, Store(), ROWS, "dev")
     assert [(r["table"], r["status"], r.get("blocked", False)) for r in out] == [
-        ("dbo.orders", "Failed", True), ("dbo.lines", "Failed", True), ("dbo.sales", "NotStarted", False)]
+        ("dbo.orders", "Skipped", True), ("dbo.lines", "Skipped", True), ("dbo.sales", "NotStarted", False)]
     assert "capacity check is Blocked" in out[0]["message"] and "Nothing was changed" in out[0]["message"]
     assert [a[1] for a in jobs] == ["lh-gold"]  # only the running capacity's table
     assert retention == ["abfss://LH_Gold/dbo/sales"]  # a Blocked table's properties aren't touched either

@@ -668,7 +668,7 @@ def test_maintenance_with_no_accepted_warnings_says_why_a_warned_workspace_waits
     m = SimpleNamespace(_maintenance_capacity=lambda ws: WARNED if ws == "ws-dev" else None)
     m._maintenance_gate = lambda *a: CloudMixin._maintenance_gate(m, *a)
     out = CloudMixin._maintain(m, TwoWorkspaces(), [dict(TABLES[0], retention_days=7)], "dev")
-    assert [(r["status"], r["message"][:33]) for r in out] == [("Failed", "Not optimized (capacity warning):")]
+    assert [(r["status"], r["message"][:33]) for r in out] == [("Skipped", "Not optimized (capacity warning):")]
 
 
 def test_maintenance_on_this_pc_waits_up_to_two_minutes_for_the_tables_lease(tmp_path, monkeypatch):

@@ -138,3 +138,23 @@ def test_duckdb_text_with_no_mapping_stays_the_same_oserror():
 
     raised = OSError("IO Error: Cannot open file \"x.parquet\": No such file or directory")
     assert _as_warehouse_says(raised, {"sql": "SELECT 1", "kind": "select"}) is raised
+
+
+@pytest.mark.parametrize("raised, expect, words", [
+    # DuckDB's error, passed on by pyarrow as the result streams: SQL Server's words
+    ("Out of Range Error: Overflow in addition of UINT8 (1 + 255)!", OSError,
+     "Arithmetic overflow error converting expression to data type tinyint"),
+    ("[Errno 5] Input/output error", OSError, r"\[Errno 5\] Input/output error"),  # an OS error: as it was
+    ("INTERRUPT Error: Interrupted!", RuntimeError, "stopped the query part way through"),  # the interrupt branch
+])
+def test_an_oserror_while_the_result_streams(engine, monkeypatch, raised, expect, words):
+    """The streaming path's catch: an OSError that reading the result raises is translated only when it is DuckDB's
+    text, and an interrupt still goes to the interrupt branch."""
+    from fabric_desktop.localdata import engine as engine_module
+
+    def failing(*_args, **_kwargs):
+        raise OSError(raised)
+
+    monkeypatch.setattr(engine_module, "_collect", failing)
+    with pytest.raises(expect, match=words):
+        engine.execute("SELECT 1", dialect="tsql")

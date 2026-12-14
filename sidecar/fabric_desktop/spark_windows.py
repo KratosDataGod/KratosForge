@@ -48,6 +48,25 @@ FRAMED_RANK = ("{name} works over {frame} only, so nothing ran: Spark stops on a
                "Frame ... must match the required frame\"). Remove the ROWS or RANGE clause from its OVER clause.")
 
 
+WHOLE_PARTITION_ONLY = ("{name}() works over a whole partition only, so nothing ran. Spark stops on an ORDER BY or a "
+                        "window frame for it too ([INVALID_WINDOW_SPEC_FOR_AGGREGATION_FUNC]). Use only PARTITION BY "
+                        "in its OVER clause.")
+# Spark's aggregates that take no ORDER BY or frame in a window (WR-198); percentile and percentile_approx do
+_WHOLE_PARTITION = {exp.Median: "median", exp.PercentileCont: "percentile_cont", exp.PercentileDisc: "percentile_disc"}
+
+
+WHOLE_FRAME = "ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING"
+
+
+def whole_partition_refusal(name: str, ordered: bool, frame: str | None) -> str | None:
+    """Why Spark stops on the aggregate ``name`` (lowercase) over a window with an ORDER BY or a frame (its text,
+    upper case, or None), or None. Spark's CheckAnalysis lets an unordered window name its own default frame,
+    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING (Fourth); RANGE or any other frame is refused."""
+    if name in _WHOLE_PARTITION.values() and (ordered or (frame is not None and frame != WHOLE_FRAME)):
+        return WHOLE_PARTITION_ONLY.format(name=name)
+    return None
+
+
 def required_frame(name: str) -> str:
     """The one frame Spark lets the ranking function ``name`` have."""
     return f"{'RANGE' if name == 'cume_dist' else 'ROWS'} BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW"
@@ -233,7 +252,11 @@ def check_windows(statement: exp.Expression) -> exp.Expression:
         _check_frame_order(window)
         check_distinct(window)
         func = window.this
-        inner = func.this if isinstance(func, (exp.IgnoreNulls, exp.RespectNulls)) else func
+        inner = func.this if isinstance(func, (exp.IgnoreNulls, exp.RespectNulls, exp.WithinGroup)) else func
+        whole = _WHOLE_PARTITION.get(type(inner)) if isinstance(inner, exp.AggFunc) else None
+        if whole is not None and not window.meta.get("kf_own_window"):
+            _check_whole_partition(window, whole)
+            continue
         if not isinstance(inner, (*_RANKING, *_SHIFTS)) or window.meta.get("kf_own_window"):
             continue
         window.meta[_MINE] = True
@@ -245,6 +268,16 @@ def check_windows(statement: exp.Expression) -> exp.Expression:
         if why:
             raise ValueError(why)
     return statement
+
+
+def _check_whole_partition(window: exp.Window, name: str) -> None:
+    """Refuse median, percentile_cont and percentile_disc over a window with an ORDER BY or a frame (WR-198)."""
+    resolved = _resolved(window)
+    if resolved is None:
+        return  # a name no WINDOW clause defines: DuckDB stops on it
+    order, spec = resolved
+    if why := whole_partition_refusal(name, order is not None and bool(order.expressions), _frame(spec)):
+        raise ValueError(why)
 
 
 _MOST_NAMED = 32  # links of a chain of named windows (w3 AS (w2 ...), w2 AS (w1 ...)) followed

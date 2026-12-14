@@ -67,5 +67,5 @@ def test_nested_map_concat_grows_the_sql_linearly(shape, outer):
             query = shape.format(query)
         return len(sql.duckdb_sql(sql.parse(f"SELECT {outer.format(query)} FROM t", "spark")[-1]))
     sizes = [size(depth) for depth in range(1, 7)]
-    steps = [b - a for a, b in zip(sizes, sizes[1:])]
+    steps = [b - a for a, b in zip(sizes, sizes[1:], strict=False)]
     assert max(steps) <= 2 * min(steps) and sizes[-1] < 8 * sizes[0], sizes

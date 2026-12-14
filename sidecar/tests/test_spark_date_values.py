@@ -89,7 +89,7 @@ def test_nested_hour_minute_and_second_read_their_argument_once():
         for fn in (("second", "minute", "hour") * 2)[:depth]:  # six deep: tens of seconds when its SQL multiplied
             query = f"{fn}({query})"
         text = sql.duckdb_sql(sql.parse(f"SELECT {query} n FROM VALUES ('13:45:12'), ('x') v(t)", "spark")[-1])
-        return len(re.findall(r"\bt\b", text)), len(text), query
+        return len(re.findall(r"(?<!=)\bt\b", text)), len(text), query
     (one_reads, one_size, _), (six_reads, six_size, query) = translated(1), translated(6)
     assert six_reads == one_reads, (one_reads, six_reads)
     assert six_size <= 2 * 6 * one_size, (one_size, six_size)  # about linear: a factor per level is millions

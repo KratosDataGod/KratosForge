@@ -3528,13 +3528,14 @@ _NOT_A_VARIABLE = (exp.Column, exp.Table, exp.TableAlias, exp.Alias)
 
 def _own_name(name: str) -> str:
     """This PC's lambda variable ``name`` as _own_lambda_names writes it: kf_once as "=once", __kf_i as "__=i". It is as
-    long as the name, quotes and all, so the SQL grows no longer; "=" is a character no Delta column name has."""
+    long as the name, quotes and all, so the SQL grows no longer. A column can only have such a name when it is quoted
+    (`=once`), which a notebook seldom writes: those few names still clash, as kf_ ones did before (WR-385)."""
     return name.replace("kf_", "=", 1)
 
 
 def _own_lambda_names(statement: exp.Expr) -> None:
-    """Each of this PC's lambda variables renamed in quotes, as "=once" for kf_once (_own_name), a name no Spark
-    or Delta column can have unquoted (WR-385). DuckDB binds a table column before a lambda variable of the
+    """Each of this PC's lambda variables renamed in quotes, as "=once" for kf_once (_own_name), a name a Spark
+    column can have only when quoted (`=once`), which still clashes (WR-385). DuckDB binds a table column before a lambda variable of the
     same name in kf_once.kf_a and in a struct literal, so a column named kf_once stopped every read-once rewrite,
     and one named kf_p was read in place of map_filter's entries. Only a name inside the lambda that binds it is
     renamed, so a user's column of that name elsewhere keeps it. One walk, so the time grows linearly."""

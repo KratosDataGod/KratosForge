@@ -102,6 +102,39 @@ def _on_network(folder: Path) -> bool:
         return False
 
 
+_DRIVE_FIXED = 3  # GetDriveTypeW: a drive inside this PC (2 removable, 4 network, 5 CD, 6 RAM disk)
+
+
+def _drive_type(root: str) -> int:
+    import ctypes
+    return int(ctypes.windll.kernel32.GetDriveTypeW(root))
+
+
+def folder_on_this_pc(text: str, drive_type: Callable[[str], int] | None = None) -> bool | None:
+    """Whether the folder ``text`` names is on a drive inside this PC (WR-449): False for a share, in any
+    form, or a drive letter Windows reports as removable, a network drive, a CD or a RAM disk; True for a
+    fixed drive; None when it can't tell (an empty or relative path, a drive with no root, or not
+    Windows), which warns of nothing. Reads only; the folder needn't exist."""
+    text = win_paths.plain(str(text or "").strip())
+    if not text:
+        return None
+    if win_paths.is_share(text):
+        return False
+    if len(text) < 3 or text[1] != ":" or text[2] not in "\\/" or not text[0].isalpha():
+        return None
+    if drive_type is None:
+        if sys.platform != "win32":
+            return None
+        drive_type = _drive_type
+    try:
+        kind = drive_type(f"{text[:2]}\\")
+    except (OSError, AttributeError):
+        return None
+    if kind in (0, 1):  # unknown, or no such root
+        return None
+    return kind == _DRIVE_FIXED
+
+
 def data_folder_check(folder: Path, free: Callable[[Path], int] = lambda p: shutil.disk_usage(p).free,
                       network: Callable[[Path], bool] = _on_network) -> dict[str, Any]:
     """The data folder row: where the app keeps notebooks, settings, the engine and local tables, and

@@ -208,8 +208,11 @@ def spark_complex_results(statement: exp.Expression, ansi: bool = False) -> exp.
             nulls = " OR ".join(f"{{{m}}} IS NULL" for m in maps)
             keys = " + ".join(f"ARRAY_LENGTH(MAP_KEYS({{{m}}}))" for m in maps)
             stop = exp.Literal.string(_MAP_KEYS).sql("duckdb").replace("{", "{{").replace("}", "}}")
-            _put(node, _once(f"CASE WHEN {nulls} THEN NULL WHEN ARRAY_LENGTH(MAP_KEYS({joined})) < {keys} "
-                             f"THEN ERROR({stop}) ELSE {joined} END", **maps))
+            # placed, not rebuilt from text, and read once when a map holds a call written later (map('q', size(m))):
+            # a copy of that call isn't one the later fix reaches (WR-387)
+            later = any(n.meta.get(_WRITTEN) for m in maps.values() for n in m.walk())
+            _put(node, _placed(f"CASE WHEN {nulls} THEN NULL WHEN ARRAY_LENGTH(MAP_KEYS({joined})) < {keys} "
+                               f"THEN ERROR({stop}) ELSE {joined} END", read_once=later, **maps))
     # inner first, each put in the outer one as its tree: size(map('x', size(m))) keeps its inner size's mark (WR-370)
     for node in _mine(reversed(list(statement.find_all(exp.ArraySize)))):
         if node.meta.get(spark_sql_names._NAME) == "array_size":  # NULL for NULL, and arrays only, as in Spark
@@ -232,8 +235,10 @@ def spark_complex_results(statement: exp.Expression, ansi: bool = False) -> exp.
             lateral.meta["kf_complex_source"] = call.this.copy()
             lateral.meta[_POS] = isinstance(call, exp.Posexplode)
             if lateral.args.get("outer"):
-                call.set("this", _parse(_once("CASE WHEN {a} IS NULL OR ARRAY_LENGTH({a}) = 0 THEN [NULL] ELSE {a} END",
-                                              a=call.this)))
+                # placed, read once when it holds a call written later (array(size(m)), WR-387)
+                later = any(n.meta.get(_WRITTEN) for n in call.this.walk())
+                call.set("this", _placed("CASE WHEN {a} IS NULL OR ARRAY_LENGTH({a}) = 0 THEN [NULL] ELSE {a} END",
+                                         read_once=later or bool(call.this.find(*_VOLATILE)), a=call.this))
             source = (_once_arg(call.this) or call.this.find(exp.Is).this) if lateral.args.get("outer") else call.this
             source.meta[_ARG] = True
     for node in _mine(list(statement.find_all(exp.Explode))):
@@ -376,10 +381,11 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
         return _unmark(statement)
     # to_json is written last, innermost first, from its argument as the other fixes leave it
     json_types = [(n, types.get(n.this.meta.get(_ID, -1))) for n in to_json]
-    sizes = iter(reversed([n for n in marked if n.meta.get(_KEY) == "size"]))
-    # a size inside another's argument (size(map('x', size(m)))) first: the outer one is written from its argument's
-    # text, where an inner one not yet written would keep the array form (WR-370)
-    marked = [next(sizes) if n.meta.get(_KEY) == "size" else n for n in marked]
+    # every size first, innermost first: an outer size (size(map('x', size(m)))) is written from its argument's text,
+    # where an inner one not yet written would keep the array form (WR-370), and so are explode and sequence, which
+    # left a size of a map inside them as ARRAY_LENGTH (explode(map('x', size(m))), sequence(1, size(m)), WR-387)
+    marked = ([n for n in reversed(marked) if n.meta.get(_KEY) == "size"]
+              + [n for n in marked if n.meta.get(_KEY) != "size"])
     for node in marked:
         if any(node is n for n in to_json):
             node.meta.pop(_KEY)
@@ -388,10 +394,14 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
         source = node.meta.pop("kf_complex_source", None)
         plain = bool(node.meta.pop(_PLAIN, False))
         # a shift's own argument, not the shift itself when it is in turn another fix's argument (typeof)
-        found = next((a for a in node.walk() if a.meta.get(_ARG) and not (kind in ("int_shift", "sequence") and a is node)),
-                     None)  # a sequence that is in turn typeof's argument: its start (WR-375)
+        # never the node itself: a shift or sequence that is in turn typeof's argument (its start, WR-375), or a size
+        # that is a sequence's stop (sequence(1, size(m)), WR-387)
+        found = next((a for a in node.walk() if a.meta.get(_ARG) and not (kind in ("int_shift", "sequence", "size")
+                                                                            and a is node)), None)
         if kind == "reverse":
             continue  # written by _reverse_arrays, innermost first, once every other fix is in
+        if kind == "text" and _sized_first(node):
+            continue  # CAST(size(m) AS STRING): the count is text as DuckDB writes it, never the map (WR-388)
         if found is None:
             continue
         arg = found
@@ -409,7 +419,8 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
         if dtype is None or dtype.is_type(exp.DataType.Type.UNKNOWN, exp.DataType.Type.NULL):
             continue
         is_map = dtype.is_type(exp.DataType.Type.MAP)
-        value = source if source is not None else arg
+        # a generator reads its map as it is now, with the sizes inside it written (explode(map('x', size(m))), WR-387)
+        value = arg if kind in ("lateral", "explode") else source if source is not None else arg
         if kind == "size" and is_map:
             node.replace(_size_tree(value, True, bool(node.meta.get(_ANSI))))
         elif kind == "sequence":
@@ -432,6 +443,17 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
     for node, json_type in reversed(json_types):
         _to_json(node, json_type)
     return _unmark(statement)
+
+
+def _sized_first(node: exp.Expr) -> bool:
+    """Whether a size this module wrote comes before any marked argument in ``node`` (a text cast): then what is
+    cast is that count, or arithmetic on it, though the map inside the size is marked too (WR-388)."""
+    for n in node.walk():
+        if n is not node and n.meta.get(_SIZED):
+            return True
+        if n.meta.get(_ARG):
+            return False
+    return False
 
 
 _INT_SHIFTED = (exp.DataType.Type.TINYINT, exp.DataType.Type.SMALLINT, exp.DataType.Type.INT)

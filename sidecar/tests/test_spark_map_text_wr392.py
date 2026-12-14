@@ -51,3 +51,21 @@ def run(request):
 def test_a_built_map_cast_to_text_reads_as_in_spark(run, code, want):
     rows = run(f"SELECT {code} FROM t")
     assert rows is not None and len(rows) == 1 and rows[0][0] == want, rows
+
+
+@pytest.mark.parametrize("shape, outer", [("map_concat({}, map('x', size(m2)))", "{}"),
+                                          ("map_concat(map('k', size({})), m2)", "{}"),
+                                          ("map_concat({}, map('x', size(m2)))", "CAST({} AS STRING)")])
+def test_nested_map_concat_grows_the_sql_linearly(shape, outer):
+    # each level adds the same length: map_concat reads its maps once when one holds a call written later
+    # (a size), so a copy per level would multiply the SQL (#3961 review)
+    from fabric_desktop import sql
+
+    def size(depth: int) -> int:
+        query = "m"
+        for _ in range(depth):
+            query = shape.format(query)
+        return len(sql.duckdb_sql(sql.parse(f"SELECT {outer.format(query)} FROM t", "spark")[-1]))
+    sizes = [size(depth) for depth in range(1, 7)]
+    steps = [b - a for a, b in zip(sizes, sizes[1:])]
+    assert max(steps) <= 2 * min(steps) and sizes[-1] < 8 * sizes[0], sizes

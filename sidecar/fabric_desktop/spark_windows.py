@@ -429,7 +429,8 @@ def _ours(prefix: str, call: str, suffix: str) -> bool:
     COALESCE(list(...) FILTER (...), []), F.count_if's CAST(COALESCE(count_if(...), 0) AS BIGINT), F.expr's kf_cast lambda, or its CAST to DOUBLE[]. A wrapper the notebook
     wrote itself (F.coalesce(F.sum(x), 0), .cast("string")) isn't one: Spark refuses those over a window
     (MISSING_GROUP_BY), so they keep the old text, which DuckDB refuses too."""
-    head, tail = prefix.lower(), suffix.lower()
+    # sql._own_lambda_names writes our kf_cast lambda as "=cast" (WR-385): both spellings are ours
+    head, tail = prefix.lower(), suffix.lower().replace('"=cast"', "kf_cast")
     if head == "cast(coalesce(":  # F.count_if's 0 for no rows (WR-926: OVER went after the CAST, a parser error)
         return re.match(r'"?count_if"?\s*\(', call, re.I) is not None and tail == ", 0) as bigint)"
     if head == "coalesce(":

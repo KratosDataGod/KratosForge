@@ -3506,6 +3506,7 @@ def duckdb_sql(statement: exp.Expr) -> str:
     try:
         statement = _window_chains_resolved(statement)
         _bracketed_concats(statement)
+        _own_lambda_names(statement)
         if duckdb_major() >= 2:  # DuckDB 1.5 binds a volatile key, and sorts by the key as written
             statement = _window_keys_without_error(statement)
         return statement.sql(KfDuckDB, unsupported_level=sqlglot.ErrorLevel.RAISE)
@@ -3515,6 +3516,58 @@ def duckdb_sql(statement: exp.Expr) -> str:
         reason = str(exc).splitlines()[0] if str(exc) else "sqlglot can't write part of it in DuckDB SQL."
         raise ValueError(f"Part of this query can't run on this PC the way it runs in Fabric, so nothing ran: "
                          f"{reason} Run it in Fabric, or rewrite that part.") from None
+
+
+# This PC's own lambda variables (kf_once, kf_p, __kf_i): a table column of the same name won over them, so a
+# column named kf_once broke every read-once rewrite with a binder error, and kf_p.key could read the column's
+# field silently (WR-385)
+_OWN_LAMBDA = re.compile(r"_*kf_\w*", re.IGNORECASE)
+# where an identifier names something other than a lambda variable
+_NOT_A_VARIABLE = (exp.Column, exp.Table, exp.TableAlias, exp.Alias)
+
+
+def _own_name(name: str) -> str:
+    """This PC's lambda variable ``name`` as _own_lambda_names writes it: kf_once as "=once", __kf_i as "__=i". It is as
+    long as the name, quotes and all, so the SQL grows no longer. A column can only have such a name when it is quoted
+    (`=once`), which a notebook seldom writes: those few names still clash, as kf_ ones did before (WR-385)."""
+    return name.replace("kf_", "=", 1)
+
+
+def _own_lambda_names(statement: exp.Expr) -> None:
+    """Each of this PC's lambda variables renamed in quotes, as "=once" for kf_once (_own_name), a name a Spark
+    column can have only when quoted (`=once`), which still clashes (WR-385). DuckDB binds a table column before a lambda variable of the
+    same name in kf_once.kf_a and in a struct literal, so a column named kf_once stopped every read-once rewrite,
+    and one named kf_p was read in place of map_filter's entries. Only a name inside the lambda that binds it is
+    renamed, so a user's column of that name elsewhere keeps it. One walk, so the time grows linearly."""
+    if not any(_OWN_LAMBDA.fullmatch(param.name) for lam in statement.find_all(exp.Lambda)
+               for param in lam.expressions if isinstance(param, exp.Identifier)):
+        return
+    renamed: list[tuple[exp.Expr, frozenset[str]]] = []
+    stack: list[tuple[exp.Expr, frozenset[str]]] = [(statement, frozenset())]
+    while stack:
+        node, bound = stack.pop()
+        if isinstance(node, exp.Lambda):
+            own = {p.name for p in node.expressions if isinstance(p, exp.Identifier) and _OWN_LAMBDA.fullmatch(p.name)}
+            for param in node.expressions:
+                if param.name in own:
+                    param.set("this", _own_name(param.name))
+                    param.set("quoted", True)
+            if node.this is not None:
+                stack.append((node.this, bound | own))
+            continue
+        if bound:
+            renamed.append((node, bound))
+        stack.extend((child, bound) for child in node.iter_expressions())
+    for node, bound in renamed:
+        if isinstance(node, exp.Column) and node.parts[0].name in bound:  # kf_once.kf_a, read as a table's column
+            node.parts[0].set("this", _own_name(node.parts[0].name))
+            node.parts[0].set("quoted", True)
+        elif (isinstance(node, exp.Identifier) and node.name in bound
+              and not isinstance(node.parent, _NOT_A_VARIABLE)
+              and not (isinstance(node.parent, exp.PropertyEQ) and node.arg_key == "this")  # a struct key
+              and not (isinstance(node.parent, exp.Dot) and node.arg_key == "expression")):  # a field's name
+            node.set("this", _own_name(node.name))
+            node.set("quoted", True)
 
 
 def _bracketed_concats(statement: exp.Expr) -> None:

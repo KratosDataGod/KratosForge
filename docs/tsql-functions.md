@@ -21,11 +21,11 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 
 | Status | Functions |
 | --- | ---: |
-| Runs | 87 |
+| Runs | 93 |
 | Differs | 0 |
 | Refused | 23 |
 | Fails | 0 |
-| Not checked | 68 |
+| Not checked | 62 |
 | **All** | **178** |
 
 ## String
@@ -170,17 +170,17 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 
 | Name | Status | Sample | Note |
 | --- | --- | --- | --- |
-| `CUME_DIST` | Not checked |  |  |
-| `DENSE_RANK` | Not checked |  |  |
-| `FIRST_VALUE` | Not checked | `SELECT FIRST_VALUE(a) OVER (ORDER BY a) FROM dbo.t` |  |
-| `LAG` | Runs |  | 1 value check |
-| `LAST_VALUE` | Not checked | `SELECT LAST_VALUE(a) OVER (ORDER BY a) FROM dbo.t` |  |
-| `LEAD` | Not checked | `SELECT LEAD(a) OVER (ORDER BY a) FROM dbo.t` |  |
+| `CUME_DIST` | Runs |  | 4 value checks |
+| `DENSE_RANK` | Runs |  | 4 value checks |
+| `FIRST_VALUE` | Runs |  | 4 value checks |
+| `LAG` | Runs |  | 3 value checks |
+| `LAST_VALUE` | Runs |  | 4 value checks |
+| `LEAD` | Runs |  | 7 value checks |
 | `NTILE` | Runs |  | 1 value check |
-| `PERCENT_RANK` | Not checked |  |  |
+| `PERCENT_RANK` | Runs |  | 5 value checks |
 | `PERCENTILE_CONT` | Not checked | `SELECT PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY a) OVER () FROM dbo.t` |  |
 | `PERCENTILE_DISC` | Not checked | `SELECT PERCENTILE_DISC(0.5) WITHIN GROUP (ORDER BY a) OVER () FROM dbo.t` |  |
-| `RANK` | Runs |  | 1 value check |
+| `RANK` | Runs |  | 2 value checks |
 | `ROW_NUMBER` | Runs |  | 2 value checks |
 
 ## JSON

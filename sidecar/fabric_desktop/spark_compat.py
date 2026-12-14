@@ -1220,7 +1220,9 @@ def _over(self: Column, window: WindowSpec) -> Column:
             pass  # silent-ok: not a call sqlglot reads; DuckDB reads it below as before
     if called is not None and (why := spark_windows.refusal(called, bool(window._order), window._frame or None)):
         raise ValueError(why)
-    over = spark_windows.over_wrapped(text, window.sql()) or f"{text} OVER ({window.sql()})"
+    run = WindowSpec(window._partition, window._order, spark_windows.checked_frame(window._frame)) \
+        if window._frame else window  # the frame as SQL's: wrong way round refused, an empty one empty
+    over = spark_windows.over_wrapped(text, run.sql()) or f"{text} OVER ({run.sql()})"
     if called in ("row_number", "rank", "dense_rank", "ntile"):  # an int in Spark, a bigint in DuckDB
         over = f"CAST({over} AS INTEGER)"
     out = _sql(over)

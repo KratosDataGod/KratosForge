@@ -49,7 +49,7 @@ def clocks(tree: exp.Expression) -> None:
             name = f"{node.name.upper()}()"
         else:
             continue
-        clock = _clock(datetime2)
+        clock: exp.Expr = _clock(datetime2)
         if isinstance(node.parent, exp.Select) and node.arg_key == "expressions":
             # A column of its own keeps the call's name, not the cast's whole rounding as DuckDB writes it
             clock = exp.alias_(clock, name, quoted=True)

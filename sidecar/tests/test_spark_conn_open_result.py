@@ -125,6 +125,8 @@ def test_cancel_stops_a_cell_reading_a_spark_conn_result(spark):
             outcome.append("read to the end")
         except duckdb.InterruptException:
             outcome.append("cancelled")
+        except duckdb.InvalidInputException as exc:  # DuckDB 1.x, interrupted between two fetchmany calls
+            outcome.append("cancelled" if "INTERRUPT Error" in str(exc) else repr(exc))
         except Exception as exc:  # noqa: BLE001 - the test says what happened instead
             outcome.append(repr(exc))
         finally:

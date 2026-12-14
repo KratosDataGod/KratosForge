@@ -149,7 +149,7 @@ def test_a_dimension_s_surrogate_key_is_its_key_column_and_a_fact_has_none():
     assert "\t\tisKey" in sk[:sk.index("\tcolumn ", 1)]
     # A fact keeps its foreign keys plain, and a table that isn't a dimension marks nothing.
     fact = semantic.ModelTable(name="fact_sales", entity="gold.fact_sales", schema="gold", table="fact_sales",
-                               columns=[("customer_sk", "long"), ("amount", "double")], surrogate_key="sales_sk")
+                               columns=[("sales_sk", "long"), ("customer_sk", "long"), ("amount", "double")], surrogate_key="sales_sk")
     assert "isKey" not in _tmdl(fact)
     # A surrogate key the Delta table doesn't have marks nothing.
     dim.columns = [("customer_id", "string"), ("name", "string")]

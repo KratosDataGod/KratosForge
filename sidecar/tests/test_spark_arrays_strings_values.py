@@ -108,3 +108,12 @@ def test_upper_of_upper_is_written_once(spark):
 def test_split_of_empty_text_around_nothing_is_one_empty_part(spark, sql, want):
     # DuckDB 2.0.1 splits '' around '' into [], where 2.0.0 and Spark give [""]
     assert [row[0] for row in spark.sql(sql).collect()] == want
+
+
+@pytest.mark.parametrize("limit, want", [(-1, [[""], ["x", "y"], None]), (2, [[""], ["x", "y"], None]),
+                                         (1, [[""], ["x"], None])])
+def test_dataframe_split_of_empty_text_around_nothing_is_one_empty_part(spark, limit, want):
+    # checked against Spark 3.5.5; DuckDB 2.0.1 splits '' around '' into []
+    from fabric_desktop import spark_compat as F
+    df = spark.createDataFrame([("",), ("xy",), (None,)], "x string")
+    assert [row[0] for row in df.select(F.split("x", "", limit)).collect()] == want

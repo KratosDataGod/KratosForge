@@ -116,10 +116,11 @@ def _with_args(template: str | exp.Expression, args: list[exp.Expression]) -> ex
 
 def _inside(node: exp.Expression, outer: exp.Expression) -> bool:
     """Whether ``node`` is ``outer`` or sits under it."""
-    while node is not None:
-        if node is outer:
+    current: exp.Expr | None = node
+    while current is not None:
+        if current is outer:
             return True
-        node = node.parent
+        current = current.parent
     return False
 
 

@@ -21,11 +21,11 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 
 | Status | Functions |
 | --- | ---: |
-| Runs | 93 |
+| Runs | 103 |
 | Differs | 0 |
 | Refused | 23 |
 | Fails | 0 |
-| Not checked | 62 |
+| Not checked | 52 |
 | **All** | **178** |
 
 ## String
@@ -35,13 +35,13 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | `ASCII` | Not checked |  |
 | `CHAR` | Runs | 1 value check |
 | `CHARINDEX` | Runs | 1 value check |
-| `CONCAT` | Runs | 2 value checks |
+| `CONCAT` | Runs | 3 value checks |
 | `CONCAT_WS` | Runs | 1 value check |
 | `DATALENGTH` | Runs | 3 value checks |
 | `DIFFERENCE` | Refused | DIFFERENCE isn't mapped yet, because Microsoft Learn gives its 0 to 4 scale but not how it scores two SOUNDEX codes |
 | `FORMAT` | Runs | 5 value checks |
 | `LEFT` | Runs | 1 value check |
-| `LEN` | Runs | 1 value check |
+| `LEN` | Runs | 6 value checks |
 | `LOWER` | Not checked |  |
 | `LTRIM` | Not checked |  |
 | `NCHAR` | Runs | 4 value checks |
@@ -95,38 +95,38 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 
 | Name | Status | Sample | Note |
 | --- | --- | --- | --- |
-| `CURRENT_TIMESTAMP` | Not checked | `SELECT CURRENT_TIMESTAMP` |  |
+| `CURRENT_TIMESTAMP` | Runs |  | 2 value checks |
 | `DATE_BUCKET` | Runs |  | 17 value checks |
 | `DATEADD` | Runs |  | 3 value checks |
-| `DATEDIFF` | Runs |  | 2 value checks |
-| `DATEDIFF_BIG` | Not checked | `SELECT DATEDIFF_BIG(second, '2024-01-01', '2024-01-02')` |  |
+| `DATEDIFF` | Runs |  | 5 value checks |
+| `DATEDIFF_BIG` | Runs |  | 2 value checks |
 | `DATEFROMPARTS` | Runs |  | 1 value check |
 | `DATENAME` | Runs |  | 2 value checks |
-| `DATEPART` | Runs |  | 8 value checks |
+| `DATEPART` | Runs |  | 10 value checks |
 | `DATETIME2FROMPARTS` | Runs |  | 9 value checks |
-| `DATETIMEFROMPARTS` | Not checked | `SELECT DATETIMEFROMPARTS(2024, 3, 6, 13, 45, 30, 0)` |  |
+| `DATETIMEFROMPARTS` | Runs |  | 7 value checks |
 | `DATETRUNC` | Runs |  | 2 value checks |
-| `DAY` | Not checked |  |  |
+| `DAY` | Runs |  | 3 value checks |
 | `EOMONTH` | Runs |  | 1 value check |
-| `GETDATE` | Not checked | `SELECT GETDATE()` |  |
-| `GETUTCDATE` | Not checked | `SELECT GETUTCDATE()` |  |
+| `GETDATE` | Runs |  | 4 value checks |
+| `GETUTCDATE` | Runs |  | 3 value checks |
 | `ISDATE` | Runs |  | 29 value checks |
-| `MONTH` | Not checked |  |  |
+| `MONTH` | Runs |  | 2 value checks |
 | `SMALLDATETIMEFROMPARTS` | Runs |  | 5 value checks |
 | `SWITCHOFFSET` | Runs |  | 1 value check |
-| `SYSDATETIME` | Not checked | `SELECT SYSDATETIME()` |  |
+| `SYSDATETIME` | Runs |  | 2 value checks |
 | `SYSDATETIMEOFFSET` | Refused | `SELECT SYSDATETIMEOFFSET()` | SYSDATETIMEOFFSET isn't mapped yet. A warehouse's clock is UTC: SYSUTCDATETIME() gives the same time without the of |
-| `SYSUTCDATETIME` | Not checked | `SELECT SYSUTCDATETIME()` |  |
+| `SYSUTCDATETIME` | Runs |  | 2 value checks |
 | `TIMEFROMPARTS` | Runs |  | 4 value checks |
 | `TODATETIMEOFFSET` | Runs |  | 1 value check |
-| `YEAR` | Not checked |  |  |
+| `YEAR` | Runs |  | 4 value checks |
 
 ## Conversion
 
 | Function | Status | Note |
 | --- | --- | --- |
-| `CAST` | Runs | 60 value checks |
-| `CONVERT` | Runs | 19 value checks |
+| `CAST` | Runs | 65 value checks |
+| `CONVERT` | Runs | 29 value checks |
 | `PARSE` | Runs | 1 value check |
 | `TRY_CAST` | Runs | 3 value checks |
 | `TRY_CONVERT` | Runs | 1 value check |
@@ -214,7 +214,7 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | `TOP ... PERCENT` | Not checked | `SELECT TOP 50 PERCENT a FROM dbo.t ORDER BY a` |  |
 | `OFFSET ... FETCH` | Runs |  | 1 value check |
 | `WITH (common table expression)` | Runs |  | 2 value checks |
-| `CASE` | Runs |  | 6 value checks |
+| `CASE` | Runs |  | 8 value checks |
 | `LIKE` | Runs |  | 4 value checks |
 | `LIKE with [ ] ranges` | Runs |  | 4 value checks |
 | `+ on text` | Runs |  | 1 value check |

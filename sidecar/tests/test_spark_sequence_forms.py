@@ -228,6 +228,10 @@ def test_databricks_try_to_date_and_malformed_to_date_ends():  # WR-391: Databri
             return output.get("rows") if result.status == "ok" else "error: " + str(output.get("evalue"))
         assert str(run("SELECT sequence(DATE'2024-01-01', try_to_date('2024-01-02'))")[0][0]) == _days(1, 2)
         assert run("SELECT sequence(DATE'2024-01-01', try_to_date('nope'))") == [[None]]
+        both = run("SELECT sequence(try_to_date('2024-01-01'), try_to_date('2024-01-03'))")
+        assert str(both[0][0]) == _days(1, 2, 3), both  # both ends Databricks' own (Security on #3983)
+        assert str(run("SELECT sequence(try_to_date('2024-01-03'), DATE'2024-01-01')")[0][0]) == _days(3, 2, 1)
+        assert run("SELECT sequence(try_to_date('nope'), try_to_date('2024-01-03'))") == [[None]]
         got = run("SELECT sequence(DATE'2024-01-01', to_date('nope'))")
         assert str(got).startswith("error") and "CAST_INVALID_INPUT" in str(got), got
     finally:

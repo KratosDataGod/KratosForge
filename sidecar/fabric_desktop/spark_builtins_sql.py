@@ -1672,16 +1672,28 @@ def _int_when_int(new: exp.Expression, value: exp.Expression) -> exp.Expression:
     return new
 
 
+# array_remove reads the array, then the value only when the array isn't NULL, each once: Spark reads the array
+# first, so in Databricks SQL an element_at out of range in the array stops the query even when the value is NULL
+# (WR-386), and one in the value doesn't when the array is NULL (WR-395). A value a lambda's body can't hold (an
+# aggregate, a window, a subquery) is read beside the array, as before.
+_ARRAY_REMOVE = ("(LIST_TRANSFORM([fj_arg0], kf_a -> CASE WHEN kf_a IS NULL THEN NULL ELSE (LIST_TRANSFORM([fj_arg1], "
+                 "kf_v -> CASE WHEN kf_v IS NULL THEN NULL ELSE LIST_FILTER(kf_a, kf_x -> kf_x IS NULL OR kf_x <> kf_v) "
+                 "END))[1] END))[1]")
+_ARRAY_REMOVE_BESIDE = ("(LIST_TRANSFORM([{'a': fj_arg0, 'v': fj_arg1}], kf_r -> CASE WHEN kf_r.v IS NULL THEN NULL "
+                        "ELSE LIST_FILTER(kf_r.a, kf_x -> kf_x IS NULL OR kf_x <> kf_r.v) END))[1]")
+
+
+def _array_remove(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression:
+    beside = node.expression.find(*_NOT_IN_LAMBDA) is not None
+    return _with_args(_ARRAY_REMOVE_BESIDE if beside else _ARRAY_REMOVE, [node.this, node.expression])
+
+
 def _typed() -> list[tuple[type, Callable[..., exp.Expression | None]]]:
     """Rewrites of nodes sqlglot reads into its own classes, looked up by name so a sqlglot without
     one of them still loads."""
     table: list[tuple[str, Callable[..., exp.Expression | None]]] = [
         ("ApproxQuantile", lambda n, a: exp.Anonymous(this="QUANTILE_DISC", expressions=[n.this.copy(), n.args["quantile"].copy()])),
-        # the array and the value read once, together, so the array is read even when the value is NULL: Spark reads
-        # it first, and in Databricks SQL an element_at out of range in it stops the query (WR-386)
-        ("ArrayRemove", lambda n, a: _with_args(
-            "(LIST_TRANSFORM([{'a': fj_arg0, 'v': fj_arg1}], kf_r -> CASE WHEN kf_r.v IS NULL THEN NULL "
-            "ELSE LIST_FILTER(kf_r.a, kf_x -> kf_x IS NULL OR kf_x <> kf_r.v) END))[1]", [n.this, n.expression])),
+        ("ArrayRemove", _array_remove),
         ("Getbit", lambda n, a: _with_args("CAST((fj_arg0 >> fj_arg1) & 1 AS TINYINT)", [n.this, n.expression])),
         ("Csc", _template("1 / SIN(CAST(fj_arg0 AS DOUBLE))", 1)),
         ("Sec", _template("1 / COS(CAST(fj_arg0 AS DOUBLE))", 1)),

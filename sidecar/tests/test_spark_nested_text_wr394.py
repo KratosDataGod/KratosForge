@@ -46,6 +46,10 @@ def run(request):
     ("CAST(ati AS STRING)", "[1]"),
     ("CAST(map('k', ad) AS STRING)", "{k -> [1.5, -0.0, 1.0E20, NaN]}"),
     ("CAST(array(array(m)) AS STRING)", "[[{a -> 1}]]"),
+    # a FLOAT leaf is written as a float, not widened to a double (Second on #3986)
+    ("CAST(array(map(1, CAST(0.1 AS FLOAT))) AS STRING)", "[{1 -> 0.1}]"),
+    ("CAST(array(map(1, CAST(1.37125392E8 AS FLOAT))) AS STRING)", "[{1 -> 1.3712539E8}]"),
+    ("CAST(array(array(map(1, CAST(0.1 AS FLOAT)))) AS STRING)", "[[{1 -> 0.1}]]"),
     ("CAST(array(array(array(array(array(array(m)))))) AS STRING)", "[[[[[[{a -> 1}]]]]]]"),
 ])
 def test_values_inside_cast_to_text_as_in_spark(run, code, want):

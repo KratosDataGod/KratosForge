@@ -363,6 +363,13 @@ _MAKE_DATE = ("(LIST_TRANSFORM([{'y': CAST(fj_arg0 AS BIGINT), 'm': CAST(fj_arg1
               "DAYOFMONTH(LAST_DAY(MAKE_DATE(kf_md.y, kf_md.m, 1))) THEN MAKE_DATE(kf_md.y, kf_md.m, kf_md.d) END END))[1]")
 
 
+def _dated(node: exp.Expression) -> None:
+    """A rewrite that gives a DATE, typed so for spark_complex_types: sqlglot can't type its lambda, and a map of it
+    cast to text was refused (map('k', make_date(1, 1, 1)), WR-399)."""
+    node.type = exp.DataType.build("DATE")
+    node.meta[spark_complex.TYPED] = True
+
+
 def _spark_date_results(statement: exp.Expression, ansi: bool) -> exp.Expression:
     """Spark's result types and NULLs for its date and time functions (WR-106). year, month, day,
     dayofyear, weekofyear, dayofweek, quarter, hour, minute, second, datediff and unix_date are an
@@ -391,7 +398,7 @@ def _spark_date_results(statement: exp.Expression, ansi: bool) -> exp.Expression
                     node.set("this", exp.TryCast(this=node.this.copy(), to=exp.DataType.build("DATE")))
             elif isinstance(node, exp.NextDay):
                 if node is not statement:
-                    wrap(node, _NEXT_DAY, [node.this, node.expression])
+                    _dated(wrap(node, _NEXT_DAY, [node.this, node.expression]))
             elif isinstance(node, (exp.DateTrunc, exp.TimestampTrunc)):
                 unit = node.args.get("unit")
                 trunc = isinstance(unit, exp.Literal)  # trunc(date, 'MM'); date_trunc('MM', ts) has a Var
@@ -400,7 +407,11 @@ def _spark_date_results(statement: exp.Expression, ansi: bool) -> exp.Expression
                         unit.name.upper() not in allowed or _abbreviated_unit(node, 1 if trunc else 0)):
                     wrap(node, "CAST(NULL AS DATE)" if trunc else "CAST(NULL AS TIMESTAMPTZ)", [])
             elif node.name.upper() == "MAKE_DATE" and len(node.expressions) == 3 and node is not statement:
-                wrap(node, _MAKE_DATE, list(node.expressions))
+                _dated(wrap(node, _MAKE_DATE, list(node.expressions)))
+    else:  # Databricks SQL keeps DuckDB's MAKE_DATE (it stops on a day that doesn't exist, as ANSI does) and next_day
+        for node in statement.find_all(exp.Anonymous, exp.NextDay):
+            if isinstance(node, exp.NextDay) or (node.name.upper() == "MAKE_DATE" and len(node.expressions) == 3):
+                _dated(node)
     ints = [cast(exp.Expression, n) for n in statement.find_all(*_SPARK_INTS, exp.Anonymous)
             if not isinstance(n, exp.Anonymous) or n.name.upper() == "WEEKDAY"]
     for node in ints:
@@ -2388,6 +2399,10 @@ def _timestamp_seconds(node: exp.Expression, mode: str = "legacy") -> None:
     call = exp.Bracket(this=exp.Paren(this=exp.Anonymous(this="LIST_TRANSFORM",
                                                          expressions=[exp.Array(expressions=[source]), lam])),
                        expressions=[exp.Literal.number(1)], offset=1)
+    # the cast's own type, for spark_complex_types: a struct field or map value of it is written as Spark writes a
+    # double, where sqlglot can't type the lambda and the struct fell to DuckDB's text ({'a': 1.5}, WR-399)
+    call.type = node.args["to"].copy()
+    call.meta[spark_complex.TYPED] = True
     node.replace(call)
 
 

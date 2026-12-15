@@ -373,7 +373,10 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
             texts = worked_out(_in_arg, alike=True)
             for node in (n for n in marked if n.meta[_KEY] == "text"):
                 for i in (a.meta[_ID] for a in node.walk() if a.meta.get(_ARG) and _ID in a.meta):
-                    types[i] = types.get(i) or texts.get(i)
+                    # the text pass's type where the first left a part unknown: transform_values(m, (k, v) -> v) of
+                    # a map of arrays was MAP<UNKNOWN, UNKNOWN>, so its arrays were DuckDB's text, [1, NULL] (WR-974)
+                    if types.get(i) is None or _unknowns(types[i]) > _unknowns(texts.get(i)):
+                        types[i] = texts.get(i) or types.get(i)
         if untyped:
             # a map form inside a cast (Spark's overflow-checked size(m) * 2): sqlglot doesn't type inside a cast,
             # whose type is its target's, so its map is typed with every type worked out afresh (WR-370)
@@ -712,6 +715,12 @@ _SAME_ARRAY = (exp.ArrayFilter, exp.ArraySort, exp.ArrayDistinct, exp.ArrayCompa
 _SAME_ARRAY_CALLS = ("LIST_SORT", "LIST_REVERSE_SORT", "ARRAY_SORT", "ARRAY_REVERSE_SORT", "LIST_DISTINCT",
                      "LIST_REVERSE", "LIST_FILTER")
 
+
+def _unknowns(dtype: Any) -> float:
+    """How many parts of ``dtype`` are UNKNOWN; no type at all counts as more than any."""
+    if dtype is None:
+        return float("inf")
+    return sum(1 for t in dtype.find_all(exp.DataType) if t.is_type(exp.DataType.Type.UNKNOWN))
 
 def _is_array(dtype: Any) -> bool:
     return dtype is not None and dtype.is_type(exp.DataType.Type.ARRAY)

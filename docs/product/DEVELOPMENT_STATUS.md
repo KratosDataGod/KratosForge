@@ -3,10 +3,12 @@
 The state of development at the end of the last product management cycle. It's replaced each
 cycle, and the history is in Git. The counts come from `python docs/product/tools/product_data.py summary`.
 
-**Product check of 2026-12-15 11:42 UTC, main 7daff588.** Covers the PRs merged from #135 to #3986.
+**Product check of 2026-12-15 23:42 UTC, main 3b3c2bf9.** Covers the PRs merged from #135 to #3997.
 
 ## Summary
 
+- Evening check, 2026-12-15: 10 PRs merged after 7daff588. 1 was product data, and the other 9 were linked by title.
+  No backlog item changed state. Six more Databricks/Spark fixes (to_json, make_date, explode_outer, and values inside a struct or map cast to text) go to PB-140; test hygiene and the MSI lifecycle check's exit code go to PB-101.
 - Morning check, 2026-12-15: 20 PRs merged after bad58eec. 1 was product data, and the other 19 were linked by title.
   No backlog item changed state. Grouping, totals, date parts and the current time give Fabric's answer locally (PB-106); Optimize shows a neutral Skipped state (PB-104); Settings warns when the SQL temp folder is not on a fixed local drive and three more policy settings are admin-only (PB-124); six more Databricks array and map fixes (PB-140); engine tests now run in balanced halves (PB-101).
 - Evening check, 2026-12-14 (the morning check found main unchanged): 24 PRs merged after 99893e08. 2 were product data and the weekly review, and the other 22 were linked by title.

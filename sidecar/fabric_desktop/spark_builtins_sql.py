@@ -2257,6 +2257,8 @@ def _rewrite(statement: exp.Expression) -> exp.Expression:
                     replacement = build(node, _args(node))
                     break
         if replacement is not None:
+            if node.meta.get("kf_complex_arg"):  # spark_complex._ARG: still a text cast's argument (WR-392)
+                replacement.meta["kf_complex_arg"] = True
             if node is statement:
                 return replacement
             if isinstance(node, exp.ExplodeOuter) and isinstance(node.parent, exp.Select):

@@ -385,6 +385,16 @@ _ANSI_MAKE_DATE = (
     "END ELSE MAKE_DATE(kf_md.y, kf_md.m, kf_md.d) END))[1]")
 
 
+# Databricks SQL's next_day of a day name Spark doesn't know (MO, MON or MONDAY, any case) stops with Spark's
+# ILLEGAL_DAY_OF_WEEK; a NULL date is NULL first, as in Spark. Each argument is read once.
+_ANSI_NEXT_DAY = (
+    "(LIST_TRANSFORM([{'d': CAST(fj_arg0 AS DATE), 'w': fj_arg1}], kf_nd -> CASE WHEN kf_nd.d IS NULL OR kf_nd.w IS "
+    "NULL THEN NULL ELSE CAST(kf_nd.d + TO_DAYS(CAST((((CASE UPPER(kf_nd.w) "
+    + " ".join(f"WHEN '{n[:2]}' THEN {i} WHEN '{n[:3]}' THEN {i} WHEN '{n}' THEN {i}" for i, n in enumerate(
+        ("MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"), 1))
+    + " ELSE ERROR(PRINTF('[ILLEGAL_DAY_OF_WEEK] Illegal input for day of week: %s.', kf_nd.w)) END) - ISODOW(kf_nd.d)"
+    " + 6) % 7) + 1 AS INTEGER)) AS DATE) END))[1]")
+
 def _dated(node: exp.Expression) -> None:
     """A rewrite that gives a DATE, typed so for spark_complex_types: sqlglot can't type its lambda, and a map of it
     cast to text was refused (map('k', make_date(1, 1, 1)), WR-399)."""
@@ -430,11 +440,11 @@ def _spark_date_results(statement: exp.Expression, ansi: bool) -> exp.Expression
                     wrap(node, "CAST(NULL AS DATE)" if trunc else "CAST(NULL AS TIMESTAMPTZ)", [])
             elif node.name.upper() == "MAKE_DATE" and len(node.expressions) == 3 and node is not statement:
                 _dated(wrap(node, _MAKE_DATE, list(node.expressions)))
-    else:  # Databricks SQL stops on a day that doesn't exist, with Spark's message (WR-971), and keeps next_day
+    else:  # Databricks SQL stops on a day that doesn't exist, or a day name it doesn't know, with Spark's message
         for call in reversed(list(statement.find_all(exp.Anonymous, exp.NextDay))):
             held = cast(exp.Expression, call)
-            if isinstance(held, exp.NextDay):
-                _dated(held)
+            if isinstance(held, exp.NextDay):  # WR-972
+                _dated(held if held is statement else wrap(held, _ANSI_NEXT_DAY, [held.this, held.expression]))
             elif held.name.upper() == "MAKE_DATE" and len(held.expressions) == 3:
                 _dated(held if held is statement else wrap(held, _ANSI_MAKE_DATE, list(held.expressions)))
     ints = [cast(exp.Expression, n) for n in statement.find_all(*_SPARK_INTS, exp.Anonymous)

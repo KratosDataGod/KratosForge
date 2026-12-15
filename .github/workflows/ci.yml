@@ -120,8 +120,8 @@ jobs:
     # sidecar (ubuntu-latest 1/2) and sidecar (ubuntu-latest 2/2)) that the Codex policy
     # (.github/codex/policy.cjs), docs and the steps below use; image is the runner, named so it only
     # changes in a pull request.
-    # Each system runs the suite in two halves of the test files (every second file by name, as the
-    # compat lanes split theirs). Whole, the tests took 49 to 88 minutes on Linux between 11 and 14
+    # Each system runs the suite in two halves of the test files, balanced by each file's time in
+    # .github/test-timings.json (test_halves.py; files with no timing go every second one by name). Whole, the tests took 49 to 88 minutes on Linux between 11 and 14
     # December 2026 and 59 to 110 on Windows between 10 and 15 December, depending on how loaded the
     # runner was. A Linux run hit its 90-minute limit at 99% with no test failed, and a Windows one took
     # 118 of its 120 minutes.
@@ -202,7 +202,7 @@ jobs:
         run: |
           [[ "$PART" =~ ^([1-9])/([1-9])$ ]] || { echo "::error::part '$PART' isn't I/N"; exit 2; }
           list="$RUNNER_TEMP/test-files-${PART/\//-of-}.txt"
-          LC_ALL=C ls tests/test_*.py | awk -v i="${BASH_REMATCH[1]}" -v n="${BASH_REMATCH[2]}" '(NR - i) % n == 0' > "$list"
+          python ../.github/scripts/test_halves.py "$PART" ../.github/test-timings.json tests > "$list"
           echo "Part $PART: $(wc -l < "$list") test files"
           python -m pytest -q -n auto --dist loadfile --max-worker-restart 0 --durations=25 -m "not machine_wide_grants" \
             --junitxml="$RUNNER_TEMP/junit-main-${PART/\//-of-}.xml" "@$list"
@@ -210,6 +210,15 @@ jobs:
           PART: ${{ matrix.part }}
           TMP: ${{ matrix.os == 'windows-latest' && runner.temp || '' }}
           TEMP: ${{ matrix.os == 'windows-latest' && runner.temp || '' }}
+      # Each half's results, so .github/test-timings.json can be refreshed from CI's own times
+      # (test_halves.py --from-junit) when the halves drift apart.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always() && env.RUN_TESTS == 'true'
+        with:
+          name: junit-sidecar-${{ matrix.os }}-${{ matrix.part == '1/2' && '1-of-2' || '2-of-2' }}
+          path: ${{ runner.temp }}/junit-main-*.xml
+          retention-days: 14
+          if-no-files-found: ignore
       - name: Tests that change machine-wide grants, one at a time
         if: env.RUN_TESTS == 'true' && matrix.os == 'windows-latest' && matrix.part == '1/2'
         run: python -m pytest -q -p no:xdist -m machine_wide_grants --junitxml="${{ runner.temp }}/junit-grants.xml"

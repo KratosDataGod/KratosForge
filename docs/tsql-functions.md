@@ -21,11 +21,11 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 
 | Status | Functions |
 | --- | ---: |
-| Runs | 103 |
+| Runs | 112 |
 | Differs | 0 |
 | Refused | 23 |
 | Fails | 0 |
-| Not checked | 52 |
+| Not checked | 43 |
 | **All** | **178** |
 
 ## String
@@ -153,16 +153,16 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | `APPROX_PERCENTILE_DISC` | Refused | `SELECT APPROX_PERCENTILE_DISC(0.5) WITHIN GROUP (ORDER BY a) FROM dbo.t` | APPROX_PERCENTILE_DISC isn't mapped yet. |
 | `AVG` | Runs |  | 1 value check |
 | `CHECKSUM_AGG` | Refused | `SELECT CHECKSUM_AGG(a) FROM dbo.t` | CHECKSUM_AGG isn't mapped yet. |
-| `COUNT` | Runs |  | 1 value check |
-| `COUNT_BIG` | Not checked | `SELECT COUNT_BIG(*) FROM dbo.t` |  |
-| `GROUPING` | Not checked | `SELECT a, GROUPING(a) FROM dbo.t GROUP BY ROLLUP(a)` |  |
-| `GROUPING_ID` | Not checked | `SELECT a, GROUPING_ID(a) FROM dbo.t GROUP BY ROLLUP(a)` |  |
-| `MAX` | Not checked |  |  |
-| `MIN` | Not checked |  |  |
+| `COUNT` | Runs |  | 6 value checks |
+| `COUNT_BIG` | Runs |  | 5 value checks |
+| `GROUPING` | Runs |  | 11 value checks |
+| `GROUPING_ID` | Runs |  | 4 value checks |
+| `MAX` | Runs |  | 4 value checks |
+| `MIN` | Runs |  | 2 value checks |
 | `STDEV` | Runs |  | 2 value checks |
 | `STDEVP` | Runs |  | 2 value checks |
-| `STRING_AGG` | Not checked | `SELECT STRING_AGG(s, ',') WITHIN GROUP (ORDER BY s) FROM dbo.t` |  |
-| `SUM` | Runs |  | 2 value checks |
+| `STRING_AGG` | Runs |  | 5 value checks |
+| `SUM` | Runs |  | 5 value checks |
 | `VAR` | Runs |  | 2 value checks |
 | `VARP` | Runs |  | 2 value checks |
 
@@ -224,9 +224,9 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | `OUTER APPLY` | Not checked | `SELECT t.a, v.n FROM dbo.t t OUTER APPLY (SELECT t.b AS n) v` |  |
 | `PIVOT` | Not checked | `SELECT * FROM (SELECT a, b FROM dbo.t) s PIVOT (SUM(b) FOR a IN ([1], [2])) p` |  |
 | `UNPIVOT` | Not checked | `SELECT a, k, v FROM dbo.t UNPIVOT (v FOR k IN (b)) u` |  |
-| `GROUP BY ROLLUP` | Not checked | `SELECT a, SUM(b) FROM dbo.t GROUP BY ROLLUP(a)` |  |
-| `GROUP BY CUBE` | Not checked | `SELECT a, SUM(b) FROM dbo.t GROUP BY CUBE(a)` |  |
-| `GROUPING SETS` | Not checked | `SELECT a, SUM(b) FROM dbo.t GROUP BY GROUPING SETS ((a), ())` |  |
+| `GROUP BY ROLLUP` | Runs |  | 6 value checks |
+| `GROUP BY CUBE` | Runs |  | 6 value checks |
+| `GROUPING SETS` | Runs |  | 1 value check |
 | `UNION, EXCEPT, INTERSECT` | Not checked | `SELECT a FROM dbo.t EXCEPT SELECT 9` |  |
 | `AT TIME ZONE` | Runs |  | 1 value check |
 | `QUALIFY` | Runs |  | 1 value check |

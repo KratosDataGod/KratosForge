@@ -768,6 +768,7 @@ function showRunResults(results, decision) {
     r.maintenance === "queued" ? h("span", { class: "pill-s info", title: "Fabric's table maintenance job: OPTIMIZE with V-Order, then VACUUM" }, "Optimize queued") : null,
     r.maintenance === "Failed" ? h("span", { class: "pill-s wrn", title: r.maintenance_message }, "Optimize not started") : null,
     r.maintenance === "skipped" ? h("span", { class: "pill-s wrn", title: r.maintenance_message }, "Not optimized (capacity warning)") : null,
+    r.maintenance === "not_started" ? h("span", { class: "pill-s wrn", title: r.maintenance_message }, "Optimize skipped") : null,
     r.lineage === "sent" ? h("span", { class: "pill-s info", title: r.lineage_message }, "Lineage sent (Preview)") : null,
     r.lineage === "not sent" ? h("span", { class: "pill-s wrn", title: r.lineage_message }, "Lineage not sent") : null,
     r.run_id && r.status !== "needs_decision" ? btn("Details", null, () => showRun(r.run_id), "tool link small") : null));
@@ -1538,7 +1539,7 @@ async function renderHealthTab(body) {
     const jobs = `${queued} maintenance job${queued === 1 ? "" : "s"}`;
     const tables = (n) => `${n} table${n === 1 ? "" : "s"}`;
     const skippedText = skipped.length ? `${skipped.length} skipped: ${skipped[0].message}` : "";
-    if (failed.length && !warned.length) toast(`${failed.length} of ${res.length} didn't start: ${failed[0].message}`, true);
+    if (failed.length && (hl.local || !warned.length)) toast(`${failed.length} of ${res.length} didn't start: ${failed[0].message}`, true);
     else if (hl.local) toast(queued || !skipped.length ? `Compacted ${tables(queued)}${skipped.length ? `, ${skippedText}` : ""}` : `Skipped ${tables(skipped.length)}: ${skipped[0].message}`);
     else if (warned.length) {
       const parts = [queued ? `Queued ${jobs} in Fabric.` : "", maintainWarnedText(check, warned.length),

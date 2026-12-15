@@ -337,7 +337,9 @@ APPSTUDIO_KEYS = ("appstudio_models", "appstudio_providers", "appstudio_hosts", 
 POLICY_KEYS = (*DEFAULTS, *INTEGRATION_KEYS, *APPSTUDIO_KEYS, *SHELL_KEYS)
 # Settings that widen what KratosForge trusts or where it sends or fetches things: sign-in hosts, a
 # package source, the sign-in app, the organization sign-in goes to, a telemetry or help-desk address,
-# and the Platform workspaces whose functions run as the person (platform). Only a source the person
+# the Platform workspaces whose functions run as the person (platform), the catalogs run lineage goes to
+# without asking (lineage_hosts), the workspaces whose warehouses get monitoring views without asking
+# (wh_monitoring_auto) and the folder query results spill to (sql_temp_dir). Only a source the person
 # using the PC couldn't change may set them (Chris, 2026-11-10): from a policy file or Group Policy key
 # they could change, or the last good copy in their own profile, they are ignored and reported; that
 # source's restrictions still apply, with a warning.
@@ -345,7 +347,8 @@ POLICY_KEYS = (*DEFAULTS, *INTEGRATION_KEYS, *APPSTUDIO_KEYS, *SHELL_KEYS)
 RETENTION_MIN_DAYS = 30
 LOOSENING = ("fabric_view_sign_in_hosts", "dbconnect_index_url", "snowpark_index_url", "notebook_package_folder",
              "client_id", "telemetry_connection_string", "support_url", "audit_retention_days",
-             "receipt_retention_days", "sign_in_tenant", "platform")
+             "receipt_retention_days", "sign_in_tenant", "platform", "lineage_hosts", "wh_monitoring_auto",
+             "sql_temp_dir")
 # No real tenant has the nil GUID, so allowed_tenants of just this lets no account sign in.
 NO_TENANT = "00000000-0000-0000-0000-000000000000"
 # The restrictions among DEFAULTS, and the value each takes when the policy file or that key can't

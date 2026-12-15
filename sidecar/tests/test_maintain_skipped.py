@@ -41,3 +41,24 @@ def test_a_real_error_is_still_failed(tmp_path, monkeypatch):
 
     monkeypatch.setattr(maintenance, "compact_local", broken)
     assert _maintain(store) == [{"table": "meta.watermarks", "status": "Failed", "message": "OSError: disk full"}]
+
+
+def test_after_a_run_a_busy_table_says_optimize_skipped_and_an_error_says_not_started(monkeypatch):
+    """WR-960: run results tell a table nothing was started on ("not_started", the pill Optimize skipped) from one
+    an error stopped ("Failed") and one a capacity warning left ("skipped")."""
+    from types import SimpleNamespace
+
+    from fabric_desktop.meta.store import OneLakeStore
+
+    jobs = [{"table": "dbo.a", "status": "Skipped", "busy": True, "message": "busy"},
+            {"table": "dbo.b", "status": "Failed", "message": "OSError: disk full"},
+            {"table": "dbo.c", "status": "Skipped", "warning": True, "message": "warned"},
+            {"table": "dbo.d", "status": "NotStarted"}]
+    project = SimpleNamespace(entities={n: SimpleNamespace(schema="dbo", table=n) for n in "abcd"})
+    svc = SimpleNamespace(_optimize_after_run=lambda p, e: True, _managed_tables=lambda p, include_meta: [],
+                          _maintain=lambda store, rows, env: jobs)
+    results = [{"entity": n, "status": "ok", "rows_written": 1} for n in "abcd"]
+    store = OneLakeStore.__new__(OneLakeStore)
+    cloud_service.CloudMixin._after_run(svc, project, "test", store, results)  # type: ignore[arg-type]
+    assert [r["maintenance"] for r in results] == ["not_started", "Failed", "skipped", "queued"]
+

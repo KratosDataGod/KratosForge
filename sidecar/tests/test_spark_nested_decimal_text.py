@@ -76,12 +76,13 @@ def test_a_temp_view_column_is_typed(spark):
         ("[-6E-7, null]", "{k -> 0.5}")
 
 
-def test_an_untyped_cast_is_refused_by_name(spark):
+def test_a_higher_order_result_is_typed_and_a_frame_cast_too(spark):
     from pyspark.sql import functions as F
-    # a higher-order function's result isn't typed here
-    for value in ("map_filter(map('k', h), (k, v) -> true)", "filter(array(h), x -> true)"):
-        with pytest.raises(Exception, match="array, map or struct holding a decimal"):
-            spark.sql(f"SELECT CAST({value} AS STRING) FROM t").collect()
+    # a higher-order function's result is typed from what it runs over (WR-392); answers are PySpark 3.5.5's
+    for value, want in (("map_filter(map('k', h), (k, v) -> true)", "{k -> 0.5}"),
+                        ("filter(array(h), x -> true)", "[0.5]"),
+                        ("transform_values(map('k', d), (k, v) -> v)", "{k -> -6E-7}")):
+        assert spark.sql(f"SELECT CAST({value} AS STRING) FROM t").collect()[0][0] == want
     # a DataFrame's Column.cast is typed from the frame (WR-165)
     frame = spark.createDataFrame([([Decimal("0.5")],)], "a array<decimal(1,1)>")
     assert frame.select(frame.a.cast("string")).collect()[0][0] == "[0.5]"

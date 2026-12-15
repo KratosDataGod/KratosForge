@@ -409,9 +409,9 @@ def _spark_date_results(statement: exp.Expression, ansi: bool) -> exp.Expression
             elif node.name.upper() == "MAKE_DATE" and len(node.expressions) == 3 and node is not statement:
                 _dated(wrap(node, _MAKE_DATE, list(node.expressions)))
     else:  # Databricks SQL keeps DuckDB's MAKE_DATE (it stops on a day that doesn't exist, as ANSI does) and next_day
-        for node in statement.find_all(exp.Anonymous, exp.NextDay):
-            if isinstance(node, exp.NextDay) or (node.name.upper() == "MAKE_DATE" and len(node.expressions) == 3):
-                _dated(node)
+        for call in statement.find_all(exp.Anonymous, exp.NextDay):
+            if isinstance(call, exp.NextDay) or (call.name.upper() == "MAKE_DATE" and len(call.expressions) == 3):
+                _dated(cast(exp.Expression, call))
     ints = [cast(exp.Expression, n) for n in statement.find_all(*_SPARK_INTS, exp.Anonymous)
             if not isinstance(n, exp.Anonymous) or n.name.upper() == "WEEKDAY"]
     for node in ints:

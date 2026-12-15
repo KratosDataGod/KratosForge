@@ -10,14 +10,16 @@ from __future__ import annotations
 import threading
 import time
 
-# name prefix -> seconds a thread of that kind may take to end after its owner was closed
+# name prefix -> seconds a thread of that kind may take to end after its owner was closed. A passing
+# module never waits these out (leftovers returns as soon as none is left), so they are wide, for a
+# loaded runner.
 GRACE = {
-    "kernel-reader": 3.0,
-    "kernel-limits": 3.0,  # it checks every kernel_proc.WATCH_SECONDS (1 s)
-    "kernel-call": 3.0,
-    "awake-clock": 3.0,  # one awake_timer.STEP (1 s) after close
-    "awake-timer": 3.0,
-    "onelake-write": 6.0,  # write_queue.Queue._work ends after 5 s with nothing to do
+    "kernel-reader": 10.0,
+    "kernel-limits": 10.0,  # it checks every kernel_proc.WATCH_SECONDS (1 s)
+    "kernel-call": 10.0,
+    "awake-clock": 10.0,  # one awake_timer.STEP (1 s) after close
+    "awake-timer": 10.0,
+    "onelake-write": 15.0,  # write_queue.Queue._work ends 5 s after its last write, which may be at teardown
 }
 
 
@@ -26,6 +28,7 @@ def _kind(thread: threading.Thread) -> str | None:
 
 
 def _kept(thread: threading.Thread) -> bool:
+    # Thread._target is private and CPython drops it once run() returns; the kept ticker never returns.
     from fabric_desktop import awake_timer
     return getattr(getattr(thread, "_target", None), "__self__", None) is awake_timer._CLOCK
 

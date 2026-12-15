@@ -423,7 +423,7 @@ def _frame_text_lambdas(statement: exp.Expr) -> list[tuple[exp.Expr, exp.Expr]]:
     found: list[tuple[exp.Expr, exp.Expr]] = []
     for node in statement.find_all(exp.Lambda):
         call, names = node.parent, node.expressions
-        if (len(names) == 1 and names[0].name == "kf_text" and isinstance(call, exp.Transform)
+        if (len(names) == 1 and names[0].name in ("kf_text", "=text") and isinstance(call, exp.Transform)
                 and isinstance(call.this, exp.Array) and len(call.this.expressions) == 1
                 and isinstance(call.parent, exp.Paren) and isinstance(call.parent.parent, exp.Bracket)):
             found.append((call.parent.parent, call.this.expressions[0]))

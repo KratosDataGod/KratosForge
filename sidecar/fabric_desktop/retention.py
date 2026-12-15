@@ -155,18 +155,26 @@ def _result(root: Path, old: list[Path], days: int, dry_run: bool) -> dict[str, 
 
 # ---- audit trails and run receipts (policy audit_retention_days, receipt_retention_days)
 #
-# Both are kept forever unless the organization sets a limit (IT only, at least MIN_RECORD_DAYS).
-# Each cleanup first writes an audit line saying what goes (``audit_pruned``, ``receipts_pruned``):
-# if that line can't be written, nothing is deleted.
+# Both are kept forever unless the organization sets a limit (IT only, at least
+# app_settings.RETENTION_MIN_DAYS). Each cleanup first writes an audit line saying what goes
+# (``audit_pruned``, ``receipts_pruned``): if that line can't be written, nothing is deleted. A limit
+# under the minimum deletes nothing here either, whatever its caller checked: app_settings refuses one
+# from the policy, and this keeps a value that reached a cleanup some other way from cutting the trail.
 
-MIN_RECORD_DAYS = 30
+
+def _below_minimum(days: int, what: str) -> bool:
+    from .app_settings import RETENTION_MIN_DAYS
+    if 0 < days < RETENTION_MIN_DAYS:
+        _log.warning("Kept the %s: a limit of %d days is under the %d-day minimum", what, days, RETENTION_MIN_DAYS)
+        return True
+    return False
 
 
 def prune_audit(folder: Path, days: int, record: Any, trail: str, now: float | None = None) -> dict[str, Any]:
     """Delete the month files of the audit trail in ``folder`` whose month ended more than ``days``
     days ago (audit_chain.prune), after ``record(action, params)`` wrote what goes."""
     from . import audit_chain
-    if days <= 0:
+    if days <= 0 or _below_minimum(days, f"{trail} audit trail"):
         return {"files": [], "lines": 0}
     old = audit_chain.prunable(folder, days, now)
     if not old:
@@ -178,7 +186,7 @@ def prune_audit(folder: Path, days: int, record: Any, trail: str, now: float | N
 def prune_receipts(folder: Path, days: int, record: Any, now: float | None = None) -> dict[str, Any]:
     """Delete run receipts (``<id>.json``, written once) older than ``days`` days, after
     ``record(action, params)`` wrote how many go. Links are never followed."""
-    if days <= 0 or not folder.is_dir() or _linked(folder):
+    if days <= 0 or _below_minimum(days, "run receipts") or not folder.is_dir() or _linked(folder):
         return {"removed": 0}
     cutoff = (now if now is not None else time.time()) - days * DAY
     old = [p for p in folder.iterdir() if p.suffix == ".json" and p.is_file() and not p.is_symlink()

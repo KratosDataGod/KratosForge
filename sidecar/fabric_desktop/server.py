@@ -114,7 +114,7 @@ METHODS = {"environment", "pending_writes_left", "readiness_check", "readiness_w
            "workspace_dataflows", "workspace_dataflow_definition", "fabric_dataflow_refreshes",
            "workspace_copy_jobs", "workspace_copy_job_definition", "fabric_copy_job_runs",
            "telemetry_status", "telemetry_new_install_id",
-           "support_bundle_preview", "support_bundle_save", "support_bundle_reveal"}
+           "support_bundle_preview", "support_bundle_save", "support_bundle_reveal", "folder_on_this_pc"}
 
 
 # Settings > Integrations: only the app reaches these (integrations/app_service.py).

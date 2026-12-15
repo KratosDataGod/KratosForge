@@ -1205,6 +1205,18 @@ _IGNORING_NULLS = re.compile(r'^"?(first|last)"?\((.*)\) FILTER \(WHERE (\()?\2 
 
 # Spark's window functions, as DuckDB writes them: their checks and int types are spark_windows'.
 _WINDOW_CALL = re.compile(r'^"?(row_number|rank|dense_rank|ntile|percent_rank|cume_dist|lag|lead)"?\(', re.I)
+# F.median's text, bare or in F.expr's cast to DOUBLE (DuckDB 1.5 and 2.0)
+_MEDIAN_CALL = re.compile(r'(?:list_transform\(main\.list_value\(|\(LIST_TRANSFORM\(\[)?"?median"?\(', re.I)
+# Spark's name for F.expr("percentile_cont(...) WITHIN GROUP (...)"): its DuckDB text is F.percentile's quantile_cont
+_WHOLE_PARTITION_NAME = re.compile(r"(median|percentile_cont|percentile_disc)\(", re.I)
+
+
+def _whole_partition_call(col: Column, text: str) -> str | None:
+    """median, percentile_cont or percentile_disc when ``col`` is one of them (by Spark's name, else by its text)."""
+    named = vars(col).get("_fd_name")
+    if isinstance(named, str) and (m := _WHOLE_PARTITION_NAME.match(named)):
+        return m.group(1).lower()
+    return "median" if _MEDIAN_CALL.match(text) else None
 _SPARK_RANK_NAMES = {"rank": "RANK()", "dense_rank": "DENSE_RANK()", "percent_rank": "PERCENT_RANK()"}
 
 
@@ -1219,6 +1231,9 @@ def _over(self: Column, window: WindowSpec) -> Column:
         except sqlglot.errors.ParseError:
             pass  # silent-ok: not a call sqlglot reads; DuckDB reads it below as before
     if called is not None and (why := spark_windows.refusal(called, bool(window._order), window._frame or None)):
+        raise ValueError(why)
+    if (whole := _whole_partition_call(self, text)) and (why := spark_windows.whole_partition_refusal(
+            whole, bool(window._order), window._frame or None)):  # F.median, F.expr("median(x)") (WR-198)
         raise ValueError(why)
     run = WindowSpec(window._partition, window._order, spark_windows.checked_frame(window._frame)) \
         if window._frame else window  # the frame as SQL's: wrong way round refused, an empty one empty
@@ -2738,13 +2753,14 @@ def _int_cast(original: Any) -> Any:
             stamp = str(dataType.duckdb_type)
         else:
             stamp = None
-        double = _DOUBLE_CAST_NAMES.get(name or "") if not _plainly_a_number(_col_sql(self)) else None
+        # a number cast to a FLOAT is read too: a DOUBLE past its range is Infinity (WR-931; DuckDB's cast stopped)
+        double = _DOUBLE_CAST_NAMES.get(name or "") if name == "float" or not _plainly_a_number(_col_sql(self)) else None
         decimal = _decimal_cast_target(dataType)
         if target is None and stamp is None and double is None and decimal is None:
             return original(self, dataType)
         named = original(self, dataType).expr.get_name()   # the name DuckDB's own cast would give the column
         if double is not None:
-            cast_sql = spark_sql.spark_double_cast("kf_cast", double, "legacy")
+            cast_sql = spark_sql.spark_double_cast("kf_cast", double, "legacy", float_from_double=double == "FLOAT")
             return _sql(f"(LIST_TRANSFORM([{_col_sql(self)}], lambda kf_cast: {cast_sql}))[1]").alias(named)
         # A number cast to a timestamp is its seconds since 1970 (EA-014), as spark_timestamp_cast writes it.
         if decimal is not None:  # text with an exponent read exactly (WR-158)

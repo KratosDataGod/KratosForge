@@ -61,7 +61,7 @@ def _value(v: str, dtype: exp.DataType, options: dict[str, str], depth: int) -> 
     if t == _T.BOOLEAN:
         return f"CASE WHEN {v} THEN 'true' ELSE 'false' END"
     if t in (_T.DOUBLE, _T.FLOAT):
-        text = spark_builtins_sql.java_double_text(v)
+        text = spark_builtins_sql.java_double_text(v, kind="DOUBLE" if t == _T.DOUBLE else "FLOAT")
         return f"CASE WHEN ISNAN({v}) OR ISINF({v}) THEN '\"' || {text} || '\"' ELSE {text} END"
     if t == _T.DATE:
         return _formatted(v, options.get("dateFormat", DATE_FORMAT))

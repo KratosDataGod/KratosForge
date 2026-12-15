@@ -492,14 +492,32 @@ def _sql_text(text: str) -> str:
     return "'" + text.replace("'", "''") + "'"
 
 
-def java_double_text(x: str, text: str | None = None) -> str:
+def java_double_text(x: str, text: str | None = None, kind: str | None = None) -> str:
     """DuckDB SQL for Java's Double.toString of the DOUBLE ``x`` (Spark's text for a double): the
     shortest digits, as plain decimals from 0.001 up to 10^7 (with .0 for a whole number), else as
     d.dddE±n; NaN, Infinity, -0.0. Its lambdas are written as DuckDB 2 reads them (lambda x: ...), which
     DuckDB 1.5 and sqlglot read too, so the SQL also runs as it is (Column.cast). ``text``: DuckDB's text of
     the value (VARCHAR SQL, short, such as a lambda's name), whose digits are used: a float's own shortest
-    digits when ``x`` is that float read as a double."""
-    s = f"CAST(ABS({x}) AS VARCHAR)" if text is None else f"LTRIM({text}, '-')"
+    digits when ``x`` is that float read as a double. ``kind``: ``x``'s type when the caller knows it ("DOUBLE" or
+    "FLOAT", as in TRY_CAST(... AS DOUBLE)), so the SQL for the other is left out. A subnormal double is DuckDB's one digit (5.0E-324, Java's 4.9E-324)."""
+    s = "kf_s"  # the digits, bound once below
+    if text is None:
+        # DuckDB writes a float's exact digits (15000000512.0, 1288716.25), where Float.toString writes the
+        # shortest that read back as the same float (1.5E10, 1288716.2; WR-929), and at least two (1.4E-45, not
+        # 1.0E-45): the first of printf's 2 to 9 digits of |x| (bound once, kf_a) that does, read as a double,
+        # whose DuckDB text is those digits
+        tries = "LIST_TRANSFORM(RANGE(1, 9), lambda kf_n: printf('%.' || kf_n || 'e', CAST(kf_a AS DOUBLE)))"
+        shortest = f"LIST_FILTER({tries}, lambda kf_t: TRY_CAST(kf_t AS FLOAT) = kf_a)[1]"
+        as_float = f"CAST(CAST({shortest} AS DOUBLE) AS VARCHAR)"
+        if kind == "DOUBLE":
+            bound = f"CAST(ABS({x}) AS VARCHAR)"
+        elif kind == "FLOAT":
+            bound = f"(LIST_TRANSFORM([ABS({x})], lambda kf_a: {as_float}))[1]"
+        else:
+            bound = (f"(LIST_TRANSFORM([ABS({x})], lambda kf_a: CASE WHEN TYPEOF(kf_a) = 'FLOAT' THEN {as_float} "
+                     f"ELSE CAST(kf_a AS VARCHAR) END))[1]")
+    else:
+        bound = f"LTRIM({text}, '-')"
     # DuckDB's shortest digits, in either notation: mantissa digits and the exponent of the first one
     sci = (f"(LIST_TRANSFORM([{{'m': SPLIT_PART({s}, 'e', 1), 'x': COALESCE(TRY_CAST(NULLIF(SPLIT_PART({s}, 'e', 2), '') "
            f"AS INTEGER), 0)}}], lambda kf_n: (LIST_TRANSFORM([{{'i': SPLIT_PART(kf_n.m, '.', 1), 'd': SPLIT_PART(kf_n.m, '.', 1) "
@@ -510,7 +528,8 @@ def java_double_text(x: str, text: str | None = None) -> str:
     return (f"(CASE WHEN {x} IS NULL THEN NULL WHEN ISNAN({x}) THEN 'NaN' WHEN ISINF({x}) THEN "
             f"CASE WHEN {x} > 0 THEN 'Infinity' ELSE '-Infinity' END "
             f"ELSE CASE WHEN SIGNBIT({x}) THEN '-' ELSE '' END || CASE WHEN {x} = 0 THEN '0.0' "
-            f"WHEN ABS({x}) >= 0.001 AND ABS({x}) < 10000000 THEN {plain} ELSE {sci} END END)")
+            f"ELSE (LIST_TRANSFORM([{bound}], lambda kf_s: CASE WHEN ABS({x}) >= 0.001 AND ABS({x}) < 10000000 "
+            f"THEN {plain} ELSE {sci} END))[1] END END)")
 
 
 def java_decimal_text(a: str, plain: bool) -> str:
@@ -551,8 +570,8 @@ def _java_text(a: str, refuse_nested: bool = False) -> str:
               f"writes it, so nothing ran on this PC. Cast it to string first, for example "
               f"CAST(make_dt_interval(1) AS STRING), or run the cell in Fabric.') AS VARCHAR) "
               if refuse_nested else "")
-    return (f"(CASE WHEN TYPEOF({a}) = 'DOUBLE' THEN {java_double_text(f'TRY_CAST({a} AS DOUBLE)')} "
-            f"WHEN TYPEOF({a}) = 'FLOAT' THEN {java_double_text(f'TRY_CAST({a} AS FLOAT)')} "
+    return (f"(CASE WHEN TYPEOF({a}) = 'DOUBLE' THEN {java_double_text(f'TRY_CAST({a} AS DOUBLE)', kind='DOUBLE')} "
+            f"WHEN TYPEOF({a}) = 'FLOAT' THEN {java_double_text(f'TRY_CAST({a} AS FLOAT)', kind='FLOAT')} "
             f"WHEN TYPEOF({a}) LIKE 'DECIMAL(%)' THEN {java_decimal_text(a, plain=False)} "
             f"{nested}ELSE CAST({a} AS VARCHAR) END)")
 
@@ -1099,7 +1118,7 @@ def java_format_sql(fmt: str, count: int) -> str:
                 else:
                     body = f"PRINTF({pattern}.{places}e', CAST({a} AS DOUBLE))"
                 special = (f"WHEN TYPEOF({a}) IN ('DOUBLE', 'FLOAT') AND (ISNAN(CAST({a} AS DOUBLE)) OR ISINF(CAST({a} AS DOUBLE))) "
-                           f"THEN PRINTF('%{size}s', {java_double_text(f'TRY_CAST({a} AS DOUBLE)')}) ")
+                           f"THEN PRINTF('%{size}s', {java_double_text(f'TRY_CAST({a} AS DOUBLE)', kind='DOUBLE')}) ")
                 body = f"(CASE {special}ELSE {body} END)"
             text = f"(CASE WHEN {a} IS NULL THEN {null} WHEN NOT {ok} THEN {wrong} ELSE {body} END)"
         pieces.append(f"UPPER({text})" if conversion.isupper() else text)
@@ -1658,8 +1677,11 @@ def _typed() -> list[tuple[type, Callable[..., exp.Expression | None]]]:
     one of them still loads."""
     table: list[tuple[str, Callable[..., exp.Expression | None]]] = [
         ("ApproxQuantile", lambda n, a: exp.Anonymous(this="QUANTILE_DISC", expressions=[n.this.copy(), n.args["quantile"].copy()])),
-        ("ArrayRemove", lambda n, a: _with_args("CASE WHEN fj_arg1 IS NULL THEN NULL ELSE LIST_FILTER(fj_arg0, "
-                                                "kf_x -> kf_x IS NULL OR kf_x <> fj_arg1) END", [n.this, n.expression])),
+        # the array and the value read once, together, so the array is read even when the value is NULL: Spark reads
+        # it first, and in Databricks SQL an element_at out of range in it stops the query (WR-386)
+        ("ArrayRemove", lambda n, a: _with_args(
+            "(LIST_TRANSFORM([{'a': fj_arg0, 'v': fj_arg1}], kf_r -> CASE WHEN kf_r.v IS NULL THEN NULL "
+            "ELSE LIST_FILTER(kf_r.a, kf_x -> kf_x IS NULL OR kf_x <> kf_r.v) END))[1]", [n.this, n.expression])),
         ("Getbit", lambda n, a: _with_args("CAST((fj_arg0 >> fj_arg1) & 1 AS TINYINT)", [n.this, n.expression])),
         ("Csc", _template("1 / SIN(CAST(fj_arg0 AS DOUBLE))", 1)),
         ("Sec", _template("1 / COS(CAST(fj_arg0 AS DOUBLE))", 1)),
@@ -2246,6 +2268,8 @@ def _rewrite(statement: exp.Expression) -> exp.Expression:
                     replacement = build(node, _args(node))
                     break
         if replacement is not None:
+            if node.meta.get("kf_complex_arg"):  # spark_complex._ARG: still a text cast's argument (WR-392)
+                replacement.meta["kf_complex_arg"] = True
             if node is statement:
                 return replacement
             if isinstance(node, exp.ExplodeOuter) and isinstance(node.parent, exp.Select):

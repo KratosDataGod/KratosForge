@@ -360,16 +360,21 @@ test("a run's results say which tables were optimized afterwards and which weren
     { entity: "bronze.customers", status: "ok", rows_written: 5, run_id: "r1", maintenance: "queued" },
     { entity: "silver.customers", status: "ok", rows_written: 4, quarantined: 1, run_id: "r2", maintenance: "Failed", maintenance_message: "The capacity is paused" },
     { entity: "gold.sales", status: "ok", rows_written: 3, run_id: "r3", maintenance: "skipped", maintenance_message: "F64 West is 92% used" },
+    { entity: "gold.orders", status: "ok", rows_written: 2, run_id: "r4", maintenance: "not_started", maintenance_message: "Table maintenance is already running on gold.orders in Fabric, so nothing was started." },
   ]);
   await openTab("entities");
   await page().locator(".page-head").getByRole("button", { name: "Run all" }).click();
-  await dialog().getByText("3 of 3 succeeded").waitFor();
+  await dialog().getByText("4 of 4 succeeded").waitFor();
   const rows = dialog().locator(".result-row");
   assert.match(await rows.nth(0).textContent(), /bronze\.customers.*5 rows written.*Optimize queued/);
   assert.match(await rows.nth(1).textContent(), /4 rows written, 1 quarantined.*Optimize not started/);
   assert.strictEqual(await rows.nth(1).locator(".pill-s.wrn").getAttribute("title"), "The capacity is paused");
   assert.match(await rows.nth(2).textContent(), /Not optimized \(capacity warning\)/);
   assert.strictEqual(await rows.nth(2).locator(".pill-s.wrn").getAttribute("title"), "F64 West is 92% used");
+  // WR-960: nothing was started (another run has the table): its own amber pill, the reason as its tooltip.
+  assert.match(await rows.nth(3).textContent(), /gold\.orders.*2 rows written.*Optimize skipped/);
+  assert.doesNotMatch(await rows.nth(3).textContent(), /Optimize not started/);
+  assert.strictEqual(await rows.nth(3).locator(".pill-s.wrn").getAttribute("title"), "Table maintenance is already running on gold.orders in Fabric, so nothing was started.");
   await dialog().locator(".dialog-actions").getByRole("button", { name: "Close" }).click();
   assert.deepStrictEqual(app.errors, []);
 });
@@ -377,7 +382,7 @@ test("a run's results say which tables were optimized afterwards and which weren
 // ---------- Table health ----------
 
 test("Optimize all with a capacity warning lists its tables; without the tick only the others start", { skip }, async () => {
-  db.optimize.push([{ status: "NotStarted" }, { status: "Failed", warning: true }, { status: "Failed", warning: true }]);
+  db.optimize.push([{ status: "NotStarted" }, { status: "Skipped", warning: true }, { status: "Skipped", warning: true }]);
   await openTab("health", "test");
   const row = page().locator("tbody tr", { hasText: "meta.runs" });
   await row.waitFor();
@@ -410,7 +415,7 @@ test("skipped tables on several warned workspaces, or one, are named in the toas
     { workspace_id: "ws-a", workspace_name: "Sales Test", result: "warning", risk_id: "r1", title: "Busy", tables: ["silver.customers"] },
     { workspace_id: "ws-b", workspace_name: "Ops", result: "warning", risk_id: "r2", title: "Busy too", tables: ["meta.runs"] },
   ];
-  db.optimize.push([{ status: "Failed", warning: true }, { status: "Failed", warning: true }, { status: "Failed", message: "Table is locked" }]);
+  db.optimize.push([{ status: "Skipped", warning: true }, { status: "Skipped", warning: true }, { status: "Failed", message: "Table is locked" }]);
   await openTab("health", "test");
   await page().locator("tbody tr", { hasText: "meta.runs" }).waitFor();
   await page().getByRole("button", { name: "Optimize all in Fabric" }).click();
@@ -422,7 +427,7 @@ test("skipped tables on several warned workspaces, or one, are named in the toas
 
   // One table on one workspace.
   db.check.workspaces = [db.check.workspaces[0]];
-  db.optimize.push([{ status: "Failed", warning: true }]);
+  db.optimize.push([{ status: "Skipped", warning: true }]);
   await page().locator("tbody tr", { hasText: "silver.customers" }).getByRole("button", { name: "Optimize" }).click();
   await dialog().getByRole("checkbox").check();
   await dialog().getByRole("button", { name: "Optimize all 1" }).click();

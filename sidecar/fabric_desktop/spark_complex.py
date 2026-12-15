@@ -138,6 +138,7 @@ def _size_tree(arg: exp.Expr, is_map: bool | None, ansi: bool = False) -> exp.Ex
 _CALLS = (exp.ArrayContains, exp.ArrayPosition, exp.Flatten, exp.ArraySize, exp.Reverse, exp.GenerateSeries,
           exp.Explode, exp.Lateral, exp.Anonymous, exp.JSONFormat)
 _WRITTEN = "kf_complex_written"
+_OR_DUCKDB = "to_json_or_duckdb"  # a _complex_types kind: to_json as Spark writes it, else DuckDB's (WR-973)
 _ANSI = "kf_complex_ansi"  # Databricks SQL (ANSI on): size of NULL is NULL (WR-372)
 _POS, _OUTER = "kf_complex_pos", "kf_complex_outer"
 # spark_builtins_sql's explode_outer and posexplode_outer templates tag what they write (the kind) and its
@@ -309,10 +310,15 @@ def _lambda_fields(statement: exp.Expr) -> exp.Expr:
 def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None = None) -> exp.Expr:
     """``statement`` with the map forms and typed fixes in the module docstring. Its tables must be bound
     to the connection's views already. When its types can't be worked out it is returned as it was, but
-    a to_json in it is refused (spark_json.Refused). ``kinds``: only those fixes (the others' marks stay)."""
+    a to_json in it is refused (spark_json.Refused). ``kinds``: only those fixes (the others' marks stay).
+    "to_json_or_duckdb" (Databricks SQL, WR-973) writes to_json as Spark does where it can, and keeps DuckDB's
+    to_json, as before, where the type can't be worked out or holds a VARIANT; a type spark_json doesn't write (an
+    interval) is refused by name, as in Spark SQL."""
     from .spark_ordering import spark_orderings
     statement = spark_orderings(statement, conn)  # Spark's comparisons and order of arrays, structs and maps
-    marked = [n for n in statement.walk() if _KEY in n.meta and (kinds is None or n.meta[_KEY] in kinds)]
+    fallback = kinds is not None and _OR_DUCKDB in kinds
+    marked = [n for n in statement.walk() if _KEY in n.meta and (
+        kinds is None or n.meta[_KEY] in kinds or (fallback and n.meta[_KEY] == "to_json"))]
     if not marked:
         return statement
     to_json = [n for n in marked if n.meta[_KEY] == "to_json"]
@@ -378,7 +384,7 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
                         types[i] = fresh[i]
     except Exception as exc:  # noqa: BLE001 - a type fix only: untyped statements keep the array forms; logged
         log.info("Spark map forms not applied: %s: %s", type(exc).__name__, exc)
-        if to_json:
+        if to_json and not fallback:
             raise spark_json.refused(spark_json.UNTYPED, spark_json.UNTYPED_STEP) from None
         return _unmark(statement)
     # to_json is written last, innermost first, from its argument as the other fixes leave it
@@ -443,7 +449,11 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
         elif kind == "text" and dtype.is_type(*_COMPLEX):
             _complex_text(node, value, dtype, plain)
     for node, json_type in reversed(json_types):
-        _to_json(node, json_type)
+        if not fallback:
+            _to_json(node, json_type)
+        elif json_type is not None and not json_type.is_type(exp.DataType.Type.UNKNOWN, exp.DataType.Type.NULL) \
+                and not any(t.is_type(exp.DataType.Type.JSON) for t in json_type.find_all(exp.DataType)):
+            _to_json(node, json_type)  # a type Spark writes in its own way (an interval) is refused, as in Spark SQL
     return _unmark(statement)
 
 

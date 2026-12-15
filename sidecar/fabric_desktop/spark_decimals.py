@@ -364,7 +364,9 @@ def _schema(conn: Any) -> MappingSchema:
     rows = conn.execute("SELECT table_name, column_name, data_type FROM duckdb_columns() "
                         "WHERE NOT internal ORDER BY database_name = 'temp' DESC, column_index").fetchall()
     for table, column, kind in rows:
-        tables.setdefault(table.lower(), {}).setdefault(column.lower(), kind)
+        # DuckDB names the type of an untyped NULL "NULL", quoted (a view's array() column is "NULL"[]), which
+        # sqlglot can't read, so the column was of no known type: an array, map or struct of it is one (WR-398)
+        tables.setdefault(table.lower(), {}).setdefault(column.lower(), kind.replace('"NULL"', "NULL"))
     return MappingSchema(cast(dict[str, object], tables), dialect="duckdb", normalize=False)
 
 

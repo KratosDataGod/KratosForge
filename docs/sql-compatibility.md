@@ -589,6 +589,8 @@ When a project runs T-SQL on this PC, NULLs, ties and window functions give a wa
 | `MIN`, `MAX`, `SUM`, `AVG` of a `bit` | `Msg 8117, Level 16: Operand data type bit is invalid for min operator.` (`max`, `sum`, `avg`). `SUM` and `AVG` of text or a date stop too |
 | `STRING_AGG` of a number, a `float` or a `bit` | Each value as T-SQL's text: a float in style 0 (`3`, `1e+007`), a bit as `1` or `0`, and `NULL`s left out with their separator |
 | `TOP (2.7)` | 2 rows, as the count is a `bigint`. A negative count, `OFFSET -1 ROWS`, `FETCH NEXT 0 ROWS` and `OFFSET 1.5 ROWS` stop, and `OFFSET` without `ORDER BY` stops, as in T-SQL. `TOP (n) PERCENT` rounds a fraction of a row up |
+| `GROUPING`, `GROUPING_ID` | `GROUPING(x)` is `1` on a row where `x` was rolled up and `0` where it was grouped, so a total row tells apart from a group whose key is `NULL`. `GROUPING_ID(a, b)` is `GROUPING(a) * 2 + GROUPING(b)`. `GROUPING` is a `tinyint` and `GROUPING_ID` an `int`, as T-SQL gives them, in a table made by `SELECT ... INTO` too |
+| `COUNT_BIG`, `STRING_AGG`, `MIN` and `MAX` of text | `COUNT_BIG` is `COUNT` as a `bigint`. `STRING_AGG` leaves `NULL`s out with their separator and gives `NULL` for no rows. `MIN` and `MAX` of text compare by code point, as the warehouse's default collation `Latin1_General_100_BIN2_UTF8` does, so `'B'` is less than `'a'` |
 | `GROUP BY g WITH ROLLUP`, `WITH CUBE` | Stopped, as a Fabric Warehouse takes only `GROUP BY ROLLUP (g)` and `CUBE (g)` |
 
 What can still differ:

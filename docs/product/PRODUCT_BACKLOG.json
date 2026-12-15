@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated": "2026-12-14",
+  "updated": "2026-12-15",
   "scoring": {
     "benefit_weights": {
       "developer_value": 0.25,
@@ -4786,7 +4786,8 @@
         "Mutation batches 790-812 (#3900, #3901); deltalake 1.7 allowed and tested in CI (#3792, WR-185); browser and branch coverage (#3893, WR-687; #3892, WR-686); agent crash log kept small (#3883, WR-920); a stuck Fabric view asks to keep waiting or close (#3884, WR-692); change impact cleanup (#3885, WR-689); merge batches preflighted on preflight/* branches (#3895) on main at b5de4a5f",
         "Mutation batches 814-822 (#3912); tests for App Studio's builder, Semantic model tab, deploy_source guards and Delta history (#3905, WR-699; #3908, WR-940; #3916, WR-942; #3909, WR-921); queued writes don't count as waiting on OneLake (#3903, WR-698); Catalog lists only real columns (#3904, WR-690); Windows sweep for scanners (#3906, WR-696); Sign out deletes the saved sign-in under antivirus (#3914, WR-941); focus stays on Open Fabric here (#3922, WR-944) on main at 44fd4347",
         "Mutation batches 824-834 (#3946); timing tests on thread CPU time and with GC off (#3937, WR-949; #3933, WR-945); tests for Databricks SQL statements and deployment preview paths (#3940, WR-947) on main at 99893e08",
-        "Mutation batches 791-797 (#3948); deletes wait out an antivirus or indexer hold (#3942, WR-946) and recheck a stale model file (#3954, WR-953); a Fabric step loads each table's log once (#3938, WR-948); wall-clock guard catches a named elapsed time (#3951, WR-951); sync-merge and engine-switch tests made deterministic (#3957, #3952) on main at bad58eec"
+        "Mutation batches 791-797 (#3948); deletes wait out an antivirus or indexer hold (#3942, WR-946) and recheck a stale model file (#3954, WR-953); a Fabric step loads each table's log once (#3938, WR-948); wall-clock guard catches a named elapsed time (#3951, WR-951); sync-merge and engine-switch tests made deterministic (#3957, #3952) on main at bad58eec",
+        "Engine tests run in two halves on Linux and Windows, balanced by measured time (#3972, WR-959; #3981, WR-962; #3984, WR-964); wide-select reads timed in a fresh process (#3979, WR-961) on main at 7daff588"
       ],
       "features": [
         "FEAT-SHL-09",
@@ -5609,7 +5610,11 @@
         3951,
         3952,
         3954,
-        3957
+        3957,
+        3972,
+        3979,
+        3981,
+        3984
       ],
       "issues": [
         910,
@@ -5811,7 +5816,8 @@
         "F.percentile_approx reads a lit() percentage (#3902, WR-196); differential test of Spark SQL arrays, maps, lambdas and windows against Spark 3.5.5 (#3894, WR-697) on main at b5de4a5f",
         "Spark 3.5.3 query corpus for window, GROUP BY and ORDER BY (#3911, WR-922); count_if and regr_count give 0 (#3915, WR-923); IGNORE NULLS keeps Spark's decimal type (#3918, WR-924); a named WINDOW gets the same checks as OVER (#3923, WR-925) on main at 44fd4347",
         "Spark 3.5.5 differential recaptured twice (#3927, #3934, WR-697); F.percentile and F.percentile_approx named as Spark names them (#3939, WR-197) on main at 99893e08",
-        "Spark differential recaptured (#3970, WR-697); ordered or framed median and percentile windows refused as Spark does (#3947, WR-198); DataFrame windows checked as Spark checks them (#3944, WR-926..928); floats written as text as Spark writes them (#3955, WR-929); coalesce(count_if(...)) counts 0 for no rows (#3945, WR-930); TBLPROPERTIES refusal sees past comments and finished jobs leave the list (#3958, WR-954, WR-955) on main at bad58eec"
+        "Spark differential recaptured (#3970, WR-697); ordered or framed median and percentile windows refused as Spark does (#3947, WR-198); DataFrame windows checked as Spark checks them (#3944, WR-926..928); floats written as text as Spark writes them (#3955, WR-929); coalesce(count_if(...)) counts 0 for no rows (#3945, WR-930); TBLPROPERTIES refusal sees past comments and finished jobs leave the list (#3958, WR-954, WR-955) on main at bad58eec",
+        "A part-read spark.conn result no longer blocks the notebook Spark session on DuckDB 2.0 (#3977, WR-932); a double past FLOAT's range cast to FLOAT is Infinity, as in Spark (#3967, WR-931) on main at 7daff588"
       ],
       "features": [
         "FEAT-NB-04",
@@ -6162,7 +6168,9 @@
         3947,
         3955,
         3958,
-        3970
+        3967,
+        3970,
+        3977
       ]
     },
     {
@@ -6192,7 +6200,8 @@
         "Maintenance KratosForge queued itself is known in every process and after a run in Fabric (#3786, WR-676) on main at c4b71696",
         "A one-file table's V-Order is read from its file, and Optimize isn't advised where it can't help (#3799, WR-677) on main at aff1deb3",
         "A one-file table's V-Order footer is read once, through the table already loaded (#3891, WR-691) on main at b5de4a5f",
-        "Optimize says Skipped, not Failed, for a table it started nothing on (#3966, WR-957) on main at bad58eec"
+        "Optimize says Skipped, not Failed, for a table it started nothing on (#3966, WR-957) on main at bad58eec",
+        "Optimize: a Skipped pill (neutral), a table not in OneLake is Skipped, and the local toast names a failure first (#3975, WR-960; #3980, WR-963) on main at 7daff588"
       ],
       "features": [
         "FEAT-ADM-01"
@@ -6269,7 +6278,9 @@
         3786,
         3799,
         3891,
-        3966
+        3966,
+        3975,
+        3980
       ]
     },
     {
@@ -6392,7 +6403,8 @@
         "Local T-SQL numbers 14 more common mistakes as SQL Server does (#3850, WR-738) and stops on query shapes a Fabric Warehouse refuses (#3862, WR-739); a divide by zero stops a warehouse batch, as the 12-07 live run found (#3857, WR-790); argument-count nesting test checks shape as a ratio (#3863) on main at 6cd02f86",
         "FORMAT 'P', negative 'C', negative zero and TRY_PARSE('12.0' AS int) as Fabric writes them (#3865, WR-792, WR-793) on main at 7ed22afc",
         "Local T-SQL datetimeoffset, AT TIME ZONE, SWITCHOFFSET and TODATETIMEOFFSET answer as a Fabric Warehouse does (#3860, WR-241); Warehouse queries and Monitoring say they need the organization's own sign-in app (#3871, WR-791) on main at 56edebf6",
-        "Window functions checked against T-SQL's answers (#3965, WR-745) on main at bad58eec"
+        "Window functions checked against T-SQL's answers (#3965, WR-745) on main at bad58eec",
+        "Grouping and totals (#3974, WR-746) and date parts and the current time (#3964, WR-744) give Fabric's answer locally; DATEADD of a datetime2(7) value works on DuckDB 2.0.1 (#3968, WR-798) on main at 7daff588"
       ],
       "features": [
         "FEAT-FAB-11",
@@ -6563,7 +6575,10 @@
         3863,
         3865,
         3871,
-        3965
+        3964,
+        3965,
+        3968,
+        3974
       ],
       "mandatory": "none",
       "state": "In progress",
@@ -7903,7 +7918,8 @@
         "Secret masking: unpadded secrets API values decoded, every value sent to the engine fits a line it reads (#3722, #3737, WR-432, WR-433) on main at 40082b8f",
         "Promote role check in a new session and promote docs (#3773, #3774, WR-439, WR-440); hover and signature help drop credential-shaped text (#3769, WR-435); data access roles name tables correctly in a lakehouse without schemas (#3782, WR-438) on main at c4b71696",
         "App errors mask values a notebook read from secrets (#3801, WR-436); Fabric run times without a zone read as UTC (#3793, WR-441); separate-promoter check and release records set up sign-in first (#3794, WR-442) on main at aff1deb3",
-        "Retention deletes keep the 30-day floor themselves (#3963, WR-448) on main at bad58eec"
+        "Retention deletes keep the 30-day floor themselves (#3963, WR-448) on main at bad58eec",
+        "Settings warns when the SQL temp folder is not on a fixed local drive (#3971, WR-449); three more policy settings apply only from an admin-only source (#3962, WR-446) on main at 7daff588"
       ],
       "features": [
         "FEAT-SHL-01"
@@ -8215,7 +8231,9 @@
         3793,
         3794,
         3801,
-        3963
+        3962,
+        3963,
+        3971
       ],
       "issues": [],
       "computed": {
@@ -9320,7 +9338,8 @@
         "Databricks/Spark: the remaining MAP forms (#3897, WR-370), element_at keeps rewrites inside its index (#3910, WR-373), inner array_position and array_contains (#3919, WR-374), sequence counts as Spark does (#3920, WR-375); map_contains_key with a NULL key on DuckDB 2.0.1 (#3913) on main at 44fd4347",
         "Window frames the wrong way round answer or stop as in Spark (#3924, WR-376); element_at out of range stops under Databricks ANSI and try_element_at refuses index 0 (#3925, WR-377) on main at a5492131",
         "Databricks/Spark: a subscript of concat and the smallest BIGINT index (#3930, WR-378); reversed RANGE frames with decimal or interval bounds (#3929, WR-379); nested array functions in linear time (#3928, WR-380); a sequence step that can't reach stop (#3932, WR-381); split of empty text on DuckDB 2.0.1 (#3931, #3935) on main at 99893e08",
-        "Databricks/Spark: kf_ column names no longer clash with internal lambda names (#3956, WR-385); size of a map column inside other calls and text casts (#3961, WR-387/388); a sequence inside another call (#3949, WR-382, WR-389, WR-390); a subscript of a map built by calls is a key (#3950, WR-383) on main at bad58eec"
+        "Databricks/Spark: kf_ column names no longer clash with internal lambda names (#3956, WR-385); size of a map column inside other calls and text casts (#3961, WR-387/388); a sequence inside another call (#3949, WR-382, WR-389, WR-390); a subscript of a map built by calls is a key (#3950, WR-383) on main at bad58eec",
+        "Databricks/Spark: nested arrays of maps cast to text in linear SQL (#3986, WR-394); an index into a view's empty array column (#3985, WR-398); array_contains, array_position and array_remove type checks (#3982, WR-396); to_date sequences count by day (#3983, WR-391); array_remove with a NULL value (#3976, WR-386); maps built by map calls cast to text (#3973, WR-392) on main at 7daff588"
       ],
       "features": [
         "FEAT-EXT-05"
@@ -9413,7 +9432,13 @@
         3949,
         3950,
         3956,
-        3961
+        3961,
+        3973,
+        3976,
+        3982,
+        3983,
+        3985,
+        3986
       ],
       "computed": {
         "benefit": 3.8,

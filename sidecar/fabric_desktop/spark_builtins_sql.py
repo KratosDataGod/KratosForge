@@ -84,9 +84,21 @@ def _with_args(template: str | exp.Expression, args: list[exp.Expression]) -> ex
     if tree.find(*_NOT_IN_LAMBDA) or len(held) > 1 or any(i not in bound for i in held):
         bound = []
     bound.sort(key=lambda i: i not in held)  # the first is put in outermost
+    # A generator's UNNEST (read as exp.Explode) can't sit in a lambda's body either: its argument is bound
+    # inside it instead, so explode_outer of a big argument stays one UNNEST (WR-393).
+    inner = tree.this if isinstance(tree, exp.Explode) and isinstance(tree.this, exp.Expression) else None
+    if bound and inner is not None and any(not _inside(c, inner) for i in bound for c in places[i]):
+        bound = []
     for i, cols in places.items():
         for column in cols:
             column.replace(exp.column(f"kf_bound{i}") if i in bound else args[i].copy())
+    if not bound:
+        return tree
+    body = tree
+    if inner is not None:
+        hole = exp.column("kf_hole")
+        inner.replace(hole)
+        body = inner
     for i in reversed(bound):
         wrap = cast(exp.Expression, sqlglot.parse_one(f"(LIST_TRANSFORM([fj_value], kf_bound{i} -> fj_body))[1]",
                                                       read="duckdb"))
@@ -94,9 +106,22 @@ def _with_args(template: str | exp.Expression, args: list[exp.Expression]) -> ex
             if column.name == "fj_value":
                 column.replace(args[i].copy())
             elif column.name == "fj_body":
-                column.replace(tree)
-        tree = wrap
+                column.replace(body)
+        body = wrap
+    if inner is None:
+        return body
+    hole.replace(body)
     return tree
+
+
+def _inside(node: exp.Expression, outer: exp.Expression) -> bool:
+    """Whether ``node`` is ``outer`` or sits under it."""
+    current: exp.Expr | None = node
+    while current is not None:
+        if current is outer:
+            return True
+        current = current.parent
+    return False
 
 
 _JAVA = "it calls a Java method by reflection, and this PC runs no Java."

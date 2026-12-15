@@ -69,9 +69,9 @@ def test_the_slowest_files_are_spread_over_the_parts():
 
 
 def test_timed_files_are_placed_largest_first_into_the_lightest_part():
-    # Largest first: a(10)->1, b(9)->2, c(8)->2 (9 < 10), d(1)->1.
-    # Smallest first or name order would give different parts.
-    timings = {"test_a.py": 10.0, "test_b.py": 9.0, "test_c.py": 8.0, "test_d.py": 1.0}
+    # Largest first: d(10)->1, c(9)->2, b(8)->2 (9 < 10), a(1)->1.
+    # Name order, smallest first and every-second-file all give [a, c], [b, d].
+    timings = {"test_a.py": 1.0, "test_b.py": 8.0, "test_c.py": 9.0, "test_d.py": 10.0}
     assert halves.split(list(timings), timings, 2) == [["test_a.py", "test_d.py"], ["test_b.py", "test_c.py"]]
 
 

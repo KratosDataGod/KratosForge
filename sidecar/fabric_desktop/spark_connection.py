@@ -1,7 +1,7 @@
 """The notebook Spark session's DuckDB connection (``spark.conn``) on DuckDB 2.0, where a query run with
 ``execute`` keeps the connection busy until its result is read to the end (WR-932).
 
-``spark.conn.execute("SELECT ...").fetchone()`` in a cell left the rest of that result on the session's
+Reading one row of ``spark.conn.execute("SELECT ...")`` in a cell left the rest of that result on the session's
 connection, and every later ``show()``, ``collect()`` or ``display()`` stopped with "connection has an unfinished
 result from execute()" until the kernel was restarted. On DuckDB 1.x the next statement simply ended the old
 result, and Fabric's Spark keeps no such state. So the session drops such a result (``abort()``, at once, as 1.x
@@ -45,7 +45,7 @@ class SessionConnection:
         self.settle()
         self.connection.execute(*args, **kwargs)
         self._open = True
-        return self   # so execute(...).fetchone() reads through here
+        return self   # so a fetch chained on execute(...) reads through here
 
     def executemany(self, *args: Any, **kwargs: Any) -> SessionConnection:
         self.settle()

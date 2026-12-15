@@ -62,3 +62,20 @@ def test_after_a_run_a_busy_table_says_optimize_skipped_and_an_error_says_not_st
     cloud_service.CloudMixin._after_run(svc, project, "test", store, results)  # type: ignore[arg-type]
     assert [r["maintenance"] for r in results] == ["not_started", "Failed", "skipped", "queued"]
 
+
+
+def test_after_a_run_an_error_on_a_warned_row_says_failed_not_capacity_warning():
+    """WR-963 (Fourth's #3975 note): a warned row an error stopped (the acceptance couldn't be recorded) maps to
+    "Failed", not the calm capacity-warning "skipped". After a run passes no risk ids today, so this pins the
+    mapping in case one ever does."""
+    from types import SimpleNamespace
+
+    from fabric_desktop.meta.store import OneLakeStore
+
+    jobs = [{"table": "dbo.a", "status": "Failed", "warning": True, "error": True, "message": "couldn't be recorded"}]
+    project = SimpleNamespace(entities={"a": SimpleNamespace(schema="dbo", table="a")})
+    svc = SimpleNamespace(_optimize_after_run=lambda p, e: True, _managed_tables=lambda p, include_meta: [],
+                          _maintain=lambda store, rows, env: jobs)
+    results = [{"entity": "a", "status": "ok", "rows_written": 1}]
+    cloud_service.CloudMixin._after_run(svc, project, "test", OneLakeStore.__new__(OneLakeStore), results)  # type: ignore[arg-type]
+    assert results[0]["maintenance"] == "Failed" and results[0]["maintenance_message"] == "couldn't be recorded"

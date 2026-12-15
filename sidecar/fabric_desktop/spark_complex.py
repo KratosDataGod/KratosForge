@@ -971,11 +971,14 @@ def _nested_sequence(parts: dict[str, exp.Expr]) -> bool:
 def _sequence_end_type(arg: exp.Expr, types: dict[int, Any]) -> Any:
     """A sequence's start or stop type: its own, or, for an element of an inner sequence (element_at(sequence(k,
     1), 1), sequence(...)[0]), the inner one's element type, the wider of its start's and stop's (WR-382); for a
-    cast a rewrite wrote as a CASE (CAST(s AS DATE), to_date(s) in Spark SQL), the type its casts give (WR-389)."""
+    cast a rewrite wrote as a CASE (CAST(s AS DATE), to_date(s) in Spark SQL), the type its casts give (WR-389); for
+    a try_cast, its target's (WR-391)."""
     own = _arg_type(arg, types)
     if own is not None and not own.is_type(exp.DataType.Type.UNKNOWN, exp.DataType.Type.NULL):
         return own
     inner = arg.unnest()
+    if isinstance(inner, (exp.Cast, exp.TryCast)) and inner.to.is_type(*_DATES, *_WHOLE):
+        return inner.to  # a try_cast sqlglot leaves untyped (Databricks' try_to_date(s), WR-391): its target's type
     if isinstance(inner, exp.Case):  # a cast a rewrite wrote as a CASE (Spark's text to DATE, to_date): its casts' type
         casts = {v.to.sql() : v.to for v in [*(i.args.get("true") for i in inner.args.get("ifs") or []),
                                               inner.args.get("default")] if isinstance(v, (exp.Cast, exp.TryCast))}
@@ -1055,6 +1058,11 @@ def mark_text(node: exp.Expr, arg: exp.Expr, plain: bool | None) -> None:
     node.meta[_PLAIN] = plain
 
 
+# Types whose CAST to VARCHAR in DuckDB is Spark's CAST to STRING: text, whole numbers, booleans and dates
+_AS_DUCKDB_TEXT = tuple(getattr(exp.DataType.Type, n) for n in ("VARCHAR", "TEXT", "CHAR", "NCHAR", "NVARCHAR", "TINYINT",
+                        "SMALLINT", "INT", "BIGINT", "BOOLEAN", "DATE") if hasattr(exp.DataType.Type, n))
+
+
 def _text_sql(v: str, dtype: exp.DataType, plain: bool | None, depth: int = 0) -> str:
     """DuckDB SQL writing ``v`` of ``dtype`` as Spark 3.5's CAST(... AS STRING) writes it (ToStringBase, with
     spark.sql.legacy.castComplexTypesToString.enabled off): an array as [a, b], a map as {k -> v}, a struct as
@@ -1084,6 +1092,16 @@ def _text_sql(v: str, dtype: exp.DataType, plain: bool | None, depth: int = 0) -
     elif t in _COMPLEX:
         raise spark_json.Refused(f"CAST of a {dtype.sql('spark')} to STRING can't be written here as Spark writes "
                                  "it, so nothing ran. Run the cell in Fabric.")
+    elif t in _AS_DUCKDB_TEXT:
+        # a value whose text DuckDB writes as Spark does: a plain cast, not spark_text_cast's check of every type
+        # it might be, which named the value some 70 times inside each level's lambda (WR-394)
+        return f"CAST({v} AS VARCHAR)"
+    elif t in (exp.DataType.Type.DOUBLE, exp.DataType.Type.FLOAT, exp.DataType.Type.DECIMAL):
+        from . import spark_builtins_sql  # it imports this module's callers
+        if t == exp.DataType.Type.DECIMAL:  # as spark_text_cast writes a decimal, for its one known type
+            return spark_builtins_sql.java_decimal_text(v, spark_builtins_sql._ANSI.get() if plain is None else plain)
+        kind = "DOUBLE" if t == exp.DataType.Type.DOUBLE else "FLOAT"
+        return spark_builtins_sql.java_double_text(f"TRY_CAST({v} AS {kind})", kind=kind)
     else:
         return spark_text_cast(v, plain=plain)
     return f"CASE WHEN {v} IS NULL THEN NULL ELSE {body} END"

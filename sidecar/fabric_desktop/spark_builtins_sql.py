@@ -1357,7 +1357,7 @@ def _timestamp_from(scale: int) -> Callable[..., exp.Expression | None]:
     zero and a NaN or infinity is NULL (WR-258). Both were rounded here: timestamp_seconds(1.23456789) was
     ...01.234568."""
     if scale == 1:
-        return _template("TIMEZONE('UTC', MAKE_TIMESTAMP(CAST(fj_arg0 AS BIGINT)))", 1)
+        return _instant(_template("TIMEZONE('UTC', MAKE_TIMESTAMP(CAST(fj_arg0 AS BIGINT)))", 1))
     digits = f"(TRY_CAST(fj_arg0 AS DECIMAL(38, 18)) * {scale})"
     stop = ("ERROR('timestamp_seconds() of a decimal with more than 6 digits after the point stops in Spark with "
             "\"Rounding necessary\", so nothing ran. Round it to 6 decimal places first.')")
@@ -1368,7 +1368,19 @@ def _timestamp_from(scale: int) -> Callable[..., exp.Expression | None]:
                  f"THEN CAST(TRUNC({double} * {scale}.0) AS BIGINT) END "
                  f"ELSE CAST(TRUNC(CAST(fj_arg0 AS DECIMAL(38, 6)) * {scale}) AS BIGINT) END")
     template = f"TIMEZONE('UTC', MAKE_TIMESTAMP({to_micros}))"
-    return lambda node, args: _read_once(template, args) if len(args) == 1 else None
+    return _instant(lambda node, args: _read_once(template, args) if len(args) == 1 else None)
+
+
+def _instant(build: Callable[..., exp.Expression | None]) -> Callable[..., exp.Expression | None]:
+    """``build``, with what it writes typed as Spark's timestamp (TIMESTAMPTZ here) for spark_complex_types: sqlglot
+    can't type the rewrite, and a struct or map of it cast to text fell to DuckDB's own text (WR-970)."""
+    def typed(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression | None:
+        new = build(node, args)
+        if new is not None:
+            new.type = exp.DataType.build("TIMESTAMPTZ")
+            new.meta["kf_complex_typed"] = True  # spark_complex.TYPED
+        return new
+    return typed
 
 
 def _make_dt_interval(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression | None:

@@ -369,8 +369,9 @@ _BYPASS = "If necessary set ansi_mode to false to bypass this error."
 _MONTH_NAMES = ("JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY", "AUGUST", "SEPTEMBER", "OCTOBER",
                 "NOVEMBER", "DECEMBER")
 # LIST_EXTRACT, not [1]: a bracket is read as one the query wrote, and Databricks SQL's bounds check on it adds an
-# ERROR() that DuckDB's TRY refuses. The messages are built with PRINTF, not ||, and the month's length by arithmetic, not DAYOFMONTH: a || part is cast
-# to text as Spark does it and DAYOFMONTH is made a Spark int, each a large template.
+# ERROR() that DuckDB's TRY refuses. The messages are built with PRINTF, not ||, and the month's length by
+# arithmetic, not DAYOFMONTH: a || part is cast to text as Spark does it and DAYOFMONTH is made a Spark int, each a
+# large template.
 _ANSI_MAKE_DATE = (
     "LIST_EXTRACT(LIST_TRANSFORM([{'y': CAST(fj_arg0 AS BIGINT), 'm': CAST(fj_arg1 AS BIGINT), 'd': CAST(fj_arg2 AS BIGINT)}], "
     "kf_md -> CASE WHEN kf_md.y IS NULL OR kf_md.m IS NULL OR kf_md.d IS NULL THEN NULL "

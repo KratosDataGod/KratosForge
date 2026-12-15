@@ -1677,8 +1677,11 @@ def _typed() -> list[tuple[type, Callable[..., exp.Expression | None]]]:
     one of them still loads."""
     table: list[tuple[str, Callable[..., exp.Expression | None]]] = [
         ("ApproxQuantile", lambda n, a: exp.Anonymous(this="QUANTILE_DISC", expressions=[n.this.copy(), n.args["quantile"].copy()])),
-        ("ArrayRemove", lambda n, a: _with_args("CASE WHEN fj_arg1 IS NULL THEN NULL ELSE LIST_FILTER(fj_arg0, "
-                                                "kf_x -> kf_x IS NULL OR kf_x <> fj_arg1) END", [n.this, n.expression])),
+        # the array and the value read once, together, so the array is read even when the value is NULL: Spark reads
+        # it first, and in Databricks SQL an element_at out of range in it stops the query (WR-386)
+        ("ArrayRemove", lambda n, a: _with_args(
+            "(LIST_TRANSFORM([{'a': fj_arg0, 'v': fj_arg1}], kf_r -> CASE WHEN kf_r.v IS NULL THEN NULL "
+            "ELSE LIST_FILTER(kf_r.a, kf_x -> kf_x IS NULL OR kf_x <> kf_r.v) END))[1]", [n.this, n.expression])),
         ("Getbit", lambda n, a: _with_args("CAST((fj_arg0 >> fj_arg1) & 1 AS TINYINT)", [n.this, n.expression])),
         ("Csc", _template("1 / SIN(CAST(fj_arg0 AS DOUBLE))", 1)),
         ("Sec", _template("1 / COS(CAST(fj_arg0 AS DOUBLE))", 1)),
@@ -2257,6 +2260,8 @@ def _rewrite(statement: exp.Expression) -> exp.Expression:
                     replacement = build(node, _args(node))
                     break
         if replacement is not None:
+            if node.meta.get("kf_complex_arg"):  # spark_complex._ARG: still a text cast's argument (WR-392)
+                replacement.meta["kf_complex_arg"] = True
             if node is statement:
                 return replacement
             if isinstance(node, exp.ExplodeOuter) and isinstance(node.parent, exp.Select):

@@ -32,7 +32,8 @@ def _at(window: str, row: int) -> str:
 
 # (case, T-SQL, T-SQL's first cell). tests/tsql_coverage.py counts these as value checks.
 GAPS = [
-    ("LAST_VALUE's default frame ends at the row's ties", _at("LAST_VALUE(id) OVER (ORDER BY amt)", 2), 3),
+    # Row 4 (5.0, B) has no tie: its frame is NULL (row 5, B) and itself, where the last row overall is in A
+    ("LAST_VALUE's default frame ends at the current row", _at("LAST_VALUE(g) OVER (ORDER BY amt)", 4), "B"),
     ("LAST_VALUE's default frame is not the whole partition",
      _at("LAST_VALUE(id) OVER (PARTITION BY g ORDER BY amt)", 1), 1),
     ("The default frame is RANGE: it takes the row's ties", _at("SUM(id) OVER (ORDER BY amt)", 2), 15),

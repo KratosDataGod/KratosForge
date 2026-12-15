@@ -223,7 +223,7 @@ def test_maintain_optimize(monkeypatch, name):
     m, jobs, retention = maintain_mixin(name, monkeypatch)
     out = CloudMixin._maintain(m, Store(), ROWS, "dev")
     if expected == BLOCKED:
-        assert [(r["status"], r.get("blocked", False)) for r in out] == [("Failed", True)] * 2 + [("NotStarted", False)]
+        assert [(r["status"], r.get("blocked", False)) for r in out] == [("Skipped", True)] * 2 + [("NotStarted", False)]
         for r in out[:2]:
             assert "capacity check is Blocked" in r["message"] and title in r["message"]
             assert "Nothing was changed" in r["message"]
@@ -231,7 +231,7 @@ def test_maintain_optimize(monkeypatch, name):
         assert retention == ["abfss://LH_Gold/dbo/sales"]
     elif expected == WARNING:
         # Without the warning's risk_id (nobody accepted it) its workspace's tables are left, each saying why.
-        assert [(r["status"], r.get("warning", False)) for r in out] == [("Failed", True)] * 2 + [("NotStarted", False)]
+        assert [(r["status"], r.get("warning", False)) for r in out] == [("Skipped", True)] * 2 + [("NotStarted", False)]
         for r in out[:2]:
             assert r["message"].startswith("Not optimized (capacity warning)") and title in r["message"]
             assert r["risk_id"]
@@ -281,7 +281,7 @@ def test_maintain_starts_a_warned_workspace_once_its_warning_is_accepted_and_rec
 def test_maintain_refuses_a_warning_that_changed_since_it_was_accepted(monkeypatch):
     m, jobs, retention = warned_mixin(monkeypatch)
     out = CloudMixin._maintain(m, Store(), ROWS, "dev", {"ws-dev": "an-older-reading"})
-    assert [r["status"] for r in out] == ["Failed", "Failed", "NotStarted"]
+    assert [r["status"] for r in out] == ["Skipped", "Skipped", "NotStarted"]  # nothing was started (WR-957)
     assert "changed since you looked" in out[0]["message"]
     assert [a[1] for a in jobs] == ["lh-gold"] and retention == ["abfss://LH_Gold/dbo/sales"] and m.acks == []
 
@@ -293,7 +293,7 @@ def test_maintain_starts_nothing_when_the_acceptance_cant_be_recorded(monkeypatc
         raise OSError("disk full")
     m._risk_ack_write = fails
     out = CloudMixin._maintain(m, Store(), ROWS, "dev", {"ws-dev": m._maintenance_capacity("ws-dev")["risk_id"]})
-    assert [r["status"] for r in out] == ["Failed", "Failed", "NotStarted"]
+    assert [r["status"] for r in out] == ["Failed", "Failed", "NotStarted"]  # an error stopped it: still Failed
     assert "couldn't be recorded" in out[0]["message"] and "Try Optimize again" in out[0]["message"]
     assert [a[1] for a in jobs] == ["lh-gold"] and retention == ["abfss://LH_Gold/dbo/sales"]
 

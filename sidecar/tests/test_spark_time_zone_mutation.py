@@ -82,7 +82,7 @@ def test_an_instant_is_not_wrapped():
 def test_a_cast_of_text_is_wrapped_once():
     tree = sqlglot.parse_one("SELECT CAST(CAST(s AS VARCHAR) AS TIMESTAMPTZ) FROM x", read="duckdb")
     once = duckdb_sql(stz.fix(tree, (3600,)))
-    assert "kf_w" in once
+    assert '"=w' in once
     assert duckdb_sql(stz.fix(tree, (3600,))) == once
 
 

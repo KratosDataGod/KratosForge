@@ -136,6 +136,11 @@ CLAIMS: list[Claim] = [
         query="SELECT CAST(DATETIME2FROMPARTS(2011, 8, 15, 14, 23, 44, 50, 2) AS varchar(30))"),
     _ts("SMALLDATETIMEFROMPARTS(2010, 12, 31, 23, 59)",
         query="SELECT CAST(SMALLDATETIMEFROMPARTS(2010, 12, 31, 23, 59) AS varchar(30))"),
+    # WR-744: DATETIMEFROMPARTS, and YEAR of a time
+    _ts("DATETIMEFROMPARTS(2010, 12, 31, 23, 59, 59, 0)",
+        query="SELECT CONVERT(varchar(30), DATETIMEFROMPARTS(2010, 12, 31, 23, 59, 59, 0), 121)"),
+    _ts("YEAR(CAST('12:00' AS time))"),
+    _ts("YEAR(0)"),
     # WR-741: ISDATE as a warehouse reads dates (us_english, mdy)
     _ts("ISDATE('04/15/2008')"),
     _ts("ISDATE('15/04/2008')"),

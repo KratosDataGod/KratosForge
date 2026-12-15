@@ -408,9 +408,10 @@ def _refuse(what: str, code: str, types: list[Type]) -> Refused:
 
 
 # The calls whose values Databricks SQL (ANSI on) types as Spark does with ANSI off: array_contains,
-# array_position and array_remove take the tightest common type of the array's elements and the value, or stop
+# array_position and array_remove take the tightest common type of the array's elements and the value, and
+# array_except, array_intersect, array_union and arrays_overlap that of their two arrays' elements, or stop
 # (Spark 3.5.5 with spark.sql.ansi.enabled either way). Databricks' other calls follow ANSI's rules (WR-396).
-ANSI_ALIKE = ("ARRAY_FUNCTION_DIFF_TYPES",)
+ANSI_ALIKE = ("ARRAY_FUNCTION_DIFF_TYPES", "BINARY_ARRAY_DIFF_TYPES")
 
 
 def spark_coercions(statement: exp.Expr, conn: Any, schema: MappingSchema | None = None,

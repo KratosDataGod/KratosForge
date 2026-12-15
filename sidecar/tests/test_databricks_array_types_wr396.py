@@ -61,3 +61,32 @@ def test_a_typed_call_beside_others_with_columns(run):
     # every marked call stopped with a KeyError (seen merged with WR-386)
     assert run("SELECT array_remove(i, n), coalesce(n, 2) FROM t") == [["[2]", 1]]
     assert run("SELECT array_position(i, n), array(n, 1.5) FROM t")[0][0] == 1
+
+
+@pytest.mark.parametrize("code", [
+    "array_except(array(1.5, 2.0), array(1, 2))",
+    "array_intersect(array(1.5), array(1))",
+    "array_union(array(1.5), array(1))",
+    "arrays_overlap(array(1.5, 2.0), array(2, 3))",
+    "array_union(array('a'), i)",
+])
+def test_two_arrays_with_no_common_type_stop_as_in_databricks(run, code):
+    got = run(f"SELECT {code} FROM t")
+    assert str(got).startswith("error") and "BINARY_ARRAY_DIFF_TYPES" in str(got), got
+
+
+@pytest.mark.parametrize("code, want", [
+    ("array_except(array(1L), array(1))", "[]"),  # bigint and int: a common type
+    ("arrays_overlap(i, array(2L, 3L))", True),
+    # Fifth on #3982: calls left to ANSI's rules keep Databricks' answers, not Spark SQL's
+    ("array(DATE'2024-01-01', '2024-01-02')", "[datetime.date(2024, 1, 1), datetime.date(2024, 1, 2)]"),
+    ("coalesce(1, '2')", 1),
+])
+def test_two_arrays_or_ansi_calls_answer_as_in_databricks(run, code, want):
+    rows = run(f"SELECT {code} FROM t")
+    assert rows is not None and len(rows) == 1 and rows[0][0] == want, rows
+
+
+def test_a_map_s_text_key_after_an_int_key_stops_as_in_databricks(run):
+    got = run("SELECT map(1, 'a', 'b', 'c') FROM t")  # ANSI's cast, not Spark SQL's DATA_DIFF_TYPES
+    assert str(got).startswith("error") and "CAST_INVALID_INPUT" in str(got), got

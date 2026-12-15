@@ -368,10 +368,11 @@ _MAKE_DATE = ("(LIST_TRANSFORM([{'y': CAST(fj_arg0 AS BIGINT), 'm': CAST(fj_arg1
 _BYPASS = "If necessary set ansi_mode to false to bypass this error."
 _MONTH_NAMES = ("JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY", "AUGUST", "SEPTEMBER", "OCTOBER",
                 "NOVEMBER", "DECEMBER")
-# The messages are built with PRINTF, not ||, and the month's length by arithmetic, not DAYOFMONTH: a || part is cast
+# LIST_EXTRACT, not [1]: a bracket is read as one the query wrote, and Databricks SQL's bounds check on it adds an
+# ERROR() that DuckDB's TRY refuses. The messages are built with PRINTF, not ||, and the month's length by arithmetic, not DAYOFMONTH: a || part is cast
 # to text as Spark does it and DAYOFMONTH is made a Spark int, each a large template.
 _ANSI_MAKE_DATE = (
-    "(LIST_TRANSFORM([{'y': CAST(fj_arg0 AS BIGINT), 'm': CAST(fj_arg1 AS BIGINT), 'd': CAST(fj_arg2 AS BIGINT)}], "
+    "LIST_EXTRACT(LIST_TRANSFORM([{'y': CAST(fj_arg0 AS BIGINT), 'm': CAST(fj_arg1 AS BIGINT), 'd': CAST(fj_arg2 AS BIGINT)}], "
     "kf_md -> CASE WHEN kf_md.y IS NULL OR kf_md.m IS NULL OR kf_md.d IS NULL THEN NULL "
     "WHEN kf_md.m NOT BETWEEN 1 AND 12 THEN ERROR(PRINTF('[DATETIME_FIELD_OUT_OF_BOUNDS] Invalid value for "
     "MonthOfYear (valid values 1 - 12): %d. " + _BYPASS + "', kf_md.m)) "
@@ -382,18 +383,34 @@ _ANSI_MAKE_DATE = (
     "THEN ERROR(PRINTF('[DATETIME_FIELD_OUT_OF_BOUNDS] Invalid date ''February 29'' as ''%d'' is not a leap year. "
     + _BYPASS + "', kf_md.y)) ELSE ERROR(PRINTF('[DATETIME_FIELD_OUT_OF_BOUNDS] Invalid date ''%s %d''. " + _BYPASS
     + "', CASE kf_md.m " + " ".join(f"WHEN {i} THEN '{m}'" for i, m in enumerate(_MONTH_NAMES, 1)) + " END, kf_md.d)) "
-    "END ELSE MAKE_DATE(kf_md.y, kf_md.m, kf_md.d) END))[1]")
+    "END ELSE MAKE_DATE(kf_md.y, kf_md.m, kf_md.d) END), 1)")
 
 
 # Databricks SQL's next_day of a day name Spark doesn't know (MO, MON or MONDAY, any case) stops with Spark's
-# ILLEGAL_DAY_OF_WEEK; a NULL date is NULL first, as in Spark. Each argument is read once.
-_ANSI_NEXT_DAY = (
-    "(LIST_TRANSFORM([{'d': CAST(fj_arg0 AS DATE), 'w': fj_arg1}], kf_nd -> CASE WHEN kf_nd.d IS NULL OR kf_nd.w IS "
-    "NULL THEN NULL ELSE CAST(kf_nd.d + TO_DAYS(CAST((((CASE UPPER(kf_nd.w) "
-    + " ".join(f"WHEN '{n[:2]}' THEN {i} WHEN '{n[:3]}' THEN {i} WHEN '{n}' THEN {i}" for i, n in enumerate(
-        ("MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"), 1))
-    + " ELSE ERROR(PRINTF('[ILLEGAL_DAY_OF_WEEK] Illegal input for day of week: %s.', kf_nd.w)) END) - ISODOW(kf_nd.d)"
-    " + 6) % 7) + 1 AS INTEGER)) AS DATE) END))[1]")
+# ILLEGAL_DAY_OF_WEEK; a NULL date is NULL first, as in Spark. Each argument is read once. No cast to INTEGER: in
+# Databricks SQL it is written as an ANSI cast, whose ERROR() DuckDB's TRY refuses as volatile. Inside try() the
+# date is read with TRY_CAST and an unknown name is NULL (_TRY_NEXT_DAY), as Databricks gives.
+def _next_day_sql(read_date: str, unknown: str) -> str:
+    return ("LIST_EXTRACT(LIST_TRANSFORM([{'d': " + read_date + "(fj_arg0 AS DATE), 'w': fj_arg1}], kf_nd -> CASE WHEN kf_nd.d IS "
+            "NULL OR kf_nd.w IS NULL THEN NULL ELSE CAST(kf_nd.d + TO_DAYS((((CASE UPPER(kf_nd.w) "
+            + " ".join(f"WHEN '{n[:2]}' THEN {i} WHEN '{n[:3]}' THEN {i} WHEN '{n}' THEN {i}" for i, n in enumerate(
+                ("MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"), 1))
+            + f" ELSE {unknown} END) - ISODOW(kf_nd.d) + 6) % 7) + 1) AS DATE) END), 1)")
+
+
+_ANSI_NEXT_DAY = _next_day_sql("CAST", "ERROR(PRINTF('[ILLEGAL_DAY_OF_WEEK] Illegal input for day of week: %s.', kf_nd.w))")
+_TRY_NEXT_DAY = _next_day_sql("TRY_CAST", "NULL")
+
+
+def _inside_try(node: exp.Expression) -> bool:
+    """``node`` sits inside a try() (exp.Try), whose DuckDB TRY refuses a volatile function such as ERROR()."""
+    parent: exp.Expr | None = node.parent
+    while parent is not None:
+        if isinstance(parent, exp.Try):
+            return True
+        parent = parent.parent
+    return False
+
 
 def _dated(node: exp.Expression) -> None:
     """A rewrite that gives a DATE, typed so for spark_complex_types: sqlglot can't type its lambda, and a map of it
@@ -444,9 +461,14 @@ def _spark_date_results(statement: exp.Expression, ansi: bool) -> exp.Expression
         for call in reversed(list(statement.find_all(exp.Anonymous, exp.NextDay))):
             held = cast(exp.Expression, call)
             if isinstance(held, exp.NextDay):  # WR-972
-                _dated(held if held is statement else wrap(held, _ANSI_NEXT_DAY, [held.this, held.expression]))
+                # inside try() a day name it doesn't know is NULL, as Spark SQL's (TRY refuses an ERROR())
+                _dated(held if held is statement else wrap(held, _TRY_NEXT_DAY if _inside_try(held) else _ANSI_NEXT_DAY,
+                                                           [held.this, held.expression]))
             elif held.name.upper() == "MAKE_DATE" and len(held.expressions) == 3:
-                _dated(held if held is statement else wrap(held, _ANSI_MAKE_DATE, list(held.expressions)))
+                # inside try() DuckDB's own MAKE_DATE stays: TRY refuses the template's ERROR() as volatile, and a
+                # date that doesn't exist is NULL there anyway, as in Databricks
+                _dated(held if held is statement or _inside_try(held) else wrap(held, _ANSI_MAKE_DATE,
+                                                                                   list(held.expressions)))
     ints = [cast(exp.Expression, n) for n in statement.find_all(*_SPARK_INTS, exp.Anonymous)
             if not isinstance(n, exp.Anonymous) or n.name.upper() == "WEEKDAY"]
     for node in ints:

@@ -247,7 +247,7 @@ jobs:
     # breaks it there shows before anyone moves the pin (#1341). The same holds for deltalake: pinned
     # 1.6, allowed and run on 1.7 too (WR-185). All three run on every main push, nightly
     # (compat-nightly.yml), and on a pull request that changes what they check (changes job). Each is
-    # its own job, on Linux, beside the main suite: run one after the other in sidecar (ubuntu-latest),
+    # its own job, on Linux, beside the main suite: run one after the other in the Linux sidecar job,
     # the three took 2 h 53 min and ran past that job's 180-minute limit.
     # Each lane is split in two: sqlglot by end of the range, DuckDB and deltalake by half of the test
     # files (every second file by name; compat_tests.sh). Whole, the sqlglot lane took 57 to 83 minutes and the DuckDB

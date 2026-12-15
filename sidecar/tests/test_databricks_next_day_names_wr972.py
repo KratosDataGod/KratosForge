@@ -79,3 +79,12 @@ def test_each_argument_is_read_once_so_nesting_grows_linearly() -> None:
     statement = sqlglot.parse_one("SELECT next_day(d_part + 1, coalesce(w_part, 'MON')) AS d FROM t", read="spark")
     text = sql.duckdb_sql(sql.spark_fixes(statement, databricks=True))
     assert [text.count(part) for part in ("d_part", "w_part")] == [1, 1], text
+
+
+@pytest.mark.parametrize(("text", "want"), [
+    ("CAST(try(next_day(DATE'2024-01-01', 'MON')) AS STRING)", "2024-01-08"),
+    ("try(next_day(DATE'2024-01-01', 'bogus'))", None),
+    ("try(next_day(DATE'2024-01-01', ''))", None),
+])
+def test_inside_try_a_day_name_spark_doesnt_know_is_null(session, text: str, want: object) -> None:
+    assert _answer(session, text) == want

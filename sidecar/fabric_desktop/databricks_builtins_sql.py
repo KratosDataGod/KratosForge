@@ -1381,6 +1381,8 @@ def rewrite(statement: exp.Expression) -> exp.Expression:
                                                    bfs=False))):
         written = _written(call)
         if written is not None:
+            if call.meta.get("kf_complex_arg"):  # spark_complex._ARG: still a sequence's start (try_to_date, WR-391)
+                written.meta["kf_complex_arg"] = True
             if call.parent is None:  # the statement itself
                 return written
             call.replace(written)

@@ -1859,10 +1859,18 @@ def text_date(value: exp.Expression) -> exp.Expression:
     """to_date(value), or Spark's CAST(value AS DATE), as Spark gives it (spark_text_date). In Databricks SQL
     (ANSI on) text that isn't a date stops with CAST_INVALID_INPUT, as Databricks does."""
     if not _ANSI.get():
-        return _with_args(spark_text_date("fj_arg0"), [value])
-    return _with_args(f"(LIST_TRANSFORM([{{'t': fj_arg0, 'd': {spark_text_date('fj_arg0')}}}], kf_a -> "
-                      f"CASE WHEN kf_a.t IS NOT NULL AND kf_a.d IS NULL THEN CAST(ERROR({_DATE_MALFORMED}) AS DATE) "
-                      "ELSE kf_a.d END))[1]", [value])
+        return _dated(_with_args(spark_text_date("fj_arg0"), [value]))
+    return _dated(_with_args(f"(LIST_TRANSFORM([{{'t': fj_arg0, 'd': {spark_text_date('fj_arg0')}}}], kf_a -> "
+                             f"CASE WHEN kf_a.t IS NOT NULL AND kf_a.d IS NULL THEN CAST(ERROR({_DATE_MALFORMED}) AS "
+                             "DATE) ELSE kf_a.d END))[1]", [value]))
+
+
+def _dated(node: exp.Expression) -> exp.Expression:
+    """``node``, typed DATE for what reads it: sqlglot can't type a lambda's field, so a sequence with this as
+    its start or stop would count it as a number (WR-391)."""
+    node.type = exp.DataType.build("DATE")
+    node.meta["kf_complex_typed"] = True  # spark_complex.TYPED
+    return node
 
 
 def spark_text_date(value: str) -> str:

@@ -411,7 +411,7 @@ These cases still differ:
 | Case | Spark | This PC |
 | --- | --- | --- |
 | `from_json` text in single quotes, such as `{'a':1}` | Read (`allowSingleQuotes` is on by default) | NULL |
-| Databricks SQL on the DuckDB engine | As in Spark SQL | `from_json` and `schema_of_json` options are refused, and `to_json` is DuckDB's own |
+| Databricks SQL on the DuckDB engine | As in Spark SQL | `from_json` and `schema_of_json` options are refused, and `to_json` of a value whose type can't be worked out here or that holds a VARIANT is DuckDB's own |
 
 ## Array and string functions at their edges
 

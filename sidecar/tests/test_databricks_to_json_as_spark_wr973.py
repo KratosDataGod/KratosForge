@@ -71,3 +71,10 @@ def test_each_row_is_written_on_its_own(session) -> None:
 
 def test_a_variant_inside_keeps_duckdb_s_to_json(session) -> None:
     assert _answer(session, "to_json(CAST(array('1', '2') AS ARRAY<VARIANT>))") == '["1","2"]'
+
+
+@pytest.mark.parametrize("value", ["INTERVAL '1' DAY", "INTERVAL '2' YEAR"])
+def test_a_type_spark_writes_its_own_way_is_refused_as_in_spark_sql(session, value: str) -> None:
+    # DuckDB's to_json wrote {"i":"1 day"}, where Databricks writes "INTERVAL '1' DAY": refused by name instead
+    answer = _answer(session, f"to_json(named_struct('i', {value}))")
+    assert isinstance(answer, str) and answer.startswith("error: to_json can't run on this PC") and "INTERVAL" in answer

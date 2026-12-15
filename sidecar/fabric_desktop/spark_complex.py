@@ -23,8 +23,6 @@ on this PC"). A to_json whose argument can't be typed is refused by name, not wr
 """
 from __future__ import annotations
 
-import contextlib
-
 import logging
 from typing import Any, Callable, cast
 
@@ -314,7 +312,8 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
     to the connection's views already. When its types can't be worked out it is returned as it was, but
     a to_json in it is refused (spark_json.Refused). ``kinds``: only those fixes (the others' marks stay).
     "to_json_or_duckdb" (Databricks SQL, WR-973) writes to_json as Spark does where it can, and keeps DuckDB's
-    to_json, as before, where the type can't be worked out, holds a VARIANT or isn't one spark_json writes."""
+    to_json, as before, where the type can't be worked out or holds a VARIANT; a type spark_json doesn't write (an
+    interval) is refused by name, as in Spark SQL."""
     from .spark_ordering import spark_orderings
     statement = spark_orderings(statement, conn)  # Spark's comparisons and order of arrays, structs and maps
     fallback = kinds is not None and _OR_DUCKDB in kinds
@@ -452,9 +451,9 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
     for node, json_type in reversed(json_types):
         if not fallback:
             _to_json(node, json_type)
-        elif json_type is not None and not any(t.is_type(exp.DataType.Type.JSON) for t in json_type.find_all(exp.DataType)):
-            with contextlib.suppress(spark_json.Refused):  # silent-ok: DuckDB's to_json stays, as Databricks SQL had
-                _to_json(node, json_type)
+        elif json_type is not None and not json_type.is_type(exp.DataType.Type.UNKNOWN, exp.DataType.Type.NULL) \
+                and not any(t.is_type(exp.DataType.Type.JSON) for t in json_type.find_all(exp.DataType)):
+            _to_json(node, json_type)  # a type Spark writes in its own way (an interval) is refused, as in Spark SQL
     return _unmark(statement)
 
 

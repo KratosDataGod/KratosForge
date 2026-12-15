@@ -86,3 +86,12 @@ def test_each_part_is_read_once_so_nesting_grows_linearly() -> None:
     statement = sqlglot.parse_one("SELECT make_date(y_part + 1, m_part + 1, d_part + 1) AS d FROM t", read="spark")
     text = sql.duckdb_sql(sql.spark_fixes(statement, databricks=True))
     assert [text.count(part) for part in ("y_part", "m_part", "d_part")] == [1, 1, 1], text
+
+
+@pytest.mark.parametrize(("text", "want"), [
+    ("CAST(try(make_date(2023, 2, 3)) AS STRING)", "2023-02-03"),
+    ("try(make_date(2023, 2, 30))", None),
+    ("try(make_date(2024, 13, 1))", None),
+])
+def test_inside_try_a_date_that_doesnt_exist_is_null(session, text: str, want: object) -> None:
+    assert _answer(session, text) == want

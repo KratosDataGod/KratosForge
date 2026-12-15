@@ -385,6 +385,15 @@ _ANSI_MAKE_DATE = (
     "END ELSE MAKE_DATE(kf_md.y, kf_md.m, kf_md.d) END))[1]")
 
 
+def _inside_try(node: exp.Expression) -> bool:
+    """``node`` sits inside a try() (exp.Try), whose DuckDB TRY refuses a volatile function such as ERROR()."""
+    parent: exp.Expr | None = node.parent
+    while parent is not None:
+        if isinstance(parent, exp.Try):
+            return True
+        parent = parent.parent
+    return False
+
 def _dated(node: exp.Expression) -> None:
     """A rewrite that gives a DATE, typed so for spark_complex_types: sqlglot can't type its lambda, and a map of it
     cast to text was refused (map('k', make_date(1, 1, 1)), WR-399)."""
@@ -436,7 +445,10 @@ def _spark_date_results(statement: exp.Expression, ansi: bool) -> exp.Expression
             if isinstance(held, exp.NextDay):
                 _dated(held)
             elif held.name.upper() == "MAKE_DATE" and len(held.expressions) == 3:
-                _dated(held if held is statement else wrap(held, _ANSI_MAKE_DATE, list(held.expressions)))
+                # inside try() DuckDB's own MAKE_DATE stays: TRY refuses the template's ERROR() as volatile, and a
+                # date that doesn't exist is NULL there anyway, as in Databricks
+                _dated(held if held is statement or _inside_try(held) else wrap(held, _ANSI_MAKE_DATE,
+                                                                                   list(held.expressions)))
     ints = [cast(exp.Expression, n) for n in statement.find_all(*_SPARK_INTS, exp.Anonymous)
             if not isinstance(n, exp.Anonymous) or n.name.upper() == "WEEKDAY"]
     for node in ints:

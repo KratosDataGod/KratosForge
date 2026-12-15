@@ -58,6 +58,8 @@ def _put(node: exp.Expr, text: str | exp.Expr) -> exp.Expr:
     new.meta.update({k: v for k, v in node.meta.items() if k.startswith("kf_order")})  # spark_ordering's marks
     if node.meta.get(_ARG):  # a text cast's argument stays one: CAST(map_concat(m, m2) AS STRING) (WR-392)
         new.meta[_ARG] = True
+    if node.meta.get(OUTER_ARG):  # and an outer generator's: explode_outer(map_concat(m, m2)) (WR-397)
+        new.meta[OUTER_ARG] = True
     node.replace(new)
     return new
 

@@ -363,6 +363,44 @@ _MAKE_DATE = ("(LIST_TRANSFORM([{'y': CAST(fj_arg0 AS BIGINT), 'm': CAST(fj_arg1
               "DAYOFMONTH(LAST_DAY(MAKE_DATE(kf_md.y, kf_md.m, 1))) THEN MAKE_DATE(kf_md.y, kf_md.m, kf_md.d) END END))[1]")
 
 
+# Databricks SQL's make_date of a month or day that doesn't exist stops with Spark's own message, not DuckDB's
+# "Date out of range". Same shape as _MAKE_DATE: each part read once, MAKE_DATE only sees a real date.
+_BYPASS = "If necessary set ansi_mode to false to bypass this error."
+_MONTH_NAMES = ("JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY", "AUGUST", "SEPTEMBER", "OCTOBER",
+                "NOVEMBER", "DECEMBER")
+# The messages are built with PRINTF, not ||, and the month's length by arithmetic, not DAYOFMONTH: a || part is cast
+# to text as Spark does it and DAYOFMONTH is made a Spark int, each a large template.
+_ANSI_MAKE_DATE = (
+    "(LIST_TRANSFORM([{'y': CAST(fj_arg0 AS BIGINT), 'm': CAST(fj_arg1 AS BIGINT), 'd': CAST(fj_arg2 AS BIGINT)}], "
+    "kf_md -> CASE WHEN kf_md.y IS NULL OR kf_md.m IS NULL OR kf_md.d IS NULL THEN NULL "
+    "WHEN kf_md.m NOT BETWEEN 1 AND 12 THEN ERROR(PRINTF('[DATETIME_FIELD_OUT_OF_BOUNDS] Invalid value for "
+    "MonthOfYear (valid values 1 - 12): %d. " + _BYPASS + "', kf_md.m)) "
+    "WHEN kf_md.d NOT BETWEEN 1 AND 31 THEN ERROR(PRINTF('[DATETIME_FIELD_OUT_OF_BOUNDS] Invalid value for "
+    "DayOfMonth (valid values 1 - 28/31): %d. " + _BYPASS + "', kf_md.d)) "
+    "WHEN kf_md.d > CASE WHEN kf_md.m IN (4, 6, 9, 11) THEN 30 WHEN kf_md.m <> 2 THEN 31 WHEN kf_md.y % 4 = 0 AND "
+    "(kf_md.y % 100 <> 0 OR kf_md.y % 400 = 0) THEN 29 ELSE 28 END THEN CASE WHEN kf_md.m = 2 AND kf_md.d = 29 "
+    "THEN ERROR(PRINTF('[DATETIME_FIELD_OUT_OF_BOUNDS] Invalid date ''February 29'' as ''%d'' is not a leap year. "
+    + _BYPASS + "', kf_md.y)) ELSE ERROR(PRINTF('[DATETIME_FIELD_OUT_OF_BOUNDS] Invalid date ''%s %d''. " + _BYPASS
+    + "', CASE kf_md.m " + " ".join(f"WHEN {i} THEN '{m}'" for i, m in enumerate(_MONTH_NAMES, 1)) + " END, kf_md.d)) "
+    "END ELSE MAKE_DATE(kf_md.y, kf_md.m, kf_md.d) END))[1]")
+
+
+def _inside_try(node: exp.Expression) -> bool:
+    """``node`` sits inside a try() (exp.Try), whose DuckDB TRY refuses a volatile function such as ERROR()."""
+    parent: exp.Expr | None = node.parent
+    while parent is not None:
+        if isinstance(parent, exp.Try):
+            return True
+        parent = parent.parent
+    return False
+
+def _dated(node: exp.Expression) -> None:
+    """A rewrite that gives a DATE, typed so for spark_complex_types: sqlglot can't type its lambda, and a map of it
+    cast to text was refused (map('k', make_date(1, 1, 1)), WR-399)."""
+    node.type = exp.DataType.build("DATE")
+    node.meta[spark_complex.TYPED] = True
+
+
 def _spark_date_results(statement: exp.Expression, ansi: bool) -> exp.Expression:
     """Spark's result types and NULLs for its date and time functions (WR-106). year, month, day,
     dayofyear, weekofyear, dayofweek, quarter, hour, minute, second, datediff and unix_date are an
@@ -391,7 +429,7 @@ def _spark_date_results(statement: exp.Expression, ansi: bool) -> exp.Expression
                     node.set("this", exp.TryCast(this=node.this.copy(), to=exp.DataType.build("DATE")))
             elif isinstance(node, exp.NextDay):
                 if node is not statement:
-                    wrap(node, _NEXT_DAY, [node.this, node.expression])
+                    _dated(wrap(node, _NEXT_DAY, [node.this, node.expression]))
             elif isinstance(node, (exp.DateTrunc, exp.TimestampTrunc)):
                 unit = node.args.get("unit")
                 trunc = isinstance(unit, exp.Literal)  # trunc(date, 'MM'); date_trunc('MM', ts) has a Var
@@ -400,7 +438,17 @@ def _spark_date_results(statement: exp.Expression, ansi: bool) -> exp.Expression
                         unit.name.upper() not in allowed or _abbreviated_unit(node, 1 if trunc else 0)):
                     wrap(node, "CAST(NULL AS DATE)" if trunc else "CAST(NULL AS TIMESTAMPTZ)", [])
             elif node.name.upper() == "MAKE_DATE" and len(node.expressions) == 3 and node is not statement:
-                wrap(node, _MAKE_DATE, list(node.expressions))
+                _dated(wrap(node, _MAKE_DATE, list(node.expressions)))
+    else:  # Databricks SQL stops on a day that doesn't exist, with Spark's message (WR-971), and keeps next_day
+        for call in reversed(list(statement.find_all(exp.Anonymous, exp.NextDay))):
+            held = cast(exp.Expression, call)
+            if isinstance(held, exp.NextDay):
+                _dated(held)
+            elif held.name.upper() == "MAKE_DATE" and len(held.expressions) == 3:
+                # inside try() DuckDB's own MAKE_DATE stays: TRY refuses the template's ERROR() as volatile, and a
+                # date that doesn't exist is NULL there anyway, as in Databricks
+                _dated(held if held is statement or _inside_try(held) else wrap(held, _ANSI_MAKE_DATE,
+                                                                                   list(held.expressions)))
     ints = [cast(exp.Expression, n) for n in statement.find_all(*_SPARK_INTS, exp.Anonymous)
             if not isinstance(n, exp.Anonymous) or n.name.upper() == "WEEKDAY"]
     for node in ints:
@@ -2388,6 +2436,10 @@ def _timestamp_seconds(node: exp.Expression, mode: str = "legacy") -> None:
     call = exp.Bracket(this=exp.Paren(this=exp.Anonymous(this="LIST_TRANSFORM",
                                                          expressions=[exp.Array(expressions=[source]), lam])),
                        expressions=[exp.Literal.number(1)], offset=1)
+    # the cast's own type, for spark_complex_types: a struct field or map value of it is written as Spark writes a
+    # double, where sqlglot can't type the lambda and the struct fell to DuckDB's text ({'a': 1.5}, WR-399)
+    call.type = node.args["to"].copy()
+    call.meta[spark_complex.TYPED] = True
     node.replace(call)
 
 

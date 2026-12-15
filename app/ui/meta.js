@@ -768,7 +768,7 @@ function showRunResults(results, decision) {
     r.maintenance === "queued" ? h("span", { class: "pill-s info", title: "Fabric's table maintenance job: OPTIMIZE with V-Order, then VACUUM" }, "Optimize queued") : null,
     r.maintenance === "Failed" ? h("span", { class: "pill-s wrn", title: r.maintenance_message }, "Optimize not started") : null,
     r.maintenance === "skipped" ? h("span", { class: "pill-s wrn", title: r.maintenance_message }, "Not optimized (capacity warning)") : null,
-    r.maintenance === "not_started" ? h("span", { class: "pill-s wrn", title: r.maintenance_message }, "Optimize skipped") : null,
+    r.maintenance === "not_started" ? h("span", { class: "pill-s neu", title: r.maintenance_message }, "Optimize skipped") : null,
     r.lineage === "sent" ? h("span", { class: "pill-s info", title: r.lineage_message }, "Lineage sent (Preview)") : null,
     r.lineage === "not sent" ? h("span", { class: "pill-s wrn", title: r.lineage_message }, "Lineage not sent") : null,
     r.run_id && r.status !== "needs_decision" ? btn("Details", null, () => showRun(r.run_id), "tool link small") : null));

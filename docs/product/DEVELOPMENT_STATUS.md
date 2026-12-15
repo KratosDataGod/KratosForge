@@ -3,10 +3,12 @@
 The state of development at the end of the last product management cycle. It's replaced each
 cycle, and the history is in Git. The counts come from `python docs/product/tools/product_data.py summary`.
 
-**Product check of 2026-12-14 23:42 UTC, main bad58eec.** Covers the PRs merged from #135 to #3970.
+**Product check of 2026-12-15 11:42 UTC, main 7daff588.** Covers the PRs merged from #135 to #3986.
 
 ## Summary
 
+- Morning check, 2026-12-15: 20 PRs merged after bad58eec. 1 was product data, and the other 19 were linked by title.
+  No backlog item changed state. Grouping, totals, date parts and the current time give Fabric's answer locally (PB-106); Optimize shows a neutral Skipped state (PB-104); Settings warns when the SQL temp folder is not on a fixed local drive and three more policy settings are admin-only (PB-124); six more Databricks array and map fixes (PB-140); engine tests now run in balanced halves (PB-101).
 - Evening check, 2026-12-14 (the morning check found main unchanged): 24 PRs merged after 99893e08. 2 were product data and the weekly review, and the other 22 were linked by title.
   No backlog item changed state. The generated Direct Lake model now marks each dimension's surrogate key as its key column (#3969). PB-041's read-only live check on kf_tenant_test (passed 10 Dec, nothing written) and PB-115's live run of 14 Dec are recorded: 17 of 18 checks passed, and the BPA step waits on a semantic model in the test workspace. Also Spark windows and percentile refusals, Databricks map and sequence fixes, T-SQL window checks, the retention floor and Optimize's Skipped state.
 - Evening check, 2026-12-13: 15 PRs merged after a5492131. 1 was product data, and the other 14 were linked by title.

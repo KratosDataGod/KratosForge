@@ -374,7 +374,8 @@ test("a run's results say which tables were optimized afterwards and which weren
   // WR-960: nothing was started (another run has the table): its own amber pill, the reason as its tooltip.
   assert.match(await rows.nth(3).textContent(), /gold\.orders.*2 rows written.*Optimize skipped/);
   assert.doesNotMatch(await rows.nth(3).textContent(), /Optimize not started/);
-  assert.strictEqual(await rows.nth(3).locator(".pill-s.wrn").getAttribute("title"), "Table maintenance is already running on gold.orders in Fabric, so nothing was started.");
+  assert.strictEqual(await rows.nth(3).locator(".pill-s.neu").getAttribute("title"), "Table maintenance is already running on gold.orders in Fabric, so nothing was started.");
+  assert.strictEqual(await rows.nth(3).locator(".pill-s.wrn").count(), 0, "a skip is neutral, not a warning (WR-963)");
   await dialog().locator(".dialog-actions").getByRole("button", { name: "Close" }).click();
   assert.deepStrictEqual(app.errors, []);
 });

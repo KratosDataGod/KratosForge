@@ -84,9 +84,21 @@ def _with_args(template: str | exp.Expression, args: list[exp.Expression]) -> ex
     if tree.find(*_NOT_IN_LAMBDA) or len(held) > 1 or any(i not in bound for i in held):
         bound = []
     bound.sort(key=lambda i: i not in held)  # the first is put in outermost
+    # A generator's UNNEST (read as exp.Explode) can't sit in a lambda's body either: its argument is bound
+    # inside it instead, so explode_outer of a big argument stays one UNNEST (WR-393).
+    inner = tree.this if isinstance(tree, exp.Explode) and isinstance(tree.this, exp.Expression) else None
+    if bound and inner is not None and any(not _inside(c, inner) for i in bound for c in places[i]):
+        bound = []
     for i, cols in places.items():
         for column in cols:
             column.replace(exp.column(f"kf_bound{i}") if i in bound else args[i].copy())
+    if not bound:
+        return tree
+    body = tree
+    if inner is not None:
+        hole = exp.column("kf_hole")
+        inner.replace(hole)
+        body = inner
     for i in reversed(bound):
         wrap = cast(exp.Expression, sqlglot.parse_one(f"(LIST_TRANSFORM([fj_value], kf_bound{i} -> fj_body))[1]",
                                                       read="duckdb"))
@@ -94,9 +106,22 @@ def _with_args(template: str | exp.Expression, args: list[exp.Expression]) -> ex
             if column.name == "fj_value":
                 column.replace(args[i].copy())
             elif column.name == "fj_body":
-                column.replace(tree)
-        tree = wrap
+                column.replace(body)
+        body = wrap
+    if inner is None:
+        return body
+    hole.replace(body)
     return tree
+
+
+def _inside(node: exp.Expression, outer: exp.Expression) -> bool:
+    """Whether ``node`` is ``outer`` or sits under it."""
+    current: exp.Expr | None = node
+    while current is not None:
+        if current is outer:
+            return True
+        current = current.parent
+    return False
 
 
 _JAVA = "it calls a Java method by reflection, and this PC runs no Java."
@@ -1332,7 +1357,7 @@ def _timestamp_from(scale: int) -> Callable[..., exp.Expression | None]:
     zero and a NaN or infinity is NULL (WR-258). Both were rounded here: timestamp_seconds(1.23456789) was
     ...01.234568."""
     if scale == 1:
-        return _template("TIMEZONE('UTC', MAKE_TIMESTAMP(CAST(fj_arg0 AS BIGINT)))", 1)
+        return _instant(_template("TIMEZONE('UTC', MAKE_TIMESTAMP(CAST(fj_arg0 AS BIGINT)))", 1))
     digits = f"(TRY_CAST(fj_arg0 AS DECIMAL(38, 18)) * {scale})"
     stop = ("ERROR('timestamp_seconds() of a decimal with more than 6 digits after the point stops in Spark with "
             "\"Rounding necessary\", so nothing ran. Round it to 6 decimal places first.')")
@@ -1343,7 +1368,19 @@ def _timestamp_from(scale: int) -> Callable[..., exp.Expression | None]:
                  f"THEN CAST(TRUNC({double} * {scale}.0) AS BIGINT) END "
                  f"ELSE CAST(TRUNC(CAST(fj_arg0 AS DECIMAL(38, 6)) * {scale}) AS BIGINT) END")
     template = f"TIMEZONE('UTC', MAKE_TIMESTAMP({to_micros}))"
-    return lambda node, args: _read_once(template, args) if len(args) == 1 else None
+    return _instant(lambda node, args: _read_once(template, args) if len(args) == 1 else None)
+
+
+def _instant(build: Callable[..., exp.Expression | None]) -> Callable[..., exp.Expression | None]:
+    """``build``, with what it writes typed as Spark's timestamp (TIMESTAMPTZ here) for spark_complex_types: sqlglot
+    can't type the rewrite, and a struct or map of it cast to text fell to DuckDB's own text (WR-970)."""
+    def typed(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression | None:
+        new = build(node, args)
+        if new is not None:
+            new.type = exp.DataType.build("TIMESTAMPTZ")
+            new.meta["kf_complex_typed"] = True  # spark_complex.TYPED
+        return new
+    return typed
 
 
 def _make_dt_interval(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression | None:
@@ -1871,10 +1908,18 @@ def text_date(value: exp.Expression) -> exp.Expression:
     """to_date(value), or Spark's CAST(value AS DATE), as Spark gives it (spark_text_date). In Databricks SQL
     (ANSI on) text that isn't a date stops with CAST_INVALID_INPUT, as Databricks does."""
     if not _ANSI.get():
-        return _with_args(spark_text_date("fj_arg0"), [value])
-    return _with_args(f"(LIST_TRANSFORM([{{'t': fj_arg0, 'd': {spark_text_date('fj_arg0')}}}], kf_a -> "
-                      f"CASE WHEN kf_a.t IS NOT NULL AND kf_a.d IS NULL THEN CAST(ERROR({_DATE_MALFORMED}) AS DATE) "
-                      "ELSE kf_a.d END))[1]", [value])
+        return _dated(_with_args(spark_text_date("fj_arg0"), [value]))
+    return _dated(_with_args(f"(LIST_TRANSFORM([{{'t': fj_arg0, 'd': {spark_text_date('fj_arg0')}}}], kf_a -> "
+                             f"CASE WHEN kf_a.t IS NOT NULL AND kf_a.d IS NULL THEN CAST(ERROR({_DATE_MALFORMED}) AS "
+                             "DATE) ELSE kf_a.d END))[1]", [value]))
+
+
+def _dated(node: exp.Expression) -> exp.Expression:
+    """``node``, typed DATE for what reads it: sqlglot can't type a lambda's field, so a sequence with this as
+    its start or stop would count it as a number (WR-391)."""
+    node.type = exp.DataType.build("DATE")
+    node.meta["kf_complex_typed"] = True  # spark_complex.TYPED
+    return node
 
 
 def spark_text_date(value: str) -> str:

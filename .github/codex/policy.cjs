@@ -1,4 +1,4 @@
-const EXPECTED_CI = ['sidecar (windows-latest)', 'sidecar (ubuntu-latest 1/2)', 'sidecar (ubuntu-latest 2/2)',
+const EXPECTED_CI = ['sidecar (windows-latest 1/2)', 'sidecar (windows-latest 2/2)', 'sidecar (ubuntu-latest 1/2)', 'sidecar (ubuntu-latest 2/2)',
   'agent-image', 'engine', 'shell'];
 
 function smallDocs(files) {

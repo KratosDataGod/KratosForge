@@ -407,10 +407,19 @@ def _refuse(what: str, code: str, types: list[Type]) -> Refused:
                    "type first, such as CAST(value AS STRING).")
 
 
-def spark_coercions(statement: exp.Expr, conn: Any, schema: MappingSchema | None = None) -> exp.Expr:
+# The calls whose values Databricks SQL (ANSI on) types as Spark does with ANSI off: array_contains,
+# array_position and array_remove take the tightest common type of the array's elements and the value, and
+# array_except, array_intersect, array_union and arrays_overlap that of their two arrays' elements, or stop
+# (Spark 3.5.5 with spark.sql.ansi.enabled either way). Databricks' other calls follow ANSI's rules (WR-396).
+ANSI_ALIKE = ("ARRAY_FUNCTION_DIFF_TYPES", "BINARY_ARRAY_DIFF_TYPES")
+
+
+def spark_coercions(statement: exp.Expr, conn: Any, schema: MappingSchema | None = None,
+                    codes: tuple[str, ...] | None = None) -> exp.Expr:
     """``statement`` with the marked calls' values given Spark's one type, or refused (Refused) where
-    Spark stops. Its tables must be bound to the connection's views (or typed by ``schema``)."""
-    marked = [n for n in statement.walk() if _KEY in n.meta]
+    Spark stops. Its tables must be bound to the connection's views (or typed by ``schema``). ``codes``: only
+    the calls whose Spark error code is one of these (ANSI_ALIKE for Databricks SQL); the others are left."""
+    marked = [n for n in statement.walk() if _KEY in n.meta and (codes is None or n.meta[_KEY][4] in codes)]
     if not marked:
         return statement
     try:
@@ -464,7 +473,7 @@ def _type_columns(statement: exp.Expr, conn: Any, schema: MappingSchema | None,
         if _KEY not in node.meta:
             continue
         gid, index = node.meta[_KEY][:2]
-        if groups[gid].get(index) is None:
+        if gid in groups and groups[gid].get(index) is None:  # a call ``codes`` left out isn't typed (WR-396)
             groups[gid][index] = _spark_type(node)
 
 

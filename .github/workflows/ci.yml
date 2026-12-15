@@ -62,7 +62,7 @@ jobs:
           fi
           # A draft pull request skips the slowest Windows work (its Windows engine tests, the engine
           # build and the shell build after it) to keep Windows runners free for pull requests that are
-          # ready; its sidecar (windows-latest) check fails on purpose instead. Marking it ready for
+          # ready; its two sidecar (windows-latest) checks fail on purpose instead. Marking it ready for
           # review runs everything (the ready_for_review trigger above).
           if [ "$DRAFT" = true ]; then draft=true; else draft=false; fi
           echo "draft=$draft" >> "$GITHUB_OUTPUT"
@@ -116,21 +116,26 @@ jobs:
     # The desktop app is Windows only; the engine and the headless agent also run on Linux.
     # Every entry always exists, so each check always reports; one the pull request doesn't need
     # skips its steps and passes.
-    # os and part give the check names (sidecar (windows-latest), sidecar (ubuntu-latest 1/2) and
-    # sidecar (ubuntu-latest 2/2)) that the Codex policy (.github/codex/policy.cjs), docs and the steps
-    # below use; image is the runner, named so it only changes in a pull request.
-    # On Linux the suite runs in two halves of the test files (every second file by name, as the compat
-    # lanes split theirs). Whole, its tests took 49 to 88 minutes between 11 and 14 December 2026,
-    # depending on how loaded the runner was, and on 14 December a run hit the 90-minute limit at 99%
-    # with no test failed.
-    name: sidecar (${{ matrix.os }}${{ matrix.part && format(' {0}', matrix.part) || '' }})
+    # os and part give the check names (sidecar (windows-latest 1/2), sidecar (windows-latest 2/2),
+    # sidecar (ubuntu-latest 1/2) and sidecar (ubuntu-latest 2/2)) that the Codex policy
+    # (.github/codex/policy.cjs), docs and the steps below use; image is the runner, named so it only
+    # changes in a pull request.
+    # Each system runs the suite in two halves of the test files (every second file by name, as the
+    # compat lanes split theirs). Whole, the tests took 49 to 88 minutes on Linux between 11 and 14
+    # December 2026 and 59 to 110 on Windows between 10 and 15 December, depending on how loaded the
+    # runner was. A Linux run hit its 90-minute limit at 99% with no test failed, and a Windows one took
+    # 118 of its 120 minutes.
+    name: sidecar (${{ matrix.os }} ${{ matrix.part }})
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: windows-latest
             image: windows-2025-vs2026
-            part: ""
+            part: 1/2
+          - os: windows-latest
+            image: windows-2025-vs2026
+            part: 2/2
           - os: ubuntu-latest
             image: ubuntu-24.04
             part: 1/2
@@ -138,9 +143,9 @@ jobs:
             image: ubuntu-24.04
             part: 2/2
     runs-on: ${{ matrix.image }}
-    # A hung test would otherwise hold the runner for GitHub's 6-hour default. The main suite took 54 to
-    # 73 minutes on Windows in early December 2026; Linux runs it in halves (above). The sqlglot-range and
-    # next-DuckDB runs are their own job (sidecar-compat below), so this one runs the main suite only.
+    # A hung test would otherwise hold the runner for GitHub's 6-hour default. Each half runs part of
+    # the main suite (above). The sqlglot-range and next-DuckDB runs are their own job (sidecar-compat
+    # below), so this one runs the main suite only.
     timeout-minutes: ${{ matrix.os == 'windows-latest' && 120 || 90 }}
     env:
       RUN_TESTS: ${{ matrix.os == 'windows-latest' && needs.changes.outputs.windows || needs.changes.outputs.ubuntu }}
@@ -189,24 +194,24 @@ jobs:
       # --max-worker-restart 0: when a worker dies (conftest ends one whose test runs over its time
       # limit), the run stops and fails at once. With loadfile, xdist's replacement worker gets no
       # work and no word to stop, so the run waited until the job's time limit instead.
-      - run: python -m pytest -q -n auto --dist loadfile --max-worker-restart 0 --durations=25 -m "not machine_wide_grants" --junitxml="${{ runner.temp }}/junit-main.xml"
-        if: env.RUN_TESTS == 'true' && matrix.part == ''
-        env:
-          TMP: ${{ matrix.os == 'windows-latest' && runner.temp || '' }}
-          TEMP: ${{ matrix.os == 'windows-latest' && runner.temp || '' }}
+      # The half's file names go to pytest in a file (@...): about 1,300 of them are past the length
+      # Windows allows a command line.
       - name: Half the test files
-        if: env.RUN_TESTS == 'true' && matrix.part != ''
+        if: env.RUN_TESTS == 'true'
         shell: bash
         run: |
           [[ "$PART" =~ ^([1-9])/([1-9])$ ]] || { echo "::error::part '$PART' isn't I/N"; exit 2; }
-          mapfile -t files < <(LC_ALL=C ls tests/test_*.py | awk -v i="${BASH_REMATCH[1]}" -v n="${BASH_REMATCH[2]}" '(NR - i) % n == 0')
-          echo "Part $PART: ${#files[@]} test files"
+          list="$RUNNER_TEMP/test-files-${PART/\//-of-}.txt"
+          LC_ALL=C ls tests/test_*.py | awk -v i="${BASH_REMATCH[1]}" -v n="${BASH_REMATCH[2]}" '(NR - i) % n == 0' > "$list"
+          echo "Part $PART: $(wc -l < "$list") test files"
           python -m pytest -q -n auto --dist loadfile --max-worker-restart 0 --durations=25 -m "not machine_wide_grants" \
-            --junitxml="$RUNNER_TEMP/junit-main-${PART/\//-of-}.xml" "${files[@]}"
+            --junitxml="$RUNNER_TEMP/junit-main-${PART/\//-of-}.xml" "@$list"
         env:
           PART: ${{ matrix.part }}
+          TMP: ${{ matrix.os == 'windows-latest' && runner.temp || '' }}
+          TEMP: ${{ matrix.os == 'windows-latest' && runner.temp || '' }}
       - name: Tests that change machine-wide grants, one at a time
-        if: env.RUN_TESTS == 'true' && matrix.os == 'windows-latest'
+        if: env.RUN_TESTS == 'true' && matrix.os == 'windows-latest' && matrix.part == '1/2'
         run: python -m pytest -q -p no:xdist -m machine_wide_grants --junitxml="${{ runner.temp }}/junit-grants.xml"
         env:
           TMP: ${{ matrix.os == 'windows-latest' && runner.temp || '' }}
@@ -223,7 +228,7 @@ jobs:
         shell: bash
         run: cd "$RUNNER_TEMP" && python "$GITHUB_WORKSPACE/.github/scripts/failed_tests.py" junit junit-*.xml
         env:
-          FAILED_TESTS_TITLE: Engine tests on ${{ matrix.os }}${{ matrix.part && format(' {0}', matrix.part) || '' }}
+          FAILED_TESTS_TITLE: Engine tests on ${{ matrix.os }} ${{ matrix.part }}
 
   sidecar-compat:
     needs: changes

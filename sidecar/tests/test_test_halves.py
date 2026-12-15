@@ -68,6 +68,13 @@ def test_the_slowest_files_are_spread_over_the_parts():
     assert max(loads) - min(loads) <= max(timings.values()), loads
 
 
+def test_timed_files_are_placed_largest_first_into_the_lightest_part():
+    # Largest first: a(10)->1, b(9)->2, c(8)->2 (9 < 10), d(1)->1.
+    # Smallest first or name order would give different parts.
+    timings = {"test_a.py": 10.0, "test_b.py": 9.0, "test_c.py": 8.0, "test_d.py": 1.0}
+    assert halves.split(list(timings), timings, 2) == [["test_a.py", "test_d.py"], ["test_b.py", "test_c.py"]]
+
+
 def test_a_missing_or_unreadable_timings_file_reads_as_no_timings(tmp_path):
     bad = tmp_path / "t.json"
     assert halves.load(tmp_path / "missing.json") == {}
@@ -81,11 +88,12 @@ def test_a_missing_or_unreadable_timings_file_reads_as_no_timings(tmp_path):
 def test_the_part_lists_the_real_test_files(tmp_path):
     files = sorted(p.name for p in TESTS.glob("test_*.py"))
     timings = ROOT / ".github" / "test-timings.json"
-    one, two = (halves.part_files(p, timings, Path("tests")) for p in ("1/2", "2/2"))
-    assert all(f.startswith("tests/test_") for f in one + two)
-    _every_file_once([[f.removeprefix("tests/") for f in one], [f.removeprefix("tests/") for f in two]], files)
+    prefix = TESTS.as_posix() + "/"
+    one, two = (halves.part_files(p, timings, TESTS) for p in ("1/2", "2/2"))
+    assert all(f.startswith(prefix + "test_") for f in one + two)
+    _every_file_once([[f.removeprefix(prefix) for f in one], [f.removeprefix(prefix) for f in two]], files)
     with pytest.raises(SystemExit):
-        halves.part_files("3/2", timings, Path("tests"))
+        halves.part_files("3/2", timings, TESTS)
 
 
 def test_the_committed_timings_are_usable_and_name_test_files():

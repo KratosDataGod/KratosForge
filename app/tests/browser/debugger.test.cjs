@@ -640,3 +640,37 @@ test("a pause that comes before the step's answer is said once, and the answer d
   assert.deepStrictEqual(out.said, ["Cell 1 paused at line 1", "Cell 1 paused at line 2"]);
   assert.deepStrictEqual(app.errors, []);
 });
+
+test("a step key pressed after an Evaluate's result shows, before its answer comes, still steps (WR-538)", { skip }, async () => {
+  const p = page();
+  await p.evaluate(() => {
+    loadIntoState({ name: "Slow answer", cells: [{ type: "code", cell_id: "s1", source: "def f(n):\n    m = n + 1\n    return m\nk = f(1)\nk", meta: { breakpoints: [2] } }] });
+    go("notebook");
+    // The Evaluate's own answer comes 1.5 s late, so a poll shows its result first (harness.cjs:
+    // every engine call goes through __fdCall).
+    window.__fdCallOnTime = window.__fdCall;
+    window.__fdCall = async (method, params) => {
+      const out = await window.__fdCallOnTime(method, params);
+      if (method === "debug_cell" && params?.action === "eval") await new Promise((r) => setTimeout(r, 1500));
+      return out;
+    };
+  });
+  try {
+    const panel = p.locator(".dbg-paused");
+    await p.evaluate(() => { runCell(state.notebook.cells[0]); });
+    await panel.getByText("Paused at line 2 (breakpoint)").waitFor({ timeout: 30000 });
+    const from = app.calls.length;
+    await panel.getByRole("textbox", { name: "Expression to evaluate" }).fill("n + 10");
+    await panel.getByRole("button", { name: "Evaluate" }).click();
+    await panel.locator(".dbg-eval", { hasText: "n + 10" }).getByText("11").waitFor();
+    assert.strictEqual(await p.evaluate(() => state.notebook.cells[0].dbgSent), "waiting");
+    await p.keyboard.press("Shift+F11");  // in the gap: waits for the answer, then steps out
+    await panel.getByText("Paused at line 5").waitFor({ timeout: 30000 });
+    assert.deepStrictEqual(sentSince(from), ["eval", "out"]);
+    await p.keyboard.press("F5");
+    await p.locator(".cell-status", { hasText: "Succeeded" }).waitFor({ timeout: 30000 });
+  } finally {
+    await p.evaluate(() => { window.__fdCall = window.__fdCallOnTime; });
+  }
+  assert.deepStrictEqual(app.errors, []);
+});

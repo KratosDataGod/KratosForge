@@ -533,6 +533,7 @@ function dbgStartArgs(cell, debug) {
   cell.dbgRan = cell.source;  // what the kernel pauses in, if the cell is edited while it runs
   cell.dbgEditedAt = "";
   cell.dbgSent = null;
+  cell.dbgQueued = null;
   return { ...(lines.length ? { breakpoints: lines } : {}), ...(debug ? { step: true } : {}) };
 }
 
@@ -606,14 +607,25 @@ function dbgPausedCell() {
   return state.notebook?.cells.find((c) => c.paused) || null;
 }
 
-// One command at a time: a key pressed again, or held, while a step or Evaluate is on its way does
-// nothing, so it can't step past lines not yet shown or hit a pause that has ended.
+// One command at a time: a key pressed again, or held, while a step is on its way does nothing, so
+// it can't step past lines not yet shown or hit a pause that has ended. A step or Continue pressed
+// while an Evaluate is on its way waits for it instead (a poll can show the Evaluate's result
+// before its own answer comes): it goes once that answer is in, if the cell is still at the pause
+// the key was pressed at. One key waits at most; more are dropped. An Evaluate that answers
+// pending (still running) or not at all drops the waiting key too.
 async function dbgCommand(action, expression) {
   const cell = dbgPausedCell();
-  if (!cell || cell.dbgSent) return null;
+  if (!cell) return null;
+  if (cell.dbgSent) {
+    if (cell.dbgAction === "eval" && action !== "eval" && !cell.dbgQueued) {
+      cell.dbgQueued = { action, from: cell.paused.seq ?? null };
+    }
+    return null;
+  }
   // In a Debug from here run, the last way out of a pause decides how the next cell starts.
   if (state.notebook.dbgRun && action !== "eval") state.notebook.dbgRun.mode = action;
   cell.dbgSent = "waiting";
+  cell.dbgAction = action;
   cell.dbgGap = false;
   const from = cell.dbgFrom = cell.paused.seq ?? null;
   const n = cell.dbgCommands = (cell.dbgCommands || 0) + 1;
@@ -623,6 +635,13 @@ async function dbgCommand(action, expression) {
   if (cell.dbgSent === "waiting" && cell.dbgCommands === n) {
     const moved = from != null && cell.paused && cell.paused.seq !== from;
     cell.dbgSent = res && action !== "eval" && cell.status === "running" && !moved ? "sent" : null;
+  }
+  if (cell.dbgCommands === n && cell.dbgQueued) {
+    const next = cell.dbgQueued;
+    cell.dbgQueued = null;
+    if (res && !res.pending && !cell.dbgSent && dbgPausedCell() === cell && (cell.paused.seq ?? null) === next.from) {
+      dbgCommand(next.action);
+    }
   }
   return res;
 }

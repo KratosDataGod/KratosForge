@@ -2009,6 +2009,21 @@ _WIDTHS = {"TINYINT": 8, "SMALLINT": 16, "INTEGER": 32, "BIGINT": 64}
 _DOUBLE_CASTS = {exp.DataType.Type.DOUBLE: "DOUBLE", exp.DataType.Type.FLOAT: "FLOAT"}
 
 
+# Spark trims the bytes up to space and DEL from both ends of text it casts to a boolean (UTF8String.trimAll),
+# so ' true' is true; DuckDB's cast reads it as no boolean (WR-975). RE2's [:cntrl:] is 0x00-0x1F and 0x7F.
+_SPARK_BOOLEAN_PAD = re.compile(r"^[\x00-\x20\x7f]+|[\x00-\x20\x7f]+$")
+_BOOLEAN_WORDS = ("true", "t", "yes", "y", "1", "false", "f", "no", "n", "0")
+
+
+def spark_boolean_cast(value: str, mode: str) -> str:
+    """CAST(value AS BOOLEAN) as Spark casts text: trimmed first. Text that is still no boolean goes to the
+    cast as written, so an error names the value as Spark does; anything but text is DuckDB's cast."""
+    cast = "CAST" if mode == "ansi" else "TRY_CAST"
+    return (f"CASE WHEN typeof({value}) = 'VARCHAR' THEN COALESCE(TRY_CAST(regexp_replace(CAST({value} AS VARCHAR), "
+            f"'^[[:cntrl:] ]+|[[:cntrl:] ]+$', '', 'g') AS BOOLEAN), {cast}({value} AS BOOLEAN)) "
+            f"ELSE {cast}({value} AS BOOLEAN) END")
+
+
 _JAVA_DOUBLE = re.compile(r"[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
 _JAVA_HEX_DOUBLE = re.compile(r"[+-]?0[xX](?:[0-9a-fA-F]+\.?[0-9a-fA-F]*|\.[0-9a-fA-F]+)[pP][+-]?[0-9]+")
 
@@ -2577,6 +2592,13 @@ def spark_integer_casts(statement: exp.Expression) -> exp.Expression:
                 node.replace(folded)
                 continue
             write = functools.partial(spark_double_cast, duck_type=_DOUBLE_CASTS[kind], mode=mode)
+        elif kind == exp.DataType.Type.BOOLEAN and isinstance(source, exp.Literal):
+            trimmed = _SPARK_BOOLEAN_PAD.sub("", source.this) if source.is_string else source.this
+            if trimmed != source.this and trimmed.lower() in _BOOLEAN_WORDS:
+                node.set("this", exp.Literal.string(trimmed))  # text written in the query is trimmed here once
+            continue
+        elif kind == exp.DataType.Type.BOOLEAN and _may_be_text(source):
+            write = functools.partial(spark_boolean_cast, mode=mode)
         else:
             continue
         # a decimal cast names its value some 20 to 32 times: a literal (which may be long text) is bound once too

@@ -274,6 +274,27 @@ def test_pyarrow_reserves_no_gigabyte_under_the_memory_limit(lab: tuple[Path, Pa
     assert res["stdout"].strip() == "system"
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="the address-space limit (RLIMIT_DATA) is Linux and macOS only")
+def test_delta_rs_and_polars_threads_leave_room_under_the_memory_limit(tmp_path: Path) -> None:
+    """Every thread's stack counts against RLIMIT_DATA. Exercise E80's reference (delta-rs and Polars)
+    reserved 830-860 MiB of the 1 GiB limit, mostly in tokio workers and jemalloc background threads,
+    and a busy CI runner sometimes pushed it over: Rust aborted the script (exit -6, WR-1002). With
+    2 tokio workers and no jemalloc background threads it reserves about 650 MiB, so it runs under 800."""
+    pytest.importorskip("deltalake")
+    pytest.importorskip("polars")
+    env = sandbox.environment(tmp_path, {})
+    assert env["TOKIO_WORKER_THREADS"] == "2" and env["_RJEM_MALLOC_CONF"] == "background_thread:false"
+    from fabric_desktop.academy import exercises, pylab
+
+    ex = exercises.get("dp-700", "E80")
+    work = ws.workspace_dir(tmp_path / "data", "selftest", "E80")
+    work.mkdir(parents=True)
+    pylab.prepare(work, exercises._folder("dp-700", exercises.registry.ROOT) / "E80", ex,
+                  (exercises._grading("dp-700", "E80", exercises.registry.ROOT) / "solution.py").read_text(encoding="utf-8"))
+    res = sandbox.run(work, ex["starter"], tmp_path / "data", memory_limit=800 * 1024 ** 2)
+    assert res["status"] == "ok", res["stderr"][-1000:]
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="Job Objects are Windows only")
 def test_windows_job_stops_a_child_process_even_without_the_hook(lab: tuple[Path, Path]) -> None:
     """The job itself (ActiveProcessLimit 1, no breakaway) refuses a child process as the very first

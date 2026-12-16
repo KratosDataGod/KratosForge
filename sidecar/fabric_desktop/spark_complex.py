@@ -663,6 +663,17 @@ def _value_type(node: exp.Expr, seen: dict[int, Any]) -> Any:
                 if element is not None and not element.is_type(exp.DataType.Type.UNKNOWN) else None
         elif isinstance(node, _SAME_ARRAY):  # filter(aa, ...), array_sort(aa): an array of aa's elements (WR-361)
             typed = _value_type(node.this, seen)
+        elif isinstance(node, tuple(_GROWN_ARRAY)):  # array_append(v, 9), slice(v, 1, 2): still v's type when nothing widens (WR-976)
+            typed = _value_type(node.this, seen)
+            others = [_value_type(a, seen) for k, a in node.args.items()  # a NULL element takes the array's type
+                      if k in _GROWN_ARRAY[node.__class__] and not isinstance(a, exp.Null)]
+            if not _is_array(typed) or any(o is None or o != (typed if isinstance(node, _TWO_ARRAYS) else
+                                                               _element_type(typed)) for o in others):
+                typed = None
+        elif isinstance(node, (exp.Add, exp.Sub, exp.Mul)):  # x + 1 in a lambda: whole numbers and doubles (WR-976)
+            sides = [_value_type(node.this, seen), _value_type(node.expression, seen)]
+            if all(t is not None and t.is_type(*_SAME_ARITHMETIC) for t in sides):  # the wider, as Spark widens
+                typed = max(sides, key=lambda t: _SAME_ARITHMETIC.index(t.this)).copy()
         elif isinstance(node, exp.Anonymous) and str(node.this).upper() in _SAME_ARRAY_CALLS and node.expressions:
             typed = _value_type(node.expressions[0], seen)  # the same, as the rewrites before write them
         elif isinstance(node, (exp.Case, exp.Coalesce)):  # array_distinct's CASE: the first branch that is an array
@@ -712,6 +723,19 @@ _SAME_ARRAY = (exp.ArrayFilter, exp.ArraySort, exp.ArrayDistinct, exp.ArrayCompa
                *(c for c in (getattr(exp, "SortArray", None),) if c is not None))
 
 
+# Arrays of the first array's elements when the other argument named here is of that type: an element (for
+# array_append, array_prepend, array_insert, array_remove) or an array (array_except); slice's
+# other arguments are positions.
+_GROWN_ARRAY: dict[type, tuple[str, ...]] = {
+    exp.ArrayAppend: ("expression",), exp.ArrayPrepend: ("expression",), exp.ArrayInsert: ("expression",),
+    exp.ArrayRemove: ("expression",), exp.ArrayExcept: ("expression",),
+    exp.ArraySlice: ()}
+_TWO_ARRAYS = (exp.ArrayExcept,)
+# narrowest first: Spark's +, - and * give the wider of two of these
+_SAME_ARITHMETIC = (exp.DataType.Type.TINYINT, exp.DataType.Type.SMALLINT, exp.DataType.Type.INT,
+                    exp.DataType.Type.BIGINT, exp.DataType.Type.FLOAT, exp.DataType.Type.DOUBLE)
+
+
 _SAME_ARRAY_CALLS = ("LIST_SORT", "LIST_REVERSE_SORT", "ARRAY_SORT", "ARRAY_REVERSE_SORT", "LIST_DISTINCT",
                      "LIST_REVERSE", "LIST_FILTER")
 
@@ -721,6 +745,7 @@ def _unknowns(dtype: Any) -> float:
     if dtype is None:
         return float("inf")
     return sum(1 for t in dtype.find_all(exp.DataType) if t.is_type(exp.DataType.Type.UNKNOWN))
+
 
 def _is_array(dtype: Any) -> bool:
     return dtype is not None and dtype.is_type(exp.DataType.Type.ARRAY)

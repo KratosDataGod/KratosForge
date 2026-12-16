@@ -3346,6 +3346,63 @@ test("a debugger command's answer coming after the pause it led to leaves the ke
   assert.strictEqual(m.cell.dbgSent, null);
 });
 
+test("a step key pressed while an Evaluate is on its way goes once its answer is in (WR-538)", async () => {
+  // As in debugger.test.cjs: a poll shows the Evaluate's result (same pause) before debug_cell's
+  // own answer comes; Shift+F11 pressed in that gap waits for it instead of being dropped.
+  let m = dbgCommandMachine();
+  m.snap(m.pause(3, 3));
+  m.dbgCommand("eval", "x");
+  m.snap(m.pause(3, 3));  // the poll showing the result
+  assert.strictEqual(await m.dbgCommand("out"), null);
+  assert.strictEqual(await m.dbgCommand("next"), null);  // only one key waits
+  assert.deepStrictEqual(m.sent, ["eval"]);
+  await m.answer({ value: "1" });
+  assert.deepStrictEqual(m.sent, ["eval", "out"]);
+  assert.strictEqual(m.cell.dbgSent, "waiting");
+  await m.answer({ resumed: "out" });
+  m.snap(m.pause(9, 4));
+  assert.strictEqual(m.cell.dbgSent, null);
+  assert.strictEqual(m.cell.dbgQueued, null);
+
+  // The cell left that pause before the Evaluate's answer: the waiting key is dropped.
+  m = dbgCommandMachine();
+  m.snap(m.pause(3, 3));
+  m.dbgCommand("eval", "x");
+  m.dbgCommand("next");
+  m.snap(m.pause(5, 4));
+  await m.answer({ value: "1" });
+  assert.deepStrictEqual(m.sent, ["eval"]);
+
+  // The run ended meanwhile: nothing is sent.
+  m = dbgCommandMachine();
+  m.snap(m.pause(3, 3));
+  m.dbgCommand("eval", "x");
+  m.dbgCommand("continue");
+  m.snap({ status: "done" });
+  await m.answer({ value: "1" });
+  assert.deepStrictEqual(m.sent, ["eval"]);
+
+  // An Evaluate still running (answered pending), or not answered: the key isn't sent after it.
+  for (const reply of [{ pending: true }, null]) {
+    m = dbgCommandMachine();
+    m.snap(m.pause(3, 3));
+    m.dbgCommand("eval", "x");
+    m.dbgCommand("next");
+    await m.answer(reply);
+    assert.deepStrictEqual(m.sent, ["eval"]);
+    assert.strictEqual(m.cell.dbgQueued, null);
+  }
+
+  // A step key behind a step is still dropped, not queued.
+  m = dbgCommandMachine();
+  m.snap(m.pause(1, 1));
+  m.dbgCommand("next");
+  m.dbgCommand("next");
+  await m.answer({ resumed: "next" });
+  m.snap(m.pause(2, 2));
+  assert.deepStrictEqual(m.sent, ["next"]);
+});
+
 test("a pause in a cell edited mid-run is marked on its code, never on another line", () => {
   const { dbgPausedLine } = dbgHelpers();
   const ran = "a = 1\nb = 2\nc = 3";

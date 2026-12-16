@@ -2015,13 +2015,66 @@ _SPARK_BOOLEAN_PAD = re.compile(r"^[\x00-\x20\x7f]+|[\x00-\x20\x7f]+$")
 _BOOLEAN_WORDS = ("true", "t", "yes", "y", "1", "false", "f", "no", "n", "0")
 
 
-def spark_boolean_cast(value: str, mode: str) -> str:
+_BINARY_BOOLEAN = ("'[DATATYPE_MISMATCH.CAST_WITHOUT_SUGGESTION] A binary value cannot be cast to a boolean, in Spark "
+                   "too, so nothing ran. Compare its bytes instead, for example b = X''01''.'")
+
+
+def spark_boolean_cast(value: str, mode: str, refuse_binary: bool = True) -> str:
     """CAST(value AS BOOLEAN) as Spark casts text: trimmed first. Text that is still no boolean goes to the
-    cast as written, so an error names the value as Spark does; anything but text is DuckDB's cast."""
+    cast as written, so an error names the value as Spark does; binary is refused by name, as Spark refuses it
+    in every mode (WR-977), except inside try(), where DuckDB 2 refuses an ERROR(); anything else is DuckDB's
+    cast."""
     cast = "CAST" if mode == "ansi" else "TRY_CAST"
+    binary = f"WHEN typeof({value}) = 'BLOB' THEN ERROR({_BINARY_BOOLEAN}) " if refuse_binary else ""
     return (f"CASE WHEN typeof({value}) = 'VARCHAR' THEN COALESCE(TRY_CAST(regexp_replace(CAST({value} AS VARCHAR), "
             f"'^[[:cntrl:] ]+|[[:cntrl:] ]+$', '', 'g') AS BOOLEAN), {cast}({value} AS BOOLEAN)) "
-            f"ELSE {cast}({value} AS BOOLEAN) END")
+            f"{binary}ELSE {cast}({value} AS BOOLEAN) END")
+
+
+def _text_to_boolean(source: Any, to: Any) -> bool:
+    """Whether a cast from ``source`` (a type) to ``to`` reads text as a boolean somewhere inside an array, map
+    or struct, with the two shapes alike (Spark casts a struct field by field, in order)."""
+    if not isinstance(source, exp.DataType) or not isinstance(to, exp.DataType):
+        return False
+    if to.this == exp.DataType.Type.BOOLEAN:
+        return source.this in _TEXT_CASTS
+    if to.this != source.this or to.this not in _NESTED_CASTS or len(to.expressions) != len(source.expressions):
+        return False
+    return any(_text_to_boolean(_part_type(s), _part_type(t)) for s, t in zip(source.expressions, to.expressions, strict=True))
+
+
+_NESTED_CASTS = (exp.DataType.Type.ARRAY, exp.DataType.Type.MAP, exp.DataType.Type.STRUCT)
+
+
+def _part_type(part: Any) -> Any:
+    """An element's, key's or value's type, or a struct field's (a ColumnDef's kind)."""
+    return part.args.get("kind") if isinstance(part, exp.ColumnDef) else part
+
+
+def spark_nested_boolean_cast(value: str, source: exp.DataType, to: exp.DataType, mode: str, depth: int = 0,
+                              refuse_binary: bool = True) -> str:
+    """CAST(value AS ARRAY<BOOLEAN>), a map's or a struct's, as Spark casts each text part: trimmed first
+    (spark_boolean_cast, WR-977). Parts that read no text as a boolean keep DuckDB's cast; a struct is read
+    field by field in order and takes the target's field names."""
+    if to.this == exp.DataType.Type.BOOLEAN:
+        return spark_boolean_cast(value, mode, refuse_binary)
+    if not _text_to_boolean(source, to):
+        return f"CAST({value} AS {duckdb_sql(to)})"
+    x = f"kf_bool{depth}"
+    if to.this == exp.DataType.Type.ARRAY:
+        body = spark_nested_boolean_cast(x, source.expressions[0], to.expressions[0], mode, depth + 1, refuse_binary)
+        return f"LIST_TRANSFORM({value}, {x} -> {body})"
+    if to.this == exp.DataType.Type.MAP:
+        key = spark_nested_boolean_cast(f"{x}.key", source.expressions[0], to.expressions[0], mode, depth + 1, refuse_binary)
+        held = spark_nested_boolean_cast(f"{x}.value", source.expressions[1], to.expressions[1], mode, depth + 1, refuse_binary)
+        return f"MAP_FROM_ENTRIES(LIST_TRANSFORM(MAP_ENTRIES({value}), {x} -> {{'key': {key}, 'value': {held}}}))"
+    fields = []
+    for s, t in zip(source.expressions, to.expressions, strict=True):
+        name = s.name.replace("'", "''")
+        part = spark_nested_boolean_cast(f"struct_extract({value}, '{name}')", _part_type(s), _part_type(t), mode,
+                                         depth + 1, refuse_binary)
+        fields.append(f"'{t.name.replace(chr(39), chr(39) * 2)}': {part}")
+    return f"CASE WHEN {value} IS NULL THEN NULL ELSE {{{', '.join(fields)}}} END"
 
 
 _JAVA_DOUBLE = re.compile(r"[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
@@ -2598,7 +2651,12 @@ def spark_integer_casts(statement: exp.Expression) -> exp.Expression:
                 node.set("this", exp.Literal.string(trimmed))  # text written in the query is trimmed here once
             continue
         elif kind == exp.DataType.Type.BOOLEAN and _may_be_text(source):
-            write = functools.partial(spark_boolean_cast, mode=mode)
+            write = functools.partial(spark_boolean_cast, mode=mode, refuse_binary=not _inside_try(node))
+        elif kind in _NESTED_CASTS and any(t.this == exp.DataType.Type.BOOLEAN for t in node.to.find_all(exp.DataType)):
+            # text inside an array, map or struct cast to a boolean is trimmed too, once its type is worked out
+            # (spark_complex, spark_nested_boolean_cast; WR-977)
+            spark_complex.mark_boolean_cast(node, source, mode, refuse_binary=not _inside_try(node))
+            continue
         else:
             continue
         # a decimal cast names its value some 20 to 32 times: a literal (which may be long text) is bound once too

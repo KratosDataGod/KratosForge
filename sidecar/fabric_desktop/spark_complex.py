@@ -338,7 +338,17 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
         for n in copy.walk():  # only the types rewrites gave (``keep``) are kept; the rest are worked out here
             if not keep(n):
                 n.type = None
+        stand_ins = []
+        for n in [n for n in copy.find_all(exp.Cast) if n.meta.get(_KEY) == "bool_cast"]:
+            # sqlglot doesn't type inside a cast (nor inside any typed node): its argument is typed on its own, and
+            # the cast then takes its target type for what reads it, such as a text cast of it (WR-977)
+            stand_in = exp.paren(n.this)
+            stand_in.meta.update({k: v for k, v in n.meta.items() if k in (_ID, _ARG)})
+            stand_ins.append((stand_in, n.args["to"]))
+            n.replace(stand_in)
         annotate_types(copy, schema=schema, dialect="spark", overwrite_types=overwrite)
+        for stand_in, to in stand_ins:
+            stand_in.type = to.copy()
         seen: dict[int, Any] = {}
         for n in list(copy.find_all(exp.Reverse)):  # sqlglot types reverse as text; of an array it is that array
             typed = _value_type(n, seen)  # (WR-348), reverse(reverse(a)) too (WR-354)
@@ -397,6 +407,7 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
     # left a size of a map inside them as ARRAY_LENGTH (explode(map('x', size(m))), sequence(1, size(m)), WR-387)
     marked = ([n for n in reversed(marked) if n.meta.get(_KEY) == "size"]
               + [n for n in marked if n.meta.get(_KEY) != "size"])
+    bool_args = [(n, n.this) for n in marked if n.meta.get(_BOOL_MODE) is not None]  # before any is written
     for node in marked:
         if any(node is n for n in to_json):
             node.meta.pop(_KEY)
@@ -407,7 +418,7 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
         # a shift's own argument, not the shift itself when it is in turn another fix's argument (typeof)
         # never the node itself: a shift or sequence that is in turn typeof's argument (its start, WR-375), or a size
         # that is a sequence's stop (sequence(1, size(m)), WR-387)
-        found = next((a for a in node.walk() if a.meta.get(_ARG) and not (kind in ("int_shift", "sequence", "size")
+        found = next((a for a in node.walk() if a.meta.get(_ARG) and not (kind in ("int_shift", "sequence", "size", "bool_cast")
                                                                             and a is node)), None)
         if kind == "reverse":
             continue  # written by _reverse_arrays, innermost first, once every other fix is in
@@ -417,6 +428,13 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
             continue
         arg = found
         dtype = _arg_type(arg, types)
+        if kind == "bool_cast" and isinstance(arg, (exp.RegexpSplit, exp.Split)):
+            dtype = exp.DataType.build("ARRAY<VARCHAR>")  # split's text guard leaves it untyped; it is text (WR-977)
+        elif kind == "bool_cast" and dtype is None:
+            # a copy a rewrite made (Databricks' size names its value twice) may sit inside a cast sqlglot doesn't
+            # type inside: the same SQL typed elsewhere will do (WR-977)
+            dtype = next((t for n, a in bool_args if n is not node and a.sql() == arg.sql()
+                          and (t := _arg_type(a, types)) is not None), None)
         if kind == "typeof" and _int_shift_type(arg, types) is not None:
             node.replace(exp.Literal.string("int"))  # a shift of an int is an int, though its SQL is a long
             continue
@@ -451,6 +469,8 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
             node.replace(exp.Literal.string(name))
         elif kind == "text" and dtype.is_type(*_COMPLEX):
             _complex_text(node, value, dtype, plain)
+        elif kind == "bool_cast":
+            _boolean_cast(node, value, dtype)
     for node, json_type in reversed(json_types):
         if not fallback:
             _to_json(node, json_type)
@@ -1073,6 +1093,32 @@ _PLAIN = "kf_complex_plain"  # a "text" mark's cast writes a decimal plainly (AN
 _COMPLEX = (exp.DataType.Type.ARRAY, exp.DataType.Type.MAP, exp.DataType.Type.STRUCT)
 
 
+def mark_boolean_cast(node: exp.Expr, arg: exp.Expr, mode: str, refuse_binary: bool) -> None:
+    """``node`` casts ``arg`` to an array, map or struct holding a boolean (sql.spark_nested_boolean_cast, WR-977);
+    ``mode`` is sql's: "ansi", "legacy" or "try"; ``refuse_binary`` False inside try(), as sql.spark_boolean_cast."""
+    _mark(node, "bool_cast", arg)
+    node.meta[_BOOL_MODE] = (mode, refuse_binary)
+
+
+_BOOL_MODE = "kf_bool_mode"
+
+
+def _boolean_cast(node: exp.Expr, value: exp.Expr, dtype: exp.DataType) -> None:
+    """The cast ``node`` of ``value`` (of ``dtype``) with each text part read as a boolean as Spark reads it,
+    trimmed first. The value is read once, through a one-element list, as _complex_text reads it."""
+    from .sql import _text_to_boolean, duckdb_sql, spark_nested_boolean_cast
+    to = node.args["to"]
+    if not _text_to_boolean(dtype, to):
+        return
+    mode, refuse_binary = node.meta.get(_BOOL_MODE, ("ansi", True))
+    body = spark_nested_boolean_cast("kf_once.kf_a", dtype, to, mode, refuse_binary=refuse_binary)
+    new = _parse(f"(LIST_TRANSFORM([{{'kf_a': kf_bool_value}}], kf_once -> CAST({body} AS {duckdb_sql(to)})))[1]")
+    slot = next(c for c in new.find_all(exp.Column) if c.name == "kf_bool_value")
+    value.pop()
+    slot.replace(value)
+    node.replace(new)
+
+
 def mark_text(node: exp.Expr, arg: exp.Expr, plain: bool | None) -> None:
     """``node`` is a cast of ``arg`` to STRING (sql.spark_text_cast); ``plain``: it writes a decimal plainly."""
     _mark(node, "text", arg)
@@ -1178,7 +1224,7 @@ def frame_text_casts(statement: exp.Expr, schema: Any, casts: list[tuple[exp.Exp
 
 def _unmark(statement: exp.Expr) -> exp.Expr:
     for node in statement.walk():
-        for key in (_KEY, _ARG, _ID, TYPED, "kf_complex_source", _PLAIN, _ANSI, _POS, _OUTER, OUTER_ARG, _SIZED, _SEARCHED):
+        for key in (_KEY, _ARG, _ID, TYPED, "kf_complex_source", _PLAIN, _BOOL_MODE, _ANSI, _POS, _OUTER, OUTER_ARG, _SIZED, _SEARCHED):
             node.meta.pop(key, None)
     return statement
 

@@ -1852,7 +1852,7 @@ _COMPARES_FLOAT_LEGACY = (_T.DECIMAL, _T.DOUBLE)
 # a value that is one of several (coalesce, nvl, if, CASE, array()): a decimal or a double, a whole number too with
 # ANSI on; with text the value is text (spark_coercion)
 _BRANCHES = (exp.Coalesce, exp.If, exp.Case, exp.Array)
-_BRANCH_FLOAT = (*exp.DataType.INTEGER_TYPES, _T.DECIMAL, _T.DOUBLE)
+_BRANCH_FLOAT = (*exp.DataType.INTEGER_TYPES, _T.DECIMAL, _T.DOUBLE, *exp.DataType.TEXT_TYPES)
 
 
 def ansi_float_widening(statement: exp.Expression, con: Any, ansi: bool = True) -> exp.Expression:
@@ -1873,10 +1873,22 @@ def ansi_float_widening(statement: exp.Expression, con: Any, ansi: bool = True) 
                                                     or not n.expressions))]
     calls = [n for n in calls if not isinstance(n, exp.In) or (n.expressions and n.args.get("query") is None)]
     calls += [n for n in statement.find_all(exp.Anonymous) if n.name.upper() == "PMOD" and len(n.expressions) == 2]
+    roles = ["value"] * len(calls)
+    # WR-984: compares written another way, each with its own role: a simple CASE's operand and WHEN values,
+    # IN (SELECT ...), nullif, array_contains and decode's search values
+    for compare in statement.find_all(exp.Case, exp.In, exp.Nullif, exp.ArrayContains, exp.DecodeCase):
+        role = ("operand" if isinstance(compare, exp.Case) and compare.this is not None and compare.args.get("ifs")
+                else "decode" if isinstance(compare, exp.DecodeCase) and len(compare.expressions) >= 3
+                else "query" if isinstance(compare, exp.In) and isinstance(compare.args.get("query"), exp.Subquery)
+                else "nullif" if isinstance(compare, exp.Nullif)
+                else "contains" if isinstance(compare, exp.ArrayContains) else None)
+        if role is not None:
+            calls.append(compare)
+            roles.append(role)
     if not calls:
         return statement
     for i, call in enumerate(calls):
-        call.meta[_FLOAT_SIDE] = i
+        call.meta.setdefault(_FLOAT_SIDE, []).append(i)
     widen: dict[int, list[int]] = {}
     try:
         from sqlglot.optimizer.annotate_types import annotate_types
@@ -1895,21 +1907,24 @@ def ansi_float_widening(statement: exp.Expression, con: Any, ansi: bool = True) 
                 node.replace(exp.Cast(this=node.copy(), to=node.type.copy()))
         annotate_types(typed, schema=schema, dialect="spark")
         seen: dict[int, Any] = {}
-        for node in typed.walk():
-            mark = node.meta.get(_FLOAT_SIDE)
-            if mark is None:
-                continue
-            parts = _float_parts(node)
+        for node, mark in [(n, m) for n in typed.walk() for m in n.meta.get(_FLOAT_SIDE) or []]:
+            role = roles[mark]
+            parts = _float_parts(node, role)
             kinds = []
             for part in parts:
                 kind = _guarded_type(part)
                 if (kind is None or kind.is_type(_T.UNKNOWN)) and part.find_ancestor(exp.Lambda):
                     kind = _value_type(part, seen)
+                if role == "contains" and part is parts[0]:  # the array's elements are compared
+                    kind = kind.expressions[0] if kind is not None and kind.is_type(_T.ARRAY) and kind.expressions \
+                        else None
                 kinds.append(kind)
             floats = [i for i, k in enumerate(kinds) if k is not None and k.is_type(_T.FLOAT)]
             if not floats:
                 continue
-            if isinstance(node, _BRANCHES):
+            if role != "value":
+                partners = _COMPARES_FLOAT if ansi and role != "contains" else _COMPARES_FLOAT_LEGACY
+            elif isinstance(node, _BRANCHES):
                 partners = _BRANCH_FLOAT if ansi else _COMPARES_FLOAT_LEGACY
             elif isinstance(node, _FLOAT_COMPARES):
                 partners = _COMPARES_FLOAT if ansi else _COMPARES_FLOAT_LEGACY
@@ -1919,9 +1934,11 @@ def ansi_float_widening(statement: exp.Expression, con: Any, ansi: bool = True) 
                 partners = _WIDENS_FLOAT if ansi else _WIDENS_FLOAT_LEGACY
             if isinstance(node, exp.Div) or any(k is not None and k.is_type(*partners) for k in kinds):
                 # the FLOAT and any text beside it (DuckDB has no DOUBLE * VARCHAR), as DOUBLEs
-                widen[mark] = floats + [i for i, k in enumerate(kinds)
-                                        if k is not None and k.is_type(*exp.DataType.TEXT_TYPES)
-                                        and k.is_type(*partners)]
+                text = [i for i, k in enumerate(kinds) if k is not None and k.is_type(*exp.DataType.TEXT_TYPES)
+                        and k.is_type(*partners)]
+                # in a branch, text keeps its own type: DuckDB casts a text literal to the DOUBLE when it's read,
+                # as Databricks does (coalesce(f, 'x') is f as a DOUBLE)
+                widen[mark] = floats + ([] if isinstance(node, _BRANCHES) and role == "value" else text)
     except Exception as exc:  # noqa: BLE001  # silent-ok: a value that can't be typed keeps DuckDB's FLOAT; logged
         import logging
         logging.getLogger(__name__).info("Spark FLOAT widening not typed: %s: %s", type(exc).__name__, exc)
@@ -1932,12 +1949,17 @@ def ansi_float_widening(statement: exp.Expression, con: Any, ansi: bool = True) 
         return statement
     names = _output_names_now(statement, con)
     for mark, places in widen.items():
-        parts = _float_parts(calls[mark])
+        call, role = calls[mark], roles[mark]
+        parts = _float_parts(call, role)
         for place in places:
             part = parts[place]  # moved into the CAST, not copied: an inner call's part may be widened too
-            wide = exp.Cast(to=exp.DataType.build("DOUBLE"))
+            wide = exp.Cast(to=exp.DataType.build("DOUBLE[]" if role == "contains" and place == 0 else "DOUBLE"))
             part.replace(wide)
             wide.set("this", part)
+        if role == "nullif" and 0 in places:  # nullif gives its first value back, as the FLOAT it was
+            back = exp.Cast(to=exp.DataType.build("FLOAT"))
+            call.replace(back)
+            back.set("this", call)
     if names:  # an unnamed FLOAT times 3 keeps the name it had
         for item, name in zip(list(statement.expressions), names, strict=True):
             if not isinstance(item, exp.Alias) and name != item.alias_or_name:
@@ -1960,7 +1982,17 @@ def _guarded_type(part: exp.Expr) -> exp.DataType | None:
     return kept[0] if len(kinds) == 1 and kept else kind
 
 
-def _float_parts(call: exp.Expr) -> list[exp.Expr]:
+def _float_parts(call: exp.Expr, role: str = "value") -> list[exp.Expr]:
+    if role == "operand":  # CASE x WHEN 0.1: x and each WHEN value
+        return [call.this, *[branch.this for branch in call.args.get("ifs") or []]]
+    if role == "query":  # x IN (SELECT y): x and the subquery's one value
+        select = call.args["query"].unnest()
+        return [call.this, *(select.expressions[:1] if isinstance(select, exp.Select) else [])]
+    if role == "decode":  # decode(x, s1, r1, s2, r2, ..., default): x and each search value
+        values = list(call.expressions)
+        return [values[0], *values[1:len(values) - 1 if len(values) % 2 == 0 else len(values):2]]
+    if role in ("nullif", "contains"):
+        return [call.this, call.expression]
     if isinstance(call, exp.Coalesce):
         return [call.this, *call.expressions]
     if isinstance(call, exp.If):

@@ -4787,7 +4787,8 @@
         "Mutation batches 814-822 (#3912); tests for App Studio's builder, Semantic model tab, deploy_source guards and Delta history (#3905, WR-699; #3908, WR-940; #3916, WR-942; #3909, WR-921); queued writes don't count as waiting on OneLake (#3903, WR-698); Catalog lists only real columns (#3904, WR-690); Windows sweep for scanners (#3906, WR-696); Sign out deletes the saved sign-in under antivirus (#3914, WR-941); focus stays on Open Fabric here (#3922, WR-944) on main at 44fd4347",
         "Mutation batches 824-834 (#3946); timing tests on thread CPU time and with GC off (#3937, WR-949; #3933, WR-945); tests for Databricks SQL statements and deployment preview paths (#3940, WR-947) on main at 99893e08",
         "Mutation batches 791-797 (#3948); deletes wait out an antivirus or indexer hold (#3942, WR-946) and recheck a stale model file (#3954, WR-953); a Fabric step loads each table's log once (#3938, WR-948); wall-clock guard catches a named elapsed time (#3951, WR-951); sync-merge and engine-switch tests made deterministic (#3957, #3952) on main at bad58eec",
-        "Engine tests run in two halves on Linux and Windows, balanced by measured time (#3972, WR-959; #3981, WR-962; #3984, WR-964); wide-select reads timed in a fresh process (#3979, WR-961) on main at 7daff588"
+        "Engine tests run in two halves on Linux and Windows, balanced by measured time (#3972, WR-959; #3981, WR-962; #3984, WR-964); wide-select reads timed in a fresh process (#3979, WR-961) on main at 7daff588",
+        "Tests stop their own awake clocks and fail modules that leave engine threads running (#3992, WR-967); the MSI lifecycle check exits 0 once every check passed (#3995, WR-968); review nits from the timed-halves PRs carried (#3987, WR-965) on main at 3b3c2bf9"
       ],
       "features": [
         "FEAT-SHL-09",
@@ -5614,7 +5615,10 @@
         3972,
         3979,
         3981,
-        3984
+        3984,
+        3987,
+        3992,
+        3995
       ],
       "issues": [
         910,
@@ -9339,7 +9343,8 @@
         "Window frames the wrong way round answer or stop as in Spark (#3924, WR-376); element_at out of range stops under Databricks ANSI and try_element_at refuses index 0 (#3925, WR-377) on main at a5492131",
         "Databricks/Spark: a subscript of concat and the smallest BIGINT index (#3930, WR-378); reversed RANGE frames with decimal or interval bounds (#3929, WR-379); nested array functions in linear time (#3928, WR-380); a sequence step that can't reach stop (#3932, WR-381); split of empty text on DuckDB 2.0.1 (#3931, #3935) on main at 99893e08",
         "Databricks/Spark: kf_ column names no longer clash with internal lambda names (#3956, WR-385); size of a map column inside other calls and text casts (#3961, WR-387/388); a sequence inside another call (#3949, WR-382, WR-389, WR-390); a subscript of a map built by calls is a key (#3950, WR-383) on main at bad58eec",
-        "Databricks/Spark: nested arrays of maps cast to text in linear SQL (#3986, WR-394); an index into a view's empty array column (#3985, WR-398); array_contains, array_position and array_remove type checks (#3982, WR-396); to_date sequences count by day (#3983, WR-391); array_remove with a NULL value (#3976, WR-386); maps built by map calls cast to text (#3973, WR-392) on main at 7daff588"
+        "Databricks/Spark: nested arrays of maps cast to text in linear SQL (#3986, WR-394); an index into a view's empty array column (#3985, WR-398); array_contains, array_position and array_remove type checks (#3982, WR-396); to_date sequences count by day (#3983, WR-391); array_remove with a NULL value (#3976, WR-386); maps built by map calls cast to text (#3973, WR-392) on main at 7daff588",
+        "Databricks/Spark: to_json writes its argument as Spark does (#3996, WR-973); make_date of a date that doesn't exist stops with Databricks' message (#3997, WR-971); explode_outer of a map_concat map (#3994, WR-397) and of a big argument (#3989, WR-393); timestamp_seconds/millis/micros (#3993, WR-970) and double, make_date and next_day (#3988, WR-399) inside a struct or map cast to text as Spark writes them on main at 3b3c2bf9"
       ],
       "features": [
         "FEAT-EXT-05"
@@ -9438,7 +9443,13 @@
         3982,
         3983,
         3985,
-        3986
+        3986,
+        3988,
+        3989,
+        3993,
+        3994,
+        3996,
+        3997
       ],
       "computed": {
         "benefit": 3.8,

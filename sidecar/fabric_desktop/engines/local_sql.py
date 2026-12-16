@@ -484,7 +484,8 @@ class DuckDBSession(_SqlSession):
             # Spark's (and Databricks') decimal result types, from the session's tables as they are now: a
             # table the same cell creates isn't there yet, so a statement reading it keeps DuckDB's types
             return ";\n".join(sql.duckdb_sql(self._spark_types(spark_decimal_types(
-                spark_coercions(s, self._con, codes=None if dialect == "spark" else ANSI_ALIKE), self._con,
+                spark_coercions(s, self._con, codes=None if dialect == "spark" else ANSI_ALIKE,
+                                ansi=dialect == "databricks"), self._con,
                 ansi=dialect == "databricks"),
                 dialect)) for s in statements)
         except ValueError as exc:

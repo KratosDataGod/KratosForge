@@ -32,6 +32,11 @@ before(async () => {
 
 after(async () => { if (app) await app.close(); });
 
+// The Evaluate's own answer has come back. The panel can show the result first, from a poll (the
+// engine answers debug_cell and poll_cell on separate lanes), and a step key pressed before the
+// answer is dropped as a second command (WR-1003): on a slow runner Shift+F11 was lost that way.
+const evalAnswered = (p) => p.waitForFunction(() => !state.notebook.cells[0].dbgSent);
+
 test("a breakpoint from the gutter pauses in the function, and the panel steps and evaluates", { skip }, async () => {
   const p = page();
   await p.locator(".cm-lineNumbers .cm-gutterElement", { hasText: /^3$/ }).click();
@@ -51,6 +56,7 @@ test("a breakpoint from the gutter pauses in the function, and the panel steps a
   await panel.getByRole("textbox", { name: "Expression to evaluate" }).fill("n + 10");
   await panel.getByRole("button", { name: "Evaluate" }).click();
   await panel.locator(".dbg-eval", { hasText: "n + 10" }).getByText("11").waitFor();
+  await evalAnswered(p);
 
   await p.keyboard.press("Shift+F11");
   await panel.getByText("Paused at line 6").waitFor();
@@ -402,6 +408,7 @@ test("keys pressed again while a step runs send one command, and the panel keeps
   await box.fill("a + c");
   await box.press("Enter");
   await panel.locator(".dbg-eval", { hasText: "a + c" }).getByText("4").waitFor();
+  await evalAnswered(p);
   await p.waitForTimeout(300);
   assert.strictEqual(await p.evaluate(() => document.activeElement.getAttribute("aria-label")), "Expression to evaluate");
   assert.strictEqual(await box.inputValue(), "");

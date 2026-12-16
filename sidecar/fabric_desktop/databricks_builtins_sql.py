@@ -1837,6 +1837,107 @@ def string_paths(statement: exp.Expression, con: Any) -> exp.Expression:
     return statement
 
 
+_FLOAT_SIDE = "kf_ansi_float"
+_FLOAT_OPS = (exp.Add, exp.Sub, exp.Mul, exp.Div, exp.Mod)
+# what a FLOAT widens with to a DOUBLE: a whole number, a decimal (sqlglot types a 1.5 literal, a Spark decimal, as
+# a DOUBLE), a DOUBLE (DuckDB widens that pair already) and text, which ANSI reads as a DOUBLE in arithmetic
+_WIDENS_FLOAT = (*exp.DataType.INTEGER_TYPES, exp.DataType.Type.DECIMAL, exp.DataType.Type.DOUBLE,
+                 *exp.DataType.TEXT_TYPES)
+
+
+def ansi_float_widening(statement: exp.Expression, con: Any) -> exp.Expression:
+    """WR-982: Databricks SQL (ANSI on) widens a FLOAT next to a whole number, a decimal or text in +, -, *, /, %,
+    pmod, greatest and least to a DOUBLE (AnsiTypeCoercion): CAST(0.1 AS FLOAT) times 3 is the double
+    0.30000000447034836, where DuckDB kept a FLOAT, 0.3. The FLOAT side is cast to DOUBLE. Which side is a FLOAT is
+    known from a copy typed against the session's tables (and a lambda's variable from what it reads, as
+    spark_complex works it out); a value that can't be typed is left as it was."""
+    calls: list[exp.Expr] = [n for n in statement.find_all(*_FLOAT_OPS, exp.Greatest, exp.Least)
+             if not isinstance(n, (exp.Greatest, exp.Least)) or n.expressions]
+    calls += [n for n in statement.find_all(exp.Anonymous) if n.name.upper() == "PMOD" and len(n.expressions) == 2]
+    if not calls:
+        return statement
+    for i, call in enumerate(calls):
+        call.meta[_FLOAT_SIDE] = i
+    widen: dict[int, list[int]] = {}
+    try:
+        from sqlglot.optimizer.annotate_types import annotate_types
+        from sqlglot.optimizer.qualify import qualify
+
+        from . import spark_complex
+        from .spark_complex import _value_type
+        from .spark_decimals import _schema
+        schema = _schema(con)
+        typed = qualify(statement.copy(), schema=schema, dialect="spark", validate_qualify_columns=False,
+                        quote_identifiers=False, identify=False)
+        # a value an earlier rewrite typed itself (CAST(-0.1 AS FLOAT) as a LIST_TRANSFORM, WR-194) keeps that type
+        # where it is read, as a CAST around it; innermost first, so an outer one's copy holds the inner CAST
+        for node in reversed(list(typed.walk())):
+            if node.meta.get(spark_complex.TYPED) and node.type is not None and node.parent is not None:
+                node.replace(exp.Cast(this=node.copy(), to=node.type.copy()))
+        annotate_types(typed, schema=schema, dialect="spark")
+        seen: dict[int, Any] = {}
+        for node in typed.walk():
+            mark = node.meta.get(_FLOAT_SIDE)
+            if mark is None:
+                continue
+            parts = _float_parts(node)
+            kinds = []
+            for part in parts:
+                kind = _guarded_type(part)
+                if (kind is None or kind.is_type(exp.DataType.Type.UNKNOWN)) and part.find_ancestor(exp.Lambda):
+                    kind = _value_type(part, seen)
+                kinds.append(kind)
+            floats = [i for i, k in enumerate(kinds) if k is not None and k.is_type(exp.DataType.Type.FLOAT)]
+            if floats and any(k is not None and k.is_type(*_WIDENS_FLOAT) for k in kinds):
+                # the FLOAT and any text beside it (DuckDB has no DOUBLE * VARCHAR), as DOUBLEs
+                widen[mark] = floats + [i for i, k in enumerate(kinds)
+                                        if k is not None and k.is_type(*exp.DataType.TEXT_TYPES)]
+    except Exception as exc:  # noqa: BLE001  # silent-ok: a value that can't be typed keeps DuckDB's FLOAT; logged
+        import logging
+        logging.getLogger(__name__).info("Databricks FLOAT widening not typed: %s: %s", type(exc).__name__, exc)
+    finally:
+        for call in calls:
+            call.meta.pop(_FLOAT_SIDE, None)
+    if not widen:
+        return statement
+    names = _output_names_now(statement, con)
+    for mark, places in widen.items():
+        parts = _float_parts(calls[mark])
+        for place in places:
+            part = parts[place]  # moved into the CAST, not copied: an inner call's part may be widened too
+            wide = exp.Cast(to=exp.DataType.build("DOUBLE"))
+            part.replace(wide)
+            wide.set("this", part)
+    if names:  # an unnamed FLOAT times 3 keeps the name it had
+        for item, name in zip(list(statement.expressions), names, strict=True):
+            if not isinstance(item, exp.Alias) and name != item.alias_or_name:
+                item.replace(exp.alias_(item, name, quoted=True))
+    return statement
+
+
+def _guarded_type(part: exp.Expr) -> exp.DataType | None:
+    """``part``'s type; for a CASE whose other branches only stop the query (a VARIANT guard's ERROR(...)), the
+    type of the value it passes on."""
+    inner = part.unnest()
+    kind = part.type
+    if not isinstance(inner, exp.Case) or (kind is not None and not kind.is_type(exp.DataType.Type.UNKNOWN)):
+        return kind
+    values = [branch.args.get("true") for branch in inner.args.get("ifs") or []] + [inner.args.get("default")]
+    kinds = {v.type.sql() for v in values if v is not None and not (isinstance(v, exp.Anonymous)
+                                                                   and v.name.upper() == "ERROR")
+             and v.type is not None}
+    kept = [v.type for v in values if v is not None and v.type is not None and v.type.sql() in kinds]
+    return kept[0] if len(kinds) == 1 and kept else kind
+
+
+def _float_parts(call: exp.Expr) -> list[exp.Expr]:
+    if isinstance(call, _FLOAT_OPS):
+        return [call.this, call.expression]
+    if isinstance(call, (exp.Greatest, exp.Least)):
+        return [call.this, *call.expressions]
+    return list(call.expressions)
+
+
 def _output_names_now(statement: exp.Expression, con: Any) -> list[str] | None:
     """The names DuckDB gives ``statement``'s outputs as it is written now, for a SELECT with no *; else None."""
     if not isinstance(statement, exp.Select) or any(isinstance(item, exp.Star) or item.find(exp.Star)

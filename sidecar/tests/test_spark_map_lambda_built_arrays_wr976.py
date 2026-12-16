@@ -201,10 +201,16 @@ def test_a_widened_result_is_written_as_spark_writes_it(session, dialect: str, t
     assert _answer(session, text, dialect) == want
 
 
-@pytest.mark.parametrize("lambda_", ["x + 1", "x * 2", "x - CAST(1 AS BIGINT)", "CAST(1 AS TINYINT) + x"])
-def test_a_float_with_a_whole_number_isnt_written_as_a_float_in_databricks_sql(session, lambda_: str) -> None:
-    # Spark's ANSI arithmetic adds them as doubles (2.100000023841858), where DuckDB adds floats: never typed a float
+@pytest.mark.parametrize(("lambda_", "want"), [
+    ("x + 1", "2.100000023841858"),
+    ("x * 2", "2.200000047683716"),
+    ("x - CAST(1 AS BIGINT)", "0.10000002384185791"),
+    ("CAST(1 AS TINYINT) + x", "2.100000023841858"),
+])
+def test_a_float_with_a_whole_number_isnt_written_as_a_float_in_databricks_sql(session, lambda_: str,
+                                                                               want: str) -> None:
+    # Spark's ANSI arithmetic adds them as doubles (2.100000023841858), where DuckDB adds floats; WR-982 widens the
+    # float to a double in Databricks SQL, so the answer is Spark's
     text = f"CAST(transform_values(map('a', array(CAST(1.1 AS FLOAT), NULL)), (k, v) -> transform(v, x -> {lambda_})) AS STRING)"
     assert _answer(session, text, "spark").endswith(", null]}")
-    answer = _answer(session, text, "databricks")
-    assert not answer.endswith(", null]}"), answer
+    assert _answer(session, text, "databricks") == f"{{a -> [{want}, null]}}"

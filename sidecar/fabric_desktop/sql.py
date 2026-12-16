@@ -2047,11 +2047,14 @@ def _text_to_boolean(source: Any, to: Any, kinds: tuple[Any, ...] | None = None)
 def text_key_to_boolean(source: Any, to: Any) -> bool:
     """Whether a cast from ``source`` to ``to`` reads a map's text keys as booleans, at any depth: Spark refuses it
     with ANSI off and in try_cast, since a key that isn't a boolean would be NULL (Cast.canCast's forceNullable,
-    WR-977)."""
+    WR-977). Only a key that is text itself: forceNullable is false for an array or a struct of text, so
+    MAP<ARRAY<STRING>, INT> to MAP<ARRAY<BOOLEAN>, INT> casts (WR-979)."""
     if not isinstance(source, exp.DataType) or not isinstance(to, exp.DataType) or to.this != source.this \
             or to.this not in _NESTED_CASTS or len(to.expressions) != len(source.expressions):
         return False
-    if to.this == exp.DataType.Type.MAP and _text_to_boolean(source.expressions[0], to.expressions[0]):
+    key, to_key = source.expressions[0], to.expressions[0]
+    if to.this == exp.DataType.Type.MAP and isinstance(key, exp.DataType) and isinstance(to_key, exp.DataType) \
+            and to_key.this == exp.DataType.Type.BOOLEAN and key.this in _TEXT_CASTS:
         return True
     return any(text_key_to_boolean(_part_type(s), _part_type(t))
                for s, t in zip(source.expressions, to.expressions, strict=True))

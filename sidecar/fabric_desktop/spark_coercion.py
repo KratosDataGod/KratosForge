@@ -295,6 +295,20 @@ def _wider(a: Type, b: Type) -> Type | None:
     return _complex(a, b, _wider)
 
 
+def _ansi_wider(a: Type, b: Type) -> Type | None:
+    """AnsiTypeCoercion's wider type, for Databricks SQL: a string takes the other value's type (array(1, '2') is
+    an array<bigint>, array(true, 'true') an array<boolean>), and a boolean, a date or a binary next to a number has
+    no type, as with ANSI off (WR-979)."""
+    found = _tightest(a, b) or _wider_decimal(a, b)
+    if found is not None:
+        return found
+    if a[0] == "string" and b[0] not in ("array", "map"):
+        return b
+    if b[0] == "string" and a[0] not in ("array", "map"):
+        return a
+    return _complex(a, b, _ansi_wider)
+
+
 def _common(types: list[Type], rule: Any) -> Type | None:
     """TypeCoercion.findWiderCommonType: types holding a string first, so (int, date, string) is a string."""
     ordered = list(dict.fromkeys(t for t in types if _has_string(t))) + [t for t in types if not _has_string(t)]
@@ -415,11 +429,14 @@ ANSI_ALIKE = ("ARRAY_FUNCTION_DIFF_TYPES", "BINARY_ARRAY_DIFF_TYPES")
 
 
 def spark_coercions(statement: exp.Expr, conn: Any, schema: MappingSchema | None = None,
-                    codes: tuple[str, ...] | None = None) -> exp.Expr:
+                    codes: tuple[str, ...] | None = None, ansi: bool = False) -> exp.Expr:
     """``statement`` with the marked calls' values given Spark's one type, or refused (Refused) where
     Spark stops. Its tables must be bound to the connection's views (or typed by ``schema``). ``codes``: only
-    the calls whose Spark error code is one of these (ANSI_ALIKE for Databricks SQL); the others are left."""
-    marked = [n for n in statement.walk() if _KEY in n.meta and (codes is None or n.meta[_KEY][4] in codes)]
+    the calls whose Spark error code is one of these (ANSI_ALIKE for Databricks SQL) are retyped; with ``ansi``
+    the others are refused where ANSI finds no one type for their values (array(1, true), WR-979) and otherwise
+    left, as DuckDB widens them as ANSI does or stops on the value."""
+    marked = [n for n in statement.walk() if _KEY in n.meta
+              and (codes is None or ansi or n.meta[_KEY][4] in codes)]
     if not marked:
         return statement
     try:
@@ -437,6 +454,9 @@ def spark_coercions(statement: exp.Expr, conn: Any, schema: MappingSchema | None
             if any(t is None for t in values.values()):
                 continue
             ordered = [cast(Type, values[i]) for i in sorted(values)]
+            if codes is not None and code not in codes:  # ansi: refused where ANSI finds no one type, else left
+                _ansi_check(kind, what, code, ordered)
+                continue
             if arrays_only and not any(t[0] in ("array", "map") for t in ordered):
                 continue  # plain values: spark_branch_types' to type (it runs first, so retyping them here too
                 # would give the same type; skipped so each value is written once)
@@ -453,6 +473,18 @@ def spark_coercions(statement: exp.Expr, conn: Any, schema: MappingSchema | None
             node.meta.pop(_KEY, None)
             node.meta.pop(_CALL, None)
     return statement
+
+
+def _ansi_check(kind: str, what: str, code: str, types: list[Type]) -> None:
+    """Refused where Databricks SQL (ANSI on) finds no one type for a call's values: array(1, true),
+    map(1, true, 2, 3)'s values, coalesce(array(1), array(true)), true IN (1), greatest(1, true) (WR-979)."""
+    if any(t[0] == "other" for t in types) or kind not in (_WIDER, _IN, _CONCAT, _ONE_TYPE):
+        return
+    if kind == _CONCAT and not all(t[0] == "array" for t in types):
+        return  # concat of plain values is text; of an array and a value, DuckDB stops too
+    # greatest and least promote no string, with ANSI on or off: least(1, '2') stops
+    if _common(types, _no_string if kind == _ONE_TYPE else _ansi_wider) is None:
+        raise _refuse(what, code, types)
 
 
 def _type_columns(statement: exp.Expr, conn: Any, schema: MappingSchema | None,

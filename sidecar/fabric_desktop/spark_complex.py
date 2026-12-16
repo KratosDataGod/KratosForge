@@ -696,10 +696,11 @@ def _value_type(node: exp.Expr, seen: dict[int, Any]) -> Any:
             typed = next((t for t in (_value_type(v, seen) for v in values if v is not None)
                           if _is_array(t) or t is not None and t.is_type(exp.DataType.Type.MAP)), None)  # map_zip_with
             # Databricks' x / 2 (its DIVIDE_BY_ZERO CASE): the one type of the branches that don't stop (WR-976)
-            kinds = {t.sql() if t is not None else None for t in (_value_type(v, seen) for v in values
-                     if v is not None and not isinstance(v, exp.Null) and not _stops(v))}
-            if typed is None and isinstance(node, exp.Case) and len(kinds) == 1 and None not in kinds:
-                typed = exp.DataType.build(kinds.pop())
+            branches = [_value_type(v, seen) for v in values
+                        if v is not None and not isinstance(v, exp.Null) and not _stops(v)]
+            branch_types: set[str] = {t.sql() for t in branches if t is not None}
+            if typed is None and isinstance(node, exp.Case) and len(branch_types) == 1 and None not in branches:
+                typed = exp.DataType.build(branch_types.pop())
         elif _is_reduce_element(node):
             typed = _reduce_element(node, seen)
         elif (reduce_ := _reduce_of_accumulator(node)) is not None:

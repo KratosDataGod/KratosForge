@@ -3844,7 +3844,8 @@
         "depgraph.py depends_on",
         "deps.js",
         "Started on Chris's go (card tap 2026-12-03 23:45Z, 'Start the 5 P2 items only'); notebook cells go stale when a table they read gets a new version (#3726) on main at 40082b8f",
-        "Depends on… picks the cells above that a cell depends on (#3840, WR-534) on main at 1af5fa7e"
+        "Depends on… picks the cells above that a cell depends on (#3840, WR-534) on main at 1af5fa7e",
+        "A step key pressed while an Evaluate is answering is sent, not dropped (#4015, WR-538) on main at c31b8fb6"
       ],
       "features": [
         "FEAT-NB-09"
@@ -3875,7 +3876,8 @@
       },
       "prs": [
         3726,
-        3840
+        3840,
+        4015
       ]
     },
     {
@@ -4789,7 +4791,8 @@
         "Mutation batches 791-797 (#3948); deletes wait out an antivirus or indexer hold (#3942, WR-946) and recheck a stale model file (#3954, WR-953); a Fabric step loads each table's log once (#3938, WR-948); wall-clock guard catches a named elapsed time (#3951, WR-951); sync-merge and engine-switch tests made deterministic (#3957, #3952) on main at bad58eec",
         "Engine tests run in two halves on Linux and Windows, balanced by measured time (#3972, WR-959; #3981, WR-962; #3984, WR-964); wide-select reads timed in a fresh process (#3979, WR-961) on main at 7daff588",
         "Tests stop their own awake clocks and fail modules that leave engine threads running (#3992, WR-967); the MSI lifecycle check exits 0 once every check passed (#3995, WR-968); review nits from the timed-halves PRs carried (#3987, WR-965) on main at 3b3c2bf9",
-        "At-scale tool calls timed by CPU (#4008, WR-1001); each Preview upload is retried so one failed upload can't empty Preview (#3998, WR-1000) on main at 780f9a18"
+        "At-scale tool calls timed by CPU (#4008, WR-1001); each Preview upload is retried so one failed upload can't empty Preview (#3998, WR-1000) on main at 780f9a18",
+        "Debugger browser test waits for the Evaluate reply before stepping (#4014, WR-1003) on main at c31b8fb6"
       ],
       "features": [
         "FEAT-SHL-09",
@@ -5621,7 +5624,8 @@
         3992,
         3995,
         3998,
-        4008
+        4008,
+        4014
       ],
       "issues": [
         910,
@@ -8564,7 +8568,8 @@
         3804,
         3805,
         3822,
-        3830
+        3830,
+        4010
       ],
       "problem": "Learn teaches concepts, but people preparing for DP-700 or the Databricks Data Engineer Associate exam can't practise each exam objective, get graded on what they build, or see how ready they are.",
       "capability": "An Academy over Learn: objective registries per certification, exercises graded on the tables and files a learner writes on this PC, practice exams on one exam engine, and readiness by objective (docs/academy/).",
@@ -8603,7 +8608,8 @@
         "DP-700: 40 practice questions in the matching, hot area, yes/no and code types (#3804); labs give plain errors and don't stick offline (#3648); sandbox starts when Pillow can't be read on Windows (#3805, priority main fix) on main at aff1deb3",
         "Every reviewed DP-700 exercise is live, so Practice lists all 102 (#3822); program docs updated to match (#3830, WR-750) on main at 2251880d",
         "Accepted with Documented Limitations (Chris 'Accept with limits documented', 2026-12-09 21:06Z, cmsg_018T4o2pQdpbLBNhHpgVNNGpXwPUu52617oh2DWC7o8cgB): all 102 DP-700 exercises live (#3822), 574 questions (#3804); limits: no Fabric-verified checks (ACD-014) and no local KQL engine; see docs/product/reviews/PB-128-academy.md",
-        "DP-700 learner copy in US spelling (#3700); Academy now has its own inventory row, FEAT-DEV-05 (WR-904) on main at 56edebf6"
+        "DP-700 learner copy in US spelling (#3700); Academy now has its own inventory row, FEAT-DEV-05 (WR-904) on main at 56edebf6",
+        "Fewer learner threads in the Academy sandbox, so E80 fits under the 1 GiB limit (#4010, WR-1002) on main at c31b8fb6"
       ],
       "features": [
         "FEAT-DEV-04",
@@ -9348,7 +9354,8 @@
         "Databricks/Spark: kf_ column names no longer clash with internal lambda names (#3956, WR-385); size of a map column inside other calls and text casts (#3961, WR-387/388); a sequence inside another call (#3949, WR-382, WR-389, WR-390); a subscript of a map built by calls is a key (#3950, WR-383) on main at bad58eec",
         "Databricks/Spark: nested arrays of maps cast to text in linear SQL (#3986, WR-394); an index into a view's empty array column (#3985, WR-398); array_contains, array_position and array_remove type checks (#3982, WR-396); to_date sequences count by day (#3983, WR-391); array_remove with a NULL value (#3976, WR-386); maps built by map calls cast to text (#3973, WR-392) on main at 7daff588",
         "Databricks/Spark: to_json writes its argument as Spark does (#3996, WR-973); make_date of a date that doesn't exist stops with Databricks' message (#3997, WR-971); explode_outer of a map_concat map (#3994, WR-397) and of a big argument (#3989, WR-393); timestamp_seconds/millis/micros (#3993, WR-970) and double, make_date and next_day (#3988, WR-399) inside a struct or map cast to text as Spark writes them on main at 3b3c2bf9",
-        "Databricks/Spark: array set calls in a lambda widen to double (#4007, WR-978); boolean casts of binary and of nested text (#4006, WR-977) and of trimmed text (#4003, WR-975); map lambdas that build arrays (#4005, WR-976) and transform_values/transform_keys array values (#4002, WR-974); array_remove of a NULL array (#4000, WR-395); next_day of an unknown day name stops with ILLEGAL_DAY_OF_WEEK (#3999, WR-972) on main at 780f9a18"
+        "Databricks/Spark: array set calls in a lambda widen to double (#4007, WR-978); boolean casts of binary and of nested text (#4006, WR-977) and of trimmed text (#4003, WR-975); map lambdas that build arrays (#4005, WR-976) and transform_values/transform_keys array values (#4002, WR-974); array_remove of a NULL array (#4000, WR-395); next_day of an unknown day name stops with ILLEGAL_DAY_OF_WEEK (#3999, WR-972) on main at 780f9a18",
+        "Databricks/Spark typing: FLOAT in /, decimals, comparisons and branches (#4017, WR-983) and widened to DOUBLE beside other types (#4016, WR-982); intervals next to text or intervals (#4013, WR-981); arrays of dates and timestamps cast to STRING (#4012, WR-980); ANSI stops where a call's values have no one type (#4009, WR-979) on main at c31b8fb6"
       ],
       "features": [
         "FEAT-EXT-05"
@@ -9460,7 +9467,12 @@
         4003,
         4005,
         4006,
-        4007
+        4007,
+        4009,
+        4012,
+        4013,
+        4016,
+        4017
       ],
       "computed": {
         "benefit": 3.8,

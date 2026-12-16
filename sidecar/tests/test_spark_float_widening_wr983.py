@@ -113,3 +113,26 @@ def test_float_columns_and_lambdas(session, dialect, code, want):
 def test_a_widened_division_keeps_its_name(session, dialect):
     output = _output(session, "SELECT f / i FROM t", dialect)
     assert output["columns"] == ["(f / i)"], output["columns"]
+
+
+def test_a_guarded_case_is_typed_only_by_one_value_type():
+    # #4016 review: a CASE whose other branches only stop (ERROR) takes its value's type; two value types, none
+    from sqlglot import exp, parse_one
+
+    from fabric_desktop.databricks_builtins_sql import _guarded_type
+
+    def case(*values):
+        node = parse_one("CASE WHEN a THEN 1 WHEN b THEN 2 ELSE 3 END")
+        for slot, (value, kind) in zip([*node.args["ifs"], None], values, strict=True):
+            branch = exp.Anonymous(this="ERROR", expressions=[]) if kind is None else exp.column(value)
+            if kind is not None:
+                branch.type = kind
+            if slot is None:
+                node.set("default", branch)
+            else:
+                slot.set("true", branch)
+        node.type = exp.DataType.build("UNKNOWN")
+        return node
+
+    assert _guarded_type(case(("x", "FLOAT"), ("e", None), ("x", "FLOAT"))).sql() == "FLOAT"
+    assert _guarded_type(case(("x", "FLOAT"), ("e", None), ("y", "DOUBLE"))).is_type(exp.DataType.Type.UNKNOWN)

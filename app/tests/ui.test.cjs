@@ -3393,6 +3393,20 @@ test("a step key pressed while an Evaluate is on its way goes once its answer is
     assert.strictEqual(m.cell.dbgQueued, null);
   }
 
+  // An engine without seq: a gap and the pause again end the Evaluate's wait, and so the key
+  // waiting on it; a later Evaluate's answer doesn't send it.
+  m = dbgCommandMachine();
+  m.snap(m.pause(3));
+  m.dbgCommand("eval", "x");
+  m.dbgCommand("next");
+  m.snap({ status: "running", paused: null });
+  m.snap(m.pause(3));
+  assert.strictEqual(m.cell.dbgQueued, null);
+  m.dbgCommand("eval", "y");
+  await m.answer({ value: "1" });
+  await m.answer({ value: "2" });
+  assert.deepStrictEqual(m.sent, ["eval", "eval"]);
+
   // A step key behind a step is still dropped, not queued.
   m = dbgCommandMachine();
   m.snap(m.pause(1, 1));

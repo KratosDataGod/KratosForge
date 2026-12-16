@@ -553,6 +553,7 @@ function dbgSnapshot(cell, snap) {
   else if (cell.dbgSent && (now.seq != null && cell.dbgFrom != null ? now.seq !== cell.dbgFrom
     : cell.dbgSent === "sent" || cell.dbgGap)) {
     cell.dbgSent = null;
+    cell.dbgQueued = null;  // a key waiting on that command was for the pause it left
     fresh = true;
   }
   cell.paused = now;

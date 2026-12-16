@@ -1863,11 +1863,17 @@ def ansi_float_widening(statement: exp.Expression, con: Any) -> exp.Expression:
         from sqlglot.optimizer.annotate_types import annotate_types
         from sqlglot.optimizer.qualify import qualify
 
+        from . import spark_complex
         from .spark_complex import _value_type
         from .spark_decimals import _schema
         schema = _schema(con)
         typed = qualify(statement.copy(), schema=schema, dialect="spark", validate_qualify_columns=False,
                         quote_identifiers=False, identify=False)
+        # a value an earlier rewrite typed itself (CAST(-0.1 AS FLOAT) as a LIST_TRANSFORM, WR-194) keeps that type
+        # where it is read, as a CAST around it; innermost first, so an outer one's copy holds the inner CAST
+        for node in reversed(list(typed.walk())):
+            if node.meta.get(spark_complex.TYPED) and node.type is not None and node.parent is not None:
+                node.replace(exp.Cast(this=node.copy(), to=node.type.copy()))
         annotate_types(typed, schema=schema, dialect="spark")
         seen: dict[int, Any] = {}
         for node in typed.walk():
@@ -1877,7 +1883,7 @@ def ansi_float_widening(statement: exp.Expression, con: Any) -> exp.Expression:
             parts = _float_parts(node)
             kinds = []
             for part in parts:
-                kind = part.type
+                kind = _guarded_type(part)
                 if (kind is None or kind.is_type(exp.DataType.Type.UNKNOWN)) and part.find_ancestor(exp.Lambda):
                     kind = _value_type(part, seen)
                 kinds.append(kind)
@@ -1898,13 +1904,30 @@ def ansi_float_widening(statement: exp.Expression, con: Any) -> exp.Expression:
     for mark, places in widen.items():
         parts = _float_parts(calls[mark])
         for place in places:
-            part = parts[place]
-            part.replace(exp.Cast(this=part.copy(), to=exp.DataType.build("DOUBLE")))
+            part = parts[place]  # moved into the CAST, not copied: an inner call's part may be widened too
+            wide = exp.Cast(to=exp.DataType.build("DOUBLE"))
+            part.replace(wide)
+            wide.set("this", part)
     if names:  # an unnamed FLOAT times 3 keeps the name it had
         for item, name in zip(list(statement.expressions), names, strict=True):
             if not isinstance(item, exp.Alias) and name != item.alias_or_name:
                 item.replace(exp.alias_(item, name, quoted=True))
     return statement
+
+
+def _guarded_type(part: exp.Expr) -> exp.DataType | None:
+    """``part``'s type; for a CASE whose other branches only stop the query (a VARIANT guard's ERROR(...)), the
+    type of the value it passes on."""
+    inner = part.unnest()
+    kind = part.type
+    if not isinstance(inner, exp.Case) or (kind is not None and not kind.is_type(exp.DataType.Type.UNKNOWN)):
+        return kind
+    values = [branch.args.get("true") for branch in inner.args.get("ifs") or []] + [inner.args.get("default")]
+    kinds = {v.type.sql() for v in values if v is not None and not (isinstance(v, exp.Anonymous)
+                                                                   and v.name.upper() == "ERROR")
+             and v.type is not None}
+    kept = [v.type for v in values if v is not None and v.type is not None and v.type.sql() in kinds]
+    return kept[0] if len(kinds) == 1 and kept else kind
 
 
 def _float_parts(call: exp.Expr) -> list[exp.Expr]:

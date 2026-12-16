@@ -57,6 +57,11 @@ def test_float_beside_a_whole_number_widens_in_databricks_only(session, code, da
 
 
 @pytest.mark.parametrize("code, want", [
+    ("pmod(CAST(-0.1 AS FLOAT), 3)", "2.899999998509884"),  # a negative FLOAT cast is rewritten before this pass
+    ("CAST(-0.1 AS FLOAT) * 3", "-0.30000000447034836"),
+    ("CAST(-1.7 AS FLOAT) % 1", "-0.7000000476837158"),
+    ("greatest(CAST(-0.1 AS FLOAT), -1)", "-0.10000000149011612"),  # inside greatest's VARIANT guard
+    ("CAST('0.1' AS FLOAT) + 1", "1.1000000014901161"),
     (f"{F} / 2", "0.05000000074505806"),
     (f"{F} + 1.5", "1.6000000014901161"),  # 1.5 is a decimal in Spark
     (f"{F} * '3'", "0.30000000447034836"),  # text is read as a DOUBLE
@@ -103,12 +108,14 @@ def _nested(levels):
 
 
 @pytest.mark.parametrize("dialect", ("spark", "databricks"))
-def test_date_and_timestamp_arrays_answer_four_lambdas_deep(session, dialect):
-    # the depth limit for arrays of dates and timestamps in nested lambdas (#4012 review): four levels answer
+def test_date_and_timestamp_arrays_answer_three_lambdas_deep(session, dialect):
+    # the depth limit for arrays of dates and timestamps in nested lambdas (#4012 review). Four levels answer too,
+    # but DuckDB needs about 5.6 GB for them (each level about 4x, though the SQL grows linearly), too much for a
+    # shared CI runner; three need about 1.5 GB
     want = "[2024-01-01 00:00:00, 2024-01-01 01:00:00]"
-    for _ in range(4):
+    for _ in range(3):
         want = f"[{want}]"
-    assert _one(session, _nested(4), dialect) == want
+    assert _one(session, _nested(3), dialect) == want
 
 
 @pytest.mark.parametrize("dialect", ("spark", "databricks"))

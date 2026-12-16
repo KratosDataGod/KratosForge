@@ -676,6 +676,12 @@ def _value_type(node: exp.Expr, seen: dict[int, Any]) -> Any:
             typed = _value_type(node.this, seen)
         elif isinstance(node, exp.Array) and node.expressions:  # array(x) of a lambda's x: sqlglot can't type x
             element = _value_type(node.expressions[0], seen)
+            for other in node.expressions[1:]:  # each element, as Spark widens them: array(DATE, TIMESTAMP) is an
+                known = _value_type(other, seen)  # array<timestamp>, not the first element's DATE (WR-980)
+                if element is None or isinstance(other, exp.Null) or known is None \
+                        or known.is_type(exp.DataType.Type.UNKNOWN):
+                    continue
+                element = _wider(element, known, arithmetic=False)
             typed = exp.DataType.build("ARRAY", expressions=[element]) \
                 if element is not None and not element.is_type(exp.DataType.Type.UNKNOWN) else None
         elif isinstance(node, exp.Bracket) and len(node.expressions) == 1:
@@ -788,6 +794,15 @@ def _wider(left: Any, right: Any, arithmetic: bool) -> Any:
         return None
     if left.is_type(*_TEXT_TYPES) and right.is_type(*_TEXT_TYPES) and not arithmetic:
         return exp.DataType.build("VARCHAR")
+    if not arithmetic and _is_array(left) and _is_array(right):  # array(array(DATE), array(TIMESTAMP)) (WR-980)
+        inner = _wider(_element_type(left), _element_type(right), arithmetic=False)
+        return exp.DataType.build("ARRAY", expressions=[inner]) if inner is not None else None
+    if not arithmetic and left.is_type(*_DATETIMES) and right.is_type(*_DATETIMES) and left != right:
+        # Spark's tightest type: a date with a timestamp is that timestamp; a timestamp with a timestamp_ntz is a
+        # timestamp (WR-980)
+        kinds = {left.this, right.this}
+        zoned = kinds & {exp.DataType.Type.TIMESTAMPTZ, exp.DataType.Type.TIMESTAMPLTZ}
+        return exp.DataType.build("TIMESTAMPTZ" if zoned else "TIMESTAMP")
     if left == right and not left.is_type(*_SAME_ARITHMETIC):
         return None if arithmetic else left.copy()
     if not (left.is_type(*_SAME_ARITHMETIC) and right.is_type(*_SAME_ARITHMETIC)):
@@ -799,6 +814,8 @@ def _wider(left: Any, right: Any, arithmetic: bool) -> Any:
 
 
 _TEXT_TYPES = (exp.DataType.Type.VARCHAR, exp.DataType.Type.TEXT)
+_DATETIMES = (exp.DataType.Type.DATE, exp.DataType.Type.TIMESTAMP, exp.DataType.Type.TIMESTAMPTZ,
+              exp.DataType.Type.TIMESTAMPLTZ, exp.DataType.Type.TIMESTAMPNTZ)
 
 
 def _decimal_literal(node: exp.Expr) -> bool:

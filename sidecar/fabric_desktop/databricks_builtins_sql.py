@@ -1839,20 +1839,39 @@ def string_paths(statement: exp.Expression, con: Any) -> exp.Expression:
 
 _FLOAT_SIDE = "kf_ansi_float"
 _FLOAT_OPS = (exp.Add, exp.Sub, exp.Mul, exp.Div, exp.Mod)
-# what a FLOAT widens with to a DOUBLE: a whole number, a decimal (sqlglot types a 1.5 literal, a Spark decimal, as
-# a DOUBLE), a DOUBLE (DuckDB widens that pair already) and text, which ANSI reads as a DOUBLE in arithmetic
-_WIDENS_FLOAT = (*exp.DataType.INTEGER_TYPES, exp.DataType.Type.DECIMAL, exp.DataType.Type.DOUBLE,
-                 *exp.DataType.TEXT_TYPES)
+_FLOAT_COMPARES = (exp.EQ, exp.NEQ, exp.GT, exp.GTE, exp.LT, exp.LTE, exp.NullSafeEQ, exp.Between, exp.In)
+_T = exp.DataType.Type
+# what a FLOAT widens with to a DOUBLE (sqlglot types a 1.5 literal, a Spark decimal, as a DOUBLE; a DOUBLE pair
+# DuckDB widens already). Databricks SQL (ANSI on): a whole number, a decimal or text, which ANSI reads as a DOUBLE
+# in arithmetic. Spark SQL (ANSI off) keeps a FLOAT with a whole number.
+_WIDENS_FLOAT = (*exp.DataType.INTEGER_TYPES, _T.DECIMAL, _T.DOUBLE, *exp.DataType.TEXT_TYPES)
+_WIDENS_FLOAT_LEGACY = (_T.DECIMAL, _T.DOUBLE, *exp.DataType.TEXT_TYPES)
+# in a comparison: a decimal or a double; text too with ANSI on (Spark SQL compares text by spark_text_compare)
+_COMPARES_FLOAT = (_T.DECIMAL, _T.DOUBLE, *exp.DataType.TEXT_TYPES)
+_COMPARES_FLOAT_LEGACY = (_T.DECIMAL, _T.DOUBLE)
+# a value that is one of several (coalesce, nvl, if, CASE, array()): a decimal or a double, a whole number too with
+# ANSI on; with text the value is text (spark_coercion)
+_BRANCHES = (exp.Coalesce, exp.If, exp.Case, exp.Array)
+_BRANCH_FLOAT = (*exp.DataType.INTEGER_TYPES, _T.DECIMAL, _T.DOUBLE)
 
 
-def ansi_float_widening(statement: exp.Expression, con: Any) -> exp.Expression:
+def ansi_float_widening(statement: exp.Expression, con: Any, ansi: bool = True) -> exp.Expression:
     """WR-982: Databricks SQL (ANSI on) widens a FLOAT next to a whole number, a decimal or text in +, -, *, /, %,
     pmod, greatest and least to a DOUBLE (AnsiTypeCoercion): CAST(0.1 AS FLOAT) times 3 is the double
     0.30000000447034836, where DuckDB kept a FLOAT, 0.3. The FLOAT side is cast to DOUBLE. Which side is a FLOAT is
     known from a copy typed against the session's tables (and a lambda's variable from what it reads, as
-    spark_complex works it out); a value that can't be typed is left as it was."""
-    calls: list[exp.Expr] = [n for n in statement.find_all(*_FLOAT_OPS, exp.Greatest, exp.Least)
-             if not isinstance(n, (exp.Greatest, exp.Least)) or n.expressions]
+    spark_complex works it out); a value that can't be typed is left as it was.
+
+    WR-983: Spark SQL (``ansi`` False) widens a FLOAT next to a decimal or text the same way, and keeps a FLOAT with
+    a whole number. In both, / of a FLOAT is a DOUBLE (Spark's Divide is a double division), and a FLOAT compared
+    with a decimal (=, <, IN, BETWEEN and the rest) is compared as a DOUBLE: CAST(0.1 AS FLOAT) = 0.1 is false."""
+    calls: list[exp.Expr] = [n for n in statement.find_all(*_FLOAT_OPS, *_FLOAT_COMPARES, exp.Greatest, exp.Least,
+                                                           *_BRANCHES)
+                             if not isinstance(n, (exp.Greatest, exp.Least)) or n.expressions]
+    calls = [n for n in calls if not (isinstance(n, exp.If) and isinstance(n.parent, exp.Case))
+             and not (isinstance(n, exp.Array) and (isinstance(n.parent, (exp.VarMap, exp.Map))
+                                                    or not n.expressions))]
+    calls = [n for n in calls if not isinstance(n, exp.In) or (n.expressions and n.args.get("query") is None)]
     calls += [n for n in statement.find_all(exp.Anonymous) if n.name.upper() == "PMOD" and len(n.expressions) == 2]
     if not calls:
         return statement
@@ -1884,17 +1903,28 @@ def ansi_float_widening(statement: exp.Expression, con: Any) -> exp.Expression:
             kinds = []
             for part in parts:
                 kind = _guarded_type(part)
-                if (kind is None or kind.is_type(exp.DataType.Type.UNKNOWN)) and part.find_ancestor(exp.Lambda):
+                if (kind is None or kind.is_type(_T.UNKNOWN)) and part.find_ancestor(exp.Lambda):
                     kind = _value_type(part, seen)
                 kinds.append(kind)
-            floats = [i for i, k in enumerate(kinds) if k is not None and k.is_type(exp.DataType.Type.FLOAT)]
-            if floats and any(k is not None and k.is_type(*_WIDENS_FLOAT) for k in kinds):
+            floats = [i for i, k in enumerate(kinds) if k is not None and k.is_type(_T.FLOAT)]
+            if not floats:
+                continue
+            if isinstance(node, _BRANCHES):
+                partners = _BRANCH_FLOAT if ansi else _COMPARES_FLOAT_LEGACY
+            elif isinstance(node, _FLOAT_COMPARES):
+                partners = _COMPARES_FLOAT if ansi else _COMPARES_FLOAT_LEGACY
+            elif isinstance(node, (exp.Greatest, exp.Least)) and not ansi:
+                partners = _COMPARES_FLOAT_LEGACY  # Spark SQL's greatest('1', a FLOAT) stops; text is left
+            else:
+                partners = _WIDENS_FLOAT if ansi else _WIDENS_FLOAT_LEGACY
+            if isinstance(node, exp.Div) or any(k is not None and k.is_type(*partners) for k in kinds):
                 # the FLOAT and any text beside it (DuckDB has no DOUBLE * VARCHAR), as DOUBLEs
                 widen[mark] = floats + [i for i, k in enumerate(kinds)
-                                        if k is not None and k.is_type(*exp.DataType.TEXT_TYPES)]
+                                        if k is not None and k.is_type(*exp.DataType.TEXT_TYPES)
+                                        and k.is_type(*partners)]
     except Exception as exc:  # noqa: BLE001  # silent-ok: a value that can't be typed keeps DuckDB's FLOAT; logged
         import logging
-        logging.getLogger(__name__).info("Databricks FLOAT widening not typed: %s: %s", type(exc).__name__, exc)
+        logging.getLogger(__name__).info("Spark FLOAT widening not typed: %s: %s", type(exc).__name__, exc)
     finally:
         for call in calls:
             call.meta.pop(_FLOAT_SIDE, None)
@@ -1931,7 +1961,20 @@ def _guarded_type(part: exp.Expr) -> exp.DataType | None:
 
 
 def _float_parts(call: exp.Expr) -> list[exp.Expr]:
-    if isinstance(call, _FLOAT_OPS):
+    if isinstance(call, exp.Coalesce):
+        return [call.this, *call.expressions]
+    if isinstance(call, exp.If):
+        return [v for v in (call.args.get("true"), call.args.get("false")) if v is not None]
+    if isinstance(call, exp.Case):
+        values = [branch.args.get("true") for branch in call.args.get("ifs") or []] + [call.args.get("default")]
+        return [v for v in values if v is not None]
+    if isinstance(call, exp.Array):
+        return list(call.expressions)
+    if isinstance(call, exp.Between):
+        return [call.this, call.args["low"], call.args["high"]]
+    if isinstance(call, exp.In):
+        return [call.this, *call.expressions]
+    if isinstance(call, (*_FLOAT_OPS, *_FLOAT_COMPARES)):
         return [call.this, call.expression]
     if isinstance(call, (exp.Greatest, exp.Least)):
         return [call.this, *call.expressions]

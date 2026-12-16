@@ -52,7 +52,7 @@ _SIMPLE = {_T.BOOLEAN: ("bool",), _T.FLOAT: ("float",), _T.DOUBLE: ("double",), 
 _NAMES = {"bool": ("boolean", "BOOLEAN"), "float": ("float", "FLOAT"), "double": ("double", "DOUBLE"),
           "string": ("string", "VARCHAR"), "date": ("date", "DATE"), "ts": ("timestamp", "TIMESTAMPTZ"),
           "ntz": ("timestamp_ntz", "TIMESTAMP"), "binary": ("binary", "BLOB"), "null": ("void", "INTEGER")}
-_ATOMIC = {"int", "dec", "float", "double", "string", "date", "ts", "ntz"}  # what a string widens with
+_ATOMIC = {"int", "dec", "float", "double", "string", "date", "ts", "ntz", "interval"}  # what a string widens with
 # The rule each kind of call's values follow.
 _WIDER, _NO_STRING, _TIGHTEST, _TIGHTEST_ARRAYS, _IN, _CONCAT = ("wider", "no_string", "tightest",
                                                                "tightest_arrays", "in", "concat")
@@ -205,9 +205,10 @@ def _spark_type(node: exp.Expr) -> Type | None:
         return ("null",)
     if isinstance(node, (exp.HexString, exp.ByteString)):
         return ("binary",)
-    if isinstance(node, exp.Interval) and node.args.get("unit") is not None:  # INTERVAL '1' DAY (WR-979)
-        unit = node.args["unit"].sql("spark").upper()
-        return ("interval", "ym" if "YEAR" in unit or "MONTH" in unit else "dt")
+    if isinstance(node, exp.Interval):  # INTERVAL '1' DAY: ("interval", "dt", "DAY", "DAY") (WR-979, WR-981)
+        from .spark_intervals import kind_of
+        kind = kind_of(node)
+        return ("interval", *kind) if kind is not None and kind[0] in ("dt", "ym") else None
     if isinstance(node, (exp.Cast, exp.TryCast)):
         return _from_datatype(node.to)
     if isinstance(node, exp.Array):
@@ -277,7 +278,19 @@ def _complex(a: Type, b: Type, rule: Any) -> Type | None:
     return None
 
 
+def _wider_interval(a: Type, b: Type) -> Type | None:
+    """Spark's wider type of two intervals of one family: DAY with HOUR is DAY TO HOUR (the tightest type has
+    none, so array_except of the two stops); a day-time with a year-month interval has none (WR-981)."""
+    if a[0] == b[0] == "interval" and a[1] == b[1]:
+        from .spark_intervals import _span
+        found = _span([(a[1], a[2]), (a[1], a[3]), (b[1], b[2]), (b[1], b[3])])
+        return ("interval", *found) if found is not None else None
+    return None
+
+
 def _wider_decimal(a: Type, b: Type) -> Type | None:
+    if a[0] == b[0] == "interval":
+        return _wider_interval(a, b)
     if a[0] in ("dec", "int") and b[0] in ("dec", "int") and "dec" in (a[0], b[0]):
         da, db = cast(Type, _as_decimal(a)), cast(Type, _as_decimal(b))
         scale = max(da[2], db[2])
@@ -338,7 +351,7 @@ def spark_name(t: Type) -> str:
     if t[0] == "other":
         return str(t[1]).lower()
     if t[0] == "interval":
-        return "interval year to month" if t[1] == "ym" else "interval day to second"
+        return f"interval {t[2].lower()}" + (f" to {t[3].lower()}" if t[3] != t[2] else "")
     return _NAMES[t[0]][0]
 
 
@@ -351,6 +364,8 @@ def _duck_name(t: Type) -> str:
         return f"{_duck_name(t[1])}[]"
     if t[0] == "map":
         return f"MAP({_duck_name(t[1])}, {_duck_name(t[2])})"
+    if t[0] == "interval":
+        return "INTERVAL"
     return _NAMES[t[0]][1]
 
 
@@ -369,6 +384,9 @@ def _text_sql(value: str, t: Type, depth: int) -> str:
                 f"{java_double_text(name, kind=t[0].upper())}))[1]")
     if t[0] == "ts":
         return f"regexp_replace(CAST({value} AS VARCHAR), '[+-][0-9][0-9](:[0-9][0-9])?$', '')"
+    if t[0] == "interval":  # INTERVAL '1' DAY, as Spark writes it (WR-981)
+        from .spark_intervals import text_sql
+        return f"CAST({text_sql(value, (t[1], t[2], t[3]))} AS VARCHAR)"  # a cast, so what reads it sees text
     return f"CAST({value} AS VARCHAR)"
 
 
@@ -554,8 +572,11 @@ def _value_nodes(statement: exp.Expr) -> dict[tuple[int, int], list[exp.Expr]]:
 def _plan(kind: str, what: str, code: str, types: list[Type]) -> dict[int, tuple[Type, Type]]:
     """For one call's values of Spark ``types``: those to cast, by index, as (type, Spark's type for it).
     Raises Refused where Spark stops."""
-    if any(t[0] == "other" or _has_interval(t) for t in types):
-        return {}  # intervals are typed for Databricks' ANSI check only (_ansi_check), as before here
+    if any(t[0] == "other" for t in types):
+        return {}
+    if kind == _IN and any(t[0] == "interval" for t in types) and any(t[0] == "string" for t in types):
+        # Spark compares an interval with text as text: INTERVAL '1' DAY IN ('1 day') is false (WR-981)
+        return {i: (t, ("string",)) for i, t in enumerate(types) if t[0] == "interval"}
     if kind == _ONE_TYPE:
         if _common(types, _no_string) is None:
             raise _refuse(what, code, types)

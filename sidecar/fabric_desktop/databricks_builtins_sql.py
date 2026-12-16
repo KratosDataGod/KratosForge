@@ -1847,7 +1847,7 @@ _WIDENS_FLOAT = (*exp.DataType.INTEGER_TYPES, exp.DataType.Type.DECIMAL, exp.Dat
 
 def ansi_float_widening(statement: exp.Expression, con: Any) -> exp.Expression:
     """WR-982: Databricks SQL (ANSI on) widens a FLOAT next to a whole number, a decimal or text in +, -, *, /, %,
-    pmod, greatest and least to a DOUBLE (AnsiTypeCoercion): CAST(0.1 AS FLOAT) * 3 is the double
+    pmod, greatest and least to a DOUBLE (AnsiTypeCoercion): CAST(0.1 AS FLOAT) times 3 is the double
     0.30000000447034836, where DuckDB kept a FLOAT, 0.3. The FLOAT side is cast to DOUBLE. Which side is a FLOAT is
     known from a copy typed against the session's tables (and a lambda's variable from what it reads, as
     spark_complex works it out); a value that can't be typed is left as it was."""
@@ -1900,7 +1900,7 @@ def ansi_float_widening(statement: exp.Expression, con: Any) -> exp.Expression:
         for place in places:
             part = parts[place]
             part.replace(exp.Cast(this=part.copy(), to=exp.DataType.build("DOUBLE")))
-    if names:  # an unnamed CAST(f AS FLOAT) * 3 keeps the name it had
+    if names:  # an unnamed FLOAT times 3 keeps the name it had
         for item, name in zip(list(statement.expressions), names, strict=True):
             if not isinstance(item, exp.Alias) and name != item.alias_or_name:
                 item.replace(exp.alias_(item, name, quoted=True))

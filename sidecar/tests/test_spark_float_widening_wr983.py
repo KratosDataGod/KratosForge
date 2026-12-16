@@ -136,3 +136,12 @@ def test_a_guarded_case_is_typed_only_by_one_value_type():
 
     assert _guarded_type(case(("x", "FLOAT"), ("e", None), ("x", "FLOAT"))).sql() == "FLOAT"
     assert _guarded_type(case(("x", "FLOAT"), ("e", None), ("y", "DOUBLE"))).is_type(exp.DataType.Type.UNKNOWN)
+
+
+@pytest.mark.parametrize("dialect", ("spark", "databricks"))
+@pytest.mark.parametrize("call", ("greatest", "least"))
+def test_greatest_of_a_float_a_decimal_and_text_does_not_answer(session, dialect, call):
+    # #4017 review: Spark stops on greatest(f, 0.5, s) (DATA_DIFF_TYPES); Spark SQL's text partner is left out of
+    # the widening, so the FLOAT isn't cast with the text into an answer (1.0)
+    result = session.execute(CellRequest(f"SELECT {call}(f, 0.5, s) AS a FROM t", "sql", dialect))
+    assert result.status != "ok", result.outputs

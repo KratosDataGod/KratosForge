@@ -81,6 +81,32 @@ def test_an_ansi_common_type_answers_as_databricks(session, code, want):
     assert _run(session, f"CAST({code} AS STRING)") == want
 
 
+@pytest.mark.parametrize("code", [
+    "array('1 day', INTERVAL '1' DAY)",  # text and an interval have no type with ANSI on (main answered)
+    "coalesce('1 day', INTERVAL '1' DAY)",
+    "INTERVAL '1' DAY IN ('1 day')",
+    "array(INTERVAL '1' DAY, INTERVAL '1' MONTH)",  # a day-time and a year-month interval
+    "array(INTERVAL '1' DAY, 1)",
+])
+def test_an_interval_with_no_ansi_common_type_stops_as_databricks(session, code):
+    got = _run(session, f"size({code})" if code.startswith("array") else f"{code} IS NULL")
+    assert str(got).startswith("error") and "DATA_DIFF_TYPES" in str(got), got
+
+
+@pytest.mark.parametrize("code", [
+    "size(array(INTERVAL '1' DAY, INTERVAL '2' DAY))",
+    "size(array(INTERVAL '1' DAY, INTERVAL '1' HOUR))",
+    "size(array(INTERVAL '1' DAY, NULL))",
+])
+def test_intervals_of_one_kind_answer_as_databricks(session, code):
+    assert _run(session, code) == 2
+
+
+def test_spark_sql_intervals_are_left_as_before(session):
+    # ANSI off, Spark makes text of these; that text isn't written here yet, so Spark SQL is left as it was
+    assert _run(session, "size(array(INTERVAL '1' DAY, INTERVAL '2' DAY))", "spark") == 2
+
+
 def test_text_that_isnt_a_number_still_stops_on_the_value(session):
     got = _run(session, "CAST(array(1, 'a') AS STRING)")
     assert str(got).startswith("error") and "CAST_INVALID_INPUT" in str(got), got

@@ -205,6 +205,9 @@ def _spark_type(node: exp.Expr) -> Type | None:
         return ("null",)
     if isinstance(node, (exp.HexString, exp.ByteString)):
         return ("binary",)
+    if isinstance(node, exp.Interval) and node.args.get("unit") is not None:  # INTERVAL '1' DAY (WR-979)
+        unit = node.args["unit"].sql("spark").upper()
+        return ("interval", "ym" if "YEAR" in unit or "MONTH" in unit else "dt")
     if isinstance(node, (exp.Cast, exp.TryCast)):
         return _from_datatype(node.to)
     if isinstance(node, exp.Array):
@@ -225,6 +228,11 @@ def _spark_type(node: exp.Expr) -> Type | None:
 def _has_string(t: Type) -> bool:
     return t[0] == "string" or (t[0] == "array" and _has_string(t[1])) or (
         t[0] == "map" and (_has_string(t[1]) or _has_string(t[2])))
+
+
+def _has_interval(t: Type) -> bool:
+    return t[0] == "interval" or (t[0] == "array" and _has_interval(t[1])) or (
+        t[0] == "map" and (_has_interval(t[1]) or _has_interval(t[2])))
 
 
 def _has_decimal(t: Type) -> bool:
@@ -302,10 +310,10 @@ def _ansi_wider(a: Type, b: Type) -> Type | None:
     found = _tightest(a, b) or _wider_decimal(a, b)
     if found is not None:
         return found
-    if a[0] == "string" and b[0] not in ("array", "map"):
+    if a[0] == "string" and b[0] not in ("array", "map", "interval"):
         return b
-    if b[0] == "string" and a[0] not in ("array", "map"):
-        return a
+    if b[0] == "string" and a[0] not in ("array", "map", "interval"):
+        return a  # text and an interval have no type with ANSI on: array('1 day', INTERVAL '1' DAY) stops
     return _complex(a, b, _ansi_wider)
 
 
@@ -329,6 +337,8 @@ def spark_name(t: Type) -> str:
         return f"map<{spark_name(t[1])},{spark_name(t[2])}>"
     if t[0] == "other":
         return str(t[1]).lower()
+    if t[0] == "interval":
+        return "interval year to month" if t[1] == "ym" else "interval day to second"
     return _NAMES[t[0]][0]
 
 
@@ -529,8 +539,8 @@ def _value_nodes(statement: exp.Expr) -> dict[tuple[int, int], list[exp.Expr]]:
 def _plan(kind: str, what: str, code: str, types: list[Type]) -> dict[int, tuple[Type, Type]]:
     """For one call's values of Spark ``types``: those to cast, by index, as (type, Spark's type for it).
     Raises Refused where Spark stops."""
-    if any(t[0] == "other" for t in types):
-        return {}
+    if any(t[0] == "other" or _has_interval(t) for t in types):
+        return {}  # intervals are typed for Databricks' ANSI check only (_ansi_check), as before here
     if kind == _ONE_TYPE:
         if _common(types, _no_string) is None:
             raise _refuse(what, code, types)

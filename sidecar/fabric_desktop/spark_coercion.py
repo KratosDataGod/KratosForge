@@ -469,12 +469,27 @@ def _type_columns(statement: exp.Expr, conn: Any, schema: MappingSchema | None,
     except Exception as exc:  # noqa: BLE001 - columns go untyped; literals and casts are still typed; logged
         log.info("Spark coercions: columns not typed: %s: %s", type(exc).__name__, exc)
         return
+    seen: dict[int, Any] = {}
     for node in copy.walk():
         if _KEY not in node.meta:
             continue
         gid, index = node.meta[_KEY][:2]
         if gid in groups and groups[gid].get(index) is None:  # a call ``codes`` left out isn't typed (WR-396)
             groups[gid][index] = _spark_type(node)
+            if groups[gid][index] is None and node.find_ancestor(exp.Lambda) is not None:
+                groups[gid][index] = _lambda_value_type(node, seen)
+
+
+def _lambda_value_type(node: exp.Expr, seen: dict[int, Any]) -> Type | None:
+    """Spark's type for a value in a lambda that sqlglot leaves untyped: the lambda's variable (v in
+    transform_values(m, (k, v) -> array_except(v, array(2.0D))), x in array(x)), as spark_complex works it
+    out from the array or map the lambda reads (WR-978)."""
+    from .spark_complex import _value_type
+    try:
+        return _from_datatype(_value_type(node, seen))
+    except Exception as exc:  # noqa: BLE001 - silent-ok: the value goes untyped and its call is left as written; logged
+        log.info("Spark coercions: lambda value not typed: %s: %s", type(exc).__name__, exc)
+        return None
 
 
 def _value_nodes(statement: exp.Expr) -> dict[tuple[int, int], list[exp.Expr]]:

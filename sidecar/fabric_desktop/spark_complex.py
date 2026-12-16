@@ -23,6 +23,7 @@ on this PC"). A to_json whose argument can't be typed is refused by name, not wr
 """
 from __future__ import annotations
 
+import contextvars
 import logging
 from typing import Any, Callable, cast
 
@@ -267,10 +268,18 @@ def spark_complex_results(statement: exp.Expression, ansi: bool = False) -> exp.
 def spark_complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None = None) -> exp.Expr:
     """``statement`` with the map forms and typed fixes in the module docstring (see _complex_types), then each
     reverse of an array written as LIST_REVERSE (_reverse_arrays) when ``kinds`` has "reverse"."""
-    statement = _complex_types(statement, conn, kinds)
-    if kinds is None or "reverse" in kinds:
-        statement = _reverse_arrays(statement, conn)
-    return _lambda_fields(_index_offsets(statement, conn, ansi=kinds is not None and "ansi_index" in kinds))
+    # Databricks SQL (ANSI) types arithmetic in lambdas as Spark does with ANSI on (_value_type, WR-976)
+    token = _ANSI_TYPES.set(kinds is not None and "ansi_index" in kinds)
+    try:
+        statement = _complex_types(statement, conn, kinds)
+        if kinds is None or "reverse" in kinds:
+            statement = _reverse_arrays(statement, conn)
+        return _lambda_fields(_index_offsets(statement, conn, ansi=kinds is not None and "ansi_index" in kinds))
+    finally:
+        _ANSI_TYPES.reset(token)
+
+
+_ANSI_TYPES: contextvars.ContextVar[bool] = contextvars.ContextVar("kf_complex_ansi_types", default=False)
 
 
 def _lambda_fields(statement: exp.Expr) -> exp.Expr:
@@ -683,6 +692,22 @@ def _value_type(node: exp.Expr, seen: dict[int, Any]) -> Any:
                 if element is not None and not element.is_type(exp.DataType.Type.UNKNOWN) else None
         elif isinstance(node, _SAME_ARRAY):  # filter(aa, ...), array_sort(aa): an array of aa's elements (WR-361)
             typed = _value_type(node.this, seen)
+        elif isinstance(node, tuple(_GROWN_ARRAY)):  # array_append(v, 9), slice(v, 1, 2): still v's type when nothing widens (WR-976)
+            held = _value_type(node.this, seen)
+            element = _element_type(held) if not _decimal_literal(node) else None
+            others = [_value_type(a, seen) for k, a in node.args.items()  # a NULL element takes the array's type
+                      if k in _GROWN_ARRAY[node.__class__] and not isinstance(a, exp.Null)]
+            others = [_element_type(o) if isinstance(node, _TWO_ARRAYS) else o for o in others]
+            for other in others:  # the wider element, as Spark widens: array_append(ints, 9.5D) is an array<double>
+                element = _wider(element, other, arithmetic=False)
+            typed = exp.DataType.build("ARRAY", expressions=[element]) if element is not None else None
+        elif isinstance(node, (exp.Add, exp.Sub, exp.Mul)) and not _decimal_literal(node):
+            # x + 1 in a lambda: whole numbers, floats and doubles (WR-976)
+            typed = _wider(_value_type(node.this, seen), _value_type(node.expression, seen), arithmetic=True)
+        elif isinstance(node, exp.Div) and not _decimal_literal(node):  # Spark's / of these is a double (WR-976)
+            sides = [_value_type(node.this, seen), _value_type(node.expression, seen)]
+            typed = exp.DataType.build("DOUBLE") if all(t is not None and t.is_type(*_SAME_ARITHMETIC)
+                                                         for t in sides) else None
         elif isinstance(node, exp.Anonymous) and str(node.this).upper() in _SAME_ARRAY_CALLS and node.expressions:
             typed = _value_type(node.expressions[0], seen)  # the same, as the rewrites before write them
         elif isinstance(node, (exp.Case, exp.Coalesce)):  # array_distinct's CASE: the first branch that is an array
@@ -690,6 +715,12 @@ def _value_type(node: exp.Expr, seen: dict[int, Any]) -> Any:
                 if isinstance(node, exp.Case) else [node.this, *node.expressions]
             typed = next((t for t in (_value_type(v, seen) for v in values if v is not None)
                           if _is_array(t) or t is not None and t.is_type(exp.DataType.Type.MAP)), None)  # map_zip_with
+            # Databricks' x / 2 (its DIVIDE_BY_ZERO CASE): the one type of the branches that don't stop (WR-976)
+            branches = [_value_type(v, seen) for v in values
+                        if v is not None and not isinstance(v, exp.Null) and not _stops(v)]
+            branch_types: set[str] = {t.sql() for t in branches if t is not None}
+            if typed is None and isinstance(node, exp.Case) and len(branch_types) == 1 and None not in branches:
+                typed = exp.DataType.build(branch_types.pop())
         elif _is_reduce_element(node):
             typed = _reduce_element(node, seen)
         elif (reduce_ := _reduce_of_accumulator(node)) is not None:
@@ -732,6 +763,55 @@ _SAME_ARRAY = (exp.ArrayFilter, exp.ArraySort, exp.ArrayDistinct, exp.ArrayCompa
                *(c for c in (getattr(exp, "SortArray", None),) if c is not None))
 
 
+# Arrays of the first array's elements when the other argument named here is of that type: an element (for
+# array_append, array_prepend, array_insert, array_remove) or an array (array_except); slice's
+# other arguments are positions.
+_GROWN_ARRAY: dict[type, tuple[str, ...]] = {
+    exp.ArrayAppend: ("expression",), exp.ArrayPrepend: ("expression",), exp.ArrayInsert: ("expression",),
+    exp.ArrayRemove: ("expression",), exp.ArrayExcept: ("expression",),
+    exp.ArraySlice: ()}
+_TWO_ARRAYS = (exp.ArrayExcept,)
+# narrowest first: Spark's +, - and * give the wider of two of these
+_SAME_ARITHMETIC = (exp.DataType.Type.TINYINT, exp.DataType.Type.SMALLINT, exp.DataType.Type.INT,
+                    exp.DataType.Type.BIGINT, exp.DataType.Type.FLOAT, exp.DataType.Type.DOUBLE)
+
+
+_WHOLE_ARITHMETIC = _SAME_ARITHMETIC[:4]
+
+
+def _wider(left: Any, right: Any, arithmetic: bool) -> Any:
+    """The type Spark gives two values of ``left`` and ``right`` (an array function's elements, or with
+    ``arithmetic`` the two sides of +, - or *): the same text type, or the wider of two whole numbers, floats and
+    doubles; None for any other pair. With ANSI on (Databricks SQL) Spark's arithmetic makes a float with a whole
+    number a double, which DuckDB doesn't, so that pair is None; its array functions keep the float."""
+    if left is None or right is None:
+        return None
+    if left.is_type(*_TEXT_TYPES) and right.is_type(*_TEXT_TYPES) and not arithmetic:
+        return exp.DataType.build("VARCHAR")
+    if left == right and not left.is_type(*_SAME_ARITHMETIC):
+        return None if arithmetic else left.copy()
+    if not (left.is_type(*_SAME_ARITHMETIC) and right.is_type(*_SAME_ARITHMETIC)):
+        return None
+    if arithmetic and _ANSI_TYPES.get() and {left.this, right.this} & {exp.DataType.Type.FLOAT} \
+            and (left.is_type(*_WHOLE_ARITHMETIC) or right.is_type(*_WHOLE_ARITHMETIC)):
+        return None  # Spark adds them as doubles, where DuckDB adds floats: its value isn't Spark's, so it isn't typed
+    return max(left, right, key=lambda t: _SAME_ARITHMETIC.index(t.this)).copy()
+
+
+_TEXT_TYPES = (exp.DataType.Type.VARCHAR, exp.DataType.Type.TEXT)
+
+
+def _decimal_literal(node: exp.Expr) -> bool:
+    """Whether a direct argument of ``node`` is a number written with a point and no exponent (1.5): a decimal in
+    Spark, which sqlglot types as a double, so nothing here is typed from it."""
+    return any(isinstance(a, exp.Literal) and not a.is_string and "." in a.this and "e" not in a.this.lower()
+               for a in (n.unnest() for n in node.iter_expressions()))
+
+
+def _stops(node: exp.Expr) -> bool:
+    return isinstance(node, exp.Anonymous) and str(node.this).upper() == "ERROR"
+
+
 _SAME_ARRAY_CALLS = ("LIST_SORT", "LIST_REVERSE_SORT", "ARRAY_SORT", "ARRAY_REVERSE_SORT", "LIST_DISTINCT",
                      "LIST_REVERSE", "LIST_FILTER")
 
@@ -741,6 +821,7 @@ def _unknowns(dtype: Any) -> float:
     if dtype is None:
         return float("inf")
     return sum(1 for t in dtype.find_all(exp.DataType) if t.is_type(exp.DataType.Type.UNKNOWN))
+
 
 def _is_array(dtype: Any) -> bool:
     return dtype is not None and dtype.is_type(exp.DataType.Type.ARRAY)

@@ -480,6 +480,8 @@ class DuckDBSession(_SqlSession):
             statements = [typed_stops(s, self._con, changed) for s in statements]
             from ..databricks_builtins_sql import string_paths
             statements = [string_paths(s, self._con) for s in statements]  # WR-339: s:a on a STRING is a STRING
+            from ..databricks_builtins_sql import ansi_float_widening
+            statements = [ansi_float_widening(s, self._con) for s in statements]  # WR-982: FLOAT * 3 is a DOUBLE
         try:
             # Spark's (and Databricks') decimal result types, from the session's tables as they are now: a
             # table the same cell creates isn't there yet, so a statement reading it keeps DuckDB's types

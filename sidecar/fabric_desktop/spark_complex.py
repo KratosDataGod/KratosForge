@@ -1187,11 +1187,16 @@ _BOOL_MODE = "kf_bool_mode"
 def _boolean_cast(node: exp.Expr, value: exp.Expr, dtype: exp.DataType) -> None:
     """The cast ``node`` of ``value`` (of ``dtype``) with each text part read as a boolean as Spark reads it,
     trimmed first. The value is read once, through a one-element list, as _complex_text reads it."""
-    from .sql import _text_to_boolean, duckdb_sql, spark_nested_boolean_cast
+    from .sql import (_BINARY_CASTS, BINARY_BOOLEAN, TEXT_KEY_BOOLEAN, _text_to_boolean, duckdb_sql,
+                      spark_nested_boolean_cast, text_key_to_boolean)
     to = node.args["to"]
+    mode, refuse_binary = node.meta.get(_BOOL_MODE, ("ansi", True))
+    if _text_to_boolean(dtype, to, _BINARY_CASTS):
+        raise ValueError(BINARY_BOOLEAN)  # binary inside an array, map or struct: Spark refuses it in every mode
+    if mode != "ansi" and text_key_to_boolean(dtype, to):
+        raise ValueError(TEXT_KEY_BOOLEAN)  # Spark SQL's CAST and try_cast; Databricks SQL's CAST (ANSI) reads them
     if not _text_to_boolean(dtype, to):
         return
-    mode, refuse_binary = node.meta.get(_BOOL_MODE, ("ansi", True))
     body = spark_nested_boolean_cast("kf_once.kf_a", dtype, to, mode, refuse_binary=refuse_binary)
     new = _parse(f"(LIST_TRANSFORM([{{'kf_a': kf_bool_value}}], kf_once -> CAST({body} AS {duckdb_sql(to)})))[1]")
     slot = next(c for c in new.find_all(exp.Column) if c.name == "kf_bool_value")

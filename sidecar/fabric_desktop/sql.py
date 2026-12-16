@@ -2016,7 +2016,7 @@ _BOOLEAN_WORDS = ("true", "t", "yes", "y", "1", "false", "f", "no", "n", "0")
 
 
 _BINARY_BOOLEAN = ("'[DATATYPE_MISMATCH.CAST_WITHOUT_SUGGESTION] A binary value cannot be cast to a boolean, in Spark "
-                   "too, so nothing ran. Compare its bytes instead, for example b = X''01''.'")
+                   "too, so nothing ran. Compare its bytes instead, for example b = X''01''.'")  # BINARY_BOOLEAN in SQL
 
 
 def spark_boolean_cast(value: str, mode: str, refuse_binary: bool = True) -> str:
@@ -2031,16 +2031,37 @@ def spark_boolean_cast(value: str, mode: str, refuse_binary: bool = True) -> str
             f"{binary}ELSE {cast}({value} AS BOOLEAN) END")
 
 
-def _text_to_boolean(source: Any, to: Any) -> bool:
-    """Whether a cast from ``source`` (a type) to ``to`` reads text as a boolean somewhere inside an array, map
-    or struct, with the two shapes alike (Spark casts a struct field by field, in order)."""
+def _text_to_boolean(source: Any, to: Any, kinds: tuple[Any, ...] | None = None) -> bool:
+    """Whether a cast from ``source`` (a type) to ``to`` reads text (or a type of ``kinds``) as a boolean somewhere
+    inside an array, map or struct, with the two shapes alike (Spark casts a struct field by field, in order)."""
     if not isinstance(source, exp.DataType) or not isinstance(to, exp.DataType):
         return False
     if to.this == exp.DataType.Type.BOOLEAN:
-        return source.this in _TEXT_CASTS
+        return source.this in (kinds or _TEXT_CASTS)
     if to.this != source.this or to.this not in _NESTED_CASTS or len(to.expressions) != len(source.expressions):
         return False
-    return any(_text_to_boolean(_part_type(s), _part_type(t)) for s, t in zip(source.expressions, to.expressions, strict=True))
+    return any(_text_to_boolean(_part_type(s), _part_type(t), kinds)
+               for s, t in zip(source.expressions, to.expressions, strict=True))
+
+
+def text_key_to_boolean(source: Any, to: Any) -> bool:
+    """Whether a cast from ``source`` to ``to`` reads a map's text keys as booleans, at any depth: Spark refuses it
+    with ANSI off and in try_cast, since a key that isn't a boolean would be NULL (Cast.canCast's forceNullable,
+    WR-977)."""
+    if not isinstance(source, exp.DataType) or not isinstance(to, exp.DataType) or to.this != source.this \
+            or to.this not in _NESTED_CASTS or len(to.expressions) != len(source.expressions):
+        return False
+    if to.this == exp.DataType.Type.MAP and _text_to_boolean(source.expressions[0], to.expressions[0]):
+        return True
+    return any(text_key_to_boolean(_part_type(s), _part_type(t))
+               for s, t in zip(source.expressions, to.expressions, strict=True))
+
+
+BINARY_BOOLEAN = ("[DATATYPE_MISMATCH.CAST_WITHOUT_SUGGESTION] A binary value cannot be cast to a boolean, in Spark "
+                  "too, so nothing ran. Compare its bytes instead, for example b = X'01'.")
+TEXT_KEY_BOOLEAN = ("[DATATYPE_MISMATCH.CAST_WITHOUT_SUGGESTION] A map's text keys cannot be cast to booleans here, "
+                    "in Spark too, since a key that isn't a boolean would be NULL, so nothing ran. Cast the keys with "
+                    "map_from_arrays(transform(map_keys(m), k -> CAST(k AS BOOLEAN)), map_values(m)).")
 
 
 _NESTED_CASTS = (exp.DataType.Type.ARRAY, exp.DataType.Type.MAP, exp.DataType.Type.STRUCT)
@@ -2071,10 +2092,12 @@ def spark_nested_boolean_cast(value: str, source: exp.DataType, to: exp.DataType
     fields = []
     for s, t in zip(source.expressions, to.expressions, strict=True):
         name = s.name.replace("'", "''")
-        part = spark_nested_boolean_cast(f"struct_extract({value}, '{name}')", _part_type(s), _part_type(t), mode,
+        part = spark_nested_boolean_cast(f"struct_extract({x}, '{name}')", _part_type(s), _part_type(t), mode,
                                          depth + 1, refuse_binary)
         fields.append(f"'{t.name.replace(chr(39), chr(39) * 2)}': {part}")
-    return f"CASE WHEN {value} IS NULL THEN NULL ELSE {{{', '.join(fields)}}} END"
+    # the struct is read once, through a one-element list, so a struct inside a struct doesn't repeat its path
+    return (f"LIST_EXTRACT(LIST_TRANSFORM([{value}], {x} -> CASE WHEN {x} IS NULL THEN NULL "
+            f"ELSE {{{', '.join(fields)}}} END), 1)")
 
 
 _JAVA_DOUBLE = re.compile(r"[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")

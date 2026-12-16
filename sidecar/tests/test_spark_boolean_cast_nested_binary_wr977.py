@@ -124,3 +124,45 @@ def test_nested_casts_grow_the_sql_linearly(session, dialect: str) -> None:
         return len(session._sql(f"SELECT CAST({query} AS {target}) FROM VALUES (' true') AS t(a)", dialect))
     sizes = [size(d) for d in (2, 4, 6)]
     assert sizes[2] - sizes[1] <= 1.5 * (sizes[1] - sizes[0]) + 50, sizes
+
+
+@pytest.mark.parametrize(("dialect", "text"), [
+    ("spark", "CAST(map(' true', 1) AS MAP<BOOLEAN, INT>)"),
+    ("spark", "try_cast(map(' true', 1) AS MAP<BOOLEAN, INT>)"),
+    ("databricks", "try_cast(map(' true', 1) AS MAP<BOOLEAN, INT>)"),
+    ("spark", "CAST(array(map(' t', 1)) AS ARRAY<MAP<BOOLEAN, INT>>)"),
+])
+def test_text_map_keys_cast_to_booleans_are_refused_where_spark_refuses_them(session, dialect: str, text: str) -> None:
+    # Spark's Cast.canCast refuses a cast that could make a key NULL with ANSI off and in try_cast (forceNullable)
+    answer = _rows(session, text, dialect)
+    assert isinstance(answer, str) and "[DATATYPE_MISMATCH.CAST_WITHOUT_SUGGESTION]" in answer and "keys" in answer, answer
+
+
+@pytest.mark.parametrize(("text", "want"), [
+    ("CAST(CAST(map(' true', 1) AS MAP<BOOLEAN, INT>) AS STRING)", ["{true -> 1}"]),
+    ("CAST(CAST(array(map(' t', 1)) AS ARRAY<MAP<BOOLEAN, INT>>) AS STRING)", ["[{true -> 1}]"]),
+])
+def test_text_map_keys_cast_to_booleans_in_databricks_sql(session, text: str, want: list) -> None:
+    assert _rows(session, text, "databricks") == want
+
+
+@pytest.mark.parametrize("dialect", DIALECTS)
+@pytest.mark.parametrize("text", ["CAST(array(X'74') AS ARRAY<BOOLEAN>)", "try_cast(array(X'74') AS ARRAY<BOOLEAN>)",
+                                  "CAST(named_struct('a', X'01') AS STRUCT<a: BOOLEAN>)",
+                                  "CAST(map(1, X'01') AS MAP<INT, BOOLEAN>)"])
+def test_binary_inside_an_array_map_or_struct_cast_to_a_boolean_is_refused_by_name(session, dialect: str,
+                                                                                    text: str) -> None:
+    answer = _rows(session, text, dialect)
+    assert isinstance(answer, str) and "[DATATYPE_MISMATCH.CAST_WITHOUT_SUGGESTION]" in answer and "binary" in answer, \
+        answer
+
+
+@pytest.mark.parametrize("dialect", DIALECTS)
+def test_nested_struct_casts_grow_the_sql_linearly(session, dialect: str) -> None:
+    def size(depth: int) -> int:
+        source, target = "' t'", "BOOLEAN"
+        for _ in range(depth):
+            source, target = f"named_struct('a', {source})", f"STRUCT<a: {target}>"
+        return len(session._sql(f"SELECT CAST({source} AS {target})", dialect))
+    sizes = [size(d) for d in (2, 4, 6)]
+    assert sizes[2] - sizes[1] <= 1.5 * (sizes[1] - sizes[0]) + 50, sizes

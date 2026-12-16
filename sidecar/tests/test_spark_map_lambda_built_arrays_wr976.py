@@ -34,8 +34,6 @@ SPARK = [
      '{a -> [9, 1, null]}'),
     ("CAST(transform_values(map('a', array(1, NULL)), (k, v) -> array_except(v, array(5))) AS STRING)",
      '{a -> [1, null]}'),
-    ("CAST(transform_values(map('a', array(1, NULL)), (k, v) -> transform(v, x -> x * 2.5)) AS STRING)",
-     '{a -> [2.5, null]}'),
     ("CAST(transform_values(map('a', array(1.5D, NULL)), (k, v) -> transform(v, x -> x + 1D)) AS STRING)",
      '{a -> [2.5, null]}'),
     ("CAST(transform_values(map('a', array(1, NULL)), (k, v) -> array_remove(v, 1)) AS STRING)",
@@ -48,8 +46,6 @@ SPARK = [
      '{a -> [2.5, null]}'),
     ("CAST(transform_values(map('a', array(CAST(1 AS TINYINT), NULL)), (k, v) -> transform(v, x -> x * x)) AS STRING)",
      '{a -> [1, null]}'),
-    ("CAST(transform_values(map('a', array(1, NULL)), (k, v) -> transform(v, x -> x + CAST(1 AS FLOAT))) AS STRING)",
-     '{a -> [2.0, null]}'),
     ('CAST(transform_keys(map(array(1, NULL), 1), (k, v) -> array_append(k, 3)) AS STRING)',
      '{[1, null, 3] -> 1}'),
     ("CAST(transform_values(map('a', array(1, 2)), (k, v) -> slice(array_append(v, NULL), 2, 2)) AS STRING)",
@@ -74,7 +70,141 @@ def test_a_built_array_in_a_map_is_written_as_spark_writes_it(run, text: str, wa
     assert run(text) == want
 
 
+@pytest.mark.parametrize("lambda_", ["x * 2.5", "x + 1.5"])
+def test_arithmetic_with_a_decimal_is_still_refused_by_name(run, lambda_: str) -> None:
+    # Spark gives a decimal of its own precision and scale (x * 2.5 is a decimal(13,1)); it is never typed a double here
+    answer = run(f"CAST(transform_values(map('a', array(1, NULL)), (k, v) -> transform(v, x -> {lambda_})) AS STRING)")
+    assert isinstance(answer, str) and answer.startswith("error: ") and "decimal" in answer, answer
+
+
 def test_an_element_of_a_wider_type_still_stops(run) -> None:
     # Spark stops on array_append(array<int>, 1.5) (ARRAY_FUNCTION_DIFF_TYPES); it is never written as int text here
     answer = run("CAST(transform_values(map('a', array(1, NULL)), (k, v) -> array_append(v, 1.5)) AS STRING)")
     assert isinstance(answer, str) and answer.startswith("error: "), answer
+
+
+# Widening, as Spark widens: the wider of two whole numbers, floats and doubles (an int with a bigint is a bigint, a
+# float with a double a double), a double for /, the wider element in array_append and the rest, and text with text.
+WIDENED = [
+    ('spark', "CAST(transform_values(map('a', array(CAST(1.1 AS FLOAT), NULL)), (k, v) -> transform(v, x -> x + 1)) AS STRING)",
+     '{a -> [2.1, null]}'),
+    ('spark', "CAST(transform_values(map('a', array(CAST(1.1 AS FLOAT), NULL)), (k, v) -> transform(v, x -> x * 2)) AS STRING)",
+     '{a -> [2.2, null]}'),
+    ('spark', "CAST(transform_values(map('a', array(CAST(1.1 AS FLOAT), NULL)), (k, v) -> transform(v, x -> x + CAST(1 AS FLOAT))) AS STRING)",
+     '{a -> [2.1, null]}'),
+    ('databricks', "CAST(transform_values(map('a', array(CAST(1.1 AS FLOAT), NULL)), (k, v) -> transform(v, x -> x + CAST(1 AS FLOAT))) AS STRING)",
+     '{a -> [2.1, null]}'),
+    ('spark', "CAST(transform_values(map('a', array(CAST(1.1 AS FLOAT), NULL)), (k, v) -> transform(v, x -> x + 1D)) AS STRING)",
+     '{a -> [2.100000023841858, null]}'),
+    ('databricks', "CAST(transform_values(map('a', array(CAST(1.1 AS FLOAT), NULL)), (k, v) -> transform(v, x -> x + 1D)) AS STRING)",
+     '{a -> [2.100000023841858, null]}'),
+    ('spark', "CAST(transform_values(map('a', array(CAST(1.1 AS FLOAT), NULL)), (k, v) -> transform(v, x -> x - CAST(1 AS BIGINT))) AS STRING)",
+     '{a -> [0.100000024, null]}'),
+    ('spark', "CAST(transform_values(map('a', array(1, NULL)), (k, v) -> transform(v, x -> x + CAST(1 AS FLOAT))) AS STRING)",
+     '{a -> [2.0, null]}'),
+    ('spark', "CAST(transform_values(map('a', array(1, NULL)), (k, v) -> transform(v, x -> x * 1D)) AS STRING)",
+     '{a -> [1.0, null]}'),
+    ('databricks', "CAST(transform_values(map('a', array(1, NULL)), (k, v) -> transform(v, x -> x * 1D)) AS STRING)",
+     '{a -> [1.0, null]}'),
+    ('spark', "CAST(transform_values(map('a', array(1, NULL)), (k, v) -> transform(v, x -> x + 2147483647L)) AS STRING)",
+     '{a -> [2147483648, null]}'),
+    ('databricks', "CAST(transform_values(map('a', array(1, NULL)), (k, v) -> transform(v, x -> x + 2147483647L)) AS STRING)",
+     '{a -> [2147483648, null]}'),
+    ('spark', "CAST(transform_values(map('a', array(CAST(1 AS TINYINT), NULL)), (k, v) -> transform(v, x -> x + 1)) AS STRING)",
+     '{a -> [2, null]}'),
+    ('databricks', "CAST(transform_values(map('a', array(CAST(1 AS TINYINT), NULL)), (k, v) -> transform(v, x -> x + 1)) AS STRING)",
+     '{a -> [2, null]}'),
+    ('spark', "CAST(transform_values(map('a', array(1, NULL)), (k, v) -> transform(v, x -> x / 2)) AS STRING)",
+     '{a -> [0.5, null]}'),
+    ('databricks', "CAST(transform_values(map('a', array(1, NULL)), (k, v) -> transform(v, x -> x / 2)) AS STRING)",
+     '{a -> [0.5, null]}'),
+    ('spark', "CAST(transform_values(map('a', array(1.5D, NULL)), (k, v) -> transform(v, x -> x / 2)) AS STRING)",
+     '{a -> [0.75, null]}'),
+    ('databricks', "CAST(transform_values(map('a', array(1.5D, NULL)), (k, v) -> transform(v, x -> x / 2)) AS STRING)",
+     '{a -> [0.75, null]}'),
+    ('spark', "CAST(transform_values(map('a', array('p', NULL)), (k, v) -> array_append(v, 'q')) AS STRING)",
+     '{a -> [p, null, q]}'),
+    ('databricks', "CAST(transform_values(map('a', array('p', NULL)), (k, v) -> array_append(v, 'q')) AS STRING)",
+     '{a -> [p, null, q]}'),
+    ('spark', "CAST(transform_values(map('a', array('p', NULL)), (k, v) -> array_prepend(v, 'q')) AS STRING)",
+     '{a -> [q, p, null]}'),
+    ('databricks', "CAST(transform_values(map('a', array('p', NULL)), (k, v) -> array_prepend(v, 'q')) AS STRING)",
+     '{a -> [q, p, null]}'),
+    ('spark', "CAST(transform_values(map('a', array(1.5D, NULL)), (k, v) -> array_append(v, 9)) AS STRING)",
+     '{a -> [1.5, null, 9.0]}'),
+    ('databricks', "CAST(transform_values(map('a', array(1.5D, NULL)), (k, v) -> array_append(v, 9)) AS STRING)",
+     '{a -> [1.5, null, 9.0]}'),
+    ('spark', "CAST(transform_values(map('a', array(1.5D, NULL)), (k, v) -> array_prepend(v, 7)) AS STRING)",
+     '{a -> [7.0, 1.5, null]}'),
+    ('databricks', "CAST(transform_values(map('a', array(1.5D, NULL)), (k, v) -> array_prepend(v, 7)) AS STRING)",
+     '{a -> [7.0, 1.5, null]}'),
+    ('spark', "CAST(transform_values(map('a', array(1, NULL)), (k, v) -> array_append(v, 9.5D)) AS STRING)",
+     '{a -> [1.0, null, 9.5]}'),
+    ('databricks', "CAST(transform_values(map('a', array(1, NULL)), (k, v) -> array_append(v, 9.5D)) AS STRING)",
+     '{a -> [1.0, null, 9.5]}'),
+    ('spark', "CAST(transform_values(map('a', array(1, NULL)), (k, v) -> array_append(v, CAST(9 AS BIGINT))) AS STRING)",
+     '{a -> [1, null, 9]}'),
+    ('databricks', "CAST(transform_values(map('a', array(1, NULL)), (k, v) -> array_append(v, CAST(9 AS BIGINT))) AS STRING)",
+     '{a -> [1, null, 9]}'),
+    ('spark', "CAST(transform_values(map('a', array(1, NULL)), (k, v) -> array_append(v, CAST(9 AS FLOAT))) AS STRING)",
+     '{a -> [1.0, null, 9.0]}'),
+    ('databricks', "CAST(transform_values(map('a', array(1, NULL)), (k, v) -> array_append(v, CAST(9 AS FLOAT))) AS STRING)",
+     '{a -> [1.0, null, 9.0]}'),
+    ('spark', "CAST(transform_values(map('a', array(CAST(1.5 AS FLOAT), NULL)), (k, v) -> array_append(v, 9)) AS STRING)",
+     '{a -> [1.5, null, 9.0]}'),
+    ('databricks', "CAST(transform_values(map('a', array(CAST(1.5 AS FLOAT), NULL)), (k, v) -> array_append(v, 9)) AS STRING)",
+     '{a -> [1.5, null, 9.0]}'),
+    ('spark', "CAST(transform_values(map('a', array(1, NULL)), (k, v) -> array_insert(v, 1, 9.5D)) AS STRING)",
+     '{a -> [9.5, 1.0, null]}'),
+    ('databricks', "CAST(transform_values(map('a', array(1, NULL)), (k, v) -> array_insert(v, 1, 9.5D)) AS STRING)",
+     '{a -> [9.5, 1.0, null]}'),
+    ('spark', "CAST(transform_values(map('a', array(1, NULL)), (k, v) -> array_remove(v, CAST(1 AS BIGINT))) AS STRING)",
+     '{a -> [null]}'),
+    ('databricks', "CAST(transform_values(map('a', array(1, NULL)), (k, v) -> array_remove(v, CAST(1 AS BIGINT))) AS STRING)",
+     '{a -> [null]}'),
+    ('spark', "CAST(transform_values(map('a', array(CAST(1.1 AS FLOAT), NULL)), (k, v) -> array_append(v, 9)) AS STRING)",
+     '{a -> [1.1, null, 9.0]}'),
+    ('databricks', "CAST(transform_values(map('a', array(CAST(1.1 AS FLOAT), NULL)), (k, v) -> array_append(v, 9)) AS STRING)",
+     '{a -> [1.1, null, 9.0]}'),
+    ('spark', "CAST(transform_values(map('a', array(1, NULL)), (k, v) -> array_append(v, CAST(1.1 AS FLOAT))) AS STRING)",
+     '{a -> [1.0, null, 1.1]}'),
+    ('databricks', "CAST(transform_values(map('a', array(1, NULL)), (k, v) -> array_append(v, CAST(1.1 AS FLOAT))) AS STRING)",
+     '{a -> [1.0, null, 1.1]}'),
+    ('spark', "CAST(transform_values(map('a', array(CAST(1.1 AS FLOAT), NULL)), (k, v) -> array_except(v, array(2))) AS STRING)",
+     '{a -> [1.1, null]}'),
+    ('databricks', "CAST(transform_values(map('a', array(CAST(1.1 AS FLOAT), NULL)), (k, v) -> array_except(v, array(2))) AS STRING)",
+     '{a -> [1.1, null]}'),
+    ('spark', "CAST(transform_values(map('a', array(1, NULL)), (k, v) -> transform(v, x -> CAST(1.1 AS FLOAT) + x)) AS STRING)",
+     '{a -> [2.1, null]}'),
+    ('spark', "CAST(transform_values(map('a', array(CAST(1 AS TINYINT), NULL)), (k, v) -> transform(v, x -> x + x)) AS STRING)",
+     '{a -> [2, null]}'),
+    ('databricks', "CAST(transform_values(map('a', array(CAST(1 AS TINYINT), NULL)), (k, v) -> transform(v, x -> x + x)) AS STRING)",
+     '{a -> [2, null]}'),
+]
+
+
+@pytest.fixture(scope="module")
+def session():
+    opened = local_sql.DuckDBSession(SessionConfig("nb"))
+    yield opened
+    opened.close()
+
+
+def _answer(session, text: str, dialect: str) -> object:
+    result = session.execute(CellRequest(f"SELECT {text}", "sql", dialect))
+    output = result.outputs[-1] if result.outputs else {}
+    return output.get("rows")[0][0] if result.status == "ok" else "error: " + str(output.get("evalue"))
+
+
+@pytest.mark.parametrize(("dialect", "text", "want"), WIDENED)
+def test_a_widened_result_is_written_as_spark_writes_it(session, dialect: str, text: str, want: str) -> None:
+    assert _answer(session, text, dialect) == want
+
+
+@pytest.mark.parametrize("lambda_", ["x + 1", "x * 2", "x - CAST(1 AS BIGINT)", "CAST(1 AS TINYINT) + x"])
+def test_a_float_with_a_whole_number_isnt_written_as_a_float_in_databricks_sql(session, lambda_: str) -> None:
+    # Spark's ANSI arithmetic adds them as doubles (2.100000023841858), where DuckDB adds floats: never typed a float
+    text = f"CAST(transform_values(map('a', array(CAST(1.1 AS FLOAT), NULL)), (k, v) -> transform(v, x -> {lambda_})) AS STRING)"
+    assert _answer(session, text, "spark").endswith(", null]}")
+    answer = _answer(session, text, "databricks")
+    assert not answer.endswith(", null]}"), answer

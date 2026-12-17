@@ -1987,7 +1987,9 @@ def _float_parts(call: exp.Expr, role: str = "value") -> list[exp.Expr]:
         return [call.this, *[branch.this for branch in call.args.get("ifs") or []]]
     if role == "query":  # x IN (SELECT y): x and the subquery's one value
         select = call.args["query"].unnest()
-        return [call.this, *(select.expressions[:1] if isinstance(select, exp.Select) else [])]
+        # the value itself, inside any alias (SELECT f AS g), which the CAST goes around
+        return [call.this, *([select.expressions[0].unalias()] if isinstance(select, exp.Select)
+                             and select.expressions else [])]
     if role == "decode":  # decode(x, s1, r1, s2, r2, ..., default): x and each search value
         values = list(call.expressions)
         return [values[0], *values[1:len(values) - 1 if len(values) % 2 == 0 else len(values):2]]

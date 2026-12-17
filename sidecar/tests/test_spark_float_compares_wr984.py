@@ -100,6 +100,19 @@ CASES = [
     ('databricks', "CAST(coalesce(f, 'x') AS STRING) AS a FROM t", '0.10000000149011612'),
     ('databricks', "length(coalesce(f, 'x')) AS a FROM t", '19'),
     ('databricks', 'count(*) AS a FROM t WHERE nullif(f, 0.1) IS NULL', '0'),
+    # #4019 review: an aliased value in an IN subquery; a CASE that is both a compare and a branch
+    ('spark', 'CAST(d IN (SELECT f AS g FROM t) AS STRING) AS a FROM t', 'false'),
+    ('spark', 'CAST(d IN (SELECT max(f) AS m FROM t) AS STRING) AS a FROM t', 'false'),
+    ('spark', 'CAST(0.1 IN (SELECT f g FROM t) AS STRING) AS a FROM t', 'false'),
+    ('spark', 'CAST(f IN (SELECT d AS e FROM t) AS STRING) AS a FROM t', 'false'),
+    ('spark', 'typeof(CASE f WHEN 0.1 THEN 0.5 ELSE f END) AS a FROM t', 'double'),
+    ('spark', 'CAST(CASE f WHEN 0.1 THEN 0.5 ELSE f END AS STRING) AS a FROM t', '0.10000000149011612'),
+    ('databricks', 'CAST(d IN (SELECT f AS g FROM t) AS STRING) AS a FROM t', 'false'),
+    ('databricks', 'CAST(d IN (SELECT max(f) AS m FROM t) AS STRING) AS a FROM t', 'false'),
+    ('databricks', 'CAST(0.1 IN (SELECT f g FROM t) AS STRING) AS a FROM t', 'false'),
+    ('databricks', 'CAST(f IN (SELECT d AS e FROM t) AS STRING) AS a FROM t', 'false'),
+    ('databricks', 'typeof(CASE f WHEN 0.1 THEN 0.5 ELSE f END) AS a FROM t', 'double'),
+    ('databricks', 'CAST(CASE f WHEN 0.1 THEN 0.5 ELSE f END AS STRING) AS a FROM t', '0.10000000149011612'),
 ]
 
 

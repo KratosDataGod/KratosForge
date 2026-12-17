@@ -3,10 +3,12 @@
 The state of development at the end of the last product management cycle. It's replaced each
 cycle, and the history is in Git. The counts come from `python docs/product/tools/product_data.py summary`.
 
-**Product check of 2026-12-16 11:42 UTC, main 780f9a18.** Covers the PRs merged from #135 to #4008.
+**Product check of 2026-12-16 23:42 UTC, main c31b8fb6.** Covers the PRs merged from #135 to #4017.
 
 ## Summary
 
+- Evening check, 2026-12-16: 9 PRs merged after 780f9a18. 1 was product data, and the other 8 were linked by title.
+  No backlog item changed state. Five Databricks/Spark typing fixes (FLOAT, intervals, date arrays, ANSI) go to PB-140; the notebook debugger sends a step key pressed during an Evaluate (PB-085); the Academy sandbox fits E80 under its memory limit (PB-128).
 - Morning check, 2026-12-16: 10 PRs merged after 3b3c2bf9. 1 was product data, and the other 9 were linked by title.
   No backlog item changed state. Seven more Databricks/Spark fixes (boolean casts, map and array lambdas, array_remove of NULL, next_day) go to PB-140; Preview uploads are retried one by one and at-scale tool calls are timed by CPU (PB-101).
 - Evening check, 2026-12-15: 10 PRs merged after 7daff588. 1 was product data, and the other 9 were linked by title.

@@ -1982,14 +1982,20 @@ def _guarded_type(part: exp.Expr) -> exp.DataType | None:
     return kept[0] if len(kinds) == 1 and kept else kind
 
 
+def _set_leaves(query: exp.Expr) -> list[exp.Select]:
+    """The SELECTs whose rows ``query`` gives: itself, or each side of a UNION, INTERSECT or EXCEPT."""
+    if isinstance(query, exp.SetOperation):
+        return _set_leaves(query.this.unnest()) + _set_leaves(query.expression.unnest())
+    return [query] if isinstance(query, exp.Select) else []
+
+
 def _float_parts(call: exp.Expr, role: str = "value") -> list[exp.Expr]:
     if role == "operand":  # CASE x WHEN 0.1: x and each WHEN value
         return [call.this, *[branch.this for branch in call.args.get("ifs") or []]]
-    if role == "query":  # x IN (SELECT y): x and the subquery's one value
-        select = call.args["query"].unnest()
+    if role == "query":  # x IN (SELECT y): x and the subquery's one value; of each SELECT in a UNION (WR-985)
         # the value itself, inside any alias (SELECT f AS g), which the CAST goes around
-        return [call.this, *([select.expressions[0].unalias()] if isinstance(select, exp.Select)
-                             and select.expressions else [])]
+        return [call.this, *[select.expressions[0].unalias() for select in _set_leaves(call.args["query"].unnest())
+                             if select.expressions]]
     if role == "decode":  # decode(x, s1, r1, s2, r2, ..., default): x and each search value
         values = list(call.expressions)
         return [values[0], *values[1:len(values) - 1 if len(values) % 2 == 0 else len(values):2]]

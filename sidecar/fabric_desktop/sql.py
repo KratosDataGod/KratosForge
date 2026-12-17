@@ -2301,6 +2301,9 @@ def spark_text_cast(value: str, difference: bool = False, plain: bool | None = N
                f"THEN CAST(ERROR({_CONCAT_NESTED}) AS VARCHAR) " if in_concat else "")
             # one spark_complex_types couldn't type (WR-163): only an array, map or struct holds a decimal
             + f"WHEN typeof({value}) LIKE '%DECIMAL(%' THEN CAST(ERROR({_NESTED_DECIMAL_TEXT}) AS VARCHAR) "
+            # or an interval: DuckDB wrote [1 day, '02:00:00'] for concat of a DAY and an HOUR array (WR-986)
+            + f"WHEN regexp_matches(typeof({value}), '(^|[ (,])INTERVAL($|[][,)])') THEN "
+            f"CAST(ERROR('{spark_intervals.REFUSED}') AS VARCHAR) "
             + f"WHEN typeof({value}) = 'BLOB' THEN (LIST_TRANSFORM([TRY_CAST({value} AS BLOB)], lambda kf_bin: CASE WHEN kf_bin "
             f"IS NULL THEN NULL ELSE COALESCE(TRY(DECODE(kf_bin)), ERROR({_NOT_UTF8})) END))[1] "
             f"ELSE CAST({value} AS VARCHAR) END")

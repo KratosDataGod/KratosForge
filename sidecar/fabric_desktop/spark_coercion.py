@@ -57,6 +57,8 @@ _ATOMIC = {"int", "dec", "float", "double", "string", "date", "ts", "ntz", "inte
 _WIDER, _NO_STRING, _TIGHTEST, _TIGHTEST_ARRAYS, _IN, _CONCAT = ("wider", "no_string", "tightest",
                                                                "tightest_arrays", "in", "concat")
 _ONE_TYPE = "one_type"  # greatest and least: refused where Spark stops, as DuckDB widens the rest the same way
+_COMPARE = "compare"  # =, <, ... of an interval and text: Spark stops (WR-986); the rest compare as DuckDB does
+_COMPARES = (exp.EQ, exp.NEQ, exp.GT, exp.GTE, exp.LT, exp.LTE, exp.NullSafeEQ)
 _ARRAY_PAIRS = {"ARRAY_UNION": "array_union", "ARRAYS_OVERLAP": "arrays_overlap"}
 
 Type = tuple[Any, ...]
@@ -111,9 +113,44 @@ def _map_groups(node: exp.Expr) -> list[tuple[list[exp.Expr], str, str, str, boo
             (list(values.expressions), _WIDER, "map()'s values", "CREATE_MAP_VALUE_DIFF_TYPES", False)]
 
 
+def _written_interval(values: list[exp.Expr]) -> bool:
+    """A value is an interval as written: only then are a comparison's or a UNION's values typed (WR-986), so
+    the many comparisons and set operations of other values cost nothing more."""
+    return any((t := _spark_type(v)) is not None and _has_interval(t) for v in values)
+
+
+def _set_groups(node: exp.SetOperation) -> list[tuple[list[exp.Expr], str, str, str, bool]]:
+    """A UNION, INTERSECT or EXCEPT's columns, one group per column of its SELECTs: Spark gives each column one
+    type, so an interval with text is text in Spark SQL and stops in Databricks SQL (WR-986)."""
+    def leaves(query: exp.Expr) -> list[exp.Select] | None:
+        query = query.unnest()
+        if isinstance(query, exp.SetOperation):
+            left, right = leaves(query.this), leaves(query.expression)
+            return left + right if left is not None and right is not None else None
+        if isinstance(query, exp.Select) and not any(isinstance(e, exp.Star) or e.find(exp.Star)
+                                                     for e in query.expressions):
+            return [query]
+        return None
+    if isinstance(node.parent, exp.SetOperation) and not isinstance(node.parent, exp.Subquery):
+        return []  # the outermost set operation types every SELECT under it
+    selects = leaves(node)
+    if not selects or len({len(s.expressions) for s in selects}) != 1:
+        return []
+    found = []
+    for i in range(len(selects[0].expressions)):
+        values = [s.expressions[i].unalias() for s in selects]
+        if _written_interval(values):
+            found.append((values, _WIDER, "UNION", "INCOMPATIBLE_COLUMN_TYPE", False))
+    return found
+
+
 def _groups(node: exp.Expr) -> list[tuple[list[exp.Expr], str, str, str, bool]]:
     if isinstance(node, (exp.VarMap, exp.Map)):
         return _map_groups(node)
+    if isinstance(node, exp.SetOperation):
+        return _set_groups(node)
+    if isinstance(node, _COMPARES) and _written_interval([node.this, node.expression]):
+        return [([node.this, node.expression], _COMPARE, "A comparison", "BINARY_OP_DIFF_TYPES", False)]
     found = _group(node)
     return [found] if found is not None else []
 
@@ -441,11 +478,15 @@ def _retype(node: exp.Expr, t: Type, to: Type) -> None:
     next(c for c in new.find_all(exp.Column) if c.name == "fj_arg0").replace(node)
 
 
+_ERROR_CLASS = {"INCOMPATIBLE_COLUMN_TYPE": "INCOMPATIBLE_COLUMN_TYPE"}  # Spark's own class, not a DATATYPE_MISMATCH
+
+
 def _refuse(what: str, code: str, types: list[Type]) -> Refused:
     names = list(dict.fromkeys(spark_name(t) for t in types if t[0] != "null")) or ["void"]
     listed = ", ".join(names[:-1]) + " and " + names[-1] if len(names) > 1 else names[0]
     return Refused(f"{what} can't take {listed} values together, because Spark finds no one type for them, so "
-                   f"nothing ran. Spark stops on it too ([DATATYPE_MISMATCH.{code}]). Cast the values to one "
+                   f"nothing ran. Spark stops on it too ([{_ERROR_CLASS.get(code, 'DATATYPE_MISMATCH.' + code)}]). Cast "
+                   "the values to one "
                    "type first, such as CAST(value AS STRING).")
 
 
@@ -506,6 +547,9 @@ def spark_coercions(statement: exp.Expr, conn: Any, schema: MappingSchema | None
 def _ansi_check(kind: str, what: str, code: str, types: list[Type]) -> None:
     """Refused where Databricks SQL (ANSI on) finds no one type for a call's values: array(1, true),
     map(1, true, 2, 3)'s values, coalesce(array(1), array(true)), true IN (1), greatest(1, true) (WR-979)."""
+    if kind == _COMPARE:
+        _plan(kind, what, code, types)
+        return
     if any(t[0] == "other" for t in types) or kind not in (_WIDER, _IN, _CONCAT, _ONE_TYPE):
         return
     if kind == _CONCAT and not all(t[0] == "array" for t in types):
@@ -577,6 +621,10 @@ def _plan(kind: str, what: str, code: str, types: list[Type]) -> dict[int, tuple
     if kind == _IN and any(t[0] == "interval" for t in types) and any(t[0] == "string" for t in types):
         # Spark compares an interval with text as text: INTERVAL '1' DAY IN ('1 day') is false (WR-981)
         return {i: (t, ("string",)) for i, t in enumerate(types) if t[0] == "interval"}
+    if kind == _COMPARE:
+        if {t[0] for t in types} == {"interval", "string"}:
+            raise _refuse(what, code, types)
+        return {}
     if kind == _ONE_TYPE:
         if _common(types, _no_string) is None:
             raise _refuse(what, code, types)

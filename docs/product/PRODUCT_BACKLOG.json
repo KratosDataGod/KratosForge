@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated": "2026-12-16",
+  "updated": "2026-12-17",
   "scoring": {
     "benefit_weights": {
       "developer_value": 0.25,
@@ -9355,7 +9355,8 @@
         "Databricks/Spark: nested arrays of maps cast to text in linear SQL (#3986, WR-394); an index into a view's empty array column (#3985, WR-398); array_contains, array_position and array_remove type checks (#3982, WR-396); to_date sequences count by day (#3983, WR-391); array_remove with a NULL value (#3976, WR-386); maps built by map calls cast to text (#3973, WR-392) on main at 7daff588",
         "Databricks/Spark: to_json writes its argument as Spark does (#3996, WR-973); make_date of a date that doesn't exist stops with Databricks' message (#3997, WR-971); explode_outer of a map_concat map (#3994, WR-397) and of a big argument (#3989, WR-393); timestamp_seconds/millis/micros (#3993, WR-970) and double, make_date and next_day (#3988, WR-399) inside a struct or map cast to text as Spark writes them on main at 3b3c2bf9",
         "Databricks/Spark: array set calls in a lambda widen to double (#4007, WR-978); boolean casts of binary and of nested text (#4006, WR-977) and of trimmed text (#4003, WR-975); map lambdas that build arrays (#4005, WR-976) and transform_values/transform_keys array values (#4002, WR-974); array_remove of a NULL array (#4000, WR-395); next_day of an unknown day name stops with ILLEGAL_DAY_OF_WEEK (#3999, WR-972) on main at 780f9a18",
-        "Databricks/Spark typing: FLOAT in /, decimals, comparisons and branches (#4017, WR-983) and widened to DOUBLE beside other types (#4016, WR-982); intervals next to text or intervals (#4013, WR-981); arrays of dates and timestamps cast to STRING (#4012, WR-980); ANSI stops where a call's values have no one type (#4009, WR-979) on main at c31b8fb6"
+        "Databricks/Spark typing: FLOAT in /, decimals, comparisons and branches (#4017, WR-983) and widened to DOUBLE beside other types (#4016, WR-982); intervals next to text or intervals (#4013, WR-981); arrays of dates and timestamps cast to STRING (#4012, WR-980); ANSI stops where a call's values have no one type (#4009, WR-979) on main at c31b8fb6",
+        "Databricks/Spark: a FLOAT compares as a DOUBLE in simple CASE, decode, IN (SELECT), nullif and array_contains (#4019, WR-984) and in UNION/INTERSECT/EXCEPT subqueries (#4020, WR-985) on main at 4184072d"
       ],
       "features": [
         "FEAT-EXT-05"
@@ -9472,7 +9473,9 @@
         4012,
         4013,
         4016,
-        4017
+        4017,
+        4019,
+        4020
       ],
       "computed": {
         "benefit": 3.8,

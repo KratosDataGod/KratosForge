@@ -44,7 +44,7 @@ A question with several parts counts as answered only when every part has an ans
 Some questions belong to a short case study, which stays above the question.
 
 A single or multiple answer question may show code to read above its choices, such as a DAX measure. The code
-is shown, never run: you answer by choosing, as with any other question.
+is only shown, never run. You answer by choosing, as with any other question.
 
 Every attempt is a new random draw. Within each objective, a practice exam or diagnostic asks the questions
 you haven't seen in a finished exam on this PC first, then the ones you last got wrong, then the ones you

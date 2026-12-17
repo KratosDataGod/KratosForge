@@ -51,10 +51,10 @@ def test_a_choice_question_may_show_a_snippet_to_read(type_):
 @pytest.mark.parametrize(("over", "message"), [
     ({"snippet": DAX}, "question 1.1.1-q1: language is one of pyspark, tsql, dax, kql, tmdl"),
     ({"snippet": DAX, "language": "python"}, "question 1.1.1-q1: language is one of pyspark, tsql, dax, kql, tmdl"),
-    ({"language": "dax"}, "question 1.1.1-q1 snippet is empty"),
-    ({"snippet": "  ", "language": "dax"}, "question 1.1.1-q1 snippet is empty"),
+    ({"language": "dax"}, "question 1.1.1-q1: snippet is empty"),
+    ({"snippet": "  ", "language": "dax"}, "question 1.1.1-q1: snippet is empty"),
     ({"snippet": "SUMX ( {{1}} )", "language": "dax"},
-     "question 1.1.1-q1: a snippet to read has no blanks; use a code or hotarea question for gaps"),
+     "question 1.1.1-q1: a snippet to read has no blanks. Use a code or hotarea question for gaps."),
     ({"snippet": "x" * (exam.MAX_SNIPPET + 1), "language": "dax"}, "question 1.1.1-q1: a snippet is at most 4000 characters"),
     ({"snippet": DAX, "language": "dax", "snippet_label": ""}, "question 1.1.1-q1 snippet_label is empty"),
 ])

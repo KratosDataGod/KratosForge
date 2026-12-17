@@ -333,11 +333,11 @@ def _choice_snippet_problems(where: str, q: dict[str, Any]) -> list[str]:
     snippet = q.get("snippet")
     out = []
     if not isinstance(snippet, str) or not snippet.strip():
-        out.append(f"{where} snippet is empty")
+        out.append(f"{where}: snippet is empty")
     elif len(snippet) > MAX_SNIPPET:
         out.append(f"{where}: a snippet is at most {MAX_SNIPPET} characters")
     elif _BLANK.search(snippet):
-        out.append(f"{where}: a snippet to read has no blanks; use a code or hotarea question for gaps")
+        out.append(f"{where}: a snippet to read has no blanks. Use a code or hotarea question for gaps.")
     if q.get("language") not in CODE_LANGUAGES:
         out.append(f"{where}: language is one of {', '.join(CODE_LANGUAGES)}")
     if "snippet_label" in q:

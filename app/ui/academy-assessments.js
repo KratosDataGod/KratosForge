@@ -360,7 +360,7 @@ function assessQuestion(v, it) {
 function assessReadCode(it) {
   if (!it.snippet || ["hotarea", "code"].includes(it.type)) return null;
   return h("figure", { class: "assess-code" }, h("figcaption", { class: "muted-text small" }, it.snippet_label),
-    h("pre", { class: "assess-snippet", tabindex: "0" }, it.snippet));
+    h("pre", { class: "assess-snippet", tabindex: "0", "aria-label": it.snippet_label }, it.snippet));
 }
 
 function assessBody(v, it, stemId, locked) {

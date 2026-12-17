@@ -55,6 +55,11 @@ CASES = [
     ('databricks', 'count(*) AS a FROM t WHERE f IN (SELECT d FROM t UNION SELECT 0.5)', '0'),
     ('databricks', 'CAST(f = (SELECT 0.1) AS STRING) AS a FROM t', 'false'),
     ('databricks', 'CAST(f = (SELECT max(d) FROM t) AS STRING) AS a FROM t', 'false'),
+    # #4020 review: each side of the set operation in parentheses
+    ('spark', 'CAST(d IN ((SELECT f FROM t) UNION (SELECT f FROM t)) AS STRING) AS a FROM t', 'false'),
+    ('spark', 'CAST(f IN ((SELECT 0.1) UNION ALL (SELECT 0.2)) AS STRING) AS a FROM t', 'false'),
+    ('databricks', 'CAST(d IN ((SELECT f FROM t) UNION (SELECT f FROM t)) AS STRING) AS a FROM t', 'false'),
+    ('databricks', 'CAST(f IN ((SELECT 0.1) UNION ALL (SELECT 0.2)) AS STRING) AS a FROM t', 'false'),
 ]
 
 

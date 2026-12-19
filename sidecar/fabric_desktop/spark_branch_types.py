@@ -181,13 +181,11 @@ def _converted(value: exp.Expr, have: Kind, want: Kind) -> exp.Expr:
     return exp.cast(value, exp.DataType.build("DOUBLE"))
 
 
-def _needs(have: Kind, want: Kind, ansi: bool = False) -> bool:
+def _needs(have: Kind, want: Kind) -> bool:
     """Whether DuckDB's own type for a value of kind ``have`` among ``want`` differs from Spark's."""
     if have[0] == "null" or have == want:
         return False
     if want[0] == "text" or (have[0] == "text" and want[0] in ("int", "double", "decimal")):
-        return True
-    if ansi and want[0] == "int":  # among text with ANSI: DuckDB keeps an INT where Spark's is a BIGINT
         return True
     if want[0] == "decimal":
         return have[0] in ("int", "decimal")
@@ -268,7 +266,7 @@ def _call_types(node: exp.Expr, copies: dict[int, exp.Expr], ansi: bool = False)
             return
         raise _refuse(_CALL_NAMES[type(node)], known)
     for value, have in zip(_values(node), known, strict=True):
-        if _needs(have, want, ansi):
+        if _needs(have, want):
             value.replace(_converted(value.copy(), have, want))
     node.meta[_KEY] = want
 
@@ -321,7 +319,7 @@ def _set_types(node: exp.SetOperation, copies: dict[int, exp.Expr], nested: bool
             raise _refuse(f"{word}'s column {i + 1}", [a, b])
         widened.append(want)
         for side, have in ((node.left, a), (node.right, b)):
-            if _needs(have, want, ansi) or (nested and have != want and have[0] != "null"
+            if _needs(have, want) or (nested and have != want and have[0] != "null"
                                       and want[0] in ("int", "double", "float", "timestamp")):
                 for select in _leaves(side):
                     _cast_column(select, i, have, want)

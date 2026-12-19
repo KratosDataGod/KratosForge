@@ -12,6 +12,7 @@ text there, as before.
 from __future__ import annotations
 
 import json
+import re
 from decimal import Decimal  # noqa: F401 - eval of the captured reprs
 from pathlib import Path
 
@@ -49,8 +50,8 @@ def _value(text: str):
 def test_as_spark_with_ansi(session, query):
     want = CASES[query]
     if "error" in want:
-        code = want["error"].strip("[]").split(".")[0]
-        with pytest.raises(Exception, match=code):
+        # the whole code, its subclass too
+        with pytest.raises(Exception, match=re.escape(want["error"])):
             session._con.sql(session._sql(query, "databricks")).fetchall()
         return
     got = session._con.sql(session._sql(query, "databricks")).fetchall()

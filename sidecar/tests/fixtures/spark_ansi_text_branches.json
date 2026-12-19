@@ -168,5 +168,186 @@
  },
  "SELECT greatest(1, '2')": {
   "error": "[DATATYPE_MISMATCH.DATA_DIFF_TYPES]"
+ },
+ "SELECT nvl(CAST(NULL AS DOUBLE), 'x')": {
+  "error": "[CAST_INVALID_INPUT]"
+ },
+ "SELECT nvl(CAST(NULL AS DECIMAL(5,2)), 'x')": {
+  "error": "[CAST_INVALID_INPUT]"
+ },
+ "SELECT typeof(COALESCE(CAST(NULL AS FLOAT), '1.5')), COALESCE(CAST(NULL AS FLOAT), '1.5')": {
+  "rows": [
+   [
+    "'double'",
+    "1.5"
+   ]
+  ]
+ },
+ "SELECT typeof(COALESCE(h, '3')), typeof(CASE WHEN i > 0 THEN h ELSE '4' END), typeof(IF(i > 0, i, '5')) FROM kf_t": {
+  "rows": [
+   [
+    "'bigint'",
+    "'bigint'",
+    "'bigint'"
+   ],
+   [
+    "'bigint'",
+    "'bigint'",
+    "'bigint'"
+   ]
+  ]
+ },
+ "SELECT typeof(COALESCE(h, i, '3')), COALESCE(h, i, '3') FROM kf_t": {
+  "rows": [
+   [
+    "'bigint'",
+    "3"
+   ],
+   [
+    "'bigint'",
+    "3"
+   ]
+  ]
+ },
+ "SELECT typeof(x) FROM (SELECT h AS x FROM kf_t UNION ALL SELECT '9')": {
+  "rows": [
+   [
+    "'bigint'"
+   ],
+   [
+    "'bigint'"
+   ],
+   [
+    "'bigint'"
+   ]
+  ]
+ },
+ "SELECT COALESCE(CAST(NULL AS BOOLEAN), 1)": {
+  "error": "[DATATYPE_MISMATCH.DATA_DIFF_TYPES]"
+ },
+ "SELECT CASE WHEN i > 0 THEN true ELSE 1 END FROM kf_t": {
+  "error": "[DATATYPE_MISMATCH.DATA_DIFF_TYPES]"
+ },
+ "SELECT typeof(COALESCE(h, '3', 2.5D)), COALESCE(h, '3', 2.5D) FROM kf_t": {
+  "rows": [
+   [
+    "'double'",
+    "3.0"
+   ],
+   [
+    "'double'",
+    "3.0"
+   ]
+  ]
+ },
+ "SELECT typeof(COALESCE(i, '3', CAST(1 AS DECIMAL(5,2)))), COALESCE(i, '3', CAST(1 AS DECIMAL(5,2))) FROM kf_t": {
+  "rows": [
+   [
+    "'decimal(22,2)'",
+    "Decimal('3.00')"
+   ],
+   [
+    "'decimal(22,2)'",
+    "Decimal('7.00')"
+   ]
+  ]
+ },
+ "SELECT typeof(COALESCE(CAST(NULL AS DECIMAL(20,0)), i, '3')), COALESCE(CAST(NULL AS DECIMAL(20,0)), i, '3') FROM kf_t": {
+  "rows": [
+   [
+    "'double'",
+    "3.0"
+   ],
+   [
+    "'double'",
+    "7.0"
+   ]
+  ]
+ },
+ "SELECT typeof(COALESCE(CAST(NULL AS FLOAT), '1.5', h)), COALESCE(CAST(NULL AS FLOAT), '1.5', h) FROM kf_t": {
+  "rows": [
+   [
+    "'double'",
+    "1.5"
+   ],
+   [
+    "'double'",
+    "1.5"
+   ]
+  ]
+ },
+ "SELECT typeof(COALESCE(i, '3', CAST(NULL AS FLOAT))), COALESCE(i, '3', CAST(NULL AS FLOAT)) FROM kf_t": {
+  "rows": [
+   [
+    "'double'",
+    "3.0"
+   ],
+   [
+    "'double'",
+    "7.0"
+   ]
+  ]
+ },
+ "SELECT typeof(COALESCE(CAST(NULL AS DECIMAL(5,2)), '3', i)), COALESCE(CAST(NULL AS DECIMAL(5,2)), '3', i) FROM kf_t": {
+  "rows": [
+   [
+    "'double'",
+    "3.0"
+   ],
+   [
+    "'double'",
+    "3.0"
+   ]
+  ]
+ },
+ "SELECT typeof(CASE WHEN i > 0 THEN '1' WHEN i < 0 THEN h ELSE CAST(2 AS DECIMAL(30,0)) END) FROM kf_t": {
+  "rows": [
+   [
+    "'decimal(30,0)'"
+   ],
+   [
+    "'decimal(30,0)'"
+   ]
+  ]
+ },
+ "SELECT typeof(x), x FROM (SELECT '5' AS x UNION ALL SELECT CAST(1 AS FLOAT) UNION ALL SELECT h FROM kf_t)": {
+  "rows": [
+   [
+    "'double'",
+    "5.0"
+   ],
+   [
+    "'double'",
+    "1.0"
+   ],
+   [
+    "'double'",
+    "None"
+   ],
+   [
+    "'double'",
+    "3.0"
+   ]
+  ]
+ },
+ "SELECT typeof(x), x FROM (SELECT h AS x FROM kf_t UNION ALL SELECT '5' UNION ALL SELECT CAST(1 AS DECIMAL(25,1)))": {
+  "rows": [
+   [
+    "'decimal(25,1)'",
+    "None"
+   ],
+   [
+    "'decimal(25,1)'",
+    "Decimal('3.0')"
+   ],
+   [
+    "'decimal(25,1)'",
+    "Decimal('5.0')"
+   ],
+   [
+    "'decimal(25,1)'",
+    "Decimal('1.0')"
+   ]
+  ]
  }
 }

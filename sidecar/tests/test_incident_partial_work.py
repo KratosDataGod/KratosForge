@@ -24,7 +24,7 @@ def svc(tmp_path):
 
 def test_an_opening_isnt_lost_when_the_alert_outbox_is_busy(svc, monkeypatch):
     name = sorted(svc._project().entities)[0]
-    monkeypatch.setattr(svc, "meta_runs", lambda env, limit: [run(name, "failed", "r1")])
+    monkeypatch.setattr(svc, "meta_runs_by_entity", lambda env, limit: [run(name, "failed", "r1")])
     posted = []
     monkeypatch.setattr("fabric_desktop.platform_notify_service.post_teams", lambda url, title, lines: posted.append(title))
     settings = svc._settings

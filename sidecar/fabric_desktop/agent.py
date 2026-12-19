@@ -298,10 +298,12 @@ class Agent:
                 self.log.warning("couldn't open the incident list", extra=fields(env=env, error=f"{type(exc).__name__}: {exc}"))
                 continue
             evaluated: set[str] = set()
+            unseen: set[str] = set()
             try:
                 project = self.runtime._project()
-                runs = self.runtime.meta_runs(env, 2000)
                 specs = {n: e.spec for n, e in project.entities.items()}
+                runs = self.runtime.meta_runs_by_entity(env, evaluate.runs_needed(specs))
+                unseen = evaluate.unseen(mesh_mod.project_name(project), specs, runs)
                 # Inside the try: one environment that can't be evaluated must not lose the changes the
                 # environments before it already wrote, whose notices go out after the loop.
                 signals = evaluate.signals(mesh_mod.project_name(project), specs, runs, env, now=now,
@@ -317,7 +319,7 @@ class Agent:
             except Exception as exc:  # noqa: BLE001 - agent records unreadable: their incidents stay as they are
                 self.log.warning("couldn't read the agent records", extra=fields(env=env, error=f"{type(exc).__name__}: {exc}"))
             try:
-                changes = log.sync(signals, evaluated=evaluated, by=by)
+                changes = log.sync(signals, evaluated=evaluated, by=by, unseen=unseen)
                 if routing.escalate_after:
                     changes += log.escalate(routing.escalate_after, routing.escalate_to, by)
             except Exception as exc:  # noqa: BLE001 - an incident write must not stop the other environments; logged

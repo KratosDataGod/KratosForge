@@ -86,7 +86,7 @@ def test_a_check_tells_teams_only_when_asked(svc, monkeypatch):
     monkeypatch.setattr("fabric_desktop.platform_notify_service.post_teams", lambda url, title, lines: posted.append(title))
     settings = svc._settings
     svc._settings = lambda: {**settings(), "teams_webhook": "https://hook"}
-    monkeypatch.setattr(svc, "meta_runs", lambda env, limit: [_run("silver.customers", "failed", "r1")])
+    monkeypatch.setattr(svc, "meta_runs_by_entity", lambda env, limit: [_run("silver.customers", "failed", "r1")])
     out = svc.incidents_evaluate("dev")
     assert [c["change"] for c in out["changes"]] == ["opened"] and "notified" not in out
     watched = svc.incidents_watch()
@@ -94,11 +94,12 @@ def test_a_check_tells_teams_only_when_asked(svc, monkeypatch):
     assert not (svc.root / "alerts_outbox.sqlite").exists()
 
 
-def test_the_check_reads_the_latest_2000_runs(svc, monkeypatch):
+def test_the_check_reads_each_tables_newest_20_runs(svc, monkeypatch):
+    # It read the newest 2,000 runs of all tables, so a busy project hid a quiet table's failure (gap 1).
     asked = []
-    monkeypatch.setattr(svc, "meta_runs", lambda env, limit: asked.append((env, limit)) or [])
+    monkeypatch.setattr(svc, "meta_runs_by_entity", lambda env, limit: asked.append((env, limit)) or [])
     svc.incidents_evaluate("dev")
-    assert asked == [("dev", 2000)]
+    assert asked == [("dev", 20)]
 
 
 def test_the_queue_uses_the_last_100_fabric_jobs_as_last_checked(svc, monkeypatch):
@@ -171,7 +172,7 @@ def test_only_this_projects_assignments_set_how_critical_a_table_is(svc, monkeyp
     svc.workload_store.assign("meta:another:silver.customers", {"criticality": "critical"})
     svc.workload_store.assign(f"meta:{name}:silver.orders", {"criticality": "high"})
     svc.workload_store.assign(f"meta:{name}:gold.fact_sales", {"team": "Sales data"})  # no criticality
-    monkeypatch.setattr(svc, "meta_runs", lambda env, limit: [_run("silver.customers", "failed", "r1"),
+    monkeypatch.setattr(svc, "meta_runs_by_entity", lambda env, limit: [_run("silver.customers", "failed", "r1"),
                                                              _run("silver.orders", "failed", "r2")])
     assert len(svc.incidents_evaluate("dev")["changes"]) == 2
     crit = {i["name"]: i.get("criticality") or "" for i in svc._incident_log("dev").active()}
@@ -238,7 +239,7 @@ def test_the_log_says_whether_the_platform_will_be_asked_again(svc, monkeypatch,
 @pytest.mark.parametrize("live, checks", [(True, False), (False, True)])
 def test_only_a_live_agent_that_checks_incidents_leaves_the_check_to_it(svc, monkeypatch, live, checks):
     _agent(svc, live=live, checks=checks)
-    monkeypatch.setattr(svc, "meta_runs", lambda env, limit: [])
+    monkeypatch.setattr(svc, "meta_runs_by_entity", lambda env, limit: [])
     [dev] = [e for e in svc.incidents_watch()["envs"] if e["env"] == "dev"]
     assert dev["mode"] == "app" and dev["agents"] == [] and "changes" in dev  # this app checked it
 

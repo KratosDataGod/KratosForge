@@ -32,7 +32,7 @@ from sqlglot.errors import ParseError, SqlglotError, TokenError
 
 from . import sql_dialects
 
-RULES_VERSION = "2026.12.08"
+RULES_VERSION = "2026.12.19"
 _DOCS = "https://docs.snowflake.com/en/sql-reference"
 
 VERDICTS = ("translated", "difference", "not_translatable")
@@ -770,6 +770,69 @@ def _flattened(source: exp.Expression, path: str, outer: bool) -> exp.Expression
                       [this])
 
 
+# SFX-089: the ARRAY functions take an ARRAY, and Snowflake casts a VARIANT given to one to ARRAY (v:tags in
+# ARRAY_CONTAINS('vip'::VARIANT, v:tags)); DuckDB stopped on JSON with a binder error, or ARRAY_SLICE cut the JSON
+# text ('['). The slots that hold an array, by function. ARRAY_SIZE reads JSON itself (NULL for a non-array).
+_ARRAY_SLOTS: dict[type[exp.Expression], tuple[str, ...]] = {
+    exp.ArrayContains: ("this",), exp.ArrayPosition: ("this",), exp.ArrayOverlaps: ("this", "expression"),
+    exp.ArrayToString: ("this",), exp.ArraySlice: ("this",), exp.ArrayDistinct: ("this",),
+    exp.ArrayExcept: ("this", "expression"), exp.ArrayAppend: ("this",), exp.ArrayPrepend: ("this",),
+    exp.ArrayConcat: ("this", "expressions"), exp.ArrayIntersect: ("expressions",), exp.ArrayCompact: ("this",),
+    exp.ArrayMax: ("this",), exp.ArrayMin: ("this",), exp.ArrayInsert: ("this",),
+    exp.ArrayRemove: ("this",), exp.ArrayRemoveAt: ("this",), exp.ArrayReverse: ("this",), exp.ArraySum: ("this",),
+    exp.ArraysZip: ("expressions",), exp.Transform: ("this",), exp.ArrayFilter: ("this",), exp.Reduce: ("this",),
+}
+# ARRAY_SORT: sqlglot 30.23 reads it as SortArray, 30.27 as ArraySort
+_ARRAY_SLOTS.update({kind: ("this",) for name in ("SortArray", "ArraySort")
+                     if isinstance(kind := getattr(exp, name, None), type)})
+_NOT_AN_ARRAY = _refuse("SFN-088", "A VARIANT that isn't an array given to an ARRAY function", (
+    "Snowflake casts a VARIANT given to an ARRAY function to ARRAY, and that cast fails for an object, string, "
+    "number or boolean. Check the value first (IS_ARRAY(v)), or give the function the array inside it."))
+
+
+def _plainly_variant(node: exp.Expression) -> bool:
+    """A VARIANT as written in Snowflake, before the rewrites: a path (v:a, v['a'], v:a[0]), PARSE_JSON or
+    TRY_PARSE_JSON, GET with a key, or a cast to VARIANT, maybe in parentheses."""
+    while isinstance(node, exp.Paren):
+        node = node.this
+    if isinstance(node, (exp.JSONExtract, exp.ParseJSON)):
+        return True
+    if isinstance(node, exp.GetExtract) and isinstance(node.expression, exp.Literal) and node.expression.is_string:
+        return True
+    if isinstance(node, (exp.Cast, exp.TryCast)) and node.to.this == exp.DataType.Type.VARIANT:
+        return True
+    if isinstance(node, exp.Bracket) and len(node.expressions) == 1 and isinstance(node.expressions[0], exp.Literal) \
+            and node.expressions[0].is_string:
+        return True  # v['key'] reads an OBJECT or VARIANT by its key, and gives a VARIANT
+    return isinstance(node, (exp.Bracket, exp.Dot)) and _plainly_variant(node.this)
+
+
+def _variant_array_arguments(statement: exp.Expression) -> None:
+    """SFX-089: a VARIANT given to an ARRAY function where it takes an array is cast to ARRAY, as Snowflake casts
+    it (SFX-024 then makes it a list of VARIANT values). One that holds an object, string, number or boolean stops
+    by name (SFN-088), where Snowflake's cast fails. The value is read once. ARRAY_CONTAINS and ARRAY_POSITION
+    compare such a list's elements, which come from JSON, with the value made a VARIANT the same way (through
+    JSON), so 2 finds the JSON 2 (DuckDB compared an INTEGER VARIANT with a UBIGINT one, and found nothing)."""
+    from .sql import _with_args
+    guard = ("(list_transform([fj_arg0], lambda kf_a: CASE WHEN json_type(CAST(kf_a AS JSON)) NOT IN ('ARRAY', 'NULL') "
+             f"THEN CAST({_stop_sql(_NOT_AN_ARRAY)} AS JSON) ELSE CAST(kf_a AS JSON) END))[1]")
+    for node in list(statement.find_all(*_ARRAY_SLOTS)):
+        cast_any = False
+        for slot in _ARRAY_SLOTS[type(node)]:
+            given = node.args.get(slot)
+            for arg in (given if isinstance(given, list) else [given]):
+                if isinstance(arg, exp.Expression) and _plainly_variant(arg):
+                    arg.replace(exp.Cast(this=_with_args(guard, [arg.copy()]), to=exp.DataType.build("ARRAY")))
+                    cast_any = True
+                elif isinstance(arg, (exp.Cast, exp.TryCast)) and arg.to.this == exp.DataType.Type.ARRAY \
+                        and not arg.to.expressions and _plainly_variant(arg.this):
+                    cast_any = True  # v:n::ARRAY, written
+        value = node.args.get("expression")
+        if cast_any and isinstance(node, (exp.ArrayContains, exp.ArrayPosition)) and isinstance(value, exp.Expression):
+            value.replace(exp.Cast(this=exp.Cast(this=value.copy(), to=exp.DataType.build("JSON")),
+                                   to=exp.DataType.build("VARIANT")))
+
+
 def _rewrite_flatten(statement: exp.Expression) -> None:
     """SFX-001: LATERAL FLATTEN and TABLE(FLATTEN(...)) become a lateral subquery over DuckDB's json_each
     with Snowflake's columns and OUTER rule (see _flattened)."""
@@ -1015,9 +1078,35 @@ _TIME_TEXT = (
     "|| LPAD(CAST(ABS(kf_o) % 3600 // 60 AS VARCHAR), 2, '0')))[1] "
     "WHEN TYPEOF(kf_v) = 'TIME' THEN STRFTIME(DATE '2000-01-01' + TRY_CAST(kf_v AS TIME), '%H:%M:%S') "
     "ELSE kf_else END")
+# SFX-088: Snowflake casts an ARRAY to text as its JSON (["a","b"], [2,1]) and a VARIANT holding a string to the
+# string itself (TO_VARCHAR); DuckDB wrote a list its own way ([a, b], [2, 1]) and kept a JSON string's quotes
+# ("new", as FLATTEN's VALUE gave it). A list of whole numbers, text, booleans, dates or VARIANT values is written
+# as JSON; a list of another type (decimals, floats, timestamps, nested lists), or one holding an SQL NULL (which
+# Snowflake writes as undefined), stops by name (SFN-087). TYPEOF folds when the query is planned, so a value of
+# another type takes kf_else; each branch binds for any type (TRY_CAST to VARCHAR[] is NULL for a non-list).
+_ARRAY_TEXT_STOP = _refuse("SFN-087", "An ARRAY cast to text that holds a NULL or values of another type", (
+    "Snowflake writes an ARRAY cast to text as JSON. This PC writes it the same way for whole numbers, text, "
+    "booleans, dates and VARIANT values, but not for an SQL NULL (Snowflake writes undefined), decimals, floats, "
+    "timestamps or nested arrays, whose text in Snowflake can differ. Use TO_JSON(ARRAY_COMPACT(a)), or ARRAY_TO_STRING."))
+_LIST_JSON = ('^(BOOLEAN|TINYINT|SMALLINT|INTEGER|BIGINT|HUGEINT|UTINYINT|USMALLINT|UINTEGER|UBIGINT|VARCHAR|DATE|'
+              'VARIANT|JSON|"NULL")[[][]]$')  # [[] and []] match a [ and a ], with no escapes to read twice
+_JSON_TEXT = ("(LIST_TRANSFORM([TRY_CAST(kf_v AS JSON)], lambda kf_j: "
+              "CASE WHEN JSON_TYPE(kf_j) = 'VARCHAR' THEN kf_j ->> '$' WHEN JSON_TYPE(kf_j) = 'NULL' THEN NULL "
+              "ELSE CAST(kf_j AS VARCHAR) END))[1]")
+_SEMI_STRUCTURED_TEXT = (
+    f"CASE WHEN TYPEOF(kf_v) = 'JSON' THEN {_JSON_TEXT} "
+    "WHEN TYPEOF(kf_v) LIKE '%[]' THEN CASE WHEN kf_v IS NULL THEN NULL "
+    f"WHEN NOT REGEXP_MATCHES(TYPEOF(kf_v), '{_LIST_JSON}') "
+    "OR LIST_AGGREGATE(TRY_CAST(kf_v AS VARCHAR[]), 'count') < LEN(TRY_CAST(kf_v AS VARCHAR[])) "
+    f"THEN {_stop_sql(_ARRAY_TEXT_STOP)} ELSE CAST(TO_JSON(kf_v) AS VARCHAR) END "
+    "ELSE kf_else END")
+
+
 def _as_time_text(value: exp.Expression, otherwise: exp.Expression) -> exp.Expression:
-    """_TIME_TEXT over ``value``, read once; ``otherwise`` (naming kf_v) for any other type."""
-    tree = cast(exp.Expression, sqlglot.parse_one(f"(LIST_TRANSFORM([kf_arg], lambda kf_v: {_TIME_TEXT}))[1]",
+    """_TIME_TEXT over ``value``, read once; ``otherwise`` (naming kf_v) for any other type, after SFX-088's
+    text of a JSON value or a list (_SEMI_STRUCTURED_TEXT)."""
+    template = _TIME_TEXT.replace("kf_else", f"({_SEMI_STRUCTURED_TEXT})")
+    tree = cast(exp.Expression, sqlglot.parse_one(f"(LIST_TRANSFORM([kf_arg], lambda kf_v: {template}))[1]",
                                                   read="duckdb"))
     for column in list(tree.find_all(exp.Column)):
         if column.name == "kf_arg" and not column.table:
@@ -1920,6 +2009,7 @@ def _variant_text(statement: exp.Expression) -> None:
     """SFX-025: a VARIANT column holding an object or array, cast to text (or TO_VARCHAR with no format), is
     JSON text, as Snowflake's TO_VARCHAR gives it; DuckDB writes its own VARIANT its own way ({'k': 1}).
     Run first, so only a cast written in the query is read (not one another rewrite writes)."""
+    from .sql import _with_args
     for to_text_node in list(statement.find_all(exp.Cast, exp.TryCast, exp.ToChar)):
         to_text = (isinstance(to_text_node, exp.ToChar) and to_text_node.args.get("format") is None
                    and not to_text_node.args.get("nlsparam")) or (isinstance(to_text_node, exp.Cast)
@@ -1934,9 +2024,15 @@ def _variant_text(statement: exp.Expression) -> None:
                 exp.RegexpLike(this=kind, expression=exp.Literal.string("^(OBJECT|ARRAY)")))
             # TRY_CAST: DuckDB may work out a shared part of several columns once for every row, before the
             # CASE picks its branch, and a text column that isn't JSON mustn't stop the query there
-            written: exp.Expression = exp.Case(ifs=[exp.If(this=compound, true=exp.Cast(
-                this=exp.TryCast(this=column.copy(), to=exp.DataType.build("JSON")),
-                to=to_text_node.to.copy() if isinstance(to_text_node, exp.Cast) else exp.DataType.build("VARCHAR")))],
+            text_type = to_text_node.to.copy() if isinstance(to_text_node, exp.Cast) else exp.DataType.build("VARCHAR")
+            # SFX-088: a JSON column (FLATTEN's VALUE) holding a string is the string, without its quotes
+            json_text = _with_args(_JSON_TEXT.replace("kf_v", "fj_arg0"), [column.copy()])
+            written: exp.Expression = exp.Case(ifs=[
+                exp.If(this=compound, true=exp.Cast(
+                    this=exp.TryCast(this=column.copy(), to=exp.DataType.build("JSON")), to=text_type)),
+                exp.If(this=exp.EQ(this=exp.Anonymous(this="typeof", expressions=[column.copy()]),
+                                   expression=exp.Literal.string("JSON")),
+                       true=exp.Cast(this=json_text, to=text_type.copy()))],
                 default=to_text_node.copy())
             _keep_name(to_text_node)
             to_text_node.replace(written)
@@ -4664,6 +4760,16 @@ CATALOG = (
                 "call them unequal. Two arrays or objects are equal when their JSON text is, so an object's keys "
                 "count in the order they're written. A whole number past 2^53 compared with a decimal is compared "
                 "as a DOUBLE.")),
+    ("SFX-088", "Rewritten", ("An ARRAY cast to text (::VARCHAR, TO_VARCHAR, ||, CONCAT) is its JSON text, "
+                "as Snowflake writes it ([\"a\",\"b\"], [2,1]), for an array of whole numbers, text, booleans, dates or "
+                "VARIANT values; DuckDB wrote [a, b]. A VARIANT value holding a string (FLATTEN's VALUE) cast to text "
+                "is the string without its quotes. Other arrays stop (SFN-087).")),
+    ("SFX-089", "Rewritten", ("A VARIANT (a path such as v:tags, PARSE_JSON, a cast to VARIANT) given to an "
+                "ARRAY function where it takes an array (ARRAY_CONTAINS, ARRAY_POSITION, ARRAY_SLICE, ARRAY_TO_STRING, "
+                "ARRAY_CAT, ARRAYS_OVERLAP, TRANSFORM, FILTER and the rest) is cast to ARRAY, as Snowflake casts it; "
+                "DuckDB stopped with a binder error, and ARRAY_SLICE cut the JSON text. ARRAY_CONTAINS and "
+                "ARRAY_POSITION over such an array find a number whatever its type (2 finds the JSON 2). One that "
+                "holds an object, string, number or boolean stops (SFN-088).")),
     ("SFX-086", "Rewritten", ("$1, $2, ... read a column of the FROM clause by its position (SELECT $1, $2 FROM "
                 "VALUES (1, 'one')), in the SELECT list, WHERE and ON. A bare $1 in the SELECT list is named $1, "
                 "as in Snowflake.")),
@@ -4797,6 +4903,12 @@ CATALOG = (
     ("SFN-086", "Runs only in Snowflake", ("<, >, BETWEEN, GREATEST, LEAST, MIN, MAX or ORDER BY of VARIANT values "
                 "of different types, or of arrays and objects: Snowflake documents no order between them (SFX-087), "
                 "so the query stops on the first such pair.")),
+    ("SFN-087", "Runs only in Snowflake", ("An ARRAY cast to text (::VARCHAR, TO_VARCHAR, ||, CONCAT) that holds an "
+                "SQL NULL, which Snowflake writes as undefined, or decimals, floats, timestamps or nested arrays, "
+                "whose JSON text in Snowflake can differ (SFX-088): the query stops at the first such array.")),
+    ("SFN-088", "Runs only in Snowflake", ("A VARIANT holding an object, string, number or boolean given to an "
+                "ARRAY function where it takes an array: Snowflake's cast of it to ARRAY fails (SFX-089), so the "
+                "query stops at the first such value.")),
     ("SFN-099", "Runs only in Snowflake", "Any other Snowflake command sqlglot can't read as a statement."),
 )
 
@@ -4849,6 +4961,7 @@ def _statement(n: int, statement: exp.Expression, tables: Tables | None = None) 
         _ltz_text_unspaced(tree)
         _mark_offsets_and_json(tree)
         _variant_text(tree)
+        _variant_array_arguments(tree)
         _rewrite_flatten(tree)
         _refuse_number_formats(tree)
         _rewrite_number_scales(tree)

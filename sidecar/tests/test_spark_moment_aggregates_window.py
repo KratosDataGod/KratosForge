@@ -139,3 +139,14 @@ def test_constant_corr_is_null(run):
     """Spark 3.5.3's answer; Spark 4's ANSI default stops with DIVIDE_BY_ZERO instead."""
     query = "SELECT corr(x, id) FROM VALUES (1, 1.0D), (2, 1.0D) AS t(id, x)"
     assert run(query) == [[None]]
+
+
+def test_dataframe_skewness_of_two_and_three_values(ns):
+    """Spark gives 0.0 for two different values, and sqrt(n) * m3 / m2^1.5 for 1, 2, 4 (Fourth, WR-1060)."""
+    spark = ns["spark"]
+    two = spark.createDataFrame([(1.0,), (3.0,)], "x double")
+    three = spark.createDataFrame([(1.0,), (2.0,), (4.0,)], "x double")
+    assert two.agg(ns["F"].skewness("x")).collect()[0][0] == 0.0
+    assert three.agg(ns["F"].skewness("x")).collect()[0][0] == pytest.approx(
+        0.38180177416060485
+    )

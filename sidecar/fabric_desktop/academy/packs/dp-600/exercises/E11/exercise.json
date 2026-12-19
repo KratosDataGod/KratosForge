@@ -1,0 +1,222 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "settings.json",
+  "reset": "Reset puts the original settings.json back.",
+  "id": "E11",
+  "title": "Security design matrix for a regional retailer",
+  "objectives": [
+    "1.1.3"
+  ],
+  "mode": "challenge",
+  "minutes": 30,
+  "prerequisites": [
+    "E01",
+    "E03"
+  ],
+  "objective_text": "Design the access matrix for one semantic model: workspace role, item permissions, row-level security role and the right kind of group for each of five personas, and predict how overlapping and missing RLS roles behave.",
+  "scenario": "A regional retailer is rolling out the Retail Sales semantic model through an app. Regional managers must see only their region, the head of retail sees everything, North analysts build their own reports but stay inside the North, and the BI team maintains the model. The directory has both security groups and Microsoft 365 groups with similar names. Security wants the design on one page before anything is set.",
+  "engine_label": "Simulation of service behaviour: a model of a semantic model's access design (roles, permissions, RLS membership), checked on this PC",
+  "verifies": [
+    "Simulation of service behaviour: your matrix gives each persona the least workspace role and item permissions for their work, keeps every reader and builder inside an RLS role with a supported group type, gives the head of retail an unfiltered role, and your answers on overlapping and missing roles follow the row-level security, workspace roles and Build pages, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That any role, permission or RLS membership exists in the service: nothing is set here.",
+    "The DAX filter expressions, which are given; writing and testing them is in E05, E06 and E10.",
+    "Object-level and column-level security, and how an app's audiences are set up.",
+    "Licences and capacity for app readers and report authors."
+  ],
+  "expected": {
+    "description": "Managers and Zoe: no workspace role (or Viewer), Read, RLS North / South / AllRegions with SG-North-Managers, SG-South-Managers and zoe@contoso.example. NorthAnalysts: Read and Build, North, SG-North-Analysts. ModelDevelopers: Contributor, no RLS. Kai sees North and South; an unmapped Viewer sees no rows."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "fail": "Someone's workspace role or model permissions don't fit their work.",
+      "pass": "Workspace roles and permissions are least privilege.",
+      "rules": [
+        {
+          "path": "personas.NorthManagers.workspace_role",
+          "one_of": [
+            null,
+            "Viewer"
+          ],
+          "why": "App readers need no workspace role, and Contributor or above would switch off RLS."
+        },
+        {
+          "path": "personas.NorthManagers.model_permissions",
+          "contains": "Read",
+          "why": "Reading reports needs Read on the model."
+        },
+        {
+          "path": "personas.NorthManagers.model_permissions",
+          "not_contains": "Build",
+          "why": "Readers build nothing; Build would let them export underlying data."
+        },
+        {
+          "path": "personas.SouthManagers.workspace_role",
+          "one_of": [
+            null,
+            "Viewer"
+          ],
+          "why": "App readers need no workspace role, and Contributor or above would switch off RLS."
+        },
+        {
+          "path": "personas.SouthManagers.model_permissions",
+          "contains": "Read",
+          "why": "Reading reports needs Read on the model."
+        },
+        {
+          "path": "personas.SouthManagers.model_permissions",
+          "not_contains": "Build",
+          "why": "Readers build nothing; Build would let them export underlying data."
+        },
+        {
+          "path": "personas.HeadOfRetail.workspace_role",
+          "one_of": [
+            null,
+            "Viewer"
+          ],
+          "why": "App readers need no workspace role, and Contributor or above would switch off RLS."
+        },
+        {
+          "path": "personas.HeadOfRetail.model_permissions",
+          "contains": "Read",
+          "why": "Reading reports needs Read on the model."
+        },
+        {
+          "path": "personas.HeadOfRetail.model_permissions",
+          "not_contains": "Build",
+          "why": "Readers build nothing; Build would let them export underlying data."
+        },
+        {
+          "path": "personas.NorthAnalysts.workspace_role",
+          "one_of": [
+            null,
+            "Viewer"
+          ],
+          "why": "A role in Retail BI isn't needed to build on the model, and Contributor or above would switch off RLS."
+        },
+        {
+          "path": "personas.NorthAnalysts.model_permissions",
+          "contains": "Build",
+          "why": "Building their own reports needs Build."
+        },
+        {
+          "path": "personas.NorthAnalysts.model_permissions",
+          "not_contains": "Write",
+          "why": "They don't change the model."
+        },
+        {
+          "path": "personas.ModelDevelopers.workspace_role",
+          "equals": "Contributor",
+          "why": "Editing the model in the workspace needs at least Contributor; Member would add app publishing and adding people, which they don't do."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "fail": "Someone's rows aren't filtered the way the design needs, or the RLS member is a group type that can't be used.",
+      "pass": "Every reader and builder is in the right RLS role with a supported member.",
+      "rules": [
+        {
+          "path": "personas.NorthManagers.rls_roles",
+          "equals": [
+            "North"
+          ],
+          "why": "North managers see North rows."
+        },
+        {
+          "path": "personas.SouthManagers.rls_roles",
+          "equals": [
+            "South"
+          ],
+          "why": "South managers see South rows."
+        },
+        {
+          "path": "personas.HeadOfRetail.rls_roles",
+          "equals": [
+            "AllRegions"
+          ],
+          "why": "A Viewer in no RLS role sees no data, so Zoe needs a role without a filter."
+        },
+        {
+          "path": "personas.NorthAnalysts.rls_roles",
+          "equals": [
+            "North"
+          ],
+          "why": "RLS still applies to Viewers and people with Build, so the analysts need the North role too."
+        },
+        {
+          "path": "personas.NorthManagers.rls_member",
+          "equals": "SG-North-Managers",
+          "why": "Microsoft 365 groups can't be added to RLS roles; use the security group."
+        },
+        {
+          "path": "personas.SouthManagers.rls_member",
+          "equals": "SG-South-Managers",
+          "why": "South managers' security group."
+        },
+        {
+          "path": "personas.HeadOfRetail.rls_member",
+          "equals": "zoe@contoso.example",
+          "why": "Zoe is added by name."
+        },
+        {
+          "path": "personas.NorthAnalysts.rls_member",
+          "equals": "SG-North-Analysts",
+          "why": "North analysts' security group."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "fail": "Your predictions about overlapping and missing RLS roles are off.",
+      "pass": "You know how RLS roles combine and what no role means.",
+      "rules": [
+        {
+          "path": "questions.kai_in_north_and_south_sees_answer",
+          "contains": "North",
+          "why": "A user can belong to several roles and the roles are additive."
+        },
+        {
+          "path": "questions.kai_in_north_and_south_sees_answer",
+          "contains": "South",
+          "why": "Additive roles give him South as well."
+        },
+        {
+          "path": "questions.kai_in_north_and_south_sees_answer",
+          "count": 2,
+          "why": "Only the two regions his roles grant."
+        },
+        {
+          "path": "questions.unmapped_viewer_sees_answer",
+          "equals": "no_rows",
+          "why": "Users in no RLS role see no data, because RLS is enforced but no role matches."
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "Decide each persona's workspace role first, remembering which roles RLS doesn't apply to.",
+    "Check the directory column: which group type can't be a member of an RLS role? And what does a Viewer in no role see, which matters for Zoe?",
+    "Does Build switch off RLS? Re-read the row-level security page's sentence about Viewers with Build and Analyze in Excel."
+  ],
+  "explanation": "RLS only restricts Viewers and people without a workspace role, so everyone who must be filtered stays below Contributor: the managers and Zoe get Read through the app, the North analysts get Read and Build. Build doesn't switch RLS off, so the analysts still need the North role. Because users in no role see no data, Zoe needs a role without a filter rather than no role. Microsoft 365 groups can't be RLS members, so the North managers go in through SG-North-Managers, not North Team. Roles are additive, so Kai, in both regional groups, sees North and South. The model developers edit the model, which takes Contributor, and RLS doesn't apply to them, which is expected for people who maintain the roles.",
+  "remediation": [
+    "https://learn.microsoft.com/en-us/fabric/security/service-admin-row-level-security",
+    "https://learn.microsoft.com/en-us/power-bi/collaborate-share/service-roles-new-workspaces",
+    "https://learn.microsoft.com/en-us/power-bi/connect-data/service-datasets-build-permissions"
+  ],
+  "review_notes": [
+    "Checked on Learn 2026-12-11 (service-admin-row-level-security, last updated 2026-05-13): RLS only restricts Viewers, not Admin, Member or Contributor; Viewers with Build are still restricted; members are users or security groups; Microsoft 365 groups aren't supported in RLS roles; roles are additive; users in no role typically see no data.",
+    "Checked on Learn 2026-12-11 (service-roles-new-workspaces, service-datasets-build-permissions): Contributor creates and edits content and brings Build; Member adds app publishing and adding people; Build lets users build new content.",
+    "Distinct from DP-700 C3 (warehouse release with RLS predicate, column grants and masking): this one is the semantic model RLS membership and group-type design."
+  ]
+}

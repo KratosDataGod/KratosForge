@@ -1,0 +1,206 @@
+{
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "stem": "Lumen Freight's BI team wants to deploy semantic models from Visual Studio to workspaces on their Fabric capacity. Nobody has changed the XMLA endpoint since the capacity was created. What do they need to do first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing: the XMLA endpoint is read-write by default on every capacity"
+        },
+        {
+          "id": "b",
+          "text": "Have an admin set the capacity's XMLA Endpoint setting to Read Write, which then applies to every workspace and semantic model on that capacity"
+        },
+        {
+          "id": "c",
+          "text": "Turn on read-write in each workspace's settings, one workspace at a time"
+        },
+        {
+          "id": "d",
+          "text": "Give the deploying developer the Build permission on each target semantic model"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Read-only connectivity is enabled by default for the semantic models workload in a capacity. Write operations, such as deploying from Visual Studio, need the XMLA Endpoint setting set to Read Write in the capacity's workload settings, and that setting applies to all workspaces and semantic models assigned to the capacity. Build is a read permission; it doesn't allow deployment.",
+      "source": "https://learn.microsoft.com/fabric/enterprise/powerbi/service-premium-connect-tools"
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "stem": "Priya publishes Fleet.pbix from Power BI Desktop to a workspace on the capacity, then uses Tabular Editor over the XMLA endpoint to add a perspective. A week later a colleague tries to download the model from the service as a .pbix to make a quick change in Desktop. What happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The download works and includes Priya's perspective"
+        },
+        {
+          "id": "b",
+          "text": "The download works, but Priya's perspective is removed from the file"
+        },
+        {
+          "id": "c",
+          "text": "The model can't be downloaded back as a .pbix, because it was changed by an XMLA write operation; the team should work from the original .pbix they kept"
+        },
+        {
+          "id": "d",
+          "text": "The download works only for workspace admins"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Microsoft's page says a write operation on a semantic model authored in Power BI Desktop currently prevents it from being downloaded back as a PBIX file, and tells you to retain your original PBIX file.",
+      "source": "https://learn.microsoft.com/fabric/enterprise/powerbi/service-premium-connect-tools"
+    },
+    {
+      "id": "q3",
+      "type": "multiple",
+      "stem": "Which of these require the XMLA endpoint to be set to Read Write? Pick three.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Deploying a new semantic model from Visual Studio"
+        },
+        {
+          "id": "b",
+          "text": "Running DAX queries against a model from SQL Server Management Studio"
+        },
+        {
+          "id": "c",
+          "text": "Deploying with the Analysis Services Deployment Wizard"
+        },
+        {
+          "id": "d",
+          "text": "Running PowerShell cmdlets that manage the model"
+        },
+        {
+          "id": "e",
+          "text": "Browsing a model's data in Excel with Build permission"
+        }
+      ],
+      "answer": [
+        "a",
+        "c",
+        "d"
+      ],
+      "explanation": "The page lists Visual Studio deployment, the Deployment Wizard and PowerShell as requiring XMLA read-write. SSMS needs only read-only for query operations (read-write only for scripting metadata), and reading data for consumption needs Build permission, not write access.",
+      "source": "https://learn.microsoft.com/fabric/enterprise/powerbi/service-premium-connect-tools"
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "stem": "Lumen's pipeline deploys a new semantic model's metadata over the XMLA endpoint. The deployment succeeds, but the first refresh fails. The model connects to an Azure SQL database. What's the most likely cause?",
+      "options": [
+        {
+          "id": "a",
+          "text": "XMLA metadata can't create data source connections"
+        },
+        {
+          "id": "b",
+          "text": "Data source credentials can't be set through the XMLA endpoint; nobody has entered them in the semantic model's settings in the service yet"
+        },
+        {
+          "id": "c",
+          "text": "Refreshes through the XMLA endpoint are limited to 48 a day"
+        },
+        {
+          "id": "d",
+          "text": "The model must be downloaded as a .pbix and republished from Desktop before it can refresh"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Metadata deployed through the XMLA endpoint can create connections to data sources, but it can't set their credentials. They're set afterwards in the semantic model's settings in the service, and until they are, processing fails even though the metadata deployment succeeded. XMLA refreshes aren't limited to 48 a day.",
+      "source": "https://learn.microsoft.com/fabric/enterprise/powerbi/service-premium-connect-tools"
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "stem": "The team will manage a 6 GB (compressed) semantic model with XMLA write operations. Which model setting does Microsoft recommend, and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Enable the model for large models, because it reduces the overhead of write operations and makes them faster"
+        },
+        {
+          "id": "b",
+          "text": "Switch the model to DirectQuery, because XMLA can't write to import models"
+        },
+        {
+          "id": "c",
+          "text": "Turn off enhanced metadata, because XMLA writes need the older model format"
+        },
+        {
+          "id": "d",
+          "text": "Set the workspace to Pro, because XMLA writes don't use capacity resources"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "When you use the XMLA endpoint for write operations, Microsoft recommends enabling the semantic model for large models: it reduces the overhead of write operations, and for models over 1 GB after compression the difference can be significant. XMLA write operations on Desktop-authored models require enhanced metadata, not the reverse.",
+      "source": "https://learn.microsoft.com/fabric/enterprise/powerbi/service-premium-connect-tools"
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "stem": "An analyst has no workspace role but has Build permission on the Fleet semantic model, and no model role applies to her. What can she do through the XMLA endpoint?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing: XMLA needs at least the Contributor role"
+        },
+        {
+          "id": "b",
+          "text": "Connect and browse the model for data consumption and visualization, like an Analysis Services database reader"
+        },
+        {
+          "id": "c",
+          "text": "Change and deploy the model's metadata, like an Analysis Services database admin"
+        },
+        {
+          "id": "d",
+          "text": "Only run refreshes"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Users with Build permission on a semantic model are equivalent to Analysis Services database readers: they can connect to and browse it for consumption and visualization, and Build is required for read access through the XMLA endpoint. Workspace contributors and above have Write permission, effectively database admins.",
+      "source": "https://learn.microsoft.com/fabric/enterprise/powerbi/service-premium-connect-tools"
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "stem": "Which workspace connection string should a tool use to reach the workspace Fleet Analytics in the user's own tenant through the XMLA endpoint?",
+      "options": [
+        {
+          "id": "a",
+          "text": "https://app.powerbi.com/groups/Fleet Analytics"
+        },
+        {
+          "id": "b",
+          "text": "powerbi://api.powerbi.com/v1.0/myorg/Fleet%20Analytics"
+        },
+        {
+          "id": "c",
+          "text": "asazure://api.powerbi.com/Fleet Analytics"
+        },
+        {
+          "id": "d",
+          "text": "powerbi://api.powerbi.com/v1.0/Fleet Analytics/myorg"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The workspace connection URL is powerbi://api.powerbi.com/v1.0/[tenant name]/[workspace name]. In your home tenant the tenant part can be myorg, and workspace names are URI-encoded, so the space becomes %20.",
+      "source": "https://learn.microsoft.com/fabric/enterprise/powerbi/service-premium-connect-tools"
+    }
+  ]
+}

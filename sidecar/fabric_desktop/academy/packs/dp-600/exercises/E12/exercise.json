@@ -1,0 +1,125 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "settings.json",
+  "reset": "Reset puts the original settings.json back.",
+  "id": "E12",
+  "title": "Apply sensitivity labels and predict downstream inheritance",
+  "objectives": [
+    "1.1.4"
+  ],
+  "mode": "guided",
+  "minutes": 20,
+  "prerequisites": [],
+  "objective_text": "Decide who can apply a sensitivity label to Power BI items, and predict which reports, dashboards, Fabric items and exports end up with a semantic model's new label under user consent downstream inheritance.",
+  "scenario": "The Store Sales semantic model now holds store-level margins, and governance asked Priya to label it Confidential and apply the label downstream. Before she does, the BI lead wants to know who else could have labelled it, which reports and dashboards will carry Confidential afterwards, and what happens to the files people export.",
+  "engine_label": "Simulation of service behaviour: a model of sensitivity label rights and downstream inheritance, checked on this PC",
+  "verifies": [
+    "Simulation of service behaviour: your answers follow the apply-labels and information protection pages (edit permission and a Pro or Premium Per User licence to label; supported and unsupported inheritance directions; export paths that keep the label) and the downstream inheritance page (user consent needs edit permission on each downstream item; manual and more restrictive labels are kept), checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That any label is applied: nothing runs and no label policy is read here.",
+    "Fully automated downstream inheritance, inheritance from data sources, and default or mandatory labelling.",
+    "Label protection settings such as encryption, and what a label does to access after export."
+  ],
+  "expected": {
+    "description": "Viktor false, Lars false. Store KPIs Confidential; Exec Board none; Store Staffing General; Store Margins Highly Confidential; notebook none; PDF Confidential; .pbix Confidential; .csv none."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "fail": "Some answers about who can apply a label are wrong.",
+      "pass": "You know what a person needs to label a Power BI item.",
+      "rules": [
+        {
+          "path": "cases.viktor_viewer_labels_model.allowed",
+          "equals": false,
+          "why": "Applying a label needs edit permission on the item; a Viewer doesn't have it."
+        },
+        {
+          "path": "cases.lars_free_licence_labels_report.allowed",
+          "equals": false,
+          "why": "Labelling a Power BI item needs a Pro or Premium Per User licence, whatever the capacity."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "fail": "Some items don't end up with the label you'd expect from downstream inheritance.",
+      "pass": "You know where the label flows in user consent mode.",
+      "rules": [
+        {
+          "path": "cases.report_same_workspace_unlabelled.label",
+          "equals": "Confidential",
+          "why": "In user consent mode the label flows to downstream items where Priya has edit permission; she's a Contributor in Sales."
+        },
+        {
+          "path": "cases.dashboard_exec_workspace.label",
+          "equals": "none",
+          "why": "In user consent mode a downstream item is labelled only if the user has edit permission there (Admin, Member or Contributor); Priya is a Viewer in Exec."
+        },
+        {
+          "path": "cases.report_manual_general.label",
+          "equals": "General",
+          "why": "Downstream inheritance never overwrites a label applied manually."
+        },
+        {
+          "path": "cases.report_highly_confidential.label",
+          "equals": "Highly Confidential",
+          "why": "Downstream inheritance never replaces a label with a less restrictive one."
+        },
+        {
+          "path": "cases.notebook_reads_model.label",
+          "equals": "none",
+          "why": "Downstream inheritance from a Power BI item to a Fabric item isn't supported."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "fail": "Some exports don't carry the labels you said.",
+      "pass": "You know which export paths keep the label.",
+      "rules": [
+        {
+          "path": "cases.export_pdf.label",
+          "equals": "Confidential",
+          "why": "Export to PDF is a supported path: the label stays with the file."
+        },
+        {
+          "path": "cases.download_pbix.label",
+          "equals": "Confidential",
+          "why": "Download to a .pbix file is a supported path: the label stays with it."
+        },
+        {
+          "path": "cases.export_csv.label",
+          "equals": "none",
+          "why": "Export to .csv isn't a supported path, so the file leaves without the label."
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "The apply-labels page lists two requirements for the person applying a label. Check each of Viktor and Lars against both.",
+    "In user consent mode, what must be true of the person and each downstream item for the label to land there? And in which direction (Power BI to Fabric, or Fabric to Power BI) does inheritance not run?",
+    "The information protection page lists the export paths where a label stays with the data. Is .csv on it?"
+  ],
+  "explanation": "To apply a label you need edit permission on the item and, for Power BI items, a Pro or Premium Per User licence, so neither Viktor (Viewer) nor Lars (free licence) can. In the default user consent mode Priya's tick applies the label only to downstream items where she has edit permission, so Store KPIs in Sales becomes Confidential while the Exec Board dashboard, in a workspace where she's a Viewer, stays unlabelled. Downstream inheritance never overwrites a manual label and never lowers one, so Store Staffing keeps General and Store Margins keeps Highly Confidential. Inheritance doesn't run from a Power BI item to a Fabric item, so the notebook is unchanged. PDF export and .pbix download keep the label; .csv export doesn't.",
+  "remediation": [
+    "https://learn.microsoft.com/en-us/fabric/fundamentals/apply-sensitivity-labels",
+    "https://learn.microsoft.com/en-us/fabric/governance/information-protection",
+    "https://learn.microsoft.com/en-us/fabric/governance/service-security-sensitivity-label-downstream-inheritance"
+  ],
+  "review_notes": [
+    "Checked on Learn 2026-12-11 (fundamentals/apply-sensitivity-labels, last updated 2025-01-26): a Pro or PPU licence and edit permissions on the item.",
+    "Checked on Learn 2026-12-11 (governance/information-protection, last updated 2026-07-16): downstream inheritance on by default; Power BI to Power BI, Fabric to Fabric and Fabric to Power BI supported; Power BI item to Fabric item not supported; labels stay with export to Excel, PDF and PowerPoint and download to .pbix; .csv and .txt export unsupported.",
+    "Checked on Learn 2026-12-11 (service-security-sensitivity-label-downstream-inheritance, last updated 2026-07-13): user consent is the default; a label lands on a downstream item only if the user has Power BI edit permissions on it (admin, member or contributor in its workspace); never overwrites manual labels; never less restrictive.",
+    "Distinct from DP-700 E76 (lakehouse label, autogenerated items, endorsement): this one is labelling rights for Power BI items, user consent across workspaces and the Power BI to Fabric direction.",
+    "Wording follows the study guide: a tenant with published sensitivity labels; no product name for the labelling service."
+  ]
+}

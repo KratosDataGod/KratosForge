@@ -1,0 +1,3 @@
+# Power BI (copied from an older template)
+*.pbix
+**/.pbi/editorSettings.json

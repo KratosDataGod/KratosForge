@@ -1,0 +1,173 @@
+{
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "stem": "Rowan Builders' estimating team of six builds Dataflow Gen2 items and pipelines that read a SQL Server database in the company's own data centre, which isn't reachable from the internet. Several of them will share the same connection. What should carry the traffic?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A cloud connection with no gateway, using Basic authentication"
+        },
+        {
+          "id": "b",
+          "text": "An on-premises data gateway in personal mode on the team lead's laptop"
+        },
+        {
+          "id": "c",
+          "text": "An on-premises data gateway (standard mode) installed on a machine in the company network"
+        },
+        {
+          "id": "d",
+          "text": "Nothing extra: Fabric reaches servers inside the company network directly"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The on-premises data gateway is a locally installed Windows application that bridges on-premises data sources and Microsoft cloud services, Fabric included. Standard mode lets multiple users connect to multiple on-premises sources and works with all supported services; personal mode serves one user and only Power BI.",
+      "source": "https://learn.microsoft.com/en-us/data-integration/gateway/service-gateway-onprem"
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "stem": "An Azure SQL Database is reachable only through a private endpoint, and the platform team doesn't want to install or patch any gateway machine. A Dataflow Gen2 must read it. Which option fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A virtual network (VNet) data gateway"
+        },
+        {
+          "id": "b",
+          "text": "An on-premises data gateway in personal mode"
+        },
+        {
+          "id": "c",
+          "text": "A cloud connection with the database's public endpoint switched back on"
+        },
+        {
+          "id": "d",
+          "text": "A OneLake shortcut to the database"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A VNet data gateway connects Microsoft cloud services to Azure data services inside a virtual network, can be used with private endpoints so no traffic is exposed publicly, and is a Microsoft-managed service, so there's nothing to install. Dataflow Gen2 can run on it.",
+      "source": "https://learn.microsoft.com/en-us/data-integration/vnet/overview"
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "stem": "An analyst installed an on-premises data gateway in personal mode for a Power BI report. Now the team wants a Dataflow Gen2 in Fabric to use the same gateway. What's true?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It works once the analyst shares the gateway with the team"
+        },
+        {
+          "id": "b",
+          "text": "Personal mode serves one user, can't be shared and can be used only with Power BI, so the dataflow needs a standard-mode gateway"
+        },
+        {
+          "id": "c",
+          "text": "It works for Dataflow Gen2 but not for pipelines"
+        },
+        {
+          "id": "d",
+          "text": "Personal mode is the same as standard mode with a single data source"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "An on-premises data gateway in personal mode allows one user to connect to data sources, can't be shared with others and can be used only with Power BI. A standard-mode gateway serves multiple users and all supported services.",
+      "source": "https://learn.microsoft.com/en-us/data-integration/gateway/service-gateway-onprem"
+    },
+    {
+      "id": "q4",
+      "type": "multiple",
+      "stem": "Which two of these can run on top of a virtual network data gateway?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Fabric Dataflow Gen2"
+        },
+        {
+          "id": "b",
+          "text": "Power BI dataflows"
+        },
+        {
+          "id": "c",
+          "text": "Fabric data pipelines"
+        },
+        {
+          "id": "d",
+          "text": "Power BI datamarts"
+        }
+      ],
+      "answer": [
+        "a",
+        "c"
+      ],
+      "explanation": "Fabric Dataflow Gen2, Fabric data pipelines, Copy job, Mirroring, Power BI semantic models and paginated reports can run on a VNet data gateway. Power BI dataflows and datamarts aren't supported.",
+      "source": "https://learn.microsoft.com/en-us/data-integration/vnet/overview"
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "stem": "A workspace runs on an A2 capacity, and the team asks for a VNet data gateway to reach a database behind a private endpoint. What do they need first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing: VNet data gateways work on every capacity and on Pro licences"
+        },
+        {
+          "id": "b",
+          "text": "An on-premises data gateway installed beside the VNet data gateway"
+        },
+        {
+          "id": "c",
+          "text": "A capacity on a P or F SKU, or A4 or higher: the VNet data gateway isn't available on A2"
+        },
+        {
+          "id": "d",
+          "text": "A personal mode gateway to register the data source"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The VNet data gateway is available for P and F SKUs and for A4 or higher (A4 to A7); all F SKUs work, with F8 and above recommended.",
+      "source": "https://learn.microsoft.com/en-us/data-integration/vnet/overview"
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "stem": "A cloud connection uses OAuth2 for a pipeline's copy that runs for about three hours, and it fails part way through on most nights. What does the documentation point to?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The privacy level on the connection is blocking the copy"
+        },
+        {
+          "id": "b",
+          "text": "Long-running queries might fail if they exceed the OAuth token's expiration; choose another authentication method such as Basic or Service Principal"
+        },
+        {
+          "id": "c",
+          "text": "Cloud connections can't be used by pipelines"
+        },
+        {
+          "id": "d",
+          "text": "The connection must be switched to personal mode"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A cloud connection's authentication method is Basic, OAuth2 or Service Principal, and with OAuth2 long-running queries might fail if they exceed the OAuth token expiration.",
+      "source": "https://learn.microsoft.com/en-us/fabric/data-factory/data-source-management"
+    }
+  ]
+}

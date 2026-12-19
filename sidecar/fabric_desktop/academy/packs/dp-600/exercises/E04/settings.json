@@ -1,0 +1,57 @@
+{
+  "_about": "A model of a thin report whose semantic model lives in another workspace. Fix the access so the field reps can use the app, with least privilege. diagnosis.cause is one of: missing_model_read, missing_build, missing_workspace_role, rls_has_no_members, report_not_in_app. Permission lists use Read, Build, Reshare, Write.",
+  "workspaces": {
+    "Sales Models": {
+      "items": [
+        "Sales Core (semantic model)"
+      ],
+      "roles": {
+        "Ivy": null,
+        "SG-Field-Sales": null,
+        "Model team": "Contributor"
+      }
+    },
+    "Field Reports": {
+      "items": [
+        "Weekly Field Sales (report, live connection to Sales Core)",
+        "Field Sales App"
+      ],
+      "roles": {
+        "Ivy": "Contributor",
+        "SG-Field-Sales": null
+      }
+    }
+  },
+  "app": {
+    "name": "Field Sales App",
+    "audience": [
+      "SG-Field-Sales"
+    ],
+    "first_item": "Weekly Field Sales"
+  },
+  "sales_core": {
+    "rls_roles": {
+      "Region": {
+        "members": [
+          "SG-Field-Sales"
+        ]
+      }
+    },
+    "permissions": {
+      "Ivy": [
+        "Read",
+        "Build"
+      ],
+      "SG-Field-Sales": []
+    }
+  },
+  "facts": [
+    "Ivy built Weekly Field Sales in Field Reports on Sales Core, published the app to SG-Field-Sales and shared a report link with them.",
+    "Ivy has Read and Build on Sales Core but not Reshare.",
+    "Field reps must see only their region: the Region RLS role on Sales Core filters by the signed-in user.",
+    "Field reps only read; they build nothing and export nothing."
+  ],
+  "diagnosis": {
+    "cause": null
+  }
+}

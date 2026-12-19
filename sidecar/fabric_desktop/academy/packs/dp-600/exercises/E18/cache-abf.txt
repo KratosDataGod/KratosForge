@@ -1,0 +1,3 @@
+Stand-in for cache.abf. In a real project this is a binary Analysis Services backup (ABF) of the model
+and its data from the last time it was edited in Power BI Desktop. This exercise uses text so it can be
+built with Git on any PC.

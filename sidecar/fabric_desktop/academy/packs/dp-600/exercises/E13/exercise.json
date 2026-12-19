@@ -1,0 +1,129 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "settings.json",
+  "reset": "Reset puts the original settings.json back.",
+  "id": "E13",
+  "title": "Promote, certify or mark as master data: choose for each item",
+  "objectives": [
+    "1.1.5"
+  ],
+  "mode": "guided",
+  "minutes": 15,
+  "prerequisites": [],
+  "objective_text": "Choose the right endorsement (Promoted, Certified, Master data or none) for five items from their purpose, name a person allowed to apply each, and turn on the admin setting the plan needs.",
+  "scenario": "The Retail domain is cleaning up its catalogue so people find trustworthy items first. Five items need a decision: a customer lakehouse, a reviewed finance model, a team's new model, the executive dashboard and a pipeline. The Fabric admin has named one certifier and one master data endorser, but has only switched certification on so far.",
+  "engine_label": "Simulation of service behaviour: a model of endorsement badges, rights and admin settings, checked on this PC",
+  "verifies": [
+    "Simulation of service behaviour: each item's badge fits its purpose and item type, each badge is applied by someone the endorsement overview allows (write permission to promote, admin-specified users to certify or mark master data), and the admin settings enable what the plan uses, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That any badge is applied: nothing runs here and no tenant setting is read.",
+    "How endorsed items are ranked in search and lists, and the request-certification workflow.",
+    "Domain-level delegation of certification settings, which the scenario leaves out."
+  ],
+  "expected": {
+    "description": "Customer lakehouse Master data by Ravi; Finance Actuals Certified by Noor; Store Ops Promoted by Tom or Ana; Exec dashboard none; Nightly Load Promoted by Tom or Ana; master data endorsement enabled."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "fail": "A badge doesn't fit the item's purpose or type.",
+      "pass": "Each item has the badge that fits it.",
+      "rules": [
+        {
+          "path": "items.customer_lakehouse.endorsement",
+          "equals": "Master data",
+          "why": "Master data marks an item holding data as the authoritative single source of truth, such as customer lists."
+        },
+        {
+          "path": "items.finance_model.endorsement",
+          "equals": "Certified",
+          "why": "Certified means an authorized reviewer found it meets the organization's quality standards and is ready for use across the organization."
+        },
+        {
+          "path": "items.store_ops_model.endorsement",
+          "equals": "Promoted",
+          "why": "Promoted means the creators think it's ready for sharing and reuse; nobody has reviewed it yet."
+        },
+        {
+          "path": "items.exec_dashboard.endorsement",
+          "equals": "none",
+          "why": "Power BI dashboards can't be promoted or certified, and a dashboard holds no data for master data."
+        },
+        {
+          "path": "items.nightly_pipeline.endorsement",
+          "equals": "Promoted",
+          "why": "Any item except Power BI dashboards can be promoted; master data needs an item that contains data."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "fail": "Someone applies a badge they're not allowed to, or a needed admin setting is off.",
+      "pass": "Every badge is applied by someone allowed to, with the settings it needs.",
+      "rules": [
+        {
+          "path": "items.customer_lakehouse.by",
+          "equals": "Ravi",
+          "why": "Only users the Fabric admin specifies can label items as master data."
+        },
+        {
+          "path": "items.finance_model.by",
+          "equals": "Noor",
+          "why": "Anyone can request certification, but only users the Fabric admin specifies can certify."
+        },
+        {
+          "path": "items.store_ops_model.by",
+          "one_of": [
+            "Tom",
+            "Ana"
+          ],
+          "why": "Any user with write permission on the item can promote it."
+        },
+        {
+          "path": "items.nightly_pipeline.by",
+          "one_of": [
+            "Tom",
+            "Ana"
+          ],
+          "why": "Any user with write permission on the item can promote it."
+        },
+        {
+          "path": "items.exec_dashboard.by",
+          "equals": null,
+          "why": "No badge, so nobody applies one."
+        },
+        {
+          "path": "admin_settings.enable_master_data_endorsement",
+          "equals": true,
+          "why": "Master data endorsement is available only after a Fabric admin enables it."
+        },
+        {
+          "path": "admin_settings.enable_item_certification",
+          "equals": true,
+          "why": "Certification is available only while a Fabric admin keeps it enabled."
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "Match each badge's meaning on the endorsement overview to the item's description: ready to reuse, reviewed against standards, or the single source of truth.",
+    "Which item type can't be endorsed at all, and which badge needs an item that contains data?",
+    "Who may apply each badge? Then check whether the admin setting for every badge you used is turned on."
+  ],
+  "explanation": "Promoted says the creators think an item is ready to reuse, and anyone with write permission can apply it, so Tom or Ana can promote Store Ops and the pipeline. Certified says an organization-authorized reviewer found the item meets quality standards, and only users the Fabric admin specifies can certify, so Noor certifies Finance Actuals; being workspace Admin isn't enough. Master data marks a data item as the single source of truth, such as customer lists, and only admin-specified users apply it, so Ravi marks the customer lakehouse, once the admin enables master data endorsement. A pipeline holds no data, so it can't be master data, and Power BI dashboards can't be endorsed at all.",
+  "remediation": [
+    "https://learn.microsoft.com/en-us/fabric/governance/endorsement-overview"
+  ],
+  "review_notes": [
+    "Checked on Learn 2026-12-11 (governance/endorsement-overview, last updated 2024-07-11): meanings of Promoted, Certified and Master data; any user with write permissions can promote; only users specified by a Fabric administrator can certify or label master data; all items except Power BI dashboards can be promoted or certified; master data only on items that contain data, such as lakehouses and semantic models; certification and master data are available only if a Fabric administrator enabled them.",
+    "Distinct from DP-700 E16 and E76 (who may endorse, mixed with labels): this one chooses the badge from each item's purpose and adds the admin enablement switch."
+  ]
+}

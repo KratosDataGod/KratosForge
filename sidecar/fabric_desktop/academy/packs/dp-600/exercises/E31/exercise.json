@@ -1,0 +1,115 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "settings.json",
+  "reset": "Reset puts the original settings.json back.",
+  "id": "E31",
+  "title": "Find the endorsed table in the OneLake catalog before copying",
+  "objectives": [
+    "2.1.2"
+  ],
+  "mode": "guided",
+  "minutes": 15,
+  "prerequisites": [],
+  "objective_text": "Use the OneLake catalog's Explore filters, endorsement and permissions to find the trusted table to build on, and know what to do with an item you can't open yet.",
+  "scenario": "Kestrel Outdoor's analyst is starting a churn report. A teammate offers a customers table from their scratch workspace, and searching for 'customer' finds three lakehouses and a finance model. Before copying anything, the analyst checks the OneLake catalog for the table the Sales domain stands behind.",
+  "engine_label": "Simulation of service behaviour: a model of the OneLake catalog's Explore tab, checked on this PC",
+  "verifies": [
+    "You narrow Explore with the Endorsed items filter and the domain selector, pick the certified table, and know how a discoverable item and object browsing behave, as the OneLake catalog pages describe, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That you can find items in a real tenant's catalog: no catalog is read here, and the items list is synthetic.",
+    "How endorsement is granted, and who may certify: that's endorsement work (objective 1.1.5).",
+    "Tags, favorites, lineage and the item details view beyond what the notes say."
+  ],
+  "expected": {
+    "description": "Endorsed items filter with the Sales domain; Certified before Promoted; lh_sales_gold.dim_customer; the discoverable finance model is listed and needs Request access; Read to browse objects."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "fail": "The list isn't narrowed to endorsed items in the Sales domain.",
+      "pass": "You narrowed Explore to endorsed items in the Sales domain.",
+      "rules": [
+        {
+          "path": "search.list_filter",
+          "equals": "Endorsed items",
+          "why": "The Endorsed items filter lists endorsed items in your organization that you can find, across workspaces."
+        },
+        {
+          "path": "search.domain",
+          "equals": "Sales",
+          "why": "With a domain selected, Explore shows only workspaces and items in that domain."
+        },
+        {
+          "path": "endorsed_list_order.0",
+          "equals": "Certified",
+          "why": "In the Endorsed items list, certified items come first, then promoted ones."
+        },
+        {
+          "path": "endorsed_list_order.1",
+          "equals": "Promoted"
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "fail": "The table you picked isn't the certified customer dimension.",
+      "pass": "You picked dim_customer in the certified Sales gold lakehouse.",
+      "rules": [
+        {
+          "path": "pick.item",
+          "equals": "lh_sales_gold",
+          "why": "Certified means an authorized reviewer found the item meets the organization's quality standards; Promoted only means its creators think it's ready to share, and the scratch copy has no endorsement."
+        },
+        {
+          "path": "pick.table",
+          "equals": "dim_customer"
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "fail": "What you'd see, or do, for an item you have no access to isn't right.",
+      "pass": "A discoverable model shows up without access, and you request access to it.",
+      "rules": [
+        {
+          "path": "finance_plan_model.listed_in_explore",
+          "equals": true,
+          "why": "Explore lists semantic models configured as discoverable even when you have no access, so you can request it."
+        },
+        {
+          "path": "finance_plan_model.next_step",
+          "equals": "Request access",
+          "why": "Without access you can't open or copy its data; the listing is there so you can request access."
+        },
+        {
+          "path": "min_permission_to_browse_objects",
+          "equals": "Read",
+          "why": "Browsing an item's tables and other objects needs Read or higher permission on the item."
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "Which predefined filter shows only endorsed items, and which selector limits the list to the team that owns customer data?",
+    "Two Sales lakehouses have a customer table; which endorsement does the catalog list first?",
+    "You have no permission on the finance model: is it hidden, and what can you do from its listing?"
+  ],
+  "explanation": "The Endorsed items filter and the Sales domain selector reduce the list to items the owning domain stands behind, with certified items listed before promoted ones, so dim_customer in the certified gold lakehouse is the table to build on instead of a scratch copy. A discoverable semantic model appears even without access, and the next step is to request access, not to copy; browsing any item's tables needs at least Read on it.",
+  "remediation": [
+    "https://learn.microsoft.com/en-us/fabric/governance/onelake-catalog-overview",
+    "https://learn.microsoft.com/en-us/fabric/governance/onelake-catalog-explore",
+    "https://learn.microsoft.com/en-us/fabric/governance/endorsement-overview"
+  ],
+  "review_notes": [
+    "Re-read on Learn 2026-12-11 with WebFetch: onelake-catalog-overview (Explore tab with items list and in-context details) and onelake-catalog-explore (items you have access to or can request; discoverable semantic models listed without access so you can request it; All items, My items, Endorsed items with certified first then promoted, Favorites; domain selector; Read or higher to browse objects), endorsement-overview (Promoted vs Certified meaning).",
+    "Master data endorsement is left out: the explore page doesn't say where it sorts in the Endorsed items list."
+  ]
+}

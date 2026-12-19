@@ -1,0 +1,122 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "settings.json",
+  "reset": "Reset puts the original settings.json back.",
+  "id": "E24",
+  "title": "Write the TMSL refresh command for two partitions",
+  "objectives": [
+    "1.2.5"
+  ],
+  "mode": "guided",
+  "minutes": 25,
+  "prerequisites": [
+    "E23"
+  ],
+  "objective_text": "Write the XMLA connection string for a workspace and a TMSL refresh command that reloads exactly two partitions of a semantic model's table with the right refresh type, and say how such a refresh differs from a scheduled one.",
+  "scenario": "Two months of a store's sales were corrected in the source this morning. Refreshing the Retail Sales model from the service would reload every month of Sales, which takes hours, and the dashboard needs the corrected numbers at lunchtime. You'll send one TMSL refresh command over the XMLA endpoint that reloads only October and November and leaves the model ready to query.",
+  "engine_label": "Simulation of service behaviour: a model of the XMLA endpoint and a TMSL refresh command, checked as data on this PC",
+  "verifies": [
+    "Simulation of service behaviour: your connection string, the refresh type and the exact partitions in your TMSL command, and your answers about XMLA refreshes match the TMSL refresh command and XMLA endpoint pages on Microsoft Learn, checked as data on this PC."
+  ],
+  "does_not_verify": [
+    "That the command runs: nothing connects to an XMLA endpoint and no model is refreshed here, so a TMSL syntax error a server would report beyond these fields isn't caught.",
+    "Sequence commands, maxParallelism and incremental refresh policy parameters (applyRefreshPolicy, effectiveDate).",
+    "How long the refresh takes or how much memory it needs on a capacity."
+  ],
+  "expected": {
+    "description": "connection powerbi://api.powerbi.com/v1.0/myorg/Retail%20Analytics; {\"refresh\": {\"type\": \"full\", \"objects\": [{\"database\": \"Retail Sales\", \"table\": \"Sales\", \"partition\": \"Sales 2026-10\"}, {... \"Sales 2026-11\"}]}}; not limited to 48 a day; tile caches not refreshed; partitions refresh in parallel."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "fail": "The connection string won't reach the workspace.",
+      "pass": "The connection string is right.",
+      "rules": [
+        {
+          "path": "connection",
+          "equals": "powerbi://api.powerbi.com/v1.0/myorg/Retail%20Analytics",
+          "why": "The address is powerbi://api.powerbi.com/v1.0/[tenant]/[workspace]: myorg for your own tenant, and the workspace name URI-encoded, so a space is %20."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "fail": "The command doesn't reload exactly the two corrected partitions and leave the model ready to query.",
+      "pass": "Exactly October and November are reloaded, and everything that depends on them is recalculated.",
+      "rules": [
+        {
+          "path": "command.refresh.type",
+          "equals": "full",
+          "why": "full refreshes the data and recalculates all dependents. dataOnly clears the dependents, add appends rows (duplicating the corrected ones), automatic skips partitions that are already Ready, and calculate doesn't reload data."
+        },
+        {
+          "path": "command.refresh.objects",
+          "count": 2,
+          "why": "Refreshing the table or the database would reload months that haven't changed."
+        },
+        {
+          "path": "command.refresh.objects",
+          "count": 1,
+          "where": {
+            "database": "Retail Sales",
+            "table": "Sales",
+            "partition": "Sales 2026-10"
+          },
+          "why": "Each partition object names its database (the semantic model), table and partition."
+        },
+        {
+          "path": "command.refresh.objects",
+          "count": 1,
+          "where": {
+            "database": "Retail Sales",
+            "table": "Sales",
+            "partition": "Sales 2026-11"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "fail": "An answer about XMLA refreshes isn't right.",
+      "pass": "You know how an XMLA refresh differs from a scheduled one.",
+      "rules": [
+        {
+          "path": "answers.counts_toward_the_48_scheduled_refreshes_a_day",
+          "equals": false,
+          "why": "Refreshes through the XMLA endpoint aren't limited to 48 a day, and the scheduled refresh timeout doesn't apply."
+        },
+        {
+          "path": "answers.refreshes_dashboard_tile_caches",
+          "equals": false,
+          "why": "XMLA refreshes don't refresh tile caches; they refresh when someone opens the report."
+        },
+        {
+          "path": "answers.the_two_partitions_refresh",
+          "equals": "in parallel",
+          "why": "Refresh runs in parallel unless a Sequence command throttles it."
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "The connection string has three parts after v1.0: the tenant (myorg is yours), then the workspace name, URI-encoded.",
+    "A TMSL refresh is {\"refresh\": {\"type\": ..., \"objects\": [...]}}, and a partition object names database, table and partition. Over the XMLA endpoint the database is the semantic model.",
+    "Of full, dataOnly, calculate, automatic and add: which one reloads the data and recalculates everything that depends on it, without appending duplicates or skipping partitions that look Ready?"
+  ],
+  "explanation": "Tools reach a workspace through its XMLA address, powerbi://api.powerbi.com/v1.0/myorg/ followed by the URI-encoded workspace name, and see each semantic model as a database. A TMSL refresh command takes a type and a list of objects, and an object can be a database, a table or one partition, so two partition objects reload just the corrected months. full reloads the data and recalculates all dependents (calculated columns, relationships), so the model is ready to query; dataOnly leaves dependents cleared, add appends and would duplicate the corrected rows, automatic does nothing to partitions already in the Ready state, and calculate doesn't reload data. Refreshes through the XMLA endpoint aren't limited to 48 a day or by the scheduled refresh timeout, don't refresh dashboard tile caches, and the objects in one refresh run in parallel unless a Sequence command throttles them.",
+  "remediation": [
+    "https://learn.microsoft.com/analysis-services/tmsl/refresh-command-tmsl",
+    "https://learn.microsoft.com/fabric/enterprise/powerbi/service-premium-connect-tools"
+  ],
+  "review_notes": [
+    "Checked on Microsoft Learn 2026-12-11: refresh-command-tmsl (applies to Power BI Premium/Fabric; refresh types full, clearValues, calculate, dataOnly, automatic, add, defragment and what each does; objects can be a database, a table or a partition, each partition object with database, table and partition; refresh runs in parallel unless throttled with Sequence), service-premium-connect-tools (powerbi://api.powerbi.com/v1.0/[tenant]/[workspace], myorg for the home tenant, URI-encoded names; XMLA refreshes not limited to 48 a day nor by the scheduled timeout; refreshing individual partitions; tile caches not refreshed by XMLA refreshes).",
+    "The table deliberately has no incremental refresh policy, so applyRefreshPolicy and effectiveDate don't come into it."
+  ]
+}

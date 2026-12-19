@@ -1,0 +1,32 @@
+{
+  "_about": "A model of an architecture review. For each workload record store: one of lakehouse, warehouse, eventhouse, semantic_model. onelake_opt_in lists the workloads (w1 to w6) whose store needs OneLake availability turned on before other engines can read its data in OneLake.",
+  "workloads": {
+    "w1": {
+      "need": "Website click events arrive continuously; the product team runs fine-grained, interactive queries over the last few hours.",
+      "store": "eventhouse"
+    },
+    "w2": {
+      "need": "Finance loads a star schema with T-SQL at month end, and each load must update the fact and dimension tables in one transaction.",
+      "store": "warehouse"
+    },
+    "w3": {
+      "need": "Recipe photos, JSON product feeds and CSV files that data scientists explore in PySpark notebooks to train models.",
+      "store": "lakehouse"
+    },
+    "w4": {
+      "need": "Sales leaders want one report-ready model, with relationships and calculations such as margin, that every sales report uses for visualization.",
+      "store": "semantic_model"
+    },
+    "w5": {
+      "need": "Data engineers land terabytes of supplier files with notebooks; the analysts who use the data only read it with SQL and never insert, update or delete.",
+      "store": "lakehouse"
+    },
+    "w6": {
+      "need": "Moving an existing SQL Server data warehouse with years of T-SQL code; the team wants enterprise data warehousing with full SQL transaction support.",
+      "store": "warehouse"
+    }
+  },
+  "onelake_opt_in": [
+    "w1"
+  ]
+}

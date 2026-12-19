@@ -1,0 +1,188 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "settings.json",
+  "reset": "Reset puts the original settings.json back.",
+  "id": "E27",
+  "title": "Shared semantic model with thin reports",
+  "objectives": [
+    "1.2.6"
+  ],
+  "mode": "guided",
+  "minutes": 20,
+  "prerequisites": [],
+  "objective_text": "Replace report-by-report copies of a model with one shared semantic model and thin reports: connect each report live to the shared model from its team's own workspace, give authors the least access that allows it, and decide where report-only measures and extra data belong.",
+  "scenario": "The fleet team publishes a signed-off semantic model, Fleet Operations, yet three analysts still import the same tables into their own .pbix files, each with its own Fuel cost measure, and the board sees three different numbers. Turn their reports into thin reports on the shared model, without giving anyone more access than they need. Eli needs one measure only his report uses, and Faye wants to add the board's targets from Excel.",
+  "engine_label": "Simulation of service behaviour: a model of shared semantic models, live connections and item permissions, checked on this PC",
+  "verifies": [
+    "Simulation of service behaviour: each report's connection, model and workspace, each author's role and permissions, the number of models left and your answers about extra measures and data match the Microsoft Learn pages cited in the lesson, checked as data on this PC."
+  ],
+  "does_not_verify": [
+    "That reports connect or publish: nothing runs in Power BI Desktop or the service here.",
+    "Composite model details (DirectQuery to the shared model, its limits), which E110 covers.",
+    "Row-level security on the shared model, and endorsement to make it easy to find."
+  ],
+  "expected": {
+    "description": "All three reports: live connection to Fleet Operations, each in its team's workspace. Dana, Eli, Faye: Read and Build on Fleet Operations, no Fleet Data role. One semantic model. Idle % as a report measure in Depot utilisation; board targets: ask the modelling team to add them to the shared model (a composite model is also accepted)."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "fail": "A report still uses its own copy of the data, or sits in the wrong workspace.",
+      "pass": "Every report is a thin report on Fleet Operations, in its own team's workspace.",
+      "rules": [
+        {
+          "path": "reports.Fuel costs.connection",
+          "equals": "live connection",
+          "why": "A live connection reuses the published model instead of importing another copy of the data."
+        },
+        {
+          "path": "reports.Fuel costs.connects_to",
+          "equals": "Fleet Operations"
+        },
+        {
+          "path": "reports.Fuel costs.workspace",
+          "equals": "Fleet Finance",
+          "why": "Team members can build their own reports from the shared model in their own workspaces."
+        },
+        {
+          "path": "reports.Depot utilisation.connection",
+          "equals": "live connection",
+          "why": "A live connection reuses the published model instead of importing another copy of the data."
+        },
+        {
+          "path": "reports.Depot utilisation.connects_to",
+          "equals": "Fleet Operations"
+        },
+        {
+          "path": "reports.Depot utilisation.workspace",
+          "equals": "Fleet Ops",
+          "why": "Team members can build their own reports from the shared model in their own workspaces."
+        },
+        {
+          "path": "reports.Fleet summary.connection",
+          "equals": "live connection",
+          "why": "A live connection reuses the published model instead of importing another copy of the data."
+        },
+        {
+          "path": "reports.Fleet summary.connects_to",
+          "equals": "Fleet Operations"
+        },
+        {
+          "path": "reports.Fleet summary.workspace",
+          "equals": "Leadership",
+          "why": "Team members can build their own reports from the shared model in their own workspaces."
+        },
+        {
+          "path": "semantic_models_after",
+          "equals": 1,
+          "why": "One vetted model for everyone is the point: the copies go away."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "fail": "An author can't connect, or has more access than the job needs.",
+      "pass": "Each author has Read and Build on the model, and nothing more.",
+      "rules": [
+        {
+          "path": "access.Dana.fleet_operations_permissions",
+          "contains": "Build",
+          "why": "Only users with Build permission on a semantic model can connect to it with a live connection."
+        },
+        {
+          "path": "access.Dana.fleet_operations_permissions",
+          "contains": "Read"
+        },
+        {
+          "path": "access.Dana.fleet_operations_permissions",
+          "not_contains": "Share",
+          "why": "Least privilege: nobody needs to re-share the model."
+        },
+        {
+          "path": "access.Dana.fleet_data_role",
+          "equals": null,
+          "why": "Sharing the model gives what a report author needs without a role in Fleet Data, which only the modelling team changes."
+        },
+        {
+          "path": "access.Eli.fleet_operations_permissions",
+          "contains": "Build",
+          "why": "Only users with Build permission on a semantic model can connect to it with a live connection."
+        },
+        {
+          "path": "access.Eli.fleet_operations_permissions",
+          "contains": "Read"
+        },
+        {
+          "path": "access.Eli.fleet_operations_permissions",
+          "not_contains": "Share",
+          "why": "Least privilege: nobody needs to re-share the model."
+        },
+        {
+          "path": "access.Eli.fleet_data_role",
+          "equals": null,
+          "why": "Sharing the model gives what a report author needs without a role in Fleet Data, which only the modelling team changes."
+        },
+        {
+          "path": "access.Faye.fleet_operations_permissions",
+          "contains": "Build",
+          "why": "Only users with Build permission on a semantic model can connect to it with a live connection."
+        },
+        {
+          "path": "access.Faye.fleet_operations_permissions",
+          "contains": "Read"
+        },
+        {
+          "path": "access.Faye.fleet_operations_permissions",
+          "not_contains": "Share",
+          "why": "Least privilege: nobody needs to re-share the model."
+        },
+        {
+          "path": "access.Faye.fleet_data_role",
+          "equals": null,
+          "why": "Sharing the model gives what a report author needs without a role in Fleet Data, which only the modelling team changes."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "fail": "A report-only measure or the extra data is in the wrong place.",
+      "pass": "Report-only logic stays in the report, and new data goes where a live connection allows it.",
+      "rules": [
+        {
+          "path": "answers.eli_idle_pct",
+          "equals": "a report measure in Depot utilisation",
+          "why": "In live connection mode you can still create report measures, so a measure only one report uses can live in that report."
+        },
+        {
+          "path": "answers.faye_board_targets",
+          "one_of": [
+            "ask the modelling team to add it to the shared model",
+            "use a composite model"
+          ],
+          "why": "A live-connected report can't change the model, so it can't add a table; the model's owners add it, or a composite model combines the shared model with other data."
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "What does each analyst's report need from Fleet Operations, and what kind of connection uses the published model instead of importing the data again?",
+    "Which item permission lets someone connect a report to a semantic model they don't own? Does that need a role in the model's workspace?",
+    "In a live connection, what can a report author still add, and what can't they change?"
+  ],
+  "explanation": "A shared semantic model lets one team build and vet the model while many people build reports on it. A report in Power BI Desktop connects live to the published model and is saved to the author's own workspace, so the three imported copies and their three Fuel cost measures go away and everyone reads one number. Connecting live needs Build permission on the model; sharing the model with Read and Build gives exactly that, without a role in Fleet Data that would let authors change the modelling team's items. In live connection mode the model itself can't be changed, so no tables can be added, but report measures can: Eli's Idle % belongs in his report. Faye's targets need the model's owners to add them to the shared model, or a composite model that combines the shared model with other data.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/connect-data/desktop-report-lifecycle-datasets",
+    "https://learn.microsoft.com/fabric/fundamentals/share-items"
+  ],
+  "review_notes": [
+    "Checked on Microsoft Learn 2026-12-11: desktop-report-lifecycle-datasets (live connection to a shared semantic model; only users with Build permission can connect; reports built from the shared model in their own workspaces; in live connection mode the data model can't be modified, e.g. no new tables, while report measures can be created; composite models make it possible to combine data from different sources), share-items (Read is always granted when sharing; Build lets the recipient build new content on the semantic model; Share lets them re-share; item sharing for people without a workspace role).",
+    "The lifecycle page also lists calculated columns and calculated tables as allowed in live connection mode, which other pages describe differently; this exercise relies only on report measures and on 'no new tables'."
+  ]
+}

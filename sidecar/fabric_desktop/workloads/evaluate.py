@@ -23,13 +23,18 @@ WORKLOAD_KINDS = frozenset({"run_failed", "needs_decision", "late", "objective",
 
 def signals(project_name: str, entities: dict[str, dict[str, Any]], runs: list[dict[str, Any]], env: str,
             now: dt.datetime | None = None, criticality: dict[str, str] | None = None,
-            team: str = "", promises: dict[str, list[dict[str, Any]]] | None = None) -> list[dict[str, Any]]:
+            team: str = "", promises: dict[str, list[dict[str, Any]]] | None = None,
+            promised_since: dict[str, str] | None = None) -> list[dict[str, Any]]:
     """Problems with the entities of ``project_name`` in ``env``. ``entities`` maps a name to its spec
     (the entity file); ``runs`` are that environment's run log rows, newest first. ``criticality``
-    maps a name to one assigned elsewhere; one declared in the entity's ``[objectives]`` wins.
-    ``promises`` (meta.mesh.promises) are what data products promise their readers about an entity."""
+    maps a name to one assigned elsewhere; one declared in the entity's ``[objectives]`` wins, and
+    each signal says which it carries (``criticality_source``: "declared", "assigned" or "").
+    ``promises`` (meta.mesh.promises) are what data products promise their readers about an entity.
+    ``promised_since`` maps a name to when its freshness promise reached ``env`` (meta_promised_since):
+    a table that never loaded there is late once the promise was due counting from then."""
     now = now or dt.datetime.now().astimezone()
     criticality = criticality or {}
+    promised_since = promised_since or {}
     by_entity: dict[str, list[dict[str, Any]]] = {}
     for r in runs:
         by_entity.setdefault(r.get("entity", ""), []).append(r)
@@ -44,7 +49,9 @@ def signals(project_name: str, entities: dict[str, dict[str, Any]], runs: list[d
         objectives = spec.get("objectives")
         declared = objectives if isinstance(objectives, dict) else {}
         crit = str(declared.get("criticality") or criticality.get(name) or "")
-        base = {"workload": wid, "name": name, "owner": owner, "team": team, "criticality": crit}
+        source = "declared" if declared.get("criticality") else "assigned" if crit else ""
+        base = {"workload": wid, "name": name, "owner": owner, "team": team, "criticality": crit,
+                "criticality_source": source}
         if latest and latest.get("status") == "failed":
             out.append(base | {"kind": "run_failed", "evidence_id": latest.get("run_id"),
                                "title": f"{name} failed in {env.title()}",
@@ -59,10 +66,11 @@ def signals(project_name: str, entities: dict[str, dict[str, Any]], runs: list[d
         p = freshness_mod.promise(spec)
         own_late = False
         if p and env in p["envs"]:
-            f = freshness_mod.status(p, mine, now)
+            since = promised_since.get(name)
+            f = freshness_mod.status(p, mine, now, since=since)
             own_late = f["status"] == "late"
             if f["status"] == "late":
-                out.append(base | {"kind": "late", "evidence_id": f"late:{f.get('last_ok')}",
+                out.append(base | {"kind": "late", "evidence_id": f"late:{f.get('last_ok') or 'never'}",
                                    "title": f"{name} is late in {env.title()}", "text": "; ".join(f["reasons"]),
                                    "evidence": {"source": "freshness promise", "expected": f["expected"],
                                                 "last_ok": f["last_ok"], "due_at": f["due_at"]}})
@@ -70,7 +78,8 @@ def signals(project_name: str, entities: dict[str, dict[str, Any]], runs: list[d
         if own_late:
             # The table's own lateness is the one incident; it names the products whose promise it also breaks.
             late_for = [x["product"] for x in promised if env in (x.get("envs") or []) and (x.get("within_hours") or x.get("by"))
-                        and freshness_mod.status({"within_hours": x.get("within_hours"), "by": x.get("by")}, mine, now)["status"] == "late"]
+                        and freshness_mod.status({"within_hours": x.get("within_hours"), "by": x.get("by")}, mine, now,
+                                                 since=since)["status"] == "late"]
             if late_for:
                 out[-1]["evidence"]["promise_products"] = late_for
         broken = promise_signal(name, promised, mine, env, now, skip_late=own_late)

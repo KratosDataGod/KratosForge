@@ -1097,13 +1097,23 @@ _LIST_JSON = ('^(BOOLEAN|TINYINT|SMALLINT|INTEGER|BIGINT|HUGEINT|UTINYINT|USMALL
 _JSON_TEXT = ("(LIST_TRANSFORM([TRY_CAST(kf_v AS JSON)], lambda kf_j: "
               "CASE WHEN JSON_TYPE(kf_j) = 'VARCHAR' THEN kf_j ->> '$' WHEN JSON_TYPE(kf_j) = 'NULL' THEN NULL "
               "ELSE CAST(kf_j AS VARCHAR) END))[1]")
+# A list, or a VARIANT holding an array or object, as JSON text, read through VARIANT to JSON: DuckDB 1.5.6's TO_JSON
+# writes a VARIANT number or boolean in a list as a JSON string (["1","2"]) and a VARIANT array as DuckDB's text in
+# quotes. For every element type _LIST_JSON lets through, this gives TO_JSON's text on DuckDB 1.5.6 and 2.0, and
+# Snowflake's for VARIANT elements ([1,"a",true]).
+_VARIANT_JSON_TEXT = "CAST(TRY_CAST(CAST(kf_v AS VARIANT) AS JSON) AS VARCHAR)"
 _SEMI_STRUCTURED_TEXT = (
     f"CASE WHEN TYPEOF(kf_v) = 'JSON' THEN {_JSON_TEXT} "
     "WHEN TYPEOF(kf_v) LIKE '%[]' THEN CASE WHEN kf_v IS NULL THEN NULL "
     f"WHEN NOT REGEXP_MATCHES(TYPEOF(kf_v), '{_LIST_JSON}') "
     "OR LIST_AGGREGATE(TRY_CAST(kf_v AS VARCHAR[]), 'count') < LEN(TRY_CAST(kf_v AS VARCHAR[])) "
-    f"THEN {_stop_sql(_ARRAY_TEXT_STOP)} ELSE CAST(TO_JSON(kf_v) AS VARCHAR) END "
+    f"THEN {_stop_sql(_ARRAY_TEXT_STOP)} ELSE {_VARIANT_JSON_TEXT} END "
     "ELSE kf_else END")
+# a VARIANT holding an array or an object, for a cast to VARIANT cast on to text (only there: the template above is
+# in every text cast, and nesting multiplies its length)
+_VARIANT_VALUE_TEXT = (
+    "CASE WHEN TYPEOF(kf_v) = 'VARIANT' AND REGEXP_MATCHES(VARIANT_TYPEOF(CAST(kf_v AS VARIANT)), '^(ARRAY|OBJECT)') "
+    f"THEN {_VARIANT_JSON_TEXT} ELSE ({_SEMI_STRUCTURED_TEXT}) END")
 
 
 def _as_time_text(value: exp.Expression, otherwise: exp.Expression) -> exp.Expression:
@@ -1111,6 +1121,35 @@ def _as_time_text(value: exp.Expression, otherwise: exp.Expression) -> exp.Expre
     text of a JSON value or a list (_SEMI_STRUCTURED_TEXT)."""
     template = _TIME_TEXT.replace("kf_else", f"({_SEMI_STRUCTURED_TEXT})")
     tree = cast(exp.Expression, sqlglot.parse_one(f"(LIST_TRANSFORM([kf_arg], lambda kf_v: {template}))[1]",
+                                                  read="duckdb"))
+    for column in list(tree.find_all(exp.Column)):
+        if column.name == "kf_arg" and not column.table:
+            column.replace(value.copy())
+        elif column.name == "kf_else" and not column.table:
+            column.replace(otherwise)
+    return tree
+
+
+def _read_once(node: exp.Bracket) -> bool:
+    """``node`` is LIST_TRANSFORM([value], lambda ...)[1], the form a rewrite uses to read a value once."""
+    inner = node.this
+    while isinstance(inner, exp.Paren):
+        inner = inner.this
+    named = inner.name.upper() if isinstance(inner, exp.Anonymous) else ""
+    return (isinstance(inner, exp.Transform) or named == "LIST_TRANSFORM") and len(node.expressions) == 1 \
+        and isinstance(node.expressions[0], exp.Literal) and node.expressions[0].name in ("0", "1")  # sqlglot: 0-based
+
+
+def _maybe_semi_structured(node: exp.Expression) -> bool:
+    """``node`` may be an array or a VARIANT holding one, though _maybe_time says it isn't a timestamp: another
+    rewrite's read-once form (ARRAY_DISTINCT), or a cast to VARIANT."""
+    return (isinstance(node, exp.Bracket) and _read_once(node)) or (
+        isinstance(node, (exp.Cast, exp.TryCast)) and node.to.this == exp.DataType.Type.VARIANT)
+
+
+def _as_semi_structured_text(value: exp.Expression, otherwise: exp.Expression) -> exp.Expression:
+    """_VARIANT_VALUE_TEXT over ``value``, read once; ``otherwise`` (naming kf_v) for any other type."""
+    tree = cast(exp.Expression, sqlglot.parse_one(f"(LIST_TRANSFORM([kf_arg], lambda kf_v: {_VARIANT_VALUE_TEXT}))[1]",
                                                   read="duckdb"))
     for column in list(tree.find_all(exp.Column)):
         if column.name == "kf_arg" and not column.table:
@@ -1149,6 +1188,10 @@ def _rewrite_time_text(statement: exp.Expression, written: list[Any]) -> None:
                 other = node.copy()
                 other.set("this", exp.column("kf_v"))
                 node.replace(_as_time_text(node.this, other))
+            elif isinstance(to, exp.DataType) and to.this in _TEXT_TYPES and _maybe_semi_structured(node.this):
+                other = node.copy()
+                other.set("this", exp.column("kf_v"))  # a timestamp in it keeps its cast, as before
+                node.replace(_as_semi_structured_text(node.this, other))
         else:
             parts = [node.this, node.expression] if isinstance(node, exp.DPipe) else list(node.expressions)
             for part in parts:

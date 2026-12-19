@@ -94,3 +94,27 @@ def test_nesting_grows_linearly() -> None:
     started = time.thread_time()
     sf.translate(nested(10))
     assert time.thread_time() - started < 10
+
+
+# Review of #4047: what each kind of VARIANT _plainly_variant reads, one case per branch, and the JSON null the
+# SFN-088 guard lets through (Snowflake's cast of JSON null to ARRAY is NULL, not an error)
+@pytest.mark.parametrize("expr, want", [
+    ("ARRAY_CONTAINS(2::VARIANT, GET(PARSE_JSON('{\"a\":[1,2]}'), 'a'))", True),  # GET with a key
+    ("ARRAY_SIZE(ARRAY_SLICE(GET(v, 'n'), 0, 2))", 2),
+    ("ARRAY_CONTAINS(2::VARIANT, PARSE_JSON('[[1,2]]')[0])", True),  # [i] on a VARIANT
+    ("ARRAY_POSITION(2::VARIANT, PARSE_JSON('{\"a\":{\"b\":[1,2]}}'):a['b'])", 1),
+    ("ARRAY_CONTAINS(1::VARIANT, PARSE_JSON('null'))", None),
+    ("ARRAY_SLICE(PARSE_JSON('null'), 0, 1)", None),
+])
+def test_each_kind_of_variant_is_read_as_an_array(expr, want) -> None:
+    assert _value(expr) == want
+
+
+def test_a_cast_to_variant_is_read_as_an_array() -> None:
+    con = duckdb.connect()
+    snowflake_udf.register(con)
+    con.execute("""CREATE TABLE j AS SELECT '[1,2]'::JSON AS v""")
+    translation = sf.translate("SELECT ARRAY_CONTAINS(2::VARIANT, v::VARIANT), ARRAY_SIZE(ARRAY_COMPACT(v::VARIANT)) "
+                               "FROM j")
+    assert translation.runnable, translation.first_refusal()
+    assert con.execute(translation.duckdb_sql).fetchall() == [(True, 2)]

@@ -112,3 +112,27 @@ def test_each_level_of_nesting_adds_about_the_same(template: str) -> None:
     started = time.thread_time()
     sf.translate(_nested(template, 24))
     assert time.thread_time() - started < 10
+
+
+# Review of #4047: DuckDB 1.5.6's TO_JSON wrote a VARIANT number or boolean in a list as a JSON string
+# (["1","2"]); a VARIANT holding an array was DuckDB's list text; ARRAY_DISTINCT's text was DuckDB's too
+@pytest.mark.parametrize("code, want", [
+    ("SELECT ARRAY_SLICE(PARSE_JSON('[1,2]'), 0, 2)::VARCHAR", "[1,2]"),
+    ("SELECT ARRAY_SORT(PARSE_JSON('[3,1,2]'))::VARCHAR", "[1,2,3]"),
+    ("SELECT ARRAY_COMPACT(PARSE_JSON('[3,null,true,\"x\"]'))::VARCHAR", '[3,true,"x"]'),
+    ("SELECT ARRAY_CAT(PARSE_JSON('[1]'), PARSE_JSON('[false]'))::VARCHAR", "[1,false]"),
+    ("SELECT ARRAY_CONSTRUCT(1::VARIANT, 2::VARIANT)::VARCHAR", "[1,2]"),
+    ("SELECT ARRAY_CONSTRUCT(TRUE::VARIANT, 'a'::VARIANT, 1.5::VARIANT)::VARCHAR", '[true,"a",1.5]'),
+    ("SELECT ARRAY_DISTINCT(ARRAY_CONSTRUCT(1, 2, 2))::VARCHAR", "[1,2]"),
+    ("SELECT ARRAY_DISTINCT(ARRAY_CONSTRUCT('a', 'a'))::VARCHAR", '["a"]'),
+    ("SELECT ARRAY_CONSTRUCT(1, 2)::VARIANT::VARCHAR", "[1,2]"),
+    ("SELECT OBJECT_CONSTRUCT('k', 1)::VARIANT::VARCHAR", '{"k":1}'),
+    ("SELECT 'x'::VARIANT::VARCHAR", "x"),
+    ("SELECT 5::VARIANT::STRING", "5"),
+])
+def test_variant_arrays_and_rewritten_arrays_are_json_text(code, want) -> None:
+    translation = sf.translate(code)
+    assert translation.runnable, translation.first_refusal()
+    con = duckdb.connect()
+    snowflake_udf.register(con)
+    assert con.execute(translation.duckdb_sql).fetchall() == [(want,)]

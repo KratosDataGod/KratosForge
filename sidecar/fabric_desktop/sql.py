@@ -318,8 +318,15 @@ def _ansi_divisions(statement: exp.Expression) -> exp.Expression:
         if not node.meta.pop(_USER_DIVISION, False):
             continue
         number = next(_READ_ONCE_NUMBERS)
-        node.this.meta[_DIVIDEND] = number
-        node.expression.meta[_DIVISOR] = number
+        # marked on a bracket around each operand, which a later rewrite of the operand itself (size of a MAP)
+        # leaves in place, so _read_once_forms still finds it
+        for key, operand in ((_DIVIDEND, node.this), (_DIVISOR, node.expression)):
+            if not isinstance(operand, exp.Paren):
+                bracket = exp.Paren()
+                operand.replace(bracket)
+                bracket.set("this", operand)
+                operand = bracket
+            operand.meta[key] = number
         new = exp.Case(ifs=[exp.If(this=exp.Anonymous(this=_ZERO_CHECK), true=exp.Null())])
         new.meta.update(spark_sql_names.kept(node))
         new.meta[spark_decimals.ZERO_GUARD] = True  # typed as the division it holds
@@ -382,6 +389,8 @@ def _read_once_forms(statement: exp.Expr) -> exp.Expr:
         template, number_key, fields = _READ_ONCE[cast(str, _placeholder(case))]
         keys = [key for key, _ in fields]
         number = case.meta.get(number_key)
+        if number is None:  # the query's own CASE WHEN KF_PMOD_CHECK() ...: DuckDB's unknown-function error
+            continue
         operation = case.args.get("default")
         reads: dict[str, list[exp.Expr]] = {key: [] for key in keys}
         for part in operation.walk() if operation is not None else []:

@@ -115,3 +115,17 @@ def test_pmod_zero_divisor_stops_in_databricks_and_is_null_in_spark_sql(session,
     got = _run(session, code)
     assert isinstance(got, str) and "DIVIDE_BY_ZERO" in got, got
     assert _run(session, code, "spark") is None
+
+
+@pytest.mark.parametrize("code, want", [  # PySpark 3.5.5 with ANSI on
+    ("size(map(1, 2, 3, 4)) % 2", 0), ("size(map(1, 2)) / z", 0.5),
+    ("array_min(flatten(array(array(1, NULL, 2), array(3)))) % 2", 1), ("pmod(size(map(1, 2)), z)", 1),
+])
+def test_an_operand_another_rewrite_replaces_is_still_read_once(session, code, want):
+    """A later rewrite of the operand itself (size of a MAP, array_min) kept the division's check: it was refused."""
+    assert _run(session, code, z=2) == want
+
+
+def test_the_query_s_own_placeholder_name_is_not_taken_for_a_check(session):
+    got = _run(session, "CASE WHEN KF_PMOD_CHECK() THEN NULL ELSE 1 END")
+    assert isinstance(got, str) and "KeyError" not in got and "kf_pmod_check" in got.lower(), got

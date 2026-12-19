@@ -571,7 +571,7 @@ def _not_translatable(statement: exp.Expression) -> Note | None:
         if statement.args.get("clone"):
             return _refuse("SFN-007", "Clones", "A zero-copy clone exists only in Snowflake.")
         if kind in ("STAGE", "PIPE", "WAREHOUSE", "ROLE", "USER", "SHARE", "STREAM", "TASK", "INTEGRATION",
-                    "FILE FORMAT", "SEQUENCE", "MASKING POLICY", "ROW ACCESS POLICY", "TAG"):
+                    "FILE FORMAT", "MASKING POLICY", "ROW ACCESS POLICY", "TAG"):
             return _refuse("SFN-011", f"{kind.title()} objects", f"A {kind.lower()} exists only in Snowflake.")
     if isinstance(statement, (exp.Grant, exp.Revoke)):
         return _refuse("SFN-010", "Access control", "Roles and grants exist only in Snowflake.")
@@ -5183,6 +5183,10 @@ CATALOG = (
                 "MAX_DATA_EXTENSION_TIME_IN_DAYS and CHANGE_TRACKING, which change nothing a query here answers. A "
                 "COMMENT on the table or view, or on a table's column, and ALTER TABLE ... SET COMMENT, become COMMENT "
                 "ON, as DuckDB keeps comments; DuckDB keeps none on a view's column, so that one is left out.")),
+    ("SFX-093", "Rewritten", ("CREATE SEQUENCE is DuckDB's, with Snowflake's defaults (START 1, INCREMENT 1) and "
+                "64-bit range; ORDER and NOORDER change nothing here, as each value comes in order, and a COMMENT "
+                "becomes COMMENT ON. seq.NEXTVAL is nextval('SEQ'), also in a column's DEFAULT; a NEXTVAL column of a "
+                "table the query reads stays that column.")),
     ("SFX-086", "Rewritten", ("$1, $2, ... read a column of the FROM clause by its position (SELECT $1, $2 FROM "
                 "VALUES (1, 'one')), in the SELECT list, WHERE and ON. A bare $1 in the SELECT list is named $1, "
                 "as in Snowflake.")),
@@ -5210,7 +5214,7 @@ CATALOG = (
     ("SFN-010", "Runs only in Snowflake", ("GRANT, REVOKE, and ALTER of Snowflake settings (policies, tags, "
                 "suspend and resume).")),
     ("SFN-011", "Runs only in Snowflake", ("Snowflake-only objects: stages, pipes, warehouses, roles, users, shares, "
-                "integrations, file formats, sequences, policies, tags.")),
+                "integrations, file formats, policies, tags. Sequences run (SFX-093).")),
     ("SFN-012", "Runs only in Snowflake", "Cortex AI functions."),
     ("SFN-013", "Runs only in Snowflake", ("TIMESTAMP_TZ text with an offset after a space; DuckDB reads it as a "
                 "time zone name.")),
@@ -5510,6 +5514,71 @@ def _overwrite(insert: exp.Expression) -> str:
             f"({', '.join(_duck(c) for c in columns)}) VALUES ({', '.join('__sf_rows.' + n for n in names)})")
 
 
+def _upper_name(table: exp.Expression) -> exp.Expression:
+    """A table or sequence name with each unquoted part in upper case and quoted, as Snowflake stores it (SFX-072)."""
+    table = table.copy()
+    for part in list(table.find_all(exp.Identifier)):
+        if not part.args.get("quoted"):
+            part.replace(exp.Identifier(this=part.name.upper(), quoted=True))
+    return table
+
+
+def _sequence_sql(statement: exp.Expression) -> str | None:
+    """SFX-093: CREATE SEQUENCE as DuckDB's, with Snowflake's defaults (START 1, INCREMENT 1) and its 64-bit range.
+    ORDER and NOORDER change nothing here, since DuckDB gives each value in order; a COMMENT becomes COMMENT ON.
+    None for any other statement."""
+    if not (isinstance(statement, exp.Create) and (statement.args.get("kind") or "").upper() == "SEQUENCE"):
+        return None
+    options = {"start": None, "increment": None}
+    comment = None
+    properties = statement.args.get("properties")
+    for found in properties.expressions if isinstance(properties, exp.Properties) else []:
+        if isinstance(found, exp.SequenceProperties) and not any(
+                found.args.get(k) for k in ("minvalue", "maxvalue", "cache", "owned")):
+            options.update({k: found.args.get(k) for k in options})
+            if any(o.name.upper() not in ("ORDER", "NOORDER") for o in found.args.get("options") or []):
+                raise _Untranslatable(_refuse("SFX-000", "Not rewritten for DuckDB",
+                                              "Only START, INCREMENT, ORDER, NOORDER and COMMENT are rewritten "
+                                              "for CREATE SEQUENCE."))
+        elif isinstance(found, exp.SchemaCommentProperty):
+            comment = found.this
+        else:
+            raise _Untranslatable(_refuse("SFX-000", "Not rewritten for DuckDB", "Only START, INCREMENT, ORDER, "
+                                          "NOORDER and COMMENT are rewritten for CREATE SEQUENCE."))
+    try:
+        start, step = _whole(options["start"], 1), _whole(options["increment"], 1)
+    except _Untranslatable:
+        raise _Untranslatable(_refuse("SFX-000", "Not rewritten for DuckDB", "CREATE SEQUENCE is rewritten only "
+                                      "with whole numbers that fit in 64 bits written for START and INCREMENT.")) \
+            from None
+    if step == 0:
+        raise _Untranslatable(_refuse("SFX-000", "Not rewritten for DuckDB", "A sequence's INCREMENT can't be 0."))
+    name = _duck(_upper_name(statement.this))
+    sql = (f"CREATE {'OR REPLACE ' if statement.args.get('replace') else ''}SEQUENCE "
+           f"{'IF NOT EXISTS ' if statement.args.get('exists') else ''}{name} START WITH {start} INCREMENT BY {step} "
+           f"{_BIGINT_RANGE}")
+    if comment is not None:
+        sql += f";\nCOMMENT ON SEQUENCE {name} IS {_duck(comment)}"
+    return sql
+
+
+def _rewrite_nextval(statement: exp.Expression) -> None:
+    """SFX-093: seq.NEXTVAL (or db.schema.seq.NEXTVAL) is DuckDB's nextval('SEQ'), also in a column's DEFAULT.
+    A NEXTVAL column of a table the query reads by that name or alias is left as the column it is."""
+    for column in list(statement.find_all(exp.Column)):
+        if column.name.upper() != "NEXTVAL" or column.this.args.get("quoted") or not column.table:
+            continue
+        select = column.find_ancestor(exp.Select)
+        if select is not None:
+            sources = [t for t in select.find_all(exp.Table) if t.find_ancestor(exp.Select) is select]
+            if any(column.table.upper() in (t.name.upper(), t.alias_or_name.upper()) for t in sources):
+                continue
+        parts = [column.args.get(k) for k in ("catalog", "db", "table") if column.args.get(k) is not None]
+        table = exp.Table(this=parts[-1], db=parts[-2] if len(parts) > 1 else None,
+                          catalog=parts[-3] if len(parts) > 2 else None)
+        column.replace(exp.Anonymous(this="nextval", expressions=[exp.Literal.string(_duck(_upper_name(table)))]))
+
+
 def _statement(n: int, statement: exp.Expression, tables: Tables | None = None) -> StatementReport:
     refusal = _not_translatable(statement)
     if refusal:
@@ -5517,12 +5586,19 @@ def _statement(n: int, statement: exp.Expression, tables: Tables | None = None) 
     zone = _session_time_zone(statement)
     if zone is not None:  # SFX-020
         return StatementReport(n, "translated", f"SET TimeZone = {exp.Literal.string(zone).sql('duckdb')}", ())
+    try:
+        sequence = _sequence_sql(statement)
+    except _Untranslatable as exc:
+        return StatementReport(n, "not_translatable", None, (exc.note,))
+    if sequence is not None:
+        return StatementReport(n, "translated", sequence, ())
     tree = statement.copy()
     notes = _differences(tree)
     brackets = list(tree.find_all(exp.Bracket))  # held, so no new node can reuse one of these ids
     written = {id(b) for b in brackets}
     try:
         comments = _ddl_properties(tree)
+        _rewrite_nextval(tree)
         _typed_create_as(tree)
         _refuse_nanoseconds(tree)
         _mark_booleans_and_epochs(tree)

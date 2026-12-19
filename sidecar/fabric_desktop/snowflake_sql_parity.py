@@ -1153,6 +1153,10 @@ CASES: tuple[Case, ...] = (
        "CREATE TABLE src (id INTEGER, v INTEGER); INSERT INTO src VALUES (1, 400), (2, 2000); MERGE INTO target "
        "USING src ON target.id = src.id WHEN NOT MATCHED AND src.v > 1000 THEN INSERT (id, v) VALUES (src.id, src.v); "
        "SELECT list(id) FROM target", [2], page="../sql/merge"),
+    # create-sequence: the page's seq_5 example, START = 1 INCREMENT = 5, four NEXTVALs in one row (WR-1046)
+    _c("CREATE SEQUENCE", "Statements", "CREATE OR REPLACE SEQUENCE seq_5 START = 1 INCREMENT = 5; "
+       "SELECT array_construct(seq_5.nextval, seq_5.nextval, seq_5.nextval, seq_5.nextval)",
+       [1, 6, 11, 16], page="../sql/create-sequence"),
     # insert-multi-table: the page's INSERT FIRST example, src n1 = 1, 11, 101; t1 gets 101 and 11
     _c("INSERT FIRST", "Statements", "CREATE TABLE src (n1 INTEGER); INSERT INTO src VALUES (1), (11), (101); "
        "CREATE TABLE t1 (n1 INTEGER); CREATE TABLE t2 (n1 INTEGER); INSERT FIRST WHEN n1 > 100 THEN INTO t1 "

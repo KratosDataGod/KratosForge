@@ -5179,6 +5179,10 @@ CATALOG = (
     ("SFX-091", "Rewritten", ("CREATE TABLE t (a NUMBER(38, 0), b VARCHAR) AS query gives the query's columns the "
                 "listed names and types, in order (a column with no type keeps the query's); DuckDB takes no types "
                 "there. It stays one statement, so a query that stops leaves an old table as it was.")),
+    ("SFX-092", "Rewritten", ("CREATE TABLE and CREATE VIEW leave out SECURE, COPY GRANTS, DATA_RETENTION_TIME_IN_DAYS, "
+                "MAX_DATA_EXTENSION_TIME_IN_DAYS and CHANGE_TRACKING, which change nothing a query here answers. A "
+                "COMMENT on the table or view, or on a table's column, and ALTER TABLE ... SET COMMENT, become COMMENT "
+                "ON, as DuckDB keeps comments; DuckDB keeps none on a view's column, so that one is left out.")),
     ("SFX-086", "Rewritten", ("$1, $2, ... read a column of the FROM clause by its position (SELECT $1, $2 FROM "
                 "VALUES (1, 'one')), in the SELECT list, WHERE and ON. A bare $1 in the SELECT list is named $1, "
                 "as in Snowflake.")),
@@ -5323,6 +5327,9 @@ CATALOG = (
     ("SFN-089", "Runs only in Snowflake", ("CREATE TABLE ... AS with a constraint or comment in its column list, or "
                 "with a query whose number of columns isn't plain from the SQL (SELECT *) or isn't the list's: the "
                 "rewrite (SFX-091) names the query's columns in order and keeps no constraint.")),
+    ("SFN-090", "Runs only in Snowflake", ("ALTER TABLE ... SET of a Snowflake table property only (Time Travel's "
+                "retention, change tracking, a clustering key): DuckDB has no statement for them, and they change "
+                "nothing a query here answers. SET COMMENT runs (SFX-092).")),
     ("SFN-092", "Runs only in Snowflake", ("ARRAY_SORT, ARRAY_MIN or ARRAY_MAX of a VARIANT array (an ARRAY column, "
                 "a cast to ARRAY, a VARIANT) that mixes numbers, text and booleans, or holds JSON nulls, nested arrays, "
                 "objects or dates, whose order in Snowflake may differ (SFX-089): the query stops at the first such "
@@ -5369,6 +5376,67 @@ def _query_width(query: exp.Expression) -> int | None:
                                                  and isinstance(e.this, exp.Star)) for e in query.expressions):
         return len(query.expressions)
     return None
+
+
+# SFX-092: CREATE TABLE and CREATE VIEW properties that change nothing in what a query on this PC answers: SECURE
+# (who sees a view's definition), COPY GRANTS (privileges), Time Travel's retention and CHANGE_TRACKING (for streams,
+# which are refused here). sqlglot can't write them for DuckDB, so the statement was refused.
+_NO_EFFECT_HERE = ("DATA_RETENTION_TIME_IN_DAYS", "MAX_DATA_EXTENSION_TIME_IN_DAYS", "CHANGE_TRACKING")
+
+
+def _ddl_properties(statement: exp.Expression) -> list[exp.Expression]:
+    """SFX-092: SECURE, COPY GRANTS, DATA_RETENTION_TIME_IN_DAYS, MAX_DATA_EXTENSION_TIME_IN_DAYS and CHANGE_TRACKING
+    are left out of CREATE TABLE and CREATE VIEW, as they change nothing a query here answers. A COMMENT on the table
+    or view, or on a table's column, becomes COMMENT ON after it (given back, as Snowflake statements to translate),
+    since DuckDB keeps comments that way; DuckDB keeps none on a view's column, so that one is left out. ALTER TABLE
+    ... SET of a Snowflake table property (DuckDB has no statement for one) stops by name (SFN-090)."""
+    if isinstance(statement, exp.Alter) and any(isinstance(a, exp.AlterSet) for a in statement.args.get("actions") or []):
+        properties = [p for a in statement.args["actions"] if isinstance(a, exp.AlterSet)
+                      for ps in a.expressions if isinstance(ps, exp.Properties) for p in ps.expressions]
+        if properties and all(type(p) is exp.Property for p in properties):
+            raise _Untranslatable(_refuse("SFN-090", "ALTER TABLE ... SET of a Snowflake table property",
+                                          "Properties such as Time Travel's retention, change tracking (for streams) "
+                                          "and clustering exist only in Snowflake, and DuckDB has no statement for "
+                                          "them. Leave the statement out of the cell.", f"{_DOCS}/sql/alter-table"))
+        return []
+    if not (isinstance(statement, exp.Create) and (statement.args.get("kind") or "").upper() in ("TABLE", "VIEW")):
+        return []
+    kind = statement.args["kind"].upper()
+    target = statement.this.this if isinstance(statement.this, exp.Schema) else statement.this
+    after: list[exp.Expression] = []
+    properties = statement.args.get("properties")
+    for found in list(properties.expressions) if isinstance(properties, exp.Properties) else []:
+        if isinstance(found, (exp.SecureProperty, exp.CopyGrantsProperty)) \
+                or (isinstance(found, exp.Property) and found.name.upper() in _NO_EFFECT_HERE):
+            found.pop()
+        elif isinstance(found, exp.SchemaCommentProperty):
+            after.append(exp.Comment(this=target.copy(), kind=kind, expression=found.this.copy()))
+            found.pop()
+    if isinstance(properties, exp.Properties) and not properties.expressions:
+        statement.set("properties", None)
+    for column in list(statement.this.expressions) if isinstance(statement.this, exp.Schema) else []:
+        if not isinstance(column, exp.ColumnDef):
+            continue
+        for constraint in list(column.args.get("constraints") or []):
+            if isinstance(constraint, exp.ColumnConstraint) and isinstance(constraint.kind, exp.CommentColumnConstraint):
+                if kind == "TABLE":
+                    after.append(exp.Comment(this=exp.column(column.this.copy(), table=target.this.copy(),
+                                                             db=target.args.get("db"), catalog=target.args.get("catalog")),
+                                             kind="COLUMN", expression=constraint.kind.this.copy()))
+                constraint.pop()
+        if not column.args.get("constraints"):
+            column.set("constraints", None)
+            if kind == "VIEW" and column.args.get("kind") is None:
+                column.replace(column.this.copy())  # a view's column list of names only, as DuckDB writes it
+    return after
+
+
+def _comment_sql(n: int, comment: exp.Expression, tables: Tables | None) -> str:
+    """A COMMENT ON that _ddl_properties made, as DuckDB SQL: translated as the statement it is."""
+    report = _statement(n, comment, tables)
+    if report.duckdb_sql is None:
+        raise _Untranslatable(report.notes[0])
+    return report.duckdb_sql
 
 
 def _typed_create_as(statement: exp.Expression) -> None:
@@ -5454,6 +5522,7 @@ def _statement(n: int, statement: exp.Expression, tables: Tables | None = None) 
     brackets = list(tree.find_all(exp.Bracket))  # held, so no new node can reuse one of these ids
     written = {id(b) for b in brackets}
     try:
+        comments = _ddl_properties(tree)
         _typed_create_as(tree)
         _refuse_nanoseconds(tree)
         _mark_booleans_and_epochs(tree)
@@ -5520,7 +5589,7 @@ def _statement(n: int, statement: exp.Expression, tables: Tables | None = None) 
         _json_extract_calls(tree)
         _refuse_lambda_clashes(statement, [*before, tree], tables or {})
         last = _overwrite(tree) if isinstance(tree, exp.Insert) and tree.args.get("overwrite") else _duck(tree)
-        sql = ";\n".join([_duck(b) for b in before] + [last])
+        sql = ";\n".join([_duck(b) for b in before] + [last] + [_comment_sql(n, c, tables) for c in comments])
     except _Untranslatable as exc:
         return StatementReport(n, "not_translatable", None, (exc.note,))
     except SqlglotError as exc:  # UnsupportedError, or sqlglot stopping while it writes (TIME() with no argument)
@@ -5547,7 +5616,7 @@ def translate(code: str, tables: Tables | None = None) -> Translation:
     reports, open_transaction = [], False
     known = dict(tables or {})
     for i, statement in enumerate(_with_identifiers(parse(code)), 1):
-        statement = _start_transaction(statement)
+        statement = _alter_set_comment(_start_transaction(statement))
         if open_transaction and isinstance(statement, (exp.Create, exp.Drop, exp.Alter)) \
                 and _session_time_zone(statement) is None:
             reports.append(StatementReport(i, "not_translatable", None, (_DDL_IN_TRANSACTION,)))
@@ -5565,6 +5634,23 @@ _DDL_IN_TRANSACTION = _refuse(
     "SFN-030", "CREATE, ALTER or DROP inside a transaction", "Snowflake commits the open transaction before "
     "a CREATE, ALTER or DROP and runs it as its own transaction, where DuckDB keeps it inside the open one, so a "
     "later ROLLBACK would undo different work here. Put COMMIT before the statement.", f"{_DOCS}/transactions")
+
+
+def _alter_set_comment(statement: exp.Expression) -> exp.Expression:
+    """SFX-092: ALTER TABLE t SET COMMENT = 'text' (with any of the properties that change nothing here) is the
+    COMMENT ON TABLE t IS 'text' DuckDB keeps comments by; sqlglot can't write the ALTER for DuckDB."""
+    if not (isinstance(statement, exp.Alter) and (statement.args.get("kind") or "").upper() in ("TABLE", "VIEW")):
+        return statement
+    actions = statement.args.get("actions") or []
+    properties = [p for a in actions if isinstance(a, exp.AlterSet)
+                  for ps in a.expressions if isinstance(ps, exp.Properties) for p in ps.expressions]
+    comments = [p for p in properties if isinstance(p, exp.SchemaCommentProperty)]
+    if not comments or not all(isinstance(a, exp.AlterSet) for a in actions) \
+            or not all(isinstance(p, exp.SchemaCommentProperty)
+                       or (isinstance(p, exp.Property) and p.name.upper() in _NO_EFFECT_HERE) for p in properties):
+        return statement
+    return exp.Comment(this=statement.this.copy(), kind=statement.args["kind"].upper(),
+                       expression=comments[-1].this.copy())
 
 
 def _start_transaction(statement: exp.Expression) -> exp.Expression:

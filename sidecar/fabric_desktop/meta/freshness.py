@@ -68,10 +68,13 @@ def _parse(ts: str | None) -> dt.datetime | None:
     return t if t.tzinfo else t.replace(tzinfo=dt.timezone.utc)
 
 
-def status(p: dict[str, Any], runs: list[dict[str, Any]], now: dt.datetime) -> dict[str, Any]:
+def status(p: dict[str, Any], runs: list[dict[str, Any]], now: dt.datetime, since: str | None = None) -> dict[str, Any]:
     """How one table stands against its promise in one environment.
 
-    ``runs`` are that table's runs there, newest first; ``now`` is aware, in local time."""
+    ``runs`` are that table's runs there, newest first; ``now`` is aware, in local time. ``since``
+    is when the promise reached the environment (evaluate.signals' ``promised_since``): a table
+    that never loaded there is late once its promise was due counting from then; without it, or
+    before then, it is "never"."""
     now = now.astimezone()
     last_ok = next((r for r in runs if r.get("status") == "ok"), None)
     latest = runs[0] if runs else None
@@ -82,7 +85,7 @@ def status(p: dict[str, Any], runs: list[dict[str, Any]], now: dt.datetime) -> d
                            "failure": latest.get("message") if latest and latest.get("status") != "ok" else None}
     if last_ok is None:
         out["status"], out["reasons"] = "never", ["never loaded here"]
-        return out
+        return _never_due(p, out, since, now)
     started = _parse(last_ok.get("started_at"))
     assert started is not None  # the run log records when every run started
     done = started + dt.timedelta(seconds=float(last_ok.get("seconds") or 0))
@@ -107,6 +110,37 @@ def status(p: dict[str, Any], runs: list[dict[str, Any]], now: dt.datetime) -> d
     out["due_at"] = min(dues).isoformat() if dues else None
     if out["reasons"]:
         out["status"] = "late"
+    return out
+
+
+def _never_due(p: dict[str, Any], out: dict[str, Any], since: str | None, now: dt.datetime) -> dict[str, Any]:
+    """``out`` for a table that never loaded, made late when its promise was due counting from
+    ``since``: ``within_hours`` after it, or the ``by`` time of the first day after the one it came."""
+    try:
+        start = _parse(since)
+    except (ValueError, OverflowError, OSError):
+        return out
+    if start is None:
+        return out
+    try:
+        dues, reasons = [], []
+        if p.get("within_hours"):
+            due = start + dt.timedelta(hours=float(p["within_hours"]))
+            dues.append(due)
+            if now > due:
+                reasons.append(f"never loaded here in the {(now - start).total_seconds() / 3600:.0f} h since it was "
+                               f"promoted, promised every {p['within_hours']:g} h")
+        if p.get("by"):
+            hh, mm = (int(x) for x in p["by"].split(":"))
+            due = (start.astimezone() + dt.timedelta(days=1)).replace(hour=hh, minute=mm, second=0, microsecond=0)
+            dues.append(due)
+            if now >= due:
+                reasons.append(f"never loaded here since it was promoted, promised by {p['by']} each day")
+    except (ValueError, OverflowError, OSError):  # a promotion time out of range
+        return out
+    out["due_at"] = min(dues).astimezone().isoformat() if dues else None
+    if reasons:
+        out["status"], out["reasons"] = "late", reasons
     return out
 
 

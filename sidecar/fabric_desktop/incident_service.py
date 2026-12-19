@@ -189,10 +189,16 @@ class IncidentMixin:
             signals, not_set_up = evaluate.unreadable(env, exc)
         else:
             unseen = evaluate.unseen(mesh_mod.project_name(project), specs, runs)
+            try:
+                since: dict[str, str] | None = self.meta_promised_since(env)  # type: ignore[attr-defined]
+            except Exception as exc:  # noqa: BLE001 - no reference: never-loaded tables aren't late, and late incidents stay
+                _log.warning("Couldn't read when %s's promises were promoted; its late incidents stay as they are: %s",
+                             env, describe(exc))
+                since = None
             signals = evaluate.signals(mesh_mod.project_name(project), specs, runs, env, criticality=crit,
                                        team=mesh_mod.identity(project)["team"],
-                                       promises=mesh_mod.promises(project))
-            evaluated |= evaluate.WORKLOAD_KINDS
+                                       promises=mesh_mod.promises(project), promised_since=since)
+            evaluated |= evaluate.WORKLOAD_KINDS if since is not None else evaluate.WORKLOAD_KINDS - {"late"}
         try:
             signals += evaluate.agent_signals(read_status(log.backend), env)
             evaluated.add("agent_offline")

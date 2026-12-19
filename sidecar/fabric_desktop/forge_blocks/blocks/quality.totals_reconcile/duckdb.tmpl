@@ -17,7 +17,7 @@ for side, rel in (("source", source), ("target", target)):
     kinds = {n: str(k) for n, k in zip(rel.columns, rel.types)}
     for name in measures:
         if kinds[name] not in NUMBERS and not kinds[name].startswith("DECIMAL"):
-            raise TypeError(f"Column {name!r} in the {side} is {kinds[name]}, which isn't a number Pick number columns, or convert it first.")
+            raise TypeError(f"Column {name!r} in the {side} is {kinds[name]}, which isn't a number. Pick number columns, or convert it first.")
 
 {{output_name|py_ident}} = duckdb.sql({% pystr %}
     WITH s AS (

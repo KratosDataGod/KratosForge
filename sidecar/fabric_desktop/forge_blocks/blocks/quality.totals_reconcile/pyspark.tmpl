@@ -15,7 +15,7 @@ for side, frame in (("source", {{source|py_ident}}), ("target", {{target|py_iden
     kinds = dict(frame.dtypes)
     for name in measures:
         if kinds[name] not in NUMBERS and not kinds[name].startswith("decimal"):
-            raise TypeError(f"Column {name!r} in the {side} is {kinds[name]}, which isn't a number Pick number columns, or convert it first.")
+            raise TypeError(f"Column {name!r} in the {side} is {kinds[name]}, which isn't a number. Pick number columns, or convert it first.")
 
 
 def col(name, frame=None):

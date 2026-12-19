@@ -1,0 +1,141 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "modeling.periodic_snapshot",
+  "version": "1.0.0",
+  "name": "Periodic snapshot",
+  "description": "Turns transactions into a periodic snapshot fact: one row per entity per day or month with the period's change and the balance at its end, including periods with no activity.",
+  "category": "modeling",
+  "tags": [
+    "periodic snapshot",
+    "snapshot fact",
+    "balance",
+    "month end",
+    "fact table",
+    "star schema",
+    "modeling"
+  ],
+  "purpose": "Balances, stock levels and open counts are read at the end of each period. A snapshot fact holds one row per period even when nothing happened, so reports don't need to fill gaps themselves.",
+  "learning_objectives": [
+    "Build a periodic snapshot fact from a transaction fact.",
+    "Fill quiet periods so every period has a row.",
+    "Tell a period's change from its closing balance."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "Transactions with an entity, a date and an amount."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output_name",
+      "kind": "dataframe",
+      "description": "The entity column, period_end, change and balance, one row per entity per period from its first period to the latest period in the data."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "source",
+      "label": "Transactions",
+      "type": "dataframe",
+      "default": "transactions_df",
+      "help": "One row per transaction."
+    },
+    {
+      "name": "entity_column",
+      "label": "Entity column",
+      "type": "column",
+      "help": "What the balance belongs to, such as account_id."
+    },
+    {
+      "name": "date_column",
+      "label": "Date column",
+      "type": "column",
+      "help": "A date column."
+    },
+    {
+      "name": "value_column",
+      "label": "Amount column",
+      "type": "column",
+      "help": "The number column to add up."
+    },
+    {
+      "name": "period",
+      "label": "Period",
+      "type": "option",
+      "options": [
+        "month",
+        "day"
+      ],
+      "default": "month",
+      "help": "month gives month ends, and day gives every day."
+    },
+    {
+      "name": "output_name",
+      "label": "Result variable",
+      "type": "variable",
+      "default": "snapshot_df",
+      "help": "Name for the snapshot fact."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "source": "transactions",
+      "entity_column": "account_id",
+      "date_column": "posted_date",
+      "value_column": "amount"
+    }
+  },
+  "expected_results": "snapshot_df has one row per account_id per month end from its first transaction to the latest month in the data, with that month's change and the balance at month end.",
+  "error_handling": "Stops with ValueError when the entity or date column has missing values, and with TypeError when the date column isn't a date or the amount isn't a number.",
+  "limitations": [
+    "Balances start at 0 at each entity's first period. Add an opening balance as a transaction if there is one.",
+    "Every entity runs to the latest period in the data, so a closed account keeps its last balance.",
+    "Daily snapshots over many years make many rows."
+  ],
+  "performance": "A group by, a date range per entity, a join and one window. Rows grow with entities times periods.",
+  "security": "Column names reach the code as quoted literals.",
+  "owner": "Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "modeling-periodic-snapshot"
+  ],
+  "tests": [
+    {"name": "month ends with quiet months", "config": {"source": "df", "entity_column": "acct", "date_column": "d", "value_column": "v"}, "inputs": {"df": {"columns": {"acct": "string", "d": "date", "v": "int"}, "rows": [["A", "2026-01-15", 10], ["A", "2026-01-20", 5], ["A", "2026-03-02", -3], ["B", "2026-02-10", 7], ["B", "2026-02-11", null]]}}, "expect": {"tables": {"snapshot_df": {"columns": ["acct", "period_end", "change", "balance"], "rows": [["A", "2026-01-31", 15, 15], ["A", "2026-02-28", 0, 15], ["A", "2026-03-31", -3, 12], ["B", "2026-02-28", 7, 7], ["B", "2026-03-31", 0, 7]]}}}},
+    {"name": "every day", "config": {"source": "df", "entity_column": "k", "date_column": "d", "value_column": "x", "period": "day", "output_name": "out"}, "inputs": {"df": {"columns": {"k": "int", "d": "date", "x": "float"}, "rows": [[1, "2026-01-01", 0.5], [1, "2026-01-03", 0.25]]}}, "expect": {"tables": {"out": {"columns": ["k", "period_end", "change", "balance"], "rows": [[1, "2026-01-01", 0.5, 0.5], [1, "2026-01-02", 0.0, 0.5], [1, "2026-01-03", 0.25, 0.75]]}}}},
+    {"name": "a missing date is refused", "config": {"source": "df", "entity_column": "k", "date_column": "d", "value_column": "x"}, "inputs": {"df": {"columns": {"k": "int", "d": "date", "x": "int"}, "rows": [[1, null, 1]]}}, "expect": {"raises": "missing"}},
+    {"name": "text amounts are refused", "config": {"source": "df", "entity_column": "k", "date_column": "d", "value_column": "x"}, "inputs": {"df": {"columns": {"k": "int", "d": "date", "x": "string"}, "rows": [[1, "2026-01-01", "1"]]}}, "expect": {"raises": "isn't a number"}},
+    {"name": "timestamps are refused", "config": {"source": "df", "entity_column": "k", "date_column": "d", "value_column": "x"}, "inputs": {"df": {"columns": {"k": "int", "d": "timestamp", "x": "int"}, "rows": [[1, "2026-01-01T00:00:00", 1]]}}, "expect": {"raises": "isn't a date"}}
+  ]
+}

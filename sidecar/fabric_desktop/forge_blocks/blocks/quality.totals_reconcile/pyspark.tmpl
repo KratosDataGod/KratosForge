@@ -13,7 +13,7 @@ for name in group_by + measures:
 outputs = {f"{m}_{side}" for m in measures for side in ("source", "target", "difference")} | {"matches"}
 for name in group_by:
     if name in outputs:
-        raise ValueError(f"Group column {name!r} has the name of a result column. Rename it first.")
+        raise ValueError(f"Group column {name!r} has the same name as a column the comparison adds. Rename it first.")
 NUMBERS = {"tinyint", "smallint", "int", "bigint", "float", "double"}
 for side, frame in (("source", {{source|py_ident}}), ("target", {{target|py_ident}})):
     kinds = dict(frame.dtypes)

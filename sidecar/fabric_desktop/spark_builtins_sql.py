@@ -1427,15 +1427,54 @@ def _make_timestamp(node: exp.Expression, args: list[exp.Expression]) -> exp.Exp
     """make_timestamp, make_timestamp_ltz and make_timestamp_ntz: NULL for a date or time that doesn't
     exist (ANSI off). make_timestamp and _ltz give Spark's timestamp: the wall time in the session's zone,
     or in the zone given as the seventh argument; _ntz a timestamp without a zone."""
+    from .sql import _inside_try
     ntz = isinstance(node, exp.Anonymous) and node.name.upper() == "MAKE_TIMESTAMP_NTZ"
-    made = "TRY(MAKE_TIMESTAMP(fj_arg0, fj_arg1, fj_arg2, fj_arg3, fj_arg4, CAST(fj_arg5 AS DOUBLE)))"
+    ansi = _ANSI.get() and not _inside_try(node)  # DuckDB 2's TRY refuses the ERROR() of Spark's messages
+    made = _made_timestamp(ansi)
     if len(args) == 6:
         return _with_args(made if ntz else f"CAST({made} AS TIMESTAMPTZ)", args)
     if len(args) == 7 and not ntz:
         zone = "CAST(fj_arg6 AS VARCHAR)"
-        return _with_args(f"TRY({spark_time_zone.earlier_in(zone, f'TIMEZONE({zone}, {made})')})",
-                          [*args[:6], _zone(args[6])])
+        shifted = spark_time_zone.earlier_in(zone, f"TIMEZONE({zone}, {made})")
+        return _with_args(shifted if ansi else f"TRY({shifted})", [*args[:6], _zone(args[6])])
     return None  # left to DuckDB, which refuses it
+
+
+def _made_timestamp(ansi: bool) -> str:
+    """make_timestamp's parts as a TIMESTAMP, each read once. A field out of range or a date that doesn't exist
+    is NULL with ANSI off and, in Databricks SQL (ANSI on), stops with Spark's message, as make_date does
+    (sql._ANSI_MAKE_DATE), where TRY gave NULL (WR-993). 60 seconds with no fraction is the next minute, as in
+    Spark; hour 24 and 60.5 seconds aren't, where DuckDB read them as the next day and minute."""
+    from .sql import _BYPASS, _MONTH_NAMES
+
+    def out_of(field: str, valid: str, value: str) -> str:
+        if not ansi:
+            return "NULL"
+        return (f"ERROR(PRINTF('[DATETIME_FIELD_OUT_OF_BOUNDS] Invalid value for {field} (valid values {valid}): %d. "
+                f"{_BYPASS}', {value}))")
+    months = " ".join(f"WHEN {i} THEN '{m}'" for i, m in enumerate(_MONTH_NAMES, 1))
+    leap = ("ERROR(PRINTF('[DATETIME_FIELD_OUT_OF_BOUNDS] Invalid date ''February 29'' as ''%d'' is not a leap "
+            f"year. {_BYPASS}', kf_mt.y))") if ansi else "NULL"
+    no_date = (f"ERROR(PRINTF('[DATETIME_FIELD_OUT_OF_BOUNDS] Invalid date ''%s %d''. {_BYPASS}', CASE kf_mt.m "
+               f"{months} END, kf_mt.d))") if ansi else "NULL"
+    read = "CAST" if ansi else "TRY_CAST"  # with ANSI off a part that isn't a number is NULL, as TRY gave
+    fraction = ("ERROR('[INVALID_FRACTION_OF_SECOND] The fraction of sec must be zero. Valid range is [0, 60]. "
+                f"{_BYPASS}')") if ansi else "NULL"
+    return (
+        f"LIST_EXTRACT(LIST_TRANSFORM([{{'y': {read}(fj_arg0 AS BIGINT), 'm': {read}(fj_arg1 AS BIGINT), "
+        f"'d': {read}(fj_arg2 AS BIGINT), 'h': {read}(fj_arg3 AS BIGINT), 'i': {read}(fj_arg4 AS BIGINT), "
+        f"'s': {read}(fj_arg5 AS DECIMAL(18, 6))}}], kf_mt -> CASE WHEN kf_mt.y IS NULL OR kf_mt.m IS NULL OR kf_mt.d IS NULL "
+        "OR kf_mt.h IS NULL OR kf_mt.i IS NULL OR kf_mt.s IS NULL THEN NULL "
+        f"WHEN kf_mt.m NOT BETWEEN 1 AND 12 THEN {out_of('MonthOfYear', '1 - 12', 'kf_mt.m')} "
+        f"WHEN kf_mt.d NOT BETWEEN 1 AND 31 THEN {out_of('DayOfMonth', '1 - 28/31', 'kf_mt.d')} "
+        "WHEN kf_mt.d > CASE WHEN kf_mt.m IN (4, 6, 9, 11) THEN 30 WHEN kf_mt.m <> 2 THEN 31 WHEN kf_mt.y % 4 = 0 AND "
+        "(kf_mt.y % 100 <> 0 OR kf_mt.y % 400 = 0) THEN 29 ELSE 28 END THEN CASE WHEN kf_mt.m = 2 AND kf_mt.d = 29 "
+        f"THEN {leap} ELSE {no_date} END "
+        f"WHEN kf_mt.h NOT BETWEEN 0 AND 23 THEN {out_of('HourOfDay', '0 - 23', 'kf_mt.h')} "
+        f"WHEN kf_mt.i NOT BETWEEN 0 AND 59 THEN {out_of('MinuteOfHour', '0 - 59', 'kf_mt.i')} "
+        f"WHEN kf_mt.s < 0 OR kf_mt.s >= 61 THEN {out_of('SecondOfMinute', '0 - 59', 'CAST(TRUNC(kf_mt.s) AS BIGINT)')} "
+        f"WHEN kf_mt.s > 60 THEN {fraction} "
+        "ELSE MAKE_TIMESTAMP(kf_mt.y, kf_mt.m, kf_mt.d, kf_mt.h, kf_mt.i, CAST(kf_mt.s AS DOUBLE)) END), 1)")
 
 
 def _octet_length(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression | None:

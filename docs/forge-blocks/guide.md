@@ -49,7 +49,8 @@ Each block shows a status per place it can run:
 
 - **verified**: its tests ran green there and the run is recorded (Polars and DuckDB on this PC are checked
   on every change; Apache Spark 4.1 was run on a PC with Spark installed).
-- **partial**: runs with a stated difference, such as a time zone setting.
+- **partial**: a recorded run passed there with a stated difference, such as a time zone setting. Until a run is
+  recorded the place stays unverified, and its note says what difference to expect.
 - **unverified**: expected to run, not yet run there. Fabric, Databricks and Snowflake are unverified until a
   live test run is recorded.
 - **unsupported**: known not to work there.

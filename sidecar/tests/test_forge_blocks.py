@@ -225,12 +225,29 @@ def test_every_block_says_how_it_carries_to_each_platform(block_id):
 
 def test_platform_status_is_its_best_runtime():
     p = fb.portability("incremental.watermark_filter")
-    assert p["snowflake"]["engines"] == {"polars": "unverified", "duckdb": "unverified", "pyspark": "partial"}
-    assert p["snowflake"]["status"] == "partial"
-    assert p["fabric"]["status"] == "partial"
+    assert p["this_pc"]["engines"] == {"polars": "verified", "duckdb": "verified", "pyspark": "verified"}
+    assert p["snowflake"]["engines"] == {"polars": "unverified", "duckdb": "unverified", "pyspark": "unverified"}
     rows = {r["runtime"]: r for r in p["snowflake"]["runtimes"]}
     assert set(rows) == {"snowflake_python", "snowflake_spark"}
-    assert rows["snowflake_python"]["status"] == "unverified"
+    assert "time zone" in rows["snowflake_spark"]["note"]  # the expected difference is still shown
+
+
+@pytest.mark.parametrize("block_id", BLOCK_IDS)
+def test_no_cloud_status_beats_unverified_without_a_recorded_run(block_id):
+    b = fb.get(block_id)
+    recorded = fb._verification().get(f"{b.id}@{b.version}", {})
+    for engine, rows in fb.compatibility(block_id).items():
+        for rt, row in rows.items():
+            if fb.RUNTIMES[rt]["cloud"] and rt not in recorded.get(engine, {}):
+                assert row["status"] in ("unverified", "unsupported"), (block_id, engine, rt)
+
+
+def test_a_stated_difference_shows_as_partial_once_a_run_is_recorded(monkeypatch):
+    b = fb.get("incremental.watermark_filter")
+    run = {"status": "verified", "tests": 1, "engine_version": "Spark", "date": "2026-12-19"}
+    monkeypatch.setattr(fb, "_verification", lambda: {f"{b.id}@{b.version}": {"pyspark": {"fabric_spark": run}}})
+    row = fb.compatibility(b.id)["pyspark"]["fabric_spark"]
+    assert row["status"] == "partial" and "time zone" in row["note"]
 
 
 def test_unlisted_runtimes_show_as_unverified_not_missing():
@@ -348,7 +365,18 @@ def test_one_listing_reads_a_bounded_amount(tmp_path, monkeypatch):
         library.save(tmp_path, _asset(f"Key {n}"))
     sizes = sorted(p.stat().st_size for p in tmp_path.glob("*.json"))
     monkeypatch.setattr(library, "MAX_LIST_BYTES", sizes[0] + sizes[1])
-    assert len(library.list_assets(tmp_path)) == 2
+    listed = library.list_assets(tmp_path)
+    assert len(listed) == 3 and sum(1 for a in listed if a.get("unread")) == 1
+    assert len(library.list_assets(tmp_path, "key")) == 2
+
+
+def test_an_oversized_file_costs_no_budget(tmp_path, monkeypatch):
+    kept = library.save(tmp_path, _asset("Key"))
+    with open(tmp_path / ("0" * 32 + ".json"), "wb") as f:  # sorts first; sparse, so cheap to make
+        f.truncate(library.MAX_FILE + 1)
+    monkeypatch.setattr(library, "MAX_LIST_BYTES", library.MAX_FILE)
+    listed = {a["id"]: a for a in library.list_assets(tmp_path)}
+    assert listed["0" * 32].get("damaged") and listed[kept["id"]]["name"] == "Key"
 
 
 def test_ids_cant_reach_other_folders(tmp_path):

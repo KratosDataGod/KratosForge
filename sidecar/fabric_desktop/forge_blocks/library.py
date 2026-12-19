@@ -235,9 +235,12 @@ def list_assets(folder: Path, query: str = "", tag: str = "", favorites: bool = 
             size = path.lstat().st_size
         except OSError:
             size = 0
-        if size > budget:
-            break
-        budget -= size
+        if size <= MAX_FILE:  # a bigger file is refused by _read unread, so it costs nothing
+            if size > budget:
+                if not (words or tag or favorites):  # listed, so the cut-off isn't silent
+                    out.append({"id": path.stem, "name": path.name, "unread": True})
+                continue
+            budget -= size
         try:
             a = _read(path, personal)
         except (OSError, ValueError):

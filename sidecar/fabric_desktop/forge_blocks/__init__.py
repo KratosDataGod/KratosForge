@@ -415,8 +415,9 @@ def _verification() -> dict[str, Any]:
 
 def compatibility(block_id: str) -> dict[str, dict[str, dict[str, Any]]]:
     """{engine: {runtime: {"status", "label", "platform", "note"}}}: verified only where a recorded test run
-    passed on that runtime; partial or unsupported where the block says so; unverified everywhere else,
-    including every runtime of the engine the block doesn't list."""
+    passed on that runtime; partial where a run is recorded and the block states a difference there;
+    unsupported where the block says so; unverified everywhere else, including every runtime of the engine
+    the block doesn't list."""
     b = get(block_id)
     recorded = _verification().get(f"{b.id}@{b.version}", {})
     out: dict[str, dict[str, dict[str, Any]]] = {}
@@ -427,12 +428,16 @@ def compatibility(block_id: str) -> dict[str, dict[str, dict[str, Any]]]:
         for rt in listed + others:
             row = {"label": RUNTIMES[rt]["label"], "platform": RUNTIMES[rt]["platform"], "status": "unverified",
                    "note": "Not run on this runtime yet."}
+            rec = recorded.get(engine, {}).get(rt)
+            ran = bool(rec and rec.get("status") == "verified")
             if rt in impl.get("unsupported", {}):
                 row.update(status="unsupported", note=impl["unsupported"][rt])
             elif rt in impl.get("partial", {}):
-                row.update(status="partial", note=impl["partial"][rt])
-            rec = recorded.get(engine, {}).get(rt)
-            if rec and rec.get("status") == "verified" and row["status"] == "unverified":
+                # A stated difference becomes "partial" only once a run there is recorded; until then the
+                # runtime stays unverified and the note says what to expect.
+                row.update(status="partial" if ran else "unverified",
+                           note=impl["partial"][rt] if ran else f"Not run on this runtime yet. Expect this: {impl['partial'][rt]}")
+            elif ran:
                 row.update(status="verified", note=f"{rec.get('tests', 0)} tests passed on {rec.get('engine_version', '?')} ({rec.get('date', '?')}).")
             rows[rt] = row
         out[engine] = rows

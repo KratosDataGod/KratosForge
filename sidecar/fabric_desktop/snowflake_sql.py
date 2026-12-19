@@ -119,6 +119,14 @@ def _n(id: str, title: str, reason: str, action: str, source: str = "") -> Note:
     return Note(id, title, reason, action, source)
 
 
+SFD_OVERWRITE = _n("SFD-015", "INSERT OVERWRITE counts the rows it removed too",
+                   "Snowflake's INSERT OVERWRITE gives the number of rows it inserted. Here it runs as one MERGE "
+                   "that empties the table and inserts the rows together (SFX-090), and DuckDB counts the rows it "
+                   "removed as well as the rows it inserted.",
+                   "Count the table's rows after it, if you need the number.",
+                   f"{_DOCS}/sql/insert")
+
+
 SFD_CASE = _n("SFD-001", "A column made by an expression keeps DuckDB's name",
               "Snowflake stores and resolves an unquoted name in upper case, and so does this PC (SFX-072, SFX-073). "
               "A column made by an expression with no alias (a + 1) gets a name Snowflake writes its own way, and "
@@ -509,10 +517,6 @@ def _not_translatable(statement: exp.Expression) -> Note | None:
             return _refuse("SFN-011", f"{kind.title()} objects", f"A {kind.lower()} exists only in Snowflake.")
     if isinstance(statement, (exp.Grant, exp.Revoke)):
         return _refuse("SFN-010", "Access control", "Roles and grants exist only in Snowflake.")
-    if isinstance(statement, exp.Insert) and statement.args.get("overwrite"):
-        return _refuse("SFN-020", "INSERT OVERWRITE", "Snowflake empties the table and inserts in one statement "
-                       "inside the current transaction; DuckDB has no INSERT OVERWRITE, and a DELETE then INSERT "
-                       "written here wouldn't be one statement.", f"{_DOCS}/sql/insert")
     if isinstance(statement, exp.MultitableInserts):
         return _refuse("SFN-026", f"INSERT {(statement.args.get('kind') or 'ALL').upper()}",
                        "DuckDB has no multi-table INSERT, and separate INSERT statements written here wouldn't be "
@@ -3526,7 +3530,7 @@ def _type_values(statement: exp.Expression, written: set[int] | None = None) -> 
     try:
         typed = annotate_types(qualify(statement.copy(), dialect="snowflake", validate_qualify_columns=False,
                                        identify=False), dialect="snowflake")
-    except SqlglotError:
+    except (SqlglotError, AssertionError):  # sqlglot's qualify asserts on ORDER BY 1 after a SELECT * (WR-1043)
         return any(isinstance(n, exp.Bracket) and _written(n, written) for n in mine)
     theirs = [n for n in typed.find_all(*kinds)]
     if [type(n) for n in theirs] != [type(n) for n in mine]:
@@ -4513,6 +4517,8 @@ def _differences(statement: exp.Expression) -> list[Note]:
             and not (isinstance(statement.this, exp.Schema) and statement.this.expressions) \
             and not _output_names(statement.expression.copy()):
         notes.append(SFD_CASE)  # a column made by an expression with no alias or column list (SFX-072 names the rest)
+    if isinstance(statement, exp.Insert) and statement.args.get("overwrite"):
+        notes.append(SFD_OVERWRITE)  # SFX-090
     types = {d.this for d in statement.find_all(exp.DataType)}
     called = {str(n.this).upper() for n in statement.find_all(exp.Anonymous)}  # TO_TIMESTAMP_LTZ(column) (SFX-030)
     if any(d.this == exp.DataType.Type.TIMESTAMPTZ and not _offset_checked(d) for d in statement.find_all(exp.DataType)):
@@ -4770,6 +4776,11 @@ CATALOG = (
                 "DuckDB stopped with a binder error, and ARRAY_SLICE cut the JSON text. ARRAY_CONTAINS and "
                 "ARRAY_POSITION over such an array find a number whatever its type (2 finds the JSON 2). One that "
                 "holds an object, string, number or boolean stops (SFN-088).")),
+    ("SFX-090", "Rewritten", ("INSERT OVERWRITE INTO t [(columns)] query runs as one MERGE that removes every row "
+                "of t and inserts the query's rows, so it is all or nothing, as Snowflake's is: a query that stops, a "
+                "value that won't convert or a NOT NULL column left NULL leaves the table as it was, and the query "
+                "reads the table as it was before. Columns left out of a column list take their DEFAULT. It counts "
+                "the rows it removed too (SFD-015).")),
     ("SFX-086", "Rewritten", ("$1, $2, ... read a column of the FROM clause by its position (SELECT $1, $2 FROM "
                 "VALUES (1, 'one')), in the SELECT list, WHERE and ON. A bare $1 in the SELECT list is named $1, "
                 "as in Snowflake.")),
@@ -4784,6 +4795,7 @@ CATALOG = (
     ("SFD-010", "Runs, with a difference: " + SFD_APPROX.title, SFD_APPROX.reason),
     ("SFD-011", "Runs, with a difference: " + SFD_LINEAR.title, SFD_LINEAR.reason),
     ("SFD-013", "Runs, with a difference: " + SFD_MOMENTS.title, SFD_MOMENTS.reason),
+    ("SFD-015", "Runs, with a difference: " + SFD_OVERWRITE.title, SFD_OVERWRITE.reason),
     ("SFN-001", "Runs only in Snowflake", "Streams."),
     ("SFN-002", "Runs only in Snowflake", "Tasks."),
     ("SFN-003", "Runs only in Snowflake", "Dynamic tables (their SELECT can be tried on its own)."),
@@ -4820,8 +4832,9 @@ CATALOG = (
     ("SFN-018", "Runs only in Snowflake", ("DECFLOAT, TO_DECFLOAT and TRY_TO_DECFLOAT: DuckDB has no decimal "
                 "floating-point type.")),
     ("SFN-019", "Runs only in Snowflake", "MATCH_RECOGNIZE: DuckDB has no row pattern matching."),
-    ("SFN-020", "Runs only in Snowflake", ("INSERT OVERWRITE: DuckDB has none, and a DELETE then INSERT wouldn't be "
-                "one statement.")),
+    ("SFN-020", "Runs only in Snowflake", ("INSERT OVERWRITE with a column list and a query whose number of columns "
+                "isn't plain from the SQL (SELECT *), or isn't the list's: the rewrite (SFX-090) names the query's "
+                "columns in order.")),
     ("SFN-021", "Runs only in Snowflake", ("UNIFORM with a generator other than RANDOM() (a number, a column or "
                 "a seeded RANDOM): Snowflake's series from it can't be reproduced here.")),
     ("SFN-022", "Runs only in Snowflake", ("ALTER SESSION, other than SET TIMEZONE: other session parameters "
@@ -4937,6 +4950,51 @@ def _session_time_zone(statement: exp.Expression) -> str | None:
     return None
 
 
+def _query_width(query: exp.Expression) -> int | None:
+    """How many columns ``query`` gives, when it's plain from the SQL: a SELECT without a star (the first of a
+    UNION), or VALUES; None otherwise."""
+    while isinstance(query, (exp.Subquery, exp.Paren)):
+        query = query.this
+    if isinstance(query, exp.SetOperation):
+        return _query_width(query.this)
+    if isinstance(query, exp.Values):
+        rows = query.expressions
+        return len(rows[0].expressions) if rows and isinstance(rows[0], exp.Tuple) else None
+    if isinstance(query, exp.Select) and not any(isinstance(e, exp.Star) or (isinstance(e, exp.Column)
+                                                 and isinstance(e.this, exp.Star)) for e in query.expressions):
+        return len(query.expressions)
+    return None
+
+
+def _overwrite(insert: exp.Expression) -> str:
+    """SFX-090: INSERT OVERWRITE INTO t [(columns)] query as one DuckDB MERGE that removes every row of t and
+    inserts the query's rows (ON FALSE: no row matches, so every target row is NOT MATCHED BY SOURCE and every
+    source row NOT MATCHED). One statement, so it is all or nothing, as Snowflake's is: a query that stops, a
+    value that won't convert or a NOT NULL column left NULL leaves the table as it was, and the query reads the
+    table as it was before (INSERT OVERWRITE INTO t SELECT ... FROM t). The rows go in by position, as INSERT's
+    do. With a column list the query's columns are named in order, so their number must be plain from the SQL;
+    other columns take their DEFAULT."""
+    target, query = insert.this, insert.expression
+    table = target.this if isinstance(target, exp.Schema) else target
+    columns = list(target.expressions) if isinstance(target, exp.Schema) else []
+    source = _duck(query)
+    if not columns:
+        return (f"MERGE INTO {_duck(table)} USING ({source}) AS __sf_rows ON FALSE "
+                "WHEN NOT MATCHED BY SOURCE THEN DELETE WHEN NOT MATCHED THEN INSERT BY POSITION")
+    width = _query_width(query)
+    if width != len(columns):
+        raise _Untranslatable(_refuse(
+            "SFN-020", "INSERT OVERWRITE with a column list and a query whose columns aren't plain",
+            "With a column list, the rewrite names the query's columns in order, so it needs their number from "
+            "the SQL (no SELECT *), and the same number as the list." if width is None else
+            f"The column list names {len(columns)} columns and the query gives {width}; Snowflake stops on it too.",
+            f"{_DOCS}/sql/insert"))
+    names = [f"__sf_{i}" for i in range(1, width + 1)]
+    return (f"MERGE INTO {_duck(table)} USING (SELECT * FROM ({source}) AS __sf_q({', '.join(names)})) AS __sf_rows "
+            "ON FALSE WHEN NOT MATCHED BY SOURCE THEN DELETE WHEN NOT MATCHED THEN INSERT "
+            f"({', '.join(_duck(c) for c in columns)}) VALUES ({', '.join('__sf_rows.' + n for n in names)})")
+
+
 def _statement(n: int, statement: exp.Expression, tables: Tables | None = None) -> StatementReport:
     refusal = _not_translatable(statement)
     if refusal:
@@ -5006,7 +5064,8 @@ def _statement(n: int, statement: exp.Expression, tables: Tables | None = None) 
         _rewrite_epoch_parts(tree)
         _length_once(tree)
         _refuse_lambda_clashes(statement, [*before, tree], tables or {})
-        sql = ";\n".join([_duck(b) for b in before] + [_duck(tree)])
+        last = _overwrite(tree) if isinstance(tree, exp.Insert) and tree.args.get("overwrite") else _duck(tree)
+        sql = ";\n".join([_duck(b) for b in before] + [last])
     except _Untranslatable as exc:
         return StatementReport(n, "not_translatable", None, (exc.note,))
     except SqlglotError as exc:  # UnsupportedError, or sqlglot stopping while it writes (TIME() with no argument)

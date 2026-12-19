@@ -277,6 +277,8 @@ REFUSED_IN_THE_DOCS = {
     "JOIN ... USING": "SELECT * FROM dbo.t JOIN dbo.u USING (s)",
     "REGEXP_INSTR": "SELECT REGEXP_INSTR('abc', 'b(c)', 1, 1, 0, 'i', 1)",
     "POWER": "SELECT POWER(2.5, 2)",
+    "%": "SELECT 5.5E0 % 2",  # WR-748: a float, which language-elements/modulo-transact-sql doesn't take
+    "DELETE TOP (n)": "DELETE TOP (1) FROM dbo.t",  # WR-748
     "DEGREES": "SELECT DEGREES(1.0)",
     "RADIANS": "SELECT RADIANS(-45.01)",
     "SYSDATETIMEOFFSET": "SELECT SYSDATETIMEOFFSET()",
@@ -359,7 +361,7 @@ REFUSED_IN_THE_DOCS = {
 ADVICE_IN_THE_DOCS = {"&", "|", "JSON_VALUE", "JSON_QUERY", "JSON_OBJECT", "JSON_ARRAY", "TRY_CAST(x AS FLOAT) IS NOT NULL", "POWER(2.5, 2)", "FLOAT", "SYSUTCDATETIME()",
                       "DECIMAL(19, 4)", "DECIMAL(10, 4)",
                       "SET NOCOUNT ON", "SET DATEFIRST 7", "SET ANSI_NULLS ON", "SELECT", "INSERT", "#temp",
-                      "OPTION (FOR TIMESTAMP AS OF ...)"}
+                      "OPTION (FOR TIMESTAMP AS OF ...)", "DECIMAL", "WHERE"}
 
 
 def _docs_refused_list() -> str:

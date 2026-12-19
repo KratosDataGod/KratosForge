@@ -241,6 +241,7 @@ def _one(batch: str, tree: exp.Expression, columns: dict[str, dict[str, dict[str
     """One statement of ``batch`` as DuckDB SQL, and its notes."""
     notes: list[str] = []
     tree = tsql_routines.statement(tree)  # WR-224: procedures, functions, sp_rename, sp_help ...
+    _top_in_a_change(tree)  # WR-748: before any rewrite reads the TOP as a table
     _refuse(tree)
     tsql_merge.check(tree, columns)  # WR-244: MERGE's clauses as a warehouse takes them
     notes += _collations(tree)
@@ -1290,6 +1291,10 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
                 kept = "INT" if _is(_int_kind(info.this), _SUMMED_AS_INT) else "BIGINT"
                 whole.replace(exp.Cast(this=exp.Trunc(this=whole.copy()), to=exp.DataType.build(kept)))
         elif isinstance(node, exp.Mod):
+            if _written_float(node.this) or _written_float(node.expression):
+                # WR-748: language-elements/modulo-transact-sql takes integers, money and numeric only
+                raise ValueError(_NOT_YET + "% takes integers and decimals, and one side here is a float (T-SQL "
+                                 "stops on it too). Nothing ran. CAST the float to a DECIMAL first.")
             if _is(info.this.type, _NUMBERS) and _is(info.expression.type, _NUMBERS):
                 _by_zero(node, "%")
         elif isinstance(node, exp.Round):
@@ -1837,6 +1842,27 @@ def _negated(node: exp.Neg, kind: exp.DataType | None) -> None:
     node.set("this", exp.Cast(this=node.this, to=exp.DataType.build(wider)))
     _checked(node, f"CASE WHEN kf_value IS NOT NULL AND TRY_CAST(kf_value AS {to}) IS NULL "
                    f"THEN CAST(error('{_OVERFLOW.format(kind=name)}') AS {to}) ELSE CAST(kf_value AS {to}) END")
+
+
+def _written_float(node: exp.Expression) -> bool:
+    """WR-748: a float as the query writes it: ``2e0``, or a CAST or CONVERT to FLOAT or REAL. sqlglot types a decimal
+    such as ``5.5 + 1`` as a float too, so its types can't tell."""
+    while isinstance(node, (exp.Paren, exp.Neg)):
+        node = node.this
+    if isinstance(node, exp.Literal) and node.is_number:
+        return "e" in node.name.lower()
+    kind = tsql_types.written_type(node)
+    return kind is not None and kind.this in _FLOATS
+
+
+def _top_in_a_change(tree: exp.Expression) -> None:
+    """WR-748: ``DELETE TOP (n)`` deletes any n rows in T-SQL (statements/delete-transact-sql). sqlglot reads the TOP
+    as a table named TOP, and DuckDB stopped with a syntax error; it is refused by name."""
+    if isinstance(tree, exp.Delete) and any(isinstance(t, exp.Table) and t.name.upper() == "TOP"
+                                            for t in tree.args.get("tables") or []):
+        raise ValueError(_NOT_YET + "DELETE TOP (n) isn't mapped, because it deletes any n rows, which the local "
+                         "engine can't choose as a warehouse would. Nothing ran. Delete the rows you mean with a "
+                         "WHERE, such as WHERE id IN (SELECT TOP (n) id FROM ... ORDER BY ...).")
 
 
 def _round_keeps_type(node: exp.Round, info: exp.Expression) -> None:

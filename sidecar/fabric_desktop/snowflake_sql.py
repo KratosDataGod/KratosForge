@@ -5176,6 +5176,9 @@ CATALOG = (
                 "value that won't convert or a NOT NULL column left NULL leaves the table as it was, and the query "
                 "reads the table as it was before. Columns left out of a column list take their DEFAULT. It counts "
                 "the rows it removed too (SFD-015).")),
+    ("SFX-091", "Rewritten", ("CREATE TABLE t (a NUMBER(38, 0), b VARCHAR) AS query gives the query's columns the "
+                "listed names and types, in order (a column with no type keeps the query's); DuckDB takes no types "
+                "there. It stays one statement, so a query that stops leaves an old table as it was.")),
     ("SFX-086", "Rewritten", ("$1, $2, ... read a column of the FROM clause by its position (SELECT $1, $2 FROM "
                 "VALUES (1, 'one')), in the SELECT list, WHERE and ON. A bare $1 in the SELECT list is named $1, "
                 "as in Snowflake.")),
@@ -5317,6 +5320,9 @@ CATALOG = (
     ("SFN-088", "Runs only in Snowflake", ("A VARIANT holding an object, string, number or boolean given to an "
                 "ARRAY function where it takes an array: Snowflake's cast of it to ARRAY fails (SFX-089), so the "
                 "query stops at the first such value.")),
+    ("SFN-089", "Runs only in Snowflake", ("CREATE TABLE ... AS with a constraint or comment in its column list, or "
+                "with a query whose number of columns isn't plain from the SQL (SELECT *) or isn't the list's: the "
+                "rewrite (SFX-091) names the query's columns in order and keeps no constraint.")),
     ("SFN-092", "Runs only in Snowflake", ("ARRAY_SORT, ARRAY_MIN or ARRAY_MAX of a VARIANT array (an ARRAY column, "
                 "a cast to ARRAY, a VARIANT) that mixes numbers, text and booleans, or holds JSON nulls, nested arrays, "
                 "objects or dates, whose order in Snowflake may differ (SFX-089): the query stops at the first such "
@@ -5365,6 +5371,48 @@ def _query_width(query: exp.Expression) -> int | None:
     return None
 
 
+def _typed_create_as(statement: exp.Expression) -> None:
+    """SFX-091: CREATE TABLE t (a NUMBER(38, 0), b VARCHAR) AS query names the query's columns in order and gives
+    each listed type, as Snowflake does (a column with no type keeps the query's). DuckDB takes no types in a CREATE
+    TABLE ... AS column list (a parser error), so the query becomes SELECT CAST(__sf_1 AS NUMBER(38, 0)) AS a, ...
+    FROM (query) AS __sf_q(__sf_1, ...): still one statement, so a query that stops leaves an old table as it was.
+    The number of the query's columns must be plain from the SQL and the list's; a constraint in the list is refused,
+    as the rewrite keeps none (SFN-089)."""
+    if not (isinstance(statement, exp.Create) and (statement.args.get("kind") or "").upper() == "TABLE"
+            and isinstance(statement.this, exp.Schema) and isinstance(statement.expression, exp.Query)):
+        return
+    columns = statement.this.expressions
+    if not any(isinstance(c, exp.ColumnDef) and c.args.get("kind") is not None for c in columns):
+        return  # names only: DuckDB takes them as they are
+    source = f"{_DOCS}/sql/create-table"
+    if any(isinstance(c, exp.ColumnDef) and c.args.get("constraints") for c in columns):
+        raise _Untranslatable(_refuse("SFN-089", "CREATE TABLE ... AS with a constraint or comment in its column list",
+                                      "The rewrite (SFX-091) gives the query's columns the listed names and types, "
+                                      "and keeps no constraint or comment. Create the table first, then INSERT.",
+                                      source))
+    width = _query_width(statement.expression)
+    if width != len(columns):
+        raise _Untranslatable(_refuse(
+            "SFN-089", "CREATE TABLE ... AS with a column list and a query whose columns aren't plain",
+            "The rewrite (SFX-091) names the query's columns in order, so it needs their number from the SQL (no "
+            "SELECT *), and the same number as the list." if width is None else
+            f"The column list names {len(columns)} columns and the query gives {width}; Snowflake stops on it too.",
+            source))
+    names = [f"__sf_{i}" for i in range(1, width + 1)]
+    items = []
+    for name, column in zip(names, columns, strict=True):
+        value: exp.Expression = exp.column(name)
+        if isinstance(column, exp.ColumnDef) and column.args.get("kind") is not None:
+            value = exp.Cast(this=value, to=column.args["kind"].copy())
+        identifier = column.this if isinstance(column, exp.ColumnDef) else column
+        items.append(exp.alias_(value, identifier.copy()))
+    query = exp.Subquery(this=statement.expression.copy(),
+                         alias=exp.TableAlias(this=exp.to_identifier("__sf_q"),
+                                              columns=[exp.to_identifier(n) for n in names]))
+    statement.set("this", statement.this.this.copy())
+    statement.set("expression", exp.select(*items).from_(query))
+
+
 def _overwrite(insert: exp.Expression) -> str:
     """SFX-090: INSERT OVERWRITE INTO t [(columns)] query as one DuckDB MERGE that removes every row of t and
     inserts the query's rows (ON FALSE: no row matches, so every target row is NOT MATCHED BY SOURCE and every
@@ -5406,6 +5454,7 @@ def _statement(n: int, statement: exp.Expression, tables: Tables | None = None) 
     brackets = list(tree.find_all(exp.Bracket))  # held, so no new node can reuse one of these ids
     written = {id(b) for b in brackets}
     try:
+        _typed_create_as(tree)
         _refuse_nanoseconds(tree)
         _mark_booleans_and_epochs(tree)
         _refuse_nested_aggregates(tree)

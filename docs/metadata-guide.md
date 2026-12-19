@@ -660,7 +660,7 @@ The project names the address, but each PC decides whether to send there, becaus
 
 - **In the app**, the first run after the address is set says **Lineage not sent** and shows **Allow** with the host's name on the results. Choose it, check the host and choose **Allow**. That PC sends to that host from then on, and the host is kept in its own settings (`lineage_hosts`), not in the project. The run you allowed it from isn't sent again. The next run sends.
 - **An agent** sends only to the hosts listed in `agent.lineage_hosts` in its `agent.toml` ([agent.md](agent.md)).
-- **IT** can turn sending off for the app and agents on a PC with the policy `allow_lineage_send = false`, or fix the list of hosts with `lineage_hosts` ([azure-setup.md](azure-setup.md)).. With the list fixed, a run to any other host says so and offers no **Allow**: ask IT to add the host. The export to a file still works.
+- **IT** can turn sending off for the app and agents on a PC with the policy `allow_lineage_send = false`, or fix the list of hosts with `lineage_hosts` ([azure-setup.md](azure-setup.md)). With the list fixed, a run to any other host says so and offers no **Allow**: ask IT to add the host. The export to a file still works.
 
 The address must start with `https://` and can't hold a user name, password, query string (`?...`), `;` part or `#` part, so no key is kept in the project's files. Nor can it be this PC or a private network address (`localhost`, `127.x`, `10.x`, `192.168.x`, `169.254.x` and the like). The save gate refuses one that does. A catalog that needs a key isn't supported yet.
 

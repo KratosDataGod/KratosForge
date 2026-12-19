@@ -1,0 +1,32 @@
+import polars as pl
+
+columns = {{columns|py}}
+for name in columns:
+    dtype = {{source|py_ident}}.schema[name]
+    if dtype != pl.String:
+        raise TypeError(f"Column {name!r} is {dtype}, which isn't text.")
+
+# One rule on every engine: trim spaces, tabs and line breaks, check the exact shape (two-digit day and month,
+# four-digit year), then parse; a date that doesn't exist, like 30 February, becomes missing and is counted.
+SHAPE = r"{% if format == "iso" %}^[0-9]{4}-[0-9]{2}-[0-9]{2}${% endif %}{% if format == "day_month_year" %}^[0-9]{2}/[0-9]{2}/[0-9]{4}${% endif %}{% if format == "month_day_year" %}^[0-9]{2}/[0-9]{2}/[0-9]{4}${% endif %}{% if format == "day_month_year_dots" %}^[0-9]{2}[.][0-9]{2}[.][0-9]{4}${% endif %}{% if format == "compact" %}^[0-9]{8}${% endif %}"
+
+
+def parsed(name):
+    text = pl.col(name).str.strip_chars(" \t\r\n")
+    return pl.when(text.str.contains(SHAPE)).then(text.str.strptime(pl.Date, "{% if format == "iso" %}%Y-%m-%d{% endif %}{% if format == "day_month_year" %}%d/%m/%Y{% endif %}{% if format == "month_day_year" %}%m/%d/%Y{% endif %}{% if format == "day_month_year_dots" %}%d.%m.%Y{% endif %}{% if format == "compact" %}%Y%m%d{% endif %}", strict=False))
+
+
+text = {{source|py_ident}}.select([pl.col(c).str.strip_chars(" \t\r\n").alias(c) for c in columns])
+dates = {{source|py_ident}}.select([parsed(c).alias(c) for c in columns])
+invalid, examples = {}, {}
+for c in columns:
+    bad = {{source|py_ident}}.get_column(c).filter((text.get_column(c) != "") & dates.get_column(c).is_null())
+    invalid[c] = bad.len()
+    examples[c] = sorted(bad.str.strip_chars(" \t\r\n").unique().to_list())[:5]
+{{metrics_name|py_ident}} = {"rows": {{source|py_ident}}.height, "invalid": invalid, "examples": examples}
+print({{metrics_name|py_ident}})
+{% if on_invalid == "error" %}bad = {c: n for c, n in invalid.items() if n}
+if bad:
+    raise ValueError(f"Some values aren't dates in the format {{format|option}}: {bad}; examples: { {c: examples[c] for c in bad} }")
+{% endif %}
+{{output_name|py_ident}} = {{source|py_ident}}.with_columns([parsed(c).alias(c) for c in columns])

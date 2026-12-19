@@ -1,0 +1,27 @@
+from pyspark.sql import functions as F
+
+index = {{index|py}}
+values = {{values|py}}
+repeated = sorted({v for v in values if values.count(v) > 1})
+if repeated:
+    raise ValueError(f"These values are listed more than once: {repeated}")
+clash = sorted(set(values) & set(index))
+if clash:
+    raise ValueError(f"These values are already row column names: {clash}")
+pivot_column, measure = {{pivot_column|py}}, {{measure|py}}
+{% if summary == "sum" %}measure_type = dict({{source|py_ident}}.dtypes)[measure]
+if measure_type not in {"tinyint", "smallint", "int", "bigint", "float", "double"} and not measure_type.startswith("decimal"):
+    raise TypeError(f"Column {measure!r} is {measure_type}, which isn't a number, so it can't be summed.")
+{% endif %}
+
+def col(name):
+    """A column by its exact name, even with dots or spaces in it."""
+    return F.col("`" + name.replace("`", "``") + "`")
+
+
+key = col(pivot_column).cast("string")
+{{output_name|py_ident}} = {{source|py_ident}}.groupBy(*[col(c) for c in index]).agg(
+    *[F.{% if summary == "sum" %}sum{% endif %}{% if summary == "count" %}count{% endif %}{% if summary == "min" %}min{% endif %}{% if summary == "max" %}max{% endif %}(F.when(key == v, col(measure))).alias(v) for v in values])
+unlisted_rows = {{source|py_ident}}.filter(key.isNull() | ~key.isin(values)).count()
+{{metrics_name|py_ident}} = {"rows": {{source|py_ident}}.count(), "unlisted_rows": unlisted_rows}
+print({{metrics_name|py_ident}})

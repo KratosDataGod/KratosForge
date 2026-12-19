@@ -1,0 +1,21 @@
+import duckdb
+
+id_columns, value_columns = {{id_columns|py}}, {{value_columns|py}}
+name_column, value_column = {{name_column|py}}, {{value_column|py}}
+both = sorted(set(id_columns) & set(value_columns))
+if both:
+    raise ValueError(f"These columns are in both lists: {both}")
+new = [name_column, value_column]
+if not all(new) or name_column == value_column or set(new) & set(id_columns):
+    raise ValueError(f"The name and value columns need two different names that don't clash with the id columns: {new}")
+source = duckdb.sql({% pystr %}SELECT {% for c in id_columns sep ", " %}{{c|sql_ident}}{% endfor %}, {% for c in value_columns sep ", " %}{{c|sql_ident}}{% endfor %} FROM {{source|sql_ident}}{% endpystr %})
+column_types = dict(zip(source.columns, source.types))
+kinds = sorted({str(column_types[c]) for c in value_columns})
+if len(kinds) > 1:
+    raise TypeError(f"The columns to turn into rows must have the same type; they have {kinds}.")
+# INCLUDE NULLS keeps missing values as rows, as Polars and Spark do.
+{{output_name|py_ident}} = duckdb.sql({% pystr %}
+    FROM source UNPIVOT INCLUDE NULLS (
+        {{value_column|sql_ident}} FOR {{name_column|sql_ident}} IN ({% for c in value_columns sep ", " %}{{c|sql_ident}}{% endfor %})
+    )
+{% endpystr %})

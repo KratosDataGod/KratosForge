@@ -1,0 +1,39 @@
+from pyspark.sql import functions as F
+
+columns = {{columns|py}}
+column_types = dict({{source|py_ident}}.dtypes)
+for name in columns:
+    if column_types[name] != "string":
+        raise TypeError(f"Column {name!r} is {column_types[name]}, which isn't text.")
+
+# One rule on every engine: trim spaces, tabs and line breaks, drop the thousands separator, read a decimal
+# comma as a point when the format says so, then accept only an optional sign, digits 0-9 and one decimal point.
+NUMBER = r"^[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)$"
+
+
+def col(name):
+    """A column by its exact name, even with dots or spaces in it."""
+    return F.col("`" + name.replace("`", "``") + "`")
+
+
+def cleaned(name):
+    value = F.regexp_replace(col(name), r"^[ \t\r\n]+|[ \t\r\n]+$", "")
+{% if style == "comma_thousands" %}    value = F.regexp_replace(value, ",", "")
+{% endif %}{% if style == "period_thousands" %}    value = F.regexp_replace(F.regexp_replace(value, "[.]", ""), ",", ".")
+{% endif %}    return F.when(value != "", value)
+
+
+text = {{source|py_ident}}.select("*", *[cleaned(c).alias(f"{c}__text") for c in columns])
+invalid, examples = {}, {}
+for c in columns:
+    bad = text.filter(col(f"{c}__text").isNotNull() & ~col(f"{c}__text").rlike(NUMBER))
+    invalid[c] = bad.count()
+    examples[c] = sorted(r[0] for r in bad.select(col(c)).distinct().collect())[:5]
+{{metrics_name|py_ident}} = {"rows": {{source|py_ident}}.count(), "invalid": invalid, "examples": examples}
+print({{metrics_name|py_ident}})
+{% if on_invalid == "error" %}bad = {c: n for c, n in invalid.items() if n}
+if bad:
+    raise ValueError(f"Some values couldn't be read as numbers: {bad}; examples: { {c: examples[c] for c in bad} }")
+{% endif %}
+{{output_name|py_ident}} = {{source|py_ident}}.withColumns({
+    c: F.when(cleaned(c).rlike(NUMBER), cleaned(c).cast("double")) for c in columns})

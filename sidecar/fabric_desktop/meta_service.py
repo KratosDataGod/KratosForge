@@ -21,6 +21,7 @@ from . import audit, delta_profile, duties, jsonfile, lakehouse, risk, sealed_se
 from .meta import keys as keys_mod
 from .meta import change_impact, lineage, lineage_push, openlineage, release
 from .meta import mesh
+from .meta import freshness as freshness_mod
 from .meta import Engine, GateError, Layer, LocalStore, OneLakeStore, Project, impact, promote
 from .meta.engine import RunResult
 from .errors import NotSetUp
@@ -802,6 +803,24 @@ class MetaMixin:
                 | (pl.int_range(pl.len()).over("entity") == 0)
                 | first(status == "ok") | first(status == "needs_decision"))
         return [r | {"ran_on": ran_on(r)} for r in _json_rows(log.filter(keep), log.height)]
+
+    def meta_promised_since(self, env: str) -> dict[str, str]:
+        """When each entity's freshness promise reached ``env``: the oldest release (meta.entities,
+        written by every promote) of the newest unbroken run of releases whose entity file promised
+        freshness there. An entity no release promised there (Dev, which is never promoted to) has none."""
+        project = self._project()
+        out: dict[str, str] = {}
+        for r in self._store(project, env).meta("entities").iter_rows(named=True):  # oldest first
+            name = r.get("name") or ""
+            try:
+                p = freshness_mod.promise(tomllib.loads(r.get("config") or ""))
+            except (tomllib.TOMLDecodeError, AttributeError, TypeError):  # not a table of tables
+                p = None
+            if p and env in p["envs"] and r.get("at"):
+                out.setdefault(name, str(r["at"]))
+            else:
+                out.pop(name, None)
+        return out
 
     def meta_run_detail(self, run_id: str, env: str = "dev") -> dict[str, Any]:
         project = self._project()

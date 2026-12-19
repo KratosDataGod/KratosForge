@@ -304,15 +304,21 @@ class Agent:
                 specs = {n: e.spec for n, e in project.entities.items()}
                 runs = self.runtime.meta_runs_by_entity(env, evaluate.runs_needed(specs))
                 unseen = evaluate.unseen(mesh_mod.project_name(project), specs, runs)
+                try:
+                    since: dict[str, str] | None = self.runtime.meta_promised_since(env)
+                except Exception as exc:  # noqa: BLE001 - no reference: never-loaded tables aren't late, and late incidents stay
+                    self.log.warning("couldn't read when promises were promoted",
+                                     extra=fields(env=env, error=f"{type(exc).__name__}: {exc}"))
+                    since = None
                 # Inside the try: one environment that can't be evaluated must not lose the changes the
                 # environments before it already wrote, whose notices go out after the loop.
                 signals = evaluate.signals(mesh_mod.project_name(project), specs, runs, env, now=now,
                                            team=mesh_mod.identity(project)["team"],
-                                           promises=mesh_mod.promises(project))
+                                           promises=mesh_mod.promises(project), promised_since=since)
             except Exception as exc:  # noqa: BLE001 - an unreadable environment becomes its own signal
                 signals, _ = evaluate.unreadable(env, exc)
             else:
-                evaluated |= evaluate.WORKLOAD_KINDS
+                evaluated |= evaluate.WORKLOAD_KINDS if since is not None else evaluate.WORKLOAD_KINDS - {"late"}
             try:
                 signals += evaluate.agent_signals(read_status(log.backend), env, now, me=self.config.name)
                 evaluated.add("agent_offline")

@@ -1,0 +1,23 @@
+import polars as pl
+
+keys = {{keys|py}}
+max_failure_pct = {{max_failure_pct|num}}
+
+counted = {{source|py_ident}}.with_columns(pl.len().over(keys).alias("_key_rows"))
+{{valid_name|py_ident}} = counted.filter(pl.col("_key_rows") == 1).drop("_key_rows")
+{{rejected_name|py_ident}} = counted.filter(pl.col("_key_rows") > 1).with_columns(
+    pl.format("key appears {} times", pl.col("_key_rows")).alias("_reject_reason")
+).drop("_key_rows")
+
+rows = counted.height
+failed = {{rejected_name|py_ident}}.height
+duplicate_keys = {{rejected_name|py_ident}}.select(keys).unique().height
+failed_pct = round(100 * failed / rows, 4) if rows else 0.0
+{{metrics_name|py_ident}} = {"check": "unique_key", "rows": rows, "failed": failed, "failed_pct": failed_pct,
+    "duplicate_keys": duplicate_keys, "max_failure_pct": max_failure_pct, "passed": failed_pct <= max_failure_pct}
+print({{metrics_name|py_ident}})
+if not {{metrics_name|py_ident}}["passed"]:
+    message = f"Unique key check failed: {duplicate_keys} keys in {keys} repeat, {failed} of {rows} rows ({failed_pct}%); {max_failure_pct}% allowed."
+{% if severity == "error" %}    raise ValueError(message)
+{% else %}    print("Warning:", message)
+{% endif %}

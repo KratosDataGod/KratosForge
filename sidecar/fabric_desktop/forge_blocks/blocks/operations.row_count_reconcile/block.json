@@ -1,0 +1,65 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "operations.row_count_reconcile",
+  "version": "1.0.0",
+  "name": "Validate source and target row counts",
+  "description": "Compares the rows read with the rows written (plus any rejected on purpose) and stops the run when the difference is more than you allow.",
+  "category": "operations",
+  "tags": ["reconciliation", "row count", "audit", "validation", "source to target", "operations"],
+  "purpose": "A load that silently drops or duplicates rows looks like success. Counting both ends, and accounting for rows rejected on purpose, turns that into a visible failure.",
+  "learning_objectives": [
+    "Reconcile what was read with what was written and rejected.",
+    "Pick a tolerance that matches the load (exact for copies, small for filtered loads).",
+    "Make a reconciliation result part of the run's audit trail."
+  ],
+  "inputs": [
+    {"name": "source", "kind": "dataframe", "description": "What was read."},
+    {"name": "target", "kind": "dataframe", "description": "What was written."}
+  ],
+  "outputs": [{"name": "metrics_name", "kind": "dict", "description": "source_rows, target_rows, rejected_rows, difference, difference_pct, tolerance_pct, passed."}],
+  "parameters": [
+    {"name": "source", "label": "Source data", "type": "dataframe", "default": "source_df", "help": "The DataFrame variable that was read."},
+    {"name": "target", "label": "Target data", "type": "dataframe", "default": "target_df", "help": "The DataFrame variable that was written (or the target table read back)."},
+    {"name": "rejected", "label": "Rejected rows (optional)", "type": "variable", "required": false, "help": "A DataFrame variable with rows rejected on purpose, counted as accounted for."},
+    {"name": "tolerance_pct", "label": "Difference allowed (%)", "type": "number", "default": 0, "min": 0, "max": 100, "help": "How far target plus rejected may be from source, as a share of source."},
+    {"name": "severity", "label": "When the counts don't match", "type": "option", "options": ["error", "warning"], "default": "error", "help": "error stops the run; warning prints and carries on."},
+    {"name": "metrics_name", "label": "Metrics variable", "type": "variable", "default": "reconcile_metrics", "help": "Name for the counts."}
+  ],
+  "implementations": {
+    "polars": {"dependencies": ["polars>=1.20"], "runtimes": ["local_polars", "fabric_python"]},
+    "duckdb": {"dependencies": ["duckdb>=1.1"], "runtimes": ["local_duckdb", "fabric_python"]},
+    "pyspark": {"dependencies": ["pyspark>=3.5"], "runtimes": ["local_spark", "fabric_spark", "databricks_spark"]}
+  },
+  "example": {"config": {"source": "orders_raw", "target": "orders_loaded", "rejected": "rejected_df"}},
+  "expected_results": "reconcile_metrics shows the three counts and whether target plus rejected is within tolerance of source.",
+  "error_handling": "Raises ValueError with the counts when they differ by more than the tolerance and severity is error.",
+  "limitations": [
+    "Counts only: matching counts don't prove the right rows were written. Add a key or checksum comparison for that.",
+    "When the target is a Delta table read back after a merge, count only the rows this run touched, not the whole table."
+  ],
+  "performance": "One count per input; on Spark each count runs its input's plan, so cache inputs you count and also use.",
+  "security": "No values are printed, only counts.",
+  "owner": "DevOps and Platform agent with the Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": ["ops-row-count-reconcile"],
+  "tests": [
+    {
+      "name": "matches with rejected rows",
+      "config": {"source": "s", "target": "t", "rejected": "r"},
+      "inputs": {"s": {"columns": {"id": "int"}, "rows": [[1], [2], [3]]}, "t": {"columns": {"id": "int"}, "rows": [[1], [2]]}, "r": {"columns": {"id": "int"}, "rows": [[3]]}},
+      "expect": {"values": {"reconcile_metrics": {"source_rows": 3, "target_rows": 2, "rejected_rows": 1, "difference": 0, "passed": true}}}
+    },
+    {
+      "name": "missing rows stop the run",
+      "config": {"source": "s", "target": "t"},
+      "inputs": {"s": {"columns": {"id": "int"}, "rows": [[1], [2]]}, "t": {"columns": {"id": "int"}, "rows": [[1]]}},
+      "expect": {"raises": "Row counts don't reconcile"}
+    },
+    {
+      "name": "within tolerance",
+      "config": {"source": "s", "target": "t", "tolerance_pct": 50, "severity": "warning"},
+      "inputs": {"s": {"columns": {"id": "int"}, "rows": [[1], [2]]}, "t": {"columns": {"id": "int"}, "rows": [[1]]}},
+      "expect": {"values": {"reconcile_metrics": {"difference": -1, "difference_pct": -50.0, "passed": true}}}
+    }
+  ]
+}

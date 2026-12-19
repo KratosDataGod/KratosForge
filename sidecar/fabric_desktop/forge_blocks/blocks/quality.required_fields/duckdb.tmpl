@@ -1,0 +1,28 @@
+import duckdb
+
+required = {{columns|py}}
+max_failure_pct = {{max_failure_pct|num}}
+
+# One text column listing the required columns each row is missing ("" when none).
+checked = duckdb.sql({% pystr %}
+    SELECT *, concat_ws(', ',
+        {% for c in columns sep ",\n        " %}CASE WHEN {{c|sql_ident}} IS NULL{% if blank_is_missing %} OR (typeof({{c|sql_ident}}) = 'VARCHAR' AND trim(CAST({{c|sql_ident}} AS VARCHAR), ' ' || chr(9) || chr(10) || chr(13)) = ''){% endif %} THEN {{c|sql_str}} END{% endfor %}
+    ) AS _missing
+    FROM {{source|sql_ident}}
+{% endpystr %})
+{{valid_name|py_ident}} = duckdb.sql("SELECT * EXCLUDE (_missing) FROM checked WHERE _missing = ''")
+{{rejected_name|py_ident}} = duckdb.sql(
+    "SELECT * EXCLUDE (_missing), 'missing: ' || _missing AS _reject_reason FROM checked WHERE _missing <> ''"
+)
+
+rows, failed = duckdb.sql("SELECT count(*), count(*) FILTER (WHERE _missing <> '') FROM checked").fetchall()[0]
+failed_pct = round(100 * failed / rows, 4) if rows else 0.0
+{{metrics_name|py_ident}} = {"check": "required_fields", "rows": rows, "failed": failed, "failed_pct": failed_pct,
+    "max_failure_pct": max_failure_pct, "passed": failed_pct <= max_failure_pct}
+print({{metrics_name|py_ident}})
+if not {{metrics_name|py_ident}}["passed"]:
+    message = (f"Required fields check failed: {failed} of {rows} rows ({failed_pct}%) are missing a value "
+               f"in {required}; {max_failure_pct}% allowed.")
+{% if severity == "error" %}    raise ValueError(message)
+{% else %}    print("Warning:", message)
+{% endif %}

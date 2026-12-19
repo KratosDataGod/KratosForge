@@ -1,0 +1,26 @@
+from pyspark.sql import Window, functions as F
+
+keys = {{keys|py}}
+order_column = {{order_column|py}}
+
+
+def col(name):
+    """A column by its exact name, even with dots or spaces in it."""
+    return F.col("`" + name.replace("`", "``") + "`")
+
+
+# Rank each key's rows by the order column ({{keep|option}} first; rows with no value last).
+window = Window.partitionBy(*[col(k) for k in keys]).orderBy(col(order_column).{% if keep == "latest" %}desc_nulls_last{% else %}asc_nulls_last{% endif %}())
+ranked = {{source|py_ident}}.withColumn("_rn", F.row_number().over(window)).withColumn("_rank", F.rank().over(window))
+# A key is tied when more than one row shares its first rank.
+keys_with_ties = ranked.filter((F.col("_rank") == 1) & (F.col("_rn") > 1)).select(*[col(k) for k in keys]).distinct().count()
+{% if on_tie == "error" %}if keys_with_ties:
+    raise ValueError(f"{keys_with_ties} keys have more than one row with the {{keep|option}} {order_column}; "
+                     "add a column that breaks the tie or check why the source repeats them.")
+{% endif %}
+{{output_name|py_ident}} = ranked.filter(F.col("_rn") == 1).drop("_rn", "_rank")
+{{removed_name|py_ident}} = ranked.filter(F.col("_rn") > 1).drop("_rn", "_rank")
+rows = ranked.count()
+kept = {{output_name|py_ident}}.count()
+{{metrics_name|py_ident}} = {"rows": rows, "kept": kept, "removed": rows - kept, "keys_with_ties": keys_with_ties}
+print({{metrics_name|py_ident}})

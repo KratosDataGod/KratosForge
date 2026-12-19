@@ -1,0 +1,16 @@
+import duckdb
+
+text_columns = {{columns|py}}
+source = duckdb.sql({% pystr %}SELECT * FROM {{source|sql_ident}}{% endpystr %})
+column_types = {name: str(kind) for name, kind in zip(source.columns, source.types)}
+for name in text_columns:
+    if column_types[name] != "VARCHAR":
+        raise TypeError(f"Column {name!r} is {column_types[name]}, which isn't text.")
+
+# Whitespace here is space, tab, line feed and carriage return: chr(32), chr(9), chr(10), chr(13).
+{{output_name|py_ident}} = duckdb.sql({% pystr %}
+    SELECT * REPLACE (
+        {% for c in columns sep ",\n        " %}{% if blank_to_null %}nullif({% endif %}{% if case == "upper" %}upper({% endif %}{% if case == "lower" %}lower({% endif %}{% if collapse_spaces %}regexp_replace({% endif %}{% if trim %}trim({% endif %}{{c|sql_ident}}{% if trim %}, ' ' || chr(9) || chr(10) || chr(13)){% endif %}{% if collapse_spaces %}, '[' || chr(32) || chr(9) || chr(10) || chr(13) || ']+', ' ', 'g'){% endif %}{% if case != "keep" %}){% endif %}{% if blank_to_null %}, ''){% endif %} AS {{c|sql_ident}}{% endfor %}
+    )
+    FROM source
+{% endpystr %})

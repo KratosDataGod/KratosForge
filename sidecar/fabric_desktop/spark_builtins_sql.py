@@ -2182,7 +2182,11 @@ def _time_field(field: str) -> Callable[..., exp.Expression | None]:
 
 
 def _uncast(node: exp.Expression) -> exp.Expression:
-    """from_utc_timestamp's argument without the cast sqlglot puts round it (it is cast here)."""
+    """from_utc_timestamp's argument without the cast sqlglot puts round it (it is cast here). Databricks SQL
+    (ANSI on) keeps the cast, which stops on text that isn't a timestamp as Spark does (WR-992): the TRY_CAST
+    here gave NULL for to_utc_timestamp('abc', 'UTC') and for to_timestamp('abc') inside it."""
+    if _ANSI.get():
+        return node
     return node.this if isinstance(node, (exp.Cast, exp.TryCast)) else node
 
 

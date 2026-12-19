@@ -654,8 +654,9 @@ def expr(text: str) -> Column:
     clause is marked, so .over(w) refuses it as Spark does (WR-1050)."""
     read = _parse(text)
     col = _expr(read)
-    if isinstance(read, exp.Filter):
-        col._fd_filtered = spark_windows.filtered_window(read)  # type: ignore[attr-defined]
+    body = read.this if isinstance(read, exp.Alias) else read  # "sum(x) FILTER (WHERE x > 1) AS s" too
+    if isinstance(body, exp.Filter):
+        col._fd_filtered = spark_windows.filtered_window(body)  # type: ignore[attr-defined]
     return col
 
 
@@ -1470,6 +1471,8 @@ def _alias_marked(fn: Any) -> Any:
             raise TypeError("metadata is a dict.")
         out = fn(self, *names, **kwargs)
         out._fd_alias = True
+        if "_fd_filtered" in vars(self):  # F.expr("sum(x) FILTER (...)").alias("s").over(w) refused too (WR-1050)
+            out._fd_filtered = vars(self)["_fd_filtered"]
         if metadata is not None and names:  # kept on the DataFrame a select makes (spark_df_more)
             out._fd_col_metadata = (str(names[0]), dict(metadata))
         if "_fd_struct" in vars(self):  # a withField/dropFields column, worked out at select (spark_struct_fields)

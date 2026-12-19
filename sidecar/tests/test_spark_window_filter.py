@@ -78,12 +78,17 @@ def test_dataframe_expr_with_filter_over_a_window_is_refused(df, F, W):
         df.select(F.expr("sum(x) FILTER (WHERE x > 1)").over(W.partitionBy("g")))
     with pytest.raises(Exception, match=rf"^sum{REFUSED}"):
         df.selectExpr("sum(x) FILTER (WHERE x > 1) OVER (PARTITION BY g)").collect()
+    for aliased in (F.expr("sum(x) FILTER (WHERE x > 1) AS s"), F.expr("sum(x) FILTER (WHERE x > 1)").alias("s"),
+                    F.expr("sum(x) FILTER (WHERE x > 1)").name("s")):  # Spark stops on these too (Parallel)
+        with pytest.raises(ValueError, match=rf"^sum{REFUSED}"):
+            df.select(aliased.over(W.partitionBy("g")))
 
 
 def test_dataframe_expr_with_filter_runs_without_a_window(df, F):
     assert _rows(df.select(F.expr("sum(x) FILTER (WHERE x > 1)"))) == [(9,)]
     assert _rows(df.agg(F.expr("sum(x) FILTER (WHERE x > 1)"))) == [(9,)]
     assert _rows(df.select(F.expr("sum(x) FILTER (WHERE x > 1)").alias("s"))) == [(9,)]
+    assert _rows(df.select(F.expr("sum(x) FILTER (WHERE x > 1) AS s"))) == [(9,)]
 
 
 def test_the_engines_own_filters_still_run_over_a_window(df, F, W):

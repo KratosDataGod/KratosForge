@@ -1162,16 +1162,16 @@ def test_merge_stops_when_a_target_row_matches_several_source_rows_for_an_update
                  "WHEN MATCHED THEN UPDATE SET v = x.v; SELECT v FROM t WHERE id = 1") == [(7,)]
 
 
-def test_pivot_names_its_columns_with_the_quotes_and_any_is_refused_by_name():
+def test_pivot_names_its_columns_with_the_quotes_and_a_subquery_is_refused_by_name():
     translation = sf.translate(_VARIANT_TABLE + "SELECT * FROM (SELECT g, v FROM t) PIVOT (SUM(v) FOR g IN ('a', 'b'))")
     con = duckdb.connect()
     for statement in translation.statements[:-1]:
         con.execute(statement.duckdb_sql)
     result = con.sql(translation.statements[-1].duckdb_sql)
     assert result.columns == ["'a'", "'b'"] and result.fetchall() == [(30, 30)]
-    for code in ("SELECT * FROM t PIVOT (SUM(v) FOR g IN (ANY ORDER BY g))",
-                 "SELECT * FROM t PIVOT (SUM(v) FOR g IN (SELECT g FROM t))"):
-        assert sf.translate(code).first_refusal().startswith("Statement 1 runs only in Snowflake: PIVOT on ANY")
+    # ANY runs since WR-1048 (SFX-094, tests/test_snowflake_pivot_any.py); a subquery stays refused
+    code = "SELECT * FROM t PIVOT (SUM(v) FOR g IN (SELECT g FROM t))"
+    assert sf.translate(code).first_refusal().startswith("Statement 1 runs only in Snowflake: PIVOT on a subquery")
 
 
 def test_session_variables_and_identifier_of_a_variable_the_cell_sets():

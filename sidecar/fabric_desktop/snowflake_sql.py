@@ -546,6 +546,44 @@ def _function_name(node: exp.Func) -> str:
     return (node.name if isinstance(node, exp.Anonymous) else node.sql_name()).upper()
 
 
+def _pivot_any(pivot: exp.Pivot) -> exp.PivotAny | None:
+    """The ANY of PIVOT ... FOR c IN (ANY [ORDER BY ...]), or None."""
+    fields = pivot.args.get("fields") or []
+    if len(fields) == 1 and len(fields[0].expressions) == 1 and isinstance(fields[0].expressions[0], exp.PivotAny):
+        return fields[0].expressions[0]
+    return None
+
+
+def _pivot_refusal(pivot: exp.Pivot) -> tuple[str, str] | None:
+    """SFN-024: the title and reason a PIVOT runs only in Snowflake, or None. A subquery in IN still does; ANY
+    runs (SFX-094) except in a view, mixed with values, or ordered by anything but the pivot column, ascending."""
+    if pivot.args.get("unpivot"):
+        return None
+    values = [v for field in pivot.args.get("fields") or [] for v in field.expressions]
+    if any(isinstance(v, (exp.Select, exp.Subquery)) for v in values):
+        return ("PIVOT on a subquery", ("DuckDB's PIVOT ... FOR ... IN takes a list of values. Write the values out, "
+                "or use IN (ANY ORDER BY the column) to pivot on every value the column holds."))
+    if not any(isinstance(v, exp.PivotAny) for v in values):
+        return None
+    any_ = _pivot_any(pivot)
+    if any_ is None or len(pivot.expressions) != 1:
+        return ("PIVOT on ANY beside other values", ("IN (ANY ...) is rewritten only on its own, with one "
+                "aggregate."))
+    create = pivot.find_ancestor(exp.Create)
+    if create is not None and (create.args.get("kind") or "").upper() == "VIEW":
+        return ("PIVOT on ANY in a view", ("A DuckDB view keeps its columns, and ANY's columns come from the data "
+                "each time it runs. Write the values out in the view, or pivot in the query that reads it."))
+    order = any_.this
+    column = pivot.args["fields"][0].this
+    if isinstance(order, exp.Order) and not (
+            len(order.expressions) == 1 and not order.expressions[0].args.get("desc")
+            and isinstance(order.expressions[0].this, exp.Column) and isinstance(column, exp.Column)
+            and order.expressions[0].this.name.lower() == column.name.lower()):
+        return ("PIVOT on ANY with this ORDER BY", ("DuckDB puts the new columns in ascending order of the pivot "
+                "column's values. ANY ORDER BY that column, ascending, runs, and so does ANY on its own."))
+    return None
+
+
 def _not_translatable(statement: exp.Expression) -> Note | None:
     """Why ``statement`` runs only in Snowflake, or None."""
     if isinstance(statement, exp.Command):
@@ -640,12 +678,8 @@ def _not_translatable(statement: exp.Expression) -> Note | None:
                            "IDENTIFIER($name) is rewritten only when the same cell sets the variable to a string "
                            "first (SET name = '...'); here its value isn't known. Set it in this cell, or write the name out.",
                            f"{_DOCS}/identifier-literal")
-        if isinstance(node, exp.Pivot) and any(
-                isinstance(value, (exp.PivotAny, exp.Select, exp.Subquery))
-                for field in node.args.get("fields") or [] for value in field.expressions):
-            return _refuse("SFN-024", "PIVOT on ANY or a subquery",
-                           "DuckDB's PIVOT ... FOR ... IN takes a list of values; write the values out.",
-                           f"{_DOCS}/constructs/pivot")
+        if isinstance(node, exp.Pivot) and (why := _pivot_refusal(node)):
+            return _refuse("SFN-024", why[0], why[1], f"{_DOCS}/constructs/pivot")
         if isinstance(node, exp.JarowinklerSimilarity):
             return _JARO_REFUSED
         if isinstance(node, exp.StrToTime) and isinstance(node.args.get("target_type"), exp.DataType) \
@@ -1004,6 +1038,59 @@ def _variant_array_arguments(statement: exp.Expression) -> None:
         if cast_any and isinstance(node, (exp.ArrayContains, exp.ArrayPosition)) and isinstance(value, exp.Expression):
             value.replace(exp.Cast(this=exp.Cast(this=value.copy(), to=exp.DataType.build("JSON")),
                                    to=exp.DataType.build("VARIANT")))
+
+
+# SFX-094: PIVOT ... IN (ANY) pivots on every value the column holds. DuckDB's own PIVOT statement does that when
+# it runs, in a subquery; the column is named as Snowflake names one written out ('a' with its quotes for text).
+_PIVOT_ORDER_STOP = _refuse("SFN-024", "PIVOT on ANY ORDER BY a column that isn't text", (
+    "DuckDB orders the new columns by their names, so 10 would come before 2. ANY ORDER BY runs on a text "
+    "column, and ANY on its own (whose order Snowflake doesn't fix) runs on any column."), f"{_DOCS}/constructs/pivot")
+_PIVOT_NULL_STOP = _refuse("SFN-024", "PIVOT on ANY of a column that holds NULL", (
+    "Snowflake makes NULL a pivot value too, with its own column, and DuckDB's PIVOT gives NULL no column. "
+    "Filter the NULLs out first (WHERE c IS NOT NULL in a subquery), or COALESCE them to a value."),
+    f"{_DOCS}/constructs/pivot")
+
+
+def _pivot_name(ordered: bool) -> str:
+    """ANY's column name for a value of fj_arg0, as Snowflake names one written out: text with its quotes. A NULL
+    stops by name (_PIVOT_NULL_STOP), and so, with ORDER BY, does a value that isn't text (_PIVOT_ORDER_STOP)."""
+    other = _stop_sql(_PIVOT_ORDER_STOP) if ordered else "CAST(fj_arg0 AS VARCHAR)"
+    return (f"CASE WHEN fj_arg0 IS NULL THEN {_stop_sql(_PIVOT_NULL_STOP)} "
+            f"WHEN typeof(fj_arg0) = 'VARCHAR' THEN chr(39) || fj_arg0 || chr(39) ELSE {other} END")
+
+
+def _pivot_on_any(pivot: exp.Pivot) -> None:
+    """SFX-094: FROM t PIVOT (agg FOR c IN (ANY [ORDER BY c])) [AS p] becomes
+    FROM (PIVOT (SELECT * FROM t) ON <c's column name> USING agg) [AS p]. The rest of t's columns group the rows,
+    as Snowflake groups them. With ORDER BY, a value that isn't text stops by name (_PIVOT_ORDER_STOP)."""
+    from .sql import _with_args
+    source = pivot.parent
+    if not isinstance(source, (exp.Table, exp.Subquery)):
+        raise _Untranslatable(_refuse("SFN-024", "PIVOT on ANY here", "IN (ANY) is rewritten on a table or a "
+                                      "subquery in FROM.", f"{_DOCS}/constructs/pivot"))
+    alias = pivot.args.get("alias") or source.args.get("alias")
+    inner = source.copy()
+    inner.set("pivots", None)
+    any_ = _pivot_any(pivot)
+    column = pivot.args["fields"][0].this.copy()
+    for col in [column, *[c for a in pivot.expressions for c in a.find_all(exp.Column)]]:
+        col.set("table", None)  # the source's columns, read inside the PIVOT's own SELECT
+    name = _pivot_name(any_ is not None and isinstance(any_.this, exp.Order))
+    aggregate = pivot.expressions[0]  # kept with its alias: Snowflake and DuckDB both name '2023_Q1'_alias
+    for col in aggregate.find_all(exp.Column):
+        col.set("table", None)
+    rows = cast(exp.Expression, sqlglot.parse_one("SELECT * FROM (PIVOT (SELECT * FROM _x) ON _y USING _z)",
+                                                  read="duckdb")).args["from_"].this
+    duck_pivot = rows.this
+    duck_pivot.this.this.args["from_"].set("this", inner)
+    on = _with_args(name, [column])
+    for typeof in list(on.find_all(exp.Typeof)):  # DuckDB's own type name, not SFX-009's Snowflake one
+        typeof.replace(exp.Anonymous(this="typeof", expressions=[typeof.this]))
+    duck_pivot.set("expressions", [on])
+    duck_pivot.set("using", [aggregate.copy()])
+    if alias is not None:
+        rows.set("alias", alias.copy())
+    source.replace(rows)
 
 
 def _rewrite_flatten(statement: exp.Expression) -> None:
@@ -2038,7 +2125,8 @@ def _rewrite_statements(statement: exp.Expression) -> None:
       Snowflake does by default; DuckDB would update it from one of them. (It stops even when those rows
       would give the same values, or when a DELETE clause would take the row: Snowflake's page doesn't
       say what happens then.)
-    - PIVOT ... IN ('a', ...) names its columns 'a' with the quotes, as Snowflake does.
+    - PIVOT ... IN ('a', ...) names its columns 'a' with the quotes, as Snowflake does. DEFAULT ON NULL (x)
+      becomes COALESCE(aggregate, x), and IN (ANY) DuckDB's own PIVOT statement (SFX-094, _pivot_on_any).
     - $name reads the session variable (DuckDB's getvariable).
     - ARRAY_SIZE of a JSON or VARIANT value counts a JSON array, and is NULL for anything else.
     - SAMPLE ROW and SAMPLE BLOCK are Snowflake's names for BERNOULLI and SYSTEM, which DuckDB reads.
@@ -2063,7 +2151,16 @@ def _rewrite_statements(statement: exp.Expression) -> None:
                                                             expression=exp.Literal.number(1)),
                              then=exp.var(f"ERROR {_quoted(_MERGE_DUPLICATE)}"))
             merge_whens.expressions.insert(0, check)
-    for pivot in statement.find_all(exp.Pivot):
+    for pivot in list(statement.find_all(exp.Pivot)):
+        default = pivot.args.get("default_on_null")
+        if isinstance(default, exp.Expression):  # SFX-094: DuckDB's PIVOT has no DEFAULT ON NULL
+            for aggregate in list(pivot.expressions):
+                bare = aggregate.this if isinstance(aggregate, exp.Alias) else aggregate
+                bare.replace(exp.Coalesce(this=bare.copy(), expressions=[default.copy()]))
+            pivot.set("default_on_null", None)
+        if _pivot_any(pivot) is not None:
+            _pivot_on_any(pivot)
+            continue
         for field in pivot.args.get("fields") or []:
             for value in list(field.expressions):
                 if isinstance(value, exp.Literal) and value.is_string:
@@ -5237,6 +5334,11 @@ CATALOG = (
                 "64-bit range; ORDER and NOORDER change nothing here, as each value comes in order, and a COMMENT "
                 "becomes COMMENT ON. seq.NEXTVAL is nextval('SEQ'), also in a column's DEFAULT; a NEXTVAL column of a "
                 "table the query reads stays that column.")),
+    ("SFX-094", "Rewritten", ("PIVOT ... FOR c IN (ANY [ORDER BY c]) pivots on every value c holds, as DuckDB's own "
+                "PIVOT statement in a subquery: the rest of the table's columns group the rows, and each new column "
+                "is named as Snowflake names one written out ('2023_Q1' with its quotes for text, and an aggregate's "
+                "alias after an underscore), in ascending order. DEFAULT ON NULL (x) gives x for a NULL result, "
+                "with ANY or a list of values. What still runs only in Snowflake is SFN-024.")),
     ("SFX-086", "Rewritten", ("$1, $2, ... read a column of the FROM clause by its position (SELECT $1, $2 FROM "
                 "VALUES (1, 'one')), in the SELECT list, WHERE and ON. A bare $1 in the SELECT list is named $1, "
                 "as in Snowflake.")),
@@ -5297,7 +5399,10 @@ CATALOG = (
                 "and UNSET change how Snowflake itself reads or prints values.")),
     ("SFN-023", "Runs only in Snowflake", ("IDENTIFIER($name) where the same cell doesn't set the variable to a "
                 "string first: its value isn't known here.")),
-    ("SFN-024", "Runs only in Snowflake", "PIVOT ... IN (ANY ...) or IN (subquery): DuckDB's PIVOT takes a list of values."),
+    ("SFN-024", "Runs only in Snowflake", ("PIVOT ... IN (subquery): DuckDB's PIVOT takes a list of values. IN (ANY) "
+                "runs (SFX-094), except in a view, beside other values, ordered by anything but the pivot column "
+                "ascending, and it stops by name when the column holds NULL (Snowflake gives NULL its own column) "
+                "or, with ORDER BY, a value that isn't text (DuckDB would put 10 before 2).")),
     ("SFN-026", "Runs only in Snowflake", ("INSERT ALL and INSERT FIRST: DuckDB has no multi-table INSERT, and "
                 "separate INSERTs wouldn't be one statement.")),
     ("SFN-027", "Runs only in Snowflake", ("CREATE TABLE ... LIKE: Snowflake copies the other table's defaults and "

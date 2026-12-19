@@ -696,7 +696,7 @@ When a project runs T-SQL on this PC, text compares as it does with a Fabric War
 
 What still differs:
 
-- `GROUP BY`, `DISTINCT`, `UNION`, `INTERSECT` and `EXCEPT` keep `'a'` and `'a  '` apart, where T-SQL counts them as one value. A query that groups text says so in `translation.notes`. Group on `RTRIM(...)` to get T-SQL's groups. (`COUNT(DISTINCT ...)` counts them as one, as T-SQL does, and the table below shows it.)
+- `GROUP BY` and `SELECT DISTINCT` of a text column count `'a'` and `'a  '` as one value, as T-SQL does (WR-803). The group shows one of its own values, the least one, where T-SQL shows one of them without saying which. `UNION`, `INTERSECT` and `EXCEPT`, a group on an expression rather than a column, `ROLLUP`, `CUBE`, `GROUPING SETS`, and a grouped query with a window function or `GROUPING()` still keep them apart, and the query says so in `translation.notes`. Group on `RTRIM(...)` to get T-SQL's groups there. (`COUNT(DISTINCT ...)` counts them as one, as T-SQL does, and the table below shows it.)
 - Any other collation (`COLLATE Latin1_General_100_CI_AS_KS_WS_SC_UTF8`, `SQL_Latin1_General_CP1_CI_AS`) is refused by name. Compare `UPPER(...)` on both sides to ignore case.
 
 ### Local T-SQL collation

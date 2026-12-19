@@ -1192,7 +1192,8 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
                 "integers, cuts a decimal cast to an integer toward zero, ignores trailing spaces when it compares "
                 "text, and writes a float in CONCAT with at most 6 significant digits).")]
     collated = _in_order(tree, _COLLATED)
-    notes = _padded(compared, _in_order(typed, _COMPARISONS)) + _grouped_text(typed, tree, schema)
+    trimmed = _trimmed_groups(tree, typed)  # WR-803: before the padding, which reads the comparisons as written
+    notes = _padded(compared, _in_order(typed, _COMPARISONS)) + _grouped_text(typed, tree, schema, trimmed)
     typed_ints = _sized_ints(typed)
     if len(typed_ints) == len(sized_ints):
         # Before the rest: each keeps its node in the tree, so a rewrite around it that copies it copies this too.
@@ -2970,7 +2971,8 @@ _GROUPED_NOTE = ("T-SQL counts text that differs only in trailing spaces ('a' an
                  "group on RTRIM(...) to get T-SQL's groups.")
 
 
-def _grouped_text(typed: exp.Expression, tree: exp.Expression | None = None, schema: Any = None) -> list[str]:
+def _grouped_text(typed: exp.Expression, tree: exp.Expression | None = None, schema: Any = None,
+                  trimmed: set[int] | None = None) -> list[str]:
     """T-SQL's padding also makes ``'a'`` and ``'a  '`` one group, one distinct value and one row of a
     ``UNION``; here they are two. That isn't rewritten (T-SQL shows either one), so a query that groups
     text says so (WR-210). Text already trimmed with RTRIM, and a literal without trailing spaces, can't
@@ -2985,6 +2987,8 @@ def _grouped_text(typed: exp.Expression, tree: exp.Expression | None = None, sch
         return _is(node.type, _TEXT)
     sets: list[list[Any]] = []
     for node in typed.find_all(exp.Group, exp.Distinct, exp.SetOperation):
+        if trimmed and id(node) in trimmed:
+            continue  # WR-803: grouped on RTRIM already
         if isinstance(node, exp.SetOperation):
             if node.args.get("distinct") is False:
                 continue  # UNION ALL keeps every row anyway
@@ -3010,6 +3014,79 @@ def _grouped_text(typed: exp.Expression, tree: exp.Expression | None = None, sch
     except SqlglotError:
         return []
     return _grouped_text(expanded)
+
+
+def _trimmed_groups(tree: exp.Expression, typed: exp.Expression) -> set[int]:
+    """WR-803: ``GROUP BY`` and ``SELECT DISTINCT`` of a text column make 'abc' and 'abc ' one group in T-SQL, as
+    its comparisons do (trailing spaces don't count). A plain text column is grouped on RTRIM(column) here, and
+    where the query shows the column outside an aggregate it shows MIN(column): one of the group's own values,
+    which is what T-SQL shows (it doesn't say which). A SELECT DISTINCT becomes a GROUP BY of its columns. Left as
+    written, with _GROUPED_NOTE, are a group on anything but a plain column, ROLLUP, CUBE and GROUPING SETS, a
+    query with a window function, DISTINCT ON, and UNION, INTERSECT and EXCEPT. Returns the typed copy's GROUP and
+    DISTINCT nodes it rewrote."""
+    done: set[int] = set()
+    selects, infos = _in_order(tree, (exp.Select,)), _in_order(typed, (exp.Select,))
+    if len(selects) != len(infos):
+        return done
+    for select, info in reversed(list(zip(selects, infos, strict=True))):  # inner first
+        if any(w.find_ancestor(exp.Select) is select for w in select.find_all(exp.Window, exp.Grouping,
+                                                                                exp.GroupingId)):
+            continue  # GROUPING(s) names the group as written
+        group, distinct = select.args.get("group"), select.args.get("distinct")
+        if group is not None and distinct is None:
+            if any(group.args.get(k) for k in ("rollup", "cube", "grouping_sets", "totals")):
+                continue
+            pairs = list(zip(group.expressions, info.args["group"].expressions, strict=False))
+            if len(pairs) != len(group.expressions):
+                continue
+            texts = [g for g, i in pairs if _is(i.type, _TEXT)]
+            if not texts or not all(isinstance(g, exp.Column) for g in texts):
+                continue
+            _shown_as_min(select, texts)
+            for column in texts:
+                column.replace(_rtrim(column.copy()))
+            done.add(id(info.args["group"]))
+        elif distinct is not None and group is None and not distinct.args.get("on") \
+                and select.args.get("having") is None:
+            shown = [e.this if isinstance(e, exp.Alias) else e for e in select.expressions]
+            kinds = [e.this.type if isinstance(e, exp.Alias) else e.type for e in info.expressions]
+            if len(kinds) != len(shown) or not all(isinstance(c, exp.Column) and not isinstance(c.this, exp.Star)
+                                                   for c in shown):
+                continue
+            texts = [c for c, k in zip(shown, kinds, strict=True) if _is(k, _TEXT)]
+            if not texts:
+                continue
+            keys = [_rtrim(c.copy()) if c in texts else c.copy() for c in shown]
+            _shown_as_min(select, texts)
+            select.set("distinct", None)
+            select.set("group", exp.Group(expressions=keys))
+            done.add(id(info.args["distinct"]))
+    return done
+
+
+def _shown_as_min(select: exp.Expression, columns: list[exp.Expression]) -> None:
+    """Each reference to one of ``columns`` in ``select``'s list, HAVING and ORDER BY, outside an aggregate and
+    outside a subquery, as MIN(column); a bare one keeps its name as an alias."""
+    def key(c: exp.Expression) -> tuple[str, str]:
+        return c.name.lower(), str(c.args.get("table") or "").lower()
+
+    names = {key(c) for c in columns}
+    bare = {c.name.lower() for c in columns}
+    parts: list[exp.Expression] = list(select.expressions)
+    for k in ("having", "order"):
+        if select.args.get(k) is not None:
+            parts.append(select.args[k])
+    for part in parts:
+        for ref in list(part.find_all(exp.Column)):
+            if ref.find_ancestor(exp.Select) not in (select, None) or ref.find_ancestor(exp.AggFunc) is not None:
+                continue
+            if key(ref) not in names and not (not ref.table and ref.name.lower() in bare):
+                continue
+            least = exp.Min(this=ref.copy())
+            if ref is part and ref.parent is select:
+                ref.replace(exp.alias_(least, ref.name, quoted=ref.this.quoted))
+            else:
+                ref.replace(least)
 
 
 def _like_padded(node: exp.Like) -> None:

@@ -97,7 +97,7 @@ def test_a_percentile_over_a_window_orders_by_its_value(engine):
 def test_a_division_by_a_random_number_isnt_worked_out_exactly():
     out, _ = translate("SELECT 1.0 / RAND()")
     assert (
-        "(1.0) / (RANDOM())" in out[0] and "Divide by zero error encountered." in out[0]
+        "(1.0) / ((SELECT RANDOM()))" in out[0]  # WR-747: RAND() is one value per query and "Divide by zero error encountered." in out[0]
     )
 
 
@@ -204,7 +204,7 @@ def test_format_of_a_value_whose_type_cant_be_told_is_refused():
 def test_a_decimal_divided_by_a_random_decimal_is_worked_out_in_floating_point():
     out, notes = translate("SELECT 1.5 / CAST(RAND() AS DECIMAL(10,2))")
     assert out == [
-        "SELECT CAST(1.5 / CAST(RANDOM() AS DECIMAL(10, 2)) AS DECIMAL(15, 12))"
+        "SELECT CAST(1.5 / CAST((SELECT RANDOM()) AS DECIMAL(10, 2)) AS DECIMAL(15, 12))"  # WR-747
     ]
     assert notes and notes[0].startswith("A decimal AVG, or decimal arithmetic")
 

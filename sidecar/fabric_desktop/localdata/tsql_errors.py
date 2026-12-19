@@ -78,6 +78,10 @@ _NUMBERS = [
     (re.compile(r"^The function '[A-Z_]+' must have an OVER clause with ORDER BY\.$"), 4112, 16),
     (re.compile(r"^Use of DISTINCT is not allowed with the OVER clause\.$"), 10759, 16),
     (re.compile(r"^Arithmetic overflow error converting expression to data type \w+\.$"), 8115, 16),
+    # WR-747: ASIN and ACOS outside -1 to 1 (functions/asin-transact-sql gives Msg 3622, Level 16), and a float math
+    # function with no float answer (Database Engine events and errors, 3000 to 3999)
+    (re.compile(r"^A domain error occurred\.$"), 3622, 16),
+    (re.compile(r"^An invalid floating point operation occurred\.$"), 3623, 16),
     (re.compile(r"^Arithmetic overflow error for type int, value = -?\d+\.\d{6}\.$"), 232, 16),
     (re.compile(r"^The \w+ function requires \d+ argument\(s\)\.$"), 174, 16),  # WR-278 (tsql_arity)
     (re.compile(r"^The \w+ function requires \d+ to \d+ arguments\.$"), 189, 16),

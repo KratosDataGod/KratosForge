@@ -602,6 +602,7 @@ def _ansi_set_plan(what: str, code: str, types: list[Type]) -> dict[int, tuple[T
     SELECT 1 UNION ALL SELECT 'a' stops on 'a' as Spark does (CAST_INVALID_INPUT) and SELECT 1.5 UNION ALL
     SELECT '2' is 2.0. Refused where ANSI finds no one type (an interval with text, WR-986)."""
     if any(t[0] in ("other", "array", "map") for t in types):
+        _ansi_check(_WIDER, what, code, types)  # arrays and maps: refused where ANSI has no type, else left (WR-979)
         return {}
     common = _common(types, _ansi_wider)
     if common is None:

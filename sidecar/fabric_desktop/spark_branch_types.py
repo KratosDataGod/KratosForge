@@ -177,10 +177,10 @@ def _needs(have: Kind, want: Kind) -> bool:
     return want[0] == "double" and have[0] in ("decimal", "float")
 
 
-def _refuse(what: str, kinds: list[Kind]) -> Refused:
+def _refuse(what: str, kinds: list[Kind], code: str = "DATATYPE_MISMATCH") -> Refused:
     names = ", ".join(dict.fromkeys(_spark_name(k) for k in kinds if k[0] != "null"))
     return Refused(f"{what} mixes values of types Spark has no common type for ({names}), so nothing ran. Spark stops "
-                   "on it too ([DATATYPE_MISMATCH]). Cast the values to one type, for example CAST(x AS STRING) "
+                   f"on it too ([{code}]). Cast the values to one type, for example CAST(x AS STRING) "
                    "or CAST(flag AS INT).")
 
 
@@ -295,7 +295,7 @@ def _set_types(node: exp.SetOperation, copies: dict[int, exp.Expr], nested: bool
             continue
         want = wider(a, b)
         if want is None:
-            raise _refuse(f"{word}'s column {i + 1}", [a, b])
+            raise _refuse(f"{word}'s column {i + 1}", [a, b], "INCOMPATIBLE_COLUMN_TYPE")  # Spark's class (WR-995)
         widened.append(want)
         for side, have in ((node.left, a), (node.right, b)):
             if _needs(have, want) or (nested and have != want and have[0] != "null"

@@ -310,6 +310,13 @@ def _ansi_divisions(statement: exp.Expression) -> exp.Expression:
     can change between reads (rand()) is read once through a lambda argument instead."""
     stop = "ERROR(" + exp.Literal.string(_DIVIDE_BY_ZERO).sql("duckdb") + ")"
     holder = exp.Tuple(expressions=[statement])  # so the statement itself can be replaced
+    for written in statement.find_all(exp.Case):
+        # pmod's template: its first %, which CASE reads first, stops as the query's own would (pmod(7, 0) was
+        # NULL, WR-989); the ELSE's % is left as it is for spark_decimals' typing
+        ifs = written.args.get("ifs") or []
+        if written.meta.get(SPARK_FUNCTION) == "PMOD" and ifs and isinstance(ifs[0].this, exp.LT) \
+                and isinstance(ifs[0].this.this, exp.Mod):
+            ifs[0].this.this.meta[_USER_DIVISION] = True
     for node in list(statement.find_all(*_DIVISIONS)):
         if not node.meta.pop(_USER_DIVISION, False):
             continue
@@ -323,10 +330,13 @@ def _ansi_divisions(statement: exp.Expression) -> exp.Expression:
         # group's sum(x) / count(*) is NULL, not a stop.
         guard = _with_args("CASE WHEN fj_arg0 = 0 AND fj_arg1 IS NOT NULL THEN " + stop + " END",
                            [divisor, node.this.copy()])
-        new = exp.Case(ifs=guard.args["ifs"], default=node.copy())
+        new = exp.Case(ifs=guard.args["ifs"])
         new.meta.update(spark_sql_names.kept(node))
         new.meta[spark_decimals.ZERO_GUARD] = True  # typed as the division it holds
         node.replace(new)
+        # the division itself, not a copy: a division inside it ((i / z) / 1.0) is one find_all gave, and is
+        # guarded where it stands; in a copy it went unguarded, so 7 / 0 was Infinity (WR-988)
+        new.set("default", node)
     return cast(exp.Expression, holder.expressions[0])
 
 

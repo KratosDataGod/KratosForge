@@ -21,10 +21,16 @@ from fabric_desktop.engines import local_sql
 from fabric_desktop.engines.contract import SessionConfig
 from fabric_desktop.notebook import Kernel
 
-CASES = json.loads((Path(__file__).parent / "fixtures" / "spark_ansi_text_branches.json").read_text(encoding="utf-8"))
-SETUP = ("CREATE OR REPLACE TEMP VIEW kf_t AS SELECT * FROM VALUES (CAST(NULL AS DECIMAL(5,2)), CAST(NULL AS INT), "
-         "'1.234', CAST(NULL AS DOUBLE), CAST(NULL AS SMALLINT)), (CAST(1.5 AS DECIMAL(5,2)), 7, '3000000000', 2.5D, "
-         "CAST(3 AS SMALLINT)) AS t(d, i, s, f, h)")
+CASES = json.loads(
+    (Path(__file__).parent / "fixtures" / "spark_ansi_text_branches.json").read_text(
+        encoding="utf-8"
+    )
+)
+SETUP = (
+    "CREATE OR REPLACE TEMP VIEW kf_t AS SELECT * FROM VALUES (CAST(NULL AS DECIMAL(5,2)), CAST(NULL AS INT), "
+    "'1.234', CAST(NULL AS DOUBLE), CAST(NULL AS SMALLINT)), (CAST(1.5 AS DECIMAL(5,2)), 7, '3000000000', 2.5D, "
+    "CAST(3 AS SMALLINT)) AS t(d, i, s, f, h)"
+)
 
 
 @pytest.fixture(scope="module")
@@ -53,6 +59,8 @@ def test_as_spark_with_ansi(session, query):
 
 def test_a_notebook_keeps_text_with_ansi_off():
     spark = Kernel().namespace["spark"]
-    row = spark.sql("SELECT typeof(COALESCE(CAST(NULL AS DECIMAL(5,2)), '1.234')) t, "
-                    "COALESCE(CAST(NULL AS DECIMAL(5,2)), '1.234') v").collect()[0]
+    row = spark.sql(
+        "SELECT typeof(COALESCE(CAST(NULL AS DECIMAL(5,2)), '1.234')) t, "
+        "COALESCE(CAST(NULL AS DECIMAL(5,2)), '1.234') v"
+    ).collect()[0]
     assert (row.t, row.v) == ("string", "1.234")

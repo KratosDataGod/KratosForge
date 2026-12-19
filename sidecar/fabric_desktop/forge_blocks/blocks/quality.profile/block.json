@@ -99,7 +99,7 @@
     "distinct counts values that aren't missing, exactly, so it reads every row.",
     "An empty table gives missing_pct as missing."
   ],
-  "performance": "One pass that counts every column at once, plus a distinct count per column. On wide or very large tables, profile a few columns at a time.",
+  "performance": "Polars and Spark count every column in one pass. DuckDB reads the table once per column. On wide or very large tables, profile a few columns at a time.",
   "security": "Column names reach the code as quoted literals.",
   "owner": "Data Engineering agent",
   "license": "Apache-2.0",

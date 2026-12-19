@@ -10,6 +10,10 @@ for name in group_by + measures:
         raise ValueError(f"Column {name!r} isn't in the source. Pick columns both tables have.")
     if name not in target_columns:
         raise ValueError(f"Column {name!r} isn't in the target. Pick columns both tables have.")
+outputs = {f"{m}_{side}" for m in measures for side in ("source", "target", "difference")} | {"matches"}
+for name in group_by:
+    if name in outputs:
+        raise ValueError(f"Group column {name!r} has the name of a result column. Rename it first.")
 for side, frame in (("source", {{source|py_ident}}), ("target", {{target|py_ident}})):
     for name in measures:
         if not frame.schema[name].is_numeric():

@@ -56,3 +56,62 @@ def test_null_dividend_is_null_before_the_divisor(session, code):
 @pytest.mark.parametrize("code", ["(i / z) / 1.0", "pmod(7, z)", "(i % z) / 1.0"])
 def test_spark_sql_ansi_off_gives_null(session, code):
     assert _run(session, code, "spark") is None
+
+
+def _written_size(session, monkeypatch, code, dialect):
+    """The longest DuckDB SQL the cell was written as."""
+    from fabric_desktop import sql
+    written = []
+    real = sql.duckdb_sql
+
+    def keep(statement):
+        text = real(statement)
+        written.append(len(text))
+        return text
+    monkeypatch.setattr(sql, "duckdb_sql", keep)
+    got = _run(session, code, dialect, z=2)
+    monkeypatch.setattr(sql, "duckdb_sql", real)
+    assert not (isinstance(got, str) and got.startswith("error")), got
+    return max(written)
+
+
+def _nested(form, depth):
+    code = "i"
+    for _ in range(depth):
+        code = form.format(code)
+    return code
+
+
+@pytest.mark.parametrize("dialect", ["databricks", "spark"])
+@pytest.mark.parametrize("form", [
+    "({} / z)", "(z / {})", "({} / CAST(1.5 AS DECIMAL(4,1)))", "pmod({}, 5)", "pmod(100, abs({}) + 1)", "({} % z)",
+    "pmod({} / z, 3)",  # two forms a level: 16 levels is past the nesting this PC writes
+])
+def test_nested_divisions_and_pmod_grow_linearly(session, monkeypatch, form, dialect):
+    """Each division reads its dividend and divisor once, and pmod its divisor and remainder once: a copy of either
+    in its check made the SQL grow with every level (nested pmod exponentially, past memory at 12 levels)."""
+    depth = 6 if form.startswith("pmod({} /") else 8
+    small = _written_size(session, monkeypatch, _nested(form, depth), dialect)
+    large = _written_size(session, monkeypatch, _nested(form, 2 * depth), dialect)
+    assert large / small < 2.2, (small, large)
+
+
+@pytest.mark.parametrize("code, spark, databricks", [  # PySpark 3.5.5, ANSI off and on
+    ("pmod(-7, 3)", 2, 2), ("pmod(7, -3)", 1, 1), ("pmod(-7, -3)", -1, -1), ("pmod(-7.0D, 3)", 2.0, 2.0),
+    ("CAST(pmod(CAST(-0.1 AS FLOAT), 3) AS STRING)", "2.9", "2.899999998509884"),
+    ("CAST(pmod(CAST(-7.25 AS DECIMAL(5,2)), CAST(1.5 AS DECIMAL(3,1))) AS STRING)", "0.25", "0.25"),
+    ("typeof(pmod(CAST(-7.25 AS DECIMAL(5,2)), CAST(1.5 AS DECIMAL(3,1))))", "decimal(4,2)", "decimal(4,2)"),
+    ("pmod(pmod(-17, 5), 3)", 0, 0), ("pmod(-17, pmod(-5, 3))", 0, 0), ("pmod(NULL, 0)", None, None),
+    ("CAST(pmod(-17 / 2, 3) AS STRING)", "0.5", "0.5"),
+])
+def test_pmod_answers_as_spark(session, code, spark, databricks):
+    assert _run(session, code, "spark") == spark
+    assert _run(session, code) == databricks
+
+
+@pytest.mark.parametrize("code", ["pmod(-7, 0)", "pmod(-7.5, z)", "pmod(-7.0D, 0.0D)", "pmod(-7, 3) / z",
+                                  "pmod(pmod(-17, z), 3)"])
+def test_pmod_zero_divisor_stops_in_databricks_and_is_null_in_spark_sql(session, code):
+    got = _run(session, code)
+    assert isinstance(got, str) and "DIVIDE_BY_ZERO" in got, got
+    assert _run(session, code, "spark") is None

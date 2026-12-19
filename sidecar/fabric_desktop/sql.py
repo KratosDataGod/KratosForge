@@ -306,38 +306,111 @@ def _mark_divisions(statement: exp.Expression) -> None:
 
 def _ansi_divisions(statement: exp.Expression) -> exp.Expression:
     """The query's own /, div and % stop on a zero divisor, as with ANSI mode on (see _DIVIDE_BY_ZERO). The
-    division itself is left as it is, inside a CASE, so spark_decimals can still type it; a divisor that
-    can change between reads (rand()) is read once through a lambda argument instead."""
-    stop = "ERROR(" + exp.Literal.string(_DIVIDE_BY_ZERO).sql("duckdb") + ")"
+    division itself is left as it is, inside a CASE, so spark_decimals and the other passes can still type it;
+    the CASE's check is a placeholder that duckdb_sql writes out last (_read_once_forms), reading the
+    dividend and the divisor once each, so the SQL grows linearly however deep divisions nest."""
     holder = exp.Tuple(expressions=[statement])  # so the statement itself can be replaced
     for written in statement.find_all(exp.Case):
-        # pmod's template: its first %, which CASE reads first, stops as the query's own would (pmod(7, 0) was
-        # NULL, WR-989); the ELSE's % is left as it is for spark_decimals' typing
-        ifs = written.args.get("ifs") or []
-        if written.meta.get(SPARK_FUNCTION) == "PMOD" and ifs and isinstance(ifs[0].this, exp.LT) \
-                and isinstance(ifs[0].this.this, exp.Mod):
-            ifs[0].this.this.meta[_USER_DIVISION] = True
+        # pmod's %, which _read_once_forms reads first, stops as the query's own would (pmod(7, 0) was NULL, WR-989)
+        if _placeholder(written, _PMOD_CHECK) and isinstance(written.args.get("default"), exp.Mod):
+            written.args["default"].meta[_USER_DIVISION] = True
     for node in list(statement.find_all(*_DIVISIONS)):
         if not node.meta.pop(_USER_DIVISION, False):
             continue
-        divisor = node.expression
-        if divisor.find(exp.Rand, exp.Randn, exp.Uuid):
-            text = "(LIST_TRANSFORM([fj_arg0], kf_divisor -> CASE WHEN kf_divisor = 0 AND fj_arg1 IS NOT NULL " \
-                   "THEN " + stop + " ELSE kf_divisor END))[1]"
-            node.set("expression", exp.paren(_with_args(text, [divisor, node.this.copy()])))
-            continue
-        # A NULL dividend gives NULL before the divisor is looked at (Spark's DivModLike), so an empty
-        # group's sum(x) / count(*) is NULL, not a stop.
-        guard = _with_args("CASE WHEN fj_arg0 = 0 AND fj_arg1 IS NOT NULL THEN " + stop + " END",
-                           [divisor, node.this.copy()])
-        new = exp.Case(ifs=guard.args["ifs"])
+        number = next(_READ_ONCE_NUMBERS)
+        node.this.meta[_DIVIDEND] = number
+        node.expression.meta[_DIVISOR] = number
+        new = exp.Case(ifs=[exp.If(this=exp.Anonymous(this=_ZERO_CHECK), true=exp.Null())])
         new.meta.update(spark_sql_names.kept(node))
         new.meta[spark_decimals.ZERO_GUARD] = True  # typed as the division it holds
+        new.meta[_DIVISION_NUMBER] = number
         node.replace(new)
         # the division itself, not a copy: a division inside it ((i / z) / 1.0) is one find_all gave, and is
         # guarded where it stands; in a copy it went unguarded, so 7 / 0 was Infinity (WR-988)
         new.set("default", node)
     return cast(exp.Expression, holder.expressions[0])
+
+
+_DIVIDEND, _DIVISOR, _PMOD_N = spark_decimals.READ_ONCE_MARKS
+_DIVISION_NUMBER, _PMOD_NUMBER = "kf_division_number", "kf_pmod_number"
+# The checks _ansi_divisions and _pmod leave for _read_once_forms: DuckDB has no such function, so a CASE that
+# lost its mark on the way would stop with an error rather than answer without its check.
+_ZERO_CHECK, _PMOD_CHECK = "KF_ZERO_DIVISOR_CHECK", "KF_PMOD_CHECK"
+_READ_ONCE_NUMBERS = itertools.count()
+# Each form as LIST_TRANSFORM([..], kf_.. -> ...)[1], reading what it binds once: fj_arg0 (and fj_arg1) are the
+# operands it binds, the last fj_arg the operation as the passes left it, which reads them through the lambda
+# variables (the mark's key, then the variable it is read as: a field of it, or the variable itself).
+_READ_ONCE: dict[str, tuple[str, str, tuple[tuple[str, tuple[str, ...]], ...]]] = {
+    # Databricks SQL: a NULL dividend gives NULL before the divisor is looked at (Spark's DivModLike), so an empty
+    # group's sum(x) / count(*) is NULL, not a stop
+    _ZERO_CHECK: (("LIST_TRANSFORM([{'n': fj_arg0, 'd': fj_arg1}], kf_z -> CASE WHEN kf_z.d = 0 AND kf_z.n IS NOT NULL "
+                   "THEN ERROR(") + exp.Literal.string(_DIVIDE_BY_ZERO).sql("duckdb") + ") ELSE fj_arg2 END)[1]",
+                  _DIVISION_NUMBER, ((_DIVIDEND, ("n", "kf_z")), (_DIVISOR, ("d", "kf_z")))),
+    # Spark's MathUtils.pmod: the remainder r = a % n, moved by the divisor only when it's negative: (r + n) % n.
+    # r is pmod's own %, as the passes typed it (a FLOAT widened, a decimal's scale); a zero divisor makes it NULL
+    # with ANSI mode off, and stops with it on, as Spark's
+    _PMOD_CHECK: (("LIST_TRANSFORM([fj_arg0], kf_pn -> LIST_TRANSFORM([fj_arg1], kf_pr -> CASE WHEN kf_pr < 0 "
+                   "THEN (kf_pr + kf_pn) % NULLIF(kf_pn, 0) ELSE kf_pr END)[1])[1]"),
+                  _PMOD_NUMBER, ((_PMOD_N, ("kf_pn",)),)),
+}
+
+
+def _pmod(a: exp.Expression, n: exp.Expression) -> exp.Expression:
+    """pmod(a, n) as a CASE holding (a) % (n), typed by spark_decimals by Spark's Remainder rule; _read_once_forms
+    writes out the rest, reading n and the remainder once each. Its template named n five times, so nested pmod
+    grew exponentially."""
+    number = next(_READ_ONCE_NUMBERS)
+    n = exp.paren(n)
+    n.meta[_PMOD_N] = number
+    written = exp.Case(ifs=[exp.If(this=exp.Anonymous(this=_PMOD_CHECK), true=exp.Null())],
+                       default=exp.Mod(this=exp.paren(a), expression=n))
+    written.meta[SPARK_FUNCTION] = "PMOD"  # spark_decimals types pmod by Spark's Remainder rule
+    written.meta[_PMOD_NUMBER] = number
+    return written
+
+
+def _read_once_forms(statement: exp.Expr) -> exp.Expr:
+    """_ansi_divisions' and _pmod's CASEs written out (_READ_ONCE), each reading what it binds once, wherever the
+    passes put it in the operation (a decimal one reads them in a template), so the SQL grows linearly however
+    deep they nest. A copy: the passes that name columns by their SQL read the CASE."""
+    if not isinstance(statement, exp.Expr) or not any(_placeholder(n) for n in statement.walk()):
+        return statement
+    statement = statement.copy()
+    holder = exp.Tuple(expressions=[statement])
+    # outermost first: an inner one moves, with its CASE, into the outer one's list
+    for case in [n for n in statement.find_all(exp.Case) if _placeholder(n)]:
+        template, number_key, fields = _READ_ONCE[cast(str, _placeholder(case))]
+        keys = [key for key, _ in fields]
+        number = case.meta.get(number_key)
+        operation = case.args.get("default")
+        reads: dict[str, list[exp.Expr]] = {key: [] for key in keys}
+        for part in operation.walk() if operation is not None else []:
+            for key, found in reads.items():
+                if part.meta.get(key) == number:
+                    found.append(part)
+        if operation is None or not all(reads.values()):
+            raise ValueError("This PC can't write a division or pmod here the way Databricks and Fabric run it, so "
+                             "nothing ran. Rewrite that part of the query.")
+        operands = [found[0] for found in reads.values()]
+        for (key, name), found in zip(fields, reads.values(), strict=True):
+            for part in found:
+                read = exp.column(*name)
+                # an inner form's marks, on an operand that is also its operand (pmod's n is its %'s divisor)
+                read.meta.update({k: part.meta[k] for k in spark_decimals.READ_ONCE_MARKS if k != key and k in part.meta})
+                part.replace(read)
+        for operand, key in zip(operands, keys, strict=True):
+            operand.meta.pop(key, None)
+        new = _with_args(template, cast(list[exp.Expression], [*operands, operation.pop()]), copy=False)
+        new.meta.update(spark_sql_names.kept(case))
+        case.replace(new)
+    return cast(exp.Expr, holder.expressions[0])
+
+
+def _placeholder(node: exp.Expr, check: str | None = None) -> str | None:
+    """The check (_ZERO_CHECK or _PMOD_CHECK) a CASE holds for _read_once_forms, else None."""
+    ifs = (node.args.get("ifs") or []) if isinstance(node, exp.Case) else []
+    name = ifs[0].this.name if len(ifs) == 1 and isinstance(ifs[0].this, exp.Anonymous) else None
+    return name if name in _READ_ONCE and (check is None or name == check) else None
 
 
 # Spark's date and time functions that return an int (sqlglot's DuckDB SQL gives a BIGINT).
@@ -541,8 +614,6 @@ SPARK_FUNCTION = "kf_spark_function"
 # Spark functions whose sqlglot DuckDB SQL answers differently or doesn't run, as DuckDB SQL that
 # answers as Spark does ({0}, {1} are the arguments). Lambda names can't clash with a column.
 _ANON_TEMPLATES = {
-    # Spark's MathUtils.pmod: the remainder, moved by the divisor only when it's negative.
-    "PMOD": "CASE WHEN ({0}) % ({1}) < 0 THEN ((({0}) % ({1})) + ({1})) % ({1}) ELSE ({0}) % ({1}) END",
     "ARRAYS_OVERLAP": "CASE WHEN ({0}) IS NULL OR ({1}) IS NULL THEN NULL WHEN LIST_HAS_ANY({0}, {1}) THEN TRUE "
                       "WHEN LEN({0}) > 0 AND LEN({1}) > 0 AND (LIST_POSITION({0}, NULL) IS NOT NULL "
                       "OR LIST_POSITION({1}, NULL) IS NOT NULL) THEN NULL ELSE FALSE END",
@@ -1245,6 +1316,8 @@ def _spark_functions(databricks: bool, statement: exp.Expression) -> exp.Express
                 negated = exp.Lambda(this=exp.Not(this=exp.paren(args[1].this.copy())),
                                      expressions=[e.copy() for e in args[1].expressions])
                 node.replace(exp.Not(this=exp.paren(_from_template(_EXISTS, [args[0], negated]))))
+            elif name == "PMOD" and len(args) == 2:
+                node.replace(_pmod(args[0], args[1]))
             elif name in _ANON_TEMPLATES and len(args) == _arity(_ANON_TEMPLATES[name]):
                 written = (_from_template_once if name in _ARRAY_SETS else _from_template)(_ANON_TEMPLATES[name], args)
                 written.meta[SPARK_FUNCTION] = name  # spark_decimals types pmod by Spark's Remainder rule
@@ -3194,6 +3267,7 @@ def _spark_names(statement: exp.Expression) -> exp.Expression:
             if not (
                     column.find(*_REWRITTEN, *spark_builtins_sql.typed_classes())
                     or any(str(a.this).upper() in _ANON_TEMPLATES or str(a.this).upper() in _MAP_LAMBDAS
+                           or str(a.this).upper() == "PMOD"
                            or str(a.this).upper() in _BUILTIN_NAMES
                                                     for a in column.find_all(exp.Anonymous))
                     or any(r.args.get("finish") is not None for r in column.find_all(exp.Reduce))
@@ -3718,6 +3792,7 @@ def duckdb_sql(statement: exp.Expr) -> str:
     here that is a ValueError instead, and nothing runs (#1253)."""
     try:
         statement = _window_chains_resolved(statement)
+        statement = _read_once_forms(statement)
         _bracketed_concats(statement)
         _own_lambda_names(statement)
         if duckdb_major() >= 2:  # DuckDB 1.5 binds a volatile key, and sorts by the key as written

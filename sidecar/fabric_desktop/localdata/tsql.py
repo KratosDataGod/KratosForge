@@ -241,7 +241,6 @@ def _one(batch: str, tree: exp.Expression, columns: dict[str, dict[str, dict[str
     """One statement of ``batch`` as DuckDB SQL, and its notes."""
     notes: list[str] = []
     tree = tsql_routines.statement(tree)  # WR-224: procedures, functions, sp_rename, sp_help ...
-    _delete_from_a_join(tree)  # WR-1031: before _joined_changes reads the second FROM
     _refuse(tree)
     tsql_merge.check(tree, columns)  # WR-244: MERGE's clauses as a warehouse takes them
     notes += _collations(tree)
@@ -249,6 +248,7 @@ def _one(batch: str, tree: exp.Expression, columns: dict[str, dict[str, dict[str
     _national_text(tree)
     _text_calls(tree)
     notes += tsql_ctes.check(tree)  # WR-230: no recursive CTE, no change through a CTE
+    _delete_from_a_join(tree)  # WR-1031: after a change through a CTE is named, before _joined_changes
     notes += tsql_hints.check(tree)  # WR-231: labels and hints that change no rows, with a note
     tsql_format.parses(tree)  # WR-229: before the types are read, so a PARSE is its number type
     _temp_tables(tree)
@@ -377,7 +377,8 @@ def _joined_changes(tree: exp.Expression) -> None:
     AS s ON ...``, ``DELETE t FROM dbo.a AS t JOIN ...``. DuckDB names it once, after UPDATE or DELETE FROM, with
     the other tables in FROM (UPDATE) or USING (DELETE): ``UPDATE dbo.a AS t SET ... FROM dbo.b AS s WHERE ...``.
     Each JOIN becomes a filter in WHERE, which gives the same rows for an inner join. Read as written, DuckDB
-    stopped (alias not found), or joined the table to itself and changed every row."""
+    stopped (alias not found), or joined the table to itself and changed every row. A DELETE with a second FROM is
+    refused before this (WR-1031), so only a ``DELETE TOP`` reaches the DELETE branch."""
     if isinstance(tree, exp.Update):
         what, named, source = "UPDATE", tree.this, tree.args.get("from_")
     elif isinstance(tree, exp.Delete) and tree.args.get("tables"):

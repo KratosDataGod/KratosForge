@@ -39,15 +39,22 @@ def test_a_time_travel_read_past_120_days_is_refused():
 # ---- UPDATE x ... FROM dbo.t AS x: the x is the alias, not a table
 
 
-@pytest.mark.parametrize("sql", ["UPDATE u SET a = 1 FROM dbo.t AS u", "DELETE u FROM dbo.t AS u"])
+@pytest.mark.parametrize("sql", ["UPDATE u SET a = 1 FROM dbo.t AS u"])
 def test_a_change_through_its_froms_alias_isnt_read_as_a_table_of_that_name(sql):
     assert translate(sql, COLUMNS)[0][0].startswith(sql.split()[0] + " ")
 
 
-@pytest.mark.parametrize("sql", ["UPDATE u SET a = 1", "UPDATE u SET a = 1 FROM dbo.t AS y",
-                                 "DELETE u FROM dbo.t AS y"])
+@pytest.mark.parametrize("sql", ["UPDATE u SET a = 1", "UPDATE u SET a = 1 FROM dbo.t AS y"])
 def test_a_name_that_is_no_alias_there_is_looked_for_in_dbo(sql):
     with pytest.raises(ValueError, match="Invalid object name 'u'.*Write sales.u"):
+        translate(sql, COLUMNS)
+
+
+@pytest.mark.parametrize("sql", ["DELETE u FROM dbo.t AS u", "DELETE u FROM dbo.t AS y",
+                                 "DELETE u FROM dbo.t AS u WHERE EXISTS (SELECT 1 FROM u)"])
+def test_a_delete_with_a_second_from_is_refused_whatever_it_names(sql):
+    """WR-1031: statements/delete-transact-sql (read 2026-12-19): a Fabric Warehouse takes no FROM clause in DELETE."""
+    with pytest.raises(ValueError, match=r"DELETE with a second FROM.*a Fabric Warehouse doesn't take a FROM clause in DELETE"):
         translate(sql, COLUMNS)
 
 
@@ -271,9 +278,9 @@ def test_text_in_a_list_with_an_int_and_a_decimal_is_left_to_duckdb():
     assert translate("SELECT 1 FROM dbo.t WHERE s IN (n, d)", columns)[0] == ["SELECT 1 FROM dbo.t WHERE s IN (n, d)"]
 
 
-def test_a_bare_name_in_a_deletes_subquery_is_a_table_even_when_the_target_has_that_alias():
+def test_a_bare_name_in_an_updates_subquery_is_a_table_even_when_the_target_has_that_alias():
     with pytest.raises(ValueError, match="Invalid object name 'u'.*Write sales.u"):
-        translate("DELETE u FROM dbo.t AS u WHERE EXISTS (SELECT 1 FROM u)", COLUMNS)
+        translate("UPDATE u SET a = 1 FROM dbo.t AS u WHERE EXISTS (SELECT 1 FROM u)", COLUMNS)
 
 
 def test_an_insert_with_a_column_list_into_a_bare_name_is_looked_for_in_dbo():
@@ -352,12 +359,13 @@ def test_a_subquerys_alias_in_an_updates_from_isnt_its_target():
         translate("UPDATE u SET a = 1 FROM dbo.t AS x JOIN (SELECT 1 AS a) AS u ON 1 = 1", COLUMNS)
 
 
-def test_a_delete_with_a_join_says_it_couldnt_tell_a_divisions_types():
+def test_a_delete_named_by_exists_divides_integers_as_integers():
+    # WR-1031: DELETE t FROM ... JOIN is refused, so the join is written as EXISTS, where the types are known
     columns = {"dbo": {"t": {"n": "INTEGER"}}}
-    out, notes = translate("DELETE t FROM dbo.t AS t JOIN dbo.t AS v ON t.n = v.n WHERE t.n / 2 = 1", columns)
-    assert out == ["DELETE FROM dbo.t AS t USING dbo.t AS v WHERE (t.n = v.n) AND (t.n / 2 = 1)"]
-    assert notes == [("Couldn't tell the types in t.n / 2: it divides as DuckDB does, and T-SQL divides two "
-                      "integers as integers.")]
+    out, notes = translate("DELETE FROM dbo.t WHERE EXISTS (SELECT 1 FROM dbo.t AS v WHERE v.n = dbo.t.n) "
+                           "AND n / 2 = 1", columns)
+    assert out == ["DELETE FROM dbo.t WHERE EXISTS(SELECT 1 FROM dbo.t AS v WHERE v.n = dbo.t.n) AND n // 2 = 1"]
+    assert notes == []
 
 
 def test_a_four_part_name_is_told_its_own_schema():

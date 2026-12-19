@@ -9,7 +9,7 @@ Only HTTPS, and an address can't hold a user name, password, query, ; part or fr
 kept in the project's files. Nor can it be this PC or a private network address. The project only names the
 address: each PC decides whether it may be reached. In the app the person says yes to a host once (Allow on the
 run's result, kept as ``lineage_hosts`` in this PC's settings); an agent sends only to the hosts agent.toml lists
-(``agent.lineage_hosts``); and IT's policy ``allow_lineage_send = false`` stops both. After a run on this PC, each table it finished (ok or failed) gets the same RunEvent the
+(``agent.lineage_hosts``) and, when IT's policy sets ``lineage_hosts``, only to those on both lists; and IT's policy ``allow_lineage_send = false`` stops both. After a run on this PC, each table it finished (ok or failed) gets the same RunEvent the
 Downloads export writes (meta/openlineage.py): the run's id, result and time, the table's name and where it
 is kept, the tables it read (addresses cleaned of passwords, keys and query text), column names and types,
 column lineage and derive expressions. Never row data, file contents, tokens or email addresses.
@@ -107,6 +107,12 @@ def _policy_allows() -> bool:
     return app_settings.value("allow_lineage_send") is not False
 
 
+def _hosts_set_by_it() -> bool:
+    """Whether the organization's policy sets this PC's lineage hosts, so the person can't add one."""
+    from .. import app_settings
+    return app_settings.load()["lineage_hosts"]["source"] == "policy"
+
+
 def pc_hosts() -> list[str]:
     """The catalog hosts the person said yes to on this PC (app settings ``lineage_hosts``)."""
     from .. import app_settings
@@ -159,6 +165,10 @@ def _send(project: Any, env: str, store: Any, results: list[dict[str, Any]], htt
     if not _policy_allows():
         return _refuse(finished, OFF_BY_POLICY)
     if agent_hosts is not None:
+        if _hosts_set_by_it() and host not in pc_hosts():  # IT's list binds agents too (WR-451)
+            from .. import app_settings
+            return _refuse(finished, f"{host} isn't one of the catalogs your organization lets this PC send lineage to, "
+                                     f"so nothing was sent. {app_settings.ask_it('lineage_hosts')}")
         if host not in {str(h).strip().rstrip(".").lower() for h in agent_hosts}:
             return _refuse(finished, f"{host} isn't in agent.lineage_hosts in agent.toml, so nothing was sent. Add it there to send lineage to it.")
     elif host not in pc_hosts():

@@ -2,7 +2,7 @@
 
 Where KratosForge stands against the tools Fabric developers already use, and what
 that means for the backlog. The aim is not to match every other tool: a capability belongs in the
-backlog only when it serves the mission (build and test data work on the PC, then carry it to
+backlog only when it serves the mission (build, test and run data work on the PC, and carry it to
 Fabric by creating Fabric items and writing to OneLake) or the enterprise services built on it.
 
 ## How to read it

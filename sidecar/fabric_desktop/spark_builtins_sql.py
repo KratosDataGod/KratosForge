@@ -500,7 +500,15 @@ def _elt(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression | N
     if len(args) < 2:
         return None
     whens = " ".join(f"WHEN {i} THEN fj_arg{i}" for i in range(1, len(args)))
-    return _with_args(f"CASE fj_arg0 {whens} ELSE NULL END", args)
+    # Databricks SQL (ANSI on) stops on an index past the values, as Spark does; NULL with ANSI off (WR-990)
+    # and inside try(), where DuckDB 2's TRY refuses ERROR()
+    from .sql import _inside_try
+    other = ("CASE WHEN fj_arg0 IS NULL THEN NULL ELSE ERROR(PRINTF('[INVALID_ARRAY_INDEX] The index %d is out of "
+             f"bounds. The array has {len(args) - 1} elements. Use the SQL function `get()` to tolerate accessing "
+             "element at invalid index and return NULL instead. If necessary set \"spark.sql.ansi.enabled\" to "
+             "\"false\" to bypass this error.', CAST(fj_arg0 AS BIGINT))) END") \
+        if _ANSI.get() and not _inside_try(node) else "NULL"
+    return _with_args(f"CASE fj_arg0 {whens} ELSE {other} END", args)
 
 
 # ---- format_string / printf: Java's Formatter, as Spark's

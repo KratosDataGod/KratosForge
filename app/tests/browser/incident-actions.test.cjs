@@ -554,4 +554,21 @@ test("axe finds nothing serious on the list, the incident page and an action dia
   await check("report dialog", "#dialog-root .dialog");
 });
 
+// WR-453: an agent sees only criticality declared in the project, so its incident for a table with none
+// declared says why the Criticality row reads Not set; any other incident with none says only Not set.
+test("an agent's incident with no declared criticality says why it has none", { skip }, async () => {
+  const crit = () => page().waitForFunction(() => {
+    const row = [...document.querySelectorAll(".page tr")].find((tr) => tr.firstChild?.textContent === "Criticality");
+    return row?.lastChild?.textContent || false;
+  });
+  Object.assign(db.prod.find((i) => i.id === A), { criticality: "", criticality_source: "declared_only" });
+  await openPage("prod", A);
+  assert.strictEqual(await (await crit()).jsonValue(),
+    "Not set. An agent opened this incident, and agents see only criticality declared in the project, so one set on a PC isn't used here.");
+  await page().evaluate(() => go("home"));
+  Object.assign(db.dev.find((i) => i.id === D), { criticality: "", criticality_source: "" });
+  await openPage("dev", D);
+  assert.strictEqual(await (await crit()).jsonValue(), "Not set");
+});
+
 test("no page errors", { skip }, () => assert.deepStrictEqual(app.errors, []));

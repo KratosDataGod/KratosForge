@@ -697,6 +697,8 @@ function incRoutes(inc, cfg) {
   return named.length ? named.join(", ") : "its default Teams webhook, if it has one";
 }
 
+const INC_DECLARED_ONLY = "An agent opened this incident, and agents see only criticality declared in the project, so one set on a PC isn't used here.";
+
 function incWhoIsTold(inc, list) {
   const row = (k, v) => h("tr", {}, h("td", { class: "muted-text" }, k), h("td", {}, v));
   const agents = (list?.agents?.agents || []).filter((x) => x.incidents?.enabled);
@@ -708,7 +710,9 @@ function incWhoIsTold(inc, list) {
     row("Acknowledge by", clock(s.acknowledge)), row("Resolve by", clock(s.resolve)),
     row("Owner", inc.owner || h("span", { class: "inc-unowned" }, "No owner")),
     inc.team ? row("Team", inc.team) : null,
-    row("Criticality", inc.criticality || h("span", { class: "muted-text" }, "Not set"))];
+    row("Criticality", inc.criticality || h("span", { class: "muted-text" }, "Not set",
+      // WR-453: an agent sees only criticality declared in the project, not one set on a PC
+      inc.criticality_source === "declared_only" ? `. ${INC_DECLARED_ONLY}` : ""))];
   for (const a of agents) {
     const cfg = a.incidents;
     const bits = [`Posts to ${incRoutes(inc, cfg)}`];

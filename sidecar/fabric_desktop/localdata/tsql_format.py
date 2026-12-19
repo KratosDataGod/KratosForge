@@ -377,7 +377,8 @@ def _hex(bits: int, width: int, lower: bool) -> exp.Expression:
 
 def _rounded(places: int) -> exp.Expression:
     if places > 38:
-        raise ValueError(NOT_YET + "FORMAT's number formats are carried with at most 38 decimal places.")
+        raise ValueError(NOT_YET + "FORMAT's number formats are carried with at most 38 decimal places. Ask "
+                         "for 38 or fewer.")
     return exp.Round(this=exp.Abs(this=_var()), decimals=exp.Literal.number(places))
 
 
@@ -438,7 +439,8 @@ def _percent(places: int) -> exp.Expression:
     space (0.1234 is 12.34%), as Fabric Warehouse writes it (WR-792). Below zero stops the query by name: .NET's
     own versions put the sign and the space differently, and Fabric's answer isn't checked yet."""
     if places > 38:
-        raise ValueError(NOT_YET + "FORMAT's number formats are carried with at most 38 decimal places.")
+        raise ValueError(NOT_YET + "FORMAT's number formats are carried with at most 38 decimal places. Ask "
+                         "for 38 or fewer.")
     # 100 as HUGEINT, so an INT's percent is multiplied wide (as in a custom '0%').
     size = exp.Mul(this=_var(), expression=exp.cast(exp.Literal.number(100), "HUGEINT"))
     rounded = exp.Round(this=size, decimals=exp.Literal.number(places))
@@ -562,7 +564,8 @@ def _written(section: _Section, where: Culture) -> tuple[exp.Expression, exp.Exp
         # 3000000000%); DuckDB multiplied an INT by 100 in INT32 and stopped. A DOUBLE stays DOUBLE; a DECIMAL becomes DECIMAL(38, s) with the same value.
         size = exp.Mul(this=size, expression=exp.cast(exp.Literal.number(100), "HUGEINT"))
     if places > 38:
-        raise ValueError(NOT_YET + "FORMAT's number formats are carried with at most 38 decimal places.")
+        raise ValueError(NOT_YET + "FORMAT's number formats are carried with at most 38 decimal places. Ask "
+                         "for 38 or fewer.")
     rounded = exp.Round(this=size, decimals=exp.Literal.number(places))
     whole, decimals = _digits(rounded)
     marks = [k for k, _ in section.whole if k in "0#"]

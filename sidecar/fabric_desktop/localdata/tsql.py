@@ -4121,7 +4121,7 @@ def _unknown_functions(tree: exp.Expression, known: Container[str] | None) -> No
     if any(True for _ in tree.find_all(exp.CurrentTimezone)):  # sqlglot reads CURRENT_TIMEZONE() as its own node
         raise ValueError(_NOT_YET + "CURRENT_TIMEZONE isn't mapped yet.")
     if any(True for _ in tree.find_all(exp.CurrentTimestampLTZ)):
-        raise ValueError(_NOT_YET + "SYSDATETIMEOFFSET isn't mapped yet. A warehouse's clock is UTC: "
+        raise ValueError(_NOT_YET + "SYSDATETIMEOFFSET isn't mapped yet. A warehouse's clock is UTC, so "
                          "SYSUTCDATETIME() gives the same time without the offset.")
 
 

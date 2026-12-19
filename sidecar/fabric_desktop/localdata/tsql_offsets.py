@@ -438,6 +438,11 @@ class _Pass:
         if not (isinstance(zone, exp.Literal) and zone.is_string):
             raise ValueError(_NOT_YET + f"AT TIME ZONE with a time zone that isn't written in the query "
                              f"({_shown(zone) if zone else ''}) isn't mapped yet. Write the zone's name.")
+        spelled = next((z for z in ZONES if z.casefold() == zone.name.casefold()), None)
+        if zone.name not in ZONES and spelled is not None:  # WR-797: matched as written; a live check decides more
+            raise ValueError(_NOT_YET + f"the time zone '{zone.name}' isn't read here, because the local engine "
+                             f"matches a zone's name as Windows spells it. Write '{spelled}', or run the query in "
+                             "a Fabric Warehouse.")
         if zone.name not in ZONES:
             raise ValueError(_NOT_YET + f"the time zone '{zone.name}' isn't mapped yet. AT TIME ZONE takes a "
                              "Windows time zone name, and the local engine has these: "

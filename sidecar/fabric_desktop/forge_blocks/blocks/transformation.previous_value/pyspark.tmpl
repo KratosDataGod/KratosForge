@@ -1,0 +1,27 @@
+from pyspark.sql import Window, functions as F
+
+existing = {{source|py_ident}}.columns
+new_column = {{new_column|py}}
+if not new_column:
+    raise ValueError("The new column needs a name.")
+if new_column in existing:
+    raise ValueError(f"There's already a column {new_column!r}. Pick another name for the new column.")
+partition_by = {{partition_by|py}} or []
+order_column = {{order_column|py}}
+
+
+def col(name):
+    """A column by its exact name, even with dots or spaces in it."""
+    return F.col("`" + name.replace("`", "``") + "`")
+
+
+missing_order = {{source|py_ident}}.filter(col(order_column).isNull()).limit(1).count() > 0
+tied = ({{source|py_ident}}.groupBy(*[col(c) for c in partition_by + [order_column]]).count()
+        .filter(F.col("count") > 1).limit(1).count() > 0)
+if missing_order:
+    raise ValueError(f"Column {order_column!r} has missing values, so those rows have no place in the order.")
+if tied:
+    raise ValueError(f"Some groups have more than one row with the same {order_column!r}, so there is no single previous or next row.")
+
+window = Window{% if partition_by %}.partitionBy(*[col(c) for c in partition_by]){% endif %}.orderBy(col(order_column))
+{{output_name|py_ident}} = {{source|py_ident}}.withColumn(new_column, F.{% if direction == "next" %}lead{% else %}lag{% endif %}(col({{value_column|py}}), {{offset|num}}).over(window))

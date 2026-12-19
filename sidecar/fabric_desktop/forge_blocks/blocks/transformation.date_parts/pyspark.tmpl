@@ -1,0 +1,19 @@
+from pyspark.sql import functions as F
+
+existing = {{source|py_ident}}.columns
+picked = [p for p, on in [("year", {{year|py}}), ("quarter", {{quarter|py}}), ("month", {{month|py}}), ("day", {{day|py}}), ("day_of_week", {{day_of_week|py}}), ("day_of_year", {{day_of_year|py}}), ("iso_week", {{iso_week|py}})] if on]
+column = {{column|py}}
+if not picked:
+    raise ValueError("Pick at least one date part.")
+for p in picked:
+    if f"{column}_{p}" in existing:
+        raise ValueError(f"There's already a column {column + '_' + p!r}. Rename it first.")
+column_type = dict({{source|py_ident}}.dtypes)[column]
+if column_type != "date" and not column_type.startswith("timestamp"):
+    raise TypeError(f"Column {column!r} is {column_type}, which isn't a date or timestamp.")
+
+d = F.col("`" + column.replace("`", "``") + "`")
+# Spark's dayofweek counts from Sunday = 1, so shift it to Monday = 1. weekofyear is already ISO 8601.
+PART = {"year": F.year(d), "quarter": F.quarter(d), "month": F.month(d), "day": F.dayofmonth(d),
+        "day_of_week": (F.dayofweek(d) + 5) % 7 + 1, "day_of_year": F.dayofyear(d), "iso_week": F.weekofyear(d)}
+{{output_name|py_ident}} = {{source|py_ident}}.withColumns({f"{column}_{p}": PART[p].cast("int") for p in picked})

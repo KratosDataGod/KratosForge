@@ -1,0 +1,27 @@
+import duckdb
+
+source = duckdb.sql({% pystr %}SELECT * FROM {{source|sql_ident}}{% endpystr %})
+existing = source.columns
+new_column = {{new_column|py}}
+if not new_column:
+    raise ValueError("The new column needs a name.")
+if new_column in existing:
+    raise ValueError(f"There's already a column {new_column!r}. Pick another name for the new column.")
+partition_by = {{partition_by|py}} or []
+order_column = {{order_column|py}}
+missing_order = duckdb.sql({% pystr %}SELECT count(*) FROM source WHERE {{order_column|sql_ident}} IS NULL{% endpystr %}).fetchall()[0][0] > 0
+tied = duckdb.sql({% pystr %}
+    SELECT 1 FROM source
+    GROUP BY {% if partition_by %}{% for c in partition_by %}{{c|sql_ident}}, {% endfor %}{% endif %}{{order_column|sql_ident}}
+    HAVING count(*) > 1 LIMIT 1
+{% endpystr %}).fetchall() != []
+if missing_order:
+    raise ValueError(f"Column {order_column!r} has missing values, so those rows have no place in the order.")
+if tied:
+    raise ValueError(f"Some groups have more than one row with the same {order_column!r}, so there is no single previous or next row.")
+
+{{output_name|py_ident}} = duckdb.sql({% pystr %}
+    SELECT *,
+        {% if direction == "next" %}lead{% else %}lag{% endif %}({{value_column|sql_ident}}, {{offset|num}}) OVER ({% if partition_by %}PARTITION BY {% for c in partition_by sep ", " %}{{c|sql_ident}}{% endfor %} {% endif %}ORDER BY {{order_column|sql_ident}}) AS {{new_column|sql_ident}}
+    FROM source
+{% endpystr %})

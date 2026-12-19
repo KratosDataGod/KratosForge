@@ -1,0 +1,26 @@
+import duckdb
+
+source = duckdb.sql({% pystr %}SELECT * FROM {{source|sql_ident}}{% endpystr %})
+existing = source.columns
+picked = [p for p, on in [("year", {{year|py}}), ("quarter", {{quarter|py}}), ("month", {{month|py}}), ("day", {{day|py}}), ("day_of_week", {{day_of_week|py}}), ("day_of_year", {{day_of_year|py}}), ("iso_week", {{iso_week|py}})] if on]
+column = {{column|py}}
+if not picked:
+    raise ValueError("Pick at least one date part.")
+for p in picked:
+    if f"{column}_{p}" in existing:
+        raise ValueError(f"There's already a column {column + '_' + p!r}. Rename it first.")
+column_type = str(dict(zip(source.columns, source.types))[column])
+if column_type != "DATE" and not column_type.startswith("TIMESTAMP"):
+    raise TypeError(f"Column {column!r} is {column_type}, which isn't a date or timestamp.")
+
+{{output_name|py_ident}} = duckdb.sql({% pystr %}
+    SELECT *{% if year %},
+        CAST(year({{column|sql_ident}}) AS INTEGER) AS {{column|sql_ident:_year}}{% endif %}{% if quarter %},
+        CAST(quarter({{column|sql_ident}}) AS INTEGER) AS {{column|sql_ident:_quarter}}{% endif %}{% if month %},
+        CAST(month({{column|sql_ident}}) AS INTEGER) AS {{column|sql_ident:_month}}{% endif %}{% if day %},
+        CAST(day({{column|sql_ident}}) AS INTEGER) AS {{column|sql_ident:_day}}{% endif %}{% if day_of_week %},
+        CAST(isodow({{column|sql_ident}}) AS INTEGER) AS {{column|sql_ident:_day_of_week}}{% endif %}{% if day_of_year %},
+        CAST(dayofyear({{column|sql_ident}}) AS INTEGER) AS {{column|sql_ident:_day_of_year}}{% endif %}{% if iso_week %},
+        CAST(weekofyear({{column|sql_ident}}) AS INTEGER) AS {{column|sql_ident:_iso_week}}{% endif %}
+    FROM source
+{% endpystr %})

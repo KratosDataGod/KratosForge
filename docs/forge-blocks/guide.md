@@ -32,6 +32,8 @@ use them from the command line. Nothing here reaches Fabric or Databricks.
 | `transformation.running_total` | A running total in date order, within groups if you like. Rows that tie share a total |
 | `transformation.pivot` | Turns listed values of one column into columns, summarizing a measure in each |
 | `transformation.unpivot` | Turns columns such as months into rows of name and value, keeping missing values |
+| `transformation.previous_value` | The value from an earlier or later row, within groups if you like. Stops when the order has ties |
+| `transformation.date_parts` | Year, quarter, month, day, ISO weekday, day of year and ISO week of a date |
 
 Each block has Polars, DuckDB and PySpark versions.
 

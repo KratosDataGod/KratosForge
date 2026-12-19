@@ -1,0 +1,18 @@
+import polars as pl
+
+existing = {{source|py_ident}}.columns
+picked = [p for p, on in [("year", {{year|py}}), ("quarter", {{quarter|py}}), ("month", {{month|py}}), ("day", {{day|py}}), ("day_of_week", {{day_of_week|py}}), ("day_of_year", {{day_of_year|py}}), ("iso_week", {{iso_week|py}})] if on]
+column = {{column|py}}
+if not picked:
+    raise ValueError("Pick at least one date part.")
+for p in picked:
+    if f"{column}_{p}" in existing:
+        raise ValueError(f"There's already a column {column + '_' + p!r}. Rename it first.")
+dtype = {{source|py_ident}}.schema[column]
+if not (dtype == pl.Date or dtype == pl.Datetime):
+    raise TypeError(f"Column {column!r} is {dtype}, which isn't a date or timestamp.")
+
+d = pl.col(column).dt
+PART = {"year": d.year(), "quarter": d.quarter(), "month": d.month(), "day": d.day(), "day_of_week": d.weekday(),
+        "day_of_year": d.ordinal_day(), "iso_week": d.week()}
+{{output_name|py_ident}} = {{source|py_ident}}.with_columns([PART[p].cast(pl.Int32).alias(f"{column}_{p}") for p in picked])

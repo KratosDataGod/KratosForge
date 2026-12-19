@@ -187,7 +187,10 @@ def test_sfx001_flatten_path_that_isnt_plain_is_refused(path):
 
 
 def test_sfx001_flatten_arguments_without_an_equivalent_are_refused():
-    t = sf.translate("select f.value from t, lateral flatten(input => v, recursive => true) f")
+    # RECURSIVE and MODE run since WR-1047; RECURSIVE with a narrower MODE is refused by name (SFN-091)
+    t = sf.translate("select f.value from t, lateral flatten(input => v, recursive => true, mode => 'OBJECT') f")
+    assert not t.runnable and t.statements[0].notes[0].id == "SFN-091"
+    t = sf.translate("select f.value from t, lateral flatten(input => v, recursive => v) f")
     assert not t.runnable and t.statements[0].notes[0].id == "SFX-001"
 
 

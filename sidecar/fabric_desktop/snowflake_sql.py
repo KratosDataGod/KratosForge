@@ -24,7 +24,7 @@ import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
-from typing import Any, cast
+from typing import Any, NamedTuple, cast
 
 import sqlglot
 from sqlglot import exp
@@ -775,12 +775,22 @@ def _duck(node: exp.Expression) -> str:
 _FLATTEN_PATH = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(\[[0-9]+\])*(\.[A-Za-z_][A-Za-z0-9_]*(\[[0-9]+\])*)*")
 
 
-def _flatten_parts(node: exp.Expression) -> tuple[exp.Expression, bool, str] | None:
-    """The input, OUTER and PATH of a FLATTEN call sqlglot read as Explode, or None for another table."""
+class _FlattenArgs(NamedTuple):
+    source: exp.Expression
+    outer: bool
+    path: str
+    recursive: bool
+    mode: str  # BOTH, OBJECT or ARRAY
+
+
+def _flatten_parts(node: exp.Expression) -> _FlattenArgs | None:
+    """The INPUT, OUTER, PATH, RECURSIVE and MODE of a FLATTEN call sqlglot read as Explode, or None for another
+    table."""
     explode = node.this if isinstance(node, (exp.Lateral, exp.TableFromRows)) else None
     if not isinstance(explode, exp.Explode):
         return None
     source, outer, path = None, bool(node.args.get("outer")), ""
+    recursive, mode = False, "BOTH"
     for arg in [explode.this, *explode.expressions]:
         if isinstance(arg, exp.Kwarg):
             key = arg.this.name.lower()
@@ -795,21 +805,43 @@ def _flatten_parts(node: exp.Expression) -> tuple[exp.Expression, bool, str] | N
                                                   "Only a PATH of plain names and [n] (b, c.d, b[0]) is rewritten.",
                                                   f"{_DOCS}/functions/flatten"))
                 path = given.this
+            elif key == "recursive":
+                if not isinstance(arg.expression, exp.Boolean):
+                    raise _Untranslatable(_refuse("SFX-001", "FLATTEN with this RECURSIVE",
+                                                  "Only RECURSIVE => TRUE or FALSE, written in the query, is rewritten.",
+                                                  f"{_DOCS}/functions/flatten"))
+                recursive = bool(arg.expression.this)
+            elif key == "mode":
+                given = arg.expression
+                if not (isinstance(given, exp.Literal) and given.is_string
+                        and given.this.upper() in ("BOTH", "OBJECT", "ARRAY")):
+                    raise _Untranslatable(_refuse("SFX-001", "FLATTEN with this MODE",
+                                                  "Only MODE => 'OBJECT', 'ARRAY' or 'BOTH', written in the query, "
+                                                  "is rewritten.", f"{_DOCS}/functions/flatten"))
+                mode = given.this.upper()
             else:
                 raise _Untranslatable(_refuse("SFX-001", f"FLATTEN with {key.upper()}",
                                               f"FLATTEN's {key.upper()} argument has no DuckDB equivalent.",
                                               f"{_DOCS}/functions/flatten"))
         elif source is None:
             source = arg
-    return (source, outer, path) if source is not None else None
+    if recursive and mode != "BOTH":
+        raise _Untranslatable(_refuse("SFN-091", "FLATTEN with RECURSIVE and a MODE other than BOTH", (
+            "Snowflake then skips the values of the other kind at every level, with all they hold. This PC "
+            "rewrites RECURSIVE => TRUE only with MODE => 'BOTH' (SFX-001). Leave MODE out, and filter the rows "
+            "with IS_ARRAY(f.this) or IS_OBJECT(f.this)."), f"{_DOCS}/functions/flatten"))
+    return _FlattenArgs(source, outer, path, recursive, mode) if source is not None else None
 
 
-def _flattened(source: exp.Expression, path: str, outer: bool) -> exp.Expression:
+def _flattened(source: exp.Expression, path: str, outer: bool, recursive: bool = False,
+               mode: str = "BOTH") -> exp.Expression:
     """FLATTEN's rows as a subquery over json_each, with Snowflake's columns (KEY, PATH, INDEX, VALUE, THIS):
     KEY is NULL for an array element and INDEX for an object field, and PATH is written as Snowflake
     writes it. Only these columns come out, so json_each's own (id, type, parent...) can't clash with the
     person's. A scalar has nothing to flatten. With OUTER, a value with nothing to flatten gives one row: NULL KEY, INDEX and VALUE, and the
-    value as THIS."""
+    value as THIS. MODE 'OBJECT' or 'ARRAY' flattens only that kind of value. RECURSIVE reads json_tree instead:
+    a row for every value at every level, under its parent, with that parent as THIS and the PATH from the
+    input (c.d, b[0], [1][0])."""
     from .sql import _with_args
     # a VARIANT column goes through JSON, which json_each reads (it reads a VARIANT as text that isn't JSON)
     this = source.copy()
@@ -819,16 +851,31 @@ def _flattened(source: exp.Expression, path: str, outer: bool) -> exp.Expression
     array = "json_type(CAST(fj_arg0 AS JSON)) = 'ARRAY'"
     # only an array or an object has entries: a scalar, JSON null or a missing PATH gives no rows (json_each
     # would give a scalar one row), and one row of NULLs with OUTER
-    compound = "coalesce(json_type(CAST(fj_arg0 AS JSON)) IN ('ARRAY', 'OBJECT'), FALSE)"
+    kinds = "('ARRAY', 'OBJECT')" if mode == "BOTH" else f"('{mode}')"
+    compound = f"coalesce(json_type(CAST(fj_arg0 AS JSON)) IN {kinds}, FALSE)"
     field = "__sf_e.key" if not path else f"'{path}.' || __sf_e.key"
+    outer_row = (f" UNION ALL SELECT NULL, '{path}', NULL, NULL, CAST(fj_arg0 AS JSON) WHERE NOT {compound} "
+                 "OR NOT EXISTS (SELECT 1 FROM json_each(CAST(fj_arg0 AS JSON)))" if outer else "")
+    if recursive:
+        # json_tree's fullkey is $ then the keys and [n]s from the input (keys as written, unquoted); the tree is
+        # read once (MATERIALIZED), for the rows and for each row's parent
+        place = ("regexp_replace(__sf_c.fullkey, '^[$][.]?', '')" if not path
+                 else f"'{path}' || regexp_replace(__sf_c.fullkey, '^[$]', '')")
+        return _with_args(
+            "(WITH __sf_t AS MATERIALIZED (SELECT * FROM json_tree(CAST(fj_arg0 AS JSON))) "
+            "SELECT CASE WHEN __sf_p.type = 'ARRAY' THEN NULL ELSE __sf_c.key END AS \"KEY\", "
+            f"{place} AS \"PATH\", "
+            "CASE WHEN __sf_p.type = 'ARRAY' THEN CAST(__sf_c.key AS INT) END AS \"INDEX\", "
+            "CAST(__sf_c.value AS JSON) AS \"VALUE\", CAST(__sf_p.value AS JSON) AS \"THIS\" "
+            f"FROM __sf_t AS __sf_c JOIN __sf_t AS __sf_p ON __sf_p.id = __sf_c.parent WHERE {compound}"
+            + outer_row + ")", [this])
     # the columns are named in upper case, as Snowflake names them (SFX-073)
     return _with_args(f"(SELECT CASE WHEN {array} THEN NULL ELSE __sf_e.key END AS \"KEY\", "
                       f"CASE WHEN {array} THEN '{path}[' || __sf_e.key || ']' ELSE {field} END AS \"PATH\", "
                       f"CASE WHEN {array} THEN CAST(__sf_e.key AS INT) END AS \"INDEX\", "
                       "CAST(__sf_e.value AS JSON) AS \"VALUE\", "
                       f"CAST(fj_arg0 AS JSON) AS \"THIS\" FROM json_each(CAST(fj_arg0 AS JSON)) AS __sf_e WHERE {compound}"
-                      + (f" UNION ALL SELECT NULL, '{path}', NULL, NULL, CAST(fj_arg0 AS JSON) WHERE NOT {compound} "
-                         "OR NOT EXISTS (SELECT 1 FROM json_each(CAST(fj_arg0 AS JSON)))" if outer else "") + ")",
+                      + outer_row + ")",
                       [this])
 
 
@@ -972,11 +1019,11 @@ def _rewrite_flatten(statement: exp.Expression) -> None:
             parts = _flatten_parts(item)
             if parts is None:
                 continue
-            source, outer, path = parts
+            source = parts.source
             alias_node = item.args.get("alias")
             alias = alias_node.name if alias_node is not None and alias_node.name else "flatten"
             _duck(source)  # refused here when DuckDB can't take the input
-            rows = exp.Subquery(this=_flattened(source, path, outer).unnest(),
+            rows = exp.Subquery(this=_flattened(source, parts.path, parts.outer, parts.recursive, parts.mode).unnest(),
                                 alias=exp.TableAlias(this=exp.to_identifier(alias)))
             if i is None:
                 if source_node is not None:
@@ -4948,7 +4995,10 @@ CATALOG = (
                 "Snowflake writes it (b, b[0], c.d), THIS is the value flattened, OUTER gives one row of NULLs for a value "
                 "with nothing to flatten, and PATH => "
                 "takes plain names and [n]. A scalar has nothing to flatten (no row, or the OUTER row). A key that isn't a plain name is written in PATH as it is, since "
-                "Snowflake's docs don't show how it writes one. SEQ, RECURSIVE and MODE aren't rewritten; "
+                "Snowflake's docs don't show how it writes one. MODE => 'OBJECT' or 'ARRAY' flattens only that kind "
+                "of value. RECURSIVE => TRUE reads DuckDB's json_tree: a row for every value at every level, with "
+                "its parent as THIS and its PATH from the input (c.d, b[1][0]), as in Snowflake's example. SEQ "
+                "isn't rewritten, and RECURSIVE with another MODE is SFN-091; "
                 "SFD-005 is retired. The columns are named KEY, PATH, INDEX, VALUE and THIS (SFX-073).")),
     ("SFX-002", "Rewritten", ("TO_VARCHAR and TO_CHAR with a date or time format written in the query become "
                 "strftime. Elements with no equivalent (quarter, week) aren't rewritten.")),
@@ -5334,6 +5384,9 @@ CATALOG = (
     ("SFN-090", "Runs only in Snowflake", ("ALTER TABLE ... SET of a Snowflake table property only (Time Travel's "
                 "retention, change tracking, a clustering key): DuckDB has no statement for them, and they change "
                 "nothing a query here answers. SET COMMENT runs (SFX-092).")),
+    ("SFN-091", "Runs only in Snowflake", ("FLATTEN with RECURSIVE => TRUE and MODE => 'OBJECT' or 'ARRAY': "
+                "Snowflake then skips the values of the other kind at every level, with all they hold. RECURSIVE "
+                "runs with MODE => 'BOTH' (SFX-001).")),
     ("SFN-092", "Runs only in Snowflake", ("ARRAY_SORT, ARRAY_MIN or ARRAY_MAX of a VARIANT array (an ARRAY column, "
                 "a cast to ARRAY, a VARIANT) that mixes numbers, text and booleans, or holds JSON nulls, nested arrays, "
                 "objects or dates, whose order in Snowflake may differ (SFX-089): the query stops at the first such "

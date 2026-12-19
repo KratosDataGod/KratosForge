@@ -1,0 +1,27 @@
+import polars as pl
+
+existing = {{source|py_ident}}.columns
+picked = {{columns|py}} or list(existing)
+for name in picked:
+    if name not in existing:
+        raise ValueError(f"Column {name!r} isn't in the data. Pick a column it has.")
+
+
+def pct(missing, rows):
+    return round(100.0 * missing / rows, 4) if rows else None
+
+
+profile = []
+rows = {{source|py_ident}}.height
+for name in picked:
+    values = {{source|py_ident}}[name]
+    missing = values.null_count()
+    numeric = values.dtype.is_numeric()
+    present = values.drop_nulls()
+    profile.append({"column": name, "rows": rows, "missing": missing, "missing_pct": pct(missing, rows),
+                    "distinct": present.n_unique(),
+                    "min": float(present.min()) if numeric and len(present) else None,
+                    "max": float(present.max()) if numeric and len(present) else None,
+                    "mean": float(present.mean()) if numeric and len(present) else None})
+{{output_name|py_ident}} = pl.DataFrame(profile, schema={"column": pl.String, "rows": pl.Int64, "missing": pl.Int64, "missing_pct": pl.Float64,
+                                                     "distinct": pl.Int64, "min": pl.Float64, "max": pl.Float64, "mean": pl.Float64})

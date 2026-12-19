@@ -1,0 +1,40 @@
+import duckdb
+
+source = duckdb.sql({% pystr %}SELECT * FROM {{source|sql_ident}}{% endpystr %})
+target = duckdb.sql({% pystr %}SELECT * FROM {{target|sql_ident}}{% endpystr %})
+source_columns = source.columns
+target_columns = target.columns
+measures = {{measures|py}}
+group_by = {{group_by|py}} or []
+tolerance = {{tolerance|num}}
+for name in group_by + measures:
+    if name not in source_columns:
+        raise ValueError(f"Column {name!r} isn't in the source. Pick columns both tables have.")
+    if name not in target_columns:
+        raise ValueError(f"Column {name!r} isn't in the target. Pick columns both tables have.")
+NUMBERS = {"TINYINT", "SMALLINT", "INTEGER", "BIGINT", "HUGEINT", "UTINYINT", "USMALLINT", "UINTEGER", "UBIGINT", "FLOAT", "DOUBLE"}
+for side, rel in (("source", source), ("target", target)):
+    kinds = {n: str(k) for n, k in zip(rel.columns, rel.types)}
+    for name in measures:
+        if kinds[name] not in NUMBERS and not kinds[name].startswith("DECIMAL"):
+            raise TypeError(f"Column {name!r} in the {side} is {kinds[name]}, which isn't a number.")
+
+{{output_name|py_ident}} = duckdb.sql({% pystr %}
+    WITH s AS (
+        SELECT {% if group_by %}{% for c in group_by %}{{c|sql_ident}}, {% endfor %}{% endif %}{% for m in measures sep ", " %}coalesce(sum({{m|sql_ident}}), 0) AS {{m|sql_ident:_source}}{% endfor %}
+        FROM source{% if group_by %} GROUP BY {% for c in group_by sep ", " %}{{c|sql_ident}}{% endfor %}{% endif %}
+    ), t AS (
+        SELECT {% if group_by %}{% for c in group_by %}{{c|sql_ident}}, {% endfor %}{% endif %}{% for m in measures sep ", " %}coalesce(sum({{m|sql_ident}}), 0) AS {{m|sql_ident:_target}}{% endfor %}
+        FROM target{% if group_by %} GROUP BY {% for c in group_by sep ", " %}{{c|sql_ident}}{% endfor %}{% endif %}
+    ), both_sides AS (
+        SELECT {% if group_by %}{% for c in group_by %}coalesce(s.{{c|sql_ident}}, t.{{c|sql_ident}}) AS {{c|sql_ident}}, {% endfor %}{% endif %}{% for m in measures sep ", " %}coalesce(s.{{m|sql_ident:_source}}, 0) AS {{m|sql_ident:_source}}, coalesce(t.{{m|sql_ident:_target}}, 0) AS {{m|sql_ident:_target}}, coalesce(t.{{m|sql_ident:_target}}, 0) - coalesce(s.{{m|sql_ident:_source}}, 0) AS {{m|sql_ident:_difference}}{% endfor %}
+        FROM s {% if group_by %}FULL OUTER JOIN t ON {% for c in group_by sep " AND " %}s.{{c|sql_ident}} IS NOT DISTINCT FROM t.{{c|sql_ident}}{% endfor %}{% else %}CROSS JOIN t{% endif %}
+    )
+    SELECT *, {% for m in measures sep " AND " %}abs({{m|sql_ident:_difference}}) <= {{tolerance|num}}{% endfor %} AS matches
+    FROM both_sides
+{% endpystr %})
+bad = duckdb.sql("SELECT count(*) FROM {{output_name|py_ident}} WHERE NOT matches").fetchall()[0][0]
+{% if on_mismatch == "stop" %}
+if bad:
+    raise ValueError(f"Totals don't match in {bad} group(s) by more than {tolerance}. See {{output_name|py}} for the differences.")
+{% endif %}

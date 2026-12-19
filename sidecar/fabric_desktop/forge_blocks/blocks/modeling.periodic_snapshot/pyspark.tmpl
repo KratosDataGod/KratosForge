@@ -1,0 +1,32 @@
+from pyspark.sql import Window, functions as F
+
+entity = {{entity_column|py}}
+date_column = {{date_column|py}}
+value_column = {{value_column|py}}
+
+
+def col(name):
+    """A column by its exact name, even with dots or spaces in it."""
+    return F.col("`" + name.replace("`", "``") + "`")
+
+
+kinds = dict({{source|py_ident}}.dtypes)
+if kinds[date_column] != "date":
+    raise TypeError(f"Column {date_column!r} is {kinds[date_column]}, which isn't a date. Convert it to a date first.")
+if kinds[value_column] not in {"tinyint", "smallint", "int", "bigint", "float", "double"} and not kinds[value_column].startswith("decimal"):
+    raise TypeError(f"Column {value_column!r} is {kinds[value_column]}, which isn't a number.")
+missing = {{source|py_ident}}.filter(col(entity).isNull() | col(date_column).isNull()).limit(1).count() > 0
+if missing:
+    raise ValueError(f"Columns {entity!r} and {date_column!r} must have a value in every row. Fill or filter the missing ones first.")
+
+period = {% if period == "month" %}F.trunc(col(date_column), "month"){% else %}col(date_column){% endif %}
+changes = ({{source|py_ident}}.groupBy(col(entity).alias("_fb_entity"), period.alias("_fb_period"))
+           .agg(F.coalesce(F.sum(col(value_column)), F.lit(0)).alias("change")))
+last = changes.agg(F.max("_fb_period")).first()[0]
+spine = (changes.groupBy("_fb_entity").agg(F.min("_fb_period").alias("_fb_start"))
+         .select("_fb_entity", F.explode(F.sequence("_fb_start", F.lit(last), F.expr("INTERVAL 1 {% if period == "month" %}MONTH{% else %}DAY{% endif %}"))).alias("_fb_period")))
+window = Window.partitionBy("_fb_entity").orderBy("_fb_period")
+{{output_name|py_ident}} = (spine.join(changes, ["_fb_entity", "_fb_period"], "left")
+    .withColumn("change", F.coalesce(F.col("change"), F.lit(0)))
+    .select(F.col("_fb_entity").alias(entity), {% if period == "month" %}F.last_day("_fb_period"){% else %}F.col("_fb_period"){% endif %}.alias("period_end"),
+            "change", F.sum("change").over(window).alias("balance")))

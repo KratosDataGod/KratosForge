@@ -1,0 +1,115 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "quality.profile",
+  "version": "1.0.0",
+  "name": "Profile data",
+  "description": "One row per column with its row count, missing values, distinct values, and for number columns the smallest, largest and average value.",
+  "category": "quality",
+  "tags": [
+    "profile",
+    "data profiling",
+    "statistics",
+    "missing values",
+    "distinct",
+    "summary",
+    "quality"
+  ],
+  "purpose": "Knowing how full and how varied each column is comes before choosing keys, rules and types. A profile in the notebook is a record of what the data looked like when you built on it.",
+  "learning_objectives": [
+    "Profile a table before modeling it.",
+    "Spot candidate keys from distinct counts.",
+    "Find columns that are mostly missing."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "The data to profile."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output_name",
+      "kind": "dataframe",
+      "description": "One row per column: column, rows, missing, missing_pct, distinct, min, max, mean."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "source",
+      "label": "Data",
+      "type": "dataframe",
+      "default": "df",
+      "help": "The DataFrame variable to profile."
+    },
+    {
+      "name": "columns",
+      "label": "Columns (optional)",
+      "type": "columns",
+      "required": false,
+      "help": "Leave empty to profile every column."
+    },
+    {
+      "name": "output_name",
+      "label": "Result variable",
+      "type": "variable",
+      "default": "profile_df",
+      "help": "Name for the profile."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "source": "customers"
+    }
+  },
+  "expected_results": "profile_df has one row per column of customers. A column whose distinct equals rows and missing is 0 could be a key.",
+  "error_handling": "Stops with ValueError when a picked column isn't in the data.",
+  "limitations": [
+    "min, max and mean are for number columns only, as decimals. Other columns leave them missing.",
+    "distinct counts values that aren't missing, exactly, so it reads every row.",
+    "An empty table gives missing_pct as missing."
+  ],
+  "performance": "One pass that counts every column at once, plus a distinct count per column. On wide or very large tables, profile a few columns at a time.",
+  "security": "Column names reach the code as quoted literals.",
+  "owner": "Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "quality-profile"
+  ],
+  "tests": [
+    {"name": "numbers, text and dates", "config": {"source": "df"}, "inputs": {"df": {"columns": {"id": "int", "name": "string", "amount": "float", "d": "date"}, "rows": [[1, "a", 1.5, "2026-01-01"], [2, "a", null, null], [3, null, 2.5, "2026-01-01"], [4, "b", 2.0, "2026-01-02"]]}}, "expect": {"tables": {"profile_df": {"columns": ["column", "rows", "missing", "missing_pct", "distinct", "min", "max", "mean"], "rows": [["id", 4, 0, 0.0, 4, 1.0, 4.0, 2.5], ["name", 4, 1, 25.0, 2, null, null, null], ["amount", 4, 1, 25.0, 3, 1.5, 2.5, 2.0], ["d", 4, 1, 25.0, 2, null, null, null]]}}}},
+    {"name": "picked columns, all missing", "config": {"source": "df", "columns": ["v"], "output_name": "p"}, "inputs": {"df": {"columns": {"k": "int", "v": "int"}, "rows": [[1, null], [2, null]]}}, "expect": {"tables": {"p": {"columns": ["column", "rows", "missing", "missing_pct", "distinct", "min", "max", "mean"], "rows": [["v", 2, 2, 100.0, 0, null, null, null]]}}}},
+    {"name": "an empty table", "config": {"source": "df"}, "inputs": {"df": {"columns": {"k": "int"}, "rows": []}}, "expect": {"tables": {"profile_df": {"columns": ["column", "rows", "missing", "missing_pct", "distinct", "min", "max", "mean"], "rows": [["k", 0, 0, null, 0, null, null, null]]}}}},
+    {"name": "a column that isn't there", "config": {"source": "df", "columns": ["nope"]}, "inputs": {"df": {"columns": {"k": "int"}, "rows": [[1]]}}, "expect": {"raises": "isn't in the data"}}
+  ]
+}

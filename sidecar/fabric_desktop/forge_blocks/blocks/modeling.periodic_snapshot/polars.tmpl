@@ -1,0 +1,26 @@
+import polars as pl
+
+entity = {{entity_column|py}}
+date_column = {{date_column|py}}
+value_column = {{value_column|py}}
+schema = {{source|py_ident}}.schema
+if schema[date_column] != pl.Date:
+    raise TypeError(f"Column {date_column!r} is {schema[date_column]}, which isn't a date. Convert it to a date first.")
+if not schema[value_column].is_numeric():
+    raise TypeError(f"Column {value_column!r} is {schema[value_column]}, which isn't a number.")
+missing = {{source|py_ident}}[entity].null_count() + {{source|py_ident}}[date_column].null_count() > 0
+if missing:
+    raise ValueError(f"Columns {entity!r} and {date_column!r} must have a value in every row. Fill or filter the missing ones first.")
+
+period = {% if period == "month" %}pl.col(date_column).dt.month_start(){% else %}pl.col(date_column){% endif %}
+changes = ({{source|py_ident}}.group_by(pl.col(entity), period.alias("_fb_period"))
+           .agg(pl.col(value_column).sum().alias("change")))
+last = changes["_fb_period"].max()
+spine = (changes.group_by(entity).agg(pl.col("_fb_period").min().alias("_fb_start"))
+         .select(entity, pl.date_ranges("_fb_start", pl.lit(last, dtype=pl.Date), {% if period == "month" %}"1mo"{% else %}"1d"{% endif %}).alias("_fb_period"))
+         .explode("_fb_period"))
+{{output_name|py_ident}} = (spine.join(changes, on=[entity, "_fb_period"], how="left")
+    .with_columns(pl.col("change").fill_null(0))
+    .sort(entity, "_fb_period")
+    .select(entity, {% if period == "month" %}pl.col("_fb_period").dt.month_end(){% else %}pl.col("_fb_period"){% endif %}.alias("period_end"),
+            "change", pl.col("change").cum_sum().over(entity).alias("balance")))

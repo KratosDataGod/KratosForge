@@ -1,0 +1,133 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "modeling.bridge_table",
+  "version": "1.0.0",
+  "name": "Bridge table",
+  "description": "Builds a bridge table for a many-to-many relationship, such as accounts with several customers. Each distinct set of members gets one group key, the same on every engine, with a weight per member.",
+  "category": "modeling",
+  "tags": [
+    "bridge table",
+    "many to many",
+    "multivalued dimension",
+    "group key",
+    "weighting factor",
+    "star schema",
+    "modeling"
+  ],
+  "purpose": "A fact that belongs to several dimension members can't hold them all in one key. A bridge table links the fact to a group of members, and the weights let totals add up without double counting.",
+  "learning_objectives": [
+    "Model a many-to-many relationship with a bridge table.",
+    "Use weights to allocate a fact across members.",
+    "See why a group key built from the sorted members is stable across loads."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "One row per link, such as account_id and customer_id."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "bridge_name",
+      "kind": "dataframe",
+      "description": "group_key, the member column and weight, one row per member of each group."
+    },
+    {
+      "name": "groups_name",
+      "kind": "dataframe",
+      "description": "The entity column, its group_key and its member count. Join facts to this by the entity."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "source",
+      "label": "Links",
+      "type": "dataframe",
+      "default": "links_df",
+      "help": "One row per entity and member."
+    },
+    {
+      "name": "entity_column",
+      "label": "Entity column",
+      "type": "column",
+      "help": "What the fact belongs to, such as account_id."
+    },
+    {
+      "name": "member_column",
+      "label": "Member column",
+      "type": "column",
+      "help": "A whole-number or text key, such as customer_id."
+    },
+    {
+      "name": "bridge_name",
+      "label": "Bridge variable",
+      "type": "variable",
+      "default": "bridge_df",
+      "help": "Name for the bridge table."
+    },
+    {
+      "name": "groups_name",
+      "label": "Groups variable",
+      "type": "variable",
+      "default": "groups_df",
+      "help": "Name for the entity to group table."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "source": "account_customers",
+      "entity_column": "account_id",
+      "member_column": "customer_id"
+    }
+  },
+  "expected_results": "bridge_df has one row per customer of each distinct customer group with weight 1 divided by the group's size. groups_df gives each account_id its group_key.",
+  "error_handling": "Stops with TypeError when the member column isn't whole numbers or text.",
+  "limitations": [
+    "Rows with a missing entity or member are left out, and repeated links count once.",
+    "The group key is the SHA-256 of the members as text, sorted as text and joined with the unit separator character. Changing a group's members gives it a new key.",
+    "Weights are equal shares. Other allocations need their own column."
+  ],
+  "performance": "Two group bys and a join. On Spark, collecting each entity's members needs every link of an entity in one place.",
+  "security": "Column names reach the code as quoted literals. The hash is a key, not a secret.",
+  "owner": "Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "modeling-bridge-table"
+  ],
+  "tests": [
+    {"name": "shared groups, repeats and missing values", "config": {"source": "df", "entity_column": "account", "member_column": "customer"}, "inputs": {"df": {"columns": {"account": "string", "customer": "int"}, "rows": [["A", 1], ["A", 2], ["A", 2], ["B", 2], ["B", 1], ["C", 3], ["D", null], [null, 4], ["E", 10], ["E", 9]]}}, "expect": {"tables": {"bridge_df": {"columns": ["group_key", "customer", "weight"], "rows": [["11f0530a8259fffb552fdabde5ee5128a41c02684c48b9606b57c064d7853048", 1, 0.5], ["11f0530a8259fffb552fdabde5ee5128a41c02684c48b9606b57c064d7853048", 2, 0.5], ["4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce", 3, 1.0], ["64eb2f9a7dc9e19c4bd67411c1e152cd08774dafce4069691b5a1b20fd3839bb", 9, 0.5], ["64eb2f9a7dc9e19c4bd67411c1e152cd08774dafce4069691b5a1b20fd3839bb", 10, 0.5]]}, "groups_df": {"columns": ["account", "group_key", "members"], "rows": [["A", "11f0530a8259fffb552fdabde5ee5128a41c02684c48b9606b57c064d7853048", 2], ["B", "11f0530a8259fffb552fdabde5ee5128a41c02684c48b9606b57c064d7853048", 2], ["C", "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce", 1], ["E", "64eb2f9a7dc9e19c4bd67411c1e152cd08774dafce4069691b5a1b20fd3839bb", 2]]}}}},
+    {"name": "text members", "config": {"source": "df", "entity_column": "e", "member_column": "m", "bridge_name": "b", "groups_name": "g"}, "inputs": {"df": {"columns": {"e": "int", "m": "string"}, "rows": [[1, "2"], [1, "1"]]}}, "expect": {"tables": {"b": {"columns": ["group_key", "m", "weight"], "rows": [["11f0530a8259fffb552fdabde5ee5128a41c02684c48b9606b57c064d7853048", "1", 0.5], ["11f0530a8259fffb552fdabde5ee5128a41c02684c48b9606b57c064d7853048", "2", 0.5]]}, "g": {"columns": ["e", "group_key", "members"], "rows": [[1, "11f0530a8259fffb552fdabde5ee5128a41c02684c48b9606b57c064d7853048", 2]]}}}},
+    {"name": "decimal members are refused", "config": {"source": "df", "entity_column": "e", "member_column": "m"}, "inputs": {"df": {"columns": {"e": "int", "m": "float"}, "rows": [[1, 1.5]]}}, "expect": {"raises": "whole numbers or text"}}
+  ]
+}

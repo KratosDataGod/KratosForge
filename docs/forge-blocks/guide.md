@@ -21,6 +21,10 @@ use them from the command line. Nothing here reaches Fabric or Databricks.
 | `keys.hash_key` | A SHA-256 hash key from one or more columns, the same on every engine |
 | `incremental.watermark_filter` | Only rows changed since the last watermark, and proposes the next one without saving it |
 | `operations.row_count_reconcile` | Compares rows read with rows written plus rejected |
+| `quality.totals_reconcile` | Compares totals of number columns between source and target, per group if you like, within a tolerance |
+| `quality.profile` | One row per column with rows, missing, distinct, and min, max and mean for numbers |
+| `modeling.bridge_table` | A bridge table for many-to-many links, with a stable group key and equal weights |
+| `modeling.periodic_snapshot` | One row per entity per month or day with the change and closing balance, quiet periods included |
 
 Each block has Polars, DuckDB and PySpark versions.
 

@@ -115,7 +115,7 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | `SMALLDATETIMEFROMPARTS` | Runs |  | 5 value checks |
 | `SWITCHOFFSET` | Runs |  | 1 value check |
 | `SYSDATETIME` | Runs |  | 2 value checks |
-| `SYSDATETIMEOFFSET` | Refused | `SELECT SYSDATETIMEOFFSET()` | SYSDATETIMEOFFSET isn't mapped yet. A warehouse's clock is UTC: SYSUTCDATETIME() gives the same time without the of |
+| `SYSDATETIMEOFFSET` | Refused | `SELECT SYSDATETIMEOFFSET()` | SYSDATETIMEOFFSET isn't mapped yet. A warehouse's clock is UTC, so use SYSUTCDATETIME() instead, which gives the sa |
 | `SYSUTCDATETIME` | Runs |  | 2 value checks |
 | `TIMEFROMPARTS` | Runs |  | 4 value checks |
 | `TODATETIMEOFFSET` | Runs |  | 1 value check |

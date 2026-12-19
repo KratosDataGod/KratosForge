@@ -424,7 +424,7 @@ def compatibility(block_id: str) -> dict[str, dict[str, dict[str, Any]]]:
     for engine, impl in b.data["implementations"].items():
         rows: dict[str, dict[str, Any]] = {}
         listed = list(impl["runtimes"])
-        others = [rt for rt, r in RUNTIMES.items() if engine in r["engine"].split("|") and rt not in listed]
+        others = [rt for rt, r in RUNTIMES.items() if engine in str(r["engine"]).split("|") and rt not in listed]
         for rt in listed + others:
             row = {"label": RUNTIMES[rt]["label"], "platform": RUNTIMES[rt]["platform"], "status": "unverified",
                    "note": "Not run on this runtime yet."}

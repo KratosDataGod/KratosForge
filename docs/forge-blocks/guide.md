@@ -57,7 +57,7 @@ Each block shows a status per place it can run:
 
 ## Where each block runs
 
-KratosForge helps you build and test a step on your PC, then carry the same code to the platform your team
+KratosForge helps you build, test and run a step on your PC, and carry the same code to the platform your team
 uses. `fabric-desktop blocks matrix` shows every block on four platforms, and `blocks matrix BLOCK` lists
 each runtime with its note.
 

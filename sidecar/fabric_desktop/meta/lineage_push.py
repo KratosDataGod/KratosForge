@@ -17,12 +17,17 @@ column lineage and derive expressions. Never row data, file contents, tokens or 
 Sending never fails or holds up a run: the tables are written before anything is sent, every error is
 caught, each post has a deadline for the whole request (not only for each read), the run's sends together have
 one too, and once the catalog can't be reached or is too slow the rest of that run's events aren't tried. What happened is said on each result (``lineage`` and ``lineage_message``).
+
+Each run that had something to send also adds one ``lineage_send`` line to the audit trail of the app or agent
+that ran it (WR-450): the catalog's host, how many tables' events were sent and how many weren't, and why not. A
+policy or host refusal is recorded too, so the trail shows every host this PC sent run lineage to, or would have.
 """
 
 from __future__ import annotations
 
 import ipaddress
 import json
+import logging
 import socket
 import threading
 import time
@@ -36,6 +41,7 @@ TIMEOUT = (3, 5)  # connect, read: seconds
 POST_SECONDS = 10.0  # the whole of one post, however slowly the catalog answers
 RUN_SECONDS = 30.0  # all of one run's posts together
 OFF_BY_POLICY = "Your organization's policy turns off sending lineage, so nothing was sent."
+_log = logging.getLogger(__name__)
 _GONE = ("ConnectionError", "ConnectTimeout", "ReadTimeout", "Timeout", "SSLError", "ProxyError")
 
 
@@ -129,10 +135,11 @@ def allow_host(host: str) -> list[str]:
 
 
 def send(project: Any, env: str, store: Any, results: list[dict[str, Any]], http: Any = None,
-         agent_hosts: Iterable[str] | None = None) -> None:
+         agent_hosts: Iterable[str] | None = None, audit: Any = None) -> None:
     """Post the OpenLineage event of each run in ``results`` to the environment's catalog address, when one is
     set and this PC may reach it, and say on each result whether it went. ``agent_hosts``: an agent's
-    agent.lineage_hosts, used instead of this PC's lineage_hosts. Never raises: a run's tables are already
+    agent.lineage_hosts, used instead of this PC's lineage_hosts. ``audit``: the AuditLog the run's
+    ``lineage_send`` line goes to (None: none is written). Never raises: a run's tables are already
     written."""
     try:
         _send(project, env, store, results, http, agent_hosts)
@@ -140,6 +147,29 @@ def send(project: Any, env: str, store: Any, results: list[dict[str, Any]], http
         for r in results:
             if r.get("status") in ("ok", "failed") and "lineage" not in r:
                 r["lineage"], r["lineage_message"] = "not sent", f"The lineage event wasn't sent ({type(exc).__name__})."
+    if audit is not None:
+        _record(audit, project, env, results)
+
+
+MAX_REASONS = 5  # distinct reasons a lineage_send line keeps: one run's results rarely give more than two
+
+
+def _record(audit: Any, project: Any, env: str, results: list[dict[str, Any]]) -> None:
+    """One ``lineage_send`` audit line for a run that had events for a catalog: nothing when no address is
+    set or no table finished. A line that can't be written is logged, never raised: the run is written."""
+    try:
+        url = url_for(project, env)
+        tried = [r for r in results if r.get("lineage") in ("sent", "not sent")]
+        if not url or not tried:
+            return
+        sent = sum(1 for r in tried if r["lineage"] == "sent")
+        reasons = sorted({str(r.get("lineage_message") or "") for r in tried if r["lineage"] != "sent"} - {""})
+        audit.record("lineage_send", "ok" if sent == len(tried) else "error", 0.0,
+                     {"env": env, "catalog_host": _host(url), "tables": len(tried), "sent": sent,
+                      "not_sent": len(tried) - sent, "reasons": reasons[:MAX_REASONS]},
+                     reason="" if sent == len(tried) else "partial" if sent else "failed")
+    except Exception:  # noqa: BLE001  # silent-ok: logged; a run never fails on its lineage record
+        _log.exception("Couldn't record where run lineage was sent")
 
 
 def _refuse(finished: list[dict[str, Any]], message: str, host: str = "") -> None:

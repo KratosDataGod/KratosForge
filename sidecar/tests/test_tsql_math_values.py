@@ -121,6 +121,10 @@ def test_abs_of_a_smallint_column(engine):
     ("SELECT LOG(0)", "Msg 3623, Level 16: An invalid floating point operation occurred."),
     ("SELECT LOG(-2, 10)", "Msg 3623, Level 16: An invalid floating point operation occurred."),
     ("SELECT LOG10(-1)", "Msg 3623, Level 16: An invalid floating point operation occurred."),
+    ("SELECT LOG(8, 1)", "Msg 3623, Level 16: An invalid floating point operation occurred."),
+    ("SELECT LOG(8, 0)", "Msg 3623, Level 16: An invalid floating point operation occurred."),
+    ("SELECT LOG(8, -2)", "Msg 3623, Level 16: An invalid floating point operation occurred."),
+    ("SELECT LOG(x, b) FROM (VALUES (8, 1)) v(x, b)", "Msg 3623, Level 16: An invalid floating point operation occurred."),
     ("SELECT COT(x) FROM (VALUES (0)) v(x)", "Msg 3623, Level 16: An invalid floating point operation occurred."),
     ("SELECT ABS(CAST(-2147483648 AS INT))", "Msg 8115, Level 16: Arithmetic overflow error converting expression"),
 ])
@@ -139,6 +143,7 @@ def test_where_tsql_stops(engine, sql, words):
     ("SELECT LOG(1)", 0.0),
     ("SELECT LOG10(100)", 2.0),
     ("SELECT LOG(8, 2)", 3.0),
+    ("SELECT LOG(x, b) FROM (VALUES (0.25, 0.5)) v(x, b)", 2.0),  # a base between 0 and 1 has an answer
     ("SELECT ASIN('0.5')", 0.5235987755982989),
 ])
 def test_edges_still_answer(engine, sql, want):
@@ -146,7 +151,7 @@ def test_edges_still_answer(engine, sql, want):
 
 
 @pytest.mark.parametrize("sql", ["SELECT ASIN(NULL)", "SELECT SQRT(x) FROM (VALUES (CAST(NULL AS FLOAT))) v(x)",
-                                 "SELECT LOG(NULL, 2)"])
+                                 "SELECT LOG(NULL, 2)", "SELECT LOG(8, NULL)"])
 def test_null_is_null(engine, sql):
     assert first(engine, sql) is None
 
@@ -182,13 +187,13 @@ def test_rand_with_a_seed_is_refused(engine):
         engine.execute("SELECT RAND(100)", dialect="tsql")
 
 
-@pytest.mark.parametrize("call", ["ASIN", "SQRT", "LOG", "COT"])
+@pytest.mark.parametrize("call", ["ASIN", "SQRT", "LOG", "COT", "LOG2"])
 def test_nesting_grows_linearly(call):
     """Each argument is read once, so nested calls grow the SQL by their own size."""
     def nested(n: int) -> str:
         inner = "x"
         for _ in range(n):
-            inner = f"{call}({inner})"
+            inner = f"LOG({inner}, 2)" if call == "LOG2" else f"{call}({inner})"
         return f"SELECT {inner} FROM (VALUES (0.5)) v(x)"
     small, large = (len(translate(nested(n))[0][0]) for n in (4, 8))
     assert large < 2.5 * small

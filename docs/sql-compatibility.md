@@ -990,7 +990,7 @@ Arithmetic and conversion errors (WR-247), with SQL Server's words as Microsoft 
 | `Msg 517, Level 16: Adding a value to a 'date' column caused an overflow.` (or `'datetime2'`) | `DATEADD` of a `date` or `datetime2` past 9999-12-31 or before 0001-01-01, also in a `WHERE` or an `INSERT`, where the local engine went on to year 10000. `EOMONTH` past the last day stops too, in words of its own, because its page names no error |
 | `Msg 536, Level 16: Invalid length parameter passed to the LEFT function.` (or `RIGHT`) | `LEFT` or `RIGHT` of a negative length |
 | `Msg 3622, Level 16: A domain error occurred.` | `ASIN` or `ACOS` of a value outside -1 to 1, as their Microsoft Learn pages say (WR-747) |
-| `Msg 3623, Level 16: An invalid floating point operation occurred.` | `SQRT` of a negative number, `LOG` or `LOG10` of zero or less, and `COT` of zero. A T-SQL float can't hold NaN or infinity, which DuckDB 2.0 gave here and carried on (WR-747) |
+| `Msg 3623, Level 16: An invalid floating point operation occurred.` | `SQRT` of a negative number, `LOG` or `LOG10` of zero or less, `LOG` to a base of zero or less or of 1, and `COT` of zero. A T-SQL float can't hold NaN or infinity, which DuckDB 2.0 gave here and carried on (WR-747) |
 
 A whole number written in a query that's too big for an `int` is a `decimal` of its digits, as in T-SQL, so `9223372036854775807 + 1` is `9223372036854775808` and `ABS(-2147483648)` is `2147483648`, where the local engine overflowed a `bigint`. A result column that is only such a number is a `decimal` too, not a `bigint`, so a query that reads it as an integer may need a `CAST`. When an error shows a value, it shows the value's first 1,000 characters.
 

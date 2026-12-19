@@ -96,8 +96,9 @@ def test_a_percentile_over_a_window_orders_by_its_value(engine):
 
 def test_a_division_by_a_random_number_isnt_worked_out_exactly():
     out, _ = translate("SELECT 1.0 / RAND()")
+    # WR-747: RAND() is one value per query, a scalar subquery
     assert (
-        "(1.0) / ((SELECT RANDOM()))" in out[0]  # WR-747: RAND() is one value per query and "Divide by zero error encountered." in out[0]
+        "(1.0) / ((SELECT RANDOM()))" in out[0] and "Divide by zero error encountered." in out[0]
     )
 
 

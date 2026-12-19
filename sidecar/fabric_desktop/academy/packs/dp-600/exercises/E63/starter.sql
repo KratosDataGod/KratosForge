@@ -1,0 +1,2 @@
+-- One row per region (NULL region as 'No region'), ordered by region, with these columns:
+--   region, customers, with_email, avg_rating (customers who gave a rating), not_gold (tier isn't Gold, including no tier)

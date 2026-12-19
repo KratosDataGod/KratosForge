@@ -1,0 +1,52 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E69",
+  "version": 1,
+  "status": "draft",
+  "title": "Rebuild a visual query as SQL",
+  "objectives": [
+    "2.3.1"
+  ],
+  "objective_text": "Read the steps of a visual query (merge, filter, group, sort, keep top rows) and write the SQL that returns the same result, with each step in the right order.",
+  "scenario": "An analyst built a visual query in the warehouse's visual query editor: the top two regions by bike sales. The team wants it as a saved SQL query so it can be reviewed and versioned.",
+  "prerequisites": [],
+  "minutes": 20,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "duckdb_lab",
+  "engine_label": "DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "starter.sql",
+  "verifies": [
+    "Your SQL ran on this PC with DuckDB and returns the same result as the visual query's steps."
+  ],
+  "does_not_verify": [
+    "The visual query editor itself, which runs in the Fabric portal.",
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ. T-SQL writes LIMIT 2 as TOP 2."
+  ],
+  "datasets": [],
+  "expected": {
+    "result": "The top two regions by bike sales."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "ordered": true,
+      "pass": "The same two regions, totals and counts as the visual query.",
+      "fail": "Check that only bike sales are totaled, sorted from the highest total, and that two rows are kept."
+    }
+  ],
+  "hints": [
+    "Merge queries with a left outer join is LEFT JOIN products ON product_id.",
+    "The filter step comes before the group by step, so it's a WHERE.",
+    "Sort descending and keep top rows 2 are ORDER BY total DESC LIMIT 2 (TOP 2 in T-SQL)."
+  ],
+  "explanation": "Each visual step maps to one SQL clause, in order: join, WHERE, GROUP BY, ORDER BY, LIMIT. Filtering before grouping totals only bike sales, so West's $900 of accessories doesn't win. North has two bike sales for $500 and South one for $450.",
+  "remediation": [
+    "https://learn.microsoft.com/fabric/data-warehouse/visual-query-editor",
+    "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area"
+  ],
+  "reset": "Reset restores sales and products.",
+  "parity": null
+}

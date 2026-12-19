@@ -1,0 +1,79 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E42",
+  "version": 1,
+  "status": "draft",
+  "title": "Derived columns: margin, age band, fiscal period",
+  "objectives": [
+    "2.2.2"
+  ],
+  "objective_text": "Add derived columns to a sales table: margin and margin percentage, the customer's age band on the order date, and the fiscal year and quarter for a year that starts in July.",
+  "scenario": "Every report recomputes margin, age band and fiscal period, and two of them disagree about July and about customers whose birthday hadn't come yet. You'll compute them once in sales_enriched.",
+  "prerequisites": [],
+  "minutes": 25,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "duckdb_lab",
+  "engine_label": "DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "starter.sql",
+  "verifies": [
+    "Your SQL ran on this PC with DuckDB; sales_enriched has the right margin, age band and fiscal period for every order."
+  ],
+  "does_not_verify": [
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ. T-SQL uses DATEDIFF and DATEPART instead of age() and date_part().",
+    "Computed columns in a Power BI model, which this exercise doesn't build."
+  ],
+  "datasets": [],
+  "expected": {
+    "tables": {
+      "sales_enriched": {
+        "columns": [
+          "order_id",
+          "margin",
+          "margin_pct",
+          "age_band",
+          "fiscal_year",
+          "fiscal_quarter"
+        ]
+      }
+    },
+    "result": "The derived columns for each order, ordered by order_id."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "ordered": true,
+      "pass": "Margin, age band and fiscal period are right for every order.",
+      "fail": "Check order 3 (birthday not reached yet), order 4 (no revenue) and orders 1 and 5 (July)."
+    },
+    {
+      "kind": "table_shape",
+      "table": "sales_enriched",
+      "columns": {
+        "margin": "DECIMAL",
+        "age_band": "VARCHAR",
+        "fiscal_year": "INTEGER",
+        "fiscal_quarter": "VARCHAR"
+      },
+      "unique": [
+        "order_id"
+      ],
+      "pass": "sales_enriched has the new columns with the right types.",
+      "fail": "sales_enriched is missing a derived column, or a type is off."
+    }
+  ],
+  "hints": [
+    "date_part('year', age(order_date, customer_birth)) counts birthdays passed; year(order_date) - year(customer_birth) doesn't.",
+    "NULLIF(revenue, 0) turns a zero revenue into NULL, so margin_pct is empty instead of failing.",
+    "With July as fiscal month 1, (month + 5) % 12 // 3 + 1 gives the quarter, and the fiscal year adds 1 from July on."
+  ],
+  "explanation": "Computing derived columns once means every report agrees. Order 3's customer turns 25 in August, so on 1 March they're 24; subtracting years says 25. Order 4 has no revenue, so its margin percentage is empty rather than an error or zero. A July-start fiscal year adds one to the calendar year from July on, so 1 July 2025 is FY2026 Q1 and 15 July 2026 is FY2027 Q1.",
+  "remediation": [
+    "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
+    "https://learn.microsoft.com/power-bi/guidance/model-date-tables"
+  ],
+  "reset": "Reset drops sales_enriched and restores sales.",
+  "parity": null
+}

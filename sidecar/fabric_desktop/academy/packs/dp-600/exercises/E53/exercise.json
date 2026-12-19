@@ -1,0 +1,72 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E53",
+  "version": 1,
+  "status": "draft",
+  "title": "Flatten a snowflaked product hierarchy",
+  "objectives": [
+    "2.2.4"
+  ],
+  "objective_text": "Denormalize a product, subcategory, category and department chain into one product dimension, keeping products whose subcategory is missing or unknown and labeling their levels Unknown.",
+  "scenario": "The product hierarchy comes from the source in four tables. Report authors have to join all four every time, and products with no subcategory disappear. You'll flatten it into dim_product_flat.",
+  "prerequisites": [],
+  "minutes": 20,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "duckdb_lab",
+  "engine_label": "DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "starter.sql",
+  "verifies": [
+    "Your SQL ran on this PC with DuckDB; dim_product_flat has one row per product with every level, and missing levels say Unknown."
+  ],
+  "does_not_verify": [
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ.",
+    "Hierarchies defined in a Power BI model, which build on the flattened columns."
+  ],
+  "datasets": [],
+  "expected": {
+    "tables": {
+      "dim_product_flat": {
+        "unique": [
+          "product_key"
+        ]
+      }
+    },
+    "result": "Each product with its subcategory, category and department."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "ordered": true,
+      "pass": "Every product has its full hierarchy.",
+      "fail": "Check products 3 and 4 (no known subcategory) and product 5 (Gloves is under Gear)."
+    },
+    {
+      "kind": "table_shape",
+      "table": "dim_product_flat",
+      "unique": [
+        "product_key"
+      ],
+      "not_null": [
+        "subcategory",
+        "category",
+        "department"
+      ],
+      "pass": "One row per product, every level filled.",
+      "fail": "A product is missing or repeated, or a level is empty."
+    }
+  ],
+  "hints": [
+    "Join each level to the one below it: product to subcategory on subcategory_id, subcategory to category on category_id.",
+    "LEFT JOINs keep Unlisted and Orphan; inner joins drop them.",
+    "COALESCE each level to 'Unknown'."
+  ],
+  "explanation": "Flattening puts every level on the product row, so a report filters by department without joining four tables. The chain of LEFT JOINs keeps products whose subcategory is missing (Unlisted) or points nowhere (Orphan), and Unknown makes them visible. Each join uses the key of the level just below, so Gloves correctly rolls up to Gear and Sports.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/guidance/star-schema"
+  ],
+  "reset": "Reset drops dim_product_flat and restores the four hierarchy tables.",
+  "parity": null
+}

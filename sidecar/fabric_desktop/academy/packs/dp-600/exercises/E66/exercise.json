@@ -1,0 +1,52 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E66",
+  "version": 1,
+  "status": "draft",
+  "title": "Filter before the join, and prove it in the plan",
+  "objectives": [
+    "2.2.9"
+  ],
+  "objective_text": "List every customer with their number of 2026 orders, including customers with none, by filtering orders before or inside the outer join instead of after it.",
+  "scenario": "The account team wants every customer with their 2026 order count, zero included. The current query uses a LEFT JOIN and a WHERE on the order date, and customers without 2026 orders vanish.",
+  "prerequisites": [],
+  "minutes": 20,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "duckdb_lab",
+  "engine_label": "DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "starter.sql",
+  "verifies": [
+    "Your SQL ran on this PC with DuckDB; every customer appears with the right number of 2026 orders."
+  ],
+  "does_not_verify": [
+    "Where the filter sits in the plan; that's for you to read in EXPLAIN, and this check doesn't grade it.",
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ."
+  ],
+  "datasets": [],
+  "expected": {
+    "result": "Each customer and their number of 2026 orders."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "ordered": true,
+      "pass": "Every customer, with the right 2026 order count.",
+      "fail": "Customers 2 and 4 must be there with 0, and customer 1 has two 2026 orders, not three."
+    }
+  ],
+  "hints": [
+    "A WHERE on o.order_date throws away the NULL rows the LEFT JOIN kept for customers 2 and 4.",
+    "Move the date condition into ON, or join (SELECT ... FROM orders WHERE ...) instead of orders.",
+    "count(o.order_id) is 0 for a customer with no match; count(*) is 1."
+  ],
+  "explanation": "With the date test in ON, the join keeps every customer and only matches their 2026 orders, so Birch and Dogwood get 0. In WHERE, the same test discards the rows where order_date is NULL, which are exactly the customers without 2026 orders. EXPLAIN shows the date filter applied to the orders scan before the join, so less data reaches it.",
+  "remediation": [
+    "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
+    "https://learn.microsoft.com/fabric/data-warehouse/statistics"
+  ],
+  "reset": "Reset restores customers and orders.",
+  "parity": null
+}

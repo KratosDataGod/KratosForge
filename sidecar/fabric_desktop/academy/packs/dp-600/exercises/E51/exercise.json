@@ -1,0 +1,81 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E51",
+  "version": 1,
+  "status": "draft",
+  "title": "Factless fact for promotion coverage",
+  "objectives": [
+    "2.2.3"
+  ],
+  "objective_text": "Design and build a factless fact with one row for each day, product, store and promotion that was running, including the promotion's last day, so the team can ask which promoted products didn't sell.",
+  "scenario": "The sales fact only has rows when something sold, so it can't say which promoted products sold nothing. Promotions are recorded with a first and a last day, and two of them overlap.",
+  "prerequisites": [
+    "E45"
+  ],
+  "minutes": 40,
+  "mode": "challenge",
+  "class": "local_verified",
+  "adapter": "duckdb_lab",
+  "engine_label": "DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "starter.sql",
+  "verifies": [
+    "Your SQL ran on this PC with DuckDB; the coverage fact has every promoted day at the right grain, so unsold promotions show up."
+  ],
+  "does_not_verify": [
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names.",
+    "How the fact is refreshed as promotions change, which a load process handles."
+  ],
+  "datasets": [],
+  "expected": {
+    "tables": {
+      "fact_promo_coverage": {
+        "unique": [
+          "date_key",
+          "product_id",
+          "store_id",
+          "promo_id"
+        ]
+      }
+    },
+    "result": "Each promoted day, product and store, with how many promotions ran and whether it sold."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "ordered": true,
+      "pass": "Coverage by day, product and store is right, with what sold.",
+      "fail": "Check the last day of each promotion, and 3 May, when two promotions covered product 1."
+    },
+    {
+      "kind": "table_shape",
+      "table": "fact_promo_coverage",
+      "columns": {
+        "date_key": "INTEGER",
+        "product_id": "INTEGER",
+        "store_id": "INTEGER",
+        "promo_id": "VARCHAR"
+      },
+      "unique": [
+        "date_key",
+        "product_id",
+        "store_id",
+        "promo_id"
+      ],
+      "pass": "One row per day, product, store and promotion.",
+      "fail": "fact_promo_coverage is missing a key column or repeats a row."
+    }
+  ],
+  "hints": [
+    "Expand each promotion into its days: a LATERAL range from first_day to last_day plus one day.",
+    "Keep promo_id in the grain, so the overlap on 3 May is two rows.",
+    "last_day is the promotion's last day, so it's included."
+  ],
+  "explanation": "The coverage fact has a row for every day a promotion was in effect, which the sales fact can't give because it only has rows for sales. With promo_id in the grain, 3 May shows two promotions for product 1. Comparing with sales shows that product 1 on 2 May and product 2 on its only promotion day sold nothing. Leaving out each promotion's last day loses 3 and 4 May coverage.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/guidance/star-schema"
+  ],
+  "reset": "Reset drops fact_promo_coverage and restores promotions and fact_sales.",
+  "parity": null
+}

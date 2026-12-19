@@ -1,0 +1,553 @@
+{
+ "schema": "kratosforge/academy-question@1",
+ "objective": "3.2.4",
+ "questions": [
+  {
+   "id": "3.2.4-q1",
+   "type": "single",
+   "stem": "A semantic model must combine Delta tables from two lakehouses in different workspaces and add one Import table from an Excel file. Which table storage option fits?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Direct Lake on OneLake, with the Excel table in Import mode"
+    },
+    {
+     "id": "b",
+     "text": "Import for every table, refreshed nightly"
+    },
+    {
+     "id": "c",
+     "text": "Direct Lake on SQL analytics endpoints, one per lakehouse"
+    },
+    {
+     "id": "d",
+     "text": "DirectQuery to each SQL analytics endpoint with Dual dimensions"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "Direct Lake on OneLake can read Delta tables from one or more Fabric items and can sit in a composite model with Import tables. (c) is wrong: Direct Lake on SQL uses a single data source and can't be combined with other storage modes in the same model. (d) gives up VertiPaq performance for no reason. (b) works but copies all the lake data and needs refreshes, which Direct Lake avoids.",
+   "source": "https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.4-q2",
+   "type": "single",
+   "stem": "A warehouse enforces T-SQL row-level security on its SQL analytics endpoint. A Direct Lake on OneLake model reads the same tables. What happens when a restricted user queries the model?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Queries fall back to DirectQuery so the SQL RLS is applied"
+    },
+    {
+     "id": "b",
+     "text": "Queries succeed and the SQL RLS is not applied"
+    },
+    {
+     "id": "c",
+     "text": "Queries fail until fallback is enabled"
+    },
+    {
+     "id": "d",
+     "text": "The model refuses to frame the tables"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "Direct Lake on OneLake reads the files in OneLake, which don't observe SQL-based RLS, so queries succeed without it. Security must be modelled in the semantic model or with OneLake security instead. Falling back to DirectQuery (a) is what Direct Lake on SQL does; Direct Lake on OneLake never falls back. (c) and (d) describe no documented behaviour.",
+   "source": "https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.4-q3",
+   "type": "single",
+   "stem": "Which requirement points to Direct Lake on SQL analytics endpoints rather than Direct Lake on OneLake?",
+   "options": [
+    {
+     "id": "a",
+     "text": "The model must add an Import table from a SharePoint list"
+    },
+    {
+     "id": "b",
+     "text": "Queries must never be sent to DirectQuery, even under load"
+    },
+    {
+     "id": "c",
+     "text": "A table must read a non-materialized SQL view, even if queries run slower"
+    },
+    {
+     "id": "d",
+     "text": "Tables come from three lakehouses in different workspaces"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "Only Direct Lake on SQL can use a non-materialized SQL view, by falling back to DirectQuery for it. Several sources (d) and Import tables (a) need Direct Lake on OneLake. Never using DirectQuery (b) is how Direct Lake on OneLake always behaves.",
+   "source": "https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.4-q4",
+   "type": "single",
+   "stem": "A Direct Lake on OneLake table grows past its capacity guardrail for rows per table. What do users see?",
+   "options": [
+    {
+     "id": "a",
+     "text": "The capacity scales up to the next SKU until the table shrinks"
+    },
+    {
+     "id": "b",
+     "text": "Queries fall back to DirectQuery through the SQL endpoint and run slower"
+    },
+    {
+     "id": "c",
+     "text": "Refresh succeeds with a warning, and rows past the limit stay hidden"
+    },
+    {
+     "id": "d",
+     "text": "Refresh fails; queries fail until the tables fall within the guardrails"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "For Direct Lake on OneLake, exceeding a guardrail behaves like Import: refresh fails and the model can't be queried until the tables fall back within the guardrails (for example by optimizing to reduce files or by reducing rows). Falling back to DirectQuery (b) is Direct Lake on SQL's behaviour when fallback is enabled. (c) and (a) aren't documented behaviours.",
+   "source": "https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.4-q5",
+   "type": "matching",
+   "stem": "Match each statement to the Direct Lake option it describes.",
+   "explanation": "Direct Lake on SQL uses the SQL analytics endpoint to discover tables and check permissions, and it can fall back to DirectQuery. Direct Lake on OneLake reads OneLake directly, can span several items and mix with Import tables, and never falls back.",
+   "source": "https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview",
+   "options": [
+    {
+     "id": "a",
+     "text": "Direct Lake on OneLake"
+    },
+    {
+     "id": "b",
+     "text": "Direct Lake on SQL analytics endpoints"
+    }
+   ],
+   "parts": [
+    {
+     "text": "Uses the SQL analytics endpoint for table discovery and permission checks"
+    },
+    {
+     "text": "Can combine Delta tables from several Fabric items"
+    },
+    {
+     "text": "Falls back to DirectQuery when SQL-based granular access control is in place"
+    },
+    {
+     "text": "Can sit in one model with Import tables from other sources"
+    }
+   ],
+   "answer": [
+    "b",
+    "a",
+    "b",
+    "a"
+   ],
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.4-q6",
+   "type": "yesno",
+   "stem": "A team plans Direct Lake on OneLake over a lakehouse. For each statement, choose Yes if it is true.",
+   "explanation": "Direct Lake on OneLake can't use a non-materialized SQL view (a lakehouse materialized view works because it is Delta). Semantic model RLS is supported, and Microsoft strongly recommends a fixed identity cloud connection with it. Gateways aren't supported for Direct Lake refresh.",
+   "source": "https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview",
+   "parts": [
+    {
+     "text": "A table can be based on a non-materialized SQL view."
+    },
+    {
+     "text": "Semantic model RLS is supported."
+    },
+    {
+     "text": "Refresh can run through an on-premises data gateway."
+    }
+   ],
+   "answer": [
+    "no",
+    "yes",
+    "no"
+   ],
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.4-q7",
+   "type": "single",
+   "stem": "During a refresh, a table in a Direct Lake on SQL analytics endpoints model is over the rows per table guardrail. What happens?",
+   "options": [
+    {
+     "id": "a",
+     "text": "The refresh succeeds, and the table's rows over the limit are left out"
+    },
+    {
+     "id": "b",
+     "text": "The refresh fails, and the model keeps the frame from the last good refresh"
+    },
+    {
+     "id": "c",
+     "text": "The refresh succeeds with a warning, and queries fall back to DirectQuery"
+    },
+    {
+     "id": "d",
+     "text": "The refresh pauses until the capacity is scaled to a larger SKU"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "On Direct Lake on SQL analytics endpoints, going over a guardrail makes queries fall back to DirectQuery, and the refresh completes with a warning. (b) is wrong because refresh failing is what happens on Direct Lake on OneLake, which has no fallback. (a) is wrong because Direct Lake never drops rows to fit a guardrail. (d) is wrong because a refresh doesn't wait for a capacity change.",
+   "source": "https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.4-q8",
+   "type": "single",
+   "stem": "A model owner plans a Direct Lake model over a lakehouse and asks whether to install an on-premises data gateway. What is the answer?",
+   "options": [
+    {
+     "id": "a",
+     "text": "A gateway is needed for Direct Lake on SQL, but not for Direct Lake on OneLake"
+    },
+    {
+     "id": "b",
+     "text": "No gateway is used, because Direct Lake reads Delta tables in OneLake directly"
+    },
+    {
+     "id": "c",
+     "text": "A gateway is needed when the lakehouse is in a different workspace than the model"
+    },
+    {
+     "id": "d",
+     "text": "A gateway is needed only for the DirectQuery fallback queries to the endpoint"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "Direct Lake doesn't support or need gateways; it reads OneLake data in Fabric directly. (a) is wrong because neither Direct Lake option uses a gateway. (c) is wrong because cross-workspace access is handled by Fabric permissions, not a gateway. (d) is wrong because fallback queries go to the SQL analytics endpoint inside Fabric without a gateway.",
+   "source": "https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.4-q9",
+   "type": "single",
+   "stem": "A team wants a Direct Lake model in a workspace on a West Europe capacity to read a lakehouse on a North Europe capacity. What does Learn say?",
+   "options": [
+    {
+     "id": "a",
+     "text": "This isn't supported; the model and its data source must be in the same region"
+    },
+    {
+     "id": "b",
+     "text": "This works, but every query falls back to DirectQuery across the regions"
+    },
+    {
+     "id": "c",
+     "text": "This works if both capacities have the same F SKU size and sit in the same tenant"
+    },
+    {
+     "id": "d",
+     "text": "This works once the model is upgraded to a large semantic model format"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "Direct Lake models and the Fabric items they read must be in the same region. (b) is wrong because cross-region isn't a fallback case; it isn't supported. (c) is wrong because capacity size doesn't change the region rule. (d) is wrong because the large model format affects size limits, not region rules.",
+   "source": "https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.4-q10",
+   "type": "single",
+   "stem": "A developer edits a Direct Lake model through the XMLA endpoint with an external tool. What is the lowest compatibility level the model can have?",
+   "options": [
+    {
+     "id": "a",
+     "text": "1400"
+    },
+    {
+     "id": "b",
+     "text": "1500"
+    },
+    {
+     "id": "c",
+     "text": "1550"
+    },
+    {
+     "id": "d",
+     "text": "1604"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "Direct Lake models need compatibility level 1604 or higher when they're created or edited through XMLA. (b) is wrong because 1500 predates Direct Lake. (c) is wrong because 1550 is also below the documented minimum. (a) is wrong because 1400 is an older level without Direct Lake support.",
+   "source": "https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.4-q11",
+   "type": "single",
+   "stem": "A Delta table has a Comments column, and some values are longer than 40,000 characters. What does the Direct Lake limitations list say?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Long values fall back to DirectQuery for that column alone"
+    },
+    {
+     "id": "b",
+     "text": "Values over 4,000 characters are cut down to 4,000 when they're loaded"
+    },
+    {
+     "id": "c",
+     "text": "Values over 32,764 characters aren't supported in a Direct Lake model"
+    },
+    {
+     "id": "d",
+     "text": "Long values are stored only when the table uses V-Order"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "Direct Lake supports string values of up to 32,764 characters. (b) is wrong because 4,000 is a SQL type length, not the Direct Lake limit, and values aren't cut. (a) is wrong because fallback is never per column. (d) is wrong because V-Order doesn't change the string limit.",
+   "source": "https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.4-q12",
+   "type": "single",
+   "stem": "A team wants a Direct Lake fact table to keep history in memory and read today's rows live, as a hybrid table would in an Import model. What does Learn say?",
+   "options": [
+    {
+     "id": "a",
+     "text": "It works if the table uses incremental refresh with a DirectQuery partition"
+    },
+    {
+     "id": "b",
+     "text": "Direct Lake tables don't support hybrid tables or model partitions"
+    },
+    {
+     "id": "c",
+     "text": "It works on Direct Lake on OneLake, but not on Direct Lake on SQL"
+    },
+    {
+     "id": "d",
+     "text": "It works once DirectLakeBehavior is set to DirectQueryOnly for today"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "Hybrid tables and model partitions aren't supported for Direct Lake tables; Direct Lake already reads the latest Delta version at each reframe. (a) is wrong because incremental refresh policies need partitions, which Direct Lake tables can't have. (c) is wrong because neither option supports hybrid tables. (d) is wrong because DirectQueryOnly applies to the whole model, not to some rows.",
+   "source": "https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.4-q13",
+   "type": "single",
+   "stem": "An ISV embeds Power BI reports built on a Direct Lake model for its customers. Which embed token does Learn require?",
+   "options": [
+    {
+     "id": "a",
+     "text": "A V2 embed token"
+    },
+    {
+     "id": "b",
+     "text": "A V1 embed token"
+    },
+    {
+     "id": "c",
+     "text": "Any token type"
+    },
+    {
+     "id": "d",
+     "text": "No token at all"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "Embedding Direct Lake models needs a V2 embed token. (b) is wrong because V1 embed tokens aren't supported. (c) is wrong because the token version matters. (d) is wrong because app-owns-data embedding always needs an embed token.",
+   "source": "https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.4-q14",
+   "type": "single",
+   "stem": "A large DirectQuery model used user-defined aggregations to speed up summary visuals. The team moves its fact tables to Direct Lake. What must change?",
+   "options": [
+    {
+     "id": "a",
+     "text": "The aggregations must move into the lakehouse as SQL views that the model reads in Direct Lake"
+    },
+    {
+     "id": "b",
+     "text": "The aggregation tables must be switched to Dual storage mode so they can answer Direct Lake queries"
+    },
+    {
+     "id": "c",
+     "text": "The aggregations keep working, but they're refreshed by reframing instead of a full refresh"
+    },
+    {
+     "id": "d",
+     "text": "The aggregations are dropped, because Direct Lake tables don't support user-defined aggregations"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "User-defined aggregations aren't supported for Direct Lake tables, so they're removed; Direct Lake answers from in-memory columns instead. (b) is wrong because Dual mode doesn't make aggregations work on Direct Lake. (c) is wrong because the aggregations can't be kept at all. (a) is wrong because SQL views make Direct Lake on SQL fall back to DirectQuery and aren't aggregations.",
+   "source": "https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.4-q15",
+   "type": "matching",
+   "stem": "Match each statement to the Direct Lake option, or both options, that it describes.",
+   "options": [
+    {
+     "id": "a",
+     "text": "Direct Lake on OneLake"
+    },
+    {
+     "id": "b",
+     "text": "Direct Lake on SQL analytics endpoints"
+    },
+    {
+     "id": "c",
+     "text": "Both options"
+    }
+   ],
+   "parts": [
+    {
+     "text": "Falls back to DirectQuery when a table is over a guardrail"
+    },
+    {
+     "text": "Refresh fails when a table is over a guardrail"
+    },
+    {
+     "text": "Limits string values to 32,764 characters"
+    },
+    {
+     "text": "Doesn't support user-defined aggregations"
+    }
+   ],
+   "answer": [
+    "b",
+    "a",
+    "c",
+    "c"
+   ],
+   "explanation": "Only Direct Lake on SQL analytics endpoints can fall back to DirectQuery; Direct Lake on OneLake fails the refresh instead. The string length limit and the lack of user-defined aggregations are general Direct Lake limitations that apply to both options.",
+   "source": "https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.4-q16",
+   "type": "yesno",
+   "stem": "A team plans a Direct Lake on SQL analytics endpoints model. For each statement, choose Yes if it is true.",
+   "parts": [
+    {
+     "text": "Its tables come from one warehouse or SQL analytics endpoint"
+    },
+    {
+     "text": "A refresh fails when one of its tables is over a guardrail"
+    },
+    {
+     "text": "Its queries can fall back to DirectQuery"
+    }
+   ],
+   "answer": [
+    "yes",
+    "no",
+    "yes"
+   ],
+   "explanation": "Direct Lake on SQL analytics endpoints uses one data source. When a table is over a guardrail, the refresh still succeeds with a warning and queries fall back to DirectQuery, unless DirectLakeBehavior is set to DirectLakeOnly.",
+   "source": "https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.4-q17",
+   "type": "single",
+   "stem": "A model must add a table based on a non-materialized SQL view in a lakehouse's SQL analytics endpoint. The team wants every query to stay in memory with no DirectQuery fallback. What should they do?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Use Direct Lake on OneLake and build the view's result as a materialized lake view"
+    },
+    {
+     "id": "b",
+     "text": "Use Direct Lake on SQL and set DirectLakeBehavior to DirectLakeOnly for the model"
+    },
+    {
+     "id": "c",
+     "text": "Use Direct Lake on OneLake and add the SQL view itself as a Direct Lake table"
+    },
+    {
+     "id": "d",
+     "text": "Use Direct Lake on SQL and refresh the model so the view's data is framed in memory"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "Direct Lake on OneLake can't use a non-materialized SQL view, but a materialized lake view creates a Delta table it can read in memory, and it never falls back to DirectQuery. (b) is wrong because DirectLakeOnly turns off fallback, so queries on the view fail instead of staying in memory. (c) is wrong because Direct Lake on OneLake tables can't be based on non-materialized SQL views. (d) is wrong because a view on Direct Lake on SQL always falls back to DirectQuery; framing doesn't load it.",
+   "source": "https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.4-q18",
+   "type": "yesno",
+   "stem": "A team plans a Direct Lake on OneLake model. For each statement, choose Yes if it is true.",
+   "parts": [
+    {
+     "text": "The model can use auto date/time tables"
+    },
+    {
+     "text": "Deployment pipeline data source rules can change which lakehouse it reads"
+    },
+    {
+     "text": "The model needs a gateway to read a lakehouse in another workspace"
+    }
+   ],
+   "answer": [
+    "yes",
+    "no",
+    "no"
+   ],
+   "explanation": "The Direct Lake limitations list shows auto date/time tables as supported on Direct Lake on OneLake but not on Direct Lake on SQL, and data source rules in deployment pipelines as supported on Direct Lake on SQL only. Neither option uses gateways; Fabric permissions cover items in other workspaces.",
+   "source": "https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview",
+   "version": 1,
+   "status": "draft"
+  }
+ ]
+}

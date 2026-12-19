@@ -7673,3 +7673,17 @@ test("a pop-out window never answers the main window's close", () => {
   const academy = fs.readFileSync(path.join(ui, "academy-assessments.js"), "utf8");
   assert.match(academy, /beforeClose\.push\(assessPauseOnClose\)/, "a running exam is paused on close too");
 });
+
+// WR-1011: a schedule on this PC that didn't run at its latest due time says Missed, and why, in place of its last result.
+test("a PC schedule that missed its due time shows a Missed pill that says why and what to do", () => {
+  const s = fs.readFileSync(path.join(ui, "schedules.js"), "utf8");
+  const ctx = { h: (tag, attrs, ...kids) => ({ tag, attrs, text: kids.flat().join("") }), dateTimeText: (iso) => `at:${iso}` };
+  vm.runInNewContext(`${s.match(/function pcMissedPill\([\s\S]*?\n}\n/)[0]}; this.f = pcMissedPill;`, ctx);
+  const pill = ctx.f({ due: "2026-12-19T06:00:00", since: null });
+  assert.strictEqual(pill.text, "Missed");
+  assert.strictEqual(pill.attrs.class, "pill-s warn");  // the tone Queue gives an agent's missed schedule
+  assert.strictEqual(pill.attrs.title, "Didn't run at at:2026-12-19T06:00:00. PC schedules run only while this PC is on and you're signed in. Check both, then select Run now if you need this run.");
+  assert.match(s, /h\("td", \{\}, s\.missed \? pcMissedPill\(s\.missed\) : scheduleRunPill\(s\.last\), /);
+  assert.match(s, /btn\("Run now", "play", async \(\) => \{\n\s+if \(await attempt\(\(\) => rpc\("run_pc_schedule_now"/);  // the button the text names
+  assert.match(fs.readFileSync(path.join(ui, "queue.js"), "utf8"), /missed: \["warn", "Missed"\]/);
+});

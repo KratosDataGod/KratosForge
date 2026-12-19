@@ -8,6 +8,11 @@ function scheduleRunPill(last) {
   return statusPill(last.status === "ok" ? "ok" : last.status === "skipped" ? "skipped" : "failed");
 }
 
+// WR-1011: a schedule on this PC that didn't run at its latest due time (s.missed, local_schedules.py).
+function pcMissedPill(missed) {
+  return h("span", { class: "pill-s warn", title: `Didn't run at ${dateTimeText(missed.due)}. PC schedules run only while this PC is on and you're signed in. Check both, then select Run now if you need this run.` }, "Missed");
+}
+
 function fabricRunPill(last) {
   if (!last) return h("span", { class: "pill-s neu" }, "Not run yet");
   const s = fabricStatus(last.status);
@@ -138,7 +143,7 @@ function pcScheduleRows(rows, changed, { showWhat = false, onEdit = null } = {})
     showWhat ? h("td", {}, h("b", {}, s.label), h("div", { class: "muted-text small" }, ({ notebook: "Notebook", pipeline: "Pipeline" })[s.target.kind] || "Metadata run")) : null,
     h("td", {}, s.text, s.signed_out ? signedOutNote(s, changed) : null),
     h("td", {}, s.enabled ? nextRunText(s.next_run) : h("span", { class: "muted-text" }, "Paused")),
-    h("td", {}, scheduleRunPill(s.last), s.last ? h("span", { class: "muted-text small" }, " ", when(s.last.started)) : null,
+    h("td", {}, s.missed ? pcMissedPill(s.missed) : scheduleRunPill(s.last), s.last ? h("span", { class: "muted-text small" }, " ", when(s.last.started)) : null,
       s.last && s.last.status !== "ok" && s.last.message ? h("div", { class: "reason" }, s.last.message) : null,
       s.last?.alert_error ? h("div", { class: "reason" }, s.last.alert_error) : null),
     h("td", { class: "n nowrap" },

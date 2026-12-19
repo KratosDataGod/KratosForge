@@ -142,6 +142,37 @@ def next_run(config: dict[str, Any], now: dt.datetime | None = None) -> dt.datet
     return None
 
 
+# How long after a due time a run may still start before the schedule counts as missed: with the PC
+# asleep or you signed out at the due time, Task Scheduler starts it about 10 minutes after it can
+# (StartWhenAvailable), and the run logs its start once the engine is up.
+MISSED_GRACE = dt.timedelta(minutes=15)
+
+
+def last_due(config: dict[str, Any], before: dt.datetime) -> dt.datetime | None:
+    """The schedule's latest due time at or before ``before``, in local time: next_run's own grid,
+    clock changes included, stepped forward from far enough back to hold one due time."""
+    if config.get("type") == "Cron":
+        back = dt.timedelta(minutes=int(config["interval"])) + dt.timedelta(hours=1)  # an hour for a clock change
+    else:
+        back = dt.timedelta(days=8)  # next_run looks a week ahead
+    found, t = None, next_run(config, before - back)
+    for _ in range(10_000):  # a grid steps forward every time; this only bounds a damaged config
+        if t is None or t.timestamp() > before.timestamp():
+            break
+        found, t = t, next_run(config, t)
+    return found
+
+
+def _moment(text: Any) -> float | None:
+    """A logged time as a timestamp; one with no zone is this PC's local time."""
+    if not isinstance(text, str) or not text:
+        return None
+    try:
+        return dt.datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp()
+    except (ValueError, OverflowError, OSError):  # Windows raises OSError for a time out of its range
+        return None
+
+
 # ---- Task Scheduler
 
 def task_name(schedule_id: str) -> str:
@@ -473,17 +504,45 @@ class LocalSchedules:
         self.root.mkdir(parents=True, exist_ok=True)
         runlog.append(self.runs_file, row, RUNS_TRIM_BYTES, RUNS_KEEP, RUNS_KEEP_BYTES)
 
+    def _missed(self, s: dict[str, Any], runs: list[dict[str, Any]], now: dt.datetime) -> dict[str, Any] | None:
+        """``{"due", "since"}`` when no run started at or after the latest due time a grace period back,
+        none was still going then, and none is going now (its lock is held): the PC was off, you were
+        signed out, or its task was turned off outside the app. ``since``: the latest start, or None."""
+        try:
+            due = last_due(s["config"], now - MISSED_GRACE)
+            if due is None:
+                return None
+            due_at = due.timestamp()
+        except (ValueError, OverflowError, OSError, KeyError, TypeError):
+            return None
+        made = [m for m in (_moment(s.get("created")), _moment((s.get("config") or {}).get("startDateTime"))) if m is not None]
+        if made and due_at < max(made):  # set up, or its times changed, after that due time
+            return None
+        starts = [(m, r["started"]) for r in runs if (m := _moment(r.get("started"))) is not None]
+        if any(m >= due_at for m, _ in starts) or any((m := _moment(r.get("ended"))) is not None and m >= due_at for r in runs):
+            return None
+        if (self.root / "schedule_locks" / f"{s['id']}.lock").exists():  # a run is going now
+            return None
+        return {"due": due.isoformat(), "since": max(starts)[1] if starts else None}
+
     def listing(self, now: dt.datetime | None = None) -> list[dict[str, Any]]:
-        """Every schedule with its next run and its latest result."""
+        """Every schedule with its next run and its latest result, and ``missed`` when it didn't run at
+        its latest due time (_missed)."""
         latest: dict[str, dict[str, Any]] = {}
+        by_schedule: dict[str, list[dict[str, Any]]] = {}
         for r in self.runs():
             latest.setdefault(r["schedule_id"], r)
+            by_schedule.setdefault(r["schedule_id"], []).append(r)
+        at = (now or dt.datetime.now()).replace(second=0, microsecond=0)
         schedules = self._load()["schedules"]
         results = self.scheduler.results() if any(s.get("signed_out") for s in schedules) else {}
         out = []
         for s in schedules:
             nxt = next_run(s["config"], now) if s.get("enabled", True) else None
             extra: dict[str, Any] = {}
+            missed = self._missed(s, by_schedule.get(s["id"], []), at) if nxt else None
+            if missed:
+                extra["missed"] = missed
             if s.get("signed_out") and not self.allow_signed_out:
                 extra["signed_out_problem"] = "policy"
             elif s.get("signed_out"):

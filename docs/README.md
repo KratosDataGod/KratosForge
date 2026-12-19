@@ -1,6 +1,6 @@
 # KratosForge documentation
 
-KratosForge runs Microsoft Fabric data engineering work on your own PC (notebooks, Spark SQL, and a metadata-driven medallion framework) and writes the results straight into OneLake. Start with the guide for what you're doing.
+KratosForge works alongside Microsoft Fabric. You build, test and run data engineering work on your own PC (notebooks, Spark SQL and a metadata-driven medallion framework), the results go straight into OneLake, and you carry the work to Fabric when you choose. Start with the guide for what you're doing.
 
 Some files, folders and settings keep a legacy name so nothing breaks: [which ones and why](kratosforge.md).
 
@@ -176,8 +176,8 @@ KratosForge is new, and it's honest about what has been proven.
 | Notebook engine picker | Notebook ribbon: Engine beside Run all, which replaces Runs on ([engines.md](engines.md#engine-picker-preview)) |
 | Skins | Settings > Appearance > Skin: the KratosForge and Fabric-familiar skins ([skins.md](skins.md#choosing-a-skin-preview)) |
 | Schedules | Notebook ribbon, Data mesh, Monitor (on this PC and in Fabric) |
-| Side by side | Notebook ribbon (this PC vs Fabric, and the TPC-H benchmark) |
-| Prove this notebook | Notebook ribbon (isolated PC vs Fabric runs, verification, receipts) |
+| Side by side | Notebook ribbon (this PC and Fabric, and the TPC-H benchmark) |
+| Prove this notebook | Notebook ribbon (isolated runs on this PC and in Fabric, verification, receipts) |
 | Validate notebook | Notebook ribbon |
 | Notebook runs | Notebook ribbon > Schedule > Recent runs, or the Run tab ([notebooks.md](notebooks.md#recent-runs-preview)) |
 | Profile | Account menu (private record of verified work, levels, achievements, skill trees and the professional report) |

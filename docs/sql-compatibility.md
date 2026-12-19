@@ -222,7 +222,7 @@ These cases can still differ. LOC-003 warns wherever a pattern is used:
 
 A date past the year 9999 written as text, by a cast to `string` or `show()`, starts with `+` in Spark (`+10000-01-01`) and has no `+` here; a date before the year 1 is written `-0005-01-01` in Spark and `0006-01-01 (BC)` here. No rule warns about it yet.
 
-A cast of text that is only a year or a year and month, such as `CAST('2024-02' AS DATE)` or `to_timestamp('2024')`, also still differs. Spark reads it as the month's or the year's first day; here it is NULL. No rule warns about it yet.
+Text that is only a year or a year and month, such as `CAST('2024-02' AS DATE)` or `to_timestamp('2024')`, is the month's or the year's first day, as in Spark, and so is it with spaces around it or a `+` before the year. An hour with no minutes, `CAST('2024-02-01 10' AS TIMESTAMP)`, is 10:00. In Databricks SQL, text that isn't a date stops with `[CAST_INVALID_INPUT]` (WR-939). Before, these were NULL, or stopped with DuckDB's own message in Databricks SQL. A time of day with no date (`'10:00:00'`), the hour 24, and a zone after a space (`'2024-02-01 10:00:00 +01:00'`) still differ: Spark reads them, or for the hour 24 gives NULL.
 
 ## Times below a second on this PC (WR-258)
 

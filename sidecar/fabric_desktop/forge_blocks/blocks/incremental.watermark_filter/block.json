@@ -35,7 +35,8 @@
     "duckdb": {"dependencies": ["duckdb>=1.1"], "runtimes": ["local_duckdb", "fabric_python"]},
     "pyspark": {"dependencies": ["pyspark>=3.5"], "runtimes": ["local_spark", "fabric_spark", "databricks_spark"],
       "partial": {"fabric_spark": "Timestamps are compared in the Spark session time zone; set spark.sql.session.timeZone to the zone the watermark was saved in.",
-                  "databricks_spark": "Timestamps are compared in the Spark session time zone; set spark.sql.session.timeZone to the zone the watermark was saved in."}}
+                  "databricks_spark": "Timestamps are compared in the Spark session time zone; set spark.sql.session.timeZone to the zone the watermark was saved in.",
+                  "snowflake_spark": "Timestamps are compared in the Spark session time zone; set spark.sql.session.timeZone to the zone the watermark was saved in."}}
   },
   "example": {"config": {"source": "orders", "watermark_column": "updated_at"}},
   "expected_results": "new_rows holds rows with updated_at at or after last_watermark (all rows on a first run); next_watermark is their largest updated_at. Nothing is saved.",

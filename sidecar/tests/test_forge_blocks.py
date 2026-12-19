@@ -210,6 +210,58 @@ def test_no_block_ships_untested(block_id):
                 assert row["status"] != "verified", "no cloud run has been recorded"
 
 
+@pytest.mark.parametrize("block_id", BLOCK_IDS)
+def test_every_block_says_how_it_carries_to_each_platform(block_id):
+    p = fb.portability(block_id)
+    assert set(p) == set(fb.PLATFORMS)
+    for plat, slot in p.items():
+        assert slot["runtimes"], f"{block_id} has no {plat} runtime"
+        assert set(slot["engines"]) == set(fb.get(block_id).templates), f"{block_id} {plat} misses an engine"
+        assert all(r["platform"] == plat for r in slot["runtimes"])
+        if plat != "this_pc":
+            assert slot["status"] != "verified", "no cloud run has been recorded"
+    assert p["this_pc"]["status"] == "verified"
+
+
+def test_platform_status_is_its_best_runtime():
+    p = fb.portability("incremental.watermark_filter")
+    assert p["snowflake"]["engines"] == {"polars": "unverified", "duckdb": "unverified", "pyspark": "partial"}
+    assert p["snowflake"]["status"] == "partial"
+    assert p["fabric"]["status"] == "partial"
+    rows = {r["runtime"]: r for r in p["snowflake"]["runtimes"]}
+    assert set(rows) == {"snowflake_python", "snowflake_spark"}
+    assert rows["snowflake_python"]["status"] == "unverified"
+
+
+def test_unlisted_runtimes_show_as_unverified_not_missing():
+    for engine, rows in fb.compatibility("quality.unique_key").items():
+        want = {rt for rt, r in fb.RUNTIMES.items() if engine in r["engine"].split("|")}
+        assert set(rows) == want
+        assert all(rows[rt]["status"] == "unverified" for rt in rows if fb.RUNTIMES[rt]["cloud"])
+
+
+def test_matrix_has_one_row_per_block_and_every_platform():
+    rows = fb.matrix()
+    assert [r["id"] for r in rows] == [b["id"] for b in fb.catalog()]
+    for r in rows:
+        assert all(r[plat] in fb.STATUSES for plat in fb.PLATFORMS)
+
+
+def test_blocks_matrix_cli(capsys):
+    from fabric_desktop import cli
+
+    def run(*argv):
+        with pytest.raises(SystemExit) as e:
+            cli.main(["blocks", "matrix", *argv])
+        assert e.value.code == 0
+        return capsys.readouterr().out
+
+    out = run()
+    assert "Snowflake" in out and "Databricks" in out and "Microsoft Fabric" in out
+    assert len(json.loads(run("--json"))) == len(BLOCK_IDS)
+    assert set(json.loads(run("quality.unique_key"))) == set(fb.PLATFORMS)
+
+
 def test_record_merges_and_drops_red_runs():
     green = {"block": "b.x", "version": "1.0.0", "engine": "polars", "runtime": "local_polars", "tests": 2,
              "engine_version": "polars 9", "failures": {}}

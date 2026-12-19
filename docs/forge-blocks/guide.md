@@ -2,7 +2,8 @@
 
 A Forge Block is a reusable engineering step, such as "check required fields" or "generate a hash key",
 that you configure and KratosForge turns into ordinary notebook code. The code is yours: read it, change
-it, run it in KratosForge, in a plain Python process, in Fabric or in Databricks, wherever its engine runs.
+it, run it in KratosForge, in a plain Python process, in Microsoft Fabric, Databricks or Snowflake, wherever
+its engine runs.
 No KratosForge package is needed to run it.
 
 Forge Blocks are in **Preview**. There's no notebook panel yet, because it needs an approved design. Today you
@@ -29,6 +30,7 @@ Each block has Polars, DuckDB and PySpark versions.
 fabric-desktop blocks list                               # every block and where it is verified
 fabric-desktop blocks list --search duplicate
 fabric-desktop blocks show quality.required_fields       # parameters, outputs, limits, compatibility
+fabric-desktop blocks matrix                             # each block on This PC, Fabric, Databricks, Snowflake
 fabric-desktop blocks generate quality.required_fields --engine polars \
     --config '{"source": "customers", "columns": ["customer_id", "email"], "max_failure_pct": 5}'
 fabric-desktop blocks verify quality.required_fields     # run its tests on this PC
@@ -48,9 +50,26 @@ Each block shows a status per place it can run:
 - **verified**: its tests ran green there and the run is recorded (Polars and DuckDB on this PC are checked
   on every change; Apache Spark 4.1 was run on a PC with Spark installed).
 - **partial**: runs with a stated difference, such as a time zone setting.
-- **unverified**: expected to run, not yet run there. Fabric and Databricks are unverified until a live
-  test run is recorded.
+- **unverified**: expected to run, not yet run there. Fabric, Databricks and Snowflake are unverified until a
+  live test run is recorded.
 - **unsupported**: known not to work there.
+
+## Where each block runs
+
+KratosForge helps you build and test a step on your PC, then carry the same code to the platform your team
+uses. `fabric-desktop blocks matrix` shows every block on four platforms, and `blocks matrix BLOCK` lists
+each runtime with its note.
+
+| Platform | Polars or DuckDB code | PySpark code |
+| --- | --- | --- |
+| This PC | Runs in KratosForge or any Python | Runs where Apache Spark is installed |
+| Microsoft Fabric | Fabric Python notebook | Fabric Spark (Runtime 2.0) |
+| Databricks | Python notebook, after `%pip install` of the engine | Classic or serverless compute |
+| Snowflake | Snowflake Notebook on Container Runtime, after `pip install` of the engine (an admin attaches an external access integration so the notebook can reach the package index) | Snowpark Connect for Apache Spark (check its list of supported PySpark APIs) |
+
+A platform's status is the best status of its runtimes, and each engine's status is listed beside it. A
+runtime a block doesn't name is still shown, as unverified, so no platform is left blank. Nothing in the
+matrix claims a cloud run that hasn't been recorded.
 
 ## Libraries
 

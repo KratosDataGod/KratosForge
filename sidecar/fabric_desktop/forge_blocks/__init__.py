@@ -33,15 +33,24 @@ ENGINES = {
     "duckdb": "DuckDB",
     "pyspark": "PySpark",
 }
-# Where code can run. Status per block comes from verification.json (recorded runs) and the
-# block's own ``partial``/``unsupported`` notes; anything else is "unverified".
+# Where code can run, grouped by platform. Status per block comes from verification.json (recorded runs)
+# and the block's own ``partial``/``unsupported`` notes; anything else is "unverified". A runtime a block
+# doesn't list in its block.json is still shown for its engine (unverified), so every block says how it
+# carries to each platform. KratosForge writes the code; each platform runs it.
+PLATFORMS = {"this_pc": "This PC", "fabric": "Microsoft Fabric", "databricks": "Databricks", "snowflake": "Snowflake"}
 RUNTIMES = {
-    "local_polars": {"label": "This PC: Polars", "engine": "polars", "cloud": False},
-    "local_duckdb": {"label": "This PC: DuckDB", "engine": "duckdb", "cloud": False},
-    "local_spark": {"label": "This PC: Apache Spark 4.1 (if installed)", "engine": "pyspark", "cloud": False},
-    "fabric_python": {"label": "Fabric Python notebook", "engine": "polars|duckdb", "cloud": True},
-    "fabric_spark": {"label": "Fabric Spark (Runtime 2.0)", "engine": "pyspark", "cloud": True},
-    "databricks_spark": {"label": "Databricks (classic or serverless)", "engine": "pyspark", "cloud": True},
+    "local_polars": {"label": "This PC: Polars", "engine": "polars", "platform": "this_pc", "cloud": False},
+    "local_duckdb": {"label": "This PC: DuckDB", "engine": "duckdb", "platform": "this_pc", "cloud": False},
+    "local_spark": {"label": "This PC: Apache Spark 4.1 (if installed)", "engine": "pyspark", "platform": "this_pc", "cloud": False},
+    "fabric_python": {"label": "Fabric Python notebook", "engine": "polars|duckdb", "platform": "fabric", "cloud": True},
+    "fabric_spark": {"label": "Fabric Spark (Runtime 2.0)", "engine": "pyspark", "platform": "fabric", "cloud": True},
+    "databricks_python": {"label": "Databricks notebook, Python (%pip install the engine)", "engine": "polars|duckdb",
+                          "platform": "databricks", "cloud": True},
+    "databricks_spark": {"label": "Databricks (classic or serverless)", "engine": "pyspark", "platform": "databricks", "cloud": True},
+    "snowflake_python": {"label": "Snowflake Notebook on Container Runtime (pip install the engine; needs an external "
+                                  "access integration)", "engine": "polars|duckdb", "platform": "snowflake", "cloud": True},
+    "snowflake_spark": {"label": "Snowflake, Snowpark Connect for Spark (not every PySpark API is supported)",
+                        "engine": "pyspark", "platform": "snowflake", "cloud": True},
 }
 STATUSES = ("verified", "partial", "unverified", "unsupported")
 CATEGORIES = {
@@ -362,6 +371,38 @@ def read_marker(code: str) -> dict[str, Any] | None:
     return {"id": m.group(1), "version": m.group(2), "engine": m.group(3), "config": config}
 
 
+_RANK = {"verified": 3, "partial": 2, "unverified": 1, "unsupported": 0}
+
+
+def portability(block_id: str) -> dict[str, dict[str, Any]]:
+    """{platform: {"status", "engines": {engine: status}, "runtimes": [...]}}: how a block carries to each
+    platform. A platform's status is its best runtime's, so "verified" on Fabric means some Fabric runtime
+    has a recorded green run; each engine's own status is listed beside it."""
+    out: dict[str, dict[str, Any]] = {p: {"label": label, "status": "unsupported", "engines": {}, "runtimes": []}
+                                      for p, label in PLATFORMS.items()}
+    for engine, rows in compatibility(block_id).items():
+        for rt, row in rows.items():
+            slot = out[row["platform"]]
+            slot["runtimes"].append({"runtime": rt, "engine": engine, **row})
+            best = slot["engines"].get(engine)
+            if best is None or _RANK[row["status"]] > _RANK[best]:
+                slot["engines"][engine] = row["status"]
+            if _RANK[row["status"]] > _RANK[slot["status"]]:
+                slot["status"] = row["status"]
+    return out
+
+
+def matrix() -> list[dict[str, Any]]:
+    """Every block's portability, one row per block: {"id", "name", "category", platform: status, ...}."""
+    rows = []
+    for item in catalog():
+        p = portability(item["id"])
+        rows.append({"id": item["id"], "name": item["name"], "category": item["category"],
+                     **{plat: p[plat]["status"] for plat in PLATFORMS},
+                     "engines": {plat: p[plat]["engines"] for plat in PLATFORMS}})
+    return rows
+
+
 @cache
 def _verification() -> dict[str, Any]:
     path = resources.files(__package__) / "verification.json"
@@ -373,15 +414,19 @@ def _verification() -> dict[str, Any]:
 
 
 def compatibility(block_id: str) -> dict[str, dict[str, dict[str, Any]]]:
-    """{engine: {runtime: {"status", "label", "note"}}}: verified only where a recorded test run passed
-    on that runtime; partial or unsupported where the block says so; unverified everywhere else."""
+    """{engine: {runtime: {"status", "label", "platform", "note"}}}: verified only where a recorded test run
+    passed on that runtime; partial or unsupported where the block says so; unverified everywhere else,
+    including every runtime of the engine the block doesn't list."""
     b = get(block_id)
     recorded = _verification().get(f"{b.id}@{b.version}", {})
     out: dict[str, dict[str, dict[str, Any]]] = {}
     for engine, impl in b.data["implementations"].items():
         rows: dict[str, dict[str, Any]] = {}
-        for rt in impl["runtimes"]:
-            row = {"label": RUNTIMES[rt]["label"], "status": "unverified", "note": "Not run on this runtime yet."}
+        listed = list(impl["runtimes"])
+        others = [rt for rt, r in RUNTIMES.items() if engine in r["engine"].split("|") and rt not in listed]
+        for rt in listed + others:
+            row = {"label": RUNTIMES[rt]["label"], "platform": RUNTIMES[rt]["platform"], "status": "unverified",
+                   "note": "Not run on this runtime yet."}
             if rt in impl.get("unsupported", {}):
                 row.update(status="unsupported", note=impl["unsupported"][rt])
             elif rt in impl.get("partial", {}):

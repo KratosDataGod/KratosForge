@@ -119,6 +119,15 @@ def _hosts_set_by_it() -> bool:
     return app_settings.load()["lineage_hosts"]["source"] == "policy"
 
 
+def _hosts_unknown() -> bool:
+    """Whether Group Policy may set this PC's lineage hosts but couldn't be read just now. Then no policy list
+    applies at all (app_settings leaves a trust-widening setting at its default while it's unknown), which for
+    an agent would mean agent.toml's list alone, wider than the one IT may have fixed (WR-454)."""
+    from .. import app_settings
+    unknown = app_settings.group_policy_unknown()
+    return bool(unknown) and app_settings._unknown("lineage_hosts", unknown)
+
+
 def pc_hosts() -> list[str]:
     """The catalog hosts the person said yes to on this PC (app settings ``lineage_hosts``)."""
     from .. import app_settings
@@ -199,6 +208,9 @@ def _send(project: Any, env: str, store: Any, results: list[dict[str, Any]], htt
     if not _policy_allows():
         return _refuse(finished, OFF_BY_POLICY)
     if agent_hosts is not None:
+        if _hosts_unknown():  # IT's list may be fixed but can't be read: an agent sends nowhere (WR-454)
+            return _refuse(finished, f"Group Policy's lineage hosts couldn't be read just now, so nothing was sent to "
+                                     f"{host}. The next run tries again.")
         if _hosts_set_by_it() and host not in pc_hosts():  # IT's list binds agents too (WR-451)
             from .. import app_settings
             return _refuse(finished, f"{host} isn't one of the catalogs your organization lets this PC send lineage to, "

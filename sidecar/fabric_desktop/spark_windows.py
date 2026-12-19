@@ -405,6 +405,12 @@ def _aggregate_names() -> frozenset[str]:
     return frozenset(r[0] for r in rows)
 
 
+def is_aggregate(node: exp.Expression) -> bool:
+    """Whether ``node`` is an aggregate call: sqlglot's, or one it reads as a plain call (kurtosis_pop)."""
+    return isinstance(node, exp.AggFunc) or (isinstance(node, exp.Anonymous)
+                                             and node.name.lower() in _aggregate_names())
+
+
 def _close(text: str, open_at: int) -> int:
     """The index just past the bracket that closes the one at ``open_at``, skipping quoted text; -1 if none."""
     depth, i, n = 0, open_at, len(text)
@@ -446,6 +452,16 @@ def _first_aggregate(text: str, start: int = 0) -> tuple[int, int] | None:
             end = filtered
         return m.start(), end
     return None
+
+
+def over_each(text: str, window: str) -> str | None:
+    """``text`` with ``OVER (window)`` on each aggregate call in it, for this engine's own rewrite of one Spark
+    aggregate into several (F.skewness's CASE over count, var_pop and skewness), or None if it has none (WR-1060)."""
+    out, at = [], 0
+    while (span := _first_aggregate(text, at)) is not None:
+        out.append(f"{text[at:span[1]]} OVER ({window})")
+        at = span[1]
+    return "".join(out) + text[at:] if out else None
 
 
 def over_wrapped(text: str, window: str, one_call: bool = False) -> str | None:

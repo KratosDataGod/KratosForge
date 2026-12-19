@@ -309,6 +309,9 @@ _AGGREGATES: dict[str, Callable[..., exp.Expression | None]] = {
 _SKEWNESS = ("CASE WHEN COUNT(fj_arg0) < 2 OR VAR_POP(fj_arg0) = 0 THEN NULL WHEN COUNT(fj_arg0) = 2 THEN 0.0 "
              "ELSE SKEWNESS(fj_arg0) * (COUNT(fj_arg0) - 2) / SQRT(COUNT(fj_arg0) * (COUNT(fj_arg0) - 1)) END")
 _KURTOSIS = "CASE WHEN COUNT(fj_arg0) < 1 OR VAR_POP(fj_arg0) = 0 THEN NULL ELSE KURTOSIS_POP(fj_arg0) END"
+# Spark's corr is NULL for fewer than two pairs or no spread on either side; DuckDB's is NaN there
+_CORR = ("CASE WHEN REGR_SXX(fj_arg0, fj_arg1) = 0 OR REGR_SYY(fj_arg0, fj_arg1) = 0 THEN NULL "
+         "ELSE CORR(fj_arg0, fj_arg1) END")
 
 # Generators in a select list: one row per element, columns named as Spark names them. An empty or
 # NULL array gives one row of NULLs for the _outer forms.
@@ -1795,6 +1798,7 @@ def _typed() -> list[tuple[type, Callable[..., exp.Expression | None]]]:
         ("Inline", _template(_INLINE, 1)),
         ("Kurtosis", _template(_KURTOSIS, 1)),
         ("Skewness", _template(_SKEWNESS, 1)),
+        ("Corr", _template(_CORR, 2)),
         ("Nanvl", _template("CASE WHEN ISNAN(CAST(fj_arg0 AS DOUBLE)) THEN CAST(fj_arg1 AS DOUBLE) "
                             "ELSE CAST(fj_arg0 AS DOUBLE) END", 2)),
         ("Negative", _template("(-fj_arg0)", 1)),
@@ -2324,9 +2328,50 @@ def _rewrite(statement: exp.Expression) -> exp.Expression:
             if isinstance(node, exp.ExplodeOuter) and isinstance(node.parent, exp.Select):
                 replacement = cast(exp.Expression, exp.alias_(replacement, "col"))  # Spark names explode_outer's column col
             node.replace(replacement)
+            _aggregates_take_window(replacement)
     _lateral_rows(statement)
     _no_duckdb_hash(statement)
     return statement
+
+
+def _aggregates_take_window(replacement: exp.Expression) -> None:
+    """skewness(x) OVER (w) or FILTER (...) once skewness is a CASE over several aggregates: DuckDB takes
+    OVER and FILTER only on an aggregate call, so each aggregate in the CASE gets them (WR-1060)."""
+    from .spark_windows import is_aggregate
+    if is_aggregate(replacement):
+        return
+    chain: list[exp.Expression] = []
+    top: exp.Expression = replacement
+    while isinstance(top.parent, (exp.Filter, exp.Window)) and top.parent.this is top:
+        top = cast(exp.Expression, top.parent)
+        chain.append(top)
+    found = [cast(exp.Expression, n) for n in replacement.find_all(exp.Func)]
+    calls = [n for n in found if is_aggregate(n) and not any(is_aggregate(a) for a in _ancestors(n, replacement))]
+    if not chain or not calls:
+        return
+    shells = []
+    for wrapper in chain:  # each wrapper without the CASE inside it, copied once per aggregate
+        inner = wrapper.this
+        wrapper.set("this", None)
+        shells.append(wrapper.copy())
+        wrapper.set("this", inner)
+    for call in calls:
+        wrapped: exp.Expression = call.copy()
+        for shell in shells:
+            outer = shell.copy()
+            outer.set("this", wrapped)
+            wrapped = outer
+        call.replace(wrapped)
+    top.replace(replacement)
+
+
+def _ancestors(node: exp.Expression, stop: exp.Expression) -> list[exp.Expression]:
+    """The nodes above ``node`` up to and including ``stop``."""
+    out: list[exp.Expression] = []
+    while node is not stop and node.parent is not None:
+        node = cast(exp.Expression, node.parent)
+        out.append(node)
+    return out
 
 
 def _lateral_rows(statement: exp.Expression) -> None:

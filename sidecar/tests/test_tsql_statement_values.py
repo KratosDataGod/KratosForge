@@ -176,3 +176,42 @@ def test_delete_with_a_where_still_runs(engine):
                           "DELETE FROM dbo.wr748_keep WHERE a IN (SELECT TOP (1) a FROM dbo.wr748_keep ORDER BY a);"),
                    dialect="tsql")
     assert first(engine, "SELECT a FROM dbo.wr748_keep") == 2
+
+
+@pytest.mark.parametrize("sql", ["SELECT f % 2 FROM dbo.wr748_floats", "SELECT r % 2 FROM dbo.wr748_floats",
+                                 "SELECT (f * 1) % 2 FROM dbo.wr748_floats", "SELECT 7 % (r + 1) FROM dbo.wr748_floats",
+                                 "SELECT d FROM dbo.wr748_floats WHERE f % 2 = 1.5"])
+def test_modulo_of_a_float_column_is_refused(engine, sql):
+    """A FLOAT or REAL column stops as a written float does: DuckDB's type of the column decides as the query runs."""
+    engine.execute(_table("wr748_floats", "CREATE TABLE dbo.wr748_floats (f FLOAT, r REAL, d DECIMAL(5, 1), i INT);",
+                          "INSERT INTO dbo.wr748_floats VALUES (5.5, 5.5, 5.5, 5);"), dialect="tsql")
+    with pytest.raises(Exception, match="% takes integers and decimals, and one side here is a float"):
+        engine.execute(sql, dialect="tsql")
+
+
+@pytest.mark.parametrize("sql, want", [("SELECT d % 2 FROM dbo.wr748_cols", "1.5"), ("SELECT i % 2 FROM dbo.wr748_cols", 1),
+                                       ("SELECT (d + i) % 3 FROM dbo.wr748_cols", "1.5")])
+def test_modulo_of_decimal_and_int_columns_still_runs(engine, sql, want):
+    engine.execute(_table("wr748_cols", "CREATE TABLE dbo.wr748_cols (d DECIMAL(5, 1), i INT);",
+                          "INSERT INTO dbo.wr748_cols VALUES (5.5, 5);"), dialect="tsql")
+    assert str(first(engine, sql)) == str(want)
+
+
+@pytest.mark.parametrize("sql, verb", [
+    ("DELETE TOP (1) wr748_tops WHERE a = 1", "DELETE"),
+    ("DELETE TOP (1) PERCENT FROM dbo.wr748_tops", "DELETE"),
+    ("UPDATE TOP (1) dbo.wr748_tops SET a = 9", "UPDATE"),
+    ("INSERT TOP (1) INTO dbo.wr748_tops SELECT a FROM dbo.wr748_tops", "INSERT"),
+])
+def test_top_in_a_change_is_refused_by_name(engine, sql, verb):
+    engine.execute(_table("wr748_tops", "CREATE TABLE dbo.wr748_tops (a INT);",
+                          "INSERT INTO dbo.wr748_tops VALUES (1), (2);"), dialect="tsql")
+    with pytest.raises(ValueError, match=rf"{verb} TOP \(n\) isn't mapped"):
+        engine.execute(sql, dialect="tsql")
+    assert engine.execute("SELECT a FROM dbo.wr748_tops ORDER BY a", dialect="tsql")["rows"] == [[1], [2]]
+
+
+def test_a_table_named_top_isnt_given_the_top_message(engine):
+    with pytest.raises(ValueError) as caught:
+        engine.execute("DELETE [TOP] WHERE id = 2", dialect="tsql")
+    assert "TOP (n)" not in str(caught.value)

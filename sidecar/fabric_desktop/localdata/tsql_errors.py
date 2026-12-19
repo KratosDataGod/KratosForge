@@ -41,6 +41,7 @@ _OBJECT = [
                r"does not exist\."),
     re.compile(r"^Catalog Error: Table with name (?P<name>\S+) does not exist!"),
 ]
+_REFUSED = "This T-SQL can't be run on the local engine: "  # WR-748: a refusal raised as the query runs
 _RAISED = "Invalid Input Error: "  # how DuckDB's error() gives a message the translator wrote in SQL Server's words
 _INTEGERS = {"INT32": "int", "INT64": "bigint", "INT16": "smallint", "UINT8": "tinyint"}
 _ARITHMETIC = re.compile(r"^Out of Range Error: Overflow in (?:addition|subtraction|multiplication) of "
@@ -160,8 +161,9 @@ def warehouse(message: str, sql: str, kind: str) -> str | None:
     """SQL Server's message for DuckDB's ``message`` from statement ``sql`` of ``kind``, or None when there isn't
     one that's certain."""
     first = message.strip().split("\n", 1)[0]
-    if first.startswith(_RAISED) and numbered(own := message.strip()[len(_RAISED):]) != own:
-        return own  # the translator's own words, such as "Divide by zero error encountered."
+    if first.startswith(_RAISED) and (numbered(own := message.strip()[len(_RAISED):]) != own
+                                      or own.startswith(_REFUSED)):
+        return own  # the translator's own words: "Divide by zero error encountered.", or a refusal as the query runs
     if (arithmetic := _arithmetic(first, sql)) is not None:
         return arithmetic
     for pattern in _COLUMN:

@@ -279,6 +279,8 @@ REFUSED_IN_THE_DOCS = {
     "POWER": "SELECT POWER(2.5, 2)",
     "%": "SELECT 5.5E0 % 2",  # WR-748: a float, which language-elements/modulo-transact-sql doesn't take
     "DELETE TOP (n)": "DELETE TOP (1) FROM dbo.t",  # WR-748
+    "UPDATE TOP (n)": "UPDATE TOP (1) dbo.t SET a = 1",  # WR-748
+    "INSERT TOP (n)": "INSERT TOP (1) INTO dbo.t SELECT 1",  # WR-748
     "DEGREES": "SELECT DEGREES(1.0)",
     "RADIANS": "SELECT RADIANS(-45.01)",
     "SYSDATETIMEOFFSET": "SELECT SYSDATETIMEOFFSET()",

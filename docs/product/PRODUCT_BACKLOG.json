@@ -1250,7 +1250,7 @@
       "id": "PB-026",
       "title": "Notebook debugger",
       "category": "SQL, Python, and Notebook Development",
-      "problem": "There are no breakpoints, stepping or watches; competitors (Databricks, Snowflake, VS Code) offer debugging.",
+      "problem": "There are no breakpoints, stepping or watches, while Databricks, Snowflake and VS Code already offer debugging.",
       "capability": "Breakpoints and stepping in the process kernel, planned by the Prove program.",
       "evidence": [
         "No debugger code",

@@ -584,7 +584,7 @@ When a project runs T-SQL on this PC, NULLs, ties and window functions give a wa
 | `NTILE(n)` | Groups that differ by one row, the larger ones first: `NTILE(2)` of 5 rows is 1, 1, 1, 2, 2. `NTILE(0)`, a negative `n` and `NTILE(2.5)` stop, as T-SQL takes a positive `int` or `bigint` (WR-281) |
 | `LAG` and `LEAD` of a value of another type than the default | The answer has the value's type, so `LAG(int_column, 1, 2.5)` gives `2`, cut toward zero as T-SQL converts it. An offset of `1.7` is `1` (a `bigint`), and a negative offset stops, written or worked out as the query runs, where the local engine looked the other way |
 | A ranking or analytic function without `ORDER BY` in `OVER`: `ROW_NUMBER() OVER ()` | `Msg 4112, Level 16: The function 'ROW_NUMBER' must have an OVER clause with ORDER BY.` For `RANK`, `DENSE_RANK`, `NTILE`, `CUME_DIST`, `PERCENT_RANK`, `LAG`, `LEAD`, `FIRST_VALUE` and `LAST_VALUE` too |
-| `COUNT(DISTINCT x) OVER ()` | `Msg 10759, Level 16: Use of DISTINCT is not allowed with the OVER clause.` |
+| `COUNT(DISTINCT x) OVER ()` | `Msg 10759, Level 15: Use of DISTINCT is not allowed with the OVER clause.` |
 | `PERCENTILE_CONT` and `PERCENTILE_DISC` checks | The percentile must be from `0.0` to `1.0` (the local engine read `-0.5` as counted from the other end), `PERCENTILE_CONT` takes numbers (a `bit` too) in its `ORDER BY`, and the `OVER` takes only `PARTITION BY`. Without `OVER` each is an aggregate, as in a Fabric Warehouse |
 | `MIN`, `MAX`, `SUM`, `AVG` of a `bit` | `Msg 8117, Level 16: Operand data type bit is invalid for min operator.` (`max`, `sum`, `avg`). `SUM` and `AVG` of text or a date stop too |
 | `STRING_AGG` of a number, a `float` or a `bit` | Each value as T-SQL's text: a float in style 0 (`3`, `1e+007`), a bit as `1` or `0`, and `NULL`s left out with their separator |
@@ -1040,8 +1040,8 @@ When a project runs T-SQL on this PC, a built-in function called with a number o
 
 | A warehouse says | When |
 | --- | --- |
-| `Msg 174, Level 16: The ceiling function requires 1 argument(s).` | A function that takes a fixed number of arguments, called with another number: `CEILING(1, 2, 3)`, `DAY()`, `GETDATE(1)` |
-| `Msg 189, Level 16: The round function requires 2 to 3 arguments.` | A function with optional arguments, called with too few or too many: `ROUND(1)`, `EOMONTH()`, `CONCAT('a')` (2 to 254) |
+| `Msg 174, Level 15: The ceiling function requires 1 argument(s).` | A function that takes a fixed number of arguments, called with another number: `CEILING(1, 2, 3)`, `DAY()`, `GETDATE(1)` |
+| `Msg 189, Level 15: The round function requires 2 to 3 arguments.` | A function with optional arguments, called with too few or too many: `ROUND(1)`, `EOMONTH()`, `CONCAT('a')` (2 to 254) |
 | `The function 'RANK' must have an OVER clause.` | `ROW_NUMBER`, `RANK`, `DENSE_RANK`, `NTILE`, `CUME_DIST`, `PERCENT_RANK`, `LAG`, `LEAD`, `FIRST_VALUE` or `LAST_VALUE` without `OVER` |
 
 Refused by name, with the local engine's own words: `CAST` or `TRY_CAST` with a comma (`TRY_CAST('a', 'b')`), `GROUPING_ID()` with no column, `CURRENT_DATE(...)` with brackets, `GROUPING` and `GROUPING_ID` in a query with no `GROUP BY`, and `PERCENTILE_CONT` or `PERCENTILE_DISC` without `WITHIN GROUP`.

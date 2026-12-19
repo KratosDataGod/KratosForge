@@ -22,6 +22,8 @@ WR-738: the commonest mistakes after those, each with its own severity (147, 109
 is 11): 8120, 147, 213, 109, 110, 120, 121, 2714, 3701, 512, 205, 4104, 2760 and 1011. SQL Server's state isn't
 given, because Microsoft Learn's list of errors doesn't give it.
 WR-739: 1033, 145, 8155, 8156, 4511 and 4506, raised in SQL Server's words by tsql_shapes before anything runs.
+WR-794: 174, 189 and 10759 are Level 15, as Microsoft Learn's list of errors gives them; 4112 stays 16, as it
+gives that one.
 """
 
 from __future__ import annotations
@@ -76,11 +78,11 @@ _NUMBERS = [
     # WR-281: the translator's own words for these (tsql.py, tsql_windows.py)
     (re.compile(r"^Operand data type bit is invalid for (?:min|max|sum|avg|stdev|stdevp|var|varp) operator\.$"), 8117, 16),
     (re.compile(r"^The function '[A-Z_]+' must have an OVER clause with ORDER BY\.$"), 4112, 16),
-    (re.compile(r"^Use of DISTINCT is not allowed with the OVER clause\.$"), 10759, 16),
+    (re.compile(r"^Use of DISTINCT is not allowed with the OVER clause\.$"), 10759, 15),
     (re.compile(r"^Arithmetic overflow error converting expression to data type \w+\.$"), 8115, 16),
     (re.compile(r"^Arithmetic overflow error for type int, value = -?\d+\.\d{6}\.$"), 232, 16),
-    (re.compile(r"^The \w+ function requires \d+ argument\(s\)\.$"), 174, 16),  # WR-278 (tsql_arity)
-    (re.compile(r"^The \w+ function requires \d+ to \d+ arguments\.$"), 189, 16),
+    (re.compile(r"^The \w+ function requires \d+ argument\(s\)\.$"), 174, 15),  # WR-278 (tsql_arity)
+    (re.compile(r"^The \w+ function requires \d+ to \d+ arguments\.$"), 189, 15),
     (re.compile(r"^Conversion failed when converting the n?varchar value '.*' to data type \w+\.$", re.DOTALL), 245, 16),
     (re.compile(r"^The conversion of the n?varchar value '.*' overflowed an int column\.$", re.DOTALL), 248, 16),
     (re.compile(r"^Error converting data type varchar to (?:numeric|float|real)\.$"), 8114, 16),

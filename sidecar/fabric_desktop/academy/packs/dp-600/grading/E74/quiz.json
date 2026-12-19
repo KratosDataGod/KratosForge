@@ -11,7 +11,7 @@
         },
         {
           "id": "b",
-          "text": "`where SiteId =~ \"north-03\"`"
+          "text": "`where SiteId in (\"north-03\")`"
         },
         {
           "id": "c",
@@ -19,11 +19,11 @@
         },
         {
           "id": "d",
-          "text": "`where SiteId in (\"north-03\")`"
+          "text": "`where SiteId =~ \"north-03\"`"
         }
       ],
       "answer": [
-        "b"
+        "d"
       ],
       "explanation": "`==` and `in` are case-sensitive, as is any operator with the `_cs` suffix. `=~` is the case-insensitive equals.",
       "source": "https://learn.microsoft.com/en-us/kusto/query/datatypes-string-operators"
@@ -147,11 +147,11 @@
       "options": [
         {
           "id": "a",
-          "text": "3.75"
+          "text": "5"
         },
         {
           "id": "b",
-          "text": "5"
+          "text": "3.75"
         },
         {
           "id": "c",
@@ -163,7 +163,7 @@
         }
       ],
       "answer": [
-        "b"
+        "a"
       ],
       "explanation": "Aggregates ignore null values, so avg() sums the three non-null readings and divides by three.",
       "source": "https://learn.microsoft.com/en-us/kusto/query/summarize-operator"

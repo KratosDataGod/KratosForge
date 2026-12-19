@@ -31,7 +31,7 @@
     {
       "id": "q2",
       "type": "single",
-      "stem": "Every alarm must come back with its pump's site, and Pumps is small. Which query fits best?",
+      "stem": "Every alarm's PumpId exists in Pumps, and every alarm must come back with its pump's site. Pumps is small. Which query fits best?",
       "options": [
         {
           "id": "a",

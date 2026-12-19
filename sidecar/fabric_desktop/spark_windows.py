@@ -246,10 +246,11 @@ def check_distinct(window: exp.Expression) -> None:
 
 AGGREGATE_INSIDE = ("{expr} has an aggregate inside it, but only an aggregate or window function called on its own "
                     "can take a window (.over), so nothing ran. Spark stops on it too ([MISSING_GROUP_BY]). Put "
-                    ".over(w) on the aggregate and the rest around it, as F.expr(\"sum(x)\").over(w) + 1, and name "
+                    ".over(w) on the aggregate and the rest around it, such as F.expr(\"sum(x)\").over(w) + 1, and name "
                     "the result with .alias(...) after .over(w).")
 NOT_WINDOWED = ("{expr} isn't an aggregate or a window function, so it can't take a window (.over) and nothing ran. "
-                "Spark stops on it too ([UNSUPPORTED_EXPR_FOR_WINDOW]).")
+                "Spark stops on it too ([UNSUPPORTED_EXPR_FOR_WINDOW]). Drop .over(w), or put it on an aggregate such "
+                "as F.max(...) instead.")
 _WINDOWED = (exp.AggFunc, exp.RowNumber)  # sqlglot's other window functions (rank, lag, ...) are AggFuncs
 _PASSED = (exp.Paren, exp.Filter, exp.IgnoreNulls, exp.RespectNulls, exp.WithinGroup)
 
@@ -269,8 +270,8 @@ def check_over(column: exp.Expression, spark: bool, shown: str | None = None) ->
         if spark:
             check_distinct(exp.Window(this=top))
         return isinstance(top, _WINDOWED)
-    if not spark and isinstance(top, exp.Func):
-        return False
+    if not spark and isinstance(top, exp.Func) and not any(True for _ in top.find_all(*_WINDOWED)):
+        return False  # a call with no aggregate inside: DuckDB says what's wrong with it
     shown = shown or column.sql("spark" if spark else "duckdb")
     if any(True for _ in top.find_all(*_WINDOWED)):
         raise ValueError(AGGREGATE_INSIDE.format(expr=shown))

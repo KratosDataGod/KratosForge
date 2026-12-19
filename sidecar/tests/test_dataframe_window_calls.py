@@ -45,6 +45,9 @@ REFUSED = [
     ('F.expr("sum(x) AS s").over(w)', "MISSING_GROUP_BY", "sum(x) AS s"),
     ('F.expr("percentile(DISTINCT x, 0.5) AS p").over(w)', "MISSING_GROUP_BY", None),
     ('(F.sum("x") + 1).over(w)', "MISSING_GROUP_BY", None),
+    ('F.coalesce(F.sum("x"), F.lit(0)).over(w)', "MISSING_GROUP_BY", None),
+    ('F.abs(F.sum("x")).over(w)', "MISSING_GROUP_BY", None),
+    ('F.sort_array(F.collect_list("x")).over(w)', "MISSING_GROUP_BY", None),
     ('F.expr("x + 1").over(w)', "UNSUPPORTED_EXPR_FOR_WINDOW", "x + 1"),
     ('F.expr("x").over(w)', "UNSUPPORTED_EXPR_FOR_WINDOW", None),
     ('F.expr("upper(g)").over(w)', "UNSUPPORTED_EXPR_FOR_WINDOW", "upper(g)"),
@@ -86,6 +89,17 @@ def test_refused_as_spark(ns, column, code, named):
     assert "Parser Error" not in str(caught.value)
     if named is not None:  # the notebook's own text, not its DuckDB rewrite
         assert str(caught.value).startswith(named)
+
+
+def test_refusals_say_what_to_do(ns):
+    with pytest.raises(ValueError) as inside:
+        _rows(ns, 'F.expr("sum(x) + 1").over(w)')
+    assert 'such as F.expr("sum(x)").over(w) + 1' in str(inside.value)
+    with pytest.raises(ValueError) as plain:
+        _rows(ns, 'F.expr("x + 1").over(w)')
+    assert str(plain.value).endswith(
+        "Drop .over(w), or put it on an aggregate such as F.max(...) instead."
+    )
 
 
 ANSWERED = [

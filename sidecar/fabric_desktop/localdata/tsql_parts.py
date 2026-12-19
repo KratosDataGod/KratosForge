@@ -18,7 +18,7 @@ from collections.abc import Callable
 
 from sqlglot import exp
 
-from . import tsql_clock, tsql_datebucket, tsql_grouping, tsql_isdate, tsql_soundex
+from . import tsql_clock, tsql_datebucket, tsql_grouping, tsql_isdate, tsql_soundex, tsql_uniques
 
 _NOT_YET = "This T-SQL can't be run on the local engine: "
 _ARGUMENTS = {"DATETIME2FROMPARTS": 8, "SMALLDATETIMEFROMPARTS": 5}
@@ -184,6 +184,7 @@ def rewrite(tree: exp.Expression, columns: dict[str, dict[str, dict[str, str]]] 
     _guard_lambda_names(tree, columns)
     types = _read_columns(tree, columns)
     tsql_grouping.rewrite(tree)  # WR-746: GROUPING is a tinyint, GROUPING_ID an int
+    tsql_uniques.rewrite(tree, types)  # WR-749: APPROX_COUNT_DISTINCT counts exactly; a GUID as text is upper case
     tsql_clock.clocks(tree)  # WR-744: GETDATE() and the rest as their T-SQL types
     tsql_clock.date_parts(tree, types)  # WR-744: YEAR, MONTH and DAY of a time
     for parts in reversed(list(tree.find_all(exp.TimestampFromParts))):  # WR-744: DATETIMEFROMPARTS

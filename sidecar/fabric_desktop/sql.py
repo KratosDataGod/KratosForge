@@ -2196,7 +2196,7 @@ def spark_stamp_text_sql(value: str) -> str:
     trimmed = f"regexp_replace(CAST({value} AS VARCHAR), '{_TEXT_EDGES}', '', 'g')"
     year_month = _TEXT_YEAR_MONTH.pattern
     hour = _TEXT_HOUR.pattern
-    return (f"(LIST_TRANSFORM([{trimmed}], kf_tt -> CASE "
+    return (f"(LIST_TRANSFORM([{trimmed}], lambda kf_tt: CASE "
             f"WHEN regexp_full_match(kf_tt, '{year_month}') THEN regexp_extract(kf_tt, '{year_month}', 1) || '-' || "
             f"lpad(COALESCE(NULLIF(regexp_extract(kf_tt, '{year_month}', 2), ''), '1'), 2, '0') || '-01' "
             f"WHEN regexp_full_match(kf_tt, '{hour}') THEN regexp_extract(kf_tt, '{hour}', 1) || ' ' || "
@@ -2204,10 +2204,13 @@ def spark_stamp_text_sql(value: str) -> str:
             f"WHEN regexp_matches(kf_tt, '^\\+[0-9]{{4}}-') THEN substr(kf_tt, 2) ELSE kf_tt END))[1]")
 
 
-def spark_ansi_date_cast(value: str) -> str:
+def spark_ansi_date_cast(value: str, stop: bool = True) -> str:
     """Databricks SQL's CAST(value AS DATE): text read as Spark reads a date (spark_builtins_sql.spark_text_date), and
-    text that isn't one stops with Spark's CAST_INVALID_INPUT; any other type keeps DuckDB's cast."""
+    text that isn't one stops with Spark's CAST_INVALID_INPUT; any other type keeps DuckDB's cast. Without ``stop``
+    (inside try(), whose DuckDB TRY refuses ERROR() as volatile) such text is NULL, as try() gives."""
     read = spark_builtins_sql.spark_text_date(value)
+    if not stop:
+        return f"CASE WHEN typeof({value}) = 'VARCHAR' THEN {read} ELSE TRY_CAST({value} AS DATE) END"
     return (f"CASE WHEN typeof({value}) = 'VARCHAR' THEN (LIST_TRANSFORM([{{'t': {value}, 'd': {read}}}], kf_a -> "
             f"CASE WHEN kf_a.t IS NOT NULL AND kf_a.d IS NULL THEN CAST(ERROR({spark_builtins_sql._DATE_MALFORMED}) "
             f"AS DATE) ELSE kf_a.d END))[1] ELSE CAST({value} AS DATE) END")
@@ -2726,7 +2729,7 @@ def spark_integer_casts(statement: exp.Expression) -> exp.Expression:
         elif kind == exp.DataType.Type.DATE and mode == "ansi" and spark_builtins_sql._ANSI.get() and _may_be_text(source):
             # Databricks SQL reads a column's text as a date by Spark's rules too (WR-939), and text that isn't one
             # stops with CAST_INVALID_INPUT; DuckDB's cast stopped with its own message
-            write = functools.partial(spark_ansi_date_cast)
+            write = functools.partial(spark_ansi_date_cast, stop=not _inside_try(node))
         elif kind in _BINARY_CASTS and not (isinstance(source, exp.Literal) and source.is_string):
             write = functools.partial(spark_binary_cast)
         elif kind in _DOUBLE_CASTS and not (isinstance(source, exp.Literal) and not source.is_string):

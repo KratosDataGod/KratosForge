@@ -251,3 +251,10 @@ def test_databricks_sql_names_a_date_it_cant_read(databricks, text):
     )
     with pytest.raises(Exception, match=r"\[CAST_INVALID_INPUT\]"):  # noqa: PT011
         databricks._con.sql(databricks._sql(query, "databricks")).fetchall()
+
+
+def test_databricks_sql_try_reads_a_date_or_gives_null(databricks):
+    """Inside Databricks' try() a date it can't read is NULL rather than CAST_INVALID_INPUT; DuckDB's TRY refused ERROR()."""
+    query = "SELECT try(CAST(c AS DATE)) FROM VALUES ('2024-02'), ('x') t(c)"
+    rows = databricks._con.sql(databricks._sql(query, "databricks")).fetchall()
+    assert rows == [(datetime.date(2024, 2, 1),), (None,)]

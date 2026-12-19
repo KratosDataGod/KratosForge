@@ -1,0 +1,173 @@
+{
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "stem": "`Alarms | join (Pumps) on PumpId` returns 1 alarm per pump, even though most pumps raised several alarms. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Pumps has duplicate rows"
+        },
+        {
+          "id": "b",
+          "text": "Without kind, join uses innerunique, which keeps one left row per key before joining"
+        },
+        {
+          "id": "c",
+          "text": "join always returns one row per key"
+        },
+        {
+          "id": "d",
+          "text": "PumpId must be written as $left.PumpId"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The default flavour is innerunique: it deduplicates the left side on the join key, keeping one record per key, then does an inner join. With Alarms on the left, the repeated alarms per pump are dropped.",
+      "source": "https://learn.microsoft.com/en-us/kusto/query/join-innerunique"
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "stem": "Every alarm must come back with its pump's site, and Pumps is small. Which query fits best?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`Pumps | join kind=inner (Alarms) on PumpId`"
+        },
+        {
+          "id": "b",
+          "text": "`Alarms | join (Pumps) on PumpId`"
+        },
+        {
+          "id": "c",
+          "text": "`Pumps | join kind=leftanti (Alarms) on PumpId`"
+        },
+        {
+          "id": "d",
+          "text": "`Pumps | join kind=leftsemi (Alarms) on PumpId`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "inner keeps all matching rows from both sides, so every alarm keeps its row. Putting the smaller table on the left is the documented performance tip. leftanti and leftsemi return left columns only. `Alarms | join (Pumps)` uses the innerunique default, which keeps one alarm per pump.",
+      "source": "https://learn.microsoft.com/en-us/kusto/query/join-operator"
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "stem": "The lead wants the pumps that raised no alarms at all. Which join gives that?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`Pumps | join kind=leftanti (Alarms) on PumpId`"
+        },
+        {
+          "id": "b",
+          "text": "`Pumps | join kind=inner (Alarms) on PumpId`"
+        },
+        {
+          "id": "c",
+          "text": "`Pumps | join kind=leftsemi (Alarms) on PumpId`"
+        },
+        {
+          "id": "d",
+          "text": "`Alarms | join kind=rightsemi (Pumps) on PumpId`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "leftanti returns all records from the left table that don't match records from the right table, with the left table's columns.",
+      "source": "https://learn.microsoft.com/en-us/kusto/query/join-operator"
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "stem": "Pumps names its key PumpId, and Alarms names it SourcePump. How is the condition written?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`on PumpId`"
+        },
+        {
+          "id": "b",
+          "text": "`on PumpId == SourcePump`"
+        },
+        {
+          "id": "c",
+          "text": "`on $left.PumpId == $right.SourcePump`"
+        },
+        {
+          "id": "d",
+          "text": "`on $right.PumpId == $left.SourcePump` for `Pumps | join (Alarms)`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "When the matching columns have different names, use `on $left.LeftColumn == $right.RightColumn`, where $left is the table before join and $right the one in brackets. `on ColumnName` works only when the names are the same.",
+      "source": "https://learn.microsoft.com/en-us/kusto/query/join-operator"
+    },
+    {
+      "id": "q5",
+      "type": "multiple",
+      "stem": "Which two of these renders suit `summarize Alarms=count() by bin(Timestamp, 1h)` as written, with Timestamp as the first column?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`render timechart`"
+        },
+        {
+          "id": "b",
+          "text": "`render piechart`"
+        },
+        {
+          "id": "c",
+          "text": "`render linechart`"
+        },
+        {
+          "id": "d",
+          "text": "`render card`"
+        }
+      ],
+      "answer": [
+        "a",
+        "c"
+      ],
+      "explanation": "timechart is a line graph whose first column must be datetime, and the other numeric columns are y-axes; linechart is also a line graph. A piechart takes a colour column and a numeric column, and a card shows the first record as scalar values.",
+      "source": "https://learn.microsoft.com/en-us/kusto/query/render-operator"
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "stem": "The query `Alarms | summarize count() by Site | render columnchart | sort by count_ desc` fails. What's wrong?",
+      "options": [
+        {
+          "id": "a",
+          "text": "columnchart needs a datetime first column"
+        },
+        {
+          "id": "b",
+          "text": "render must be the last operator in the query"
+        },
+        {
+          "id": "c",
+          "text": "sort can't follow summarize"
+        },
+        {
+          "id": "d",
+          "text": "count_ isn't a valid column name"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "render must be the last operator. Sort before rendering: sorting the data also defines the order of the x-axis.",
+      "source": "https://learn.microsoft.com/en-us/kusto/query/render-operator"
+    }
+  ]
+}

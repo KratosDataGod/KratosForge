@@ -1,0 +1,200 @@
+{
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "stem": "SiteId values arrive as 'North-03' from some gateways and 'NORTH-03' from others. `Readings | where SiteId == \"north-03\"` returns no rows. Which filter returns both spellings?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`where SiteId == \"NORTH-03\"`"
+        },
+        {
+          "id": "b",
+          "text": "`where SiteId =~ \"north-03\"`"
+        },
+        {
+          "id": "c",
+          "text": "`where SiteId has_cs \"north-03\"`"
+        },
+        {
+          "id": "d",
+          "text": "`where SiteId in (\"north-03\")`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`==` and `in` are case-sensitive, as is any operator with the `_cs` suffix. `=~` is the case-insensitive equals.",
+      "source": "https://learn.microsoft.com/en-us/kusto/query/datatypes-string-operators"
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "stem": "AlarmText holds values like 'PumpValveStuck' and 'Valve stuck open'. The engineer filters with `where AlarmText has \"Valve\"`. Which rows come back?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both rows: `has` matches any substring"
+        },
+        {
+          "id": "b",
+          "text": "Only 'Valve stuck open': `has` matches whole terms, and in 'PumpValveStuck' Valve isn't a separate term"
+        },
+        {
+          "id": "c",
+          "text": "Neither row: `has` is case-sensitive"
+        },
+        {
+          "id": "d",
+          "text": "Only 'PumpValveStuck'"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`has` is term-based: a string is split into runs of letters and digits, and the right side must be a whole term. 'PumpValveStuck' is one term, so `has \"Valve\"` is false there, while `contains \"Valve\"` would be true. `has` isn't case-sensitive; `has_cs` is.",
+      "source": "https://learn.microsoft.com/en-us/kusto/query/datatypes-string-operators"
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "stem": "Which query gives the number of alarm events per pump in each hour?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`Alarms | summarize count() by PumpId, Timestamp`"
+        },
+        {
+          "id": "b",
+          "text": "`Alarms | summarize count() by PumpId, bin(Timestamp, 1h)`"
+        },
+        {
+          "id": "c",
+          "text": "`Alarms | summarize count() by PumpId` (datetime columns are binned by hour automatically)"
+        },
+        {
+          "id": "d",
+          "text": "`Alarms | summarize bin(Timestamp, 1h) by count()`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "summarize returns one row per distinct combination of the `by` values. Grouping by raw Timestamp gives a row per distinct timestamp, and the automatic hourly bins for datetime columns are no longer supported: use explicit binning such as `bin(Timestamp, 1h)`.",
+      "source": "https://learn.microsoft.com/en-us/kusto/query/summarize-operator"
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "stem": "Between 02:00 and 05:00 pump P-7 raised no alarms. In the hourly result of `summarize count() by bin(Timestamp, 1h)` filtered to P-7, what appears for those hours?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Rows with a count of 0"
+        },
+        {
+          "id": "b",
+          "text": "Rows with a null count"
+        },
+        {
+          "id": "c",
+          "text": "No rows: a bin with no events isn't in the output unless you pad the table"
+        },
+        {
+          "id": "d",
+          "text": "An error, because bins can't be empty"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Bins with no matching rows don't appear. The bin() page recommends padding the table, for example by union with a range of bins expanded by mv-expand and a value of 0, then summarizing again.",
+      "source": "https://learn.microsoft.com/en-us/kusto/query/bin-function"
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "stem": "A where filter matches no rows. What do `... | summarize count()` and `... | summarize count() by PumpId` return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both return one row with 0"
+        },
+        {
+          "id": "b",
+          "text": "Both return no rows"
+        },
+        {
+          "id": "c",
+          "text": "The first returns one row with 0; the second returns no rows"
+        },
+        {
+          "id": "d",
+          "text": "The first returns no rows; the second returns one row per pump with 0"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "On empty input, summarize without a group expression returns a single row with the aggregates' default values (0 for count()). With a group expression the output has no rows.",
+      "source": "https://learn.microsoft.com/en-us/kusto/query/summarize-operator"
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "stem": "Four pressure readings for a pump are 5, 5, 5 and null. What does `summarize avg(Pressure)` return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3.75"
+        },
+        {
+          "id": "b",
+          "text": "5"
+        },
+        {
+          "id": "c",
+          "text": "null"
+        },
+        {
+          "id": "d",
+          "text": "0"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Aggregates ignore null values, so avg() sums the three non-null readings and divides by three.",
+      "source": "https://learn.microsoft.com/en-us/kusto/query/summarize-operator"
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "stem": "What does `bin(datetime(2026-03-14 13:45:07), 1d)` return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2026-03-15 00:00:00"
+        },
+        {
+          "id": "b",
+          "text": "2026-03-14 13:00:00"
+        },
+        {
+          "id": "c",
+          "text": "2026-03-14 13:45:00"
+        },
+        {
+          "id": "d",
+          "text": "2026-03-14 00:00:00"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "bin() rounds a value down to a multiple of the bin size. With a 1-day bin a datetime rounds down to midnight of the same day.",
+      "source": "https://learn.microsoft.com/en-us/kusto/query/bin-function"
+    }
+  ]
+}

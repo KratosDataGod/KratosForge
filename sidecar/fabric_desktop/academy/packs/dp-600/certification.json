@@ -496,7 +496,9 @@
               "competency": "Flatten related tables where it makes analysis simpler and faster.",
               "fabric_required": false,
               "best_local": "local_verified",
-              "exercises": [],
+              "exercises": [
+                "E54"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -655,7 +657,10 @@
               "competency": "Answer questions over event data with KQL.",
               "fabric_required": true,
               "best_local": "knowledge_only",
-              "exercises": [],
+              "exercises": [
+                "E74",
+                "E75"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,

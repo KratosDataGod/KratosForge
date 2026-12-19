@@ -49,6 +49,7 @@ SCHEMA = "kratosforge/forge-asset@1"
 FOLDER = "forge-library"
 KINDS = ("block", "cells", "notebook")
 MAX_FILE = 2 * 1024 * 1024
+MAX_LIST_BYTES = 64 * 1024 * 1024  # what one listing reads in all; later files aren't read
 MAX_CELLS = 200
 MAX_SOURCE = 200 * 1024
 MAX_NAME = 100
@@ -219,15 +220,24 @@ def save(folder: Path, asset: dict[str, Any], base_version: int | None = None) -
 def list_assets(folder: Path, query: str = "", tag: str = "", favorites: bool = False,
                 personal: bool = False) -> list[dict[str, Any]]:
     """Summaries of a library's assets (no cells), newest first, with each one's status(). Pass
-    personal=True only for this PC's personal library (see the module notes on trust)."""
+    personal=True only for this PC's personal library (see the module notes on trust). One listing reads at
+    most MAX_LIST_BYTES; files past that aren't read or listed."""
     folder = Path(folder)
     if not folder.is_dir():
         return []
     words = [w for w in query.lower().split() if w][:10]
     out = []
+    budget = MAX_LIST_BYTES
     for path in sorted(folder.glob("*.json"))[:MAX_ASSETS]:
         if not _ID.fullmatch(path.stem):
             continue
+        try:
+            size = path.lstat().st_size
+        except OSError:
+            size = 0
+        if size > budget:
+            break
+        budget -= size
         try:
             a = _read(path, personal)
         except (OSError, ValueError):

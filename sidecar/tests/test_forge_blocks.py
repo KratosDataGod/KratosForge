@@ -343,6 +343,14 @@ def test_list_search_favorite_and_damaged(tmp_path):
     assert library.list_assets(tmp_path / "missing") == []
 
 
+def test_one_listing_reads_a_bounded_amount(tmp_path, monkeypatch):
+    for n in range(3):
+        library.save(tmp_path, _asset(f"Key {n}"))
+    sizes = sorted(p.stat().st_size for p in tmp_path.glob("*.json"))
+    monkeypatch.setattr(library, "MAX_LIST_BYTES", sizes[0] + sizes[1])
+    assert len(library.list_assets(tmp_path)) == 2
+
+
 def test_ids_cant_reach_other_folders(tmp_path):
     for bad in ("../x", "..", "a" * 31, "A" * 32, "x.json"):
         with pytest.raises(ValueError):

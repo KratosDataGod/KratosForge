@@ -1,0 +1,191 @@
+"""WR-800: ``datetime2(n)`` and ``time(n)`` columns keep n digits of a second, as a Fabric Warehouse's do.
+
+DuckDB has a timestamp of 0, 3 and 6 digits (TIMESTAMP_S, TIMESTAMP_MS, TIMESTAMP), which round as T-SQL rounds,
+and a TIME of 6. A ``datetime2(1)``, ``(2)``, ``(4)`` or ``(5)`` column, and a ``time(n)`` column below 6, kept
+the digits it was given: '00:00:00.123456' written to a ``datetime2(4)`` column stayed .123456, where a warehouse
+keeps .1235 (data-types/datetime2-transact-sql: a value converted to datetime2(n) is rounded to n digits).
+
+- ``CREATE TABLE`` gives each such column a CHECK that stops a value with more digits than n, in words that say
+  how to round it. The check also records n, which the engine reads back as ``DATETIME2(n)`` or ``TIME(n)``.
+- ``INSERT`` (VALUES, or a SELECT with its columns listed), ``UPDATE ... SET`` and a ``MERGE``'s UPDATE and
+  INSERT write each value for such a column as ``CAST(value AS datetime2(n))`` (or ``time(n)``), which rounds as
+  T-SQL rounds (tsql_types.round_datetimes). A value written some other way (a SELECT *, a UNION) meets the
+  check, so it stops by name rather than being kept with its extra digits.
+- ``ALTER TABLE ... ADD`` of such a column is refused by name: DuckDB can't add a column with a CHECK.
+"""
+
+from __future__ import annotations
+
+import re
+
+from sqlglot import exp
+
+T = exp.DataType.Type
+_KINDS = {T.DATETIME2: "datetime2", T.TIME: "time"}
+ROUNDED_DIGITS = (1, 2, 4, 5)  # 0, 3 and 6 are DuckDB's own TIMESTAMP_S, TIMESTAMP_MS and TIMESTAMP
+_RECORDED = re.compile(r"column ''(.+?)'' is (datetime2|time)\(([1245])\), which keeps", re.DOTALL)
+
+
+def digits(kind: exp.DataType) -> int | None:
+    """n for a datetime2(n) or time(n) whose n DuckDB has no type for; None otherwise."""
+    if kind.this not in _KINDS or not kind.expressions:
+        return None
+    size = kind.expressions[0].this
+    if not (isinstance(size, exp.Literal) and size.is_int):
+        return None
+    n = int(size.name)
+    return n if n in ROUNDED_DIGITS else None
+
+
+def message(column: str, name: str, n: int) -> str:
+    return (f"The column '{column}' is {name}({n}), which keeps {n} digits of a second, and a value written to it "
+            f"had more. Write it as CAST(value AS {name}({n})), which rounds it as a Fabric Warehouse does.")
+
+
+def add_check(column: exp.ColumnDef) -> None:
+    """The CHECK that holds ``column`` to its n digits, if it is a datetime2(n) or time(n) DuckDB can't hold so."""
+    kind = column.args.get("kind")
+    if not isinstance(kind, exp.DataType):
+        return
+    n = digits(kind)
+    if n is None:
+        return
+    value = exp.column(column.name, quoted=column.this.quoted)
+    extra = exp.NEQ(this=exp.Mod(this=exp.func("MICROSECOND", value), expression=exp.Literal.number(10 ** (6 - n))),
+                    expression=exp.Literal.number(0))
+    words = exp.Literal.string(message(column.name, _KINDS[kind.this], n))
+    check = exp.Case(ifs=[exp.If(this=extra, true=exp.func("ERROR", words))], default=exp.true())
+    column.append("constraints", exp.ColumnConstraint(kind=exp.CheckColumnConstraint(this=check)))
+
+
+def refuse_added(column: exp.ColumnDef) -> None:
+    kind = column.args.get("kind")
+    if isinstance(kind, exp.DataType) and digits(kind) is not None:
+        raise ValueError("This T-SQL can't be run on the local engine: ALTER TABLE ... ADD of a "
+                         f"{kind.sql(dialect='tsql').lower()} column ({column.name}) isn't mapped yet, because the "
+                         "local engine can't hold an added column to that many digits of a second. Declare the "
+                         "column in CREATE TABLE, or use datetime2(6), datetime2(3) or datetime2(0).")
+
+
+def recorded(expression: str) -> tuple[str, str] | None:
+    """(column, "DATETIME2(n)" or "TIME(n)") from the text of a CHECK ``add_check`` made, as DuckDB keeps it."""
+    found = _RECORDED.search(expression)
+    if found is None:
+        return None
+    return found.group(1).replace("''", "'"), f"{found.group(2).upper()}({found.group(3)})"
+
+
+def _table_kinds(table: exp.Table, columns: dict[str, dict[str, dict[str, str]]] | None) -> dict[str, str] | None:
+    schema, name = (table.db or "dbo").lower(), table.name.lower()
+    for s, tables in (columns or {}).items():
+        if s.lower() == schema:
+            for t, found in tables.items():
+                if t.lower() == name:
+                    return {c.lower(): k for c, k in found.items()}
+    return None
+
+
+def _target(kinds: dict[str, str], name: str) -> exp.DataType | None:
+    kind = kinds.get(name.lower())
+    if kind is None or not re.fullmatch(r"(DATETIME2|TIME)\([1245]\)", kind):
+        return None
+    return exp.DataType.build(kind, dialect="tsql")
+
+
+def _rounded(value: exp.Expression, kind: exp.DataType) -> exp.Expression:
+    if isinstance(value, exp.Null) or isinstance(value, exp.Column) and value.name.upper() == "DEFAULT" \
+            and not value.this.quoted:
+        return value
+    return exp.Cast(this=value, to=kind.copy())
+
+
+def _round_values(rows: list[exp.Expression], names: list[str], kinds: dict[str, str]) -> None:
+    targets = [_target(kinds, n) for n in names]
+    if not any(targets):
+        return
+    for row in rows:
+        values = row.expressions if isinstance(row, exp.Tuple) else [row]
+        if len(values) != len(targets):
+            continue  # the engine refuses a count that doesn't match
+        for value, kind in zip(list(values), targets, strict=True):
+            if kind is not None:
+                value.replace(_rounded(value.copy(), kind))
+
+
+def _round_select(select: exp.Select, names: list[str], kinds: dict[str, str]) -> None:
+    targets = [_target(kinds, n) for n in names]
+    projections = select.expressions
+    if not any(targets) or len(projections) != len(targets) or any(isinstance(p, exp.Star) or
+                                                                   isinstance(p, exp.Column) and isinstance(p.this, exp.Star)
+                                                                   for p in projections):
+        return  # the column's CHECK stops what isn't rounded here
+    for projection, kind in zip(list(projections), targets, strict=True):
+        if kind is None:
+            continue
+        value = projection.this if isinstance(projection, exp.Alias) else projection
+        alias = projection.alias_or_name if isinstance(projection, exp.Alias) or isinstance(projection, exp.Column) else None
+        rounded = _rounded(value.copy(), kind)
+        projection.replace(exp.alias_(rounded, alias, quoted=True) if alias else rounded)
+
+
+def _insert(tree: exp.Insert, columns: dict[str, dict[str, dict[str, str]]] | None) -> None:
+    schema = tree.this
+    table = schema.this if isinstance(schema, exp.Schema) else schema
+    if not isinstance(table, exp.Table):
+        return
+    kinds = _table_kinds(table, columns)
+    if not kinds:
+        return
+    names = [i.name for i in schema.expressions] if isinstance(schema, exp.Schema) else list(kinds)
+    source = tree.expression
+    if isinstance(source, exp.Values):
+        _round_values(list(source.expressions), names, kinds)
+    elif isinstance(source, exp.Select):
+        _round_select(source, names, kinds)
+
+
+def _aliased(tree: exp.Update) -> exp.Table | None:
+    """The table an UPDATE changes: its target, or the FROM's table that target names as an alias."""
+    target = tree.this
+    if not isinstance(target, exp.Table):
+        return None
+    source = tree.args.get("from_")
+    joins = tree.args.get("joins") or []
+    tables = ([source.this] if isinstance(source, exp.From) else []) + [j.this for j in joins]
+    if not target.db:
+        for t in tables:
+            if isinstance(t, exp.Table) and t.alias and t.alias.lower() == target.name.lower():
+                return t
+    return target
+
+
+def _round_sets(sets: list[exp.Expression], kinds: dict[str, str]) -> None:
+    for item in sets:
+        if isinstance(item, exp.EQ) and isinstance(item.this, exp.Column):
+            kind = _target(kinds, item.this.name)
+            if kind is not None:
+                item.set("expression", _rounded(item.expression, kind))
+
+
+def round_writes(tree: exp.Expression, columns: dict[str, dict[str, dict[str, str]]] | None) -> None:
+    """Each value an INSERT, UPDATE or MERGE writes to a datetime2(n) or time(n) column, rounded to n (see above).
+    Runs before tsql_types.round_datetimes, which writes the rounding of each CAST."""
+    if isinstance(tree, exp.Insert):
+        _insert(tree, columns)
+    elif isinstance(tree, exp.Update):
+        table = _aliased(tree)
+        kinds = _table_kinds(table, columns) if table is not None else None
+        if kinds:
+            _round_sets(list(tree.expressions), kinds)
+    elif isinstance(tree, exp.Merge) and isinstance(tree.this, exp.Table):
+        kinds = _table_kinds(tree.this, columns)
+        whens = tree.args.get("whens")
+        if not kinds or whens is None:
+            return
+        for when in whens.expressions:
+            then = when.args.get("then")
+            if isinstance(then, exp.Update):
+                _round_sets(list(then.expressions), kinds)
+            elif isinstance(then, exp.Insert) and isinstance(then.expression, exp.Tuple):
+                names = [c.name for c in then.this.expressions] if isinstance(then.this, exp.Tuple) else list(kinds)
+                _round_values([then.expression], names, kinds)

@@ -106,3 +106,28 @@ def test_names_like_interval_are_not_refused(session, code, want, dialect):
 def test_union_without_interval_unchanged(session, dialect):
     sql = "SELECT * FROM (SELECT 1 AS x UNION ALL SELECT 2) ORDER BY x"
     assert _query(session, sql, dialect) == [[1], [2]]
+
+
+_NESTED = [
+    "(SELECT INTERVAL '1' DAY AS x UNION ALL SELECT 'a') UNION ALL SELECT 'b'",
+    "((SELECT INTERVAL '1' DAY AS x UNION ALL SELECT 'a')) UNION ALL SELECT 'b'",
+    "SELECT 'b' AS x UNION ALL (SELECT INTERVAL '1' DAY UNION ALL SELECT 'a')",
+]
+
+
+@pytest.mark.parametrize("query", _NESTED)
+def test_set_operation_in_parentheses_is_typed_once(session, query):
+    # typed at both levels, the interval's text was read back as an interval: NULL, so count(x) was 2
+    assert _query(session, f"SELECT count(x), count_if(x IS NULL) FROM ({query})") == [[3, 0]]
+    assert _query(session, f"SELECT x FROM ({query}) ORDER BY x") == [["INTERVAL '1' DAY"], ["a"], ["b"]]
+
+
+def test_set_operation_in_parentheses_then_except(session):
+    query = "(SELECT INTERVAL '1' DAY AS x UNION SELECT 'a') EXCEPT SELECT 'a'"
+    assert _query(session, f"SELECT x FROM ({query})") == [["INTERVAL '1' DAY"]]
+
+
+@pytest.mark.parametrize("query", _NESTED)
+def test_databricks_stops_on_set_operation_in_parentheses(session, query):
+    got = _query(session, f"SELECT count(x) FROM ({query})", "databricks")
+    assert isinstance(got, str) and "INCOMPATIBLE_COLUMN_TYPE" in got, got

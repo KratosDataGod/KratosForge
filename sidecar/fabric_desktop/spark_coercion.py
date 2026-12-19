@@ -131,8 +131,13 @@ def _set_groups(node: exp.SetOperation) -> list[tuple[list[exp.Expr], str, str, 
                                                      for e in query.expressions):
             return [query]
         return None
-    if isinstance(node.parent, exp.SetOperation) and not isinstance(node.parent, exp.Subquery):
-        return []  # the outermost set operation types every SELECT under it
+    outer = node.parent
+    while isinstance(outer, (exp.Subquery, exp.Paren)):
+        outer = outer.parent
+    if isinstance(outer, exp.SetOperation):
+        return []  # the outermost set operation types every SELECT under it, through parentheses too: a value
+        # typed twice was text read back as an interval, so NULL
+
     selects = leaves(node)
     if not selects or len({len(s.expressions) for s in selects}) != 1:
         return []

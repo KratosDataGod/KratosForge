@@ -1331,8 +1331,7 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
             elif not isinstance(node, exp.Extract) and _is(info.this.type, {exp.DataType.Type.DATE}):
                 _stays_a_date(node)
                 _date_add_in_range(node, "date")
-            elif isinstance(node, exp.DateAdd) and _is(info.this.type, {exp.DataType.Type.TIMESTAMP,
-                                                                         exp.DataType.Type.DATETIME2}):
+            elif isinstance(node, exp.DateAdd) and _is(info.this.type, _DATETIME2_TYPES):
                 _date_add_in_range(node, "datetime2")
         elif isinstance(node, exp.DateFromParts):
             _date_from_parts(node)
@@ -4817,6 +4816,9 @@ def _datepart(node: exp.Expression, function: str) -> str:
     return part
 
 
+# WR-806: sqlglot types a TIMESTAMP column as TIMESTAMPNTZ, so DATEADD on a datetime2 column had no 517 check.
+_DATETIME2_TYPES = {exp.DataType.Type.TIMESTAMP, exp.DataType.Type.DATETIME2, exp.DataType.Type.TIMESTAMPNTZ,
+                    exp.DataType.Type.TIMESTAMP_S, exp.DataType.Type.TIMESTAMP_MS, exp.DataType.Type.TIMESTAMP_NS}
 _DATE_ADD_OVERFLOW = "Adding a value to a ''{kind}'' column caused an overflow."
 _DATE_PARTS_INVALID = "Cannot construct data type date, some of the arguments have values which are not valid."
 
@@ -4828,6 +4830,7 @@ def _date_add_in_range(node: exp.Expression, kind: str) -> None:
     EOMONTH stops too, in words of its own."""
     if not isinstance(node, exp.DateAdd):
         return
+    _date_add_clamped(node)
     outer = node.parent
     while isinstance(outer, exp.Cast):
         outer = outer.parent
@@ -4839,6 +4842,44 @@ def _date_add_in_range(node: exp.Expression, kind: str) -> None:
     seen = "kf_value" if kind == "date" else "CAST(kf_value AS TIMESTAMP)"
     _checked(node, f"CASE WHEN {seen} < CAST('0001-01-01' AS DATE) OR {seen} >= CAST('10000-01-01' AS DATE) "
                    f"THEN CAST(error('{message}') AS {to}) ELSE kf_value END")
+
+
+# 0001-01-01 to 10000-01-01 is 3,652,059 days. A DATEADD of more than this, in its unit, lands outside 0001..9999 from
+# any date, so its amount is cut to this before DuckDB adds it (WR-806).
+_SPAN_DAYS = 3_652_060
+_FARTHEST = {"YEAR": 10_000, "QUARTER": 40_000, "MONTH": 120_000, "WEEK": _SPAN_DAYS // 7 + 1, "DAY": _SPAN_DAYS,
+             "DAYOFYEAR": _SPAN_DAYS, "WEEKDAY": _SPAN_DAYS, "HOUR": _SPAN_DAYS * 24, "MINUTE": _SPAN_DAYS * 1440,
+             "SECOND": _SPAN_DAYS * 86_400, "MILLISECOND": _SPAN_DAYS * 86_400_000,
+             "MICROSECOND": _SPAN_DAYS * 86_400_000_000}
+
+
+def _date_add_clamped(node: exp.DateAdd) -> None:
+    """WR-806: a ``DATEADD`` amount past DuckDB's own range, such as 300000 years or 2147483647 days, stopped with
+    DuckDB's "Date and time not in timestamp range" or "Date out of range" before the 517 check above saw it. Any
+    amount longer than 0001..9999 in its unit gives 517 in T-SQL, so the amount is cut to just past that span: the
+    sum then lands outside 0001..9999 but inside DuckDB's range, and the check gives 517. A NULL amount stays NULL,
+    and the amount is read once."""
+    unit = node.args.get("unit")
+    farthest = _FARTHEST.get(_DATEPARTS.get(unit.name.upper() if unit is not None else "DAY", ""))
+    amount = node.expression
+    if farthest is None or not isinstance(amount, exp.Expression):
+        return
+    if isinstance(amount, exp.Literal) and not amount.is_string or \
+            isinstance(amount, exp.Neg) and isinstance(amount.this, exp.Literal) and not amount.this.is_string:
+        try:
+            value = float(amount.sql(dialect="duckdb"))
+        except ValueError:
+            return
+        if abs(value) > farthest:
+            node.set("expression", exp.Literal.number(farthest if value > 0 else -farthest))
+        return
+
+    def build(n: exp.Expression) -> exp.Expression:
+        return sqlglot.parse_one(f"CASE WHEN __n > {farthest} THEN {farthest} WHEN __n < -{farthest} THEN -{farthest} "
+                                 "ELSE __n END", read="duckdb").transform(
+            lambda c: exp.Paren(this=n.copy()) if isinstance(c, exp.Column) and c.name == "__n" else c)
+
+    node.set("expression", _once([amount], build))
 
 
 def _date_from_parts(node: exp.DateFromParts) -> None:

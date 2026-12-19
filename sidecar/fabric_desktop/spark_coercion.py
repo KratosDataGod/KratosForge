@@ -555,7 +555,9 @@ def spark_coercions(statement: exp.Expr, conn: Any, schema: MappingSchema | None
                 continue
             ordered = [cast(Type, values[i]) for i in sorted(values)]
             if codes is not None and code not in codes:  # ansi: refused where ANSI finds no one type, else left
-                if kind == _SET:  # but a UNION column's text takes the others' type, as ANSI gives it (WR-987)
+                # but a UNION column's text takes the others' type, as ANSI gives it (WR-987), and so does the text of
+                # CASE, if, coalesce, nvl and array() (WR-995: a STRING column there stopped in DuckDB)
+                if kind == _SET or (kind == _WIDER and code == "DATA_DIFF_TYPES"):
                     for index, (t, to) in _ansi_set_plan(what, code, ordered).items():
                         plans[(gid, index)] = (t, to)
                     continue
@@ -595,7 +597,7 @@ def _ansi_check(kind: str, what: str, code: str, types: list[Type]) -> None:
 
 
 def _ansi_set_plan(what: str, code: str, types: list[Type]) -> dict[int, tuple[Type, Type]]:
-    """A UNION column's values in Databricks SQL (ANSI on): text with a whole number is a bigint, with any other
+    """A UNION column's values in Databricks SQL (ANSI on), or a CASE's, coalesce's or array()'s: text with a whole number is a bigint, with any other
     number a double, with a date, timestamp or boolean that type (AnsiTypeCoercion's string promotion), so
     SELECT 1 UNION ALL SELECT 'a' stops on 'a' as Spark does (CAST_INVALID_INPUT) and SELECT 1.5 UNION ALL
     SELECT '2' is 2.0. Refused where ANSI finds no one type (an interval with text, WR-986)."""

@@ -210,3 +210,26 @@ test("a kernel restart empties History and clears the warning; History then has 
   assert.ok(!(await pane().innerText()).includes(SECRET));
   assert.deepStrictEqual(app.errors, []);
 });
+
+// WR-540: a History row was a click-only div; Tab reaches it now, and Enter or Space displays the name
+// in a new cell, as a click does. A removed name's row does nothing, so it isn't a button.
+test("History rows are reached with Tab, and Enter on one displays it in a new cell", { skip }, async () => {
+  await run("v1");
+  await showTab("History");
+  // Running v1 again may change nothing (after the restart above), so take every run's rows.
+  const rows = pane().locator(".dbg-history").getByRole("button");
+  const texts = await rows.allInnerTexts();
+  assert.ok(texts.length > 0 && texts.every((t) => /^[+~] /.test(t)), JSON.stringify(texts));
+  assert.strictEqual(await pane().locator(".dbg-history .del[role], .dbg-history .del[tabindex]").count(), 0);
+  // From the History tab, Tab goes to the first row.
+  await pane().getByRole("tab", { name: "History" }).focus();
+  await page().keyboard.press("Tab");
+  const first = await page().evaluate(() => document.activeElement.textContent);
+  const name = first.split("  ")[0].slice(2);
+  assert.strictEqual(first, texts[0]);
+  const count = await page().evaluate(() => state.notebook.cells.length);
+  await page().keyboard.press("Enter");
+  await page().waitForFunction((n) => state.notebook.cells.length === n + 1, count);
+  assert.ok(await page().evaluate((src) => state.notebook.cells.some((c) => c.source === src), `display(${name})`));
+  assert.deepStrictEqual(app.errors, []);
+});

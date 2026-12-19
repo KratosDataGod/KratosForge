@@ -12,10 +12,10 @@ const { playwright, openApp, startupReads } = require("./harness.cjs");
 let app;
 const skip = !playwright && "Playwright is not installed";
 const page = () => app.page;
-const ME = "chris@contoso.com";
+const ME = "ada@contoso.com";
 const copy = (x) => JSON.parse(JSON.stringify(x));
-const RUNNING = "5d69f21aa1b2c3d4e5f60718293a4b5c6d7e8f90";
-const NEWER = "a41c0e9aa1b2c3d4e5f60718293a4b5c6d7e8f90";
+const RUNNING = "aaaaaaa1111";
+const NEWER = "bbbbbbb2222";
 
 const WORKSPACES = [{ id: "w1", displayName: "Sales" }];
 const CATALOG = {

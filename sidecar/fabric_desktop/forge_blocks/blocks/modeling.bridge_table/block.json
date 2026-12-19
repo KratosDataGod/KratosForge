@@ -71,7 +71,7 @@
       "label": "Groups variable",
       "type": "variable",
       "default": "groups_df",
-      "help": "Name for the entity to group table."
+      "help": "Name for the entity-to-group table."
     }
   ],
   "implementations": {

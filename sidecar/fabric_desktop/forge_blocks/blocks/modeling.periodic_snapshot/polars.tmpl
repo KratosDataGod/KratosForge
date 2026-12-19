@@ -7,7 +7,7 @@ schema = {{source|py_ident}}.schema
 if schema[date_column] != pl.Date:
     raise TypeError(f"Column {date_column!r} is {schema[date_column]}, which isn't a date. Convert it to a date first.")
 if not schema[value_column].is_numeric():
-    raise TypeError(f"Column {value_column!r} is {schema[value_column]}, which isn't a number.")
+    raise TypeError(f"Column {value_column!r} is {schema[value_column]}, which isn't a number. Pick a number column, or convert it first.")
 missing = {{source|py_ident}}[entity].null_count() + {{source|py_ident}}[date_column].null_count() > 0
 if missing:
     raise ValueError(f"Columns {entity!r} and {date_column!r} must have a value in every row. Fill or filter the missing ones first.")

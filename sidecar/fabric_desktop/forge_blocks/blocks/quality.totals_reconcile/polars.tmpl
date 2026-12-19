@@ -13,7 +13,7 @@ for name in group_by + measures:
 for side, frame in (("source", {{source|py_ident}}), ("target", {{target|py_ident}})):
     for name in measures:
         if not frame.schema[name].is_numeric():
-            raise TypeError(f"Column {name!r} in the {side} is {frame.schema[name]}, which isn't a number.")
+            raise TypeError(f"Column {name!r} in the {side} is {frame.schema[name]}, which isn't a number Pick number columns, or convert it first.")
 
 
 def totals(frame, side):
@@ -32,5 +32,5 @@ for m in measures:
 bad = {{output_name|py_ident}}.filter(~pl.col("matches")).height
 {% if on_mismatch == "stop" %}
 if bad:
-    raise ValueError(f"Totals don't match in {bad} group(s) by more than {tolerance}. See {{output_name|py}} for the differences.")
+    raise ValueError(f"Totals differ by more than {tolerance} in {bad} {'group' if bad == 1 else 'groups'}. See {{output_name|py}} for the differences.")
 {% endif %}

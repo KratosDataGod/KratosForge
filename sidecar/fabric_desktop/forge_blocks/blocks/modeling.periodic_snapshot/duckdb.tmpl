@@ -9,7 +9,7 @@ if kinds[date_column] != "DATE":
     raise TypeError(f"Column {date_column!r} is {kinds[date_column]}, which isn't a date. Convert it to a date first.")
 NUMBERS = {"TINYINT", "SMALLINT", "INTEGER", "BIGINT", "HUGEINT", "UTINYINT", "USMALLINT", "UINTEGER", "UBIGINT", "FLOAT", "DOUBLE"}
 if kinds[value_column] not in NUMBERS and not kinds[value_column].startswith("DECIMAL"):
-    raise TypeError(f"Column {value_column!r} is {kinds[value_column]}, which isn't a number.")
+    raise TypeError(f"Column {value_column!r} is {kinds[value_column]}, which isn't a number. Pick a number column, or convert it first.")
 missing = duckdb.sql({% pystr %}
     SELECT count(*) FROM source WHERE {{entity_column|sql_ident}} IS NULL OR {{date_column|sql_ident}} IS NULL
 {% endpystr %}).fetchall()[0][0] > 0

@@ -14,7 +14,7 @@ kinds = dict({{source|py_ident}}.dtypes)
 if kinds[date_column] != "date":
     raise TypeError(f"Column {date_column!r} is {kinds[date_column]}, which isn't a date. Convert it to a date first.")
 if kinds[value_column] not in {"tinyint", "smallint", "int", "bigint", "float", "double"} and not kinds[value_column].startswith("decimal"):
-    raise TypeError(f"Column {value_column!r} is {kinds[value_column]}, which isn't a number.")
+    raise TypeError(f"Column {value_column!r} is {kinds[value_column]}, which isn't a number. Pick a number column, or convert it first.")
 missing = {{source|py_ident}}.filter(col(entity).isNull() | col(date_column).isNull()).limit(1).count() > 0
 if missing:
     raise ValueError(f"Columns {entity!r} and {date_column!r} must have a value in every row. Fill or filter the missing ones first.")

@@ -15,7 +15,7 @@ for side, frame in (("source", {{source|py_ident}}), ("target", {{target|py_iden
     kinds = dict(frame.dtypes)
     for name in measures:
         if kinds[name] not in NUMBERS and not kinds[name].startswith("decimal"):
-            raise TypeError(f"Column {name!r} in the {side} is {kinds[name]}, which isn't a number.")
+            raise TypeError(f"Column {name!r} in the {side} is {kinds[name]}, which isn't a number Pick number columns, or convert it first.")
 
 
 def col(name, frame=None):
@@ -51,5 +51,5 @@ for m in measures:
 bad = {{output_name|py_ident}}.filter(~F.col("matches")).count()
 {% if on_mismatch == "stop" %}
 if bad:
-    raise ValueError(f"Totals don't match in {bad} group(s) by more than {tolerance}. See {{output_name|py}} for the differences.")
+    raise ValueError(f"Totals differ by more than {tolerance} in {bad} {'group' if bad == 1 else 'groups'}. See {{output_name|py}} for the differences.")
 {% endif %}

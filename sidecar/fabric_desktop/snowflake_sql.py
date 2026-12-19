@@ -5408,15 +5408,16 @@ def _ddl_properties(statement: exp.Expression) -> list[exp.Expression]:
     kind = statement.args["kind"].upper()
     target = statement.this.this if isinstance(statement.this, exp.Schema) else statement.this
     after: list[exp.Expression] = []
-    properties = statement.args.get("properties")
-    for found in list(properties.expressions) if isinstance(properties, exp.Properties) else []:
+    listed = statement.args.get("properties")
+    found_properties: list[exp.Expression] = list(listed.expressions) if isinstance(listed, exp.Properties) else []
+    for found in found_properties:
         if isinstance(found, (exp.SecureProperty, exp.CopyGrantsProperty)) \
                 or (isinstance(found, exp.Property) and found.name.upper() in _NO_EFFECT_HERE):
             found.pop()
         elif isinstance(found, exp.SchemaCommentProperty):
             after.append(exp.Comment(this=target.copy(), kind=kind, expression=found.this.copy()))
             found.pop()
-    if isinstance(properties, exp.Properties) and not properties.expressions:
+    if isinstance(listed, exp.Properties) and not listed.expressions:
         statement.set("properties", None)
     for column in list(statement.this.expressions) if isinstance(statement.this, exp.Schema) else []:
         if not isinstance(column, exp.ColumnDef):
@@ -5462,7 +5463,8 @@ def _typed_create_as(statement: exp.Expression) -> None:
                                       "The rewrite (SFX-091) gives the query's columns the listed names and types, "
                                       "and keeps no constraint or comment. Create the table first, then INSERT.",
                                       source))
-    width = _query_width(statement.expression)
+    query = statement.expression
+    width = _query_width(query) if isinstance(query, exp.Expression) else None
     if width != len(columns):
         raise _Untranslatable(_refuse(
             "SFN-089", "CREATE TABLE ... AS with a column list and a query whose columns aren't plain",

@@ -84,9 +84,21 @@ def _with_args(template: str | exp.Expression, args: list[exp.Expression]) -> ex
     if tree.find(*_NOT_IN_LAMBDA) or len(held) > 1 or any(i not in bound for i in held):
         bound = []
     bound.sort(key=lambda i: i not in held)  # the first is put in outermost
+    # A generator's UNNEST (read as exp.Explode) can't sit in a lambda's body either: its argument is bound
+    # inside it instead, so explode_outer of a big argument stays one UNNEST (WR-393).
+    inner = tree.this if isinstance(tree, exp.Explode) and isinstance(tree.this, exp.Expression) else None
+    if bound and inner is not None and any(not _inside(c, inner) for i in bound for c in places[i]):
+        bound = []
     for i, cols in places.items():
         for column in cols:
             column.replace(exp.column(f"kf_bound{i}") if i in bound else args[i].copy())
+    if not bound:
+        return tree
+    body = tree
+    if inner is not None:
+        hole = exp.column("kf_hole")
+        inner.replace(hole)
+        body = inner
     for i in reversed(bound):
         wrap = cast(exp.Expression, sqlglot.parse_one(f"(LIST_TRANSFORM([fj_value], kf_bound{i} -> fj_body))[1]",
                                                       read="duckdb"))
@@ -94,9 +106,22 @@ def _with_args(template: str | exp.Expression, args: list[exp.Expression]) -> ex
             if column.name == "fj_value":
                 column.replace(args[i].copy())
             elif column.name == "fj_body":
-                column.replace(tree)
-        tree = wrap
+                column.replace(body)
+        body = wrap
+    if inner is None:
+        return body
+    hole.replace(body)
     return tree
+
+
+def _inside(node: exp.Expression, outer: exp.Expression) -> bool:
+    """Whether ``node`` is ``outer`` or sits under it."""
+    current: exp.Expr | None = node
+    while current is not None:
+        if current is outer:
+            return True
+        current = current.parent
+    return False
 
 
 _JAVA = "it calls a Java method by reflection, and this PC runs no Java."
@@ -492,14 +517,32 @@ def _sql_text(text: str) -> str:
     return "'" + text.replace("'", "''") + "'"
 
 
-def java_double_text(x: str, text: str | None = None) -> str:
+def java_double_text(x: str, text: str | None = None, kind: str | None = None) -> str:
     """DuckDB SQL for Java's Double.toString of the DOUBLE ``x`` (Spark's text for a double): the
     shortest digits, as plain decimals from 0.001 up to 10^7 (with .0 for a whole number), else as
     d.dddE±n; NaN, Infinity, -0.0. Its lambdas are written as DuckDB 2 reads them (lambda x: ...), which
     DuckDB 1.5 and sqlglot read too, so the SQL also runs as it is (Column.cast). ``text``: DuckDB's text of
     the value (VARCHAR SQL, short, such as a lambda's name), whose digits are used: a float's own shortest
-    digits when ``x`` is that float read as a double."""
-    s = f"CAST(ABS({x}) AS VARCHAR)" if text is None else f"LTRIM({text}, '-')"
+    digits when ``x`` is that float read as a double. ``kind``: ``x``'s type when the caller knows it ("DOUBLE" or
+    "FLOAT", as in TRY_CAST(... AS DOUBLE)), so the SQL for the other is left out. A subnormal double is DuckDB's one digit (5.0E-324, Java's 4.9E-324)."""
+    s = "kf_s"  # the digits, bound once below
+    if text is None:
+        # DuckDB writes a float's exact digits (15000000512.0, 1288716.25), where Float.toString writes the
+        # shortest that read back as the same float (1.5E10, 1288716.2; WR-929), and at least two (1.4E-45, not
+        # 1.0E-45): the first of printf's 2 to 9 digits of |x| (bound once, kf_a) that does, read as a double,
+        # whose DuckDB text is those digits
+        tries = "LIST_TRANSFORM(RANGE(1, 9), lambda kf_n: printf('%.' || kf_n || 'e', CAST(kf_a AS DOUBLE)))"
+        shortest = f"LIST_FILTER({tries}, lambda kf_t: TRY_CAST(kf_t AS FLOAT) = kf_a)[1]"
+        as_float = f"CAST(CAST({shortest} AS DOUBLE) AS VARCHAR)"
+        if kind == "DOUBLE":
+            bound = f"CAST(ABS({x}) AS VARCHAR)"
+        elif kind == "FLOAT":
+            bound = f"(LIST_TRANSFORM([ABS({x})], lambda kf_a: {as_float}))[1]"
+        else:
+            bound = (f"(LIST_TRANSFORM([ABS({x})], lambda kf_a: CASE WHEN TYPEOF(kf_a) = 'FLOAT' THEN {as_float} "
+                     f"ELSE CAST(kf_a AS VARCHAR) END))[1]")
+    else:
+        bound = f"LTRIM({text}, '-')"
     # DuckDB's shortest digits, in either notation: mantissa digits and the exponent of the first one
     sci = (f"(LIST_TRANSFORM([{{'m': SPLIT_PART({s}, 'e', 1), 'x': COALESCE(TRY_CAST(NULLIF(SPLIT_PART({s}, 'e', 2), '') "
            f"AS INTEGER), 0)}}], lambda kf_n: (LIST_TRANSFORM([{{'i': SPLIT_PART(kf_n.m, '.', 1), 'd': SPLIT_PART(kf_n.m, '.', 1) "
@@ -510,7 +553,8 @@ def java_double_text(x: str, text: str | None = None) -> str:
     return (f"(CASE WHEN {x} IS NULL THEN NULL WHEN ISNAN({x}) THEN 'NaN' WHEN ISINF({x}) THEN "
             f"CASE WHEN {x} > 0 THEN 'Infinity' ELSE '-Infinity' END "
             f"ELSE CASE WHEN SIGNBIT({x}) THEN '-' ELSE '' END || CASE WHEN {x} = 0 THEN '0.0' "
-            f"WHEN ABS({x}) >= 0.001 AND ABS({x}) < 10000000 THEN {plain} ELSE {sci} END END)")
+            f"ELSE (LIST_TRANSFORM([{bound}], lambda kf_s: CASE WHEN ABS({x}) >= 0.001 AND ABS({x}) < 10000000 "
+            f"THEN {plain} ELSE {sci} END))[1] END END)")
 
 
 def java_decimal_text(a: str, plain: bool) -> str:
@@ -551,8 +595,8 @@ def _java_text(a: str, refuse_nested: bool = False) -> str:
               f"writes it, so nothing ran on this PC. Cast it to string first, for example "
               f"CAST(make_dt_interval(1) AS STRING), or run the cell in Fabric.') AS VARCHAR) "
               if refuse_nested else "")
-    return (f"(CASE WHEN TYPEOF({a}) = 'DOUBLE' THEN {java_double_text(f'TRY_CAST({a} AS DOUBLE)')} "
-            f"WHEN TYPEOF({a}) = 'FLOAT' THEN {java_double_text(f'TRY_CAST({a} AS FLOAT)')} "
+    return (f"(CASE WHEN TYPEOF({a}) = 'DOUBLE' THEN {java_double_text(f'TRY_CAST({a} AS DOUBLE)', kind='DOUBLE')} "
+            f"WHEN TYPEOF({a}) = 'FLOAT' THEN {java_double_text(f'TRY_CAST({a} AS FLOAT)', kind='FLOAT')} "
             f"WHEN TYPEOF({a}) LIKE 'DECIMAL(%)' THEN {java_decimal_text(a, plain=False)} "
             f"{nested}ELSE CAST({a} AS VARCHAR) END)")
 
@@ -1099,7 +1143,7 @@ def java_format_sql(fmt: str, count: int) -> str:
                 else:
                     body = f"PRINTF({pattern}.{places}e', CAST({a} AS DOUBLE))"
                 special = (f"WHEN TYPEOF({a}) IN ('DOUBLE', 'FLOAT') AND (ISNAN(CAST({a} AS DOUBLE)) OR ISINF(CAST({a} AS DOUBLE))) "
-                           f"THEN PRINTF('%{size}s', {java_double_text(f'TRY_CAST({a} AS DOUBLE)')}) ")
+                           f"THEN PRINTF('%{size}s', {java_double_text(f'TRY_CAST({a} AS DOUBLE)', kind='DOUBLE')}) ")
                 body = f"(CASE {special}ELSE {body} END)"
             text = f"(CASE WHEN {a} IS NULL THEN {null} WHEN NOT {ok} THEN {wrong} ELSE {body} END)"
         pieces.append(f"UPPER({text})" if conversion.isupper() else text)
@@ -1313,7 +1357,7 @@ def _timestamp_from(scale: int) -> Callable[..., exp.Expression | None]:
     zero and a NaN or infinity is NULL (WR-258). Both were rounded here: timestamp_seconds(1.23456789) was
     ...01.234568."""
     if scale == 1:
-        return _template("TIMEZONE('UTC', MAKE_TIMESTAMP(CAST(fj_arg0 AS BIGINT)))", 1)
+        return _instant(_template("TIMEZONE('UTC', MAKE_TIMESTAMP(CAST(fj_arg0 AS BIGINT)))", 1))
     digits = f"(TRY_CAST(fj_arg0 AS DECIMAL(38, 18)) * {scale})"
     stop = ("ERROR('timestamp_seconds() of a decimal with more than 6 digits after the point stops in Spark with "
             "\"Rounding necessary\", so nothing ran. Round it to 6 decimal places first.')")
@@ -1324,7 +1368,19 @@ def _timestamp_from(scale: int) -> Callable[..., exp.Expression | None]:
                  f"THEN CAST(TRUNC({double} * {scale}.0) AS BIGINT) END "
                  f"ELSE CAST(TRUNC(CAST(fj_arg0 AS DECIMAL(38, 6)) * {scale}) AS BIGINT) END")
     template = f"TIMEZONE('UTC', MAKE_TIMESTAMP({to_micros}))"
-    return lambda node, args: _read_once(template, args) if len(args) == 1 else None
+    return _instant(lambda node, args: _read_once(template, args) if len(args) == 1 else None)
+
+
+def _instant(build: Callable[..., exp.Expression | None]) -> Callable[..., exp.Expression | None]:
+    """``build``, with what it writes typed as Spark's timestamp (TIMESTAMPTZ here) for spark_complex_types: sqlglot
+    can't type the rewrite, and a struct or map of it cast to text fell to DuckDB's own text (WR-970)."""
+    def typed(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression | None:
+        new = build(node, args)
+        if new is not None:
+            new.type = exp.DataType.build("TIMESTAMPTZ")
+            new.meta["kf_complex_typed"] = True  # spark_complex.TYPED
+        return new
+    return typed
 
 
 def _make_dt_interval(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression | None:
@@ -1653,13 +1709,28 @@ def _int_when_int(new: exp.Expression, value: exp.Expression) -> exp.Expression:
     return new
 
 
+# array_remove reads the array, then the value only when the array isn't NULL, each once: Spark reads the array
+# first, so in Databricks SQL an element_at out of range in the array stops the query even when the value is NULL
+# (WR-386), and one in the value doesn't when the array is NULL (WR-395). A value a lambda's body can't hold (an
+# aggregate, a window, a subquery) is read beside the array, as before.
+_ARRAY_REMOVE = ("(LIST_TRANSFORM([fj_arg0], kf_a -> CASE WHEN kf_a IS NULL THEN NULL ELSE (LIST_TRANSFORM([fj_arg1], "
+                 "kf_v -> CASE WHEN kf_v IS NULL THEN NULL ELSE LIST_FILTER(kf_a, kf_x -> kf_x IS NULL OR kf_x <> kf_v) "
+                 "END))[1] END))[1]")
+_ARRAY_REMOVE_BESIDE = ("(LIST_TRANSFORM([{'a': fj_arg0, 'v': fj_arg1}], kf_r -> CASE WHEN kf_r.v IS NULL THEN NULL "
+                        "ELSE LIST_FILTER(kf_r.a, kf_x -> kf_x IS NULL OR kf_x <> kf_r.v) END))[1]")
+
+
+def _array_remove(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression:
+    beside = node.expression.find(*_NOT_IN_LAMBDA) is not None
+    return _with_args(_ARRAY_REMOVE_BESIDE if beside else _ARRAY_REMOVE, [node.this, node.expression])
+
+
 def _typed() -> list[tuple[type, Callable[..., exp.Expression | None]]]:
     """Rewrites of nodes sqlglot reads into its own classes, looked up by name so a sqlglot without
     one of them still loads."""
     table: list[tuple[str, Callable[..., exp.Expression | None]]] = [
         ("ApproxQuantile", lambda n, a: exp.Anonymous(this="QUANTILE_DISC", expressions=[n.this.copy(), n.args["quantile"].copy()])),
-        ("ArrayRemove", lambda n, a: _with_args("CASE WHEN fj_arg1 IS NULL THEN NULL ELSE LIST_FILTER(fj_arg0, "
-                                                "kf_x -> kf_x IS NULL OR kf_x <> fj_arg1) END", [n.this, n.expression])),
+        ("ArrayRemove", _array_remove),
         ("Getbit", lambda n, a: _with_args("CAST((fj_arg0 >> fj_arg1) & 1 AS TINYINT)", [n.this, n.expression])),
         ("Csc", _template("1 / SIN(CAST(fj_arg0 AS DOUBLE))", 1)),
         ("Sec", _template("1 / COS(CAST(fj_arg0 AS DOUBLE))", 1)),
@@ -1837,10 +1908,18 @@ def text_date(value: exp.Expression) -> exp.Expression:
     """to_date(value), or Spark's CAST(value AS DATE), as Spark gives it (spark_text_date). In Databricks SQL
     (ANSI on) text that isn't a date stops with CAST_INVALID_INPUT, as Databricks does."""
     if not _ANSI.get():
-        return _with_args(spark_text_date("fj_arg0"), [value])
-    return _with_args(f"(LIST_TRANSFORM([{{'t': fj_arg0, 'd': {spark_text_date('fj_arg0')}}}], kf_a -> "
-                      f"CASE WHEN kf_a.t IS NOT NULL AND kf_a.d IS NULL THEN CAST(ERROR({_DATE_MALFORMED}) AS DATE) "
-                      "ELSE kf_a.d END))[1]", [value])
+        return _dated(_with_args(spark_text_date("fj_arg0"), [value]))
+    return _dated(_with_args(f"(LIST_TRANSFORM([{{'t': fj_arg0, 'd': {spark_text_date('fj_arg0')}}}], kf_a -> "
+                             f"CASE WHEN kf_a.t IS NOT NULL AND kf_a.d IS NULL THEN CAST(ERROR({_DATE_MALFORMED}) AS "
+                             "DATE) ELSE kf_a.d END))[1]", [value]))
+
+
+def _dated(node: exp.Expression) -> exp.Expression:
+    """``node``, typed DATE for what reads it: sqlglot can't type a lambda's field, so a sequence with this as
+    its start or stop would count it as a number (WR-391)."""
+    node.type = exp.DataType.build("DATE")
+    node.meta["kf_complex_typed"] = True  # spark_complex.TYPED
+    return node
 
 
 def spark_text_date(value: str) -> str:
@@ -2238,6 +2317,8 @@ def _rewrite(statement: exp.Expression) -> exp.Expression:
                     replacement = build(node, _args(node))
                     break
         if replacement is not None:
+            if node.meta.get("kf_complex_arg"):  # spark_complex._ARG: still a text cast's argument (WR-392)
+                replacement.meta["kf_complex_arg"] = True
             if node is statement:
                 return replacement
             if isinstance(node, exp.ExplodeOuter) and isinstance(node.parent, exp.Select):

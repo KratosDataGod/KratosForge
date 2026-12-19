@@ -3,10 +3,25 @@
 The state of development at the end of the last product management cycle. It's replaced each
 cycle, and the history is in Git. The counts come from `python docs/product/tools/product_data.py summary`.
 
-**Product check of 2026-12-13 11:42 UTC, main a5492131.** Covers the PRs merged from #135 to #3925.
+**Product check of 2026-12-17 11:42 UTC, main 4184072d.** Covers the PRs merged from #135 to #4020.
 
 ## Summary
 
+- Morning check, 2026-12-17: 3 PRs merged after c31b8fb6. 1 was product data, and the other 2 were linked by title.
+  No backlog item changed state. A FLOAT now compares as a DOUBLE in CASE, decode, IN, nullif, array_contains and set-operation subqueries (PB-140).
+- Evening check, 2026-12-16: 9 PRs merged after 780f9a18. 1 was product data, and the other 8 were linked by title.
+  No backlog item changed state. Five Databricks/Spark typing fixes (FLOAT, intervals, date arrays, ANSI) go to PB-140; the notebook debugger sends a step key pressed during an Evaluate (PB-085); the Academy sandbox fits E80 under its memory limit (PB-128); a debugger browser test waits for the Evaluate reply (PB-101).
+- Morning check, 2026-12-16: 10 PRs merged after 3b3c2bf9. 1 was product data, and the other 9 were linked by title.
+  No backlog item changed state. Seven more Databricks/Spark fixes (boolean casts, map and array lambdas, array_remove of NULL, next_day) go to PB-140; Preview uploads are retried one by one and at-scale tool calls are timed by CPU (PB-101).
+- Evening check, 2026-12-15: 10 PRs merged after 7daff588. 1 was product data, and the other 9 were linked by title.
+  No backlog item changed state. Six more Databricks/Spark fixes (to_json, make_date, explode_outer, and values inside a struct or map cast to text) go to PB-140; test hygiene and the MSI lifecycle check's exit code go to PB-101.
+- Morning check, 2026-12-15: 20 PRs merged after bad58eec. 1 was product data, and the other 19 were linked by title.
+  No backlog item changed state. Grouping, totals, date parts and the current time give Fabric's answer locally (PB-106); Optimize shows a neutral Skipped state (PB-104); Settings warns when the SQL temp folder is not on a fixed local drive and three more policy settings are admin-only (PB-124); six more Databricks array and map fixes (PB-140); engine tests now run in balanced halves (PB-101).
+- Evening check, 2026-12-14 (the morning check found main unchanged): 24 PRs merged after 99893e08. 2 were product data and the weekly review, and the other 22 were linked by title.
+  No backlog item changed state. The generated Direct Lake model now marks each dimension's surrogate key as its key column (#3969). PB-041's read-only live check on kf_tenant_test (passed 10 Dec, nothing written) and PB-115's live run of 14 Dec are recorded: 17 of 18 checks passed, and the BPA step waits on a semantic model in the test workspace. Also Spark windows and percentile refusals, Databricks map and sequence fixes, T-SQL window checks, the retention floor and Optimize's Skipped state.
+- Evening check, 2026-12-13: 15 PRs merged after a5492131. 1 was product data, and the other 14 were linked by title.
+  No backlog item changed state. A commercial readiness evidence report landed (PB-142), more Databricks/Spark edge
+  cases answer as Spark (PB-140), and the Spark 3.5.5 differential was recaptured twice (PB-103).
 - Morning check, 2026-12-13: 2 PRs merged after 44fd4347, both Databricks/Spark parity (PB-140): window frames the
   wrong way round (#3924) and element_at under ANSI (#3925). No backlog item changed state.
 - Evening check, 2026-12-12: 22 PRs merged after b5de4a5f. 1 was product data, and the other 21 were linked by title.

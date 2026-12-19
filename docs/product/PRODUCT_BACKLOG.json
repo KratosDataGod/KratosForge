@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated": "2026-12-13",
+  "updated": "2026-12-17",
   "scoring": {
     "benefit_weights": {
       "developer_value": 0.25,
@@ -1744,7 +1744,8 @@
         "docs/git-integration-plan.md Phase 3",
         "Started on Chris's go (card tap 2026-12-03 23:45Z, 'Start the 5 P2 items only'; mockup approved 2026-12-09); Deployment preview reads a Fabric Git / fabric-cicd folder and parameter.yml (#3838, WR-528) and compares with the workspace, checks and dependencies (#3843, WR-529); live read on kf_tenant_test not yet run on main at 1af5fa7e",
         "Deployment preview names a file or folder it can't read and doesn't compare that item (#3886) on main at b5de4a5f",
-        "Odd parameter.yml values show as a finding, not an error (#3907, WR-694) on main at 44fd4347"
+        "Odd parameter.yml values show as a finding, not an error (#3907, WR-694) on main at 44fd4347",
+        "Live read on kf_tenant_test passed 2026-12-10 21:29 UTC on Chris's card ('Yes, read kf_tenant_test', 21:25 UTC): 1 new, 2 changed, 4 same, no errors, ready; the audit log gained no lines and the workspace's items were unchanged (no Fabric write). The Deploy tab (#3852) is still a draft"
       ],
       "features": [
         "FEAT-FAB-13"
@@ -3646,7 +3647,8 @@
         "Lineage and metadata hardening for large projects, list sources and save rollback (#3221) on main at 3b422564",
         "OpenLineage export to spec, column impact without misses, and source renames that save and run (#3402) on main at c8511f1b",
         "Change impact gathers checks and readers once, not per reached column (#3591, WR-643) on main at be20c203",
-        "Each run's OpenLineage event can be sent to a catalog address (#3917, WR-695, Preview) on main at 44fd4347"
+        "Each run's OpenLineage event can be sent to a catalog address (#3917, WR-695, Preview) on main at 44fd4347",
+        "OpenLineage push failure paths and sent fields tested; a blank address is off (#3941, WR-950) on main at bad58eec"
       ],
       "features": [
         "FEAT-META-17"
@@ -3679,7 +3681,8 @@
         3221,
         3402,
         3591,
-        3917
+        3917,
+        3941
       ],
       "computed": {
         "benefit": 3.4,
@@ -3841,7 +3844,8 @@
         "depgraph.py depends_on",
         "deps.js",
         "Started on Chris's go (card tap 2026-12-03 23:45Z, 'Start the 5 P2 items only'); notebook cells go stale when a table they read gets a new version (#3726) on main at 40082b8f",
-        "Depends on… picks the cells above that a cell depends on (#3840, WR-534) on main at 1af5fa7e"
+        "Depends on… picks the cells above that a cell depends on (#3840, WR-534) on main at 1af5fa7e",
+        "A step key pressed while an Evaluate is answering is sent, not dropped (#4015, WR-538) on main at c31b8fb6"
       ],
       "features": [
         "FEAT-NB-09"
@@ -3872,7 +3876,8 @@
       },
       "prs": [
         3726,
-        3840
+        3840,
+        4015
       ]
     },
     {
@@ -4781,7 +4786,13 @@
         "A job's table in a lakehouse without schemas goes in Tables/<table> (#3817, WR-828); the main window saves the open notebook before it closes (#3825, WR-829); drill test fix (#3821) on main at 2251880d",
         "The first cell after Restart sees the attached lakehouse (#3816, WR-827); Monitor never shows a negative Took (#3824, WR-830); CI compat lanes split in two jobs (#3881) on main at 56edebf6",
         "Mutation batches 790-812 (#3900, #3901); deltalake 1.7 allowed and tested in CI (#3792, WR-185); browser and branch coverage (#3893, WR-687; #3892, WR-686); agent crash log kept small (#3883, WR-920); a stuck Fabric view asks to keep waiting or close (#3884, WR-692); change impact cleanup (#3885, WR-689); merge batches preflighted on preflight/* branches (#3895) on main at b5de4a5f",
-        "Mutation batches 814-822 (#3912); tests for App Studio's builder, Semantic model tab, deploy_source guards and Delta history (#3905, WR-699; #3908, WR-940; #3916, WR-942; #3909, WR-921); queued writes don't count as waiting on OneLake (#3903, WR-698); Catalog lists only real columns (#3904, WR-690); Windows sweep for scanners (#3906, WR-696); Sign out deletes the saved sign-in under antivirus (#3914, WR-941); focus stays on Open Fabric here (#3922, WR-944) on main at 44fd4347"
+        "Mutation batches 814-822 (#3912); tests for App Studio's builder, Semantic model tab, deploy_source guards and Delta history (#3905, WR-699; #3908, WR-940; #3916, WR-942; #3909, WR-921); queued writes don't count as waiting on OneLake (#3903, WR-698); Catalog lists only real columns (#3904, WR-690); Windows sweep for scanners (#3906, WR-696); Sign out deletes the saved sign-in under antivirus (#3914, WR-941); focus stays on Open Fabric here (#3922, WR-944) on main at 44fd4347",
+        "Mutation batches 824-834 (#3946); timing tests on thread CPU time and with GC off (#3937, WR-949; #3933, WR-945); tests for Databricks SQL statements and deployment preview paths (#3940, WR-947) on main at 99893e08",
+        "Mutation batches 791-797 (#3948); deletes wait out an antivirus or indexer hold (#3942, WR-946) and recheck a stale model file (#3954, WR-953); a Fabric step loads each table's log once (#3938, WR-948); wall-clock guard catches a named elapsed time (#3951, WR-951); sync-merge and engine-switch tests made deterministic (#3957, #3952) on main at bad58eec",
+        "Engine tests run in two halves on Linux and Windows, balanced by measured time (#3972, WR-959; #3981, WR-962; #3984, WR-964); wide-select reads timed in a fresh process (#3979, WR-961) on main at 7daff588",
+        "Tests stop their own awake clocks and fail modules that leave engine threads running (#3992, WR-967); the MSI lifecycle check exits 0 once every check passed (#3995, WR-968); review nits from the timed-halves PRs carried (#3987, WR-965) on main at 3b3c2bf9",
+        "At-scale tool calls timed by CPU (#4008, WR-1001); each Preview upload is retried so one failed upload can't empty Preview (#3998, WR-1000) on main at 780f9a18",
+        "Debugger browser test waits for the Evaluate reply before stepping (#4014, WR-1003) on main at c31b8fb6"
       ],
       "features": [
         "FEAT-SHL-09",
@@ -5593,7 +5604,28 @@
         3912,
         3914,
         3916,
-        3922
+        3922,
+        3933,
+        3937,
+        3938,
+        3940,
+        3942,
+        3946,
+        3948,
+        3951,
+        3952,
+        3954,
+        3957,
+        3972,
+        3979,
+        3981,
+        3984,
+        3987,
+        3992,
+        3995,
+        3998,
+        4008,
+        4014
       ],
       "issues": [
         910,
@@ -5793,7 +5825,10 @@
         "F.percentile in the DataFrame API, as Spark's percentile (#3845, WR-188) on main at 1af5fa7e",
         "F.expr quantiles of an interval column give an interval (#3874, WR-189); .over(w) on collect_set, collect_list and F.expr quantiles (#3875, WR-195) on main at 56edebf6",
         "F.percentile_approx reads a lit() percentage (#3902, WR-196); differential test of Spark SQL arrays, maps, lambdas and windows against Spark 3.5.5 (#3894, WR-697) on main at b5de4a5f",
-        "Spark 3.5.3 query corpus for window, GROUP BY and ORDER BY (#3911, WR-922); count_if and regr_count give 0 (#3915, WR-923); IGNORE NULLS keeps Spark's decimal type (#3918, WR-924); a named WINDOW gets the same checks as OVER (#3923, WR-925) on main at 44fd4347"
+        "Spark 3.5.3 query corpus for window, GROUP BY and ORDER BY (#3911, WR-922); count_if and regr_count give 0 (#3915, WR-923); IGNORE NULLS keeps Spark's decimal type (#3918, WR-924); a named WINDOW gets the same checks as OVER (#3923, WR-925) on main at 44fd4347",
+        "Spark 3.5.5 differential recaptured twice (#3927, #3934, WR-697); F.percentile and F.percentile_approx named as Spark names them (#3939, WR-197) on main at 99893e08",
+        "Spark differential recaptured (#3970, WR-697); ordered or framed median and percentile windows refused as Spark does (#3947, WR-198); DataFrame windows checked as Spark checks them (#3944, WR-926..928); floats written as text as Spark writes them (#3955, WR-929); coalesce(count_if(...)) counts 0 for no rows (#3945, WR-930); TBLPROPERTIES refusal sees past comments and finished jobs leave the list (#3958, WR-954, WR-955) on main at bad58eec",
+        "A part-read spark.conn result no longer blocks the notebook Spark session on DuckDB 2.0 (#3977, WR-932); a double past FLOAT's range cast to FLOAT is Infinity, as in Spark (#3967, WR-931) on main at 7daff588"
       ],
       "features": [
         "FEAT-NB-04",
@@ -6135,7 +6170,18 @@
         3911,
         3915,
         3918,
-        3923
+        3923,
+        3927,
+        3934,
+        3939,
+        3944,
+        3945,
+        3947,
+        3955,
+        3958,
+        3967,
+        3970,
+        3977
       ]
     },
     {
@@ -6164,7 +6210,9 @@
         "Table maintenance waits while a run is going on the table (#3738, WR-664); review follow-ups: redacted history error, 7-day refusal pinned, bounded state, partly listed vacuum stays unsized (#3715); optimization engine flags scheduled notebooks whose code makes Spark do more work (#3694, OE-SLOW-CODE) on main at 40082b8f",
         "Maintenance KratosForge queued itself is known in every process and after a run in Fabric (#3786, WR-676) on main at c4b71696",
         "A one-file table's V-Order is read from its file, and Optimize isn't advised where it can't help (#3799, WR-677) on main at aff1deb3",
-        "A one-file table's V-Order footer is read once, through the table already loaded (#3891, WR-691) on main at b5de4a5f"
+        "A one-file table's V-Order footer is read once, through the table already loaded (#3891, WR-691) on main at b5de4a5f",
+        "Optimize says Skipped, not Failed, for a table it started nothing on (#3966, WR-957) on main at bad58eec",
+        "Optimize: a Skipped pill (neutral), a table not in OneLake is Skipped, and the local toast names a failure first (#3975, WR-960; #3980, WR-963) on main at 7daff588"
       ],
       "features": [
         "FEAT-ADM-01"
@@ -6240,7 +6288,10 @@
         3738,
         3786,
         3799,
-        3891
+        3891,
+        3966,
+        3975,
+        3980
       ]
     },
     {
@@ -6362,7 +6413,9 @@
         "Local T-SQL gives Fabric's answer in twelve more places (#3835, WR-711 to WR-722); ISNUMERIC runs locally and loud gaps are marked (#3836, WR-265, WR-737) on main at 1af5fa7e",
         "Local T-SQL numbers 14 more common mistakes as SQL Server does (#3850, WR-738) and stops on query shapes a Fabric Warehouse refuses (#3862, WR-739); a divide by zero stops a warehouse batch, as the 12-07 live run found (#3857, WR-790); argument-count nesting test checks shape as a ratio (#3863) on main at 6cd02f86",
         "FORMAT 'P', negative 'C', negative zero and TRY_PARSE('12.0' AS int) as Fabric writes them (#3865, WR-792, WR-793) on main at 7ed22afc",
-        "Local T-SQL datetimeoffset, AT TIME ZONE, SWITCHOFFSET and TODATETIMEOFFSET answer as a Fabric Warehouse does (#3860, WR-241); Warehouse queries and Monitoring say they need the organization's own sign-in app (#3871, WR-791) on main at 56edebf6"
+        "Local T-SQL datetimeoffset, AT TIME ZONE, SWITCHOFFSET and TODATETIMEOFFSET answer as a Fabric Warehouse does (#3860, WR-241); Warehouse queries and Monitoring say they need the organization's own sign-in app (#3871, WR-791) on main at 56edebf6",
+        "Window functions checked against T-SQL's answers (#3965, WR-745) on main at bad58eec",
+        "Grouping and totals (#3974, WR-746) and date parts and the current time (#3964, WR-744) give Fabric's answer locally; DATEADD of a datetime2(7) value works on DuckDB 2.0.1 (#3968, WR-798) on main at 7daff588"
       ],
       "features": [
         "FEAT-FAB-11",
@@ -6532,7 +6585,11 @@
         3862,
         3863,
         3865,
-        3871
+        3871,
+        3964,
+        3965,
+        3968,
+        3974
       ],
       "mandatory": "none",
       "state": "In progress",
@@ -6918,7 +6975,8 @@
         "Direct Lake card covers a failed check and one unreadable table, with tests (#3495, #3343 Preview-exit gaps) on main at ba0bcac7",
         "Semantic findings for Optimize: metric conflicts, duplicate measures and tables (#3632, OSSIE-009a, engine only) on main at d126dc08",
         "Semantic findings preview and share through the Optimize consent step, engine methods (#3682, OSSIE-009a) on main at 40082b8f",
-        "Inventory row FEAT-META-20 added with tests run in this check (WR-904) on main at 56edebf6"
+        "Inventory row FEAT-META-20 added with tests run in this check (WR-904) on main at 56edebf6",
+        "The generated Direct Lake model marks each dimension's surrogate key as its key column (#3969) on main at bad58eec"
       ],
       "features": [
         "FEAT-META-19",
@@ -6981,7 +7039,8 @@
         3442,
         3495,
         3632,
-        3682
+        3682,
+        3969
       ],
       "mandatory": "none",
       "computed": {
@@ -7114,7 +7173,8 @@
         "Semantic model Best practices check card, from the approved mockup (#3210, Preview) on main at 293fb38d",
         "Review follow-ups to #3003 and #2913: DM002 CONVERT and the live test's model.bpa (#3218) on main at a73ebb71",
         "A model's last best-practice check appears in Optimize > Opportunities (#3257, model_bpa_share) on main at be5ef815",
-        "The smoke test says it leaves out model.bpa, and two share rules are pinned in tests (#3409) on main at 42631cfc"
+        "The smoke test says it leaves out model.bpa, and two share rules are pinned in tests (#3409) on main at 42631cfc",
+        "Live run d5a5fbc4f2cd on kf_tenant_test from Chris's PC, 2026-12-14, main 7dbf5841: 17 of 18 checks passed (tokens, workspace, lakehouse, OneLake read and write, Delta write, append, merge, error handling, notebook publish, Run in Fabric) and cleanup removed everything; the BPA step could not start because the test workspace has no semantic model"
       ],
       "features": [
         "FEAT-GOV-09",
@@ -7868,7 +7928,9 @@
         "A secret read through the SDK's secrets.get_secret is masked too (#3678, WR-431) on main at 5d5a87c0",
         "Secret masking: unpadded secrets API values decoded, every value sent to the engine fits a line it reads (#3722, #3737, WR-432, WR-433) on main at 40082b8f",
         "Promote role check in a new session and promote docs (#3773, #3774, WR-439, WR-440); hover and signature help drop credential-shaped text (#3769, WR-435); data access roles name tables correctly in a lakehouse without schemas (#3782, WR-438) on main at c4b71696",
-        "App errors mask values a notebook read from secrets (#3801, WR-436); Fabric run times without a zone read as UTC (#3793, WR-441); separate-promoter check and release records set up sign-in first (#3794, WR-442) on main at aff1deb3"
+        "App errors mask values a notebook read from secrets (#3801, WR-436); Fabric run times without a zone read as UTC (#3793, WR-441); separate-promoter check and release records set up sign-in first (#3794, WR-442) on main at aff1deb3",
+        "Retention deletes keep the 30-day floor themselves (#3963, WR-448) on main at bad58eec",
+        "Settings warns when the SQL temp folder is not on a fixed local drive (#3971, WR-449); three more policy settings apply only from an admin-only source (#3962, WR-446) on main at 7daff588"
       ],
       "features": [
         "FEAT-SHL-01"
@@ -8179,7 +8241,10 @@
         3782,
         3793,
         3794,
-        3801
+        3801,
+        3962,
+        3963,
+        3971
       ],
       "issues": [],
       "computed": {
@@ -8503,7 +8568,8 @@
         3804,
         3805,
         3822,
-        3830
+        3830,
+        4010
       ],
       "problem": "Learn teaches concepts, but people preparing for DP-700 or the Databricks Data Engineer Associate exam can't practise each exam objective, get graded on what they build, or see how ready they are.",
       "capability": "An Academy over Learn: objective registries per certification, exercises graded on the tables and files a learner writes on this PC, practice exams on one exam engine, and readiness by objective (docs/academy/).",
@@ -8542,7 +8608,8 @@
         "DP-700: 40 practice questions in the matching, hot area, yes/no and code types (#3804); labs give plain errors and don't stick offline (#3648); sandbox starts when Pillow can't be read on Windows (#3805, priority main fix) on main at aff1deb3",
         "Every reviewed DP-700 exercise is live, so Practice lists all 102 (#3822); program docs updated to match (#3830, WR-750) on main at 2251880d",
         "Accepted with Documented Limitations (Chris 'Accept with limits documented', 2026-12-09 21:06Z, cmsg_018T4o2pQdpbLBNhHpgVNNGpXwPUu52617oh2DWC7o8cgB): all 102 DP-700 exercises live (#3822), 574 questions (#3804); limits: no Fabric-verified checks (ACD-014) and no local KQL engine; see docs/product/reviews/PB-128-academy.md",
-        "DP-700 learner copy in US spelling (#3700); Academy now has its own inventory row, FEAT-DEV-05 (WR-904) on main at 56edebf6"
+        "DP-700 learner copy in US spelling (#3700); Academy now has its own inventory row, FEAT-DEV-05 (WR-904) on main at 56edebf6",
+        "Fewer learner threads in the Academy sandbox, so E80 fits under the 1 GiB limit (#4010, WR-1002) on main at c31b8fb6"
       ],
       "features": [
         "FEAT-DEV-04",
@@ -9282,7 +9349,14 @@
         "Databricks/Spark: arrays_zip with one column name (#3873, WR-359), size, cardinality and explode of a MAP (#3872, WR-367), a DISTINCT aggregate used as a window (#3876, WR-368), posexplode and explode_outer of a MAP (#3877, WR-369) and bad percentile arguments (#3879, WR-371) stop by name or answer as Spark on main at 56edebf6",
         "size of NULL is NULL in Databricks SQL (ANSI) and -1 in Spark SQL (#3896, WR-372) on main at b5de4a5f",
         "Databricks/Spark: the remaining MAP forms (#3897, WR-370), element_at keeps rewrites inside its index (#3910, WR-373), inner array_position and array_contains (#3919, WR-374), sequence counts as Spark does (#3920, WR-375); map_contains_key with a NULL key on DuckDB 2.0.1 (#3913) on main at 44fd4347",
-        "Window frames the wrong way round answer or stop as in Spark (#3924, WR-376); element_at out of range stops under Databricks ANSI and try_element_at refuses index 0 (#3925, WR-377) on main at a5492131"
+        "Window frames the wrong way round answer or stop as in Spark (#3924, WR-376); element_at out of range stops under Databricks ANSI and try_element_at refuses index 0 (#3925, WR-377) on main at a5492131",
+        "Databricks/Spark: a subscript of concat and the smallest BIGINT index (#3930, WR-378); reversed RANGE frames with decimal or interval bounds (#3929, WR-379); nested array functions in linear time (#3928, WR-380); a sequence step that can't reach stop (#3932, WR-381); split of empty text on DuckDB 2.0.1 (#3931, #3935) on main at 99893e08",
+        "Databricks/Spark: kf_ column names no longer clash with internal lambda names (#3956, WR-385); size of a map column inside other calls and text casts (#3961, WR-387/388); a sequence inside another call (#3949, WR-382, WR-389, WR-390); a subscript of a map built by calls is a key (#3950, WR-383) on main at bad58eec",
+        "Databricks/Spark: nested arrays of maps cast to text in linear SQL (#3986, WR-394); an index into a view's empty array column (#3985, WR-398); array_contains, array_position and array_remove type checks (#3982, WR-396); to_date sequences count by day (#3983, WR-391); array_remove with a NULL value (#3976, WR-386); maps built by map calls cast to text (#3973, WR-392) on main at 7daff588",
+        "Databricks/Spark: to_json writes its argument as Spark does (#3996, WR-973); make_date of a date that doesn't exist stops with Databricks' message (#3997, WR-971); explode_outer of a map_concat map (#3994, WR-397) and of a big argument (#3989, WR-393); timestamp_seconds/millis/micros (#3993, WR-970) and double, make_date and next_day (#3988, WR-399) inside a struct or map cast to text as Spark writes them on main at 3b3c2bf9",
+        "Databricks/Spark: array set calls in a lambda widen to double (#4007, WR-978); boolean casts of binary and of nested text (#4006, WR-977) and of trimmed text (#4003, WR-975); map lambdas that build arrays (#4005, WR-976) and transform_values/transform_keys array values (#4002, WR-974); array_remove of a NULL array (#4000, WR-395); next_day of an unknown day name stops with ILLEGAL_DAY_OF_WEEK (#3999, WR-972) on main at 780f9a18",
+        "Databricks/Spark typing: FLOAT in /, decimals, comparisons and branches (#4017, WR-983) and widened to DOUBLE beside other types (#4016, WR-982); intervals next to text or intervals (#4013, WR-981); arrays of dates and timestamps cast to STRING (#4012, WR-980); ANSI stops where a call's values have no one type (#4009, WR-979) on main at c31b8fb6",
+        "Databricks/Spark: a FLOAT compares as a DOUBLE in simple CASE, decode, IN (SELECT), nullif and array_contains (#4019, WR-984) and in UNION/INTERSECT/EXCEPT subqueries (#4020, WR-985) on main at 4184072d"
       ],
       "features": [
         "FEAT-EXT-05"
@@ -9365,7 +9439,43 @@
         3919,
         3920,
         3924,
-        3925
+        3925,
+        3928,
+        3929,
+        3930,
+        3931,
+        3932,
+        3935,
+        3949,
+        3950,
+        3956,
+        3961,
+        3973,
+        3976,
+        3982,
+        3983,
+        3985,
+        3986,
+        3988,
+        3989,
+        3993,
+        3994,
+        3996,
+        3997,
+        3999,
+        4000,
+        4002,
+        4003,
+        4005,
+        4006,
+        4007,
+        4009,
+        4012,
+        4013,
+        4016,
+        4017,
+        4019,
+        4020
       ],
       "computed": {
         "benefit": 3.8,
@@ -9433,7 +9543,8 @@
       "problem": "There is no single record of which capability belongs to which edition, how ready each one is, or how the app would know what a person is entitled to.",
       "capability": "Owned and specified by the commercialization program (docs/product/commercial/: README, backlog WR-900 to WR-919, providers and risks; Chris's master prompt 2026-12-11 19:08Z, cmsg_018T4o2pQdpbLBNhHpgVNNGpF7t8ycvisvCqUDCeouYbGt, 'begin Phase 1 immediately'); not restated here. The commercial catalog (sidecar/fabric_desktop/commercial/catalog.json) maps every inventory row exactly once; everything stays Community Preview and nothing is gated.",
       "evidence": [
-        "Started on Chris's master prompt (2026-12-11 19:08Z, 'begin Phase 1 immediately'); commercial catalog, feature registry and entitlement interface, Community Preview with nothing gated (#3880, WR-900 to WR-903); the six WR-904 inventory rows mapped in the catalog (#3899) on main at 44fd4347"
+        "Started on Chris's master prompt (2026-12-11 19:08Z, 'begin Phase 1 immediately'); commercial catalog, feature registry and entitlement interface, Community Preview with nothing gated (#3880, WR-900 to WR-903); the six WR-904 inventory rows mapped in the catalog (#3899) on main at 44fd4347",
+        "Commercial readiness evidence report (#3936, WR-912) on main at 99893e08"
       ],
       "features": [],
       "acceptance": [
@@ -9461,7 +9572,8 @@
       "state": "In progress",
       "prs": [
         3880,
-        3899
+        3899,
+        3936
       ],
       "computed": {
         "benefit": 2.9,

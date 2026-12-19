@@ -1,8 +1,8 @@
 {
   "schema_version": "1.0",
   "assessed": {
-    "commit": "a54921312d8d4ee793db78f6767ff4f82632434f",
-    "date": "2026-12-13",
+    "commit": "4184072df52a3578f5a323c2380ea701c4dd90fb",
+    "date": "2026-12-17",
     "method": [
       "Read the source of sidecar/fabric_desktop, app/ui, app/src-tauri and .github/workflows",
       "Ran the sidecar test suite (pytest) on Linux, Python 3.13",
@@ -114,7 +114,14 @@
       "Product check 2026-12-11 23:42 at 56edebf6704a4aa02acea64976841bbca9fdae5b: 15 PRs merged after 7ed22afc; 1 was a product data, docs audit, operations or plan PR and the other 14 were linked by title; six inventory rows were added for WR-904 (FEAT-DEV-05, FEAT-DEV-06, FEAT-FAB-14, FEAT-ADM-12, FEAT-ADM-13, FEAT-META-20) from their code, docs and tests run here; other rows were not re-read.",
       "Product check 2026-12-12 11:42 at b5de4a5f350f8c07e7f15f2b0a0e29cd65489b73: 15 PRs merged after 56edebf6; 0 were product data, docs audit, operations or plan PRs and the other 15 were linked by title; the commercial catalog (#3880, WR-900 to WR-903) has no backlog item yet and was not linked; other rows were not re-read.",
       "Product check 2026-12-12 23:42 at 44fd43476bc4dce30b3a8a3383ef044ff0e3fbb9: 22 PRs merged after b5de4a5f; 1 was a product data, docs audit, operations or plan PR and the other 21 were linked by title; PB-142 (commercialization) was added on Chris's master prompt of 2026-12-11; other rows were not re-read.",
-      "Product check 2026-12-13 11:42 at a54921312d8d4ee793db78f6767ff4f82632434f: 2 PRs merged after 44fd4347; 0 were product data, docs audit, operations or plan PRs and the other 2 were linked by title;  other rows were not re-read."
+      "Product check 2026-12-13 11:42 at a54921312d8d4ee793db78f6767ff4f82632434f: 2 PRs merged after 44fd4347; 0 were product data, docs audit, operations or plan PRs and the other 2 were linked by title;  other rows were not re-read.",
+      "Product check 2026-12-13 23:42 at 99893e0894509b40f2b2466372cb29d2e9f00c44: 15 PRs merged after a5492131; 1 was a product data, docs audit, operations or plan PR and the other 14 were linked by title;  other rows were not re-read.",
+      "Product check 2026-12-14 23:42 (the 12-14 11:42 check found main unchanged) at bad58eec02ff50cad4d9ecc605e49dd0af6aaad0: 24 PRs merged after 99893e08; 2 were product data, docs audit, operations or plan PRs and the other 22 were linked by title; the PB-041 live read of 12-10 and the PB-115 live run of 12-14 were recorded; other rows were not re-read.",
+      "Product check 2026-12-15 11:42 at 7daff5887bd90cd27e2510459e7f0ba9d18ec376: 20 PRs merged after bad58eec; 1 was a product data, docs audit, operations or plan PR and the other 19 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-15 23:42 at 3b3c2bf93e25eeba8d5cc8af7713ab99085b48e5: 10 PRs merged after 7daff588; 1 was a product data, docs audit, operations or plan PR and the other 9 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-16 11:42 at 780f9a182a23bf4bd36740806d33a924fbe154d3: 10 PRs merged after 3b3c2bf9; 1 was a product data, docs audit, operations or plan PR and the other 9 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-16 23:42 at c31b8fb6d8f864885e13e73e98a9a0df438041b5: 9 PRs merged after 780f9a18; 1 was a product data, docs audit, operations or plan PR and the other 8 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-17 11:42 at 4184072df52a3578f5a323c2380ea701c4dd90fb: 3 PRs merged after c31b8fb6; 1 was a product data, docs audit, operations or plan PR and the other 2 were linked by title; other rows were not re-read."
     ],
     "test_run": "At b7b04cc: sidecar 656 passed, 2 skipped; UI 23 passed. At 9715e28: sidecar 1405 passed, 2 skipped (428 s); UI 51 passed; browser tests not run (Playwright not installed); Rust not run (build fails on Linux, and CI has no cargo test). At be3e45b: sidecar 3926 passed, 74 skipped (1,066 s, Linux, Python 3.13); UI 285 browser tests passed (Playwright, Chromium); ui.test.cjs passed At 524e6a3: CI run 2235 on main passed every job (engine pytest, ui.test.cjs, browser tests in headless Chromium, cargo test); here, ui.test.cjs passed 284 of 284 (Linux, Node 22). At bb084c6 (2026-10-26): CI on main runs the merged PRs' tests; not re-run here."
   },
@@ -403,7 +410,9 @@
         3782,
         3793,
         3794,
-        3801
+        3801,
+        3962,
+        3971
       ]
     },
     {
@@ -3006,7 +3015,18 @@
         3911,
         3915,
         3918,
-        3923
+        3923,
+        3927,
+        3934,
+        3939,
+        3944,
+        3945,
+        3947,
+        3955,
+        3958,
+        3967,
+        3970,
+        3977
       ]
     },
     {
@@ -3342,7 +3362,8 @@
         68,
         1298,
         3726,
-        3840
+        3840,
+        4015
       ],
       "workstream": "Prove",
       "next_action": "Add UI to declare depends_on (engine reads it, no UI sets it); mark stale on a new Delta version.",
@@ -3666,7 +3687,11 @@
         3862,
         3863,
         3865,
-        3871
+        3871,
+        3964,
+        3965,
+        3968,
+        3974
       ],
       "workstream": "SQL development sprint",
       "next_action": "SQL editor rows are tracked by the warehouse program now (WH-08 Messages and Chart merged).",
@@ -4713,7 +4738,8 @@
         788,
         1755,
         3343,
-        3495
+        3495,
+        3969
       ]
     },
     {
@@ -4892,7 +4918,8 @@
         3221,
         3402,
         3591,
-        3917
+        3917,
+        3941
       ],
       "workstream": "Staged roadmap (FD-128)",
       "next_action": "Implementation review of PR #124.",
@@ -6438,7 +6465,10 @@
         3738,
         3786,
         3799,
-        3891
+        3891,
+        3966,
+        3975,
+        3980
       ],
       "workstream": "Administration and FinOps sprint (FINOPS-001)",
       "next_action": "Calibrate against the Capacity Metrics app and label every number (PB-050)",
@@ -6607,7 +6637,8 @@
       "prs": [
         95,
         687,
-        706
+        706,
+        3963
       ],
       "workstream": "Enterprise readiness (FD-131b)",
       "next_action": "Implementation review of PR #95",
@@ -9068,7 +9099,43 @@
         3919,
         3920,
         3924,
-        3925
+        3925,
+        3928,
+        3929,
+        3930,
+        3931,
+        3932,
+        3935,
+        3949,
+        3950,
+        3956,
+        3961,
+        3973,
+        3976,
+        3982,
+        3983,
+        3985,
+        3986,
+        3988,
+        3989,
+        3993,
+        3994,
+        3996,
+        3997,
+        3999,
+        4000,
+        4002,
+        4003,
+        4005,
+        4006,
+        4007,
+        4009,
+        4012,
+        4013,
+        4016,
+        4017,
+        4019,
+        4020
       ],
       "workstream": "Fabric and Databricks unified development",
       "next_action": "Screens after a mockup; never install databricks-connect into the engine (ADR-004).",
@@ -9833,7 +9900,8 @@
       ],
       "next_action": "The DP-600 Academy program extends it; Fabric-verified checks (ACD-014) and a Kusto emulator need Chris's go.",
       "prs": [
-        3700
+        3700,
+        4010
       ]
     },
     {

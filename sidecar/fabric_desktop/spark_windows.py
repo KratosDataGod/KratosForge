@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import functools
 import re
+from decimal import Decimal
 from typing import cast
 
 import duckdb
@@ -45,6 +46,25 @@ FRAMED_SHIFT = ("{name} can't be given a window frame, so nothing ran: Spark sto
                 "window frame for {name} function\"). Remove the ROWS or RANGE clause from its OVER clause.")
 FRAMED_RANK = ("{name} works over {frame} only, so nothing ran: Spark stops on any other frame too (\"Window "
                "Frame ... must match the required frame\"). Remove the ROWS or RANGE clause from its OVER clause.")
+
+
+WHOLE_PARTITION_ONLY = ("{name}() works over a whole partition only, so nothing ran. Spark stops on an ORDER BY or a "
+                        "window frame for it too ([INVALID_WINDOW_SPEC_FOR_AGGREGATION_FUNC]). Use only PARTITION BY "
+                        "in its OVER clause.")
+# Spark's aggregates that take no ORDER BY or frame in a window (WR-198); percentile and percentile_approx do
+_WHOLE_PARTITION = {exp.Median: "median", exp.PercentileCont: "percentile_cont", exp.PercentileDisc: "percentile_disc"}
+
+
+WHOLE_FRAME = "ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING"
+
+
+def whole_partition_refusal(name: str, ordered: bool, frame: str | None) -> str | None:
+    """Why Spark stops on the aggregate ``name`` (lowercase) over a window with an ORDER BY or a frame (its text,
+    upper case, or None), or None. Spark's CheckAnalysis lets an unordered window name its own default frame,
+    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING (Fourth); RANGE or any other frame is refused."""
+    if name in _WHOLE_PARTITION.values() and (ordered or (frame is not None and frame != WHOLE_FRAME)):
+        return WHOLE_PARTITION_ONLY.format(name=name)
+    return None
 
 
 def required_frame(name: str) -> str:
@@ -135,11 +155,31 @@ FRAME_ORDER = ("This window frame starts at {start} and ends at {end}, which com
                "bound first, as in {unit} BETWEEN {end} AND {start}.")
 
 
-def _offset(bound: object, side: object) -> int | None:
-    """A frame bound written as a whole number, n PRECEDING as -n and n FOLLOWING as n; None for another bound."""
-    if not (isinstance(bound, exp.Literal) and not bound.is_string and str(bound.this).isdigit()):
+def _offset(bound: object, side: object) -> Decimal | None:
+    """A frame bound written as a number, n PRECEDING as -n and n FOLLOWING as n; None for another bound. Decimal
+    bounds count too: RANGE BETWEEN 0.5 PRECEDING AND 1.5 PRECEDING is the wrong way round (WR-379)."""
+    if not (isinstance(bound, exp.Literal) and not bound.is_string):
         return None
-    return -int(bound.this) if str(side).upper() == "PRECEDING" else int(bound.this)
+    text = str(bound.this)
+    if not re.fullmatch(r"\d+(\.\d*)?|\.\d+", text):
+        return None
+    value = Decimal(text)
+    return -value if str(side).upper() == "PRECEDING" else value
+
+
+def _interval_offset(bound: object, side: object) -> tuple[str, Decimal] | None:
+    """A frame bound written as INTERVAL n UNIT, as (UNIT, -n) PRECEDING or (UNIT, n) FOLLOWING; None for another
+    bound. Only bounds in the same unit, singular or plural, are compared: Spark refuses mixed units by another name
+    (WR-379)."""
+    if not isinstance(bound, exp.Interval) or not isinstance(bound.args.get("unit"), exp.Var):
+        return None
+    amount = bound.this
+    if not isinstance(amount, exp.Literal) or not re.fullmatch(r"\d+(\.\d*)?|\.\d+", str(amount.this)):
+        return None
+    value = Decimal(str(amount.this))
+    unit = bound.args["unit"].name.upper()
+    unit = unit[:-1] if unit.endswith("S") else unit  # 2 HOURS is 2 HOUR to Spark
+    return unit, -value if str(side).upper() == "PRECEDING" else value
 
 
 def _check_frame_order(window: exp.Expression) -> None:
@@ -155,7 +195,9 @@ def _check_frame_order(window: exp.Expression) -> None:
     if (start == "UNBOUNDED" and start_side == "FOLLOWING") or (end == "UNBOUNDED" and end_side == "PRECEDING"):
         raise ValueError(FRAME_BOUND)
     first, last = _offset(start, start_side), _offset(end, end_side)
-    if first is not None and last is not None and first > last:
+    early, late = _interval_offset(start, start_side), _interval_offset(end, end_side)
+    reversed_intervals = early is not None and late is not None and early[0] == late[0] and early[1] > late[1]
+    if (first is not None and last is not None and first > last) or reversed_intervals:
         written = cast(exp.Expression, spec).sql("spark")
         bounds = written[written.upper().index("BETWEEN") + len("BETWEEN"):].split(" AND ")
         if len(bounds) == 2:
@@ -172,6 +214,18 @@ def _check_frame_order(window: exp.Expression) -> None:
     elif end == "CURRENT ROW" and first is not None and first > 0:
         spec.set("end", exp.Literal.number(0))
         spec.set("end_side", "FOLLOWING")
+
+
+def checked_frame(frame: str) -> str:
+    """The DataFrame API's frame (WindowSpec.rowsBetween / rangeBetween, as ROWS BETWEEN ... AND ...) checked as
+    _check_frame_order checks SQL's (WR-927, WR-928): refused (ValueError) when its bounds are the wrong way round,
+    and CURRENT ROW AND 1 PRECEDING written so DuckDB reads it as the empty frame Spark does. Returns the frame."""
+    tree = sqlglot.parse_one(f"SELECT sum(kf_frame) OVER ({frame})", read="duckdb")
+    window = tree.find(exp.Window)
+    if window is None or not isinstance(window.args.get("spec"), exp.WindowSpec):
+        return frame
+    _check_frame_order(window)
+    return cast(exp.Expression, window.args["spec"]).sql("duckdb", unsupported_level=sqlglot.ErrorLevel.RAISE)
 
 
 DISTINCT_WINDOW = ("{call} can't take DISTINCT inside a window (OVER), so nothing ran. Spark stops on it too "
@@ -198,7 +252,11 @@ def check_windows(statement: exp.Expression) -> exp.Expression:
         _check_frame_order(window)
         check_distinct(window)
         func = window.this
-        inner = func.this if isinstance(func, (exp.IgnoreNulls, exp.RespectNulls)) else func
+        inner = func.this if isinstance(func, (exp.IgnoreNulls, exp.RespectNulls, exp.WithinGroup)) else func
+        whole = _WHOLE_PARTITION.get(type(inner)) if isinstance(inner, exp.AggFunc) else None
+        if whole is not None and not window.meta.get("kf_own_window"):
+            _check_whole_partition(window, whole)
+            continue
         if not isinstance(inner, (*_RANKING, *_SHIFTS)) or window.meta.get("kf_own_window"):
             continue
         window.meta[_MINE] = True
@@ -210,6 +268,16 @@ def check_windows(statement: exp.Expression) -> exp.Expression:
         if why:
             raise ValueError(why)
     return statement
+
+
+def _check_whole_partition(window: exp.Window, name: str) -> None:
+    """Refuse median, percentile_cont and percentile_disc over a window with an ORDER BY or a frame (WR-198)."""
+    resolved = _resolved(window)
+    if resolved is None:
+        return  # a name no WINDOW clause defines: DuckDB stops on it
+    order, spec = resolved
+    if why := whole_partition_refusal(name, order is not None and bool(order.expressions), _frame(spec)):
+        raise ValueError(why)
 
 
 _MOST_NAMED = 32  # links of a chain of named windows (w3 AS (w2 ...), w2 AS (w1 ...)) followed
@@ -358,10 +426,13 @@ def over_wrapped(text: str, window: str) -> str | None:
 
 def _ours(prefix: str, call: str, suffix: str) -> bool:
     """Whether ``call`` sits in one of this engine's wrappers, whole: F.collect_set / F.collect_list's
-    COALESCE(list(...) FILTER (...), []), F.expr's kf_cast lambda, or its CAST to DOUBLE[]. A wrapper the notebook
+    COALESCE(list(...) FILTER (...), []), F.count_if's CAST(COALESCE(count_if(...), 0) AS BIGINT), F.expr's kf_cast lambda, or its CAST to DOUBLE[]. A wrapper the notebook
     wrote itself (F.coalesce(F.sum(x), 0), .cast("string")) isn't one: Spark refuses those over a window
     (MISSING_GROUP_BY), so they keep the old text, which DuckDB refuses too."""
-    head, tail = prefix.lower(), suffix.lower()
+    # sql._own_lambda_names writes our kf_cast lambda as "=cast" (WR-385): both spellings are ours
+    head, tail = prefix.lower(), suffix.lower().replace('"=cast"', "kf_cast")
+    if head == "cast(coalesce(":  # F.count_if's 0 for no rows (WR-926: OVER went after the CAST, a parser error)
+        return re.match(r'"?count_if"?\s*\(', call, re.I) is not None and tail == ", 0) as bigint)"
     if head == "coalesce(":
         return (_COLLECTED.match(call) is not None and re.search(r"\bfilter\s*\(", call, re.I) is not None
                 and tail in (", main.list_value())", ", [])"))

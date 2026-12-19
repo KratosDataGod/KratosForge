@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-11",
+  "updated": "2026-12-14",
   "about": "Ledger of WR story ids: each lane (a lead thread or a long-running member thread) owns blocks of ids, so two lanes never give two stories the same id. A lane takes its next id from its own block; where a lane lists next, that is the next id to use. A smaller block inside a larger one belongs to its own lane. queues.py check fails when a queued story's id is outside its workstream's lanes, or when one id names two stories. Exceptions record past collisions, which keep their ids: never rename a merged story's id.",
   "lanes": [
     {
@@ -9,8 +9,17 @@
       "thread": "Local data engine and OneLake publishing",
       "workstream": "local-exec",
       "blocks": [{"first": "WR-100", "last": "WR-199"}, {"first": "WR-920", "last": "WR-939"}],
-      "next": "WR-923",
-      "note": "WR-123 to WR-129 were never used and stay free. WR-100 to WR-189 are used up; WR-920 to WR-939 granted 12-11 (WR-921 = DeltaTable.history() test sweep, WR-922 = WR-171 corpus regression test)."
+      "next": "WR-932",
+      "note": "WR-123 to WR-129 were never used and stay free. WR-100 to WR-189 are used up; WR-920 to WR-939 granted 12-11 (WR-921 = DeltaTable.history() test sweep, WR-922 = WR-171 corpus regression test, WR-923 to WR-925 = its gaps, WR-926 to WR-928 = DataFrame window fixes, WR-929 = float text, WR-930 = a user's coalesce around count_if, WR-931 = a double past FLOAT's range cast to FLOAT)."
+    },
+    {
+      "key": "local-engine-b",
+      "name": "Local engine B",
+      "thread": "Local engine B",
+      "workstream": "local-exec",
+      "blocks": [{"first": "WR-190", "last": "WR-199"}],
+      "next": "WR-199",
+      "note": "Inside Local engine's WR-100 to WR-199 block. WR-190 to WR-198 used (WR-198 = #3947)."
     },
     {
       "key": "notebook-parity",
@@ -26,7 +35,7 @@
       "thread": "Build full warehouse development experience",
       "workstream": "fabric",
       "blocks": [{"first": "WR-200", "last": "WR-269"}, {"first": "WR-700", "last": "WR-749"}, {"first": "WR-790", "last": "WR-809"}],
-      "next": "WR-790"
+      "next": "WR-798"
     },
     {
       "key": "warehouse-b",
@@ -34,8 +43,8 @@
       "thread": "Speed up warehouse development",
       "workstream": "fabric",
       "blocks": [{"first": "WR-740", "last": "WR-749"}],
-      "next": "WR-744",
-      "note": "An extra Warehouse lane (Chris's card 2026-12-03 23:45Z), inside Warehouse's WR-700 to WR-749 block. WR-740 DATETIME2FROMPARTS and SMALLDATETIMEFROMPARTS, WR-741 ISDATE, WR-742 SOUNDEX (DIFFERENCE refused with its reason), WR-743 DATE_BUCKET."
+      "next": "WR-747",
+      "note": "An extra Warehouse lane (Chris's card 2026-12-03 23:45Z), inside Warehouse's WR-700 to WR-749 block. WR-740 DATETIME2FROMPARTS and SMALLDATETIMEFROMPARTS, WR-741 ISDATE, WR-742 SOUNDEX (DIFFERENCE refused with its reason), WR-743 DATE_BUCKET, WR-744 date parts and the current time, WR-745 window functions, WR-746 grouping and totals."
     },
     {
       "key": "sql-translator",
@@ -50,7 +59,7 @@
       "thread": "Fabric and Databricks unified development",
       "workstream": "dbx-snow",
       "blocks": [{"first": "WR-300", "last": "WR-399"}],
-      "next": "WR-360"
+      "next": "WR-392"
     },
     {
       "key": "governance",
@@ -58,7 +67,7 @@
       "thread": "Finish governance follow-ups",
       "workstream": "enterprise",
       "blocks": [{"first": "WR-400", "last": "WR-499"}],
-      "next": "WR-438"
+      "next": "WR-450"
     },
     {
       "key": "devex",
@@ -66,16 +75,17 @@
       "thread": "UX and simplicity oversight",
       "workstream": "devex",
       "blocks": [{"first": "WR-500", "last": "WR-599"}],
-      "next": "WR-518",
-      "note": "WR-507 is the extension channel fuzz story."
+      "next": "WR-538",
+      "note": "WR-507 is the extension channel fuzz story. WR-533 was granted and returned unused; it stays free."
     },
     {
       "key": "platform",
       "name": "Platform",
       "thread": "Codebase audit and hardening",
       "workstream": "platform",
-      "blocks": [{"first": "WR-600", "last": "WR-699"}],
-      "next": "WR-675"
+      "blocks": [{"first": "WR-600", "last": "WR-699"}, {"first": "WR-940", "last": "WR-969"}],
+      "next": "WR-959",
+      "note": "WR-600 to WR-699 are used up; WR-940 to WR-969 granted 12-12."
     },
     {
       "key": "academy-program",
@@ -103,6 +113,30 @@
       "blocks": [{"first": "WR-900", "last": "WR-919"}],
       "next": "WR-904",
       "note": "WR-900 is the commercial catalog and feature registry (sidecar/fabric_desktop/commercial/catalog.json). WR-901 is licence states, WR-902 the entitlement interface and operating modes, WR-903 the program docs (docs/product/commercial/). WR-904 onward are planned in docs/product/commercial/backlog.md."
+    },
+    {
+      "key": "pc-live-test",
+      "name": "PC live test",
+      "thread": "PC live test on kf_tenant_test",
+      "workstream": "platform",
+      "blocks": [{"first": "WR-810", "last": "WR-849"}],
+      "note": "Bugs found on Chris's PC; WR-810 to WR-823 are aliases of existing stories (listed in the orchestrator's ledger). WR-824 to WR-830 are taken (824 Windows hardening pop-out close, 825 and 828 Local engine B, 826 Central platform, 827 Governance, 829 close data loss #3825, 830 negative Took #3824); WR-831 to WR-849 reserved."
+    },
+    {
+      "key": "forge-blocks",
+      "name": "Forge Blocks",
+      "thread": "Forge Blocks and learning library",
+      "workstream": "devex",
+      "blocks": [{"first": "WR-850", "last": "WR-879"}],
+      "note": "Chris's master prompt 2026-12-09."
+    },
+    {
+      "key": "academy-dp600",
+      "name": "Academy DP-600",
+      "thread": "KratosForge Academy DP-600",
+      "workstream": "devex",
+      "blocks": [{"first": "WR-880", "last": "WR-899"}],
+      "note": "Chris's master prompt 2026-12-09. Some ids are built by other lanes (WR-884, WR-887 Workload management; WR-885, WR-888 Governance)."
     }
   ],
   "exceptions": [

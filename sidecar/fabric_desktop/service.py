@@ -534,6 +534,13 @@ class Service(NotebookBatchMixin, TrustMixin, AccessCacheMixin, LocalWritesMixin
         return {**app_settings.load(), "policy_file": str(app_settings.policy_path()),
                 "policy_problems": app_settings.policy_problems(), "policy_record": self.policy_record()}
 
+    def folder_on_this_pc(self, path: str) -> dict[str, Any]:
+        """Settings > SQL > Temp folder (WR-449): whether ``path`` is on a drive inside this PC, so the
+        field can warn when results would be written somewhere others may read. ``local`` is None when
+        that can't be told. Reads only; the folder needn't exist."""
+        from . import readiness
+        return {"local": readiness.folder_on_this_pc(str(path or ""))}
+
     def policy_record(self) -> dict[str, Any] | None:
         """The policy file's hash and its last change, recording a change in the audit trail (policy_watch.py).
         app_settings stays READ_ONLY in audit.py: opening Settings isn't audited, but a policy file that

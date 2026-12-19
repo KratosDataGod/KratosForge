@@ -22,6 +22,7 @@ WR-738: the commonest mistakes after those, each with its own severity (147, 109
 is 11): 8120, 147, 213, 109, 110, 120, 121, 2714, 3701, 512, 205, 4104, 2760 and 1011. SQL Server's state isn't
 given, because Microsoft Learn's list of errors doesn't give it.
 WR-739: 1033, 145, 8155, 8156, 4511 and 4506, raised in SQL Server's words by tsql_shapes before anything runs.
+WR-805: 1011, 8155 and 8156 are Level 15 and 1033 is Level 16, as Microsoft Learn's list of errors gives them.
 """
 
 from __future__ import annotations
@@ -109,13 +110,13 @@ _NUMBERS = [
     (re.compile(r'^The multi-part identifier ".*" could not be bound\.$'), 4104, 16),
     (re.compile(r'^The specified schema name ".*" either does not exist or you do not have permission to use it\.$'),
      2760, 16),
-    (re.compile(r"^The correlation name '.*' is specified multiple times in a FROM clause\.$"), 1011, 16),
+    (re.compile(r"^The correlation name '.*' is specified multiple times in a FROM clause\.$"), 1011, 15),
     # WR-739: shapes the translator refuses before anything runs (tsql_shapes)
     (re.compile(r"^The ORDER BY clause is invalid in views, inline functions, derived tables, subqueries, and common "
-                r"table expressions, unless TOP, OFFSET or FOR XML is also specified\.$"), 1033, 15),
+                r"table expressions, unless TOP, OFFSET or FOR XML is also specified\.$"), 1033, 16),
     (re.compile(r"^ORDER BY items must appear in the select list if SELECT DISTINCT is specified\.$"), 145, 15),
-    (re.compile(r"^No column name was specified for column \d+ of '.*'\.$"), 8155, 16),
-    (re.compile(r"^The column '.*' was specified multiple times for '.*'\.$"), 8156, 16),
+    (re.compile(r"^No column name was specified for column \d+ of '.*'\.$"), 8155, 15),
+    (re.compile(r"^The column '.*' was specified multiple times for '.*'\.$"), 8156, 15),
     (re.compile(r"^Create View or Function failed because no column name was specified for column \d+\.$"), 4511, 16),
     (re.compile(r"^Column names in each view or function must be unique\. Column name '.*' in view or function '.*' "
                 r"is specified more than once\.$"), 4506, 16),

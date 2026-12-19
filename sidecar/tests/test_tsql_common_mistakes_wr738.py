@@ -67,7 +67,7 @@ CONTRACT = [
      ('Msg 2760, Level 16: The specified schema name "nope" either does not exist or you do not have permission to '
      "use it.")),
     ("one alias twice", "SELECT * FROM dbo.t AS a JOIN dbo.u AS a ON a.id = a.id",
-     "Msg 1011, Level 16: The correlation name 'a' is specified multiple times in a FROM clause."),
+     "Msg 1011, Level 15: The correlation name 'a' is specified multiple times in a FROM clause."),
 ]
 # Mistakes whose SQL Server message says what the local engine's doesn't: no number is guessed.
 NOT_GUESSED = [

@@ -8,7 +8,7 @@ import pytest
 
 from fabric_desktop.localdata import LocalData
 
-_1033 = ("Msg 1033, Level 15: The ORDER BY clause is invalid in views, inline functions, derived tables, subqueries, "
+_1033 = ("Msg 1033, Level 16: The ORDER BY clause is invalid in views, inline functions, derived tables, subqueries, "
          "and common table expressions, unless TOP, OFFSET or FOR XML is also specified.")
 _145 = "Msg 145, Level 15: ORDER BY items must appear in the select list if SELECT DISTINCT is specified."
 
@@ -92,16 +92,16 @@ def test_distinct_ordered_by_what_it_selects_runs(engine, sql, want):
 
 @pytest.mark.parametrize("sql, message", [
     ("SELECT * FROM (SELECT COUNT(*) FROM dbo.t) AS s",
-     "Msg 8155, Level 16: No column name was specified for column 1 of 's'."),
+     "Msg 8155, Level 15: No column name was specified for column 1 of 's'."),
     ("SELECT * FROM (SELECT id, boxes + 1 FROM dbo.t) AS s",
-     "Msg 8155, Level 16: No column name was specified for column 2 of 's'."),
+     "Msg 8155, Level 15: No column name was specified for column 2 of 's'."),
     ("WITH c AS (SELECT MAX(id) FROM dbo.t) SELECT * FROM c",
-     "Msg 8155, Level 16: No column name was specified for column 1 of 'c'."),
-    ("SELECT * FROM (SELECT 1 AS a, 2 AS a) AS s", "Msg 8156, Level 16: The column 'a' was specified multiple times for 's'."),
+     "Msg 8155, Level 15: No column name was specified for column 1 of 'c'."),
+    ("SELECT * FROM (SELECT 1 AS a, 2 AS a) AS s", "Msg 8156, Level 15: The column 'a' was specified multiple times for 's'."),
     ("SELECT * FROM (SELECT id, boxes AS ID FROM dbo.t) AS s",
-     "Msg 8156, Level 16: The column 'ID' was specified multiple times for 's'."),
+     "Msg 8156, Level 15: The column 'ID' was specified multiple times for 's'."),
     ("WITH c AS (SELECT id, id FROM dbo.t) SELECT * FROM c",
-     "Msg 8156, Level 16: The column 'id' was specified multiple times for 'c'."),
+     "Msg 8156, Level 15: The column 'id' was specified multiple times for 'c'."),
     ("CREATE VIEW dbo.v_count AS SELECT COUNT(*) FROM dbo.t",
      "Msg 4511, Level 16: Create View or Function failed because no column name was specified for column 1."),
     ("CREATE VIEW dbo.v_twice AS SELECT id, boxes AS id FROM dbo.t",

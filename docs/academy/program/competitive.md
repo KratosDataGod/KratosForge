@@ -23,7 +23,7 @@ this page.
 
 | Capability | Typical today | KratosForge target | Status |
 | --- | --- | --- | --- |
-| Hands-on without cloud cost | Hosted sandboxes or a paid trial | Real local engines on the learner's own PC, offline, no capacity | **Have** for DP-700 (offline audit 2026-11-26) |
+| Hands-on practice on your own PC | Hosted sandboxes or a paid trial | Real local engines on the learner's own PC, offline, no capacity | **Have** for DP-700 (offline audit 2026-11-26) |
 | Honesty about fidelity | Rarely stated | Every activity labelled native, compatible, simulated, external app, cloud, or knowledge | **Have** for DP-700 classes; extend to five categories |
 | Practical evidence by objective | Completion and quiz scores | Validators on real outputs, hidden tests, partial credit, objective-level evidence | **Have** engine; publish content |
 | Troubleshooting practice | Rare | Broken environments, Challenge Arena, Boss Battles | 16 troubleshoot exercises; Arena **missing** |

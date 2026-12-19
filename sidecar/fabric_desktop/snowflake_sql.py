@@ -1182,6 +1182,9 @@ def _rewrite_time_text(statement: exp.Expression, written: list[Any]) -> None:
         if isinstance(node, exp.ToChar):
             if node.args.get("format") is None and _maybe_time(node.this):
                 node.replace(_as_time_text(node.this, exp.cast(exp.column("kf_v"), exp.DataType.Type.VARCHAR)))
+            elif node.args.get("format") is None and _maybe_semi_structured(node.this):
+                node.replace(_as_semi_structured_text(node.this,
+                                                      exp.cast(exp.column("kf_v"), exp.DataType.Type.VARCHAR)))
         elif isinstance(node, (exp.Cast, exp.TryCast)):
             to = node.args.get("to")
             if isinstance(to, exp.DataType) and to.this in _TEXT_TYPES and _maybe_time(node.this):
@@ -1704,11 +1707,16 @@ def _rewrite_arrays(statement: exp.Expression) -> None:
     a NULL in place of an array is NULL, as in Snowflake; DuckDB's FLATTEN skips it. ARRAY_INSERT past the
     end fills the gap with NULLs (Snowflake leaves empty elements); DuckDB's slices would close it."""
     _variant_arrays(statement)
-    for distinct in list(statement.find_all(exp.ArrayDistinct)):
+    # innermost first: _put copies its argument, so an outer call rewritten first would hold a copy of the inner
+    # one that is never rewritten, and sqlglot writes that with its argument four times (WR-1070)
+    for distinct in reversed(list(statement.find_all(exp.ArrayDistinct))):
         # the array is worked out once (fj_arg0 is read once), then searched for each element's first place
-        _put(distinct, "LIST_TRANSFORM([fj_arg0], LAMBDA kf_l: "
-                       "LIST_FILTER(kf_l, LAMBDA kf_x, kf_i: LIST_POSITION(kf_l, kf_x) = kf_i))[1]",
-             [distinct.this])
+        array = distinct.this
+        holder = exp.Null()
+        distinct.replace(holder)
+        holder.replace(_from_duckdb("LIST_TRANSFORM([fj_arg0], LAMBDA kf_l: "
+                                    "LIST_FILTER(kf_l, LAMBDA kf_x, kf_i: LIST_POSITION(kf_l, kf_x) = kf_i))[1]",
+                                    [array], copy=False))
     for flatten in list(statement.find_all(exp.Flatten)):
         if flatten.expressions:
             continue
@@ -1717,11 +1725,26 @@ def _rewrite_arrays(statement: exp.Expression) -> None:
     _map_inserts(statement)
     _array_union_aggs(statement)
     # ARRAY_INSERT past the end: Snowflake fills the gap with empty elements; DuckDB's slices would close it
-    for insert in list(statement.find_all(exp.ArrayInsert)):
+    # The array is read once, in a LIST_TRANSFORM, and ARRAY_INSERT is given its name: sqlglot writes the array
+    # three times, so ARRAY_INSERT(ARRAY_INSERT(...)) grew about 10 times with each level (WR-1070). Innermost first.
+    for insert in reversed(list(statement.find_all(exp.ArrayInsert))):
+        array = insert.this
+        if array is None:
+            continue
         position = insert.args.get("position")
+        inner = insert.copy()
+        inner.set("this", exp.column("kf_r"))
         if isinstance(position, exp.Literal) and not position.is_string and position.name.isdigit():
-            _put(insert.this, "LIST_RESIZE(fj_arg0, GREATEST(LEN(fj_arg0), fj_arg1))",
-                 [insert.this.copy(), position.copy()])
+            _put(inner.this, "LIST_RESIZE(fj_arg0, GREATEST(LEN(fj_arg0), fj_arg1))",
+                 [inner.this.copy(), position.copy()])
+        once = cast(exp.Expression, sqlglot.parse_one("(LIST_TRANSFORM([kf_r_arg], LAMBDA kf_r: kf_r_body))[1]",
+                                                      read="duckdb"))
+        for column in list(once.find_all(exp.Column)):
+            if column.name == "kf_r_arg":
+                column.replace(array.copy())
+            elif column.name == "kf_r_body":
+                column.replace(inner)
+        insert.replace(once)
 
 
 def _rewrite_variant_reads(statement: exp.Expression) -> None:
@@ -2721,16 +2744,18 @@ def _put(node: exp.Expr, template: str, args: list[exp.Expression]) -> None:
 _DUCKDB_TYPEOF = "kf_duckdb_typeof"
 
 
-def _from_duckdb(template: str, args: list[exp.Expression]) -> exp.Expression:
+def _from_duckdb(template: str, args: list[exp.Expression], copy: bool = True) -> exp.Expression:
     """``template`` (DuckDB SQL) with the argument nodes put in place of fj_arg0, fj_arg1... A TYPEOF the template
     itself writes asks DuckDB's type name, so it is marked to keep it from SFX-009's rewrite to Snowflake's names
-    (a TYPEOF in an argument is the person's own and is still rewritten)."""
+    (a TYPEOF in an argument is the person's own and is still rewritten). ``copy`` False, for a template that names
+    each argument once: the nodes themselves are moved in, so a later pass that holds them (the casts written in
+    the query, for SFX-029's text) still finds them."""
     tree = cast(exp.Expression, sqlglot.parse_one(template, read="duckdb"))
     for typeof in tree.find_all(exp.Typeof):
         typeof.meta[_DUCKDB_TYPEOF] = True
     for column in list(tree.find_all(exp.Column)):
         if column.name.startswith("fj_arg") and not column.table:
-            column.replace(args[int(column.name[6:])].copy())
+            column.replace(args[int(column.name[6:])].copy() if copy else args[int(column.name[6:])])
     return tree
 
 

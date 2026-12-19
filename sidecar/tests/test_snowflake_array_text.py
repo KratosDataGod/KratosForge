@@ -136,3 +136,21 @@ def test_variant_arrays_and_rewritten_arrays_are_json_text(code, want) -> None:
     con = duckdb.connect()
     snowflake_udf.register(con)
     assert con.execute(translation.duckdb_sql).fetchall() == [(want,)]
+
+
+# Fifth's second review of #4047: TO_VARCHAR with no format, and a text cast inside an array that ARRAY_DISTINCT
+# reads, gave DuckDB's list text ([a], [1, 2])
+@pytest.mark.parametrize("code, want", [
+    ("SELECT TO_VARCHAR(ARRAY_DISTINCT(ARRAY_CONSTRUCT('a', 'a')))", '["a"]'),
+    ("SELECT TO_CHAR(ARRAY_DISTINCT(ARRAY_CONSTRUCT(1, 1)))", "[1]"),
+    ("SELECT TO_VARCHAR(ARRAY_CONSTRUCT(1, 2)::VARIANT)", "[1,2]"),
+    ("SELECT TO_VARCHAR(5::VARIANT)", "5"),
+    ("SELECT ARRAY_DISTINCT(ARRAY_CONSTRUCT(ARRAY_DISTINCT(ARRAY_CONSTRUCT('a', 'a'))::VARCHAR))::VARCHAR",
+     '["[\\"a\\"]"]'),
+])
+def test_to_varchar_and_casts_inside_arrays_are_json_text(code, want) -> None:
+    translation = sf.translate(code)
+    assert translation.runnable, translation.first_refusal()
+    con = duckdb.connect()
+    snowflake_udf.register(con)
+    assert con.execute(translation.duckdb_sql).fetchall() == [(want,)]

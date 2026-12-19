@@ -650,8 +650,16 @@ def initcap(col: Any) -> Column:
 
 def expr(text: str) -> Column:
     """A Spark SQL expression, read as spark.sql reads one. ``AS name`` names the column;
-    otherwise it is named as Spark names the expression, not after its DuckDB SQL."""
+    otherwise it is named as Spark names the expression, not after its DuckDB SQL. An aggregate with a FILTER
+    clause is marked, so .over(w) refuses it as Spark does (WR-1050)."""
     read = _parse(text)
+    col = _expr(read)
+    if isinstance(read, exp.Filter):
+        col._fd_filtered = spark_windows.filtered_window(read)  # type: ignore[attr-defined]
+    return col
+
+
+def _expr(read: exp.Expression) -> Column:
     # as spark.sql reads it, in a SELECT (a rewrite replaces a node in its parent)
     select = spark_sql.spark_legacy_times(spark_sql.spark_fixes(spark_sql.spark_legacy_casts(exp.select(read.copy()))))
     item = cast(exp.Select, select).expressions[0]
@@ -1221,6 +1229,8 @@ _SPARK_RANK_NAMES = {"rank": "RANK()", "dense_rank": "DENSE_RANK()", "percent_ra
 
 
 def _over(self: Column, window: WindowSpec) -> Column:
+    if why := vars(self).get("_fd_filtered"):  # F.expr("sum(x) FILTER (WHERE x > 1)").over(w) (WR-1050)
+        raise ValueError(why)
     text = str(self.expr)
     if m := _IGNORING_NULLS.fullmatch(text):  # F.first(x, True).over(w): a window takes IGNORE NULLS, not FILTER
         text = f"{m.group(1)}_value({m.group(2)} IGNORE NULLS)"

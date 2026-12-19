@@ -16,9 +16,9 @@ tied = duckdb.sql({% pystr %}
     HAVING count(*) > 1 LIMIT 1
 {% endpystr %}).fetchall() != []
 if missing_order:
-    raise ValueError(f"Column {order_column!r} has missing values, so those rows have no place in the order.")
+    raise ValueError(f"Column {order_column!r} has missing values, so those rows have no place in the order. Fill them or filter those rows out first.")
 if tied:
-    raise ValueError(f"Some groups have more than one row with the same {order_column!r}, so there is no single previous or next row.")
+    raise ValueError(f"Some groups have more than one row with the same {order_column!r}, so there's no single previous or next row. Add a column to the groups, or order by a column with one value per row.")
 
 {{output_name|py_ident}} = duckdb.sql({% pystr %}
     SELECT *,

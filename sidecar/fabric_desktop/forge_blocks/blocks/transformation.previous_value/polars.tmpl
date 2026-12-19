@@ -11,9 +11,9 @@ order_column = {{order_column|py}}
 missing_order = {{source|py_ident}}[order_column].null_count() > 0
 tied = {{source|py_ident}}.group_by(partition_by + [order_column]).len().filter(pl.col("len") > 1).height > 0
 if missing_order:
-    raise ValueError(f"Column {order_column!r} has missing values, so those rows have no place in the order.")
+    raise ValueError(f"Column {order_column!r} has missing values, so those rows have no place in the order. Fill them or filter those rows out first.")
 if tied:
-    raise ValueError(f"Some groups have more than one row with the same {order_column!r}, so there is no single previous or next row.")
+    raise ValueError(f"Some groups have more than one row with the same {order_column!r}, so there's no single previous or next row. Add a column to the groups, or order by a column with one value per row.")
 
 value = pl.col({{value_column|py}}).shift({% if direction == "next" %}-{% endif %}{{offset|num}})
 {{output_name|py_ident}} = ({{source|py_ident}}.with_row_index("_fb_row").sort(partition_by + [order_column])

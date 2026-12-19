@@ -10,7 +10,7 @@ for p in picked:
         raise ValueError(f"There's already a column {column + '_' + p!r}. Rename it first.")
 dtype = {{source|py_ident}}.schema[column]
 if not (dtype == pl.Date or dtype == pl.Datetime):
-    raise TypeError(f"Column {column!r} is {dtype}, which isn't a date or timestamp.")
+    raise TypeError(f"Column {column!r} is {dtype}, which isn't a date or timestamp. Pick a date or timestamp column, or convert it first.")
 
 d = pl.col(column).dt
 PART = {"year": d.year(), "quarter": d.quarter(), "month": d.month(), "day": d.day(), "day_of_week": d.weekday(),

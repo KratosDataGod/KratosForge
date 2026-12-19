@@ -10,7 +10,7 @@ for p in picked:
         raise ValueError(f"There's already a column {column + '_' + p!r}. Rename it first.")
 column_type = dict({{source|py_ident}}.dtypes)[column]
 if column_type != "date" and not column_type.startswith("timestamp"):
-    raise TypeError(f"Column {column!r} is {column_type}, which isn't a date or timestamp.")
+    raise TypeError(f"Column {column!r} is {column_type}, which isn't a date or timestamp. Pick a date or timestamp column, or convert it first.")
 
 d = F.col("`" + column.replace("`", "``") + "`")
 # Spark's dayofweek counts from Sunday = 1, so shift it to Monday = 1. weekofyear is already ISO 8601.

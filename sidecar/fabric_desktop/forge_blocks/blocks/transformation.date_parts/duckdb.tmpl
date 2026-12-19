@@ -11,7 +11,7 @@ for p in picked:
         raise ValueError(f"There's already a column {column + '_' + p!r}. Rename it first.")
 column_type = str(dict(zip(source.columns, source.types))[column])
 if column_type != "DATE" and not column_type.startswith("TIMESTAMP"):
-    raise TypeError(f"Column {column!r} is {column_type}, which isn't a date or timestamp.")
+    raise TypeError(f"Column {column!r} is {column_type}, which isn't a date or timestamp. Pick a date or timestamp column, or convert it first.")
 
 {{output_name|py_ident}} = duckdb.sql({% pystr %}
     SELECT *{% if year %},

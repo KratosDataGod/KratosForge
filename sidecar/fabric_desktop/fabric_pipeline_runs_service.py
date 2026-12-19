@@ -182,7 +182,12 @@ class FabricPipelineRunsMixin:
         if missed:
             _log.warning("Fabric pipeline runs: %d reads failed; the first was %s", len(missed), missed[0])
         rows.sort(key=lambda r: str(r.get("started") or ""), reverse=True)
-        self._set_pipeline_runs({"pending": False, "runs": rows[:MAX_RUNS], "scope": scope,
+        # Runs not ended yet are all kept (one not started has no start time and sorts last); the cap
+        # drops the oldest ended runs. The list stays newest first.
+        going = sum(1 for r in rows if r["state"] in ("pending", "running"))
+        kept = {id(r) for r in [r for r in rows if r["state"] not in ("pending", "running")][:max(0, MAX_RUNS - going)]}
+        rows = [r for r in rows if r["state"] in ("pending", "running") or id(r) in kept]
+        self._set_pipeline_runs({"pending": False, "runs": rows, "scope": scope,
                                  "workspaces": len(workspaces), "items": len(found),
                                  "pipelines": sum(p["type"] == "DataPipeline" for p in found), "missed": len(missed),
                                  "scanned": _iso(_now())})

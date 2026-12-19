@@ -58,7 +58,7 @@ from sqlglot.helper import seq_get
 from sqlglot.tokens import Token, TokenType
 
 from ..sql import KfDuckDB, duckdb_sql
-from . import (tsql_arity, tsql_ctes, tsql_dates, tsql_format, tsql_hints, tsql_merge, tsql_offsets, tsql_parts,
+from . import (tsql_arity, tsql_ctes, tsql_dates, tsql_format, tsql_hints, tsql_math, tsql_merge, tsql_offsets, tsql_parts,
                tsql_routines, tsql_shapes, tsql_tables, tsql_types, tsql_windows)
 from .. import sql_dialects, tsql_clone
 
@@ -272,6 +272,7 @@ def _one(batch: str, tree: exp.Expression, columns: dict[str, dict[str, dict[str
     _regexps(tree)
     tsql_windows.check(tree)  # WR-281: before TOP's rewrite and the types, which read the counts and windows
     notes += _types(tree, schema)
+    tsql_math.rewrite(tree)  # WR-747: after the types, which refuse a date and make text a float
     _percentiles(tree)
     notes += _likes(tree)
     _patindex(tree)
@@ -1475,6 +1476,16 @@ def _argument_types(node: exp.Expression, info: exp.Expression) -> None:
                                  "stops on it too, with \"Operand type clash\"). Nothing ran.")
             if _is(kind, _TEXT) and isinstance(node, _FLOAT_ARGS) and key == "this":
                 node.set(key, exp.Cast(this=value, to=exp.DataType.build("DOUBLE")))
+            elif isinstance(node, exp.Abs) and (wider := _abs_takes(kind)) is not None:
+                node.set(key, exp.Cast(this=value, to=exp.DataType.build(wider)))
+
+
+def _abs_takes(kind: exp.DataType | None) -> str | None:
+    """WR-747: ABS of a tinyint or smallint is an int, and of a bit a float (functions/abs-transact-sql), so
+    ABS(CAST(-32768 AS smallint)) is 32768. DuckDB kept the smallint and overflowed, and took no boolean."""
+    if _is(kind, _TINY | {exp.DataType.Type.SMALLINT}):
+        return "INT"
+    return "DOUBLE" if _is(kind, _BITS) else None
 
 
 def _as_text(value: exp.Expression, kind: exp.DataType | None, name: str) -> exp.Expr:

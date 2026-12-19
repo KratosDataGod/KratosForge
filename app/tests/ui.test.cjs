@@ -4133,7 +4133,7 @@ test("loading() is a status line with a spinner and the label, plus any classes 
   assert.deepStrictEqual(plain.attrs.class.split(" "), ["loading", "muted-text"]);
   assert.strictEqual(plain.kids[0].attrs.class, "spinner");
   assert.strictEqual(plain.kids[0].attrs["aria-hidden"], "true");
-  assert.strictEqual(text(plain), "Loading...");
+  assert.strictEqual(text(plain), "Loading…");
   const runs = loading("Loading runs...", "monitor-empty");
   assert.deepStrictEqual(runs.attrs.class.split(" "), ["loading", "muted-text", "monitor-empty"]);
   assert.strictEqual(text(runs), "Loading runs...");

@@ -89,7 +89,7 @@ for (const [skin, drawn] of [
     assert.strictEqual(await page().$('.ribbon .toolbar > button[aria-label="Publish options"]'), null, "no orphan chevron");
     if (ids.includes("notebook.publish")) {
       await page().click('.ribbon .skin-commands .split button[aria-label="Publish to OneLake options"]');
-      assert.ok((await page().$$eval("#menu button", (bs) => bs.map((b) => b.textContent.trim()))).includes("Change workspace..."));
+      assert.ok((await page().$$eval("#menu button", (bs) => bs.map((b) => b.textContent.trim()))).includes("Change workspace…"));
       await page().keyboard.press("Escape");
     } else {
       const items = await more();

@@ -836,7 +836,7 @@ function setView(...children) {
 // The shared look for a part of a page that is still being read (UX-020): a small spinner and the
 // label, announced once to screen readers. cls adds classes a page already lays out with; live: false
 // leaves out role="status" where one line elsewhere already speaks for the whole page.
-function loading(label = "Loading...", cls = "", { live = true } = {}) {
+function loading(label = "Loading…", cls = "", { live = true } = {}) {
   return h("div", { class: `loading muted-text${cls ? ` ${cls}` : ""}`, role: live ? "status" : null },
     h("span", { class: "spinner", "aria-hidden": "true" }), label);
 }
@@ -904,12 +904,12 @@ function startingHome() {
     { disabled: true, title: "Ready once the local engine has started" });
   return h("div", { class: "page home", "data-starting": "" },
     h("div", { class: "row home-head" }, h("h1", { class: "grow" }, "Welcome to KratosForge")),
-    loading("Starting the local engine...", "sub"),
+    loading("Starting the local engine…", "sub"),
     h("div", { class: "home-two" },
       h("section", { class: "card pad" }, h("h2", {}, "Running now"), quiet()),
       h("section", { class: "card pad" }, h("h2", {}, "Coming up"), quiet())),
     h("div", { class: "row wrap home-actions" }, later("New notebook", "notebook")),
-    h("section", { class: "card pad" }, h("h2", {}, "Recent notebooks"), quiet("Loading notebooks...")));
+    h("section", { class: "card pad" }, h("h2", {}, "Recent notebooks"), quiet("Loading notebooks…")));
 }
 
 // Home answers "what happened since I was last here": problems first, then what is running, what
@@ -923,12 +923,12 @@ async function renderHome() {
     return;
   }
   const name = state.user ? state.user.split("@")[0] : "";
-  const summary = h("p", { class: "sub" }, "Checking what ran...");
+  const summary = h("p", { class: "sub" }, "Checking what ran…");
   const attention = h("div", { class: "home-attention" });
   const running = loading();
   const upcoming = loading();
   const envCards = h("div", { class: "home-envs" });
-  const list = loading("Loading notebooks...");
+  const list = loading("Loading notebooks…");
   const xray = previewShown() ? xrayCard() : null;
   const yours = yourWorkloadsCard();
   const envSection = h("section", {}, h("h2", {}, "Environments"), envCards);
@@ -1218,7 +1218,7 @@ async function renderMonitor() {
   const kept = monitorPage.refreshing ? document.querySelector(".page.monitor .monitor-scroll") : null;
   const keptTop = kept?.scrollTop || 0;
   monitorPage.refreshing = false;
-  const local = kept || loading("Loading runs...", "monitor-empty");
+  const local = kept || loading("Loading runs…", "monitor-empty");
   const slot = h("div", { class: "fabric-slot" },
     h("p", { class: "muted-text" }, "Opening the Fabric Monitoring hub. Sign in once and the app remembers it."));
   // One switcher per filter, like every page's view row: the pressed button is the one in force.
@@ -1533,7 +1533,7 @@ const ITEM_ROWS_STEP = 200;
 
 async function renderWorkspaces() {
   const wp = workspacesPage;
-  const body = h("div", {}, state.user ? loading("Loading workspaces...") : "");
+  const body = h("div", {}, state.user ? loading("Loading workspaces…") : "");
   const chips = h("div", { class: "ws-filters" });
   const previewing = itemPreviewOn();
   if (itemPreview.target?.kind !== "item" && !itemPreview.parent) itemPreview.target = null;
@@ -1579,7 +1579,7 @@ async function renderWorkspaces() {
 
   function itemRows(ws) {
     const items = wp.items[ws.id];
-    if (!items) return h("p", { class: "muted-text ws-items-note" }, "Loading items...");
+    if (!items) return h("p", { class: "muted-text ws-items-note" }, "Loading items…");
     if (!items.length) return h("p", { class: "muted-text ws-items-note" }, "This workspace has no items yet.");
     const sorted = [...items].sort((a, b) => typeLabel(a.type).localeCompare(typeLabel(b.type)) || a.displayName.localeCompare(b.displayName));
     // A SQL endpoint's lakehouse by name, once: looking it up row by row is quadratic in a big workspace.
@@ -1785,7 +1785,7 @@ function openWorkspace(ws) {
 
 async function renderWorkspace() {
   const ws = state.openWorkspace;
-  const body = loading("Loading items...");
+  const body = loading("Loading items…");
   setView(h("div", { class: "page" }, h("h1", {}, ws.displayName),
     pageIntro("This workspace's lakehouses. ", learnMore("workspaces")),
     h("div", { class: "toolbar", style: "padding:0;border:0;margin-bottom:16px" },
@@ -1921,7 +1921,7 @@ async function renderOneLake() {
   const nav = h("nav", { class: "catalog-nav" });
   const head = h("div", { class: "catalog-head" });
   const list = h("div", { class: "catalog-list" },
-    state.user ? loading("Loading items from all workspaces...") : "");
+    state.user ? loading("Loading items from all workspaces…") : "");
   const note = h("span", { class: "muted-text" });
   const search = h("input", { class: "catalog-search", placeholder: "Search by name, workspace or table", value: cp.query, "aria-label": "Search the catalog" });
   search.addEventListener("input", () => { cp.query = search.value; draw(); });
@@ -2088,7 +2088,7 @@ async function renderOneLake() {
       wsList.replaceChildren(...[
         ...list.map((w) => scopeButton(`ws:${w.id}`, w.displayName, "workspace", items.filter((r) => r.workspace_id === w.id).length)),
         !q && all.length > WS_SHOWN ? h("button", { class: "catalog-more", onclick: () => { cp.wsAll = !cp.wsAll; drawWorkspaces(); } },
-          cp.wsAll ? "Fewer workspaces" : `More workspaces (${all.length - WS_SHOWN})...`) : null].filter(Boolean));
+          cp.wsAll ? "Fewer workspaces" : `More workspaces (${all.length - WS_SHOWN})…`) : null].filter(Boolean));
     };
     drawWorkspaces();
     const keepFocus = document.activeElement === nav.querySelector(".catalog-search");
@@ -2097,7 +2097,7 @@ async function renderOneLake() {
       scopeButton("all", "All items", "apps", items.length),
       mine.size ? scopeButton("mine", "My workspace", "person", items.filter((r) => mine.has(r.workspace_id)).length) : null,
       scopeButton("endorsed", "Endorsed items", "shield", end?.available ? items.filter((r) => endorsed()[key(r)]).length : "",
-        !end?.available, !end ? "Checking endorsement..." : end.reason || ""),
+        !end?.available, !end ? "Checking endorsement…" : end.reason || ""),
       scopeButton("fav", "Favorites", "star", items.filter((r) => favorites().has(key(r))).length),
       h("div", { class: "sec" }, "Environments"), envChips(items),
       h("div", { class: "sec" }, "Workspaces"), wsFilter, wsList].filter(Boolean));
@@ -2163,7 +2163,7 @@ async function renderOneLake() {
 
     const parts = [];
     if (cp.data.skipped.length) parts.push(`Skipped ${cp.data.skipped.length} workspace${cp.data.skipped.length === 1 ? "" : "s"}: ${cp.data.skipped.join(", ")}.`);
-    if (!cp.tables) parts.push("Reading table names for search...");
+    if (!cp.tables) parts.push("Reading table names for search…");
     note.textContent = parts.join(" ");
   }
 
@@ -2233,7 +2233,7 @@ async function newLakehouse(ws) {
   const name = await askText("New lakehouse", `Name (created in ${ws.displayName} with schemas enabled)`, "", "Create",
     lakehouseNameProblem);
   if (!name) return;
-  toast(`Creating ${name}...`);
+  toast(`Creating ${name}…`);
   const lh = await attempt(() => rpc("create_lakehouse", { workspace_id: ws.id, name }), "Could not create the lakehouse");
   if (lh) {
     toast(`Created lakehouse ${name}`);
@@ -2286,7 +2286,7 @@ function renderTree(container, ref, onInsert, onPick = null, tableMenu = false) 
     onclick: () => toggleNode(tablesKey, () => rpc("list_tables", { workspace_id: ref.workspace_id, lakehouse_id: ref.lakehouse_id }), rerender) },
   chevron(tables.open), h("span", { class: "label" }, "Tables")));
   if (tables.open) {
-    if (tables.loading) rows.push(h("div", { class: "tree-row muted", style: "padding-left:28px" }, "Loading..."));
+    if (tables.loading) rows.push(h("div", { class: "tree-row muted", style: "padding-left:28px" }, "Loading…"));
     for (const [schema, names] of Object.entries(tables.items || {})) {
       const sKey = treeKey(ref, `schema:${schema}`);
       const sOpen = state.tree[sKey]?.open ?? true;
@@ -2346,7 +2346,7 @@ function fileRows(ref, path, indent, onInsert, rerender, onPick = null) {
     onclick: () => toggleNode(key, () => rpc("list_files", { workspace_id: ref.workspace_id, lakehouse_id: ref.lakehouse_id, directory: path }), rerender) },
   chevron(node.open), isRoot ? null : icon("folder", 15), h("span", { class: "label" }, isRoot ? "Files" : path.split("/").pop()))];
   if (!node.open) return rows;
-  if (node.loading) rows.push(h("div", { class: "tree-row muted", style: `padding-left:${indent + 22}px` }, "Loading..."));
+  if (node.loading) rows.push(h("div", { class: "tree-row muted", style: `padding-left:${indent + 22}px` }, "Loading…"));
   if (node.items && !node.items.length) rows.push(h("div", { class: "tree-row muted", style: `padding-left:${indent + 22}px` }, "Empty"));
   for (const item of node.items || []) {
     if (item.is_dir) {
@@ -2618,8 +2618,8 @@ function publishMenu(nb) {
   const ws = nb.workspace?.workspace_id ? nb.workspace.workspace_name : null;
   return [
     { info: ws ? `Publishes to ${ws}.` : "Publish asks which workspace to use the first time." },
-    { label: ws ? `Publish to ${ws}` : "Publish...", icon: "publish", action: publishNotebook },
-    { label: "Change workspace...", icon: "folder", action: () => ensureSignedIn().then((ok) => ok && chooseNotebookWorkspace(nb)) },
+    { label: ws ? `Publish to ${ws}` : "Publish…", icon: "publish", action: publishNotebook },
+    { label: "Change workspace…", icon: "folder", action: () => ensureSignedIn().then((ok) => ok && chooseNotebookWorkspace(nb)) },
   ];
 }
 
@@ -2630,7 +2630,7 @@ async function publishNotebook() {
   const ws = nb.workspace.workspace_name;
   const gate = await nbFabricChangeGate(nb);  // someone changed it in Fabric: they decide first
   if (!gate) return;
-  toast(`Publishing ${nb.name} to ${ws}...`);
+  toast(`Publishing ${nb.name} to ${ws}…`);
   let failed = false;
   const result = await attempt(() => rpc("publish_notebook", { ...publishPayload(), replace_fabric_changes: gate.replace })
     .catch((err) => { failed = !friendlyError(err).cancelled; throw err; }), "Publish failed");
@@ -2805,7 +2805,7 @@ async function runInFabric() {
   const gate = await nbFabricChangeGate(nb);
   if (!gate) return;
   await nbInputsSaved();  // nbinputs.js: the run gets the values the Parameters bar shows
-  toast(`Publishing ${nb.name} and starting it in ${publishWorkspaceName(nb)}...`);
+  toast(`Publishing ${nb.name} and starting it in ${publishWorkspaceName(nb)}…`);
   const run = await attempt(() => rpc("run_notebook_in_fabric", { ...publishPayload(), replace_fabric_changes: gate.replace }), "Could not start the run in Fabric");
   if (!run) return;
   nb.dirty = false;
@@ -2940,7 +2940,7 @@ async function scheduleNotebook() {
     fabric: {
       unavailable: nbLakehouse(nb) ? "" : "Attach a lakehouse first. Fabric runs the notebook in that lakehouse's workspace.",
       intro: `Fabric runs the published notebook in ${publishWorkspaceName(nb)} on its own capacity, even when this PC is off. Adding a schedule publishes what is on screen first.`,
-      adding: `Publishing ${nb.name} and adding the schedule...`,
+      adding: `Publishing ${nb.name} and adding the schedule…`,
       added: "Scheduled. Fabric runs the published notebook on its own capacity.",
       list: () => rpc("notebook_schedules", { name: nb.name, lakehouse_ref: nbLakehouse(nb), workspace: nb.workspace }),
       add: async (schedule) => {
@@ -2963,7 +2963,7 @@ async function openDataItems() {
   if (!(await ensureSignedIn())) return;
   const pick = { scope: "all", query: "", selected: null, catalog: null, layers: {} };
   const nav = h("nav", { class: "catalog-nav" });
-  const list = h("div", { class: "catalog-list" }, loading("Loading lakehouses from all workspaces..."));
+  const list = h("div", { class: "catalog-list" }, loading("Loading lakehouses from all workspaces…"));
   const head = h("div", { class: "catalog-head" });
   const detail = h("aside", { class: "catalog-detail" });
   const note = h("span", { class: "muted-text" });
@@ -3023,7 +3023,7 @@ async function openDataItems() {
     if (!c) return;
     const items = c.items;
     const end = state.endorsements;
-    const endorsedTitle = !end || end.pending ? "Checking endorsement..." : end.available ? "" : end.reason;
+    const endorsedTitle = !end || end.pending ? "Checking endorsement…" : end.available ? "" : end.reason;
     nav.replaceChildren(
       navButton("all", "All items", "▦", items.length),
       navButton("fav", "Favorites", "★", items.filter((r) => favorites().has(key(r))).length),

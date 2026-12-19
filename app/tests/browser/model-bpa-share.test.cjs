@@ -72,10 +72,10 @@ after(async () => { for (const app of apps) await app.close(); });
 test("Share asks first: the dialog shows the engine's own words and sends back its confirm", { skip: noAxe }, async () => {
   const { app, page, card, calls, button, line } = await open({ requestId: "bpa-share-1" });
   await live(page);
-  assert.equal(await button.textContent(), "Share with your team...");
+  assert.equal(await button.textContent(), "Share with your team…");
   assert.equal(await button.getAttribute("title"), "Add this check's Error and Warning findings to Optimize > Opportunities");
   // Share sits beside Check in Fabric.
-  assert.deepStrictEqual(await card.locator(".row").first().locator("button").allTextContents(), ["Share with your team...", "Check in Fabric"]);
+  assert.deepStrictEqual(await card.locator(".row").first().locator("button").allTextContents(), ["Share with your team…", "Check in Fabric"]);
   await button.click();
   const dlg = page.locator(".dialog");
   await dlg.waitFor();

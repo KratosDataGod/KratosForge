@@ -698,8 +698,9 @@ function incRoutes(inc, cfg) {
 }
 
 const INC_DECLARED_ONLY = "An agent opened this incident. Agents see only criticality declared in the project, so criticality set on this PC isn't used here. To use it here, set criticality under [objectives] in the table's entity file.";
-// Opened by a headless agent (agent.py evaluate_incidents opens as "agent <name>"), which has no workloads.sqlite.
-const incByAgent = (inc) => /^agent /.test(inc.opened_by || "");
+// Detected by a headless agent (agent.py evaluate_incidents opens as "agent <name>"), which has no
+// workloads.sqlite. A reported incident is a person's, whatever their name.
+const incByAgent = (inc) => inc.source !== "reported" && /^agent /.test(inc.opened_by || "");
 
 function incWhoIsTold(inc, list) {
   const row = (k, v) => h("tr", {}, h("td", { class: "muted-text" }, k), h("td", {}, v));

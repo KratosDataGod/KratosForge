@@ -570,6 +570,11 @@ test("an agent's incident with no declared criticality says why it has none", { 
   Object.assign(db.dev.find((i) => i.id === D), { criticality: "", opened_by: "KratosForge (chris@contoso.com)" });
   await openPage("dev", D);
   assert.strictEqual(await (await crit()).jsonValue(), "Not set");
+  await page().evaluate(() => go("home"));
+  // A person's report, even from someone named "agent …", is not an agent's detection.
+  Object.assign(db.dev.find((i) => i.id === D), { opened_by: "agent smith@contoso.com", source: "reported" });
+  await openPage("dev", D);
+  assert.strictEqual(await (await crit()).jsonValue(), "Not set");
 });
 
 test("no page errors", { skip }, () => assert.deepStrictEqual(app.errors, []));

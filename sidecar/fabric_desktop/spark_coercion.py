@@ -57,6 +57,7 @@ _ATOMIC = {"int", "dec", "float", "double", "string", "date", "ts", "ntz", "inte
 _WIDER, _NO_STRING, _TIGHTEST, _TIGHTEST_ARRAYS, _IN, _CONCAT = ("wider", "no_string", "tightest",
                                                                "tightest_arrays", "in", "concat")
 _ONE_TYPE = "one_type"  # greatest and least: refused where Spark stops, as DuckDB widens the rest the same way
+_SET = "set"  # a UNION column: wider with ANSI off, and with ANSI on its text takes the other values' type (WR-987)
 _COMPARE = "compare"  # =, <, ... of an interval and text: Spark stops (WR-986); the rest compare as DuckDB does
 _COMPARES = (exp.EQ, exp.NEQ, exp.GT, exp.GTE, exp.LT, exp.LTE, exp.NullSafeEQ)
 _ARRAY_PAIRS = {"ARRAY_UNION": "array_union", "ARRAYS_OVERLAP": "arrays_overlap"}
@@ -119,6 +120,12 @@ def _written_interval(values: list[exp.Expr]) -> bool:
     return any((t := _spark_type(v)) is not None and _has_interval(t) for v in values)
 
 
+def _written_text_mix(values: list[exp.Expr]) -> bool:
+    """A value is text as written and another isn't known as text: only such a UNION column is typed (WR-987)."""
+    types = [_spark_type(v) for v in values]
+    return any(t == ("string",) for t in types) and any(t != ("string",) for t in types)
+
+
 def _set_groups(node: exp.SetOperation) -> list[tuple[list[exp.Expr], str, str, str, bool]]:
     """A UNION, INTERSECT or EXCEPT's columns, one group per column of its SELECTs: Spark gives each column one
     type, so an interval with text is text in Spark SQL and stops in Databricks SQL (WR-986)."""
@@ -144,8 +151,8 @@ def _set_groups(node: exp.SetOperation) -> list[tuple[list[exp.Expr], str, str, 
     found = []
     for i in range(len(selects[0].expressions)):
         values = [s.expressions[i].unalias() for s in selects]
-        if _written_interval(values):
-            found.append((values, _WIDER, "UNION", "INCOMPATIBLE_COLUMN_TYPE", False))
+        if _written_interval(values) or _written_text_mix(values):
+            found.append((values, _SET, "UNION", "INCOMPATIBLE_COLUMN_TYPE", False))
     return found
 
 
@@ -449,7 +456,26 @@ def _to_sql(value: str, t: Type, to: Type, depth: int = 0) -> str:
         return f"MAP_FROM_ENTRIES(LIST_TRANSFORM(MAP_ENTRIES({value}), lambda {name}: {{'key': {key}, 'value': {val}}}))"
     if t[0] == "null":
         return value
+    if t[0] == "string" and to[0] == "int":
+        return _ansi_whole_sql(value, to)
     return f"CAST({value} AS {_duck_name(to)})"
+
+
+_WHOLE_TEXT = r"^\s*([+-]?[0-9]+)\s*$"
+
+
+def _ansi_whole_sql(value: str, to: Type) -> str:
+    """Text as a whole number the way Databricks SQL (ANSI on) casts it: only text that is one is read, and
+    the rest stops (CAST_INVALID_INPUT), where DuckDB's cast reads '1.5' as 2. Text is cast to a whole number
+    only with ANSI on (a UNION column, WR-987); with ANSI off a number with text is text."""
+    duck, spark = _INT_NAMES[to[1]][1], _INT_NAMES[to[1]][0].upper()
+    text = "kf_coerce_w"  # the value is written once and read through the lambda's variable
+    message = (f"'[CAST_INVALID_INPUT] The value ''' || left({text}, 200) || ''' of the type \"STRING\" cannot be "
+               f"cast to \"{spark}\" because it is malformed. Use try_cast to tolerate malformed input and return "
+               "NULL instead.'")
+    return (f"LIST_EXTRACT(LIST_TRANSFORM([{value}], lambda {text}: CASE WHEN regexp_matches({text}, "
+            f"'{_WHOLE_TEXT}') THEN CAST(regexp_extract({text}, '{_WHOLE_TEXT}', 1) AS {duck}) "
+            f"WHEN {text} IS NULL THEN NULL ELSE ERROR({message}) END), 1)")
 
 
 # Each level of an array or map retyped element by element is one lambda inside the last, and DuckDB's time to bind
@@ -529,6 +555,10 @@ def spark_coercions(statement: exp.Expr, conn: Any, schema: MappingSchema | None
                 continue
             ordered = [cast(Type, values[i]) for i in sorted(values)]
             if codes is not None and code not in codes:  # ansi: refused where ANSI finds no one type, else left
+                if kind == _SET:  # but a UNION column's text takes the others' type, as ANSI gives it (WR-987)
+                    for index, (t, to) in _ansi_set_plan(what, code, ordered).items():
+                        plans[(gid, index)] = (t, to)
+                    continue
                 _ansi_check(kind, what, code, ordered)
                 continue
             if arrays_only and not any(t[0] in ("array", "map") for t in ordered):
@@ -562,6 +592,25 @@ def _ansi_check(kind: str, what: str, code: str, types: list[Type]) -> None:
     # greatest and least promote no string, with ANSI on or off: least(1, '2') stops
     if _common(types, _no_string if kind == _ONE_TYPE else _ansi_wider) is None:
         raise _refuse(what, code, types)
+
+
+def _ansi_set_plan(what: str, code: str, types: list[Type]) -> dict[int, tuple[Type, Type]]:
+    """A UNION column's values in Databricks SQL (ANSI on): text with a whole number is a bigint, with any other
+    number a double, with a date, timestamp or boolean that type (AnsiTypeCoercion's string promotion), so
+    SELECT 1 UNION ALL SELECT 'a' stops on 'a' as Spark does (CAST_INVALID_INPUT) and SELECT 1.5 UNION ALL
+    SELECT '2' is 2.0. Refused where ANSI finds no one type (an interval with text, WR-986)."""
+    if any(t[0] in ("other", "array", "map") for t in types):
+        return {}
+    common = _common(types, _ansi_wider)
+    if common is None:
+        raise _refuse(what, code, types)
+    if common[0] == "string" or not any(t[0] == "string" for t in types):
+        return {}  # no text, or all text: DuckDB gives the column the same type
+    if common[0] == "int":
+        common = ("int", 4)
+    elif common[0] in ("dec", "float"):
+        common = ("double",)
+    return {i: (t, common) for i, t in enumerate(types) if t != common and t[0] != "null"}
 
 
 def _type_columns(statement: exp.Expr, conn: Any, schema: MappingSchema | None,
@@ -634,7 +683,7 @@ def _plan(kind: str, what: str, code: str, types: list[Type]) -> dict[int, tuple
         if _common(types, _no_string) is None:
             raise _refuse(what, code, types)
         return {}
-    if kind in (_WIDER, _IN, _CONCAT):
+    if kind in (_WIDER, _IN, _CONCAT, _SET):
         if kind == _CONCAT:
             arrays = [t[0] == "array" for t in types if t[0] != "null"]
             if not any(arrays):

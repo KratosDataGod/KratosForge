@@ -1,8 +1,8 @@
 # Platform capability matrix
 
 How KratosForge works alongside the tools Fabric, Databricks and Snowflake developers already use,
-and what that means for the backlog. KratosForge is an enabler for those platforms, not a replacement
-for them. The aim is not to match every other tool. A capability belongs in the backlog only when it
+and what that means for the backlog. KratosForge is built to work with those
+platforms. The aim is not to match every other tool. A capability belongs in the backlog only when it
 serves the mission (build, test and run data work on the PC, and carry it to Fabric by creating Fabric
 items and writing to OneLake) or the enterprise services built on it.
 

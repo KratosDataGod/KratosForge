@@ -281,6 +281,8 @@ ILLUSTRATIVE: dict[tuple[str, str], str] = {
     (P, "SELECT *"): "a fragment: a view made with SELECT *, not a statement",
     (P, "SELECT 2147483647 + 1"): "an error example: it stops with Msg 8115 (test_tsql_arithmetic_errors)",
     (P, "regexp_replace('aaa', 'a*', 'X')"): "Spark's answer; this PC refuses that pattern by name (WR-257)",
+    (P, "coalesce(int_column, '3000000000')"): "names a column: test_databricks_text_branch_types runs it as "
+    "COALESCE(CAST(NULL AS INT), '3000000000'), Spark's bigint 3000000000 (WR-933)",
 }
 
 # Inline `SELECT ...` statements run as written (see Statement)

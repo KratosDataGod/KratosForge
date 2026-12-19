@@ -1,0 +1,51 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "knowledge_only",
+  "adapter": "quiz",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "mode": "guided",
+  "engine_label": "Knowledge check: you predict DAX results; nothing runs on this PC",
+  "prerequisites": [],
+  "id": "E76",
+  "title": "DAX query: EVALUATE SUMMARIZECOLUMNS",
+  "objectives": [
+    "2.3.4"
+  ],
+  "objective_text": "Read and predict the result of a DAX query that groups with SUMMARIZECOLUMNS, filters with TREATAS and sorts with ORDER BY.",
+  "scenario": "Harbor Outfitters' analysts want a quick table of sales by category and year without building a visual. The BI lead asks them to write it as a DAX query in DAX query view, so it can be kept in the project and rerun.",
+  "minutes": 25,
+  "verifies": [
+    "KNOWLEDGE ONLY: you can predict the rows a SUMMARIZECOLUMNS query returns, including the groups it drops."
+  ],
+  "does_not_verify": [
+    "That your own DAX runs and returns these rows: nothing runs here. A graded lab in Power BI Desktop's engine (dax_lab) comes later."
+  ],
+  "expected": {
+    "description": "All 3 questions answered correctly."
+  },
+  "validation": [
+    {
+      "kind": "quiz_score",
+      "pass": "All right.",
+      "fail": "Not all right yet: work through the lesson's rows again and try again."
+    }
+  ],
+  "hints": [
+    "Add up the 2025 order lines for Rain Shell and Fleece.",
+    "Which categories have North sales in 2025?",
+    "Which clause of a DAX query sorts its result?"
+  ],
+  "explanation": "SUMMARIZECOLUMNS groups by the listed columns, applies filter arguments to everything, adds the named expressions and leaves out groups where they're all blank. Only ORDER BY fixes the order.",
+  "remediation": [
+    "https://learn.microsoft.com/dax/summarizecolumns-function-dax",
+    "https://learn.microsoft.com/dax/dax-queries"
+  ],
+  "reset": "Reset clears your answers.",
+  "review_notes": [
+    "Expected values were worked out by hand from the seeded rows (WR-891 generator, private Python oracle); none was recorded from Power BI Desktop yet. dax_lab (WR-890) re-checks grading/E76/dax_lab/expected.json against the engine before the lab goes live."
+  ]
+}

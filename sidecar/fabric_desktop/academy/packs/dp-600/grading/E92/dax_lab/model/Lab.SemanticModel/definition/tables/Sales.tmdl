@@ -1,0 +1,96 @@
+table Sales
+	lineageTag: t-sales
+
+	measure 'Sales Amount' = SUM(Sales[Amount])
+		formatString: #,0.00
+		lineageTag: m-sales-amount
+
+	measure 'Quantity' = SUM(Sales[Qty])
+		formatString: 0
+		lineageTag: m-quantity
+
+	column OrderID
+		dataType: int64
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [OrderID]
+		lineageTag: c-sales-orderid
+
+	column OrderDate
+		dataType: dateTime
+		formatString: yyyy-mm-dd
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [OrderDate]
+		lineageTag: c-sales-orderdate
+
+	column ShipDate
+		dataType: dateTime
+		formatString: yyyy-mm-dd
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [ShipDate]
+		lineageTag: c-sales-shipdate
+
+	column ProductKey
+		dataType: int64
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [ProductKey]
+		lineageTag: c-sales-productkey
+
+	column Region
+		dataType: string
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Region]
+		lineageTag: c-sales-region
+
+	column Qty
+		dataType: int64
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Qty]
+		lineageTag: c-sales-qty
+
+	column UnitPrice
+		dataType: double
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [UnitPrice]
+		lineageTag: c-sales-unitprice
+
+	column Amount
+		dataType: double
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Amount]
+		lineageTag: c-sales-amount
+
+	partition Sales = calculated
+		mode: import
+		source = ```
+				DATATABLE(
+					"OrderID", INTEGER, "OrderDate", DATETIME, "ShipDate", DATETIME, "ProductKey", INTEGER, "Region", STRING, "Qty", INTEGER, "UnitPrice", DOUBLE, "Amount", DOUBLE,
+					{
+					{1, "2024-01-10", "2024-01-12", 1, "East", 2, 80, 160},
+					{2, "2024-01-20", "2024-02-02", 3, "West", 1, 120, 120},
+					{3, "2024-02-05", "2024-02-07", 2, "East", 3, 50, 150},
+					{4, "2024-02-18", "2024-02-20", 5, "North", 4, 30, 120},
+					{5, "2024-03-03", "2024-03-05", 4, "West", 2, 60, 120},
+					{6, "2024-03-28", "2024-04-03", 1, "North", 1, 75, 75},
+					{7, "2024-04-11", "2024-04-12", 3, "East", 2, 110, 220},
+					{8, "2024-05-09", "2024-05-10", 2, "West", 2, 50, 100},
+					{9, "2024-06-15", "2024-06-17", 5, "East", 5, 28, 140},
+					{10, "2025-01-08", "2025-01-09", 1, "West", 3, 80, 240},
+					{11, "2025-01-25", "2025-02-03", 4, "East", 2, 60, 120},
+					{12, "2025-02-14", "2025-02-15", 3, "North", 1, 120, 120},
+					{13, "2025-02-27", "2025-03-04", 2, "East", 4, 45, 180},
+					{14, "2025-03-10", "2025-03-11", 5, "West", 6, 30, 180},
+					{15, "2025-03-30", "2025-04-02", 1, "East", 1, 80, 80},
+					{16, "2025-04-16", "2025-04-17", 4, "North", 3, 55, 165},
+					{17, "2025-05-05", "2025-05-06", 3, "West", 2, 120, 240},
+					{18, "2025-06-20", "2025-06-23", 2, "North", 2, 52.5, 105}
+					}
+				)
+				```

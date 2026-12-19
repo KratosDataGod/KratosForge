@@ -1,0 +1,51 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "knowledge_only",
+  "adapter": "quiz",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "mode": "guided",
+  "engine_label": "Knowledge check: you predict DAX results; nothing runs on this PC",
+  "prerequisites": [],
+  "id": "E94",
+  "title": "CALCULATE filters and context transition",
+  "objectives": [
+    "3.1.4"
+  ],
+  "objective_text": "Predict how a CALCULATE filter argument replaces or keeps an existing filter, and how context transition turns a row into a filter.",
+  "scenario": "Harbor Outfitters' Jackets buyer wants a column that always shows Jackets sales next to each category, and an average sales per product. Two first attempts gave numbers nobody could explain.",
+  "minutes": 35,
+  "verifies": [
+    "KNOWLEDGE ONLY: you can predict CALCULATE's filter replacement, KEEPFILTERS and context transition."
+  ],
+  "does_not_verify": [
+    "That your own DAX runs and returns these rows: nothing runs here. A graded lab in Power BI Desktop's engine (dax_lab) comes later."
+  ],
+  "expected": {
+    "description": "All 3 questions answered correctly."
+  },
+  "validation": [
+    {
+      "kind": "quiz_score",
+      "pass": "All right.",
+      "fail": "Not all right yet: work through the lesson's rows again and try again."
+    }
+  ],
+  "hints": [
+    "What filter does the Bags row have on Category before CALCULATE runs?",
+    "KEEPFILTERS intersects: what's in both Bags and Jackets?",
+    "Does SUM know which product row it's on?"
+  ],
+  "explanation": "CALCULATE's filter arguments overwrite filters on the same columns unless KEEPFILTERS is used, and a measure reference in an iterator applies context transition so each row filters the measure.",
+  "remediation": [
+    "https://learn.microsoft.com/dax/calculate-function-dax",
+    "https://learn.microsoft.com/dax/keepfilters-function-dax"
+  ],
+  "reset": "Reset clears your answers.",
+  "review_notes": [
+    "Expected values were worked out by hand from the seeded rows (WR-891 generator, private Python oracle); none was recorded from Power BI Desktop yet. dax_lab (WR-890) re-checks grading/E94/dax_lab/expected.json against the engine before the lab goes live."
+  ]
+}

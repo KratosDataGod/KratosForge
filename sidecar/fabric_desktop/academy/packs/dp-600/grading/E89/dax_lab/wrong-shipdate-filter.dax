@@ -1,0 +1,8 @@
+EVALUATE
+SUMMARIZECOLUMNS (
+    'Date'[YearMonth],
+    TREATAS ( { "2024-01", "2024-02" }, 'Date'[YearMonth] ),
+    "By order date", [Sales Amount],
+    "By ship date", CALCULATE ( [Sales Amount], Sales[ShipDate] <= DATE ( 2024, 2, 29 ) )
+)
+ORDER BY 'Date'[YearMonth]

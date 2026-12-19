@@ -1,0 +1,88 @@
+{
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "stem": "What does Share return on the Trail Pack row of Query 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "22.38%"
+        },
+        {
+          "id": "b",
+          "text": "42.31%"
+        },
+        {
+          "id": "c",
+          "text": "52.89%"
+        },
+        {
+          "id": "d",
+          "text": "(blank)"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "On a product row the denominator is its category: Trail Pack 320 / Bags 605.",
+      "source": "https://learn.microsoft.com/dax/isinscope-function-dax"
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "stem": "What do Level and Share return on the grand total row of Query 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Total and 100.00%"
+        },
+        {
+          "id": "b",
+          "text": "Category and (blank)"
+        },
+        {
+          "id": "c",
+          "text": "(blank) and 45.10%"
+        },
+        {
+          "id": "d",
+          "text": "Total and (blank)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Neither column is in scope on the grand total, so Level falls through to \"Total\" and Share has no branch left: blank.",
+      "source": "https://learn.microsoft.com/dax/isinscope-function-dax"
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "stem": "On the Gear subtotal row, what does `HASONEVALUE('Product'[Product])` return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "FALSE, because it's a subtotal row"
+        },
+        {
+          "id": "b",
+          "text": "(blank)"
+        },
+        {
+          "id": "c",
+          "text": "TRUE, because Gear has only one product (Headlamp)"
+        },
+        {
+          "id": "d",
+          "text": "An error"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Gear's only product is Headlamp, so exactly one Product value is filtered even on its subtotal row. ISINSCOPE returns FALSE there, which is why it's the right test for the level.",
+      "source": "https://learn.microsoft.com/dax/hasonevalue-function-dax"
+    }
+  ]
+}

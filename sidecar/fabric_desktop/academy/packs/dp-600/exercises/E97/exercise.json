@@ -1,0 +1,51 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "knowledge_only",
+  "adapter": "quiz",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "mode": "guided",
+  "engine_label": "Knowledge check: you predict DAX results; nothing runs on this PC",
+  "prerequisites": [],
+  "id": "E97",
+  "title": "Dynamic ranking with RANKX and RANK",
+  "objectives": [
+    "3.1.4"
+  ],
+  "objective_text": "Rank with RANKX over the right table, predict ranks with ties under SKIP and DENSE, and know when RANK fits instead.",
+  "scenario": "Harbor Outfitters ranks products by 2025 sales for its buying meeting. Two products tie, and the team disagrees whether the next product is fourth or fifth.",
+  "minutes": 35,
+  "verifies": [
+    "KNOWLEDGE ONLY: you can predict RANKX ranks with ties and choose the table to rank over."
+  ],
+  "does_not_verify": [
+    "That your own DAX runs and returns these rows: nothing runs here. A graded lab in Power BI Desktop's engine (dax_lab) comes later."
+  ],
+  "expected": {
+    "description": "All 3 questions answered correctly."
+  },
+  "validation": [
+    {
+      "kind": "quiz_score",
+      "pass": "All right.",
+      "fail": "Not all right yet: work through the lesson's rows again and try again."
+    }
+  ],
+  "hints": [
+    "Count how many products sold more than Headlamp.",
+    "DENSE counts distinct values above.",
+    "Does ALL see the slicer?"
+  ],
+  "explanation": "RANKX evaluates the measure for every row of the table it's given and places the current value among them; ties share a rank, SKIP leaves a gap and DENSE doesn't. The table decides who you're ranked against.",
+  "remediation": [
+    "https://learn.microsoft.com/dax/rankx-function-dax",
+    "https://learn.microsoft.com/dax/rank-function-dax"
+  ],
+  "reset": "Reset clears your answers.",
+  "review_notes": [
+    "Expected values were worked out by hand from the seeded rows (WR-891 generator, private Python oracle); none was recorded from Power BI Desktop yet. dax_lab (WR-890) re-checks grading/E97/dax_lab/expected.json against the engine before the lab goes live."
+  ]
+}

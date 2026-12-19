@@ -1,0 +1,51 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "knowledge_only",
+  "adapter": "quiz",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "mode": "guided",
+  "engine_label": "Knowledge check: you predict DAX results; nothing runs on this PC",
+  "prerequisites": [],
+  "id": "E99",
+  "title": "ISINSCOPE: different results at each level of a hierarchy",
+  "objectives": [
+    "3.1.4"
+  ],
+  "objective_text": "Use ISINSCOPE to return a different calculation at each level of a matrix, and know why HASONEVALUE can get the level wrong.",
+  "scenario": "Harbor Outfitters' matrix shows 2025 sales by category and product. Managers want a share column that means \"share of my category\" on product rows, \"share of the year\" on category subtotals, and stays empty on the grand total.",
+  "minutes": 35,
+  "verifies": [
+    "KNOWLEDGE ONLY: you can predict measures that branch on ISINSCOPE at each level of a hierarchy."
+  ],
+  "does_not_verify": [
+    "That your own DAX runs and returns these rows: nothing runs here. A graded lab in Power BI Desktop's engine (dax_lab) comes later."
+  ],
+  "expected": {
+    "description": "All 3 questions answered correctly."
+  },
+  "validation": [
+    {
+      "kind": "quiz_score",
+      "pass": "All right.",
+      "fail": "Not all right yet: work through the lesson's rows again and try again."
+    }
+  ],
+  "hints": [
+    "Which level is tested first?",
+    "Neither column is a grouping level on the grand total.",
+    "How many products are in Gear?"
+  ],
+  "explanation": "ISINSCOPE tells you which grouping level a row belongs to, so one measure can return a share of the category on product rows and of the year on category rows. HASONEVALUE only counts filtered values.",
+  "remediation": [
+    "https://learn.microsoft.com/dax/isinscope-function-dax",
+    "https://learn.microsoft.com/dax/hasonevalue-function-dax"
+  ],
+  "reset": "Reset clears your answers.",
+  "review_notes": [
+    "Expected values were worked out by hand from the seeded rows (WR-891 generator, private Python oracle); none was recorded from Power BI Desktop yet. dax_lab (WR-890) re-checks grading/E99/dax_lab/expected.json against the engine before the lab goes live."
+  ]
+}

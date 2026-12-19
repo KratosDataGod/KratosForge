@@ -1,0 +1,6 @@
+DEFINE
+    MEASURE Sales[Avg Order Value] =
+        DIVIDE ( [Sales Amount], [Quantity] )
+EVALUATE
+SUMMARIZECOLUMNS ( 'Region'[Region], "AOV", [Avg Order Value] )
+ORDER BY 'Region'[Region]

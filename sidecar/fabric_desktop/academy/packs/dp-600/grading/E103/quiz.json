@@ -1,0 +1,88 @@
+{
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "stem": "What does Avg return for 2025-04 in Query 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "725"
+        },
+        {
+          "id": "b",
+          "text": "165"
+        },
+        {
+          "id": "c",
+          "text": "306.67"
+        },
+        {
+          "id": "d",
+          "text": "241.67"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "February, March and April: (300 + 260 + 165) / 3 = 241.67.",
+      "source": "https://learn.microsoft.com/dax/datesinperiod-function-dax"
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "stem": "What does Avg return for 2025-01 in Query 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "120"
+        },
+        {
+          "id": "b",
+          "text": "360"
+        },
+        {
+          "id": "c",
+          "text": "(blank)"
+        },
+        {
+          "id": "d",
+          "text": "306.67"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The window is November 2024 to January 2025. Only January sold, 360, and the measure divides by 3.",
+      "source": "https://learn.microsoft.com/dax/datesinperiod-function-dax"
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "stem": "Why does the measure use MAX('Date'[Date]) as the window's end?",
+      "options": [
+        {
+          "id": "a",
+          "text": "So the window ends on the last day of the row's month and includes the whole month"
+        },
+        {
+          "id": "b",
+          "text": "MAX returns today's date"
+        },
+        {
+          "id": "c",
+          "text": "DATESINPERIOD only accepts MAX"
+        },
+        {
+          "id": "d",
+          "text": "So the window starts on the first day of the year"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "On a month row, MAX is the month's last day; counting back three months from it covers the row's month and the two before.",
+      "source": "https://learn.microsoft.com/dax/datesinperiod-function-dax"
+    }
+  ]
+}

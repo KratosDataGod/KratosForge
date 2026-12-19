@@ -1,0 +1,52 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "knowledge_only",
+  "adapter": "quiz",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "mode": "guided",
+  "engine_label": "Knowledge check: you predict DAX results; nothing runs on this PC",
+  "prerequisites": [],
+  "id": "E107",
+  "title": "Calculation groups: which item applies first",
+  "objectives": [
+    "3.1.4"
+  ],
+  "objective_text": "Predict how two calculation groups combine on one measure, using precedence, and say what SELECTEDMEASURE refers to.",
+  "scenario": "Harbor Outfitters' model has two calculation groups. Freight (precedence 100) has an item that adds a flat 100 of freight; Tax (precedence 200) has an item that adds 25% tax. Finance asks whether tax is charged on the freight when a report picks both.",
+  "minutes": 45,
+  "verifies": [
+    "KNOWLEDGE ONLY: you can predict how calculation items from two groups combine by precedence."
+  ],
+  "does_not_verify": [
+    "That your own DAX runs and returns these rows: nothing runs here. A graded lab in Power BI Desktop's engine (dax_lab) comes later."
+  ],
+  "expected": {
+    "description": "All 3 questions answered correctly."
+  },
+  "validation": [
+    {
+      "kind": "quiz_score",
+      "pass": "All right.",
+      "fail": "Not all right yet: work through the lesson's rows again and try again."
+    }
+  ],
+  "hints": [
+    "Which group has the higher precedence?",
+    "The higher one is outer.",
+    "Swap the order and recompute."
+  ],
+  "explanation": "Calculation items rewrite the measure in context. With two groups, the higher precedence one is applied first and wraps the other, so the order of the arithmetic follows precedence, not the report.",
+  "remediation": [
+    "https://learn.microsoft.com/analysis-services/tabular-models/calculation-groups",
+    "https://learn.microsoft.com/dax/selectedmeasure-function-dax"
+  ],
+  "reset": "Reset clears your answers.",
+  "review_notes": [
+    "Expected values were worked out by hand from the seeded rows (WR-891 generator, private Python oracle); none was recorded from Power BI Desktop yet. dax_lab (WR-890) re-checks grading/E107/dax_lab/expected.json against the engine before the lab goes live.",
+    "E107's lab model adds two calculation groups (Freight 100, Tax 200) to the shared model."
+  ]
+}

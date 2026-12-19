@@ -1,0 +1,88 @@
+{
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "stem": "What is % of all for Bags in Query 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "48.40%"
+        },
+        {
+          "id": "b",
+          "text": "22.96%"
+        },
+        {
+          "id": "c",
+          "text": "100.00%"
+        },
+        {
+          "id": "d",
+          "text": "42.31%"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Bags 605 over all 2025 sales 1,430. REMOVEFILTERS ignores the selection of two categories.",
+      "source": "https://learn.microsoft.com/dax/removefilters-function-dax"
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "stem": "What is % of selected for Bags in Query 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "42.31%"
+        },
+        {
+          "id": "b",
+          "text": "51.60%"
+        },
+        {
+          "id": "c",
+          "text": "48.40%"
+        },
+        {
+          "id": "d",
+          "text": "50.00%"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "ALLSELECTED keeps the selection, Bags and Jackets: 605 / 1,250.",
+      "source": "https://learn.microsoft.com/dax/allselected-function-dax"
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "stem": "Which can you use as a table expression on its own, for example in `COUNTROWS(...)`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "ALL('Product'[Category]); REMOVEFILTERS only works as a CALCULATE modifier"
+        },
+        {
+          "id": "b",
+          "text": "REMOVEFILTERS('Product'[Category]); ALL only works inside CALCULATE"
+        },
+        {
+          "id": "c",
+          "text": "Both"
+        },
+        {
+          "id": "d",
+          "text": "Neither"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "REMOVEFILTERS is an alias of ALL that's only allowed as a CALCULATE filter modifier.",
+      "source": "https://learn.microsoft.com/dax/removefilters-function-dax"
+    }
+  ]
+}

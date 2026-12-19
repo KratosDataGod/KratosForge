@@ -1,0 +1,2 @@
+// Run as each user with the Region managers role, then predict the total.
+EVALUATE ROW("Sales", [Sales Amount])

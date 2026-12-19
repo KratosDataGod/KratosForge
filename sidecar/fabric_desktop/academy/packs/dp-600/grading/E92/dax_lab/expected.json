@@ -1,0 +1,15 @@
+{
+  "note": "Worked out by hand from the seeded rows; to be confirmed in Power BI Desktop (dax_lab, WR-890).",
+  "ordered": true,
+  "tolerance": 1e-06,
+  "columns": [
+    "Date[Year]",
+    "[Growth]"
+  ],
+  "rows": [
+    [
+      2025,
+      0.18672199170124482
+    ]
+  ]
+}

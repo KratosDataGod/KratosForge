@@ -1,0 +1,51 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "knowledge_only",
+  "adapter": "quiz",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "mode": "guided",
+  "engine_label": "Knowledge check: you predict DAX results; nothing runs on this PC",
+  "prerequisites": [],
+  "id": "E114",
+  "title": "Filter a column, not a table: FILTER(ALL) vs a predicate",
+  "objectives": [
+    "3.1.4"
+  ],
+  "objective_text": "Predict how a column predicate, FILTER over a whole table and KEEPFILTERS change the filter context, and pick the efficient form.",
+  "scenario": "Harbor Outfitters' \"Bags sales\" measure was written two ways by two people. In a table by product, one version shows Bags sales on every product row and the other only on bag rows. The BI lead wants to know which is right and which is faster.",
+  "minutes": 35,
+  "verifies": [
+    "KNOWLEDGE ONLY: you can predict column predicates, FILTER over a table and KEEPFILTERS in CALCULATE."
+  ],
+  "does_not_verify": [
+    "That your own DAX runs and returns these rows: nothing runs here. A graded lab in Power BI Desktop's engine (dax_lab) comes later."
+  ],
+  "expected": {
+    "description": "All 3 questions answered correctly."
+  },
+  "validation": [
+    {
+      "kind": "quiz_score",
+      "pass": "All right.",
+      "fail": "Not all right yet: work through the lesson's rows again and try again."
+    }
+  ],
+  "hints": [
+    "Which filters does the predicate replace?",
+    "What does ALL('Product') remove?",
+    "KEEPFILTERS intersects."
+  ],
+  "explanation": "Filter columns, not tables: a predicate replaces only its column's filter and is cheap to evaluate. FILTER(ALL(table)) removes every filter on the table and iterates its rows; KEEPFILTERS intersects instead of replacing.",
+  "remediation": [
+    "https://learn.microsoft.com/dax/best-practices/dax-avoid-avoid-filter-as-filter-argument",
+    "https://learn.microsoft.com/dax/calculate-function-dax"
+  ],
+  "reset": "Reset clears your answers.",
+  "review_notes": [
+    "Expected values were worked out by hand from the seeded rows (WR-891 generator, private Python oracle); none was recorded from Power BI Desktop yet. dax_lab (WR-890) re-checks grading/E114/dax_lab/expected.json against the engine before the lab goes live."
+  ]
+}

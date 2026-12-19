@@ -233,12 +233,27 @@ def _literal(node: exp.Literal) -> Type:
     return ("int", 3 if int(text) < 2 ** 31 else 4)
 
 
+def _interval_form(node: exp.Expr) -> bool:
+    """``node`` may be an interval kind_of reads (an interval literal or make_dt_interval in it): only then is
+    it asked, so the many sums and negations of other values cost nothing more."""
+    if isinstance(node, exp.Anonymous):
+        return node.name.upper() == "MAKE_DT_INTERVAL"
+    return node.find(exp.Interval) is not None or any(
+        isinstance(n, exp.Anonymous) and n.name.upper() == "MAKE_DT_INTERVAL" for n in node.find_all(exp.Anonymous))
+
+
 def _spark_type(node: exp.Expr) -> Type | None:
     """Spark's type for ``node`` (in the typed copy), or None when it isn't known here."""
     while isinstance(node, exp.Paren):
         node = node.this
     if isinstance(node, exp.Neg) and isinstance(node.this, exp.Literal):
         node = node.this
+    if isinstance(node, (exp.Neg, exp.Add, exp.Sub, exp.Mul, exp.Anonymous)) and _interval_form(node):
+        # -INTERVAL '1' DAY, make_dt_interval(1), INTERVAL 1 DAY 2 HOURS: intervals too, not only a literal (WR-996)
+        from .spark_intervals import kind_of
+        kind = kind_of(node)
+        if kind is not None and kind[0] in ("dt", "ym"):
+            return ("interval", *kind)  # else typed as before: a date plus an interval is a date
     if isinstance(node, exp.Literal):
         return _literal(node)
     if isinstance(node, exp.Boolean):

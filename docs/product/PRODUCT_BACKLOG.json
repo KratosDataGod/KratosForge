@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated": "2026-12-17",
+  "updated": "2026-12-19",
   "scoring": {
     "benefit_weights": {
       "developer_value": 0.25,
@@ -4792,7 +4792,8 @@
         "Engine tests run in two halves on Linux and Windows, balanced by measured time (#3972, WR-959; #3981, WR-962; #3984, WR-964); wide-select reads timed in a fresh process (#3979, WR-961) on main at 7daff588",
         "Tests stop their own awake clocks and fail modules that leave engine threads running (#3992, WR-967); the MSI lifecycle check exits 0 once every check passed (#3995, WR-968); review nits from the timed-halves PRs carried (#3987, WR-965) on main at 3b3c2bf9",
         "At-scale tool calls timed by CPU (#4008, WR-1001); each Preview upload is retried so one failed upload can't empty Preview (#3998, WR-1000) on main at 780f9a18",
-        "Debugger browser test waits for the Evaluate reply before stepping (#4014, WR-1003) on main at c31b8fb6"
+        "Debugger browser test waits for the Evaluate reply before stepping (#4014, WR-1003) on main at c31b8fb6",
+        "Browser tests for untested app.js, settings.js and App Studio Fabric lines (#4040, WR-1005); tests for the newest FLOAT and interval rewrites (#4033, WR-1004); mutation batches 799-803 (#4042) and 836-842 (#4037); the picomatch audit exception renewed to 2027-01-17 (#4024) on main at 8d77c92e"
       ],
       "features": [
         "FEAT-SHL-09",
@@ -5625,7 +5626,12 @@
         3995,
         3998,
         4008,
-        4014
+        4014,
+        4024,
+        4033,
+        4037,
+        4040,
+        4042
       ],
       "issues": [
         910,

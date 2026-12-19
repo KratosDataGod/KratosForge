@@ -24,7 +24,8 @@ def refused(engine, sql):
 
 @pytest.mark.parametrize("sql", ["SELECT SYSDATETIMEOFFSET()", "SELECT CAST(SYSDATETIMEOFFSET() AS VARCHAR(40))"])
 def test_sysdatetimeoffset_names_what_to_use(engine, sql):
-    assert "A warehouse's clock is UTC, so SYSUTCDATETIME() gives the same time without the offset." in refused(engine, sql)
+    assert ("A warehouse's clock is UTC, so use SYSUTCDATETIME() instead, which gives the same time without the "
+            "offset.") in refused(engine, sql)
 
 
 @pytest.mark.parametrize("sql", ["SELECT FORMAT(5, 'N39')", "SELECT FORMAT(5, 'F99')"])

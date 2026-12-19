@@ -120,8 +120,8 @@ def rewrite(tree: exp.Expression, schema: Any) -> list[str]:
         _leftover(tree)
         return []
     if any(True for _ in tree.find_all(exp.CurrentTimestampLTZ)):
-        raise ValueError(_NOT_YET + "SYSDATETIMEOFFSET isn't mapped yet. A warehouse's clock is UTC, so "
-                         "SYSUTCDATETIME() gives the same time without the offset.")
+        raise ValueError(_NOT_YET + "SYSDATETIMEOFFSET isn't mapped yet. A warehouse's clock is UTC, so use "
+                         "SYSUTCDATETIME() instead, which gives the same time without the offset.")
     kinds = _kinds(tree, schema)
     pass_ = _Pass(tree, kinds)
     for top in tops:

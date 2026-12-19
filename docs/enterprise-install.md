@@ -100,9 +100,10 @@ Each time the engine starts, and each time someone opens Settings, KratosForge c
 | The file broke and the last copy that could be read applies | `policy_file_changed`, with `state` `last_good` (`fail_closed` when there's no good copy) |
 | The file was removed | `policy_file_changed`, with no SHA-256 and `state` `none` |
 | Group Policy's settings changed | `policy_file_changed`, with `registry_sha256` and `registry_previous`, the SHA-256 of the key's settings after and before |
+| Settings that widen what KratosForge trusts are newly ignored, or apply again, because of who can change the file or key that sets them | `policy_file_changed`, even when the file's bytes are the same |
 | Nothing changed | Nothing |
 
-Each entry says `managed: false` when the account signed in to the PC could change or replace the file, or change the Group Policy key, at the time, which isn't how you push it. **Settings > Help and about** shows the file's SHA-256 and its last change. Compare it with `Get-FileHash` of the file you shipped. A [support bundle](troubleshooting.md) carries the same hash and last change in `about.json` (`policy_record`); making one only reads them.
+Each entry says `managed: false` when the account signed in to the PC could change or replace the file, or change the Group Policy key, at the time, which isn't how you push it. While any setting that widens what KratosForge trusts is ignored for that reason, the entry also has `ignored`: the names of those settings, under `file` or `registry` for where they were set, so a log store can alert on it. **Settings > Help and about** shows the file's SHA-256 and its last change. Compare it with `Get-FileHash` of the file you shipped. A [support bundle](troubleshooting.md) carries the same hash and last change in `about.json` (`policy_record`); making one only reads them.
 
 An [agent](agent.md#operate) on the same machine does the same at its start and every 15 minutes, in its own audit log.
 

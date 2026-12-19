@@ -241,6 +241,7 @@ def _one(batch: str, tree: exp.Expression, columns: dict[str, dict[str, dict[str
     """One statement of ``batch`` as DuckDB SQL, and its notes."""
     notes: list[str] = []
     tree = tsql_routines.statement(tree)  # WR-224: procedures, functions, sp_rename, sp_help ...
+    _delete_from_a_join(tree)  # WR-1031: before _joined_changes reads the second FROM
     _refuse(tree)
     tsql_merge.check(tree, columns)  # WR-244: MERGE's clauses as a warehouse takes them
     notes += _collations(tree)
@@ -353,6 +354,22 @@ def _refuse_output(batch: str) -> None:
     if any(t.token_type == TokenType.RETURNING and t.text.upper() == "OUTPUT" for t in tokens):
         raise ValueError(_NOT_YET + "OUTPUT isn't mapped yet: run the INSERT, UPDATE, DELETE or MERGE, then SELECT "
                          "the rows it changed.")
+
+
+# WR-1031: statements/delete-transact-sql (read 2026-12-19): "Currently, the FROM clause cannot be specified in a
+# DELETE statement on Warehouse in Microsoft Fabric."
+_DELETE_FROM = ("DELETE with a second FROM, such as DELETE t FROM dbo.t AS t JOIN dbo.s AS s ON ..., because a Fabric "
+                "Warehouse doesn't take a FROM clause in DELETE. Nothing ran. Name the rows in the WHERE instead: "
+                "DELETE FROM dbo.t WHERE EXISTS (SELECT 1 FROM dbo.s WHERE s.id = dbo.t.id), or WHERE id IN "
+                "(SELECT id FROM dbo.s).")
+
+
+def _delete_from_a_join(tree: exp.Expression) -> None:
+    """WR-1031: ``DELETE t FROM dbo.t AS t JOIN ...`` (a FROM after the table DELETE names) is refused by name, as a
+    Fabric Warehouse refuses it. ``DELETE FROM dbo.t WHERE ...`` names the table in its only FROM and runs."""
+    if isinstance(tree, exp.Delete) and any(isinstance(t, exp.Table) and t.name.upper() != "TOP"
+                                            for t in tree.args.get("tables") or []):
+        raise ValueError(_NOT_YET + _DELETE_FROM)
 
 
 def _joined_changes(tree: exp.Expression) -> None:

@@ -1008,6 +1008,69 @@ def _plainly_variant(node: exp.Expression) -> bool:
     return isinstance(node, (exp.Bracket, exp.Dot)) and _plainly_variant(node.this)
 
 
+# SFX-095: the text slots of Snowflake's string functions. Snowflake casts a VARIANT given there to VARCHAR, so
+# UPPER(v:a) of "pine" is PINE and LENGTH(v:a) 4; DuckDB read the JSON text, quotes and all ("PINE", 6).
+_TEXT_SLOTS: dict[type[exp.Expression], tuple[str, ...]] = {
+    exp.Upper: ("this",), exp.Lower: ("this",), exp.Initcap: ("this",), exp.Length: ("this",),
+    exp.Trim: ("this", "expression"), exp.Substring: ("this",), exp.Replace: ("this", "expression", "replacement"),
+    exp.Left: ("this",), exp.Right: ("this",), exp.SplitPart: ("this", "delimiter"),
+    exp.StartsWith: ("this", "expression"), exp.EndsWith: ("this", "expression"),
+    exp.StrPosition: ("this", "substr"), exp.Pad: ("this", "fill_pattern"), exp.Contains: ("this", "expression"),
+    exp.RegexpLike: ("this",), exp.RegexpReplace: ("this", "replacement"), exp.RegexpExtract: ("this",),
+    exp.Repeat: ("this",), exp.Reverse: ("this",), exp.Ascii: ("this",), exp.Soundex: ("this",),
+    exp.Translate: ("this", "from_", "to"),
+}
+
+
+def _flatten_value_columns(statement: exp.Expression) -> set[int]:
+    """The ids of FLATTEN's VALUE and THIS columns in ``statement`` (JSON values, SFX-001), before the rewrite."""
+    found: set[int] = set()
+    for select in statement.find_all(exp.Select):
+        source_node = select.args.get("from_")
+        items = ([source_node.this] if source_node is not None else []) + [j.this for j in select.args.get("joins") or []]
+        aliases = []
+        for item in items:
+            if isinstance(item, (exp.Lateral, exp.TableFromRows)) and isinstance(item.this, exp.Explode):
+                alias_node = item.args.get("alias")
+                aliases.append((alias_node.name if alias_node is not None and alias_node.name else "flatten").lower())
+        if not aliases:
+            continue
+        for col in select.find_all(exp.Column):
+            table = col.table.lower()
+            if col.name.lower() in ("value", "this") and (table in aliases or (not table and len(items) == 1)):
+                found.add(id(col))
+    return found
+
+
+def _variant_text_arguments(statement: exp.Expression) -> None:
+    """SFX-095: a VARIANT given to a string function where it takes text is cast to VARCHAR, as Snowflake casts it:
+    a path (v:a), PARSE_JSON, a cast to VARIANT, or FLATTEN's VALUE or THIS. SFX-012 and SFX-088 then read that
+    cast as Snowflake does (a string without its quotes, JSON null as NULL). A table's column whose type the
+    statement doesn't show is left as it is (SFD-009)."""
+    flattened = _flatten_value_columns(statement)
+    for node in list(statement.find_all(*_TEXT_SLOTS)):
+        for slot in _TEXT_SLOTS[type(node)]:
+            arg = node.args.get(slot)
+            if isinstance(arg, exp.Expression) and (id(arg) in flattened or _plainly_variant(arg)):
+                arg.replace(exp.Cast(this=arg.copy(), to=exp.DataType.build("VARCHAR")))
+
+
+def _initcap_once(statement: exp.Expression) -> None:
+    """Last: sqlglot writes DuckDB's INITCAP as a CASE that repeats its argument and reads the argument's SQL
+    text again, which stopped on a rewritten argument (INITCAP(v::string), INITCAP(f.value)) and doubled the SQL
+    for each INITCAP nested in another. An argument that isn't a name or a literal is read once, in a
+    LIST_TRANSFORM, and INITCAP is given the name."""
+    for node in reversed(list(statement.find_all(exp.Initcap))):  # the innermost first
+        if isinstance(node.this, (exp.Column, exp.Literal)) or node.this is None:
+            continue
+        once = cast(exp.Expression, sqlglot.parse_one("(LIST_TRANSFORM([kf_ic_arg], lambda kf_ic: INITCAP(kf_ic)))[1]",
+                                                      read="duckdb"))
+        inner = once.find(exp.Initcap)
+        assert inner is not None
+        for arg in [a for a in node.args if a != "this" and node.args.get(a) is not None]:
+            inner.set(arg, node.args[arg].copy())
+        next(c for c in once.find_all(exp.Column) if c.name == "kf_ic_arg").replace(node.this.copy())
+        node.replace(once)  # named by DuckDB, as INITCAP(name) is: writing its name here would read it again
 def _as_array(value: exp.Expression) -> exp.Expression:
     """SFX-089: ``value``, a VARIANT, cast to ARRAY as Snowflake casts it, or the query stops (SFN-088)."""
     from .sql import _with_args
@@ -5339,6 +5402,13 @@ CATALOG = (
                 "is named as Snowflake names one written out ('2023_Q1' with its quotes for text, and an aggregate's "
                 "alias after an underscore), in ascending order. DEFAULT ON NULL (x) gives x for a NULL result, "
                 "with ANY or a list of values. What still runs only in Snowflake is SFN-024.")),
+    ("SFX-095", "Rewritten", ("A VARIANT given to a string function where it takes text (UPPER, LOWER, INITCAP, LENGTH, "
+                "TRIM, SUBSTR, REPLACE, LEFT, RIGHT, SPLIT_PART, STARTSWITH, ENDSWITH, CONTAINS, POSITION, LPAD, "
+                "RPAD, REGEXP_LIKE, REGEXP_REPLACE, REGEXP_SUBSTR, REPEAT, REVERSE, ASCII, SOUNDEX, TRANSLATE) is cast "
+                "to VARCHAR first, as Snowflake casts it: UPPER(v:name) of \"pine\" is PINE and LENGTH 4, without the "
+                "JSON quotes. A path, PARSE_JSON, a cast to VARIANT and FLATTEN's VALUE and THIS are such values; a "
+                "table's column whose type the statement doesn't show is read as it is (SFD-009). INITCAP of "
+                "anything but a name or a literal reads its argument once.")),
     ("SFX-086", "Rewritten", ("$1, $2, ... read a column of the FROM clause by its position (SELECT $1, $2 FROM "
                 "VALUES (1, 'one')), in the SELECT list, WHERE and ON. A bare $1 in the SELECT list is named $1, "
                 "as in Snowflake.")),
@@ -5759,6 +5829,7 @@ def _statement(n: int, statement: exp.Expression, tables: Tables | None = None) 
     try:
         comments = _ddl_properties(tree)
         _rewrite_nextval(tree)
+        _variant_text_arguments(tree)
         _typed_create_as(tree)
         _refuse_nanoseconds(tree)
         _mark_booleans_and_epochs(tree)
@@ -5824,6 +5895,7 @@ def _statement(n: int, statement: exp.Expression, tables: Tables | None = None) 
         _parenthesize_date_adds(tree)
         _json_extract_calls(tree)
         _refuse_lambda_clashes(statement, [*before, tree], tables or {})
+        _initcap_once(tree)
         last = _overwrite(tree) if isinstance(tree, exp.Insert) and tree.args.get("overwrite") else _duck(tree)
         sql = ";\n".join([_duck(b) for b in before] + [last] + [_comment_sql(n, c, tables) for c in comments])
     except _Untranslatable as exc:

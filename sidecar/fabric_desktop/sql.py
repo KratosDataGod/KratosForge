@@ -3216,7 +3216,7 @@ def spark_substring(node: exp.Expression) -> exp.Expression:
 
     slice refuses index 0 and a negative length, and element_at an array's index 0, as in Spark.
 
-    months_between counts the time of day and rounds to 8 digits, as in Spark.
+    months_between counts the time of day in whole seconds and rounds to 8 digits, as in Spark.
 
     first(x, true) and last(x, true) skip NULLs as aggregates too (DuckDB takes IGNORE NULLS only
     in a window).
@@ -3300,7 +3300,9 @@ def spark_substring(node: exp.Expression) -> exp.Expression:
         month_count = (f"((year({later}) * 12 + month({later})) - (year({earlier}) * 12 + month({earlier})))")
         same = (f"day({later}) = day({earlier}) OR (day({later}) = day(last_day({later})) "
                 f"AND day({earlier}) = day(last_day({earlier})))")
-        seconds = f"(epoch({later}) - epoch(date_trunc('day', {later})) - epoch({earlier}) + epoch(date_trunc('day', {earlier})))"
+        # each time of day in whole seconds, as Spark's MICROSECONDS.toSeconds cuts it (WR-937: .9 s counted)
+        seconds = (f"((epoch_us({later}) - epoch_us(date_trunc('day', {later}))) // 1000000 "
+                   f"- (epoch_us({earlier}) - epoch_us(date_trunc('day', {earlier}))) // 1000000)")
         value = (f"CASE WHEN {same} THEN CAST({month_count} AS DOUBLE) ELSE {month_count} + "
                  f"((day({later}) - day({earlier})) * 86400 + {seconds}) / 2678400.0 END")
         roundoff = between.args.get("roundoff")

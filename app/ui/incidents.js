@@ -697,7 +697,9 @@ function incRoutes(inc, cfg) {
   return named.length ? named.join(", ") : "its default Teams webhook, if it has one";
 }
 
-const INC_DECLARED_ONLY = "An agent opened this incident, and agents see only criticality declared in the project, so one set on a PC isn't used here.";
+const INC_DECLARED_ONLY = "An agent opened this incident. Agents see only criticality declared in the project, so criticality set on this PC isn't used here. To use it here, set criticality under [objectives] in the table's entity file.";
+// Opened by a headless agent (agent.py evaluate_incidents opens as "agent <name>"), which has no workloads.sqlite.
+const incByAgent = (inc) => /^agent /.test(inc.opened_by || "");
 
 function incWhoIsTold(inc, list) {
   const row = (k, v) => h("tr", {}, h("td", { class: "muted-text" }, k), h("td", {}, v));
@@ -712,7 +714,7 @@ function incWhoIsTold(inc, list) {
     inc.team ? row("Team", inc.team) : null,
     row("Criticality", inc.criticality || h("span", { class: "muted-text" }, "Not set",
       // WR-453: an agent sees only criticality declared in the project, not one set on a PC
-      inc.criticality_source === "declared_only" ? `. ${INC_DECLARED_ONLY}` : ""))];
+      incByAgent(inc) ? `. ${INC_DECLARED_ONLY}` : ""))];
   for (const a of agents) {
     const cfg = a.incidents;
     const bits = [`Posts to ${incRoutes(inc, cfg)}`];

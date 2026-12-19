@@ -18,8 +18,7 @@ Document, contract 1::
         "opened_at", "opened_store_at", "last_seen_at", "occurrences", "opened_by",
         "owner", "acknowledged_by", "acknowledged_at",
         "resolved_at", "resolved_by", "resolution": "recovered" | "resolved" | "cleared",
-        "team", "criticality", "criticality_source": "declared" | "assigned" | "declared_only" | "",
-        "classification": {"category", "label", "hint", "retry_helps"},
+        "team", "criticality", "classification": {"category", "label", "hint", "retry_helps"},
         "escalated_at", "escalated_to", "notes": [{"at", "by", "text"}],
         "number": "INC-PROD-0042", "source": "detected" | "reported",
         "priority": "P1".."P4", "priority_source": "policy" | "person",
@@ -260,7 +259,6 @@ class IncidentLog:
                        "owner": s.get("owner") or "", "acknowledged_by": None, "acknowledged_at": None,
                        "resolved_at": None, "resolved_by": None, "resolution": None,
                        "team": s.get("team") or "", "criticality": s.get("criticality") or "",
-                       "criticality_source": s.get("criticality_source") or "",
                        "classification": s.get("classification"), "escalated_at": None, "escalated_to": None,
                        "notes": [], "source": "detected"}
                 _follow_policy(inc, now, by)

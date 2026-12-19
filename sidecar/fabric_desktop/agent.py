@@ -304,10 +304,9 @@ class Agent:
                 specs = {n: e.spec for n, e in project.entities.items()}
                 # Inside the try: one environment that can't be evaluated must not lose the changes the
                 # environments before it already wrote, whose notices go out after the loop.
-                # No app's workloads.sqlite here: only criticality declared in the project is seen (WR-453).
                 signals = evaluate.signals(mesh_mod.project_name(project), specs, runs, env, now=now,
                                            team=mesh_mod.identity(project)["team"],
-                                           promises=mesh_mod.promises(project), assigned_seen=False)
+                                           promises=mesh_mod.promises(project))
             except Exception as exc:  # noqa: BLE001 - an unreadable environment becomes its own signal
                 signals, _ = evaluate.unreadable(env, exc)
             else:

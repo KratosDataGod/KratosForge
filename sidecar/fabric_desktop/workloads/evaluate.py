@@ -23,15 +23,10 @@ WORKLOAD_KINDS = frozenset({"run_failed", "needs_decision", "late", "objective",
 
 def signals(project_name: str, entities: dict[str, dict[str, Any]], runs: list[dict[str, Any]], env: str,
             now: dt.datetime | None = None, criticality: dict[str, str] | None = None,
-            team: str = "", promises: dict[str, list[dict[str, Any]]] | None = None,
-            assigned_seen: bool = True) -> list[dict[str, Any]]:
+            team: str = "", promises: dict[str, list[dict[str, Any]]] | None = None) -> list[dict[str, Any]]:
     """Problems with the entities of ``project_name`` in ``env``. ``entities`` maps a name to its spec
     (the entity file); ``runs`` are that environment's run log rows, newest first. ``criticality``
-    maps a name to one assigned elsewhere; one declared in the entity's ``[objectives]`` wins. Each
-    signal's ``criticality_source`` says where its criticality came from: "declared", "assigned", or,
-    when the evaluator can't see assignments (``assigned_seen`` False: an agent, which has no app's
-    workloads.sqlite) and none is declared, "declared_only", so an incident it opens says it may be missing
-    one (WR-453); "" when the app found none.
+    maps a name to one assigned elsewhere; one declared in the entity's ``[objectives]`` wins.
     ``promises`` (meta.mesh.promises) are what data products promise their readers about an entity."""
     now = now or dt.datetime.now().astimezone()
     criticality = criticality or {}
@@ -49,10 +44,7 @@ def signals(project_name: str, entities: dict[str, dict[str, Any]], runs: list[d
         objectives = spec.get("objectives")
         declared = objectives if isinstance(objectives, dict) else {}
         crit = str(declared.get("criticality") or criticality.get(name) or "")
-        source = ("declared" if declared.get("criticality") else "assigned" if criticality.get(name)
-                  else "" if assigned_seen else "declared_only")
-        base = {"workload": wid, "name": name, "owner": owner, "team": team, "criticality": crit,
-                "criticality_source": source}
+        base = {"workload": wid, "name": name, "owner": owner, "team": team, "criticality": crit}
         if latest and latest.get("status") == "failed":
             out.append(base | {"kind": "run_failed", "evidence_id": latest.get("run_id"),
                                "title": f"{name} failed in {env.title()}",

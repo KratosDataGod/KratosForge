@@ -270,8 +270,8 @@ def check_over(column: exp.Expression, spark: bool, shown: str | None = None) ->
         if spark:
             check_distinct(exp.Window(this=top))
         return isinstance(top, _WINDOWED)
-    if not spark and isinstance(top, exp.Func) and not any(True for _ in top.find_all(*_WINDOWED)):
-        return False  # a call with no aggregate inside: DuckDB says what's wrong with it
+    if not spark and isinstance(top, exp.Func):  # F.skewness's own CASE wrapper looks like F.abs(F.sum(x)) here
+        return False
     shown = shown or column.sql("spark" if spark else "duckdb")
     if any(True for _ in top.find_all(*_WINDOWED)):
         raise ValueError(AGGREGATE_INSIDE.format(expr=shown))

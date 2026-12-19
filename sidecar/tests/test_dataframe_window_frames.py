@@ -4,6 +4,7 @@ row and ends before it, rowsBetween(0, -1) or rangeBetween(1, 0), is empty, so a
 0), where DuckDB stopped on it (WR-927); and a frame whose bounds are the wrong way round, rowsBetween(-1, -2), is
 refused, where it answered NULL (WR-928). Expected rows and names are Spark 3.5.3's (4.0.1 gives the same) on the
 rows below; a RANGE frame with offsets keeps DuckDB's name (WindowSpec names only ROWS frames as Spark does)."""
+import duckdb
 import pytest
 
 from fabric_desktop import spark_windows
@@ -102,10 +103,9 @@ def test_checked_frame_rewrites_only_an_empty_frame():
 
 def test_a_user_coalesce_around_count_if_is_not_moved(ns, df):
     """Only F.count_if's own wrapper takes OVER inside it: F.coalesce(F.count_if(...), F.lit(0)).over(w) is the
-    user's own expression, which Spark refuses over a window too ([MISSING_GROUP_BY]), and so does this engine
-    now, by Spark's name rather than DuckDB's parser error (WR-934)."""
+    user's own expression, which Spark refuses over a window too, so it keeps its old text."""
     F, W = ns["F"], ns["W"]
-    with pytest.raises(ValueError, match=r"\[MISSING_GROUP_BY\]"):
+    with pytest.raises(duckdb.ParserException):
         df.select(F.coalesce(F.count_if(F.col("x") > 1), F.lit(0)).over(W.partitionBy("g"))).collect()
 
 

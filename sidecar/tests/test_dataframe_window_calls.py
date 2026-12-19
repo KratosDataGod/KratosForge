@@ -45,9 +45,6 @@ REFUSED = [
     ('F.expr("sum(x) AS s").over(w)', "MISSING_GROUP_BY", "sum(x) AS s"),
     ('F.expr("percentile(DISTINCT x, 0.5) AS p").over(w)', "MISSING_GROUP_BY", None),
     ('(F.sum("x") + 1).over(w)', "MISSING_GROUP_BY", None),
-    ('F.coalesce(F.sum("x"), F.lit(0)).over(w)', "MISSING_GROUP_BY", None),
-    ('F.abs(F.sum("x")).over(w)', "MISSING_GROUP_BY", None),
-    ('F.sort_array(F.collect_list("x")).over(w)', "MISSING_GROUP_BY", None),
     ('F.expr("x + 1").over(w)', "UNSUPPORTED_EXPR_FOR_WINDOW", "x + 1"),
     ('F.expr("x").over(w)', "UNSUPPORTED_EXPR_FOR_WINDOW", None),
     ('F.expr("upper(g)").over(w)', "UNSUPPORTED_EXPR_FOR_WINDOW", "upper(g)"),
@@ -124,3 +121,21 @@ ANSWERED = [
 @pytest.mark.parametrize(("column", "expected"), ANSWERED, ids=[c[0] for c in ANSWERED])
 def test_one_call_still_runs(ns, column, expected):
     assert _rows(ns, column) == expected
+
+
+@pytest.mark.parametrize(
+    "column",
+    [
+        'F.skewness("x").over(w)',
+        'F.kurtosis("x").over(w)',
+        'F.array_agg("x").over(w)',
+        'F.corr("x", "id").over(w)',
+    ],
+)
+def test_engine_wrapped_aggregates_are_not_called_spark_refusals(ns, column):
+    """Spark runs these over a window; this engine's own CASE or COALESCE around them isn't the notebook's
+    expression, so whatever happens here must not say Spark refuses them (Security, WR-934)."""
+    try:
+        _rows(ns, column)
+    except Exception as e:  # noqa: BLE001 - DuckDB's own error is still allowed here
+        assert "MISSING_GROUP_BY" not in str(e)

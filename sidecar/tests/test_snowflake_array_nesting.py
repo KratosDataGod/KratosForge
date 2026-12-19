@@ -38,12 +38,17 @@ def test_the_sql_grows_linearly_with_nesting(form: str) -> None:
 
 @pytest.mark.parametrize("form", _FORMS[:4])
 def test_the_time_to_rewrite_grows_linearly_with_nesting(form: str) -> None:
+    # Each sample times 8 rewrites, so even depth 4 (6 to 15 ms a rewrite) spans several of Windows' 15.6 ms
+    # thread_time ticks and never reads 0. Linear growth takes 4 to 6 times as long at four times the depth; the
+    # old growth took 4 to the 12th times as long. The 0.1 s added covers a loaded runner's noise.
     def took(depth: int) -> float:
+        code = _nested(form, depth)
         start = time.thread_time()
-        sf.translate(_nested(form, depth))
+        for _ in range(8):
+            sf.translate(code)
         return time.thread_time() - start
-    four, sixteen = min(took(4) for _ in range(3)), min(took(16) for _ in range(3))
-    assert sixteen < max(8 * four, 0.05)  # four times the depth, not four to the 12th times the work
+    four, sixteen = min(took(4) for _ in range(2)), min(took(16) for _ in range(2))
+    assert sixteen < 8 * four + 0.1
 
 
 def test_a_text_cast_of_nested_distinct_stays_linear() -> None:

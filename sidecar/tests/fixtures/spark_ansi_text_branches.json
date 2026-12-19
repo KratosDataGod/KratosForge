@@ -1,0 +1,172 @@
+{
+ "SELECT typeof(COALESCE(CAST(5 AS BIGINT), '7')), COALESCE(CAST(NULL AS BIGINT), '7')": {
+  "rows": [
+   [
+    "'bigint'",
+    "7"
+   ]
+  ]
+ },
+ "SELECT typeof(COALESCE(5, '7')), typeof(COALESCE(CAST(1 AS TINYINT), '2')), typeof(nvl2(NULL, 1, '2')), typeof(ifnull(1, '2'))": {
+  "rows": [
+   [
+    "'bigint'",
+    "'bigint'",
+    "'bigint'",
+    "'bigint'"
+   ]
+  ]
+ },
+ "SELECT COALESCE(CAST(NULL AS DECIMAL(5,2)), '1.234'), typeof(COALESCE(CAST(5 AS DECIMAL(5,2)), '7'))": {
+  "rows": [
+   [
+    "1.234",
+    "'double'"
+   ]
+  ]
+ },
+ "SELECT COALESCE(CAST(NULL AS INT), '3000000000'), IF(false, 1, '3000000000')": {
+  "rows": [
+   [
+    "3000000000",
+    "3000000000"
+   ]
+  ]
+ },
+ "SELECT nvl(CAST(NULL AS INT), '2.5')": {
+  "error": "[CAST_INVALID_INPUT]"
+ },
+ "SELECT COALESCE(CAST(NULL AS BIGINT), 'x')": {
+  "error": "[CAST_INVALID_INPUT]"
+ },
+ "SELECT COALESCE(CAST(5 AS BIGINT), 'x')": {
+  "rows": [
+   [
+    "5"
+   ]
+  ]
+ },
+ "SELECT typeof(COALESCE(CAST(1 AS FLOAT), '2.5')), COALESCE(CAST(NULL AS FLOAT), '2.5')": {
+  "rows": [
+   [
+    "'double'",
+    "2.5"
+   ]
+  ]
+ },
+ "SELECT typeof(COALESCE(DATE'2020-01-01', '2021-02-03')), COALESCE(CAST(NULL AS DATE), '2021-02-03')": {
+  "rows": [
+   [
+    "'date'",
+    "datetime.date(2021, 2, 3)"
+   ]
+  ]
+ },
+ "SELECT typeof(COALESCE(true, 'x')), COALESCE(CAST(NULL AS BOOLEAN), 'true')": {
+  "rows": [
+   [
+    "'boolean'",
+    "True"
+   ]
+  ]
+ },
+ "SELECT typeof(COALESCE(d, s)), COALESCE(d, s) FROM kf_t ORDER BY 2": {
+  "rows": [
+   [
+    "'double'",
+    "1.234"
+   ],
+   [
+    "'double'",
+    "1.5"
+   ]
+  ]
+ },
+ "SELECT COALESCE(i, s) FROM kf_t": {
+  "error": "[CAST_INVALID_INPUT]"
+ },
+ "SELECT typeof(CASE WHEN d IS NULL THEN s ELSE d END), CASE WHEN d IS NULL THEN s ELSE d END FROM kf_t ORDER BY 2": {
+  "rows": [
+   [
+    "'double'",
+    "1.234"
+   ],
+   [
+    "'double'",
+    "1.5"
+   ]
+  ]
+ },
+ "SELECT typeof(COALESCE(f, s)), COALESCE(f, s) FROM kf_t ORDER BY 2": {
+  "rows": [
+   [
+    "'double'",
+    "1.234"
+   ],
+   [
+    "'double'",
+    "2.5"
+   ]
+  ]
+ },
+ "SELECT typeof(COALESCE(h, '4')), COALESCE(h, '4') FROM kf_t ORDER BY 2": {
+  "rows": [
+   [
+    "'bigint'",
+    "3"
+   ],
+   [
+    "'bigint'",
+    "4"
+   ]
+  ]
+ },
+ "SELECT COALESCE(i, s, 2.5) FROM kf_t ORDER BY 1": {
+  "rows": [
+   [
+    "Decimal('1.2')"
+   ],
+   [
+    "Decimal('7.0')"
+   ]
+  ]
+ },
+ "SELECT typeof(v), v FROM (SELECT d AS v FROM kf_t UNION ALL SELECT '9') ORDER BY 2": {
+  "rows": [
+   [
+    "'double'",
+    "None"
+   ],
+   [
+    "'double'",
+    "1.5"
+   ],
+   [
+    "'double'",
+    "9.0"
+   ]
+  ]
+ },
+ "SELECT v FROM (SELECT i AS v FROM kf_t UNION ALL SELECT s FROM kf_t)": {
+  "error": "[CAST_INVALID_INPUT]"
+ },
+ "SELECT typeof(v), v FROM (SELECT h AS v FROM kf_t UNION ALL SELECT '12') ORDER BY 2": {
+  "rows": [
+   [
+    "'bigint'",
+    "None"
+   ],
+   [
+    "'bigint'",
+    "3"
+   ],
+   [
+    "'bigint'",
+    "12"
+   ]
+  ]
+ },
+ "SELECT greatest(1, '2')": {
+  "error": "[DATATYPE_MISMATCH.DATA_DIFF_TYPES]"
+ }
+}

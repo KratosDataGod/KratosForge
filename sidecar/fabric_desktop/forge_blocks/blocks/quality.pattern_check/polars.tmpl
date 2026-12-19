@@ -1,0 +1,27 @@
+import polars as pl
+
+column = {{column|py}}
+pattern = {{pattern|py}}
+max_failure_pct = {{max_failure_pct|num}}
+# Whole value: anchored at both ends. \A and \z mean the same on Polars, DuckDB and Spark.
+regex = {% if ignore_case %}"(?i)" + {% endif %}{% if full_match %}r"\A(?:" + pattern + r")\z"{% else %}pattern{% endif %}
+value = pl.col(column).cast(pl.String)
+reason = (
+    pl.when(pl.col(column).is_null()).then({% if allow_missing %}pl.lit(None, pl.String){% else %}pl.lit(f"{column} is missing"){% endif %})
+    .when(~value.str.contains(regex)).then(pl.format("{} '{}' doesn't match the pattern", pl.lit(column), value))
+)
+checked = {{source|py_ident}}.with_columns(reason.alias("_reject_reason"))
+{{valid_name|py_ident}} = checked.filter(pl.col("_reject_reason").is_null()).drop("_reject_reason")
+{{rejected_name|py_ident}} = checked.filter(pl.col("_reject_reason").is_not_null())
+
+rows = checked.height
+failed = {{rejected_name|py_ident}}.height
+failed_pct = round(100 * failed / rows, 4) if rows else 0.0
+{{metrics_name|py_ident}} = {"check": "pattern", "rows": rows, "failed": failed, "failed_pct": failed_pct,
+    "max_failure_pct": max_failure_pct, "passed": failed_pct <= max_failure_pct}
+print({{metrics_name|py_ident}})
+if not {{metrics_name|py_ident}}["passed"]:
+    message = f"Pattern check failed: {failed} of {rows} rows ({failed_pct}%) in {column!r}; {max_failure_pct}% allowed."
+{% if severity == "error" %}    raise ValueError(message)
+{% else %}    print("Warning:", message)
+{% endif %}

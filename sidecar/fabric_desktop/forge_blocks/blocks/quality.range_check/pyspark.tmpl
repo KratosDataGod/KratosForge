@@ -1,0 +1,40 @@
+from pyspark.sql import functions as F
+
+column = {{column|py}}
+low = {{min_value|py}}
+high = {{max_value|py}}
+inclusive = {{inclusive|py}}
+max_failure_pct = {{max_failure_pct|num}}
+if low is None and high is None:
+    raise ValueError("Range check needs a lowest value, a highest value or both.")
+if low is not None and high is not None and low > high:
+    raise ValueError(f"Range check: the lowest value {low} is above the highest value {high}.")
+# The allowed range in words, for each rejected row's reason.
+allowed = ", ".join(([f"at least {low}" if inclusive else f"more than {low}"] if low is not None else [])
+                    + ([f"at most {high}" if inclusive else f"less than {high}"] if high is not None else []))
+
+value = F.col("`" + column.replace("`", "``") + "`")
+outside = F.lit(False)
+if low is not None:
+    outside = outside | ((value < low) if inclusive else (value <= low))
+if high is not None:
+    outside = outside | ((value > high) if inclusive else (value >= high))
+reason = (
+    F.when(value.isNull(), {% if allow_missing %}F.lit(None).cast("string"){% else %}F.lit(f"{column} is missing"){% endif %})
+    .when(outside, F.concat(F.lit(f"{column} "), value.cast("string"), F.lit(f" is out of range ({allowed})")))
+)
+checked = {{source|py_ident}}.withColumn("_reject_reason", reason)
+{{valid_name|py_ident}} = checked.filter(F.col("_reject_reason").isNull()).drop("_reject_reason")
+{{rejected_name|py_ident}} = checked.filter(F.col("_reject_reason").isNotNull())
+
+rows = checked.count()
+failed = {{rejected_name|py_ident}}.count()
+failed_pct = round(100 * failed / rows, 4) if rows else 0.0
+{{metrics_name|py_ident}} = {"check": "range", "rows": rows, "failed": failed, "failed_pct": failed_pct,
+    "max_failure_pct": max_failure_pct, "passed": failed_pct <= max_failure_pct}
+print({{metrics_name|py_ident}})
+if not {{metrics_name|py_ident}}["passed"]:
+    message = f"Range check failed: {failed} of {rows} rows ({failed_pct}%) in {column!r}; {max_failure_pct}% allowed."
+{% if severity == "error" %}    raise ValueError(message)
+{% else %}    print("Warning:", message)
+{% endif %}

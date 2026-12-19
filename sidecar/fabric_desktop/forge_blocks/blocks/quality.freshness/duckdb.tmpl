@@ -1,0 +1,40 @@
+import duckdb
+from datetime import date, datetime, timezone
+
+column = {{column|py}}
+max_age_hours = {{max_age_hours|num}}
+as_of_text = {{as_of|py}}
+# Age is measured from as_of when given (useful for reruns and tests), else from now. Times are compared in UTC.
+if as_of_text:
+    try:
+        as_of = datetime.fromisoformat(as_of_text)
+    except ValueError:
+        raise ValueError(f"Freshness check: as_of {as_of_text!r} isn't a date and time like 2026-12-01T06:00:00.") from None
+else:
+    as_of = datetime.now(timezone.utc)
+if as_of.tzinfo is not None:
+    as_of = as_of.astimezone(timezone.utc).replace(tzinfo=None)
+
+latest = duckdb.sql({% pystr %}SELECT max({{column|sql_ident}}) FROM {{source|sql_ident}}{% endpystr %}).fetchall()[0][0]
+
+if isinstance(latest, datetime):
+    if latest.tzinfo is not None:
+        latest = latest.astimezone(timezone.utc).replace(tzinfo=None)
+elif isinstance(latest, date):
+    latest = datetime(latest.year, latest.month, latest.day)
+elif latest is not None:
+    raise ValueError(f"Freshness check: {column!r} holds {type(latest).__name__} values, not dates or timestamps.")
+age_hours = None if latest is None else round((as_of - latest).total_seconds() / 3600, 4)
+{{metrics_name|py_ident}} = {"check": "freshness", "column": column,
+    "latest": None if latest is None else latest.isoformat(sep=" "), "as_of": as_of.isoformat(sep=" "),
+    "age_hours": age_hours, "max_age_hours": max_age_hours,
+    "passed": age_hours is not None and age_hours <= max_age_hours}
+print({{metrics_name|py_ident}})
+if not {{metrics_name|py_ident}}["passed"]:
+    if age_hours is None:
+        message = f"Freshness check failed: {column!r} has no values."
+    else:
+        message = f"Freshness check failed: the newest {column!r} is {age_hours} hours old; {max_age_hours} allowed."
+{% if severity == "error" %}    raise ValueError(message)
+{% else %}    print("Warning:", message)
+{% endif %}

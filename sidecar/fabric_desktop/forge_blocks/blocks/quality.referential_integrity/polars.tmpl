@@ -1,0 +1,31 @@
+import polars as pl
+
+column = {{column|py}}
+# The reference column; blank means it has the same name as the checked column.
+ref_column = {{reference_column|py}} or column
+max_failure_pct = {{max_failure_pct|num}}
+
+source = {{source|py_ident}}
+# Each reference key once, cast to the checked column's type so the joins compare like with like.
+keys = {{reference|py_ident}}.select(pl.col(ref_column).cast(source.schema[column], strict=False).alias("_ref_key")).unique()
+present = source.filter(pl.col(column).is_not_null())
+missing = source.filter(pl.col(column).is_null())
+found = present.join(keys, left_on=column, right_on="_ref_key", how="semi")
+not_found = present.join(keys, left_on=column, right_on="_ref_key", how="anti").with_columns(
+    pl.format("{} '{}' isn't in the reference data", pl.lit(column), pl.col(column).cast(pl.String)).alias("_reject_reason"))
+{% if allow_missing %}{{valid_name|py_ident}} = pl.concat([found, missing])
+{{rejected_name|py_ident}} = not_found
+{% else %}{{valid_name|py_ident}} = found
+{{rejected_name|py_ident}} = pl.concat([not_found, missing.with_columns(pl.lit(f"{column} is missing").alias("_reject_reason"))])
+{% endif %}
+rows = source.height
+failed = {{rejected_name|py_ident}}.height
+failed_pct = round(100 * failed / rows, 4) if rows else 0.0
+{{metrics_name|py_ident}} = {"check": "referential_integrity", "rows": rows, "failed": failed, "failed_pct": failed_pct,
+    "max_failure_pct": max_failure_pct, "passed": failed_pct <= max_failure_pct}
+print({{metrics_name|py_ident}})
+if not {{metrics_name|py_ident}}["passed"]:
+    message = f"Reference check failed: {failed} of {rows} rows ({failed_pct}%) in {column!r}; {max_failure_pct}% allowed."
+{% if severity == "error" %}    raise ValueError(message)
+{% else %}    print("Warning:", message)
+{% endif %}

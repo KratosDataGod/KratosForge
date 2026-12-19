@@ -1,0 +1,22 @@
+min_score = {{min_score|num}}
+results = [{{metrics_1|py_ident}}{% if metrics_2 %}, {{metrics_2|py_ident}}{% endif %}{% if metrics_3 %}, {{metrics_3|py_ident}}{% endif %}{% if metrics_4 %}, {{metrics_4|py_ident}}{% endif %}{% if metrics_5 %}, {{metrics_5|py_ident}}{% endif %}{% if metrics_6 %}, {{metrics_6|py_ident}}{% endif %}]
+# A row check scores the share of rows that passed; a check without rows (schema, freshness) scores 100 or 0.
+scores = []
+for result in results:
+    if not isinstance(result, dict) or "passed" not in result:
+        raise ValueError(f"Quality score: each input must be a check's metrics dict with passed, not {type(result).__name__}.")
+    if result.get("failed_pct") is not None:
+        scores.append(max(0.0, 100.0 - float(result["failed_pct"])))
+    else:
+        scores.append(100.0 if result["passed"] else 0.0)
+score = round(sum(scores) / len(scores), 2)
+failed_checks = [r.get("check", f"check {i + 1}") for i, r in enumerate(results) if not r["passed"]]
+{{score_name|py_ident}} = {"check": "quality_score", "score": score, "checks": len(results),
+    "failed_checks": failed_checks,
+    "min_score": min_score, "passed": score >= min_score}
+print({{score_name|py_ident}})
+if not {{score_name|py_ident}}["passed"]:
+    message = f"Quality score {score} is below {min_score} (failed: {failed_checks or 'none'})."
+{% if severity == "error" %}    raise ValueError(message)
+{% else %}    print("Warning:", message)
+{% endif %}

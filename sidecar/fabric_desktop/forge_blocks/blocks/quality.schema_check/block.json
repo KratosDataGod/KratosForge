@@ -1,0 +1,328 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "quality.schema_check",
+  "version": "1.0.0",
+  "name": "Check the schema",
+  "description": "Checks that a DataFrame has the columns you expect with the types you expect, and optionally no others, so a renamed or retyped source column stops the run before it reaches a table.",
+  "category": "quality",
+  "tags": [
+    "schema",
+    "columns",
+    "data types",
+    "schema drift",
+    "contract",
+    "validation",
+    "data quality"
+  ],
+  "purpose": "Sources change: a column is renamed, a number arrives as text, a new column appears. Checking the shape at the start of a pipeline catches schema drift where it is cheap to fix.",
+  "learning_objectives": [
+    "Write a simple data contract as columns and types.",
+    "Recognise schema drift and decide whether extra columns are allowed.",
+    "Compare types across engines by family rather than exact name."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "The data to check."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "metrics_name",
+      "kind": "dict",
+      "description": "check, columns, missing, type_mismatches, extra, passed."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "source",
+      "label": "Data",
+      "type": "dataframe",
+      "default": "df",
+      "help": "The DataFrame variable to check."
+    },
+    {
+      "name": "expected",
+      "label": "Expected columns",
+      "type": "texts",
+      "help": "One entry per column as name: type. Types: string, int, float, decimal, bool, date, timestamp, or any to check only that the column exists."
+    },
+    {
+      "name": "allow_extra",
+      "label": "Other columns allowed",
+      "type": "bool",
+      "default": true,
+      "help": "Off: a column not in the list fails the check."
+    },
+    {
+      "name": "severity",
+      "label": "When the check fails",
+      "type": "option",
+      "options": [
+        "error",
+        "warning"
+      ],
+      "default": "error",
+      "help": "error stops the run with a message; warning prints it and carries on."
+    },
+    {
+      "name": "metrics_name",
+      "label": "Metrics variable",
+      "type": "variable",
+      "default": "dq_metrics",
+      "help": "Name for the check's counts."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "source": "orders",
+      "expected": [
+        "order_id: int",
+        "customer_id: int",
+        "amount: decimal",
+        "ordered_at: timestamp"
+      ]
+    }
+  },
+  "expected_results": "dq_metrics lists missing columns, type mismatches and extra columns; the run stops when the schema doesn't match.",
+  "error_handling": "Raises ValueError when the check fails with severity error, or when an expected entry isn't name: type with a known type.",
+  "limitations": [
+    "Types are compared by family: int covers every integer width, float covers float and double, timestamp covers every precision and time zone.",
+    "Nested types (lists, structs, maps) aren't a family; check them with any.",
+    "Column names must match exactly, including case."
+  ],
+  "performance": "Reads only the schema; no rows are scanned.",
+  "security": "Column names and types reach the code as quoted literals and are only compared.",
+  "owner": "Data Governance agent (quality standards) with the Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "dq-schema-check"
+  ],
+  "tests": [
+    {
+      "name": "every family matches, extras allowed",
+      "config": {
+        "source": "df",
+        "expected": [
+          "id: int",
+          "name: string",
+          "price: float",
+          "active: bool",
+          "day: date",
+          "at: timestamp"
+        ]
+      },
+      "inputs": {
+        "df": {
+          "columns": {
+            "id": "int",
+            "name": "string",
+            "price": "float",
+            "active": "bool",
+            "day": "date",
+            "at": "timestamp"
+          },
+          "rows": [
+            [
+              1,
+              "a",
+              1.5,
+              true,
+              "2026-12-01",
+              "2026-12-01T10:00:00"
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "values": {
+          "dq_metrics": {
+            "check": "schema",
+            "columns": 6,
+            "missing": [],
+            "type_mismatches": [],
+            "extra": [],
+            "passed": true
+          }
+        }
+      }
+    },
+    {
+      "name": "error severity names missing columns and wrong types",
+      "config": {
+        "source": "df",
+        "expected": [
+          "id: string",
+          "name: STRING",
+          "qty: int"
+        ]
+      },
+      "inputs": {
+        "df": {
+          "columns": {
+            "id": "int",
+            "name": "string",
+            "price": "float",
+            "active": "bool",
+            "day": "date",
+            "at": "timestamp"
+          },
+          "rows": [
+            [
+              1,
+              "a",
+              1.5,
+              true,
+              "2026-12-01",
+              "2026-12-01T10:00:00"
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "raises": "Schema check failed: missing ['qty']; 'id' is int, expected string."
+      }
+    },
+    {
+      "name": "no other columns allowed, warning severity, any type",
+      "config": {
+        "source": "df",
+        "expected": [
+          "id: any",
+          "name : string"
+        ],
+        "allow_extra": false,
+        "severity": "warning"
+      },
+      "inputs": {
+        "df": {
+          "columns": {
+            "id": "string",
+            "name": "string",
+            "note": "string"
+          },
+          "rows": [
+            [
+              "1",
+              "a",
+              "x"
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "values": {
+          "dq_metrics": {
+            "missing": [],
+            "type_mismatches": [],
+            "extra": [
+              "note"
+            ],
+            "passed": false
+          }
+        }
+      }
+    },
+    {
+      "name": "a column name with a colon and quotes",
+      "config": {
+        "source": "df",
+        "expected": [
+          "a:b 'c': int"
+        ],
+        "severity": "warning"
+      },
+      "inputs": {
+        "df": {
+          "columns": {
+            "a:b 'c'": "float"
+          },
+          "rows": [
+            [
+              1.0
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "values": {
+          "dq_metrics": {
+            "type_mismatches": [
+              {
+                "column": "a:b 'c'",
+                "expected": "int",
+                "actual": "float"
+              }
+            ],
+            "passed": false
+          }
+        }
+      }
+    },
+    {
+      "name": "refuses an entry without a known type",
+      "config": {
+        "source": "df",
+        "expected": [
+          "id: integer"
+        ]
+      },
+      "inputs": {
+        "df": {
+          "columns": {
+            "id": "int",
+            "name": "string",
+            "price": "float",
+            "active": "bool",
+            "day": "date",
+            "at": "timestamp"
+          },
+          "rows": [
+            [
+              1,
+              "a",
+              1.5,
+              true,
+              "2026-12-01",
+              "2026-12-01T10:00:00"
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "raises": "write each expected column as name: type"
+      }
+    }
+  ]
+}

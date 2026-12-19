@@ -1855,6 +1855,16 @@ _BRANCHES = (exp.Coalesce, exp.If, exp.Case, exp.Array)
 _BRANCH_FLOAT = (*exp.DataType.INTEGER_TYPES, _T.DECIMAL, _T.DOUBLE, *exp.DataType.TEXT_TYPES)
 
 
+def _element_type(part: exp.Expr, seen: dict[int, Any], value_type: Any) -> Any:
+    """spark_complex's type for ``part``, or None where it can't work one out."""
+    try:
+        return value_type(part, seen)
+    except Exception as exc:  # noqa: BLE001 - silent-ok: the value is left as written, as an untyped one is; logged
+        import logging
+        logging.getLogger(__name__).info("FLOAT widening: value not typed: %s: %s", type(exc).__name__, exc)
+        return None
+
+
 def ansi_float_widening(statement: exp.Expression, con: Any, ansi: bool = True) -> exp.Expression:
     """WR-982: Databricks SQL (ANSI on) widens a FLOAT next to a whole number, a decimal or text in +, -, *, /, %,
     pmod, greatest and least to a DOUBLE (AnsiTypeCoercion): CAST(0.1 AS FLOAT) times 3 is the double
@@ -1868,9 +1878,9 @@ def ansi_float_widening(statement: exp.Expression, con: Any, ansi: bool = True) 
     calls: list[exp.Expr] = [n for n in statement.find_all(*_FLOAT_OPS, *_FLOAT_COMPARES, exp.Greatest, exp.Least,
                                                            *_BRANCHES)
                              if not isinstance(n, (exp.Greatest, exp.Least)) or n.expressions]
+    # map()'s key and value arrays are widened each as one array() is (WR-994: map('a', FLOAT, 'b', 1) kept a FLOAT)
     calls = [n for n in calls if not (isinstance(n, exp.If) and isinstance(n.parent, exp.Case))
-             and not (isinstance(n, exp.Array) and (isinstance(n.parent, (exp.VarMap, exp.Map))
-                                                    or not n.expressions))]
+             and not (isinstance(n, exp.Array) and not n.expressions)]
     calls = [n for n in calls if not isinstance(n, exp.In) or (n.expressions and n.args.get("query") is None)]
     calls += [n for n in statement.find_all(exp.Anonymous) if n.name.upper() == "PMOD" and len(n.expressions) == 2]
     roles = ["value"] * len(calls)
@@ -1913,8 +1923,10 @@ def ansi_float_widening(statement: exp.Expression, con: Any, ansi: bool = True) 
             kinds = []
             for part in parts:
                 kind = _guarded_type(part)
-                if (kind is None or kind.is_type(_T.UNKNOWN)) and part.find_ancestor(exp.Lambda):
-                    kind = _value_type(part, seen)
+                if kind is None or kind.is_type(_T.UNKNOWN):
+                    # a lambda's variable, or an element of an array a function returns (reverse(a)[0], WR-994),
+                    # which sqlglot leaves untyped
+                    kind = _element_type(part, seen, _value_type)
                 if role == "contains" and part is parts[0]:  # the array's elements are compared
                     kind = kind.expressions[0] if kind is not None and kind.is_type(_T.ARRAY) and kind.expressions \
                         else None

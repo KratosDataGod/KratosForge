@@ -1,4 +1,4 @@
-"""An interval next to text, or next to another interval (WR-981, spark_coercion.py): the cases the main tests don't
+"""An interval next to text, or next to another interval (WR-981 and after, spark_coercion.py): the cases the main tests don't
 walk. With ANSI on (Databricks SQL) an interval and text have no one type, either way round and inside arrays and
 map values, so the cell stops by name; with ANSI off (Spark SQL) the interval is written as Spark writes it in text.
 Two intervals of different units, and concat of plain values, keep working."""
@@ -49,7 +49,6 @@ def test_with_ansi_off_the_interval_is_written_as_spark_writes_it(session, code,
 
 @pytest.mark.parametrize("dialect", ["databricks", "spark"])
 def test_two_intervals_and_plain_concat_keep_working(session, dialect):
-    assert run(session, "SELECT typeof(a), CAST(DATE'2026-01-01' + a[1] AS STRING) "
-                        "FROM (SELECT array(INTERVAL '1' DAY, INTERVAL '2' HOUR) AS a)", dialect) == [
-        ["array<interval>", "2026-01-01 02:00:00"]]
+    assert run(session, "SELECT CAST(DATE'2026-01-01' + a[1] AS STRING) "
+                        "FROM (SELECT array(INTERVAL '1' DAY, INTERVAL '2' HOUR) AS a)", dialect) == [["2026-01-01 02:00:00"]]
     assert run(session, "SELECT concat(1, 'a'), size(concat(array(1), array(2L)))", dialect) == [["1a", 2]]

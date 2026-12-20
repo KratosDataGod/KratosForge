@@ -684,9 +684,13 @@ def spark_coercions(statement: exp.Expr, conn: Any, schema: MappingSchema | None
                 continue
             ordered = [cast(Type, values[i]) for i in sorted(values)]
             if codes is not None and code not in codes:  # ansi: refused where ANSI finds no one type, else left
-                if kind == _SET:  # but a UNION column's text takes the others' type, as ANSI gives it (WR-987)
-                    for index, steps in _ansi_set_plan(what, code, ordered, shapes.get(gid)).items():
-                        plans[(gid, index)] = steps
+                # but a UNION column's text takes the others' type, as ANSI gives it (WR-987), and so does array()'s
+                # (WR-995: a STRING column there stopped in DuckDB), cast once to the type of them all, as
+                # findWiderCommonType folds it: text first. CASE, if, coalesce and nvl: spark_branch_types (ansi)
+                if kind == _SET or (what == "array()" and any(t[0] == "string" for t in ordered)):
+                    shape = shapes.get(gid) if kind == _SET else _strings_first(ordered)
+                    for index, steps in _ansi_set_plan(what, code, ordered, shape).items():
+                        plans[(gid, index)] = steps if kind == _SET else [(steps[0][0], steps[-1][1])]
                     continue
                 _ansi_check(kind, what, code, ordered)
                 continue
@@ -729,12 +733,14 @@ def _ansi_check(kind: str, what: str, code: str, types: list[Type]) -> None:
 
 
 def _ansi_set_plan(what: str, code: str, types: list[Type], shape: Any = None) -> dict[int, list[tuple[Type, Type]]]:
-    """A UNION column's values in Databricks SQL (ANSI on), as the casts each value goes through: text with a whole
-    number is a bigint, with any other number a double, with a date, timestamp or boolean that type
+    """A UNION column's values in Databricks SQL (ANSI on), or an array()'s, as the casts each
+    value goes through: text with a whole number is a bigint, with any other number a double, with a date,
+    timestamp or boolean that type
     (AnsiTypeCoercion's string promotion), so SELECT 1 UNION ALL SELECT 'a' stops on 'a' as Spark does
     (CAST_INVALID_INPUT) and SELECT 1.5 UNION ALL SELECT '2' is 2.0. Refused where ANSI finds no one type (an
     interval with text, WR-986). See _set_steps for the order."""
     if any(t[0] in ("other", "array", "map") for t in types):
+        _ansi_check(_WIDER, what, code, types)  # arrays and maps: refused where ANSI has no type, else left (WR-979)
         return {}
     if not any(t[0] == "string" for t in types) or all(t[0] in ("string", "null") for t in types):
         return {}  # no text, or all text: DuckDB gives the column the same type
@@ -773,6 +779,15 @@ def _set_steps(what: str, code: str, types: list[Type], shape: Any, ansi: bool
 
 def _leaves(shape: Any) -> list[int]:
     return [shape] if isinstance(shape, int) else _leaves(shape[0]) + _leaves(shape[1])
+
+
+def _strings_first(types: list[Type]) -> Any:
+    """The order findWiderCommonType folds an array()'s values in with ANSI on: text first."""
+    order = [i for i, t in enumerate(types) if t[0] == "string"] + [i for i, t in enumerate(types) if t[0] != "string"]
+    shape: Any = order[0]
+    for i in order[1:]:
+        shape = (shape, i)
+    return shape
 
 
 def _left_to_right(count: int) -> Any:

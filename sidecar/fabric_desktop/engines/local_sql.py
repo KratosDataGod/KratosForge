@@ -498,13 +498,12 @@ class DuckDBSession(_SqlSession):
             raise Unsupported(_databricks_wording(str(exc)) if dialect == "databricks" else str(exc)) from None
 
     def _branch_types(self, statement: Any, dialect: str) -> Any:
-        """Databricks SQL's (ANSI) result types for CASE, if, coalesce and nvl2 with text among numbers: a BIGINT
-        or a DOUBLE, the text cast as Spark casts it, where DuckDB kept the number's own type and rounded '2.5'
-        to 3 (WR-933). Spark SQL here keeps DuckDB's, as before."""
-        if dialect != "databricks":
-            return statement
+        """Spark's result types for CASE, if, coalesce, nvl2 and UNION with text among numbers, as a notebook's
+        spark.sql gives them: Databricks SQL's (ANSI) a BIGINT or a DOUBLE, the text cast as Spark casts it (WR-933);
+        Spark SQL's a STRING (WR-1062). DuckDB kept the number's own type, so '2.5' was rounded to 3, and a mix
+        Spark stops on (true beside 1) answered."""
         from ..spark_branch_types import spark_branch_types
-        return spark_branch_types(statement, self._con, ansi=True)
+        return spark_branch_types(statement, self._con, ansi=dialect == "databricks")
 
     def _read_volumes(self, statements: list[Any]) -> list[Any]:
         """read_files('/Volumes/...') and csv.`/Volumes/...` read now, each as a table of this cell's own; the

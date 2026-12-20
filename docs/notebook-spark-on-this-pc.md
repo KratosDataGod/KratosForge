@@ -49,6 +49,22 @@ groups by column names, so add an expression as a column with `withColumn` first
 PC is one partition. They run in the notebook's process, and the output is held in memory before it
 becomes a DataFrame, so a function that turns a large table into a larger one needs the memory for it.
 
+## Functions from `pyspark.sql.functions`
+
+These `F.` functions run as the Spark SQL function of the same name runs in a `spark.sql` cell on this PC
+(WR-1051), so they give Spark's values, types and column names, checked against Apache Spark 3.5.3 and 4.0.1:
+`create_map`, `named_struct`, `map_keys`, `map_values`, `map_entries`, `map_from_arrays`, `map_from_entries`,
+`map_contains_key`, `str_to_map`, `array_except`, `typeof`, `make_date`, `make_timestamp_ntz`,
+`date_from_unix_date`, `dateadd`, `to_unix_timestamp`, `current_timezone`, `try_add`, `try_subtract`,
+`try_multiply`, `try_divide`, `try_sum`, `try_avg`, `try_element_at`, `try_to_number`, `to_number`, `to_char`,
+`to_varchar`, `position`, `replace`, `overlay`, `regexp_instr`, `elt`, `url_encode`, `url_decode`, `sha`, `decode`,
+`soundex`, `rlike`, `parse_url`, `json_array_length`, `json_object_keys`, `pmod`, `hypot`, `acosh`, `asinh`, `atanh`,
+`cosh`, `sinh`, `tanh`, `sec`, `csc`, `expm1`, `rint`, `toDegrees`, `toRadians`, `negate`, `bitwise_not`,
+`bitwiseNOT`, `bit_count`, `bit_get`, `getbit`, `bit_length`, `width_bucket`, `approx_percentile` and the
+`regr_` aggregates. A column argument takes a Column or a column name, as in PySpark; give a value with
+`F.lit(...)`. `xpath` and its typed forms, `reflect` and `java_method` stop with the reason their SQL function
+gives on this PC.
+
 ## DataFrame methods
 
 `freqItems` (and `df.stat.freqItems`) lists, for each column, the values in at least `support` of the

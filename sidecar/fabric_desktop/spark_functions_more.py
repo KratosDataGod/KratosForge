@@ -1,0 +1,245 @@
+"""pyspark.sql.functions that DuckDB's Spark API doesn't have, written as the Spark SQL call each one is (WR-1051).
+
+PySpark 3.5 and 4.0 build each of these as one call of a Spark SQL function of the same (or a listed) name over its
+arguments. Here the call goes through the same Spark SQL translation a ``spark.sql`` cell gets (spark_compat._call),
+so the DataFrame function answers as the SQL function does on this PC, and where the SQL function is refused on this
+PC (xpath, reflect) the DataFrame function stops with the same reason instead of AttributeError.
+
+Arguments follow PySpark's signatures: a column slot takes a Column or a column name; a slot PySpark also takes a
+number in (pmod's divisor, overlay's pos) takes a Python number as a literal; a literal slot (map_contains_key's value,
+decode's charset) takes a Python value. An optional argument left as None is left out of the call, as PySpark does.
+Each column is named as Spark 3.5.3 and 4.0.1 name it (spark_compat._function_named; _NAMES below where Spark's
+name isn't the function's).
+"""
+from __future__ import annotations
+
+import inspect
+import re
+from collections.abc import Callable
+from typing import Any
+
+from duckdb.experimental.spark.sql.column import Column
+
+# Kinds of argument: "c" a Column or a column name; "n" that, or a Python number (a literal); "l" a Python value
+# (a literal) or a Column; "*c" any number of Columns or names.
+_Param = tuple[str, str, bool]  # name, kind, optional (None leaves it out)
+
+_C, _N, _L, _MANY = "c", "n", "l", "*c"
+
+
+def _p(name: str, kind: str = _C, optional: bool = False) -> _Param:
+    return (name, kind, optional)
+
+
+# Spark SQL function name, then PySpark's parameters. Checked against PySpark 4.0.1's signatures.
+SPECS: dict[str, tuple[str, list[_Param]]] = {
+    # maps and structs
+    "create_map": ("map", [_p("cols", _MANY)]),
+    "named_struct": ("named_struct", [_p("cols", _MANY)]),
+    "map_keys": ("map_keys", [_p("col")]),
+    "map_values": ("map_values", [_p("col")]),
+    "map_entries": ("map_entries", [_p("col")]),
+    "map_from_arrays": ("map_from_arrays", [_p("col1"), _p("col2")]),
+    "map_from_entries": ("map_from_entries", [_p("col")]),
+    "map_contains_key": ("map_contains_key", [_p("col"), _p("value", _L)]),
+    "str_to_map": ("str_to_map", [_p("text"), _p("pairDelim", _C, True), _p("keyValueDelim", _C, True)]),
+    "array_except": ("array_except", [_p("col1"), _p("col2")]),
+    "typeof": ("typeof", [_p("col")]),
+    # dates and times
+    "make_date": ("make_date", [_p("year"), _p("month"), _p("day")]),
+    "make_timestamp_ntz": ("make_timestamp_ntz", [_p("years"), _p("months"), _p("days"), _p("hours"), _p("mins"),
+                                                   _p("secs")]),
+    "date_from_unix_date": ("date_from_unix_date", [_p("days")]),
+    "dateadd": ("dateadd", [_p("start"), _p("days", _N)]),
+    "to_unix_timestamp": ("to_unix_timestamp", [_p("timestamp"), _p("format", _C, True)]),
+    "current_timezone": ("current_timezone", []),
+    # try_ arithmetic and conversions
+    "try_add": ("try_add", [_p("left"), _p("right")]),
+    "try_subtract": ("try_subtract", [_p("left"), _p("right")]),
+    "try_multiply": ("try_multiply", [_p("left"), _p("right")]),
+    "try_divide": ("try_divide", [_p("left"), _p("right")]),
+    "try_sum": ("try_sum", [_p("col")]),
+    "try_avg": ("try_avg", [_p("col")]),
+    "try_element_at": ("try_element_at", [_p("col"), _p("extraction")]),
+    "try_to_number": ("try_to_number", [_p("col"), _p("format")]),
+    "to_number": ("to_number", [_p("col"), _p("format")]),
+    "to_char": ("to_char", [_p("col"), _p("format")]),
+    "to_varchar": ("to_varchar", [_p("col"), _p("format")]),
+    # text
+    "position": ("position", [_p("substr"), _p("str"), _p("start", _C, True)]),
+    "replace": ("replace", [_p("src"), _p("search"), _p("replace", _C, True)]),
+    "overlay": ("overlay", [_p("src"), _p("replace"), _p("pos", _N), _p("len", _N, True)]),
+    "regexp_instr": ("regexp_instr", [_p("str"), _p("regexp"), _p("idx", _L, True)]),
+    "elt": ("elt", [_p("inputs", _MANY)]),
+    "url_encode": ("url_encode", [_p("str")]),
+    "url_decode": ("url_decode", [_p("str")]),
+    "sha": ("sha", [_p("col")]),
+    "decode": ("decode", [_p("col"), _p("charset", _L)]),
+    "soundex": ("soundex", [_p("col")]),
+    "rlike": ("rlike", [_p("str"), _p("regexp")]),
+    "parse_url": ("parse_url", [_p("url"), _p("partToExtract"), _p("key", _C, True)]),
+    "json_array_length": ("json_array_length", [_p("col")]),
+    "json_object_keys": ("json_object_keys", [_p("col")]),
+    # numbers and bits
+    "pmod": ("pmod", [_p("dividend", _N), _p("divisor", _N)]),
+    "hypot": ("hypot", [_p("col1", _N), _p("col2", _N)]),
+    "acosh": ("acosh", [_p("col")]), "asinh": ("asinh", [_p("col")]), "atanh": ("atanh", [_p("col")]),
+    "cosh": ("cosh", [_p("col")]), "sinh": ("sinh", [_p("col")]), "tanh": ("tanh", [_p("col")]),
+    "sec": ("sec", [_p("col")]), "csc": ("csc", [_p("col")]),
+    "expm1": ("expm1", [_p("col")]), "rint": ("rint", [_p("col")]),
+    "toDegrees": ("degrees", [_p("col")]), "toRadians": ("radians", [_p("col")]),
+    "negate": ("negative", [_p("col")]),
+    "bitwise_not": ("~", [_p("col")]), "bitwiseNOT": ("~", [_p("col")]),
+    "bit_count": ("bit_count", [_p("col")]),
+    "bit_get": ("bit_get", [_p("col"), _p("pos")]), "getbit": ("getbit", [_p("col"), _p("pos")]),
+    "bit_length": ("bit_length", [_p("col")]),
+    "width_bucket": ("width_bucket", [_p("v"), _p("min"), _p("max"), _p("numBucket", _N)]),
+    "approx_percentile": ("approx_percentile", [_p("col"), _p("percentage", _L), _p("accuracy", _L, True)]),
+    # aggregates
+    "regr_count": ("regr_count", [_p("y"), _p("x")]), "regr_r2": ("regr_r2", [_p("y"), _p("x")]),
+    "regr_avgx": ("regr_avgx", [_p("y"), _p("x")]), "regr_avgy": ("regr_avgy", [_p("y"), _p("x")]),
+    "regr_sxx": ("regr_sxx", [_p("y"), _p("x")]), "regr_syy": ("regr_syy", [_p("y"), _p("x")]),
+    "regr_sxy": ("regr_sxy", [_p("y"), _p("x")]),
+    "regr_slope": ("regr_slope", [_p("y"), _p("x")]), "regr_intercept": ("regr_intercept", [_p("y"), _p("x")]),
+    # refused on this PC as in SQL (the SQL refusal says why)
+    "xpath": ("xpath", [_p("xml"), _p("path")]), "xpath_string": ("xpath_string", [_p("xml"), _p("path")]),
+    "xpath_boolean": ("xpath_boolean", [_p("xml"), _p("path")]),
+    "xpath_double": ("xpath_double", [_p("xml"), _p("path")]),
+    "xpath_number": ("xpath_number", [_p("xml"), _p("path")]),
+    "xpath_float": ("xpath_float", [_p("xml"), _p("path")]),
+    "xpath_int": ("xpath_int", [_p("xml"), _p("path")]), "xpath_long": ("xpath_long", [_p("xml"), _p("path")]),
+    "xpath_short": ("xpath_short", [_p("xml"), _p("path")]),
+    "reflect": ("reflect", [_p("cols", _MANY)]), "java_method": ("java_method", [_p("cols", _MANY)]),
+}
+
+# Spark's column name where it isn't the function's own name over its arguments ({args}, or {0}, {1}...).
+# Spark's function name in the column's name where it isn't the one called (to_varchar is named to_char).
+NAMES = {"to_varchar": "to_char", "rlike": "RLIKE"}
+
+_NOT_COLUMN = ("{fn}()'s {arg} takes a Column or a column name, and this call gives it {value!r}, so nothing ran. Spark "
+               "stops on it too ([NOT_COLUMN_OR_STR]). Wrap a value in F.lit(...).")
+
+
+def _literal(value: Any) -> str:
+    """``value`` as a Spark SQL literal, typed as PySpark's lit gives it (a float is a DOUBLE, not a decimal)."""
+    from sqlglot import exp
+    if value is None:
+        return "NULL"
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, float):
+        return f"CAST('{value!r}' AS DOUBLE)"
+    if isinstance(value, (list, tuple)):  # approx_percentile's list of percentages
+        return f"array({', '.join(_literal(v) for v in value)})"
+    return str(exp.convert(value).sql("spark"))
+
+
+_HOLE = "__fdc{}__"
+# A Column that is only a literal, as DuckDB writes F.lit's constant: inlined into the SQL call, so a function
+# that needs a literal argument (to_char's format, str_to_map's delimiters) reads it as Spark does.
+_CONSTANT = re.compile(r"""'(?:[^']|'')*'|-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?|NULL|TRUE|FALSE""", re.I)
+_DOUBLE_CONSTANT = re.compile(r"""CAST\('([^']*)' AS DOUBLE\)|\(?(-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)::DOUBLE\)?""", re.I)
+
+
+def _inline(value: Column) -> str | None:
+    """Spark SQL for a literal-only Column (F.lit's), else None."""
+    text = str(value.expr).strip()
+    if m := _DOUBLE_CONSTANT.fullmatch(text):
+        return f"CAST('{m.group(1) or m.group(2)}' AS DOUBLE)"
+    if not _CONSTANT.fullmatch(text):
+        return None
+    if text.startswith("'"):
+        return _literal(text[1:-1].replace("''", "'"))
+    return text.upper() if text.isalpha() else text
+
+
+def _spark_call(text: str, cols: list[Any], shown_text: str | None = None) -> Column:
+    """``text`` (Spark SQL with __fdc0__... for ``cols``) as spark.sql reads it, named as Spark names
+    ``shown_text`` (the same call with a double written as its digits)."""
+    from sqlglot import exp
+
+    from . import spark_compat
+    from . import sql as spark_sql
+    read = spark_compat._parse(text)
+    select = spark_sql.spark_legacy_times(spark_sql.spark_fixes(spark_sql.spark_legacy_casts(exp.select(read.copy()))))
+    item = select.expressions[0]
+    duck = spark_sql.duckdb_sql(item.this if isinstance(item, exp.Alias) else item)
+    shown = spark_compat._parse(shown_text) if shown_text is not None else read.copy()
+    for literal in list(shown.find_all(exp.Literal)):
+        if literal.is_string and literal is not shown:
+            literal.replace(exp.Var(this=literal.this))  # Spark's name drops a string literal's quotes
+    name = spark_compat.spark_sql_names.column_name(shown) or spark_sql.spark_name(shown)
+    for i, col in enumerate(cols):
+        hole = _HOLE.format(i)
+        inner = f"({spark_compat._col_sql(col)})"
+        duck = re.sub(rf'"?{hole}"?', lambda _m: inner, duck)  # noqa: B023  (used at once, inside the loop)
+        name = name.replace(hole, spark_compat._spark_text(col))
+    return spark_compat._named(spark_compat._sql(duck), name)
+
+
+def _text(sql_name: str, parts: list[str]) -> str:
+    return f"~{parts[0]}" if sql_name == "~" else f"{sql_name}({', '.join(parts)})"
+
+
+def _shown(value: Any) -> str:
+    """``value`` as Spark shows a literal in a column's name: a double by its digits (a list as array(...))."""
+    if isinstance(value, (list, tuple)):
+        return f"array({', '.join(_shown(v) for v in value)})"
+    return repr(value) if isinstance(value, float) else _literal(value)
+
+
+def _make(fn_name: str, sql_name: str, params: list[_Param]) -> Callable[..., Column]:
+    def call(*args: Any, **kwargs: Any) -> Column:
+        bound = signature.bind(*args, **kwargs)
+        parts: list[str] = []
+        shown: list[str] = []  # the same, with a double as its digits, for the column's name
+        cols: list[Any] = []
+
+        def hole(value: Any) -> str:
+            if isinstance(value, Column) and (inlined := _inline(value)) is not None:
+                return inlined
+            cols.append(value)
+            return _HOLE.format(len(cols) - 1)
+
+        for name, kind, optional in params:
+            value = bound.arguments.get(name)
+            if kind == _MANY:
+                values = list(value or ())
+                if len(values) == 1 and isinstance(values[0], (list, tuple)):  # create_map([a, b])
+                    values = list(values[0])
+                for item in values:
+                    if not isinstance(item, (Column, str)):
+                        raise TypeError(_NOT_COLUMN.format(fn=fn_name, arg=name, value=item))
+                    parts.append(hole(item))
+                    shown.append(parts[-1])
+                continue
+            if value is None and optional:
+                continue
+            if isinstance(value, Column) or (kind in (_C, _N) and isinstance(value, str)):
+                parts.append(hole(value))
+                shown.append(parts[-1])
+            elif kind == _C:
+                raise TypeError(_NOT_COLUMN.format(fn=fn_name, arg=name, value=value))
+            else:
+                parts.append(_literal(value))
+                shown.append(_shown(value))
+        out = _spark_call(_text(sql_name, parts), cols, _text(sql_name, shown))
+        if fn_name in NAMES and (named := str(vars(out).get("_fd_name", ""))).startswith(f"{sql_name}("):
+            out._fd_name = NAMES[fn_name] + named[len(sql_name):]  # type: ignore[attr-defined]
+        return out
+
+    signature = inspect.Signature([
+        inspect.Parameter(name, inspect.Parameter.VAR_POSITIONAL) if kind == _MANY else
+        inspect.Parameter(name, inspect.Parameter.POSITIONAL_OR_KEYWORD, default=None if optional else inspect.Parameter.empty)
+        for name, kind, optional in params])
+    call.__name__ = fn_name
+    call.__qualname__ = fn_name
+    call.__signature__ = signature  # type: ignore[attr-defined]
+    call._fd_named = True  # type: ignore[attr-defined]  # named here, as spark.sql names the call
+    call.__doc__ = f"Spark's {fn_name}(), run as the Spark SQL function {sql_name}() runs on this PC (WR-1051)."
+    return call
+
+
+def functions() -> dict[str, Callable[..., Column]]:
+    """Each function in SPECS, by its PySpark name."""
+    return {name: _make(name, sql_name, params) for name, (sql_name, params) in SPECS.items()}

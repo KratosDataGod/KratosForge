@@ -668,8 +668,11 @@ def _expr(read: exp.Expression) -> Column:
     item = cast(exp.Select, select).expressions[0]
     body = item.this if isinstance(item, exp.Alias) else item
     if isinstance(read, exp.Alias):
-        return _sql(spark_sql.duckdb_sql(body)).alias(read.alias)
+        aliased = _sql(spark_sql.duckdb_sql(body)).alias(read.alias)
+        aliased._fd_spark, aliased._fd_spark_text = read, text  # type: ignore[attr-defined]  # MISSING_GROUP_BY
+        return aliased
     col = _sql(spark_sql.duckdb_sql(body))
+    col._fd_spark, col._fd_spark_text = read, text  # type: ignore[attr-defined]  # .over(w) checks it (WR-934)
     if isinstance(read, (exp.Column, exp.Star)):
         return col
     named = spark_sql_names.column_name(read)
@@ -1211,7 +1214,10 @@ def _ordered(name: str, fn: Any) -> Any:
 
 
 # DuckDB 1.x prints "first"(x) FILTER (WHERE (x IS NOT NULL)); 2.0 drops the quotes and the inner parentheses.
-_IGNORING_NULLS = re.compile(r'^"?(first|last)"?\((.*)\) FILTER \(WHERE (\()?\2 IS NOT NULL(?(3)\))\)$', re.S)
+# F.first(x, True) writes x IS NOT NULL; F.expr("first(x, true)") and first_value(x) IGNORE NULLS write NOT (x IS NULL),
+# which DuckDB 2.0 writes as FIRST(x) FILTER(WHERE NOT x IS NULL)
+_IGNORING_NULLS = re.compile(r'^"?(first|last)"?\((.*)\) FILTER ?\(WHERE '
+                             r'(?:(\()?\2 IS NOT NULL(?(3)\))|\(NOT \(\2 IS NULL\)\)|NOT \2 IS NULL)\)$', re.S | re.I)
 
 
 # Spark's window functions, as DuckDB writes them: their checks and int types are spark_windows'.
@@ -1236,13 +1242,19 @@ def _over(self: Column, window: WindowSpec) -> Column:
         raise ValueError(why)
     text = str(self.expr)
     if m := _IGNORING_NULLS.fullmatch(text):  # F.first(x, True).over(w): a window takes IGNORE NULLS, not FILTER
-        text = f"{m.group(1)}_value({m.group(2)} IGNORE NULLS)"
+        text = f"{m.group(1).lower()}_value({m.group(2)} IGNORE NULLS)"
     called = m.group(1).lower() if (m := _WINDOW_CALL.match(text)) else None
-    if "DISTINCT" in text.upper():  # F.countDistinct("n").over(w): Spark stops on it, as in SQL (WR-368)
+    read: exp.Expression | None = None
+    one_call = False
+    if (spark := vars(self).get("_fd_spark")) is not None:  # F.expr's own Spark SQL, not its rewrite (WR-934)
+        one_call = spark_windows.check_over(spark, spark=True, shown=vars(self).get("_fd_spark_text"))
+    else:
         try:
-            spark_windows.check_distinct(exp.Window(this=sqlglot.parse_one(text, read="duckdb")))
-        except sqlglot.errors.ParseError:
+            read = cast(exp.Expression, sqlglot.parse_one(text, read="duckdb"))
+        except sqlglot.errors.SqlglotError:
             pass  # silent-ok: not a call sqlglot reads; DuckDB reads it below as before
+        else:  # F.countDistinct("n").over(w): Spark stops on it, as in SQL (WR-368)
+            spark_windows.check_distinct(exp.Window(this=read))
     if called is not None and (why := spark_windows.refusal(called, bool(window._order), window._frame or None)):
         raise ValueError(why)
     if (whole := _whole_partition_call(self, text)) and (why := spark_windows.whole_partition_refusal(
@@ -1250,7 +1262,10 @@ def _over(self: Column, window: WindowSpec) -> Column:
         raise ValueError(why)
     run = WindowSpec(window._partition, window._order, spark_windows.checked_frame(window._frame)) \
         if window._frame else window  # the frame as SQL's: wrong way round refused, an empty one empty
-    over = spark_windows.over_wrapped(text, run.sql()) or f"{text} OVER ({run.sql()})"
+    over = spark_windows.over_wrapped(text, run.sql(), one_call)
+    if over is None and read is not None:  # (F.sum(x) + 1).over(w): Spark names it; DuckDB gave a parser error
+        spark_windows.check_over(read, spark=False)
+    over = over or f"{text} OVER ({run.sql()})"
     if called in ("row_number", "rank", "dense_rank", "ntile"):  # an int in Spark, a bigint in DuckDB
         over = f"CAST({over} AS INTEGER)"
     out = _sql(over)

@@ -126,3 +126,39 @@ def test_a_table_with_no_rows_read_isnt_taken_as_recovered(tmp_path):
 def test_unseen_names_the_tables_with_no_rows():
     specs = {"a": {}, "b": {}}
     assert evaluate.unseen("sales", specs, [row("a", "running", "r", 0)]) == {model.meta_id("sales", "b")}
+
+
+def test_the_rows_read_stop_at_the_window_and_keep_an_older_good_load_and_decision(svc):
+    """Behind more failures than the window: the newest row, exactly the newest runs_needed verdicts,
+    and the newest ok and needs_decision runs wherever they are; nothing else of that table."""
+    project = svc._project()
+    store = svc._store(project, "dev", create=True)
+    per = evaluate.runs_needed({})
+    rows = ([row("gold.daily", "needs_decision", "n0", 300), row("gold.daily", "ok", "g0", 200),
+             row("gold.daily", "needs_decision", "n_old", 400)]
+            + [row("gold.daily", "failed", f"f{i}", 100 - i) for i in range(per + 5)]
+            + [row("gold.daily", "running", "r0", 0)])
+    store.meta_append("run_log", rows + busy_rows())
+    specs = {"gold.daily": {"freshness": {"within_hours": 26, "envs": ["dev"]}}}
+    runs = svc.meta_runs_by_entity("dev", per)
+    mine = [r["run_id"] for r in runs if r["entity"] == "gold.daily"]
+    newest = [f"f{i}" for i in range(per + 4, 4, -1)]  # the window: f(per+4) .. f5, never f4
+    assert mine == ["r0"] + newest + ["g0", "n0"]
+    full = svc.meta_runs("dev", len(rows) + BUSY)
+    assert evaluate.signals("sales", specs, runs, "dev", now=NOW) == evaluate.signals("sales", specs, full, "dev", now=NOW)
+
+
+def test_the_app_keeps_an_incident_open_for_a_table_with_no_rows_read(svc, monkeypatch):
+    project = svc._project()
+    name = sorted(project.entities)[0]
+    log = svc._incident_log("dev")
+    real = svc.meta_runs_by_entity
+    monkeypatch.setattr(svc, "meta_runs_by_entity", lambda env, per: [row(name, "failed", "x2", 48, "boom")])
+    svc.incidents_evaluate("dev")
+    assert _active(log, name) == ["run_failed"]
+    monkeypatch.setattr(svc, "meta_runs_by_entity", real)
+    store = svc._store(project, "dev", create=True)
+    store.meta_append("run_log", [row("silver.other", "ok", "o1", 1)])  # nothing about this table
+    out = svc.incidents_evaluate("dev")
+    assert [c for c in out["changes"] if c["change"] == "recovered"] == []
+    assert _active(log, name) == ["run_failed"]

@@ -368,8 +368,18 @@ _DELETE_FROM = ("DELETE with a second FROM, such as DELETE t FROM dbo.t AS t JOI
 
 def _delete_from_a_join(tree: exp.Expression) -> None:
     """WR-1031: ``DELETE t FROM dbo.t AS t JOIN ...`` (a FROM after the table DELETE names) is refused by name, as a
-    Fabric Warehouse refuses it. ``DELETE FROM dbo.t WHERE ...`` names the table in its only FROM and runs."""
-    if isinstance(tree, exp.Delete) and any(isinstance(t, exp.Table) and t.name.upper() != "TOP"
+    Fabric Warehouse refuses it. ``DELETE FROM dbo.t WHERE ...`` names the table in its only FROM and runs, and so does
+    ``DELETE dbo.t WHERE ...``: T-SQL's first FROM is optional (``DELETE [ FROM ] table_or_view``), so it is run as
+    ``DELETE FROM dbo.t``. A ``DELETE TOP`` is left to _top_in_a_change."""
+    if not isinstance(tree, exp.Delete):
+        return
+    tables = tree.args.get("tables") or []
+    if (not tree.this and len(tables) == 1 and isinstance(tables[0], exp.Table) and not tables[0].args.get("joins")
+            and (tables[0].name.upper() != "TOP" or tables[0].this.args.get("quoted"))):
+        tree.set("this", tables[0].pop())
+        tree.set("tables", None)
+        return
+    if any(isinstance(t, exp.Table) and t.name.upper() != "TOP"
                                             for t in tree.args.get("tables") or []):
         raise ValueError(_NOT_YET + _DELETE_FROM)
 

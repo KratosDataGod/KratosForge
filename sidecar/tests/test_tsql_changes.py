@@ -116,7 +116,7 @@ def test_an_update_from_that_joins_a_row_twice_is_refused_and_changes_nothing(en
 
 @pytest.mark.parametrize(("sql", "words"), [
     ("UPDATE t SET v = s.v FROM dbo.tgt t LEFT JOIN dbo.src s ON t.id = s.id", "with an outer join"),
-       ("UPDATE t SET v = s.v FROM dbo.src s JOIN dbo.tgt t ON t.id = s.id", "when the table it changes isn't the first one in FROM"),
+    ("UPDATE t SET v = s.v FROM dbo.src s JOIN dbo.tgt t ON t.id = s.id", "when the table it changes isn't the first one in FROM"),
     ("UPDATE t SET v = s.v FROM dbo.tgt t JOIN dbo.src s USING (id)", "with JOIN ... USING"),
 ])
 def test_a_joined_change_that_isnt_mapped_is_refused_by_name(engine, sql, words):
@@ -173,6 +173,13 @@ def test_a_delete_with_a_second_from_is_refused_and_changes_nothing(engine, sql)
                                          r"DELETE FROM dbo\.t WHERE EXISTS"):
         engine.execute(sql, dialect="tsql")
     assert table(engine) == START
+
+
+@pytest.mark.parametrize("sql", ["DELETE dbo.tgt WHERE id = 2", "DELETE tgt WHERE id = 2"])
+def test_a_delete_without_from_runs_as_delete_from(engine, sql):
+    """T-SQL's first FROM is optional (DELETE [ FROM ] table_or_view): only a second FROM is refused (WR-1031)."""
+    assert engine.execute(sql, dialect="tsql")["rows"] == [[1]]
+    assert table(engine) == [[1, "a"], [3, "c"]]
 
 
 def test_joined_changes_are_written_duckdbs_way():

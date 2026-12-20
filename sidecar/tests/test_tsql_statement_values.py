@@ -213,7 +213,8 @@ def test_top_in_a_change_is_refused_by_name(engine, sql, verb):
 
 
 def test_a_table_named_top_isnt_given_the_top_message(engine):
-    with pytest.raises(ValueError) as caught:
+    # DELETE [TOP] runs as DELETE FROM [TOP] (WR-1031: the first FROM is optional), so it is looked for as a table
+    with pytest.raises(Exception, match=r"Invalid object name 'TOP'") as caught:
         engine.execute("DELETE [TOP] WHERE id = 2", dialect="tsql")
     assert "TOP (n)" not in str(caught.value)
 

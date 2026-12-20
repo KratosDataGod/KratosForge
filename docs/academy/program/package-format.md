@@ -21,6 +21,8 @@ dp-600/
   datasets/               dataset recipes (generator name, industry, scale, seed), not data
   arena/<C-id>/           challenge.json (+ grading/)
   capstones/<C-id>/       project.json, stages, acceptance tests
+  templates/<T-id>/       template.json (kratosforge/academy-template@1: id, title, objectives, files,
+                          sources, label "Native local: ...") and the text files it lists; nothing runs
   achievements.json       links to mastery achievement ids only; no new progression
   locales/<lang>/         translated text keyed by id
   LICENSE, NOTICE

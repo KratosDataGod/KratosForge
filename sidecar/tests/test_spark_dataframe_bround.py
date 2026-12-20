@@ -103,3 +103,34 @@ def test_bround_of_a_double_matches_sparks_half_even_of_its_text(spark):
             for v in values
         ]
         assert got == want, places
+
+
+def test_bround_of_a_bround_rounds_each_step_as_spark(frame):
+    # The outer call copies its argument, so each bround is read innermost first (Security on #4084).
+    out = frame.select(
+        F.bround(F.bround("a", 2), 2),
+        F.bround(F.bround("a", 3), 2),
+        F.bround(F.bround(F.bround("i", -1), -1), -2),
+        F.bround(F.bround("d", 2), 1),
+        F.bround(F.bround("a", 3) * 1, 2),
+    )
+    assert out.dtypes == [
+        ("bround(bround(a, 2), 2)", "double"),
+        ("bround(bround(a, 3), 2)", "double"),
+        ("bround(bround(bround(i, -1), -1), -2)", "int"),
+        ("bround(bround(d, 2), 1)", "decimal(10,1)"),
+        ("bround((bround(a, 3) * 1), 2)", "double"),
+    ]
+    assert [tuple(r) for r in out.collect()] == [
+        (0.28, 0.28, 0, Decimal("2.7"), 0.28),
+        (2.68, 2.68, 0, Decimal("-0.1"), 2.68),
+        (None, None, None, None, None),
+    ]  # PySpark 3.5.3
+
+
+def test_spark_sql_bround_of_a_bround_inside_arithmetic_answers_as_spark(spark):
+    row = spark.sql(
+        "SELECT bround(bround(d, 2), 2) AS a, bround(bround(d, 3) * 1, 2) AS b, "
+        "round(bround(d, 3) + 0, 2) AS c FROM VALUES (2.675D) AS t(d)"
+    ).collect()[0]
+    assert tuple(row) == (2.68, 2.68, 2.68)

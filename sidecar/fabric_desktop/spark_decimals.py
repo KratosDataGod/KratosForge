@@ -531,7 +531,8 @@ def _read_bround_calls(statement: exp.Expr) -> None:
     decimal text there (spark_decimals._double_round). round_even rounds a double's binary value, which DuckDB
     2.0.1 does exactly, so bround(2.675D, 2) was 2.67 where Spark gives 2.68 (WR-1061)."""
     from .sql import SPARK_FUNCTION, _bround, _from_template
-    for node in list(statement.find_all(exp.Anonymous)):
+    # innermost first: the outer call's template copies its argument, so an inner one replaced after it is lost
+    for node in reversed(list(statement.find_all(exp.Anonymous))):
         if node.name.upper() != "ROUND_EVEN" or len(node.expressions) != 2:
             continue
         places = node.expressions[1]
@@ -622,6 +623,8 @@ def _retype(statement: exp.Expr, targets: list[Any], schema: MappingSchema, ansi
             root = new
         else:
             top.replace(new)
+        for operands in written.values():  # a bround of a bround: the outer one reads the inner's rewrite
+            operands[:] = [new if operand is top else operand for operand in operands]
     return root
 
 
@@ -1000,6 +1003,11 @@ def _float_kind(node: exp.Expr, annotated: dict[int, exp.Expr]) -> Any:
     given = node.type if node.meta.get(TYPED) else None  # a rewrite typed as Spark's (WR-938: ceil(rint(x)))
     if isinstance(given, exp.DataType) and given.this in (exp.DataType.Type.DOUBLE, exp.DataType.Type.FLOAT):
         return given.this
+    if isinstance(node, (exp.Add, exp.Sub, exp.Mul, exp.Div)) and (kind is None or kind.is_type(exp.DataType.Type.UNKNOWN)):
+        # sqlglot couldn't type it because an operand is a rewrite (bround(bround(x, 3) * 1, 2)): Spark's
+        # arithmetic with a double is a double
+        if exp.DataType.Type.DOUBLE in (_float_kind(node.this, annotated), _float_kind(node.expression, annotated)):
+            return exp.DataType.Type.DOUBLE
     return None
 
 

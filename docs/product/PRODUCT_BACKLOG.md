@@ -228,7 +228,7 @@ review moves it to Accepted; a merge alone does neither.
 - **Current-state evidence:** Capability gap review for teams moving daily work onto KratosForge, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card; spark_local.py refuses withWatermark on a stream, dropDuplicatesWithinWatermark and applyInPandasWithState because this PC's streams keep no state between batches
 - **Inventory features:** [FEAT-NB-04](FEATURE_INVENTORY.md#feat-nb-04)
 - **Dependencies:** none
-- **Owner:** Local engine (docs/product/editor-parity.md, docs/platforms.md)
+- **Owner:** Local engine (docs/product/editor-parity.md, docs/platforms.md, WR-1104 (reserved; used only after the product owner's card))
 - **Acceptance criteria:**
     - A windowed aggregation with a watermark gives the same rows on this PC as in Fabric for a recorded input
     - Restarting from the checkpoint continues without duplicates
@@ -677,7 +677,7 @@ review moves it to Accepted; a merge alone does neither.
 - **Current-state evidence:** Capability gap review for teams moving daily work onto KratosForge, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card; Monitor > Runs (FEAT-OPS-03, app/ui/runs.js) has no Databricks or Snowflake rows; Databricks runs are on app/ui/dbx-monitor.js
 - **Inventory features:** [FEAT-OPS-03](FEATURE_INVENTORY.md#feat-ops-03)
 - **Dependencies:** none
-- **Owner:** Workload management (docs/product/editor-parity.md, docs/platforms.md)
+- **Owner:** Workload management (docs/product/editor-parity.md, docs/platforms.md, WR-1101 (reserved; used only after the product owner's card))
 - **Acceptance criteria:**
     - Runs from each connected platform appear in one list with the same columns and filters
     - Reading runs never changes anything on the platform
@@ -919,7 +919,7 @@ review moves it to Accepted; a merge alone does neither.
 - **Current-state evidence:** Capability gap review for teams moving daily work onto KratosForge, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card; Databricks bundles deploy with plan, re-plan and typed-name confirm (sidecar/fabric_desktop/engines/databricks_bundles.py, Preview); Snowflake objects are validated locally only (sidecar/fabric_desktop/snowflake_objects_validate.py); no deploy path exists
 - **Inventory features:** [FEAT-EXT-05](FEATURE_INVENTORY.md#feat-ext-05)
 - **Dependencies:** [PB-140](#pb-140)
-- **Owner:** Databricks and Snowflake parity (docs/product/editor-parity.md, docs/platforms.md)
+- **Owner:** Databricks and Snowflake parity (docs/product/editor-parity.md, docs/platforms.md, WR-1100 (reserved; used only after the product owner's card))
 - **Acceptance criteria:**
     - A plan lists every object it would create, change or drop, and nothing is sent before the confirm
     - A drop or a production target needs the target's name typed back
@@ -1213,7 +1213,7 @@ review moves it to Accepted; a merge alone does neither.
 - **Current-state evidence:** Capability gap review for teams moving daily work onto KratosForge, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card; Fabric workspace roles and OneLake data access roles are reviewed in sidecar/fabric_desktop/access.py (FEAT-ONE-04); no Unity Catalog or Snowflake grants are read
 - **Inventory features:** [FEAT-ONE-04](FEATURE_INVENTORY.md#feat-one-04)
 - **Dependencies:** [PB-140](#pb-140)
-- **Owner:** Governance (docs/product/editor-parity.md, docs/platforms.md)
+- **Owner:** Governance (docs/product/editor-parity.md, docs/platforms.md, WR-1103 (reserved; used only after the product owner's card))
 - **Acceptance criteria:**
     - Grants are read only; nothing is granted or revoked
     - Each platform's rows say which connection and role read them
@@ -1915,7 +1915,7 @@ review moves it to Accepted; a merge alone does neither.
 - **Current-state evidence:** Capability gap review for teams moving daily work onto KratosForge, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card; Project tests gate promote (FEAT-GOV-02) and the command-line interface (FEAT-EXT-01) exist; no CI guide or example pipeline is in docs/
 - **Inventory features:** [FEAT-EXT-01](FEATURE_INVENTORY.md#feat-ext-01), [FEAT-GOV-02](FEATURE_INVENTORY.md#feat-gov-02)
 - **Dependencies:** none
-- **Owner:** Central platform (docs/product/editor-parity.md, docs/platforms.md)
+- **Owner:** Central platform (docs/product/editor-parity.md, docs/platforms.md, WR-1102 (reserved; used only after the product owner's card))
 - **Acceptance criteria:**
     - One command runs a project's checks with a non-zero exit code on failure and a JSON report
     - Example pipelines for GitHub Actions and Azure DevOps run green on a Windows runner against fakes

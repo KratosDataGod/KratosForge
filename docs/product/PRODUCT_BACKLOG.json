@@ -9651,7 +9651,8 @@
       ],
       "source_refs": [
         "docs/product/editor-parity.md",
-        "docs/platforms.md"
+        "docs/platforms.md",
+        "WR-1100 (reserved; used only after the product owner's card)"
       ],
       "prs": [],
       "depends_on": [
@@ -9699,7 +9700,8 @@
       ],
       "source_refs": [
         "docs/product/editor-parity.md",
-        "docs/platforms.md"
+        "docs/platforms.md",
+        "WR-1101 (reserved; used only after the product owner's card)"
       ],
       "prs": [],
       "depends_on": [],
@@ -9746,7 +9748,8 @@
       ],
       "source_refs": [
         "docs/product/editor-parity.md",
-        "docs/platforms.md"
+        "docs/platforms.md",
+        "WR-1102 (reserved; used only after the product owner's card)"
       ],
       "prs": [],
       "depends_on": [],
@@ -9792,7 +9795,8 @@
       ],
       "source_refs": [
         "docs/product/editor-parity.md",
-        "docs/platforms.md"
+        "docs/platforms.md",
+        "WR-1103 (reserved; used only after the product owner's card)"
       ],
       "prs": [],
       "depends_on": [
@@ -9840,7 +9844,8 @@
       ],
       "source_refs": [
         "docs/product/editor-parity.md",
-        "docs/platforms.md"
+        "docs/platforms.md",
+        "WR-1104 (reserved; used only after the product owner's card)"
       ],
       "prs": [],
       "depends_on": [],

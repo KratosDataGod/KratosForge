@@ -20,6 +20,7 @@
   "files": [
     "events.csv"
   ],
+  "extra": true,
   "verifies": [
     "Your script ran on this PC and left the table in one file with an OPTIMIZE in its history, all rows, a working version 0 and the right file counts."
   ],

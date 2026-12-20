@@ -17,6 +17,7 @@
   "engine_label": "Python with delta-rs and Polars on this PC",
   "lesson": "lesson.md",
   "starter": "incremental_merge.py",
+  "extra": true,
   "verifies": [
     "Your script ran on this PC and brought the copy up to date with one MERGE from the change data feed, with the right summary and watermark."
   ],

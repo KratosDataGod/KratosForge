@@ -22,6 +22,7 @@
     "silver_sales.csv",
     "control.json"
   ],
+  "extra": true,
   "verifies": [
     "Your script ran on this PC and reconciled silver with the source: each check's result is right and the suite fails."
   ],

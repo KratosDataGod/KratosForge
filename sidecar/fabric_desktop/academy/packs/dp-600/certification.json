@@ -344,7 +344,9 @@
               "best_local": "local_verified",
               "exercises": [
                 "E34",
-                "E35",
+                "E35"
+              ],
+              "extras": [
                 "E80",
                 "E81"
               ],
@@ -557,7 +559,9 @@
               "exercises": [
                 "E61",
                 "E62",
-                "E63",
+                "E63"
+              ],
+              "extras": [
                 "E79"
               ],
               "capstones": [],

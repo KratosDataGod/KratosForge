@@ -8,7 +8,7 @@ from fabric_desktop.meta import lineage_push
 from tests.test_lineage_push import URL, Catalog, run, set_url, svc, this_pc  # noqa: F401  # fixtures
 
 SAID = ("Group Policy's lineage hosts couldn't be read just now, so nothing was sent to lineage.example. "
-        "The next run tries again.")
+        "The next run tries again. If this keeps happening, ask IT to check the KratosForge policy on this PC.")
 
 
 def unreadable(monkeypatch, which=frozenset({"lineage_hosts"})):
@@ -23,6 +23,7 @@ def test_the_person_s_own_list_doesn_t_stand_in_while_group_policy_can_t_be_read
     results = run(svc, monkeypatch, catalog)
     assert catalog.posts == [] and all(r["status"] == "ok" for r in results)
     assert {r["lineage_message"] for r in results} == {SAID}
+    assert {r["lineage"] for r in results} == {"not sent"}
     assert not any("lineage_host" in r for r in results)  # no Allow: allowing can't help while it's unknown
 
 
@@ -32,6 +33,7 @@ def test_all_of_group_policy_unreadable_counts_too(svc, monkeypatch):
     catalog = Catalog()
     results = run(svc, monkeypatch, catalog)
     assert catalog.posts == [] and {r["lineage_message"] for r in results} == {SAID}
+    assert {r["lineage"] for r in results} == {"not sent"}
 
 
 def test_another_unreadable_list_doesn_t_stop_lineage(svc, monkeypatch):

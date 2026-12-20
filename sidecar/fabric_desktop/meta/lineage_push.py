@@ -216,7 +216,8 @@ def _send(project: Any, env: str, store: Any, results: list[dict[str, Any]], htt
             return _refuse(finished, f"{host} isn't in agent.lineage_hosts in agent.toml, so nothing was sent. Add it there to send lineage to it.")
     elif _hosts_unknown():  # IT's list may be fixed but can't be read: the person's own list doesn't stand in (WR-1012)
         return _refuse(finished, f"Group Policy's lineage hosts couldn't be read just now, so nothing was sent to "
-                                 f"{host}. The next run tries again.")
+                                 f"{host}. The next run tries again. If this keeps happening, ask IT to check the KratosForge "
+                                 "policy on this PC.")
     elif host not in pc_hosts():
         if _hosts_set_by_it():  # no Allow: the person can't add to a list IT sets
             from .. import app_settings

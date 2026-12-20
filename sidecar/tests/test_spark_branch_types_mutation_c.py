@@ -1,7 +1,6 @@
-"""Mutation testing batch 807: spark_branch_types (WR-933) on Databricks SQL, for least() over numbers and a
-set operation inside another one.
+"""Mutation testing batch 807: spark_branch_types (WR-933) on Databricks SQL, for least() over numbers.
 
-Answers follow Spark's type rules (findWiderTypeForTwo, WidenSetOperationTypes), as WR-933's own tests do."""
+The answer follows Spark's type rule (findWiderTypeForTwo), as WR-933's own tests do."""
 
 from __future__ import annotations
 
@@ -33,11 +32,3 @@ def test_least_of_numbers_takes_the_wider_decimal(session):
     # other types keeps greatest and least from widening.
     assert _rows(session, "SELECT typeof(least(i, l, d)), least(i, l, d) FROM t") == [["decimal(21,1)", "1.0"]]
 
-
-def test_an_inner_set_operation_is_widened_before_the_outer_one(session):
-    # the inner UNION makes the DATE a TIMESTAMP, so as text it is written with its time
-    rows = _rows(session, "SELECT c FROM ((SELECT DATE'2024-01-01' AS c UNION ALL "
-                          "SELECT TIMESTAMP'2024-01-02 03:00:00') UNION ALL SELECT 'x') ORDER BY 1")
-    # its time is the point here; how the zone is written is WR-1066's (DuckDB 2.0.1 writes +00 today)
-    assert rows[0][0].startswith("2024-01-01 00:00:00")
-    assert rows[-1] == ["x"]

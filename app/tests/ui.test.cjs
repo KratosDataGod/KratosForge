@@ -1527,6 +1527,18 @@ test("engine errors written for people show their own text, and an unsure write 
   assert.strictEqual(say(`The server didn't answer in time. If your network uses a proxy, check that it allows this address and that the proxy Windows is set to (or HTTPS_PROXY) is right. (UploadDropped: ${dropped})`), dropped);
   const commit = "Writing dbo.sales: the connection to OneLake dropped while the commit was being written, so it may or may not have gone in. Look at the table's history before writing it again, so an append isn't in the table twice.";
   assert.strictEqual(say(`CommitOutcomeUnknown: ${commit}`), commit);
+  // Databricks' and Snowflake's errors keep their own words, even with a network or sign-in word in them:
+  // the Fabric patterns would say "Couldn't reach Fabric" or "Your sign-in expired" about the wrong platform.
+  const dbx = "Couldn't reach adb-1.azuredatabricks.net: ConnectionError. Check the connection and the workspace URL, then try again.";
+  assert.strictEqual(say(`DatabricksError: ${dbx}`), dbx);
+  assert.strictEqual(say(`This PC couldn't reach the server. If it's offline, connect and try again. (DatabricksError: ${dbx})`), dbx);
+  const sfx = "Snowflake answered 401 Unauthorized for acme-xy123: the key pair was refused. Check the user's public key in Snowflake, then try again.";
+  assert.strictEqual(say(`SnowflakeError: ${sfx}`), sfx);
+  const dbxAuth = "Databricks answered 403 Forbidden: this token can't use the SQL warehouse. Ask a workspace admin for CAN USE on it.";
+  assert.strictEqual(say(`DatabricksAuthError: ${dbxAuth}`), dbxAuth);
+  // "may have started" from a crash, not an engine class, keeps the bug-report sentence.
+  assert.strictEqual(say("TypeError: the job may have started but its id is None"), inside);
+  assert.strictEqual(say("KeyError: the run may or may not have finished"), "the run may or may not have finished");
   // A plain network error is still "Couldn't reach Fabric", hint in front or not.
   assert.strictEqual(say("ConnectionError: HTTPSConnectionPool(host='api.fabric.microsoft.com', port=443): Max retries exceeded with url: /v1/workspaces"), offline);
   assert.strictEqual(say("This PC couldn't reach the server. If it's offline, connect and try again. If your network blocks the address, ask IT to allow it (the enterprise install guide lists them under Network access). (ConnectionError: HTTPSConnectionPool(host='api.fabric.microsoft.com', port=443): Max retries exceeded)"), offline);

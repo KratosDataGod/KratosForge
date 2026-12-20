@@ -3633,8 +3633,10 @@ def _functions(tree: exp.Expression) -> None:
             join.this.set("cross_apply", None)
             join.set("side", None if apply else "LEFT")
             join.set("on", exp.true())
-    for node in list(tree.find_all(exp.Length, exp.Extract, exp.CurrentTimestamp, exp.Anonymous, exp.DateDiff,
-                                   exp.DateAdd, exp.TimestampTrunc)):
+    # WR-808: innermost first. An outer DATEPART or DATEDIFF copies the value it wraps, so a DATETRUNC(week) rewritten
+    # after it changed only a copy that had left the tree, and the wrapping function saw a Monday week start.
+    for node in reversed(list(tree.find_all(exp.Length, exp.Extract, exp.CurrentTimestamp, exp.Anonymous,
+                                            exp.DateDiff, exp.DateAdd, exp.TimestampTrunc))):
         if isinstance(node, exp.DateDiff):
             part = _datepart(node, "DATEDIFF")
             if part == "WEEK":

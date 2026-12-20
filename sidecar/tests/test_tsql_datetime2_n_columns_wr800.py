@@ -60,6 +60,10 @@ def test_a_write_that_isnt_rounded_here_stops_by_name(engine):
 def test_alter_table_add_is_refused_and_a_column_rename_too(engine):
     with pytest.raises(ValueError, match=r"ALTER TABLE \.\.\. ADD of a datetime2\(4\) column \(z\) isn't mapped yet"):
         run(engine, "ALTER TABLE dbo.m ADD z DATETIME2(4)")
+    with pytest.raises(ValueError, match=r"or use datetime2\(6\), datetime2\(3\) or datetime2\(0\)\."):
+        run(engine, "ALTER TABLE dbo.m ADD z DATETIME2(4)")
+    with pytest.raises(ValueError, match=r"time\(2\) column \(y\).*or use time\(6\), time\(3\) or time\(0\)\."):
+        run(engine, "ALTER TABLE dbo.m ADD y TIME(2)")
     with pytest.raises(ValueError, match="its digits of a second names the column"):
         run(engine, "EXEC sp_rename 'dbo.m.a', 'a2', 'COLUMN'")
 

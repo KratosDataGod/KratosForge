@@ -61,10 +61,11 @@ def add_check(column: exp.ColumnDef) -> None:
 def refuse_added(column: exp.ColumnDef) -> None:
     kind = column.args.get("kind")
     if isinstance(kind, exp.DataType) and digits(kind) is not None:
+        name = "time" if kind.is_type(exp.DataType.Type.TIME) else "datetime2"
         raise ValueError("This T-SQL can't be run on the local engine: ALTER TABLE ... ADD of a "
                          f"{kind.sql(dialect='tsql').lower()} column ({column.name}) isn't mapped yet, because the "
                          "local engine can't hold an added column to that many digits of a second. Declare the "
-                         "column in CREATE TABLE, or use datetime2(6), datetime2(3) or datetime2(0).")
+                         f"column in CREATE TABLE, or use {name}(6), {name}(3) or {name}(0).")
 
 
 def recorded(expression: str) -> tuple[str, str] | None:

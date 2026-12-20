@@ -1,0 +1,125 @@
+"""Fuzz round 6 on VARIANT and ARRAY columns of a table the session made. WR-1077: ARRAY_SORT of a VARIANT column
+was LIST_SORT of a VARIANT, which crashed DuckDB 1.5.6 and stopped DuckDB 2.0; such a column is now cast to ARRAY
+as a VARIANT path is (SFX-089). WR-1075: v[n] with an index that isn't a number literal read an ARRAY column from 1
+(n = 0 gave NULL), and stopped on a VARIANT column; GET(v, n) with a negative n counted from the end. Snowflake
+reads from 0 and gives NULL for a negative index. WR-1076: ARRAY_SORT, ARRAY_MIN and ARRAY_MAX of a VARIANT array
+ordered by DuckDB's bytes ([-1, 0, 7, 1] sorted to [0, 1, 7, -1]); they now order by value, and an array that mixes
+types stops by name (SFN-092)."""
+
+from __future__ import annotations
+
+import time
+
+import duckdb
+import pytest
+
+from fabric_desktop import snowflake_sql as sf, snowflake_udf
+
+_SETUP = """CREATE TABLE t (k INT, a ARRAY, w VARIANT, s ARRAY, b ARRAY, m ARRAY, n INT);
+INSERT INTO t SELECT 1, ARRAY_CONSTRUCT(-1, 0, 7, 1), PARSE_JSON('[3,-1,2.5]'), ARRAY_CONSTRUCT('b', 'a', 'c'),
+ARRAY_CONSTRUCT(3, NULL, -2), ARRAY_CONSTRUCT(1, 'a'), 0;
+CREATE TABLE u (k INT, a ARRAY, w VARIANT, n INT);
+INSERT INTO u SELECT 1, ARRAY_CONSTRUCT(10, 20, 30), PARSE_JSON('[10,20,30]'), 0;
+INSERT INTO u SELECT 2, ARRAY_CONSTRUCT(10, 20, 30), PARSE_JSON('[10,20,30]'), 1;
+INSERT INTO u SELECT 3, ARRAY_CONSTRUCT(10, 20, 30), PARSE_JSON('[10,20,30]'), -1;
+"""
+
+
+@pytest.fixture(scope="module")
+def session() -> tuple[duckdb.DuckDBPyConnection, dict]:
+    con = duckdb.connect()
+    snowflake_udf.register(con)
+    made = sf.translate(_SETUP)
+    con.execute(made.duckdb_sql)
+    return con, dict(made.tables)
+
+
+def _answers(session, code: str) -> list[object]:
+    con, tables = session
+    translation = sf.translate(code, tables=tables)
+    assert translation.runnable, translation.first_refusal()
+    return [row[0] for row in con.execute(translation.duckdb_sql).fetchall()]
+
+
+@pytest.mark.parametrize("expression, want", [
+    # WR-1077: a VARIANT column given to an ARRAY function
+    ("ARRAY_SORT(w)", [[-1, 2.5, 3]]),
+    ("ARRAY_SIZE(w)", [3]),
+    ("ARRAY_SLICE(w, 0, 2)", [[3, -1]]),
+    ("ARRAY_DISTINCT(w)", [[3, -1, 2.5]]),
+    ("ARRAY_CONTAINS(2.5::VARIANT, w)", [True]),
+    # WR-1076: ordered by value
+    ("ARRAY_SORT(a)", [[-1, 0, 1, 7]]),
+    ("ARRAY_MIN(a)", [-1]),
+    ("ARRAY_MAX(a)", [7]),
+    ("ARRAY_SORT(a, FALSE)", [[7, 1, 0, -1]]),
+    ("ARRAY_MAX(w)", [3]),
+    ("ARRAY_SORT(s)", [["a", "b", "c"]]),
+    ("ARRAY_MIN(s)", ["a"]),
+    ("ARRAY_SORT(ARRAY_DISTINCT(ARRAY_CAT(a, a)))", [[-1, 0, 1, 7]]),
+    ("ARRAY_SORT(ARRAY_SORT(a))", [[-1, 0, 1, 7]]),
+    ("ARRAY_SORT(PARSE_JSON('[10,9]')::ARRAY)", [[9, 10]]),
+    # Snowflake's defaults: an SQL NULL last ascending and first descending, and MIN and MAX skip it
+    ("ARRAY_SORT(b)", [[-2, 3, None]]),
+    ("ARRAY_SORT(b, TRUE, TRUE)", [[None, -2, 3]]),
+    ("ARRAY_SORT(b, FALSE)", [[None, 3, -2]]),
+    ("ARRAY_MIN(b)", [-2]),
+    ("ARRAY_MAX(b)", [3]),
+])
+def test_variant_arrays_answer_as_snowflake(session, expression: str, want: list[object]) -> None:
+    assert _answers(session, f"SELECT {expression} FROM t WHERE k = 1") == want
+
+
+def test_an_array_that_mixes_types_stops_by_name(session) -> None:
+    con, tables = session
+    for expression in ("ARRAY_SORT(m)", "ARRAY_MIN(m)", "ARRAY_MAX(m)"):
+        translation = sf.translate(f"SELECT {expression} FROM t WHERE k = 1", tables=tables)
+        with pytest.raises(duckdb.Error, match="SFN-092"):
+            con.execute(translation.duckdb_sql).fetchall()
+
+
+@pytest.mark.parametrize("expression, want", [
+    ("a[n]", [10, 20, None]),  # n = 0, 1, -1
+    ("a[n + 1]", [20, 30, 10]),
+    ("a[ABS(n)]", [10, 20, 20]),
+    ("w[n]", ["10", "20", None]),  # read as GET(v, n) is, as JSON
+    ("GET(a, n)", ["10", "20", None]),
+    ("u.a[n]", [10, 20, None]),
+    ("a[0]", [10, 10, 10]),
+])
+def test_an_index_reads_from_zero_and_a_negative_one_is_null(session, expression: str, want: list[object]) -> None:
+    assert _answers(session, f"SELECT {expression} FROM u ORDER BY k") == want
+
+
+def test_a_column_of_a_table_the_session_did_not_make_is_left_as_before() -> None:
+    sql = sf.translate("SELECT a[n], ARRAY_SORT(a) FROM t").duckdb_sql
+    assert sql == "SELECT a[n], LIST_SORT(a) FROM t"
+
+
+def _nested(form: str, depth: int) -> str:
+    inner = "a"
+    for _ in range(depth):
+        inner = form.format(inner)
+    return f"CREATE TABLE t (a ARRAY, n INT); SELECT {inner} FROM t"
+
+
+_FORMS = ["ARRAY_SORT({})", "ARRAY_MAX(ARRAY_SORT({}))", "ARRAY_SORT(ARRAY_DISTINCT({}))", "a[{}[0]::INT]"]
+
+
+@pytest.mark.parametrize("form", _FORMS)
+def test_the_sql_grows_linearly_with_nesting(form: str) -> None:
+    four, eight, sixteen = (len(sf.translate(_nested(form, d)).duckdb_sql) for d in (4, 8, 16))
+    assert sixteen - eight <= 2 * (eight - four) + 200
+
+
+@pytest.mark.parametrize("form", _FORMS[:2])
+def test_the_time_to_rewrite_grows_linearly_with_nesting(form: str) -> None:
+    # As in test_snowflake_array_nesting: 8 rewrites a sample, 16 levels against 4
+    def took(depth: int) -> float:
+        code = _nested(form, depth)
+        start = time.thread_time()
+        for _ in range(8):
+            sf.translate(code)
+        return time.thread_time() - start
+    four, sixteen = min(took(4) for _ in range(2)), min(took(16) for _ in range(2))
+    assert sixteen < 8 * four + 0.1

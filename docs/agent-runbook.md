@@ -58,7 +58,7 @@ Text in `<angle brackets>` stands for a value filled in when the message is writ
 - **Message** (`leases.py`, run error): `The lease on <table> expired while writing, so another writer may have overlapped. Check the table's history before running it again.`
 - **Message** (`leases.py`, run error): `The lease on <table> couldn't be renewed, so another writer could take it over during the commit. Nothing was written; run it again.`
 
-**Means.** Before writing a table, KratosForge takes a lease on it so that two writers never commit at once. The second message is the safe case: the commit was stopped before anything was written. The first message means the lease lapsed while the write was running.
+**Means.** Before writing a table, KratosForge takes a lease on it so that two writers never commit at once. The second message is the safe case: the commit was stopped before anything was written. The first message means the lease lapsed while the write was running. A renewal that OneLake took but whose answer timed out, as can happen while a large upload fills the line, no longer counts as a lapse: the writer sees its own mark in the lease file and renews it again.
 
 **Check first.** For the first message, open the table's Delta history (`DESCRIBE HISTORY`, or the table's history in the app). Look for a second commit from another writer in the same minutes.
 

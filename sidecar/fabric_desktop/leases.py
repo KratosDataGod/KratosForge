@@ -332,14 +332,16 @@ class Leases:
         self.backend, self.owner, self.ttl, self.wait = backend, owner, ttl, wait
         self.clock, self.sleep = clock, sleep
 
-    def _body(self, now: float | None = None) -> bytes:
+    def _body(self, now: float | None = None, hold: str | None = None) -> bytes:
         """A lease body that expires ``ttl`` after ``now``. The holder passes the time it started the
         write, and counts the lease as renewed from that same time, never from when the write ended:
-        a slow write then can't make the holder think the lease runs longer than the file says."""
+        a slow write then can't make the holder think the lease runs longer than the file says.
+        ``hold``: this hold's own mark, so a renewal whose answer was lost can tell the file is still its own."""
         now = self.clock() if now is None else now
         return json.dumps({"owner": self.owner, "host": socket.gethostname(), "pid": os.getpid(),
                            "acquired_at": dt.datetime.fromtimestamp(now, dt.timezone.utc).isoformat(),
-                           "expires": now + self.ttl, "ttl": self.ttl}).encode()
+                           "expires": now + self.ttl, "ttl": self.ttl,
+                           **({"hold": hold} if hold else {})}).encode()
 
     def _expires(self, stored: Stored) -> tuple[float, str]:
         try:
@@ -353,18 +355,18 @@ class Leases:
             # (too deep, a number too big to count with) runs out the same way.
             return stored.modified + self.ttl, "?"
 
-    def try_acquire(self, key: str, now: float | None = None) -> str | None:
+    def try_acquire(self, key: str, now: float | None = None, hold: str | None = None) -> str | None:
         """The new lease's etag, or None while someone else holds a live lease. Its body expires
-        ``ttl`` after ``now`` (the time the caller started; now by default)."""
+        ``ttl`` after ``now`` (the time the caller started; now by default) and carries ``hold``."""
         now = self.clock() if now is None else now
-        etag = self.backend.create(key, self._body(now))
+        etag = self.backend.create(key, self._body(now, hold))
         if etag:
             return etag
         stored = self.backend.read(key)
         if stored is None:
-            return self.backend.create(key, self._body(now))  # released just now
+            return self.backend.create(key, self._body(now, hold))  # released just now
         if self._expired(stored):
-            return self.backend.replace(key, self._body(now), stored.etag)  # take over an expired lease
+            return self.backend.replace(key, self._body(now, hold), stored.etag)  # take over an expired lease
         return None
 
     def _expired(self, stored: Stored) -> bool:
@@ -421,13 +423,14 @@ class Leases:
         its length, release it after. Raises LeaseBusy when it stays taken."""
         deadline = self.clock() + self.wait
         delay = 1.0
-        while (etag := self.try_acquire(key, started := self.clock())) is None:
+        mark = uuid.uuid4().hex
+        while (etag := self.try_acquire(key, started := self.clock(), mark)) is None:
             if self.clock() >= deadline:
                 raise LeaseBusy(f"{key} is being written by {self._holder_and_host(key) or 'another writer'}, so "
                                 f"nothing was written. Run it again once that write has finished")
             self.sleep(delay)
             delay = min(delay * 2, 15)
-        held = Held(self, key, etag, started)
+        held = Held(self, key, etag, started, mark)
         held.start()
         token = _HELD.set(_HELD.get() + (held,))
         try:
@@ -441,8 +444,8 @@ class Leases:
 
 
 class Held:
-    def __init__(self, leases: Leases, key: str, etag: str, renewed: float | None = None):
-        self.leases, self.key, self.etag = leases, key, etag
+    def __init__(self, leases: Leases, key: str, etag: str, renewed: float | None = None, mark: str | None = None):
+        self.leases, self.key, self.etag, self.mark = leases, key, etag, mark
         self.lost = False
         # When the lease's current expiry was counted from: the start of the write that set it.
         self._renewed = leases.clock() if renewed is None else renewed
@@ -460,20 +463,49 @@ class Held:
                             f"during the commit. Nothing was written; run it again.")
 
     def _renew(self) -> None:
-        while not self._stop.wait(self.leases.ttl / 3):
+        beat = self.leases.ttl / 3
+        wait, failed = beat, 0
+        while not self._stop.wait(wait):
             started = self.leases.clock()
             try:
-                etag = self.leases.backend.replace(self.key, self.leases._body(started), self.etag)
-            except Exception:  # noqa: BLE001 - a network blip: try again at the next beat while the lease has time
+                etag = self.leases.backend.replace(self.key, self.leases._body(started, self.mark), self.etag)
+                if etag is None:
+                    etag = self._still_ours(started)
+            except Exception:  # noqa: BLE001 - a network blip: try again soon while the lease has time
                 if self.leases.clock() - self._renewed >= self.leases.ttl:
                     # Unrenewed past its length: another writer may have taken it over by now.
                     self.lost = True
                     return
+                # Sooner than the next beat (2, 4, 8 s...): an upload filling the line can make a few
+                # renewals in a row miss their timeout, and each try counts (WR-834).
+                failed += 1
+                wait = min(beat, 2.0 ** failed)
                 continue
             if etag is None:
                 self.lost = True
                 return
             self.etag, self._renewed = etag, started  # the file expires ttl after started, not after now
+            wait, failed = beat, 0
+
+    def _still_ours(self, started: float) -> str | None:
+        """After a renewal found the file changed: whether the change was this hold's own renewal whose answer
+        was lost (it timed out after OneLake took it, WR-834), and if so the file renewed again, its etag. The
+        file is ours when its body carries this hold's mark, or is empty (a renewal between its create and
+        flush): no other writer can take the lease over before it runs out, ttl after the last renewal, and the
+        caller checks that first. Any other body is another writer's: None."""
+        if not self.mark or self.leases.clock() - self._renewed >= self.leases.ttl:
+            return None
+        stored = self.leases.backend.read(self.key)
+        if stored is None:
+            return None
+        if stored.data:
+            try:
+                body = json.loads(stored.data)
+            except (ValueError, RecursionError):
+                return None
+            if not isinstance(body, dict) or body.get("hold") != self.mark:
+                return None
+        return self.leases.backend.replace(self.key, self.leases._body(started, self.mark), stored.etag)
 
     def stop(self) -> None:
         self._stop.set()

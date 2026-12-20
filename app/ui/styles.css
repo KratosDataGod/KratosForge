@@ -4787,3 +4787,8 @@ html[data-motion="on"] .tree-ach.earned .tree-ach-badge { filter: drop-shadow(0 
 .as-fab-runs { color: var(--warn); font-weight: 600; }
 .as-fab-diff .add { color: var(--ok); }
 .as-fab-diff .del { color: var(--danger); }
+
+/* WR-455: Declare in the project (workloads.js) */
+.callout.wl-declare { align-items: flex-start; margin: 12px 0 8px; }
+.wl-diff { margin: 0; padding: 6px 8px; border-radius: var(--r-sm); background: var(--hover); font-size: 12px; white-space: pre-wrap; }
+.wl-diff-add { color: var(--ok); }

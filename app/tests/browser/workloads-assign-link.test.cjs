@@ -10,14 +10,14 @@ const { test, before, after, beforeEach } = require("node:test");
 const assert = require("node:assert");
 const { playwright, openApp, startupReads, axeSource, axeFindings } = require("./harness.cjs");
 // axe covers dialogs (#1673, ui.test.cjs): the cases below run axe while these are open.
-// axe covers dialogs: meta.js:confirmDialog, workloads.js:confirmLink, workloads.js:ownershipDialog
+// axe covers dialogs: meta.js:confirmDialog, workloads.js:confirmLink, workloads.js:ownershipDialog, workloads.js:declareCriticalityDialog
 
 let app;
 const skip = !playwright && "Playwright is not installed";
 const page = () => app.page;
 const ME = "chris@contoso.com";
 const READS = ["workload_detail"];
-const WRITES = ["workload_assign", "workload_link", "workload_unlink", "workload_act", "risk_ack"];
+const WRITES = ["workload_assign", "workload_link", "workload_unlink", "workload_act", "risk_ack", "workload_declare_criticality"];
 const ROLES = ["team", "technical_owner", "business_contact", "support_contact"];  // workloads/model.py ROLES
 const ROLE_LABELS = { team: "Team", technical_owner: "Technical owner", business_contact: "Business contact",
   support_contact: "Support contact" };  // workloads/model.py ROLE_LABELS
@@ -32,6 +32,7 @@ const copy = (x) => JSON.parse(JSON.stringify(x));
 // found from that run (inventory.notebook_link); silver.orders declares its team and technical owner in Git.
 const DAILY = "notebook:daily_sales", ORDERS = "notebook:orders_clean", WEEKLY = "notebook:weekly_report";
 const ENTITY = "meta:sales:silver.orders";
+const ENTITY_FILE = "entities/silver.orders.toml";
 const WS = { workspace_id: "0b6f3c2a-5d1e-4f7a-9c8b-1a2b3c4d5e6f", workspace_name: "Sales Dev" };
 const DAILY_ITEM = "7d1c0e9a-2b3f-4a5c-8d6e-0f1a2b3c4d5e", ORDERS_ITEM = "9e8d7c6b-5a4f-4e3d-2c1b-0a9f8e7d6c5b";
 const WEEKLY_ITEM = "3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f";
@@ -47,7 +48,9 @@ function fresh() {
     // workloads/store.py: link rows by notebook name.
     links: { daily_sales: { notebook: "daily_sales", ...WS, item_id: DAILY_ITEM, how: "manual", by: ME, at: at(-3600) } },
     // inventory.meta_workloads: {role: (value, where)} from project.toml and the entity file.
-    declared: { team: ["Sales data team", "project.toml"], technical_owner: ["dana@contoso.com", "entity file"] },
+    declared: { team: ["Sales data team", "project.toml"], technical_owner: ["dana@contoso.com", "entities/silver.orders.toml"] },
+    // The entity file's [objectives] criticality (WR-455); none until declared.
+    declaredCriticality: "",
     history: [],
     notebooks: ["daily_sales", "orders_clean", "weekly_report"],  // the files NotebookStore.list finds
     inventory: [DAILY, ORDERS, WEEKLY, ENTITY],
@@ -83,7 +86,12 @@ function detail(id) {
     throw new Error("NotInInventory: That workload isn't in the inventory any more. It may have been renamed, deleted, or be in a workspace this app no longer reads.");
   }
   const assigned = db.assignments[id] || {};
-  const crit = assigned.criticality ? { value: assigned.criticality.value, source: "assigned", where: "on this PC" } : null;
+  // inventory._declared_criticality: the entity file's value wins, with any copy on this PC as local.
+  const file = id === ENTITY ? ENTITY_FILE : undefined;
+  const local = assigned.criticality?.value;
+  const crit = id === ENTITY && db.declaredCriticality
+    ? { value: db.declaredCriticality, source: "declared", where: ENTITY_FILE, file: ENTITY_FILE, ...(local ? { local } : {}) }
+    : local ? { value: local, source: "assigned", where: "on this PC", ...(file ? { file } : {}) } : null;
   const tags = assigned.tags?.value || [];
   const findings = [];
   const add = (level, kind, title, text, evidence, next) => findings.push({ level, kind, title, text, evidence, next, env: null });
@@ -146,7 +154,7 @@ const mocks = {
     const w = detail(id);
     const declared = Object.keys(changes).find((r) => w.owners[r]?.source === "declared");
     if (declared) {
-      throw new Error(`ValueError: ${ROLE_LABELS[declared]} is set in the ${w.owners[declared].where}, so change it there. What's in the project's files wins over this PC.`);
+      throw new Error(`ValueError: ${ROLE_LABELS[declared]} is set in ${w.owners[declared].where}, so change it there. What's in the project's files wins over this PC.`);
     }
     for (const [field, value] of Object.entries(changes)) {
       if (![...ROLES, "criticality", "tags"].includes(field)) throw new Error(`ValueError: ${field} can't be assigned`);
@@ -157,6 +165,16 @@ const mocks = {
       else delete row[field];
       db.history.push({ wid: id, field, by: ME, at: at(0) });
     }
+    return detail(id);
+  },
+  // workload_service.workload_declare_criticality: only a metadata entity; the file is written, then the copy
+  // on this PC is cleared when asked.
+  workload_declare_criticality: ({ id, criticality, remove_local }) => {
+    refuse("workload_declare_criticality");
+    if (id !== ENTITY) throw new Error("ValueError: Only a table in a metadata project can have its criticality declared in the project.");
+    if (!CRITICALITY.includes(criticality)) throw new Error(`ValueError: criticality is one of ${CRITICALITY.join(", ")}`);
+    db.declaredCriticality = criticality;
+    if (remove_local && db.assignments[id]?.criticality) delete db.assignments[id].criticality;
     return detail(id);
   },
   // workload_service.workload_link: the notebook must exist on this PC (NotebookStore.load), then a hand-made link.
@@ -271,9 +289,9 @@ test("a role the project's files declare can't be edited and is never sent", { s
   await openPage(ENTITY);
   const from = app.calls.length;
   const dialog = await editOwnership("silver.orders");
-  for (const [label, where] of [["Team", "project.toml"], ["Technical owner", "entity file"]]) {
+  for (const [label, where] of [["Team", "project.toml"], ["Technical owner", "entities/silver.orders.toml"]]) {
     assert.ok(await dialog.getByRole("textbox", { name: label }).isDisabled(), label);
-    assert.match(await dialog.innerText(), new RegExp(`Set in the ${where.replace(".", "\\.")}\\. Change it there\\.`));
+    assert.match(await dialog.innerText(), new RegExp(`Set in ${where.replaceAll(".", "\\.")}\\. Change it there\\.`));
   }
   await dialog.getByRole("textbox", { name: "Support contact" }).fill("  oncall@contoso.com ");
   await dialog.getByRole("button", { name: "Save" }).click();
@@ -309,7 +327,7 @@ test("assign refusals read as a sentence and keep the dialog with what was typed
   await dialog.getByRole("textbox", { name: "Business contact" }).fill("frank@contoso.com");
   await dialog.getByRole("button", { name: "Save" }).click();
   let said = await toastText();
-  assert.strictEqual(said.split("\n")[0], "Not saved: Business contact is set in the project.toml, so change it there. What's in the project's files wins over this PC.");
+  assert.strictEqual(said.split("\n")[0], "Not saved: Business contact is set in project.toml, so change it there. What's in the project's files wins over this PC.");
   assert.strictEqual(await dialog.getByRole("textbox", { name: "Business contact" }).inputValue(), "frank@contoso.com");
   // The workload left the inventory (renamed or deleted since the page was read): NotInInventory.
   db.inventory = db.inventory.filter((x) => x !== ENTITY);
@@ -321,6 +339,93 @@ test("assign refusals read as a sentence and keep the dialog with what was typed
   assert.strictEqual(await dialog.count(), 1);
   assert.deepStrictEqual(writes(from).map((c) => c.params), [
     { id: ENTITY, changes: { business_contact: "frank@contoso.com" } }, { id: ENTITY, changes: { business_contact: "frank@contoso.com" } }]);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+});
+
+// ---------- WR-455: declare criticality in the project
+
+const declareBox = () => page().locator(".page.wl-page .wl-declare");
+const declareDialog = () => page().getByRole("dialog", { name: "Declare criticality in the project?" });
+async function startDeclare() {
+  await openPage(ENTITY, "Agents can't see this criticality.");
+  await declareBox().getByRole("button", { name: "Declare in the project" }).click();
+  await declareDialog().waitFor();
+  return declareDialog();
+}
+
+test("a criticality kept only on this PC warns that agents can't see it; a notebook's doesn't", { skip }, async () => {
+  const shown = await openPage(ENTITY, "Agents can't see this criticality.");
+  assert.deepStrictEqual(shown.ownership.find((r) => r[0] === "Criticality"), ["Criticality", "high", "on this PC"]);
+  assert.strictEqual(await declareBox().innerText(), "Agents can't see this criticality. It's kept on this PC only, so incidents agents "
+    + "open for silver.orders get no criticality and may rank below this app's incidents for the same table. Declare it in the project "
+    + "so everyone uses the same value.\nDeclare in the project");
+  db.assignments[DAILY].criticality = { value: "high", set_by: ME, set_at: at(0) };
+  const nb = await openPage(DAILY, "high");
+  assert.ok(!nb.text.includes("Agents can't see"), "a notebook isn't evaluated by agents from a project file");
+});
+
+test("Declare shows the file and the one line, sends that value and the copy's removal, and the page shows it declared", { skip }, async () => {
+  const from = app.calls.length;
+  const dialog = await startDeclare();
+  const text = await dialog.innerText();
+  assert.match(text, /This adds one line to the table's entity file\. Nothing is sent anywhere\./);
+  assert.match(text, /entities\/silver\.orders\.toml/);
+  assert.match(text, /\[objectives\]\n\+ criticality = "high"/);
+  assert.ok(await dialog.getByRole("checkbox", { name: "Also remove the copy on this PC" }).isChecked());
+  await dialog.getByRole("button", { name: "Declare High" }).click();
+  await dialog.waitFor({ state: "detached" });
+  assert.deepStrictEqual(writes(from), [{ method: "workload_declare_criticality",
+    params: { id: ENTITY, criticality: "high", remove_local: true } }]);
+  const shown = await pageNow(ENTITY, null, "Agents can't see");
+  assert.deepStrictEqual(shown.ownership.find((r) => r[0] === "Criticality"), ["Criticality", "high", ENTITY_FILE]);
+  assert.match(await toastText(), /^Declared in entities\/silver\.orders\.toml\. Commit and push it on the Git page\./);
+  const edit = await editOwnership("silver.orders");
+  assert.ok(await edit.getByRole("combobox", { name: "Criticality" }).isDisabled());
+  assert.match(await edit.innerText(), /Set in entities\/silver\.orders\.toml\. Change it there\./);
+  await edit.getByRole("button", { name: "Cancel" }).click();
+});
+
+test("keeping the copy on this PC sends remove_local false; Cancel sends nothing", { skip }, async () => {
+  const from = app.calls.length;
+  let dialog = await startDeclare();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await dialog.waitFor({ state: "detached" });
+  assert.deepStrictEqual(writes(from), []);
+  dialog = await startDeclare();
+  await dialog.getByRole("checkbox", { name: "Also remove the copy on this PC" }).uncheck();
+  await dialog.getByRole("button", { name: "Declare High" }).click();
+  await dialog.waitFor({ state: "detached" });
+  assert.deepStrictEqual(writes(from), [{ method: "workload_declare_criticality",
+    params: { id: ENTITY, criticality: "high", remove_local: false } }]);
+});
+
+test("a declared value that differs from this PC's wins; Edit clears the copy on this PC", { skip }, async () => {
+  db.declaredCriticality = "critical";
+  const shown = await openPage(ENTITY, "isn't used");
+  assert.deepStrictEqual(shown.ownership.find((r) => r[0] === "Criticality"),
+    ["Criticality", "critical High on this PC isn't used", ENTITY_FILE]);
+  assert.match(shown.text, /The declared value wins in the app and in agents\. To clear High on this PC, use Edit\./);
+  assert.ok(!shown.text.includes("Agents can't see"));
+  const from = app.calls.length;
+  const dialog = await editOwnership("silver.orders");
+  const box = dialog.getByRole("combobox", { name: "Criticality on this PC" });
+  assert.strictEqual(await box.inputValue(), "high");
+  assert.match(await dialog.innerText(), /Set in entities\/silver\.orders\.toml, which wins\. Clear this to remove the copy on this PC\./);
+  await box.selectOption("");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await dialog.waitFor({ state: "detached" });
+  assert.deepStrictEqual(writes(from), [{ method: "workload_assign", params: { id: ENTITY, changes: { criticality: "" } } }]);
+  await pageNow(ENTITY, null, "isn't used");
+});
+
+test("a declare refusal reads as a sentence and the dialog stays", { skip }, async () => {
+  const dialog = await startDeclare();
+  fail.workload_declare_criticality = "ValueError: Not saved: the file isn't valid TOML (Expected '=' after a key in a key/value pair (at line 3, column 5))";
+  await dialog.getByRole("button", { name: "Declare High" }).click();
+  const said = await toastText();
+  assert.match(said, /^Not declared: Not saved: the file isn't valid TOML/);
+  assert.doesNotMatch(said, /ValueError/);
+  assert.strictEqual(await dialog.count(), 1);
   await dialog.getByRole("button", { name: "Cancel" }).click();
 });
 
@@ -467,6 +572,10 @@ test("axe finds nothing serious on a workload page and its dialogs", { skip: ski
   await page().evaluate(() => closeDialog());
   await startUnlink();
   await check("unlink dialog", "#dialog-root .dialog");
+  await page().evaluate(() => closeDialog());
+  await startDeclare();
+  await check("entity page with the declare warning", ".page.wl-page");
+  await check("declare dialog", "#dialog-root .dialog");
 });
 
 test("no page errors", { skip }, () => assert.deepStrictEqual(app.errors, []));

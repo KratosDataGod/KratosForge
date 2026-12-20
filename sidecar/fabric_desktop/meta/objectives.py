@@ -13,6 +13,9 @@ its only objective. The run log is the evidence, as for freshness.
 
 from __future__ import annotations
 
+import json
+import re
+import tomllib
 from typing import Any
 
 CRITICALITY = ("critical", "high", "standard", "low")
@@ -73,3 +76,45 @@ def success(obj: dict[str, Any], runs: list[dict[str, Any]]) -> dict[str, Any]:
         status = "met" if rate is not None and rate >= obj["success_rate"] else "breached"
     return {"status": status, "rate": rate, "counted": len(counted), "ok": ok, "target": obj["success_rate"],
             "window": obj["runs"], "expected": f"{obj['success_rate']:g} % of the last {obj['runs']} runs succeed"}
+
+
+_OBJECTIVES_HEADER = re.compile(r"^\s*\[\s*objectives\s*\]\s*(#.*)?$")
+_ANY_HEADER = re.compile(r"^\s*\[")
+_CRITICALITY_LINE = re.compile(r"^\s*criticality\s*=")
+
+
+def with_criticality(text: str, criticality: str) -> str:
+    """The entity file ``text`` with ``[objectives] criticality`` set to ``criticality`` and every other line as
+    it was (WR-455, "Declare in the project"): the line replaced where the [objectives] table has one, added
+    under its header where it hasn't, or a new [objectives] table at the end. ValueError when the value isn't
+    one of CRITICALITY, or the file sets objectives in a way that can't be changed line by line (an inline
+    table, dotted keys, a value over several lines): then nothing is changed."""
+    if criticality not in CRITICALITY:
+        raise ValueError(f"criticality is one of {', '.join(CRITICALITY)}")
+    before = tomllib.loads(text)
+    lines = text.splitlines()
+    line = f"criticality = {json.dumps(criticality)}"
+    head = next((i for i, x in enumerate(lines) if _OBJECTIVES_HEADER.match(x)), None)
+    if head is None:
+        out_lines = [*lines, *([""] if lines and lines[-1].strip() else []), "[objectives]", line]
+    else:
+        end = next((i for i in range(head + 1, len(lines)) if _ANY_HEADER.match(lines[i])), len(lines))
+        at = next((i for i in range(head + 1, end) if _CRITICALITY_LINE.match(lines[i])), None)
+        out_lines = list(lines)
+        if at is None:
+            out_lines.insert(head + 1, line)
+        else:
+            out_lines[at] = line
+    out = "\n".join(out_lines) + "\n"
+    want = dict(before)
+    objectives = want.get("objectives")
+    want["objectives"] = {**(objectives if isinstance(objectives, dict) else {}), "criticality": criticality}
+    try:
+        after = tomllib.loads(out)
+    except tomllib.TOMLDecodeError:
+        after = None
+    if after != want:
+        raise ValueError("Criticality wasn't declared, because the entity file sets its objectives in a way "
+                         "KratosForge can't change line by line. Add criticality = \"" + criticality + "\" under "
+                         "[objectives] in the file yourself, then save it.")
+    return out

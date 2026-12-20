@@ -349,12 +349,49 @@ function ownershipTable(w) {
         : h("span", { class: "muted-text" }, "Not set")),
       h("td", { class: "muted-text small" }, x ? (x.source === "declared" ? x.where : "on this PC") : ""));
   });
+  const c = w.criticality;
+  const declared = c?.source === "declared";
+  const unused = declared && c.local && c.local !== c.value ? c.local : "";  // WR-455: the project's value wins
   rows.push(h("tr", {}, h("td", { class: "muted-text" }, "Criticality"),
-    h("td", {}, w.criticality?.value || h("span", { class: "muted-text" }, "Not set")),
-    h("td", { class: "muted-text small" }, w.criticality ? "on this PC" : "")));
+    h("td", {}, c?.value ? [c.value, unused ? " " : null, unused ? h("span", { class: "pill-s neu" }, `${wlCap(unused)} on this PC isn't used`) : null]
+      : h("span", { class: "muted-text" }, "Not set")),
+    h("td", { class: "muted-text small" }, c ? (declared ? c.where : "on this PC") : "")));
   if ((w.tags || []).length) rows.push(h("tr", {}, h("td", { class: "muted-text" }, "Tags"), h("td", {}, w.tags.join(", ")), h("td", {})));
+  // WR-455: an agent can't see a criticality kept on this PC, so offer to declare it in the project.
+  const agentsBlind = w.kind === "meta_entity" && c?.source === "assigned" && c.file;
   return h("div", {}, h("table", { class: "mini" }, h("tbody", {}, rows)),
-    h("p", { class: "muted-text small" }, "Roles in the project's files win and are changed there. Others are kept on this PC only."));
+    agentsBlind ? h("div", { class: "callout git-warn small wl-declare", role: "note" },
+      h("div", {}, h("strong", {}, "Agents can't see this criticality."),
+        ` It's kept on this PC only, so incidents agents open for ${w.name} get no criticality and may rank below this app's `
+        + "incidents for the same table. Declare it in the project so everyone uses the same value."),
+      h("span", { class: "spacer" }), btn("Declare in the project", null, () => declareCriticalityDialog(w), "tool outline")) : null,
+    h("p", { class: "muted-text small" }, "Roles in the project's files win and are changed there. Others are kept on this PC only."),
+    unused ? h("p", { class: "muted-text small" }, `The declared value wins in the app and in agents. To clear ${wlCap(unused)} on this PC, use Edit.`) : null);
+}
+
+const wlCap = (s) => s ? s[0].toUpperCase() + s.slice(1) : s;
+
+// WR-455: write the criticality kept on this PC into the table's entity file, under [objectives], so the app
+// and agents use one value. The engine runs the project's save check first; nothing is sent anywhere.
+function declareCriticalityDialog(w) {
+  const value = w.criticality.value;
+  const file = w.criticality.file;
+  const remove = h("input", { type: "checkbox", checked: true });
+  const declare = async () => {
+    const next = await attempt(() => rpc("workload_declare_criticality", { id: w.id, criticality: value, remove_local: remove.checked }),
+      "Not declared");
+    if (next) { closeDialog(); wlPage.detail = next; render(); toast(`Declared in ${file}. Commit and push it on the Git page.`); }
+  };
+  showDialog("Declare criticality in the project?", h("div", { class: "wl-form" },
+    h("p", { class: "text" }, "This adds one line to the table's entity file. Nothing is sent anywhere. Commit and push it on the "
+      + "Git page as usual, and agents use it from their next check after it's merged."),
+    h("table", { class: "mini" }, h("tbody", {},
+      h("tr", {}, h("td", { class: "muted-text" }, "File"), h("td", {}, h("code", {}, file))),
+      h("tr", {}, h("td", { class: "muted-text" }, "Change"), h("td", {}, h("pre", { class: "wl-diff" }, "[objectives]\n",
+        h("span", { class: "wl-diff-add" }, `+ criticality = "${value}"`)))),
+      h("tr", {}, h("td", { class: "muted-text" }, "Checks"), h("td", {}, "The project's save check runs before it's written.")))),
+    h("label", { class: "check" }, remove, " Also remove the copy on this PC")),
+  [btn("Cancel", null, closeDialog, "tool outline"), btn(`Declare ${wlCap(value)}`, null, declare, "tool primary")]);
 }
 
 function ownershipDialog(w) {
@@ -366,11 +403,17 @@ function ownershipDialog(w) {
     inputs[role] = h("input", { value: x?.value || "", disabled: declared ? true : null,
       placeholder: role === "team" ? "A team or group" : "A name or email" });
     return h("label", { class: "field" }, label, inputs[role],
-      declared ? h("span", { class: "muted-text small" }, `Set in the ${x.where}. Change it there.`) : null);
+      declared ? h("span", { class: "muted-text small" }, `Set in ${x.where}. Change it there.`) : null);
   });
-  const crit = h("select", {}, h("option", { value: "" }, "Not set"),
-    ["critical", "high", "standard", "low"].map((c) => h("option", { value: c, selected: w.criticality?.value === c ? true : null },
-      c[0].toUpperCase() + c.slice(1))));
+  // WR-455: a criticality the entity file declares wins. Edit then only clears a copy still kept on this PC.
+  const declaredCrit = w.criticality?.source === "declared" ? w.criticality : null;
+  const localCrit = declaredCrit ? declaredCrit.local || "" : w.criticality?.value || "";
+  const crit = h("select", { disabled: declaredCrit && !localCrit ? true : null }, h("option", { value: "" }, "Not set"),
+    ["critical", "high", "standard", "low"].map((c) => h("option", { value: c,
+      selected: (declaredCrit && !localCrit ? declaredCrit.value : localCrit) === c ? true : null }, c[0].toUpperCase() + c.slice(1))));
+  const critNote = !declaredCrit ? null : h("span", { class: "muted-text small" }, localCrit
+    ? `Set in ${declaredCrit.where}, which wins. Clear this to remove the copy on this PC.`
+    : `Set in ${declaredCrit.where}. Change it there.`);
   const tags = h("input", { value: (w.tags || []).join(", "), placeholder: "finance, daily" });
   const save = async () => {
     const changes = {};
@@ -379,7 +422,7 @@ function ownershipDialog(w) {
       const value = inputs[role].value.trim();
       if (value !== (o[role]?.value || "")) changes[role] = value;
     }
-    if (crit.value !== (w.criticality?.value || "")) changes.criticality = crit.value;
+    if (!crit.disabled && crit.value !== localCrit) changes.criticality = crit.value;
     const tagList = tags.value.split(",").map((t) => t.trim()).filter(Boolean);
     if (tagList.join(",") !== (w.tags || []).join(",")) changes.tags = tagList;
     if (!Object.keys(changes).length) return closeDialog();
@@ -387,7 +430,8 @@ function ownershipDialog(w) {
     if (next) { closeDialog(); wlPage.detail = next; render(); toast("Saved on this PC."); }
   };
   showDialog(`Ownership of ${w.name}`, h("div", { class: "wl-form" }, fields,
-    h("label", { class: "field" }, "Criticality", crit), h("label", { class: "field" }, "Tags, separated by commas", tags),
+    h("label", { class: "field" }, declaredCrit && localCrit ? "Criticality on this PC" : "Criticality", crit, critNote),
+    h("label", { class: "field" }, "Tags, separated by commas", tags),
     h("p", { class: "muted-text small" }, "Kept on this PC. Clear a box to remove it. Each change is recorded with your name.")),
   [btn("Cancel", null, closeDialog, "tool outline"), btn("Save", null, save, "tool primary")]);
 }

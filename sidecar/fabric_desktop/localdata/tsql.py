@@ -2318,13 +2318,18 @@ def _text_as_number(node: exp.Expression, side: str, to: exp.DataType) -> None:
 
 def _floats_joined(node: exp.Expression, info: exp.Expression) -> list[str]:
     """``CONCAT`` and ``CONCAT_WS`` write a float as text in T-SQL's style 0 (``0.333333``), as a CAST to text does;
-    DuckDB writes its shortest exact form. An argument whose type can't be told is left as it is, with a note."""
+    DuckDB writes its shortest exact form. A datetime2(n) or time(n) keeps its n digits of a second, zeros too. An argument whose type can't be told is left as it is, with a note."""
     notes = []
     for arg, typed in zip(list(node.expressions), info.expressions, strict=True):
         if _is(typed.type, _FLOATS) and not _written_decimal(arg):  # 1.50 is a decimal: '1.50' (WR-210)
             arg.replace(_float_text(arg.copy()))
         elif _is(typed.type, _BITS):
             arg.replace(_bit_text(arg.copy()))
+        elif (digits := _fraction_digits(typed.type)) is not None:
+            # WR-807: a datetime2(n) or time(n) with its n digits of a second, as a CAST to text writes it
+            arg.replace(_time_text(arg.copy(), typed.type, digits))
+        elif _is(typed.type, {exp.DataType.Type.DATETIME, exp.DataType.Type.SMALLDATETIME}) or tsql_types.is_rounded(arg):
+            arg.replace(_style_0_text(arg.copy()))  # a datetime as text is style 0, as a CAST writes it (WR-807)
         elif _unknown(typed.type) and not isinstance(arg, (exp.Literal, exp.Null)):
             notes.append(f"Couldn't tell the type of {arg.sql(dialect='tsql')} in {node.sql(dialect='tsql')}: a float "
                          "there is written as DuckDB does (0.3333333333333333), and T-SQL writes at most 6 "
@@ -2618,9 +2623,17 @@ def _sized_text(node: exp.Expression, source: exp.DataType | None) -> None:
 _STARRED = {exp.DataType.Type.INT, exp.DataType.Type.SMALLINT, exp.DataType.Type.TINYINT, exp.DataType.Type.UTINYINT}
 
 
+# WR-807: a datetime2(n) table column as DuckDB holds it, and as sqlglot types it (a DATEADD on it too, which keeps its
+# type in T-SQL). A warehouse table's datetime2 keeps at most 6 digits (tsql_types refuses 7), and datetime is refused
+# there, so a TIMESTAMP column is a datetime2(6); TIMESTAMP_MS is datetime2(3) and TIMESTAMP_S datetime2(0).
+_HELD_DIGITS = {exp.DataType.Type.TIMESTAMPNTZ: 6, exp.DataType.Type.TIMESTAMP_MS: 3, exp.DataType.Type.TIMESTAMP_S: 0}
+
+
 def _fraction_digits(source: exp.DataType | None) -> int | None:
     """A datetime2(n) or time(n): T-SQL shows n digits of a second as text, zeros too; with no n written it is 7
     (WR-258: datetime2 and time are datetime2(7) and time(7), and CAST(x AS VARCHAR) writes 7 digits)."""
+    if isinstance(source, exp.DataType) and source.this in _HELD_DIGITS:
+        return _HELD_DIGITS[source.this]
     if not (isinstance(source, exp.DataType) and source.this in (exp.DataType.Type.DATETIME2, exp.DataType.Type.TIME)):
         return None
     if not source.expressions:

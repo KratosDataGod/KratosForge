@@ -768,8 +768,13 @@ function showRunResults(results, decision) {
     r.maintenance === "queued" ? h("span", { class: "pill-s info", title: "Fabric's table maintenance job: OPTIMIZE with V-Order, then VACUUM" }, "Optimize queued") : null,
     r.maintenance === "Failed" ? h("span", { class: "pill-s wrn", title: r.maintenance_message }, "Optimize not started") : null,
     r.maintenance === "skipped" ? h("span", { class: "pill-s wrn", title: r.maintenance_message }, "Not optimized (capacity warning)") : null,
+    r.maintenance === "not_started" ? h("span", { class: "pill-s neu", title: r.maintenance_message }, "Optimize skipped") : null,
+    r.lineage === "sent" ? h("span", { class: "pill-s info", title: r.lineage_message }, "Lineage sent (Preview)") : null,
+    r.lineage === "not sent" ? h("span", { class: "pill-s wrn", title: r.lineage_message }, "Lineage not sent") : null,
     r.run_id && r.status !== "needs_decision" ? btn("Details", null, () => showRun(r.run_id), "tool link small") : null));
   const actions = [btn("Close", null, closeDialog, decision ? "tool outline" : "tool primary")];
+  // WR-695: a project names the catalog address, but this PC sends to a host only once the person says yes.
+  if (previewShown()) [...new Set(results.map((r) => r.lineage_host).filter(Boolean))].forEach((host) => actions.unshift(btn(`Allow ${host}`, null, () => allowLineageHost(host), "tool outline")));
   let body = h("div", { class: "scroll" }, rows);
   if (decision) {
     const opts = decision.options;
@@ -787,6 +792,14 @@ function showRunResults(results, decision) {
   }
   const ok = results.filter((r) => r.status === "ok").length;
   showDialog(decision ? "One table needs a decision" : `${ok} of ${results.length} succeeded`, body, actions);
+}
+
+async function allowLineageHost(host) {
+  if (!(await confirmDialog(`Send lineage to ${host}?`,
+    "From now on, each run on this PC sends this host the run's lineage: table and column names, where each table is kept, the tables it read and its derive expressions. No rows or files are sent. The address comes from this project's environments.toml. Allow it only if you trust this host.",
+    "Allow"))) return;
+  const res = await metaCall("meta_allow_lineage_host", { host }, "Host not allowed");
+  if (res) toast(`Runs on this PC now send lineage to ${res.host}. Run again to send this run's lineage.`);
 }
 
 async function showRun(runId, env = state.meta.env) {
@@ -1517,17 +1530,23 @@ async function renderHealthTab(body) {
     toast(hl.local ? "Compacting on this PC..." : "Starting Fabric's table maintenance...");
     const res = await metaCall("meta_optimize", { env: m.env, entities, risk_ids: riskIds || null }, "Optimize failed");
     if (!res) return;
-    const warned = res.filter((r) => r.status === "Failed" && r.warning);
+    // WR-957: a table nothing was started on (another run has it, or its capacity stopped it) is Skipped, which
+    // is neither done nor failed, so it doesn't turn the toast red.
+    const warned = res.filter((r) => r.warning);
     const failed = res.filter((r) => r.status === "Failed" && !r.warning);
-    const queued = res.length - warned.length - failed.length;
+    const skipped = res.filter((r) => r.status === "Skipped" && !r.warning);
+    const queued = res.length - warned.length - failed.length - skipped.length;
     const jobs = `${queued} maintenance job${queued === 1 ? "" : "s"}`;
-    if (hl.local) toast(failed.length ? `${failed.length} of ${res.length} didn't start: ${failed[0].message}` : `Compacted ${res.length} table${res.length === 1 ? "" : "s"}`, failed.length > 0);
+    const tables = (n) => `${n} table${n === 1 ? "" : "s"}`;
+    const skippedText = skipped.length ? `${skipped.length} skipped: ${skipped[0].message}` : "";
+    if (failed.length && (hl.local || !warned.length)) toast(`${failed.length} of ${res.length} didn't start: ${failed[0].message}`, true);
+    else if (hl.local) toast(queued || !skipped.length ? `Compacted ${tables(queued)}${skipped.length ? `, ${skippedText}` : ""}` : `Skipped ${tables(skipped.length)}: ${skipped[0].message}`);
     else if (warned.length) {
       const parts = [queued ? `Queued ${jobs} in Fabric.` : "", maintainWarnedText(check, warned.length),
-        failed.length ? `${failed.length} didn't start: ${failed[0].message}` : ""];
+        failed.length ? `${failed.length} didn't start: ${failed[0].message}` : skipped.length ? `${skippedText}` : ""];
       toast(parts.filter(Boolean).join(" "), failed.length > 0);
     }
-    else toast(failed.length ? `${failed.length} of ${res.length} didn't start: ${failed[0].message}` : `Queued ${jobs} in Fabric`, failed.length > 0);
+    else toast(queued || !skipped.length ? `Queued ${jobs} in Fabric${skipped.length ? `, ${skippedText}` : ""}` : `Skipped ${tables(skipped.length)}: ${skipped[0].message}`);
     renderHealthTab(body);
   };
   // A capacity Warning asks first, as X-ray does (Chris, 2026-11-18); Blocked, Pass and Unknown start as before.

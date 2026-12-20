@@ -39,6 +39,16 @@ CLAIMS: list[Claim] = [
     # Double rounding and text-to-number comparison (#3086), math at its edges (WR-116, #3120)
     Claim("sql-compatibility.md", "round(0.285D, 2)", "notebook"),
     Claim("sql-compatibility.md", "round(1.005D, 2)", "notebook"),
+    _nb("round(0.285D, 1 + 1)"),
+    # Decimals, intervals and doubles as text on this PC
+    _nb("CAST(CAST(0.00000001 AS DECIMAL(9,8)) AS STRING)"),
+    _nb("CAST(CAST(0 AS DECIMAL(38,10)) AS STRING)"),
+    _nb("CAST(INTERVAL '5' SECOND AS STRING)"),
+    _nb("CAST(make_dt_interval(1, 12, 30, 1.001001) AS STRING)"),
+    _nb("CAST(INTERVAL 1 YEAR 2 MONTH AS STRING)"),
+    _nb("CAST('1.5d' AS DOUBLE)"),
+    _nb("CAST('1_000' AS DOUBLE)"),
+    _nb("CAST(array(1.0E20D, NULL) AS STRING)"),
     Claim("sql-compatibility.md", "'1.5' = 1", "notebook"),
     Claim("sql-compatibility.md", "'1.55' = 1.6", "notebook"),
     Claim("sql-compatibility.md", "'1.0' IN (1, 2)", "notebook"),
@@ -53,6 +63,8 @@ CLAIMS: list[Claim] = [
     # Whole-number arithmetic wraps as Spark's does with ANSI off (WR-116, #3031)
     Claim("sql-compatibility.md", "2147483647 + 1", "notebook"),
     Claim("sql-compatibility.md", "CAST(100 AS TINYINT) + CAST(100 AS TINYINT)", "notebook"),
+    # Comparisons and order of arrays and structs (WR-271)
+    _nb("array(NULL, 5) < array(1)"),
     # Array and string functions at their edges (#3069)
     Claim("sql-compatibility.md", "substring_index('aaa', 'aa', -1)", "notebook"),
     Claim("sql-compatibility.md", "upper('ß')", "notebook"),
@@ -124,6 +136,11 @@ CLAIMS: list[Claim] = [
         query="SELECT CAST(DATETIME2FROMPARTS(2011, 8, 15, 14, 23, 44, 50, 2) AS varchar(30))"),
     _ts("SMALLDATETIMEFROMPARTS(2010, 12, 31, 23, 59)",
         query="SELECT CAST(SMALLDATETIMEFROMPARTS(2010, 12, 31, 23, 59) AS varchar(30))"),
+    # WR-744: DATETIMEFROMPARTS, and YEAR of a time
+    _ts("DATETIMEFROMPARTS(2010, 12, 31, 23, 59, 59, 0)",
+        query="SELECT CONVERT(varchar(30), DATETIMEFROMPARTS(2010, 12, 31, 23, 59, 59, 0), 121)"),
+    _ts("YEAR(CAST('12:00' AS time))"),
+    _ts("YEAR(0)"),
     # WR-741: ISDATE as a warehouse reads dates (us_english, mdy)
     _ts("ISDATE('04/15/2008')"),
     _ts("ISDATE('15/04/2008')"),
@@ -143,7 +160,11 @@ CLAIMS: list[Claim] = [
     _ts("FORMAT(255, 'X4')"),
     _ts("FORMAT(-1, 'X')"),
     _ts("FORMAT(1234.5, 'C')"),
+    _ts("FORMAT(-0.001, 'N2')"),
+    _ts("FORMAT(-1234.5, 'C')"),
+    _ts("FORMAT(0.1234, 'P')"),
     _ts("PARSE('1.234,5' AS DECIMAL(10, 2) USING 'de-DE')"),
+    _ts("TRY_PARSE('12.0' AS int)"),
     _ts("STR(1234.5)"),
     _ts("YEAR(5)"),
     # Local T-SQL text and numbers read as dates (WR-275)
@@ -185,6 +206,28 @@ CLAIMS: list[Claim] = [
     _ts("ISNULL(int_column, 2.7)", query="SELECT ISNULL(int_column, 2.7) FROM (VALUES (CAST(NULL AS INT))) AS t(int_column)"),
     _ts("ROUND(150.75, 0)"),
     _ts("ROUND(748.58, -1)"),
+    # WR-711 to WR-716: types and whole numbers as T-SQL's pages give them
+    _ts("CAST(CAST(2.7 AS INT) AS VARCHAR(5))"),
+    _ts("CAST(12345 AS VARCHAR(3))"),
+    _ts("CEILING(7 / 2)"),
+    _ts("FLOOR(-7 / 2)"),
+    _ts("POWER(7 / 2, 2)"),
+    _ts("CEILING(7 / 2) / 2"),
+    _ts("SIGN(2.50)"),
+    _ts("SIGN(CAST(5 AS FLOAT)) / 2"),
+    _ts("CHOOSE(1.9, 'a', 'b')"),
+    _ts("SUBSTRING('abcdef', 2.9, 2)"),
+    _ts("REPLACE(12.5, '.', ',')"),  # WR-720
+    _ts("LAG(int_column, 1, 1.5)", query="SELECT LAG(int_column, 1, 1.5) OVER (ORDER BY int_column) "
+        "FROM (VALUES (7)) AS t(int_column)"),
+    # ISNUMERIC with SQL Server's rules (WR-265)
+    _ts("ISNUMERIC('$')"),
+    _ts("ISNUMERIC(',')"),
+    _ts("ISNUMERIC('1,000')"),
+    _ts("ISNUMERIC('1d5')"),
+    _ts("ISNUMERIC('e5')"),
+    _ts("ISNUMERIC('')"),
+    _ts("ISNUMERIC('1' + CHAR(9))"),
     _ts("LOWER(1)"),  # WR-278
     _ts("ABS('-1.5')"),
     _ts("REGEXP_REPLACE(12, '1', 'z')"),  # WR-280
@@ -208,10 +251,33 @@ CLAIMS: list[Claim] = [
         note="WR-246: IN (SELECT ...) ignores trailing spaces"),
     _ts("NULLIF('a ', 'a')"),
     _ts("UPPER('é')"),
+    # WR-241: datetimeoffset, SWITCHOFFSET, AT TIME ZONE and DATENAME's tzoffset
+    _ts("datetimeoffset(0)", query="SELECT LEN(CAST(CAST('2024-01-01 10:00 +01:00' AS DATETIMEOFFSET(0)) AS VARCHAR(34)))",
+        note="its text's length"),
+    _ts("2025-12-10 12:32:10.1237 +01:00",
+        query="SELECT CAST(CAST('2025-12-10 12:32:10.1237 +01:00' AS DATETIMEOFFSET) AS DATE)"),
+    _ts("DATEPART(tzoffset, '2007-05-10 00:00:01.1234567 +05:10')"),
+    _ts("DATENAME(tzoffset, ...)", query="SELECT DATENAME(tzoffset, '2007-05-10 00:00:01.1234567 +05:10')"),
+    _ts("1998-09-20 07:45:50.71345 -05:00",
+        query="SELECT CAST(SWITCHOFFSET(CAST('1998-09-20 07:45:50.71345 -05:00' AS DATETIMEOFFSET), '-08:00') "
+              "AS VARCHAR(34))"),
+    _ts("2024-12-31 23:30 +00:00",
+        query="SELECT CONCAT(LEFT(v, 16), ' ', RIGHT(v, 6)) FROM (SELECT CAST(SWITCHOFFSET(CAST('2024-12-31 23:30 +00:00' "
+              "AS DATETIMEOFFSET(0)), '+14:00') AS VARCHAR(34)) AS v) AS t", note="written without seconds"),
+    _ts("2026-03-08 02:30",
+        query="SELECT CONCAT(SUBSTRING(v, 12, 5), ' ', RIGHT(v, 6)) FROM (SELECT CAST(CAST('2026-03-08 02:30' AS "
+              "DATETIME2(0)) AT TIME ZONE 'Pacific Standard Time' AS VARCHAR(34)) AS v) AS t",
+        note="the skipped hour"),
+    _ts("2026-11-01 01:30",
+        query="SELECT CONCAT(SUBSTRING(v, 12, 5), ' ', RIGHT(v, 6)) FROM (SELECT CAST(CAST('2026-11-01 01:30' AS "
+              "DATETIME2(0)) AT TIME ZONE 'Pacific Standard Time' AS VARCHAR(34)) AS v) AS t",
+        note="the repeated hour"),
 ]
 
 # (page, expression) -> why it isn't run here
 ILLUSTRATIVE: dict[tuple[str, str], str] = {
+    (P, "GROUPING(x)"): "a rule, not a value: test_tsql_grouping_values checks it on rolled-up rows (WR-746)",
+    (P, "GROUPING_ID(a, b)"): "a formula, not a value: test_tsql_grouping_values checks 1, 2 and 3 (WR-746)",
     (P, "SELECT *"): "a fragment: a view made with SELECT *, not a statement",
     (P, "SELECT 2147483647 + 1"): "an error example: it stops with Msg 8115 (test_tsql_arithmetic_errors)",
     (P, "regexp_replace('aaa', 'a*', 'X')"): "Spark's answer; this PC refuses that pattern by name (WR-257)",

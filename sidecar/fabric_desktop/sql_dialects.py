@@ -214,6 +214,12 @@ def _check_arguments(statements: list[Any], read: Any) -> None:
         if not isinstance(statement, exp.Expression):
             continue
         for node in statement.walk():
+            if isinstance(node, exp.Anonymous) and str(node.this)[:1].isdigit():
+                # sqlglot reads 0.0rrayeee('d') as a call named 0.0rrayeee, which Spark can't read; the rewrites that
+                # read their own SQL again stopped on it, and a rewrite that puts the call in as it is reached DuckDB
+                error = ParseError(f"{node.this} isn't a function's name: a name can't start with a digit.")
+                error.final = True  # type: ignore[attr-defined]
+                raise error
             if isinstance(node, exp.Func) and (node.error_messages() or any(
                     node.args.get(k) is None for k in _NEEDED.get(node.key, ()))):
                 call = node

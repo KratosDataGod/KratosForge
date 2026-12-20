@@ -32,18 +32,21 @@ def pause(seconds: float) -> None:
 
 def test_the_awake_clock_leaves_a_jump_of_hours_out_and_never_goes_back(sleep_jump):
     clock = AwakeClock()
-    readings = [clock.now()]
-    pause(0.3)
-    readings.append(clock.now())
-    sleep_jump(HOURS)
-    readings.append(clock.now())  # read before its next step: at most one step more
-    pause(1.5)  # it steps past the jump
-    readings.append(clock.now())
-    pause(0.5)
-    readings.append(clock.now())
-    assert readings == sorted(readings)
-    assert readings[-1] - readings[0] < 3 * awake_timer.STEP + 3  # not hours
-    assert readings[-1] - readings[-2] >= 0.3  # and counts on once awake
+    try:
+        readings = [clock.now()]
+        pause(0.3)
+        readings.append(clock.now())
+        sleep_jump(HOURS)
+        readings.append(clock.now())  # read before its next step: at most one step more
+        pause(1.5)  # it steps past the jump
+        readings.append(clock.now())
+        pause(0.5)
+        readings.append(clock.now())
+        assert readings == sorted(readings)
+        assert readings[-1] - readings[0] < 3 * awake_timer.STEP + 3  # not hours
+        assert readings[-1] - readings[-2] >= 0.3  # and counts on once awake
+    finally:
+        clock.close()
 
 
 def test_a_clock_going_back_isnt_counted_and_doesnt_move_it_back():

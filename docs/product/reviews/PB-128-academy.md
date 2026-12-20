@@ -43,9 +43,13 @@ Recommended by: Product management thread. Decided by (product owner): Chris, 'A
 
 | Limitation | Where users are told | Backlog item that tracks it |
 | --- | --- | --- |
-| DP-700 objective 3.2.5 (eventstream errors) has no exercise yet | docs/academy/dp-700-coverage.md, gap G-02 | PB-128 follow-up E54 (ACD-014) |
-| Objectives that need Fabric can only be completed with Fabric runs, which Academy doesn't start | docs/academy/fabric-gaps.md | none: by design |
+| No Fabric-verified checks: objectives that need Fabric are practised on this PC only (simulated where Fabric is the runtime, such as eventstream objective 3.2.5, now covered by E54 and E99), and Academy doesn't start Fabric runs | docs/academy/fabric-gaps.md; docs/academy/dp-700-coverage.md, gap G-02 | ACD-014 in docs/academy/backlog.md |
+| No local KQL engine: KQL objectives are covered by questions and simulated exercises only | docs/academy/capability-audit.md, the KQL row | The Kusto emulator option in docs/academy/backlog.md (needs Chris's go) |
 | The Databricks track isn't complete | docs/academy/databricks/coverage.md | PB-135 |
+
+## Re-acceptance on 2026-12-09
+
+All 102 reviewed DP-700 exercises are live in Practice (#3822), the practice bank has 574 questions (#3804), and offline labs give plain errors (#3648). Decided by (product owner): Chris, 'Accept with limits documented' on the decision card in the DP-700 thread on 2026-12-09 21:06Z (project message cmsg_018T4o2pQdpbLBNhHpgVNNGpXwPUu52617oh2DWC7o8cgB). The two limits above, no Fabric-verified checks and no local KQL engine, are the documented limitations of that acceptance.
 
 ## Inventory and backlog changes
 

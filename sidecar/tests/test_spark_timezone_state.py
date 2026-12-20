@@ -30,7 +30,7 @@ def spark():
 def _shift_passes() -> bool:
     written = sql.duckdb_sql(sql.spark_fixes(sqlglot.parse_one("SELECT CAST(y AS TIMESTAMP), date_trunc('HOUR', y)",
                                                                read="spark")))
-    return "kf_w" in written or "kf_d" in written
+    return '"=w' in written or '"=d' in written  # the shift lambdas, as sql.duckdb_sql names them (WR-385)
 
 
 class _Session:

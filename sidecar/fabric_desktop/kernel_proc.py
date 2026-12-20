@@ -467,6 +467,10 @@ class ProcessKernel:
 
     def _sync_lakehouse(self) -> None:
         """Pass the engine's attached lakehouse (and whether tables are guarded) to the kernel."""
+        # A process that has ended (Restart, Stop, a crash) took its attached lakehouse with it: the fresh
+        # one the request below starts has nothing attached, so it is sent again (WR-827).
+        if self._proc is None or self._proc.poll() is not None:
+            self._attached = object()
         a = lakehouse._attached
         guard = lakehouse.write_guard is not None or self.write_check is not None
         context = None if a is None else {

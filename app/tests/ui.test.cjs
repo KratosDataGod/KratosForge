@@ -159,9 +159,30 @@ function depsHelpers() {
   const src = fs.readFileSync(path.join(ui, "deps.js"), "utf8");
   const code = src.slice(0, src.indexOf("// ---------- state ----------"));
   const ctx = {};
-  vm.runInNewContext(`${code}; Object.assign(this, { depsStale, depsPlan, depsList, depsLines, depsReadTables });`, ctx);
+  vm.runInNewContext(`${code}; Object.assign(this, { depsStale, depsPlan, depsList, depsLines, depsReadTables, depsAbove, depsFirstLine, depsDeclared });`, ctx);
   return ctx;
 }
+
+// "Depends on…" (PB-085): only code cells above can be picked, shown by the number the cell's head
+// shows and its first line; Save keeps the picked ids in notebook order and drops any no longer above.
+test("Depends on offers the code cells above and saves their ids in order", () => {
+  const { depsAbove, depsFirstLine, depsDeclared } = depsHelpers();
+  const nb = { cells: [
+    { type: "code", cell_id: "a", source: "\n\n  import polars as pl" },
+    { type: "markdown", cell_id: "m", source: "# Notes" },
+    { type: "code", cell_id: "b", source: "x".repeat(45) },
+    { type: "code", source: "no id yet" },
+    { type: "code", cell_id: "c", source: "" },
+  ] };
+  const above = depsAbove(nb, nb.cells[4]);
+  assert.deepStrictEqual(above.map((x) => [x.n, x.cell.cell_id, x.first]),
+    [[1, "a", "import polars as pl"], [3, "b", `${"x".repeat(40)}…`]]);
+  assert.deepStrictEqual([...depsAbove(nb, nb.cells[0])], []);
+  assert.strictEqual(depsFirstLine("   \n"), "(empty)");
+  assert.strictEqual(depsFirstLine("y".repeat(40)), "y".repeat(40));
+  assert.deepStrictEqual([...depsDeclared(above, new Set(["b", "gone", "a"]))], ["a", "b"]);
+  assert.deepStrictEqual([...depsDeclared(above, [])], []);
+});
 
 // Cells 1 (imports), 2 (reads orders), 3 (writes a table from 2's variable), 4 (reads 3's table).
 const depsGraph = { cells: [
@@ -3325,6 +3346,77 @@ test("a debugger command's answer coming after the pause it led to leaves the ke
   assert.strictEqual(m.cell.dbgSent, null);
 });
 
+test("a step key pressed while an Evaluate is on its way goes once its answer is in (WR-538)", async () => {
+  // As in debugger.test.cjs: a poll shows the Evaluate's result (same pause) before debug_cell's
+  // own answer comes; Shift+F11 pressed in that gap waits for it instead of being dropped.
+  let m = dbgCommandMachine();
+  m.snap(m.pause(3, 3));
+  m.dbgCommand("eval", "x");
+  m.snap(m.pause(3, 3));  // the poll showing the result
+  assert.strictEqual(await m.dbgCommand("out"), null);
+  assert.strictEqual(await m.dbgCommand("next"), null);  // only one key waits
+  assert.deepStrictEqual(m.sent, ["eval"]);
+  await m.answer({ value: "1" });
+  assert.deepStrictEqual(m.sent, ["eval", "out"]);
+  assert.strictEqual(m.cell.dbgSent, "waiting");
+  await m.answer({ resumed: "out" });
+  m.snap(m.pause(9, 4));
+  assert.strictEqual(m.cell.dbgSent, null);
+  assert.strictEqual(m.cell.dbgQueued, null);
+
+  // The cell left that pause before the Evaluate's answer: the waiting key is dropped.
+  m = dbgCommandMachine();
+  m.snap(m.pause(3, 3));
+  m.dbgCommand("eval", "x");
+  m.dbgCommand("next");
+  m.snap(m.pause(5, 4));
+  await m.answer({ value: "1" });
+  assert.deepStrictEqual(m.sent, ["eval"]);
+
+  // The run ended meanwhile: nothing is sent.
+  m = dbgCommandMachine();
+  m.snap(m.pause(3, 3));
+  m.dbgCommand("eval", "x");
+  m.dbgCommand("continue");
+  m.snap({ status: "done" });
+  await m.answer({ value: "1" });
+  assert.deepStrictEqual(m.sent, ["eval"]);
+
+  // An Evaluate still running (answered pending), or not answered: the key isn't sent after it.
+  for (const reply of [{ pending: true }, null]) {
+    m = dbgCommandMachine();
+    m.snap(m.pause(3, 3));
+    m.dbgCommand("eval", "x");
+    m.dbgCommand("next");
+    await m.answer(reply);
+    assert.deepStrictEqual(m.sent, ["eval"]);
+    assert.strictEqual(m.cell.dbgQueued, null);
+  }
+
+  // An engine without seq: a gap and the pause again end the Evaluate's wait, and so the key
+  // waiting on it; a later Evaluate's answer doesn't send it.
+  m = dbgCommandMachine();
+  m.snap(m.pause(3));
+  m.dbgCommand("eval", "x");
+  m.dbgCommand("next");
+  m.snap({ status: "running", paused: null });
+  m.snap(m.pause(3));
+  assert.strictEqual(m.cell.dbgQueued, null);
+  m.dbgCommand("eval", "y");
+  await m.answer({ value: "1" });
+  await m.answer({ value: "2" });
+  assert.deepStrictEqual(m.sent, ["eval", "eval"]);
+
+  // A step key behind a step is still dropped, not queued.
+  m = dbgCommandMachine();
+  m.snap(m.pause(1, 1));
+  m.dbgCommand("next");
+  m.dbgCommand("next");
+  await m.answer({ resumed: "next" });
+  m.snap(m.pause(2, 2));
+  assert.deepStrictEqual(m.sent, ["next"]);
+});
+
 test("a pause in a cell edited mid-run is marked on its code, never on another line", () => {
   const { dbgPausedLine } = dbgHelpers();
   const ran = "a = 1\nb = 2\nc = 3";
@@ -6460,7 +6552,7 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
       "Tables, semantic models and reports", "Data products", "Entra ID groups per domain", "Copy jobs from requests",
       "Promises to readers", "Scan for sensitive data"],
     trustBadges: ["Endorsement"], tests: ["Tests"], health: ["Table health"], model: ["10. Semantic model"],
-    lineage: ["Column lineage", "Impact of a column change", "Export lineage as OpenLineage"], xray: ["Estate X-ray"], itemPreview: ["Item preview"], shortcuts: ["Shortcuts"], access: ["Access"],
+    lineage: ["Column lineage", "Impact of a column change", "Export lineage as OpenLineage", "Send lineage to a catalog"], xray: ["Estate X-ray"], itemPreview: ["Item preview"], shortcuts: ["Shortcuts"], access: ["Access"],
     bestPractices: ["Best practices: checks and templates"], optimize: ["Optimize"], popOut: ["Pop-out windows"], appStudio: ["Connect an AI"],
     updateBanner: ["A new build while the app is open"], vscode: ["VS Code and KratosForge"],
     learn: ["Learn", "Writing a Learn lesson", "Decision patterns"], academy: ["Academy"],
@@ -7459,6 +7551,26 @@ process.stdout.write(JSON.stringify(out));`;
   assert.match(app, /\.\.\.\(cloud \|\| \[\]\)\.map\(\(r\) => \(\{[\s\S]{0,400}seconds: fabricRunSeconds\(r\)/, "the Fabric rows use fabricRunSeconds");
 });
 
+// WR-830: a run Fabric refuses at once ends before this PC's own start (taken after the request, in whole
+// seconds), so Monitor said "Took -1s". Fabric's own start is used when it gave one, and never below 0.
+test("Monitor > Runs never shows a Fabric run taking less than no time", () => {
+  const { spawnSync } = require("node:child_process");
+  const activity = fs.readFileSync(path.join(ui, "activity.js"), "utf8");
+  const helpers = `${activity.match(/const fabricUtc = .*\n/)[0]}${activity.match(/function fabricRunSeconds\([\s\S]*?\n}\n/)[0]}`;
+  const script = `${helpers}
+process.stdout.write(JSON.stringify({
+  fabric: fabricRunSeconds({ started_at: "2026-12-08T22:10:05+00:00", fabric_started_at: "2026-12-08T22:10:04.312+00:00", finished_at: "2026-12-08T22:10:04.5980000" }),
+  ours: fabricRunSeconds({ started_at: "2026-12-08T22:10:05+00:00", finished_at: "2026-12-08T22:10:04.5980000" }),
+  odd: fabricRunSeconds({ started_at: "not a time", finished_at: "2026-12-08T22:10:04" }),
+}));`;
+  const run = spawnSync(process.execPath, ["-e", script], { env: { ...process.env, TZ: "America/Chicago" }, encoding: "utf8" });
+  assert.strictEqual(run.status, 0, run.stderr);
+  const out = JSON.parse(run.stdout);
+  assert.ok(Math.abs(out.fabric - 0.286) < 0.001, `took ${out.fabric} s`);
+  assert.strictEqual(out.ours, 0);
+  assert.strictEqual(out.odd, "");
+});
+
 // WR-824: the Fabric view that fails to open, or that the shell holds back because the last run ended
 // with it open (a freeze), says why and offers Open Fabric here, which asks the shell with open: true.
 function fabricViewHarness(answers) {
@@ -7467,12 +7579,12 @@ function fabricViewHarness(answers) {
   const calls = [];
   const node = (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids: kids.flat().filter((k) => k != null) });
   const slot = { isConnected: true, kids: [], getBoundingClientRect: () => ({ left: 10, top: 20, width: 300, height: 200 }),
-    replaceChildren(...k) { this.kids = k; }, querySelector(sel) { return this.kids.find((k) => sel === `.${k.attrs?.class}`) && { remove: () => { this.kids = []; } }; } };
+    replaceChildren(...k) { this.kids = k; }, querySelector(sel) { return this.kids.find((k) => sel === `.${k.attrs?.class}`) && { remove: () => { this.kids = []; }, querySelector: () => null }; } };
   const ctx = {
     calls, slot, state: { view: "monitor", tenant: "t1" }, activity: { open: false },
     document: { getElementById: () => ({ childElementCount: 0 }) },
     cancelAnimationFrame: () => {}, requestAnimationFrame: (f) => f(),
-    friendlyError: (e) => ({ text: String(e) }), h: node,
+    friendlyError: (e) => ({ text: String(e) }), h: node, keepFocus: (_root, draw) => draw(), announce: () => {},
     btn: (label, icon, onclick) => node("button", { onclick }, label),
     invoke: (cmd, args) => { calls.push({ cmd, args }); const a = answers.shift(); return a instanceof Error ? Promise.reject(a.message) : Promise.resolve(a); },
   };

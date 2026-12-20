@@ -314,3 +314,35 @@ def test_missing_positions_are_filled_in_as_ast_does():
     tree.body[1].body.append(ast.Expr(ast.Name("h", ast.Load())))
     want = ast.fix_missing_locations(copy.deepcopy(tree))
     assert ast.dump(_fix_missing_locations(tree), include_attributes=True) == ast.dump(want, include_attributes=True)
+
+
+def _held_once(target_name, real):
+    held = []
+
+    def unlink(self, missing_ok=False):
+        if self.name == target_name and not held:
+            held.append(self.name)
+            raise PermissionError(13, "being used by another process")
+        return real(self, missing_ok=missing_ok)
+    return held, unlink
+
+
+def test_deleting_a_resource_or_moving_a_notebook_waits_out_a_scanner(tmp_path, monkeypatch):
+    from fabric_desktop import jsonfile
+    from tests.module_time import own_time
+    monkeypatch.setattr(own_time(monkeypatch, jsonfile), "sleep", lambda s: None)
+    repo = tmp_path / "repo"
+    shelf = NotebookShelf(tmp_path / "app", places=lambda: [(str(repo), "repo", repo / "notebooks")])
+    shelf.save("A", [{"type": "code", "source": ""}])
+    res = Resources(shelf.resources("A"))
+    res.add("x.csv", b"1")
+    held, unlink = _held_once("x.csv", Path.unlink)
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(Path, "unlink", unlink)
+        assert res.delete("x.csv") == {"deleted": "x.csv"}
+    assert held and not (res.files / "x.csv").exists()
+    held, unlink = _held_once("A.ipynb", Path.unlink)
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(Path, "unlink", unlink)
+        assert shelf.move("A", str(repo))["moved"]
+    assert held and not (tmp_path / "app" / "A.ipynb").exists() and (repo / "notebooks" / "A.ipynb").exists()

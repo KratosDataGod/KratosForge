@@ -48,6 +48,9 @@ from .contract import RESULT_BYTES, CellRequest, CellResult, OutputSink, Session
 from ..duckdb_rows import duckdb_major, first_row, keep_try_cast
 
 _T = "unit_tests"
+# a map column's size/cardinality and explode/LATERAL VIEW, written from its type as the notebook's Spark SQL does
+# (spark_complex): without them DuckDB's ARRAY_LENGTH and UNNEST of a MAP stopped with a binder error (WR-367)
+_MAP_FORMS = ("size", "explode", "lateral", "sequence")  # sequence: WR-375
 _LOCAL_COST = Support("unsupported", "Runs on this PC, so the engine bills nothing; Metrics has the measured "
                       "time. Reading or writing OneLake from this PC still uses Fabric capacity.")
 _NO_VARIABLES = Support("unsupported", "A SQL session holds tables, not variables; Catalog lists them.")
@@ -462,7 +465,7 @@ class DuckDBSession(_SqlSession):
             raise Unsupported(f"DuckDB doesn't run the {dialect} dialect. Use Spark SQL, Databricks SQL, Snowflake SQL "
                               "or DuckDB SQL.")
         from .. import sql
-        from ..spark_coercion import spark_coercions
+        from ..spark_coercion import ANSI_ALIKE, spark_coercions
         from ..spark_decimals import spark_decimal_types
         statements = _databricks(code) if dialect == "databricks" else sql.parse(code, "spark")
         if dialect == "databricks":
@@ -477,11 +480,19 @@ class DuckDBSession(_SqlSession):
             statements = [typed_stops(s, self._con, changed) for s in statements]
             from ..databricks_builtins_sql import string_paths
             statements = [string_paths(s, self._con) for s in statements]  # WR-339: s:a on a STRING is a STRING
+            from ..databricks_builtins_sql import ansi_float_widening
+            statements = [ansi_float_widening(s, self._con) for s in statements]  # WR-982: FLOAT * 3 is a DOUBLE
+        else:
+            from ..databricks_builtins_sql import ansi_float_widening
+            # WR-983: a FLOAT / 2, + 1.5 or = 0.1 is a DOUBLE in Spark SQL too
+            statements = [ansi_float_widening(s, self._con, ansi=False) for s in statements]
         try:
             # Spark's (and Databricks') decimal result types, from the session's tables as they are now: a
             # table the same cell creates isn't there yet, so a statement reading it keeps DuckDB's types
             return ";\n".join(sql.duckdb_sql(self._spark_types(spark_decimal_types(
-                spark_coercions(s, self._con) if dialect == "spark" else s, self._con, ansi=dialect == "databricks"),
+                spark_coercions(s, self._con, codes=None if dialect == "spark" else ANSI_ALIKE,
+                                ansi=dialect == "databricks"), self._con,
+                ansi=dialect == "databricks"),
                 dialect)) for s in statements)
         except ValueError as exc:
             raise Unsupported(_databricks_wording(str(exc)) if dialect == "databricks" else str(exc)) from None
@@ -501,11 +512,13 @@ class DuckDBSession(_SqlSession):
 
     def _spark_types(self, statement: Any, dialect: str) -> Any:
         """Spark SQL's to_json, written from its argument's type as Spark writes it (spark_json), and a shift of
-        an int typed int, as in Spark. Databricks SQL keeps DuckDB's to_json, as listed in docs/sql-compatibility.md.
+        an int typed int, as in Spark. Databricks SQL writes to_json so too, and keeps DuckDB's where the type can't be
+        worked out or holds a VARIANT (WR-973), as listed in docs/sql-compatibility.md.
         In both, an array, map or struct holding a decimal cast to STRING is written as Spark writes it (WR-163)."""
         from ..spark_complex import spark_complex_types
         return spark_complex_types(statement, self._con,
-                                   kinds=("text", "reverse") if dialect == "databricks" else ("to_json", "int_shift", "text", "reverse"))
+                                   kinds=("to_json_or_duckdb", "text", "bool_cast", "reverse", "ansi_index", *_MAP_FORMS) if dialect == "databricks"
+                                   else ("to_json", "int_shift", "text", "bool_cast", "reverse", *_MAP_FORMS))
 
     def _run(self, request: CellRequest) -> tuple[pa.Table | None, int]:
         try:

@@ -252,6 +252,19 @@
         <list id="wh_monitoring_auto" key="Software\Policies\KratosBI\KratosForge\wh_monitoring_auto" valuePrefix="" />
       </elements>
     </policy>
+    <policy name="allow_lineage_send" class="Machine" displayName="$(string.allow_lineage_send)" explainText="$(string.allow_lineage_send_Help)" key="Software\Policies\KratosBI\KratosForge" valueName="allow_lineage_send">
+      <parentCategory ref="cat_fabric" />
+      <supportedOn ref="SUPPORTED_KratosForge" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="lineage_hosts" class="Machine" displayName="$(string.lineage_hosts)" explainText="$(string.lineage_hosts_Help)" key="Software\Policies\KratosBI\KratosForge" presentation="$(presentation.lineage_hosts)">
+      <parentCategory ref="cat_fabric" />
+      <supportedOn ref="SUPPORTED_KratosForge" />
+      <elements>
+        <list id="lineage_hosts" key="Software\Policies\KratosBI\KratosForge\lineage_hosts" valuePrefix="" />
+      </elements>
+    </policy>
     <policy name="motion_level" class="Machine" displayName="$(string.motion_level)" explainText="$(string.motion_level_Help)" key="Software\Policies\KratosBI\KratosForge" presentation="$(presentation.motion_level)">
       <parentCategory ref="cat_appearance" />
       <supportedOn ref="SUPPORTED_KratosForge" />

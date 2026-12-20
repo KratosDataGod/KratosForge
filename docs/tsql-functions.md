@@ -21,11 +21,11 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 
 | Status | Functions |
 | --- | ---: |
-| Runs | 83 |
+| Runs | 112 |
 | Differs | 0 |
-| Refused | 26 |
+| Refused | 23 |
 | Fails | 0 |
-| Not checked | 69 |
+| Not checked | 43 |
 | **All** | **178** |
 
 ## String
@@ -35,13 +35,13 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | `ASCII` | Not checked |  |
 | `CHAR` | Runs | 1 value check |
 | `CHARINDEX` | Runs | 1 value check |
-| `CONCAT` | Runs | 2 value checks |
+| `CONCAT` | Runs | 3 value checks |
 | `CONCAT_WS` | Runs | 1 value check |
 | `DATALENGTH` | Runs | 3 value checks |
 | `DIFFERENCE` | Refused | DIFFERENCE isn't mapped yet, because Microsoft Learn gives its 0 to 4 scale but not how it scores two SOUNDEX codes |
 | `FORMAT` | Runs | 5 value checks |
 | `LEFT` | Runs | 1 value check |
-| `LEN` | Runs | 1 value check |
+| `LEN` | Runs | 6 value checks |
 | `LOWER` | Not checked |  |
 | `LTRIM` | Not checked |  |
 | `NCHAR` | Runs | 4 value checks |
@@ -95,38 +95,38 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 
 | Name | Status | Sample | Note |
 | --- | --- | --- | --- |
-| `CURRENT_TIMESTAMP` | Not checked | `SELECT CURRENT_TIMESTAMP` |  |
+| `CURRENT_TIMESTAMP` | Runs |  | 2 value checks |
 | `DATE_BUCKET` | Runs |  | 17 value checks |
 | `DATEADD` | Runs |  | 3 value checks |
-| `DATEDIFF` | Runs |  | 2 value checks |
-| `DATEDIFF_BIG` | Not checked | `SELECT DATEDIFF_BIG(second, '2024-01-01', '2024-01-02')` |  |
+| `DATEDIFF` | Runs |  | 5 value checks |
+| `DATEDIFF_BIG` | Runs |  | 2 value checks |
 | `DATEFROMPARTS` | Runs |  | 1 value check |
-| `DATENAME` | Runs |  | 1 value check |
-| `DATEPART` | Runs |  | 8 value checks |
+| `DATENAME` | Runs |  | 2 value checks |
+| `DATEPART` | Runs |  | 10 value checks |
 | `DATETIME2FROMPARTS` | Runs |  | 9 value checks |
-| `DATETIMEFROMPARTS` | Not checked | `SELECT DATETIMEFROMPARTS(2024, 3, 6, 13, 45, 30, 0)` |  |
+| `DATETIMEFROMPARTS` | Runs |  | 7 value checks |
 | `DATETRUNC` | Runs |  | 2 value checks |
-| `DAY` | Not checked |  |  |
+| `DAY` | Runs |  | 3 value checks |
 | `EOMONTH` | Runs |  | 1 value check |
-| `GETDATE` | Not checked | `SELECT GETDATE()` |  |
-| `GETUTCDATE` | Not checked | `SELECT GETUTCDATE()` |  |
+| `GETDATE` | Runs |  | 4 value checks |
+| `GETUTCDATE` | Runs |  | 3 value checks |
 | `ISDATE` | Runs |  | 29 value checks |
-| `MONTH` | Not checked |  |  |
+| `MONTH` | Runs |  | 2 value checks |
 | `SMALLDATETIMEFROMPARTS` | Runs |  | 5 value checks |
-| `SWITCHOFFSET` | Refused | `SELECT SWITCHOFFSET(SYSDATETIMEOFFSET(), '+01:00')` | SWITCHOFFSET isn't mapped yet. |
-| `SYSDATETIME` | Not checked | `SELECT SYSDATETIME()` |  |
+| `SWITCHOFFSET` | Runs |  | 1 value check |
+| `SYSDATETIME` | Runs |  | 2 value checks |
 | `SYSDATETIMEOFFSET` | Refused | `SELECT SYSDATETIMEOFFSET()` | SYSDATETIMEOFFSET isn't mapped yet. A warehouse's clock is UTC: SYSUTCDATETIME() gives the same time without the of |
-| `SYSUTCDATETIME` | Not checked | `SELECT SYSUTCDATETIME()` |  |
+| `SYSUTCDATETIME` | Runs |  | 2 value checks |
 | `TIMEFROMPARTS` | Runs |  | 4 value checks |
-| `TODATETIMEOFFSET` | Refused | `SELECT TODATETIMEOFFSET(CAST('2024-03-06' AS datetime2), '+01:00')` | TODATETIMEOFFSET isn't mapped yet. |
-| `YEAR` | Not checked |  |  |
+| `TODATETIMEOFFSET` | Runs |  | 1 value check |
+| `YEAR` | Runs |  | 4 value checks |
 
 ## Conversion
 
 | Function | Status | Note |
 | --- | --- | --- |
-| `CAST` | Runs | 56 value checks |
-| `CONVERT` | Runs | 18 value checks |
+| `CAST` | Runs | 65 value checks |
+| `CONVERT` | Runs | 29 value checks |
 | `PARSE` | Runs | 1 value check |
 | `TRY_CAST` | Runs | 3 value checks |
 | `TRY_CONVERT` | Runs | 1 value check |
@@ -153,16 +153,16 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | `APPROX_PERCENTILE_DISC` | Refused | `SELECT APPROX_PERCENTILE_DISC(0.5) WITHIN GROUP (ORDER BY a) FROM dbo.t` | APPROX_PERCENTILE_DISC isn't mapped yet. |
 | `AVG` | Runs |  | 1 value check |
 | `CHECKSUM_AGG` | Refused | `SELECT CHECKSUM_AGG(a) FROM dbo.t` | CHECKSUM_AGG isn't mapped yet. |
-| `COUNT` | Runs |  | 1 value check |
-| `COUNT_BIG` | Not checked | `SELECT COUNT_BIG(*) FROM dbo.t` |  |
-| `GROUPING` | Not checked | `SELECT a, GROUPING(a) FROM dbo.t GROUP BY ROLLUP(a)` |  |
-| `GROUPING_ID` | Not checked | `SELECT a, GROUPING_ID(a) FROM dbo.t GROUP BY ROLLUP(a)` |  |
-| `MAX` | Not checked |  |  |
-| `MIN` | Not checked |  |  |
+| `COUNT` | Runs |  | 6 value checks |
+| `COUNT_BIG` | Runs |  | 5 value checks |
+| `GROUPING` | Runs |  | 11 value checks |
+| `GROUPING_ID` | Runs |  | 4 value checks |
+| `MAX` | Runs |  | 4 value checks |
+| `MIN` | Runs |  | 2 value checks |
 | `STDEV` | Runs |  | 2 value checks |
 | `STDEVP` | Runs |  | 2 value checks |
-| `STRING_AGG` | Not checked | `SELECT STRING_AGG(s, ',') WITHIN GROUP (ORDER BY s) FROM dbo.t` |  |
-| `SUM` | Runs |  | 2 value checks |
+| `STRING_AGG` | Runs |  | 5 value checks |
+| `SUM` | Runs |  | 5 value checks |
 | `VAR` | Runs |  | 2 value checks |
 | `VARP` | Runs |  | 2 value checks |
 
@@ -170,17 +170,17 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 
 | Name | Status | Sample | Note |
 | --- | --- | --- | --- |
-| `CUME_DIST` | Not checked |  |  |
-| `DENSE_RANK` | Not checked |  |  |
-| `FIRST_VALUE` | Not checked | `SELECT FIRST_VALUE(a) OVER (ORDER BY a) FROM dbo.t` |  |
-| `LAG` | Runs |  | 1 value check |
-| `LAST_VALUE` | Not checked | `SELECT LAST_VALUE(a) OVER (ORDER BY a) FROM dbo.t` |  |
-| `LEAD` | Not checked | `SELECT LEAD(a) OVER (ORDER BY a) FROM dbo.t` |  |
+| `CUME_DIST` | Runs |  | 4 value checks |
+| `DENSE_RANK` | Runs |  | 4 value checks |
+| `FIRST_VALUE` | Runs |  | 4 value checks |
+| `LAG` | Runs |  | 3 value checks |
+| `LAST_VALUE` | Runs |  | 4 value checks |
+| `LEAD` | Runs |  | 7 value checks |
 | `NTILE` | Runs |  | 1 value check |
-| `PERCENT_RANK` | Not checked |  |  |
+| `PERCENT_RANK` | Runs |  | 5 value checks |
 | `PERCENTILE_CONT` | Not checked | `SELECT PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY a) OVER () FROM dbo.t` |  |
 | `PERCENTILE_DISC` | Not checked | `SELECT PERCENTILE_DISC(0.5) WITHIN GROUP (ORDER BY a) OVER () FROM dbo.t` |  |
-| `RANK` | Runs |  | 1 value check |
+| `RANK` | Runs |  | 2 value checks |
 | `ROW_NUMBER` | Runs |  | 2 value checks |
 
 ## JSON
@@ -202,7 +202,7 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | `BINARY_CHECKSUM` | Refused | `SELECT BINARY_CHECKSUM(a) FROM dbo.t` | BINARY_CHECKSUM isn't mapped yet. |
 | `CHECKSUM` | Refused |  | CHECKSUM takes at least 1 argument, and this call has 0. Nothing ran. |
 | `HASHBYTES` | Refused | `SELECT HASHBYTES('SHA2_256', 'abc')` | HASHBYTES isn't mapped yet: T-SQL gives the hash as bytes (VARBINARY), and here it would be hex text, so comparison |
-| `ISNUMERIC` | Refused |  | ISNUMERIC of a number: ISNUMERIC isn't mapped yet (its rules accept '$', ',' and '-' alone). Use TRY_CAST(x AS FLOAT) IS NOT NULL, or TRY_ |
+| `ISNUMERIC` | Runs |  | 5 value checks |
 | `NEWID` | Not checked | `SELECT NEWID()` |  |
 
 ## Statements and operators
@@ -214,7 +214,7 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | `TOP ... PERCENT` | Not checked | `SELECT TOP 50 PERCENT a FROM dbo.t ORDER BY a` |  |
 | `OFFSET ... FETCH` | Runs |  | 1 value check |
 | `WITH (common table expression)` | Runs |  | 2 value checks |
-| `CASE` | Runs |  | 6 value checks |
+| `CASE` | Runs |  | 8 value checks |
 | `LIKE` | Runs |  | 4 value checks |
 | `LIKE with [ ] ranges` | Runs |  | 4 value checks |
 | `+ on text` | Runs |  | 1 value check |
@@ -224,11 +224,11 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | `OUTER APPLY` | Not checked | `SELECT t.a, v.n FROM dbo.t t OUTER APPLY (SELECT t.b AS n) v` |  |
 | `PIVOT` | Not checked | `SELECT * FROM (SELECT a, b FROM dbo.t) s PIVOT (SUM(b) FOR a IN ([1], [2])) p` |  |
 | `UNPIVOT` | Not checked | `SELECT a, k, v FROM dbo.t UNPIVOT (v FOR k IN (b)) u` |  |
-| `GROUP BY ROLLUP` | Not checked | `SELECT a, SUM(b) FROM dbo.t GROUP BY ROLLUP(a)` |  |
-| `GROUP BY CUBE` | Not checked | `SELECT a, SUM(b) FROM dbo.t GROUP BY CUBE(a)` |  |
-| `GROUPING SETS` | Not checked | `SELECT a, SUM(b) FROM dbo.t GROUP BY GROUPING SETS ((a), ())` |  |
+| `GROUP BY ROLLUP` | Runs |  | 6 value checks |
+| `GROUP BY CUBE` | Runs |  | 6 value checks |
+| `GROUPING SETS` | Runs |  | 1 value check |
 | `UNION, EXCEPT, INTERSECT` | Not checked | `SELECT a FROM dbo.t EXCEPT SELECT 9` |  |
-| `AT TIME ZONE` | Not checked | `SELECT CAST('2024-03-06' AS datetime2) AT TIME ZONE 'UTC'` |  |
+| `AT TIME ZONE` | Runs |  | 1 value check |
 | `QUALIFY` | Runs |  | 1 value check |
 | `SELECT ... INTO` | Not checked | `SELECT a INTO dbo.t_copy FROM dbo.t` |  |
 | `Temporary tables (#t)` | Runs |  | 1 value check |

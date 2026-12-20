@@ -196,8 +196,8 @@ def test_text_lengths_cut_and_pad_as_in_tsql(engine):
     r = tsql(engine, "SELECT CAST('abcdef' AS VARCHAR(3)) AS a, CAST('ab' AS CHAR(4)) AS b, "
                      "CAST(REPLICATE('x', 40) AS VARCHAR) AS c, CAST('abcdef' AS VARCHAR(MAX)) AS d")
     assert r["rows"] == [["abc", "ab  ", "x" * 30, "abcdef"]]
-    with pytest.raises(Exception, match="doesn't fit in VARCHAR"):
-        tsql(engine, "SELECT CAST(12345 AS VARCHAR(2))")
+    # WR-716: an int too long for the text is '*' in T-SQL (cast-and-convert-transact-sql, "Too short to display")
+    assert tsql(engine, "SELECT CAST(12345 AS VARCHAR(2)) AS a")["rows"] == [["*"]]
 
 
 def test_convert_keeps_its_length_and_fails_where_tsql_fails(engine):
@@ -485,7 +485,7 @@ def test_format_of_a_date_follows_dotnets_formats(engine):
 
 
 def test_format_of_a_number_rounds_half_away_from_zero(engine):
-    # FORMAT(-0.004, 'N2') rounds to zero, which .NET's versions write as 0.00 or -0.00: refused (test_tsql_formatting)
+    # FORMAT(-0.004, 'N2') rounds to zero, which Fabric writes as 0.00 (test_tsql_format_signs_wr792)
     r = tsql(engine, "SELECT FORMAT(1234.5, 'N2') AS a, FORMAT(-1234.5, 'N0') AS b, "
                      "FORMAT(-0.005, 'N2') AS d, FORMAT(1234567, 'N') AS e, FORMAT(2.5, 'F0') AS f, "
                      "FORMAT(-1234.5, 'f3') AS g, FORMAT(-42, 'D5') AS h, FORMAT(123456, 'D3') AS i, FORMAT(42, 'd') AS j")
@@ -502,7 +502,7 @@ def test_format_of_a_number_rounds_half_away_from_zero(engine):
     ("SELECT FORMAT(CAST('10:00' AS TIME), 'hh')", "FORMAT of a TIME value"),
     ("SELECT FORMAT('2024-01-01', 'yyyy')", "FORMAT of text"),
     ("SELECT FORMAT(5, '0;0;0')", "third section"),
-    ("SELECT FORMAT(5, 'P')", "'P' (percent)"),
+    ("SELECT FORMAT(5, 'P', 'de-DE')", "'P' (percent) outside 'en-US'"),
     ("SELECT FORMAT(5, 'C', 'de-DE')", "'C' (currency) outside 'en-US'"),
     ("SELECT FORMAT(1.5, 'D')", "'D' format is for integers"),
     ("SELECT FORMAT(day, 'D', 'de-DE') FROM dbo.orders", "date format 'D' in 'de-DE'"),

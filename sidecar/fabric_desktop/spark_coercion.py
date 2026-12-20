@@ -52,7 +52,7 @@ _SIMPLE = {_T.BOOLEAN: ("bool",), _T.FLOAT: ("float",), _T.DOUBLE: ("double",), 
 _NAMES = {"bool": ("boolean", "BOOLEAN"), "float": ("float", "FLOAT"), "double": ("double", "DOUBLE"),
           "string": ("string", "VARCHAR"), "date": ("date", "DATE"), "ts": ("timestamp", "TIMESTAMPTZ"),
           "ntz": ("timestamp_ntz", "TIMESTAMP"), "binary": ("binary", "BLOB"), "null": ("void", "INTEGER")}
-_ATOMIC = {"int", "dec", "float", "double", "string", "date", "ts", "ntz"}  # what a string widens with
+_ATOMIC = {"int", "dec", "float", "double", "string", "date", "ts", "ntz", "interval"}  # what a string widens with
 # The rule each kind of call's values follow.
 _WIDER, _NO_STRING, _TIGHTEST, _TIGHTEST_ARRAYS, _IN, _CONCAT = ("wider", "no_string", "tightest",
                                                                "tightest_arrays", "in", "concat")
@@ -205,6 +205,10 @@ def _spark_type(node: exp.Expr) -> Type | None:
         return ("null",)
     if isinstance(node, (exp.HexString, exp.ByteString)):
         return ("binary",)
+    if isinstance(node, exp.Interval):  # INTERVAL '1' DAY: ("interval", "dt", "DAY", "DAY") (WR-979, WR-981)
+        from .spark_intervals import kind_of
+        kind = kind_of(node)
+        return ("interval", *kind) if kind is not None and kind[0] in ("dt", "ym") else None
     if isinstance(node, (exp.Cast, exp.TryCast)):
         return _from_datatype(node.to)
     if isinstance(node, exp.Array):
@@ -225,6 +229,11 @@ def _spark_type(node: exp.Expr) -> Type | None:
 def _has_string(t: Type) -> bool:
     return t[0] == "string" or (t[0] == "array" and _has_string(t[1])) or (
         t[0] == "map" and (_has_string(t[1]) or _has_string(t[2])))
+
+
+def _has_interval(t: Type) -> bool:
+    return t[0] == "interval" or (t[0] == "array" and _has_interval(t[1])) or (
+        t[0] == "map" and (_has_interval(t[1]) or _has_interval(t[2])))
 
 
 def _has_decimal(t: Type) -> bool:
@@ -269,7 +278,19 @@ def _complex(a: Type, b: Type, rule: Any) -> Type | None:
     return None
 
 
+def _wider_interval(a: Type, b: Type) -> Type | None:
+    """Spark's wider type of two intervals of one family: DAY with HOUR is DAY TO HOUR (the tightest type has
+    none, so array_except of the two stops); a day-time with a year-month interval has none (WR-981)."""
+    if a[0] == b[0] == "interval" and a[1] == b[1]:
+        from .spark_intervals import _span
+        found = _span([(a[1], a[2]), (a[1], a[3]), (b[1], b[2]), (b[1], b[3])])
+        return ("interval", *found) if found is not None else None
+    return None
+
+
 def _wider_decimal(a: Type, b: Type) -> Type | None:
+    if a[0] == b[0] == "interval":
+        return _wider_interval(a, b)
     if a[0] in ("dec", "int") and b[0] in ("dec", "int") and "dec" in (a[0], b[0]):
         da, db = cast(Type, _as_decimal(a)), cast(Type, _as_decimal(b))
         scale = max(da[2], db[2])
@@ -295,6 +316,20 @@ def _wider(a: Type, b: Type) -> Type | None:
     return _complex(a, b, _wider)
 
 
+def _ansi_wider(a: Type, b: Type) -> Type | None:
+    """AnsiTypeCoercion's wider type, for Databricks SQL: a string takes the other value's type (array(1, '2') is
+    an array<bigint>, array(true, 'true') an array<boolean>), and a boolean, a date or a binary next to a number has
+    no type, as with ANSI off (WR-979)."""
+    found = _tightest(a, b) or _wider_decimal(a, b)
+    if found is not None:
+        return found
+    if a[0] == "string" and b[0] not in ("array", "map", "interval"):
+        return b
+    if b[0] == "string" and a[0] not in ("array", "map", "interval"):
+        return a  # text and an interval have no type with ANSI on: array('1 day', INTERVAL '1' DAY) stops
+    return _complex(a, b, _ansi_wider)
+
+
 def _common(types: list[Type], rule: Any) -> Type | None:
     """TypeCoercion.findWiderCommonType: types holding a string first, so (int, date, string) is a string."""
     ordered = list(dict.fromkeys(t for t in types if _has_string(t))) + [t for t in types if not _has_string(t)]
@@ -315,6 +350,8 @@ def spark_name(t: Type) -> str:
         return f"map<{spark_name(t[1])},{spark_name(t[2])}>"
     if t[0] == "other":
         return str(t[1]).lower()
+    if t[0] == "interval":
+        return f"interval {t[2].lower()}" + (f" to {t[3].lower()}" if t[3] != t[2] else "")
     return _NAMES[t[0]][0]
 
 
@@ -327,6 +364,8 @@ def _duck_name(t: Type) -> str:
         return f"{_duck_name(t[1])}[]"
     if t[0] == "map":
         return f"MAP({_duck_name(t[1])}, {_duck_name(t[2])})"
+    if t[0] == "interval":
+        return "INTERVAL"
     return _NAMES[t[0]][1]
 
 
@@ -342,9 +381,12 @@ def _text_sql(value: str, t: Type, depth: int) -> str:
         # A float keeps its own shortest digits (0.1, where as a double it is 0.10000000149011612)
         name = f"kf_coerce_d{depth}"
         return (f"(LIST_TRANSFORM([TRY_CAST({value} AS {_duck_name(t)})], lambda {name}: "
-                f"{java_double_text(name)}))[1]")
+                f"{java_double_text(name, kind=t[0].upper())}))[1]")
     if t[0] == "ts":
         return f"regexp_replace(CAST({value} AS VARCHAR), '[+-][0-9][0-9](:[0-9][0-9])?$', '')"
+    if t[0] == "interval":  # INTERVAL '1' DAY, as Spark writes it (WR-981)
+        from .spark_intervals import text_sql
+        return f"CAST({text_sql(value, (t[1], t[2], t[3]))} AS VARCHAR)"  # a cast, so what reads it sees text
     return f"CAST({value} AS VARCHAR)"
 
 
@@ -407,10 +449,22 @@ def _refuse(what: str, code: str, types: list[Type]) -> Refused:
                    "type first, such as CAST(value AS STRING).")
 
 
-def spark_coercions(statement: exp.Expr, conn: Any, schema: MappingSchema | None = None) -> exp.Expr:
+# The calls whose values Databricks SQL (ANSI on) types as Spark does with ANSI off: array_contains,
+# array_position and array_remove take the tightest common type of the array's elements and the value, and
+# array_except, array_intersect, array_union and arrays_overlap that of their two arrays' elements, or stop
+# (Spark 3.5.5 with spark.sql.ansi.enabled either way). Databricks' other calls follow ANSI's rules (WR-396).
+ANSI_ALIKE = ("ARRAY_FUNCTION_DIFF_TYPES", "BINARY_ARRAY_DIFF_TYPES")
+
+
+def spark_coercions(statement: exp.Expr, conn: Any, schema: MappingSchema | None = None,
+                    codes: tuple[str, ...] | None = None, ansi: bool = False) -> exp.Expr:
     """``statement`` with the marked calls' values given Spark's one type, or refused (Refused) where
-    Spark stops. Its tables must be bound to the connection's views (or typed by ``schema``)."""
-    marked = [n for n in statement.walk() if _KEY in n.meta]
+    Spark stops. Its tables must be bound to the connection's views (or typed by ``schema``). ``codes``: only
+    the calls whose Spark error code is one of these (ANSI_ALIKE for Databricks SQL) are retyped; with ``ansi``
+    the others are refused where ANSI finds no one type for their values (array(1, true), WR-979) and otherwise
+    left, as DuckDB widens them as ANSI does or stops on the value."""
+    marked = [n for n in statement.walk() if _KEY in n.meta
+              and (codes is None or ansi or n.meta[_KEY][4] in codes)]
     if not marked:
         return statement
     try:
@@ -428,6 +482,9 @@ def spark_coercions(statement: exp.Expr, conn: Any, schema: MappingSchema | None
             if any(t is None for t in values.values()):
                 continue
             ordered = [cast(Type, values[i]) for i in sorted(values)]
+            if codes is not None and code not in codes:  # ansi: refused where ANSI finds no one type, else left
+                _ansi_check(kind, what, code, ordered)
+                continue
             if arrays_only and not any(t[0] in ("array", "map") for t in ordered):
                 continue  # plain values: spark_branch_types' to type (it runs first, so retyping them here too
                 # would give the same type; skipped so each value is written once)
@@ -446,6 +503,18 @@ def spark_coercions(statement: exp.Expr, conn: Any, schema: MappingSchema | None
     return statement
 
 
+def _ansi_check(kind: str, what: str, code: str, types: list[Type]) -> None:
+    """Refused where Databricks SQL (ANSI on) finds no one type for a call's values: array(1, true),
+    map(1, true, 2, 3)'s values, coalesce(array(1), array(true)), true IN (1), greatest(1, true) (WR-979)."""
+    if any(t[0] == "other" for t in types) or kind not in (_WIDER, _IN, _CONCAT, _ONE_TYPE):
+        return
+    if kind == _CONCAT and not all(t[0] == "array" for t in types):
+        return  # concat of plain values is text; of an array and a value, DuckDB stops too
+    # greatest and least promote no string, with ANSI on or off: least(1, '2') stops
+    if _common(types, _no_string if kind == _ONE_TYPE else _ansi_wider) is None:
+        raise _refuse(what, code, types)
+
+
 def _type_columns(statement: exp.Expr, conn: Any, schema: MappingSchema | None,
                   groups: dict[int, dict[int, Type | None]]) -> None:
     """The types ``groups`` doesn't know from the query as written, from a typed copy of ``statement``."""
@@ -460,12 +529,27 @@ def _type_columns(statement: exp.Expr, conn: Any, schema: MappingSchema | None,
     except Exception as exc:  # noqa: BLE001 - columns go untyped; literals and casts are still typed; logged
         log.info("Spark coercions: columns not typed: %s: %s", type(exc).__name__, exc)
         return
+    seen: dict[int, Any] = {}
     for node in copy.walk():
         if _KEY not in node.meta:
             continue
         gid, index = node.meta[_KEY][:2]
-        if groups[gid].get(index) is None:
+        if gid in groups and groups[gid].get(index) is None:  # a call ``codes`` left out isn't typed (WR-396)
             groups[gid][index] = _spark_type(node)
+            if groups[gid][index] is None and node.find_ancestor(exp.Lambda) is not None:
+                groups[gid][index] = _lambda_value_type(node, seen)
+
+
+def _lambda_value_type(node: exp.Expr, seen: dict[int, Any]) -> Type | None:
+    """Spark's type for a value in a lambda that sqlglot leaves untyped: the lambda's variable (v in
+    transform_values(m, (k, v) -> array_except(v, array(2.0D))), x in array(x)), as spark_complex works it
+    out from the array or map the lambda reads (WR-978)."""
+    from .spark_complex import _value_type
+    try:
+        return _from_datatype(_value_type(node, seen))
+    except Exception as exc:  # noqa: BLE001 - silent-ok: the value goes untyped and its call is left as written; logged
+        log.info("Spark coercions: lambda value not typed: %s: %s", type(exc).__name__, exc)
+        return None
 
 
 def _value_nodes(statement: exp.Expr) -> dict[tuple[int, int], list[exp.Expr]]:
@@ -490,6 +574,9 @@ def _plan(kind: str, what: str, code: str, types: list[Type]) -> dict[int, tuple
     Raises Refused where Spark stops."""
     if any(t[0] == "other" for t in types):
         return {}
+    if kind == _IN and any(t[0] == "interval" for t in types) and any(t[0] == "string" for t in types):
+        # Spark compares an interval with text as text: INTERVAL '1' DAY IN ('1 day') is false (WR-981)
+        return {i: (t, ("string",)) for i, t in enumerate(types) if t[0] == "interval"}
     if kind == _ONE_TYPE:
         if _common(types, _no_string) is None:
             raise _refuse(what, code, types)

@@ -1,0 +1,105 @@
+"""The DataFrame API's F.bround gives Spark's answer and type (WR-1061).
+
+F.bround(col, n) was written as DuckDB's round_even(col, n). For a double that rounds the binary value, which
+DuckDB 2.0.1 does exactly: 2.675 is stored a little below 2.675, so bround gave 2.67 where Spark, which rounds
+the double's decimal text half even, gives 2.68 (a silent different answer). round_even also gave a DOUBLE for an
+int or a decimal column, where Spark keeps an int an int and a decimal a decimal. F.bround now goes the way
+spark.sql's bround does. The expected rows were read from PySpark 3.5.3 (local[1]); the property test models
+Spark with Python's Decimal of the shortest text of the double, as Java's Double.toString is.
+"""
+
+from __future__ import annotations
+
+import random
+from typing import Any
+from decimal import ROUND_HALF_EVEN, Decimal
+
+import pytest
+
+from fabric_desktop.notebook import Kernel
+
+F: Any = None  # pyspark.sql.functions, which the kernel provides
+
+
+@pytest.fixture(scope="module")
+def spark():
+    global F  # noqa: PLW0603 - the kernel installs the pyspark module these tests call
+    session = Kernel().namespace["spark"]
+    from pyspark.sql import functions
+
+    F = functions  # noqa: N806 - PySpark's own name for it
+    return session
+
+
+@pytest.fixture(scope="module")
+def frame(spark):
+    return spark.createDataFrame(
+        [
+            (0.285, 25, Decimal("2.675"), 1.5, 2.5),
+            (2.675, 35, Decimal("-0.125"), -2.5, None),
+            (None, None, None, 1e30, 0.125),
+        ],
+        "a double, i int, d decimal(10,3), f float, e double",
+    )
+
+
+def test_bround_of_each_kind_of_column_answers_as_spark(frame):
+    out = frame.select(
+        F.bround("a", 2),
+        F.bround("i", -1),
+        F.bround("d", 2),
+        F.bround("f", 0),
+        F.bround("e"),
+        F.bround("e", 1),
+        F.bround(F.col("a") + F.col("e"), 1),
+        F.bround(F.col("i") / 10, 0),
+    )
+    # Read from PySpark 3.5.3.
+    assert out.dtypes == [
+        ("bround(a, 2)", "double"),
+        ("bround(i, -1)", "int"),
+        ("bround(d, 2)", "decimal(10,2)"),
+        ("bround(f, 0)", "float"),
+        ("bround(e, 0)", "double"),
+        ("bround(e, 1)", "double"),
+        ("bround((a + e), 1)", "double"),
+        ("bround((i / 10), 0)", "double"),
+    ]
+    assert [tuple(r) for r in out.collect()] == [
+        (0.28, 20, Decimal("2.68"), 2.0, 2.0, 2.5, 2.8, 2.0),
+        (2.68, 40, Decimal("-0.12"), -2.0, None, None, None, 4.0),
+        (None, None, None, 1.0000000150474662e30, 0.0, 0.1, None, None),
+    ]
+
+
+def test_bround_inside_arithmetic_and_an_alias_keeps_sparks_value(frame):
+    rows = frame.select(
+        (F.bround("a", 2) + 1).alias("p"), F.bround("a", 2).alias("br")
+    ).collect()
+    assert [tuple(r) for r in rows] == [
+        (1.28, 0.28),
+        (3.68, 2.68),
+        (None, None),
+    ]  # PySpark 3.5.3
+
+
+def test_bround_of_a_double_matches_sparks_half_even_of_its_text(spark):
+    rng = random.Random(1061)
+    values = [
+        rng.randint(-(10**6), 10**6) / 10 ** rng.randint(0, 5) for _ in range(300)
+    ]
+    values += [k + 0.5 for k in range(-6, 6)] + [
+        0.005 + k / 100 for k in range(0, 300, 7)
+    ]
+    frame = spark.createDataFrame([(v,) for v in values], "x double")
+    for places in (0, 1, 2, 3, -1):
+        got = [r[0] for r in frame.select(F.bround("x", places)).collect()]
+        want = [
+            float(
+                Decimal(repr(v)).quantize(
+                    Decimal(1).scaleb(-places), rounding=ROUND_HALF_EVEN
+                )
+            )
+            for v in values
+        ]
+        assert got == want, places

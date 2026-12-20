@@ -59,7 +59,7 @@ _WRITTEN = ("PMOD", "BROUND")
 # round, bround, ceil and floor calls (a double's round and ceil are Spark's), not a column named "around"
 # median, percentile and quantile calls, as the DataFrame API writes them (spark_compat.median)
 _QUANTILE_CALL = re.compile(r"\b(?:MEDIAN|QUANTILE(?:_CONT)?|PERCENTILE(?:_CONT)?)\s*\(", re.I)
-_ROUND_CALL = re.compile(r"\b(?:B?ROUND|CEIL(?:ING)?|FLOOR)\s*\(", re.I)
+_ROUND_CALL = re.compile(r"\b(?:B?ROUND|ROUND_EVEN|CEIL(?:ING)?|FLOOR)\s*\(", re.I)
 
 
 # Each rewritten operation nests its operands a few brackets deeper (a whole-number + is written out as
@@ -475,6 +475,7 @@ def spark_decimal_columns(expressions: list[str], columns: list[tuple[str, str]]
             return unchanged
         _read_places_calls(statement)
         before = [duckdb_sql(p) for p in statement.expressions]
+        _read_bround_calls(statement)  # after before: a bround of any kind is written as Spark's
         frame: dict[str, str] = {}
         for name, kind in columns:
             frame.setdefault(name.lower(), kind)  # qualify reads Spark's names in lower case (#2663)
@@ -522,6 +523,24 @@ def _read_places_calls(statement: exp.Expr) -> None:
         times = call.this.unnest()
         if isinstance(times, exp.Mul) and _power_of_ten(times.expression, places):
             node.replace(type(call)(this=times.this, decimals=places))
+
+
+def _read_bround_calls(statement: exp.Expr) -> None:
+    """F.bround(x, n), which the DataFrame API writes as DuckDB's round_even(x, n), put back as the half-even CASE
+    sql.parse writes Spark SQL's bround as, so _rounding types it as Spark does: a double is rounded from its
+    decimal text there (spark_decimals._double_round). round_even rounds a double's binary value, which DuckDB
+    2.0.1 does exactly, so bround(2.675D, 2) was 2.67 where Spark gives 2.68 (WR-1061)."""
+    from .sql import SPARK_FUNCTION, _bround, _from_template
+    for node in list(statement.find_all(exp.Anonymous)):
+        if node.name.upper() != "ROUND_EVEN" or len(node.expressions) != 2:
+            continue
+        places = node.expressions[1]
+        digits = places.this if isinstance(places, exp.Neg) else places
+        if not (isinstance(digits, exp.Literal) and not digits.is_string and digits.this.isdigit()):
+            continue
+        written = _from_template(_bround(int(places.sql())), [node.expressions[0]])
+        written.meta[SPARK_FUNCTION] = "BROUND"
+        node.replace(written)
 
 
 def _power_of_ten(node: exp.Expr, places: exp.Expr | None) -> bool:

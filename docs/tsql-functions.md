@@ -21,11 +21,11 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 
 | Status | Functions |
 | --- | ---: |
-| Runs | 130 |
+| Runs | 142 |
 | Differs | 0 |
 | Refused | 23 |
 | Fails | 0 |
-| Not checked | 25 |
+| Not checked | 13 |
 | **All** | **178** |
 
 ## String
@@ -65,31 +65,31 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 
 ## Math
 
-| Name | Status | Sample | Note |
-| --- | --- | --- | --- |
-| `ABS` | Not checked |  |  |
-| `ACOS` | Not checked |  |  |
-| `ASIN` | Not checked |  |  |
-| `ATAN` | Not checked |  |  |
-| `ATN2` | Not checked |  |  |
-| `CEILING` | Runs |  | 3 value checks |
-| `COS` | Not checked |  |  |
-| `COT` | Not checked |  |  |
-| `DEGREES` | Runs |  | 4 value checks |
-| `EXP` | Runs |  | 1 value check |
-| `FLOOR` | Runs |  | 3 value checks |
-| `LOG` | Runs |  | 1 value check |
-| `LOG10` | Runs |  | 1 value check |
-| `PI` | Runs |  | 2 value checks |
-| `POWER` | Runs |  | 7 value checks |
-| `RADIANS` | Runs |  | 2 value checks |
-| `RAND` | Not checked | `SELECT RAND()` |  |
-| `ROUND` | Runs |  | 3 value checks |
-| `SIGN` | Runs |  | 1 value check |
-| `SIN` | Not checked |  |  |
-| `SQRT` | Runs |  | 1 value check |
-| `SQUARE` | Runs |  | 2 value checks |
-| `TAN` | Not checked |  |  |
+| Function | Status | Note |
+| --- | --- | --- |
+| `ABS` | Runs | 5 value checks |
+| `ACOS` | Runs | 1 value check |
+| `ASIN` | Runs | 2 value checks |
+| `ATAN` | Runs | 5 value checks |
+| `ATN2` | Runs | 1 value check |
+| `CEILING` | Runs | 3 value checks |
+| `COS` | Runs | 1 value check |
+| `COT` | Runs | 1 value check |
+| `DEGREES` | Runs | 4 value checks |
+| `EXP` | Runs | 1 value check |
+| `FLOOR` | Runs | 3 value checks |
+| `LOG` | Runs | 1 value check |
+| `LOG10` | Runs | 1 value check |
+| `PI` | Runs | 2 value checks |
+| `POWER` | Runs | 7 value checks |
+| `RADIANS` | Runs | 2 value checks |
+| `RAND` | Runs | 1 value check |
+| `ROUND` | Runs | 4 value checks |
+| `SIGN` | Runs | 1 value check |
+| `SIN` | Runs | 1 value check |
+| `SQRT` | Runs | 1 value check |
+| `SQUARE` | Runs | 2 value checks |
+| `TAN` | Runs | 1 value check |
 
 ## Date and time
 
@@ -125,8 +125,8 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 
 | Function | Status | Note |
 | --- | --- | --- |
-| `CAST` | Runs | 65 value checks |
-| `CONVERT` | Runs | 29 value checks |
+| `CAST` | Runs | 69 value checks |
+| `CONVERT` | Runs | 41 value checks |
 | `PARSE` | Runs | 1 value check |
 | `TRY_CAST` | Runs | 3 value checks |
 | `TRY_CONVERT` | Runs | 1 value check |
@@ -138,10 +138,10 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | --- | --- | --- |
 | `CHOOSE` | Runs | 2 value checks |
 | `COALESCE` | Runs | 1 value check |
-| `GREATEST` | Not checked |  |
+| `GREATEST` | Runs | 5 value checks |
 | `IIF` | Runs | 1 value check |
 | `ISNULL` | Runs | 1 value check |
-| `LEAST` | Not checked |  |
+| `LEAST` | Runs | 4 value checks |
 | `NULLIF` | Runs | 1 value check |
 
 ## Aggregate
@@ -214,7 +214,7 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | `TOP ... PERCENT` | Runs |  | 3 value checks |
 | `OFFSET ... FETCH` | Runs |  | 1 value check |
 | `WITH (common table expression)` | Runs |  | 4 value checks |
-| `CASE` | Runs |  | 8 value checks |
+| `CASE` | Runs |  | 9 value checks |
 | `LIKE` | Runs |  | 4 value checks |
 | `LIKE with [ ] ranges` | Runs |  | 4 value checks |
 | `+ on text` | Runs |  | 1 value check |

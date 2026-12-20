@@ -138,3 +138,29 @@ def test_seven_digit_text_rounds_on_insert_and_update(tmp_path):
         ]
     finally:
         local.close_all()
+
+
+def test_default_eight_digits_five_digits_and_an_aliased_update(tmp_path):
+    """Quality review: VALUES (DEFAULT) is left as it is (sqlglot reads it as a Var); text with 8 digits of a second
+    is T-SQL's Msg 241, as CAST gives, not rounded; datetime2(5) rounds; an UPDATE through a FROM alias rounds."""
+    local = LocalData(tmp_path / "app4" / "local-data")
+    e = local.engine(local.create("review cases")["id"])
+    try:
+        e.execute("CREATE TABLE dbo.r (id INT, c DATETIME2(6), f DATETIME2(4), g DATETIME2(5), tm TIME(2))",
+                  dialect="tsql")
+        e.execute("INSERT INTO dbo.r VALUES (1, DEFAULT, DEFAULT, '2024-01-01 00:00:00.1234567', DEFAULT)",
+                  dialect="tsql")
+        assert [list(r) for r in e.execute("SELECT * FROM dbo.r", dialect="tsql")["rows"]] == [
+            [1, None, None, "2024-01-01 00:00:00.123460", None]]
+        e.execute("UPDATE x SET g = '2024-01-01 00:00:00.987654', f = '2024-01-01 00:00:00.98765' "
+                  "FROM dbo.r AS x WHERE x.id = 1", dialect="tsql")
+        assert list(e.execute("SELECT f, g FROM dbo.r", dialect="tsql")["rows"][0]) == [
+            "2024-01-01 00:00:00.987700", "2024-01-01 00:00:00.987650"]
+        for sql in ("INSERT INTO dbo.r (id, c) VALUES (2, '2024-03-10 12:30:05.12345678')",
+                    "INSERT INTO dbo.r (id, c) SELECT 3, '2024-03-10 12:30:05.12345678'",
+                    "UPDATE dbo.r SET tm = '12:00:00.123456789'"):
+            with pytest.raises(Exception, match=r"Msg 241, Level 16: Conversion failed when converting date and/or "
+                                                r"time from character string\."):
+                e.execute(sql, dialect="tsql")
+    finally:
+        local.close_all()

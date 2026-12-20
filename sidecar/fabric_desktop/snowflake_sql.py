@@ -226,14 +226,15 @@ def _array_values(node: object) -> list[Any] | None:
 
 
 def _mixed_array(node: object) -> bool:
-    """SFX-075: an array written in the query with both text and numbers in it (ARRAY_CONSTRUCT,
+    """SFX-075: an array written in the query with two of text, numbers and booleans in it (ARRAY_CONSTRUCT,
     ARRAY_CONSTRUCT_COMPACT, or an ARRAY_INSERT, ARRAY_PREPEND or ARRAY_APPEND of the other kind to one).
     So is one that holds such an array (made a list of VARIANT values first) beside any other value, which
     a DuckDB list can't hold either: ARRAY_CONSTRUCT(1, ARRAY_CONSTRUCT('a', 2))."""
     values = _array_values(node)
     if values is None:
         return False
-    if {_scalar_kind(v) for v in values} - {"null"} == {"text", "number"}:
+    kinds = {"boolean" if isinstance(v, exp.Boolean) else _scalar_kind(v) for v in values} - {"null"}
+    if len(kinds - {"other"}) > 1:  # WR-1078: booleans too, ARRAY_CONSTRUCT(1, 2.5, TRUE) ([1, TRUE] gave [1, 1])
         return True
     if any(_is_variant_list(v) for v in values) and not all(_is_variant_list(v) or _scalar_kind(v) == "null"
                                                          for v in values):
@@ -926,15 +927,20 @@ def _plainly_variant(node: exp.Expression) -> bool:
     return isinstance(node, (exp.Bracket, exp.Dot)) and _plainly_variant(node.this)
 
 
+def _as_array(value: exp.Expression) -> exp.Expression:
+    """SFX-089: ``value``, a VARIANT, cast to ARRAY as Snowflake casts it, or the query stops (SFN-088)."""
+    from .sql import _with_args
+    guard = ("(list_transform([fj_arg0], lambda kf_a: CASE WHEN json_type(CAST(kf_a AS JSON)) NOT IN ('ARRAY', 'NULL') "
+             f"THEN CAST({_stop_sql(_NOT_AN_ARRAY)} AS JSON) ELSE CAST(kf_a AS JSON) END))[1]")
+    return exp.Cast(this=_with_args(guard, [value]), to=exp.DataType.build("ARRAY"))
+
+
 def _variant_array_arguments(statement: exp.Expression) -> None:
     """SFX-089: a VARIANT given to an ARRAY function where it takes an array is cast to ARRAY, as Snowflake casts
     it (SFX-024 then makes it a list of VARIANT values). One that holds an object, string, number or boolean stops
     by name (SFN-088), where Snowflake's cast fails. The value is read once. ARRAY_CONTAINS and ARRAY_POSITION
     compare such a list's elements, which come from JSON, with the value made a VARIANT the same way (through
     JSON), so 2 finds the JSON 2 (DuckDB compared an INTEGER VARIANT with a UBIGINT one, and found nothing)."""
-    from .sql import _with_args
-    guard = ("(list_transform([fj_arg0], lambda kf_a: CASE WHEN json_type(CAST(kf_a AS JSON)) NOT IN ('ARRAY', 'NULL') "
-             f"THEN CAST({_stop_sql(_NOT_AN_ARRAY)} AS JSON) ELSE CAST(kf_a AS JSON) END))[1]")
     for node in list(statement.find_all(*_ARRAY_SLOTS)):
         cast_any = False
         for slot in _ARRAY_SLOTS[type(node)]:
@@ -942,7 +948,7 @@ def _variant_array_arguments(statement: exp.Expression) -> None:
             for arg in (given if isinstance(given, list) else [given]):
                 if isinstance(arg, exp.Expression) and (_plainly_variant(arg) or (
                         isinstance(arg, exp.Column) and arg.meta.get(_COLUMN_KIND) == _VARIANT_KIND)):
-                    arg.replace(exp.Cast(this=_with_args(guard, [arg.copy()]), to=exp.DataType.build("ARRAY")))
+                    arg.replace(_as_array(arg.copy()))
                     cast_any = True
                 elif isinstance(arg, (exp.Cast, exp.TryCast)) and arg.to.this == exp.DataType.Type.ARRAY \
                         and not arg.to.expressions and _plainly_variant(arg.this):
@@ -4516,6 +4522,35 @@ def _column_kind(kind: object) -> str:
     return _OTHER_KIND
 
 
+def _refuse_number_date_forms(statement: exp.Expression) -> None:
+    """WR-1078: forms DuckDB stopped on with a raw error (a catalog or parser error), refused by name instead,
+    with what to write: TO_DATE, TRY_TO_DATE or DATE of a number, and DATEADD or TIMEADD by a fraction."""
+    for call in statement.find_all(exp.Anonymous):
+        args = call.expressions
+        if str(call.this).upper() in ("TO_DATE", "TRY_TO_DATE", "DATE") and len(args) == 1 \
+                and _scalar_kind(args[0]) == "number":
+            raise _Untranslatable(_refuse("SFX-000", "TO_DATE of a number", (
+                "TO_DATE of a number isn't rewritten for DuckDB. For seconds since 1970 write "
+                "TO_DATE(TO_TIMESTAMP(n)), and for a date written as digits TO_DATE(n::VARCHAR, 'YYYYMMDD').")))
+    for node in statement.find_all(exp.DateAdd, exp.TimeAdd, exp.TimestampAdd):
+        amount = node.expression
+        while isinstance(amount, (exp.Neg, exp.Paren)):
+            amount = amount.this
+        if not isinstance(amount, exp.Literal) or amount.is_string or amount.name.lstrip("+-").isdigit():
+            continue
+        try:
+            number = float(amount.name)
+        except ValueError:
+            continue
+        if number.is_integer() and abs(number) < 2 ** 53:  # 1.0 or 1e2, a whole number DuckDB reads as written
+            amount.replace(exp.Literal.number(int(number)))
+        else:
+            raise _Untranslatable(_refuse("SFX-000", "DATEADD by a fraction", (
+                "DATEADD and TIMEADD by an amount with a fraction aren't rewritten for DuckDB, whose interval takes "
+                "a whole number. Write a whole number of a smaller unit, for example DATEADD(hour, 36, d) for a "
+                "day and a half.")))
+
+
 def _mark_column_kinds(statement: exp.Expression, tables: Tables) -> None:
     """WR-1077: each column that reads a VARIANT or ARRAY column of a table this session made is marked with its
     kind (_COLUMN_KIND), so a rewrite can tell a VARIANT (JSON here) from a list, and one that reads a DATE column
@@ -4664,6 +4699,10 @@ def _zoned_value(value: exp.Expression, kind: str) -> bool:
     """A value written to a column of ``kind``: one written to a TIMESTAMP_TZ column becomes a cast to
     TIMESTAMP_TZ, which SFX-071 checks. True when SFD-002 still applies: a value that isn't text (its offset
     isn't known here), or any value but NULL written to a ZONED column."""
+    if kind == _ARRAY_KIND:  # WR-1078: PARSE_JSON('[1]') into an ARRAY column (VARIANT[]) is cast as SFX-089 does
+        if _plainly_variant(value):
+            value.replace(_as_array(value.copy()))
+        return False
     if kind == _ZONED_KIND:
         return _scalar_kind(value) != "null"
     if kind == _LTZ_KIND and isinstance(value, exp.Literal) and value.is_string:
@@ -4742,7 +4781,7 @@ def _rewrite_zoned_writes(statement: exp.Expression, tables: Tables) -> bool:
         table = target.this if isinstance(target, exp.Schema) else target
         kinds = _written_columns(table, list(target.expressions) if isinstance(target, exp.Schema) else None, tables)
         source = statement.expression
-        if kinds is None or source is None or not any(k in _ZONE_KINDS for k in kinds):
+        if kinds is None or source is None or not any(k in (*_ZONE_KINDS, _ARRAY_KIND) for k in kinds):
             return False
         if isinstance(source, exp.Values):
             unknown = False
@@ -5082,7 +5121,7 @@ CATALOG = (
                 "with no offset, or the session zone's own, is stored as Snowflake stores it; text with another "
                 "offset stops the query (SFN-071). Any other value, and a column whose Snowflake type isn't known "
                 "here, is SFD-002. INSERT ... SELECT * reads the query's columns by place.")),
-    ("SFX-075", "Rewritten", ("An array written with both text and numbers in it (ARRAY_CONSTRUCT, "
+    ("SFX-075", "Rewritten", ("An array written with two of text, numbers and booleans in it (ARRAY_CONSTRUCT, "
                 "ARRAY_CONSTRUCT_COMPACT, and ARRAY_INSERT, ARRAY_PREPEND or ARRAY_APPEND of the other kind to one) "
                 "is a list of VARIANT values, as an ARRAY column is (SFX-024), so each element keeps its own type. "
                 "SFN-025, which refused it, is retired.")),
@@ -5371,6 +5410,7 @@ def _statement(n: int, statement: exp.Expression, tables: Tables | None = None) 
         _mark_booleans_and_epochs(tree)
         _refuse_nested_aggregates(tree)
         _refuse_written_lambda_names(tree)
+        _refuse_number_date_forms(tree)
         _mark_column_kinds(tree, tables or {})
         _rewrite_kind_brackets(tree)
         as_text = list(tree.find_all(*_TEXT_NODES))

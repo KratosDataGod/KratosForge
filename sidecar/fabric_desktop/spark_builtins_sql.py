@@ -2336,7 +2336,10 @@ def _rewrite(statement: exp.Expression) -> exp.Expression:
 
 def _aggregates_take_window(replacement: exp.Expression) -> None:
     """skewness(x) OVER (w) or FILTER (...) once skewness is a CASE over several aggregates: DuckDB takes
-    OVER and FILTER only on an aggregate call, so each aggregate in the CASE gets them (WR-1060)."""
+    OVER and FILTER only on an aggregate call (WR-1060). Each is read once, so the SQL grows linearly with
+    nesting: the window is named once in the SELECT's WINDOW clause and each aggregate reads it by name, and a
+    FILTER collects the rows it keeps once, as LIST(...) FILTER (...), which a subquery unnests for the CASE's
+    aggregates. Both together (Spark refuses a FILTER on a window aggregate) each aggregate gets them."""
     from .spark_windows import is_aggregate
     if is_aggregate(replacement):
         return
@@ -2348,6 +2351,15 @@ def _aggregates_take_window(replacement: exp.Expression) -> None:
     found = [cast(exp.Expression, n) for n in replacement.find_all(exp.Func)]
     calls = [n for n in found if is_aggregate(n) and not any(is_aggregate(a) for a in _ancestors(n, replacement))]
     if not chain or not calls:
+        return
+    if len(chain) == 1 and isinstance(chain[0], exp.Filter):
+        top.replace(_filtered_once(replacement, calls, chain[0]))
+        return
+    if len(chain) == 1 and isinstance(chain[0], exp.Window) and _named_window(chain[0]):
+        name = chain[0].args["alias"]
+        for call in calls:
+            call.replace(exp.Window(this=call.copy(), alias=name.copy(), over="OVER"))
+        top.replace(replacement)
         return
     shells = []
     for wrapper in chain:  # each wrapper without the CASE inside it, copied once per aggregate
@@ -2363,6 +2375,48 @@ def _aggregates_take_window(replacement: exp.Expression) -> None:
             wrapped = outer
         call.replace(wrapped)
     top.replace(replacement)
+
+
+_ONCE_ROW = "kf_once_row"  # the subquery's column of a FILTER's collected rows (_filtered_once)
+
+
+def _filtered_once(replacement: exp.Expression, calls: list[exp.Expression], where: exp.Filter) -> exp.Expression:
+    """``replacement`` (a CASE over ``calls``) with ``where``'s FILTER read once: (SELECT <the CASE over the
+    collected rows> FROM (SELECT UNNEST(LIST({'a0': x, ...}) FILTER (WHERE ...)) AS kf_once_row)). Each call's
+    arguments are read from the collected row; a NULL among them is left out by the aggregate, as before."""
+    fields: dict[str, tuple[str, exp.Expression]] = {}
+    for call in calls:
+        for arg in [a for a in call.iter_expressions() if isinstance(a, exp.Expression)]:
+            key = arg.sql("duckdb")
+            if key not in fields:
+                fields[key] = (f"a{len(fields)}", arg.copy())
+            arg.replace(exp.column(fields[key][0], table=_ONCE_ROW))
+    rows = exp.Struct(expressions=[exp.PropertyEQ(this=exp.to_identifier(name), expression=value)
+                                   for name, value in fields.values()])
+    kept = exp.Filter(this=exp.Anonymous(this="LIST", expressions=[rows]), expression=where.expression.copy())
+    unnest = exp.select(exp.alias_(exp.Anonymous(this="UNNEST", expressions=[kept]), _ONCE_ROW))
+    return exp.Subquery(this=exp.select(replacement).from_(exp.Subquery(this=unnest)))
+
+
+def _named_window(window: exp.Window) -> bool:
+    """Give ``window`` (OVER (...) around a CASE) a name in its SELECT's WINDOW clause, kf_wN, set as its alias
+    with the spec moved there, so the CASE's aggregates read it by name. False where it has no SELECT to name it
+    in, or it is named already with nothing added (OVER w: the name is read as it is)."""
+    spec = {k: v for k, v in window.args.items() if k not in ("this", "alias", "over") and v}
+    if not spec and window.args.get("alias") is not None:
+        return True
+    select = window.find_ancestor(exp.Select)
+    if select is None:
+        return False
+    named = list(select.args.get("windows") or [])
+    taken = {w.this.name.lower() for w in named if isinstance(w.this, exp.Identifier)}
+    name = next(f"kf_w{i}" for i in range(len(taken) + 1) if f"kf_w{i}" not in taken)
+    definition = exp.Window(this=exp.to_identifier(name), alias=window.args.get("alias"), **spec)
+    select.set("windows", [*named, definition])
+    for key in spec:
+        window.set(key, None)
+    window.set("alias", exp.to_identifier(name))
+    return True
 
 
 def _ancestors(node: exp.Expression, stop: exp.Expression) -> list[exp.Expression]:

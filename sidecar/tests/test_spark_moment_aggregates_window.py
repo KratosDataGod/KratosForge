@@ -135,6 +135,55 @@ def test_sql_as_spark(run, code, want):
         ] == pytest.approx(expected)
 
 
+@pytest.mark.parametrize(
+    ("code", "want"),
+    [
+        (  # Spark 3.5.3: a named window and HAVING
+            f"SELECT id, kurtosis(x) OVER w FROM {ROWS} WINDOW w AS (ORDER BY id) ORDER BY id",
+            [[1, None], [2, None], [3, -1.5], [4, -1.0]],
+        ),
+        (
+            (
+                f"SELECT g, skewness(x) FILTER (WHERE id > 1), avg(CAST(x AS DECIMAL(10,2))) FROM {ROWS} GROUP BY g "
+                "HAVING corr(x, id) FILTER (WHERE id > 0) IS NOT NULL"
+            ),
+            [["a", 0.38180177416060623, "2.000000"]],
+        ),
+    ],
+)
+def test_sql_named_window_having_and_decimals_as_spark(run, code, want):
+    got = run(code)
+    assert len(got) == len(want)
+    for row, expected in zip(got, want, strict=True):
+        for value, wanted in zip(row, expected, strict=True):
+            if isinstance(wanted, float):
+                assert float(value) == pytest.approx(wanted, abs=1e-4)
+            else:
+                assert value == wanted
+
+
+def _nested(kind: str, depth: int) -> str:
+    inner = "1"
+    for _ in range(depth):
+        if kind == "filter":
+            inner = f"(SELECT skewness(x) FILTER (WHERE x > {inner}) FROM t)"
+        else:
+            inner = f"(SELECT max(s) FROM (SELECT corr(x, y) OVER (PARTITION BY x > {inner}) s FROM t))"
+    return f"SELECT {inner}"
+
+
+@pytest.mark.parametrize("kind", ["filter", "over"])
+def test_a_filter_or_window_is_read_once_so_nesting_grows_linearly(kind):
+    """The FILTER or OVER around a CASE of several aggregates is written once, not once per aggregate: copied
+    onto each of skewness's 7 aggregates, each level of nesting made the SQL about 7 times longer (Security)."""
+    from fabric_desktop import sql
+
+    sizes = [
+        len(sql.duckdb_sql(sql.parse(_nested(kind, d), "spark")[0])) for d in (2, 4, 8)
+    ]
+    assert sizes[2] - sizes[1] <= 1.5 * 2 * (sizes[1] - sizes[0]), sizes
+
+
 def test_constant_corr_is_null(run):
     """Spark 3.5.3's answer; Spark 4's ANSI default stops with DIVIDE_BY_ZERO instead."""
     query = "SELECT corr(x, id) FROM VALUES (1, 1.0D), (2, 1.0D) AS t(id, x)"

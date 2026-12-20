@@ -493,11 +493,12 @@ def _levels(t: Type) -> int:
     return 0
 
 
-def _retype(node: exp.Expr, t: Type, to: Type) -> None:
-    """``node`` (in the statement itself) as Spark's type ``to``, in place; the node itself is kept inside.
-    A value whose arrays and maps nest past _MOST_LEVELS is refused by name (Refused)."""
+def _retype(node: exp.Expr, t: Type, to: Type) -> exp.Expr:
+    """``node`` (in the statement itself) as Spark's type ``to``, in place; the node itself is kept inside, and
+    what now stands in its place is returned. A value whose arrays and maps nest past _MOST_LEVELS is refused by
+    name (Refused)."""
     if (t == to and t[0] != "dec") or t[0] == "null":
-        return
+        return node
     if max(_levels(t), _levels(to)) > _MOST_LEVELS:
         name = spark_name(t)
         raise Refused(f"{'An' if name[0] in 'aeiou' else 'A'} {name} value can't be given the type {spark_name(to)} on this PC as Spark gives it, "
@@ -507,6 +508,7 @@ def _retype(node: exp.Expr, t: Type, to: Type) -> None:
     new = sqlglot.parse_one(_to_sql("fj_arg0", t, to), read="duckdb")
     node.replace(new)
     next(c for c in new.find_all(exp.Column) if c.name == "fj_arg0").replace(node)
+    return new
 
 
 _ERROR_CLASS = {"INCOMPATIBLE_COLUMN_TYPE": "INCOMPATIBLE_COLUMN_TYPE"}  # Spark's own class, not a DATATYPE_MISMATCH
@@ -548,32 +550,40 @@ def spark_coercions(statement: exp.Expr, conn: Any, schema: MappingSchema | None
             groups[gid] = dict(enumerate(known))
         if any(t is None for values in groups.values() for t in values.values()):
             _type_columns(statement, conn, schema, groups)
-        plans: dict[tuple[int, int], tuple[Type, Type]] = {}
+        plans: dict[tuple[int, int], list[tuple[Type, Type]]] = {}
+        shapes = {node.meta[_KEY][0]: _set_shape(node) for node in marked if node.meta[_KEY][2] == _SET}
         for gid, values in groups.items():
             kind, what, code, arrays_only = about[gid]
             if any(t is None for t in values.values()):
                 continue
             ordered = [cast(Type, values[i]) for i in sorted(values)]
             if codes is not None and code not in codes:  # ansi: refused where ANSI finds no one type, else left
-                # but a UNION column's text takes the others' type, as ANSI gives it (WR-987), and so does the text of
-                # CASE, if, coalesce, nvl and array() (WR-995: a STRING column there stopped in DuckDB)
-                if kind == _SET or (kind == _WIDER and code == "DATA_DIFF_TYPES"):
-                    for index, (t, to) in _ansi_set_plan(what, code, ordered).items():
-                        plans[(gid, index)] = (t, to)
+                # but a UNION column's text takes the others' type, as ANSI gives it (WR-987), and so does array()'s
+                # (WR-995: a STRING column there stopped in DuckDB), cast once to the type of them all, as
+                # findWiderCommonType folds it: text first. CASE, if, coalesce and nvl: spark_branch_types (ansi)
+                if kind == _SET or (what == "array()" and any(t[0] == "string" for t in ordered)):
+                    shape = shapes.get(gid) if kind == _SET else _strings_first(ordered)
+                    for index, steps in _ansi_set_plan(what, code, ordered, shape).items():
+                        plans[(gid, index)] = steps if kind == _SET else [(steps[0][0], steps[-1][1])]
                     continue
                 _ansi_check(kind, what, code, ordered)
                 continue
             if arrays_only and not any(t[0] in ("array", "map") for t in ordered):
                 continue  # plain values: spark_branch_types' to type (it runs first, so retyping them here too
                 # would give the same type; skipped so each value is written once)
+            if kind == _SET and len(ordered) > 2 and not any(t[0] == "other" for t in ordered):
+                _plan(kind, what, code, ordered)  # refused where Spark finds no one type for the column
+                final, casts = _set_steps(what, code, ordered, shapes.get(gid), ansi=False)
+                if _has_string(final) or _has_decimal(final):  # else DuckDB widens them as Spark does
+                    plans.update({(gid, index): path for index, path in casts.items()})
+                continue
             for index, (t, to) in _plan(kind, what, code, ordered).items():
-                plans[(gid, index)] = (t, to)
+                plans[(gid, index)] = [(t, to)]
         if plans:
             for key, nodes in _value_nodes(statement).items():
-                if key in plans:
-                    t, to = plans[key]
-                    for node in nodes:
-                        _retype(node, t, to)
+                for node in nodes:
+                    for t, to in plans.get(key, []):
+                        node = _retype(node, t, to)
     finally:
         for node in statement.walk():
             node.meta.pop(_KEY, None)
@@ -596,24 +606,90 @@ def _ansi_check(kind: str, what: str, code: str, types: list[Type]) -> None:
         raise _refuse(what, code, types)
 
 
-def _ansi_set_plan(what: str, code: str, types: list[Type]) -> dict[int, tuple[Type, Type]]:
-    """A UNION column's values in Databricks SQL (ANSI on), or a CASE's, coalesce's or array()'s: text with a whole number is a bigint, with any other
-    number a double, with a date, timestamp or boolean that type (AnsiTypeCoercion's string promotion), so
-    SELECT 1 UNION ALL SELECT 'a' stops on 'a' as Spark does (CAST_INVALID_INPUT) and SELECT 1.5 UNION ALL
-    SELECT '2' is 2.0. Refused where ANSI finds no one type (an interval with text, WR-986)."""
+def _ansi_set_plan(what: str, code: str, types: list[Type], shape: Any = None) -> dict[int, list[tuple[Type, Type]]]:
+    """A UNION column's values in Databricks SQL (ANSI on), or an array()'s, as the casts each
+    value goes through: text with a whole number is a bigint, with any other number a double, with a date,
+    timestamp or boolean that type
+    (AnsiTypeCoercion's string promotion), so SELECT 1 UNION ALL SELECT 'a' stops on 'a' as Spark does
+    (CAST_INVALID_INPUT) and SELECT 1.5 UNION ALL SELECT '2' is 2.0. Refused where ANSI finds no one type (an
+    interval with text, WR-986). See _set_steps for the order."""
     if any(t[0] in ("other", "array", "map") for t in types):
         _ansi_check(_WIDER, what, code, types)  # arrays and maps: refused where ANSI has no type, else left (WR-979)
         return {}
-    common = _common(types, _ansi_wider)
-    if common is None:
-        raise _refuse(what, code, types)
-    if common[0] == "string" or not any(t[0] == "string" for t in types):
+    if not any(t[0] == "string" for t in types) or all(t[0] in ("string", "null") for t in types):
         return {}  # no text, or all text: DuckDB gives the column the same type
-    if common[0] == "int":
-        common = ("int", 4)
-    elif common[0] in ("dec", "float"):
-        common = ("double",)
-    return {i: (t, common) for i, t in enumerate(types) if t != common and t[0] != "null"}
+    return _set_steps(what, code, types, shape, ansi=True)[1]
+
+
+def _set_steps(what: str, code: str, types: list[Type], shape: Any, ansi: bool
+               ) -> tuple[Type, dict[int, list[tuple[Type, Type]]]]:
+    """A UNION column's one type, and the casts each value goes through to it. Spark types a set operation two
+    sides at a time, as ``shape`` nests them (_set_shape; left to right if unknown), and casts each side to the
+    pair's type before the next: in Databricks SQL, 1 UNION ALL '0.5' UNION ALL 2.5 casts '0.5' to a bigint, and
+    stops, before the column is a decimal; in Spark SQL, 1 UNION ALL 2.5 UNION ALL 'a' writes 1 as 1.0."""
+    paths: dict[int, list[Type]] = {i: [t] for i, t in enumerate(types)}
+
+    def fold(part: Any) -> tuple[Type, list[int]]:
+        if isinstance(part, int):
+            return types[part], [part]
+        (left, on_left), (right, on_right) = fold(part[0]), fold(part[1])
+        common = _common([left, right], _ansi_wider if ansi else _wider)
+        if common is None:
+            raise _refuse(what, code, types)
+        if ansi and common[0] != "string" and "string" in (left[0], right[0]):
+            common = ("int", 4) if common[0] == "int" else ("double",) if common[0] in ("dec", "float") else common
+        elif ansi and common[0] == "float" and {left[0], right[0]} - {"float", "null"}:
+            common = ("double",)  # a FLOAT beside a whole number or decimal is a DOUBLE with ANSI on (WR-982)
+        for i in on_left + on_right:
+            if paths[i][-1] != common:
+                paths[i].append(common)
+        return common, on_left + on_right
+
+    valid = isinstance(shape, (int, tuple)) and sorted(_leaves(shape)) == list(range(len(types)))
+    final = fold(shape if valid else _left_to_right(len(types)))[0]
+    return final, {i: list(zip(path, path[1:], strict=False)) for i, path in paths.items()
+                   if len(path) > 1 and path[0][0] != "null"}
+
+
+def _leaves(shape: Any) -> list[int]:
+    return [shape] if isinstance(shape, int) else _leaves(shape[0]) + _leaves(shape[1])
+
+
+def _strings_first(types: list[Type]) -> Any:
+    """The order findWiderCommonType folds an array()'s values in with ANSI on: text first."""
+    order = [i for i, t in enumerate(types) if t[0] == "string"] + [i for i, t in enumerate(types) if t[0] != "string"]
+    shape: Any = order[0]
+    for i in order[1:]:
+        shape = (shape, i)
+    return shape
+
+
+def _left_to_right(count: int) -> Any:
+    shape: Any = 0
+    for i in range(1, count):
+        shape = (shape, i)
+    return shape
+
+
+def _set_shape(value: exp.Expr) -> Any:
+    """How the outermost set operation over ``value``'s SELECT nests its SELECTs, numbered in order as _set_groups
+    numbers them: ((0, 1), 2) for a UNION b UNION c, (0, (1, 2)) for a UNION (b UNION c). None if not found."""
+    node: exp.Expr | None = value.find_ancestor(exp.Select)
+    top = None
+    while node is not None and isinstance(node.parent, (exp.SetOperation, exp.Subquery, exp.Paren)):
+        node = node.parent
+        if isinstance(node, exp.SetOperation):
+            top = node
+    if top is None:
+        return None
+    numbers = iter(range(1 << 30))
+
+    def shape(query: exp.Expr) -> Any:
+        query = query.unnest()
+        if isinstance(query, exp.SetOperation):
+            return (shape(query.this), shape(query.expression))
+        return next(numbers)
+    return shape(top)
 
 
 def _type_columns(statement: exp.Expr, conn: Any, schema: MappingSchema | None,

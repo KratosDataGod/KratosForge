@@ -157,6 +157,7 @@ class Agent:
         self._dropped_lock = threading.Lock()  # the shortcut check sends from its own thread
         self._missed: set[str] = set()  # shared-schedule requests already alerted as missed, this start
         self.audit = AuditLog(config.home / "audit", app="agent")
+        self.runtime.lineage_audit = self.audit  # each run's lineage_send line (meta/lineage_push.py, WR-450)
         if config.pipeline.enabled:
             p = config.pipeline
             self.mailbox = Mailbox(self, self._control, p.environments, p.entities, p.allow_backfill,

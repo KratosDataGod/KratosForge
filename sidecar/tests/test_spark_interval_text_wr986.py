@@ -131,3 +131,23 @@ def test_set_operation_in_parentheses_then_except(session):
 def test_databricks_stops_on_set_operation_in_parentheses(session, query):
     got = _query(session, f"SELECT count(x) FROM ({query})", "databricks")
     assert isinstance(got, str) and "INCOMPATIBLE_COLUMN_TYPE" in got, got
+
+
+@pytest.mark.parametrize("dialect", ["spark", "databricks"])
+def test_union_with_unequal_columns_beside_an_interval_still_stops(session, dialect):
+    # its columns aren't typed (Spark stops too, NUM_COLUMNS_MISMATCH): DuckDB's own error, not a crash
+    got = _query(session, "SELECT * FROM (SELECT INTERVAL '1' DAY AS x, 1 AS y UNION ALL SELECT 'a')", dialect)
+    assert isinstance(got, str) and "same number of result columns" in got, got
+
+
+def test_databricks_union_refusal_names_spark_error_class():
+    got = _query_once("SELECT * FROM (SELECT INTERVAL '1' DAY AS x UNION ALL SELECT 'a')")
+    assert "([INCOMPATIBLE_COLUMN_TYPE])" in got and "DATATYPE_MISMATCH" not in got, got
+
+
+def _query_once(sql):
+    session = local_sql.DuckDBSession(SessionConfig("nb"))
+    try:
+        return _query(session, sql, "databricks")
+    finally:
+        session.close()

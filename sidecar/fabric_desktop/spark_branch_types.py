@@ -66,8 +66,10 @@ def _as_decimal(kind: Kind) -> tuple[int, int]:
     return (kind[1], 0) if kind[0] == "int" else (kind[1], kind[2])
 
 
-def wider(a: Kind, b: Kind) -> Kind | None:
-    """Spark's findWiderTypeForTwo (ANSI off) for two kinds; None when Spark has no common type (an error)."""
+def wider(a: Kind, b: Kind, ansi: bool = False) -> Kind | None:
+    """Spark's findWiderTypeForTwo for two kinds; None when Spark has no common type (an error). With ``ansi``
+    (Databricks SQL), AnsiTypeCoercion's: text takes the other value's type instead, so a whole number with text
+    is a BIGINT and a decimal or a floating-point number with text is a DOUBLE (WR-933)."""
     if a[0] == "null":
         return b
     if b[0] == "null" or a == b:
@@ -87,16 +89,22 @@ def wider(a: Kind, b: Kind) -> Kind | None:
         return ("timestamp",)
     if "text" in (a[0], b[0]):
         other = b if a[0] == "text" else a
+        if ansi:
+            return _ANSI_FROM_TEXT.get(other[0], other)
         return None if other[0] in ("bool", "binary") else ("text",)
     return None
 
 
-def _wider_all(kinds: list[Kind]) -> Kind | None:
+# AnsiTypeCoercion: the type text takes with another value's (the other's own where it isn't named here)
+_ANSI_FROM_TEXT: dict[str, Kind] = {"int": ("int", 20), "decimal": ("double",), "float": ("double",)}
+
+
+def _wider_all(kinds: list[Kind], ansi: bool = False) -> Kind | None:
     """Spark's findWiderCommonType: the text kinds first, then the rest, folded from the left."""
     ordered = [k for k in kinds if k[0] == "text"][:1] + [k for k in kinds if k[0] != "text"]
     out: Kind | None = ("null",)
     for kind in ordered:
-        out = wider(out, kind) if out is not None else None
+        out = wider(out, kind, ansi) if out is not None else None
     return out
 
 
@@ -151,7 +159,14 @@ def _values(node: exp.Expr) -> list[exp.Expr]:
 
 def _converted(value: exp.Expr, have: Kind, want: Kind) -> exp.Expr:
     """``value`` (of kind ``have``) as Spark casts it to ``want``."""
-    from .sql import _with_args, spark_text_cast
+    from .sql import _with_args, spark_decimal_cast, spark_double_cast, spark_integer_cast, spark_text_cast
+    if have[0] == "text" and want[0] in ("int", "double", "decimal"):
+        # Databricks SQL (ANSI): Spark's CAST of the text, which stops on '2.5' as a BIGINT and on 'x', where
+        # DuckDB's rounded 2.5 to 3; read once, through a lambda (WR-933)
+        to = (spark_integer_cast(_LAMBDA, "BIGINT", "BIGINT", "ansi") if want[0] == "int"
+              else spark_double_cast(_LAMBDA, "DOUBLE", "ansi") if want[0] == "double"
+              else spark_decimal_cast(_LAMBDA, want[1], want[2], "ansi"))
+        return exp.paren(_with_args(f"(LIST_TRANSFORM([fj_arg0], {_LAMBDA} -> {to}))[1]", [cast(Any, value)]))
     if want[0] == "text":
         if have[0] in ("double", "float", "timestamp"):
             # spark_text_cast names its value several times: it is read once, through a lambda.
@@ -170,7 +185,7 @@ def _needs(have: Kind, want: Kind) -> bool:
     """Whether DuckDB's own type for a value of kind ``have`` among ``want`` differs from Spark's."""
     if have[0] == "null" or have == want:
         return False
-    if want[0] == "text":
+    if want[0] == "text" or (have[0] == "text" and want[0] in ("int", "double", "decimal")):
         return True
     if want[0] == "decimal":
         return have[0] in ("int", "decimal")
@@ -184,10 +199,11 @@ def _refuse(what: str, kinds: list[Kind], code: str = "DATATYPE_MISMATCH") -> Re
                    "or CAST(flag AS INT).")
 
 
-def spark_branch_types(statement: exp.Expr, conn: Any, schema: MappingSchema | None = None) -> exp.Expr:
+def spark_branch_types(statement: exp.Expr, conn: Any, schema: MappingSchema | None = None,
+                       ansi: bool = False) -> exp.Expr:
     """``statement`` with Spark's result types for the query's own CASE, if, coalesce, nvl2, UNION, INTERSECT
     and EXCEPT (see the module docstring), typed against the connection's tables (or ``schema``). A mix
-    Spark stops on is refused (spark_decimals.Refused)."""
+    Spark stops on is refused (spark_decimals.Refused). ``ansi``: Databricks SQL's types (wider)."""
     calls = [n for n in statement.walk() if isinstance(n, _CALLS) and n.meta.pop(_MINE, False)]
     sets = [n for n in statement.walk() if isinstance(n, _SETS) and n.meta.pop(_MINE, False)]
     if not calls and not sets:
@@ -220,10 +236,10 @@ def spark_branch_types(statement: exp.Expr, conn: Any, schema: MappingSchema | N
         return statement
     try:
         for call in reversed(calls):  # inner calls first: an outer one reads their values
-            _call_types(call, copies)
+            _call_types(call, copies, ansi)
         for operation in sets:
             if operation.meta.get(_KEY) is None:
-                _set_types(operation, copies)
+                _set_types(operation, copies, ansi=ansi)
     finally:
         for done in [*calls, *sets]:
             done.meta.pop(_KEY, None)
@@ -235,17 +251,19 @@ _CALL_NAMES: dict[type, str] = {exp.Case: "A CASE", exp.If: "An if()", exp.Coale
 _SET_NAMES: dict[type, str] = {exp.Union: "A UNION", exp.Intersect: "An INTERSECT", exp.Except: "An EXCEPT"}
 
 
-def _call_types(node: exp.Expr, copies: dict[int, exp.Expr]) -> None:
+def _call_types(node: exp.Expr, copies: dict[int, exp.Expr], ansi: bool = False) -> None:
     """One call's values cast to Spark's wider type of them all; a mix Spark stops on is refused."""
     kinds = [_kind(v, copies) for v in _values(node)]
     if any(k is None for k in kinds):
         return
     known = cast(list[Kind], kinds)
-    want = _wider_all(known)
-    if isinstance(node, (exp.Greatest, exp.Least)) and want is not None and want[0] == "text" and any(
+    want = _wider_all(known, ansi)
+    if isinstance(node, (exp.Greatest, exp.Least)) and any(k[0] == "text" for k in known) and any(
             k[0] not in ("text", "null") for k in known):
-        want = None  # greatest and least widen without turning a number into text (no string promotion)
+        want = None  # greatest and least widen without turning text into another type or the other way round
     if want is None:
+        if ansi:  # spark_coercion refuses it with Databricks' own error code (WR-979)
+            return
         raise _refuse(_CALL_NAMES[type(node)], known)
     for value, have in zip(_values(node), known, strict=True):
         if _needs(have, want):
@@ -273,7 +291,7 @@ def _leaves(query: exp.Expr) -> list[exp.Select]:
     return [query] if isinstance(query, exp.Select) else []
 
 
-def _set_types(node: exp.SetOperation, copies: dict[int, exp.Expr], nested: bool = False) -> None:
+def _set_types(node: exp.SetOperation, copies: dict[int, exp.Expr], nested: bool = False, ansi: bool = False) -> None:
     """Spark's widened type for each column of a UNION, INTERSECT or EXCEPT (WidenSetOperationTypes): each
     side's column is cast to it, as Spark casts it, before the two sides meet. Innermost first (``sets`` is
     in walk order, outer first, so the inner ones are typed by the time ``_columns`` reads them).
@@ -283,7 +301,7 @@ def _set_types(node: exp.SetOperation, copies: dict[int, exp.Expr], nested: bool
     sides = [n.this if isinstance(n, exp.Subquery) else n for n in (node.left, node.right)]
     for inner in [n for n in sides if isinstance(n, _SETS)]:
         if inner.meta.get(_KEY) is None:
-            _set_types(inner, copies, nested=True)
+            _set_types(inner, copies, nested=True, ansi=ansi)
     left, right = _columns(node.left, copies), _columns(node.right, copies)
     if left is None or right is None or len(left) != len(right):
         return
@@ -293,7 +311,10 @@ def _set_types(node: exp.SetOperation, copies: dict[int, exp.Expr], nested: bool
         if a is None or b is None:
             widened.append(None)
             continue
-        want = wider(a, b)
+        want = wider(a, b, ansi)
+        if want is None and ansi:  # left as it was before WR-933: DuckDB's own widening or stop
+            widened.append(None)
+            continue
         if want is None:
             raise _refuse(f"{word}'s column {i + 1}", [a, b], "INCOMPATIBLE_COLUMN_TYPE")  # Spark's class (WR-995)
         widened.append(want)

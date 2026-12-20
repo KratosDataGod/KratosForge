@@ -90,3 +90,45 @@ def test_spark_sql_stops_on_boolean_with_text(session, sql):
 def test_union_of_text_only_unchanged(session, dialect):
     sql = "SELECT * FROM (SELECT 'a' AS x UNION ALL SELECT 'b') ORDER BY x"
     assert _query(session, sql, dialect) == [["a"], ["b"]]
+
+
+def _column(body):
+    return f"SELECT typeof(c), CAST(c AS STRING) FROM ({body}) ORDER BY c"
+
+
+@pytest.mark.parametrize("body, spark, databricks", [  # Spark types a set operation two SELECTs at a time
+    ("SELECT 1 c UNION ALL SELECT '0.5' UNION ALL SELECT 2.5",  # '0.5' is cast to a bigint first
+     [["string", "0.5"], ["string", "1"], ["string", "2.5"]], "BIGINT"),
+    ("SELECT '0.5' c UNION ALL SELECT 1 UNION ALL SELECT 2.5",
+     [["string", "0.5"], ["string", "1"], ["string", "2.5"]], "BIGINT"),
+    ("SELECT 1 c UNION ALL SELECT 2.5 UNION ALL SELECT '0.5'",  # 1 is a decimal before it meets the text
+     [["string", "0.5"], ["string", "1.0"], ["string", "2.5"]], [["double", "0.5"], ["double", "1.0"], ["double", "2.5"]]),
+    ("SELECT 1 c UNION ALL (SELECT '0.5' UNION ALL SELECT 2.5)",  # the brackets' pair first
+     [["string", "0.5"], ["string", "1"], ["string", "2.5"]], [["double", "0.5"], ["double", "1.0"], ["double", "2.5"]]),
+    ("SELECT '7' c UNION ALL SELECT 1 UNION ALL SELECT 2.5",  # a bigint, then a decimal: not a double
+     [["string", "1"], ["string", "2.5"], ["string", "7"]],
+     [["decimal(21,1)", "1.0"], ["decimal(21,1)", "2.5"], ["decimal(21,1)", "7.0"]]),
+    ("SELECT 1.5 c UNION ALL SELECT 2 UNION ALL SELECT '3'",
+     [["string", "1.5"], ["string", "2.0"], ["string", "3"]], [["double", "1.5"], ["double", "2.0"], ["double", "3.0"]]),
+    ("SELECT 1 c UNION ALL SELECT '2' UNION ALL SELECT CAST(0.5 AS FLOAT)",  # a bigint with a FLOAT is a DOUBLE
+     [["string", "0.5"], ["string", "1"], ["string", "2"]], [["double", "0.5"], ["double", "1.0"], ["double", "2.0"]]),
+    ("SELECT CAST(0.5 AS FLOAT) c UNION ALL SELECT '2'", [["string", "0.5"], ["string", "2"]],
+     [["double", "0.5"], ["double", "2.0"]]),
+    ("SELECT CAST(0.5 AS FLOAT) c UNION ALL SELECT 1 UNION ALL SELECT '2'",
+     [["string", "0.5"], ["string", "1.0"], ["string", "2"]], [["double", "0.5"], ["double", "1.0"], ["double", "2.0"]]),
+    ("SELECT NULL c UNION ALL SELECT 1 UNION ALL SELECT '2'",  # NULL takes the column's type, cast to nothing
+     [["string", "1"], ["string", "2"], ["string", "None"]], [["bigint", "1"], ["bigint", "2"], ["bigint", "None"]]),
+    ("SELECT 1 c UNION ALL SELECT NULL UNION ALL SELECT '2'",
+     [["string", "1"], ["string", "2"], ["string", "None"]], [["bigint", "1"], ["bigint", "2"], ["bigint", "None"]]),
+    ("SELECT 1 c UNION ALL SELECT 2 UNION ALL SELECT '3' UNION ALL SELECT '4.5'",
+     [["string", "1"], ["string", "2"], ["string", "3"], ["string", "4.5"]], "BIGINT"),
+])
+def test_three_or_more_selects_are_typed_two_at_a_time(session, body, spark, databricks):
+    """PySpark 3.5.5, ANSI off (Spark SQL) and on (Databricks SQL)."""
+    got = _query(session, _column(body), "spark")
+    assert sorted(got) == sorted(spark), got
+    got = _query(session, _column(body))
+    if isinstance(databricks, str):
+        assert isinstance(got, str) and "CAST_INVALID_INPUT" in got and f'"{databricks}"' in got, got
+    else:
+        assert sorted(got) == sorted(databricks), got

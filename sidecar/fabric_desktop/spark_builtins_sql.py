@@ -2385,13 +2385,14 @@ def _filtered_once(replacement: exp.Expression, calls: list[exp.Expression], whe
     collected rows> FROM (SELECT UNNEST(LIST({'a0': x, ...}) FILTER (WHERE ...)) AS kf_once_row)). Each call's
     arguments are read from the collected row (DISTINCT kept on the call); a NULL among them is left out by the
     aggregate, as before."""
+    from .sql import duckdb_sql  # sql imports this module
     fields: dict[str, tuple[str, exp.Expression]] = {}
     for call in calls:
         args = [a for a in call.iter_expressions() if isinstance(a, exp.Expression)]
         # skewness(DISTINCT x): DISTINCT stays on each aggregate, which reads the collected x
         args = [d for a in args for d in (a.expressions if isinstance(a, exp.Distinct) else [a])]
         for arg in args:
-            key = arg.sql("duckdb")
+            key = duckdb_sql(arg)
             if key not in fields:
                 fields[key] = (f"a{len(fields)}", arg.copy())
             arg.replace(exp.column(fields[key][0], table=_ONCE_ROW))

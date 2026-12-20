@@ -700,8 +700,22 @@ test("step keys pressed in a dialog or the command bar stay there, and step once
   await p.keyboard.press("Control+k");
   await p.locator("#palette").waitFor();
   await p.keyboard.press("F10");
+  // The command bar open with focus off its box (the guard's #palette arm, not the aria-modal one).
+  await p.evaluate(() => document.activeElement.blur());
+  await p.keyboard.press("F10");
   await p.keyboard.press("Escape");
-  await p.locator("#palette").waitFor({ state: "detached" });
+  await p.evaluate(() => document.getElementById("palette")?.remove());
+  // Any other modal, outside the dialog root: keys in it stay there too (the aria-modal arm).
+  await p.evaluate(() => {
+    const m = document.body.appendChild(Object.assign(document.createElement("div"), { id: "wr541-modal" }));
+    m.setAttribute("role", "dialog");
+    m.setAttribute("aria-modal", "true");
+    m.appendChild(document.createElement("button")).textContent = "In a modal";
+    m.querySelector("button").focus();
+  });
+  await p.keyboard.press("F10");
+  await p.keyboard.press("F5");
+  await p.evaluate(() => document.getElementById("wr541-modal").remove());
   await p.waitForTimeout(300);
   assert.deepStrictEqual(sentSince(from), []);
   await panel.getByText("Paused at line 1").waitFor();

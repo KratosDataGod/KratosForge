@@ -231,5 +231,14 @@ test("History rows are reached with Tab, and Enter on one displays it in a new c
   await page().keyboard.press("Enter");
   await page().waitForFunction((n) => state.notebook.cells.length === n + 1, count);
   assert.ok(await page().evaluate((src) => state.notebook.cells.some((c) => c.source === src), `display(${name})`));
+  // Space works as Enter does.
+  await showTab("History");
+  const row = pane().locator(".dbg-history").getByRole("button").first();
+  const spaced = (await row.innerText()).split("  ")[0].slice(2);
+  await row.focus();
+  await page().keyboard.press(" ");
+  await page().waitForFunction((n) => state.notebook.cells.length === n + 2, count);
+  assert.strictEqual(await page().evaluate(() => state.notebook.cells.filter((c) => /^display\(/.test(c.source)).length), 2);
+  assert.ok(await page().evaluate((src) => state.notebook.cells.some((c) => c.source === src), `display(${spaced})`));
   assert.deepStrictEqual(app.errors, []);
 });

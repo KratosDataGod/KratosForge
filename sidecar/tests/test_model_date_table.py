@@ -128,9 +128,29 @@ def test_update_model_marks_the_date_table():
     assert text.count("isKey") == 1
     # The model's tables are still found by their lineage tag.
     assert semantic.table_names({"definition/tables/dim_date.tmdl": text}, ["gold.dim_date"]) == {"gold.dim_date": "dim_date"}
-    # A column that isn't a date in the table marks nothing.
+    # A column that isn't a date in the table doesn't make a date table: the surrogate key is the key instead.
     t.columns = [("date_sk", "long"), ("day", "string")]
-    assert "dataCategory" not in _tmdl(t) and "isKey" not in _tmdl(t)
+    text = _tmdl(t)
+    assert "dataCategory" not in text and text.count("isKey") == 1
+    sk = text[text.index("column date_sk"):]
+    assert "\t\tisKey" in sk[:sk.index("\tcolumn ", 1)]
     t.date_column = None
     t.columns = [("date_sk", "long"), ("day", "date")]
     assert "dataCategory" not in _tmdl(t)
+
+
+def test_a_dimension_s_surrogate_key_is_its_key_column_and_a_fact_has_none():
+    dim = semantic.ModelTable(name="dim_customer", entity="gold.dim_customer", schema="gold", table="dim_customer",
+                              columns=[("customer_sk", "long"), ("customer_id", "string"), ("name", "string")],
+                              keys=["customer_id"], surrogate_key="customer_sk", is_dimension=True)
+    text = _tmdl(dim)
+    assert text.count("isKey") == 1
+    sk = text[text.index("column customer_sk"):]
+    assert "\t\tisKey" in sk[:sk.index("\tcolumn ", 1)]
+    # A fact keeps its foreign keys plain, and a table that isn't a dimension marks nothing.
+    fact = semantic.ModelTable(name="fact_sales", entity="gold.fact_sales", schema="gold", table="fact_sales",
+                               columns=[("sales_sk", "long"), ("customer_sk", "long"), ("amount", "double")], surrogate_key="sales_sk")
+    assert "isKey" not in _tmdl(fact)
+    # A surrogate key the Delta table doesn't have marks nothing.
+    dim.columns = [("customer_id", "string"), ("name", "string")]
+    assert "isKey" not in _tmdl(dim)

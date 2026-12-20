@@ -3685,7 +3685,7 @@ class NotebookShelf(NotebookStore):
         except (OSError, ValueError) as e:
             dest.unlink(missing_ok=True)
             raise OSError(f"Couldn't copy {name}'s resources to {where} ({e}). The notebook is still where it was.") from None
-        src.unlink()
+        jsonfile.unlink(src, missing_ok=False)
         result: dict[str, Any] = {"name": name, "place": self.place_of(name), "moved": True}
         try:
             notebook_resources.remove_folder(res_src)
@@ -3705,10 +3705,10 @@ def _rename_with_resources(src: Path, dest: Path, new_name: str) -> dict[str, An
     try:
         moved = notebook_resources.rename_folder(res_src, res_dest)
         try:
-            src.rename(dest)
+            jsonfile.rename(src, dest)  # waits out a virus scanner still reading the last autosave
         except OSError:
             if moved:
-                res_dest.rename(res_src)
+                jsonfile.rename(res_dest, res_src)
             raise
     except (OSError, ValueError):
         if made:

@@ -18,7 +18,7 @@ from collections.abc import Callable
 
 from sqlglot import exp
 
-from . import tsql_datebucket, tsql_isdate, tsql_soundex
+from . import tsql_clock, tsql_datebucket, tsql_grouping, tsql_isdate, tsql_soundex
 
 _NOT_YET = "This T-SQL can't be run on the local engine: "
 _ARGUMENTS = {"DATETIME2FROMPARTS": 8, "SMALLDATETIMEFROMPARTS": 5}
@@ -70,7 +70,8 @@ def _built(kind: exp.DataType, args: list[exp.Expression],
     return exp.Cast(this=bound, to=kind)
 
 
-_TYPE_NAMES = {exp.DataType.Type.DATETIME2: "datetime2", exp.DataType.Type.SMALLDATETIME: "smalldatetime"}
+_TYPE_NAMES = {exp.DataType.Type.DATETIME2: "datetime2", exp.DataType.Type.SMALLDATETIME: "smalldatetime",
+               exp.DataType.Type.DATETIME: "datetime"}
 
 
 def _datetime2(args: list[exp.Expression]) -> exp.Expression:
@@ -116,8 +117,31 @@ def _smalldatetime(args: list[exp.Expression]) -> exp.Expression:
     return _built(exp.DataType.build("SMALLDATETIME", dialect="tsql"), args, build)
 
 
+def _datetime(parts_node: exp.TimestampFromParts) -> exp.Expression:
+    """WR-744: DATETIMEFROMPARTS, a datetime from 1753-01-01 to 9999-12-31, its milliseconds 0 to 998 (999 is refused
+    by name at run time: see tsql_clock). The cast on top rounds it to 1/300 of a second, as a datetime is."""
+    args = [parts_node.args.get(k) for k in ("year", "month", "day", "hour", "min", "sec", "milli")]
+    if any(a is None for a in args):
+        raise ValueError("The datetimefromparts function requires 7 argument(s), so nothing ran "
+                         "(T-SQL stops on it too).")
+
+    def build(parts: list[exp.Expression]) -> tuple[exp.Condition, exp.Expression]:
+        year, month, day, hour, minute, seconds, milli = parts
+        invalid = exp.or_(_date_parts(year, month, day, 1753), _outside(hour, 0, 23), _outside(minute, 0, 59),
+                          _outside(seconds, 0, 59), _outside(milli, 0, 999))
+        stamp = exp.Add(this=exp.Anonymous(this="MAKE_TIMESTAMP", expressions=[
+            year.copy(), month.copy(), day.copy(), hour.copy(), minute.copy(), seconds.copy()]),
+            expression=exp.Anonymous(this="TO_MILLISECONDS", expressions=[
+                exp.Cast(this=milli.copy(), to=exp.DataType.build("BIGINT"))]))
+        refused = exp.Anonymous(this="error", expressions=[exp.Literal.string(tsql_clock.MILLISECONDS_999)])
+        value = exp.Case(ifs=[exp.If(this=exp.EQ(this=milli.copy(), expression=exp.Literal.number(999)),
+                                     true=refused)], default=stamp)
+        return invalid, value
+    return _built(exp.DataType.build("DATETIME", dialect="tsql"), [a for a in args if a is not None], build)
+
+
 _LAMBDA_PREFIX = "__kf_"  # how the lambda names (__kf_parts, __kf_isdate, __kf_soundex, __kf_bucket) start
-_NAMES = (*_ARGUMENTS, "ISDATE", "DATE_BUCKET")
+_NAMES = (*_ARGUMENTS, "ISDATE", "DATE_BUCKET", "DATETIMEFROMPARTS")
 
 
 def _read_columns(tree: exp.Expression, columns: dict[str, dict[str, dict[str, str]]] | None) -> dict[str, set[str]]:
@@ -140,7 +164,8 @@ def _read_columns(tree: exp.Expression, columns: dict[str, dict[str, dict[str, s
 def _guard_lambda_names(tree: exp.Expression, columns: dict[str, dict[str, dict[str, str]]] | None) -> None:
     """Refuse by name when a name the query reads, or a column of a table it may read, starts like a rewrite's lambda
     name: DuckDB reads a column of that name before the lambda's own, which would change the answer."""
-    if not (tree.find(exp.Soundex) or any(c.name.upper() in _NAMES for c in tree.find_all(exp.Anonymous))):
+    if not (tree.find(exp.Soundex, exp.TimestampFromParts)
+            or any(c.name.upper() in _NAMES for c in tree.find_all(exp.Anonymous))):
         return
     names = {i.name.lower() for i in tree.find_all(exp.Identifier)} | set(_read_columns(tree, columns))
     clash = sorted(n for n in names if n.startswith(_LAMBDA_PREFIX))
@@ -158,6 +183,12 @@ def rewrite(tree: exp.Expression, columns: dict[str, dict[str, dict[str, str]]] 
     DATE_BUCKET's column types."""
     _guard_lambda_names(tree, columns)
     types = _read_columns(tree, columns)
+    tsql_grouping.rewrite(tree)  # WR-746: GROUPING is a tinyint, GROUPING_ID an int
+    tsql_clock.clocks(tree)  # WR-744: GETDATE() and the rest as their T-SQL types
+    tsql_clock.date_parts(tree, types)  # WR-744: YEAR, MONTH and DAY of a time
+    for parts in reversed(list(tree.find_all(exp.TimestampFromParts))):  # WR-744: DATETIMEFROMPARTS
+        if parts.args.get("milli") is not None:
+            parts.replace(_datetime(parts))
     for sound in reversed(list(tree.find_all(exp.Soundex))):  # WR-742: sqlglot reads SOUNDEX as its own node
         sound.replace(tsql_soundex.soundex(sound.this))
     for call in reversed(list(tree.find_all(exp.Anonymous))):

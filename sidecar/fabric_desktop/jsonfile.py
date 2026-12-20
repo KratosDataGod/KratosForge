@@ -18,7 +18,7 @@ import tempfile
 import time
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, Callable, Iterator
 
 from . import file_locks, win_paths
 
@@ -148,17 +148,45 @@ def replace(src: str | os.PathLike[str], dst: str | os.PathLike[str]) -> None:
             time.sleep(REPLACE_BACKOFF * (2 ** attempt))
 
 
-def unlink(path: str | os.PathLike[str]) -> None:
-    """Remove ``path`` if it is there, waiting out Windows refusing it (PermissionError) while a virus
-    scanner or the indexer has it open, as ``replace`` does; still refused after that, the error."""
+def rename(src: str | os.PathLike[str], dst: str | os.PathLike[str]) -> None:
+    """Rename ``src`` to ``dst`` (a file or a folder), waiting out Windows refusing it (PermissionError)
+    while a virus scanner or the indexer has the file, or a file inside the folder, open, as ``replace``
+    does: about 1.5 s, then the error, naming the file and, where Windows says, the program. Unlike
+    ``replace``, it is for a name the caller has checked is free: callers refuse a ``dst`` that exists."""
     for attempt in range(REPLACE_ATTEMPTS):
         try:
-            Path(path).unlink(missing_ok=True)
+            Path(src).rename(dst)
             return
-        except PermissionError:
-            if attempt == REPLACE_ATTEMPTS - 1:
-                raise
+        except OSError as exc:
+            if not isinstance(exc, PermissionError) or attempt == REPLACE_ATTEMPTS - 1:
+                held = file_locks.locked_error(exc, src)
+                if held is None:
+                    raise
+                raise held from exc
             time.sleep(REPLACE_BACKOFF * (2 ** attempt))
+
+
+def unlink(path: str | os.PathLike[str], missing_ok: bool = True,
+           still: Callable[[], bool] | None = None) -> bool:
+    """Remove ``path`` (if it is there, unless ``missing_ok`` is False), waiting out Windows refusing it
+    (PermissionError) while a virus scanner or the indexer has it open, as ``replace`` does: about 1.5 s,
+    then the error, naming the file and, where Windows says, the program. ``still``, when given, is
+    asked again just before every try, and False (or its error) stops the delete: a check made once
+    before the first try would no longer hold for a try 1.5 s later. True once deleted."""
+    for attempt in range(REPLACE_ATTEMPTS):
+        if still is not None and not still():
+            return False
+        try:
+            Path(path).unlink(missing_ok=missing_ok)
+            return True
+        except PermissionError as exc:
+            if attempt == REPLACE_ATTEMPTS - 1:
+                held = file_locks.locked_error(exc, path, "deleted")
+                if held is None:
+                    raise
+                raise held from exc
+            time.sleep(REPLACE_BACKOFF * (2 ** attempt))
+    raise AssertionError("unreachable: the last try returns or raises")
 
 
 def set_aside(path: Path, then: str = "it is being started again empty", keep: bool = False) -> Path:

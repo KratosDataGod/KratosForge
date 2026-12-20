@@ -1,8 +1,14 @@
 name: CI
+# A preflight run (a merge batch tried on top of main before it's merged, .github/scripts/preflight.sh) is
+# named for its branch, so it never reads as a main run.
+run-name: ${{ (startsWith(github.ref, 'refs/heads/preflight/') || startsWith(github.ref, 'refs/heads/claude/') && contains(github.ref, '-preflight-batch-')) && format('Preflight {0}', github.ref_name) || '' }}
 
 on:
   push:
-    branches: [main]
+    # A preflight branch: every job runs, as on main (changes job), but each signing, release and Preview
+    # step asks for refs/heads/main, so a preflight run tests and publishes nothing. Agents may push only
+    # under their own claude/<name>- prefix, so theirs end in -preflight-batch-<main>-<numbers>.
+    branches: [main, "preflight/**", "claude/**-preflight-batch-*"]
   pull_request:
     # ready_for_review: a draft runs without its Windows engine tests and engine build (see the
     # changes job), so marking it ready runs everything on the same head.
@@ -18,8 +24,9 @@ permissions:
 # newest, so a burst of merges builds the running commit and then main's tip
 # (only the newest commit's build publishes a Preview anyway). A merge that lands
 # mid-burst gets no main build of its own; its pull request was tested.
+# A preflight branch has a group of its own, so it never waits behind or replaces a main build.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'main' }}
+  group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref == 'refs/heads/main' && 'main' || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -55,7 +62,7 @@ jobs:
           fi
           # A draft pull request skips the slowest Windows work (its Windows engine tests, the engine
           # build and the shell build after it) to keep Windows runners free for pull requests that are
-          # ready; its sidecar (windows-latest) check fails on purpose instead. Marking it ready for
+          # ready; its two sidecar (windows-latest) checks fail on purpose instead. Marking it ready for
           # review runs everything (the ready_for_review trigger above).
           if [ "$DRAFT" = true ]; then draft=true; else draft=false; fi
           echo "draft=$draft" >> "$GITHUB_OUTPUT"
@@ -88,12 +95,12 @@ jobs:
           # CI itself, or engine code that imports duckdb or sqlglot (before or after the change).
           # Every main push and a nightly run (compat-nightly.yml) run them whatever changed.
           compat=false
-          if has '^(sidecar/(pyproject\.toml|constraints\.txt|ci-constraints\.txt|tests/test_(duckdb|sqlglot)_version\.py)|\.github/(workflows|scripts|requirements)/)|(^|/)[^/]*requirements[^/]*\.txt$|\.lock$'; then
+          if has '^(sidecar/(pyproject\.toml|constraints\.txt|ci-constraints\.txt|tests/test_(duckdb|sqlglot|deltalake)_version\.py)|\.github/(workflows|scripts|requirements)/)|(^|/)[^/]*requirements[^/]*\.txt$|\.lock$'; then
             compat=true
           else
             code="$(grep -E '^sidecar/fabric_desktop/.*\.py$' <<< "$files" || true)"
             if [ -n "$code" ]; then
-              pattern='^[[:space:]]*(import|from)[[:space:]]+(duckdb|sqlglot)([[:space:].,]|$)'
+              pattern='^[[:space:]]*(import|from)[[:space:]]+(duckdb|sqlglot|deltalake)([[:space:].,]|$)'
               # Both sides of the change, so a removed or rewritten import counts too.
               mapfile -t paths <<< "$code"
               if git grep -qE "$pattern" HEAD^1 HEAD -- "${paths[@]}"; then compat=true; fi
@@ -107,23 +114,38 @@ jobs:
   sidecar:
     needs: changes
     # The desktop app is Windows only; the engine and the headless agent also run on Linux.
-    # Both entries always exist, so each check always reports; one the pull request doesn't need
+    # Every entry always exists, so each check always reports; one the pull request doesn't need
     # skips its steps and passes.
-    # os keeps the check names (sidecar (windows-latest), sidecar (ubuntu-latest)) that branch protection,
-    # docs and the steps below use; image is the runner, named so it only changes in a pull request.
-    name: sidecar (${{ matrix.os }})
+    # os and part give the check names (sidecar (windows-latest 1/2), sidecar (windows-latest 2/2),
+    # sidecar (ubuntu-latest 1/2) and sidecar (ubuntu-latest 2/2)) that the Codex policy
+    # (.github/codex/policy.cjs), docs and the steps below use; image is the runner, named so it only
+    # changes in a pull request.
+    # Each system runs the suite in two halves of the test files, balanced by each file's time in
+    # .github/test-timings.json (test_halves.py; files with no timing go every second one by name). Whole, the tests took 49 to 88 minutes on Linux between 11 and 14
+    # December 2026 and 59 to 110 on Windows between 10 and 15 December, depending on how loaded the
+    # runner was. A Linux run hit its 90-minute limit at 99% with no test failed, and a Windows one took
+    # 118 of its 120 minutes.
+    name: sidecar (${{ matrix.os }} ${{ matrix.part }})
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: windows-latest
             image: windows-2025-vs2026
+            part: 1/2
+          - os: windows-latest
+            image: windows-2025-vs2026
+            part: 2/2
           - os: ubuntu-latest
             image: ubuntu-24.04
+            part: 1/2
+          - os: ubuntu-latest
+            image: ubuntu-24.04
+            part: 2/2
     runs-on: ${{ matrix.image }}
-    # A hung test would otherwise hold the runner for GitHub's 6-hour default. The main suite took 54 to
-    # 73 minutes on Windows and 36 to 57 on Linux in early December 2026. The sqlglot-range and
-    # next-DuckDB runs are their own job (sidecar-compat below), so this one runs the main suite only.
+    # A hung test would otherwise hold the runner for GitHub's 6-hour default. Each half runs part of
+    # the main suite (above). The sqlglot-range and next-DuckDB runs are their own job (sidecar-compat
+    # below), so this one runs the main suite only.
     timeout-minutes: ${{ matrix.os == 'windows-latest' && 120 || 90 }}
     env:
       RUN_TESTS: ${{ matrix.os == 'windows-latest' && needs.changes.outputs.windows || needs.changes.outputs.ubuntu }}
@@ -172,20 +194,40 @@ jobs:
       # --max-worker-restart 0: when a worker dies (conftest ends one whose test runs over its time
       # limit), the run stops and fails at once. With loadfile, xdist's replacement worker gets no
       # work and no word to stop, so the run waited until the job's time limit instead.
-      - run: python -m pytest -q -n auto --dist loadfile --max-worker-restart 0 --durations=25 -m "not machine_wide_grants" --junitxml="${{ runner.temp }}/junit-main.xml"
+      # The half's file names go to pytest in a file (@...): about 1,300 of them are past the length
+      # Windows allows a command line.
+      - name: Half the test files
         if: env.RUN_TESTS == 'true'
+        shell: bash
+        run: |
+          [[ "$PART" =~ ^([1-9])/([1-9])$ ]] || { echo "::error::part '$PART' isn't I/N"; exit 2; }
+          list="$RUNNER_TEMP/test-files-${PART/\//-of-}.txt"
+          python ../.github/scripts/test_halves.py "$PART" ../.github/test-timings.json tests > "$list"
+          echo "Part $PART: $(wc -l < "$list") test files"
+          python -m pytest -q -n auto --dist loadfile --max-worker-restart 0 --durations=25 -m "not machine_wide_grants" \
+            --junitxml="$RUNNER_TEMP/junit-main-${PART/\//-of-}.xml" "@$list"
         env:
+          PART: ${{ matrix.part }}
           TMP: ${{ matrix.os == 'windows-latest' && runner.temp || '' }}
           TEMP: ${{ matrix.os == 'windows-latest' && runner.temp || '' }}
+      # Each half's results, so .github/test-timings.json can be refreshed from CI's own times
+      # (test_halves.py --from-junit) when the halves drift apart.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always() && env.RUN_TESTS == 'true'
+        with:
+          name: junit-sidecar-${{ matrix.os }}-${{ matrix.part == '1/2' && '1-of-2' || '2-of-2' }}
+          path: ${{ runner.temp }}/junit-main-*.xml
+          retention-days: 14
+          if-no-files-found: ignore
       - name: Tests that change machine-wide grants, one at a time
-        if: env.RUN_TESTS == 'true' && matrix.os == 'windows-latest'
+        if: env.RUN_TESTS == 'true' && matrix.os == 'windows-latest' && matrix.part == '1/2'
         run: python -m pytest -q -p no:xdist -m machine_wide_grants --junitxml="${{ runner.temp }}/junit-grants.xml"
         env:
           TMP: ${{ matrix.os == 'windows-latest' && runner.temp || '' }}
           TEMP: ${{ matrix.os == 'windows-latest' && runner.temp || '' }}
       # Users get a regular (not editable) install, so check that one has every module.
       - name: Check the installed package
-        if: env.RUN_TESTS == 'true'
+        if: env.RUN_TESTS == 'true' && matrix.part != '2/2'
         shell: bash
         run: |
           python -m pip install --no-deps --no-build-isolation --target "$RUNNER_TEMP/installed" .
@@ -195,26 +237,35 @@ jobs:
         shell: bash
         run: cd "$RUNNER_TEMP" && python "$GITHUB_WORKSPACE/.github/scripts/failed_tests.py" junit junit-*.xml
         env:
-          FAILED_TESTS_TITLE: Engine tests on ${{ matrix.os }}
+          FAILED_TESTS_TITLE: Engine tests on ${{ matrix.os }} ${{ matrix.part }}
 
   sidecar-compat:
     needs: changes
     # pyproject allows a range of sqlglot and the sidecar job runs the pin, so the SQL tests also run
     # on the oldest and newest version of that range (#1252). pyproject allows DuckDB 1.x and 2.x
     # (#1401) but installs the pinned 1.x; the whole engine suite also runs on 2.0, so a change that
-    # breaks it there shows before anyone moves the pin (#1341). Both run on every main push, nightly
+    # breaks it there shows before anyone moves the pin (#1341). The same holds for deltalake: pinned
+    # 1.6, allowed and run on 1.7 too (WR-185). All three run on every main push, nightly
     # (compat-nightly.yml), and on a pull request that changes what they check (changes job). Each is
-    # its own job, on Linux, beside the main suite: run one after the other in sidecar (ubuntu-latest),
+    # its own job, on Linux, beside the main suite: run one after the other in the Linux sidecar job,
     # the three took 2 h 53 min and ran past that job's 180-minute limit.
-    # Both entries always exist, so each check always reports; one a pull request doesn't need skips
+    # Each lane is split in two: sqlglot by end of the range, DuckDB and deltalake by half of the test
+    # files (every second file by name; compat_tests.sh). Whole, the sqlglot lane took 57 to 83 minutes and the DuckDB
+    # one 54 to 57 by 11 December 2026, and a runner about 1.45x slower put both past 90 minutes.
+    # All entries always exist, so each check always reports; one a pull request doesn't need skips
     # its steps and passes, as sidecar's do.
-    name: sidecar compat (${{ matrix.lane }})
+    name: sidecar compat (${{ matrix.lane }} ${{ matrix.part }})
     strategy:
       fail-fast: false
       matrix:
-        lane: [sqlglot, duckdb]
+        include:
+          - { lane: sqlglot, part: oldest }
+          - { lane: sqlglot, part: newest }
+          - { lane: duckdb, part: 1/2 }
+          - { lane: duckdb, part: 2/2 }
+          - { lane: deltalake, part: 1/2 }
+          - { lane: deltalake, part: 2/2 }
     runs-on: ubuntu-24.04
-    # Each lane took 33 to 59 minutes in early December 2026.
     timeout-minutes: 90
     env:
       RUN_TESTS: ${{ needs.changes.outputs.ubuntu == 'true' && needs.changes.outputs.compat == 'true' }}
@@ -235,22 +286,31 @@ jobs:
           cache-dependency-path: .github/requirements/test-linux.txt
       # The pinned set, every package checked against its hash, then the engine itself, as in the
       # sidecar job; compat_tests.sh then puts the other sqlglot ahead of the pinned one on PYTHONPATH,
-      # or installs the next DuckDB over the pinned one.
+      # or installs the next DuckDB or the newer deltalake over the pinned one.
       - if: env.RUN_TESTS == 'true'
         run: |
           python -m pip install --only-binary=:all: --require-hashes -r ../.github/requirements/test-linux.txt
           python -m pip install --no-deps --no-build-isolation -e .
-      - name: SQL tests on both ends of the sqlglot range
+      - name: SQL tests on one end of the sqlglot range
         if: env.RUN_TESTS == 'true' && matrix.lane == 'sqlglot'
-        run: bash ../.github/scripts/compat_tests.sh sqlglot
-      - name: Engine tests on the next DuckDB major
+        run: bash ../.github/scripts/compat_tests.sh sqlglot "$PART"
+        env:
+          PART: ${{ matrix.part }}
+      - name: Engine tests on the next DuckDB major, half the test files
         if: env.RUN_TESTS == 'true' && matrix.lane == 'duckdb'
-        run: bash ../.github/scripts/compat_tests.sh duckdb
+        run: bash ../.github/scripts/compat_tests.sh duckdb "$PART"
+        env:
+          PART: ${{ matrix.part }}
+      - name: Engine tests on the newest deltalake pyproject allows, half the test files
+        if: env.RUN_TESTS == 'true' && matrix.lane == 'deltalake'
+        run: bash ../.github/scripts/compat_tests.sh deltalake "$PART"
+        env:
+          PART: ${{ matrix.part }}
       - name: Name the failed tests
         if: failure() && env.RUN_TESTS == 'true'
         run: cd "$RUNNER_TEMP" && python "$GITHUB_WORKSPACE/.github/scripts/failed_tests.py" junit junit-*.xml
         env:
-          FAILED_TESTS_TITLE: Engine tests, ${{ matrix.lane }} compat
+          FAILED_TESTS_TITLE: Engine tests, ${{ matrix.lane }} ${{ matrix.part }} compat
 
   debugger-py313:
     # Python 3.13 made a function's frame locals a write-through proxy (PEP 667), where 3.12 has a
@@ -1134,22 +1194,23 @@ jobs:
               fi
             else
               # An earlier attempt stopped before version.json, so this release never named a build.
-              gh release upload "$BUILD_TAG" "${BUILD_FILES[@]}" --clobber
-              gh release upload "$BUILD_TAG" version.json --clobber
+              bash .github/scripts/release_upload.sh "$BUILD_TAG" "${BUILD_FILES[@]}"
+              bash .github/scripts/release_upload.sh "$BUILD_TAG" version.json
             fi
           else
             gh release create "$BUILD_TAG" "${BUILD_FILES[@]}" \
               --title "Fabric Desktop by KratosBI (build ${GITHUB_SHA::7})" \
               --notes "Build ${GITHUB_SHA::7} of main, kept so it can be pinned or promoted again. The app never updates from this release on its own." \
               --target "$GITHUB_SHA" --prerelease --latest=false
-            gh release upload "$BUILD_TAG" version.json
+            bash .github/scripts/release_upload.sh "$BUILD_TAG" version.json
           fi
           BODY="Built automatically from ${GITHUB_SHA::7} on main. Download kratosforge.exe and double-click it."
           if gh release view latest > /dev/null 2>&1; then
             # Replace the files in place rather than deleting the release, so PCs checking for an
-            # update never find it missing. version.json goes last: it names the new build.
-            gh release upload latest kratosforge.exe kratosforge.msi fabric-desktop.exe fabric-desktop-engine.zip fabric-desktop-engine-update.zip sbom-engine.cdx.json sbom-app.cdx.json sbom-ui.cdx.json sbom-vscode.cdx.json kratosforge.vsix --clobber
-            gh release upload latest version.json --clobber
+            # update never find it missing. version.json goes last: it names the new build. Each file is
+            # retried, since an upload that fails part way leaves Preview without that file (WR-1000).
+            bash .github/scripts/release_upload.sh latest kratosforge.exe kratosforge.msi fabric-desktop.exe fabric-desktop-engine.zip fabric-desktop-engine-update.zip sbom-engine.cdx.json sbom-app.cdx.json sbom-ui.cdx.json sbom-vscode.cdx.json kratosforge.vsix
+            bash .github/scripts/release_upload.sh latest version.json
             gh api -X PATCH "repos/$GH_REPO/git/refs/tags/latest" -f sha="$GITHUB_SHA" -F force=true
             gh release edit latest --notes "$BODY"
           else

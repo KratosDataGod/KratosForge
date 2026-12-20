@@ -41,15 +41,15 @@ def test_utc_keeps_duckdbs_own_casts_and_a_zone_with_daylight_saving_wraps_them(
     def written() -> str:
         return sql.duckdb_sql(sql.spark_fixes(sqlglot.parse_one("SELECT CAST(y AS TIMESTAMP), date_trunc('HOUR', y)",
                                                                 read="spark")))
-    assert "kf_w" not in written() and "kf_d" not in written()
+    assert '"=w' not in written() and '"=d' not in written()
     spark.conf.set("spark.sql.session.timeZone", "Etc/GMT+8")
     try:
-        assert "kf_w" not in written()
+        assert '"=w' not in written()
         spark.conf.set("spark.sql.session.timeZone", "America/Chicago")
-        assert "kf_w" in written() and "kf_d" in written()
+        assert '"=w' in written() and '"=d' in written()
     finally:
         spark.conf.unset("spark.sql.session.timeZone")
-    assert "kf_w" not in written() and not spark_time_zone.shifts("UTC") and spark_time_zone.shifts("America/Chicago")
+    assert '"=w' not in written() and not spark_time_zone.shifts("UTC") and spark_time_zone.shifts("America/Chicago")
 
 
 def test_a_negative_interval_of_hours_is_split_into_days_too(spark):

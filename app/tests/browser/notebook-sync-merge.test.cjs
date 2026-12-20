@@ -71,7 +71,9 @@ test("a change on each side, in different cells, merges and saves without asking
   await page().getByText(`Merged the changes saved in VS Code with yours in ${NAME}. Both versions are under Versions.`, { exact: true }).first().waitFor();
   assert.deepStrictEqual(onDisk(), ["# Load\ndf = load(fast=True)", CELLS[1], CELLS[2], CELLS[3], '# Summary chart\nplot(df, title="Sales")']);
   assert.ok(await page().evaluate(() => !state.notebook.dirty && !state.notebook.diskConflict));
-  assert.strictEqual(await page().evaluate(() => state.notebook.cells[0].source), "# Load\ndf = load(fast=True)");  // the screen shows the merge
+  // The toast comes once the merge is on disk, before the notebook is read back (nbSyncSave), so the
+  // screen shows the merge a moment later.
+  await page().waitForFunction(() => state.notebook.cells[0].source === "# Load\ndf = load(fast=True)");
   assert.strictEqual(await page().getByRole("dialog").count(), 0);
   assert.deepStrictEqual(app.errors, []);
 });

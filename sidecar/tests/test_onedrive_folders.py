@@ -194,3 +194,29 @@ def test_a_folder_someone_else_made_at_the_new_place_is_still_never_used(home, t
     (new / ".kratosforge-copied-from").write_text(str(home / "elsewhere"), encoding="utf-8")
     monkeypatch.setattr(known_folders, "documents", lambda: home / "OneDrive - Contoso" / "Documents")
     assert Service(root=tmp_path / "app")._out_of_onedrive(str(old)) == str(old)
+
+
+def test_the_copy_out_of_onedrive_waits_out_the_indexer_on_the_fresh_copy(home, tmp_path, monkeypatch):
+    from fabric_desktop import jsonfile
+    from fabric_desktop.service import Service
+    from tests.module_time import own_time
+    old = home / "OneDrive - Contoso" / "Documents" / "FabricDesktop" / "metadata"
+    old.mkdir(parents=True)
+    (old / "layers.toml").write_text("# project\n", encoding="utf-8")
+    monkeypatch.setattr(known_folders, "documents", lambda: home / "OneDrive - Contoso" / "Documents")
+    monkeypatch.setattr(own_time(monkeypatch, jsonfile), "sleep", lambda s: None)
+    real, held = Path.rename, []
+
+    def indexed_once(self, target):
+        if self.name.endswith(".copying") and not held:
+            held.append(self.name)
+            raise PermissionError(13, "being used by another process")
+        return real(self, target)
+
+    svc = Service(root=tmp_path / "app")
+    svc._save_settings(meta_project=str(old))
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(Path, "rename", indexed_once)
+        new = svc._out_of_onedrive(str(old))
+    assert held and new == str(home / "KratosForge" / "metadata")
+    assert (Path(new) / "layers.toml").exists() and svc._settings()["meta_project"] == new

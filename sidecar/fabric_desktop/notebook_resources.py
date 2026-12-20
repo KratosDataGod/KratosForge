@@ -183,7 +183,7 @@ class Resources:
         return {"name": new_name, "path": f"{BUILTIN}/{new_name}"}
 
     def delete(self, name: str) -> dict[str, Any]:
-        self.file(name).unlink()
+        jsonfile.unlink(self.file(name), missing_ok=False)
         return {"deleted": name}
 
 
@@ -199,7 +199,7 @@ def rename_folder(src: Path, dest: Path) -> bool:
     if dest.exists():
         raise ValueError(f"A folder named {dest.name!r} is already beside the notebook. Move or delete it, "
                          "then rename again. Nothing was renamed.")
-    src.rename(dest)
+    jsonfile.rename(src, dest)
     return True
 
 

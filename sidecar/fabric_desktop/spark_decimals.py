@@ -364,7 +364,9 @@ def _schema(conn: Any) -> MappingSchema:
     rows = conn.execute("SELECT table_name, column_name, data_type FROM duckdb_columns() "
                         "WHERE NOT internal ORDER BY database_name = 'temp' DESC, column_index").fetchall()
     for table, column, kind in rows:
-        tables.setdefault(table.lower(), {}).setdefault(column.lower(), kind)
+        # DuckDB names the type of an untyped NULL "NULL", quoted (a view's array() column is "NULL"[]), which
+        # sqlglot can't read, so the column was of no known type: an array, map or struct of it is one (WR-398)
+        tables.setdefault(table.lower(), {}).setdefault(column.lower(), kind.replace('"NULL"', "NULL"))
     return MappingSchema(cast(dict[str, object], tables), dialect="duckdb", normalize=False)
 
 
@@ -403,7 +405,8 @@ def spark_decimal_types(statement: exp.Expr, conn: Any, ansi: bool = False) -> e
 
 _FRAME = "kf_frame"
 # DuckDB writes a column's lambda back as (lambda x: ...); quoted text is matched first and kept
-_PAREN_LAMBDA = re.compile(r"""'(?:[^']|'')*'|"(?:[^"]|"")*"|\(lambda [A-Za-z_]\w*(?:, [A-Za-z_]\w*)*: """)
+# a variable is a name, or one in quotes as sql.duckdb_sql writes this PC's own, "=cast" (WR-385)
+_PAREN_LAMBDA = re.compile(r"""'(?:[^']|'')*'|"(?:[^"]|"")*"|\(lambda (?:[A-Za-z_]\w*|"[^"]+")(?:, (?:[A-Za-z_]\w*|"[^"]+"))*: """)
 _QUOTED_OR_PAREN = re.compile(r"""'(?:[^']|'')*'|"(?:[^"]|"")*"|[()]""")
 
 

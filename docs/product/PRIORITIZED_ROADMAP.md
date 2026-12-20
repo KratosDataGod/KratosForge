@@ -14,7 +14,7 @@ Each item gets seven scores from 1 to 5. Five are benefits and two are costs.
 | Developer Value | benefit | 0.25 | Few developers notice | Changes daily work for most developers |
 | CU Reduction | benefit | 0.20 | No effect on Fabric capacity use | Moves a large, frequent workload off Fabric compute, or prevents waste |
 | Enterprise Value | benefit | 0.25 | Irrelevant to IT, security or governance buyers | A condition for enterprise rollout |
-| Differentiation | benefit | 0.15 | Every competitor has it | Nobody else offers it for Fabric |
+| Differentiation | benefit | 0.15 | Common across related tools already | Nobody else offers it for Fabric |
 | Strategic Alignment | benefit | 0.15 | Off mission | Core to "develop and run locally, deploy to Fabric" and to "AI-ready, not AI-dependent" |
 | Complexity | cost | 0.50 | One small, local change | A program of its own, or new architecture |
 | Risk | cost | 0.50 | Hard to get wrong | Could damage data, security or trust if wrong, or depends on unverified platform behavior |
@@ -256,7 +256,7 @@ are sequenced by those programs; the order here is what the master product view 
 | [PB-115](PRODUCT_BACKLOG.md#pb-115) | Run the Fabric Best Practice Analyzer live | 3 | 1 | 4 | 3 | 4 | 3 | 3 | 3.0 | 3.0 | 1.8 | none | M | Medium | PB-112 | Best Practice Analyzer |
 | [PB-116](PRODUCT_BACKLOG.md#pb-116) | Fabric Spark interactive sessions (Livy) as a Preview engine | 4 | 1 | 3 | 3 | 4 | 3 | 3 | 3.0 | 3.0 | 1.8 | none | M | Medium | none | Fabric and Databricks unified development |
 
-### P3 (29 items)
+### P3 (30 items)
 
 | Id | Item | Dev | CU | Ent | Diff | Align | Cplx | Risk | Benefit | Cost | Score | Mandatory | Effort | Confidence | Depends on | Owner |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- | --- | --- |
@@ -282,6 +282,7 @@ are sequenced by those programs; the order here is what the master product view 
 | [PB-138](PRODUCT_BACKLOG.md#pb-138) | Fabric Excellence Assessment | 3 | 4 | 5 | 5 | 5 | 5 | 4 | 4.3 | 4.5 | 1.29 | none | XL | Low | none | Fabric Excellence Assessment |
 | [PB-020](PRODUCT_BACKLOG.md#pb-020) | Local Warehouse simulation | 4 | 4 | 3 | 5 | 5 | 5 | 4 | 4.05 | 4.5 | 1.21 | none | XL | Low | PB-022 | SQL development sprint |
 | [PB-097](PRODUCT_BACKLOG.md#pb-097) | Extensions | 3 | 1 | 4 | 4 | 3 | 4 | 4 | 3.0 | 4.0 | 1.2 | none | XL | Low | none | Git-native development |
+| [PB-142](PRODUCT_BACKLOG.md#pb-142) | Commercialization: editions, catalog and entitlements | 2 | 1 | 4 | 3 | 5 | 4 | 4 | 2.9 | 4.0 | 1.16 | none | XL | Low | none | Commercialization |
 | [PB-093](PRODUCT_BACKLOG.md#pb-093) | Telemetry decision | 1 | 1 | 3 | 1 | 2 | 2 | 3 | 1.65 | 2.5 | 1.15 | none | M | Low | none | Enterprise readiness |
 | [PB-140](PRODUCT_BACKLOG.md#pb-140) | Three-platform parity: Fabric, Databricks and Snowflake | 4 | 1 | 5 | 4 | 5 | 5 | 4 | 3.8 | 4.5 | 1.14 | none | XL | Low | none | Three-platform parity |
 | [PB-139](PRODUCT_BACKLOG.md#pb-139) | Central control plane: the KratosForge Environment | 3 | 2 | 5 | 4 | 5 | 5 | 4 | 3.75 | 4.5 | 1.12 | none | XL | Low | none | Central control plane |

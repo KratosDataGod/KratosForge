@@ -81,6 +81,10 @@
       <string id="wh_monitoring_views_Help">False stops the app creating monitoring views in Fabric. People can change it in Settings unless this policy sets it. Policy file key: wh_monitoring_views. Set here, it wins over the same key in %ProgramData%\FabricDesktop\policy.json.</string>
       <string id="wh_monitoring_auto">Wh monitoring auto</string>
       <string id="wh_monitoring_auto_Help">Workspace IDs whose warehouses get monitoring views without asking again. People can change it in Settings unless this policy sets it. Add one item per line. Policy file key: wh_monitoring_auto. Set here, it wins over the same key in %ProgramData%\FabricDesktop\policy.json.</string>
+      <string id="allow_lineage_send">Allow lineage send</string>
+      <string id="allow_lineage_send_Help">False stops the app sending run lineage to a catalog address a project sets; the export to a file still works. Policy file key: allow_lineage_send. Set here, it wins over the same key in %ProgramData%\FabricDesktop\policy.json.</string>
+      <string id="lineage_hosts">Lineage hosts</string>
+      <string id="lineage_hosts_Help">Catalog host names this PC sends run lineage to without asking. Set here, people can't add others. People can change it in Settings unless this policy sets it. Add one item per line. Policy file key: lineage_hosts. Set here, it wins over the same key in %ProgramData%\FabricDesktop\policy.json.</string>
       <string id="motion_level">Motion level</string>
       <string id="motion_level_Help">Visual intensity: 0 Professional, 1 Subtle (the default), 2 Heroic, 3 Legendary. People can change it in Settings unless this policy sets it. Policy file key: motion_level. Set here, it wins over the same key in %ProgramData%\FabricDesktop\policy.json.</string>
       <string id="motion_wolf">Motion wolf</string>
@@ -222,6 +226,7 @@
       <presentation id="sql_temp_dir"><textBox refId="sql_temp_dir"><label>sql_temp_dir</label></textBox></presentation>
       <presentation id="sql_result_retention_hours"><decimalTextBox refId="sql_result_retention_hours" defaultValue="0">sql_result_retention_hours</decimalTextBox></presentation>
       <presentation id="wh_monitoring_auto"><listBox refId="wh_monitoring_auto">wh_monitoring_auto</listBox></presentation>
+      <presentation id="lineage_hosts"><listBox refId="lineage_hosts">lineage_hosts</listBox></presentation>
       <presentation id="motion_level"><decimalTextBox refId="motion_level" defaultValue="0">motion_level</decimalTextBox></presentation>
       <presentation id="sign_in_tenant"><textBox refId="sign_in_tenant"><label>sign_in_tenant</label></textBox></presentation>
       <presentation id="onelake_writes"><dropdownList refId="onelake_writes" noSort="true">onelake_writes</dropdownList></presentation>

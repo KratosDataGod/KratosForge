@@ -584,7 +584,9 @@ function renderQuery() {
       sqlResultHistoryAdd(tab, { id: status.id, at: startedAt, sql: query, rows: status.rows ?? 0, seconds: status.seconds ?? null,
         multi: null, params: [], pinned: false });
     } else if (status && !tab.errorRetry) {
-      tab.error = refused ? `Not sent. ${String(status.error || "").replace(/^Error: /, "")} Nothing was sent to the warehouse.`
+      // Not sent: the engine's reason and where to run it, then (Snowflake) the build-on-this-PC path.
+      tab.error = refused ? `Not sent. ${String(status.error || "").replace(/^Error: /, "")}${ref.kind === "snowflake"
+        ? " Or build it on this PC against a lakehouse first, then carry it to Snowflake." : ""}`
         : status.error || `The query ${SQL_STATE[status.state]?.[1].toLowerCase() || status.state}.`;
     }
     if (status?.state) {
@@ -1368,6 +1370,9 @@ function renderQuery() {
     } else if (tab.error && tab.errorRetry) {
       // The engine call itself failed (UX-011): a sentence, Retry and the raw text under Details.
       grid.replaceChildren(h("div", { class: "output error" }, errorPanel(tab.error, { retry: tab.errorRetry })));
+    } else if (tab.error && plat && ex?.error_kind === "permission") {
+      // Not sent (WR-1091): a sentence to read, not an engine's error text.
+      grid.replaceChildren(h("div", { class: "output error" }, h("p", { class: "sql-not-sent" }, tab.error)));
     } else if (tab.error && !partDone) {
       // The query's own error ("Binder Error: ..."), or why it stopped, is what the person needs to read.
       grid.replaceChildren(h("div", { class: "output error" }, h("pre", {}, tab.error.replace(/^Error: /, ""))));
@@ -1384,7 +1389,7 @@ function renderQuery() {
       grid.replaceChildren(h("p", { class: "muted-text", style: "padding:12px 16px" },
         r ? "The query ran and returned no columns."
           : wh ? "Write T-SQL as you would in Fabric's editor. It runs as you, with your permissions on the warehouse."
-            : plat ? `Write ${P.dialect} as you would in ${P.name}. KratosForge sends only queries that read; ${P.rights} decide${ref.kind === "snowflake" ? "s" : ""} what the warehouse allows.`
+            : plat ? `Write ${P.dialect} as you would in ${P.name}. KratosForge sends only queries that read, and ${P.rights} decide${ref.kind === "snowflake" ? "s" : ""} what the warehouse allows.`
             : "Tables are named as in Fabric, so SELECT * FROM sales works here too."));
     }
   }

@@ -4795,3 +4795,4 @@ html[data-motion="on"] .tree-ach.earned .tree-ach-badge { filter: drop-shadow(0 
 .sql-platform-kv dd { margin: 0; overflow-wrap: anywhere; }
 .sql-runs-on b { font-weight: 600; }
 .sql-platform-preview .table-wrap { max-height: 360px; overflow: auto; }
+.sql-not-sent { margin: 0; white-space: normal; }

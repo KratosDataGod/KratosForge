@@ -109,8 +109,8 @@ function sqlPlatformConfirm(ref, ask, why = null) {
     ref.kind === "snowflake" ? (ask.role ? `, as role ${ask.role}.` : ", as your default role.") : ", as you.", startText,
     w.error ? ` Its state couldn't be read: ${w.error}` : "");
   const items = ["Only queries that read are sent: SELECT, WITH, SHOW, DESCRIBE, EXPLAIN.",
-    `KratosForge sends only queries that read; ${p.rights} decide${ref.kind === "snowflake" ? "s" : ""} what the warehouse allows. Results stay on this PC.`];
-  if (ref.kind === "databricks") items.push("A query that calls ai_query uses model serving, which Databricks bills on its own.");
+    `${ref.kind === "snowflake" ? "Your role still decides" : "Your permissions still decide"} what the warehouse allows. Results stay on this PC.`];
+  if (ref.kind === "databricks") items.push("A query that calls ai_query uses model serving, which Databricks bills separately.");
   return new Promise((resolve) => {
     let settled = false;
     const box = ask.remember === false ? null : h("input", { type: "checkbox" });
@@ -136,7 +136,7 @@ async function sqlPlatformStart(ref, args, method = "platform_sql_start") {
     const remembered = out.remember !== false && sqlPlatformNoAsk().includes(id) && running;
     if (!remembered) {
       const why = out.remember !== false && sqlPlatformNoAsk().includes(id) && !running
-        ? h("p", { class: "sf-why" }, `It would start, so you're asked even though you ticked Don't ask again.`) : null;
+        ? h("p", { class: "sf-why" }, `It's ${String(out.warehouse?.state || "stopped")}, so you're asked even though you checked Don't ask again.`) : null;
       const answer = await sqlPlatformConfirm(ref, out, why);
       if (!answer.ok) return null;
       if (answer.remember) sqlPlatformRemember(id);

@@ -77,7 +77,7 @@ function whQueries(ref, actions) {
       }
     }
     rows.push(...sqlQueries.notes.map((n) => h("p", { class: "muted-text wh-note" }, n)),
-      h("p", { class: "muted-text wh-note" }, "Shared queries are files in a Git repository's sql-queries folder: commit them in Source control."));
+      h("p", { class: "muted-text wh-note" }, "Shared queries are files in a Git repository's sql-queries folder. Commit them in Source control."));
     list.replaceChildren(...rows);
   }
   // The page may have been drawn again while the list was read: redraw whatever is showing now.

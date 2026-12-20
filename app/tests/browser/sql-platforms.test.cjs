@@ -24,7 +24,7 @@ const about = (p) => (p.connection === "profile:team:dbx"
   ? { platform: "databricks", host: "https://adb-dev.azuredatabricks.net", role: "", warehouse: { id: "wh1" } }
   : { platform: "snowflake", account: "acme-dev", role: "ANALYST", warehouse: { name: "ANALYST_WH" } });
 const runs = sqlRunMocks((p) => {
-  if (/^\s*CREATE/i.test(p.query)) throw Object.assign(new Error("CREATE TABLE isn't a read, and KratosForge sends only queries that read here (SELECT, WITH, SHOW, DESCRIBE and EXPLAIN). Run it in Snowflake."), { kind: "permission" });
+  if (/^\s*CREATE/i.test(p.query)) throw Object.assign(new Error("CREATE changes data on Snowflake, and this engine runs read-only statements for now (SELECT, WITH, SHOW, DESCRIBE and EXPLAIN). Run it in Snowsight."), { kind: "permission" });
   return { columns: [{ name: "REGION", type: "VARCHAR" }, { name: "REVENUE", type: "NUMBER" }], rows: [["West", 1284310.5], ["East", 1107944.2], ["<b>South</b>", 655402]] };
 });
 function platformStart(p) {
@@ -110,7 +110,7 @@ test("the first run asks, naming the warehouse, account, role and what resuming 
   const body = await dialog().textContent();
   assert.match(body, /^Run on ANALYST_WH\?/);
   assert.match(body, /This runs your query on warehouse ANALYST_WH in acme-dev, as role ANALYST\. ANALYST_WH is suspended\. Running this resumes it, and it uses credits until it auto-suspends \(after 10 minutes idle\)\./);
-  assert.match(body, /KratosForge sends only queries that read; your role decides what the warehouse allows\. Results stay on this PC\./);
+  assert.match(body, /Your role still decides what the warehouse allows\. Results stay on this PC\./);
   assert.match(body, /Don't ask again for this warehouse on this PC/);
   await shot("2a-confirm.png");
   await dialog().getByRole("button", { name: "Cancel" }).click();
@@ -137,7 +137,7 @@ test("a write is Not sent, and the history keeps it per connection without resul
   await page().getByRole("button", { name: "Run", exact: true }).click();
   await dialog().getByRole("button", { name: "Run on ANALYST_WH" }).click();
   await settled();
-  assert.match(await page().locator(".sql-grid .output.error").textContent(), /^Not sent\. CREATE TABLE isn't a read.*Nothing was sent to the warehouse\.$/s);
+  assert.match(await page().locator(".sql-grid .output.error").textContent(), /^Not sent\. CREATE changes data on Snowflake.*Run it in Snowsight\. Or build it on this PC against a lakehouse first, then carry it to Snowflake\.$/s);
   assert.strictEqual(await page().locator(".sql-pill").textContent(), "Not sent");
   await shot("2c-not-sent.png");
   const kept = await page().evaluate(() => JSON.parse(localStorage.getItem("fabric-desktop.sqlhistory.snowflake.profile:team:sf")));
@@ -163,7 +163,7 @@ test("Don't ask again skips the confirm only while the warehouse runs", { skip }
   warehouseState = "suspended";
   await page().getByRole("button", { name: "Run", exact: true }).click();
   await dialog().waitFor();
-  assert.match(await dialog().textContent(), /It would start, so you're asked even though you ticked Don't ask again\./);
+  assert.match(await dialog().textContent(), /It's suspended, so you're asked even though you checked Don't ask again\./);
   await dialog().getByRole("button", { name: "Cancel" }).click();
   await settled();
 });

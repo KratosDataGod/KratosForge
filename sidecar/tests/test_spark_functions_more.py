@@ -256,6 +256,38 @@ def test_regexp_instr_nested_reads_its_argument_once(F, df):
     assert df.select(column).collect()[0][0] == "0"
 
 
+def _window_nested(F, fn, depth):
+    from pyspark.sql import Window
+    calls = {"pmod": lambda c: F.pmod(c, F.lit(7)),
+             "width_bucket": lambda c: F.width_bucket(c, F.lit(0), F.lit(10), F.lit(5)),
+             "hypot": lambda c: F.hypot(c, c)}
+    column = F.sum("n").over(Window.partitionBy("s"))
+    for _ in range(depth):
+        column = calls[fn](column)
+    return column
+
+
+def test_a_window_argument_read_once_by_the_call_nests_linearly(F, df):
+    """pmod reads its first argument once, so a window there adds the same SQL at each level."""
+    from fabric_desktop import spark_compat
+    sizes = {depth: len(spark_compat._col_sql(_window_nested(F, "pmod", depth))) for depth in (2, 4, 8)}
+    assert sizes[8] - sizes[4] < 2.5 * (sizes[4] - sizes[2]), sizes
+    assert df.select(_window_nested(F, "pmod", 8)).collect()[0][0] == 5
+
+
+@pytest.mark.parametrize("fn", ["width_bucket", "hypot"])
+def test_a_window_argument_read_many_times_stops_by_name_past_the_cap(F, df, fn):
+    """A window column can't be read once in a lambda, so it goes in at each place the call reads it: the size
+    multiplies by depth, and past the cap the call stops by name instead of building megabytes of SQL."""
+    from fabric_desktop import spark_compat, spark_functions_more
+    sizes = []
+    with pytest.raises(NotImplementedError, match=rf"F\.{fn}: a window or aggregate argument nested this deeply"):
+        for depth in range(1, 9):
+            sizes.append(len(spark_compat._col_sql(_window_nested(F, fn, depth))))
+    assert len(sizes) >= 2 and max(sizes) <= spark_functions_more._PASTED_CAP, sizes
+    assert df.select(_window_nested(F, fn, 2)).collect()[0][0] is not None
+
+
 def test_a_literal_that_holds_the_column_marker_stays_a_literal(F, df):
     frame = df.select(F.replace(F.concat(F.col("s"), F.lit("q")), F.lit("a"), F.lit("x __fdc0__ x")).alias("r"),
                       F.replace("s", F.lit("__fdc0__")).alias("q"))

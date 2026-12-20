@@ -12,7 +12,7 @@ const noAxe = skip || (!axeSource && "axe-core is not installed");
 const ENGINE = ["app_settings", "save_app_settings", "academy_catalog", "academy_exercise", "academy_start", "academy_save",
   "academy_run", "academy_validate", "academy_hint", "academy_explanation", "academy_reset", "academy_readiness",
   "profile_get", "learn_catalog", "academy_exam_home", "academy_exam_start", "academy_exam_open", "academy_exam_heartbeat",
-  "academy_exam_pause", "academy_readiness_export"];
+  "academy_exam_pause", "academy_readiness_export", "academy_certifications", "academy_certification"];
 const SOLUTION = `CREATE OR REPLACE TABLE silver_orders AS
 SELECT order_id, status, amount, loaded_at
 FROM (

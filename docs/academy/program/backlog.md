@@ -18,7 +18,7 @@ WR-769 when a story starts.
 | ACP-04 | Spaced review engine with confidence ratings | P1 | card | This lane | |
 | ACP-05 | Study planner engine (deterministic schedules) | P1 | card | This lane | |
 | ACP-06 | Multi-industry dataset generator | P1 | card | This lane | |
-| ACP-07 | Plan, review and catalog screens (boards 8 to 11) | P1 | mockup | This lane with UX | |
+| ACP-07 | Plan, review, catalog and dataset screens (boards 8 to 12) | P1 | Mockups approved and build tapped 2026-12-10 | This lane with UX | WR-756 to WR-760 |
 | ACP-08 | Five-category execution label and EXTERNAL VERIFIED class | P1 | none (labels on existing data) | This lane | |
 | ACP-10 | DP-600 path content: shared exercises linked, new exercises, questions | P1 | none (approved direction: more certification content) after ACP-02 | This lane | |
 | ACP-11 | DP-900 path content | P2 | after ACP-02 | This lane | |

@@ -3735,6 +3735,26 @@ button.pill-s.parity-cell.sel { box-shadow: 0 0 0 2px var(--accent); }
 .academy-status { padding: 10px 12px; border-radius: var(--r-md); background: var(--surface-3); font-weight: 600; }
 .academy-status.ok { background: var(--ok-soft); color: var(--ok); }
 .academy-recorded { padding: 10px 12px; border-radius: var(--r-md); background: var(--surface-3); }
+/* Academy > Path > Choose a certification (ACP-07, board 11 of the program mockups). */
+.academy-catalog { display: flex; flex-direction: column; gap: 12px; }
+.academy-catalog-head { align-items: baseline; gap: 12px; }
+.academy-catalog-head h2, .academy-path-title { margin: 0; font-size: 18px; }
+.academy-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.academy-cert-card { display: flex; flex-direction: column; gap: 6px; }
+.academy-cert-card p { margin: 0; }
+.academy-cert-card .row:last-child { margin-top: auto; padding-top: 4px; }
+.academy-cert-card.sel { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.academy-cert-card.planned { background: var(--surface-2); }
+.academy-card-head { align-items: flex-start; gap: 8px; }
+.academy-card-head h2, .academy-card-head h3 { margin: 0; }
+.academy-chip.mine { background: var(--accent-soft-2); color: var(--accent); font-weight: 600; }
+.academy-planned { display: flex; flex-direction: column; gap: 12px; }
+.academy-planned-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
+.academy-planned-side { display: flex; flex-direction: column; gap: 12px; }
+.academy-planned-side h3 { margin: 0 0 6px; font-size: 14px; }
+.academy-planned-side p { margin: 0 0 6px; }
+.academy-planned .num { text-align: right; }
+@media (max-width: 720px) { .academy-planned-grid { grid-template-columns: 1fr; } }
 /* Source control > Fabric workspace: this PC, the Git remote and the workspace side by side */
 .fg-env { height: 32px; padding: 0 8px; border: 1px solid var(--border-input); border-radius: var(--r-sm); background: var(--surface); }
 .fg-boxes { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }

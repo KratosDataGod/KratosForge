@@ -82,6 +82,33 @@ def test_http_request_is_refused_inside_a_query():
         ro.check_statement("SELECT http_request(conn => 'c', method => 'GET', path => '/') AS r")
 
 
+@pytest.mark.parametrize("sql", ["SELECT reflect('java.lang.System', 'exit', 0)",
+                                 "SELECT java_method('java.lang.System', 'exit', 0)",
+                                 "SELECT try_reflect('java.lang.System', 'exit', 0)",
+                                 "SELECT x FROM t WHERE REFLECT('a', 'b') IS NULL"])
+def test_java_method_calls_are_refused_inside_a_query(sql):
+    with pytest.raises(Unsupported, match="calls a Java method"):
+        ro.check_statement(sql)
+
+
+def test_secret_is_refused_so_its_value_never_lands_in_a_result():
+    with pytest.raises(Unsupported, match="secret's value"):
+        ro.check_statement("SELECT secret('scope', 'key') AS s")
+
+
+@pytest.mark.parametrize("sql", ["WITH a AS (INSERT INTO t VALUES (1)) SELECT 1",
+                                 "WITH a AS (SELECT 1), b AS (DELETE FROM t RETURNING *) SELECT * FROM a"])
+def test_a_write_nested_inside_a_query_is_refused(sql):
+    with pytest.raises(Unsupported, match="A query holding"):
+        ro.check_statement(sql)
+
+
+@pytest.mark.parametrize("sql", ["SELECT * FROM t FOR UPDATE", "SELECT * FROM t FOR SHARE"])
+def test_row_locks_are_refused(sql):
+    with pytest.raises(Unsupported, match="FOR UPDATE"):
+        ro.check_statement(sql)
+
+
 def test_every_statement_of_a_cell_is_checked():
     assert ro.read_only_statements("SELECT 1; SHOW TABLES") == ["SELECT 1", "SHOW TABLES"]
     with pytest.raises(Unsupported, match="DROP"):
@@ -138,3 +165,10 @@ def test_volume_file_commands_and_a_merge_after_a_cte_are_refused(sql):
 
 def test_explain_of_a_write_passes_because_databricks_only_plans_it():
     ro.check_statement("EXPLAIN WITH a AS (SELECT 1) INSERT INTO t SELECT * FROM a")
+
+
+def test_a_statement_read_as_a_command_is_never_quoted_on_stderr(capfd):
+    with pytest.raises(Unsupported):
+        ro.check_statement("OPTIMIZE t WHERE token = 'abc123'")
+    ro.check_statement("SHOW TABLES LIKE 'abc123'")
+    assert "abc123" not in capfd.readouterr().err

@@ -424,9 +424,9 @@ warehouse. **Plan** runs EXPLAIN on the warehouse.
   (SELECT, WITH, FROM ... SELECT, UNION and the other set operations, VALUES), SHOW, DESCRIBE and
   EXPLAIN go through (EXPLAIN only plans its statement, so it may name a write). Anything else is refused by name and nothing in the cell is sent: INSERT,
   UPDATE, DELETE, MERGE, COPY INTO, CREATE, DROP, ALTER, CALL, EXECUTE IMMEDIATE, OPTIMIZE, VACUUM,
-  REFRESH, CACHE, ANALYZE, SET, USE and DECLARE. A query that calls `http_request` is refused, and so
-  is SQL that can't be read. The check only reads the SQL. What your sign-in may do on the warehouse
-  is still up to Databricks. Notebook sessions aren't read-only.
+  REFRESH, CACHE, ANALYZE, SET, USE and DECLARE. A query that calls `http_request`, `reflect`,
+  `java_method`, `try_reflect` or `secret` is refused, and so is SQL that can't be read. The check
+  only reads the SQL. What your sign-in may do on the warehouse is still up to Databricks. Notebook sessions aren't read-only.
 - **Try it on this PC first.** The DuckDB engine runs Databricks SQL translated by sqlglot, so you can
   write and test a warehouse query against local tables without starting the warehouse. The local
   session is the catalog `main` (`workspace`, `hive_metastore` and `spark_catalog` name it too) with

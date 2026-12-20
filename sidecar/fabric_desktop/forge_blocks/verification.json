@@ -79,6 +79,32 @@
         }
       }
     },
+    "cleansing.null_if@1.0.0": {
+      "polars": {
+        "local_polars": {
+          "status": "verified",
+          "tests": 3,
+          "engine_version": "polars 2.2.0",
+          "date": "2026-12-20"
+        }
+      },
+      "duckdb": {
+        "local_duckdb": {
+          "status": "verified",
+          "tests": 3,
+          "engine_version": "duckdb 2.0.1",
+          "date": "2026-12-20"
+        }
+      },
+      "pyspark": {
+        "local_spark": {
+          "status": "verified",
+          "tests": 3,
+          "engine_version": "Apache Spark 4.1.4",
+          "date": "2026-12-20"
+        }
+      }
+    },
     "cleansing.parse_dates@1.0.0": {
       "polars": {
         "local_polars": {
@@ -362,6 +388,32 @@
           "tests": 4,
           "engine_version": "Apache Spark 4.1.4",
           "date": "2026-12-11"
+        }
+      }
+    },
+    "transformation.concat_columns@1.0.0": {
+      "polars": {
+        "local_polars": {
+          "status": "verified",
+          "tests": 4,
+          "engine_version": "polars 2.2.0",
+          "date": "2026-12-20"
+        }
+      },
+      "duckdb": {
+        "local_duckdb": {
+          "status": "verified",
+          "tests": 4,
+          "engine_version": "duckdb 2.0.1",
+          "date": "2026-12-20"
+        }
+      },
+      "pyspark": {
+        "local_spark": {
+          "status": "verified",
+          "tests": 4,
+          "engine_version": "Apache Spark 4.1.4",
+          "date": "2026-12-20"
         }
       }
     },

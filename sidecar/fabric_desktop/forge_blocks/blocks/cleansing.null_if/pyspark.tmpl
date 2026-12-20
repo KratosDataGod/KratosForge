@@ -1,0 +1,18 @@
+from pyspark.sql import functions as F
+
+columns = {{columns|py}}
+placeholders = {{placeholders|py}}
+kinds = dict({{source|py_ident}}.dtypes)
+for name in columns:
+    kind = kinds[name]
+    if kind != "string":
+        raise TypeError(f"Column {name!r} is {kind}, which isn't text. Pick text columns, or convert them first.")
+
+
+def cleaned(name):
+    column = F.col("`" + name.replace("`", "``") + "`")
+    value = {% if ignore_spaces %}F.trim(column){% else %}column{% endif %}
+    return F.when(value.isin(placeholders), F.lit(None).cast("string")).otherwise(column)
+
+
+{{output_name|py_ident}} = {{source|py_ident}}.withColumns({c: cleaned(c) for c in columns})

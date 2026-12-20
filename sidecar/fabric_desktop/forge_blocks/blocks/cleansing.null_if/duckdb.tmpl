@@ -1,0 +1,17 @@
+import duckdb
+
+source = duckdb.sql({% pystr %}SELECT * FROM {{source|sql_ident}}{% endpystr %})
+columns = {{columns|py}}
+placeholders = {{placeholders|py}}
+kinds = {n: str(k) for n, k in zip(source.columns, source.types)}
+for name in columns:
+    kind = kinds[name]
+    if kind != "VARCHAR":
+        raise TypeError(f"Column {name!r} is {kind}, which isn't text. Pick text columns, or convert them first.")
+
+# The placeholders are bound as a parameter (?), never pasted into the SQL.
+{{output_name|py_ident}} = duckdb.sql({% pystr %}
+    SELECT * REPLACE ({% for c in columns sep ", " %}
+        CASE WHEN list_contains($placeholders, {% if ignore_spaces %}trim({{c|sql_ident}}, ' '){% else %}{{c|sql_ident}}{% endif %}) THEN NULL ELSE {{c|sql_ident}} END AS {{c|sql_ident}}{% endfor %})
+    FROM source
+{% endpystr %}, params={"placeholders": placeholders})

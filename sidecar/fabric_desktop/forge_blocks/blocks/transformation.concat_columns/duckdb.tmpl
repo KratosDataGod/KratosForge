@@ -1,0 +1,21 @@
+import duckdb
+
+source = duckdb.sql({% pystr %}SELECT * FROM {{source|sql_ident}}{% endpystr %})
+existing = source.columns
+columns = {{columns|py}}
+new_column = {{new_column|py}}
+if not new_column:
+    raise ValueError("The new column needs a name.")
+if new_column in existing:
+    raise ValueError(f"There's already a column {new_column!r}. Pick another name for the new column.")
+kinds = {n: str(k) for n, k in zip(source.columns, source.types)}
+for name in columns:
+    kind = kinds[name]
+    if kind not in {"VARCHAR", "TINYINT", "SMALLINT", "INTEGER", "BIGINT", "HUGEINT", "UTINYINT", "USMALLINT", "UINTEGER", "UBIGINT"}:
+        raise TypeError(f"Column {name!r} is {kind}, which isn't text or whole numbers. Convert it to text first.")
+
+# The separator is bound as a parameter, never pasted into the SQL.
+{{output_name|py_ident}} = duckdb.sql({% pystr %}
+    SELECT *, {% if all_missing == "missing" %}CASE WHEN {% for c in columns sep " OR " %}{{c|sql_ident}} IS NOT NULL{% endfor %} THEN {% endif %}concat_ws($separator{% for c in columns %}, CAST({{c|sql_ident}} AS VARCHAR){% endfor %}){% if all_missing == "missing" %} END{% endif %} AS {{new_column|sql_ident}}
+    FROM source
+{% endpystr %}, params={"separator": {{separator|py}}})

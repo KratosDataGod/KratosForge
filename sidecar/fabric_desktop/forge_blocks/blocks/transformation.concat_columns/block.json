@@ -1,0 +1,142 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "transformation.concat_columns",
+  "version": "1.0.0",
+  "name": "Combine columns into text",
+  "description": "Joins text or whole-number columns into one text column with a separator, skipping missing values, such as first and last name into full name.",
+  "category": "transformation",
+  "tags": [
+    "concatenate",
+    "concat",
+    "combine columns",
+    "full name",
+    "address line",
+    "transformation"
+  ],
+  "purpose": "Display names, address lines and composite labels are built by joining columns. Fixing how missing parts are handled keeps the result the same on every engine.",
+  "learning_objectives": [
+    "Join columns with a separator.",
+    "Skip missing parts instead of losing the whole value.",
+    "Choose what an all-missing row should give."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "The data with the columns to join."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output_name",
+      "kind": "dataframe",
+      "description": "The same rows with the new text column added at the end."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "source",
+      "label": "Data",
+      "type": "dataframe",
+      "default": "df",
+      "help": "The DataFrame variable to read."
+    },
+    {
+      "name": "columns",
+      "label": "Columns to join, in order",
+      "type": "columns",
+      "help": "Text or whole-number columns."
+    },
+    {
+      "name": "separator",
+      "label": "Separator",
+      "type": "text",
+      "default": " ",
+      "help": "Put between the parts. Leave empty to join them directly."
+    },
+    {
+      "name": "all_missing",
+      "label": "When every part is missing",
+      "type": "option",
+      "options": [
+        "missing",
+        "empty"
+      ],
+      "default": "missing",
+      "help": "missing gives a missing value, and empty gives empty text."
+    },
+    {
+      "name": "new_column",
+      "label": "New column name",
+      "type": "text",
+      "default": "combined",
+      "help": "Name for the new column."
+    },
+    {
+      "name": "output_name",
+      "label": "Result variable",
+      "type": "variable",
+      "default": "combined_df",
+      "help": "Name for the result."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "source": "customers",
+      "columns": [
+        "first_name",
+        "last_name"
+      ],
+      "new_column": "full_name"
+    }
+  },
+  "expected_results": "combined_df has full_name: first and last name with a space between, or just the one that's there.",
+  "error_handling": "Stops with TypeError when a column isn't text or whole numbers, and with ValueError when the new column name is empty or already a column.",
+  "limitations": [
+    "Empty text counts as a part, so it can leave two separators in a row.",
+    "Decimal, date and other columns need converting to text first, because engines write them differently."
+  ],
+  "performance": "One column expression, no shuffle.",
+  "security": "Column names and the separator reach the code as quoted literals.",
+  "owner": "Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "transformation-concat-columns"
+  ],
+  "tests": [
+    {"name": "missing parts are skipped", "config": {"source": "df", "columns": ["first", "middle", "last"], "new_column": "full"}, "inputs": {"df": {"columns": {"first": "string", "middle": "string", "last": "string"}, "rows": [["Ada", null, "Lovelace"], [null, null, "Hopper"], [null, null, null], ["A", "B", "C"]]}}, "expect": {"tables": {"combined_df": {"columns": ["first", "middle", "last", "full"], "rows": [["Ada", null, "Lovelace", "Ada Lovelace"], [null, null, "Hopper", "Hopper"], [null, null, null, null], ["A", "B", "C", "A B C"]]}}}},
+    {"name": "numbers, a separator and empty for all missing", "config": {"source": "df", "columns": ["code", "n"], "separator": "-", "all_missing": "empty", "new_column": "label", "output_name": "out"}, "inputs": {"df": {"columns": {"code": "string", "n": "int"}, "rows": [["X", 10], [null, 7], [null, null]]}}, "expect": {"tables": {"out": {"columns": ["code", "n", "label"], "rows": [["X", 10, "X-10"], [null, 7, "7"], [null, null, ""]]}}}},
+    {"name": "decimals are refused", "config": {"source": "df", "columns": ["x"]}, "inputs": {"df": {"columns": {"x": "float"}, "rows": [[1.5]]}}, "expect": {"raises": "isn't text or whole numbers"}},
+    {"name": "the new column can't replace a column", "config": {"source": "df", "columns": ["a"], "new_column": "a"}, "inputs": {"df": {"columns": {"a": "string"}, "rows": [["x"]]}}, "expect": {"raises": "already"}}
+  ]
+}

@@ -24,6 +24,7 @@ use them from the command line. Nothing here reaches Fabric or Databricks.
 | `cleansing.fill_missing` | Fills missing values in number or text columns with one value, and counts what it filled |
 | `cleansing.parse_numbers` | Reads numbers from text such as 1,234.50 or 1.234,50 with one strict rule, and lists what it couldn't read |
 | `cleansing.parse_dates` | Reads dates in a named format such as day/month/year, and refuses dates that don't exist |
+| `cleansing.null_if` | Turns placeholders such as N/A, NULL or a dash into real missing values in text columns |
 | `transformation.rename_columns` | Renames columns in one step, and refuses a rename that clashes |
 | `transformation.align_schema` | Puts columns in a target order, adds or refuses missing ones, drops or refuses extras |
 | `transformation.aggregate` | Groups rows and adds counts, sums, averages, minimums and maximums. A sum of nothing is missing |
@@ -34,6 +35,7 @@ use them from the command line. Nothing here reaches Fabric or Databricks.
 | `transformation.unpivot` | Turns columns such as months into rows of name and value, keeping missing values |
 | `transformation.previous_value` | The value from an earlier or later row, within groups if you like. Stops when the order has ties |
 | `transformation.date_parts` | Year, quarter, month, day, ISO weekday, day of year and ISO week of a date |
+| `transformation.concat_columns` | Joins text or whole-number columns into one with a separator, skipping missing parts |
 
 Each block has Polars, DuckDB and PySpark versions.
 

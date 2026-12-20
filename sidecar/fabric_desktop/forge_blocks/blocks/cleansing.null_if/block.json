@@ -1,0 +1,134 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "cleansing.null_if",
+  "version": "1.0.0",
+  "name": "Placeholders to missing",
+  "description": "Turns placeholder text such as N/A, NULL or a dash into real missing values in the text columns you pick, so counts, joins and checks treat them as missing.",
+  "category": "cleansing",
+  "tags": [
+    "null if",
+    "placeholder",
+    "N/A",
+    "missing values",
+    "blank",
+    "cleansing"
+  ],
+  "purpose": "Exports often write N/A, NULL, - or 'none' where a value is missing. Left as text they pass required-field checks and join to nothing. Turning them into missing values first makes every later step see the truth.",
+  "learning_objectives": [
+    "Find placeholder values that stand for missing.",
+    "Replace them with real missing values.",
+    "Decide whether surrounding spaces count."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "The data to clean."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output_name",
+      "kind": "dataframe",
+      "description": "The same rows and columns, with placeholders replaced by missing values."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "source",
+      "label": "Data",
+      "type": "dataframe",
+      "default": "df",
+      "help": "The DataFrame variable to clean."
+    },
+    {
+      "name": "columns",
+      "label": "Text columns",
+      "type": "columns",
+      "help": "The columns to clean. Each must be text."
+    },
+    {
+      "name": "placeholders",
+      "label": "Placeholder values",
+      "type": "texts",
+      "default": [
+        "N/A",
+        "NULL",
+        "-",
+        ""
+      ],
+      "help": "Values that mean missing. Matched exactly, case included."
+    },
+    {
+      "name": "ignore_spaces",
+      "label": "Ignore spaces around values",
+      "type": "bool",
+      "default": true,
+      "help": "Treat ' N/A ' like 'N/A'. Only spaces count, not tabs or line breaks."
+    },
+    {
+      "name": "output_name",
+      "label": "Result variable",
+      "type": "variable",
+      "default": "cleaned_df",
+      "help": "Name for the result."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "source": "customers",
+      "columns": [
+        "email",
+        "phone"
+      ]
+    }
+  },
+  "expected_results": "cleaned_df has missing values where email or phone held N/A, NULL, a dash or nothing, with or without spaces around them.",
+  "error_handling": "Stops with TypeError when a picked column isn't text.",
+  "limitations": [
+    "Matching is exact, so 'n/a' needs its own entry.",
+    "Values that only match after trimming are replaced, but other values keep their spaces."
+  ],
+  "performance": "Column expressions only, no shuffle.",
+  "security": "Column names and placeholder values reach the code as quoted literals.",
+  "owner": "Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "cleansing-null-if"
+  ],
+  "tests": [
+    {"name": "placeholders with spaces", "config": {"source": "df", "columns": ["a", "b"]}, "inputs": {"df": {"columns": {"id": "int", "a": "string", "b": "string"}, "rows": [[1, "N/A", " x "], [2, " NULL ", "-"], [3, "", "n/a"], [4, null, "  "], [5, "ok", "NULLS"]]}}, "expect": {"tables": {"cleaned_df": {"columns": ["id", "a", "b"], "rows": [[1, null, " x "], [2, null, null], [3, null, "n/a"], [4, null, null], [5, "ok", "NULLS"]]}}}},
+    {"name": "exact match only", "config": {"source": "df", "columns": ["a"], "placeholders": ["?"], "ignore_spaces": false, "output_name": "out"}, "inputs": {"df": {"columns": {"a": "string"}, "rows": [["?"], [" ?"], [""]]}}, "expect": {"tables": {"out": {"columns": ["a"], "rows": [[null], [" ?"], [""]]}}}},
+    {"name": "numbers are refused", "config": {"source": "df", "columns": ["n"]}, "inputs": {"df": {"columns": {"n": "int"}, "rows": [[1]]}}, "expect": {"raises": "isn't text"}}
+  ]
+}

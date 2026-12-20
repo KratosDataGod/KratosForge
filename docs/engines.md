@@ -422,7 +422,7 @@ warehouse. **Plan** runs EXPLAIN on the warehouse.
   every statement of a cell, and the one Plan explains, is read with sqlglot before anything is sent,
   judged by what it is rather than its first word (`WITH ... INSERT INTO` is an INSERT). Queries
   (SELECT, WITH, FROM ... SELECT, UNION and the other set operations, VALUES), SHOW, DESCRIBE and
-  EXPLAIN go through. Anything else is refused by name and nothing in the cell is sent: INSERT,
+  EXPLAIN go through (EXPLAIN only plans its statement, so it may name a write). Anything else is refused by name and nothing in the cell is sent: INSERT,
   UPDATE, DELETE, MERGE, COPY INTO, CREATE, DROP, ALTER, CALL, EXECUTE IMMEDIATE, OPTIMIZE, VACUUM,
   REFRESH, CACHE, ANALYZE, SET, USE and DECLARE. A query that calls `http_request` is refused, and so
   is SQL that can't be read. The check only reads the SQL. What your sign-in may do on the warehouse

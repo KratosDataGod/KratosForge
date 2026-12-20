@@ -123,3 +123,18 @@ def test_notebook_sessions_keep_running_what_the_cell_holds():
 def test_any_set_read_only_value_turns_it_on(value):
     # Fail closed: a caller that set the option at all gets the check, whatever it spelled.
     assert open_session(FakeWorkspace(), read_only=value).read_only is True
+
+
+@pytest.mark.parametrize("sql", [
+    "PUT '/tmp/a.csv' INTO '/Volumes/main/raw/files/a.csv' OVERWRITE",
+    "GET '/Volumes/main/raw/files/a.csv' TO '/tmp/a.csv'",
+    "REMOVE '/Volumes/main/raw/files/a.csv'",
+    "WITH a AS (SELECT 1 AS x) MERGE INTO t USING a ON t.x = a.x WHEN MATCHED THEN DELETE",
+])
+def test_volume_file_commands_and_a_merge_after_a_cte_are_refused(sql):
+    with pytest.raises(Unsupported):
+        ro.check_statement(sql)
+
+
+def test_explain_of_a_write_passes_because_databricks_only_plans_it():
+    ro.check_statement("EXPLAIN WITH a AS (SELECT 1) INSERT INTO t SELECT * FROM a")

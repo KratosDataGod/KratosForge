@@ -6,6 +6,7 @@ directly or through the MCP SDK's own client in memory; nothing reaches Fabric."
 
 from __future__ import annotations
 
+import threading
 import time
 from types import SimpleNamespace
 
@@ -101,8 +102,10 @@ def test_the_clients_name_is_its_name_and_version_when_it_gives_them():
 
 def test_a_cancelled_call_stops_at_once_and_tells_the_handler():
     seen = []
+    running = threading.Event()
 
     def slow(svc, ctx):
+        running.set()
         while not ctx.cancelled:
             time.sleep(0.01)
         seen.append("stopped")
@@ -111,10 +114,21 @@ def test_a_cancelled_call_stops_at_once_and_tells_the_handler():
     reg.register(cap("ext_slow", slow, timeout=30))
     call = handler(build_server(reg), "tools/call")
 
+    async def cancel_once_running(scope):
+        # Cancel only once the handler runs: a call cancelled before anyio's worker thread picks
+        # it up never starts (a loaded runner can take longer than a fixed 0.3 s to get there).
+        for _ in range(3000):
+            if running.is_set():
+                break
+            await anyio.sleep(0.01)
+        scope.cancel()
+
     async def go():
-        with anyio.move_on_after(0.3) as scope:
-            await call(CTX, types.CallToolRequestParams(name="ext_slow", arguments={}))
-        assert scope.cancelled_caught
+        async with anyio.create_task_group() as tg:
+            with anyio.CancelScope() as scope:
+                tg.start_soon(cancel_once_running, scope)
+                await call(CTX, types.CallToolRequestParams(name="ext_slow", arguments={}))
+        assert scope.cancelled_caught and running.is_set()
         for _ in range(300):
             if seen:
                 break

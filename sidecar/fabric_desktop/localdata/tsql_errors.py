@@ -43,6 +43,7 @@ _OBJECT = [
                r"does not exist\."),
     re.compile(r"^Catalog Error: Table with name (?P<name>\S+) does not exist!"),
 ]
+_REFUSED = "This T-SQL can't be run on the local engine: "  # WR-748: a refusal raised as the query runs
 _RAISED = "Invalid Input Error: "  # how DuckDB's error() gives a message the translator wrote in SQL Server's words
 _INTEGERS = {"INT32": "int", "INT64": "bigint", "INT16": "smallint", "UINT8": "tinyint"}
 _ARITHMETIC = re.compile(r"^Out of Range Error: Overflow in (?:addition|subtraction|multiplication) of "
@@ -80,6 +81,10 @@ _NUMBERS = [
     (re.compile(r"^The function '[A-Z_]+' must have an OVER clause with ORDER BY\.$"), 4112, 16),
     (re.compile(r"^Use of DISTINCT is not allowed with the OVER clause\.$"), 10759, 15),
     (re.compile(r"^Arithmetic overflow error converting expression to data type \w+\.$"), 8115, 16),
+    # WR-747: ASIN and ACOS outside -1 to 1 (functions/asin-transact-sql gives Msg 3622, Level 16), and a float math
+    # function with no float answer (Database Engine events and errors, 3000 to 3999)
+    (re.compile(r"^A domain error occurred\.$"), 3622, 16),
+    (re.compile(r"^An invalid floating point operation occurred\.$"), 3623, 16),
     (re.compile(r"^Arithmetic overflow error for type int, value = -?\d+\.\d{6}\.$"), 232, 16),
     (re.compile(r"^The \w+ function requires \d+ argument\(s\)\.$"), 174, 15),  # WR-278 (tsql_arity)
     (re.compile(r"^The \w+ function requires \d+ to \d+ arguments\.$"), 189, 15),
@@ -162,8 +167,9 @@ def warehouse(message: str, sql: str, kind: str) -> str | None:
     """SQL Server's message for DuckDB's ``message`` from statement ``sql`` of ``kind``, or None when there isn't
     one that's certain."""
     first = message.strip().split("\n", 1)[0]
-    if first.startswith(_RAISED) and numbered(own := message.strip()[len(_RAISED):]) != own:
-        return own  # the translator's own words, such as "Divide by zero error encountered."
+    if first.startswith(_RAISED) and (numbered(own := message.strip()[len(_RAISED):]) != own
+                                      or own.startswith(_REFUSED)):
+        return own  # the translator's own words: "Divide by zero error encountered.", or a refusal as the query runs
     if (arithmetic := _arithmetic(first, sql)) is not None:
         return arithmetic
     for pattern in _COLUMN:

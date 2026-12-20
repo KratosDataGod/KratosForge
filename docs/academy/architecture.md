@@ -76,6 +76,13 @@ Schema `kratosforge/academy-exercise@1`.
 | `fault` | Troubleshoot exercises only: `summary`, `planted` (what was broken) and `symptom` (what the learner sees) |
 | `uses` | A Learn lab exercise to build on (`LAB-04/rebuild`); its data, starter and reference solution are used |
 | `parity` | For LOCAL VERIFIED work, the evidence link for any local-to-Fabric claim |
+| `challenge` | Optional: the independent task after the guided steps, in words |
+| `mistakes` / `practice` / `performance` | Optional: common mistakes, enterprise practice and performance notes, each a list of sentences |
+| `templates` | Optional: related template ids (`T01`..`T99`) |
+| `level` | Optional: `Beginner`, `Intermediate`, `Advanced` or `Expert` |
+| `extra` | Optional: `true` for professional material beyond the exam bullets. Its objective lists it under `extras` in the registry, not `exercises`, so it never counts as exam coverage; a pass is recorded but counts toward no objective in Readiness |
+
+The optional fields are checked by `exercises.problems()`; the exercise screen doesn't show them yet.
 
 ## Verification classes
 

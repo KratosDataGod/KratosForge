@@ -154,3 +154,45 @@ def test_to_varchar_and_casts_inside_arrays_are_json_text(code, want) -> None:
     con = duckdb.connect()
     snowflake_udf.register(con)
     assert con.execute(translation.duckdb_sql).fetchall() == [(want,)]
+
+
+# WR-1072 (mutation batch 854): an ARRAY column, a cast to ARRAY and an element that is itself an array, cast to
+# text, gave DuckDB's list text ([1, a], [1, 2]), though || of the same column already wrote JSON
+_ARRAYS = """CREATE TABLE t (arr ARRAY, flat ARRAY, v VARIANT, s VARCHAR, n NUMBER(10, 2));
+INSERT INTO t SELECT ARRAY_CONSTRUCT(ARRAY_CONSTRUCT(1, 2), ARRAY_CONSTRUCT(3)), ARRAY_CONSTRUCT(1, 'a'),
+PARSE_JSON('[[1,2],[3]]'), 'x', 1.5;
+"""
+
+
+@pytest.mark.parametrize("expression, want", [
+    ("flat::VARCHAR", '[1,"a"]'),
+    ("TO_VARCHAR(flat)", '[1,"a"]'),
+    ("flat || ''", '[1,"a"]'),
+    ("arr[0]::VARCHAR", "[1,2]"),
+    ("v[0]::VARCHAR", "[1,2]"),
+    ("PARSE_JSON('[1,\"a\"]')::ARRAY::VARCHAR", '[1,"a"]'),
+    ("TO_VARCHAR(SPLIT('a,b', ',')::ARRAY)", '["a","b"]'),
+    # an element that isn't an array, and other columns, keep their text
+    ("flat[1]::VARCHAR", "a"),
+    ("v[1][0]::VARCHAR", "3"),
+    ("s::VARCHAR", "x"),
+    ("n::VARCHAR", "1.50"),
+    ("v::VARCHAR", "[[1,2],[3]]"),
+])
+def test_array_columns_casts_and_elements_are_json_text(expression: str, want: str) -> None:
+    translation = sf.translate(_ARRAYS + f"SELECT {expression} FROM t")
+    assert translation.runnable, translation.first_refusal()
+    con = duckdb.connect()
+    snowflake_udf.register(con)
+    assert con.execute(translation.duckdb_sql).fetchall() == [(want,)]
+
+
+def test_an_array_column_holding_an_sql_null_stops_by_name() -> None:
+    # Snowflake writes it as undefined, as || of the column already stopped
+    code = "CREATE TABLE t (a ARRAY); INSERT INTO t SELECT ARRAY_CONSTRUCT(1, NULL); SELECT a::VARCHAR FROM t"
+    translation = sf.translate(code)
+    assert translation.runnable, translation.first_refusal()
+    con = duckdb.connect()
+    snowflake_udf.register(con)
+    with pytest.raises(duckdb.Error, match="SFN-087"):
+        con.execute(translation.duckdb_sql).fetchall()

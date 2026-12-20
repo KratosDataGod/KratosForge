@@ -32,7 +32,7 @@ from sqlglot.errors import ParseError, SqlglotError, TokenError
 
 from . import sql_dialects
 
-RULES_VERSION = "2026.12.19"
+RULES_VERSION = "2026.12.20"
 _DOCS = "https://docs.snowflake.com/en/sql-reference"
 
 VERDICTS = ("translated", "difference", "not_translatable")
@@ -435,7 +435,7 @@ def _repeated_args_once(tree: exp.Expression) -> None:
         values = [node.args[slot] for slot in slots]
         if len(slots) == 1:
             listed = "__sf_value0"
-            reads: list[exp.Expression] = [exp.column(name)]
+            reads: list[exp.Expr] = [exp.column(name)]
         else:
             listed = "ROW(" + ", ".join(f"__sf_value{j}" for j in range(len(slots))) + ")"
             reads = [exp.func("struct_extract", exp.column(name), exp.Literal.number(j + 1))
@@ -444,7 +444,7 @@ def _repeated_args_once(tree: exp.Expression) -> None:
                                                       read="duckdb"))
         holder = exp.Null()
         node.replace(holder)
-        for slot, read in zip(slots, reads):
+        for slot, read in zip(slots, reads, strict=True):
             node.set(slot, read)
         _swap(once, "__sf_body", node)
         for j, value in enumerate(values):
@@ -1147,12 +1147,14 @@ _JSON_TEXT = ("(LIST_TRANSFORM([TRY_CAST(kf_v AS JSON)], lambda kf_j: "
 # quotes. For every element type _LIST_JSON lets through, this gives TO_JSON's text on DuckDB 1.5.6 and 2.0, and
 # Snowflake's for VARIANT elements ([1,"a",true]).
 _VARIANT_JSON_TEXT = "CAST(TRY_CAST(CAST(kf_v AS VARIANT) AS JSON) AS VARCHAR)"
-_SEMI_STRUCTURED_TEXT = (
-    f"CASE WHEN TYPEOF(kf_v) = 'JSON' THEN {_JSON_TEXT} "
-    "WHEN TYPEOF(kf_v) LIKE '%[]' THEN CASE WHEN kf_v IS NULL THEN NULL "
+_LIST_TEXT = (  # a list, which TYPEOF names ...[]
+    "CASE WHEN kf_v IS NULL THEN NULL "
     f"WHEN NOT REGEXP_MATCHES(TYPEOF(kf_v), '{_LIST_JSON}') "
     "OR LIST_AGGREGATE(TRY_CAST(kf_v AS VARCHAR[]), 'count') < LEN(TRY_CAST(kf_v AS VARCHAR[])) "
-    f"THEN {_stop_sql(_ARRAY_TEXT_STOP)} ELSE {_VARIANT_JSON_TEXT} END "
+    f"THEN {_stop_sql(_ARRAY_TEXT_STOP)} ELSE {_VARIANT_JSON_TEXT} END")
+_SEMI_STRUCTURED_TEXT = (
+    f"CASE WHEN TYPEOF(kf_v) = 'JSON' THEN {_JSON_TEXT} "
+    f"WHEN TYPEOF(kf_v) LIKE '%[]' THEN {_LIST_TEXT} "
     "ELSE kf_else END")
 # a VARIANT holding an array or an object, for a cast to VARIANT cast on to text (only there: the template above is
 # in every text cast, and nesting multiplies its length)
@@ -1188,9 +1190,24 @@ def _read_once(node: exp.Bracket) -> bool:
 
 def _maybe_semi_structured(node: exp.Expression) -> bool:
     """``node`` may be an array or a VARIANT holding one, though _maybe_time says it isn't a timestamp: another
-    rewrite's read-once form (ARRAY_DISTINCT), or a cast to VARIANT."""
-    return (isinstance(node, exp.Bracket) and _read_once(node)) or (
-        isinstance(node, (exp.Cast, exp.TryCast)) and node.to.this == exp.DataType.Type.VARIANT)
+    rewrite's read-once form (ARRAY_DISTINCT), an element of a column read by its place, or a cast to VARIANT or
+    ARRAY."""
+    if isinstance(node, exp.Bracket):
+        return _read_once(node) or _element(node)
+    # WR-1072: also ::ARRAY, which SFX-024 has made VARIANT[] by now
+    return isinstance(node, (exp.Cast, exp.TryCast)) and isinstance(node.to, exp.DataType) and \
+        node.to.this in (exp.DataType.Type.VARIANT, exp.DataType.Type.ARRAY, exp.DataType.Type.LIST)
+
+
+def _element(node: exp.Bracket) -> bool:
+    """WR-1072: ``node`` reads an element of a column by its place (arr[0], v[1][0]), which may itself be an array.
+    Not v['key'], a column whose type the statement doesn't show, which is left as written."""
+    while isinstance(node, exp.Bracket):
+        if len(node.expressions) != 1 or not isinstance(node.expressions[0], exp.Literal) \
+                or node.expressions[0].is_string:
+            return False
+        node = node.this
+    return isinstance(node, exp.Column)
 
 
 def _as_semi_structured_text(value: exp.Expression, otherwise: exp.Expression) -> exp.Expression:
@@ -2159,8 +2176,32 @@ def _variant_text(statement: exp.Expression) -> None:
                                    expression=exp.Literal.string("JSON")),
                        true=exp.Cast(this=json_text, to=text_type.copy()))],
                 default=to_text_node.copy())
+            if not _in_window_keys(to_text_node):
+                # WR-1072: an ARRAY column (VARIANT[]) is its JSON text too (SFX-088), as || already wrote it. Not
+                # in a window's ORDER BY or PARTITION BY, which DuckDB 2.0 refuses SFN-087's stop (volatile) in.
+                listed = exp.Like(this=exp.Anonymous(this="typeof", expressions=[column.copy()]),
+                                  expression=exp.Literal.string("%[]"))
+                list_text = _duckdb_typeof(_with_args(_LIST_TEXT.replace("kf_v", "fj_arg0"), [column.copy()]))
+                written.append("ifs", exp.If(this=listed, true=exp.Cast(this=list_text, to=text_type.copy())))
             _keep_name(to_text_node)
             to_text_node.replace(written)
+
+
+def _in_window_keys(node: exp.Expr) -> bool:
+    """``node`` is in a window's ORDER BY or PARTITION BY."""
+    while node.parent is not None:
+        if isinstance(node.parent, exp.Window) and node.arg_key in ("order", "partition_by"):
+            return True
+        node = node.parent
+    return False
+
+
+def _duckdb_typeof(tree: exp.Expression) -> exp.Expression:
+    """``tree`` with each TYPEOF made DuckDB's own call, for a template put in before _rewrite_typeof, which would
+    read it as Snowflake's TYPEOF."""
+    for node in list(tree.find_all(exp.Typeof)):
+        node.replace(exp.Anonymous(this="typeof", expressions=[node.this]))
+    return tree
 
 
 def _keep_name(node: exp.Expr) -> None:
@@ -4896,7 +4937,8 @@ CATALOG = (
                 "call them unequal. Two arrays or objects are equal when their JSON text is, so an object's keys "
                 "count in the order they're written. A whole number past 2^53 compared with a decimal is compared "
                 "as a DOUBLE.")),
-    ("SFX-088", "Rewritten", ("An ARRAY cast to text (::VARCHAR, TO_VARCHAR, ||, CONCAT) is its JSON text, "
+    ("SFX-088", "Rewritten", ("An ARRAY (an ARRAY column, a cast to ARRAY, an element that is itself an array "
+                "such as arr[0], or a function's result) cast to text (::VARCHAR, TO_VARCHAR, ||, CONCAT) is its JSON text, "
                 "as Snowflake writes it ([\"a\",\"b\"], [2,1]), for an array of whole numbers, text, booleans, dates or "
                 "VARIANT values; DuckDB wrote [a, b]. A VARIANT value holding a string (FLATTEN's VALUE) cast to text "
                 "is the string without its quotes. Other arrays stop (SFN-087).")),

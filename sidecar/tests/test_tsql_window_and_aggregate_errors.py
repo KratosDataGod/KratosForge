@@ -91,7 +91,7 @@ def test_tsqls_answer(engine, sql: str, want: list[list[object]]) -> None:
     ("SELECT CUME_DIST() OVER () FROM dbo.t", "The function 'CUME_DIST' must have an OVER clause"),
     # queries/select-over-clause-transact-sql: "You can't use the OVER clause with the DISTINCT aggregations"
     ("SELECT COUNT(DISTINCT x) OVER () FROM dbo.t",
-     "Msg 10759, Level 16: Use of DISTINCT is not allowed with the OVER clause."),
+     "Msg 10759, Level 15: Use of DISTINCT is not allowed with the OVER clause."),
     ("SELECT SUM(DISTINCT x) OVER (PARTITION BY g) FROM dbo.t", "Use of DISTINCT is not allowed with the OVER"),
     # functions/lag-transact-sql, lead-transact-sql: "offset cannot be a negative value"
     ("SELECT LAG(x, -1) OVER (ORDER BY id) FROM dbo.t", "The offset of LAG can't be a negative value"),

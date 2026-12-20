@@ -18,7 +18,7 @@ from collections.abc import Callable
 
 from sqlglot import exp
 
-from . import tsql_clock, tsql_datebucket, tsql_grouping, tsql_isdate, tsql_soundex
+from . import tsql_clock, tsql_datebucket, tsql_grouping, tsql_isdate, tsql_math, tsql_soundex, tsql_uniques
 
 _NOT_YET = "This T-SQL can't be run on the local engine: "
 _ARGUMENTS = {"DATETIME2FROMPARTS": 8, "SMALLDATETIMEFROMPARTS": 5}
@@ -164,13 +164,13 @@ def _read_columns(tree: exp.Expression, columns: dict[str, dict[str, dict[str, s
 def _guard_lambda_names(tree: exp.Expression, columns: dict[str, dict[str, dict[str, str]]] | None) -> None:
     """Refuse by name when a name the query reads, or a column of a table it may read, starts like a rewrite's lambda
     name: DuckDB reads a column of that name before the lambda's own, which would change the answer."""
-    if not (tree.find(exp.Soundex, exp.TimestampFromParts)
+    if not (tree.find(exp.Soundex, exp.TimestampFromParts, *tsql_math.CHECKED)  # WR-747: the math checks bind too
             or any(c.name.upper() in _NAMES for c in tree.find_all(exp.Anonymous))):
         return
     names = {i.name.lower() for i in tree.find_all(exp.Identifier)} | set(_read_columns(tree, columns))
     clash = sorted(n for n in names if n.startswith(_LAMBDA_PREFIX))
     if clash:
-        raise ValueError(_NOT_YET + f"a column named {clash[0]} next to a T-SQL date or SOUNDEX function, because names "
+        raise ValueError(_NOT_YET + f"a column named {clash[0]} next to a T-SQL date, math or SOUNDEX function, because names "
                          f"starting {_LAMBDA_PREFIX} are kept for the local engine's own use. Rename the column "
                          "(or select it AS another name in a view), or run it in a Fabric Warehouse.")
 
@@ -184,6 +184,7 @@ def rewrite(tree: exp.Expression, columns: dict[str, dict[str, dict[str, str]]] 
     _guard_lambda_names(tree, columns)
     types = _read_columns(tree, columns)
     tsql_grouping.rewrite(tree)  # WR-746: GROUPING is a tinyint, GROUPING_ID an int
+    tsql_uniques.rewrite(tree, types)  # WR-749: APPROX_COUNT_DISTINCT counts exactly; a GUID as text is upper case
     tsql_clock.clocks(tree)  # WR-744: GETDATE() and the rest as their T-SQL types
     tsql_clock.date_parts(tree, types)  # WR-744: YEAR, MONTH and DAY of a time
     for parts in reversed(list(tree.find_all(exp.TimestampFromParts))):  # WR-744: DATETIMEFROMPARTS

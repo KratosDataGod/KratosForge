@@ -57,6 +57,9 @@ _ATOMIC = {"int", "dec", "float", "double", "string", "date", "ts", "ntz", "inte
 _WIDER, _NO_STRING, _TIGHTEST, _TIGHTEST_ARRAYS, _IN, _CONCAT = ("wider", "no_string", "tightest",
                                                                "tightest_arrays", "in", "concat")
 _ONE_TYPE = "one_type"  # greatest and least: refused where Spark stops, as DuckDB widens the rest the same way
+_SET = "set"  # a UNION column: wider with ANSI off, and with ANSI on its text takes the other values' type (WR-987)
+_COMPARE = "compare"  # =, <, ... of an interval and text: Spark stops (WR-986); the rest compare as DuckDB does
+_COMPARES = (exp.EQ, exp.NEQ, exp.GT, exp.GTE, exp.LT, exp.LTE, exp.NullSafeEQ)
 _ARRAY_PAIRS = {"ARRAY_UNION": "array_union", "ARRAYS_OVERLAP": "arrays_overlap"}
 
 Type = tuple[Any, ...]
@@ -111,9 +114,55 @@ def _map_groups(node: exp.Expr) -> list[tuple[list[exp.Expr], str, str, str, boo
             (list(values.expressions), _WIDER, "map()'s values", "CREATE_MAP_VALUE_DIFF_TYPES", False)]
 
 
+def _written_interval(values: list[exp.Expr]) -> bool:
+    """A value is an interval as written: only then are a comparison's or a UNION's values typed (WR-986), so
+    the many comparisons and set operations of other values cost nothing more."""
+    return any((t := _spark_type(v)) is not None and _has_interval(t) for v in values)
+
+
+def _written_text_mix(values: list[exp.Expr]) -> bool:
+    """A value is text as written and another isn't known as text: only such a UNION column is typed (WR-987)."""
+    types = [_spark_type(v) for v in values]
+    return any(t == ("string",) for t in types) and any(t != ("string",) for t in types)
+
+
+def _set_groups(node: exp.SetOperation) -> list[tuple[list[exp.Expr], str, str, str, bool]]:
+    """A UNION, INTERSECT or EXCEPT's columns, one group per column of its SELECTs: Spark gives each column one
+    type, so an interval with text is text in Spark SQL and stops in Databricks SQL (WR-986)."""
+    def leaves(query: exp.Expr) -> list[exp.Select] | None:
+        query = query.unnest()
+        if isinstance(query, exp.SetOperation):
+            left, right = leaves(query.this), leaves(query.expression)
+            return left + right if left is not None and right is not None else None
+        if isinstance(query, exp.Select) and not any(isinstance(e, exp.Star) or e.find(exp.Star)
+                                                     for e in query.expressions):
+            return [query]
+        return None
+    outer = node.parent
+    while isinstance(outer, (exp.Subquery, exp.Paren)):
+        outer = outer.parent
+    if isinstance(outer, exp.SetOperation):
+        return []  # the outermost set operation types every SELECT under it, through parentheses too: a value
+        # typed twice was text read back as an interval, so NULL
+
+    selects = leaves(node)
+    if not selects or len({len(s.expressions) for s in selects}) != 1:
+        return []
+    found = []
+    for i in range(len(selects[0].expressions)):
+        values = [s.expressions[i].unalias() for s in selects]
+        if _written_interval(values) or _written_text_mix(values):
+            found.append((values, _SET, "UNION", "INCOMPATIBLE_COLUMN_TYPE", False))
+    return found
+
+
 def _groups(node: exp.Expr) -> list[tuple[list[exp.Expr], str, str, str, bool]]:
     if isinstance(node, (exp.VarMap, exp.Map)):
         return _map_groups(node)
+    if isinstance(node, exp.SetOperation):
+        return _set_groups(node)
+    if isinstance(node, _COMPARES) and _written_interval([node.this, node.expression]):
+        return [([node.this, node.expression], _COMPARE, "A comparison", "BINARY_OP_DIFF_TYPES", False)]
     found = _group(node)
     return [found] if found is not None else []
 
@@ -191,12 +240,49 @@ def _literal(node: exp.Literal) -> Type:
     return ("int", 3 if int(text) < 2 ** 31 else 4)
 
 
+def _interval_form(node: exp.Expr) -> bool:
+    """``node`` may be an interval kind_of reads (an interval literal or make_dt_interval in it): only then is
+    it asked, so the many sums and negations of other values cost nothing more."""
+    if isinstance(node, exp.Anonymous):
+        return node.name.upper() == "MAKE_DT_INTERVAL"
+    return node.find(exp.Interval) is not None or any(
+        isinstance(n, exp.Anonymous) and n.name.upper() == "MAKE_DT_INTERVAL" for n in node.find_all(exp.Anonymous))
+
+
+def _scaled_interval(node: exp.Mul | exp.Div, kind_of: Any) -> Any:
+    """Spark's type for an interval times or divided by a number, where kind_of leaves its value alone: DAY TO
+    SECOND for a day-time interval, and YEAR TO MONTH for a year-month one times a whole number (WR-996). A
+    year-month interval divided or times a fraction is left untyped: Spark rounds its months half up, and DuckDB
+    keeps the rest as days, so typing it would write 0-1 for INTERVAL '3' MONTH / 2, where Spark writes 0-2.
+    Followed through a chain of them (INTERVAL '1' YEAR * 2 * 3)."""
+    from .spark_intervals import _whole_literal
+    sides = [(node.this, node.expression)] + ([(node.expression, node.this)] if isinstance(node, exp.Mul) else [])
+    for interval, times in sides:
+        inner = interval.unnest()
+        found = kind_of(inner) or (_scaled_interval(inner, kind_of) if isinstance(inner, (exp.Mul, exp.Div)) else None)
+        if found is None or found[0] not in ("dt", "ym") or _interval_form(times):
+            continue
+        if found[0] == "dt":
+            return ("dt", "DAY", "SECOND")
+        if isinstance(node, exp.Mul) and _whole_literal(times):
+            return ("ym", "YEAR", "MONTH")
+    return None
+
+
 def _spark_type(node: exp.Expr) -> Type | None:
     """Spark's type for ``node`` (in the typed copy), or None when it isn't known here."""
     while isinstance(node, exp.Paren):
         node = node.this
     if isinstance(node, exp.Neg) and isinstance(node.this, exp.Literal):
         node = node.this
+    if isinstance(node, (exp.Neg, exp.Add, exp.Sub, exp.Mul, exp.Div, exp.Anonymous)) and _interval_form(node):
+        # -INTERVAL '1' DAY, make_dt_interval(1), INTERVAL 1 DAY 2 HOURS: intervals too, not only a literal (WR-996)
+        from .spark_intervals import kind_of
+        kind = kind_of(node)
+        if kind is None and isinstance(node, (exp.Mul, exp.Div)):
+            kind = _scaled_interval(node, kind_of)
+        if kind is not None and kind[0] in ("dt", "ym"):
+            return ("interval", *kind)  # else typed as before: a date plus an interval is a date
     if isinstance(node, exp.Literal):
         return _literal(node)
     if isinstance(node, exp.Boolean):
@@ -407,7 +493,26 @@ def _to_sql(value: str, t: Type, to: Type, depth: int = 0) -> str:
         return f"MAP_FROM_ENTRIES(LIST_TRANSFORM(MAP_ENTRIES({value}), lambda {name}: {{'key': {key}, 'value': {val}}}))"
     if t[0] == "null":
         return value
+    if t[0] == "string" and to[0] == "int":
+        return _ansi_whole_sql(value, to)
     return f"CAST({value} AS {_duck_name(to)})"
+
+
+_WHOLE_TEXT = r"^\s*([+-]?[0-9]+)\s*$"
+
+
+def _ansi_whole_sql(value: str, to: Type) -> str:
+    """Text as a whole number the way Databricks SQL (ANSI on) casts it: only text that is one is read, and
+    the rest stops (CAST_INVALID_INPUT), where DuckDB's cast reads '1.5' as 2. Text is cast to a whole number
+    only with ANSI on (a UNION column, WR-987); with ANSI off a number with text is text."""
+    duck, spark = _INT_NAMES[to[1]][1], _INT_NAMES[to[1]][0].upper()
+    text = "kf_coerce_w"  # the value is written once and read through the lambda's variable
+    message = (f"'[CAST_INVALID_INPUT] The value ''' || left({text}, 200) || ''' of the type \"STRING\" cannot be "
+               f"cast to \"{spark}\" because it is malformed. Use try_cast to tolerate malformed input and return "
+               "NULL instead.'")
+    return (f"LIST_EXTRACT(LIST_TRANSFORM([{value}], lambda {text}: CASE WHEN regexp_matches({text}, "
+            f"'{_WHOLE_TEXT}') THEN CAST(regexp_extract({text}, '{_WHOLE_TEXT}', 1) AS {duck}) "
+            f"WHEN {text} IS NULL THEN NULL ELSE ERROR({message}) END), 1)")
 
 
 # Each level of an array or map retyped element by element is one lambda inside the last, and DuckDB's time to bind
@@ -425,11 +530,12 @@ def _levels(t: Type) -> int:
     return 0
 
 
-def _retype(node: exp.Expr, t: Type, to: Type) -> None:
-    """``node`` (in the statement itself) as Spark's type ``to``, in place; the node itself is kept inside.
-    A value whose arrays and maps nest past _MOST_LEVELS is refused by name (Refused)."""
+def _retype(node: exp.Expr, t: Type, to: Type) -> exp.Expr:
+    """``node`` (in the statement itself) as Spark's type ``to``, in place; the node itself is kept inside, and
+    what now stands in its place is returned. A value whose arrays and maps nest past _MOST_LEVELS is refused by
+    name (Refused)."""
     if (t == to and t[0] != "dec") or t[0] == "null":
-        return
+        return node
     if max(_levels(t), _levels(to)) > _MOST_LEVELS:
         name = spark_name(t)
         raise Refused(f"{'An' if name[0] in 'aeiou' else 'A'} {name} value can't be given the type {spark_name(to)} on this PC as Spark gives it, "
@@ -439,13 +545,18 @@ def _retype(node: exp.Expr, t: Type, to: Type) -> None:
     new = sqlglot.parse_one(_to_sql("fj_arg0", t, to), read="duckdb")
     node.replace(new)
     next(c for c in new.find_all(exp.Column) if c.name == "fj_arg0").replace(node)
+    return new
+
+
+_ERROR_CLASS = {"INCOMPATIBLE_COLUMN_TYPE": "INCOMPATIBLE_COLUMN_TYPE"}  # Spark's own class, not a DATATYPE_MISMATCH
 
 
 def _refuse(what: str, code: str, types: list[Type]) -> Refused:
     names = list(dict.fromkeys(spark_name(t) for t in types if t[0] != "null")) or ["void"]
     listed = ", ".join(names[:-1]) + " and " + names[-1] if len(names) > 1 else names[0]
     return Refused(f"{what} can't take {listed} values together, because Spark finds no one type for them, so "
-                   f"nothing ran. Spark stops on it too ([DATATYPE_MISMATCH.{code}]). Cast the values to one "
+                   f"nothing ran. Spark stops on it too ([{_ERROR_CLASS.get(code, 'DATATYPE_MISMATCH.' + code)}]). Cast "
+                   "the values to one "
                    "type first, such as CAST(value AS STRING).")
 
 
@@ -476,26 +587,36 @@ def spark_coercions(statement: exp.Expr, conn: Any, schema: MappingSchema | None
             groups[gid] = dict(enumerate(known))
         if any(t is None for values in groups.values() for t in values.values()):
             _type_columns(statement, conn, schema, groups)
-        plans: dict[tuple[int, int], tuple[Type, Type]] = {}
+        plans: dict[tuple[int, int], list[tuple[Type, Type]]] = {}
+        shapes = {node.meta[_KEY][0]: _set_shape(node) for node in marked if node.meta[_KEY][2] == _SET}
         for gid, values in groups.items():
             kind, what, code, arrays_only = about[gid]
             if any(t is None for t in values.values()):
                 continue
             ordered = [cast(Type, values[i]) for i in sorted(values)]
             if codes is not None and code not in codes:  # ansi: refused where ANSI finds no one type, else left
+                if kind == _SET:  # but a UNION column's text takes the others' type, as ANSI gives it (WR-987)
+                    for index, steps in _ansi_set_plan(what, code, ordered, shapes.get(gid)).items():
+                        plans[(gid, index)] = steps
+                    continue
                 _ansi_check(kind, what, code, ordered)
                 continue
             if arrays_only and not any(t[0] in ("array", "map") for t in ordered):
                 continue  # plain values: spark_branch_types' to type (it runs first, so retyping them here too
                 # would give the same type; skipped so each value is written once)
+            if kind == _SET and len(ordered) > 2 and not any(t[0] == "other" for t in ordered):
+                _plan(kind, what, code, ordered)  # refused where Spark finds no one type for the column
+                final, casts = _set_steps(what, code, ordered, shapes.get(gid), ansi=False)
+                if _has_string(final) or _has_decimal(final):  # else DuckDB widens them as Spark does
+                    plans.update({(gid, index): path for index, path in casts.items()})
+                continue
             for index, (t, to) in _plan(kind, what, code, ordered).items():
-                plans[(gid, index)] = (t, to)
+                plans[(gid, index)] = [(t, to)]
         if plans:
             for key, nodes in _value_nodes(statement).items():
-                if key in plans:
-                    t, to = plans[key]
-                    for node in nodes:
-                        _retype(node, t, to)
+                for node in nodes:
+                    for t, to in plans.get(key, []):
+                        node = _retype(node, t, to)
     finally:
         for node in statement.walk():
             node.meta.pop(_KEY, None)
@@ -506,6 +627,9 @@ def spark_coercions(statement: exp.Expr, conn: Any, schema: MappingSchema | None
 def _ansi_check(kind: str, what: str, code: str, types: list[Type]) -> None:
     """Refused where Databricks SQL (ANSI on) finds no one type for a call's values: array(1, true),
     map(1, true, 2, 3)'s values, coalesce(array(1), array(true)), true IN (1), greatest(1, true) (WR-979)."""
+    if kind == _COMPARE:
+        _plan(kind, what, code, types)
+        return
     if any(t[0] == "other" for t in types) or kind not in (_WIDER, _IN, _CONCAT, _ONE_TYPE):
         return
     if kind == _CONCAT and not all(t[0] == "array" for t in types):
@@ -513,6 +637,81 @@ def _ansi_check(kind: str, what: str, code: str, types: list[Type]) -> None:
     # greatest and least promote no string, with ANSI on or off: least(1, '2') stops
     if _common(types, _no_string if kind == _ONE_TYPE else _ansi_wider) is None:
         raise _refuse(what, code, types)
+
+
+def _ansi_set_plan(what: str, code: str, types: list[Type], shape: Any = None) -> dict[int, list[tuple[Type, Type]]]:
+    """A UNION column's values in Databricks SQL (ANSI on), as the casts each value goes through: text with a whole
+    number is a bigint, with any other number a double, with a date, timestamp or boolean that type
+    (AnsiTypeCoercion's string promotion), so SELECT 1 UNION ALL SELECT 'a' stops on 'a' as Spark does
+    (CAST_INVALID_INPUT) and SELECT 1.5 UNION ALL SELECT '2' is 2.0. Refused where ANSI finds no one type (an
+    interval with text, WR-986). See _set_steps for the order."""
+    if any(t[0] in ("other", "array", "map") for t in types):
+        return {}
+    if not any(t[0] == "string" for t in types) or all(t[0] in ("string", "null") for t in types):
+        return {}  # no text, or all text: DuckDB gives the column the same type
+    return _set_steps(what, code, types, shape, ansi=True)[1]
+
+
+def _set_steps(what: str, code: str, types: list[Type], shape: Any, ansi: bool
+               ) -> tuple[Type, dict[int, list[tuple[Type, Type]]]]:
+    """A UNION column's one type, and the casts each value goes through to it. Spark types a set operation two
+    sides at a time, as ``shape`` nests them (_set_shape; left to right if unknown), and casts each side to the
+    pair's type before the next: in Databricks SQL, 1 UNION ALL '0.5' UNION ALL 2.5 casts '0.5' to a bigint, and
+    stops, before the column is a decimal; in Spark SQL, 1 UNION ALL 2.5 UNION ALL 'a' writes 1 as 1.0."""
+    paths: dict[int, list[Type]] = {i: [t] for i, t in enumerate(types)}
+
+    def fold(part: Any) -> tuple[Type, list[int]]:
+        if isinstance(part, int):
+            return types[part], [part]
+        (left, on_left), (right, on_right) = fold(part[0]), fold(part[1])
+        common = _common([left, right], _ansi_wider if ansi else _wider)
+        if common is None:
+            raise _refuse(what, code, types)
+        if ansi and common[0] != "string" and "string" in (left[0], right[0]):
+            common = ("int", 4) if common[0] == "int" else ("double",) if common[0] in ("dec", "float") else common
+        elif ansi and common[0] == "float" and {left[0], right[0]} - {"float", "null"}:
+            common = ("double",)  # a FLOAT beside a whole number or decimal is a DOUBLE with ANSI on (WR-982)
+        for i in on_left + on_right:
+            if paths[i][-1] != common:
+                paths[i].append(common)
+        return common, on_left + on_right
+
+    valid = isinstance(shape, (int, tuple)) and sorted(_leaves(shape)) == list(range(len(types)))
+    final = fold(shape if valid else _left_to_right(len(types)))[0]
+    return final, {i: list(zip(path, path[1:], strict=False)) for i, path in paths.items()
+                   if len(path) > 1 and path[0][0] != "null"}
+
+
+def _leaves(shape: Any) -> list[int]:
+    return [shape] if isinstance(shape, int) else _leaves(shape[0]) + _leaves(shape[1])
+
+
+def _left_to_right(count: int) -> Any:
+    shape: Any = 0
+    for i in range(1, count):
+        shape = (shape, i)
+    return shape
+
+
+def _set_shape(value: exp.Expr) -> Any:
+    """How the outermost set operation over ``value``'s SELECT nests its SELECTs, numbered in order as _set_groups
+    numbers them: ((0, 1), 2) for a UNION b UNION c, (0, (1, 2)) for a UNION (b UNION c). None if not found."""
+    node: exp.Expr | None = value.find_ancestor(exp.Select)
+    top = None
+    while node is not None and isinstance(node.parent, (exp.SetOperation, exp.Subquery, exp.Paren)):
+        node = node.parent
+        if isinstance(node, exp.SetOperation):
+            top = node
+    if top is None:
+        return None
+    numbers = iter(range(1 << 30))
+
+    def shape(query: exp.Expr) -> Any:
+        query = query.unnest()
+        if isinstance(query, exp.SetOperation):
+            return (shape(query.this), shape(query.expression))
+        return next(numbers)
+    return shape(top)
 
 
 def _type_columns(statement: exp.Expr, conn: Any, schema: MappingSchema | None,
@@ -577,11 +776,15 @@ def _plan(kind: str, what: str, code: str, types: list[Type]) -> dict[int, tuple
     if kind == _IN and any(t[0] == "interval" for t in types) and any(t[0] == "string" for t in types):
         # Spark compares an interval with text as text: INTERVAL '1' DAY IN ('1 day') is false (WR-981)
         return {i: (t, ("string",)) for i, t in enumerate(types) if t[0] == "interval"}
+    if kind == _COMPARE:
+        if {t[0] for t in types} == {"interval", "string"}:
+            raise _refuse(what, code, types)
+        return {}
     if kind == _ONE_TYPE:
         if _common(types, _no_string) is None:
             raise _refuse(what, code, types)
         return {}
-    if kind in (_WIDER, _IN, _CONCAT):
+    if kind in (_WIDER, _IN, _CONCAT, _SET):
         if kind == _CONCAT:
             arrays = [t[0] == "array" for t in types if t[0] != "null"]
             if not any(arrays):

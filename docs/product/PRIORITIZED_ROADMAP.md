@@ -14,7 +14,7 @@ Each item gets seven scores from 1 to 5. Five are benefits and two are costs.
 | Developer Value | benefit | 0.25 | Few developers notice | Changes daily work for most developers |
 | CU Reduction | benefit | 0.20 | No effect on Fabric capacity use | Moves a large, frequent workload off Fabric compute, or prevents waste |
 | Enterprise Value | benefit | 0.25 | Irrelevant to IT, security or governance buyers | A condition for enterprise rollout |
-| Differentiation | benefit | 0.15 | Every competitor has it | Nobody else offers it for Fabric |
+| Differentiation | benefit | 0.15 | Common across related tools already | Nobody else offers it for Fabric |
 | Strategic Alignment | benefit | 0.15 | Off mission | Core to "develop and run locally, deploy to Fabric" and to "AI-ready, not AI-dependent" |
 | Complexity | cost | 0.50 | One small, local change | A program of its own, or new architecture |
 | Risk | cost | 0.50 | Hard to get wrong | Could damage data, security or trust if wrong, or depends on unverified platform behavior |

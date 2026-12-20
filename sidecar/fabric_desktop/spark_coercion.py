@@ -243,13 +243,22 @@ def _interval_form(node: exp.Expr) -> bool:
 
 
 def _scaled_interval(node: exp.Mul | exp.Div, kind_of: Any) -> Any:
-    """Spark's type for an interval times or divided by a number, where kind_of leaves its value alone (a
-    year-month interval, a fraction): YEAR TO MONTH or DAY TO SECOND, as Spark types it (WR-996)."""
+    """Spark's type for an interval times or divided by a number, where kind_of leaves its value alone: DAY TO
+    SECOND for a day-time interval, and YEAR TO MONTH for a year-month one times a whole number (WR-996). A
+    year-month interval divided or times a fraction is left untyped: Spark rounds its months half up, and DuckDB
+    keeps the rest as days, so typing it would write 0-1 for INTERVAL '3' MONTH / 2, where Spark writes 0-2.
+    Followed through a chain of them (INTERVAL '1' YEAR * 2 * 3)."""
+    from .spark_intervals import _whole_literal
     sides = [(node.this, node.expression)] + ([(node.expression, node.this)] if isinstance(node, exp.Mul) else [])
     for interval, times in sides:
-        found = kind_of(interval)
-        if found is not None and found[0] in ("dt", "ym") and not _interval_form(times):
-            return ("ym", "YEAR", "MONTH") if found[0] == "ym" else ("dt", "DAY", "SECOND")
+        inner = interval.unnest()
+        found = kind_of(inner) or (_scaled_interval(inner, kind_of) if isinstance(inner, (exp.Mul, exp.Div)) else None)
+        if found is None or found[0] not in ("dt", "ym") or _interval_form(times):
+            continue
+        if found[0] == "dt":
+            return ("dt", "DAY", "SECOND")
+        if isinstance(node, exp.Mul) and _whole_literal(times):
+            return ("ym", "YEAR", "MONTH")
     return None
 
 

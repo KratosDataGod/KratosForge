@@ -70,12 +70,14 @@ def test_date_plus_interval_beside_a_date_unchanged(session, dialect):
     ("INTERVAL '1' DAY * 2 IN ('2 days')", False),
     ("INTERVAL '2' DAY - INTERVAL '1' DAY IN ('1 days')", False),
     ("INTERVAL '1' YEAR * 2 IN ('2 years')", False),  # a year-month interval times a number: was true
-    ("INTERVAL '1' YEAR / 2 IN ('6 months')", False),
     ("CAST(array(-make_dt_interval(1), 'x') AS STRING)", "[INTERVAL '-1 00:00:00' DAY TO SECOND, x]"),
     ("CAST(array(INTERVAL '1' DAY * 2, 'x') AS STRING)", "[INTERVAL '2 00:00:00' DAY TO SECOND, x]"),
     ("CAST(array(INTERVAL '2' DAY - INTERVAL '1' DAY, 'x') AS STRING)", "[INTERVAL '1' DAY, x]"),
     ("CAST(array(INTERVAL '1' YEAR * 2, 'x') AS STRING)", "[INTERVAL '2-0' YEAR TO MONTH, x]"),
     ("CAST(array(INTERVAL '3' DAY * 1.5, 'x') AS STRING)", "[INTERVAL '4 12:00:00' DAY TO SECOND, x]"),
+    ("CAST(array((INTERVAL '1' DAY * 2) / 2, 'x') AS STRING)", "[INTERVAL '1 00:00:00' DAY TO SECOND, x]"),
+    ("CAST(array(INTERVAL '1' YEAR * 2 * 3, 'x') AS STRING)", "[INTERVAL '6-0' YEAR TO MONTH, x]"),  # a chain
+    ("CAST(array(3 * INTERVAL '1' MONTH, 'x') AS STRING)", "[INTERVAL '0-3' YEAR TO MONTH, x]"),
 ])
 def test_scaled_negated_and_subtracted_intervals_beside_text(session, code, spark):
     assert _query(session, f"SELECT {code} AS a") == [[spark]]
@@ -88,3 +90,12 @@ def test_scaled_negated_and_subtracted_intervals_beside_text(session, code, spar
 def test_numbers_are_not_taken_for_intervals(session, code, dialect):
     """Only a day-time or year-month interval is typed as one: sums and negations of numbers compare as before."""
     assert _query(session, f"SELECT {code} AS a", dialect) == [[True]]
+
+
+@pytest.mark.parametrize("dialect", ["spark", "databricks"])
+@pytest.mark.parametrize("code", ["INTERVAL '3' MONTH / 2", "INTERVAL '5' MONTH * 0.5"])
+def test_year_month_interval_by_a_fraction_beside_text_still_stops(session, code, dialect):
+    """Spark rounds the months half up (0-2, 0-3); DuckDB keeps the rest as days, so its YEAR TO MONTH text would be
+    0-1, 0-2. It isn't typed, and stops on the text as before, rather than writing the wrong months."""
+    got = _query(session, f"SELECT CAST(array({code}, 'x') AS STRING) AS a", dialect)
+    assert isinstance(got, str) and got.startswith("error"), got

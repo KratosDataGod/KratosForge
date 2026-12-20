@@ -51,8 +51,8 @@ becomes a DataFrame, so a function that turns a large table into a larger one ne
 
 ## Functions from `pyspark.sql.functions`
 
-These `F.` functions run as the Spark SQL function of the same name runs in a `spark.sql` cell on this PC
-(WR-1051), so they give Spark's values, types and column names, checked against Apache Spark 3.5.3 and 4.0.1:
+Each of these `F.` functions runs the Spark SQL function of the same name, as a `spark.sql` cell on this PC does
+(WR-1051), so each gives Spark's values, types and column names, checked against Apache Spark 3.5.3 and 4.0.1:
 `create_map`, `named_struct`, `map_keys`, `map_values`, `map_entries`, `map_from_arrays`, `map_from_entries`,
 `map_contains_key`, `str_to_map`, `array_except`, `typeof`, `make_date`, `make_timestamp_ntz`,
 `date_from_unix_date`, `dateadd`, `to_unix_timestamp`, `current_timezone`, `try_add`, `try_subtract`,
@@ -64,7 +64,7 @@ These `F.` functions run as the Spark SQL function of the same name runs in a `s
 `regr_` aggregates. A column argument takes a Column or a column name, as in PySpark; give a value with
 `F.lit(...)`. `xpath` and its typed forms, `reflect` and `java_method` stop with the reason their SQL function
 gives on this PC. A window or aggregate argument that a function reads more than once (`hypot(c, c)`,
-`width_bucket`) is written out at each place, so nesting such calls a few levels deep stops by name: add the
+`width_bucket`) is written out at each place, so nesting such calls a few levels deep stops by name. Add the
 inner column first with `withColumn`, then pass its name.
 
 `from_json`, `schema_of_json`, `from_csv` and `schema_of_csv` run the same way (WR-1052). A schema can be a

@@ -215,10 +215,11 @@ def _as_shown(part: str) -> str:
 # reads it, so nesting such calls multiplies their size: past this many characters the call stops by name.
 _PASTED_CAP = 100_000
 _TOO_NESTED = ("F.{fn}: a window or aggregate argument nested this deeply is read too many times to translate on "
-               "this PC. Add the inner column first with withColumn, then pass its name.")
+               "this PC, so nothing ran. Add the inner column first with withColumn, then pass its name.")
 
 
-def _spark_call(text: str, cols: list[Any], shown_text: str | None = None, eager: bool = True) -> Column:
+def _spark_call(text: str, cols: list[Any], shown_text: str | None = None, eager: bool = True,
+                fn_name: str | None = None) -> Column:
     """``text`` (Spark SQL with a hole, _HOLE, for each of ``cols``) as spark.sql reads it, named as Spark names
     ``shown_text`` (the same call with a double written as its digits).
 
@@ -256,7 +257,7 @@ def _spark_call(text: str, cols: list[Any], shown_text: str | None = None, eager
             repeats = duck.count(place) > 1
             duck = duck.replace(place, column)
             if repeats and len(duck) > _PASTED_CAP:
-                raise NotImplementedError(_TOO_NESTED.format(fn=text.split("(", 1)[0]))
+                raise NotImplementedError(_TOO_NESTED.format(fn=fn_name or text.split("(", 1)[0]))
     shown = spark_compat._parse(shown_text) if shown_text is not None else read.copy()
     for literal in list(shown.find_all(exp.Literal)):
         if literal.is_string and literal is not shown:
@@ -342,7 +343,7 @@ def _make(fn_name: str, sql_name: str, params: list[_Param]) -> Callable[..., Co
                 parts.append(_literal(value))
                 shown.append(_shown(value))
         out = _spark_call(_text(sql_name, parts), cols, _text(sql_name, shown),
-                          eager=not (sql_name == "elt" or sql_name.startswith("try_")))
+                          eager=not (sql_name == "elt" or sql_name.startswith("try_")), fn_name=fn_name)
         if fn_name in NAMES and (named := str(vars(out).get("_fd_name", ""))).startswith(f"{sql_name}("):
             out._fd_name = NAMES[fn_name] + named[len(sql_name):]  # type: ignore[attr-defined]
         return out

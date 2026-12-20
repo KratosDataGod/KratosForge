@@ -123,7 +123,7 @@ CASES = [
     ('url_decode', 'F.url_decode(F.lit("a+b%26c"))',
      'url_decode(a+b%26c)', 'string', "[('a b&c',)]"),
     ('sha', 'F.sha(F.lit("abc"))',
-     'sha(abc)', 'string', "[('a9993e364706816aba3e25717850c26c9cd0d89d',)]"),
+     'sha(abc)', 'string', "[('a9993e364706816aba3e25717850c26c9cd0d89d',)]"),  # pragma: allowlist secret (SHA-1 of 'abc', the FIPS test vector)
     ('decode', 'F.decode(F.encode(F.lit("abc"), "UTF-8"), "UTF-8")',
      'decode(encode(abc, UTF-8), UTF-8)', 'string', "[('abc',)]"),
     ('soundex', 'F.soundex(F.lit("Robert"))',
@@ -304,3 +304,11 @@ def test_a_python_float_is_a_double_as_pyspark_lit_gives(F, df):
 def test_a_value_in_a_list_of_columns_is_refused_as_pyspark_does(F, call):
     with pytest.raises(TypeError, match="NOT_COLUMN_OR_STR"):
         eval(f"F.{call}")  # noqa: S307  (fixed test text)
+
+
+def test_the_nested_window_stop_names_the_pyspark_function(F):
+    from pyspark.sql import Window
+    column = F.sum("n").over(Window.partitionBy("s"))
+    with pytest.raises(NotImplementedError, match=r"^F\.to_varchar: "):  # its Spark SQL function is to_char
+        for _ in range(8):
+            column = F.to_varchar(column, F.lit("999")).cast("int")

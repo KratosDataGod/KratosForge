@@ -81,6 +81,7 @@ def success(obj: dict[str, Any], runs: list[dict[str, Any]]) -> dict[str, Any]:
 _OBJECTIVES_HEADER = re.compile(r"^\s*\[\s*objectives\s*\]\s*(#.*)?$")
 _ANY_HEADER = re.compile(r"^\s*\[")
 _CRITICALITY_LINE = re.compile(r"^\s*criticality\s*=")
+_COMMENT_AFTER_VALUE = re.compile(r"\s*criticality\s*=\s*(?:\"[^\"\\\\]*\"|'[^']*')(\s*#.*)")
 
 
 def with_criticality(text: str, criticality: str) -> str:
@@ -91,10 +92,17 @@ def with_criticality(text: str, criticality: str) -> str:
     table, dotted keys, a value over several lines): then nothing is changed."""
     if criticality not in CRITICALITY:
         raise ValueError(f"criticality is one of {', '.join(CRITICALITY)}")
-    before = tomllib.loads(text)
+    try:
+        before = tomllib.loads(text)
+    except tomllib.TOMLDecodeError:
+        before = None
+    if before is None or text.startswith("\ufeff"):
+        raise ValueError("Criticality wasn't declared, because the entity file can't be read as TOML. Fix the "
+                         "file, then declare it again.")
+    newline = "\r\n" if "\r\n" in text else "\n"  # keep the file's own line ending, so Git shows one line changed
     lines = text.splitlines()
     line = f"criticality = {json.dumps(criticality)}"
-    head = next((i for i, x in enumerate(lines) if _OBJECTIVES_HEADER.match(x)), None)
+    head = next((i for i, x in enumerate(lines) if _OBJECTIVES_HEADER.fullmatch(x)), None)
     if head is None:
         out_lines = [*lines, *([""] if lines and lines[-1].strip() else []), "[objectives]", line]
     else:
@@ -104,8 +112,9 @@ def with_criticality(text: str, criticality: str) -> str:
         if at is None:
             out_lines.insert(head + 1, line)
         else:
-            out_lines[at] = line
-    out = "\n".join(out_lines) + "\n"
+            kept = _COMMENT_AFTER_VALUE.fullmatch(lines[at])
+            out_lines[at] = line + (kept.group(1) if kept else "")  # a comment after the old value stays
+    out = newline.join(out_lines) + newline
     want = dict(before)
     objectives = want.get("objectives")
     want["objectives"] = {**(objectives if isinstance(objectives, dict) else {}), "criticality": criticality}

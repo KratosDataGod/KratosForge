@@ -476,8 +476,12 @@ class WorkloadMixin:
                              "Open its project, then declare it again.")
         from .meta.objectives import with_criticality
         e = project.entities[entity]
+        if e.path.resolve() != (project.entities_dir / f"{entity}.toml").resolve():
+            raise ValueError(f"{w['name']} is in {e.path.name}, a file named differently from the table, so nothing "
+                             f"was changed. Rename the file to {entity}.toml, then declare it again.")
         before = (w.get("criticality") or {}).get("value")
-        self.meta_save_entity(entity, with_criticality(e.path.read_text(encoding="utf-8"), criticality))  # type: ignore[attr-defined]
+        text = e.path.read_bytes().decode("utf-8")  # as written: its own line endings, kept by the save below
+        self.meta_save_entity(entity, with_criticality(text, criticality), keep_line_endings=True)  # type: ignore[attr-defined]
         user = self._wl_user()
         self._wl_audit(id, "declare_criticality", "changed", {"name": w["name"], "target": "criticality",
                        "before": _audit_text(before), "after": criticality, "identity": user,

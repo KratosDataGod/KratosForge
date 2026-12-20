@@ -1,0 +1,18 @@
+{
+  "schema": "kratosforge/academy-template@1",
+  "id": "T50",
+  "title": "Direct Lake readiness check",
+  "objectives": [
+    "3.2.3"
+  ],
+  "files": [
+    "template.md"
+  ],
+  "sources": [
+    "https://learn.microsoft.com/en-us/fabric/fundamentals/direct-lake-overview",
+    "https://learn.microsoft.com/en-us/fabric/fundamentals/direct-lake-how-it-works",
+    "https://learn.microsoft.com/en-us/fabric/fundamentals/direct-lake-understand-storage",
+    "https://learn.microsoft.com/en-us/fabric/fundamentals/table-maintenance-optimization"
+  ],
+  "label": "Native local: a document you fill in"
+}

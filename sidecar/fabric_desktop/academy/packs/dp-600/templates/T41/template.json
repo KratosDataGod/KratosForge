@@ -1,0 +1,19 @@
+{
+  "schema": "kratosforge/academy-template@1",
+  "id": "T41",
+  "title": "Model best-practice assessment",
+  "objectives": [
+    "3.2.1",
+    "3.2.2"
+  ],
+  "files": [
+    "template.md"
+  ],
+  "sources": [
+    "https://learn.microsoft.com/en-us/power-bi/guidance/star-schema",
+    "https://learn.microsoft.com/en-us/dax/best-practices/dax-variables",
+    "https://learn.microsoft.com/en-us/power-bi/create-reports/performance-analyzer",
+    "https://learn.microsoft.com/en-us/fabric/fundamentals/direct-lake-analyze-query-processing"
+  ],
+  "label": "Native local: a document you fill in"
+}

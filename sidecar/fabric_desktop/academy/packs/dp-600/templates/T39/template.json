@@ -1,0 +1,19 @@
+{
+  "schema": "kratosforge/academy-template@1",
+  "id": "T39",
+  "title": "Workspace architecture",
+  "objectives": [
+    "1.1.1",
+    "1.2.3"
+  ],
+  "files": [
+    "template.md"
+  ],
+  "sources": [
+    "https://learn.microsoft.com/en-us/fabric/cicd/deployment-pipelines/intro-to-deployment-pipelines",
+    "https://learn.microsoft.com/en-us/fabric/cicd/deployment-pipelines/get-started-with-deployment-pipelines",
+    "https://learn.microsoft.com/en-us/fabric/cicd/deployment-pipelines/create-rules",
+    "https://learn.microsoft.com/en-us/fabric/fundamentals/roles-workspaces"
+  ],
+  "label": "Native local: a document you fill in"
+}

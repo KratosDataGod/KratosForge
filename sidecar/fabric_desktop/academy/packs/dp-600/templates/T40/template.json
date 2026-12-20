@@ -1,0 +1,17 @@
+{
+  "schema": "kratosforge/academy-template@1",
+  "id": "T40",
+  "title": "Deployment validation checklist",
+  "objectives": [
+    "1.2.3"
+  ],
+  "files": [
+    "template.md"
+  ],
+  "sources": [
+    "https://learn.microsoft.com/en-us/fabric/cicd/deployment-pipelines/deploy-content",
+    "https://learn.microsoft.com/en-us/fabric/cicd/deployment-pipelines/understand-the-deployment-process",
+    "https://learn.microsoft.com/en-us/fabric/cicd/deployment-pipelines/create-rules"
+  ],
+  "label": "Native local: a document you fill in"
+}

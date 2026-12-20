@@ -1,0 +1,18 @@
+{
+  "schema": "kratosforge/academy-template@1",
+  "id": "T38",
+  "title": "Security design matrix",
+  "objectives": [
+    "1.1.1",
+    "1.1.3"
+  ],
+  "files": [
+    "template.md"
+  ],
+  "sources": [
+    "https://learn.microsoft.com/en-us/fabric/fundamentals/roles-workspaces",
+    "https://learn.microsoft.com/en-us/fabric/data-warehouse/row-level-security",
+    "https://learn.microsoft.com/en-us/fabric/fundamentals/direct-lake-how-it-works"
+  ],
+  "label": "Native local: a document you fill in"
+}

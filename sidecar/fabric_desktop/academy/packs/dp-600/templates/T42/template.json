@@ -1,0 +1,18 @@
+{
+  "schema": "kratosforge/academy-template@1",
+  "id": "T42",
+  "title": "Git repository structure for PBIP",
+  "objectives": [
+    "1.2.1",
+    "1.2.2"
+  ],
+  "files": [
+    "README.md",
+    "skeleton/.gitignore"
+  ],
+  "sources": [
+    "https://learn.microsoft.com/en-us/power-bi/developer/projects/projects-overview",
+    "https://learn.microsoft.com/en-us/fabric/cicd/git-integration/intro-to-git-integration"
+  ],
+  "label": "Native local: a document you fill in"
+}

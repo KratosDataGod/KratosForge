@@ -1,0 +1,17 @@
+{
+  "schema": "kratosforge/academy-template@1",
+  "id": "T45",
+  "title": ".pbids data source file",
+  "objectives": [
+    "1.2.6"
+  ],
+  "files": [
+    "README.md",
+    "folder.pbids",
+    "sql-server-import.pbids"
+  ],
+  "sources": [
+    "https://learn.microsoft.com/en-us/power-bi/connect-data/desktop-data-sources"
+  ],
+  "label": "Native local: a document you fill in"
+}

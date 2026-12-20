@@ -27,7 +27,7 @@ Check the overview page again before you rely on a number, because limits can ch
 
 A single table over any limit affects the whole model. What happens then depends on the flavor:
 - Direct Lake on OneLake: refresh fails and the model can't be queried until the tables are optimized within the limits. It never falls back to DirectQuery.
-- Direct Lake on SQL: queries fall back to DirectQuery if fallback is allowed, and refresh succeeds with a warning and queries are slower.
+- Direct Lake on SQL: queries fall back to DirectQuery if fallback is allowed. Refresh succeeds with a warning, and queries are slower.
 
 Fix first with OPTIMIZE and VACUUM on the Delta table to cut files and row groups. Move to a larger SKU only if it still doesn't fit.
 

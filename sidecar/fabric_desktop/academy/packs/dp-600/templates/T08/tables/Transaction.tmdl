@@ -1,7 +1,7 @@
 table Transaction
 	lineageTag: 3b1d6e52-8a8c-4f0e-b6c4-2e9d1f8a0030
 
-	/// Grouped by customer, balances are non-additive: a joint account counts for each holder, so the total isn't the sum of the customer rows.
+	/// Grouped by customer, balances are non-additive. A joint account counts for each holder, so the total isn't the sum of the customer rows.
 	measure Balance = SUM('Transaction'[Amount])
 		formatString: #,##0
 		lineageTag: 3b1d6e52-8a8c-4f0e-b6c4-2e9d1f8a0031

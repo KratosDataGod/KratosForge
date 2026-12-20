@@ -11,7 +11,7 @@ One role, `Region Manager`, whose rule filters the Region table to rows where `[
 - USERPRINCIPALNAME() returns the user's UPN (it looks like an email address). In the service, USERNAME() returns the UPN too, but in Power BI Desktop USERNAME() returns DOMAIN\User. Store UPNs in the mapping column.
 - Users can't be assigned to roles in Desktop. After publishing, assign members in the service, preferably security groups.
 - RLS applies to workspace Viewers. Admins, Members and Contributors can edit the semantic model, so RLS doesn't apply to them.
-- For guest (B2B) users the UPN format can differ. The `Signed-in UPN` measure is a test helper: show it in a card to see what the rule compares, then remove it.
+- For guest (B2B) users the UPN format can differ. The `Signed-in UPN` measure is a test helper. Show it in a card to see what the rule compares, then remove it.
 - Test as role in the service evaluates the rule with your own identity, so it can't show what another specific user sees. In Desktop, View as with Other user and a UPN does show it.
 - This sample has one manager per region. If a region can have several managers, use a separate mapping table instead of a column.
 

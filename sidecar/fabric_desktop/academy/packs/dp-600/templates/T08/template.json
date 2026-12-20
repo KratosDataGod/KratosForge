@@ -18,5 +18,5 @@
     "https://learn.microsoft.com/en-us/power-bi/guidance/star-schema",
     "https://learn.microsoft.com/en-us/analysis-services/tmdl/tmdl-overview"
   ],
-  "label": "Native local: TMDL you copy into a Power BI project; nothing runs here"
+  "label": "Native local: TMDL files you copy into a Power BI project"
 }

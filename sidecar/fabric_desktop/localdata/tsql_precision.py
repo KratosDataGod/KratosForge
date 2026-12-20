@@ -99,6 +99,44 @@ def _target(kinds: dict[str, str], name: str) -> exp.DataType | None:
     return exp.DataType.build(kind, dialect="tsql")
 
 
+# The digits of a second a table column keeps, from the type the engine reports for it: a recorded datetime2(n) or
+# time(n), or DuckDB's own (a warehouse table's datetime2 and time keep at most 6 digits, and it has no datetime).
+_HELD = {"TIMESTAMP_S": ("DATETIME2", 0), "TIMESTAMP_MS": ("DATETIME2", 3), "TIMESTAMP": ("DATETIME2", 6),
+         "TIME": ("TIME", 6)}
+_RECORDED_KIND = re.compile(r"(DATETIME2|TIME)\(([0-6])\)")
+# a date or time written as text with more than 6 digits of a second: the head, the digits, and what follows
+_LONG_FRACTION = re.compile(r"^(?P<head>.*[0-9]:[0-9]{2}:[0-9]{2})\.(?P<digits>[0-9]{7,})(?P<tail>\s*)$", re.DOTALL)
+
+
+def _held_digits(kinds: dict[str, str], name: str) -> tuple[str, int] | None:
+    kind = kinds.get(name.lower())
+    if kind is None:
+        return None
+    if found := _RECORDED_KIND.fullmatch(kind):
+        return found.group(1), int(found.group(2))
+    return _HELD.get(kind)
+
+
+def _long_text_rounded(value: exp.Expression, held: tuple[str, int] | None) -> exp.Expression:
+    """A text value with 7 or more digits of a second, written to a datetime2(n) or time(n) column, rounded to n as
+    T-SQL rounds the text (data-types/datetime2-transact-sql): '2024-03-10 12:30:05.1234567' is .123457 in a
+    datetime2(6), and '23:59:59.9999996' is the next second. DuckDB read only the first 6 digits, so the rest was
+    cut, not rounded. A value that carries into the next second is that second, with DATEADD."""
+    if held is None or not (isinstance(value, exp.Literal) and value.is_string):
+        return value
+    found = _LONG_FRACTION.match(value.this)
+    if found is None:
+        return value
+    name, n = held
+    digits = found["digits"]
+    kept = int(digits[:n] or "0") + (1 if digits[n] >= "5" else 0)
+    if kept < 10 ** n:
+        text = found["head"] + (f".{kept:0{n}d}" if n else "")
+        return exp.Literal.string(text)
+    whole = exp.Cast(this=exp.Literal.string(found["head"]), to=exp.DataType.build(f"{name}({n})", dialect="tsql"))
+    return exp.DateAdd(this=whole, expression=exp.Literal.number(1), unit=exp.var("SECOND"))
+
+
 def _rounded(value: exp.Expression, kind: exp.DataType) -> exp.Expression:
     if isinstance(value, exp.Null) or isinstance(value, exp.Column) and value.name.upper() == "DEFAULT" \
             and not value.this.quoted:
@@ -108,30 +146,33 @@ def _rounded(value: exp.Expression, kind: exp.DataType) -> exp.Expression:
 
 def _round_values(rows: list[exp.Expression], names: list[str], kinds: dict[str, str]) -> None:
     targets = [_target(kinds, n) for n in names]
-    if not any(targets):
+    helds = [_held_digits(kinds, n) for n in names]
+    if not any(targets) and not any(helds):
         return
     for row in rows:
         values = row.expressions if isinstance(row, exp.Tuple) else [row]
         if len(values) != len(targets):
             continue  # the engine refuses a count that doesn't match
-        for value, kind in zip(list(values), targets, strict=True):
+        for value, kind, held in zip(list(values), targets, helds, strict=True):
+            value = value.replace(_long_text_rounded(value.copy(), held)) or value
             if kind is not None:
                 value.replace(_rounded(value.copy(), kind))
 
 
 def _round_select(select: exp.Select, names: list[str], kinds: dict[str, str]) -> None:
     targets = [_target(kinds, n) for n in names]
+    helds = [_held_digits(kinds, n) for n in names]
     projections = select.expressions
-    if not any(targets) or len(projections) != len(targets) or any(isinstance(p, exp.Star) or
-                                                                   isinstance(p, exp.Column) and isinstance(p.this, exp.Star)
-                                                                   for p in projections):
+    if not any(targets) and not any(helds) or len(projections) != len(targets) or any(
+            isinstance(p, exp.Star) or isinstance(p, exp.Column) and isinstance(p.this, exp.Star) for p in projections):
         return  # the column's CHECK stops what isn't rounded here
-    for projection, kind in zip(list(projections), targets, strict=True):
-        if kind is None:
-            continue
+    for projection, kind, held in zip(list(projections), targets, helds, strict=True):
         value = projection.this if isinstance(projection, exp.Alias) else projection
+        long = _long_text_rounded(value, held)
+        if kind is None and long is value:
+            continue
         alias = projection.alias_or_name if isinstance(projection, exp.Alias) or isinstance(projection, exp.Column) else None
-        rounded = _rounded(value.copy(), kind)
+        rounded = _rounded(long.copy(), kind) if kind is not None else long.copy()
         projection.replace(exp.alias_(rounded, alias, quoted=True) if alias else rounded)
 
 
@@ -169,6 +210,7 @@ def _aliased(tree: exp.Update) -> exp.Table | None:
 def _round_sets(sets: list[exp.Expression], kinds: dict[str, str]) -> None:
     for item in sets:
         if isinstance(item, exp.EQ) and isinstance(item.this, exp.Column):
+            item.set("expression", _long_text_rounded(item.expression, _held_digits(kinds, item.this.name)))
             kind = _target(kinds, item.this.name)
             if kind is not None:
                 item.set("expression", _rounded(item.expression, kind))

@@ -1186,7 +1186,7 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
              exp.Ceil, exp.Floor, exp.Degrees, exp.Radians,
              tsql_format.TsqlFormat, exp.Concat, exp.ConcatWs, exp.Mod, exp.Round, exp.Coalesce, exp.WithinGroup,
              exp.Case, exp.If, exp.TsOrDsToDate, exp.TimeStrToTime, exp.Min, exp.Max, exp.Sum, exp.Lag, exp.Lead,
-             exp.GroupConcat, *_ARGUMENT_KINDS, *_WHOLE_ARGUMENTS, exp.Sign)
+             exp.GroupConcat, *_ARGUMENT_KINDS, *_WHOLE_ARGUMENTS, exp.Sign, exp.DateDiff)
     here = _typed_calls(_in_order(tree, kinds))
     compared = _in_order(tree, _COMPARISONS)
     sized_ints = _sized_ints(tree)
@@ -1202,6 +1202,7 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
         pass  # unknown tables: literals still get their types
     try:
         typed = annotate_types(typed, schema=schema, dialect="duckdb")
+        _widest_fractions(typed)
     except SqlglotError:
         for cast_node in sized:
             _sized_text(cast_node, None)
@@ -1358,6 +1359,8 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
                 _date_add_in_range(node, "datetime2")
             if isinstance(node, exp.DateAdd) and _is(info.this.type, _HELD_NARROW):
                 _keeps_held_type(node, info.this.type)
+        elif isinstance(node, exp.DateDiff):
+            _time_on_base_date(node, info)
         elif isinstance(node, exp.DateFromParts):
             _date_from_parts(node)
         elif isinstance(node, exp.Add):
@@ -2543,6 +2546,12 @@ def _date_style(text: exp.TimeToStr, kind: exp.DataType | None, style: str) -> N
     if _is(kind, {exp.DataType.Type.TIME}):
         text.set("this", exp.Add(this=exp.cast(exp.Literal.string("1900-01-01"), "DATE"), expression=text.this))
     fmt = text.args.get("format")
+    if isinstance(fmt, exp.Literal) and fmt.name.endswith(":%f") and fmt.name.startswith(("%H", "%d %b %Y")):
+        # WR-809: styles 13/113 (dd mon yyyy hh:mi:ss:mmm) and 14/114 (hh:mi:ss:mmm) write milliseconds, 3 digits
+        # (functions/cast-and-convert-transact-sql); sqlglot wrote 6, and 13's seconds as the letters "ss".
+        fmt = exp.Literal.string(fmt.name[:-len(":%f")].replace(":ss", ":%S") + ":%g")
+        text.set("format", fmt)
+        return
     if isinstance(fmt, exp.Literal) and fmt.name == _STYLE_0:
         text.replace(_style_0_text(text.this))
         return
@@ -4993,6 +5002,85 @@ def _date_add_in_range(node: exp.Expression, kind: str) -> None:
     seen = "kf_value" if kind == "date" else "CAST(kf_value AS TIMESTAMP)"
     _checked(node, f"CASE WHEN {seen} < CAST('0001-01-01' AS DATE) OR {seen} >= CAST('10000-01-01' AS DATE) "
                    f"THEN CAST(error('{message}') AS {to}) ELSE kf_value END")
+
+
+def _fraction_of(kind: exp.DataType | None) -> tuple[Any, int] | None:
+    if not (isinstance(kind, exp.DataType) and kind.this in (exp.DataType.Type.TIME, exp.DataType.Type.DATETIME2)):
+        return None
+    return kind.this, _fraction_digits(kind) or 0
+
+
+def _widest_of(kinds: list[exp.DataType | None]) -> exp.DataType | None:
+    fractions = [_fraction_of(k) for k in kinds if not _null_type(k)]
+    if len(fractions) < 2 or any(f is None for f in fractions) or len({f[0] for f in fractions if f}) != 1:
+        return None
+    kind, digits = fractions[0][0], max(f[1] for f in fractions if f)  # type: ignore[index]
+    return exp.DataType(this=kind, expressions=[exp.DataTypeParam(this=exp.Literal.number(digits))])
+
+
+def _null_type(kind: exp.DataType | None) -> bool:
+    return isinstance(kind, exp.DataType) and kind.this in (exp.DataType.Type.NULL, exp.DataType.Type.UNKNOWN)
+
+
+def _union_selects(node: exp.Expression) -> list[exp.Select]:
+    """The SELECTs a UNION, INTERSECT or EXCEPT joins, however they nest."""
+    if isinstance(node, exp.Select):
+        return [node]
+    if isinstance(node, exp.SetOperation):
+        return _union_selects(node.this) + _union_selects(node.expression)
+    if isinstance(node, exp.Subquery):
+        return _union_selects(node.this)
+    return []
+
+
+def _widest_fractions(typed: exp.Expression) -> None:
+    """WR-809: an IIF, CASE, COALESCE or UNION of a time(0) and a time(6) (or datetime2(n) and datetime2(m)) is the
+    one with more digits in T-SQL (data type precedence keeps the larger scale); sqlglot gives it its first value's
+    type, so a time(6) value was written as text with no digits. Inner ones first."""
+    for node in reversed(list(typed.find_all(exp.Case, exp.If, exp.Coalesce))):
+        if isinstance(node, exp.If) and isinstance(node.parent, exp.Case):
+            continue  # a CASE's WHEN ... THEN
+        if isinstance(node, exp.Case):
+            values = [i.args.get("true") for i in node.args.get("ifs") or []] + [node.args.get("default")]
+        elif isinstance(node, exp.If):
+            values = [node.args.get("true"), node.args.get("false")]
+        else:
+            values = [node.this, *node.expressions]
+        widest = _widest_of([v.type for v in values if isinstance(v, exp.Expression)])
+        if widest is not None:
+            node.type = widest
+    for sub in list(typed.find_all(exp.Subquery)):
+        union, outer = sub.this, sub.parent_select
+        if not isinstance(union, exp.SetOperation) or outer is None or not sub.alias:
+            continue
+        selects = _union_selects(union)
+        if not selects or len({len(s.expressions) for s in selects}) != 1:
+            continue
+        for i, projection in enumerate(selects[0].expressions):
+            widest = _widest_of([s.expressions[i].type for s in selects])
+            if widest is None:
+                continue
+            for column in outer.find_all(exp.Column):
+                if column.table == sub.alias and column.name == projection.alias_or_name:
+                    column.type = widest
+
+
+def _time_on_base_date(node: exp.DateDiff, info: exp.Expression) -> None:
+    """WR-809: ``DATEDIFF`` of a time reads it on T-SQL's base date, 1900-01-01 (functions/datediff-transact-sql: "If
+    only a time value is assigned to a date data type variable, DATEDIFF sets the value of the missing date part to
+    the default value: 1900-01-01"). DuckDB has no cast from TIME to the TIMESTAMP sqlglot reads it as, so
+    DATEDIFF(second, a, b) of two time columns stopped with a conversion error."""
+    for key in ("this", "expression"):
+        arg, typed = node.args.get(key), info.args.get(key)
+        if not isinstance(arg, exp.Expression) or not isinstance(typed, exp.Expression):
+            continue
+        inner, typed_inner = arg, typed
+        if isinstance(arg, (exp.TsOrDsToDate, exp.TimeStrToTime)) or isinstance(arg, exp.Cast) and \
+                arg.to.is_type(*exp.DataType.TEMPORAL_TYPES):  # sqlglot's own date cast around the argument
+            inner, typed_inner = arg.this, typed.this
+        if isinstance(inner, exp.Expression) and isinstance(typed_inner, exp.Expression) and \
+                _is(typed_inner.type, {exp.DataType.Type.TIME}):
+            arg.replace(exp.Add(this=exp.cast(exp.Literal.string("1900-01-01"), "DATE"), expression=inner.copy()))
 
 
 def _date_from_parts(node: exp.DateFromParts) -> None:

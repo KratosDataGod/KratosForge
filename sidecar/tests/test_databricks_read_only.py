@@ -1,0 +1,125 @@
+"""WR-1090: a read-only Databricks SQL session sends only statements that read, each judged by its
+parsed root, and refuses the whole cell before anything reaches the workspace."""
+
+from __future__ import annotations
+
+import pytest
+
+from fabric_desktop.engines import databricks_read_only as ro
+from fabric_desktop.engines.contract import CellRequest, Unsupported
+
+from tests.test_databricks_sql import FakeWorkspace, open_session
+
+READS = [
+    "SELECT 1",
+    "select * from main.sales.orders limit 10",
+    "WITH a AS (SELECT 1 AS x) SELECT * FROM a",
+    "FROM main.sales.orders SELECT region",
+    "SELECT a FROM t UNION ALL SELECT b FROM u",
+    "VALUES (1, 'a')",
+    "SELECT * FROM t VERSION AS OF 3",
+    "SELECT * FROM read_files('/Volumes/main/raw/files')",
+    "SHOW TABLES IN main.sales",
+    "SHOW GRANTS ON TABLE main.sales.orders",
+    "SHOW CREATE TABLE main.sales.orders",
+    "DESCRIBE TABLE main.sales.orders",
+    "DESC main.sales.orders",
+    "DESCRIBE HISTORY main.sales.orders",
+    "EXPLAIN SELECT 1",
+    "EXPLAIN EXTENDED SELECT * FROM t",
+    "SELECT ';' AS a -- DROP TABLE t",
+]
+
+WRITES = [
+    ("INSERT INTO t VALUES (1)", "INSERT"),
+    ("INSERT OVERWRITE t SELECT 1", "INSERT"),
+    ("WITH a AS (SELECT 1) INSERT INTO t SELECT * FROM a", "INSERT"),
+    ("UPDATE t SET a = 1", "UPDATE"),
+    ("DELETE FROM t WHERE a = 1", "DELETE"),
+    ("MERGE INTO t USING s ON t.a = s.a WHEN MATCHED THEN DELETE", "MERGE"),
+    ("COPY INTO t FROM '/Volumes/x' FILEFORMAT = CSV", "COPY"),
+    ("CREATE TABLE t AS SELECT 1", "CREATE"),
+    ("CREATE OR REPLACE TEMP VIEW v AS SELECT 1", "CREATE"),
+    ("DROP TABLE t", "DROP"),
+    ("ALTER TABLE t ADD COLUMN b INT", "ALTER"),
+    ("TRUNCATE TABLE t", "TRUNCATE"),
+    ("CALL main.sales.refresh_orders()", "CALL"),
+    ("EXECUTE IMMEDIATE 'DROP TABLE t'", "EXECUTE IMMEDIATE"),
+    ("OPTIMIZE main.sales.orders", "OPTIMIZE"),
+    ("VACUUM main.sales.orders", "VACUUM"),
+    ("REFRESH TABLE t", "REFRESH"),
+    ("CACHE TABLE t", "CACHE"),
+    ("ANALYZE TABLE t COMPUTE STATISTICS", "ANALYZE"),
+    ("SET spark.sql.ansi.enabled = false", "SET"),
+    ("USE CATALOG main", "USE"),
+    ("DECLARE VARIABLE v INT", "DECLARE"),
+    ("GRANT SELECT ON TABLE t TO `someone`", "GRANT"),
+    ("RESTORE TABLE t TO VERSION AS OF 1", "RESTORE"),
+    ("SELECT 1 INTO x", "SELECT ... INTO"),
+]
+
+
+@pytest.mark.parametrize("sql", READS)
+def test_reads_pass_as_written(sql):
+    ro.check_statement(sql)
+
+
+@pytest.mark.parametrize(("sql", "name"), WRITES)
+def test_writes_are_refused_by_name(sql, name):
+    # RESTORE isn't readable to sqlglot, so it is refused as unreadable, still naming it.
+    with pytest.raises(Unsupported, match="sends only (queries that read|statements it can tell are reads)") as err:
+        ro.check_statement(sql)
+    assert name in str(err.value)
+
+
+def test_unreadable_sql_is_refused_never_guessed():
+    with pytest.raises(Unsupported, match="couldn't read"):
+        ro.check_statement("SELECT FROM WHERE (")
+
+
+def test_http_request_is_refused_inside_a_query():
+    with pytest.raises(Unsupported, match="outside the warehouse"):
+        ro.check_statement("SELECT http_request(conn => 'c', method => 'GET', path => '/') AS r")
+
+
+def test_every_statement_of_a_cell_is_checked():
+    assert ro.read_only_statements("SELECT 1; SHOW TABLES") == ["SELECT 1", "SHOW TABLES"]
+    with pytest.raises(Unsupported, match="DROP"):
+        ro.read_only_statements("SELECT 1; DROP TABLE t")
+
+
+def _posts(ws):
+    return [c for c in ws.calls if c[0] == "POST" and c[1] == "/api/2.0/sql/statements"]
+
+
+def test_a_read_only_session_sends_nothing_when_one_statement_writes():
+    ws = FakeWorkspace()
+    s = open_session(ws, read_only=True)
+    with pytest.raises(Unsupported, match="DELETE"):
+        s.execute(CellRequest("SELECT 1; DELETE FROM main.sales.orders", language="sql"))
+    assert _posts(ws) == []
+    assert s.execute(CellRequest("SELECT 1", language="sql")).status == "ok"
+    assert len(_posts(ws)) == 1
+
+
+def test_a_read_only_session_plans_only_reads():
+    ws = FakeWorkspace()
+    s = open_session(ws, read_only=True)
+    with pytest.raises(Unsupported, match="INSERT"):
+        s.plan("INSERT INTO t VALUES (1)")
+    assert _posts(ws) == []
+    assert "Physical Plan" in s.plan("SELECT 1")
+
+
+def test_notebook_sessions_keep_running_what_the_cell_holds():
+    ws = FakeWorkspace()
+    s = open_session(ws)
+    assert s.read_only is False
+    assert s.execute(CellRequest("CREATE TABLE t AS SELECT 1", language="sql")).status == "ok"
+    assert len(_posts(ws)) == 1
+
+
+@pytest.mark.parametrize("value", ["true", "false", 1])
+def test_any_set_read_only_value_turns_it_on(value):
+    # Fail closed: a caller that set the option at all gets the check, whatever it spelled.
+    assert open_session(FakeWorkspace(), read_only=value).read_only is True

@@ -295,7 +295,9 @@ def from_academy(result: dict[str, Any], exercise: dict[str, Any], certification
             "ref": {"source": "academy", "id": f"{pack}/{eid}", "revision": f"v{version}"},
             "status": "verified", "verdict": "passed",
             "detail": {"certification": pack, "certification_version": certification["version"],
-                       "objectives": [str(o) for o in exercise.get("objectives") or []], "class": exercise["class"],
+                       # an extra exercise (beyond the exam bullets) is evidence of the work but counts toward no objective
+                       "objectives": [] if exercise.get("extra") is True else [str(o) for o in exercise.get("objectives") or []],
+                       **({"extra": True} if exercise.get("extra") is True else {}), "class": exercise["class"],
                        "mode": exercise["mode"], "hints_used": max(0, int(hints_used)),
                        "explanation_seen": bool(explanation_seen), "checks": kinds,
                        **({"answers_changed": True} if answers_changed else {})},

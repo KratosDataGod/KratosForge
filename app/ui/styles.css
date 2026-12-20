@@ -1804,7 +1804,7 @@ input.days { width: 64px; min-height: 28px; padding: 0 6px; border: 1px solid va
 .preview-layout > :first-child { overflow-x: auto; }
 .ws-list .ws-items tr.selected td, .ws-list .ws-items tr.selected:hover td { background: var(--accent-soft-2); }
 
-/* Side by side (sidebyside.js): this PC vs Fabric */
+/* Side by side (sidebyside.js): this PC and Fabric */
 .card.sbs { margin-bottom: 14px; }
 .sbs .muted { color: var(--muted); }
 .sbs .grow { flex: 1; }

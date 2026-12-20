@@ -85,6 +85,7 @@ def check(tree: exp.Expression) -> list[str]:
     rewrites, while the tree has the types as written."""
     notes: list[str] = []
     _limits(tree)
+    _no_defaults(tree)
     temporary = False
     for kind, column, temp in _kept(tree):
         temporary = temporary or temp
@@ -125,6 +126,25 @@ def check(tree: exp.Expression) -> list[str]:
                              "of it, and a Fabric Warehouse table can't hold it either. Use "
                              f"{_alternative(kind)}, or run it in a Fabric Warehouse.")
     return notes
+
+
+def _no_defaults(tree: exp.Expression) -> None:
+    """WR-1110: a column DEFAULT in CREATE TABLE or ALTER TABLE ... ADD is refused by name: "SQL analytics endpoint and
+    Warehouse don't support default constraints at this time" (fabric/data-warehouse/table-constraints). DuckDB took
+    it, so a script that a warehouse refuses ran here."""
+    if isinstance(tree, exp.Create) and (tree.args.get("kind") or "").upper() == "TABLE" and \
+            isinstance(tree.this, exp.Schema):
+        columns = [c for c in tree.this.expressions if isinstance(c, exp.ColumnDef)]
+    elif isinstance(tree, exp.Alter) and (tree.args.get("kind") or "").upper() == "TABLE":
+        columns = [a for a in tree.args.get("actions") or [] if isinstance(a, exp.ColumnDef)]
+    else:
+        return
+    for column in columns:
+        if any(isinstance(c, exp.ColumnConstraint) and isinstance(c.args.get("kind"), exp.DefaultColumnConstraint)
+               for c in column.args.get("constraints") or []):
+            raise ValueError(f"A DEFAULT on a column (column {column.name}) isn't supported in a Fabric Warehouse "
+                             "table, so it's refused here as the warehouse refuses it. Remove the DEFAULT, and "
+                             "write the value in each INSERT instead.")
 
 
 def _kept(tree: exp.Expression) -> list[tuple[exp.DataType, str, bool]]:

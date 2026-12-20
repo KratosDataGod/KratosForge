@@ -86,7 +86,8 @@ def _too_nested(targets: list[Any]) -> bool:
 
 def _targets(statement: exp.Expr) -> list[Any]:
     """The nodes whose result type Spark's rules set, outermost first (as find_all walks)."""
-    return [n for n in statement.walk() if isinstance(n, (*_ARITHMETIC, *_AGGREGATES, *_ROUNDING)) or _written(n)]
+    return [n for n in statement.walk() if isinstance(n, (*_ARITHMETIC, *_AGGREGATES, *_ROUNDING)) or _written(n)
+            or (isinstance(n, exp.Anonymous) and _BROUND in n.meta)]
 
 
 def _written(node: exp.Expr) -> str | None:
@@ -109,6 +110,8 @@ READ_ONCE_MARKS = ("kf_dividend", "kf_divisor", "kf_pmod_n")
 
 
 def _operands(node: exp.Expr) -> list[Any]:
+    if isinstance(node, exp.Anonymous):  # a marked round_even (_read_bround_calls)
+        return list(node.expressions)
     if _written(node):
         last = node.args.get("default")  # ELSE (a) % (b), or ELSE ROUND(x, places)
         while last is not None and _zero_guard(last):  # Databricks SQL's check of pmod's % (sql._ansi_divisions)
@@ -525,23 +528,43 @@ def _read_places_calls(statement: exp.Expr) -> None:
             node.replace(type(call)(this=times.this, decimals=places))
 
 
+_BROUND = "kf_bround_places"  # on a DataFrame round_even call: the places of the F.bround it was written for
+
+
 def _read_bround_calls(statement: exp.Expr) -> None:
-    """F.bround(x, n), which the DataFrame API writes as DuckDB's round_even(x, n), put back as the half-even CASE
-    sql.parse writes Spark SQL's bround as, so _rounding types it as Spark does: a double is rounded from its
-    decimal text there (spark_decimals._double_round). round_even rounds a double's binary value, which DuckDB
-    2.0.1 does exactly, so bround(2.675D, 2) was 2.67 where Spark gives 2.68 (WR-1061)."""
-    from .sql import SPARK_FUNCTION, _bround, _from_template
-    # innermost first: the outer call's template copies its argument, so an inner one replaced after it is lost
-    for node in reversed(list(statement.find_all(exp.Anonymous))):
+    """F.bround(x, n), which the DataFrame API writes as DuckDB's round_even(x, n), marked so _retype writes it as
+    Spark's bround once its argument's Spark type is known (_bround_of): a double is rounded from its decimal text
+    there (spark_decimals._double_round). round_even rounds a double's binary value, which DuckDB 2.0.1 does
+    exactly, so bround(2.675D, 2) was 2.67 where Spark gives 2.68 (WR-1061)."""
+    for node in statement.find_all(exp.Anonymous):
         if node.name.upper() != "ROUND_EVEN" or len(node.expressions) != 2:
             continue
         places = node.expressions[1]
         digits = places.this if isinstance(places, exp.Neg) else places
-        if not (isinstance(digits, exp.Literal) and not digits.is_string and digits.this.isdigit()):
-            continue
-        written = _from_template(_bround(int(places.sql())), [node.expressions[0]])
-        written.meta[SPARK_FUNCTION] = "BROUND"
-        node.replace(written)
+        if isinstance(digits, exp.Literal) and not digits.is_string and digits.this.isdigit():
+            node.meta[_BROUND] = int(places.sql())
+
+
+def _bround_of(node: exp.Anonymous, typed: dict[int, tuple[int, int] | tuple[str, int]],
+               annotated: dict[int, exp.Expr]) -> tuple[exp.Expr, exp.Expr, Any]:
+    """A marked round_even (_read_bround_calls) as Spark's bround of its argument, which is already written as
+    Spark's (_retype goes innermost first): the half-even CASE sql.parse writes for bround, typed by _rounding,
+    with the argument read once. The CASE names it six times, so bround(bround(x, 2), 2) wrote x 36 times."""
+    from .spark_builtins_sql import _read_once
+    from .sql import SPARK_FUNCTION, _bround
+    operand, places = node.expressions
+    marker = exp.Case()  # what _rounding reads bround from; the CASE itself is put in below
+    marker.meta[SPARK_FUNCTION] = "BROUND"
+    case = _read_once(_bround(node.meta[_BROUND]).format("fj_arg0"), [operand])
+    found = _rounding(marker, typed, annotated, [operand, places])
+    if found is None:
+        kind = _decimal(operand, typed, annotated)
+        return case, node, kind if kind is not None and kind[0] == "int" else None  # an int's bround is that int
+    written, _top, kind = found
+    for copy in list(written.find_all(exp.Case)):
+        if _written(copy) == "BROUND" and not copy.args.get("default"):
+            copy.replace(case)
+    return written, node, kind
 
 
 def _power_of_ten(node: exp.Expr, places: exp.Expr | None) -> bool:
@@ -604,7 +627,8 @@ def _retype(statement: exp.Expr, targets: list[Any], schema: MappingSchema, ansi
             else:
                 node.replace(day)
             continue
-        replacement = _rewrite(node, typed, annotated, written.get(id(node)) or _operands(node), ansi, past_max)
+        replacement = (_bround_of(node, typed, annotated) if isinstance(node, exp.Anonymous) else
+                       _rewrite(node, typed, annotated, written.get(id(node)) or _operands(node), ansi, past_max))
         if replacement is None:
             continue
         top = replacement[1]

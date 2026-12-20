@@ -60,3 +60,11 @@ def test_databricks_sql_keeps_its_ansi_types(session):
         session._sql("SELECT coalesce(i, '8') AS v FROM kf_t", "databricks")
     ).fetchall()
     assert got == [(8,), (7,)]
+
+
+@pytest.mark.parametrize("op", ["UNION ALL", "INTERSECT", "EXCEPT"])
+def test_a_set_operation_spark_stops_on_keeps_its_own_error_class(session, op):
+    """Spark 3.5.3 stops on a boolean beside text in a set operation with INCOMPATIBLE_COLUMN_TYPE, not the
+    DATATYPE_MISMATCH a CASE or coalesce gives (Second on #4084)."""
+    with pytest.raises(local_sql.Unsupported, match=r"\[INCOMPATIBLE_COLUMN_TYPE\]"):
+        session._sql(f"SELECT true AS x {op} SELECT 'a'", "spark")

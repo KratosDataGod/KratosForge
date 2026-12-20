@@ -134,3 +134,32 @@ def test_spark_sql_bround_of_a_bround_inside_arithmetic_answers_as_spark(spark):
         "round(bround(d, 3) + 0, 2) AS c FROM VALUES (2.675D) AS t(d)"
     ).collect()[0]
     assert tuple(row) == (2.68, 2.68, 2.68)
+
+
+def test_nested_bround_grows_linearly_and_answers_as_spark(spark):
+    """Each bround reads its argument once (Parallel and Fourth on #4084): the half-even CASE names it six
+    times, so F.bround nested 12 deep took minutes on DuckDB 1.5.6 and wrote x 6^depth times."""
+    from fabric_desktop.spark_decimals import spark_decimal_columns
+
+    columns = [("d", "DOUBLE"), ("i", "INTEGER"), ("e", "DECIMAL(10,3)")]
+    for name in ("d", "i", "e"):
+        sizes = {}
+        for depth in (4, 8):
+            text = name
+            for _ in range(depth):
+                text = f"round_even({text}, 2)"
+            written = spark_decimal_columns([text], columns)[0]
+            assert written is not None, name
+            sizes[depth] = len(written[0])
+        assert sizes[8] < 3 * sizes[4], (name, sizes)
+    frame = spark.createDataFrame(
+        [(2.675, 25, Decimal("2.675"))], "d double, i int, e decimal(10,3)"
+    )
+    deep = [F.col(c) for c in ("d", "i", "e")]
+    for _ in range(8):
+        deep = [F.bround(c, 2) for c in deep]
+    assert tuple(frame.select(*deep).collect()[0]) == (
+        2.68,
+        25,
+        Decimal("2.68"),
+    )  # PySpark 3.5.3

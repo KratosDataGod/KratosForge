@@ -13,6 +13,7 @@ import decimal
 import functools
 import itertools
 import logging
+import math
 import re
 from typing import Any, Callable, Iterator, cast
 
@@ -24,8 +25,9 @@ from sqlglot.dialects.duckdb import DuckDB
 from sqlglot.errors import ParseError, TokenError, UnsupportedError
 from sqlglot.tokens import TokenType
 
-from . import (spark_aggregates, spark_branch_types, spark_builtins_sql, spark_complex, spark_datetime, spark_decimals, spark_float_keys,
-               spark_hash, spark_sql_names, spark_strings, spark_time_zone, spark_windows, sql_dialects)
+from . import (spark_aggregates, spark_branch_types, spark_builtins_sql, spark_coercion, spark_complex, spark_datetime,
+               spark_decimals, spark_float_keys, spark_hash, spark_intervals, spark_ordering, spark_sql_names, spark_strings,
+               spark_time_zone, spark_windows, sql_dialects)
 from .duckdb_rows import arrow_reader, duckdb_major, for_arrow, keep_try_cast, run_through
 
 # sqlglot logs a warning when it reads a statement as a bare command ('SHOW TABLES' ...). With no
@@ -209,18 +211,23 @@ def _spark_fixes(statement: exp.Expression, databricks: bool) -> exp.Expression:
     statement = spark_branch_types.mark(spark_builtins_sql.mark(statement))
     _no_reserved_names(statement)  # on the SQL as written, before any rewrite adds its own kf_ names
     _no_out_of_range_doubles(statement)
+    statement = _round_places(statement)
+    spark_intervals.refuse_mixed_literals(statement)
     statement = spark_builtins_sql.check_nested_concat_ws(statement)
+    statement = spark_ordering.mark(statement)  # its rewrites add kf_ lambdas too
     if databricks:
         _mark_divisions(statement)
     statement = _try_divisions(statement)
     statement = _spark_date_results(statement, ansi=databricks)
     statement = _spark_timestampdiff(spark_builtins_sql.rewrite(
-        _spark_functions(databricks, _spark_json(databricks, spark_substring(_spark_dates(spark_integer_casts(_spark_concat_text(_spark_cast_functions(spark_strings.spark_text_results(spark_aggregates.spark_aggregate_results(spark_complex.mark_calls(_spark_names(spark_windows.check_windows(statement)))))))))))),
+        _spark_functions(databricks, _spark_json(databricks, spark_substring(_spark_dates(spark_integer_casts(_spark_concat_text(_spark_cast_functions(spark_strings.spark_text_results(spark_aggregates.spark_aggregate_results(spark_complex.mark_calls(spark_coercion.mark(_spark_names(spark_windows.check_windows(statement))))))))))))),
         ansi=databricks))
-    statement = spark_windows.spark_window_results(spark_complex.spark_complex_results(statement))
+    statement = spark_aggregates.null_keeping_by(spark_windows.spark_window_results(spark_complex.spark_complex_results(statement, ansi=databricks)))
     if databricks:
-        return _spark_range(spark_time_zone.fix(_ansi_divisions(statement)))
-    return _spark_range(spark_time_zone.fix(_spark_session_functions(_null_remainders(_not_in_spark_3_5(statement)))))
+        return spark_builtins_sql.expand_concat_ws_texts(
+            _guard_concat_parts(_spark_range(spark_time_zone.fix(_ansi_divisions(statement)))))
+    return spark_builtins_sql.expand_concat_ws_texts(_guard_concat_parts(
+        _spark_range(spark_time_zone.fix(_spark_session_functions(_null_remainders(_not_in_spark_3_5(statement)))))))
 
 
 def _spark_range(statement: exp.Expression) -> exp.Expression:
@@ -299,28 +306,120 @@ def _mark_divisions(statement: exp.Expression) -> None:
 
 def _ansi_divisions(statement: exp.Expression) -> exp.Expression:
     """The query's own /, div and % stop on a zero divisor, as with ANSI mode on (see _DIVIDE_BY_ZERO). The
-    division itself is left as it is, inside a CASE, so spark_decimals can still type it; a divisor that
-    can change between reads (rand()) is read once through a lambda argument instead."""
-    stop = "ERROR(" + exp.Literal.string(_DIVIDE_BY_ZERO).sql("duckdb") + ")"
+    division itself is left as it is, inside a CASE, so spark_decimals and the other passes can still type it;
+    the CASE's check is a placeholder that duckdb_sql writes out last (_read_once_forms), reading the
+    dividend and the divisor once each, so the SQL grows linearly however deep divisions nest."""
     holder = exp.Tuple(expressions=[statement])  # so the statement itself can be replaced
+    for written in statement.find_all(exp.Case):
+        # pmod's %, which _read_once_forms reads first, stops as the query's own would (pmod(7, 0) was NULL, WR-989)
+        if _placeholder(written, _PMOD_CHECK) and isinstance(written.args.get("default"), exp.Mod):
+            written.args["default"].meta[_USER_DIVISION] = True
     for node in list(statement.find_all(*_DIVISIONS)):
         if not node.meta.pop(_USER_DIVISION, False):
             continue
-        divisor = node.expression
-        if divisor.find(exp.Rand, exp.Randn, exp.Uuid):
-            text = "(LIST_TRANSFORM([fj_arg0], kf_divisor -> CASE WHEN kf_divisor = 0 AND fj_arg1 IS NOT NULL " \
-                   "THEN " + stop + " ELSE kf_divisor END))[1]"
-            node.set("expression", exp.paren(_with_args(text, [divisor, node.this.copy()])))
-            continue
-        # A NULL dividend gives NULL before the divisor is looked at (Spark's DivModLike), so an empty
-        # group's sum(x) / count(*) is NULL, not a stop.
-        guard = _with_args("CASE WHEN fj_arg0 = 0 AND fj_arg1 IS NOT NULL THEN " + stop + " END",
-                           [divisor, node.this.copy()])
-        new = exp.Case(ifs=guard.args["ifs"], default=node.copy())
+        number = next(_READ_ONCE_NUMBERS)
+        # marked on a bracket around each operand, which a later rewrite of the operand itself (size of a MAP)
+        # leaves in place, so _read_once_forms still finds it
+        for key, operand in ((_DIVIDEND, node.this), (_DIVISOR, node.expression)):
+            if not isinstance(operand, exp.Paren):
+                bracket = exp.Paren()
+                operand.replace(bracket)
+                bracket.set("this", operand)
+                operand = bracket
+            operand.meta[key] = number
+        new = exp.Case(ifs=[exp.If(this=exp.Anonymous(this=_ZERO_CHECK), true=exp.Null())])
         new.meta.update(spark_sql_names.kept(node))
         new.meta[spark_decimals.ZERO_GUARD] = True  # typed as the division it holds
+        new.meta[_DIVISION_NUMBER] = number
         node.replace(new)
+        # the division itself, not a copy: a division inside it ((i / z) / 1.0) is one find_all gave, and is
+        # guarded where it stands; in a copy it went unguarded, so 7 / 0 was Infinity (WR-988)
+        new.set("default", node)
     return cast(exp.Expression, holder.expressions[0])
+
+
+_DIVIDEND, _DIVISOR, _PMOD_N = spark_decimals.READ_ONCE_MARKS
+_DIVISION_NUMBER, _PMOD_NUMBER = "kf_division_number", "kf_pmod_number"
+# The checks _ansi_divisions and _pmod leave for _read_once_forms: DuckDB has no such function, so a CASE that
+# lost its mark on the way would stop with an error rather than answer without its check.
+_ZERO_CHECK, _PMOD_CHECK = "KF_ZERO_DIVISOR_CHECK", "KF_PMOD_CHECK"
+_READ_ONCE_NUMBERS = itertools.count()
+# Each form as LIST_TRANSFORM([..], kf_.. -> ...)[1], reading what it binds once: fj_arg0 (and fj_arg1) are the
+# operands it binds, the last fj_arg the operation as the passes left it, which reads them through the lambda
+# variables (the mark's key, then the variable it is read as: a field of it, or the variable itself).
+_READ_ONCE: dict[str, tuple[str, str, tuple[tuple[str, tuple[str, ...]], ...]]] = {
+    # Databricks SQL: a NULL dividend gives NULL before the divisor is looked at (Spark's DivModLike), so an empty
+    # group's sum(x) / count(*) is NULL, not a stop
+    _ZERO_CHECK: (("LIST_TRANSFORM([{'n': fj_arg0, 'd': fj_arg1}], kf_z -> CASE WHEN kf_z.d = 0 AND kf_z.n IS NOT NULL "
+                   "THEN ERROR(") + exp.Literal.string(_DIVIDE_BY_ZERO).sql("duckdb") + ") ELSE fj_arg2 END)[1]",
+                  _DIVISION_NUMBER, ((_DIVIDEND, ("n", "kf_z")), (_DIVISOR, ("d", "kf_z")))),
+    # Spark's MathUtils.pmod: the remainder r = a % n, moved by the divisor only when it's negative: (r + n) % n.
+    # r is pmod's own %, as the passes typed it (a FLOAT widened, a decimal's scale); a zero divisor makes it NULL
+    # with ANSI mode off, and stops with it on, as Spark's
+    _PMOD_CHECK: (("LIST_TRANSFORM([fj_arg0], kf_pn -> LIST_TRANSFORM([fj_arg1], kf_pr -> CASE WHEN kf_pr < 0 "
+                   "THEN (kf_pr + kf_pn) % NULLIF(kf_pn, 0) ELSE kf_pr END)[1])[1]"),
+                  _PMOD_NUMBER, ((_PMOD_N, ("kf_pn",)),)),
+}
+
+
+def _pmod(a: exp.Expression, n: exp.Expression) -> exp.Expression:
+    """pmod(a, n) as a CASE holding (a) % (n), typed by spark_decimals by Spark's Remainder rule; _read_once_forms
+    writes out the rest, reading n and the remainder once each. Its template named n five times, so nested pmod
+    grew exponentially."""
+    number = next(_READ_ONCE_NUMBERS)
+    n = exp.paren(n)
+    n.meta[_PMOD_N] = number
+    written = exp.Case(ifs=[exp.If(this=exp.Anonymous(this=_PMOD_CHECK), true=exp.Null())],
+                       default=exp.Mod(this=exp.paren(a), expression=n))
+    written.meta[SPARK_FUNCTION] = "PMOD"  # spark_decimals types pmod by Spark's Remainder rule
+    written.meta[_PMOD_NUMBER] = number
+    return written
+
+
+def _read_once_forms(statement: exp.Expr) -> exp.Expr:
+    """_ansi_divisions' and _pmod's CASEs written out (_READ_ONCE), each reading what it binds once, wherever the
+    passes put it in the operation (a decimal one reads them in a template), so the SQL grows linearly however
+    deep they nest. A copy: the passes that name columns by their SQL read the CASE."""
+    if not isinstance(statement, exp.Expr) or not any(_placeholder(n) for n in statement.walk()):
+        return statement
+    statement = statement.copy()
+    holder = exp.Tuple(expressions=[statement])
+    # outermost first: an inner one moves, with its CASE, into the outer one's list
+    for case in [n for n in statement.find_all(exp.Case) if _placeholder(n)]:
+        template, number_key, fields = _READ_ONCE[cast(str, _placeholder(case))]
+        keys = [key for key, _ in fields]
+        number = case.meta.get(number_key)
+        if number is None:  # the query's own CASE WHEN KF_PMOD_CHECK() ...: DuckDB's unknown-function error
+            continue
+        operation = case.args.get("default")
+        reads: dict[str, list[exp.Expr]] = {key: [] for key in keys}
+        for part in operation.walk() if operation is not None else []:
+            for key, found in reads.items():
+                if part.meta.get(key) == number:
+                    found.append(part)
+        if operation is None or not all(reads.values()):
+            raise ValueError("This PC can't write a division or pmod here the way Databricks and Fabric run it, so "
+                             "nothing ran. Rewrite that part of the query.")
+        operands = [found[0] for found in reads.values()]
+        for (key, name), found in zip(fields, reads.values(), strict=True):
+            for part in found:
+                read = exp.column(*name)
+                # an inner form's marks, on an operand that is also its operand (pmod's n is its %'s divisor)
+                read.meta.update({k: part.meta[k] for k in spark_decimals.READ_ONCE_MARKS if k != key and k in part.meta})
+                part.replace(read)
+        for operand, key in zip(operands, keys, strict=True):
+            operand.meta.pop(key, None)
+        new = _with_args(template, cast(list[exp.Expression], [*operands, operation.pop()]), copy=False)
+        new.meta.update(spark_sql_names.kept(case))
+        case.replace(new)
+    return cast(exp.Expr, holder.expressions[0])
+
+
+def _placeholder(node: exp.Expr, check: str | None = None) -> str | None:
+    """The check (_ZERO_CHECK or _PMOD_CHECK) a CASE holds for _read_once_forms, else None."""
+    ifs = (node.args.get("ifs") or []) if isinstance(node, exp.Case) else []
+    name = ifs[0].this.name if len(ifs) == 1 and isinstance(ifs[0].this, exp.Anonymous) else None
+    return name if name in _READ_ONCE and (check is None or name == check) else None
 
 
 # Spark's date and time functions that return an int (sqlglot's DuckDB SQL gives a BIGINT).
@@ -356,6 +455,63 @@ _MAKE_DATE = ("(LIST_TRANSFORM([{'y': CAST(fj_arg0 AS BIGINT), 'm': CAST(fj_arg1
               "DAYOFMONTH(LAST_DAY(MAKE_DATE(kf_md.y, kf_md.m, 1))) THEN MAKE_DATE(kf_md.y, kf_md.m, kf_md.d) END END))[1]")
 
 
+# Databricks SQL's make_date of a month or day that doesn't exist stops with Spark's own message, not DuckDB's
+# "Date out of range". Same shape as _MAKE_DATE: each part read once, MAKE_DATE only sees a real date.
+_BYPASS = "If necessary set ansi_mode to false to bypass this error."
+_MONTH_NAMES = ("JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY", "AUGUST", "SEPTEMBER", "OCTOBER",
+                "NOVEMBER", "DECEMBER")
+# LIST_EXTRACT, not [1]: a bracket is read as one the query wrote, and Databricks SQL's bounds check on it adds an
+# ERROR() that DuckDB's TRY refuses. The messages are built with PRINTF, not ||, and the month's length by
+# arithmetic, not DAYOFMONTH: a || part is cast to text as Spark does it and DAYOFMONTH is made a Spark int, each a
+# large template.
+_ANSI_MAKE_DATE = (
+    "LIST_EXTRACT(LIST_TRANSFORM([{'y': CAST(fj_arg0 AS BIGINT), 'm': CAST(fj_arg1 AS BIGINT), 'd': CAST(fj_arg2 AS BIGINT)}], "
+    "kf_md -> CASE WHEN kf_md.y IS NULL OR kf_md.m IS NULL OR kf_md.d IS NULL THEN NULL "
+    "WHEN kf_md.m NOT BETWEEN 1 AND 12 THEN ERROR(PRINTF('[DATETIME_FIELD_OUT_OF_BOUNDS] Invalid value for "
+    "MonthOfYear (valid values 1 - 12): %d. " + _BYPASS + "', kf_md.m)) "
+    "WHEN kf_md.d NOT BETWEEN 1 AND 31 THEN ERROR(PRINTF('[DATETIME_FIELD_OUT_OF_BOUNDS] Invalid value for "
+    "DayOfMonth (valid values 1 - 28/31): %d. " + _BYPASS + "', kf_md.d)) "
+    "WHEN kf_md.d > CASE WHEN kf_md.m IN (4, 6, 9, 11) THEN 30 WHEN kf_md.m <> 2 THEN 31 WHEN kf_md.y % 4 = 0 AND "
+    "(kf_md.y % 100 <> 0 OR kf_md.y % 400 = 0) THEN 29 ELSE 28 END THEN CASE WHEN kf_md.m = 2 AND kf_md.d = 29 "
+    "THEN ERROR(PRINTF('[DATETIME_FIELD_OUT_OF_BOUNDS] Invalid date ''February 29'' as ''%d'' is not a leap year. "
+    + _BYPASS + "', kf_md.y)) ELSE ERROR(PRINTF('[DATETIME_FIELD_OUT_OF_BOUNDS] Invalid date ''%s %d''. " + _BYPASS
+    + "', CASE kf_md.m " + " ".join(f"WHEN {i} THEN '{m}'" for i, m in enumerate(_MONTH_NAMES, 1)) + " END, kf_md.d)) "
+    "END ELSE MAKE_DATE(kf_md.y, kf_md.m, kf_md.d) END), 1)")
+
+
+# Databricks SQL's next_day of a day name Spark doesn't know (MO, MON or MONDAY, any case) stops with Spark's
+# ILLEGAL_DAY_OF_WEEK; a NULL date is NULL first, as in Spark. Each argument is read once. No cast to INTEGER: in
+# Databricks SQL it is written as an ANSI cast, whose ERROR() DuckDB's TRY refuses as volatile. Inside try() the
+# date is read with TRY_CAST and an unknown name is NULL (_TRY_NEXT_DAY), as Databricks gives.
+def _next_day_sql(read_date: str, unknown: str) -> str:
+    return ("LIST_EXTRACT(LIST_TRANSFORM([{'d': " + read_date + "(fj_arg0 AS DATE), 'w': fj_arg1}], kf_nd -> CASE WHEN kf_nd.d IS "
+            "NULL OR kf_nd.w IS NULL THEN NULL ELSE CAST(kf_nd.d + TO_DAYS((((CASE UPPER(kf_nd.w) "
+            + " ".join(f"WHEN '{n[:2]}' THEN {i} WHEN '{n[:3]}' THEN {i} WHEN '{n}' THEN {i}" for i, n in enumerate(
+                ("MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"), 1))
+            + f" ELSE {unknown} END) - ISODOW(kf_nd.d) + 6) % 7) + 1) AS DATE) END), 1)")
+
+
+_ANSI_NEXT_DAY = _next_day_sql("CAST", "ERROR(PRINTF('[ILLEGAL_DAY_OF_WEEK] Illegal input for day of week: %s.', kf_nd.w))")
+_TRY_NEXT_DAY = _next_day_sql("TRY_CAST", "NULL")
+
+
+def _inside_try(node: exp.Expression) -> bool:
+    """``node`` sits inside a try() (exp.Try), whose DuckDB TRY refuses a volatile function such as ERROR()."""
+    parent: exp.Expr | None = node.parent
+    while parent is not None:
+        if isinstance(parent, exp.Try):
+            return True
+        parent = parent.parent
+    return False
+
+
+def _dated(node: exp.Expression) -> None:
+    """A rewrite that gives a DATE, typed so for spark_complex_types: sqlglot can't type its lambda, and a map of it
+    cast to text was refused (map('k', make_date(1, 1, 1)), WR-399)."""
+    node.type = exp.DataType.build("DATE")
+    node.meta[spark_complex.TYPED] = True
+
+
 def _spark_date_results(statement: exp.Expression, ansi: bool) -> exp.Expression:
     """Spark's result types and NULLs for its date and time functions (WR-106). year, month, day,
     dayofyear, weekofyear, dayofweek, quarter, hour, minute, second, datediff and unix_date are an
@@ -384,7 +540,7 @@ def _spark_date_results(statement: exp.Expression, ansi: bool) -> exp.Expression
                     node.set("this", exp.TryCast(this=node.this.copy(), to=exp.DataType.build("DATE")))
             elif isinstance(node, exp.NextDay):
                 if node is not statement:
-                    wrap(node, _NEXT_DAY, [node.this, node.expression])
+                    _dated(wrap(node, _NEXT_DAY, [node.this, node.expression]))
             elif isinstance(node, (exp.DateTrunc, exp.TimestampTrunc)):
                 unit = node.args.get("unit")
                 trunc = isinstance(unit, exp.Literal)  # trunc(date, 'MM'); date_trunc('MM', ts) has a Var
@@ -393,7 +549,19 @@ def _spark_date_results(statement: exp.Expression, ansi: bool) -> exp.Expression
                         unit.name.upper() not in allowed or _abbreviated_unit(node, 1 if trunc else 0)):
                     wrap(node, "CAST(NULL AS DATE)" if trunc else "CAST(NULL AS TIMESTAMPTZ)", [])
             elif node.name.upper() == "MAKE_DATE" and len(node.expressions) == 3 and node is not statement:
-                wrap(node, _MAKE_DATE, list(node.expressions))
+                _dated(wrap(node, _MAKE_DATE, list(node.expressions)))
+    else:  # Databricks SQL stops on a day that doesn't exist, or a day name it doesn't know, with Spark's message
+        for call in reversed(list(statement.find_all(exp.Anonymous, exp.NextDay))):
+            held = cast(exp.Expression, call)
+            if isinstance(held, exp.NextDay):  # WR-972
+                # inside try() a day name it doesn't know is NULL, as Spark SQL's (TRY refuses an ERROR())
+                _dated(held if held is statement else wrap(held, _TRY_NEXT_DAY if _inside_try(held) else _ANSI_NEXT_DAY,
+                                                           [held.this, held.expression]))
+            elif held.name.upper() == "MAKE_DATE" and len(held.expressions) == 3:
+                # inside try() DuckDB's own MAKE_DATE stays: TRY refuses the template's ERROR() as volatile, and a
+                # date that doesn't exist is NULL there anyway, as in Databricks
+                _dated(held if held is statement or _inside_try(held) else wrap(held, _ANSI_MAKE_DATE,
+                                                                                   list(held.expressions)))
     ints = [cast(exp.Expression, n) for n in statement.find_all(*_SPARK_INTS, exp.Anonymous)
             if not isinstance(n, exp.Anonymous) or n.name.upper() == "WEEKDAY"]
     for node in ints:
@@ -455,8 +623,6 @@ SPARK_FUNCTION = "kf_spark_function"
 # Spark functions whose sqlglot DuckDB SQL answers differently or doesn't run, as DuckDB SQL that
 # answers as Spark does ({0}, {1} are the arguments). Lambda names can't clash with a column.
 _ANON_TEMPLATES = {
-    # Spark's MathUtils.pmod: the remainder, moved by the divisor only when it's negative.
-    "PMOD": "CASE WHEN ({0}) % ({1}) < 0 THEN ((({0}) % ({1})) + ({1})) % ({1}) ELSE ({0}) % ({1}) END",
     "ARRAYS_OVERLAP": "CASE WHEN ({0}) IS NULL OR ({1}) IS NULL THEN NULL WHEN LIST_HAS_ANY({0}, {1}) THEN TRUE "
                       "WHEN LEN({0}) > 0 AND LEN({1}) > 0 AND (LIST_POSITION({0}, NULL) IS NOT NULL "
                       "OR LIST_POSITION({1}, NULL) IS NOT NULL) THEN NULL ELSE FALSE END",
@@ -497,6 +663,262 @@ _ANON_TEMPLATES = {
                "''), 3), 3, '0')))[1] END))[1]",
 }
 _BROUND_PLACES = 400  # past this many places either way, a DOUBLE or DECIMAL rounds to itself or to 0
+
+
+# What Spark doesn't fold to a constant: a column (or lambda argument), a subquery, an aggregate or window, a random value
+_NOT_FOLDABLE = (exp.Column, exp.Subquery, exp.Select, exp.Rand, exp.Randn, exp.Uuid, exp.AggFunc, exp.Window)
+_RANDOM_CALLS = {"RAND", "RANDN", "RANDOM", "UUID", "SHUFFLE", "MONOTONICALLY_INCREASING_ID", "SPARK_PARTITION_ID",
+                 "INPUT_FILE_NAME", "RANDSTR", "UNIFORM"}
+
+
+def _round_places(statement: exp.Expression) -> exp.Expression:
+    """round, bround, ceil and floor with a number of places written as an expression (round(x, 1 + 1),
+    round(x, CAST('2' AS INT))): Spark folds it to a constant int first, so it rounds a double's decimal text
+    there as it does for round(x, 2) (spark_decimals._double_round); here the binary value was rounded, so
+    round(0.285D, 1 + 1) was 0.28 where Spark gives 0.29. The expression is worked out once, as Spark's cast to
+    INT reads it, and written as a literal. Spark stops on places that aren't a constant (a column, a random
+    value: DATATYPE_MISMATCH.NON_FOLDABLE_INPUT), so those are refused by name."""
+    for node in list(statement.find_all(exp.Round, exp.Ceil, exp.Floor, exp.Anonymous)):
+        if isinstance(node, exp.Anonymous):
+            if node.name.upper() != "BROUND" or len(node.expressions) != 2:
+                continue
+            places, name = node.expressions[1], "bround"
+        else:
+            places, name = node.args.get("decimals"), type(node).__name__.lower()
+        if places is None:
+            continue
+        literal = places.this if isinstance(places, exp.Neg) else places
+        if isinstance(literal, exp.Literal) and not literal.is_string and literal.this.isdigit():
+            continue
+        whole_only = name in ("ceil", "floor")  # Spark's ceil and floor take only a constant int
+        if any(isinstance(n, _NOT_FOLDABLE) or (isinstance(n, exp.Anonymous) and n.name.upper() in _RANDOM_CALLS)
+               for n in places.walk()):
+            why = ("its scale must be an int literal" if whole_only else "DATATYPE_MISMATCH.NON_FOLDABLE_INPUT")
+            raise ValueError(f"{name}() with a number of places read from a column, a subquery or a random value "
+                             f"can't run, in Spark too ({why}), so nothing ran. Write "
+                             f"the number of places in the query, for example {name}(x, 2).")
+        if places.find(exp.Placeholder, exp.Parameter) is not None:
+            continue
+        value = _constant_int(places, name, whole_only)
+        if value is None:
+            folded: exp.Expression = exp.cast(exp.Null(), exp.DataType.build("INT"))
+        else:
+            folded = exp.Literal.number(abs(value))
+            if value < 0:
+                folded = exp.Neg(this=folded)
+        places.replace(folded)
+    return statement
+
+
+def _constant_int(places: exp.Expression, name: str, whole_only: bool = False) -> int | None:
+    """The constant ``places``, cast to INT as Spark's CAST reads it ('2.7' is 2), worked out in Python from the
+    query's own text: nothing is run to fold it. Only numbers and number text written in the query, unary minus,
+    + - * / % and div, abs, length of text, and CAST to a whole number, decimal or string type are read
+    (_PlacesFold); anything else is refused by name, as Spark too folds only constants. With ``whole_only`` (ceil
+    and floor) places that aren't an int, or are NULL, are refused, as Spark stops on them: ceil(x, '2') and
+    ceil(x, 2L) don't run there."""
+    try:
+        with decimal.localcontext(prec=200):  # past the default 28 digits; _MOST_DIGITS keeps numbers far smaller
+            value, kind = _PlacesFold().fold(places)
+            whole = _PlacesFold.to_int(value, kind)
+    except (_NotFolded, ArithmeticError, ValueError):
+        raise ValueError(f"{name}()'s number of places can be worked out on this PC only from numbers written in the "
+                         "query (with + - * / %, div, abs, length of text and CAST to a number or string type), so nothing "
+                         f"ran. Write the number of places in the query, for example {name}(x, 2).") from None
+    if whole_only and (kind != "int" or whole is None):
+        raise ValueError(f"{name}() takes its number of places only as a whole number of type int, and Spark stops on "
+                         f"this one too (the scale must be an int literal), so nothing ran. Write the number of places "
+                         f"in the query, for example {name}(x, 2).")
+    return whole
+
+
+class _NotFolded(Exception):
+    """Places this module doesn't fold in Python: a call, a column, a type or a size it doesn't read."""
+
+
+_WHOLE_BITS = {exp.DataType.Type.TINYINT: 8, exp.DataType.Type.SMALLINT: 16, exp.DataType.Type.INT: 32,
+               exp.DataType.Type.BIGINT: 64}
+_WHOLE_NAMES = {8: "tinyint", 16: "smallint", 32: "int", 64: "bigint"}
+_TEXT_TYPES = (exp.DataType.Type.TEXT, exp.DataType.Type.VARCHAR, exp.DataType.Type.CHAR)
+_NUMBER_TEXT = re.compile(r"[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?")
+
+
+def _text_number(text: str) -> decimal.Decimal | None:
+    """Number text as Spark reads it for a cast, or None when it isn't one. Its exponent is checked before the
+    number is ever written out in full: text such as '1e999999999' would take minutes and gigabytes as an int,
+    so a number past 10^60 is refused (_NotFolded), as places that big round nothing anyway."""
+    text = text.strip()
+    if len(text) > 60 or not _NUMBER_TEXT.fullmatch(text):
+        return None
+    number = decimal.Decimal(text)
+    if number and abs(number.adjusted()) > 60:
+        raise _NotFolded
+    return number
+
+
+class _PlacesFold:
+    """Spark's (ANSI off) value and type of a constant number of places, worked out in Python. Values are
+    int (tinyint..bigint), decimal.Decimal (decimal), float (double), str (string) or None (NULL)."""
+
+    _MOST_DEPTH = 50  # nesting read; deeper places are refused by name
+    _MOST_DIGITS = 60  # a decimal or whole number this long is refused rather than worked out
+
+    def fold(self, node: exp.Expression, depth: int = 0) -> tuple[Any, str]:
+        if depth > self._MOST_DEPTH:
+            raise _NotFolded
+        if isinstance(node, exp.Paren):
+            return self.fold(node.this, depth + 1)
+        if isinstance(node, exp.Null):
+            return None, "null"
+        if isinstance(node, exp.Literal):
+            return self._literal(node)
+        if isinstance(node, exp.Neg):
+            value, kind = self._number(*self.fold(node.this, depth + 1))
+            return (None if value is None else self._fits(-value, kind)), kind
+        if isinstance(node, (exp.Cast, exp.TryCast)):
+            return self._cast(*self.fold(node.this, depth + 1), node.to)
+        if isinstance(node, exp.Abs):
+            value, kind = self._number(*self.fold(node.this, depth + 1))
+            return (None if value is None else self._fits(abs(value), kind)), kind
+        if isinstance(node, exp.Length):
+            value, kind = self.fold(node.this, depth + 1)
+            if kind not in ("string", "null"):
+                raise _NotFolded  # Spark's length of a number reads its text: not folded here
+            return (None if value is None else len(value)), "int"
+        if isinstance(node, (exp.Add, exp.Sub, exp.Mul, exp.Div, exp.Mod, exp.IntDiv)):
+            return self._arithmetic(node, self.fold(node.this, depth + 1), self.fold(node.expression, depth + 1))
+        raise _NotFolded
+
+    def _literal(self, node: exp.Literal) -> tuple[Any, str]:
+        text = node.this
+        if node.is_string:
+            return text, "string"
+        if len(text) > self._MOST_DIGITS:
+            raise _NotFolded
+        if text.isdigit():
+            whole = int(text)
+            return (whole, "int") if whole < 2**31 else (whole, "bigint") if whole < 2**63 else (
+                decimal.Decimal(whole), "decimal")
+        if re.fullmatch(r"\d*\.\d*", text) and text != ".":
+            return decimal.Decimal(text), "decimal"
+        if _NUMBER_TEXT.fullmatch(text):
+            return self._fits(float(text), "double"), "double"  # 1e999 is Infinity: refused
+        raise _NotFolded
+
+    @staticmethod
+    def _number(value: Any, kind: str) -> tuple[Any, str]:
+        """Text in arithmetic is read as a double, as Spark's (ANSI off) implicit cast does."""
+        if kind == "string":
+            number = _text_number(value) if isinstance(value, str) else None
+            return (None if number is None else float(number)), "double"
+        return value, kind
+
+    @staticmethod
+    def _fits(value: Any, kind: str) -> Any:
+        """An int-typed result past its type's range wraps in Spark: refused here instead."""
+        bits = {v: k for k, v in _WHOLE_NAMES.items()}.get(kind)
+        if bits is not None and not -2**(bits - 1) <= value < 2**(bits - 1):
+            raise _NotFolded
+        if isinstance(value, float) and value != value or value in (float("inf"), float("-inf")):
+            raise _NotFolded
+        return value
+
+    def _arithmetic(self, node: exp.Expression, left: tuple[Any, str], right: tuple[Any, str]) -> tuple[Any, str]:
+        (a, ka), (b, kb) = self._number(*left), self._number(*right)
+        kinds = {ka, kb} - {"null"}
+        if isinstance(node, exp.IntDiv):
+            kind = "bigint"
+        elif "double" in kinds:
+            kind = "double"
+        elif isinstance(node, exp.Div):
+            kind = "decimal" if "decimal" in kinds else "double"
+        elif "decimal" in kinds:
+            kind = "decimal"
+        else:
+            bits = max((b_ for b_, n in _WHOLE_NAMES.items() if n in kinds), default=32)
+            kind = _WHOLE_NAMES[bits]
+        if a is None or b is None:
+            return None, kind
+        if kind == "double":
+            a, b = float(a), float(b)
+        elif kind == "decimal" or isinstance(node, (exp.Div, exp.IntDiv)):
+            a, b = decimal.Decimal(a), decimal.Decimal(b)
+        if isinstance(node, (exp.Div, exp.Mod, exp.IntDiv)) and b == 0:
+            return None, kind  # Spark (ANSI off) gives NULL
+        if isinstance(node, exp.Add):
+            out = a + b
+        elif isinstance(node, exp.Sub):
+            out = a - b
+        elif isinstance(node, exp.Mul):
+            out = a * b
+        elif isinstance(node, exp.Div):
+            out = a / b
+        elif isinstance(node, exp.IntDiv):
+            out = int(a / b)  # truncated toward zero, as Java's
+        elif isinstance(a, float):
+            out = math.fmod(a, b)  # the dividend's sign, as Java's %
+        else:
+            out = decimal.Decimal(a) % decimal.Decimal(b)  # Decimal's % keeps the dividend's sign too
+            out = int(out) if kind not in ("decimal",) else out
+        if isinstance(out, decimal.Decimal) and len(out.as_tuple().digits) > self._MOST_DIGITS:
+            raise _NotFolded
+        if kind == "double" and not isinstance(out, float):
+            out = float(out)
+        return self._fits(out, kind), kind
+
+    def _cast(self, value: Any, kind: str, to: exp.DataType) -> tuple[Any, str]:
+        bits = _WHOLE_BITS.get(to.this)
+        if bits is not None:
+            name = _WHOLE_NAMES[bits]
+            whole = self.to_int(value, kind, bits)
+            return whole, name
+        if to.this == exp.DataType.Type.DECIMAL:
+            sizes = [int(p.this.name) for p in to.expressions if isinstance(p.this, exp.Literal)]
+            precision, scale = (sizes + [10, 0][len(sizes):])[:2]
+            number = self._decimal(value, kind)
+            if number is None:
+                return None, "decimal"
+            number = number.quantize(decimal.Decimal(1).scaleb(-scale), rounding=decimal.ROUND_HALF_UP)
+            exponent = number.as_tuple().exponent
+            places = -exponent if isinstance(exponent, int) and exponent < 0 else 0
+            return (None if len(number.as_tuple().digits) - places > precision - scale else number), "decimal"
+        if to.this in _TEXT_TYPES:
+            if value is None or kind == "string":
+                return value, "string"
+            if kind == "double":
+                raise _NotFolded  # Java's double text isn't written here
+            return str(value), "string"
+        raise _NotFolded
+
+    @staticmethod
+    def _decimal(value: Any, kind: str) -> decimal.Decimal | None:
+        if value is None:
+            return None
+        if kind == "string":
+            return _text_number(value)
+        if isinstance(value, float):
+            raise _NotFolded
+        return decimal.Decimal(value)
+
+    @staticmethod
+    def to_int(value: Any, kind: str, bits: int = 32) -> int | None:
+        """``value`` cast to a whole number of ``bits`` as Spark's CAST (ANSI off) reads it: truncated toward zero;
+        text that isn't a number, or a number past the type's range read from text, is NULL; any other number past
+        the range wraps in Spark and is refused here."""
+        if value is None:
+            return None
+        if kind == "string":
+            number = _text_number(value)
+            if number is None:
+                return None
+            whole = int(number)
+            return whole if -2**(bits - 1) <= whole < 2**(bits - 1) else None
+        if isinstance(value, float) and (value != value or value in (float("inf"), float("-inf"))):
+            raise _NotFolded
+        whole = int(value)  # int() of a float or Decimal truncates toward zero
+        if not -2**(bits - 1) <= whole < 2**(bits - 1):
+            raise _NotFolded
+        return whole
 
 
 def _bround(places: int) -> str:
@@ -552,10 +974,12 @@ _EXCEPT = ("CASE WHEN ({0}) IS NULL OR ({1}) IS NULL THEN NULL ELSE LIST_FILTER(
 
 # zip_with, map_filter, transform_values and transform_keys (#1371). Each user lambda argument is bound
 # to its value by a one-item LIST_TRANSFORM ({1} is the bound body), so the body keeps its own names.
-# zip_with pads the shorter array with NULL and is NULL when either array is; transform_keys refuses a
+# zip_with reads each array once, through kf_z (WR-363, Security review), pads the shorter array with NULL and is
+# NULL when either array is; transform_keys refuses a
 # NULL or repeated key, as Databricks does (NULL_MAP_KEY, DUPLICATED_MAP_KEY).
-_ZIP_WITH = ("CASE WHEN ({0}) IS NULL OR ({1}) IS NULL THEN NULL ELSE LIST_TRANSFORM(RANGE(1, GREATEST(LEN({0}), "
-             "LEN({1})) + 1), kf_i -> (LIST_TRANSFORM([{{'a': ({0})[kf_i], 'b': ({1})[kf_i]}}], kf_p -> {2}))[1]) END")
+_ZIP_WITH = ("(LIST_TRANSFORM([{{'a': {0}, 'b': {1}}}], kf_z -> CASE WHEN kf_z.a IS NULL OR kf_z.b IS NULL THEN NULL "
+             "ELSE LIST_TRANSFORM(RANGE(1, GREATEST(LEN(kf_z.a), LEN(kf_z.b)) + 1), kf_i -> "
+             "(LIST_TRANSFORM([{{'a': kf_z.a[kf_i], 'b': kf_z.b[kf_i]}}], kf_p -> {2}))[1]) END))[1]")
 _MAP_FILTER = "MAP_FROM_ENTRIES(LIST_FILTER(MAP_ENTRIES({0}), kf_p -> {1}))"
 _TRANSFORM_VALUES = "MAP_FROM_ENTRIES(LIST_TRANSFORM(MAP_ENTRIES({0}), kf_p -> {{'key': kf_p.key, 'value': {1}}}))"
 _TRANSFORM_KEYS = ("(LIST_TRANSFORM([LIST_TRANSFORM(MAP_ENTRIES({0}), kf_p -> {{'key': {1}, 'value': kf_p.value}})], "
@@ -621,8 +1045,6 @@ def _no_reserved_names(statement: exp.Expression) -> None:
             continue   # EXISTS (SELECT ...) is a subquery, not the rewritten exists(array, x -> ...)
         if isinstance(call, exp.ArraySort) and not isinstance(call.args.get("expression"), exp.Lambda):
             continue   # array_sort without a comparator isn't wrapped in lambdas
-        if isinstance(call, exp.Reduce) and call.args.get("finish") is None:
-            continue   # aggregate without finish is left as sqlglot writes it
         for ident in call.find_all(exp.Identifier):
             if ident.name.lower().startswith("kf_"):
                 raise ValueError(f"The name {ident.name} can't be used inside this function on this PC: names "
@@ -656,31 +1078,87 @@ def _higher_order(node: exp.Anonymous) -> exp.Expression | None:
     func = args[-1] if args else None
     if len(args) != count or not isinstance(func, exp.Lambda) or len(func.expressions) != 2:
         return None
-    text = template.format(*(duckdb_sql(a) for a in args[:-1]), _bind(func, values))
-    return cast(exp.Expression, sqlglot.parse_one(text, read="duckdb"))
+    # the person's nodes go in, not their text, so a[n] in the lambda keeps spark_complex's index mark (WR-363);
+    # only the body sits inside the template's lambdas (zip_with reads its arrays once, through kf_z)
+    depth = _deeper([func], _LEVEL_DEEPER if name == "ZIP_WITH" else _LEVEL)
+    text = template.format(*(f"fj_arg{i}" for i in range(count - 1)), _bound(func, values, f"fj_arg{count - 1}"))
+    written = _with_args(text, [*args[:-1], _bound_body(func)])
+    written.meta[_REDUCE_DEPTH] = depth
+    return written
 
 
 # aggregate/reduce with a finish lambda. DuckDB's LIST_REDUCE keeps the accumulator in the elements'
 # type, so the start rides in front of the elements as {s: start} and each step makes a new {s: ...};
 # a merge that returns another type than start is refused, as Spark refuses it, rather than cast.
-_REDUCE_FINISH = ("CASE WHEN ({0}) IS NULL THEN NULL ELSE (LIST_TRANSFORM([LIST_REDUCE(LIST_CONCAT("
-                  "[{{'s': {1}, 'x': NULL}}], LIST_TRANSFORM({0}, kf_e -> {{'s': NULL, 'x': kf_e}})), "
+# the array is read once, through kf_arr, so a nested aggregate grows linearly (WR-350, Security review)
+_REDUCE_FINISH = ("(LIST_TRANSFORM([{0}], kf_arr -> CASE WHEN kf_arr IS NULL THEN NULL ELSE (LIST_TRANSFORM([LIST_REDUCE("
+                  "LIST_CONCAT([{{'s': {1}, 'x': NULL}}], LIST_TRANSFORM(kf_arr, kf_e -> {{'s': NULL, 'x': kf_e}})), "
                   "(kf_a, kf_b) -> {{'s': (LIST_TRANSFORM([{2}], kf_m -> CASE WHEN TYPEOF(kf_m) = TYPEOF(kf_a.s) "
                   "THEN kf_m ELSE ERROR('aggregate''s merge lambda returns another type than its start value, which "
                   "Databricks refuses. Cast the start value to the type merge returns.') END))[1], 'x': NULL}}).s], "
-                  "kf_f -> {3}))[1] END")
+                  "kf_f -> {3}))[1] END))[1]")
 
 
 def _reduce_finish(node: exp.Reduce) -> exp.Expression | None:
-    """aggregate/reduce with a finish lambda, whose accumulator may be another type than the elements
-    (a struct, say): NULL for a NULL array, as in Spark, which doesn't call finish then."""
+    """aggregate/reduce, whose accumulator may be another type than the elements (a struct, a string over
+    numbers, a number over VARIANTs): NULL for a NULL array, as in Spark, which doesn't call finish then.
+    Without a finish lambda the accumulator is the answer (WR-350: DuckDB's LIST_REDUCE keeps its accumulator
+    in the elements' type, so aggregate(array(1, 2), '', ...) stopped with a binder error)."""
     merge, finish = node.args.get("merge"), node.args.get("finish")
-    if not (isinstance(finish, exp.Lambda) and len(finish.expressions) == 1
+    if not ((finish is None or isinstance(finish, exp.Lambda) and len(finish.expressions) == 1)
             and isinstance(merge, exp.Lambda) and len(merge.expressions) == 2):
         return None
-    text = _REDUCE_FINISH.format(duckdb_sql(node.this), duckdb_sql(node.args["initial"]),
-                                 _bind(merge, ("kf_a.s", "kf_b.x")), _bind(finish, ("kf_f",)))
-    return cast(exp.Expression, sqlglot.parse_one(text, read="duckdb"))
+    # the person's nodes themselves go in, not their text, so a[n] in merge keeps spark_complex's index mark
+    # (read from 0, and out of range as each engine does), as it did before aggregate was written this way
+    # the start, merge and finish all sit inside the template's lambdas (only the array is outside them)
+    depth = _deeper([node.args["initial"], merge, finish])
+    args = [node.this, node.args["initial"], _bound_body(merge)]
+    if finish is not None:
+        args.append(_bound_body(finish))
+    text = _REDUCE_FINISH.format("fj_arg0", "fj_arg1", _bound(merge, ("kf_a.s", "kf_b.x"), "fj_arg2"),
+                                 "kf_f" if finish is None else _bound(finish, ("kf_f",), "fj_arg3"))
+    written = _with_args(text, args)
+    written.meta[_REDUCE_DEPTH] = depth
+    return written
+
+
+_REDUCE_DEPTH = "kf_reduce_depth"
+# rewrites whose template lambdas hold the person's own nodes (aggregate's start, merge and finish; the lambda bodies of
+# zip_with, map_filter, transform_values, transform_keys, map_zip_with and array_sort), inside one another: 3 bind in
+# 0.3 s; 4 can take GBs. One count covers a mix of them (WR-363, Security review). Counted in half levels (WR-365)
+_LEVEL, _LEVEL_DEEPER = 2, 3
+_REDUCE_MOST = 3 * _LEVEL
+
+
+def _deeper(inside: list[exp.Expression | None], levels: int = _LEVEL) -> int:
+    """How deep a rewrite whose template lambdas hold ``inside`` sits, in half levels: ``levels`` more than the
+    deepest such rewrite in them. Past _REDUCE_MOST it is refused (TOO_DEEP), as DuckDB's bind of these nested
+    lambdas grows past it. zip_with and array_sort's comparator hold the body a lambda deeper, so they count one and
+    a half (_LEVEL_DEEPER, WR-365): three of them in one another's body took 1.2 to 1.8 GB and 3 to 4.5 s on DuckDB
+    2.0, so two are the most, where three aggregates still are."""
+    depth = levels + max((n.meta.get(_REDUCE_DEPTH, 0) for f in inside if f is not None for n in f.find_all(exp.Expression)),
+                    default=0)
+    if depth > _REDUCE_MOST:
+        raise ValueError(sql_dialects.TOO_DEEP)
+    return depth
+
+
+def _bound_body(func: exp.Lambda) -> exp.Expression:
+    """``func``'s body, its arguments quoted (as _bind does), for _bound's template to take as a node."""
+    names = {param.name.lower() for param in func.expressions}
+    body = func.this.copy()
+    for ident in [body, *body.find_all(exp.Identifier)]:
+        if isinstance(ident, exp.Identifier) and ident.name.lower() in names:
+            ident.set("quoted", True)
+    return body
+
+
+def _bound(func: exp.Lambda, values: tuple[str, ...], body: str) -> str:
+    """_bind's text, with ``body`` (a placeholder for the node from _bound_body) in place of the body's text."""
+    text = body
+    for param, value in reversed(list(zip(func.expressions, values, strict=True))):
+        text = f"(LIST_TRANSFORM([{value}], {duckdb_sql(exp.to_identifier(param.name, quoted=True))} -> {text}))[1]"
+    return text
 
 
 # array_sort(a, (left, right) -> ...) as Spark's stable sort with that comparator: each element's place
@@ -708,8 +1186,12 @@ def _array_sort_by(node: exp.Expression) -> exp.Expression | None:
     func = node.args.get("expression") if isinstance(node, exp.ArraySort) else None
     if not isinstance(func, exp.Lambda) or len(func.expressions) != 2:
         return None
-    text = _ARRAY_SORT_BY.format(duckdb_sql(node.this), _bind(func, ("kf_l[kf_j]", "kf_x")))
-    return cast(exp.Expression, sqlglot.parse_one(text, read="duckdb"))
+    # the nodes go in, not their text, so a[n] in the comparator keeps its index mark (WR-363)
+    depth = _deeper([func], _LEVEL_DEEPER)
+    written = _with_args(_ARRAY_SORT_BY.format("fj_arg0", _bound(func, ("kf_l[kf_j]", "kf_x"), "fj_arg1")),
+                         [node.this, _bound_body(func)])
+    written.meta[_REDUCE_DEPTH] = depth
+    return written
 
 
 def _arity(template: str) -> int:
@@ -768,8 +1250,12 @@ def _spark_functions(databricks: bool, statement: exp.Expression) -> exp.Express
     for node in reversed(found):
         if isinstance(node, exp.MapContainsKey):
             # Spark's map_contains_key is array_contains(map_keys(m), k), NULL key included; sqlglot
-            # writes the map and the key the other way round (#1325).
-            node.replace(_from_template("ARRAY_CONTAINS(MAP_KEYS({0}), {1})", [node.this, node.args["key"]]))
+            # writes the map and the key the other way round (#1325). A NULL key is NULL even for an empty
+            # map, where DuckDB 2.0.1's list_contains says false. The map is still read first, so a NULL key
+            # inside it stops the query as in Spark.
+            node.replace(_from_template_once(
+                "(ARRAY_CONTAINS(MAP_KEYS({0}), {1}) OR CASE WHEN {1} IS NULL THEN NULL ELSE FALSE END)",
+                [node.this, node.args["key"]]))
         elif isinstance(node, exp.DayOfWeek):
             node.replace(exp.paren(exp.Add(this=node.copy(), expression=exp.Literal.number(1))))
         elif isinstance(node, _SORTS) and (sorted_by := _array_sort_by(node)) is not None:
@@ -779,9 +1265,12 @@ def _spark_functions(databricks: bool, statement: exp.Expression) -> exp.Express
             if nulls_first is not None:
                 asc = node.args.get("asc")
                 up = asc is None or asc.this
-                node.replace(exp.Anonymous(this="LIST_SORT", expressions=[
+                sorted_call = exp.Anonymous(this="LIST_SORT", expressions=[
                     node.this, exp.Literal.string("ASC" if up else "DESC"),
-                    exp.Literal.string("NULLS FIRST" if nulls_first else "NULLS LAST")]))
+                    exp.Literal.string("NULLS FIRST" if nulls_first else "NULLS LAST")])
+                # spark_ordering's marks, for when the sort is itself compared or sorted
+                sorted_call.meta.update({k: v for k, v in node.meta.items() if k.startswith("kf_order")})
+                node.replace(sorted_call)
         elif isinstance(node, exp.Quantile) and not isinstance(node, exp.ApproxQuantile):
             node.replace(exp.Anonymous(this="QUANTILE_CONT", expressions=[node.this, node.args["quantile"]]))
         elif isinstance(node, exp.ArrayDistinct):
@@ -804,6 +1293,8 @@ def _spark_functions(databricks: bool, statement: exp.Expression) -> exp.Express
             name, args = str(node.this).upper(), list(node.expressions)
             rewritten = _higher_order(node)
             if rewritten is not None:
+                if node.meta.get("kf_complex_arg"):  # spark_complex._ARG: a text cast's map stays its argument (WR-392)
+                    rewritten.meta["kf_complex_arg"] = True
                 node.replace(rewritten)
                 continue
             if name == "BROUND" and len(args) == 1:
@@ -834,6 +1325,8 @@ def _spark_functions(databricks: bool, statement: exp.Expression) -> exp.Express
                 negated = exp.Lambda(this=exp.Not(this=exp.paren(args[1].this.copy())),
                                      expressions=[e.copy() for e in args[1].expressions])
                 node.replace(exp.Not(this=exp.paren(_from_template(_EXISTS, [args[0], negated]))))
+            elif name == "PMOD" and len(args) == 2:
+                node.replace(_pmod(args[0], args[1]))
             elif name in _ANON_TEMPLATES and len(args) == _arity(_ANON_TEMPLATES[name]):
                 written = (_from_template_once if name in _ARRAY_SETS else _from_template)(_ANON_TEMPLATES[name], args)
                 written.meta[SPARK_FUNCTION] = name  # spark_decimals types pmod by Spark's Remainder rule
@@ -1464,7 +1957,7 @@ def _ansi_overflow(value: str, whole_part: str, duck_type: str, spark_type: str)
     digits = (f"CASE WHEN typeof({value}) = 'FLOAT' THEN TRY_CAST((LIST_TRANSFORM([TRY_CAST({value} AS FLOAT)], "
               f"lambda kf_f: list_filter([{shortest}], lambda kf_t: TRY_CAST(kf_t AS FLOAT) = kf_f)[1]))[1] AS "
               f"DOUBLE) ELSE {number} END")
-    as_java = f"(LIST_TRANSFORM([{digits}], lambda kf_j: {spark_builtins_sql.java_double_text('kf_j')}))[1]"
+    as_java = f"(LIST_TRANSFORM([{digits}], lambda kf_j: {spark_builtins_sql.java_double_text('kf_j', kind='DOUBLE')}))[1]"
     # Java's text once (it is long): a finite double's is followed by D; a float's, NaN and an infinity are bare
     shown = (f"{as_java} || CASE WHEN typeof({value}) = 'FLOAT' OR isnan({number}) OR isinf({number}) THEN '' "
              "ELSE 'D' END")
@@ -1523,7 +2016,7 @@ def spark_decimal_cast(value: str, precision: int, scale: int, mode: str) -> str
     pass a column, a literal or a lambda's name."""
     duck = f"DECIMAL({precision}, {scale})"
     string = _decimal_text_read(f"CAST({value} AS VARCHAR)", precision, scale, mode, number=False)
-    java = spark_builtins_sql.java_double_text(f"TRY_CAST({value} AS DOUBLE)")
+    java = spark_builtins_sql.java_double_text(f"TRY_CAST({value} AS DOUBLE)", kind="DOUBLE")
     # the double's text is bound once: the read names it many times
     double = (f"CASE WHEN NOT isfinite(TRY_CAST({value} AS DOUBLE)) THEN NULL ELSE (LIST_TRANSFORM([{java}], "
               f"lambda kf_dt: {_decimal_text_read('kf_dt', precision, scale, mode, number=True)}))[1] END")
@@ -1603,6 +2096,144 @@ def _may_be_text(node: exp.Expr) -> bool:
 
 
 _WIDTHS = {"TINYINT": 8, "SMALLINT": 16, "INTEGER": 32, "BIGINT": 64}
+
+
+_DOUBLE_CASTS = {exp.DataType.Type.DOUBLE: "DOUBLE", exp.DataType.Type.FLOAT: "FLOAT"}
+
+
+# Spark trims the bytes up to space and DEL from both ends of text it casts to a boolean (UTF8String.trimAll),
+# so ' true' is true; DuckDB's cast reads it as no boolean (WR-975). RE2's [:cntrl:] is 0x00-0x1F and 0x7F.
+_SPARK_BOOLEAN_PAD = re.compile(r"^[\x00-\x20\x7f]+|[\x00-\x20\x7f]+$")
+_BOOLEAN_WORDS = ("true", "t", "yes", "y", "1", "false", "f", "no", "n", "0")
+
+
+_BINARY_BOOLEAN = ("'[DATATYPE_MISMATCH.CAST_WITHOUT_SUGGESTION] A binary value cannot be cast to a boolean, in Spark "
+                   "too, so nothing ran. Compare its bytes instead, for example b = X''01''.'")  # BINARY_BOOLEAN in SQL
+
+
+def spark_boolean_cast(value: str, mode: str, refuse_binary: bool = True) -> str:
+    """CAST(value AS BOOLEAN) as Spark casts text: trimmed first. Text that is still no boolean goes to the
+    cast as written, so an error names the value as Spark does; binary is refused by name, as Spark refuses it
+    in every mode (WR-977), except inside try(), where DuckDB 2 refuses an ERROR(); anything else is DuckDB's
+    cast."""
+    cast = "CAST" if mode == "ansi" else "TRY_CAST"
+    binary = f"WHEN typeof({value}) = 'BLOB' THEN ERROR({_BINARY_BOOLEAN}) " if refuse_binary else ""
+    return (f"CASE WHEN typeof({value}) = 'VARCHAR' THEN COALESCE(TRY_CAST(regexp_replace(CAST({value} AS VARCHAR), "
+            f"'^[[:cntrl:] ]+|[[:cntrl:] ]+$', '', 'g') AS BOOLEAN), {cast}({value} AS BOOLEAN)) "
+            f"{binary}ELSE {cast}({value} AS BOOLEAN) END")
+
+
+def _text_to_boolean(source: Any, to: Any, kinds: tuple[Any, ...] | None = None) -> bool:
+    """Whether a cast from ``source`` (a type) to ``to`` reads text (or a type of ``kinds``) as a boolean somewhere
+    inside an array, map or struct, with the two shapes alike (Spark casts a struct field by field, in order)."""
+    if not isinstance(source, exp.DataType) or not isinstance(to, exp.DataType):
+        return False
+    if to.this == exp.DataType.Type.BOOLEAN:
+        return source.this in (kinds or _TEXT_CASTS)
+    if to.this != source.this or to.this not in _NESTED_CASTS or len(to.expressions) != len(source.expressions):
+        return False
+    return any(_text_to_boolean(_part_type(s), _part_type(t), kinds)
+               for s, t in zip(source.expressions, to.expressions, strict=True))
+
+
+def text_key_to_boolean(source: Any, to: Any) -> bool:
+    """Whether a cast from ``source`` to ``to`` reads a map's text keys as booleans, at any depth: Spark refuses it
+    with ANSI off and in try_cast, since a key that isn't a boolean would be NULL (Cast.canCast's forceNullable,
+    WR-977). Only a key that is text itself: forceNullable is false for an array or a struct of text, so
+    MAP<ARRAY<STRING>, INT> to MAP<ARRAY<BOOLEAN>, INT> casts (WR-979)."""
+    if not isinstance(source, exp.DataType) or not isinstance(to, exp.DataType) or to.this != source.this \
+            or to.this not in _NESTED_CASTS or len(to.expressions) != len(source.expressions):
+        return False
+    key, to_key = source.expressions[0], to.expressions[0]
+    if to.this == exp.DataType.Type.MAP and isinstance(key, exp.DataType) and isinstance(to_key, exp.DataType) \
+            and to_key.this == exp.DataType.Type.BOOLEAN and key.this in _TEXT_CASTS:
+        return True
+    return any(text_key_to_boolean(_part_type(s), _part_type(t))
+               for s, t in zip(source.expressions, to.expressions, strict=True))
+
+
+BINARY_BOOLEAN = ("[DATATYPE_MISMATCH.CAST_WITHOUT_SUGGESTION] A binary value cannot be cast to a boolean, in Spark "
+                  "too, so nothing ran. Compare its bytes instead, for example b = X'01'.")
+TEXT_KEY_BOOLEAN = ("[DATATYPE_MISMATCH.CAST_WITHOUT_SUGGESTION] A map's text keys cannot be cast to booleans here, "
+                    "in Spark too, since a key that isn't a boolean would be NULL, so nothing ran. Cast the keys with "
+                    "map_from_arrays(transform(map_keys(m), k -> CAST(k AS BOOLEAN)), map_values(m)).")
+
+
+_NESTED_CASTS = (exp.DataType.Type.ARRAY, exp.DataType.Type.MAP, exp.DataType.Type.STRUCT)
+
+
+def _part_type(part: Any) -> Any:
+    """An element's, key's or value's type, or a struct field's (a ColumnDef's kind)."""
+    return part.args.get("kind") if isinstance(part, exp.ColumnDef) else part
+
+
+def spark_nested_boolean_cast(value: str, source: exp.DataType, to: exp.DataType, mode: str, depth: int = 0,
+                              refuse_binary: bool = True) -> str:
+    """CAST(value AS ARRAY<BOOLEAN>), a map's or a struct's, as Spark casts each text part: trimmed first
+    (spark_boolean_cast, WR-977). Parts that read no text as a boolean keep DuckDB's cast; a struct is read
+    field by field in order and takes the target's field names."""
+    if to.this == exp.DataType.Type.BOOLEAN:
+        return spark_boolean_cast(value, mode, refuse_binary)
+    if not _text_to_boolean(source, to):
+        return f"CAST({value} AS {duckdb_sql(to)})"
+    x = f"kf_bool{depth}"
+    if to.this == exp.DataType.Type.ARRAY:
+        body = spark_nested_boolean_cast(x, source.expressions[0], to.expressions[0], mode, depth + 1, refuse_binary)
+        return f"LIST_TRANSFORM({value}, {x} -> {body})"
+    if to.this == exp.DataType.Type.MAP:
+        key = spark_nested_boolean_cast(f"{x}.key", source.expressions[0], to.expressions[0], mode, depth + 1, refuse_binary)
+        held = spark_nested_boolean_cast(f"{x}.value", source.expressions[1], to.expressions[1], mode, depth + 1, refuse_binary)
+        return f"MAP_FROM_ENTRIES(LIST_TRANSFORM(MAP_ENTRIES({value}), {x} -> {{'key': {key}, 'value': {held}}}))"
+    fields = []
+    for s, t in zip(source.expressions, to.expressions, strict=True):
+        name = s.name.replace("'", "''")
+        part = spark_nested_boolean_cast(f"struct_extract({x}, '{name}')", _part_type(s), _part_type(t), mode,
+                                         depth + 1, refuse_binary)
+        fields.append(f"'{t.name.replace(chr(39), chr(39) * 2)}': {part}")
+    # the struct is read once, through a one-element list, so a struct inside a struct doesn't repeat its path
+    return (f"LIST_EXTRACT(LIST_TRANSFORM([{value}], {x} -> CASE WHEN {x} IS NULL THEN NULL "
+            f"ELSE {{{', '.join(fields)}}} END), 1)")
+
+
+_JAVA_DOUBLE = re.compile(r"[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
+_JAVA_HEX_DOUBLE = re.compile(r"[+-]?0[xX](?:[0-9a-fA-F]+\.?[0-9a-fA-F]*|\.[0-9a-fA-F]+)[pP][+-]?[0-9]+")
+
+
+def java_double_literal(text: str) -> str | None:
+    """Text written in the query, read as spark_double_cast reads it: the text DuckDB's cast reads as the same
+    number, None for text that isn't a number, or "" for a hexadecimal double past what this PC reads (left to
+    spark_double_cast, which refuses it by name as the query runs)."""
+    trimmed = re.sub(r"^[\x00-\x20]+|[\x00-\x20]+$", "", text)
+    lowered = trimmed.lower()
+    if lowered in ("inf", "+inf", "infinity", "+infinity"):
+        return "Infinity"
+    if lowered in ("-inf", "-infinity"):
+        return "-Infinity"
+    if lowered == "nan" or trimmed in ("+NaN", "-NaN"):
+        return "NaN"
+    number = trimmed[:-1] if trimmed[-1:] in ("d", "D", "f", "F") else trimmed
+    if _JAVA_DOUBLE.fullmatch(number):
+        return number
+    if _JAVA_HEX_DOUBLE.fullmatch(number):
+        return ""  # its digits and exponent are checked where the SQL reads it
+    return None
+
+
+def spark_double_cast(value: str, duck_type: str, mode: str, float_from_double: bool = False) -> str:
+    """DuckDB SQL casting ``value`` to a DOUBLE or FLOAT as Spark does: text as Java's Double.parseDouble reads it
+    (spark_text_compare.double_text), so '1.5d', ' 1.5 ' and '0x1p3' are numbers and '1_000' is NULL; DuckDB gave
+    NULL for '1.5d' and 1000 for '1_000'. ``mode`` is as for spark_integer_cast: text that isn't a number is NULL,
+    or with "ansi" (Databricks SQL's CAST) an error. Any other type keeps DuckDB's own cast, but with
+    ``float_from_double`` a DOUBLE cast to a FLOAT is +-Infinity past FLOAT's range, as Java's d2f gives (WR-931)."""
+    from .spark_text_compare import double_text
+    invalid = "NULL"
+    if mode == "ansi":
+        invalid = ("CAST(ERROR('[CAST_INVALID_INPUT] The value ''' || left(kf_dbl, 200) || ''' of the type \"STRING\" "
+                   f"cannot be cast to \"{duck_type}\" because it is malformed. Use try_cast to tolerate malformed "
+                   f"input and return NULL instead.') AS {duck_type})")
+    cast_ = "CAST" if mode == "ansi" else "TRY_CAST"
+    other = spark_float_cast(value, mode) if float_from_double else f"{cast_}({value} AS {duck_type})"
+    return f"CASE WHEN typeof({value}) = 'VARCHAR' THEN {double_text(value, duck_type, invalid)} ELSE {other} END"
 
 
 def _java_narrowed(number: str, duck_type: str, from_double: bool = False) -> str:
@@ -1736,7 +2367,7 @@ _NESTED_DECIMAL_TEXT = ("'A cast to string of an array, map or struct holding a 
                         "DataFrame as a temp view and cast it in spark.sql, or run the cell in Fabric.'")
 
 
-def spark_text_cast(value: str, difference: bool = False, plain: bool | None = None) -> str:
+def spark_text_cast(value: str, difference: bool = False, plain: bool | None = None, in_concat: bool = False) -> str:
     """CAST(value AS STRING) as Spark writes it: a timestamp as the session zone's wall time with no
     offset ('2026-01-02 03:04:05', where DuckDB writes '+00' after it), a double or float as Java
     writes it ('1.0E20', where DuckDB writes '1e+20'), a decimal as Java's BigDecimal writes it
@@ -1746,28 +2377,113 @@ def spark_text_cast(value: str, difference: bool = False, plain: bool | None = N
     Spark writes the difference of two timestamps as INTERVAL '0 00:00:00.2' DAY TO SECOND, which DuckDB's
     interval doesn't carry, and DuckDB wrote 00:00:00.2. An array, map or struct is written by spark_complex_types
     from its type (WR-163, WR-165); one holding a decimal that it couldn't type is refused by name, and any other
-    is DuckDB's text. Every other type casts as DuckDB casts it."""
+    is DuckDB's text. Any other interval is refused by name too: its text needs its fields, which
+    spark_integer_casts reads from the query where it can (spark_intervals.text_sql). With ``in_concat`` (a part
+    of concat or || with text, _spark_concat_text) an array, map or struct is refused, as Spark stops on it there
+    (DATATYPE_MISMATCH). Every other type casts as DuckDB casts it."""
     java = spark_builtins_sql.java_double_text
     return (f"CASE WHEN typeof({value}) = 'TIMESTAMP WITH TIME ZONE' THEN "
             f"regexp_replace(CAST({value} AS VARCHAR), '[+-][0-9][0-9](:[0-9][0-9])?$', '') "
-            f"WHEN typeof({value}) = 'DOUBLE' THEN {java(f'TRY_CAST({value} AS DOUBLE)')} "
-            f"WHEN typeof({value}) = 'FLOAT' THEN {java(f'TRY_CAST({value} AS FLOAT)')} "
+            f"WHEN typeof({value}) = 'DOUBLE' THEN {java(f'TRY_CAST({value} AS DOUBLE)', kind='DOUBLE')} "
+            f"WHEN typeof({value}) = 'FLOAT' THEN {java(f'TRY_CAST({value} AS FLOAT)', kind='FLOAT')} "
             f"WHEN typeof({value}) LIKE 'DECIMAL(%)' THEN "
             f"{spark_builtins_sql.java_decimal_text(value, spark_builtins_sql._ANSI.get() if plain is None else plain)} "
-            + (f"WHEN typeof({value}) = 'INTERVAL' THEN CAST(ERROR({_INTERVAL_TEXT}) AS VARCHAR) " if difference else "")
+            + f"WHEN typeof({value}) = 'INTERVAL' THEN CAST(ERROR({_INTERVAL_TEXT if difference else "'" + spark_intervals.REFUSED + "'"}) AS VARCHAR) "
+            + (f"WHEN typeof({value}) LIKE '%]' OR typeof({value}) LIKE 'STRUCT(%' OR typeof({value}) LIKE 'MAP(%' "
+               f"THEN CAST(ERROR({_CONCAT_NESTED}) AS VARCHAR) " if in_concat else "")
             # one spark_complex_types couldn't type (WR-163): only an array, map or struct holds a decimal
             + f"WHEN typeof({value}) LIKE '%DECIMAL(%' THEN CAST(ERROR({_NESTED_DECIMAL_TEXT}) AS VARCHAR) "
+            # or an interval: DuckDB wrote [1 day, '02:00:00'] for concat of a DAY and an HOUR array (WR-986)
+            + f"WHEN regexp_matches(typeof({value}), '(^|[ (,])INTERVAL($|[][,)])') THEN "
+            f"CAST(ERROR('{spark_intervals.REFUSED}') AS VARCHAR) "
             + f"WHEN typeof({value}) = 'BLOB' THEN (LIST_TRANSFORM([TRY_CAST({value} AS BLOB)], lambda kf_bin: CASE WHEN kf_bin "
             f"IS NULL THEN NULL ELSE COALESCE(TRY(DECODE(kf_bin)), ERROR({_NOT_UTF8})) END))[1] "
             f"ELSE CAST({value} AS VARCHAR) END")
+
+
+_CONCAT_NESTED = ("'concat and || with text can''t take an array, a map or a struct, in Spark too (DATATYPE_MISMATCH), "
+                  "so nothing ran. Cast it to string first, for example concat(''x'', CAST(arr AS STRING)).'")
+_CONCAT_PART = ("'A part of concat or || is a double, decimal, timestamp or interval that this PC writes as other text "
+                "than Spark does (such as 1e+20, where Spark writes 1.0E20), so nothing ran. Cast that part to string "
+                "first, for example concat(CAST(x AS STRING), y), or run the cell in Fabric.'")
+
+
+def concat_part(value: str) -> str:
+    """DuckDB SQL for ``value`` as a part of concat or || with no text literal among its parts (and of the
+    DataFrame API's concat), whose parts may be arrays: its type is kept, and a double, float, decimal,
+    timestamp or interval whose DuckDB text isn't Spark's text of it (1e+20, 0.00000001, a +00 offset) stops by
+    name, where it was joined as DuckDB writes it. ``value`` is read once; typeof folds as the query is planned,
+    so other types pass at no cost."""
+    v = "kf_cpart"
+    kind = f"typeof({v})"
+    java = spark_builtins_sql.java_double_text('TRY_CAST(kf_ctext AS DOUBLE)', text='kf_ctext')
+    text = (f"(LIST_TRANSFORM([CAST({v} AS VARCHAR)], lambda kf_ctext: CASE WHEN {kind} IN ('DOUBLE', 'FLOAT') THEN "
+            f"{java} ELSE {spark_builtins_sql.java_decimal_text('kf_ctext', plain=False)} END = kf_ctext))[1]")
+    return (f"(LIST_TRANSFORM([{value}], lambda {v}: CASE WHEN {v} IS NOT NULL AND ({kind} IN ('INTERVAL', "
+            f"'TIMESTAMP WITH TIME ZONE') OR (({kind} IN ('DOUBLE', 'FLOAT') OR ({kind} LIKE 'DECIMAL(%' AND {kind} "
+            f"NOT LIKE '%]')) AND NOT {text})) THEN ERROR({_CONCAT_PART}) "
+            f"ELSE {v} END))[1]")
+
+
+def _time_difference_text(source: exp.Expression) -> exp.Expression | None:
+    """CAST(a - b AS STRING) of timestamps or dates, as Spark writes the interval it is: a timestamp minus a
+    timestamp or a date is DAY TO SECOND (INTERVAL '1 03:04:05' DAY TO SECOND), a date minus a date is DAY
+    (INTERVAL '1' DAY, where DuckDB's difference is a BIGINT of days). An operand the query shows is a date or a
+    timestamp counts as one; a column's type is read as the query runs (its typeof, which reads nothing). None
+    when ``source`` isn't such a subtraction; any other subtraction is cast by spark_text_cast as the query runs."""
+    while isinstance(source, exp.Paren):
+        source = source.this
+    if not isinstance(source, exp.Sub):
+        return None
+    operands = [source.this, source.expression]
+    found = [spark_intervals.time_operand(o) for o in operands]
+    if "other" in found:
+        return None
+    columns: list[exp.Expression] = []
+
+    def test(i: int, types: str, static: bool) -> str:
+        if found[i] != "column":
+            return "TRUE" if static else "FALSE"
+        columns.append(operands[i])
+        return f"typeof(fj_arg{len(columns)}) IN ({types})"
+
+    times = " AND ".join(test(i, _TIME_TYPES, True) for i in range(2))
+    dates = " AND ".join(test(i, "'DATE'", found[i] == "date") for i in range(2))
+    text = (f"(LIST_TRANSFORM([fj_arg0], lambda kf_cast: CASE WHEN typeof(kf_cast) = 'INTERVAL' AND {times} THEN "
+            f"{spark_intervals.text_sql('kf_cast', ('dt', 'DAY', 'SECOND'))} "
+            f"WHEN typeof(kf_cast) = 'BIGINT' AND {dates} THEN {spark_intervals.days_text_sql('kf_cast')} "
+            f"ELSE {spark_text_cast('kf_cast')} END))[1]")
+    return _with_args(text, [source, *columns])
+
+
+_IN_CONCAT = "kf_in_concat"
+_CONCAT_GUARD = "kf_concat_guard"
+
+
+def _guard_concat_parts(statement: exp.Expression) -> exp.Expression:
+    """The parts _spark_concat_text marked, each read through concat_part. Written after every other rewrite,
+    so none of them rewrites the casts concat_part's SQL is made of (its own are Spark's already)."""
+    holder = exp.Tuple(expressions=[statement])
+    for part in [n for n in statement.walk() if n.meta.pop(_CONCAT_GUARD, False)]:
+        guard = sql_dialects.parse_one(concat_part("fj_arg0"), read="duckdb")
+        hole = next(c for c in guard.find_all(exp.Column) if c.name == "fj_arg0")
+        part.replace(guard)
+        hole.replace(part)
+    return cast(exp.Expression, holder.expressions[0])
+
+
+# Calls whose result is always an array (or NULL), beside spark_complex._array_shaped's
+_SET_RESULTS = tuple(c for c in (getattr(exp, n, None) for n in ("ArrayExcept", "ArrayIntersect", "ArrayRemove",
+                                                                  "ArrayUnion")) if c is not None)
 
 
 def _spark_concat_text(statement: exp.Expression) -> exp.Expression:
     """concat(...) and ||, when a part is a string literal, with each other part cast to STRING as
     Spark casts it (spark_text_cast): 'at ' || ts is 'at 2026-01-02 03:04:05', where DuckDB writes
     '+00' after the timestamp, and a double is '1.0E20', not '1e+20'. Only a concat with a string
-    literal in it is surely of strings; one of columns alone may join arrays, and concat_ws may take
-    an array, so those are left as they are."""
+    literal in it is surely of strings; there an array, map or struct part stops, as in Spark. One of columns
+    alone may join arrays, so its parts keep their types, and a part whose text here isn't Spark's stops by name
+    (concat_part). concat_ws may take an array, so it is left as it is."""
     def parts(node: exp.Expression, joins: set[int]) -> list[exp.Expression]:
         """The parts joined, through nested || and concat and their parentheses: 'a' || (b || t). The
         joins it reads through go in ``joins``; a join inside a function call is a part of its own."""
@@ -1788,14 +2504,24 @@ def _spark_concat_text(statement: exp.Expression) -> exp.Expression:
             continue
         joins: set[int] = set()
         found = parts(node, joins)
-        if not any(literal(p) for p in found):
-            continue
         done |= joins  # the joins read through here are handled here
+        if not any(literal(p) for p in found):
+            # parts that may be arrays: each is kept, and one whose text here isn't Spark's stops (concat_part)
+            for part in found:
+                if isinstance(part, (exp.Null, exp.Literal)) or (
+                        isinstance(part, (exp.Cast, exp.TryCast)) and isinstance(part.to, exp.DataType)
+                        and part.to.this in _TEXT_CASTS):
+                    continue
+                if spark_complex._array_shaped(part) or isinstance(part, _SET_RESULTS):
+                    continue  # an array keeps its type here; the guard read inside nested ones grew each level
+                part.meta[_CONCAT_GUARD] = True  # wrapped last, by _guard_concat_parts
+            continue
         for part in found:
             already = isinstance(part, (exp.Cast, exp.TryCast)) and isinstance(part.to, exp.DataType) \
                 and part.to.this in _TEXT_CASTS
             if not literal(part) and not already and not isinstance(part, exp.Null):
                 cast = exp.Cast(to=exp.DataType.build("TEXT"))
+                cast.meta[_IN_CONCAT] = True  # an array here stops, as in Spark (spark_text_cast)
                 part.replace(cast)
                 cast.set("this", part)  # the part itself, so a join inside it is still found and rewritten
     return statement
@@ -1844,6 +2570,22 @@ def _float_from_double(value: str) -> str:
             f"WHEN {number} < 0 THEN CAST('-Infinity' AS FLOAT) END)")
 
 
+def _past_float(node: exp.Expression) -> bool:
+    """Whether ``node`` is a number literal that a FLOAT can't hold: Java's d2f rounds to the nearest float, ties to
+    even, so from halfway between the largest float and 2**128 (3.4028235677973366e38) it is Infinity, and
+    3.40282356e38 rounds down to the largest float."""
+    if not (isinstance(node, exp.Literal) and not node.is_string):
+        return False
+    try:
+        number = float(str(node.this))
+    except ValueError:  # silent-ok: not a number Python reads; the cast is left as it was
+        return False
+    return math.isfinite(number) and abs(number) >= _FLOAT_HALFWAY_PAST
+
+
+_FLOAT_HALFWAY_PAST = math.ldexp(2 - 2 ** -24, 127)
+
+
 def spark_binary_cast(value: str) -> str:
     """CAST(value AS BINARY) as Spark casts it: a whole number as its big-endian bytes (4 for an int, 8 for a
     long), text as its UTF-8 bytes."""
@@ -1886,24 +2628,64 @@ def _may_be_a_timestamp(source: exp.Expression) -> bool:
                 and inner.to.this not in _TIMESTAMP_CASTS)
 
 
-def _timestamp_seconds(node: exp.Expression) -> None:
+def _timestamp_seconds(node: exp.Expression, mode: str = "legacy") -> None:
     """CAST(a_timestamp AS DOUBLE) (or FLOAT) as Spark casts it: its seconds since 1970 with the microseconds
     as a fraction (WR-258). DuckDB has no such cast, and Spark's CAST with ANSI off (a TRY_CAST) gave NULL.
-    Any other source is the cast as written, which later passes still see. The source is read once."""
+    Text is read as Java's Double.parseDouble reads it (spark_double_cast: '1.5d' is 1.5). Any other source is the
+    cast as written, which later passes still see. The source is read once."""
     source = node.this
+    node.set("this", exp.column("kf_cast"))  # the source is moved, not copied: it may hold inner rewrites
     other = node.copy()
-    other.set("this", exp.column("kf_cast"))
     kind = duckdb_sql(node.args["to"])
     # a DOUBLE past FLOAT's range is Infinity, as Spark casts it (WR-194, spark_float_cast)
     past = (f"WHEN typeof(kf_cast) = 'DOUBLE' THEN {_float_from_double('kf_cast')} "
             if node.args["to"].this == exp.DataType.Type.FLOAT else "")
-    body = _with_args(f"CASE WHEN typeof(kf_cast) = 'TIMESTAMP WITH TIME ZONE' "
-                      f"THEN CAST(CAST(EPOCH_US(TRY_CAST(kf_cast AS TIMESTAMPTZ)) AS DOUBLE) / 1000000.0 AS {kind}) "
-                      f"{past}ELSE fj_arg0 END", [other])
+    body = _with_args_tree(_timestamp_seconds_template(kind, past, mode, not (_never_text(source) or node.meta.get(
+        spark_aggregates.IMPLICIT))), [other])
     lam = exp.Lambda(this=body, expressions=[exp.to_identifier("kf_cast")])
-    call = exp.Bracket(this=exp.paren(exp.func("LIST_TRANSFORM", exp.Array(expressions=[source.copy()]), lam)),
+    call = exp.Bracket(this=exp.Paren(this=exp.Anonymous(this="LIST_TRANSFORM",
+                                                         expressions=[exp.Array(expressions=[source]), lam])),
                        expressions=[exp.Literal.number(1)], offset=1)
+    # the cast's own type, for spark_complex_types: a struct field or map value of it is written as Spark writes a
+    # double, where sqlglot can't type the lambda and the struct fell to DuckDB's text ({'a': 1.5}, WR-399)
+    call.type = node.args["to"].copy()
+    call.meta[spark_complex.TYPED] = True
     node.replace(call)
+
+
+_NUMBER_RESULTS = (exp.Median, exp.Avg, exp.Sum, exp.Count, exp.Stddev, exp.StddevPop, exp.StddevSamp, exp.Variance,
+                   exp.VariancePop, exp.Quantile, exp.PercentileCont, exp.PercentileDisc, exp.ApproxQuantile,
+                   exp.Add, exp.Sub, exp.Mul, exp.Div, exp.Mod, exp.Neg)
+
+
+def _never_text(source: exp.Expression) -> bool:
+    """``source`` is a number in Spark whatever it reads: a numeric aggregate (FILTER too) or arithmetic (text in
+    arithmetic is read as a double). Its cast needs no arm for text."""
+    inner = source.unnest()
+    while isinstance(inner, exp.Filter):
+        inner = inner.this.unnest()
+    return isinstance(inner, _NUMBER_RESULTS)
+
+
+@functools.lru_cache(maxsize=32)
+def _timestamp_seconds_template(kind: str, past: str, mode: str, text: bool = True) -> exp.Expression:
+    """_timestamp_seconds' CASE, read once for each target type: its text arm (spark_double_cast) is long, and
+    reading it again for each cast took most of a nested query's translate time."""
+    return cast(exp.Expression, sqlglot.parse_one(
+        f"CASE WHEN typeof(kf_cast) = 'TIMESTAMP WITH TIME ZONE' "
+        f"THEN CAST(CAST(EPOCH_US(TRY_CAST(kf_cast AS TIMESTAMPTZ)) AS DOUBLE) / 1000000.0 AS {kind}) "
+        + (f"{past}WHEN typeof(kf_cast) = 'VARCHAR' THEN {spark_double_cast('kf_cast', kind, mode)} " if text
+           else past) + "ELSE fj_arg0 END", read="duckdb"))
+
+
+def _with_args_tree(template: exp.Expression, args: list[exp.Expression]) -> exp.Expression:
+    """_with_args for a template already read: a copy of it, with each fj_argN column replaced by a copy of the
+    argument."""
+    tree = template.copy()
+    for column in list(tree.find_all(exp.Column)):
+        if column.name.startswith("fj_arg") and not column.table:
+            column.replace(args[int(column.name[6:])].copy())
+    return tree
 
 
 def spark_integer_casts(statement: exp.Expression) -> exp.Expression:
@@ -1941,18 +2723,61 @@ def spark_integer_casts(statement: exp.Expression) -> exp.Expression:
             to = "TIMESTAMPTZ" if _to_timestamp_call(node) else duckdb_sql(node.to)
             write = functools.partial(spark_timestamp_cast, duck_type=to, mode=mode)
         elif kind in _FLOAT_CASTS and _may_be_a_timestamp(source):
-            _timestamp_seconds(node)
+            _timestamp_seconds(node, mode)
+            continue
+        elif kind == exp.DataType.Type.FLOAT and _past_float(source.unnest()):
+            # a number literal past FLOAT's range (4.67936e38, a DOUBLE in Spark) is Infinity, as Java's d2f gives
+            # (WR-931): its plain cast stopped in Databricks SQL, and its TRY_CAST was NULL in a notebook
+            node.set("this", exp.Literal.string("-Infinity" if str(source.unnest().this).startswith("-") else "Infinity"))
             continue
         elif kind == exp.DataType.Type.FLOAT and not isinstance(source.unnest(), exp.Literal):
             # a literal (0.1F is CAST(0.1 AS FLOAT)) is never a DOUBLE past the range, and stays a plain cast that
             # later passes read as a float (a decimal cast through its text, a CASE's type)
             write = functools.partial(spark_float_cast, mode=mode)
         elif kind in _TEXT_CASTS and not (isinstance(source, exp.Literal) and source.is_string) and not node.to.expressions:
+            if isinstance(source, exp.Anonymous) and source.name.upper() == "TRY_MAKE_INTERVAL":
+                continue  # Databricks' own: its reference shows DuckDB's text of it (test_databricks_coverage.py)
+            interval = spark_intervals.kind_of(source)
+            spark_intervals.refuse_mixed(interval)
+            subtracted = _time_difference_text(source) if interval is None else None
+            if subtracted is not None:
+                replacement = exp.paren(subtracted)
+                replacement.type = node.to.copy()
+                replacement.meta[spark_complex.TYPED] = True
+                done.add(id(replacement))
+                if node is statement:
+                    return replacement
+                node.replace(replacement)
+                continue
             # try_cast writes a decimal plainly (Spark's Cast.ansiEnabled is true for it), as ANSI on does
             plain = spark_builtins_sql._ANSI.get() or mode == "try"
-            write = functools.partial(spark_text_cast, difference=isinstance(source.unnest(), exp.Sub), plain=plain)
+            write = (functools.partial(spark_intervals.text_sql, kind=interval) if interval else
+                     functools.partial(spark_text_cast, difference=isinstance(source.unnest(), exp.Sub), plain=plain,
+                                       in_concat=bool(node.meta.get(_IN_CONCAT))))
         elif kind in _BINARY_CASTS and not (isinstance(source, exp.Literal) and source.is_string):
             write = functools.partial(spark_binary_cast)
+        elif kind in _DOUBLE_CASTS and not (isinstance(source, exp.Literal) and not source.is_string):
+            read = java_double_literal(source.this) if isinstance(source, exp.Literal) else ""
+            if (read is not None and read != "") or (read is None and mode != "ansi"):
+                # text written in the query is read here once, not by the SQL on every row
+                folded = exp.Cast(this=exp.Literal.string(read) if read else exp.Null(), to=node.to.copy())
+                if node is statement:
+                    return folded
+                node.replace(folded)
+                continue
+            write = functools.partial(spark_double_cast, duck_type=_DOUBLE_CASTS[kind], mode=mode)
+        elif kind == exp.DataType.Type.BOOLEAN and isinstance(source, exp.Literal):
+            trimmed = _SPARK_BOOLEAN_PAD.sub("", source.this) if source.is_string else source.this
+            if trimmed != source.this and trimmed.lower() in _BOOLEAN_WORDS:
+                node.set("this", exp.Literal.string(trimmed))  # text written in the query is trimmed here once
+            continue
+        elif kind == exp.DataType.Type.BOOLEAN and _may_be_text(source):
+            write = functools.partial(spark_boolean_cast, mode=mode, refuse_binary=not _inside_try(node))
+        elif kind in _NESTED_CASTS and any(t.this == exp.DataType.Type.BOOLEAN for t in node.to.find_all(exp.DataType)):
+            # text inside an array, map or struct cast to a boolean is trimmed too, once its type is worked out
+            # (spark_complex, spark_nested_boolean_cast; WR-977)
+            spark_complex.mark_boolean_cast(node, source, mode, refuse_binary=not _inside_try(node))
+            continue
         else:
             continue
         # a decimal cast names its value some 20 to 32 times: a literal (which may be long text) is bound once too
@@ -1964,11 +2789,15 @@ def spark_integer_casts(statement: exp.Expression) -> exp.Expression:
             text = f"(LIST_TRANSFORM([fj_arg0], kf_cast -> {write('kf_cast')}))[1]"
         # the source moves into its replacement: copying it at each of n nested casts took time growing as n * n
         replacement = exp.paren(_with_args(text, [source], copy=False), copy=False)
+        if kind in _DOUBLE_CASTS:  # a plain cast outside, so sqlglot still types it (spark_decimals' double rounding)
+            replacement = exp.paren(exp.Cast(this=replacement, to=node.to.copy()))
         replacement.type = exp.DataType.build("TIMESTAMPTZ") if _to_timestamp_call(node) else node.to.copy()
         replacement.meta[spark_complex.TYPED] = True  # for spark_complex_types: the cast's own type
-        if kind in _TEXT_CASTS and write.func is spark_text_cast:  # an array, map or struct: written by its type
+        if kind in _TEXT_CASTS and write.func is spark_text_cast and not write.keywords.get("in_concat"):
+            # an array, map or struct: written by its type (in concat with text one stops, spark_text_cast)
             spark_complex.mark_text(replacement, source, plain=bool(write.keywords["plain"]))
-        done.add(id(replacement))
+        if kind not in _DOUBLE_CASTS:  # a double cast to a whole number still narrows as Java does
+            done.add(id(replacement))
         if node is statement:
             return replacement
         node.replace(replacement)
@@ -2450,6 +3279,7 @@ def _spark_names(statement: exp.Expression) -> exp.Expression:
             if not (
                     column.find(*_REWRITTEN, *spark_builtins_sql.typed_classes())
                     or any(str(a.this).upper() in _ANON_TEMPLATES or str(a.this).upper() in _MAP_LAMBDAS
+                           or str(a.this).upper() == "PMOD"
                            or str(a.this).upper() in _BUILTIN_NAMES
                                                     for a in column.find_all(exp.Anonymous))
                     or any(r.args.get("finish") is not None for r in column.find_all(exp.Reduce))
@@ -2493,7 +3323,10 @@ def spark_substring(node: exp.Expression) -> exp.Expression:
         if not isinstance(agg, (exp.First, exp.Last, exp.FirstValue, exp.LastValue)):
             continue
         name = "first" if isinstance(agg, (exp.First, exp.FirstValue)) else "last"
-        value = duckdb_sql(agg.this)
+        # the value goes back in as the node it is, not as DuckDB text read again: d / 3 read back is
+        # d / NULLIF(3, 0), which spark_decimals types as a division by an int column (decimal(21,13), not
+        # Spark's decimal(14,6) for the literal 3) and which no longer stops on 0 with ANSI on (WR-924)
+        value = "__fd_ignored_value__"
         if isinstance(ignore.parent, exp.Window):  # sqlglot drops the IGNORE NULLS DuckDB's windows take
             window = ignore.parent.copy()
             window.set("this", exp.column("__fd_ignoring__"))
@@ -2501,7 +3334,13 @@ def spark_substring(node: exp.Expression) -> exp.Expression:
             target: exp.Expression = ignore.parent
         else:
             text, target = f"{name}({value}) FILTER (WHERE {value} IS NOT NULL)", ignore
-        swapped = target.replace(cast(exp.Expression, sqlglot.parse_one(text, read="duckdb")))
+        written = cast(exp.Expression, sqlglot.parse_one(text, read="duckdb"))
+        # only inside the function: the window's PARTITION BY and ORDER BY are the user's text, where a column of
+        # the placeholder's name is their own column
+        scope = written.this if isinstance(written, exp.Window) else written
+        for n, place in enumerate([c for c in scope.find_all(exp.Column) if c.name == value]):
+            place.replace(agg.this if n == 0 else agg.this.copy())
+        swapped = target.replace(written)
         node = swapped if target is node else node
     for months in list(node.find_all(exp.AddMonths)):  # Spark's add_months is a date, whatever it's given
         months.set("this", exp.TryCast(this=exp.TryCast(this=months.this, to=exp.DataType.build("TIMESTAMP")),
@@ -2534,8 +3373,8 @@ def spark_substring(node: exp.Expression) -> exp.Expression:
             part.set(key, sqlglot.parse_one(
                 f"CASE WHEN {v} {test} THEN error({exp.Literal.string(message).sql('duckdb')}) ELSE {v} END",
                 read="duckdb"))
-    for item in list(node.find_all(exp.Bracket)):  # element_at: an array's index 0 is refused
-        if item.args.get("offset") != 1 or item.args.get("safe") or len(item.expressions) != 1:
+    for item in list(node.find_all(exp.Bracket)):  # element_at: an array's index 0 is refused, try_element_at's too
+        if item.args.get("offset") != 1 or len(item.expressions) != 1:  # (WR-377: Spark refuses both)
             continue
         v = duckdb_sql(item.expressions[0])
         try:
@@ -2543,9 +3382,15 @@ def spark_substring(node: exp.Expression) -> exp.Expression:
                 continue
         except ValueError:
             pass
-        item.set("expressions", [sqlglot.parse_one(
-            f"CASE WHEN TRY_CAST({v} AS BIGINT) = 0 AND typeof({duckdb_sql(item.this)}) LIKE '%[]' "
-            f"THEN error({exp.Literal.string(_SLICE_INDEX_0).sql('duckdb')}) ELSE {v} END", read="duckdb")])
+        # The index goes in as its node (_with_args): written from text, a rewrite inside it was lost, so
+        # element_at(m, a[k]) read a[k] from 1 and element_at(m, get(a, 0)) called DuckDB's get (WR-373). It is
+        # read once, through a one-element list, so nested element_at calls grow the SQL linearly.
+        index = item.expressions[0]
+        item.set("expressions", [_with_args(
+            "(LIST_TRANSFORM([{'kf_i': fj_arg0, 'kf_a': typeof(fj_arg1) LIKE '%[]'}], kf_e -> "
+            f"CASE WHEN kf_e.kf_a AND TRY_CAST(kf_e.kf_i AS BIGINT) = 0 "
+            f"THEN error({exp.Literal.string(_SLICE_INDEX_0).sql('duckdb')}) ELSE kf_e.kf_i END))[1]",
+            [index, item.this.copy()], copy=False)])
     for between in list(node.find_all(exp.MonthsBetween)):
         later, earlier = (_as_timestamp(between.this), _as_timestamp(between.expression))
         month_count = (f"((year({later}) * 12 + month({later})) - (year({earlier}) * 12 + month({earlier})))")
@@ -2959,6 +3804,9 @@ def duckdb_sql(statement: exp.Expr) -> str:
     here that is a ValueError instead, and nothing runs (#1253)."""
     try:
         statement = _window_chains_resolved(statement)
+        statement = _read_once_forms(statement)
+        _bracketed_concats(statement)
+        _own_lambda_names(statement)
         if duckdb_major() >= 2:  # DuckDB 1.5 binds a volatile key, and sorts by the key as written
             statement = _window_keys_without_error(statement)
         return statement.sql(KfDuckDB, unsupported_level=sqlglot.ErrorLevel.RAISE)
@@ -2968,6 +3816,68 @@ def duckdb_sql(statement: exp.Expr) -> str:
         reason = str(exc).splitlines()[0] if str(exc) else "sqlglot can't write part of it in DuckDB SQL."
         raise ValueError(f"Part of this query can't run on this PC the way it runs in Fabric, so nothing ran: "
                          f"{reason} Run it in Fabric, or rewrite that part.") from None
+
+
+# This PC's own lambda variables (kf_once, kf_p, __kf_i): a table column of the same name won over them, so a
+# column named kf_once broke every read-once rewrite with a binder error, and kf_p.key could read the column's
+# field silently (WR-385)
+_OWN_LAMBDA = re.compile(r"_*kf_\w*", re.IGNORECASE)
+# where an identifier names something other than a lambda variable
+_NOT_A_VARIABLE = (exp.Column, exp.Table, exp.TableAlias, exp.Alias)
+
+
+def _own_name(name: str) -> str:
+    """This PC's lambda variable ``name`` as _own_lambda_names writes it: kf_once as "=once", __kf_i as "__=i". It is as
+    long as the name, quotes and all, so the SQL grows no longer. A column can only have such a name when it is quoted
+    (`=once`), which a notebook seldom writes: those few names still clash, as kf_ ones did before (WR-385)."""
+    return name.replace("kf_", "=", 1)
+
+
+def _own_lambda_names(statement: exp.Expr) -> None:
+    """Each of this PC's lambda variables renamed in quotes, as "=once" for kf_once (_own_name), a name a Spark
+    column can have only when quoted (`=once`), which still clashes (WR-385). DuckDB binds a table column before a lambda variable of the
+    same name in kf_once.kf_a and in a struct literal, so a column named kf_once stopped every read-once rewrite,
+    and one named kf_p was read in place of map_filter's entries. Only a name inside the lambda that binds it is
+    renamed, so a user's column of that name elsewhere keeps it. One walk, so the time grows linearly."""
+    if not any(_OWN_LAMBDA.fullmatch(param.name) for lam in statement.find_all(exp.Lambda)
+               for param in lam.expressions if isinstance(param, exp.Identifier)):
+        return
+    renamed: list[tuple[exp.Expr, frozenset[str]]] = []
+    stack: list[tuple[exp.Expr, frozenset[str]]] = [(statement, frozenset())]
+    while stack:
+        node, bound = stack.pop()
+        if isinstance(node, exp.Lambda):
+            own = {p.name for p in node.expressions if isinstance(p, exp.Identifier) and _OWN_LAMBDA.fullmatch(p.name)}
+            for param in node.expressions:
+                if param.name in own:
+                    param.set("this", _own_name(param.name))
+                    param.set("quoted", True)
+            if node.this is not None:
+                stack.append((node.this, bound | own))
+            continue
+        if bound:
+            renamed.append((node, bound))
+        stack.extend((child, bound) for child in node.iter_expressions())
+    for node, bound in renamed:
+        if isinstance(node, exp.Column) and node.parts[0].name in bound:  # kf_once.kf_a, read as a table's column
+            node.parts[0].set("this", _own_name(node.parts[0].name))
+            node.parts[0].set("quoted", True)
+        elif (isinstance(node, exp.Identifier) and node.name in bound
+              and not isinstance(node.parent, _NOT_A_VARIABLE)
+              and not (isinstance(node.parent, exp.PropertyEQ) and node.arg_key == "this")  # a struct key
+              and not (isinstance(node.parent, exp.Dot) and node.arg_key == "expression")):  # a field's name
+            node.set("this", _own_name(node.name))
+            node.set("quoted", True)
+
+
+def _bracketed_concats(statement: exp.Expr) -> None:
+    """A subscript of a concat, or of another operator, in parentheses: sqlglot writes get(concat(a, b), 1) and
+    element_at(concat(a, b), 2) as a || b[...], which DuckDB reads as a || (b[...]) and refuses (cannot concatenate
+    INTEGER[] and INTEGER), or answers wrongly for text (WR-378). spark_complex._index_offsets did this for a[i]
+    only (WR-363)."""
+    for node in list(statement.find_all(exp.Bracket)):
+        if isinstance(node.this, (exp.Binary, exp.Concat)):
+            node.set("this", exp.Paren(this=node.this))
 
 
 def _connect() -> duckdb.DuckDBPyConnection:
@@ -3025,6 +3935,7 @@ written from its argument's type as Spark writes it (spark_json), and a shift of
         return statement
     from . import spark_text_compare
     statement = cast(exp.Expression, spark_branch_types.spark_branch_types(statement, con))
+    statement = cast(exp.Expression, spark_coercion.spark_coercions(statement, con))
     statement = cast(exp.Expression, spark_float_keys.spark_float_keys(statement, con))
     statement = cast(exp.Expression, spark_text_compare.spark_text_comparisons(statement, con))
     statement = cast(exp.Expression, spark_text_compare.spark_concat_decimals(statement, con))

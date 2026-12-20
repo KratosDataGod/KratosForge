@@ -17,9 +17,9 @@ from typing import Any, Callable, Iterator
 
 import polars as pl
 
-from . import audit, delta_profile, duties, lakehouse, risk, sealed_settings
+from . import audit, delta_profile, duties, jsonfile, lakehouse, risk, sealed_settings
 from .meta import keys as keys_mod
-from .meta import change_impact, lineage, openlineage, release
+from .meta import change_impact, lineage, lineage_push, openlineage, release
 from .meta import mesh
 from .meta import Engine, GateError, Layer, LocalStore, OneLakeStore, Project, impact, promote
 from .meta.engine import RunResult
@@ -214,7 +214,7 @@ class MetaMixin:
                       "Files On-Demand downloads first, so this can take a while.", path, new)
             shutil.copytree(path, work, symlinks=True)
             write_text(work / _COPIED_FROM, path)
-            work.rename(new)
+            jsonfile.rename(work, new)  # the indexer or a scanner often holds a file just copied
         except OSError as exc:
             _log.warning("Couldn't copy the metadata project out of OneDrive (%s to %s); it stays where it is: %s",
                          path, new, describe_error(exc))
@@ -681,7 +681,7 @@ class MetaMixin:
         downstream = impact(project, name)
         if downstream:
             raise GateError("save", [f"can't delete {name}: {', '.join(downstream)} read it"])
-        project.entities[name].path.unlink()
+        jsonfile.unlink(project.entities[name].path, missing_ok=False)
         return {"deleted": name}
 
     def meta_set_layers(self, layers: list[dict[str, Any]]) -> dict[str, Any]:
@@ -777,6 +777,8 @@ class MetaMixin:
             results = engine.run_many(names, backfill=backfill)
         out = [r.to_dict() for r in results]
         self._after_run(project, env, store, out)  # type: ignore[attr-defined]
+        # Off until the environment sets openlineage_url; recorded in this app's audit trail (WR-450).
+        lineage_push.send(project, env, store, out, audit=getattr(self, "lineage_audit", None) or getattr(self, "audit", None))
         return out
 
     def meta_runs(self, env: str = "dev", limit: int = 100) -> list[dict[str, Any]]:
@@ -958,6 +960,11 @@ class MetaMixin:
         path = sql_exec._reserve(folder, base, ".jsonl")  # reserved empty, so no other file is overwritten
         write_text(path, "".join(json.dumps(e, separators=(",", ":")) + "\n" for e in out["events"]), newline="\n")
         return {"path": str(path), "events": len(out["events"]), "left_out": out["left_out"]}
+
+    def meta_allow_lineage_host(self, host: str) -> dict[str, Any]:
+        """Let runs on this PC send lineage to ``host`` from now on (WR-695), after the person confirmed it on
+        a run's "Lineage not sent" result. Kept in this PC's settings, not the project's files."""
+        return {"host": str(host).strip().rstrip(".").lower(), "hosts": lineage_push.allow_host(host)}
 
     def meta_lineage(self, name: str, column: str | None = None) -> dict[str, Any]:
         """Column lineage from the project's files: every column of ``name``, or, for one column,
@@ -1315,7 +1322,7 @@ class MetaMixin:
         users = [e.name for e in project.entities.values() if name in [k["table"] for k in keys_mod.entity_keys(e)]]
         if users:
             raise GateError("save", [f"can't delete key table {name}: {', '.join(users)} use it"])
-        project.key_tables[name].path.unlink()
+        jsonfile.unlink(project.key_tables[name].path, missing_ok=False)
         return self.meta_keys(env)
 
     def meta_key_lookup(self, table: str, value: str, env: str = "dev") -> dict[str, Any] | None:

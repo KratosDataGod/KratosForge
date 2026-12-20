@@ -89,6 +89,20 @@ class TableRef:
         return table_uri(lakehouse_root(self.workspace_id, self.lakehouse_id), self.schema, self.table, self.flat)
 
 
+def lakehouse_table_ref(workspace_id: str, lakehouse_id: str, lakehouse_name: str, schemas: bool, schema: str,
+                        table: str) -> TableRef:
+    """``schema``.``table`` (``schema`` "" for none) in a lakehouse, which has schemas or not: with schemas it is
+    Tables/<schema or dbo>/<table>; without, Tables/<table>, where only no schema or "dbo" is taken. A lakehouse
+    without schemas has no Tables/dbo folder, and a table written there isn't one Fabric lists (WR-828)."""
+    if schemas:
+        return TableRef(workspace_id, lakehouse_id, schema or "dbo", table)
+    if schema.lower() not in ("", "dbo"):
+        raise ValueError(f"{lakehouse_name} was created without schemas, so a table can't go in {schema!r}. "
+                         f"Use {table!r}, or put the schema in the name: '{schema}_{table}'. "
+                         f"lakehouse.has_schemas() tells a notebook which kind it has.")
+    return TableRef(workspace_id, lakehouse_id, "dbo", table, flat=True)
+
+
 # Uploads on a slow line. delta-rs sends each data file as 5 MB parts, 10 at a time, with several
 # files in flight, and object_store gives each request 30 s and all its retries 180 s. On a 42 Mbps
 # upload, tens of parts share about 5 MB/s, so a part can take longer than 30 s: it times out and is

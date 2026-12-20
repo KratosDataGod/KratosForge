@@ -63,9 +63,9 @@ def test_a_hash_table_is_made_as_a_temporary_table():
     assert translate("CREATE TABLE #t (a INT)")[0] == ['CREATE TEMPORARY TABLE "#t" (a INT)']
 
 
-def test_a_number_converted_to_text_too_long_for_its_length_is_an_error():
-    out = translate("SELECT CONVERT(VARCHAR(2), 123, 0)")[0][0]
-    assert "ERROR('The number doesn''t fit in VARCHAR(2).')" in out
+def test_an_int_converted_to_text_too_long_for_its_length_is_a_star():
+    # WR-716: CAST and CONVERT's page gives '*' for an int too long for its text ("too short to display")
+    assert run("SELECT CONVERT(VARCHAR(2), 123, 0)") == [("*",)]
 
 
 def test_only_try_cast_turns_a_text_that_doesnt_fit_into_null():
@@ -500,8 +500,10 @@ def test_an_order_by_number_that_isnt_whole_names_no_column():
 
 
 def test_strs_decimals_run_to_16():
+    # WR-720: more than 16 decimals gives 16, as STR's page says; past 8000 is refused
+    assert run("SELECT STR(1, 20, 17)") == [("  1.0000000000000000",)]
     with pytest.raises(ValueError, match="decimals"):
-        translate("SELECT STR(1, 10, 17)")
+        translate("SELECT STR(1, 10, 8001)")
 
 
 def test_substring_from_0_counts_the_place_before_the_text():
@@ -642,8 +644,11 @@ def test_altering_a_view_in_dbo_by_its_bare_name_finds_it():
 
 def test_a_modulo_by_a_value_of_unknown_type_is_left_to_duckdb():
     columns = {"dbo": {"t": {"n": "INTEGER"}}}
+    # WR-748: the column of unknown type is only checked for a float as the query runs (% doesn't take one)
+    refused = ("ERROR('This T-SQL can''t be run on the local engine: % takes integers and decimals, and one side here "
+               "is a float (T-SQL stops on it too). Nothing ran. CAST the float to a DECIMAL first.')")
     assert translate("SELECT n % u.z FROM dbo.t, dbo.unk AS u", columns)[0] == [
-        "SELECT n % u.z FROM dbo.t, dbo.unk AS u"]
+        f"SELECT n % CASE WHEN TYPEOF(u.z) IN ('DOUBLE', 'FLOAT') THEN {refused} ELSE u.z END FROM dbo.t, dbo.unk AS u"]
 
 
 def test_a_decimal_avg_in_a_product_has_scale_6_and_precision_38():
@@ -652,9 +657,8 @@ def test_a_decimal_avg_in_a_product_has_scale_6_and_precision_38():
         "SELECT CAST(CAST(CAST(AVG(d) AS DECIMAL(38, 6)) AS DECIMAL(38, 6)) * 2 AS DECIMAL(38, 6)) FROM dbo.t"]
 
 
-def test_isnumeric_is_refused_by_name():
-    with pytest.raises(ValueError, match="ISNUMERIC isn't mapped yet"):
-        translate("SELECT ISNUMERIC('1')")
+def test_isnumeric_runs():  # WR-265: mapped with SQL Server's rules (test_tsql_isnumeric.py)
+    assert run("SELECT ISNUMERIC('1')") == [(1,)]
 
 
 @pytest.mark.parametrize("sql, n", [("SELECT QUOTENAME()", 0), ("SELECT QUOTENAME('a', '[', 1)", 3)])

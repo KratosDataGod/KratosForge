@@ -117,6 +117,7 @@ const mocks = {
   meta_profile_preview: ({ rules }) => (rules.length ? { changed: 2, columns: ["name"], rows: [{ name: " Ana ", "name (after)": "Ana" }] }
     : { changed: 0, columns: [], rows: [] }),
   meta_add_rules: guard("meta_add_rules", () => ({ errors: [] })),
+  meta_allow_lineage_host: ({ host }) => ({ host, hosts: [host] }),
   meta_run: guard("meta_run", ({ names }) => db.runQueue.shift() || (names || ["silver.customers"]).map((n) => ({ entity: n, status: "ok", rows_written: 5, run_id: "r2" }))),
   meta_risk_gate: () => ({ checks: [], held: {}, run: [] }),
   meta_health: () => copy(db.health),
@@ -314,21 +315,67 @@ test("problems in the project show on every tab and keep Run all off", { skip },
   await page().locator(".problems", { hasText: "2 problems to fix" }).waitFor();
 });
 
+test("a run's results say whether each table's lineage event reached the catalog (WR-695)", { skip }, async () => {
+  db.runQueue.push([
+    { entity: "bronze.customers", status: "ok", rows_written: 5, run_id: "r1", lineage: "sent", lineage_message: "Lineage event sent to lineage.example." },
+    { entity: "silver.customers", status: "failed", message: "boom", run_id: "r2", lineage: "not sent", lineage_message: "lineage.example couldn't be reached (ConnectTimeout), so the lineage event wasn't sent." },
+    { entity: "gold.sales", status: "ok", rows_written: 3, run_id: "r3" },
+  ]);
+  await openTab("entities");
+  await page().locator(".page-head").getByRole("button", { name: "Run all" }).click();
+  const rows = dialog().locator(".result-row");
+  await rows.nth(2).waitFor();
+  assert.match(await rows.nth(0).textContent(), /bronze\.customers.*5 rows written.*Lineage sent \(Preview\)/);
+  assert.strictEqual(await rows.nth(0).locator(".pill-s.info").getAttribute("title"), "Lineage event sent to lineage.example.");
+  assert.match(await rows.nth(1).textContent(), /Lineage not sent/);
+  assert.match(await rows.nth(1).locator(".pill-s.wrn").getAttribute("title"), /couldn't be reached/);
+  assert.doesNotMatch(await rows.nth(2).textContent(), /Lineage/);  // off until an address is set: nothing said
+  await dialog().locator(".dialog-actions").getByRole("button", { name: "Close" }).click();
+  assert.deepStrictEqual(app.errors, []);
+});
+
+test("a host this PC hasn't allowed gets an Allow button that asks first, then remembers it on this PC (WR-695)", { skip }, async () => {
+  const why = "lineage.example isn't one of this PC's lineage hosts, so nothing was sent. Choose Allow to send there from now on.";
+  db.runQueue.push([
+    { entity: "bronze.customers", status: "ok", rows_written: 5, run_id: "r1", lineage: "not sent", lineage_message: why, lineage_host: "lineage.example" },
+    { entity: "silver.customers", status: "ok", rows_written: 4, run_id: "r2", lineage: "not sent", lineage_message: why, lineage_host: "lineage.example" },
+  ]);
+  await openTab("entities");
+  await page().locator(".page-head").getByRole("button", { name: "Run all" }).click();
+  await dialog().locator(".result-row").nth(1).waitFor();
+  assert.strictEqual(await dialog().locator(".dialog-actions").getByRole("button", { name: /^Allow / }).count(), 1);  // one per host
+  const from = app.calls.length;
+  await dialog().locator(".dialog-actions").getByRole("button", { name: "Allow lineage.example" }).click();
+  await dialog().getByText("Send lineage to lineage.example?").waitFor();
+  assert.match(await dialog().textContent(), /No rows or files are sent.*Allow it only if you trust this host/);
+  assert.deepStrictEqual(callsFrom(from, "meta_allow_lineage_host"), []);  // nothing saved before the yes
+  await dialog().locator(".dialog-actions").getByRole("button", { name: "Allow" }).click();
+  await page().getByText("Runs on this PC now send lineage to lineage.example.", { exact: false }).waitFor();
+  assert.deepStrictEqual(callsFrom(from, "meta_allow_lineage_host"), [{ host: "lineage.example" }]);
+  assert.deepStrictEqual(app.errors, []);
+});
+
 test("a run's results say which tables were optimized afterwards and which weren't", { skip }, async () => {
   db.runQueue.push([
     { entity: "bronze.customers", status: "ok", rows_written: 5, run_id: "r1", maintenance: "queued" },
     { entity: "silver.customers", status: "ok", rows_written: 4, quarantined: 1, run_id: "r2", maintenance: "Failed", maintenance_message: "The capacity is paused" },
     { entity: "gold.sales", status: "ok", rows_written: 3, run_id: "r3", maintenance: "skipped", maintenance_message: "F64 West is 92% used" },
+    { entity: "gold.orders", status: "ok", rows_written: 2, run_id: "r4", maintenance: "not_started", maintenance_message: "Table maintenance is already running on gold.orders in Fabric, so nothing was started." },
   ]);
   await openTab("entities");
   await page().locator(".page-head").getByRole("button", { name: "Run all" }).click();
-  await dialog().getByText("3 of 3 succeeded").waitFor();
+  await dialog().getByText("4 of 4 succeeded").waitFor();
   const rows = dialog().locator(".result-row");
   assert.match(await rows.nth(0).textContent(), /bronze\.customers.*5 rows written.*Optimize queued/);
   assert.match(await rows.nth(1).textContent(), /4 rows written, 1 quarantined.*Optimize not started/);
   assert.strictEqual(await rows.nth(1).locator(".pill-s.wrn").getAttribute("title"), "The capacity is paused");
   assert.match(await rows.nth(2).textContent(), /Not optimized \(capacity warning\)/);
   assert.strictEqual(await rows.nth(2).locator(".pill-s.wrn").getAttribute("title"), "F64 West is 92% used");
+  // WR-960: nothing was started (another run has the table): its own amber pill, the reason as its tooltip.
+  assert.match(await rows.nth(3).textContent(), /gold\.orders.*2 rows written.*Optimize skipped/);
+  assert.doesNotMatch(await rows.nth(3).textContent(), /Optimize not started/);
+  assert.strictEqual(await rows.nth(3).locator(".pill-s.neu").getAttribute("title"), "Table maintenance is already running on gold.orders in Fabric, so nothing was started.");
+  assert.strictEqual(await rows.nth(3).locator(".pill-s.wrn").count(), 0, "a skip is neutral, not a warning (WR-963)");
   await dialog().locator(".dialog-actions").getByRole("button", { name: "Close" }).click();
   assert.deepStrictEqual(app.errors, []);
 });
@@ -336,7 +383,7 @@ test("a run's results say which tables were optimized afterwards and which weren
 // ---------- Table health ----------
 
 test("Optimize all with a capacity warning lists its tables; without the tick only the others start", { skip }, async () => {
-  db.optimize.push([{ status: "NotStarted" }, { status: "Failed", warning: true }, { status: "Failed", warning: true }]);
+  db.optimize.push([{ status: "NotStarted" }, { status: "Skipped", warning: true }, { status: "Skipped", warning: true }]);
   await openTab("health", "test");
   const row = page().locator("tbody tr", { hasText: "meta.runs" });
   await row.waitFor();
@@ -369,7 +416,7 @@ test("skipped tables on several warned workspaces, or one, are named in the toas
     { workspace_id: "ws-a", workspace_name: "Sales Test", result: "warning", risk_id: "r1", title: "Busy", tables: ["silver.customers"] },
     { workspace_id: "ws-b", workspace_name: "Ops", result: "warning", risk_id: "r2", title: "Busy too", tables: ["meta.runs"] },
   ];
-  db.optimize.push([{ status: "Failed", warning: true }, { status: "Failed", warning: true }, { status: "Failed", message: "Table is locked" }]);
+  db.optimize.push([{ status: "Skipped", warning: true }, { status: "Skipped", warning: true }, { status: "Failed", message: "Table is locked" }]);
   await openTab("health", "test");
   await page().locator("tbody tr", { hasText: "meta.runs" }).waitFor();
   await page().getByRole("button", { name: "Optimize all in Fabric" }).click();
@@ -381,7 +428,7 @@ test("skipped tables on several warned workspaces, or one, are named in the toas
 
   // One table on one workspace.
   db.check.workspaces = [db.check.workspaces[0]];
-  db.optimize.push([{ status: "Failed", warning: true }]);
+  db.optimize.push([{ status: "Skipped", warning: true }]);
   await page().locator("tbody tr", { hasText: "silver.customers" }).getByRole("button", { name: "Optimize" }).click();
   await dialog().getByRole("checkbox").check();
   await dialog().getByRole("button", { name: "Optimize all 1" }).click();

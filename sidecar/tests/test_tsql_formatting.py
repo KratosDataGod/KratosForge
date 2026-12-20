@@ -1,8 +1,8 @@
 """WR-229: T-SQL's FORMAT with a culture or a custom number format, and PARSE and TRY_PARSE, on the local engine.
 
-Each answer is .NET's, as a warehouse's FORMAT and PARSE use it. What .NET's own versions write differently (the
-'P' and negative 'C' formats, a culture's abbreviated names and AM/PM, a negative number that rounds to zero) is
-refused by name, as is any culture but en-US, en-GB and de-DE. Nothing reaches Fabric.
+Each answer is .NET's, as a warehouse's FORMAT and PARSE use it. What .NET's own versions write differently (a
+negative 'P', a culture's abbreviated names and AM/PM, a negative number that a two-section format rounds to zero)
+is refused by name, as is any culture but en-US, en-GB and de-DE. Nothing reaches Fabric.
 """
 
 from __future__ import annotations
@@ -104,7 +104,7 @@ def test_format_reads_each_row_and_keeps_null(engine):
 @pytest.mark.parametrize("sql, says", [
     ("FORMAT(1234.5, 'N', 'fr-FR')", "the culture 'fr-FR' isn't carried yet"),
     ("FORMAT(1234.5, 'N', 'xx')", "'en-US' (a warehouse's default), 'en-GB' and 'de-DE'"),
-    ("FORMAT(0.1234, 'P')", "'P' (percent)"),
+    ("FORMAT(0.1234, 'P', 'de-DE')", "'P' (percent) outside 'en-US'"),
     ("FORMAT(1234.5, 'C', 'de-DE')", "'C' (currency) outside 'en-US'"),
     ("FORMAT(1234.5, 'E2')", "number format 'E2'"),
     ("FORMAT(1234.5, 'G')", "number format 'G'"),
@@ -132,9 +132,9 @@ def test_format_that_differs_between_dotnet_versions_or_isnt_carried_is_refused(
     assert says in refused(engine, sql)
 
 
-@pytest.mark.parametrize("sql", ["FORMAT(-1234.5, 'C')", "FORMAT(-0.001, '0.00')", "FORMAT(-0.001, '0.00;(0.00)')",
-                                 "FORMAT(-0.001, 'N2')", "FORMAT(-0.004, 'F2')", "FORMAT(-0.4, 'N0')",
-                                 "FORMAT(-0.001, 'N2', 'de-DE')"])
+# WR-792: a negative 'C', and a negative number that 'N', 'F' or a one-section custom format rounds to zero, are
+# written as Fabric writes them now (test_tsql_format_signs_wr792).
+@pytest.mark.parametrize("sql", ["FORMAT(-0.001, '0.00;(0.00)')", "FORMAT(-0.1234, 'P')"])
 def test_a_negative_number_dotnet_versions_write_differently_stops_by_name(engine, sql):
     refused(engine, sql)
 

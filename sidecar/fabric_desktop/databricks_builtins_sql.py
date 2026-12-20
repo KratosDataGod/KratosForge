@@ -20,6 +20,8 @@ from typing import Any, cast
 from sqlglot import exp, parse_one
 from sqlglot.errors import ParseError, SqlglotError
 
+from .spark_aggregates import AS_DOUBLE, VARIANT_STOP, _past_stop
+
 _WAREHOUSE = "Run the cell on a Databricks SQL warehouse"
 
 # DataSketches sketches (KLL quantiles, Theta and Tuple distinct counts) and approx_top_k's state are bytes
@@ -763,7 +765,26 @@ def _is_variant_test(value: exp.Expression, aggregate: bool = False) -> exp.Expr
         node = node.this
     while isinstance(checked, exp.Paren):
         checked = checked.this
-    return _variant_type_test(exp.AnyValue(this=checked.copy()) if aggregate else exp.Paren(this=checked.copy()))
+    from .spark_text_compare import unguarded  # concat's guard gives back its value: its type is the value's
+    checked = cast(exp.Expression, unguarded(checked.copy()))
+    return _variant_type_test(exp.AnyValue(this=checked) if aggregate else exp.Paren(this=checked))
+
+
+def _cast_operand(value: exp.Expression | None) -> exp.Expression | None:
+    """What the cast to DOUBLE that Spark's median and percentile add (spark_aggregates._as_double) reads, as
+    sql._timestamp_seconds writes it, read once: (LIST_TRANSFORM([x], kf_cast -> ...))[1]'s x; else ``value``
+    itself. A cast the query wrote stays: its value is a number."""
+    while isinstance(value, exp.Paren):
+        value = value.this
+    if isinstance(value, exp.Bracket) and isinstance(value.this, exp.Paren):
+        call = value.this.this
+        if isinstance(call, exp.Anonymous) and str(call.this).upper() == "LIST_TRANSFORM" \
+                and len(call.expressions) == 2 and isinstance(call.expressions[0], exp.Array) \
+                and len(call.expressions[0].expressions) == 1 and isinstance(call.expressions[1], exp.Lambda) \
+                and [v.name for v in call.expressions[1].expressions] == ["kf_cast"] \
+                and any(c.meta.get(AS_DOUBLE) for c in call.expressions[1].find_all(exp.Cast)):
+            return call.expressions[0].expressions[0]
+    return value
 
 
 def _no_variant(value: exp.Expression, what: str, template: str = _VARIANT_ORDER) -> exp.Expression:
@@ -858,7 +879,7 @@ _HELD_CALLS = ("get", "map_values", "array_repeat", "array_prepend", "array_inse
                "try_element_at", "element_at", "map_from_arrays", "named_struct", "struct", "array", "map",
                "zip_with", "map_filter", "transform_values", "transform_keys", "map_zip_with", "collect_list",
                "array_agg", "first", "last", "any_value", "first_value", "last_value", "nth_value", "lag", "lead",
-               "max_by", "min_by", "map_entries")
+               "max_by", "min_by", "map_entries", "arg_max_null", "arg_min_null")  # max_by and min_by as written here
 
 
 def _held(node: exp.Expression) -> list[exp.Expression]:
@@ -894,6 +915,43 @@ def _refuse_variant_ordering(statement: exp.Expression) -> None:
         for agg in list(statement.find_all(aggregate)):
             if not agg.expressions and _maybe_variant(agg.this):
                 agg.this.replace(_no_variant(agg.this, what))
+    # WR-352: mode() groups its values and approx_percentile orders them; DuckDB did both by the JSON text, so
+    # mode of 10, 10.0, 9, 9 was 10 and the median a text one
+    for agg in list(statement.find_all(exp.Mode)):
+        if agg.this is not None and _maybe_variant(agg.this):
+            agg.this.replace(_no_variant(agg.this, "mode()", _VARIANT_GROUP))
+    for quantile in list(statement.find_all(exp.Anonymous)):  # approx_percentile, as Spark's rewrite writes it
+        if str(quantile.this).upper() != "QUANTILE_DISC" or not quantile.expressions:
+            continue
+        first = quantile.expressions[0]  # approx_percentile(DISTINCT v, ...): each value inside the DISTINCT
+        for value in list(first.expressions) if isinstance(first, exp.Distinct) else [first]:
+            if _maybe_variant(value):
+                value.replace(_no_variant(value, "approx_percentile()"))
+    # WR-358: median, percentile and percentile_cont order their values too. Spark's rewrite casts the value to
+    # DOUBLE first (a timestamp as its seconds), and DuckDB's cast of JSON to DOUBLE answered, where Databricks
+    # refuses: the value inside the cast is tested
+    averaged: list[tuple[exp.Expression | None, str]] = [(m.this, "median()") for m in statement.find_all(exp.Median)]
+    averaged += [(q.expressions[0] if q.expressions else None, "percentile()")
+                 for q in statement.find_all(exp.Anonymous) if str(q.this).upper() == "QUANTILE_CONT"]
+    for within in statement.find_all(exp.WithinGroup):
+        if isinstance(within.this, exp.PercentileCont) and isinstance(within.expression, exp.Order):
+            averaged += [(o.this, "percentile_cont() WITHIN GROUP") for o in within.expression.expressions]
+    for value, what in averaged:  # median(DISTINCT v): each value inside the DISTINCT (and its stop), WR-366
+        for each in list(value.expressions) if isinstance(value, exp.Distinct) else [value]:
+            inner = _cast_operand(cast(exp.Expression | None, _past_stop(each)))
+            if inner is not None and _maybe_variant(inner):
+                stop = _no_variant(inner, what)
+                stop.meta[VARIANT_STOP] = True  # the interval rewrite reads through it (WR-358)
+                inner.replace(stop)
+    for within in list(statement.find_all(exp.WithinGroup)):  # percentile_disc and mode() WITHIN GROUP
+        if not isinstance(within.this, (exp.Mode, exp.PercentileDisc)):
+            continue  # percentile_cont reads numbers and intervals, written by Spark's own rewrite
+        order = within.expression
+        name = within.this.sql_name().lower() if isinstance(within.this, exp.Func) else "WITHIN GROUP"
+        template = _VARIANT_GROUP if isinstance(within.this, exp.Mode) else _VARIANT_ORDER
+        for ordered in order.expressions if isinstance(order, exp.Order) else []:
+            if _maybe_variant(ordered.this):
+                ordered.this.replace(_no_variant(ordered.this, f"{name}() WITHIN GROUP", template))
     for pick, what in ((exp.Greatest, "greatest()"), (exp.Least, "least()")):
         for call in list(statement.find_all(pick)):
             for part in [call.this, *call.expressions]:
@@ -944,7 +1002,9 @@ def _refuse_variant_grouping(statement: exp.Expression) -> None:
             what = f"{distinct.parent.sql_name().lower()}(DISTINCT)"
             for part in list(distinct.expressions):
                 if _maybe_variant(part):
-                    part.replace(_no_variant(part, what, _VARIANT_GROUP))
+                    stop = _no_variant(part, what, _VARIANT_GROUP)
+                    stop.meta[VARIANT_STOP] = True  # median(DISTINCT i): the interval rewrite reads through it
+                    part.replace(stop)
     for select in list(statement.find_all(exp.Select)):
         if select.args.get("distinct") and not select.args["distinct"].args.get("on"):
             _guard_outputs(select, "SELECT DISTINCT")
@@ -1197,7 +1257,8 @@ def _refuse_variant_sets(statement: exp.Expression) -> None:
             if kind == "element":
                 test = _is_variant_test(value)
             else:
-                test = _variant_type_test(exp.Paren(this=value))
+                from .spark_text_compare import unguarded  # its type is the guarded value's
+                test = _variant_type_test(exp.Paren(this=unguarded(value)))
             stop = exp.Anonymous(this="error", expressions=[exp.Literal.string(template.format(what=name))])
             ifs.append(exp.If(this=test, true=stop))
         once = {i.sql(): i for i in ifs}  # array_union(array_union(a, a), a): a is checked once
@@ -1320,6 +1381,8 @@ def rewrite(statement: exp.Expression) -> exp.Expression:
                                                    bfs=False))):
         written = _written(call)
         if written is not None:
+            if call.meta.get("kf_complex_arg"):  # spark_complex._ARG: still a sequence's start (try_to_date, WR-391)
+                written.meta["kf_complex_arg"] = True
             if call.parent is None:  # the statement itself
                 return written
             call.replace(written)
@@ -1772,6 +1835,190 @@ def string_paths(statement: exp.Expression, con: Any) -> exp.Expression:
             if not isinstance(item, exp.Alias) and item.find(exp.JSONExtractScalar) and name != item.alias_or_name:
                 item.replace(exp.alias_(item, name, quoted=True))
     return statement
+
+
+_FLOAT_SIDE = "kf_ansi_float"
+_FLOAT_OPS = (exp.Add, exp.Sub, exp.Mul, exp.Div, exp.Mod)
+_FLOAT_COMPARES = (exp.EQ, exp.NEQ, exp.GT, exp.GTE, exp.LT, exp.LTE, exp.NullSafeEQ, exp.Between, exp.In)
+_T = exp.DataType.Type
+# what a FLOAT widens with to a DOUBLE (sqlglot types a 1.5 literal, a Spark decimal, as a DOUBLE; a DOUBLE pair
+# DuckDB widens already). Databricks SQL (ANSI on): a whole number, a decimal or text, which ANSI reads as a DOUBLE
+# in arithmetic. Spark SQL (ANSI off) keeps a FLOAT with a whole number.
+_WIDENS_FLOAT = (*exp.DataType.INTEGER_TYPES, _T.DECIMAL, _T.DOUBLE, *exp.DataType.TEXT_TYPES)
+_WIDENS_FLOAT_LEGACY = (_T.DECIMAL, _T.DOUBLE, *exp.DataType.TEXT_TYPES)
+# in a comparison: a decimal or a double; text too with ANSI on (Spark SQL compares text by spark_text_compare)
+_COMPARES_FLOAT = (_T.DECIMAL, _T.DOUBLE, *exp.DataType.TEXT_TYPES)
+_COMPARES_FLOAT_LEGACY = (_T.DECIMAL, _T.DOUBLE)
+# a value that is one of several (coalesce, nvl, if, CASE, array()): a decimal or a double, a whole number too with
+# ANSI on; with text the value is text (spark_coercion)
+_BRANCHES = (exp.Coalesce, exp.If, exp.Case, exp.Array)
+_BRANCH_FLOAT = (*exp.DataType.INTEGER_TYPES, _T.DECIMAL, _T.DOUBLE, *exp.DataType.TEXT_TYPES)
+
+
+def ansi_float_widening(statement: exp.Expression, con: Any, ansi: bool = True) -> exp.Expression:
+    """WR-982: Databricks SQL (ANSI on) widens a FLOAT next to a whole number, a decimal or text in +, -, *, /, %,
+    pmod, greatest and least to a DOUBLE (AnsiTypeCoercion): CAST(0.1 AS FLOAT) times 3 is the double
+    0.30000000447034836, where DuckDB kept a FLOAT, 0.3. The FLOAT side is cast to DOUBLE. Which side is a FLOAT is
+    known from a copy typed against the session's tables (and a lambda's variable from what it reads, as
+    spark_complex works it out); a value that can't be typed is left as it was.
+
+    WR-983: Spark SQL (``ansi`` False) widens a FLOAT next to a decimal or text the same way, and keeps a FLOAT with
+    a whole number. In both, / of a FLOAT is a DOUBLE (Spark's Divide is a double division), and a FLOAT compared
+    with a decimal (=, <, IN, BETWEEN and the rest) is compared as a DOUBLE: CAST(0.1 AS FLOAT) = 0.1 is false."""
+    calls: list[exp.Expr] = [n for n in statement.find_all(*_FLOAT_OPS, *_FLOAT_COMPARES, exp.Greatest, exp.Least,
+                                                           *_BRANCHES)
+                             if not isinstance(n, (exp.Greatest, exp.Least)) or n.expressions]
+    calls = [n for n in calls if not (isinstance(n, exp.If) and isinstance(n.parent, exp.Case))
+             and not (isinstance(n, exp.Array) and (isinstance(n.parent, (exp.VarMap, exp.Map))
+                                                    or not n.expressions))]
+    calls = [n for n in calls if not isinstance(n, exp.In) or (n.expressions and n.args.get("query") is None)]
+    calls += [n for n in statement.find_all(exp.Anonymous) if n.name.upper() == "PMOD" and len(n.expressions) == 2]
+    roles = ["value"] * len(calls)
+    # WR-984: compares written another way, each with its own role: a simple CASE's operand and WHEN values,
+    # IN (SELECT ...), nullif, array_contains and decode's search values
+    for compare in statement.find_all(exp.Case, exp.In, exp.Nullif, exp.ArrayContains, exp.DecodeCase):
+        role = ("operand" if isinstance(compare, exp.Case) and compare.this is not None and compare.args.get("ifs")
+                else "decode" if isinstance(compare, exp.DecodeCase) and len(compare.expressions) >= 3
+                else "query" if isinstance(compare, exp.In) and isinstance(compare.args.get("query"), exp.Subquery)
+                else "nullif" if isinstance(compare, exp.Nullif)
+                else "contains" if isinstance(compare, exp.ArrayContains) else None)
+        if role is not None:
+            calls.append(compare)
+            roles.append(role)
+    if not calls:
+        return statement
+    for i, call in enumerate(calls):
+        call.meta.setdefault(_FLOAT_SIDE, []).append(i)
+    widen: dict[int, list[int]] = {}
+    try:
+        from sqlglot.optimizer.annotate_types import annotate_types
+        from sqlglot.optimizer.qualify import qualify
+
+        from . import spark_complex
+        from .spark_complex import _value_type
+        from .spark_decimals import _schema
+        schema = _schema(con)
+        typed = qualify(statement.copy(), schema=schema, dialect="spark", validate_qualify_columns=False,
+                        quote_identifiers=False, identify=False)
+        # a value an earlier rewrite typed itself (CAST(-0.1 AS FLOAT) as a LIST_TRANSFORM, WR-194) keeps that type
+        # where it is read, as a CAST around it; innermost first, so an outer one's copy holds the inner CAST
+        for node in reversed(list(typed.walk())):
+            if node.meta.get(spark_complex.TYPED) and node.type is not None and node.parent is not None:
+                node.replace(exp.Cast(this=node.copy(), to=node.type.copy()))
+        annotate_types(typed, schema=schema, dialect="spark")
+        seen: dict[int, Any] = {}
+        for node, mark in [(n, m) for n in typed.walk() for m in n.meta.get(_FLOAT_SIDE) or []]:
+            role = roles[mark]
+            parts = _float_parts(node, role)
+            kinds = []
+            for part in parts:
+                kind = _guarded_type(part)
+                if (kind is None or kind.is_type(_T.UNKNOWN)) and part.find_ancestor(exp.Lambda):
+                    kind = _value_type(part, seen)
+                if role == "contains" and part is parts[0]:  # the array's elements are compared
+                    kind = kind.expressions[0] if kind is not None and kind.is_type(_T.ARRAY) and kind.expressions \
+                        else None
+                kinds.append(kind)
+            floats = [i for i, k in enumerate(kinds) if k is not None and k.is_type(_T.FLOAT)]
+            if not floats:
+                continue
+            if role != "value":
+                partners = _COMPARES_FLOAT if ansi and role != "contains" else _COMPARES_FLOAT_LEGACY
+            elif isinstance(node, _BRANCHES):
+                partners = _BRANCH_FLOAT if ansi else _COMPARES_FLOAT_LEGACY
+            elif isinstance(node, _FLOAT_COMPARES):
+                partners = _COMPARES_FLOAT if ansi else _COMPARES_FLOAT_LEGACY
+            elif isinstance(node, (exp.Greatest, exp.Least)) and not ansi:
+                partners = _COMPARES_FLOAT_LEGACY  # Spark SQL's greatest('1', a FLOAT) stops; text is left
+            else:
+                partners = _WIDENS_FLOAT if ansi else _WIDENS_FLOAT_LEGACY
+            if isinstance(node, exp.Div) or any(k is not None and k.is_type(*partners) for k in kinds):
+                # the FLOAT and any text beside it (DuckDB has no DOUBLE * VARCHAR), as DOUBLEs
+                text = [i for i, k in enumerate(kinds) if k is not None and k.is_type(*exp.DataType.TEXT_TYPES)
+                        and k.is_type(*partners)]
+                # in a branch, text keeps its own type: DuckDB casts a text literal to the DOUBLE when it's read,
+                # as Databricks does (coalesce(f, 'x') is f as a DOUBLE)
+                widen[mark] = floats + ([] if isinstance(node, _BRANCHES) and role == "value" else text)
+    except Exception as exc:  # noqa: BLE001  # silent-ok: a value that can't be typed keeps DuckDB's FLOAT; logged
+        import logging
+        logging.getLogger(__name__).info("Spark FLOAT widening not typed: %s: %s", type(exc).__name__, exc)
+    finally:
+        for call in calls:
+            call.meta.pop(_FLOAT_SIDE, None)
+    if not widen:
+        return statement
+    names = _output_names_now(statement, con)
+    for mark, places in widen.items():
+        call, role = calls[mark], roles[mark]
+        parts = _float_parts(call, role)
+        for place in places:
+            part = parts[place]  # moved into the CAST, not copied: an inner call's part may be widened too
+            wide = exp.Cast(to=exp.DataType.build("DOUBLE[]" if role == "contains" and place == 0 else "DOUBLE"))
+            part.replace(wide)
+            wide.set("this", part)
+        if role == "nullif" and 0 in places:  # nullif gives its first value back, as the FLOAT it was
+            back = exp.Cast(to=exp.DataType.build("FLOAT"))
+            call.replace(back)
+            back.set("this", call)
+    if names:  # an unnamed FLOAT times 3 keeps the name it had
+        for item, name in zip(list(statement.expressions), names, strict=True):
+            if not isinstance(item, exp.Alias) and name != item.alias_or_name:
+                item.replace(exp.alias_(item, name, quoted=True))
+    return statement
+
+
+def _guarded_type(part: exp.Expr) -> exp.DataType | None:
+    """``part``'s type; for a CASE whose other branches only stop the query (a VARIANT guard's ERROR(...)), the
+    type of the value it passes on."""
+    inner = part.unnest()
+    kind = part.type
+    if not isinstance(inner, exp.Case) or (kind is not None and not kind.is_type(exp.DataType.Type.UNKNOWN)):
+        return kind
+    values = [branch.args.get("true") for branch in inner.args.get("ifs") or []] + [inner.args.get("default")]
+    kinds = {v.type.sql() for v in values if v is not None and not (isinstance(v, exp.Anonymous)
+                                                                   and v.name.upper() == "ERROR")
+             and v.type is not None}
+    kept = [v.type for v in values if v is not None and v.type is not None and v.type.sql() in kinds]
+    return kept[0] if len(kinds) == 1 and kept else kind
+
+
+def _set_leaves(query: exp.Expr) -> list[exp.Select]:
+    """The SELECTs whose rows ``query`` gives: itself, or each side of a UNION, INTERSECT or EXCEPT."""
+    if isinstance(query, exp.SetOperation):
+        return _set_leaves(query.this.unnest()) + _set_leaves(query.expression.unnest())
+    return [query] if isinstance(query, exp.Select) else []
+
+
+def _float_parts(call: exp.Expr, role: str = "value") -> list[exp.Expr]:
+    if role == "operand":  # CASE x WHEN 0.1: x and each WHEN value
+        return [call.this, *[branch.this for branch in call.args.get("ifs") or []]]
+    if role == "query":  # x IN (SELECT y): x and the subquery's one value; of each SELECT in a UNION (WR-985)
+        # the value itself, inside any alias (SELECT f AS g), which the CAST goes around
+        return [call.this, *[select.expressions[0].unalias() for select in _set_leaves(call.args["query"].unnest())
+                             if select.expressions]]
+    if role == "decode":  # decode(x, s1, r1, s2, r2, ..., default): x and each search value
+        values = list(call.expressions)
+        return [values[0], *values[1:len(values) - 1 if len(values) % 2 == 0 else len(values):2]]
+    if role in ("nullif", "contains"):
+        return [call.this, call.expression]
+    if isinstance(call, exp.Coalesce):
+        return [call.this, *call.expressions]
+    if isinstance(call, exp.If):
+        return [v for v in (call.args.get("true"), call.args.get("false")) if v is not None]
+    if isinstance(call, exp.Case):
+        values = [branch.args.get("true") for branch in call.args.get("ifs") or []] + [call.args.get("default")]
+        return [v for v in values if v is not None]
+    if isinstance(call, exp.Array):
+        return list(call.expressions)
+    if isinstance(call, exp.Between):
+        return [call.this, call.args["low"], call.args["high"]]
+    if isinstance(call, exp.In):
+        return [call.this, *call.expressions]
+    if isinstance(call, (*_FLOAT_OPS, *_FLOAT_COMPARES)):
+        return [call.this, call.expression]
+    if isinstance(call, (exp.Greatest, exp.Least)):
+        return [call.this, *call.expressions]
+    return list(call.expressions)
 
 
 def _output_names_now(statement: exp.Expression, con: Any) -> list[str] | None:

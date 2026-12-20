@@ -96,8 +96,9 @@ def test_a_percentile_over_a_window_orders_by_its_value(engine):
 
 def test_a_division_by_a_random_number_isnt_worked_out_exactly():
     out, _ = translate("SELECT 1.0 / RAND()")
+    # WR-747: RAND() is one value per query, a scalar subquery
     assert (
-        "(1.0) / (RANDOM())" in out[0] and "Divide by zero error encountered." in out[0]
+        "(1.0) / ((SELECT RANDOM()))" in out[0] and "Divide by zero error encountered." in out[0]
     )
 
 
@@ -125,11 +126,11 @@ def test_a_float_average_stays_as_it_is_and_a_windowed_integer_sum_stays_an_int(
     assert translate("SELECT AVG(CAST(1 AS FLOAT))")[0] == [
         "SELECT AVG(CAST(1 AS DOUBLE))"
     ]
-    # WR-247: T-SQL's SUM of an int is an int, so a total past it is error 8115
+    # WR-247: T-SQL's SUM of an int is an int, so a total past it is error 8115; the check keeps the column's name
     assert translate("SELECT SUM(1) OVER ()")[0] == [(
         "SELECT LIST_TRANSFORM([SUM(1) OVER ()], LAMBDA kf_value : CASE WHEN NOT kf_value IS NULL AND "
         "TRY_CAST(kf_value AS INT) IS NULL THEN CAST(ERROR('Arithmetic overflow error converting expression to data "
-        "type int.') AS INT) ELSE CAST(kf_value AS INT) END)[1]")]
+        "type int.') AS INT) ELSE CAST(kf_value AS INT) END)[1] AS \"SUM(1) OVER ()\"")]
     assert tsql(engine, "SELECT AVG(CAST(id AS FLOAT)) AS a FROM dbo.t")["rows"] == [
         [1.5]
     ]
@@ -204,7 +205,7 @@ def test_format_of_a_value_whose_type_cant_be_told_is_refused():
 def test_a_decimal_divided_by_a_random_decimal_is_worked_out_in_floating_point():
     out, notes = translate("SELECT 1.5 / CAST(RAND() AS DECIMAL(10,2))")
     assert out == [
-        "SELECT CAST(1.5 / CAST(RANDOM() AS DECIMAL(10, 2)) AS DECIMAL(15, 12))"
+        "SELECT CAST(1.5 / CAST((SELECT RANDOM()) AS DECIMAL(10, 2)) AS DECIMAL(15, 12))"  # WR-747
     ]
     assert notes and notes[0].startswith("A decimal AVG, or decimal arithmetic")
 

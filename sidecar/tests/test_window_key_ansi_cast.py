@@ -31,7 +31,8 @@ def rows(code: str) -> list:
     (f"SELECT sum(CAST(x AS INT)) OVER (ORDER BY CAST(x AS DECIMAL(5, 1))) {T}", [[1], [5], [5]]),
     (f"SELECT x {T} QUALIFY rank() OVER (ORDER BY CAST(x AS INT)) = 1", [["1"]]),
     (f"SELECT first_value(x) IGNORE NULLS OVER (ORDER BY CAST(x AS INT) DESC) {T}", [["2"], ["2"], ["2"]]),
-    (f"SELECT count(x) FILTER (WHERE x = '2') OVER (ORDER BY CAST(x AS INT)) {T}", [[0], [2], [2]]),
+    # a FILTER over a window is refused as in Spark (WR-1050); the CASE that Spark takes instead binds the same way
+    (f"SELECT count(CASE WHEN x = '2' THEN x END) OVER (ORDER BY CAST(x AS INT)) {T}", [[0], [2], [2]]),
     (f"SELECT x {T} ORDER BY rank() OVER (ORDER BY CAST(x AS INT)) DESC LIMIT 1", [["2"]]),
     (f"SELECT x, row_number() OVER (ORDER BY CAST(x AS INT), x) {T} ORDER BY 2 LIMIT 1", [["1", 1]]),
 ])
@@ -50,7 +51,7 @@ def test_a_cast_window_key_binds(code, want):
     ("SELECT p, x FROM VALUES ('a', '1'), ('b', 'x') AS t(p, x) "
      "QUALIFY x = '1' AND rank() OVER (PARTITION BY p ORDER BY CAST(x AS INT)) = 1"),
     f"SELECT first_value(x) IGNORE NULLS OVER (ORDER BY CAST(x AS INT)) {BAD}",
-    f"SELECT count(x) FILTER (WHERE x = '1') OVER (PARTITION BY CAST(x AS INT)) {BAD}",
+    f"SELECT count(CASE WHEN x = '1' THEN x END) OVER (PARTITION BY CAST(x AS INT)) {BAD}",
     # only the second of two keys is malformed
     "SELECT rank() OVER (ORDER BY CAST(y AS INT), CAST(x AS INT)) FROM VALUES ('1', '1'), ('a', '2') AS t(x, y)",
     # inside a subquery and a CTE
@@ -108,7 +109,7 @@ N = "WINDOW w AS (ORDER BY CAST(x AS INT))"
 @pytest.mark.parametrize(("code", "want"), [
     (f"SELECT rank() OVER w {T} {N}", [[1], [2], [2]]),
     (f"SELECT rank() OVER (w) {T} {N}", [[1], [2], [2]]),
-    (f"SELECT first_value(x) IGNORE NULLS OVER w, count(x) FILTER (WHERE x = '2') OVER w {T} {N}",
+    (f"SELECT first_value(x) IGNORE NULLS OVER w, count(CASE WHEN x = '2' THEN x END) OVER w {T} {N}",
      [["1", 0], ["1", 2], ["1", 2]]),
     (f"SELECT x, sum(CAST(x AS INT)) OVER (w ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) {T} {N}",
      [["1", 1], ["2", 3], ["2", 4]]),
@@ -180,20 +181,22 @@ W1 = "w1 AS (PARTITION BY CAST(x AS INT) > 1)"
     (f"SELECT x, rank() OVER w2 {C} WINDOW w2 AS (w1 ORDER BY g), {W1} ORDER BY x", [["1", 1], ["2", 1], ["3", 1]]),
     ((f"SELECT x, sum(g) OVER w3 {C} WINDOW {W1}, w2 AS (w1 ORDER BY g), w3 AS (w2 ROWS BETWEEN 1 "
       "PRECEDING AND CURRENT ROW) ORDER BY x"), [["1", 2], ["2", 1], ["3", 2]]),
-    (f"SELECT x, rank() OVER w1, rank() OVER (w2) {C} WINDOW {W1}, w2 AS (w1 ORDER BY g) ORDER BY x",
-     [["1", 1, 1], ["2", 1, 1], ["3", 1, 1]]),
+    # count(*), not rank(): rank() over w1 (no ORDER BY) is refused, as Spark stops on it (WR-925)
+    (f"SELECT x, count(*) OVER w1, rank() OVER (w2) {C} WINDOW {W1}, w2 AS (w1 ORDER BY g) ORDER BY x",
+     [["1", 1, 1], ["2", 2, 1], ["3", 2, 1]]),
 ])
 def test_a_chain_of_named_windows_binds(code, want):
     assert rows(code) == want
 
 
 @pytest.mark.parametrize(("code", "want"), [
-    # listed child first, so it takes as many rounds as the chain is long
-    pytest.param(f"SELECT x, rank() OVER w3 {C} WINDOW w3 AS (w2 ROWS BETWEEN 1 PRECEDING AND CURRENT ROW), "
+    # rank()'s own frame (ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW): any other is refused, as Spark stops
+    # on it (WR-925). Listed child first, so it takes as many rounds as the chain is long
+    pytest.param(f"SELECT x, rank() OVER w3 {C} WINDOW w3 AS (w2 ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW), "
                  f"w2 AS (w1 ORDER BY g), {W1} ORDER BY x", [["1", 1], ["2", 1], ["3", 1]]),
     # the cast in a middle step only
     pytest.param(f"SELECT x, rank() OVER w3 {C} WINDOW w1 AS (PARTITION BY p), w2 AS (w1 ORDER BY CAST(x AS INT)), "
-                 "w3 AS (w2 ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) ORDER BY x", [["1", 1], ["2", 2], ["3", 1]]),
+                 "w3 AS (w2 ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) ORDER BY x", [["1", 1], ["2", 2], ["3", 1]]),
 ])
 def test_a_chain_resolves_whatever_its_order_and_wherever_its_cast(code, want):
     assert rows(code) == want

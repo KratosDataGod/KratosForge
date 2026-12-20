@@ -20,7 +20,7 @@ class Fabric:
         self.version = lambda: None
 
     def find_lakehouse(self, workspace_id, name):
-        return {"id": "lh1"}
+        return {"id": "lh1", "properties": {"defaultSchema": "dbo"}}  # created with schemas: Tables/dbo/<table>
 
     def run_table_maintenance(self, workspace_id, lakehouse_id, table, schema=None, **kw):
         self.maintenance.append({"workspace_id": workspace_id, "lakehouse_id": lakehouse_id, "table": table,

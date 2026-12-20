@@ -39,6 +39,11 @@ TEXT_BY_STAR = {
     "SELECT * FROM (SELECT INTERVAL '1' DAY AS x, t.* FROM (SELECT 1 AS y) t UNION ALL SELECT 'a', 2) ORDER BY x":
         [["INTERVAL '1' DAY", 1], ["a", 2]],
     "SELECT INTERVAL '1' DAY AS x EXCEPT SELECT * FROM (SELECT 'b' AS x)": [["INTERVAL '1' DAY"]],
+    # count(*) before the interval: taken for a projected star, it hid the interval's column (bug-858)
+    "SELECT count(*) AS n, INTERVAL '1' DAY AS x UNION ALL SELECT 1, 'a'": [[1, "INTERVAL '1' DAY"], [1, "a"]],
+    # t.* giving two columns: not taken for a star, the widths (2 and 3) didn't match and nothing was typed
+    "SELECT INTERVAL '1' DAY AS x, t.* FROM (SELECT 1 AS a, 2 AS b) t UNION ALL SELECT 'a', 1, 2":
+        [["INTERVAL '1' DAY", 1, 2], ["a", 1, 2]],
 }
 
 

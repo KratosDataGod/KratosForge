@@ -112,3 +112,29 @@ def test_a_column_named_like_the_message_is_read_back_whole(tmp_path):
         assert str(e.execute("SELECT * FROM dbo.n", dialect="tsql")["rows"][0][1]).startswith("01:02:03.46")
     finally:
         local.close_all()
+
+
+def test_seven_digit_text_rounds_on_insert_and_update(tmp_path):
+    """Text with 7 digits of a second, written to a datetime2(n) or time(n) column, rounds to n as T-SQL rounds the
+    text; DuckDB read only 6 digits and cut the rest (fuzz round 6)."""
+    local = LocalData(tmp_path / "app3" / "local-data")
+    e = local.engine(local.create("seven digits")["id"])
+    try:
+        e.execute("CREATE TABLE dbo.s (id INT, c DATETIME2(6), b DATETIME2(3), z DATETIME2(0), f DATETIME2(4), "
+                  "tm TIME(6))", dialect="tsql")
+        long = "'2024-03-10 12:30:05.1234567'"
+        e.execute(f"INSERT INTO dbo.s VALUES (1, {long}, {long}, {long}, {long}, '12:30:05.1234567')", dialect="tsql")
+        late = "'2024-12-31 23:59:59.9999996'"
+        e.execute(f"INSERT INTO dbo.s VALUES (2, {late}, {late}, {late}, {late}, '23:59:59.9999996')", dialect="tsql")
+        e.execute("INSERT INTO dbo.s (id, c) SELECT 3, '2024-03-10 12:30:05.1234565'", dialect="tsql")
+        e.execute("UPDATE dbo.s SET b = '2024-03-10 12:30:05.9995001' WHERE id = 3", dialect="tsql")
+        got = [[str(v) if v is not None else None for v in r]
+               for r in e.execute("SELECT * FROM dbo.s ORDER BY id", dialect="tsql")["rows"]]
+        assert [g[1:] for g in got] == [
+            ["2024-03-10 12:30:05.123457", "2024-03-10 12:30:05.123000", "2024-03-10 12:30:05",
+             "2024-03-10 12:30:05.123500", "12:30:05.123457"],
+            ["2025-01-01 00:00:00", "2025-01-01 00:00:00", "2025-01-01 00:00:00", "2025-01-01 00:00:00", "00:00:00"],
+            ["2024-03-10 12:30:05.123457", "2024-03-10 12:30:06", None, None, None],
+        ]
+    finally:
+        local.close_all()

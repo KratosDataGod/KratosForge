@@ -33,7 +33,7 @@ def rewrite(tree: exp.Expression, column_types: dict[str, set[str]]) -> None:
                 "BY.")))
         if isinstance(approx.this, exp.Distinct):
             raise ValueError(_NOT_YET + _SHAPE.format(what="with DISTINCT", instead=(
-                "Leave DISTINCT out: APPROX_COUNT_DISTINCT(x) already counts distinct values.")))
+                "Leave DISTINCT out, because APPROX_COUNT_DISTINCT(x) already counts distinct values.")))
         counted = exp.Count(this=exp.Distinct(expressions=[approx.this.copy()]))
         approx.replace(exp.Cast(this=counted, to=exp.DataType.build("BIGINT")))
     for node in list(tree.find_all(exp.Cast, exp.TryCast, exp.Convert)):

@@ -133,6 +133,10 @@ def allow_host(host: str) -> list[str]:
         raise ValueError(f"{host!r} {why}")
     if not _policy_allows():
         raise ValueError(OFF_BY_POLICY.replace(", so nothing was sent", ""))
+    if _hosts_set_by_it():
+        from .. import app_settings
+        raise ValueError(f"Your organization sets the catalogs this PC sends lineage to, so one can't be added here. "
+                         f"{app_settings.ask_it('lineage_hosts')}")
     hosts = pc_hosts()
     host = host.strip().rstrip(".").lower()
     if host not in hosts:
@@ -202,6 +206,10 @@ def _send(project: Any, env: str, store: Any, results: list[dict[str, Any]], htt
         if host not in {str(h).strip().rstrip(".").lower() for h in agent_hosts}:
             return _refuse(finished, f"{host} isn't in agent.lineage_hosts in agent.toml, so nothing was sent. Add it there to send lineage to it.")
     elif host not in pc_hosts():
+        if _hosts_set_by_it():  # no Allow: the person can't add to a list IT sets
+            from .. import app_settings
+            return _refuse(finished, f"{host} isn't one of the catalogs your organization lets this PC send lineage to, "
+                                     f"so nothing was sent. {app_settings.ask_it('lineage_hosts')}")
         return _refuse(finished, f"{host} isn't one of this PC's lineage hosts, so nothing was sent. "
                                  "Choose Allow to send there from now on.", host)
     try:

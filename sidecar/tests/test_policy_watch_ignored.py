@@ -73,3 +73,20 @@ def test_a_record_saved_before_this_counts_nothing_ignored_as_unchanged(pc):  # 
     seen.write_text(json.dumps(old), encoding="utf-8")
     pc.check()
     assert len(pc.entries()) == 1  # an earlier version's record: no spurious change line
+
+
+def test_a_record_saved_before_this_meeting_an_untrusted_file_records_one_change(pc, monkeypatch):  # noqa: F811
+    import json
+    sha = pc.write({"lineage_hosts": ["lineage.contoso.com"]})
+    pc.check()
+    seen = pc.root / "policy-seen.json"
+    old = json.loads(seen.read_text(encoding="utf-8"))
+    old.pop("ignored")
+    seen.write_text(json.dumps(old), encoding="utf-8")  # as an earlier version saved it
+    monkeypatch.setattr(app_settings, "policy_file_untrusted", lambda: UNTRUSTED)  # and the file is untrusted now
+    record = pc.check()
+    assert record["sha256"] == sha and record["ignored"] == {"file": ["lineage_hosts"]}
+    first, changed = pc.entries()  # exactly one change line
+    assert changed["action"] == "policy_file_changed" and changed["target"]["ignored"] == {"file": ["lineage_hosts"]}
+    pc.check()
+    assert len(pc.entries()) == 2  # and nothing more once it's recorded

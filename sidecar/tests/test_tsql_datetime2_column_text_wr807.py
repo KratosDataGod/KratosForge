@@ -18,6 +18,9 @@ def engine(tmp_path_factory):
     eng.execute("CREATE TABLE dbo.t (dt2 DATETIME2(3), d0 DATETIME2(0), d6 DATETIME2(6))", dialect="tsql")
     eng.execute("INSERT INTO dbo.t VALUES ('2024-03-10 12:30:00', '2024-03-10 12:30:00', '2024-03-10 12:30:00.5')",
                 dialect="tsql")
+    eng.execute("CREATE TABLE dbo.mix (id INT, b DATETIME2(3), c DATETIME2(6), z DATETIME2(0))", dialect="tsql")
+    eng.execute("INSERT INTO dbo.mix VALUES (1, '2024-03-10 12:30:05.123456', '2024-03-10 12:30:05.123456', "
+                "'2024-03-10 12:30:05')", dialect="tsql")
     yield eng
     local.close_all()
 
@@ -63,3 +66,18 @@ def test_a_null_column_stays_null(engine):
         assert [list(r) for r in got] == [[None, "x"]]
     finally:
         engine.execute("DELETE FROM dbo.t WHERE dt2 IS NULL", dialect="tsql")
+
+
+@pytest.mark.parametrize("sql, shown", [
+    ("SELECT CAST(IIF(id = 2, b, c) AS VARCHAR(30)) FROM dbo.mix", ["2024-03-10 12:30:05.123456"]),
+    ("SELECT CAST(CASE WHEN id = 2 THEN b ELSE c END AS VARCHAR(30)) FROM dbo.mix", ["2024-03-10 12:30:05.123456"]),
+    ("SELECT CAST(CASE WHEN id = 1 THEN b ELSE c END AS VARCHAR(30)) FROM dbo.mix", ["2024-03-10 12:30:05.123000"]),
+    ("SELECT CAST(x AS VARCHAR(30)) FROM (SELECT b AS x FROM dbo.mix UNION ALL SELECT c FROM dbo.mix) u ORDER BY 1",
+     ["2024-03-10 12:30:05.123000", "2024-03-10 12:30:05.123456"]),
+    ("SELECT CAST(COALESCE(b, z) AS VARCHAR(30)) FROM dbo.mix", ["2024-03-10 12:30:05.123"]),
+    ("SELECT CAST(IIF(id = 1, z, b) AS VARCHAR(30)) FROM dbo.mix", ["2024-03-10 12:30:05.000"]),
+    ("SELECT CONCAT(IIF(id = 2, b, c), '') FROM dbo.mix", ["2024-03-10 12:30:05.123456"]),
+])
+def test_mixed_digits_take_the_wider_type(engine, sql, shown):
+    """A datetime2(3) with a datetime2(6) is a datetime2(6) in T-SQL (data type precedence keeps the larger scale)."""
+    assert [r[0] for r in engine.execute(sql, dialect="tsql")["rows"]] == shown

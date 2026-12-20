@@ -79,6 +79,16 @@ columns of the row. A struct field read in the lambda (`lambda r: r.price`) give
 name shows the field as `[price]`, where Spark writes `.price`. Give the column a name with `.alias(...)` if
 that matters.
 
+More functions run the same way (WR-1054): `timestamp_seconds`, `timestamp_millis`, `timestamp_micros`,
+`make_timestamp`, `make_timestamp_ltz`, `make_dt_interval`, `nth_value`, `first_value`, `last_value`,
+`convert_timezone`, `to_binary`, `try_to_binary`, `mask`, `try_mod`, `nullifzero`, `dayname`, `monthname`,
+`try_url_decode`, `try_parse_url`, `timestamp_add`, `timestamp_diff`, `string_agg`, `listagg` and the
+`current_` functions. `nth_value(..., ignoreNulls=True)` stops and points to the SQL form,
+`F.expr("nth_value(col, n) IGNORE NULLS")`. The same fixes apply to Spark SQL. `listagg` and `string_agg` with
+no delimiter join with nothing, as Spark 4.0 does. `to_binary` of one argument reads hex. `convert_timezone` of
+two arguments converts from the session time zone. `dayname` and `monthname` give Spark's short names, such as
+`Tue` and `Jan`.
+
 ## DataFrame methods
 
 `freqItems` (and `df.stat.freqItems`) lists, for each column, the values in at least `support` of the

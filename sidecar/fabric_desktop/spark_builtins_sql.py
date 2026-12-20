@@ -1615,6 +1615,13 @@ _ANON: dict[str, Callable[..., exp.Expression | None]] = {
     "MAKE_TIMESTAMP_NTZ": _make_timestamp,
     "MAP_ZIP_WITH": _map_zip_with,
     "MASK": _mask,
+    # Spark 4.0's (WR-1054)
+    "TRY_MOD": _template("fj_arg0 % NULLIF(fj_arg1, 0)", 2),
+    "NULLIFZERO": _template("NULLIF(fj_arg0, 0)", 1),
+    "ZEROIFNULL": _template("COALESCE(fj_arg0, 0)", 1),
+    "TRY_URL_DECODE": _template("__kf_url_decode(fj_arg0, true)", 1),
+    "TRY_PARSE_URL": lambda n, a: _parse_url(
+        exp.ParseUrl(this=a[0], part_to_extract=a[1], key=a[2] if len(a) == 3 else None), a) if len(a) in (2, 3) else None,
     "OCTET_LENGTH": _octet_length,
     "POSITIVE": _template("(+fj_arg0)", 1),
     "SHIFTRIGHTUNSIGNED": lambda n, a: None if (u := _shift_unsigned(n, a)) is None else _int_when_int(exp.paren(u), a[0]),
@@ -1758,6 +1765,36 @@ def _array_remove(node: exp.Expression, args: list[exp.Expression]) -> exp.Expre
     return _with_args(_ARRAY_REMOVE_BESIDE if beside else _ARRAY_REMOVE, [node.this, node.expression])
 
 
+_TO_BINARY_HEX = ("(LIST_TRANSFORM([CAST(fj_arg0 AS VARCHAR)], kf_x -> CASE WHEN kf_x IS NULL THEN NULL "
+                  "WHEN REGEXP_FULL_MATCH(kf_x, '[0-9A-Fa-f]*') "
+                  "THEN UNHEX(CASE WHEN LENGTH(kf_x) % 2 = 1 THEN '0' || kf_x ELSE kf_x END) "
+                  "ELSE ERROR('[CONVERSION_INVALID_INPUT] The value ''' || kf_x || ''' (''HEX'') cannot be converted "
+                  "to \"BINARY\" because it is malformed. Correct the value as per the syntax, or change its format. "
+                  "Use ''try_to_binary'' to tolerate malformed input and return NULL instead.') END))[1]")
+
+
+def _to_binary(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression | None:
+    """to_binary(text) reads hex, as Spark's default format does (DuckDB's TO_BINARY writes bits, WR-1054); text
+    that isn't hex stops the query, as in Spark. With a format, sqlglot's own writing stays."""
+    return None if node.args.get("format") else _with_args(_TO_BINARY_HEX, [node.this])
+
+
+def _group_concat(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression | None:
+    """listagg and string_agg with no delimiter join with nothing, as Spark 4.0's (a NULL delimiter); sqlglot
+    writes DuckDB's default, a comma (WR-1054). The node keeps its DISTINCT and WITHIN GROUP order."""
+    if node.args.get("separator") is None:
+        node.set("separator", exp.Literal.string(""))
+    return None
+
+
+def _convert_timezone(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression | None:
+    """convert_timezone(target, ts): from the session's time zone, as Spark reads two arguments (WR-1054); sqlglot
+    read the target as the source. Spark's answer is a TIMESTAMP_NTZ either way."""
+    if node.args.get("source_tz") is None and node.args.get("target_tz") is not None:
+        node.set("source_tz", exp.CurrentTimezone())
+    return None
+
+
 def _typed() -> list[tuple[type, Callable[..., exp.Expression | None]]]:
     """Rewrites of nodes sqlglot reads into its own classes, looked up by name so a sqlglot without
     one of them still loads."""
@@ -1798,6 +1835,12 @@ def _typed() -> list[tuple[type, Callable[..., exp.Expression | None]]]:
         ("ToNumber", lambda n, a: _to_number(False)(n, [n.this, n.args["format"]] if n.args.get("format") else [n.this])),
         ("ToChar", lambda n, a: _to_char("to_char")(n, [n.this, n.args["format"]]) if n.args.get("format") else None),
         ("ParseUrl", _parse_url),
+        # WR-1054: Spark 4.0's day and month names are short (Tue, Jan), where DuckDB's are whole words
+        ("Dayname", _template(f"STRFTIME({_DATE}, '%a')", 1)),
+        ("Monthname", _template(f"STRFTIME({_DATE}, '%b')", 1)),
+        ("ToBinary", _to_binary),
+        ("GroupConcat", _group_concat),
+        ("ConvertTimezone", _convert_timezone),
         ("Extract", _extract),
         ("Hour", _time_field("HOUR")),
         ("TimestampAdd", _timestamp_add),

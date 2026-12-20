@@ -1,6 +1,6 @@
 # KratosForge documentation
 
-KratosForge runs Microsoft Fabric data engineering work on your own PC (notebooks, Spark SQL, and a metadata-driven medallion framework) and writes the results straight into OneLake. Start with the guide for what you're doing.
+KratosForge works alongside Microsoft Fabric. You build, test and run data engineering work on your own PC (notebooks, Spark SQL and a metadata-driven medallion framework), the results go straight into OneLake, and you carry the work to Fabric when you choose. Start with the guide for what you're doing.
 
 Some files, folders and settings keep a legacy name so nothing breaks: [which ones and why](kratosforge.md).
 
@@ -146,7 +146,7 @@ Some files, folders and settings keep a legacy name so nothing breaks: [which on
 | [finops/plan.md](finops/plan.md) | Contributors, platform owners | The administration and FinOps program (FINOPS-001 to 005): audit, overlaps, PRs |
 | [product/enterprise-gap-analysis.md](product/enterprise-gap-analysis.md) | Platform owners, contributors | The enterprise product program: what exists for each capability FD-101 to FD-140, what's missing and who owns it ([backlog](product/enterprise-backlog.md), [decisions](product/implementation-decisions.md)) |
 | [product/release-readiness.md](product/release-readiness.md) | Platform owners | What must be true before an enterprise pilot, the capability matrix and the pilot checklist |
-| [product/PRODUCT_MANAGEMENT_PROCESS.md](product/PRODUCT_MANAGEMENT_PROCESS.md) | Product owner, contributors | How work is chosen, ranked, built and accepted: the [feature inventory](product/FEATURE_INVENTORY.md), [backlog](product/PRODUCT_BACKLOG.md), [roadmap](product/PRIORITIZED_ROADMAP.md), [PR-ready specs](product/pr-ready/README.md), [implementation review](product/IMPLEMENTATION_REVIEW_PROCESS.md), [competitive matrix](product/COMPETITIVE_CAPABILITY_MATRIX.md) and [development status](product/DEVELOPMENT_STATUS.md) |
+| [product/PRODUCT_MANAGEMENT_PROCESS.md](product/PRODUCT_MANAGEMENT_PROCESS.md) | Product owner, contributors | How work is chosen, ranked, built and accepted: the [feature inventory](product/FEATURE_INVENTORY.md), [backlog](product/PRODUCT_BACKLOG.md), [roadmap](product/PRIORITIZED_ROADMAP.md), [PR-ready specs](product/pr-ready/README.md), [implementation review](product/IMPLEMENTATION_REVIEW_PROCESS.md), [platform capability matrix](product/COMPETITIVE_CAPABILITY_MATRIX.md) and [development status](product/DEVELOPMENT_STATUS.md) |
 | [product/operations/README.md](product/operations/README.md) | Product owner, contributors | How development runs: six workstreams and their lead threads, story issues in GitHub, [work queues](product/operations/workstreams.json), the Monday weekly review, quality gates and the [12-week roadmap](product/operations/roadmap.md) |
 | [why-kratosforge.md](why-kratosforge.md) | Everyone | Why it exists: the Power BI model for data engineering |
 | [CONTRIBUTING.md](https://github.com/KratosDataGod/KratosForge/blob/main/CONTRIBUTING.md) | Contributors | Setting up, rules for changes, pull requests |
@@ -176,8 +176,8 @@ KratosForge is new, and it's honest about what has been proven.
 | Notebook engine picker | Notebook ribbon: Engine beside Run all, which replaces Runs on ([engines.md](engines.md#engine-picker-preview)) |
 | Skins | Settings > Appearance > Skin: the KratosForge and Fabric-familiar skins ([skins.md](skins.md#choosing-a-skin-preview)) |
 | Schedules | Notebook ribbon, Data mesh, Monitor (on this PC and in Fabric) |
-| Side by side | Notebook ribbon (this PC vs Fabric, and the TPC-H benchmark) |
-| Prove this notebook | Notebook ribbon (isolated PC vs Fabric runs, verification, receipts) |
+| Side by side | Notebook ribbon (this PC and Fabric, and the TPC-H benchmark) |
+| Prove this notebook | Notebook ribbon (isolated runs on this PC and in Fabric, verification, receipts) |
 | Validate notebook | Notebook ribbon |
 | Notebook runs | Notebook ribbon > Schedule > Recent runs, or the Run tab ([notebooks.md](notebooks.md#recent-runs-preview)) |
 | Profile | Account menu (private record of verified work, levels, achievements, skill trees and the professional report) |

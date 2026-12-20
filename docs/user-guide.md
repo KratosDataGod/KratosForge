@@ -1,6 +1,6 @@
 # KratosForge user guide
 
-KratosForge runs your data work on your own PC and keeps the results in Microsoft Fabric's OneLake. It looks and works like Fabric, so most pages will feel familiar. This guide walks through every page: what it is for, how to use it, and what happens behind it.
+KratosForge works alongside Microsoft Fabric. It runs your data work on your own PC and keeps the results in Fabric's OneLake. It looks and works like Fabric, so most pages will feel familiar. This guide walks through every page: what it is for, how to use it, and what happens behind it.
 
 The app's **Learn more** links open the sections of this page. Two areas have their own, longer guides:
 
@@ -883,7 +883,7 @@ Setting KratosForge up for an organization, so nobody has to type an app ID: see
 
 ### Audit trail
 
-Every time someone runs or changes something in the app (a notebook cell, a SQL query, a metadata run, a publish, a promote, a schedule, a shortcut, a vacuum, a setting), the engine adds a line to `%LOCALAPPDATA%\FabricDesktop\audit\audit-YYYY-MM.jsonl`. On a server, the headless agent writes to `audit\` in its home folder: one line when a run is queued (`agent_enqueue`), requeued (`agent_requeue`) or the queue is pruned from the command line (`agent_prune`), and one when each job finishes or fails (`agent_job`, with the tables, rows written and error). The engine also adds a line when your organization's policy file is first seen or changes (`policy_file_seen`, `policy_file_changed`; [what they hold](enterprise-install.md#changes-to-the-policy-file)), and one when a Teams, flow or email notice wasn't delivered: a send that failed, or messages dropped after waiting three days (`notice_not_delivered`, with the outbox, how many were queued or dropped, and the error without the address). Reading, listing, previewing and waiting for results aren't recorded.
+Every time someone runs or changes something in the app (a notebook cell, a SQL query, a metadata run, a publish, a promote, a schedule, a shortcut, a vacuum, a setting), the engine adds a line to `%LOCALAPPDATA%\FabricDesktop\audit\audit-YYYY-MM.jsonl`. On a server, the headless agent writes to `audit\` in its home folder: one line when a run is queued (`agent_enqueue`), requeued (`agent_requeue`) or the queue is pruned from the command line (`agent_prune`), and one when each job finishes or fails (`agent_job`, with the tables, rows written and error). The engine also adds a line when your organization's policy file is first seen or changes (`policy_file_seen`, `policy_file_changed`; [what they hold](enterprise-install.md#changes-to-the-policy-file)), one after each run that had lineage events for a catalog (`lineage_send`, with the catalog's host, how many tables' events were sent and how many weren't, and why; a run the policy or the host list stopped is recorded too, and an agent writes it to its own trail), and one when a Teams, flow or email notice wasn't delivered: a send that failed, or messages dropped after waiting three days (`notice_not_delivered`, with the outbox, how many were queued or dropped, and the error without the address). Reading, listing, previewing and waiting for results aren't recorded.
 
 Each line says:
 

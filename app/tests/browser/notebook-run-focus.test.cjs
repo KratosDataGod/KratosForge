@@ -1,6 +1,7 @@
 // WR-542: Run all pressed from the keyboard turned itself off as the run started (setKernel), and the
-// notebook was drawn afresh, so focus fell to the page and the next Tab started from the top. Focus now
-// goes to Cancel while the cells run, so Enter can stop them, and back to Run all when the run ends.
+// notebook was drawn afresh, so focus fell to the page and the next Tab started from the top. Run all now
+// stays focusable while the cells run (aria-disabled, which a screen reader reads as unavailable), so focus
+// stays on it and a second Enter (a double press, key repeat) does nothing; Cancel is one Tab away.
 // Against the real engine and kernel.
 const { test, before, after } = require("node:test");
 const assert = require("node:assert");
@@ -27,22 +28,30 @@ before(async () => {
 });
 after(async () => { await app?.close(); });
 
-test("Run all from the keyboard: focus goes to Cancel while it runs, then back to Run all", { skip }, async () => {
+test("Run all from the keyboard keeps focus, and a second Enter while it runs cancels nothing", { skip }, async () => {
   const p = page();
-  await p.locator(".ribbon").getByRole("button", { name: "Run all" }).focus();
+  const runAll = p.locator(".ribbon").getByRole("button", { name: "Run all" });
+  await runAll.focus();
   await p.keyboard.press("Enter");
   await p.waitForFunction(() => state.kernel === "busy");
-  await p.waitForFunction(() => document.activeElement?.matches(".ribbon [data-stop]"));
-  assert.strictEqual(await active(), "Cancel");
+  assert.strictEqual(await active(), "Run all");
+  assert.strictEqual(await runAll.getAttribute("aria-disabled"), "true");
+  await p.waitForTimeout(100);
+  await p.keyboard.press("Enter");  // a double press while the first cell runs
+  await p.keyboard.down("Enter"); await p.waitForTimeout(300); await p.keyboard.up("Enter");  // key repeat
+  assert.strictEqual(await active(), "Run all");
   await p.locator(".cell-status", { hasText: "Succeeded" }).nth(1).waitFor({ timeout: 30000 });
   await p.waitForFunction(() => state.kernel !== "busy");
+  assert.strictEqual(await p.locator(".cell-status", { hasText: "Cancelled" }).count(), 0, "nothing was cancelled");
   assert.strictEqual(await active(), "Run all");
+  assert.strictEqual(await runAll.getAttribute("aria-disabled"), null);
 
-  // Enter on Cancel stops the run there, and focus is on Run all again.
+  // Cancel is one Tab away, and Enter there stops the run; focus then goes back to Run all.
   await p.keyboard.press("Enter");
-  await p.waitForFunction(() => document.activeElement?.matches(".ribbon [data-stop]"));
+  await p.waitForFunction(() => state.kernel === "busy");
+  await p.locator(".ribbon [data-stop]").focus();
   await p.keyboard.press("Enter");
-  await p.locator(".cell-status", { hasText: "Cancelled" }).waitFor({ timeout: 30000 });
+  await p.locator(".cell-status", { hasText: "Cancelled" }).first().waitFor({ timeout: 30000 });
   await p.waitForFunction(() => state.kernel !== "busy");
   assert.strictEqual(await active(), "Run all");
 

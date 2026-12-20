@@ -206,7 +206,10 @@ function renderNotebook() {
     onclick: () => { state.ribbonTab = t; renderNotebook(); },
   }, t[0].toUpperCase() + t.slice(1)));
 
-  const runAllBtn = btn("Run all", "play", runAll, "tool primary", { disabled: busy, "data-run": true });
+  // Run all stays focusable while cells run (aria-disabled, not disabled), so focus never moves off it: a second
+  // Enter from the keyboard (a double press, key repeat) then does nothing, rather than landing on Cancel (WR-542).
+  const runAllBtn = btn("Run all", "play", () => { if (state.kernel !== "busy") runAll(); }, "tool primary",
+    { "aria-disabled": busy ? "true" : null, "data-run": true, "data-run-all": true });
   runAllBtn.querySelector("svg").classList.add("play");
   const cancelBtn = btn("Cancel", "stop", cancelRun, "tool", { disabled: !busy, "data-stop": true,
     title: "Stop the running cell. Variables from earlier cells are kept." });
@@ -2024,7 +2027,11 @@ function setKernel(status, nb = state.notebook) {
   const bar = document.querySelector(".statusbar span");
   if (bar) bar.replaceChildren(h("span", { class: `dot ${status}` }), kernelLabel());
   const had = document.activeElement;
-  document.querySelectorAll("[data-run]").forEach((b) => { b.disabled = status === "busy" || b.hasAttribute("data-local-only"); });
+  document.querySelectorAll("[data-run]").forEach((b) => {
+    if (!b.hasAttribute("data-run-all")) b.disabled = status === "busy" || b.hasAttribute("data-local-only");
+    else if (status === "busy") b.setAttribute("aria-disabled", "true");  // stays focusable (WR-542)
+    else b.removeAttribute("aria-disabled");
+  });
   document.querySelectorAll("[data-stop]").forEach((b) => { b.disabled = status !== "busy"; });
   // A toolbar button pressed from the keyboard that turns off (Run all as the run starts, Cancel as it
   // ends) would drop focus to the page (nbRibbonRefocus).

@@ -231,5 +231,11 @@ test("History rows are reached with Tab, and Enter on one displays it in a new c
   await page().keyboard.press("Enter");
   await page().waitForFunction((n) => state.notebook.cells.length === n + 1, count);
   assert.ok(await page().evaluate((src) => state.notebook.cells.some((c) => c.source === src), `display(${name})`));
+  // Space does the same.
+  await showTab("History");
+  await pane().getByRole("tab", { name: "History" }).focus();
+  await page().keyboard.press("Tab");
+  await page().keyboard.press("Space");
+  await page().waitForFunction((n) => state.notebook.cells.length === n + 2, count);
   assert.deepStrictEqual(app.errors, []);
 });

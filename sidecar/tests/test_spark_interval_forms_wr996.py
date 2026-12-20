@@ -63,3 +63,28 @@ def test_databricks_stops_on_interval_forms_beside_text(session, sql, kind):
 def test_date_plus_interval_beside_a_date_unchanged(session, dialect):
     sql = "SELECT CAST(coalesce(DATE'2024-01-01' + INTERVAL '1' DAY, DATE'2024-01-05') AS STRING) AS a"
     assert _query(session, sql, dialect) == [["2024-01-02"]]
+
+
+@pytest.mark.parametrize("code, spark", [  # PySpark 3.5.5: Spark SQL's answer; Databricks SQL stops on each
+    ("-make_dt_interval(1) IN ('-1 days')", False),  # a negation around make_dt_interval
+    ("INTERVAL '1' DAY * 2 IN ('2 days')", False),
+    ("INTERVAL '2' DAY - INTERVAL '1' DAY IN ('1 days')", False),
+    ("INTERVAL '1' YEAR * 2 IN ('2 years')", False),  # a year-month interval times a number: was true
+    ("INTERVAL '1' YEAR / 2 IN ('6 months')", False),
+    ("CAST(array(-make_dt_interval(1), 'x') AS STRING)", "[INTERVAL '-1 00:00:00' DAY TO SECOND, x]"),
+    ("CAST(array(INTERVAL '1' DAY * 2, 'x') AS STRING)", "[INTERVAL '2 00:00:00' DAY TO SECOND, x]"),
+    ("CAST(array(INTERVAL '2' DAY - INTERVAL '1' DAY, 'x') AS STRING)", "[INTERVAL '1' DAY, x]"),
+    ("CAST(array(INTERVAL '1' YEAR * 2, 'x') AS STRING)", "[INTERVAL '2-0' YEAR TO MONTH, x]"),
+    ("CAST(array(INTERVAL '3' DAY * 1.5, 'x') AS STRING)", "[INTERVAL '4 12:00:00' DAY TO SECOND, x]"),
+])
+def test_scaled_negated_and_subtracted_intervals_beside_text(session, code, spark):
+    assert _query(session, f"SELECT {code} AS a") == [[spark]]
+    got = _query(session, f"SELECT {code} AS a", "databricks")
+    assert isinstance(got, str) and "DATA_DIFF_TYPES" in got, got
+
+
+@pytest.mark.parametrize("dialect", ["spark", "databricks"])
+@pytest.mark.parametrize("code", ["(1 * 2) IN ('2')", "(2 - 1) IN ('1')", "-(1) IN ('-1')"])
+def test_numbers_are_not_taken_for_intervals(session, code, dialect):
+    """Only a day-time or year-month interval is typed as one: sums and negations of numbers compare as before."""
+    assert _query(session, f"SELECT {code} AS a", dialect) == [[True]]

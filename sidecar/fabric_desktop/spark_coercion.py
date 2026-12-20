@@ -242,16 +242,29 @@ def _interval_form(node: exp.Expr) -> bool:
         isinstance(n, exp.Anonymous) and n.name.upper() == "MAKE_DT_INTERVAL" for n in node.find_all(exp.Anonymous))
 
 
+def _scaled_interval(node: exp.Mul | exp.Div, kind_of: Any) -> Any:
+    """Spark's type for an interval times or divided by a number, where kind_of leaves its value alone (a
+    year-month interval, a fraction): YEAR TO MONTH or DAY TO SECOND, as Spark types it (WR-996)."""
+    sides = [(node.this, node.expression)] + ([(node.expression, node.this)] if isinstance(node, exp.Mul) else [])
+    for interval, times in sides:
+        found = kind_of(interval)
+        if found is not None and found[0] in ("dt", "ym") and not _interval_form(times):
+            return ("ym", "YEAR", "MONTH") if found[0] == "ym" else ("dt", "DAY", "SECOND")
+    return None
+
+
 def _spark_type(node: exp.Expr) -> Type | None:
     """Spark's type for ``node`` (in the typed copy), or None when it isn't known here."""
     while isinstance(node, exp.Paren):
         node = node.this
     if isinstance(node, exp.Neg) and isinstance(node.this, exp.Literal):
         node = node.this
-    if isinstance(node, (exp.Neg, exp.Add, exp.Sub, exp.Mul, exp.Anonymous)) and _interval_form(node):
+    if isinstance(node, (exp.Neg, exp.Add, exp.Sub, exp.Mul, exp.Div, exp.Anonymous)) and _interval_form(node):
         # -INTERVAL '1' DAY, make_dt_interval(1), INTERVAL 1 DAY 2 HOURS: intervals too, not only a literal (WR-996)
         from .spark_intervals import kind_of
         kind = kind_of(node)
+        if kind is None and isinstance(node, (exp.Mul, exp.Div)):
+            kind = _scaled_interval(node, kind_of)
         if kind is not None and kind[0] in ("dt", "ym"):
             return ("interval", *kind)  # else typed as before: a date plus an interval is a date
     if isinstance(node, exp.Literal):

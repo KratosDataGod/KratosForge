@@ -46,28 +46,28 @@ def _says(engine, sql: str) -> str:
 @pytest.mark.parametrize(("sql", "says"), [
     # day-, month-, year-, eomonth-, floor-, square-, ceiling-transact-sql: each takes one value (EOMONTH an optional
     # month_to_add); these were AttributeErrors (DAY() ...) and a DuckDB parser error (CEILING(1, 2, 3))
-    ("DAY()", "Msg 174, Level 16: The day function requires 1 argument(s)."),
-    ("MONTH()", "Msg 174, Level 16: The month function requires 1 argument(s)."),
-    ("YEAR()", "Msg 174, Level 16: The year function requires 1 argument(s)."),
-    ("EOMONTH()", "Msg 189, Level 16: The eomonth function requires 1 to 2 arguments."),
-    ("FLOOR()", "Msg 174, Level 16: The floor function requires 1 argument(s)."),
-    ("SQUARE()", "Msg 174, Level 16: The square function requires 1 argument(s)."),
-    ("CEILING(1, 2, 3)", "Msg 174, Level 16: The ceiling function requires 1 argument(s)."),
+    ("DAY()", "Msg 174, Level 15: The day function requires 1 argument(s)."),
+    ("MONTH()", "Msg 174, Level 15: The month function requires 1 argument(s)."),
+    ("YEAR()", "Msg 174, Level 15: The year function requires 1 argument(s)."),
+    ("EOMONTH()", "Msg 189, Level 15: The eomonth function requires 1 to 2 arguments."),
+    ("FLOOR()", "Msg 174, Level 15: The floor function requires 1 argument(s)."),
+    ("SQUARE()", "Msg 174, Level 15: The square function requires 1 argument(s)."),
+    ("CEILING(1, 2, 3)", "Msg 174, Level 15: The ceiling function requires 1 argument(s)."),
     # len-, round-, isnull-, concat-, getdate-, newid-transact-sql: these answered where SQL Server stops
-    ("LEN('a', 'b')", "Msg 174, Level 16: The len function requires 1 argument(s)."),
-    ("ROUND(1)", "Msg 189, Level 16: The round function requires 2 to 3 arguments."),
-    ("ROUND(1, 1, 1, 1)", "Msg 189, Level 16: The round function requires 2 to 3 arguments."),
-    ("ISNULL(1)", "Msg 174, Level 16: The isnull function requires 2 argument(s)."),
-    ("CONCAT('a')", "Msg 189, Level 16: The concat function requires 2 to 254 arguments."),
-    ("CONCAT_WS(',', 'a')", "Msg 189, Level 16: The concat_ws function requires 3 to 254 arguments."),
-    ("GETDATE(1)", "Msg 174, Level 16: The getdate function requires 0 argument(s)."),
-    ("NEWID(1)", "Msg 174, Level 16: The newid function requires 0 argument(s)."),
-    ("IIF(1 = 1, 2)", "Msg 174, Level 16: The iif function requires 3 argument(s)."),
-    ("DATEADD(day, 1)", "Msg 174, Level 16: The dateadd function requires 3 argument(s)."),
-    ("DATEFROMPARTS(2024, 1)", "Msg 174, Level 16: The datefromparts function requires 3 argument(s)."),
-    ("LTRIM('a', ' ', 1)", "Msg 189, Level 16: The ltrim function requires 1 to 2 arguments."),
+    ("LEN('a', 'b')", "Msg 174, Level 15: The len function requires 1 argument(s)."),
+    ("ROUND(1)", "Msg 189, Level 15: The round function requires 2 to 3 arguments."),
+    ("ROUND(1, 1, 1, 1)", "Msg 189, Level 15: The round function requires 2 to 3 arguments."),
+    ("ISNULL(1)", "Msg 174, Level 15: The isnull function requires 2 argument(s)."),
+    ("CONCAT('a')", "Msg 189, Level 15: The concat function requires 2 to 254 arguments."),
+    ("CONCAT_WS(',', 'a')", "Msg 189, Level 15: The concat_ws function requires 3 to 254 arguments."),
+    ("GETDATE(1)", "Msg 174, Level 15: The getdate function requires 0 argument(s)."),
+    ("NEWID(1)", "Msg 174, Level 15: The newid function requires 0 argument(s)."),
+    ("IIF(1 = 1, 2)", "Msg 174, Level 15: The iif function requires 3 argument(s)."),
+    ("DATEADD(day, 1)", "Msg 174, Level 15: The dateadd function requires 3 argument(s)."),
+    ("DATEFROMPARTS(2024, 1)", "Msg 174, Level 15: The datefromparts function requires 3 argument(s)."),
+    ("LTRIM('a', ' ', 1)", "Msg 189, Level 15: The ltrim function requires 1 to 2 arguments."),
     ("SELECT s FROM dbo.t CROSS APPLY STRING_SPLIT(s, ',', 1, 2) AS x",
-     "Msg 189, Level 16: The string_split function requires 2 to 3 arguments."),
+     "Msg 189, Level 15: The string_split function requires 2 to 3 arguments."),
     # select-over-clause-transact-sql: a ranking or offset function takes OVER
     ("RANK()", "The function 'RANK' must have an OVER clause."),
     ("SELECT LAG(i) FROM dbo.t", "The function 'LAG' must have an OVER clause."),
@@ -155,8 +155,8 @@ def test_names_that_arent_calls_are_left_alone(engine) -> None:
 
 
 def test_the_numbers_are_sql_servers() -> None:
-    assert tsql_errors.numbered("The left function requires 2 argument(s).").startswith("Msg 174, Level 16: ")
-    assert tsql_errors.numbered("The round function requires 2 to 3 arguments.").startswith("Msg 189, Level 16: ")
+    assert tsql_errors.numbered("The left function requires 2 argument(s).").startswith("Msg 174, Level 15: ")
+    assert tsql_errors.numbered("The round function requires 2 to 3 arguments.").startswith("Msg 189, Level 15: ")
     # the same division with % keeps DuckDB's words: the message doesn't say which it was
     assert tsql_errors.warehouse("Out of Range Error: Overflow in division of -32768 / -1",
                                  "SELECT a % b FROM t", "select") is None

@@ -21,11 +21,11 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 
 | Status | Functions |
 | --- | ---: |
-| Runs | 114 |
+| Runs | 132 |
 | Differs | 0 |
 | Refused | 23 |
 | Fails | 0 |
-| Not checked | 41 |
+| Not checked | 23 |
 | **All** | **178** |
 
 ## String
@@ -153,16 +153,16 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | `APPROX_PERCENTILE_DISC` | Refused | `SELECT APPROX_PERCENTILE_DISC(0.5) WITHIN GROUP (ORDER BY a) FROM dbo.t` | APPROX_PERCENTILE_DISC isn't mapped yet. |
 | `AVG` | Runs |  | 1 value check |
 | `CHECKSUM_AGG` | Refused | `SELECT CHECKSUM_AGG(a) FROM dbo.t` | CHECKSUM_AGG isn't mapped yet. |
-| `COUNT` | Runs |  | 7 value checks |
+| `COUNT` | Runs |  | 25 value checks |
 | `COUNT_BIG` | Runs |  | 5 value checks |
 | `GROUPING` | Runs |  | 11 value checks |
 | `GROUPING_ID` | Runs |  | 4 value checks |
-| `MAX` | Runs |  | 4 value checks |
+| `MAX` | Runs |  | 5 value checks |
 | `MIN` | Runs |  | 2 value checks |
 | `STDEV` | Runs |  | 2 value checks |
 | `STDEVP` | Runs |  | 2 value checks |
 | `STRING_AGG` | Runs |  | 5 value checks |
-| `SUM` | Runs |  | 5 value checks |
+| `SUM` | Runs |  | 8 value checks |
 | `VAR` | Runs |  | 2 value checks |
 | `VARP` | Runs |  | 2 value checks |
 
@@ -209,38 +209,38 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 
 | Name | Status | Sample | Note |
 | --- | --- | --- | --- |
-| `TOP` | Runs |  | 2 value checks |
-| `TOP ... WITH TIES` | Not checked | `SELECT TOP 1 WITH TIES a FROM dbo.t ORDER BY b` |  |
-| `TOP ... PERCENT` | Not checked | `SELECT TOP 50 PERCENT a FROM dbo.t ORDER BY a` |  |
+| `TOP` | Runs |  | 7 value checks |
+| `TOP ... WITH TIES` | Runs |  | 2 value checks |
+| `TOP ... PERCENT` | Runs |  | 3 value checks |
 | `OFFSET ... FETCH` | Runs |  | 1 value check |
-| `WITH (common table expression)` | Runs |  | 2 value checks |
+| `WITH (common table expression)` | Runs |  | 4 value checks |
 | `CASE` | Runs |  | 9 value checks |
 | `LIKE` | Runs |  | 4 value checks |
 | `LIKE with [ ] ranges` | Runs |  | 4 value checks |
 | `+ on text` | Runs |  | 1 value check |
 | `/ on integers` | Runs |  | 1 value check |
-| `% (modulo)` | Not checked | `SELECT a % 2 FROM dbo.t` |  |
-| `CROSS APPLY` | Not checked | `SELECT t.a, v.n FROM dbo.t t CROSS APPLY (SELECT t.b AS n) v` |  |
-| `OUTER APPLY` | Not checked | `SELECT t.a, v.n FROM dbo.t t OUTER APPLY (SELECT t.b AS n) v` |  |
-| `PIVOT` | Not checked | `SELECT * FROM (SELECT a, b FROM dbo.t) s PIVOT (SUM(b) FOR a IN ([1], [2])) p` |  |
-| `UNPIVOT` | Not checked | `SELECT a, k, v FROM dbo.t UNPIVOT (v FOR k IN (b)) u` |  |
+| `% (modulo)` | Runs |  | 3 value checks |
+| `CROSS APPLY` | Runs |  | 1 value check |
+| `OUTER APPLY` | Runs |  | 2 value checks |
+| `PIVOT` | Runs |  | 2 value checks |
+| `UNPIVOT` | Runs |  | 2 value checks |
 | `GROUP BY ROLLUP` | Runs |  | 6 value checks |
 | `GROUP BY CUBE` | Runs |  | 6 value checks |
 | `GROUPING SETS` | Runs |  | 1 value check |
-| `UNION, EXCEPT, INTERSECT` | Not checked | `SELECT a FROM dbo.t EXCEPT SELECT 9` |  |
+| `UNION, EXCEPT, INTERSECT` | Runs |  | 9 value checks |
 | `AT TIME ZONE` | Runs |  | 1 value check |
 | `QUALIFY` | Runs |  | 1 value check |
-| `SELECT ... INTO` | Not checked | `SELECT a INTO dbo.t_copy FROM dbo.t` |  |
+| `SELECT ... INTO` | Runs |  | 7 value checks |
 | `Temporary tables (#t)` | Runs |  | 1 value check |
-| `CREATE TABLE` | Not checked | `CREATE TABLE dbo.t2 (a INT)` |  |
-| `CREATE TABLE AS SELECT` | Not checked | `CREATE TABLE dbo.t3 AS SELECT a FROM dbo.t` |  |
-| `CREATE VIEW` | Not checked | `CREATE VIEW dbo.v AS SELECT a FROM dbo.t` |  |
-| `INSERT` | Not checked | `INSERT INTO dbo.t (a, b, s) VALUES (9, 9, 'q')` |  |
-| `UPDATE` | Not checked | `UPDATE dbo.t SET b = b WHERE a = 9` |  |
-| `DELETE` | Not checked | `DELETE FROM dbo.t WHERE a = 9` |  |
-| `TRUNCATE TABLE` | Not checked | `TRUNCATE TABLE dbo.t` |  |
+| `CREATE TABLE` | Runs |  | 8 value checks |
+| `CREATE TABLE AS SELECT` | Runs |  | 1 value check |
+| `CREATE VIEW` | Runs |  | 1 value check |
+| `INSERT` | Runs |  | 6 value checks |
+| `UPDATE` | Runs |  | 2 value checks |
+| `DELETE` | Runs |  | 1 value check |
+| `TRUNCATE TABLE` | Runs |  | 1 value check |
 | `MERGE` | Not checked | `MERGE dbo.t AS d USING (SELECT 1 AS a) AS s ON d.a = s.a WHEN MATCHED THEN UPDATE SET b = d.b;` |  |
-| `DROP TABLE` | Not checked | `DROP TABLE IF EXISTS dbo.t3` |  |
+| `DROP TABLE` | Runs |  | 10 value checks |
 | `DECLARE and variables` | Refused | `DECLARE @n INT = 1` | The local engine doesn't run T-SQL variables (DECLARE) yet. Run the statements one at a time, with values in place of variables. A batch with variables and cont |
 | `IF ... ELSE` | Refused | `IF 1 = 1 SELECT 1` | The local engine doesn't run T-SQL IF blocks yet. Run the statements one at a time, with values in place of variables. A batch with variables and control flow r |
 | `WHILE` | Refused | `WHILE 1 = 0 SELECT 1` | The local engine doesn't run T-SQL WHILE loops yet. Run the statements one at a time, with values in place of variables. A batch with variables and control flow |
@@ -254,4 +254,4 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | `USE` | Refused | `USE sales` | The local engine doesn't run T-SQL USE yet. Run the statements one at a time, with values in place of variables. A batch with variables and control flow runs in |
 | `FOR JSON` | Refused | `SELECT a FROM dbo.t FOR JSON PATH` | FOR JSON PATH isn't mapped yet. Build each row's JSON with JSON_OBJECT or JSON_ARRAY, or run it in a Fabric Warehou |
 | `OPTION (...)` | Refused | `SELECT a FROM dbo.t OPTION (MAXDOP 1)` | OPTION (MAXDOP) isn't carried yet. It isn't among the query hints Microsoft lists for a Fabric Warehouse; those tha |
-| `SET options` | Not checked | `SET NOCOUNT ON; SELECT 1` |  |
+| `SET options` | Runs |  | 1 value check |

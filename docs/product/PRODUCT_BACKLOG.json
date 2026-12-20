@@ -4798,7 +4798,8 @@
         "At-scale tool calls timed by CPU (#4008, WR-1001); each Preview upload is retried so one failed upload can't empty Preview (#3998, WR-1000) on main at 780f9a18",
         "Debugger browser test waits for the Evaluate reply before stepping (#4014, WR-1003) on main at c31b8fb6",
         "Browser tests for untested app.js, settings.js and App Studio Fabric lines (#4040, WR-1005); tests for the newest FLOAT and interval rewrites (#4033, WR-1004); mutation batches 799-803 (#4042) and 836-842 (#4037); the picomatch audit exception renewed to 2027-01-17 (#4024) on main at 8d77c92e",
-        "Mutation batches 844-852 (#4048, #4049); docs build checks run in preflight batches (#4056); the MCP call and approver-thread tests made deterministic (#4053, #4046); main's lint fixed (#4059) on main at c3804c5a"
+        "Mutation batches 844-852 (#4048, #4049); docs build checks run in preflight batches (#4056); the MCP call and approver-thread tests made deterministic (#4053, #4046); main's lint fixed (#4059) on main at c3804c5a",
+        "Mutation batches 805, 807, 809, 854 and 856-858 (#4078, #4068, #4080) on main at f1ad9e11"
       ],
       "features": [
         "FEAT-SHL-09",
@@ -5642,7 +5643,10 @@
         4049,
         4053,
         4056,
-        4059
+        4059,
+        4068,
+        4078,
+        4080
       ],
       "issues": [
         910,
@@ -5846,7 +5850,8 @@
         "Spark 3.5.5 differential recaptured twice (#3927, #3934, WR-697); F.percentile and F.percentile_approx named as Spark names them (#3939, WR-197) on main at 99893e08",
         "Spark differential recaptured (#3970, WR-697); ordered or framed median and percentile windows refused as Spark does (#3947, WR-198); DataFrame windows checked as Spark checks them (#3944, WR-926..928); floats written as text as Spark writes them (#3955, WR-929); coalesce(count_if(...)) counts 0 for no rows (#3945, WR-930); TBLPROPERTIES refusal sees past comments and finished jobs leave the list (#3958, WR-954, WR-955) on main at bad58eec",
         "A part-read spark.conn result no longer blocks the notebook Spark session on DuckDB 2.0 (#3977, WR-932); a double past FLOAT's range cast to FLOAT is Infinity, as in Spark (#3967, WR-931) on main at 7daff588",
-        "Text beside a number typed as Spark ANSI does (#4039, WR-933); .over(w) only on one aggregate call (#4044, WR-934); an aggregate with FILTER over a window is refused (#4041, WR-1050); percentile of an empty percentage array is NULL (#4035, WR-199) on main at c3804c5a"
+        "Text beside a number typed as Spark ANSI does (#4039, WR-933); .over(w) only on one aggregate call (#4044, WR-934); an aggregate with FILTER over a window is refused (#4041, WR-1050); percentile of an empty percentage array is NULL (#4035, WR-199) on main at c3804c5a",
+        "Spark's answers for months_between seconds, nested double functions and partial timestamp text (#4060, WR-937..939) on main at f1ad9e11"
       ],
       "features": [
         "FEAT-NB-04",
@@ -6203,7 +6208,8 @@
         4035,
         4039,
         4041,
-        4044
+        4044,
+        4060
       ]
     },
     {
@@ -6438,7 +6444,8 @@
         "Local T-SQL datetimeoffset, AT TIME ZONE, SWITCHOFFSET and TODATETIMEOFFSET answer as a Fabric Warehouse does (#3860, WR-241); Warehouse queries and Monitoring say they need the organization's own sign-in app (#3871, WR-791) on main at 56edebf6",
         "Window functions checked against T-SQL's answers (#3965, WR-745) on main at bad58eec",
         "Grouping and totals (#3974, WR-746) and date parts and the current time (#3964, WR-744) give Fabric's answer locally; DATEADD of a datetime2(7) value works on DuckDB 2.0.1 (#3968, WR-798) on main at 7daff588",
-        "Math functions, GREATEST and LEAST (#4034, WR-747) and statements and operators (#4038, WR-748) give T-SQL's answers; DATEADD past 9999 is Msg 517 (#4032, WR-799); Msg 174, 189 and 10759 print Level 15 (#4030, WR-794) on main at c3804c5a"
+        "Math functions, GREATEST and LEAST (#4034, WR-747) and statements and operators (#4038, WR-748) give T-SQL's answers; DATEADD past 9999 is Msg 517 (#4032, WR-799); Msg 174, 189 and 10759 print Level 15 (#4030, WR-794) on main at c3804c5a",
+        "APPROX_COUNT_DISTINCT and NEWID give T-SQL's answers locally (#4057, WR-749) on main at f1ad9e11"
       ],
       "features": [
         "FEAT-FAB-11",
@@ -6616,7 +6623,8 @@
         4030,
         4032,
         4034,
-        4038
+        4038,
+        4057
       ],
       "mandatory": "none",
       "state": "In progress",
@@ -7957,7 +7965,8 @@
         "Promote role check in a new session and promote docs (#3773, #3774, WR-439, WR-440); hover and signature help drop credential-shaped text (#3769, WR-435); data access roles name tables correctly in a lakehouse without schemas (#3782, WR-438) on main at c4b71696",
         "App errors mask values a notebook read from secrets (#3801, WR-436); Fabric run times without a zone read as UTC (#3793, WR-441); separate-promoter check and release records set up sign-in first (#3794, WR-442) on main at aff1deb3",
         "Retention deletes keep the 30-day floor themselves (#3963, WR-448) on main at bad58eec",
-        "Settings warns when the SQL temp folder is not on a fixed local drive (#3971, WR-449); three more policy settings apply only from an admin-only source (#3962, WR-446) on main at 7daff588"
+        "Settings warns when the SQL temp folder is not on a fixed local drive (#3971, WR-449); three more policy settings apply only from an admin-only source (#3962, WR-446) on main at 7daff588",
+        "Policy audit records name the settings they leave out (#4063) on main at f1ad9e11"
       ],
       "features": [
         "FEAT-SHL-01"
@@ -8271,7 +8280,8 @@
         3801,
         3962,
         3963,
-        3971
+        3971,
+        4063
       ],
       "issues": [],
       "computed": {
@@ -8596,6 +8606,7 @@
         3805,
         3822,
         3830,
+        3841,
         4010,
         4022
       ],
@@ -8638,7 +8649,8 @@
         "Accepted with Documented Limitations (Chris 'Accept with limits documented', 2026-12-09 21:06Z, cmsg_018T4o2pQdpbLBNhHpgVNNGpXwPUu52617oh2DWC7o8cgB): all 102 DP-700 exercises live (#3822), 574 questions (#3804); limits: no Fabric-verified checks (ACD-014) and no local KQL engine; see docs/product/reviews/PB-128-academy.md",
         "DP-700 learner copy in US spelling (#3700); Academy now has its own inventory row, FEAT-DEV-05 (WR-904) on main at 56edebf6",
         "Fewer learner threads in the Academy sandbox, so E80 fits under the 1 GiB limit (#4010, WR-1002) on main at c31b8fb6",
-        "Academy exercise standard fields, DAX/KQL/TMDL snippets and extra exercises (#4022, WR-882) on main at c3804c5a"
+        "Academy exercise standard fields, DAX/KQL/TMDL snippets and extra exercises (#4022, WR-882) on main at c3804c5a",
+        "DP-600 questions for Maintain a data analytics solution (#3841, WR-884) on main at f1ad9e11"
       ],
       "features": [
         "FEAT-DEV-04",
@@ -9386,7 +9398,8 @@
         "Databricks/Spark: array set calls in a lambda widen to double (#4007, WR-978); boolean casts of binary and of nested text (#4006, WR-977) and of trimmed text (#4003, WR-975); map lambdas that build arrays (#4005, WR-976) and transform_values/transform_keys array values (#4002, WR-974); array_remove of a NULL array (#4000, WR-395); next_day of an unknown day name stops with ILLEGAL_DAY_OF_WEEK (#3999, WR-972) on main at 780f9a18",
         "Databricks/Spark typing: FLOAT in /, decimals, comparisons and branches (#4017, WR-983) and widened to DOUBLE beside other types (#4016, WR-982); intervals next to text or intervals (#4013, WR-981); arrays of dates and timestamps cast to STRING (#4012, WR-980); ANSI stops where a call's values have no one type (#4009, WR-979) on main at c31b8fb6",
         "Databricks/Spark: a FLOAT compares as a DOUBLE in simple CASE, decode, IN (SELECT), nullif and array_contains (#4019, WR-984) and in UNION/INTERSECT/EXCEPT subqueries (#4020, WR-985) on main at 4184072d",
-        "Snowflake arrays, VARIANT arrays and INSERT OVERWRITE run locally (#4047, WR-1040..1043); Databricks zero divisor inside a division and in pmod stops (#4045, WR-988, WR-989); intervals beside text in UNION columns and compares (#4031, WR-986) on main at c3804c5a"
+        "Snowflake arrays, VARIANT arrays and INSERT OVERWRITE run locally (#4047, WR-1040..1043); Databricks zero divisor inside a division and in pmod stops (#4045, WR-988, WR-989); intervals beside text in UNION columns and compares (#4031, WR-986) on main at c3804c5a",
+        "Databricks SQL UNION column with text takes the other type (#4058, WR-987); negated interval, make_dt_interval and interval sums beside text typed as Spark does (#4061, WR-996); tests for the Snowflake and Spark call-typing lines (#4079, WR-1017) on main at f1ad9e11"
       ],
       "features": [
         "FEAT-EXT-05"
@@ -9508,7 +9521,10 @@
         4020,
         4031,
         4045,
-        4047
+        4047,
+        4058,
+        4061,
+        4079
       ],
       "computed": {
         "benefit": 3.8,

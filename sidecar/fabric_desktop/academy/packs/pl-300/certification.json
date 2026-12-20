@@ -24,7 +24,7 @@
   },
   "reviewed": "2026-12-03",
   "notes": [
-    "Planned: the objectives are listed word for word so Academy can plan the path; there is nothing to practise yet, and learners don't see this pack.",
+    "Planned: the objectives are listed word for word so Academy can plan the path; there is nothing to practice yet, and learners don't see this pack.",
     "The bullets illustrate how each skill is assessed; related topics may also be tested.",
     "KratosForge readiness is an estimate from evidence on this PC, never Microsoft's score or a promise of passing."
   ],
@@ -105,7 +105,7 @@
             {
               "id": "1.1.4",
               "text": "Create and modify parameters",
-              "competency": "Parameterise queries so one report serves several sources.",
+              "competency": "Parameterize queries so one report serves several sources.",
               "fabric_required": true,
               "best_local": "simulated",
               "exercises": [],
@@ -130,7 +130,7 @@
             {
               "id": "1.2.1",
               "text": "Evaluate data, including data statistics and column properties",
-              "competency": "Profile columns to find quality problems before modelling.",
+              "competency": "Profile columns to find quality problems before modeling.",
               "fabric_required": false,
               "best_local": "local_verified",
               "exercises": [],
@@ -229,7 +229,7 @@
             {
               "id": "1.3.3",
               "text": "Group and aggregate rows",
-              "competency": "Summarise rows at the grain the report needs.",
+              "competency": "Summarize rows at the grain the report needs.",
               "fabric_required": false,
               "best_local": "local_verified",
               "exercises": [],

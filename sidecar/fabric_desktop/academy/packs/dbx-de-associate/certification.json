@@ -90,7 +90,7 @@
     {
       "id": "G-04",
       "title": "No Lakeflow Declarative Pipelines runtime on this PC",
-      "why": "Materialized views, streaming tables, refresh semantics and the pipeline event log are modelled, not run.",
+      "why": "Materialized views, streaming tables, refresh semantics and the pipeline event log are modeled, not run.",
       "closes_with": "DATABRICKS VERIFIED pipeline update (E29) in the learner's workspace.",
       "objectives": [
         "3.6"
@@ -146,7 +146,7 @@
     {
       "id": "G-10",
       "title": "Liquid clustering and predictive optimization aren't in delta-rs",
-      "why": "OPTIMIZE and VACUUM run locally; CLUSTER BY and predictive optimization are explained and modelled.",
+      "why": "OPTIMIZE and VACUUM run locally; CLUSTER BY and predictive optimization are explained and modeled.",
       "closes_with": "DATABRICKS VERIFIED run of E55 on a Unity Catalog managed table.",
       "objectives": [
         "6.4"

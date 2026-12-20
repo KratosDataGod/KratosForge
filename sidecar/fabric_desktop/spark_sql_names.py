@@ -20,6 +20,7 @@ from sqlglot import exp
 from sqlglot.errors import ParseError, TokenError
 from sqlglot.tokens import TokenType
 
+_MAP_TYPE = re.compile(r"(?i)\s*map\s*<")  # a from_json schema that reads a map (not a field named map...)
 _NAME = "fd_spark_name"     # meta: the function name as written
 _TEXT = "fd_spark_text"     # meta: a constant as written
 _BEFORE = "fd_spark_before"  # meta: the word written before a constant (DATE in DATE '2024-01-01')
@@ -562,7 +563,7 @@ class _Printer:
             return self.pretty(args[0])  # Spark writes a cast it made (double(x)) as its value; CAST is one written
         if name in ("first", "last", "first_value", "last_value") and len(args) == 2 and isinstance(args[1], exp.Boolean):
             args = args[:1]
-        if name == "from_json" and len(args) >= 2 and args[1].is_string and args[1].name.strip().upper().startswith("MAP"):
+        if name == "from_json" and len(args) >= 2 and args[1].is_string and _MAP_TYPE.match(args[1].name):
             return "entries"  # Spark 3.5 and 4.0 name a from_json read as a map so (WR-1052)
         if name in ("from_json", "from_csv"):
             args = args[:1]

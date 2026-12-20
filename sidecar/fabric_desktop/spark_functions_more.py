@@ -163,6 +163,9 @@ def _inline(value: Column) -> str | None:
     return text.upper() if text.isalpha() else text
 
 
+_NOT_CSV_SCHEMA = ("from_csv()'s schema takes DDL text such as 'a INT, b STRING' or a Column, and this call gives it "
+                   "{value!r}, so nothing ran. PySpark stops on it too ([NOT_COLUMN_OR_STR]). Write the schema as "
+                   "DDL text.")
 _NOT_SCHEMA = ("{fn}()'s schema takes a DataType (such as StructType), DDL text such as 'a INT, b STRING' or a "
                "Column, and this call gives it {value!r}, so nothing ran. Spark stops on it too.")
 _NOT_OPTIONS = ("{fn}()'s options takes a dict of option names and values, and this call gives it {value!r}, so "
@@ -313,6 +316,8 @@ def _make(fn_name: str, sql_name: str, params: list[_Param]) -> Callable[..., Co
                 parts.append(_options(fn_name, value))
                 shown.append(parts[-1])
                 continue
+            if kind == _SCHEMA and fn_name == "from_csv" and not isinstance(value, (Column, str)):
+                raise TypeError(_NOT_CSV_SCHEMA.format(value=value))  # PySpark's from_csv takes no DataType
             if kind == _SCHEMA and not isinstance(value, Column):
                 parts.append(_literal(value if isinstance(value, str) else _ddl(fn_name, value)))
                 shown.append(parts[-1])

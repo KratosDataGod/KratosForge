@@ -370,6 +370,18 @@ def test_one_listing_reads_a_bounded_amount(tmp_path, monkeypatch):
     assert len(library.list_assets(tmp_path, "key")) == 2
 
 
+def test_cli_library_names_unread_files(tmp_path, monkeypatch, capsys):
+    from fabric_desktop import cli
+    for n in range(2):
+        library.save(tmp_path, _asset(f"Key {n}"))
+    monkeypatch.setattr(library, "MAX_LIST_BYTES", min(p.stat().st_size for p in tmp_path.glob("*.json")))
+    with pytest.raises(SystemExit) as e:
+        cli.main(["blocks", "library", str(tmp_path)])
+    assert e.value.code == 0
+    out = capsys.readouterr().out
+    assert "not read: the listing reached its size limit" in out and "vNone" not in out
+
+
 def test_an_oversized_file_costs_no_budget(tmp_path, monkeypatch):
     kept = library.save(tmp_path, _asset("Key"))
     with open(tmp_path / ("0" * 32 + ".json"), "wb") as f:  # sorts first; sparse, so cheap to make

@@ -13,6 +13,9 @@
   ROW) needs a timestamp to order by. Spark stops on a date ([DATATYPE_MISMATCH.RANGE_FRAME_INVALID_TYPE]), where
   DuckDB counted the days, so a date is refused here too, once the query reads a row (DuckDB knows the
   order's type only when it binds the query).
+- An aggregate with a FILTER clause over a window (sum(x) FILTER (WHERE x > 1) OVER (...)) is refused, as Spark
+  3.5.3 and 4.0.1 stop on it ("Window aggregate function with filter predicate is not supported yet"); DuckDB
+  ran it (WR-1050). The FILTERs this engine writes itself come later and aren't checked.
 
 The rest already answers as Spark does: NULLs first in an ascending window order, ties in rank,
 dense_rank and percent_rank, lag and lead's defaults, the default frames (RANGE up to the current
@@ -51,6 +54,9 @@ FRAMED_RANK = ("{name} works over {frame} only, so nothing ran: Spark stops on a
 WHOLE_PARTITION_ONLY = ("{name}() works over a whole partition only, so nothing ran. Spark stops on an ORDER BY or a "
                         "window frame for it too ([INVALID_WINDOW_SPEC_FOR_AGGREGATION_FUNC]). Use only PARTITION BY "
                         "in its OVER clause.")
+FILTERED_WINDOW = ("{name}() has a FILTER clause over a window, so nothing ran. Spark stops on it too (\"Window aggregate "
+                   "function with filter predicate is not supported yet\"). Move the condition inside the aggregate, "
+                   "such as sum(CASE WHEN x > 1 THEN x END) OVER (...), or keep the FILTER and drop the OVER clause.")
 # Spark's aggregates that take no ORDER BY or frame in a window (WR-198); percentile and percentile_approx do
 _WHOLE_PARTITION = {exp.Median: "median", exp.PercentileCont: "percentile_cont", exp.PercentileDisc: "percentile_disc"}
 
@@ -288,6 +294,8 @@ def check_windows(statement: exp.Expression) -> exp.Expression:
         _check_frame_order(window)
         check_distinct(window)
         func = window.this
+        if isinstance(func, exp.Filter) and not window.meta.get("kf_own_window"):
+            raise ValueError(filtered_window(func.this))
         inner = func.this if isinstance(func, (exp.IgnoreNulls, exp.RespectNulls, exp.WithinGroup)) else func
         whole = _WHOLE_PARTITION.get(type(inner)) if isinstance(inner, exp.AggFunc) else None
         if whole is not None and not window.meta.get("kf_own_window"):
@@ -304,6 +312,14 @@ def check_windows(statement: exp.Expression) -> exp.Expression:
         if why:
             raise ValueError(why)
     return statement
+
+
+def filtered_window(call: exp.Expr) -> str:
+    """The refusal of ``call`` FILTER (...) OVER (...) (WR-1050), named as Spark names the aggregate."""
+    while isinstance(call, (exp.IgnoreNulls, exp.RespectNulls, exp.Filter)):
+        call = call.this
+    name = call.meta.get("fd_spark_name") or (call.sql_name() if isinstance(call, exp.Func) else call.sql("spark"))
+    return FILTERED_WINDOW.format(name=str(name).lower())
 
 
 def _check_whole_partition(window: exp.Window, name: str) -> None:

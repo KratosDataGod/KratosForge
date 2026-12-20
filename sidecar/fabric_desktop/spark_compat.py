@@ -400,7 +400,8 @@ def percentile_approx(col: Any, percentage: Any, accuracy: int = 10000) -> Colum
             raise ValueError(_PERCENTAGE_RANGE.replace("percentile()", "percentile_approx()").format(value=p))
     if accuracy != 10000:
         print("Note: percentile_approx's accuracy is ignored on this PC; DuckDB's approximation is used.")
-    return _call(f"percentile_approx({{0}}, {_lit(given if many else given[0])})", col)
+    none = " FILTER (WHERE FALSE)" if many and not given else ""  # [] is NULL in Spark, DuckDB's [] (WR-199)
+    return _call(f"percentile_approx({{0}}, {_lit(given if many else given[0])}){none}", col)
 
 
 def median(col: Any) -> Column:
@@ -433,7 +434,8 @@ def percentile(col: Any, percentage: Any, frequency: Any = 1) -> Column:
     if not (value.lower().startswith("median(") and value.endswith(")")):  # DuckDB wrote it back another way
         raise ValueError(f"percentile() of {_name_of(col)} couldn't be written for DuckDB here, so nothing ran. "
                          "Write it as percentile() in spark.sql() instead.")
-    return _sql(f"quantile_cont({value[len('median('):-1]}, {duck})").alias(f"percentile({_name_of(col)}, {spark_name}, 1)")
+    none = " FILTER (WHERE FALSE)" if many and not given else ""  # [] is NULL in Spark, DuckDB's [] (WR-199)
+    return _sql(f"quantile_cont({value[len('median('):-1]}, {duck}){none}").alias(f"percentile({_name_of(col)}, {spark_name}, 1)")
 
 
 _PERCENTILE_FREQUENCY = ("percentile() with a frequency other than 1 isn't supported on this PC, so nothing ran. It "
@@ -671,8 +673,17 @@ def initcap(col: Any) -> Column:
 
 def expr(text: str) -> Column:
     """A Spark SQL expression, read as spark.sql reads one. ``AS name`` names the column;
-    otherwise it is named as Spark names the expression, not after its DuckDB SQL."""
+    otherwise it is named as Spark names the expression, not after its DuckDB SQL. An aggregate with a FILTER
+    clause is marked, so .over(w) refuses it as Spark does (WR-1050)."""
     read = _parse(text)
+    col = _expr(read, text)
+    body = read.this if isinstance(read, exp.Alias) else read  # "sum(x) FILTER (WHERE x > 1) AS s" too
+    if isinstance(body, exp.Filter):
+        col._fd_filtered = spark_windows.filtered_window(body)  # type: ignore[attr-defined]
+    return col
+
+
+def _expr(read: exp.Expression, text: str) -> Column:
     # as spark.sql reads it, in a SELECT (a rewrite replaces a node in its parent)
     select = spark_sql.spark_legacy_times(spark_sql.spark_fixes(spark_sql.spark_legacy_casts(exp.select(read.copy()))))
     item = cast(exp.Select, select).expressions[0]
@@ -1248,6 +1259,8 @@ _SPARK_RANK_NAMES = {"rank": "RANK()", "dense_rank": "DENSE_RANK()", "percent_ra
 
 
 def _over(self: Column, window: WindowSpec) -> Column:
+    if why := vars(self).get("_fd_filtered"):  # F.expr("sum(x) FILTER (WHERE x > 1)").over(w) (WR-1050)
+        raise ValueError(why)
     text = str(self.expr)
     if m := _IGNORING_NULLS.fullmatch(text):  # F.first(x, True).over(w): a window takes IGNORE NULLS, not FILTER
         text = f"{m.group(1).lower()}_value({m.group(2)} IGNORE NULLS)"
@@ -1497,6 +1510,8 @@ def _alias_marked(fn: Any) -> Any:
             raise TypeError("metadata is a dict.")
         out = fn(self, *names, **kwargs)
         out._fd_alias = True
+        if "_fd_filtered" in vars(self):  # F.expr("sum(x) FILTER (...)").alias("s").over(w) refused too (WR-1050)
+            out._fd_filtered = vars(self)["_fd_filtered"]
         if metadata is not None and names:  # kept on the DataFrame a select makes (spark_df_more)
             out._fd_col_metadata = (str(names[0]), dict(metadata))
         if "_fd_struct" in vars(self):  # a withField/dropFields column, worked out at select (spark_struct_fields)

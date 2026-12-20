@@ -3,12 +3,16 @@
 The state of development at the end of the last product management cycle. It's replaced each
 cycle, and the history is in Git. The counts come from `python docs/product/tools/product_data.py summary`.
 
-**Product check of 2026-12-16 23:42 UTC, main c31b8fb6.** Covers the PRs merged from #135 to #4017.
+**Product check of 2026-12-19 23:42 UTC, main 8d77c92e.** Covers the PRs merged from #135 to #4042.
 
 ## Summary
 
+- Evening check, 2026-12-19 (main was unchanged from 12-17 23:42 to 12-19 11:42): 7 PRs merged after 4184072d. 2 were product data, and the other 5 were linked by title.
+  No backlog item changed state. All five are tests and hardening (PB-101): browser tests for untested UI lines, tests and mutation batches for the FLOAT and interval rewrites, and the picomatch audit exception renewed to 2027-01-17. The product docs now describe Fabric, Databricks and Snowflake as platforms KratosForge works with (#4027).
+- Morning check, 2026-12-17: 3 PRs merged after c31b8fb6. 1 was product data, and the other 2 were linked by title.
+  No backlog item changed state. A FLOAT now compares as a DOUBLE in CASE, decode, IN, nullif, array_contains and set-operation subqueries (PB-140).
 - Evening check, 2026-12-16: 9 PRs merged after 780f9a18. 1 was product data, and the other 8 were linked by title.
-  No backlog item changed state. Five Databricks/Spark typing fixes (FLOAT, intervals, date arrays, ANSI) go to PB-140; the notebook debugger sends a step key pressed during an Evaluate (PB-085); the Academy sandbox fits E80 under its memory limit (PB-128).
+  No backlog item changed state. Five Databricks/Spark typing fixes (FLOAT, intervals, date arrays, ANSI) go to PB-140; the notebook debugger sends a step key pressed during an Evaluate (PB-085); the Academy sandbox fits E80 under its memory limit (PB-128); a debugger browser test waits for the Evaluate reply (PB-101).
 - Morning check, 2026-12-16: 10 PRs merged after 3b3c2bf9. 1 was product data, and the other 9 were linked by title.
   No backlog item changed state. Seven more Databricks/Spark fixes (boolean casts, map and array lambdas, array_remove of NULL, next_day) go to PB-140; Preview uploads are retried one by one and at-scale tool calls are timed by CPU (PB-101).
 - Evening check, 2026-12-15: 10 PRs merged after 7daff588. 1 was product data, and the other 9 were linked by title.

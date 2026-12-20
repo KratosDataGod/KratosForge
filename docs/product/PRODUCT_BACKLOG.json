@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated": "2026-12-16",
+  "updated": "2026-12-19",
   "scoring": {
     "benefit_weights": {
       "developer_value": 0.25,
@@ -1250,7 +1250,7 @@
       "id": "PB-026",
       "title": "Notebook debugger",
       "category": "SQL, Python, and Notebook Development",
-      "problem": "There are no breakpoints, stepping or watches; competitors (Databricks, Snowflake, VS Code) offer debugging.",
+      "problem": "There are no breakpoints, stepping or watches, while Databricks, Snowflake and VS Code already offer debugging.",
       "capability": "Breakpoints and stepping in the process kernel, planned by the Prove program.",
       "evidence": [
         "No debugger code",
@@ -4792,7 +4792,8 @@
         "Engine tests run in two halves on Linux and Windows, balanced by measured time (#3972, WR-959; #3981, WR-962; #3984, WR-964); wide-select reads timed in a fresh process (#3979, WR-961) on main at 7daff588",
         "Tests stop their own awake clocks and fail modules that leave engine threads running (#3992, WR-967); the MSI lifecycle check exits 0 once every check passed (#3995, WR-968); review nits from the timed-halves PRs carried (#3987, WR-965) on main at 3b3c2bf9",
         "At-scale tool calls timed by CPU (#4008, WR-1001); each Preview upload is retried so one failed upload can't empty Preview (#3998, WR-1000) on main at 780f9a18",
-        "Debugger browser test waits for the Evaluate reply before stepping (#4014, WR-1003) on main at c31b8fb6"
+        "Debugger browser test waits for the Evaluate reply before stepping (#4014, WR-1003) on main at c31b8fb6",
+        "Browser tests for untested app.js, settings.js and App Studio Fabric lines (#4040, WR-1005); tests for the newest FLOAT and interval rewrites (#4033, WR-1004); mutation batches 799-803 (#4042) and 836-842 (#4037); the picomatch audit exception renewed to 2027-01-17 (#4024) on main at 8d77c92e"
       ],
       "features": [
         "FEAT-SHL-09",
@@ -5625,7 +5626,12 @@
         3995,
         3998,
         4008,
-        4014
+        4014,
+        4024,
+        4033,
+        4037,
+        4040,
+        4042
       ],
       "issues": [
         910,
@@ -9355,7 +9361,8 @@
         "Databricks/Spark: nested arrays of maps cast to text in linear SQL (#3986, WR-394); an index into a view's empty array column (#3985, WR-398); array_contains, array_position and array_remove type checks (#3982, WR-396); to_date sequences count by day (#3983, WR-391); array_remove with a NULL value (#3976, WR-386); maps built by map calls cast to text (#3973, WR-392) on main at 7daff588",
         "Databricks/Spark: to_json writes its argument as Spark does (#3996, WR-973); make_date of a date that doesn't exist stops with Databricks' message (#3997, WR-971); explode_outer of a map_concat map (#3994, WR-397) and of a big argument (#3989, WR-393); timestamp_seconds/millis/micros (#3993, WR-970) and double, make_date and next_day (#3988, WR-399) inside a struct or map cast to text as Spark writes them on main at 3b3c2bf9",
         "Databricks/Spark: array set calls in a lambda widen to double (#4007, WR-978); boolean casts of binary and of nested text (#4006, WR-977) and of trimmed text (#4003, WR-975); map lambdas that build arrays (#4005, WR-976) and transform_values/transform_keys array values (#4002, WR-974); array_remove of a NULL array (#4000, WR-395); next_day of an unknown day name stops with ILLEGAL_DAY_OF_WEEK (#3999, WR-972) on main at 780f9a18",
-        "Databricks/Spark typing: FLOAT in /, decimals, comparisons and branches (#4017, WR-983) and widened to DOUBLE beside other types (#4016, WR-982); intervals next to text or intervals (#4013, WR-981); arrays of dates and timestamps cast to STRING (#4012, WR-980); ANSI stops where a call's values have no one type (#4009, WR-979) on main at c31b8fb6"
+        "Databricks/Spark typing: FLOAT in /, decimals, comparisons and branches (#4017, WR-983) and widened to DOUBLE beside other types (#4016, WR-982); intervals next to text or intervals (#4013, WR-981); arrays of dates and timestamps cast to STRING (#4012, WR-980); ANSI stops where a call's values have no one type (#4009, WR-979) on main at c31b8fb6",
+        "Databricks/Spark: a FLOAT compares as a DOUBLE in simple CASE, decode, IN (SELECT), nullif and array_contains (#4019, WR-984) and in UNION/INTERSECT/EXCEPT subqueries (#4020, WR-985) on main at 4184072d"
       ],
       "features": [
         "FEAT-EXT-05"
@@ -9472,7 +9479,9 @@
         4012,
         4013,
         4016,
-        4017
+        4017,
+        4019,
+        4020
       ],
       "computed": {
         "benefit": 3.8,

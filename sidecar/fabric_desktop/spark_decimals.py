@@ -103,11 +103,16 @@ def _zero_guard(node: Any) -> bool:
 
 
 ZERO_GUARD = "kf_zero_guard"
+# sql._read_once_forms' marks on a division's operands and on pmod's divisor: an operand rewritten here keeps them,
+# so the form can still find it.
+READ_ONCE_MARKS = ("kf_dividend", "kf_divisor", "kf_pmod_n")
 
 
 def _operands(node: exp.Expr) -> list[Any]:
     if _written(node):
         last = node.args.get("default")  # ELSE (a) % (b), or ELSE ROUND(x, places)
+        while last is not None and _zero_guard(last):  # Databricks SQL's check of pmod's % (sql._ansi_divisions)
+            last = last.args.get("default")
         if isinstance(last, exp.Mod):
             return [last.this, last.expression]
         if isinstance(last, exp.Round):
@@ -584,6 +589,7 @@ def _retype(statement: exp.Expr, targets: list[Any], schema: MappingSchema, ansi
             continue
         top = replacement[1]
         new = exp.paren(replacement[0])
+        new.meta.update({key: top.meta[key] for key in READ_ONCE_MARKS if key in top.meta})
         typed[id(new)] = replacement[2]
         typed[id(new.this)] = replacement[2]
         written_as = new.this.to if isinstance(new.this, exp.Cast) else None

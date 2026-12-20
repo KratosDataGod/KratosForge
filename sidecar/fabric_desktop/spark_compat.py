@@ -400,7 +400,8 @@ def percentile_approx(col: Any, percentage: Any, accuracy: int = 10000) -> Colum
             raise ValueError(_PERCENTAGE_RANGE.replace("percentile()", "percentile_approx()").format(value=p))
     if accuracy != 10000:
         print("Note: percentile_approx's accuracy is ignored on this PC; DuckDB's approximation is used.")
-    return _call(f"percentile_approx({{0}}, {_lit(given if many else given[0])})", col)
+    none = " FILTER (WHERE FALSE)" if many and not given else ""  # [] is NULL in Spark, DuckDB's [] (WR-199)
+    return _call(f"percentile_approx({{0}}, {_lit(given if many else given[0])}){none}", col)
 
 
 def median(col: Any) -> Column:
@@ -433,7 +434,8 @@ def percentile(col: Any, percentage: Any, frequency: Any = 1) -> Column:
     if not (value.lower().startswith("median(") and value.endswith(")")):  # DuckDB wrote it back another way
         raise ValueError(f"percentile() of {_name_of(col)} couldn't be written for DuckDB here, so nothing ran. "
                          "Write it as percentile() in spark.sql() instead.")
-    return _sql(f"quantile_cont({value[len('median('):-1]}, {duck})").alias(f"percentile({_name_of(col)}, {spark_name}, 1)")
+    none = " FILTER (WHERE FALSE)" if many and not given else ""  # [] is NULL in Spark, DuckDB's [] (WR-199)
+    return _sql(f"quantile_cont({value[len('median('):-1]}, {duck}){none}").alias(f"percentile({_name_of(col)}, {spark_name}, 1)")
 
 
 _PERCENTILE_FREQUENCY = ("percentile() with a frequency other than 1 isn't supported on this PC, so nothing ran. It "
@@ -650,15 +652,27 @@ def initcap(col: Any) -> Column:
 
 def expr(text: str) -> Column:
     """A Spark SQL expression, read as spark.sql reads one. ``AS name`` names the column;
-    otherwise it is named as Spark names the expression, not after its DuckDB SQL."""
+    otherwise it is named as Spark names the expression, not after its DuckDB SQL. An aggregate with a FILTER
+    clause is marked, so .over(w) refuses it as Spark does (WR-1050)."""
     read = _parse(text)
+    col = _expr(read)
+    body = read.this if isinstance(read, exp.Alias) else read  # "sum(x) FILTER (WHERE x > 1) AS s" too
+    if isinstance(body, exp.Filter):
+        col._fd_filtered = spark_windows.filtered_window(body)  # type: ignore[attr-defined]
+    return col
+
+
+def _expr(read: exp.Expression) -> Column:
     # as spark.sql reads it, in a SELECT (a rewrite replaces a node in its parent)
     select = spark_sql.spark_legacy_times(spark_sql.spark_fixes(spark_sql.spark_legacy_casts(exp.select(read.copy()))))
     item = cast(exp.Select, select).expressions[0]
     body = item.this if isinstance(item, exp.Alias) else item
     if isinstance(read, exp.Alias):
-        return _sql(spark_sql.duckdb_sql(body)).alias(read.alias)
+        aliased = _sql(spark_sql.duckdb_sql(body)).alias(read.alias)
+        aliased._fd_spark, aliased._fd_spark_text = read, text  # type: ignore[attr-defined]  # MISSING_GROUP_BY
+        return aliased
     col = _sql(spark_sql.duckdb_sql(body))
+    col._fd_spark, col._fd_spark_text = read, text  # type: ignore[attr-defined]  # .over(w) checks it (WR-934)
     if isinstance(read, (exp.Column, exp.Star)):
         return col
     named = spark_sql_names.column_name(read)
@@ -1200,7 +1214,10 @@ def _ordered(name: str, fn: Any) -> Any:
 
 
 # DuckDB 1.x prints "first"(x) FILTER (WHERE (x IS NOT NULL)); 2.0 drops the quotes and the inner parentheses.
-_IGNORING_NULLS = re.compile(r'^"?(first|last)"?\((.*)\) FILTER \(WHERE (\()?\2 IS NOT NULL(?(3)\))\)$', re.S)
+# F.first(x, True) writes x IS NOT NULL; F.expr("first(x, true)") and first_value(x) IGNORE NULLS write NOT (x IS NULL),
+# which DuckDB 2.0 writes as FIRST(x) FILTER(WHERE NOT x IS NULL)
+_IGNORING_NULLS = re.compile(r'^"?(first|last)"?\((.*)\) FILTER ?\(WHERE '
+                             r'(?:(\()?\2 IS NOT NULL(?(3)\))|\(NOT \(\2 IS NULL\)\)|NOT \2 IS NULL)\)$', re.S | re.I)
 
 
 # Spark's window functions, as DuckDB writes them: their checks and int types are spark_windows'.
@@ -1221,15 +1238,23 @@ _SPARK_RANK_NAMES = {"rank": "RANK()", "dense_rank": "DENSE_RANK()", "percent_ra
 
 
 def _over(self: Column, window: WindowSpec) -> Column:
+    if why := vars(self).get("_fd_filtered"):  # F.expr("sum(x) FILTER (WHERE x > 1)").over(w) (WR-1050)
+        raise ValueError(why)
     text = str(self.expr)
     if m := _IGNORING_NULLS.fullmatch(text):  # F.first(x, True).over(w): a window takes IGNORE NULLS, not FILTER
-        text = f"{m.group(1)}_value({m.group(2)} IGNORE NULLS)"
+        text = f"{m.group(1).lower()}_value({m.group(2)} IGNORE NULLS)"
     called = m.group(1).lower() if (m := _WINDOW_CALL.match(text)) else None
-    if "DISTINCT" in text.upper():  # F.countDistinct("n").over(w): Spark stops on it, as in SQL (WR-368)
+    read: exp.Expression | None = None
+    one_call = False
+    if (spark := vars(self).get("_fd_spark")) is not None:  # F.expr's own Spark SQL, not its rewrite (WR-934)
+        one_call = spark_windows.check_over(spark, spark=True, shown=vars(self).get("_fd_spark_text"))
+    else:
         try:
-            spark_windows.check_distinct(exp.Window(this=sqlglot.parse_one(text, read="duckdb")))
-        except sqlglot.errors.ParseError:
+            read = cast(exp.Expression, sqlglot.parse_one(text, read="duckdb"))
+        except sqlglot.errors.SqlglotError:
             pass  # silent-ok: not a call sqlglot reads; DuckDB reads it below as before
+        else:  # F.countDistinct("n").over(w): Spark stops on it, as in SQL (WR-368)
+            spark_windows.check_distinct(exp.Window(this=read))
     if called is not None and (why := spark_windows.refusal(called, bool(window._order), window._frame or None)):
         raise ValueError(why)
     if (whole := _whole_partition_call(self, text)) and (why := spark_windows.whole_partition_refusal(
@@ -1237,7 +1262,10 @@ def _over(self: Column, window: WindowSpec) -> Column:
         raise ValueError(why)
     run = WindowSpec(window._partition, window._order, spark_windows.checked_frame(window._frame)) \
         if window._frame else window  # the frame as SQL's: wrong way round refused, an empty one empty
-    over = spark_windows.over_wrapped(text, run.sql()) or f"{text} OVER ({run.sql()})"
+    over = spark_windows.over_wrapped(text, run.sql(), one_call)
+    if over is None and read is not None:  # (F.sum(x) + 1).over(w): Spark names it; DuckDB gave a parser error
+        spark_windows.check_over(read, spark=False)
+    over = over or f"{text} OVER ({run.sql()})"
     if called in ("row_number", "rank", "dense_rank", "ntile"):  # an int in Spark, a bigint in DuckDB
         over = f"CAST({over} AS INTEGER)"
     out = _sql(over)
@@ -1460,6 +1488,8 @@ def _alias_marked(fn: Any) -> Any:
             raise TypeError("metadata is a dict.")
         out = fn(self, *names, **kwargs)
         out._fd_alias = True
+        if "_fd_filtered" in vars(self):  # F.expr("sum(x) FILTER (...)").alias("s").over(w) refused too (WR-1050)
+            out._fd_filtered = vars(self)["_fd_filtered"]
         if metadata is not None and names:  # kept on the DataFrame a select makes (spark_df_more)
             out._fd_col_metadata = (str(names[0]), dict(metadata))
         if "_fd_struct" in vars(self):  # a withField/dropFields column, worked out at select (spark_struct_fields)

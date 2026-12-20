@@ -4,9 +4,10 @@ existing = {{source|py_ident}}.columns
 columns = {{columns|py}}
 new_column = {{new_column|py}}
 if not new_column:
-    raise ValueError("The new column needs a name.")
-if new_column in existing:
-    raise ValueError(f"There's already a column {new_column!r}. Pick another name for the new column.")
+    raise ValueError("The new column needs a name. Type one in New column name.")
+# Spark and DuckDB match column names without regard to case, so "A" would replace "a".
+if new_column.lower() in {c.lower() for c in existing}:
+    raise ValueError(f"There's already a column named like {new_column!r}. Pick another name for the new column.")
 kinds = dict({{source|py_ident}}.dtypes)
 for name in columns:
     kind = kinds[name]

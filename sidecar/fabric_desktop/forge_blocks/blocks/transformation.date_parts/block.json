@@ -147,6 +147,7 @@
   "error_handling": "Stops with TypeError when the column isn't a date or timestamp, with ValueError when a new column name is already a column, and when no part is picked.",
   "limitations": [
     "A timestamp's parts are read as stored. On Spark that means the session time zone, so set spark.sql.session.timeZone when timestamps carry a zone.",
+    "For a timestamp with a time zone, DuckDB reads parts in the session time zone while Polars uses the column's own zone, so convert to one zone first.",
     "Missing dates give missing parts."
   ],
   "performance": "Column expressions only, no shuffle.",

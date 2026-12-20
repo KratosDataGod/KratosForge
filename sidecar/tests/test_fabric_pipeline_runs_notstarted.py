@@ -70,3 +70,10 @@ def test_going_runs_are_kept_and_the_newest_finished_runs_fill_the_rest(monkeypa
     assert starts == sorted(starts, reverse=True)
     # the cap drops the oldest finished runs: every 2026-12-18 run (10 per pipeline) is kept
     assert sum(1 for s in starts if s.startswith("2026-12-18")) == 200
+
+
+def test_more_going_runs_than_the_cap_are_all_kept_and_no_finished_run(monkeypatch):
+    monkeypatch.setattr(m, "MAX_RUNS", 2)
+    queued = {f"p{i}": [{"id": f"p{i}-queued", "status": "NotStarted"}] for i in range(3)}
+    runs = _scan(monkeypatch, queued)
+    assert sorted(r["job_id"] for r in runs) == ["p0-queued", "p1-queued", "p2-queued"]

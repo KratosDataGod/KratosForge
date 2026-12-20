@@ -100,3 +100,40 @@ def test_the_schedule_keeps_waiting_while_the_run_thread_lives(tmp_path, monkeyp
     out = _in_thread(lambda: svc._run_pipeline_here({"path": "p"}))
     assert out["status"] == "ok" and time.monotonic() - started >= 0.25
     json.dumps(out)
+
+
+def _rec(rid, state):
+    return {"id": rid, "name": rid, "type": "Wait", "path": rid, "parent": None, "label": rid, "state": state,
+            "status": runner.FABRIC_STATUS[state], "executed_by": "", "started": runner._now() if state != "pending" else "",
+            "ended": "", "attempts": 0}
+
+
+def test_an_unexpected_error_fails_the_running_activity_and_cancels_a_queued_one(tmp_path, monkeypatch):
+    def boom_mid_run(self, *args, **kwargs):
+        with self._lock:
+            self.records.extend([_rec("going", "running"), _rec("queued", "pending"), _rec("done", "succeeded")])
+        raise RuntimeError("unexpected bug in an adapter")
+
+    monkeypatch.setattr(runner.PipelineRun, "_run_list", boom_mid_run)
+    svc = Svc(tmp_path)
+    rid = svc.pipeline_run_start(path=str(REFERENCE), mocks=MOCKS, wait_scale=0)["run_id"]
+    record = finish(svc, rid, limit=5.0)
+    acts = {a["id"]: a for a in record["activities"] if a["id"] in ("going", "queued", "done")}
+    assert (acts["going"]["state"], acts["going"]["status"]) == ("failed", "Failed")
+    assert (acts["queued"]["state"], acts["queued"]["status"]) == ("cancelled", "Cancelled")
+    assert acts["going"]["ended"] == record["ended"] and acts["queued"]["ended"]
+    assert acts["done"]["state"] == "succeeded" and acts["done"]["ended"] == ""  # left as it was
+
+
+def test_an_error_after_the_run_reached_its_own_end_keeps_that_end(tmp_path, monkeypatch):
+    def cancelled_then_boom(self, *args, **kwargs):
+        with self._lock:
+            self.state, self.stop_reason = "cancelled", "cancelled"
+        raise RuntimeError("unexpected bug in an adapter")
+
+    monkeypatch.setattr(runner.PipelineRun, "_run_list", cancelled_then_boom)
+    svc = Svc(tmp_path)
+    rid = svc.pipeline_run_start(path=str(REFERENCE), mocks=MOCKS, wait_scale=0)["run_id"]
+    record = finish(svc, rid, limit=5.0)
+    assert (record["state"], record["stop_reason"]) == ("cancelled", "cancelled")
+    assert any("unexpected bug in an adapter" in p["message"] for p in record["problems"])

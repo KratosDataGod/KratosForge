@@ -9,7 +9,7 @@ import datetime as dt
 
 import pytest
 
-from fabric_desktop.localdata import LocalData
+from fabric_desktop.localdata import LocalData, tsql
 
 _DAYS = [dt.date(2024, 1, 21) + dt.timedelta(days=i) for i in range(21)] + [dt.date(2023, 1, 1), dt.date(2024, 12, 31),
                                                                             dt.date(2022, 1, 1), dt.date(2028, 2, 29)]
@@ -64,3 +64,21 @@ def test_datetrunc_week_alone_is_unchanged(engine):
     got = engine.execute("SELECT DATETRUNC(week, CAST('2024-01-28' AS date)), "
                          "DATETRUNC(week, CAST('2024-02-03' AS date))", dialect="tsql")["rows"][0]
     assert [str(v)[:10] for v in got] == ["2024-01-28", "2024-01-28"]
+
+
+@pytest.mark.parametrize("shape", [
+    "DATEADD(day, DATEPART(week, DATETRUNC(week, {x})), d)",
+    "DATEADD(day, DATEDIFF(week, DATETRUNC(week, {x}), d), d)",
+    "DATEADD(day, DATEDIFF(day, DATETRUNC(week, {x}), d), d)",
+    "DATEADD(day, DATEPART(weekday, DATETRUNC(week, {x})), d)",
+])
+def test_nesting_grows_the_sql_linearly(shape):
+    def size(depth):
+        x = "d"
+        for _ in range(depth):
+            x = shape.format(x=x)
+        return len(tsql.translate(f"SELECT DATEDIFF(week, DATETRUNC(week, {x}), d) FROM t",
+                                  {"dbo": {"t": {"d": "DATE"}}})[0][0])
+
+    two, four, eight = size(2), size(4), size(8)
+    assert eight / four < 2.2 and four / two < 2.2, (two, four, eight)

@@ -3664,13 +3664,15 @@ def _functions(tree: exp.Expression) -> None:
             elif unit in ("DAYOFWEEK", "DW", "WEEKDAY"):  # Sunday = 1 (DATEFIRST 7)
                 node.replace(exp.paren(exp.func("DAYOFWEEK", day) + 1, copy=False))
             elif unit in ("WEEK", "WK", "WW"):  # 1 January is in week 1; weeks start on Sunday
-                sunday_first = exp.EQ(this=exp.func("DAYOFWEEK", exp.func("DATE_TRUNC", exp.Literal.string("year"),
-                                                                          day.copy())),
-                                      expression=exp.Literal.number(0))
-                node.replace(exp.paren(
-                    exp.cast(exp.func("STRFTIME", day, exp.Literal.string("%U")), "INT")
-                    + exp.Case(ifs=[exp.If(this=sunday_first, true=exp.Literal.number(0))],
-                               default=exp.Literal.number(1)), copy=False))
+                def week(read: exp.Expression) -> exp.Expression:
+                    sunday_first = exp.EQ(this=exp.func("DAYOFWEEK", exp.func(
+                        "DATE_TRUNC", exp.Literal.string("year"), read.copy())), expression=exp.Literal.number(0))
+                    return exp.paren(exp.cast(exp.func("STRFTIME", read.copy(), exp.Literal.string("%U")), "INT")
+                                     + exp.Case(ifs=[exp.If(this=sunday_first, true=exp.Literal.number(0))],
+                                                default=exp.Literal.number(1)), copy=False)
+
+                # WR-808: the day is read once, so a DATEPART(week) around a rewritten DATETRUNC(week) grows linearly
+                node.replace(_once([day], week))
         elif isinstance(node, exp.Anonymous) and node.name.upper() in _SPREADS and len(node.expressions) == 1:
             # VAR is the sample variance, VARP the population's, STDEVP the population's standard deviation
             # (STDEV is read as the sample's already). DuckDB has none of these names.

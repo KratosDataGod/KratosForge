@@ -60,7 +60,6 @@ def test_without_it_s_list_the_person_s_own_allow_still_works(svc, monkeypatch):
     assert lineage_push.allow_host("new.example") == ["lineage.example", "new.example"]
 
 
-
 def test_a_list_from_a_policy_file_the_person_could_change_is_ignored_and_allow_still_works(svc, monkeypatch, tmp_path):
     set_policy(tmp_path, lineage_hosts=["approved.example"])
     monkeypatch.setattr(app_settings, "policy_file_untrusted", lambda: "the person can change it")

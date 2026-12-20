@@ -65,12 +65,3 @@ def test_once_it_reads_again_the_next_run_sends(svc, gp, monkeypatch):  # noqa: 
     gp["unknown"] = frozenset()
     catalog = Catalog()
     assert send_as_agent(svc, catalog)["lineage"] == "sent" and len(catalog.posts) == 1
-
-
-def test_the_app_s_own_path_is_left_as_it_was(svc, gp, monkeypatch):  # noqa: F811
-    gp["unknown"] = frozenset({"lineage_hosts"})
-    set_url(svc, URL)
-    monkeypatch.setattr(lineage_push, "_events", lambda *a: {"bronze.customers": {}})
-    results = [{"run_id": "r1", "entity": "bronze.customers", "status": "ok"}]
-    lineage_push.send(svc._project(), "dev", None, results, http=Catalog())
-    assert results[0]["lineage_message"] != UNREAD

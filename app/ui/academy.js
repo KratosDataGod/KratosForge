@@ -11,7 +11,7 @@ const ACADEMY_TABS = [["home", "Home"], ["path", "Path"], ["practice", "Practice
 const ACADEMY_CLASS = { local_verified: "LOCAL VERIFIED", simulated: "SIMULATED", knowledge_only: "KNOWLEDGE ONLY",
   fabric_verified: "FABRIC VERIFIED", databricks_verified: "DATABRICKS VERIFIED" };
 const ACADEMY_MODES = { guided: "Guided", challenge: "Challenge", troubleshoot: "Troubleshooting" };
-const ACADEMY_STATES = { shown: "✓ Proved", practised: "Practised", not_started: "Not started" };
+const ACADEMY_STATES = { shown: "✓ Proved", practised: "Practiced", not_started: "Not started" };
 const ACADEMY_MEASURES = [["knowledge", "Knowledge"], ["guided", "Guided"], ["independent", "Independent"],
   ["troubleshooting", "Troubleshooting"], ["platform_verified", "Verified on the platform"], ["retention", "Retention"]];
 const ACADEMY_LOCAL = "Exercises run on this PC with data generated here. They never read or write OneLake and never start anything in Fabric.";
@@ -49,7 +49,7 @@ async function renderAcademy() {
   if (academyPage.open) return renderAcademyExercise(academyPage.open);
   if (!ACADEMY_TABS.some(([id]) => id === academyPage.tab)) academyPage.tab = "home";
   const body = h("div", { class: "academy-body" }, h("p", { class: "muted-text" }, "Reading the certification..."));
-  const intro = pageIntro("Certification prep you practise on this PC, checked the way each exercise says. ", docLink("academy-guide.md", "Learn more"));
+  const intro = pageIntro("Certification prep you practice on this PC, checked the way each exercise says. ", docLink("academy-guide.md", "Learn more"));
   // Living Experience (home-hero.js, Preview): Chris's header art with the page's name on its sky. An open
   // exercise is a working view and keeps its plain heading.
   const hero = typeof pageHero === "function" ? pageHero("academy", "Academy ", { tag: previewTag() }) : null;
@@ -182,7 +182,7 @@ function academyPath({ cat, pack, ready }) {
               h("th", { scope: "row" }, o.text, o.platform_required ? h("span", { class: "academy-needs" }, ` Needs ${plat}`) : null,
                 ...o.gaps.map((g) => h("div", { class: "muted-text small" }, `Gap ${g}: ${gapText[g]?.what || gapText[g]?.reason || ""}`))),
               h("td", {}, o.best_class ? academyPill(o.best_class) : h("span", { class: "muted-text" }, "Not yet")),
-              h("td", { class: `academy-state ${o.state}` }, o.state === "practised" && o.needs_platform ? `Practised · needs ${plat}` : ACADEMY_STATES[o.state]),
+              h("td", { class: `academy-state ${o.state}` }, o.state === "practised" && o.needs_platform ? `Practiced · needs ${plat}` : ACADEMY_STATES[o.state]),
               h("td", {}, exs.length ? exs.map((e, k) => [k ? ", " : "", h("a", { href: "#", onclick: (ev) => { ev.preventDefault(); academyOpen(e); } }, e)])
                 : h("span", { class: "muted-text small" }, "Coming")));
           })));

@@ -29,7 +29,7 @@ starts a Fabric job and never publishes anything to Fabric.
 | KNOWLEDGE ONLY | Questions; nothing ran |
 
 A pass on this PC never claims to be a pass in Fabric. An objective that only Fabric can show stays
-**Practised · needs Fabric** until you pass a FABRIC VERIFIED exercise for it.
+**Practiced · needs Fabric** until you pass a FABRIC VERIFIED exercise for it.
 
 ## An exercise
 

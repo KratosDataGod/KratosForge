@@ -23,7 +23,10 @@ from sqlglot import exp
 T = exp.DataType.Type
 _KINDS = {T.DATETIME2: "datetime2", T.TIME: "time"}
 ROUNDED_DIGITS = (1, 2, 4, 5)  # 0, 3 and 6 are DuckDB's own TIMESTAMP_S, TIMESTAMP_MS and TIMESTAMP
-_RECORDED = re.compile(r"column ''(.+?)'' is (datetime2|time)\(([1245])\), which keeps", re.DOTALL)
+# the whole message as DuckDB keeps it inside error('...'), so a column whose name reads like the message isn't misread
+_RECORDED = re.compile(r"error\"?\('The column ''(.+)'' is (datetime2|time)\(([1245])\), which keeps \3 digits of a "
+                       r"second, and a value written to it had more\. Write it as CAST\(value AS \2\(\3\)\), which "
+                       r"rounds it as a Fabric Warehouse does\.'\)", re.DOTALL)
 
 
 def digits(kind: exp.DataType) -> int | None:

@@ -1098,16 +1098,19 @@ def _schema(columns: dict[str, dict[str, dict[str, str]]]) -> Any:
         for table, cols in tables.items():
             kept: dict[str, object] = {}
             for col, kind in cols.items():
+                # WR-800: the n is tsql_precision's; typed as DuckDB holds it. Before the build, which can't read
+                # DATETIME2(n) in DuckDB's dialect.
+                if _ROUNDED_TIMES.fullmatch(kind):
+                    kept[col] = exp.DataType.build("TIME" if kind.startswith("TIME(") else "TIMESTAMP")
+                    continue
                 try:
                     built = exp.DataType.build(kind, dialect="duckdb")
                 except SqlglotError:
                     continue  # a nested type sqlglot can't read; that column stays untyped
-                if _ROUNDED_TIMES.fullmatch(kind):  # WR-800: the n is tsql_precision's; typed as DuckDB holds it
-                    kept[col] = exp.DataType.build("TIME" if kind.startswith("TIME(") else "TIMESTAMP")
-                    continue
                 # WR-717: sqlglot's DuckDB reading drops VARCHAR(n)'s length; T-SQL's keeps it
                 kept[col] = exp.DataType.build(kind, dialect="tsql") if _SIZED_TEXT.fullmatch(kind) else built
-            clean.setdefault(schema, {})[table] = kept
+            if kept:  # sqlglot refuses every statement when a table of the schema has no columns
+                clean.setdefault(schema, {})[table] = kept
     return MappingSchema(cast(dict[str, object], clean), dialect="duckdb", normalize=True)
 
 

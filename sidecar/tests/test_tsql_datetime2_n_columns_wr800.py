@@ -85,3 +85,30 @@ def test_the_recorded_digits_are_read_back():
     text = ("CASE WHEN ((\"microsecond\"(a) % 100) != 0) THEN (\"error\"('"
             + tsql_precision.message("it's", "datetime2", 4).replace("'", "''") + "')) ELSE true END")
     assert tsql_precision.recorded(text) == ("it's", "DATETIME2(4)")
+
+
+def test_a_table_of_only_such_columns_leaves_the_project_usable(engine):
+    run(engine, "CREATE TABLE dbo.only (d DATETIME2(4))")
+    run(engine, "CREATE TABLE dbo.both (d DATETIME2(2), t TIME(5))")
+    assert run(engine, "SELECT 1")["rows"][0][0] == 1
+    run(engine, "CREATE TABLE dbo.other (id INT)")
+    run(engine, "DROP TABLE dbo.only")
+    run(engine, "DROP TABLE dbo.both")
+
+
+def test_the_column_is_typed_as_a_datetime2(engine):
+    run(engine, "INSERT INTO dbo.m (id, a) VALUES (1, '2024-01-01 00:00:00.123456')")
+    # typed: DATEADD on an untyped column has no 517 check
+    with pytest.raises(Exception, match=r"Msg 517, Level 16: Adding a value to a 'datetime2' column"):
+        run(engine, "SELECT DATEADD(year, 8000, a) FROM dbo.m")
+
+
+def test_a_column_named_like_the_message_is_read_back_whole(tmp_path):
+    local = LocalData(tmp_path / "app2" / "local-data")
+    e = local.engine(local.create("odd names")["id"])
+    try:
+        e.execute("CREATE TABLE dbo.n (id INT, [x' is time(1), which keeps] TIME(2))", dialect="tsql")
+        e.execute("INSERT INTO dbo.n VALUES (1, '01:02:03.456789')", dialect="tsql")
+        assert str(e.execute("SELECT * FROM dbo.n", dialect="tsql")["rows"][0][1]).startswith("01:02:03.46")
+    finally:
+        local.close_all()

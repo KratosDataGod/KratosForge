@@ -9614,6 +9614,242 @@
         "score": 1.16,
         "priority": "P3"
       }
+    },
+    {
+      "id": "PB-143",
+      "title": "Plan and deploy Snowflake object changes from a project",
+      "state": "Proposed",
+      "category": "Fabric Integration and Deployment",
+      "mandatory": "none",
+      "confidence": "Medium",
+      "scores": {
+        "developer_value": 4,
+        "cu_reduction": 2,
+        "enterprise_value": 4,
+        "differentiation": 3,
+        "strategic_alignment": 5,
+        "complexity": 3,
+        "risk": 4
+      },
+      "owner": "Databricks and Snowflake parity",
+      "effort": "L",
+      "problem": "Work built on this PC reaches Fabric through Publish and promote, and Databricks through Asset Bundles validate, plan and deploy, but Snowflake objects are only checked on this PC; the checks end by asking people to try the statement in a Snowflake worksheet before they deploy it.",
+      "capability": "From a project, plan the changes a set of Snowflake object definitions would make in a chosen database and schema, show the plan, and apply it only after a confirm, with a typed name for a production target. Same pattern as the Databricks bundle deploy: plan again before applying and stop if it changed.",
+      "evidence": [
+        "Capability gap review for teams moving daily work onto KratosForge, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card",
+        "Databricks bundles deploy with plan, re-plan and typed-name confirm (sidecar/fabric_desktop/engines/databricks_bundles.py, Preview)",
+        "Snowflake objects are validated locally only (sidecar/fabric_desktop/snowflake_objects_validate.py); no deploy path exists"
+      ],
+      "features": [
+        "FEAT-EXT-05"
+      ],
+      "external_dependencies": [],
+      "acceptance": [
+        "A plan lists every object it would create, change or drop, and nothing is sent before the confirm",
+        "A drop or a production target needs the target's name typed back",
+        "Tested against fakes first; a live run needs the product owner's go on a test account"
+      ],
+      "source_refs": [
+        "docs/product/editor-parity.md",
+        "docs/platforms.md"
+      ],
+      "prs": [],
+      "depends_on": [
+        "PB-140"
+      ],
+      "computed": {
+        "benefit": 3.6,
+        "cost": 3.5,
+        "score": 1.8,
+        "priority": "P2"
+      }
+    },
+    {
+      "id": "PB-144",
+      "title": "One Monitor for runs on every platform",
+      "state": "Proposed",
+      "category": "Pipelines and Orchestration",
+      "mandatory": "none",
+      "confidence": "Medium",
+      "scores": {
+        "developer_value": 4,
+        "cu_reduction": 2,
+        "enterprise_value": 4,
+        "differentiation": 3,
+        "strategic_alignment": 4,
+        "complexity": 3,
+        "risk": 2
+      },
+      "owner": "Workload management",
+      "effort": "M",
+      "problem": "Monitor > Runs lists PC and Fabric runs, while Databricks job runs sit on their own Databricks monitor screen and Snowflake task runs have no screen, so a team running work on more than one platform checks several places to see what failed.",
+      "capability": "Add Databricks job runs and Snowflake task runs to Monitor > Runs as read-only rows with platform, status, start, duration and a link to the run, filtered by connection, reusing the existing readers.",
+      "evidence": [
+        "Capability gap review for teams moving daily work onto KratosForge, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card",
+        "Monitor > Runs (FEAT-OPS-03, app/ui/runs.js) has no Databricks or Snowflake rows; Databricks runs are on app/ui/dbx-monitor.js"
+      ],
+      "features": [
+        "FEAT-OPS-03"
+      ],
+      "external_dependencies": [],
+      "acceptance": [
+        "Runs from each connected platform appear in one list with the same columns and filters",
+        "Reading runs never changes anything on the platform",
+        "New screen parts only after an approved mockup"
+      ],
+      "source_refs": [
+        "docs/product/editor-parity.md",
+        "docs/platforms.md"
+      ],
+      "prs": [],
+      "depends_on": [],
+      "computed": {
+        "benefit": 3.45,
+        "cost": 2.5,
+        "score": 2.42,
+        "priority": "P2"
+      }
+    },
+    {
+      "id": "PB-145",
+      "title": "Run project checks and deploys in a team's CI pipeline",
+      "state": "Proposed",
+      "category": "Extensibility, APIs, CLI, and MCP",
+      "mandatory": "none",
+      "confidence": "Medium",
+      "scores": {
+        "developer_value": 4,
+        "cu_reduction": 3,
+        "enterprise_value": 5,
+        "differentiation": 3,
+        "strategic_alignment": 4,
+        "complexity": 3,
+        "risk": 2
+      },
+      "owner": "Central platform",
+      "effort": "M",
+      "problem": "Project tests gate promote and the headless agent runs jobs on one PC, but there is no supported, documented way to run a project's checks, the parity compare and a deploy plan from a team's CI pipeline on a pull request, so teams can't make those checks a merge gate.",
+      "capability": "A documented CLI entry point that runs a project's checks and prints a deploy plan with machine-readable output and exit codes, plus example GitHub Actions and Azure DevOps pipeline files for a Windows runner. Signing in uses the platform's own workload identity; KratosForge stores no secret.",
+      "evidence": [
+        "Capability gap review for teams moving daily work onto KratosForge, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card",
+        "Project tests gate promote (FEAT-GOV-02) and the command-line interface (FEAT-EXT-01) exist; no CI guide or example pipeline is in docs/"
+      ],
+      "features": [
+        "FEAT-EXT-01",
+        "FEAT-GOV-02"
+      ],
+      "external_dependencies": [],
+      "acceptance": [
+        "One command runs a project's checks with a non-zero exit code on failure and a JSON report",
+        "Example pipelines for GitHub Actions and Azure DevOps run green on a Windows runner against fakes",
+        "A deploy from CI stays a plan unless the pipeline passes an explicit apply flag and the target's policy allows it"
+      ],
+      "source_refs": [
+        "docs/product/editor-parity.md",
+        "docs/platforms.md"
+      ],
+      "prs": [],
+      "depends_on": [],
+      "computed": {
+        "benefit": 3.9,
+        "cost": 2.5,
+        "score": 2.73,
+        "priority": "P1"
+      }
+    },
+    {
+      "id": "PB-146",
+      "title": "Access review across Databricks and Snowflake",
+      "state": "Proposed",
+      "category": "Data Governance and Quality",
+      "mandatory": "none",
+      "confidence": "Medium",
+      "scores": {
+        "developer_value": 2,
+        "cu_reduction": 1,
+        "enterprise_value": 5,
+        "differentiation": 3,
+        "strategic_alignment": 4,
+        "complexity": 3,
+        "risk": 2
+      },
+      "owner": "Governance",
+      "effort": "M",
+      "problem": "The access review shows who can read what across Fabric environments, but a team that also keeps data in Unity Catalog or Snowflake has to review those grants separately, in each platform's own console.",
+      "capability": "Extend the read-only access review with Unity Catalog grants and Snowflake role grants for the objects a project uses, one person or group per row, with the same second-look flags.",
+      "evidence": [
+        "Capability gap review for teams moving daily work onto KratosForge, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card",
+        "Fabric workspace roles and OneLake data access roles are reviewed in sidecar/fabric_desktop/access.py (FEAT-ONE-04); no Unity Catalog or Snowflake grants are read"
+      ],
+      "features": [
+        "FEAT-ONE-04"
+      ],
+      "external_dependencies": [],
+      "acceptance": [
+        "Grants are read only; nothing is granted or revoked",
+        "Each platform's rows say which connection and role read them",
+        "A live read needs the product owner's go on a test workspace or account"
+      ],
+      "source_refs": [
+        "docs/product/editor-parity.md",
+        "docs/platforms.md"
+      ],
+      "prs": [],
+      "depends_on": [
+        "PB-140"
+      ],
+      "computed": {
+        "benefit": 3.0,
+        "cost": 2.5,
+        "score": 2.1,
+        "priority": "P2"
+      }
+    },
+    {
+      "id": "PB-147",
+      "title": "Stateful streaming on this PC",
+      "state": "Proposed",
+      "category": "Local Development and Execution",
+      "mandatory": "none",
+      "confidence": "Low",
+      "scores": {
+        "developer_value": 3,
+        "cu_reduction": 3,
+        "enterprise_value": 3,
+        "differentiation": 3,
+        "strategic_alignment": 3,
+        "complexity": 5,
+        "risk": 3
+      },
+      "owner": "Local engine",
+      "effort": "L",
+      "problem": "Streams run on this PC without state between micro-batches, so watermarks, deduplication within a watermark and applyInPandasWithState are refused and must be tested in Fabric or Databricks.",
+      "capability": "Keep stream state between micro-batches on this PC for watermarks, windowed aggregation and stream deduplication, with a checkpoint folder in the project, so a team can test a streaming notebook before carrying it to the platform.",
+      "evidence": [
+        "Capability gap review for teams moving daily work onto KratosForge, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card",
+        "spark_local.py refuses withWatermark on a stream, dropDuplicatesWithinWatermark and applyInPandasWithState because this PC's streams keep no state between batches"
+      ],
+      "features": [
+        "FEAT-NB-04"
+      ],
+      "external_dependencies": [],
+      "acceptance": [
+        "A windowed aggregation with a watermark gives the same rows on this PC as in Fabric for a recorded input",
+        "Restarting from the checkpoint continues without duplicates",
+        "Anything still refused says so by name"
+      ],
+      "source_refs": [
+        "docs/product/editor-parity.md",
+        "docs/platforms.md"
+      ],
+      "prs": [],
+      "depends_on": [],
+      "computed": {
+        "benefit": 3.0,
+        "cost": 4.0,
+        "score": 1.2,
+        "priority": "P3"
+      }
     }
   ]
 }

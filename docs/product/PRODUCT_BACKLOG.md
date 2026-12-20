@@ -64,19 +64,19 @@ from, and keep the stricter acceptance criteria. In this first pass:
 <!-- BEGIN GENERATED: summary -->
 | Category | P0 | P1 | P2 | P3 | Total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| [Local Development and Execution](#local-development-and-execution) | 1 | 3 | 2 | 1 | 7 |
+| [Local Development and Execution](#local-development-and-execution) | 1 | 3 | 2 | 2 | 8 |
 | [SQL, Python, and Notebook Development](#sql-python-and-notebook-development) | 0 | 1 | 6 | 5 | 12 |
 | [Data Engineering and Transformation](#data-engineering-and-transformation) | 0 | 0 | 5 | 0 | 5 |
-| [Pipelines and Orchestration](#pipelines-and-orchestration) | 0 | 1 | 4 | 4 | 9 |
-| [Fabric Integration and Deployment](#fabric-integration-and-deployment) | 1 | 1 | 6 | 5 | 13 |
+| [Pipelines and Orchestration](#pipelines-and-orchestration) | 0 | 1 | 5 | 4 | 10 |
+| [Fabric Integration and Deployment](#fabric-integration-and-deployment) | 1 | 1 | 7 | 5 | 14 |
 | [Enterprise Shared Services](#enterprise-shared-services) | 0 | 1 | 2 | 2 | 5 |
-| [Data Governance and Quality](#data-governance-and-quality) | 0 | 3 | 9 | 0 | 12 |
+| [Data Governance and Quality](#data-governance-and-quality) | 0 | 3 | 10 | 0 | 13 |
 | [Developer Experience and Productivity](#developer-experience-and-productivity) | 0 | 3 | 11 | 4 | 18 |
 | [Enterprise Administration and FinOps](#enterprise-administration-and-finops) | 0 | 4 | 5 | 6 | 15 |
-| [Extensibility, APIs, CLI, and MCP](#extensibility-apis-cli-and-mcp) | 0 | 3 | 2 | 3 | 8 |
+| [Extensibility, APIs, CLI, and MCP](#extensibility-apis-cli-and-mcp) | 0 | 4 | 2 | 3 | 9 |
 | [Security and Enterprise Readiness](#security-and-enterprise-readiness) | 3 | 8 | 2 | 0 | 13 |
 | [Reliability, Testing, and Performance](#reliability-testing-and-performance) | 2 | 5 | 6 | 0 | 13 |
-| **Total** | **7** | **33** | **60** | **30** | **130** |
+| **Total** | **7** | **34** | **63** | **31** | **135** |
 <!-- END GENERATED: summary -->
 
 States: Proposed (not yet approved), Approved (the product owner said go), In progress, In review
@@ -96,6 +96,7 @@ review moves it to Accepted; a merge alone does neither.
 | [PB-016](#pb-016) | Reproducible environments and Fabric Environment items | P2 | Prove | L | In progress |
 | [PB-099](#pb-099) | Local data engine and OneLake publishing program | P0 | Local data engine and OneLake publishing | XL | In progress |
 | [PB-117](#pb-117) | Snowflake pillar: audit, ADRs and parity matrix | P3 | Fabric and Databricks unified development | M | Accepted |
+| [PB-147](#pb-147) | Stateful streaming on this PC | P3 | Local engine | L | Proposed |
 
 ### PB-012
 
@@ -217,6 +218,21 @@ review moves it to Accepted; a merge alone does neither.
     - A parity matrix like databricks/parity-matrix.md, with official sources for each row
     - ADRs for sign-in, the engine adapter and what never runs inside the engine process
     - A sliced plan of independently reviewable PRs
+
+### PB-147
+
+**Stateful streaming on this PC** · P3 (score 1.2) · L · confidence Low · Proposed
+
+- **Problem:** Streams run on this PC without state between micro-batches, so watermarks, deduplication within a watermark and applyInPandasWithState are refused and must be tested in Fabric or Databricks.
+- **Proposed capability:** Keep stream state between micro-batches on this PC for watermarks, windowed aggregation and stream deduplication, with a checkpoint folder in the project, so a team can test a streaming notebook before carrying it to the platform.
+- **Current-state evidence:** Capability gap review for teams moving daily work onto KratosForge, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card; spark_local.py refuses withWatermark on a stream, dropDuplicatesWithinWatermark and applyInPandasWithState because this PC's streams keep no state between batches
+- **Inventory features:** [FEAT-NB-04](FEATURE_INVENTORY.md#feat-nb-04)
+- **Dependencies:** none
+- **Owner:** Local engine (docs/product/editor-parity.md, docs/platforms.md)
+- **Acceptance criteria:**
+    - A windowed aggregation with a watermark gives the same rows on this PC as in Fabric for a recorded input
+    - Restarting from the checkpoint continues without duplicates
+    - Anything still refused says so by name
 
 ## SQL, Python, and Notebook Development
 
@@ -514,6 +530,7 @@ review moves it to Accepted; a merge alone does neither.
 | [PB-048](#pb-048) | Schedule editing and safer schedule removal | P2 | Master product (unassigned) | M | Accepted |
 | [PB-049](#pb-049) | Run the pipeline mailbox once on a tenant | P2 | Staged roadmap | S | In progress |
 | [PB-107](#pb-107) | Data Factory program | P3 | Build full Data Factory experience | XL | In progress |
+| [PB-144](#pb-144) | One Monitor for runs on every platform | P2 | Workload management | M | Proposed |
 
 ### PB-030
 
@@ -651,6 +668,21 @@ review moves it to Accepted; a merge alone does neither.
 - **Acceptance criteria:**
     - As defined in DF-1..10 by its owning thread
 
+### PB-144
+
+**One Monitor for runs on every platform** · P2 (score 2.42) · M · confidence Medium · Proposed
+
+- **Problem:** Monitor > Runs lists PC and Fabric runs, while Databricks job runs sit on their own Databricks monitor screen and Snowflake task runs have no screen, so a team running work on more than one platform checks several places to see what failed.
+- **Proposed capability:** Add Databricks job runs and Snowflake task runs to Monitor > Runs as read-only rows with platform, status, start, duration and a link to the run, filtered by connection, reusing the existing readers.
+- **Current-state evidence:** Capability gap review for teams moving daily work onto KratosForge, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card; Monitor > Runs (FEAT-OPS-03, app/ui/runs.js) has no Databricks or Snowflake rows; Databricks runs are on app/ui/dbx-monitor.js
+- **Inventory features:** [FEAT-OPS-03](FEATURE_INVENTORY.md#feat-ops-03)
+- **Dependencies:** none
+- **Owner:** Workload management (docs/product/editor-parity.md, docs/platforms.md)
+- **Acceptance criteria:**
+    - Runs from each connected platform appear in one list with the same columns and filters
+    - Reading runs never changes anything on the platform
+    - New screen parts only after an approved mockup
+
 ## Fabric Integration and Deployment
 
 | Id | Item | Priority | Owner | Effort | State |
@@ -668,6 +700,7 @@ review moves it to Accepted; a merge alone does neither.
 | [PB-129](#pb-129) | Platform skins and experience parity | P0 | Platform skins | L | Accepted |
 | [PB-132](#pb-132) | Choose a skin's colors and rail separately | P3 | Platform skins | M | Proposed |
 | [PB-133](#pb-133) | Import and export skins in Settings | P3 | Platform skins | S | Proposed |
+| [PB-143](#pb-143) | Plan and deploy Snowflake object changes from a project | P2 | Databricks and Snowflake parity | L | Proposed |
 
 ### PB-018
 
@@ -877,6 +910,21 @@ review moves it to Accepted; a merge alone does neither.
     - Export writes a file that imports again unchanged
     - Reset to defaults removes imported skins
 
+### PB-143
+
+**Plan and deploy Snowflake object changes from a project** · P2 (score 1.8) · L · confidence Medium · Proposed
+
+- **Problem:** Work built on this PC reaches Fabric through Publish and promote, and Databricks through Asset Bundles validate, plan and deploy, but Snowflake objects are only checked on this PC; the checks end by asking people to try the statement in a Snowflake worksheet before they deploy it.
+- **Proposed capability:** From a project, plan the changes a set of Snowflake object definitions would make in a chosen database and schema, show the plan, and apply it only after a confirm, with a typed name for a production target. Same pattern as the Databricks bundle deploy: plan again before applying and stop if it changed.
+- **Current-state evidence:** Capability gap review for teams moving daily work onto KratosForge, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card; Databricks bundles deploy with plan, re-plan and typed-name confirm (sidecar/fabric_desktop/engines/databricks_bundles.py, Preview); Snowflake objects are validated locally only (sidecar/fabric_desktop/snowflake_objects_validate.py); no deploy path exists
+- **Inventory features:** [FEAT-EXT-05](FEATURE_INVENTORY.md#feat-ext-05)
+- **Dependencies:** [PB-140](#pb-140)
+- **Owner:** Databricks and Snowflake parity (docs/product/editor-parity.md, docs/platforms.md)
+- **Acceptance criteria:**
+    - A plan lists every object it would create, change or drop, and nothing is sent before the confirm
+    - A drop or a production target needs the target's name typed back
+    - Tested against fakes first; a live run needs the product owner's go on a test account
+
 ## Enterprise Shared Services
 
 | Id | Item | Priority | Owner | Effort | State |
@@ -982,6 +1030,7 @@ review moves it to Accepted; a merge alone does neither.
 | [PB-111](#pb-111) | Check now covers SQL scripts and scheduled notebooks | P2 | Enterprise governance foundation | S | Accepted |
 | [PB-112](#pb-112) | Semantic model best-practice checks in governance policies | P2 | Best Practice Analyzer | M | Accepted |
 | [PB-115](#pb-115) | Run the Fabric Best Practice Analyzer live | P2 | Best Practice Analyzer | M | In progress |
+| [PB-146](#pb-146) | Access review across Databricks and Snowflake | P2 | Governance | M | Proposed |
 
 ### PB-056
 
@@ -1154,6 +1203,21 @@ review moves it to Accepted; a merge alone does neither.
 - **Pull requests:** [#560](https://github.com/KratosDataGod/KratosForge/pull/560), [#1818](https://github.com/KratosDataGod/KratosForge/pull/1818), [#2913](https://github.com/KratosDataGod/KratosForge/pull/2913), [#3210](https://github.com/KratosDataGod/KratosForge/pull/3210), [#3218](https://github.com/KratosDataGod/KratosForge/pull/3218), [#3257](https://github.com/KratosDataGod/KratosForge/pull/3257), [#3409](https://github.com/KratosDataGod/KratosForge/pull/3409)
 - **Acceptance criteria:**
     - A policy naming a VertiPaq-based BPA rule runs it in Fabric after the capacity warning and shows its findings
+
+### PB-146
+
+**Access review across Databricks and Snowflake** · P2 (score 2.1) · M · confidence Medium · Proposed
+
+- **Problem:** The access review shows who can read what across Fabric environments, but a team that also keeps data in Unity Catalog or Snowflake has to review those grants separately, in each platform's own console.
+- **Proposed capability:** Extend the read-only access review with Unity Catalog grants and Snowflake role grants for the objects a project uses, one person or group per row, with the same second-look flags.
+- **Current-state evidence:** Capability gap review for teams moving daily work onto KratosForge, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card; Fabric workspace roles and OneLake data access roles are reviewed in sidecar/fabric_desktop/access.py (FEAT-ONE-04); no Unity Catalog or Snowflake grants are read
+- **Inventory features:** [FEAT-ONE-04](FEATURE_INVENTORY.md#feat-one-04)
+- **Dependencies:** [PB-140](#pb-140)
+- **Owner:** Governance (docs/product/editor-parity.md, docs/platforms.md)
+- **Acceptance criteria:**
+    - Grants are read only; nothing is granted or revoked
+    - Each platform's rows say which connection and role read them
+    - A live read needs the product owner's go on a test workspace or account
 
 ## Developer Experience and Productivity
 
@@ -1721,6 +1785,7 @@ review moves it to Accepted; a merge alone does neither.
 | [PB-120](#pb-120) | Platform support levels and one engine contract | P1 | Fabric and Databricks unified development | L | Accepted |
 | [PB-140](#pb-140) | Three-platform parity: Fabric, Databricks and Snowflake | P3 | Three-platform parity | XL | In progress |
 | [PB-141](#pb-141) | Mobile companion PoC: see and run local work from a phone | P3 | Mobile companion | L | In progress |
+| [PB-145](#pb-145) | Run project checks and deploys in a team's CI pipeline | P1 | Central platform | M | Proposed |
 
 ### PB-095
 
@@ -1840,6 +1905,21 @@ review moves it to Accepted; a merge alone does neither.
     - As defined in docs/product/mobile-companion-backlog.md for the PoC stories
     - No cloud resources or spend without the product owner's go
     - New phone screens follow the approved UX spec
+
+### PB-145
+
+**Run project checks and deploys in a team's CI pipeline** · P1 (score 2.73) · M · confidence Medium · Proposed
+
+- **Problem:** Project tests gate promote and the headless agent runs jobs on one PC, but there is no supported, documented way to run a project's checks, the parity compare and a deploy plan from a team's CI pipeline on a pull request, so teams can't make those checks a merge gate.
+- **Proposed capability:** A documented CLI entry point that runs a project's checks and prints a deploy plan with machine-readable output and exit codes, plus example GitHub Actions and Azure DevOps pipeline files for a Windows runner. Signing in uses the platform's own workload identity; KratosForge stores no secret.
+- **Current-state evidence:** Capability gap review for teams moving daily work onto KratosForge, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card; Project tests gate promote (FEAT-GOV-02) and the command-line interface (FEAT-EXT-01) exist; no CI guide or example pipeline is in docs/
+- **Inventory features:** [FEAT-EXT-01](FEATURE_INVENTORY.md#feat-ext-01), [FEAT-GOV-02](FEATURE_INVENTORY.md#feat-gov-02)
+- **Dependencies:** none
+- **Owner:** Central platform (docs/product/editor-parity.md, docs/platforms.md)
+- **Acceptance criteria:**
+    - One command runs a project's checks with a non-zero exit code on failure and a JSON report
+    - Example pipelines for GitHub Actions and Azure DevOps run green on a Windows runner against fakes
+    - A deploy from CI stays a plan unless the pipeline passes an explicit apply flag and the target's policy allows it
 
 ## Security and Enterprise Readiness
 

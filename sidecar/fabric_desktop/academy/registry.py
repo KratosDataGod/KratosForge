@@ -97,7 +97,7 @@ def learner_pack(pack_id: str, root: Path = ROOT) -> dict[str, Any]:
     """A pack a learner can open; a planned pack (or an unknown one) raises."""
     p = pack(pack_id, root)
     if p.get("status") == PLANNED:
-        raise ValueError(f"{pack_id} is planned: its objectives are listed, but there is nothing to practise yet")
+        raise ValueError(f"{pack_id} is planned: its objectives are listed, but there is nothing to practice yet")
     return p
 
 

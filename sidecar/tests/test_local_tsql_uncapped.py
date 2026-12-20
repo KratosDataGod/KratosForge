@@ -652,8 +652,11 @@ def test_altering_a_view_in_dbo_by_its_bare_name_finds_it():
 
 def test_a_modulo_by_a_value_of_unknown_type_is_left_to_duckdb():
     columns = {"dbo": {"t": {"n": "INTEGER"}}}
+    # WR-748: the column of unknown type is only checked for a float as the query runs (% doesn't take one)
+    refused = ("ERROR('This T-SQL can''t be run on the local engine: % takes integers and decimals, and one side here "
+               "is a float (T-SQL stops on it too). Nothing ran. CAST the float to a DECIMAL first.')")
     assert translate("SELECT n % u.z FROM dbo.t, dbo.unk AS u", columns)[0] == [
-        "SELECT n % u.z FROM dbo.t, dbo.unk AS u"]
+        f"SELECT n % CASE WHEN TYPEOF(u.z) IN ('DOUBLE', 'FLOAT') THEN {refused} ELSE u.z END FROM dbo.t, dbo.unk AS u"]
 
 
 def test_a_decimal_avg_in_a_product_has_scale_6_and_precision_38():

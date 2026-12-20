@@ -23,7 +23,7 @@ The bell icon's "Activity tray" (`activity.js`) is a run/problem feed, not optim
 | SQL (managed execution, SQL-003) | state, permission class, rows, seconds. Never SQL text | `sql_exec.py` (in memory + audit) |
 | Notebook writes to OneLake | job, seconds | feeds `costs.activities(notebook_writes)` |
 | Prove runs | wall time, CPU time, peak memory, receipts | `measure.RunMeter`, `proofs.jsonl` |
-| Side by side | PC vs Fabric time for the same notebook | `side_by_side.jsonl` |
+| Side by side | PC and Fabric time for the same notebook | `side_by_side.jsonl` |
 | PC schedules | last result per schedule | `schedule_runs.jsonl` |
 | Notebook cells, local data engine queries, pipeline simulation (ORCH), data quality tests | audit line only (action, outcome, seconds), no rows/bytes/CPU | `audit.py` |
 
@@ -81,7 +81,7 @@ Status checked against `main` on 2026-11-07. Merged PRs are listed so the remain
 | OPT-003 (part 2) | Local execution: metadata runs and measured proof runs (engine) | Merged (#2040); the Share button waits for a mockup |
 | OPT-004 | Measurements and savings rows | Planned |
 | OPT-012 | Optimize motion events | Merged (#2147); the savings effect waits for Measured savings |
-| OPT-013 | Local vs Fabric advisor screen (FinOps advisor) | Planned, mockup first |
+| OPT-013 | Local and Fabric advisor screen (FinOps advisor) | Planned, mockup first |
 | OPT-005 | Dashboard and reports | Planned, mockup first |
 | OPT-008 | Security and retention | Part 1 merged (#2147); the retention action needs a mockup first |
 | OPT-009 | Optimize's own overhead | In review (seconds, rows and commits; bytes not yet) |
@@ -112,7 +112,7 @@ Chris's unit testing (2026-10-18, items 9 and 10): every finding gets an in-app 
 ### OPT-012: Optimize motion events
 Built in part: `optimize.analysis.finished` and `optimize.recommendation.applied`; `optimize.savings.verified` waits for Measured savings rows (OPT-004) and the screen that shows them. Optimize had no events in the motion system (`FORGE_EVENTS` in `app/ui/motion.js`). Add `optimize.analysis.finished`, `optimize.recommendation.applied` and `optimize.savings.verified`, on finished state changes only, using the existing effects and settings. Per the motion brief, savings figures are never animated in a way that makes them look bigger, and only a Measured result gets the verified effect.
 
-### OPT-013: Local vs Fabric advisor screen
+### OPT-013: Local and Fabric advisor screen
 FINOPS-005's placement advice (RECOMMEND LOCAL, RECOMMEND FABRIC, EITHER, INSUFFICIENT INFORMATION) exists only for AI tools (`fabric_desktop_placement_advice`); PB-017 was accepted with "has no screen" as its limitation. Show it next to the notebook's Runs on control, with its evidence one click away, never switching the choice for the person. Mockup first.
 
 ### OPT-007: Multiple lakehouses, the rest

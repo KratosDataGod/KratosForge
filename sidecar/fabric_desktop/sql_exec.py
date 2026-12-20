@@ -527,9 +527,9 @@ class SqlExecutions:
         minutes = float(limits["sql_time_limit_minutes"] or 0)
         if minutes:
             run.time_limit_s, run.time_limit_from = minutes * 60, "policy" if limits.get("sql_time_limit_by_policy") else "sql"
-            timer = threading.Timer(run.time_limit_s, self._platform_time_up, args=(run,))
-            timer.daemon = True
-            timer.start()
+            # Kept on the run, as a Fabric run's is, and cancelled when the run ends (_run_platform).
+            run.timer = AwakeTimer(run.time_limit_s, self._platform_time_up, args=(run,))
+            run.timer.start()
         run.state, run.started = "running", time.time()
         run.reader = threading.Thread(target=self._run_platform, args=(run,), daemon=True, name=f"sql-run-{run.id}")
         run.reader.start()
@@ -581,6 +581,8 @@ class SqlExecutions:
             if state == "timed_out":
                 kind, error = "timeout", time_limit_message(run.time_limit_from, run.time_limit_s) or error
         with self._lock:
+            if run.timer is not None:
+                run.timer.cancel()
             run.ended = time.time()
             run.session = None
             run.runner = None

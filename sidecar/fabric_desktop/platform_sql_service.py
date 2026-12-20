@@ -125,6 +125,9 @@ class PlatformSqlMixin:
             session = adapter.open_session(SessionConfig("sql-page", options=options), authorization)
             run.session = session
             try:
+                # A Stop (or the time limit) that came while the session opened: send nothing. One that lands
+                # between this check and execute reaches a session with no statement yet, which ignores it,
+                # and the run still ends as stopped (_run_platform drops the result).
                 if run.stop_reason:
                     return None
                 result = session.execute(CellRequest(run.query, language="sql", dialect=platform,

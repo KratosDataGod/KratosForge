@@ -258,6 +258,56 @@ def test_the_time_limit_cancels_on_the_warehouse(tmp_path: Any) -> None:
     assert status["state"] == "timed_out" and ws.cancelled == ["s1"]
 
 
+def test_a_time_limit_that_fires_after_the_run_ended_changes_nothing(tmp_path: Any) -> None:
+    svc = Svc(tmp_path, DBX_CONN)
+    out = svc.platform_sql_start("profile:team:dev", "SELECT 1", confirmed=True)
+    status = wait(svc, out["run"]["id"])
+    run = svc.sql_runs._runs[out["run"]["id"]]
+    assert status["state"] == "completed" and run.timer is not None and run.timer.finished.is_set(), "the timer is cancelled"
+    svc.sql_runs._platform_time_up(run)  # a late timer
+    assert svc.sql_runs.status(run.id)["state"] == "completed" and svc.ws.cancelled == []
+
+
+def test_a_stop_while_the_session_opens_sends_nothing(tmp_path: Any) -> None:
+    svc = Svc(tmp_path, DBX_CONN)
+    adapter = svc._engine_adapter("databricks-sql")
+    opened = adapter.open_session
+
+    def open_then_stop(*a: Any, **k: Any) -> Any:
+        session = opened(*a, **k)
+        for run in list(svc.sql_runs._runs.values()):
+            svc.sql_runs.cancel(run.id)
+        return session
+    adapter.open_session = open_then_stop
+    svc._engine_adapter = lambda engine_id: adapter  # type: ignore[method-assign]
+    out = svc.platform_sql_start("profile:team:dev", "SELECT 1", confirmed=True)
+    assert wait(svc, out["run"]["id"])["state"] == "cancelled"
+    assert posts(svc.ws) == [], "no statement reached the warehouse"
+
+
+def test_a_warehouse_state_that_cant_be_read_still_asks(tmp_path: Any) -> None:
+    svc = Svc(tmp_path, DBX_CONN)
+
+    class Broken:
+        def warehouse(self, warehouse_id: str) -> Any:
+            raise dbsql.DatabricksError("The workspace refused it (403). token=dapiSECRET123")
+    svc._discovery_client = lambda conn: Broken()  # type: ignore[method-assign]
+    out = svc.platform_sql_start("profile:team:dev", "SELECT 1")
+    assert out["needs_confirm"] and out["warehouse"]["id"] == "wh1" and "403" in out["warehouse"]["error"]
+    assert "dapiSECRET123" not in str(out)
+
+
+def test_a_remembered_yes_is_marked_as_one(tmp_path: Any, monkeypatch: Any) -> None:
+    from fabric_desktop.engines import authorization as auth
+    seen: list[str] = []
+    real = auth.confirmed
+    monkeypatch.setattr(auth, "confirmed", lambda engine, target, by: seen.append(by) or real(engine, target, by))
+    svc = Svc(tmp_path, DBX_CONN)
+    for remembered in (False, True):
+        wait(svc, svc.platform_sql_start("profile:team:dev", "SELECT 1", confirmed=True, remembered=remembered)["run"]["id"])
+    assert seen == ["this PC's user", "this PC's user (remembered choice)"]
+
+
 # ---- saved queries for a platform warehouse (sql_queries_service.py)
 
 def test_a_platform_query_names_its_platform_and_reads_back():

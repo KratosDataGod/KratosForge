@@ -25,16 +25,26 @@ token that can write keeps that right outside KratosForge.
 
 from __future__ import annotations
 
+import logging
 import re
 
 from .contract import Unsupported
+
+# sqlglot warns, quoting the statement, when it reads one as a bare command (SHOW, OPTIMIZE ...). With
+# no handler of its own that reached stderr, which the shell keeps in sidecar.log (as sql.py does).
+_sqlglot_log = logging.getLogger("sqlglot")
+if not _sqlglot_log.handlers:
+    _sqlglot_log.addHandler(logging.NullHandler())
 
 READ_ONLY = "SELECT, WITH, SHOW, DESCRIBE and EXPLAIN"
 # Commands sqlglot keeps as text (exp.Command) that only list or plan. EXPLAIN plans its statement
 # without running it, so its tail isn't checked.
 _READING_COMMANDS = ("SHOW", "EXPLAIN")
-# Functions a query can't call here because they reach outside the warehouse.
-_OUTSIDE_FUNCTIONS = ("HTTP_REQUEST",)
+# Functions a query can't call here: http_request reaches outside the warehouse, and reflect, java_method
+# and try_reflect call Java methods, which can do anything a write can.
+_OUTSIDE_FUNCTIONS = {"HTTP_REQUEST": "sends a request outside the warehouse",
+                      "REFLECT": "calls a Java method", "JAVA_METHOD": "calls a Java method",
+                      "TRY_REFLECT": "calls a Java method"}
 
 
 def _first_word(text: str) -> str:
@@ -87,9 +97,14 @@ def check_statement(text: str) -> None:
     if inner is not None:
         raise _refused(f"A query holding {type(inner).__name__.upper()}")
     for f in tree.find_all(exp.Anonymous):
-        if str(f.name).upper() in _OUTSIDE_FUNCTIONS:
-            raise Unsupported(f"{str(f.name).lower()} sends a request outside the warehouse, so KratosForge doesn't "
-                              "send it from here. Run it in Databricks.")
+        does = _OUTSIDE_FUNCTIONS.get(str(f.name).upper())
+        if does:
+            raise Unsupported(f"{str(f.name).lower()} {does}, so KratosForge doesn't send it from here. "
+                              "Run it in Databricks.")
+    secret = getattr(exp, "Secret", None)
+    if secret is not None and tree.find(secret) is not None:
+        raise Unsupported("secret puts a secret's value in the result, so KratosForge doesn't send it from here. "
+                          "Run it in Databricks.")
 
 
 def read_only_statements(code: str) -> list[str]:

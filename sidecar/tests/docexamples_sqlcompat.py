@@ -102,6 +102,8 @@ CLAIMS: list[Claim] = [
     # WR-747: ABS of a smallint is an int; GREATEST converts to the highest precedence (Learn's example A)
     _ts("ABS(CAST(-32768 AS SMALLINT))"),
     _ts("GREATEST('6.62', 3.1415, N'7')"),
+    # WR-748: % of a decimal (a float is refused by name)
+    _ts("5.5 % 2"),
     # CASE, coalesce and UNION result types (WR-259)
     _nb("coalesce(1.0D, 'x')"),
     _nb("coalesce(1L, 2.5)", typeof=True),

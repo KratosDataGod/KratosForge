@@ -1,0 +1,32 @@
+import duckdb
+
+previous_time = {{last_time|py_ident}}
+previous_id = {{last_id|py_ident}}
+if (previous_time is None) != (previous_id is None):
+    raise ValueError("Set both parts of the previous watermark, or neither on a first run.")
+# The previous watermark is bound as parameters (?), never pasted into the SQL.
+{{output_name|py_ident}} = duckdb.sql({% pystr %}
+    SELECT * FROM {{source|sql_ident}}
+    WHERE {{time_column|sql_ident}} IS NOT NULL AND {{id_column|sql_ident}} IS NOT NULL
+      AND (CAST(? AS VARCHAR) IS NULL OR {{time_column|sql_ident}} > ?
+           OR ({{time_column|sql_ident}} = ? AND {{id_column|sql_ident}} > ?))
+{% endpystr %}, params=[previous_time, previous_time, previous_time, previous_id])
+repeated = duckdb.sql({% pystr %}
+    SELECT 1 FROM {{output_name|sql_ident}} GROUP BY {{time_column|sql_ident}}, {{id_column|sql_ident}} HAVING count(*) > 1 LIMIT 1
+{% endpystr %}).fetchall() != []
+if repeated:
+    raise ValueError("Two selected rows have the same time and tie-break value, so the watermark can't tell them apart. Pick a tie-break column that is unique for each time.")
+found = duckdb.sql({% pystr %}
+    SELECT {{time_column|sql_ident}}, {{id_column|sql_ident}} FROM {{output_name|sql_ident}}
+    ORDER BY {{time_column|sql_ident}} DESC, {{id_column|sql_ident}} DESC LIMIT 1
+{% endpystr %}).fetchall()
+newest = found[0] if found else None
+rows, no_watermark = duckdb.sql({% pystr %}
+    SELECT count(*), count(*) FILTER (WHERE {{time_column|sql_ident}} IS NULL OR {{id_column|sql_ident}} IS NULL) FROM {{source|sql_ident}}
+{% endpystr %}).fetchall()[0]
+selected = duckdb.sql({% pystr %}SELECT count(*) FROM {{output_name|sql_ident}}{% endpystr %}).fetchall()[0][0]
+# Save these only after the load and its checks succeed.
+{{next_time_name|py_ident}}, {{next_id_name|py_ident}} = (newest[0], newest[1]) if newest else (previous_time, previous_id)
+{{metrics_name|py_ident}} = {"rows": rows, "selected": selected, "no_watermark": no_watermark,
+    "previous_time": previous_time, "previous_id": previous_id, "next_time": {{next_time_name|py_ident}}, "next_id": {{next_id_name|py_ident}}}
+print({{metrics_name|py_ident}})

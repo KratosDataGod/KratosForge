@@ -1,0 +1,29 @@
+from pyspark.sql import functions as F
+
+previous_time = {{last_time|py_ident}}
+previous_id = {{last_id|py_ident}}
+if (previous_time is None) != (previous_id is None):
+    raise ValueError("Set both parts of the previous watermark, or neither on a first run.")
+
+
+def col(name):
+    """A column by its exact name, even with dots or spaces in it."""
+    return F.col("`" + name.replace("`", "``") + "`")
+
+
+t, k = col({{time_column|py}}), col({{id_column|py}})
+complete = t.isNotNull() & k.isNotNull()
+after = complete if previous_time is None else complete & ((t > F.lit(previous_time)) | ((t == F.lit(previous_time)) & (k > F.lit(previous_id))))
+{{output_name|py_ident}} = {{source|py_ident}}.filter(after)
+repeated = {{output_name|py_ident}}.groupBy(t, k).count().filter(F.col("count") > 1).limit(1).count() > 0
+if repeated:
+    raise ValueError("Two selected rows have the same time and tie-break value, so the watermark can't tell them apart. Pick a tie-break column that is unique for each time.")
+last = {{output_name|py_ident}}.orderBy(t.desc(), k.desc()).select(t, k).first()
+newest = (last[0], last[1]) if last else None
+rows, selected = {{source|py_ident}}.count(), {{output_name|py_ident}}.count()
+no_watermark = {{source|py_ident}}.filter(~complete).count()
+# Save these only after the load and its checks succeed.
+{{next_time_name|py_ident}}, {{next_id_name|py_ident}} = (newest[0], newest[1]) if newest else (previous_time, previous_id)
+{{metrics_name|py_ident}} = {"rows": rows, "selected": selected, "no_watermark": no_watermark,
+    "previous_time": previous_time, "previous_id": previous_id, "next_time": {{next_time_name|py_ident}}, "next_id": {{next_id_name|py_ident}}}
+print({{metrics_name|py_ident}})

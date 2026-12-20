@@ -1,0 +1,26 @@
+import duckdb
+
+source = duckdb.sql({% pystr %}SELECT * FROM {{source|sql_ident}}{% endpystr %})
+import datetime as dt
+
+event = {{event_column|py}}
+watermark = {{watermark|py_ident}}
+cutoff = None if watermark is None else watermark - dt.timedelta(days={{grace_days|num}})
+kind = str(dict(zip(source.columns, source.types))[event])
+if kind != "DATE" and not kind.startswith("TIMESTAMP"):
+    raise TypeError(f"Column {event!r} is {kind}, which isn't a date or timestamp. Pick a date or timestamp column, or convert it first.")
+
+# The cutoff is bound as a parameter (?), never pasted into the SQL.
+on_time_sql = {% pystr %}{{event_column|sql_ident}} IS NOT NULL AND (CAST(? AS VARCHAR) IS NULL OR {{event_column|sql_ident}} >= ?){% endpystr %}
+{{on_time_name|py_ident}} = duckdb.sql("SELECT * FROM source WHERE " + on_time_sql, params=[cutoff, cutoff])
+{{late_name|py_ident}} = duckdb.sql("SELECT * FROM source WHERE NOT (" + on_time_sql + ")", params=[cutoff, cutoff])
+
+
+def count(rel):
+    return duckdb.sql("SELECT count(*) FROM rel").fetchall()[0][0]
+
+
+rows, on_time, late = count(source), count({{on_time_name|py_ident}}), count({{late_name|py_ident}})
+no_event = duckdb.sql({% pystr %}SELECT count(*) FROM source WHERE {{event_column|sql_ident}} IS NULL{% endpystr %}).fetchall()[0][0]
+{{metrics_name|py_ident}} = {"rows": rows, "on_time": on_time, "late": late, "no_event": no_event, "cutoff": cutoff}
+print({{metrics_name|py_ident}})

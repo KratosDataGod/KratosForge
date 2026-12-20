@@ -1,0 +1,182 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "incremental.composite_watermark",
+  "version": "1.0.0",
+  "name": "Composite watermark filter",
+  "description": "Keeps the rows after the last watermark by a time column and a tie-break column together, so rows that share a timestamp are neither lost nor read twice. Works out the next watermark without saving it.",
+  "category": "incremental",
+  "tags": [
+    "incremental",
+    "watermark",
+    "composite watermark",
+    "tie-break",
+    "updated_at",
+    "delta load",
+    "cdc"
+  ],
+  "purpose": "Many rows can share one updated_at. A watermark on time alone either skips some of them or re-reads them. Pairing time with a unique column such as an id gives each row one place in the order.",
+  "learning_objectives": [
+    "Filter by a two-part watermark (time, then id).",
+    "See why a single timestamp watermark loses or repeats rows that tie.",
+    "Save both parts only after the load succeeds."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "The source rows."
+    },
+    {
+      "name": "last_time",
+      "kind": "value",
+      "description": "The time part saved by the last successful run, or None on the first run."
+    },
+    {
+      "name": "last_id",
+      "kind": "value",
+      "description": "The tie-break part saved with it, or None on the first run."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output_name",
+      "kind": "dataframe",
+      "description": "The rows to process in this run."
+    },
+    {
+      "name": "next_time_name",
+      "kind": "value",
+      "description": "The time part to save after this run succeeds."
+    },
+    {
+      "name": "next_id_name",
+      "kind": "value",
+      "description": "The tie-break part to save with it."
+    },
+    {
+      "name": "metrics_name",
+      "kind": "dict",
+      "description": "rows, selected, no_watermark, next_time, next_id."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "source",
+      "label": "Data",
+      "type": "dataframe",
+      "default": "df",
+      "help": "The DataFrame variable to filter."
+    },
+    {
+      "name": "time_column",
+      "label": "Time column",
+      "type": "column",
+      "help": "A column that grows when a row changes, such as updated_at."
+    },
+    {
+      "name": "id_column",
+      "label": "Tie-break column",
+      "type": "column",
+      "help": "A column unique among rows with the same time, such as the primary key."
+    },
+    {
+      "name": "last_time",
+      "label": "Previous time variable",
+      "type": "variable",
+      "default": "last_time",
+      "help": "Holds the time part from the last successful run, or None for a first run."
+    },
+    {
+      "name": "last_id",
+      "label": "Previous tie-break variable",
+      "type": "variable",
+      "default": "last_id",
+      "help": "Holds the tie-break part from the last successful run, or None for a first run."
+    },
+    {
+      "name": "output_name",
+      "label": "Rows to process variable",
+      "type": "variable",
+      "default": "new_rows",
+      "help": "Name for the selected rows."
+    },
+    {
+      "name": "next_time_name",
+      "label": "Next time variable",
+      "type": "variable",
+      "default": "next_time",
+      "help": "Name for the time part to save after success."
+    },
+    {
+      "name": "next_id_name",
+      "label": "Next tie-break variable",
+      "type": "variable",
+      "default": "next_id",
+      "help": "Name for the tie-break part to save after success."
+    },
+    {
+      "name": "metrics_name",
+      "label": "Metrics variable",
+      "type": "variable",
+      "default": "watermark_metrics",
+      "help": "Name for the counts."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "source": "orders",
+      "time_column": "updated_at",
+      "id_column": "order_id"
+    }
+  },
+  "expected_results": "new_rows holds rows after (last_time, last_id): a later updated_at, or the same updated_at with a larger order_id. next_time and next_id are the last row's pair. Nothing is saved.",
+  "error_handling": "Stops with ValueError when only one part of the previous watermark is set, and when the selected rows have two with the same time and tie-break value.",
+  "limitations": [
+    "Rows with a missing time or tie-break value are never selected. The metrics count them as no_watermark.",
+    "The tie-break column must not go backwards for rows with the same time, so a reused id can be missed."
+  ],
+  "performance": "One filter, and a sort of the selected rows for the next watermark.",
+  "security": "Column names reach the code as quoted literals. The previous watermark is a bound parameter in DuckDB, never pasted into SQL.",
+  "owner": "Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "incremental-composite-watermark"
+  ],
+  "tests": [
+    {"name": "first run takes every row with both parts", "config": {"source": "df", "time_column": "t", "id_column": "id"}, "inputs": {"df": {"columns": {"t": "int", "id": "int"}, "rows": [[1, 1], [2, 2], [2, 3], [null, 4], [3, null]]}}, "scalars": {"last_time": {"type": "int", "value": null}, "last_id": {"type": "int", "value": null}}, "expect": {"tables": {"new_rows": {"columns": ["t", "id"], "rows": [[1, 1], [2, 2], [2, 3]]}}, "values": {"watermark_metrics": {"rows": 5, "selected": 3, "no_watermark": 2, "next_time": 2, "next_id": 3}}}},
+    {"name": "rows that share the last time", "config": {"source": "df", "time_column": "ts", "id_column": "k"}, "inputs": {"df": {"columns": {"ts": "timestamp", "k": "string"}, "rows": [["2026-01-02T00:00:00", "a"], ["2026-01-02T00:00:00", "b"], ["2026-01-02T00:00:00", "c"], ["2026-01-01T00:00:00", "z"], ["2026-01-03T00:00:00", "a"]]}}, "scalars": {"last_time": {"type": "timestamp", "value": "2026-01-02T00:00:00"}, "last_id": {"type": "string", "value": "b"}}, "expect": {"tables": {"new_rows": {"columns": ["ts", "k"], "rows": [["2026-01-02 00:00:00", "c"], ["2026-01-03 00:00:00", "a"]]}}, "values": {"watermark_metrics": {"selected": 2, "next_time": "2026-01-03 00:00:00", "next_id": "a"}}}},
+    {"name": "nothing new keeps the previous watermark", "config": {"source": "df", "time_column": "t", "id_column": "id"}, "inputs": {"df": {"columns": {"t": "int", "id": "int"}, "rows": [[1, 1], [2, 2]]}}, "scalars": {"last_time": {"type": "int", "value": 2}, "last_id": {"type": "int", "value": 2}}, "expect": {"values": {"watermark_metrics": {"selected": 0, "next_time": 2, "next_id": 2}}}},
+    {"name": "half a watermark is refused", "config": {"source": "df", "time_column": "t", "id_column": "id"}, "inputs": {"df": {"columns": {"t": "int", "id": "int"}, "rows": [[1, 1]]}}, "scalars": {"last_time": {"type": "int", "value": 1}, "last_id": {"type": "int", "value": null}}, "expect": {"raises": "both parts"}},
+    {"name": "a repeated pair is refused", "config": {"source": "df", "time_column": "t", "id_column": "id"}, "inputs": {"df": {"columns": {"t": "int", "id": "int"}, "rows": [[1, 1], [1, 1]]}}, "scalars": {"last_time": {"type": "int", "value": null}, "last_id": {"type": "int", "value": null}}, "expect": {"raises": "same time and tie-break"}}
+  ]
+}

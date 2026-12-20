@@ -1,0 +1,21 @@
+{
+  "schema": "kratosforge/academy-template@1",
+  "id": "T09",
+  "title": "Dynamic RLS configuration",
+  "objectives": [
+    "1.1.3"
+  ],
+  "files": [
+    "README.md",
+    "relationships.tmdl",
+    "roles/Region Manager.tmdl",
+    "tables/Region.tmdl",
+    "tables/Sales.tmdl"
+  ],
+  "sources": [
+    "https://learn.microsoft.com/en-us/fabric/security/service-admin-row-level-security",
+    "https://learn.microsoft.com/en-us/power-bi/guidance/rls-guidance",
+    "https://learn.microsoft.com/en-us/analysis-services/tmdl/tmdl-overview"
+  ],
+  "label": "Native local: TMDL you copy into a Power BI project; nothing runs here"
+}

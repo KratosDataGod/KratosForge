@@ -1,0 +1,22 @@
+{
+  "schema": "kratosforge/academy-template@1",
+  "id": "T08",
+  "title": "Many-to-many bridge pattern",
+  "objectives": [
+    "3.1.3"
+  ],
+  "files": [
+    "README.md",
+    "relationships.tmdl",
+    "tables/Account.tmdl",
+    "tables/AccountCustomer.tmdl",
+    "tables/Customer.tmdl",
+    "tables/Transaction.tmdl"
+  ],
+  "sources": [
+    "https://learn.microsoft.com/en-us/power-bi/guidance/relationships-many-to-many",
+    "https://learn.microsoft.com/en-us/power-bi/guidance/star-schema",
+    "https://learn.microsoft.com/en-us/analysis-services/tmdl/tmdl-overview"
+  ],
+  "label": "Native local: TMDL you copy into a Power BI project; nothing runs here"
+}

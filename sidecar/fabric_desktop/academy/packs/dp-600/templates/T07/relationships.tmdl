@@ -1,0 +1,13 @@
+relationship 7f0c2b0e-2d1a-4c55-9a51-0f3c1a7d0b20
+	fromColumn: Sales.OrderDate
+	toColumn: Date.Date
+
+relationship 7f0c2b0e-2d1a-4c55-9a51-0f3c1a7d0b21
+	fromColumn: Sales.ShipDate
+	toColumn: 'Ship Date'.'Ship Date'
+
+/// Option A: the same Date table plays the ship-date role through an inactive relationship. Only one relationship between two tables can be active.
+relationship 7f0c2b0e-2d1a-4c55-9a51-0f3c1a7d0b22
+	isActive: false
+	fromColumn: Sales.ShipDate
+	toColumn: Date.Date

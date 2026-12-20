@@ -1,0 +1,30 @@
+table Sales
+	lineageTag: 5c2e7a10-41b3-4d8e-9f0a-6a1b2c3d0010
+
+	measure 'Sales Amount' = SUM(Sales[Amount])
+		formatString: #,##0
+		lineageTag: 5c2e7a10-41b3-4d8e-9f0a-6a1b2c3d0011
+
+	/// Test helper: put it in a card to see the identity the rule compares. Remove before production.
+	measure 'Signed-in UPN' = USERPRINCIPALNAME()
+		lineageTag: 5c2e7a10-41b3-4d8e-9f0a-6a1b2c3d0012
+
+	column RegionID
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: RegionID
+		lineageTag: 5c2e7a10-41b3-4d8e-9f0a-6a1b2c3d0013
+
+	column Amount
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: Amount
+		lineageTag: 5c2e7a10-41b3-4d8e-9f0a-6a1b2c3d0014
+
+	partition Sales = m
+		mode: import
+		source =
+				#table(type table [RegionID = Int64.Type, Amount = Int64.Type],
+				    {{1, 100}, {1, 50}, {2, 300}})

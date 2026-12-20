@@ -1,0 +1,32 @@
+/// One row per sales region, with the UPN of the manager who may see it. The RLS rule filters this table, and the filter flows to Sales.
+table Region
+	lineageTag: 5c2e7a10-41b3-4d8e-9f0a-6a1b2c3d0001
+
+	column RegionID
+		dataType: int64
+		isHidden
+		isKey
+		isNullable: false
+		summarizeBy: none
+		sourceColumn: RegionID
+		lineageTag: 5c2e7a10-41b3-4d8e-9f0a-6a1b2c3d0002
+
+	column Region
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Region
+		lineageTag: 5c2e7a10-41b3-4d8e-9f0a-6a1b2c3d0003
+
+	/// The manager's User Principal Name, in the same form USERPRINCIPALNAME() returns in the service. Hidden from reports.
+	column ManagerUPN
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: ManagerUPN
+		lineageTag: 5c2e7a10-41b3-4d8e-9f0a-6a1b2c3d0004
+
+	partition Region = m
+		mode: import
+		source =
+				#table(type table [RegionID = Int64.Type, Region = text, ManagerUPN = text],
+				    {{1, "West", "ana@contoso.com"}, {2, "East", "ben@contoso.com"}})

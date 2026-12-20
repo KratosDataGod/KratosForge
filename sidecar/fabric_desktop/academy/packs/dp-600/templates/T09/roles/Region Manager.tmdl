@@ -1,0 +1,5 @@
+/// Dynamic RLS: each signed-in user sees only the regions whose ManagerUPN matches them. Members are assigned in the service, preferably as security groups.
+role 'Region Manager'
+	modelPermission: read
+
+	tablePermission Region = [ManagerUPN] = USERPRINCIPALNAME()

@@ -1,0 +1,3 @@
+relationship 5c2e7a10-41b3-4d8e-9f0a-6a1b2c3d0020
+	fromColumn: Sales.RegionID
+	toColumn: Region.RegionID

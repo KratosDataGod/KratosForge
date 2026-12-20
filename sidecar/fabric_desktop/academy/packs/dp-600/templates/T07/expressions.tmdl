@@ -1,0 +1,12 @@
+/// Shared calendar rows. Both date tables load from this one query, so they stay identical.
+expression CalendarRows =
+		let
+		    Start = #date(2025, 1, 1),
+		    Days = List.Dates(Start, 730, #duration(1, 0, 0, 0)),
+		    AsTable = Table.FromList(Days, Splitter.SplitByNothing(), {"Date"}),
+		    Typed = Table.TransformColumnTypes(AsTable, {{"Date", type date}}),
+		    WithYear = Table.AddColumn(Typed, "Year", each Date.Year([Date]), Int64.Type),
+		    WithMonth = Table.AddColumn(WithYear, "Month Number", each Date.Month([Date]), Int64.Type)
+		in
+		    WithMonth
+	lineageTag: 7f0c2b0e-2d1a-4c55-9a51-0f3c1a7d0b01

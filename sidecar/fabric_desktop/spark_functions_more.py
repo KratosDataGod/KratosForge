@@ -164,6 +164,9 @@ def _inline(value: Column) -> str | None:
     return text.upper() if text.isalpha() else text
 
 
+_NOT_CSV_SCHEMA = ("from_csv()'s schema takes DDL text such as 'a INT, b STRING' or a Column, and this call gives it "
+                   "{value!r}, so nothing ran. PySpark stops on it too ([NOT_COLUMN_OR_STR]). Write the schema as "
+                   "DDL text.")
 _NOT_SCHEMA = ("{fn}()'s schema takes a DataType (such as StructType), DDL text such as 'a INT, b STRING' or a "
                "Column, and this call gives it {value!r}, so nothing ran. Spark stops on it too.")
 _NOT_OPTIONS = ("{fn}()'s options takes a dict of option names and values, and this call gives it {value!r}, so "
@@ -209,6 +212,13 @@ def _as_shown(part: str) -> str:
     return part
 
 
+# A column that can't be read once (it holds a window, aggregate or subquery) goes in at each place the translation
+# reads it, so nesting such calls multiplies their size: past this many characters the call stops by name.
+_PASTED_CAP = 100_000
+_TOO_NESTED = ("F.{fn}: a window or aggregate argument nested this deeply is read too many times to translate on "
+               "this PC. Add the inner column first with withColumn, then pass its name.")
+
+
 def _spark_call(text: str, cols: list[Any], shown_text: str | None = None, eager: bool = True,
                 kept: frozenset[int] = frozenset()) -> Column:
     """``text`` (Spark SQL with a hole, _HOLE, for each of ``cols``) as spark.sql reads it, named as Spark names
@@ -219,10 +229,10 @@ def _spark_call(text: str, cols: list[Any], shown_text: str | None = None, eager
     literal of the call can hold a name made after it. A column the translation reads more than once is read once,
     as (LIST_TRANSFORM([column], LAMBDA kf_once0 : call))[1], as the Spark SQL translation binds an argument
     (spark_builtins_sql._with_args), so nesting these functions grows the SQL linearly. Not when the call holds an
-    aggregate, window or subquery (which can't go in a lambda; the column then goes in at each place, one level
-    only, as aggregates don't nest), nor for a column that may stop the query when ``eager`` is False (elt and the
-    try_ functions, which may skip an argument or catch its error), nor for one in ``kept`` (a lambda's body,
-    which reads the lambda's variables, WR-1053)."""
+    aggregate, window or subquery (which can't go in a lambda; the column then goes in at each place, and a call
+    whose SQL passes _PASTED_CAP that way stops by name), nor for a column that may stop the query when ``eager`` is
+    False (elt and the try_ functions, which may skip an argument or catch its error), nor for one in ``kept`` (a
+    lambda's body, which reads the lambda's variables, WR-1053)."""
     from sqlglot import exp
 
     from . import spark_builtins_sql, spark_compat
@@ -237,6 +247,7 @@ def _spark_call(text: str, cols: list[Any], shown_text: str | None = None, eager
         if not column.table and column.name in holes:
             column.replace(exp.column(exp.to_identifier(f"fj_{nonce}_{holes[column.name]}", quoted=True)))
     duck = spark_sql.duckdb_sql(call)
+    # Guards below are defensive: no probe so far gives a wrong answer without them, only larger or failing SQL.
     in_lambda = call.find(*spark_builtins_sql._NOT_IN_LAMBDA) is None
     for i, col in enumerate(cols):
         place = f'"fj_{nonce}_{i}"'
@@ -245,7 +256,10 @@ def _spark_call(text: str, cols: list[Any], shown_text: str | None = None, eager
             duck = duck.replace(place, f"kf_once{i}")
             duck = f"(LIST_TRANSFORM([{column}], LAMBDA kf_once{i} : {duck}))[1]"
         else:
+            repeats = duck.count(place) > 1
             duck = duck.replace(place, column)
+            if repeats and len(duck) > _PASTED_CAP:
+                raise NotImplementedError(_TOO_NESTED.format(fn=text.split("(", 1)[0]))
     shown = spark_compat._parse(shown_text) if shown_text is not None else read.copy()
     for literal in list(shown.find_all(exp.Literal)):
         if literal.is_string and literal is not shown:
@@ -316,6 +330,8 @@ def _make(fn_name: str, sql_name: str, params: list[_Param]) -> Callable[..., Co
                 parts.append(_options(fn_name, value))
                 shown.append(parts[-1])
                 continue
+            if kind == _SCHEMA and fn_name == "from_csv" and not isinstance(value, (Column, str)):
+                raise TypeError(_NOT_CSV_SCHEMA.format(value=value))  # PySpark's from_csv takes no DataType
             if kind == _SCHEMA and not isinstance(value, Column):
                 parts.append(_literal(value if isinstance(value, str) else _ddl(fn_name, value)))
                 shown.append(parts[-1])

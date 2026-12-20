@@ -1303,8 +1303,11 @@ def _from_csv(node: exp.Expression, args: list[exp.Expression]) -> exp.Expressio
     if len(args) == 3 and isinstance(args[2], exp.VarMap) and not args[2].args["keys"].expressions:
         return None  # map(): Spark stops on it too (INVALID_OPTIONS.NON_STRING_TYPE); left for DuckDB to refuse
     sep = _from_csv_separator(args[2]) if len(args) == 3 else ","
+    text = args[1].name.strip()
+    if whole := _STRUCT_DDL.fullmatch(text):
+        text = whole.group(1)  # 'STRUCT<a: INT>', as F.from_csv writes a StructType: Spark reads it as 'a INT'
     try:
-        schema = sqlglot.parse_one(f"STRUCT<{args[1].name}>", read="spark", into=exp.DataType)
+        schema = sqlglot.parse_one(f"STRUCT<{text}>", read="spark", into=exp.DataType)
     except sqlglot.errors.ParseError:
         return None
     fields: list[tuple[str, exp.Expression]] = []
@@ -1319,6 +1322,9 @@ def _from_csv(node: exp.Expression, args: list[exp.Expression]) -> exp.Expressio
                       "here. Run the cell in Fabric.') ELSE kf_struct END", args[:1])
     next(c for c in tree.find_all(exp.Column) if c.name == "kf_struct").replace(_struct(fields))
     return tree
+
+
+_STRUCT_DDL = re.compile(r"(?is)struct\s*<(.*)>")
 
 
 def _quoted(text: str) -> str:

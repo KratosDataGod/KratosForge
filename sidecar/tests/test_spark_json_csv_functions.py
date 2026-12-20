@@ -119,3 +119,56 @@ def test_a_schema_or_options_of_the_wrong_kind_is_refused_as_spark_does(F, df):
         F.from_json("j", 5)
     with pytest.raises(TypeError, match="options takes a dict"):
         F.from_json("j", "k INT", ["mode"])
+
+
+@pytest.mark.parametrize("schema", ["mapping INT", "map_x INT"])
+def test_a_struct_field_whose_name_starts_with_map_is_not_named_entries(F, df, schema):
+    assert df.select(F.from_json("j", schema)).columns == ["from_json(j)"]  # Spark 4.0.1's name
+
+
+def test_map_text_with_spaces_is_named_entries_and_keeps_its_key_type(F, T, df):
+    assert df.select(F.from_json("j", " map < string, int >")).dtypes == [("entries", "map<string,int>")]
+    from fabric_desktop.spark_functions_more import _ddl
+    assert _ddl("from_json", T.MapType(T.StringType(), T.LongType())) == "MAP<string, bigint>"
+    assert _ddl("from_json", T.MapType(T.IntegerType(), T.StringType())) == "MAP<int, string>"
+
+
+def test_from_csv_takes_no_struct_type_as_pyspark(F, T, df):
+    schema = T.StructType([T.StructField("a", T.IntegerType()), T.StructField("b", T.StringType())])
+    with pytest.raises(TypeError, match=r"from_csv\(\)'s schema takes DDL text .*NOT_COLUMN_OR_STR"):
+        F.from_csv("s", schema)
+
+
+def test_from_csv_reads_struct_ddl_text_as_spark(F, df):
+    frame = df.select(F.from_csv(F.lit("1,x"), "STRUCT<a: INT, b: STRING>"))
+    assert frame.dtypes == [("from_csv(1,x)", "struct<a:int,b:string>")]
+    assert [tuple(r) for r in frame.collect()] == [((1, "x"),)]
+
+
+@pytest.mark.parametrize("key", ["SEP", "Delimiter"])
+def test_from_csv_option_names_ignore_case_as_spark(F, key):
+    frame = F.from_csv(F.lit("1;2"), F.lit("a INT, b INT"), {key: ";"})
+    from pyspark.sql import SparkSession
+    assert [tuple(r) for r in SparkSession.builder.getOrCreate().range(1).select(frame).collect()] == [((1, 2),)]
+
+
+def test_from_csv_single_backslash_sep_is_refused(spark):
+    with pytest.raises(Exception, match="from_csv's 'sep' option isn't read on this PC"):
+        spark.sql("SELECT from_csv('1\\\\2', 'a INT, b INT', map('sep', '\\\\'))").collect()
+
+
+def test_boolean_option_is_written_as_pyspark_sends_it():
+    from fabric_desktop.spark_functions_more import _options
+    assert _options("from_json", {"allowComments": True, "x": False}) == "map('allowComments', 'true', 'x', 'false')"
+
+
+def test_struct_field_name_with_a_backtick(F, T, spark):
+    frame = spark.sql("""SELECT '{"a`b": 1}' AS j""").select(
+        F.from_json("j", T.StructType([T.StructField("a`b", T.LongType())])).alias("r"))
+    assert frame.dtypes == [("r", "struct<a`b:bigint>")]
+    assert frame.collect()[0][0][0] == 1
+
+
+def test_from_json_map_with_int_keys_is_refused_as_spark(F, T, df):
+    with pytest.raises(Exception, match="from_json reads a MAP with STRING keys"):
+        df.select(F.from_json("j", T.MapType(T.IntegerType(), T.LongType()))).collect()

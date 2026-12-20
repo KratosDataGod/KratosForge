@@ -1,0 +1,38 @@
+import duckdb
+
+source = duckdb.sql({% pystr %}SELECT * FROM {{source|sql_ident}}{% endpystr %})
+keys = {{key_columns|py}}
+sequence = {{sequence_column|py}}
+operation = {{operation_column|py}}
+delete_values = {{delete_values|py}}
+missing = duckdb.sql({% pystr %}
+    SELECT count(*) FROM source WHERE {% for c in key_columns %}{{c|sql_ident}} IS NULL OR {% endfor %}{{sequence_column|sql_ident}} IS NULL
+{% endpystr %}).fetchall()[0][0] > 0
+tied = duckdb.sql({% pystr %}
+    SELECT 1 FROM source GROUP BY {% for c in key_columns %}{{c|sql_ident}}, {% endfor %}{{sequence_column|sql_ident}} HAVING count(*) > 1 LIMIT 1
+{% endpystr %}).fetchall() != []
+if missing:
+    raise ValueError(f"The key columns and {sequence!r} need a value in every change. Fill or filter the missing ones first.")
+if tied:
+    raise ValueError(f"A key has two changes with the same {sequence!r}, so its latest change isn't clear. Order by a column that is unique for each key.")
+
+latest = duckdb.sql({% pystr %}
+    SELECT * FROM source
+    QUALIFY {{sequence_column|sql_ident}} = max({{sequence_column|sql_ident}}) OVER (PARTITION BY {% for c in key_columns sep ", " %}{{c|sql_ident}}{% endfor %})
+{% endpystr %})
+# The delete values are bound as a parameter (?), never pasted into the SQL.
+{{upserts_name|py_ident}} = duckdb.sql({% pystr %}
+    SELECT * FROM latest WHERE {{operation_column|sql_ident}} IS NULL OR NOT list_contains(?, {{operation_column|sql_ident}})
+{% endpystr %}, params=[delete_values])
+{{deletes_name|py_ident}} = duckdb.sql({% pystr %}
+    SELECT {% for c in key_columns sep ", " %}{{c|sql_ident}}{% endfor %} FROM latest WHERE list_contains(?, {{operation_column|sql_ident}})
+{% endpystr %}, params=[delete_values])
+
+
+def count(rel):
+    return duckdb.sql("SELECT count(*) FROM rel").fetchall()[0][0]
+
+
+{{metrics_name|py_ident}} = {"changes": count(source), "keys": count(latest),
+    "upserts": count({{upserts_name|py_ident}}), "deletes": count({{deletes_name|py_ident}})}
+print({{metrics_name|py_ident}})

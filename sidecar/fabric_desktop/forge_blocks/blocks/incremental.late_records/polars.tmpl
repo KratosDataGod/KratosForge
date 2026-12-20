@@ -1,0 +1,18 @@
+import polars as pl
+
+import datetime as dt
+
+event = {{event_column|py}}
+watermark = {{watermark|py_ident}}
+cutoff = None if watermark is None else watermark - dt.timedelta(days={{grace_days|num}})
+kind = {{source|py_ident}}.schema[event]
+if not (kind == pl.Date or kind == pl.Datetime):
+    raise TypeError(f"Column {event!r} is {kind}, which isn't a date or timestamp. Pick a date or timestamp column, or convert it first.")
+
+on_time_rows = pl.col(event).is_not_null() if cutoff is None else pl.col(event) >= cutoff
+{{on_time_name|py_ident}} = {{source|py_ident}}.filter(on_time_rows)
+{{late_name|py_ident}} = {{source|py_ident}}.filter(~on_time_rows.fill_null(False))
+rows, on_time, late = {{source|py_ident}}.height, {{on_time_name|py_ident}}.height, {{late_name|py_ident}}.height
+no_event = {{source|py_ident}}[event].null_count()
+{{metrics_name|py_ident}} = {"rows": rows, "on_time": on_time, "late": late, "no_event": no_event, "cutoff": cutoff}
+print({{metrics_name|py_ident}})

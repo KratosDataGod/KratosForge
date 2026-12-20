@@ -1,0 +1,20 @@
+import polars as pl
+
+keys = {{key_columns|py}}
+sequence = {{sequence_column|py}}
+operation = {{operation_column|py}}
+delete_values = {{delete_values|py}}
+missing = {{source|py_ident}}.select(pl.any_horizontal([pl.col(c).is_null() for c in keys + [sequence]]).any()).item()
+tied = {{source|py_ident}}.group_by(keys + [sequence]).len().filter(pl.col("len") > 1).height > 0
+if missing:
+    raise ValueError(f"The key columns and {sequence!r} need a value in every change. Fill or filter the missing ones first.")
+if tied:
+    raise ValueError(f"A key has two changes with the same {sequence!r}, so its latest change isn't clear. Order by a column that is unique for each key.")
+
+latest = {{source|py_ident}}.filter(pl.col(sequence) == pl.col(sequence).max().over(keys))
+deleted = pl.col(operation).is_in(delete_values).fill_null(False)
+{{upserts_name|py_ident}} = latest.filter(~deleted)
+{{deletes_name|py_ident}} = latest.filter(deleted).select(keys)
+{{metrics_name|py_ident}} = {"changes": {{source|py_ident}}.height, "keys": latest.height,
+    "upserts": {{upserts_name|py_ident}}.height, "deletes": {{deletes_name|py_ident}}.height}
+print({{metrics_name|py_ident}})

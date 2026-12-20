@@ -163,7 +163,7 @@ def test_generated_code_is_portable(block_id, engine):
     tree = ast.parse(gen["code"])
     imported = {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
     imported |= {n.module.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module}
-    assert imported <= {engine, "hashlib"}, imported
+    assert imported <= {engine, "hashlib", "datetime"}, imported
     lowered = gen["code"].lower()
     for word in ("fabric_desktop", "kratosforge import", "password", "secret", "token", "notebookutils", "dbutils"):
         assert word not in lowered.split("\n", 2)[2], word

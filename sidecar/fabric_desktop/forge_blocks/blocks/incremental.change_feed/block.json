@@ -1,0 +1,165 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "incremental.change_feed",
+  "version": "1.0.0",
+  "name": "Latest change per key",
+  "description": "Reduces a change feed to the latest change of each key, split into rows to upsert and keys to delete. Stops when a key has two changes with the same sequence value.",
+  "category": "incremental",
+  "tags": [
+    "cdc",
+    "change data capture",
+    "change feed",
+    "upsert",
+    "delete",
+    "merge",
+    "incremental"
+  ],
+  "purpose": "A change feed can hold several changes for one key in a batch. Applying only the latest one, in order, keeps the target right however the batch was split, and a separate delete list makes the merge explicit.",
+  "learning_objectives": [
+    "Collapse a change feed to one change per key.",
+    "Separate upserts from deletes before a merge.",
+    "See why ties in the sequence column make the latest change undefined."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "The change feed: key columns, a sequence column, an operation column and the row's values."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "upserts_name",
+      "kind": "dataframe",
+      "description": "The latest row of each key whose latest change isn't a delete, with every column."
+    },
+    {
+      "name": "deletes_name",
+      "kind": "dataframe",
+      "description": "The key columns of each key whose latest change is a delete."
+    },
+    {
+      "name": "metrics_name",
+      "kind": "dict",
+      "description": "changes, keys, upserts, deletes."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "source",
+      "label": "Change feed",
+      "type": "dataframe",
+      "default": "changes_df",
+      "help": "One row per change."
+    },
+    {
+      "name": "key_columns",
+      "label": "Key columns",
+      "type": "columns",
+      "help": "The columns that identify a row in the target."
+    },
+    {
+      "name": "sequence_column",
+      "label": "Sequence column",
+      "type": "column",
+      "help": "Orders the changes, such as a commit time or log sequence number. Each key needs one change per value."
+    },
+    {
+      "name": "operation_column",
+      "label": "Operation column",
+      "type": "column",
+      "help": "Says what the change was, such as I, U or D."
+    },
+    {
+      "name": "delete_values",
+      "label": "Values that mean delete",
+      "type": "texts",
+      "default": [
+        "D",
+        "delete"
+      ],
+      "help": "Operation values that delete the key. Matched exactly, case included."
+    },
+    {
+      "name": "upserts_name",
+      "label": "Upserts variable",
+      "type": "variable",
+      "default": "upserts_df",
+      "help": "Name for the rows to insert or update."
+    },
+    {
+      "name": "deletes_name",
+      "label": "Deletes variable",
+      "type": "variable",
+      "default": "deletes_df",
+      "help": "Name for the keys to delete."
+    },
+    {
+      "name": "metrics_name",
+      "label": "Metrics variable",
+      "type": "variable",
+      "default": "change_metrics",
+      "help": "Name for the counts."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "source": "orders_changes",
+      "key_columns": [
+        "order_id"
+      ],
+      "sequence_column": "commit_ts",
+      "operation_column": "op"
+    }
+  },
+  "expected_results": "upserts_df has one row per order_id whose latest change is an insert or update. deletes_df lists the order_id values whose latest change is D or delete.",
+  "error_handling": "Stops with ValueError when a key or the sequence column has missing values, and when a key has two changes with the same sequence value.",
+  "limitations": [
+    "A missing operation counts as an upsert.",
+    "Only the latest change of a key is kept, so an insert and delete in the same batch leave just the delete.",
+    "The upserts keep the operation and sequence columns. Drop them before writing if the target doesn't have them."
+  ],
+  "performance": "A tie check (one group by) and one window over the keys. On Spark each is a shuffle.",
+  "security": "Column names reach the code as quoted literals. Delete values reach it as literals in a list.",
+  "owner": "Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "incremental-change-feed"
+  ],
+  "tests": [
+    {"name": "latest change wins, deletes split out", "config": {"source": "df", "key_columns": ["id"], "sequence_column": "seq", "operation_column": "op"}, "inputs": {"df": {"columns": {"id": "int", "seq": "int", "op": "string", "v": "string"}, "rows": [[1, 1, "I", "a"], [1, 3, "U", "c"], [1, 2, "U", "b"], [2, 1, "I", "x"], [2, 2, "D", null], [3, 5, null, "n"], [4, 1, "delete", null], [4, 0, "I", "q"]]}}, "expect": {"tables": {"upserts_df": {"columns": ["id", "seq", "op", "v"], "rows": [[1, 3, "U", "c"], [3, 5, null, "n"]]}, "deletes_df": {"columns": ["id"], "rows": [[2], [4]]}}, "values": {"change_metrics": {"changes": 8, "keys": 4, "upserts": 2, "deletes": 2}}}},
+    {"name": "two key columns and custom delete values", "config": {"source": "df", "key_columns": ["a", "b"], "sequence_column": "ts", "operation_column": "kind", "delete_values": ["remove"], "upserts_name": "up", "deletes_name": "gone"}, "inputs": {"df": {"columns": {"a": "string", "b": "int", "ts": "timestamp", "kind": "string"}, "rows": [["x", 1, "2026-01-01T00:00:00", "add"], ["x", 1, "2026-01-02T00:00:00", "remove"], ["x", 2, "2026-01-01T00:00:00", "D"]]}}, "expect": {"tables": {"up": {"columns": ["a", "b", "ts", "kind"], "rows": [["x", 2, "2026-01-01 00:00:00", "D"]]}, "gone": {"columns": ["a", "b"], "rows": [["x", 1]]}}}},
+    {"name": "a tie in the sequence is refused", "config": {"source": "df", "key_columns": ["id"], "sequence_column": "seq", "operation_column": "op"}, "inputs": {"df": {"columns": {"id": "int", "seq": "int", "op": "string"}, "rows": [[1, 1, "I"], [1, 1, "U"]]}}, "expect": {"raises": "same"}},
+    {"name": "a missing key is refused", "config": {"source": "df", "key_columns": ["id"], "sequence_column": "seq", "operation_column": "op"}, "inputs": {"df": {"columns": {"id": "int", "seq": "int", "op": "string"}, "rows": [[null, 1, "I"]]}}, "expect": {"raises": "missing"}}
+  ]
+}

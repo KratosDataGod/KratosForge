@@ -1,0 +1,31 @@
+from pyspark.sql import Window, functions as F
+
+keys = {{key_columns|py}}
+sequence = {{sequence_column|py}}
+operation = {{operation_column|py}}
+delete_values = {{delete_values|py}}
+
+
+def col(name):
+    """A column by its exact name, even with dots or spaces in it."""
+    return F.col("`" + name.replace("`", "``") + "`")
+
+
+any_missing = col(sequence).isNull()
+for c in keys:
+    any_missing = any_missing | col(c).isNull()
+missing = {{source|py_ident}}.filter(any_missing).limit(1).count() > 0
+tied = {{source|py_ident}}.groupBy(*[col(c) for c in keys + [sequence]]).count().filter(F.col("count") > 1).limit(1).count() > 0
+if missing:
+    raise ValueError(f"The key columns and {sequence!r} need a value in every change. Fill or filter the missing ones first.")
+if tied:
+    raise ValueError(f"A key has two changes with the same {sequence!r}, so its latest change isn't clear. Order by a column that is unique for each key.")
+
+newest = F.max(col(sequence)).over(Window.partitionBy(*[col(c) for c in keys]))
+latest = {{source|py_ident}}.withColumn("_fb_newest", newest).filter(col(sequence) == F.col("_fb_newest")).drop("_fb_newest")
+deleted = F.coalesce(col(operation).isin(delete_values), F.lit(False))
+{{upserts_name|py_ident}} = latest.filter(~deleted)
+{{deletes_name|py_ident}} = latest.filter(deleted).select(*[col(c) for c in keys])
+{{metrics_name|py_ident}} = {"changes": {{source|py_ident}}.count(), "keys": latest.count(),
+    "upserts": {{upserts_name|py_ident}}.count(), "deletes": {{deletes_name|py_ident}}.count()}
+print({{metrics_name|py_ident}})

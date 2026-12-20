@@ -1088,7 +1088,7 @@ def _table_columns(tree: exp.Expression) -> None:
 
 
 _SIZED_TEXT = re.compile(r"VARCHAR\(\d+\)")
-_ROUNDED_TIMES = re.compile(r"(DATETIME2|TIME)\([1245]\)")
+_ROUNDED_TIMES = re.compile(r"DATETIME2\([1245]\)|TIME\([0-5]\)")
 
 
 def _schema(columns: dict[str, dict[str, dict[str, str]]]) -> Any:
@@ -1101,7 +1101,12 @@ def _schema(columns: dict[str, dict[str, dict[str, str]]]) -> Any:
                 # WR-800: the n is tsql_precision's; typed as DuckDB holds it. Before the build, which can't read
                 # DATETIME2(n) in DuckDB's dialect.
                 if _ROUNDED_TIMES.fullmatch(kind):
-                    kept[col] = exp.DataType.build("TIME" if kind.startswith("TIME(") else "TIMESTAMP")
+                    # WR-809: a time(n) is typed with its n, so it is written as text with n digits
+                    kept[col] = exp.DataType.build(kind, dialect="tsql") if kind.startswith("TIME(") else \
+                        exp.DataType.build("TIMESTAMP")
+                    continue
+                if kind == "TIME":  # a table's time column with no recorded n is a time(6): 7 digits are refused there
+                    kept[col] = exp.DataType.build("TIME(6)", dialect="tsql")
                     continue
                 try:
                     built = exp.DataType.build(kind, dialect="duckdb")

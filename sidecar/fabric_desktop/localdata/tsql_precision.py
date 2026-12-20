@@ -1,7 +1,8 @@
 """WR-800: ``datetime2(n)`` and ``time(n)`` columns keep n digits of a second, as a Fabric Warehouse's do.
 
 DuckDB has a timestamp of 0, 3 and 6 digits (TIMESTAMP_S, TIMESTAMP_MS, TIMESTAMP), which round as T-SQL rounds,
-and a TIME of 6. A ``datetime2(1)``, ``(2)``, ``(4)`` or ``(5)`` column, and a ``time(n)`` column below 6, kept
+and a TIME of 6. A ``datetime2(1)``, ``(2)``, ``(4)`` or ``(5)`` column, and a ``time(n)`` column below 6 (WR-809
+added time(0) and time(3)), kept
 the digits it was given: '00:00:00.123456' written to a ``datetime2(4)`` column stayed .123456, where a warehouse
 keeps .1235 (data-types/datetime2-transact-sql: a value converted to datetime2(n) is rounded to n digits).
 
@@ -23,9 +24,10 @@ from sqlglot import exp
 T = exp.DataType.Type
 _KINDS = {T.DATETIME2: "datetime2", T.TIME: "time"}
 ROUNDED_DIGITS = (1, 2, 4, 5)  # 0, 3 and 6 are DuckDB's own TIMESTAMP_S, TIMESTAMP_MS and TIMESTAMP
+TIME_DIGITS = (0, 1, 2, 3, 4, 5)  # WR-809: DuckDB's TIME always keeps 6
 # the whole message as DuckDB keeps it inside error('...'), so a column whose name reads like the message isn't misread
-_RECORDED = re.compile(r"error\"?\('The column ''(.+)'' is (datetime2|time)\(([1245])\), which keeps \3 digits of a "
-                       r"second, and a value written to it had more\. Write it as CAST\(value AS \2\(\3\)\), which "
+_RECORDED = re.compile(r"error\"?\('The column ''(.+)'' is (datetime2|time)\(([0-5])\), which keeps (?:\3 digits|1 digit|"
+                       r"no digits) of a second, and a value written to it had more\. Write it as CAST\(value AS \2\(\3\)\), which "
                        r"rounds it as a Fabric Warehouse does\.'\)", re.DOTALL)
 
 
@@ -37,11 +39,12 @@ def digits(kind: exp.DataType) -> int | None:
     if not (isinstance(size, exp.Literal) and size.is_int):
         return None
     n = int(size.name)
-    return n if n in ROUNDED_DIGITS else None
+    return n if n in (TIME_DIGITS if kind.this == T.TIME else ROUNDED_DIGITS) else None
 
 
 def message(column: str, name: str, n: int) -> str:
-    return (f"The column '{column}' is {name}({n}), which keeps {n} digits of a second, and a value written to it "
+    kept = "no digits" if n == 0 else "1 digit" if n == 1 else f"{n} digits"
+    return (f"The column '{column}' is {name}({n}), which keeps {kept} of a second, and a value written to it "
             f"had more. Write it as CAST(value AS {name}({n})), which rounds it as a Fabric Warehouse does.")
 
 
@@ -91,7 +94,7 @@ def _table_kinds(table: exp.Table, columns: dict[str, dict[str, dict[str, str]]]
 
 def _target(kinds: dict[str, str], name: str) -> exp.DataType | None:
     kind = kinds.get(name.lower())
-    if kind is None or not re.fullmatch(r"(DATETIME2|TIME)\([1245]\)", kind):
+    if kind is None or not re.fullmatch(r"DATETIME2\([1245]\)|TIME\([0-5]\)", kind):
         return None
     return exp.DataType.build(kind, dialect="tsql")
 

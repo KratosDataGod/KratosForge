@@ -777,7 +777,8 @@ class MetaMixin:
             results = engine.run_many(names, backfill=backfill)
         out = [r.to_dict() for r in results]
         self._after_run(project, env, store, out)  # type: ignore[attr-defined]
-        lineage_push.send(project, env, store, out)  # off until the environment sets openlineage_url
+        # Off until the environment sets openlineage_url; recorded in this app's audit trail (WR-450).
+        lineage_push.send(project, env, store, out, audit=getattr(self, "lineage_audit", None) or getattr(self, "audit", None))
         return out
 
     def meta_runs(self, env: str = "dev", limit: int = 100) -> list[dict[str, Any]]:

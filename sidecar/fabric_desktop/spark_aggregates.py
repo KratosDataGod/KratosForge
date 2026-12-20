@@ -9,6 +9,8 @@ gives in Fabric, where DuckDB's own aggregate answers differently.
 - percentile, median and percentile_cont give a double (an array of doubles for an array of
   percentages), from the values read as doubles, as Spark does; percentile_approx and percentile_disc keep the column's type, as
   Databricks documents (percentile_disc(0.5) of ints is 6).
+- percentile and percentile_approx of an empty array of percentages, array(), give NULL, as Spark 3.5.3 and 4.0.1
+  do, as aggregates and over a window; DuckDB's quantile gave an empty array (WR-199).
 - grouping() is a tinyint, count_if() and regr_count() a bigint, 0 (not NULL) where no row counts.
 - max_by(x, y) and min_by(x, y) give x from the row with the largest (smallest) y even when that x is
   NULL, as aggregates and over a window; DuckDB's arg_max and arg_min skip a row whose x is NULL. Rows
@@ -47,6 +49,19 @@ def _cast(node: exp.Expr, to: str) -> None:
     written = exp.Cast(this=outer, to=exp.DataType.build(to))
     written.meta[IMPLICIT] = True
     hold.replace(written)
+
+
+def _no_percentages(node: exp.Expr) -> None:
+    """percentile(x, array()) or percentile_approx(x, array()) as Spark answers it: NULL, for every group and over a
+    window (WR-199). The call keeps its place and its array type; FILTER (WHERE FALSE) leaves it no rows, and DuckDB's
+    quantile of no rows is NULL, where of rows it was an empty array."""
+    parent = node.parent
+    if isinstance(parent, exp.Filter) and parent.this is node:  # the user's own FILTER: NULL whatever it keeps
+        parent.set("expression", exp.Where(this=exp.false()))
+        return
+    hold = exp.Null()
+    node.replace(hold)
+    hold.replace(exp.Filter(this=node, expression=exp.Where(this=exp.false())))
 
 
 def _counted(node: exp.Expr) -> None:
@@ -213,6 +228,10 @@ def spark_aggregate_results(statement: exp.Expression) -> exp.Expression:
         hold = exp.Null()
         outer.replace(hold)
         hold.replace(exp.Coalesce(this=outer, expressions=[exp.Array(expressions=[])]))
+    for node in list(statement.find_all(exp.Quantile)):  # ApproxQuantile is a Quantile too
+        percentages = node.args.get("quantile")
+        if isinstance(percentages, exp.Array) and not percentages.expressions:
+            _no_percentages(node)
     for node in list(statement.find_all(exp.Quantile, exp.Median, exp.PercentileCont)):
         if isinstance(node, exp.ApproxQuantile):
             continue  # percentile_approx: a value from the column, in its type

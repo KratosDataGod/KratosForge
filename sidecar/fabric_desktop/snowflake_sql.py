@@ -413,6 +413,51 @@ def _length_once(tree: exp.Expression) -> None:
         node.replace(once)
 
 
+# WR-1073: functions DuckDB's writer spells out with an argument written more than once. SPLIT(x, s) is
+# CASE WHEN s IS NULL ... [x] ... STR_SPLIT(x, s), and ARRAY_CONTAINS(v, a) names the array three times and the
+# value twice, so nesting doubled or tripled the SQL at each level.
+_REPEATED_SLOTS: dict[type[exp.Expression], tuple[str, ...]] = {
+    exp.Split: ("this", "expression"), exp.ArrayContains: ("this", "expression"),
+}
+
+
+def _repeated_args_once(tree: exp.Expression) -> None:
+    """WR-1073: the arguments of a _REPEATED_SLOTS function that aren't cheap are worked out once, in one
+    LIST_TRANSFORM over a list of them, and the function reads them by name, so its SQL grows by a fixed amount
+    at each nesting level (as _length_once does for LENGTH). Innermost first, so each level wraps the level
+    below once. The values sit outside the lambda, where DuckDB allows a subquery or an aggregate."""
+    for node in reversed(list(tree.find_all(*_REPEATED_SLOTS))):  # _cheap ones stay as written
+        slots = [slot for slot in _REPEATED_SLOTS[type(node)]
+                 if isinstance(node.args.get(slot), exp.Expression) and not _cheap(node.args[slot])]
+        if not slots:
+            continue
+        name = f"__sf_rep{_height(node)}"
+        values = [node.args[slot] for slot in slots]
+        if len(slots) == 1:
+            listed = "__sf_value0"
+            reads: list[exp.Expression] = [exp.column(name)]
+        else:
+            listed = "ROW(" + ", ".join(f"__sf_value{j}" for j in range(len(slots))) + ")"
+            reads = [exp.func("struct_extract", exp.column(name), exp.Literal.number(j + 1))
+                     for j in range(len(slots))]
+        once = cast(exp.Expression, sqlglot.parse_one(f"(LIST_TRANSFORM([{listed}], {name} -> __sf_body))[1]",
+                                                      read="duckdb"))
+        holder = exp.Null()
+        node.replace(holder)
+        for slot, read in zip(slots, reads):
+            node.set(slot, read)
+        _swap(once, "__sf_body", node)
+        for j, value in enumerate(values):
+            _swap(once, f"__sf_value{j}", value)
+        for ident in once.find_all(exp.Identifier):
+            if ident.name == name:
+                ident.meta[_OWN_LAMBDA] = True  # this PC's own, not the person's (_refuse_lambda_clashes)
+        for lambda_ in once.find_all(exp.Lambda):
+            if lambda_.expressions and lambda_.expressions[0].name == name:
+                lambda_.meta[_OWN_LAMBDA] = True
+        holder.replace(once)
+
+
 def parse(code: str) -> list[exp.Expression]:
     """Snowflake SQL statements as sqlglot reads them; ValueError when it can't be read."""
     try:
@@ -1118,13 +1163,14 @@ _VARIANT_VALUE_TEXT = (
 
 def _as_time_text(value: exp.Expression, otherwise: exp.Expression) -> exp.Expression:
     """_TIME_TEXT over ``value``, read once; ``otherwise`` (naming kf_v) for any other type, after SFX-088's
-    text of a JSON value or a list (_SEMI_STRUCTURED_TEXT)."""
+    text of a JSON value or a list (_SEMI_STRUCTURED_TEXT). ``value`` itself goes in, not a copy, so text casts
+    nested in each other take time in step with their depth (WR-1073); the caller no longer holds it."""
     template = _TIME_TEXT.replace("kf_else", f"({_SEMI_STRUCTURED_TEXT})")
     tree = cast(exp.Expression, sqlglot.parse_one(f"(LIST_TRANSFORM([kf_arg], lambda kf_v: {template}))[1]",
                                                   read="duckdb"))
     for column in list(tree.find_all(exp.Column)):
         if column.name == "kf_arg" and not column.table:
-            column.replace(value.copy())
+            column.replace(value)
         elif column.name == "kf_else" and not column.table:
             column.replace(otherwise)
     return tree
@@ -1148,12 +1194,13 @@ def _maybe_semi_structured(node: exp.Expression) -> bool:
 
 
 def _as_semi_structured_text(value: exp.Expression, otherwise: exp.Expression) -> exp.Expression:
-    """_VARIANT_VALUE_TEXT over ``value``, read once; ``otherwise`` (naming kf_v) for any other type."""
+    """_VARIANT_VALUE_TEXT over ``value`` itself (as _as_time_text), read once; ``otherwise`` (naming kf_v)
+    for any other type."""
     tree = cast(exp.Expression, sqlglot.parse_one(f"(LIST_TRANSFORM([kf_arg], lambda kf_v: {_VARIANT_VALUE_TEXT}))[1]",
                                                   read="duckdb"))
     for column in list(tree.find_all(exp.Column)):
         if column.name == "kf_arg" and not column.table:
-            column.replace(value.copy())
+            column.replace(value)
         elif column.name == "kf_else" and not column.table:
             column.replace(otherwise)
     return tree
@@ -1168,6 +1215,14 @@ def _maybe_time(node: exp.Expression) -> bool:
 
 
 _TEXT_NODES = (exp.Cast, exp.TryCast, exp.ToChar, exp.DPipe, exp.Concat)
+
+
+def _cast_of_kf_v(node: exp.Expression) -> tuple[exp.Expression, exp.Expression]:
+    """The value ``node`` casts, and a copy of the cast with kf_v in its place, without copying the value (a copy
+    of each nested cast's whole value made text casts in text casts take time with the square of their depth)."""
+    value = node.this
+    node.set("this", exp.column("kf_v"))
+    return value, node.copy()
 
 
 def _rewrite_time_text(statement: exp.Expression, written: list[Any]) -> None:
@@ -1188,19 +1243,19 @@ def _rewrite_time_text(statement: exp.Expression, written: list[Any]) -> None:
         elif isinstance(node, (exp.Cast, exp.TryCast)):
             to = node.args.get("to")
             if isinstance(to, exp.DataType) and to.this in _TEXT_TYPES and _maybe_time(node.this):
-                other = node.copy()
-                other.set("this", exp.column("kf_v"))
-                node.replace(_as_time_text(node.this, other))
+                value, other = _cast_of_kf_v(node)
+                node.replace(_as_time_text(value, other))
             elif isinstance(to, exp.DataType) and to.this in _TEXT_TYPES and _maybe_semi_structured(node.this):
-                other = node.copy()
-                other.set("this", exp.column("kf_v"))  # a timestamp in it keeps its cast, as before
-                node.replace(_as_semi_structured_text(node.this, other))
+                value, other = _cast_of_kf_v(node)  # a timestamp in it keeps its cast, as before
+                node.replace(_as_semi_structured_text(value, other))
         else:
             parts = [node.this, node.expression] if isinstance(node, exp.DPipe) else list(node.expressions)
             for part in parts:
                 if isinstance(part, exp.Expression) and _maybe_time(part) \
                         and not isinstance(part, (exp.DPipe, exp.Concat, exp.Paren)):
-                    part.replace(_as_time_text(part, exp.cast(exp.column("kf_v"), exp.DataType.Type.VARCHAR)))
+                    holder = exp.Null()
+                    part.replace(holder)
+                    holder.replace(_as_time_text(part, exp.cast(exp.column("kf_v"), exp.DataType.Type.VARCHAR)))
 
 
 def _object_key(key: exp.Expression) -> exp.Expression:
@@ -2128,15 +2183,22 @@ def _keep_name(node: exp.Expr) -> None:
 
 
 def _as_named(item: exp.Expr) -> exp.Expr:
-    """``item`` with each TO_BOOLEAN written as the call it is (WR-283). sqlglot writes TO_BOOLEAN(v) in DuckDB
-    SQL as a CASE that holds v four times, so a name taken from it grew four times with each TO_BOOLEAN nested in
-    another, and 8 deep was 30 MB; this way the name grows by the length of each call."""
-    if not any(True for _ in item.find_all(exp.ToBoolean)):
+    """``item`` with each TO_BOOLEAN, SPLIT and ARRAY_CONTAINS written as the call it is (WR-283, WR-1073).
+    sqlglot writes TO_BOOLEAN(v) in DuckDB SQL as a CASE that holds v four times, SPLIT(x, s) one that holds x
+    twice and ARRAY_CONTAINS(v, a) one that holds a three times, so a name taken from it multiplied with each
+    level nested in another (TO_BOOLEAN 8 deep was 30 MB); this way the name grows by the length of each call."""
+    kinds = (exp.ToBoolean, exp.Split, exp.ArrayContains)
+    if not any(True for _ in item.find_all(*kinds)):
         return item
     item = item.copy()
-    for node in reversed(list(item.find_all(exp.ToBoolean))):  # the innermost first
-        call = exp.Anonymous(this="TRY_TO_BOOLEAN" if node.args.get("safe") else "TO_BOOLEAN",
-                             expressions=[node.this])
+    for node in reversed(list(item.find_all(*kinds))):  # the innermost first
+        if isinstance(node, exp.ToBoolean):
+            call = exp.Anonymous(this="TRY_TO_BOOLEAN" if node.args.get("safe") else "TO_BOOLEAN",
+                                 expressions=[node.this])
+        elif isinstance(node, exp.Split):
+            call = exp.Anonymous(this="SPLIT", expressions=[node.this, node.expression])
+        else:  # Snowflake's order: the value, then the array
+            call = exp.Anonymous(this="ARRAY_CONTAINS", expressions=[node.expression, node.this])
         if node is item:
             return call
         node.replace(call)
@@ -5131,6 +5193,7 @@ def _statement(n: int, statement: exp.Expression, tables: Tables | None = None) 
         _rewrite_booleans(tree)
         _rewrite_epoch_parts(tree)
         _length_once(tree)
+        _repeated_args_once(tree)
         _refuse_lambda_clashes(statement, [*before, tree], tables or {})
         last = _overwrite(tree) if isinstance(tree, exp.Insert) and tree.args.get("overwrite") else _duck(tree)
         sql = ";\n".join([_duck(b) for b in before] + [last])

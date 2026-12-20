@@ -134,10 +134,7 @@ def _set_groups(node: exp.SetOperation) -> list[tuple[list[exp.Expr], str, str, 
         if isinstance(query, exp.SetOperation):
             left, right = leaves(query.this), leaves(query.expression)
             return left + right if left is not None and right is not None else None
-        if isinstance(query, exp.Select) and not any(isinstance(e, exp.Star) or e.find(exp.Star)
-                                                     for e in query.expressions):
-            return [query]
-        return None
+        return [query] if isinstance(query, exp.Select) else None
     outer = node.parent
     while isinstance(outer, (exp.Subquery, exp.Paren)):
         outer = outer.parent
@@ -146,14 +143,105 @@ def _set_groups(node: exp.SetOperation) -> list[tuple[list[exp.Expr], str, str, 
         # typed twice was text read back as an interval, so NULL
 
     selects = leaves(node)
-    if not selects or len({len(s.expressions) for s in selects}) != 1:
+    if not selects:
+        return []
+    width = len(selects[0].expressions)
+    if any(_star_at(s) < len(s.expressions) for s in selects):
+        _mark_star_sides(selects)  # the columns a star gives (WR-1081); those before every star are written
+        width = min(_star_at(s) for s in selects)
+    elif len({len(s.expressions) for s in selects}) != 1:
         return []
     found = []
-    for i in range(len(selects[0].expressions)):
+    for i in range(width):
         values = [s.expressions[i].unalias() for s in selects]
         if _written_interval(values) or _written_text_mix(values):
             found.append((values, _SET, "UNION", "INCOMPATIBLE_COLUMN_TYPE", False))
     return found
+
+
+_STAR_VALUE = "kf_coerce_star_value"  # (set, column, type) on an interval written in a set operation with a star
+_STAR_SIDE = "kf_coerce_star_side"  # [set] on a SELECT whose star gives that set operation's columns
+_STAR_SETS = itertools.count()
+
+
+def _star_at(select: exp.Select) -> int:
+    """Where ``select``'s first projected star is (*, or a table's t.*), or its width if it has none. A star inside
+    a value (count(*)) is no projected star (bug-858)."""
+    for i, e in enumerate(select.expressions):
+        if isinstance(e, exp.Star) or (isinstance(e, exp.Column) and isinstance(e.this, exp.Star)):
+            return i
+    return len(select.expressions)
+
+
+def _mark_star_sides(selects: list[exp.Select]) -> None:
+    """A set operation whose SELECTs project a star: its columns' widths aren't known as written, so an interval
+    written in a column is marked, and so is each SELECT whose star gives that column, for _star_set_types to type
+    when the query runs (WR-1081)."""
+    widest = max(len(s.expressions) for s in selects)
+    for i in range(widest):
+        written: list[exp.Expr] = []
+        starred: list[exp.Select] = []
+        for select in selects:
+            at = _star_at(select)
+            if i < at:
+                written.append(select.expressions[i].unalias())
+            elif at < len(select.expressions):
+                starred.append(select)
+            else:
+                return  # a SELECT without a star has fewer columns: DuckDB stops on it as written
+        intervals = [(v, t) for v in written if (t := _spark_type(v)) is not None and t[0] == "interval"]
+        if not intervals or not starred:
+            continue
+        number = next(_STAR_SETS)
+        for value, t in intervals:
+            value.meta[_STAR_VALUE] = (number, i, t)
+        for select in starred:
+            select.meta.setdefault(_STAR_SIDE, []).append(number)
+
+
+def _star_set_types(statement: exp.Expr, conn: Any, schema: MappingSchema | None, ansi: bool) -> None:
+    """The intervals _mark_star_sides marked, beside the types a star gives their column (from a typed copy with
+    the stars expanded): with text there, Databricks SQL stops as Spark does ([INCOMPATIBLE_COLUMN_TYPE]) and
+    Spark SQL writes the interval as Spark's text, INTERVAL '1' DAY; with a type Spark has no common type for (a
+    number), both stop. An interval a star gives beside written text is left as it was (known limitation)."""
+    values = [n for n in statement.walk() if _STAR_VALUE in n.meta]
+    sides = [n for n in statement.walk() if _STAR_SIDE in n.meta]
+    try:
+        if not values or not sides:
+            return
+        if schema is None:
+            from .spark_decimals import _schema
+            schema = _schema(conn)
+        copy = qualify(statement.copy(), schema=schema, dialect="spark", validate_qualify_columns=False,
+                       quote_identifiers=False, identify=False, expand_stars=True)
+        annotate_types(copy, schema=schema, dialect="spark")
+        given: dict[tuple[int, int], list[Type | None]] = {}
+        for side in (n for n in copy.walk() if _STAR_SIDE in n.meta):
+            for number in side.meta[_STAR_SIDE]:
+                for value in values:
+                    if value.meta[_STAR_VALUE][0] == number:
+                        i = value.meta[_STAR_VALUE][1]
+                        given.setdefault((number, i), []).append(
+                            _from_datatype(side.expressions[i].type) if i < len(side.expressions) else None)
+    except Exception as exc:  # noqa: BLE001 - a type fix only: the query runs as it was; logged
+        log.info("Spark coercions: a set operation's star not typed: %s: %s", type(exc).__name__, exc)
+        given = {}
+    finally:
+        for node in [*values, *sides]:
+            node.meta.pop(_STAR_SIDE, None)
+    for (number, i), types in given.items():
+        if any(t is None or t[0] in ("interval", "other") for t in types):
+            continue  # the star's type isn't known here, or is an interval (its unit isn't known): left as it was
+        mine = [v for v in values if v.meta[_STAR_VALUE][:2] == (number, i)]
+        every = [*(v.meta[_STAR_VALUE][2] for v in mine), *cast(list[Type], types)]
+        common = _common(every, _ansi_wider if ansi else _wider)
+        if common is None:
+            raise _refuse("UNION", "INCOMPATIBLE_COLUMN_TYPE", every)
+        if common == ("string",):
+            for value in mine:
+                _retype(value, value.meta[_STAR_VALUE][2], ("string",))
+    for value in values:
+        value.meta.pop(_STAR_VALUE, None)
 
 
 def _groups(node: exp.Expr) -> list[tuple[list[exp.Expr], str, str, str, bool]]:
@@ -537,6 +625,7 @@ def spark_coercions(statement: exp.Expr, conn: Any, schema: MappingSchema | None
     the calls whose Spark error code is one of these (ANSI_ALIKE for Databricks SQL) are retyped; with ``ansi``
     the others are refused where ANSI finds no one type for their values (array(1, true), WR-979) and otherwise
     left, as DuckDB widens them as ANSI does or stops on the value."""
+    _star_set_types(statement, conn, schema, ansi)
     marked = [n for n in statement.walk() if _KEY in n.meta
               and (codes is None or ansi or n.meta[_KEY][4] in codes)]
     if not marked:

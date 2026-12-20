@@ -69,10 +69,10 @@ inner column first with `withColumn`, then pass its name.
 
 `from_json`, `schema_of_json`, `from_csv` and `schema_of_csv` run the same way (WR-1052). A schema can be a
 `DataType` such as `StructType`, DDL text such as `'a INT, b STRING'`, or a Column (`from_csv` takes no
-`DataType`, as in PySpark: write its schema as DDL text). Options are a dict, as in
+`DataType`, as in PySpark, so write its schema as DDL text). Options are a dict, as in
 PySpark: `from_json` takes the options its SQL function takes, and `from_csv` reads `sep` (or `delimiter`, one
 character) and mode `PERMISSIVE`. It stops on any other `from_csv` option by name, in SQL too. `schema_of_csv`
-stops, since this PC doesn't infer a CSV schema the way Spark does.
+stops, since this PC doesn't infer a CSV schema the way Spark does, so write the schema out for `from_csv`.
 
 ## DataFrame methods
 

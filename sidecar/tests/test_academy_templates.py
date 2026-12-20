@@ -95,6 +95,28 @@ def test_links_are_refused(tmp_path: Path) -> None:
     assert any("link.md is reached through a link" in p for p in _problems(tmp_path))
 
 
+def test_a_linked_templates_folder_is_refused_and_ships_nothing(tmp_path: Path) -> None:
+    real = _template(tmp_path / "elsewhere" / "T37").parent
+    pack = tmp_path / "pack"
+    pack.mkdir()
+    try:
+        (pack / "templates").symlink_to(real, target_is_directory=True)
+    except OSError:
+        pytest.skip("this PC can't make links")
+    assert _problems(pack) == ["p: templates/ is a folder, not a link"]
+    assert registry.template_ids(pack) == set()
+
+
+def test_a_linked_template_folder_is_refused(tmp_path: Path) -> None:
+    real = _template(tmp_path / "elsewhere" / "T37")
+    (tmp_path / "templates").mkdir()
+    try:
+        (tmp_path / "templates" / "T37").symlink_to(real, target_is_directory=True)
+    except OSError:
+        pytest.skip("this PC can't make links")
+    assert any("templates/ holds only folders named by template id" in p for p in _problems(tmp_path))
+
+
 def test_only_template_folders_sit_in_templates(tmp_path: Path) -> None:
     (tmp_path / "templates" / "notes").mkdir(parents=True)
     assert any("only folders named by template id" in p for p in _problems(tmp_path))

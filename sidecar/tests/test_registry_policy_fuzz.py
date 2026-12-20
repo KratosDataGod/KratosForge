@@ -2,7 +2,8 @@
 restriction, the external AI tools' and App Studio's included (integrations/policy.py, appstudio/policy.py),
 given a value of the wrong registry type, out of range, junk, NUL bytes or very long, or a list subkey with
 items that aren't strings, takes its most restrictive value with a warning that names it, as a policy file's
-would. Nothing raises, and junk never loosens what a valid policy file sets. Seeded, so a failure repeats.
+would; a trust-widening list in a form that can't be read counts as unknown, as an unreadable key does.
+Nothing raises, and junk never loosens what a valid policy file sets. Seeded, so a failure repeats.
 The registry is a stand-in; nothing here touches a real one."""
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ JUNK = [None, True, False, 0, 1, 2, -1, 2**31, 2**32, 2**64, -2**63, 1.5, float(
         "\x00", "1\x00", "a" * 70000, "é\ud800", b"", b"\x01\x00\x00\x00", ["1"], [], ("0",), {"a": 1}]
 STRICT = {**{k: v for k, v in app_settings.RESTRICTED.items() if not isinstance(v, list)}, **registry_policy._safest()}
 KINDS_OF = {st.key: st.kind for st in policy_schema.settings()}
+LOOSENING_LISTS = {k for k in app_settings.LOOSENING if KINDS_OF.get(k) == "list" and k not in STRICT}
 NAMES = [*app_settings.POLICY_KEYS, "", "x" * 300, "telemetry\x00", "TELEMETRY", "integrations "]
 CASES = 120
 
@@ -45,7 +47,11 @@ def test_junk_group_policy_values_never_raise_or_loosen_a_restriction(seed, poli
         gp(values, lists)
         label = f"seed {seed} case {case}: {sorted(values)[:6]} {sorted(lists)[:6]}"
         out, problems, unknown = registry_policy.read_all()
-        assert not unknown, label
+        # Only a trust-widening list IT set in a form that can't be read is unknown (WR-456): a value where a
+        # subkey belongs, or a subkey with items that aren't strings.
+        malformed = {n for n in LOOSENING_LISTS if n in values
+                     or (n in lists and not all(isinstance(i, str) for i in lists[n]))}
+        assert unknown == malformed, label
         assert all(isinstance(p, str) and len(p) < 2000 for p in problems), label
         registry_policy.fingerprint(out)  # JSON of what was read: nothing in it that JSON can't hold
         for name, (data, kind) in values.items():

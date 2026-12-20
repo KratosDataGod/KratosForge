@@ -104,6 +104,18 @@ def test_databricks_asks_first_naming_the_warehouse_and_sends_nothing(tmp_path: 
     assert svc.sql_runs.recent() == []
 
 
+def test_the_remember_policy_takes_away_dont_ask_again(tmp_path: Any, monkeypatch: Any) -> None:
+    from fabric_desktop import app_settings
+    svc = Svc(tmp_path, DBX_CONN)
+    assert svc.platform_sql_start("profile:team:dev", "SELECT 1")["remember"] is True
+    real = app_settings.value
+    monkeypatch.setattr(app_settings, "value", lambda key: False if key == "sql_platform_remember" else real(key))
+    out = svc.platform_sql_start("profile:team:dev", "SELECT 1", confirmed=True, remembered=True)
+    assert out["needs_confirm"] and out["remember"] is False, "a remembered yes isn't taken under the policy"
+    assert posts(svc.ws) == [] and svc.sql_runs.recent() == []
+    assert svc.platform_sql_start("profile:team:dev", "SELECT 1", confirmed=True)["ok"], "a yes from the dialog still runs"
+
+
 def test_databricks_runs_after_the_confirm_and_pages_like_any_run(tmp_path: Any) -> None:
     svc = Svc(tmp_path, DBX_CONN)
     out = svc.platform_sql_start("profile:team:dev", "SELECT id, name FROM main.sales.orders", confirmed=True)
@@ -244,3 +256,36 @@ def test_the_time_limit_cancels_on_the_warehouse(tmp_path: Any) -> None:
     out = svc.platform_sql_start("profile:team:dev", "SELECT 1", confirmed=True)
     status = wait(svc, out["run"]["id"])
     assert status["state"] == "timed_out" and ws.cancelled == ["s1"]
+
+
+# ---- saved queries for a platform warehouse (sql_queries_service.py)
+
+def test_a_platform_query_names_its_platform_and_reads_back():
+    from fabric_desktop import sql_queries_service as sq
+    meta = {"title": "Revenue", "warehouse": "ANALYST_WH", "platform": "snowflake", "description": "", "sql": "SELECT 1"}
+    text = sq.render(meta)
+    assert text == "-- query: Revenue\n-- warehouse: ANALYST_WH\n-- platform: snowflake\n\nSELECT 1\n"
+    assert sq.parse(text, "x") == meta
+
+
+def test_a_platform_query_is_checked_before_it_is_written():
+    from fabric_desktop import sql_queries_service as sq
+    base = {"title": "A", "sql": "SELECT 1", "warehouse": "W"}
+    assert sq.problem({**base, "platform": "databricks"}) == ""
+    assert sq.problem({**base, "platform": "snowflake"}) == ""
+    assert sq.problem({**base, "platform": "oracle"}).startswith("A saved query's platform is databricks or snowflake")
+    assert sq.problem({"title": "A", "sql": "SELECT 1", "platform": "snowflake", "lakehouse": "L",
+                       "lakehouse_id": "abc"}).startswith("A saved query belongs to a platform warehouse or a lakehouse")
+
+
+def test_save_and_list_a_platform_query(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    from fabric_desktop.service import Service
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
+    svc = Service(client_id="x", root=tmp_path / "app")
+    svc.sql_query_save("mine", "Orders", "SELECT * FROM ORDERS", warehouse="ANALYST_WH", platform="snowflake")
+    (q,) = svc.sql_queries_list()["queries"]
+    assert (q["platform"], q["warehouse"], q["sql"]) == ("snowflake", "ANALYST_WH", "SELECT * FROM ORDERS")
+    with pytest.raises(ValueError, match="platform is databricks or snowflake"):
+        svc.sql_query_save("mine", "Bad", "SELECT 1", warehouse="W", platform="x")

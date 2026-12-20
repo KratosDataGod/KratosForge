@@ -10,7 +10,8 @@ sent. What the sign-in may do on the warehouse is still up to the platform.
   (DBUs) or resume a suspended Snowflake one (credits), so the profile's execution policy answers
   first ("never" refuses, "policy" with the engine allowed runs), and otherwise, without ``confirmed``,
   nothing runs: the answer is ``needs_confirm`` with where it would run and the warehouse's state,
-  read without starting it. With it, the run goes to the SQL page's own runs (sql_exec.start_platform),
+  read without starting it, and ``remember`` (the sql_platform_remember policy) says whether the
+  confirm may offer "Don't ask again"; with that policy off, a remembered yes isn't taken. With it, the run goes to the SQL page's own runs (sql_exec.start_platform),
   so ``sql_status``, ``sql_page``, ``sql_cancel`` and ``sql_export`` follow it like any other run.
 - ``platform_sql_preview`` is a catalog page's Preview rows: ``SELECT * FROM <the table> LIMIT 100``,
   written here with the name quoted for the platform, then run as ``platform_sql_start`` runs a query.
@@ -27,7 +28,7 @@ import re
 import time
 from typing import Any
 
-from . import redact
+from . import app_settings, redact
 from .engines import authorization as auth
 from .engines import registry
 
@@ -106,8 +107,12 @@ class PlatformSqlMixin:
             standing = auth.from_policy(policy, profile, engine.id, target)
         except auth.RemoteNotAuthorized as exc:
             return about | {"ok": False, "refused": True, "error": str(exc)}
-        if standing is None and not confirmed:
-            return redact.walk(about | {"needs_confirm": True, "warehouse": self._platform_warehouse(conn, platform)})
+        # The sql_platform_remember policy (false) takes away "Don't ask again": a remembered yes is then
+        # no yes, and the confirm comes back without its checkbox.
+        remember = bool(app_settings.value("sql_platform_remember"))
+        if standing is None and (not confirmed or (remembered and not remember)):
+            return redact.walk(about | {"needs_confirm": True, "remember": remember,
+                                        "warehouse": self._platform_warehouse(conn, platform)})
         signer = getattr(self, "_auth", None)
         who = (signer.signed_in_user() or "") if signer is not None and hasattr(signer, "signed_in_user") else ""
         by = (who or "this PC's user") + (" (remembered choice)" if remembered else "")
@@ -130,7 +135,7 @@ class PlatformSqlMixin:
             if result.status == "cancelled":
                 return None
             if result.status != "ok":
-                error = next((o for o in result.outputs if o.get("type") == "error"), {})
+                error: dict[str, Any] = next((o for o in result.outputs if o.get("type") == "error"), {})
                 raise RuntimeError(str(error.get("evalue") or "The warehouse didn't run the query."))
             return result.table
 

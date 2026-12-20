@@ -60,3 +60,38 @@ def test_databricks_number_beside_text_takes_the_number_type(session, code, want
 def test_databricks_text_that_isnt_the_number_stops(session, code, value, to):
     got = _run(session, code, "databricks")
     assert isinstance(got, str) and f"[CAST_INVALID_INPUT] The value '{value}'" in got and f'"{to}"' in got, got
+
+
+def _query(session, sql, dialect):
+    result = session.execute(CellRequest(sql, "sql", dialect))
+    output = result.outputs[-1] if result.outputs else {}
+    if result.status != "ok":
+        return "error: " + str(output.get("evalue") or output.get("text"))
+    return [row[0] for row in output["rows"]]
+
+
+@pytest.mark.parametrize("dialect", ["spark", "databricks"])
+@pytest.mark.parametrize("sql, code", [
+    ("SELECT 1 AS x UNION ALL SELECT array(1)", "INCOMPATIBLE_COLUMN_TYPE"),
+    ("SELECT array(1) AS x UNION ALL SELECT 'a'", "INCOMPATIBLE_COLUMN_TYPE"),
+    ("SELECT map(1, 2) AS x UNION ALL SELECT 1", "INCOMPATIBLE_COLUMN_TYPE"),
+    ("SELECT named_struct('a', 1) AS x UNION ALL SELECT 1", "INCOMPATIBLE_COLUMN_TYPE"),
+    ("SELECT 1 AS x INTERSECT SELECT array(1)", "INCOMPATIBLE_COLUMN_TYPE"),
+    ("SELECT i AS x FROM t UNION ALL SELECT array(i) FROM t", "INCOMPATIBLE_COLUMN_TYPE"),
+    ("SELECT coalesce(1, array(1))", "DATATYPE_MISMATCH"),
+    ("SELECT CASE WHEN rand() > 2 THEN 1 ELSE array(1) END", "DATATYPE_MISMATCH"),
+])
+def test_an_array_map_or_struct_beside_another_value_stops_as_spark(session, sql, code, dialect):
+    # Spark has no common type for them; DuckDB stopped with its own "Conversion Error" on the UNION (Coverage)
+    got = _query(session, sql, dialect)
+    assert isinstance(got, str) and got.startswith("error") and code in got and "Conversion Error" not in got, got
+
+
+@pytest.mark.parametrize("dialect", ["spark", "databricks"])
+@pytest.mark.parametrize("sql, want", [
+    ("SELECT array(1) AS x UNION ALL SELECT array(2)", ["[1]", "[2]"]),
+    ("SELECT array(1) AS x UNION ALL SELECT NULL", ["[1]", None]),
+    ("SELECT coalesce(array(1), NULL)", ["[1]"]),
+])
+def test_arrays_with_arrays_or_null_still_answer(session, sql, want, dialect):
+    assert _query(session, sql, dialect) == want

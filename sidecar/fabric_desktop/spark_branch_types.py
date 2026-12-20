@@ -42,7 +42,8 @@ _SPARK_NAMES = {"text": "STRING", "bool": "BOOLEAN", "binary": "BINARY", "date":
                 "double": "DOUBLE", "float": "FLOAT"}
 
 # A value's kind: ("null",), ("int", digits), ("decimal", p, s), ("double",), ("float",), ("text",), ("bool",),
-# ("binary",), ("date",), ("timestamp",). None: one this module can't tell, which leaves the call as it was.
+# ("binary",), ("date",), ("timestamp",), ("complex", name) for an array, map or struct. None: one this module
+# can't tell, which leaves the call as it was.
 Kind = tuple[Any, ...]
 
 
@@ -59,6 +60,8 @@ def _spark_name(kind: Kind) -> str:
         return {3: "TINYINT", 5: "SMALLINT", 10: "INT", 20: "BIGINT"}[kind[1]]
     if kind[0] == "decimal":
         return f"DECIMAL({kind[1]},{kind[2]})"
+    if kind[0] == "complex":
+        return cast(str, kind[1])
     return _SPARK_NAMES[kind[0]]
 
 
@@ -142,6 +145,8 @@ def _kind(node: exp.Expr, copies: dict[int, exp.Expr]) -> Kind | None:
               _T.VARBINARY: "binary", _T.BLOB: "binary", _T.NULL: "null"}
     if kind.this in _TEXT:
         return ("text",)
+    if kind.this in (_T.ARRAY, _T.MAP, _T.STRUCT):
+        return ("complex", kind.sql(dialect="spark"))
     return (simple[kind.this],) if kind.this in simple else None
 
 
@@ -190,6 +195,15 @@ def _needs(have: Kind, want: Kind) -> bool:
     if want[0] == "decimal":
         return have[0] in ("int", "decimal")
     return want[0] == "double" and have[0] in ("decimal", "float")
+
+
+def _complex_mix(kinds: list[Kind]) -> bool | None:
+    """True for an array, map or struct beside a value of another kind, which Spark has no common type for (an
+    error); None for arrays, maps and structs only (their element types aren't widened here, so the call is
+    left as it was); False for no array, map or struct."""
+    if not any(k[0] == "complex" for k in kinds):
+        return False
+    return True if any(k[0] not in ("complex", "null") for k in kinds) else None
 
 
 def _refuse(what: str, kinds: list[Kind], code: str = "DATATYPE_MISMATCH") -> Refused:
@@ -257,7 +271,10 @@ def _call_types(node: exp.Expr, copies: dict[int, exp.Expr], ansi: bool = False)
     if any(k is None for k in kinds):
         return
     known = cast(list[Kind], kinds)
-    want = _wider_all(known, ansi)
+    mix = _complex_mix(known)
+    if mix is None:
+        return
+    want = None if mix else _wider_all(known, ansi)
     if isinstance(node, (exp.Greatest, exp.Least)) and any(k[0] == "text" for k in known) and any(
             k[0] not in ("text", "null") for k in known):
         want = None  # greatest and least widen without turning text into another type or the other way round
@@ -311,8 +328,12 @@ def _set_types(node: exp.SetOperation, copies: dict[int, exp.Expr], nested: bool
         if a is None or b is None:
             widened.append(None)
             continue
-        want = wider(a, b, ansi)
-        if want is None and ansi:  # left as it was before WR-933: DuckDB's own widening or stop
+        mix = _complex_mix([a, b])
+        if mix is None:
+            widened.append(None)
+            continue
+        want = None if mix else wider(a, b, ansi)
+        if want is None and ansi and not mix:  # left as it was before WR-933: DuckDB's own widening or stop
             widened.append(None)
             continue
         if want is None:

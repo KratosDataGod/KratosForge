@@ -68,7 +68,9 @@ def wall_time(day: dt.date, at: dt.time, like: dt.datetime) -> dt.datetime:
     ``now.replace(hour=...)`` keeps now's offset, an hour out on the days the clocks change. When
     ``like`` is this PC's local time, the wall time is resolved as local_schedules.next_run resolves
     one: a time the clocks skip comes an hour later, a time they repeat is its first occurrence. Any
-    other zone keeps its own tzinfo (a fixed zone like UTC has no changes); naive stays naive."""
+    other zone keeps its own tzinfo (a fixed zone like UTC has no changes); naive stays naive. "Local" is
+    decided by ``like``'s offset matching this PC's at that instant, so a UTC ``like`` on a PC at UTC+0
+    just then (London in winter) is read as local; callers pass local times."""
     naive = dt.datetime.combine(day, at)
     if like.tzinfo is None:
         return naive

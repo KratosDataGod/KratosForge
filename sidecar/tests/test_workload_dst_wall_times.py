@@ -61,6 +61,20 @@ def test_autumn_a_load_at_half_past_midnight_local_counts_for_today():
     )
 
 
+def test_the_day_before_autumn_the_next_deadline_is_tomorrows_seven_winter_time():
+    # Loaded at 06:00 CEST on Oct 24 (04:00Z); now is noon CEST. Next due is 07:00 CET on Oct 25,
+    # not today's 07:00 CEST plus 24 h (which would be 05:00Z).
+    out = freshness.status(
+        {"within_hours": None, "by": "07:00"},
+        _ran("2026-10-24T04:00:00+00:00"),
+        dt.datetime(2026, 10, 24, 10, 0, tzinfo=Z),
+    )
+    assert out["status"] == "fresh", out["reasons"]
+    assert dt.datetime.fromisoformat(out["due_at"]) == dt.datetime(
+        2026, 10, 25, 6, 0, tzinfo=Z
+    )
+
+
 def test_spring_a_load_at_half_past_eleven_the_night_before_is_not_today():
     # 22:30Z Mar 28 is 23:30 CET on Mar 28; now is 10:00 CEST on Mar 29.
     out = freshness.status(

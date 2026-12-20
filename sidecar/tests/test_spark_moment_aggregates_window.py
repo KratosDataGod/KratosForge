@@ -19,6 +19,10 @@ WINDOWS = (
     "(ORDER BY id ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) FROM {rows} ORDER BY id"
 )
 ROWS = "VALUES (1, 'a', 1.0D), (2, 'a', 1.0D), (3, 'a', 4.0D), (4, 'a', 2.0D) AS t(id, g, x)"
+SEVEN = (
+    "(SELECT * FROM VALUES (1, 'a', 1.0D), (2, 'a', 1.0D), (3, 'a', 4.0D), (4, 'a', 2.0D), (5, 'b', 3.0D), "
+    "(6, 'b', 3.0D), (7, 'b', 5.0D) AS t(id, g, x))"
+)
 
 
 @pytest.fixture(autouse=True)
@@ -148,6 +152,35 @@ def test_sql_as_spark(run, code, want):
                 "HAVING corr(x, id) FILTER (WHERE id > 0) IS NOT NULL"
             ),
             [["a", 0.38180177416060623, "2.000000"]],
+        ),
+        (  # two SELECTs of a UNION each name a window: DuckDB 1.x refused a name used twice (Fourth)
+            (
+                f"SELECT id, skewness(x) OVER (PARTITION BY g) FROM {SEVEN} UNION ALL "
+                f"SELECT id, kurtosis(x) OVER (ORDER BY id) FROM {SEVEN} ORDER BY 1, 2"
+            ),
+            [
+                [1, None],
+                [1, 0.816496580927726],
+                [2, None],
+                [2, 0.816496580927726],
+                [3, -1.5],
+                [3, 0.816496580927726],
+                [4, -1.0],
+                [4, 0.816496580927726],
+                [5, -1.3719723183391002],
+                [5, 0.7071067811865469],
+                [6, -1.3884297520661155],
+                [6, 0.7071067811865469],
+                [7, -1.15323675871435],
+                [7, 0.7071067811865469],
+            ],
+        ),
+        (  # DISTINCT stays on the aggregates that read the FILTER's rows (Fourth)
+            (
+                f"SELECT g, skewness(DISTINCT x) FILTER (WHERE x > 1), kurtosis(DISTINCT x) FILTER (WHERE id > 1) "
+                f"FROM {SEVEN} GROUP BY g ORDER BY g"
+            ),
+            [["a", 0.0, -1.5], ["b", 0.0, -2.0]],
         ),
     ],
 )

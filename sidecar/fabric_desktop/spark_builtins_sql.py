@@ -2383,10 +2383,14 @@ _ONCE_ROW = "kf_once_row"  # the subquery's column of a FILTER's collected rows 
 def _filtered_once(replacement: exp.Expression, calls: list[exp.Expression], where: exp.Filter) -> exp.Expression:
     """``replacement`` (a CASE over ``calls``) with ``where``'s FILTER read once: (SELECT <the CASE over the
     collected rows> FROM (SELECT UNNEST(LIST({'a0': x, ...}) FILTER (WHERE ...)) AS kf_once_row)). Each call's
-    arguments are read from the collected row; a NULL among them is left out by the aggregate, as before."""
+    arguments are read from the collected row (DISTINCT kept on the call); a NULL among them is left out by the
+    aggregate, as before."""
     fields: dict[str, tuple[str, exp.Expression]] = {}
     for call in calls:
-        for arg in [a for a in call.iter_expressions() if isinstance(a, exp.Expression)]:
+        args = [a for a in call.iter_expressions() if isinstance(a, exp.Expression)]
+        # skewness(DISTINCT x): DISTINCT stays on each aggregate, which reads the collected x
+        args = [d for a in args for d in (a.expressions if isinstance(a, exp.Distinct) else [a])]
+        for arg in args:
             key = arg.sql("duckdb")
             if key not in fields:
                 fields[key] = (f"a{len(fields)}", arg.copy())
@@ -2409,7 +2413,9 @@ def _named_window(window: exp.Window) -> bool:
     if select is None:
         return False
     named = list(select.args.get("windows") or [])
-    taken = {w.this.name.lower() for w in named if isinstance(w.this, exp.Identifier)}
+    # unique in the whole statement: DuckDB 1.x refuses a name a UNION's other SELECT defined too
+    taken = {w.this.name.lower() for other in window.root().find_all(exp.Select)
+             for w in other.args.get("windows") or [] if isinstance(w.this, exp.Identifier)}
     name = next(f"kf_w{i}" for i in range(len(taken) + 1) if f"kf_w{i}" not in taken)
     definition = exp.Window(this=exp.to_identifier(name), alias=window.args.get("alias"), **spec)
     select.set("windows", [*named, definition])

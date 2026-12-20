@@ -458,6 +458,14 @@ def _repeated_args_once(tree: exp.Expression) -> None:
         holder.replace(once)
 
 
+def _parenthesize_date_adds(tree: exp.Expression) -> None:
+    """WR-1074: sqlglot writes DATEADD(unit, n, x) for DuckDB as x + INTERVAL n unit with no parentheses, so
+    inside another operator it changed the answer: a - DATEADD(hour, 1, b) ran as (a - b) + 1 hour."""
+    for node in list(tree.find_all(exp.DateAdd, exp.TimeAdd, exp.TimestampAdd, exp.DateSub, exp.TsOrDsAdd)):
+        if isinstance(node.parent, (exp.Binary, exp.Unary)) and not isinstance(node.parent, exp.Paren):
+            node.replace(exp.Paren(this=node.copy()))
+
+
 def parse(code: str) -> list[exp.Expression]:
     """Snowflake SQL statements as sqlglot reads them; ValueError when it can't be read."""
     try:
@@ -1011,13 +1019,17 @@ def _strftime(model: str) -> str | None:
 
 
 def _plainly_a_date(value: exp.Expression | None) -> bool:
+    if isinstance(value, exp.AddMonths) or (isinstance(value, (exp.DateTrunc, exp.TimestampTrunc, exp.DateAdd))
+                                            and str(getattr(value.args.get("unit"), "name", "") or "").upper()
+                                            in _DATE_UNITS):
+        return _plainly_a_date(value.this)  # WR-1074: ADD_MONTHS, DATEADD by days or more, of a DATE is a DATE
     return value is not None and (value.is_type(exp.DataType.Type.DATE) or isinstance(value, exp.CurrentDate))
 
 
 def _date_trunc_of_a_date(node: exp.Expr) -> bool:
     """DATE_TRUNC, DATEADD or TIMESTAMPADD by a unit of a day or longer on a value that is plainly a DATE:
     Snowflake gives a DATE back."""
-    return (isinstance(node, (exp.DateTrunc, exp.DateAdd)) and _plainly_a_date(node.this)
+    return (isinstance(node, (exp.DateTrunc, exp.TimestampTrunc, exp.DateAdd)) and _plainly_a_date(node.this)
             and str(getattr(node.args.get("unit"), "name", "") or "").upper() in _DATE_UNITS)
 
 
@@ -1025,7 +1037,9 @@ def _rewrite_date_trunc(statement: exp.Expression) -> None:
     """DATE_TRUNC and DATEADD of a DATE by a date unit stay a DATE, as in Snowflake (DuckDB gives a
     TIMESTAMP at midnight for DATE + INTERVAL; sqlglot 30.25 keeps DATE_TRUNC a DATE itself, earlier
     versions don't). Here every version gives a DATE (#1252, #1319)."""
-    for node in [n for n in statement.find_all(exp.DateTrunc, exp.DateAdd) if _date_trunc_of_a_date(n)]:
+    # TimestampTrunc: sqlglot reads DATE_TRUNC of a column so, and a DATE column of a known table is a DATE (WR-1074)
+    for node in [n for n in statement.find_all(exp.DateTrunc, exp.TimestampTrunc, exp.DateAdd)
+                 if _date_trunc_of_a_date(n)]:
         if isinstance(node.parent, exp.Cast) and node.parent.to.is_type(exp.DataType.Type.DATE):
             continue
         kept = node.copy()
@@ -4454,6 +4468,7 @@ def _offset_checked(kind: exp.DataType) -> bool:
 
 _TZ_KIND, _LTZ_KIND, _ZONED_KIND, _OTHER_KIND = "TIMESTAMP_TZ", "TIMESTAMP_LTZ", "ZONED", "OTHER"
 _VARIANT_KIND, _ARRAY_KIND = "VARIANT", "ARRAY"  # WR-1077: a column's Snowflake type, which DuckDB keeps as JSON
+_DATE_KIND = "DATE"  # WR-1074: a DATE column, which DATEADD, DATE_TRUNC and ADD_MONTHS keep a DATE
 _ZONE_KINDS = (_TZ_KIND, _LTZ_KIND, _ZONED_KIND)
 _COLUMN_KIND = "kf_sf_column_kind"  # a column's meta: its _VARIANT_KIND or _ARRAY_KIND, from the table it reads
 
@@ -4465,6 +4480,8 @@ def _column_kind(kind: object) -> str:
         return _LTZ_KIND
     if isinstance(kind, exp.DataType) and kind.this == exp.DataType.Type.VARIANT:
         return _VARIANT_KIND
+    if isinstance(kind, exp.DataType) and kind.this == exp.DataType.Type.DATE:
+        return _DATE_KIND
     if isinstance(kind, exp.DataType) and kind.this == exp.DataType.Type.ARRAY and not kind.expressions:
         return _ARRAY_KIND
     return _OTHER_KIND
@@ -4472,7 +4489,8 @@ def _column_kind(kind: object) -> str:
 
 def _mark_column_kinds(statement: exp.Expression, tables: Tables) -> None:
     """WR-1077: each column that reads a VARIANT or ARRAY column of a table this session made is marked with its
-    kind (_COLUMN_KIND), so a rewrite can tell a VARIANT (JSON here) from a list. Only where it is plain which
+    kind (_COLUMN_KIND), so a rewrite can tell a VARIANT (JSON here) from a list, and one that reads a DATE column
+    is typed DATE (WR-1074). Only where it is plain which
     table the column reads: the SELECT reads tables, and none of them is a WITH query of the same name."""
     if not tables:
         return
@@ -4500,6 +4518,8 @@ def _mark_column_kinds(statement: exp.Expression, tables: Tables) -> None:
                 kind = dict(specs[0]).get(name)
                 if kind in (_VARIANT_KIND, _ARRAY_KIND):
                     column.meta[_COLUMN_KIND] = kind
+                elif kind == _DATE_KIND and column.type is None:
+                    column.type = exp.DataType.build("DATE")  # WR-1074: _plainly_a_date reads it
 
 
 def _rewrite_kind_brackets(statement: exp.Expression) -> None:
@@ -5372,6 +5392,7 @@ def _statement(n: int, statement: exp.Expression, tables: Tables | None = None) 
         _rewrite_epoch_parts(tree)
         _length_once(tree)
         _repeated_args_once(tree)
+        _parenthesize_date_adds(tree)
         _refuse_lambda_clashes(statement, [*before, tree], tables or {})
         last = _overwrite(tree) if isinstance(tree, exp.Insert) and tree.args.get("overwrite") else _duck(tree)
         sql = ";\n".join([_duck(b) for b in before] + [last])

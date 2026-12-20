@@ -13,6 +13,9 @@
   ROW) needs a timestamp to order by. Spark stops on a date ([DATATYPE_MISMATCH.RANGE_FRAME_INVALID_TYPE]), where
   DuckDB counted the days, so a date is refused here too, once the query reads a row (DuckDB knows the
   order's type only when it binds the query).
+- An aggregate with a FILTER clause over a window (sum(x) FILTER (WHERE x > 1) OVER (...)) is refused, as Spark
+  3.5.3 and 4.0.1 stop on it ("Window aggregate function with filter predicate is not supported yet"); DuckDB
+  ran it (WR-1050). The FILTERs this engine writes itself come later and aren't checked.
 
 The rest already answers as Spark does: NULLs first in an ascending window order, ties in rank,
 dense_rank and percent_rank, lag and lead's defaults, the default frames (RANGE up to the current
@@ -51,6 +54,9 @@ FRAMED_RANK = ("{name} works over {frame} only, so nothing ran: Spark stops on a
 WHOLE_PARTITION_ONLY = ("{name}() works over a whole partition only, so nothing ran. Spark stops on an ORDER BY or a "
                         "window frame for it too ([INVALID_WINDOW_SPEC_FOR_AGGREGATION_FUNC]). Use only PARTITION BY "
                         "in its OVER clause.")
+FILTERED_WINDOW = ("{name}() has a FILTER clause over a window, so nothing ran. Spark stops on it too (\"Window aggregate "
+                   "function with filter predicate is not supported yet\"). Move the condition inside the aggregate, "
+                   "such as sum(CASE WHEN x > 1 THEN x END) OVER (...), or keep the FILTER and drop the OVER clause.")
 # Spark's aggregates that take no ORDER BY or frame in a window (WR-198); percentile and percentile_approx do
 _WHOLE_PARTITION = {exp.Median: "median", exp.PercentileCont: "percentile_cont", exp.PercentileDisc: "percentile_disc"}
 
@@ -244,6 +250,42 @@ def check_distinct(window: exp.Expression) -> None:
         raise ValueError(DISTINCT_WINDOW.format(call=f"{func.sql('spark').split('(')[0].lower()}()"))
 
 
+AGGREGATE_INSIDE = ("{expr} has an aggregate inside it, but only an aggregate or window function called on its own "
+                    "can take a window (.over), so nothing ran. Spark stops on it too ([MISSING_GROUP_BY]). Put "
+                    ".over(w) on the aggregate and the rest around it, such as F.expr(\"sum(x)\").over(w) + 1, and name "
+                    "the result with .alias(...) after .over(w).")
+NOT_WINDOWED = ("{expr} isn't an aggregate or a window function, so it can't take a window (.over) and nothing ran. "
+                "Spark stops on it too ([UNSUPPORTED_EXPR_FOR_WINDOW]). Drop .over(w), or put it on an aggregate such "
+                "as F.max(...) instead.")
+_WINDOWED = (exp.AggFunc, exp.RowNumber)  # sqlglot's other window functions (rank, lag, ...) are AggFuncs
+_PASSED = (exp.Paren, exp.Filter, exp.IgnoreNulls, exp.RespectNulls, exp.WithinGroup)
+
+
+def check_over(column: exp.Expression, spark: bool, shown: str | None = None) -> bool:
+    """Refuse (ValueError) what Spark refuses before ``.over(w)``: a column that isn't one aggregate or window
+    function call (WR-934; DuckDB stopped with a parser error), or DISTINCT in the call. ``spark`` says
+    ``column`` is F.expr's Spark SQL as read; otherwise it is a DataFrame column's DuckDB SQL, where only a
+    top that isn't a function call is checked (an engine wrapper such as COALESCE(list(...), []) is a call,
+    and over_wrapped places OVER inside it). ``shown`` is the text the notebook wrote, for the message.
+    True when the top is one aggregate or window function sqlglot knows."""
+    top = column
+    while isinstance(top, _PASSED):
+        top = top.this
+    # a call Spark may window; an unknown name is left to run, as is any(x) (sqlglot reads it as ANY (...))
+    if isinstance(top, (*_WINDOWED, exp.Anonymous, exp.Any)):
+        if spark:
+            check_distinct(exp.Window(this=top))
+        return isinstance(top, _WINDOWED)
+    if not spark and isinstance(top, exp.Func):  # F.skewness's own CASE wrapper looks like F.abs(F.sum(x)) here
+        return False
+    shown = shown or column.sql("spark" if spark else "duckdb")
+    if any(True for _ in top.find_all(*_WINDOWED)):
+        raise ValueError(AGGREGATE_INSIDE.format(expr=shown))
+    if not any(True for _ in top.find_all(exp.Anonymous)):  # an unknown call inside could be an aggregate
+        raise ValueError(NOT_WINDOWED.format(expr=shown))
+    return False
+
+
 def check_windows(statement: exp.Expression) -> exp.Expression:
     """Refuse (ValueError) a window Spark stops on, and mark the query's own windows, before other
     rewrites write theirs (monotonically_increasing_id's row_number() OVER ())."""
@@ -252,6 +294,8 @@ def check_windows(statement: exp.Expression) -> exp.Expression:
         _check_frame_order(window)
         check_distinct(window)
         func = window.this
+        if isinstance(func, exp.Filter) and not window.meta.get("kf_own_window"):
+            raise ValueError(filtered_window(func.this))
         inner = func.this if isinstance(func, (exp.IgnoreNulls, exp.RespectNulls, exp.WithinGroup)) else func
         whole = _WHOLE_PARTITION.get(type(inner)) if isinstance(inner, exp.AggFunc) else None
         if whole is not None and not window.meta.get("kf_own_window"):
@@ -268,6 +312,14 @@ def check_windows(statement: exp.Expression) -> exp.Expression:
         if why:
             raise ValueError(why)
     return statement
+
+
+def filtered_window(call: exp.Expr) -> str:
+    """The refusal of ``call`` FILTER (...) OVER (...) (WR-1050), named as Spark names the aggregate."""
+    while isinstance(call, (exp.IgnoreNulls, exp.RespectNulls, exp.Filter)):
+        call = call.this
+    name = call.meta.get("fd_spark_name") or (call.sql_name() if isinstance(call, exp.Func) else call.sql("spark"))
+    return FILTERED_WINDOW.format(name=str(name).lower())
 
 
 def _check_whole_partition(window: exp.Window, name: str) -> None:
@@ -412,14 +464,18 @@ def _first_aggregate(text: str, start: int = 0) -> tuple[int, int] | None:
     return None
 
 
-def over_wrapped(text: str, window: str) -> str | None:
+def over_wrapped(text: str, window: str, one_call: bool = False) -> str | None:
     """``text`` with ``OVER (window)`` put on the aggregate inside one of this engine's wrappers (_ours),
-    or None when ``text`` isn't one: a bare aggregate takes OVER at its end, and anything else is left as it was."""
+    or None when ``text`` isn't one: a bare aggregate takes OVER at its end, and anything else is left as it was.
+    ``one_call`` says the notebook wrote one aggregate call (F.expr's Spark SQL, checked by check_over), so
+    any wrapper around the only aggregate in ``text`` is this engine's, such as F.expr("count_if(x)")'s
+    cast to BIGINT (WR-934)."""
     span = _first_aggregate(text)
     if span is None:
         return None
     start, end = span
-    if end == len(text) or not _ours(text[:start], text[start:end], text[end:]) or _first_aggregate(text, end):
+    if end == len(text) or _first_aggregate(text, end) or not (
+            one_call or _ours(text[:start], text[start:end], text[end:])):
         return None
     return f"{text[:end]} OVER ({window}){text[end:]}"
 

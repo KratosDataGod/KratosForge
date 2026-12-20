@@ -14,7 +14,7 @@ The result is a new approach to Fabric development:
 
 **Build locally. Execute anywhere. Store once in OneLake. Consume everywhere in Fabric.**
 
-KratosForge isn't replacing Microsoft Fabric. It's extending it, giving developers and organizations greater flexibility, control over compute costs, and the freedom to use their own infrastructure while taking full advantage of the Fabric ecosystem.
+KratosForge works alongside Microsoft Fabric and extends it, giving developers and organizations greater flexibility, control over compute costs and the freedom to use their own infrastructure while taking full advantage of the Fabric ecosystem.
 
 ## Read next
 

@@ -1,4 +1,4 @@
-/// Filters sales by order date (active relationship to Sales[OrderDate]).
+/// Filters sales by order date (active relationship to Sales[OrderDate]). In option A it also filters by ship date, through the inactive relationship and USERELATIONSHIP.
 table Date
 	lineageTag: 7f0c2b0e-2d1a-4c55-9a51-0f3c1a7d0b02
 

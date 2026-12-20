@@ -71,6 +71,14 @@ PySpark: `from_json` takes the options its SQL function takes, and `from_csv` re
 character) and mode `PERMISSIVE`. It stops on any other `from_csv` option by name, in SQL too. `schema_of_csv`
 stops, since this PC doesn't infer a CSV schema the way Spark does.
 
+The higher-order functions take a Python lambda, as in PySpark (WR-1053): `transform` (with the element's
+0-based position as an optional second argument), `filter`, `exists`, `forall`, `aggregate` and `reduce` (with
+an optional finish function), `zip_with`, `transform_keys`, `transform_values`, `map_filter`, `map_zip_with`, and
+`array_sort` with a comparator. The lambda is built from Column methods and `F` functions, and it can use other
+columns of the row. A struct field read in the lambda (`lambda r: r.price`) gives Spark's values, but its column
+name shows the field as `[price]`, where Spark writes `.price`. Give the column a name with `.alias(...)` if
+that matters.
+
 ## DataFrame methods
 
 `freqItems` (and `df.stat.freqItems`) lists, for each column, the values in at least `support` of the

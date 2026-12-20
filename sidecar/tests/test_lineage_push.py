@@ -282,8 +282,9 @@ def test_the_agent_passes_its_agent_toml_hosts(stubbed, monkeypatch):  # noqa: F
     monkeypatch.setattr(stubbed, "_after_run", lambda *a: None)
     monkeypatch.setattr(lineage_push, "send", lambda *a, **k: seen.append(k))
     stubbed.config = dataclasses.replace(stubbed.config, lineage_hosts=["lineage.contoso.com"])
+    stubbed.lineage_audit = trail = object()
     stubbed.run_environment("dev", ["silver.orders"])
-    assert seen == [{"agent_hosts": ["lineage.contoso.com"]}]
+    assert seen == [{"agent_hosts": ["lineage.contoso.com"], "audit": trail}]  # and its audit trail (WR-450)
 
 
 def test_agent_toml_reads_lineage_hosts_as_lower_case_names(tmp_path):

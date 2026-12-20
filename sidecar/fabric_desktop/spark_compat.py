@@ -400,7 +400,8 @@ def percentile_approx(col: Any, percentage: Any, accuracy: int = 10000) -> Colum
             raise ValueError(_PERCENTAGE_RANGE.replace("percentile()", "percentile_approx()").format(value=p))
     if accuracy != 10000:
         print("Note: percentile_approx's accuracy is ignored on this PC; DuckDB's approximation is used.")
-    return _call(f"percentile_approx({{0}}, {_lit(given if many else given[0])})", col)
+    none = " FILTER (WHERE FALSE)" if many and not given else ""  # [] is NULL in Spark, DuckDB's [] (WR-199)
+    return _call(f"percentile_approx({{0}}, {_lit(given if many else given[0])}){none}", col)
 
 
 def median(col: Any) -> Column:
@@ -433,7 +434,8 @@ def percentile(col: Any, percentage: Any, frequency: Any = 1) -> Column:
     if not (value.lower().startswith("median(") and value.endswith(")")):  # DuckDB wrote it back another way
         raise ValueError(f"percentile() of {_name_of(col)} couldn't be written for DuckDB here, so nothing ran. "
                          "Write it as percentile() in spark.sql() instead.")
-    return _sql(f"quantile_cont({value[len('median('):-1]}, {duck})").alias(f"percentile({_name_of(col)}, {spark_name}, 1)")
+    none = " FILTER (WHERE FALSE)" if many and not given else ""  # [] is NULL in Spark, DuckDB's [] (WR-199)
+    return _sql(f"quantile_cont({value[len('median('):-1]}, {duck}){none}").alias(f"percentile({_name_of(col)}, {spark_name}, 1)")
 
 
 _PERCENTILE_FREQUENCY = ("percentile() with a frequency other than 1 isn't supported on this PC, so nothing ran. It "

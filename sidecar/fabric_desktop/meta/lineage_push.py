@@ -9,7 +9,7 @@ Only HTTPS, and an address can't hold a user name, password, query, ; part or fr
 kept in the project's files. Nor can it be this PC or a private network address. The project only names the
 address: each PC decides whether it may be reached. In the app the person says yes to a host once (Allow on the
 run's result, kept as ``lineage_hosts`` in this PC's settings); an agent sends only to the hosts agent.toml lists
-(``agent.lineage_hosts``); and IT's policy ``allow_lineage_send = false`` stops both. After a run on this PC, each table it finished (ok or failed) gets the same RunEvent the
+(``agent.lineage_hosts``) and, when IT's policy sets ``lineage_hosts``, only to those on both lists; and IT's policy ``allow_lineage_send = false`` stops both. After a run on this PC, each table it finished (ok or failed) gets the same RunEvent the
 Downloads export writes (meta/openlineage.py): the run's id, result and time, the table's name and where it
 is kept, the tables it read (addresses cleaned of passwords, keys and query text), column names and types,
 column lineage and derive expressions. Never row data, file contents, tokens or email addresses.
@@ -17,12 +17,17 @@ column lineage and derive expressions. Never row data, file contents, tokens or 
 Sending never fails or holds up a run: the tables are written before anything is sent, every error is
 caught, each post has a deadline for the whole request (not only for each read), the run's sends together have
 one too, and once the catalog can't be reached or is too slow the rest of that run's events aren't tried. What happened is said on each result (``lineage`` and ``lineage_message``).
+
+Each run that had something to send also adds one ``lineage_send`` line to the audit trail of the app or agent
+that ran it (WR-450): the catalog's host, how many tables' events were sent and how many weren't, and why not. A
+policy or host refusal is recorded too, so the trail shows every host this PC sent run lineage to, or would have.
 """
 
 from __future__ import annotations
 
 import ipaddress
 import json
+import logging
 import socket
 import threading
 import time
@@ -36,6 +41,7 @@ TIMEOUT = (3, 5)  # connect, read: seconds
 POST_SECONDS = 10.0  # the whole of one post, however slowly the catalog answers
 RUN_SECONDS = 30.0  # all of one run's posts together
 OFF_BY_POLICY = "Your organization's policy turns off sending lineage, so nothing was sent."
+_log = logging.getLogger(__name__)
 _GONE = ("ConnectionError", "ConnectTimeout", "ReadTimeout", "Timeout", "SSLError", "ProxyError")
 
 
@@ -107,6 +113,12 @@ def _policy_allows() -> bool:
     return app_settings.value("allow_lineage_send") is not False
 
 
+def _hosts_set_by_it() -> bool:
+    """Whether the organization's policy sets this PC's lineage hosts, so the person can't add one."""
+    from .. import app_settings
+    return app_settings.load()["lineage_hosts"]["source"] == "policy"
+
+
 def pc_hosts() -> list[str]:
     """The catalog hosts the person said yes to on this PC (app settings ``lineage_hosts``)."""
     from .. import app_settings
@@ -129,10 +141,11 @@ def allow_host(host: str) -> list[str]:
 
 
 def send(project: Any, env: str, store: Any, results: list[dict[str, Any]], http: Any = None,
-         agent_hosts: Iterable[str] | None = None) -> None:
+         agent_hosts: Iterable[str] | None = None, audit: Any = None) -> None:
     """Post the OpenLineage event of each run in ``results`` to the environment's catalog address, when one is
     set and this PC may reach it, and say on each result whether it went. ``agent_hosts``: an agent's
-    agent.lineage_hosts, used instead of this PC's lineage_hosts. Never raises: a run's tables are already
+    agent.lineage_hosts, used instead of this PC's lineage_hosts. ``audit``: the AuditLog the run's
+    ``lineage_send`` line goes to (None: none is written). Never raises: a run's tables are already
     written."""
     try:
         _send(project, env, store, results, http, agent_hosts)
@@ -140,6 +153,29 @@ def send(project: Any, env: str, store: Any, results: list[dict[str, Any]], http
         for r in results:
             if r.get("status") in ("ok", "failed") and "lineage" not in r:
                 r["lineage"], r["lineage_message"] = "not sent", f"The lineage event wasn't sent ({type(exc).__name__})."
+    if audit is not None:
+        _record(audit, project, env, results)
+
+
+MAX_REASONS = 5  # distinct reasons a lineage_send line keeps: one run's results rarely give more than two
+
+
+def _record(audit: Any, project: Any, env: str, results: list[dict[str, Any]]) -> None:
+    """One ``lineage_send`` audit line for a run that had events for a catalog: nothing when no address is
+    set or no table finished. A line that can't be written is logged, never raised: the run is written."""
+    try:
+        url = url_for(project, env)
+        tried = [r for r in results if r.get("lineage") in ("sent", "not sent")]
+        if not url or not tried:
+            return
+        sent = sum(1 for r in tried if r["lineage"] == "sent")
+        reasons = sorted({str(r.get("lineage_message") or "") for r in tried if r["lineage"] != "sent"} - {""})
+        audit.record("lineage_send", "ok" if sent == len(tried) else "error", 0.0,
+                     {"env": env, "catalog_host": _host(url), "tables": len(tried), "sent": sent,
+                      "not_sent": len(tried) - sent, "reasons": reasons[:MAX_REASONS]},
+                     reason="" if sent == len(tried) else "partial" if sent else "failed")
+    except Exception:  # noqa: BLE001  # silent-ok: logged; a run never fails on its lineage record
+        _log.exception("Couldn't record where run lineage was sent")
 
 
 def _refuse(finished: list[dict[str, Any]], message: str, host: str = "") -> None:
@@ -159,6 +195,10 @@ def _send(project: Any, env: str, store: Any, results: list[dict[str, Any]], htt
     if not _policy_allows():
         return _refuse(finished, OFF_BY_POLICY)
     if agent_hosts is not None:
+        if _hosts_set_by_it() and host not in pc_hosts():  # IT's list binds agents too (WR-451)
+            from .. import app_settings
+            return _refuse(finished, f"{host} isn't one of the catalogs your organization lets this PC send lineage to, "
+                                     f"so nothing was sent. {app_settings.ask_it('lineage_hosts')}")
         if host not in {str(h).strip().rstrip(".").lower() for h in agent_hosts}:
             return _refuse(finished, f"{host} isn't in agent.lineage_hosts in agent.toml, so nothing was sent. Add it there to send lineage to it.")
     elif host not in pc_hosts():

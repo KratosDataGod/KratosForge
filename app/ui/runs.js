@@ -106,11 +106,11 @@ function runsContent(nb) {
   const body = h("div", { class: "prove-body" });
   const going = nbRunsUnfinished(r.rows);
   body.append(h("div", { class: "row wrap" },
-    h("span", { class: "muted small grow" }, r.rows ? nbRunsSummary(r.rows) : "Reading runs..."),
+    h("span", { class: "muted small grow" }, r.rows ? nbRunsSummary(r.rows) : "Reading runs…"),
     btn("Refresh", "restart", () => loadRuns(nb, false), "tool outline small", { disabled: r.refreshing }),
     going ? btn("Refresh status", "sync", () => loadRuns(nb, true), "tool outline small",
       { disabled: r.refreshing, title: "Ask Fabric how the runs still going are doing. Starts nothing." }) : null));
-  if (r.refreshing) body.append(h("div", { class: "prove-banner" }, h("span", { class: "spinner", "aria-hidden": "true" }), "Asking Fabric for the latest status..."));
+  if (r.refreshing) body.append(h("div", { class: "prove-banner" }, h("span", { class: "spinner", "aria-hidden": "true" }), "Asking Fabric for the latest status…"));
   if (r.problem) body.append(h("div", { class: "problems" }, r.problem));
   if (r.rows && !r.rows.length) body.append(runsEmpty());
   for (const run of r.rows || []) body.append(runRow(nb, run));

@@ -297,7 +297,7 @@ test("a refused test run says why and the summary stops saying it's running", { 
   await page().getByRole("button", { name: "Run tests" }).click();
   assert.match(await toastText(), /pytest couldn't import transforms/);
   await page().locator(".tests-summary").getByText("1 failing").waitFor();
-  assert.strictEqual(await page().getByText("Running the tests...").count(), 0);
+  assert.strictEqual(await page().getByText("Running the tests…").count(), 0);
 });
 
 test("with no test files, Tests isn't run and says how to add one", { skip }, async () => {

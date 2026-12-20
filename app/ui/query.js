@@ -876,7 +876,7 @@ function renderQuery() {
     if (!query.trim()) return;
     const name = await askText("Save as table", `Table name in ${ref.name}, written with the full query result`, "query_result", "Save");
     if (!name) return;
-    toast(`Writing ${name}...`);
+    toast(`Writing ${name}…`);
     let out = await attempt(() => rpc("save_sql", { query, lakehouse_ref: ref, table: name, dialect: tab.dialect }), "Could not save the table");
     if (out?.prod) {  // a workspace marked Prod: every write waits for the workspace's typed name (WR-249)
       const ws = out.prod, exists = out.exists;
@@ -1008,7 +1008,7 @@ function renderQuery() {
       { label: "Open in a new tab", run: () => openTab(`${o.name} (definition)`, wh ? `${whScriptHeader(ref, "CREATE")}${text}` : text) },
       { label: "Show in Explorer", run: () => showInExplorer(o) },
     ];
-    peek.show({ title, kind, text: wh && o.type !== "U" ? `Reading the definition of ${title}...` : "" });
+    peek.show({ title, kind, text: wh && o.type !== "U" ? `Reading the definition of ${title}…` : "" });
     try {
       const text = !wh ? sqlLakehouseCreate(o, await provider.columns(o))
         : o.type === "U" ? whCreateTable(o, p.catalog.cols[`${o.schema}.${o.name}`] || [])
@@ -1085,7 +1085,7 @@ function renderQuery() {
 
   function drawTables() {
     if (!p.tables) {
-      tablesBox.replaceChildren(h("div", { class: "tree-row muted" }, "Loading tables..."));
+      tablesBox.replaceChildren(h("div", { class: "tree-row muted" }, "Loading tables…"));
       return;
     }
     const rows = [];
@@ -1113,7 +1113,7 @@ function renderQuery() {
             } : null },
             icon("table", 15), h("span", { class: "label" }, t))));
         if (open) {
-          if (!p.cols[name]) rows.push(h("div", { class: "tree-row muted", style: "padding-left:52px" }, "Loading..."));
+          if (!p.cols[name]) rows.push(h("div", { class: "tree-row muted", style: "padding-left:52px" }, "Loading…"));
           for (const c of p.cols[name] || []) {
             rows.push(h("button", { class: "tree-row sql-col", title: `Insert ${c.name}`,
               onclick: () => insertAtCursor(sqlQuoteIdent(c.name, tab.dialect)) },
@@ -1201,10 +1201,10 @@ function renderQuery() {
     const st = busy && !ex ? "queued" : ex?.state;
     const pill = st ? SQL_STATE[st] : ["", "Not run"];
     let msg = "Press Run to see results";
-    if (st === "queued" && !ex) msg = wh ? "Starting..." : "Starting on this PC...";
+    if (st === "queued" && !ex) msg = wh ? "Starting…" : "Starting on this PC…";
     else if (st === "queued" && wh) msg = "Waiting to start: finding the warehouse's SQL connection in Fabric, or another query is still running";
     else if (st === "queued") msg = "Waiting for another query to finish (Settings > Advanced > SQL queries sets how many run at once)";
-    else if (st === "completed" && !r && busy) msg = "Reading the first page...";
+    else if (st === "completed" && !r && busy) msg = "Reading the first page…";
     else if (st === "running" || st === "cancelling") {
       msg = `${ex.seconds} s ${where}${m && ex.statement ? ` · statement ${ex.statement} of ${m.units.length}` : ""}` +
         `${ex.rows ? ` · ${ex.rows.toLocaleString()} rows so far` : ""}`;
@@ -1259,7 +1259,7 @@ function renderQuery() {
       r && r.columns.length ? btn("Filter", null, toggleFilter, `tool small${tab.grid?.filterOn ? " toggled" : ""}`,
         { "aria-pressed": String(!!tab.grid?.filterOn),
           title: "A filter box under each column. Filters and sort apply to every row of the result on this PC; nothing runs again." }) : null,
-      r && r.columns.length ? btn("Columns...", null, columnsDialog, "tool small",
+      r && r.columns.length ? btn("Columns…", null, columnsDialog, "tool small",
         { title: "Show, hide and reorder the grid's columns" }) : null,
       copyMenu,
       exportMenu,
@@ -1279,7 +1279,7 @@ function renderQuery() {
       grid.replaceChildren(renderQueryProfile({ qprofile: tab.localProfile ||= { data: null, busy: false, error: null, gone: false },
         fetch: () => localExplain("profile") }));
     } else if (view === "plan") {
-      grid.replaceChildren(tab.planning ? h("p", { class: "muted-text", style: "padding:12px 16px" }, "Asking Fabric for the estimated plan...")
+      grid.replaceChildren(tab.planning ? h("p", { class: "muted-text", style: "padding:12px 16px" }, "Asking Fabric for the estimated plan…")
         : sqlPlanView(tab.plan));
     } else if (view === "messages") {
       grid.replaceChildren(sqlMessages(ex, tab, wh ? `${ref.name}${ref.workspace_name ? ` (${ref.workspace_name})` : ""} · in Fabric` : `${ref.name} · on this PC`));
@@ -1832,7 +1832,7 @@ function renderQuery() {
     };
     const keep = () => { tab.disk = { ...d, version: now.version || "", saved: null }; saveQueryTabs(); renderQuery(); };
     if (!now.exists) {
-      diskNote.replaceChildren(h("span", null, h("b", null, `${d.name} isn't on this PC any more.`), " Save as .sql... keeps this tab in a file."));
+      diskNote.replaceChildren(h("span", null, h("b", null, `${d.name} isn't on this PC any more.`), " Save as .sql… keeps this tab in a file."));
     } else if (now.version !== d.version) {
       const at = now.changed ? timeText(new Date(now.changed * 1000)) : "";
       diskNote.replaceChildren(h("span", null, h("b", null, `${d.name} changed on this PC`), at ? ` (another program saved it at ${at}). ` : ". ",
@@ -1843,8 +1843,8 @@ function renderQuery() {
     diskNote.setAttribute("role", "alert");
   };
   p.checkDisk = checkDisk;
-  const fileButtons = () => filesOn ? [btn("Open .sql...", "folderOpen", openDisk, "tool", { title: "Open a .sql file on this PC in a new tab" }),
-    btn("Save as .sql...", null, () => saveDisk(true), "tool", { title: "Save this tab as a .sql file on this PC. The tab then saves to that file." })] : [];
+  const fileButtons = () => filesOn ? [btn("Open .sql…", "folderOpen", openDisk, "tool", { title: "Open a .sql file on this PC in a new tab" }),
+    btn("Save as .sql…", null, () => saveDisk(true), "tool", { title: "Save this tab as a .sql file on this PC. The tab then saves to that file." })] : [];
   // WH-11: the warehouse's project in Git, on the explorer's Project tab. A file opens in its own
   // tab, or in the tab that already holds it; Save writes it back.
   const openProjectFile = async (f, project) => {

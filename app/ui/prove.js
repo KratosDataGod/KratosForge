@@ -214,7 +214,7 @@ async function followProof(nb, id) {
 
 async function cancelProof(nb) {
   await attempt(() => rpc("prove_cancel", { id: nb.prove.record.id }), "Could not cancel the proof");
-  toast("Cancelling the proof...");
+  toast("Cancelling the proof…");
 }
 
 // ---------- the panel ----------
@@ -268,7 +268,7 @@ function proveCheck(nb) {
     return body;
   }
   if (!p.check) {
-    body.append(h("span", { class: "muted" }, "Checking the notebook..."));
+    body.append(h("span", { class: "muted" }, "Checking the notebook…"));
     return body;
   }
   const c = p.check.check;

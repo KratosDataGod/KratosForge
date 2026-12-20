@@ -165,7 +165,7 @@ function diagramSummary(tables, edges, shownOf, total, kind = "warehouse") {
 // Promise<[{ schema, name, columns }]>, keys() -> Promise<{ pks, fks }> (warehouse only), reveal({ schema, name }) }.
 async function openSqlDiagram(source) {
   const view = { schema: source.schemas[0], fit: true, svg: "", tables: [], edges: [], keys: { pks: {}, fks: [] }, total: 0 };
-  const status = h("span", { class: "muted-text small", role: "status" }, "Reading tables...");
+  const status = h("span", { class: "muted-text small", role: "status" }, "Reading tables…");
   const holder = h("div", { class: "sql-diagram" });
   const problem = h("p", { class: "fail-text small", role: "alert" });
   const pick = source.schemas.length > 1 ? h("select", { "aria-label": "Schema", onchange: (e) => { view.schema = e.target.value; load(); } },
@@ -175,7 +175,7 @@ async function openSqlDiagram(source) {
   const save = btn("Export as SVG", "save", exportSvg, "tool outline small", { disabled: true });
   let keysRead = null;
   async function load() {
-    status.textContent = "Reading tables...";
+    status.textContent = "Reading tables…";
     problem.textContent = "";
     save.disabled = true;
     try {

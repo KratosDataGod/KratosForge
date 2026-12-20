@@ -48,7 +48,7 @@ async function renderPlatform() {
   const envSeg = h("div", { class: "row tight platform-env" }, h("span", { class: "muted-text small" }, "Environment"),
     h("div", { class: "seg", role: "group", "aria-label": "Environment" },
       MESH_ENVS.map((env) => h("button", { class: p.env === env ? "on" : null, onclick: () => { p.env = env; render(); } }, ENV_LABEL[env]))));
-  const who = h("p", { class: "sub" }, "Loading...");
+  const who = h("p", { class: "sub" }, "Loading…");
   // The page layout every tabbed page shares (docs/ui-guidelines.md): title, tabs, then the view row with
   // the environment on the left and Refresh on the right. Only Overview, the landing zone and business
   // keys are kept per environment; the glossary, governance and audit are organization-wide, so they
@@ -388,7 +388,7 @@ function moveLandingCard(l, rerender) {
 async function landingSetupDialog(l, done) {
   if (!state.user && !(await signIn())) return;
   const name = h("input", { value: l.landing?.workspace_name || l.default_landing_name });
-  const capacity = h("select", {}, h("option", { value: "" }, "Loading capacities..."));
+  const capacity = h("select", {}, h("option", { value: "" }, "Loading capacities…"));
   showDialog("Move to one landing workspace", h("div", {},
     h("p", { class: "text" }, "Today each environment has its own LH_Landing. This creates the workspace below with one Shared zone, LH_Landing, and records it in the catalog. Shared sources keep reading each environment's own LH_Landing until you choose Switch reads to the landing workspace, so runs keep working while you copy files over."),
     h("label", { class: "field" }, "Workspace", name), h("label", { class: "field" }, "Capacity", capacity),
@@ -399,7 +399,7 @@ async function landingSetupDialog(l, done) {
       const ws = name.value.trim() || l.default_landing_name;
       const cap = capacity.value;
       if (!(await confirmDialog(`Create ${ws}?`, `This creates the workspace ${ws} in Fabric${cap ? "" : " with no capacity"} (or uses the one with that name), and its lakehouse LH_Landing, then records the Shared zone in the catalog. Files aren't copied and nothing is deleted.`, "Create"))) return;
-      const steps = h("div", {}, h("p", { class: "muted-text" }, "Setting up the landing workspace..."));
+      const steps = h("div", {}, h("p", { class: "muted-text" }, "Setting up the landing workspace…"));
       showDialog("Move to one landing workspace", steps, [btn("Close", null, () => { closeDialog(); done(); }, "tool primary")]);
       const res = await attempt(() => rpc("platform_landing_setup", { workspace_name: ws, capacity_id: cap }), "Landing workspace not set up");
       if (!res) { steps.replaceChildren(h("p", { class: "fail-text" }, "Nothing was set up.")); return; }
@@ -418,7 +418,7 @@ async function landingSetupDialog(l, done) {
 // The Copy job a request made for this source (scale plan 4.1, Preview).
 function copyJobLine(s) {
   const j = s.copy_job;
-  const run = btn("Run now...", null, async () => {
+  const run = btn("Run now…", null, async () => {
     if (!(await confirmDialog(`Run ${j.name} now?`, `It copies ${j.tables} table${j.tables === 1 ? "" : "s"} into the landing zone in Fabric. It uses capacity, and the gateway reads the source.`, "Run now"))) return;
     if (!(await riskGate({ id: `fabric:${j.workspace_id}:${j.id}`, action: "run_item", title: `Run ${j.name} now?`, runLabel: "Run now" }))) return;
     if (await platformCall("run_fabric_item_now", { workspace_id: j.workspace_id, item_id: j.id, job_type: "Execute", name: j.name, item_type: "CopyJob" }, "Not started"))
@@ -431,7 +431,7 @@ function copyJobLine(s) {
 }
 
 function sourceDetail(s, l, rerender) {
-  const files = h("div", {}, h("p", { class: "muted-text small" }, "Loading files..."));
+  const files = h("div", {}, h("p", { class: "muted-text small" }, "Loading files…"));
   platformCall("platform_landing_files", { env: l.env, source: s.name, limit: 8 }).then((fs) => {
     if (!fs) return;
     files.replaceChildren(fs.length ? h("table", { class: "mini" }, h("thead", {}, h("tr", {}, ["File", "Size", "Landed"].map((x) => h("th", {}, x)))),
@@ -587,7 +587,7 @@ async function sourceRequestDialog(target, done) {
   const hours = h("input", { value: "24", inputmode: "decimal", "aria-label": "Expected every (hours)" });
   const why = h("textarea", { rows: 2, placeholder: "What it's for", "aria-label": "Why" });
   const withJob = h("input", { type: "checkbox", checked: true });
-  const conn = h("select", { "aria-label": "Fabric connection" }, h("option", { value: "" }, "Reading your connections..."));
+  const conn = h("select", { "aria-label": "Fabric connection" }, h("option", { value: "" }, "Reading your connections…"));
   const time = h("input", { value: "02:00", placeholder: "02:00", "aria-label": "Time of day (UTC)" });
   const tables = h("div", { class: "src-tables" });
   const addRow = (t = {}) => {
@@ -809,7 +809,7 @@ function newRequestDialog(done, start = "workspace", prefill = {}) {
   let read = null;
   const pick = async (kind) => {
     grid.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.kind === kind)));
-    box.replaceChildren(loading("Loading..."));
+    box.replaceChildren(loading("Loading…"));
     read = await REQUEST_FORMS[kind](box, kind === start ? prefill : {});
   };
   const grid = h("div", { class: "req-kinds", role: "group", "aria-label": "What you need" }, NEW_REQUEST_KINDS.map(([k, title, sub]) =>
@@ -1111,7 +1111,7 @@ const REQUESTS_HOW = {
 
 async function renderMeshOrgDomainsTab(body) {
   const here = () => state.view === "metadata" && state.meta.tab === "domains" && body.isConnected;
-  body.replaceChildren(loading("Reading the platform's domains..."));
+  body.replaceChildren(loading("Reading the platform's domains…"));
   // Admin buttons need to know who you are; Platform reads it too, so it's kept for both.
   if (!platformPage.me) {
     const who = workspacesWho();  // app.js
@@ -1277,7 +1277,7 @@ async function renderDataProducts() {
   meshChrome({ actions: previewShown() ? btn("Ask for data", null, () => newRequestDialog(null, "data"), "tool primary") : null, views: null, tools: null });
   if (pp.open && previewShown()) return renderProductTrust(pp.open);
   pp.open = null;
-  const list = h("div", {}, loading("Loading data products..."));
+  const list = h("div", {}, loading("Loading data products…"));
   const search = h("input", { class: "catalog-search", placeholder: "Search products, ports and owners", value: pp.query, "aria-label": "Search data products" });
   productsView(h("div", { class: "monitor onelake mesh-products" }, withHowItWorks(
     h("section", { class: "card pad" }, list),
@@ -1496,7 +1496,7 @@ async function renderProductTrust(p) {
     endorsement.replaceChildren(h("b", {}, "Endorsement"), why);
   };
   const scan = async () => {
-    endorsement.querySelectorAll(".trust-scan").forEach((a) => { a.textContent = "Scanning..."; });
+    endorsement.querySelectorAll(".trust-scan").forEach((a) => { a.textContent = "Scanning…"; });
     try {
       const res = await rpc("platform_scan_endorsement", { product_id: p.id });
       const missed = res.not_reported?.length ? ` Fabric's scan didn't report ${res.not_reported.join(", ")}, so it stays unknown.` : "";

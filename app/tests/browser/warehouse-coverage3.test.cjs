@@ -74,7 +74,7 @@ test("a catalog query that waits in the queue and reads two pages gives the defi
   assert.match(altered[0][1], /ALTER PROCEDURE dbo\.usp_Slow\nAS\nSELECT 1;\n$/);
   const id = [...runs.keys()].at(-1);
   assert.strictEqual(runs.get(id).step, 2, "it asked for the status until it completed");
-  assert.match(await toastText(), /Reading the definition of usp_Slow\.\.\./);
+  assert.match(await toastText(), /Reading the definition of usp_Slow…/);
   assert.deepStrictEqual(app.errors, []);
 });
 

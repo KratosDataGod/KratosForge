@@ -104,20 +104,20 @@ test("the table is the SQL page's grid: select and copy cells, open a value, res
   assert.strictEqual(await side.locator("pre").textContent(), "row 2497");
   await page().keyboard.press("Escape");
   await side.waitFor({ state: "detached" });
-  // Columns... hides a column; a header's edge resizes one.
+  // Columns… hides a column; a header's edge resizes one.
   const heads = async () => (await out.locator("thead th .th-sort").allTextContents()).map((t) => t.replace(/ [▲▼]$/, ""));
-  await out.getByRole("button", { name: "Columns...", exact: true }).click();
+  await out.getByRole("button", { name: "Columns…", exact: true }).click();
   const dialog = page().getByRole("dialog", { name: "Columns" });
   await dialog.getByRole("checkbox", { name: /^n\b/ }).uncheck();
   await dialog.getByRole("button", { name: "Done" }).click();
   assert.deepStrictEqual(await heads(), ["name"]);
-  await out.getByText("1 column is hidden. Columns... shows it.").waitFor();
+  await out.getByText("1 column is hidden. Columns… shows it.").waitFor();
   const th = out.locator('th[data-col="1"]');
   const w0 = (await th.boundingBox()).width;
   await th.locator(".sql-col-resize").focus();
   for (let k = 0; k < 2; k++) await page().keyboard.press("ArrowLeft");
   await page().waitForFunction((w) => Math.abs(document.querySelector('.table-output th[data-col="1"]').getBoundingClientRect().width - w) <= 2, w0 - 32);
-  await out.getByRole("button", { name: "Columns...", exact: true }).click();
+  await out.getByRole("button", { name: "Columns…", exact: true }).click();
   await dialog.getByRole("button", { name: "Show all" }).click();
   await dialog.getByRole("button", { name: "Done" }).click();
   assert.deepStrictEqual(await heads(), ["n", "name"]);

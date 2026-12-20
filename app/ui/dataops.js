@@ -39,7 +39,7 @@ async function compareDialog(name, leftEnv = "test", rightEnv = state.meta.env =
   const out = h("div", { class: "cmp-out" }, h("p", { class: "muted-text" }, "Pick two sides, then Compare. Dev against Test or Prod shows what a promote would change; an earlier version shows what the last run changed."));
   const run = async () => {
     const l = left.value(), r = right.value();
-    out.replaceChildren(h("p", { class: "muted-text" }, `Comparing ${sideLabel(l)} with ${sideLabel(r)}...`));
+    out.replaceChildren(h("p", { class: "muted-text" }, `Comparing ${sideLabel(l)} with ${sideLabel(r)}…`));
     const res = await attempt(() => rpc("meta_compare", { name, left_env: l.env, right_env: r.env, left_version: l.version, right_version: r.version }), "Could not compare");
     if (res) out.replaceChildren(compareResult(res));
     else out.replaceChildren(h("p", { class: "muted-text" }, "Nothing to show."));
@@ -114,7 +114,7 @@ function compareResult(res) {
 // What a promote will build differently in the target: tables whose logic changed since their
 // last good run there. Shown on each promote card, with a Compare for each changed table.
 function promoteImpact(source, target) {
-  const box = h("div", { class: "muted-text small" }, "Checking which tables change...");
+  const box = h("div", { class: "muted-text small" }, "Checking which tables change…");
   rpc("meta_promote_impact", { source, target }).then((res) => {
     if (res.problem) { box.replaceWith(h("p", { class: "muted-text small" }, `Can't read ${ENV_LABEL[target]} yet: ${friendlyError(res.problem).text}`)); return; }
     const changed = res.tables.filter((t) => t.state === "changed");
@@ -142,7 +142,7 @@ function promoteImpact(source, target) {
 // which commit, which engine, who and when, and whether the stored record still matches its id.
 function lastRelease(env, onChange = null) {
   if (!previewShown()) return null;
-  const box = h("div", { class: "muted-text small" }, `Reading the last release to ${ENV_LABEL[env]}...`);
+  const box = h("div", { class: "muted-text small" }, `Reading the last release to ${ENV_LABEL[env]}…`);
   rpc("meta_last_release", { env }).then((res) => {
     if (res.problem) { box.replaceWith(h("p", { class: "muted-text small" }, `Can't read ${ENV_LABEL[env]}'s releases yet: ${friendlyError(res.problem).text}`)); return; }
     const r = res.release;
@@ -154,7 +154,7 @@ function lastRelease(env, onChange = null) {
       : h("span", { class: "muted-text" }, "none (promoted before release records)");
     box.replaceWith(h("div", { class: "release-card dataops" },
       h("div", { class: "row" }, preview("releases", h("b", { class: "grow" }, `Last release to ${ENV_LABEL[env]}`)),
-        env !== "dev" ? preview("rollback", btn("Roll back...", "history", () => rollbackDialog(env, onChange), "tool link small")) : null),
+        env !== "dev" ? preview("rollback", btn("Roll back…", "history", () => rollbackDialog(env, onChange), "tool link small")) : null),
       row("Metadata version", h("span", { class: "mono" }, r.version || "")),
       row("Code", releaseCommitText(r)),
       r.engine_version ? row("Engine", `KratosForge ${r.engine_version}`, r.lock_hash ? h("span", { class: "muted-text" }, `, lock ${r.lock_hash.slice(0, 4)}…${r.lock_hash.slice(-4)}`) : null) : null,
@@ -193,7 +193,7 @@ async function rollbackDialog(env, onChange) {
     go.disabled = !ready();
     go.textContent = pick ? `Roll back ${ENV_LABEL[env]} to ${pick}` : "Roll back";
     if (!pick) { what.replaceChildren(); return; }
-    what.replaceChildren(h("p", { class: "muted-text small" }, "Working out what changes..."));
+    what.replaceChildren(h("p", { class: "muted-text small" }, "Working out what changes…"));
     const p = await metaCall("meta_rollback_preview", { env, version: pick }, "Preview not available");
     if (!p || p.to !== pick) return;
     const pills = { changed: ["wrn", "Logic changes"], removed: ["fail", "Removed"], new: ["info", "Comes back"], unreadable: ["neu", "Can't compare"] };
@@ -261,7 +261,7 @@ async function columnLineage(name, pick = null) {
       h("span", { class: "mono" }, col), h("span", { class: "muted-text small" }, `${LINEAGE_HOW[c.how] || c.how}, `),
       h("span", { class: `pill-s ${LINEAGE_PILL[c.label] || "neu"}` }, c.label))));
   const show = async (col) => {
-    detail.replaceChildren(h("p", { class: "muted-text" }, "Working it out..."));
+    detail.replaceChildren(h("p", { class: "muted-text" }, "Working it out…"));
     const r = await metaCall("meta_lineage", { name, column: col }, "Lineage not available");
     if (!r) return;
     const input = (i) => i.entity ? `${i.entity}.${i.column}` : `${i.value}${i.column ? ` (${i.column})` : ""}`;
@@ -277,7 +277,7 @@ async function columnLineage(name, pick = null) {
             s.note ? h("div", { class: "muted-text" }, s.note) : null,
             s.custom_may_change ? h("div", { class: "muted-text" }, `custom code may change it (${s.custom_may_change.join(", ")})`) : null]))))),
       h("div", { class: "row" }, h("b", { class: "grow" }, "Read further on"),
-        btn("Impact of a change...", null, () => { closeDialog(); impactDialog(name, col); }, "tool link small")),
+        btn("Impact of a change…", null, () => { closeDialog(); impactDialog(name, col); }, "tool link small")),
       r.downstream.length ? h("ul", { class: "gate-list small" }, r.downstream.map((d) => h("li", {},
         h("button", { class: "tool link small", onclick: () => { closeDialog(); openEntity(d.entity); } }, `${d.entity}.${d.column}`),
         ` (${LINEAGE_HOW[d.how] || d.how})`)))
@@ -330,7 +330,7 @@ async function impactDialog(name, pick = null) {
   let asked = 0;
   const draw = async () => {
     const mine = ++asked;
-    out.replaceChildren(h("p", { class: "muted-text small" }, "Working it out..."));
+    out.replaceChildren(h("p", { class: "muted-text small" }, "Working it out…"));
     const r = await metaCall("meta_impact", { name, column: colSel.value, change: changeSel.value }, "Impact not available");
     if (!r || mine !== asked) return;
     const first = r.items.find((i) => i.chain?.length > 1);
@@ -350,7 +350,7 @@ async function impactDialog(name, pick = null) {
       h("span", { class: "muted-text small" }, "From this project's lineage. Nothing runs and nothing changes.")),
     out,
     h("p", { class: "muted-text small" }, "Covers this project's tables, your Python, and the semantic model on its last layer. Notebooks outside a project aren't traced yet.")),
-    [btn("Export OpenLineage...", null, () => { closeDialog(); openLineageDialog(); }, "tool outline"), btn("Close", null, closeDialog, "tool outline")]);
+    [btn("Export OpenLineage…", null, () => { closeDialog(); openLineageDialog(); }, "tool outline"), btn("Close", null, closeDialog, "tool outline")]);
   overlay.querySelector(".dialog").classList.add("wide");
   draw();
 }
@@ -408,7 +408,7 @@ async function confirmContractChange(name, text) {
 // place to settle each difference. Decisions are written into the entity file.
 function driftCard(e) {
   const card = h("div", { class: "card pad dataops drift" }, h("div", { class: "row" }, h("b", { class: "grow" }, "Schema drift")),
-    h("p", { class: "muted-text small" }, "Checking the source..."));
+    h("p", { class: "muted-text small" }, "Checking the source…"));
   rpc("meta_drift", { name: e.name, env: state.meta.env }).then((d) => { if (card.isConnected) card.replaceWith(driftPanel(e, d)); })
     .catch((err) => card.lastChild.replaceWith(h("p", { class: "muted-text small" }, friendlyError(err).text)));
   return card;

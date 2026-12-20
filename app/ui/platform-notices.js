@@ -80,7 +80,7 @@ const PN_SEND = { teams: "Teams webhook", flow: "Power Automate flow", email: "E
 
 async function platformNoticesSection() {
   if (!previewShown()) return null;
-  const box = h("div", { class: "pn-settings" }, h("p", { class: "muted-text small" }, "Loading platform notices..."));
+  const box = h("div", { class: "pn-settings" }, h("p", { class: "muted-text small" }, "Loading platform notices…"));
   drawPlatformNotices(box);
   return box;
 }

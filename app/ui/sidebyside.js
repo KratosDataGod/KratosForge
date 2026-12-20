@@ -102,7 +102,7 @@ function sbsUpdate(nb, now) {
 
 async function cancelSideBySide(nb) {
   await attempt(() => rpc("side_by_side_cancel", { id: nb.sbs.id }), "Could not cancel");
-  toast("Cancelling the side-by-side run...");
+  toast("Cancelling the side-by-side run…");
 }
 
 // The last comparison of this notebook, when the notebook opens with the toggle on.

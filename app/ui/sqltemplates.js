@@ -218,7 +218,7 @@ function sqlTemplateDraftProblem(d) {
 // and an endpoint (it only reads) is offered only the templates that make sense there.
 // opts.draft() gives the current tab's SQL, offered when you write a new template.
 function openSqlTemplates(ref, open, opts = {}) {
-  let own = [], places = [{ id: "mine", label: "My templates" }], ownNote = "Reading your templates...";
+  let own = [], places = [{ id: "mine", label: "My templates" }], ownNote = "Reading your templates…";
   const fits = (t) => ref.kind !== "endpoint" || t.endpoint;
   const list = () => [...SQL_TEMPLATES, ...own].filter(fits);
   const groupNames = () => [...new Set([...SQL_TEMPLATE_GROUPS, ...own.filter(fits).map((t) => t.group)])]

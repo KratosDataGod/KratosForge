@@ -124,7 +124,7 @@ function dfDetail(ws) {
     h("button", { class: `tab${dfFlowPage.tab === id ? " active" : ""}`, role: "tab", "aria-selected": dfFlowPage.tab === id ? "true" : "false",
       onclick: () => { dfFlowPage.tab = id; render(); } }, label)));
   let body;
-  if (!detail) body = loading(`Reading ${d.name} from Fabric...`);
+  if (!detail) body = loading(`Reading ${d.name} from Fabric…`);
   else if (dfFlowPage.tab === "refreshes") {
     body = dfFlowPage.refreshes.error ? h("p", { class: "error-text" }, `Could not read refreshes: ${dfFlowPage.refreshes.error}`)
       : dfRefreshes(dfFlowPage.refreshes.refreshes || []);
@@ -170,7 +170,7 @@ async function renderDfDataflows() {
   pick.addEventListener("change", () => { const w = workspaces.find((x) => x.id === pick.value); if (w) dfListDataflows(w); });
   if (!ws) { fill(body, h("label", { class: "df-ws" }, "Workspace ", pick)); return; }
   const list = dfFlowPage.list;
-  const rows = !list ? loading(`Reading the dataflows in ${ws.displayName}...`)
+  const rows = !list ? loading(`Reading the dataflows in ${ws.displayName}…`)
     : list.error ? h("p", { class: "error-text" }, `Could not list dataflows: ${list.error}`)
     : !list.dataflows.length ? h("p", { class: "muted-text" }, `${ws.displayName} has no dataflows.`)
     : h("div", { class: "df-flow-list", role: "list" }, list.dataflows.map((d) => h("button", {

@@ -137,7 +137,7 @@ test("Remove sends exactly the environment and that one package, then follows th
   const from = app.calls.length;
   await pkgRow("scikit-learn").getByRole("button", { name: /Remove/ }).click();
   await dialog().locator(".dialog-actions .danger-solid").click();
-  await dialog().getByText("Removing...").waitFor();
+  await dialog().getByText("Removing…").waitFor();
   assert.deepStrictEqual(writes(from), [{ method: "environment_uninstall", params: { name: "Data science", packages: ["scikit-learn"] } }]);
   await dialog().getByText("Done.").waitFor({ timeout: 8000 });
   assert.match(await dialog().locator(".env-log").innerText(), /Removed scikit-learn/);
@@ -156,7 +156,7 @@ test("a failed install stops the poll and says why in a sentence", { skip }, asy
   await dialog().getByRole("button", { name: /Install/ }).click();
   await dialog().getByText("Install into Data science?").waitFor();
   await dialog().locator(".dialog-actions .tool.primary").click();
-  await dialog().getByText("Installing...").waitFor();
+  await dialog().getByText("Installing…").waitFor();
   assert.ok(await dialog().getByRole("button", { name: /Install/ }).isDisabled(), "Install waits while pip runs");
   await dialog().getByText("pip failed:").waitFor({ timeout: 8000 });
   const log = await dialog().locator(".env-log").innerText();
@@ -175,7 +175,7 @@ test("the poll stops when the dialog is closed", { skip }, async () => {
   await page().fill('.dialog input[aria-label="Packages to install"]', "polars-ds");
   await dialog().getByRole("button", { name: /Install/ }).click();
   await dialog().locator(".dialog-actions .tool.primary").click();
-  await dialog().getByText("Installing...").waitFor();
+  await dialog().getByText("Installing…").waitFor();
   await page().evaluate(() => closeDialog());
   await pause(2500);
   assert.strictEqual(count(from, "environment_job"), 0);

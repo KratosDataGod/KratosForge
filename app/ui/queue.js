@@ -63,7 +63,7 @@ function quRow(r) {
 }
 
 function queuePanel() {
-  const box = h("div", { class: "inc-panel" }, h("p", { class: "muted-text monitor-empty" }, "Reading queues..."));
+  const box = h("div", { class: "inc-panel" }, h("p", { class: "muted-text monitor-empty" }, "Reading queues…"));
   loadQueue(box);
   return h("div", { class: "mon-how" }, withHowItWorks(box, howItWorks("monitor.queue", {
     reads: "This PC's schedules, each agent's status record in the environments' LH_Meta, the Fabric jobs this app started as last checked, and the Fabric schedules Monitor > Fabric > Schedules last read. It makes no Fabric call of its own and never polls your tenant.",

@@ -66,11 +66,11 @@ function renderQueryProfile(o) {
     if (q.gone) return [h("div", { class: "more" }, "The kernel restarted since this result. Run the cell again to profile its query.")];
     const head = h("div", { class: "qprofile-head" }, h("b", {}, "Query profile"), h("span", { class: "muted-text grow" }, QPROFILE_NOTE));
     if (!q.data) {
-      head.append(btn(q.busy ? "Profiling..." : "Profile the query", "play", run, "tool primary small", { disabled: q.busy }));
+      head.append(btn(q.busy ? "Profiling…" : "Profile the query", "play", run, "tool primary small", { disabled: q.busy }));
       return [head, q.error ? h("div", { class: "more", role: "alert" }, q.error) : null];
     }
     const p = q.data;
-    head.append(btn(q.busy ? "Profiling..." : "Run again", null, run, "tool outline small", { disabled: q.busy }),
+    head.append(btn(q.busy ? "Profiling…" : "Run again", null, run, "tool outline small", { disabled: q.busy }),
       btn("Copy as text", "document", () => attempt(() => navigator.clipboard.writeText(qprofileText(p)).then(() => toast("Copied the query profile.")), "Could not copy"), "tool outline small"));
     const stat = (label, value) => h("div", { class: "qprofile-stat" }, h("span", {}, label), h("b", {}, value));
     const slowest = p.steps.reduce((m, s, i) => (s.seconds > (p.steps[m]?.seconds ?? -1) ? i : m), -1);

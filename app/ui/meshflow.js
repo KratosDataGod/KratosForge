@@ -48,7 +48,7 @@ function mfLineage(entities, ports, readers, name, dir = "both") {
 
 
 async function renderMeshOverviewTab(body, p) {
-  body.replaceChildren(loading("Reading the platform's catalog..."));
+  body.replaceChildren(loading("Reading the platform's catalog…"));
   let m;
   try { m = await rpc("mesh_map", {}); } catch (e) { m = { problem: String(e?.message || e), domains: [], projects: [], products: [], links: [], me: "" }; }
   if (state.view !== "metadata" || state.meta.tab !== "overview" || !body.isConnected) return;

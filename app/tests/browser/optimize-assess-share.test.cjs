@@ -66,7 +66,7 @@ test("the demonstration fixture has no Share", { skip }, async () => {
 test("Share asks first: the dialog shows the engine's own words and sends back its confirm", { skip: noAxe }, async () => {
   await real();
   await page().waitForFunction(() => !document.querySelector(".assess-share-acts button").disabled);
-  assert.equal(await shareBtn().textContent(), "Share with your team...");
+  assert.equal(await shareBtn().textContent(), "Share with your team…");
   // Share sits on the Opportunities header, not with Assess, whose row says it only reads.
   assert.equal(await page().locator(".assess-scope .assess-share-acts").count(), 0);
   await shareBtn().click();

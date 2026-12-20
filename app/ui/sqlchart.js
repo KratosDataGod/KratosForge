@@ -85,7 +85,7 @@ function sqlChartData(columns, rows, cfg) {
 // SQL_CHART_ROWS rows); held keeps the settings and rows while the tab is open.
 function sqlChartView(held, load) {
   const box = h("div", { class: "chart-box sql-chart" });
-  const area = h("div", { class: "chart-area", role: "status" }, "Reading the result...");
+  const area = h("div", { class: "chart-area", role: "status" }, "Reading the result…");
   function draw() {
     const { columns, rows, total } = held.data;
     const numeric = sqlNumericColumns(rows, columns.length);

@@ -62,7 +62,7 @@ async function environmentDialog(nb, job = null) {
     }
     reopen();
   }
-  const log = job ? h("div", { class: "env-job" }, h("p", {}, job.state === "running" ? (job.remove ? "Removing..." : "Installing...") : job.state === "done" ? "Done." : "pip failed:"),
+  const log = job ? h("div", { class: "env-job" }, h("p", {}, job.state === "running" ? (job.remove ? "Removing…" : "Installing…") : job.state === "done" ? "Done." : "pip failed:"),
     job.log ? h("pre", { class: "env-log" }, job.log) : null) : null;
   showDialog("Notebook environment", h("div", { class: "scroll env-body" },
     h("p", { class: "dialog-text" }, "Packages this notebook adds to the app's own. They come after the app's packages, so they can't replace Polars, DuckDB or the others it ships."),

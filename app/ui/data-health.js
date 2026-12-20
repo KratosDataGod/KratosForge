@@ -77,7 +77,7 @@ function dhAlertText(t, a) {
 const DH_NOT_READ = { error: "Can't read", no_table: "No table yet", not_in_project: "Not in the project" };
 
 function dataHealthPanel() {
-  const box = h("div", { class: "inc-panel dh-panel" }, h("p", { class: "muted-text monitor-empty" }, "Reading the Delta logs..."));
+  const box = h("div", { class: "inc-panel dh-panel" }, h("p", { class: "muted-text monitor-empty" }, "Reading the Delta logs…"));
   loadDataHealth(box);
   return h("div", { class: "mon-how" }, withHowItWorks(box, howItWorks("monitor.datahealth", {
     reads: "The Delta log of each table you watch, in the environment you pick: the last 200 commits and the table's columns. On this PC for Dev; in OneLake for Test and Prod, with your sign-in. No Fabric job runs.",
@@ -113,7 +113,7 @@ function dhList(box, out) {
   const alerts = dhOpenAlerts(out.tables);
   const watchable = out.entities.filter((n) => !out.tables.some((t) => t.entity === n));
   const filters = h("div", { class: "monitor-filters" }, dhEnvSeg(box), h("span", { class: "grow" }),
-    out.no_project ? null : btn("Watch a table...", "add", () => dhWatchDialog(box, watchable), "tool outline"),
+    out.no_project ? null : btn("Watch a table…", "add", () => dhWatchDialog(box, watchable), "tool outline"),
     btn("Refresh", "sync", () => loadDataHealth(box), "tool outline"));
   if (out.no_project) return [filters, h("p", { class: "muted-text monitor-empty" }, "Data health watches the tables of a metadata project. Open or create one in Data mesh first.")];
   const alertBox = alerts.length ? h("section", { class: "dh-alerts", "aria-label": "Open alerts" },

@@ -91,7 +91,7 @@ function excellencePanel(body, showGaps) {
   const view = h("div", { class: "assess-view exc-view" });
   fill(body, scope, view);
   const draw = () => {
-    if (e.running) fill(view, h("p", { class: "muted-text", role: "status" }, "Reading the workspace, its roles, definitions and run history... Nothing is written and no Fabric job starts."));
+    if (e.running) fill(view, h("p", { class: "muted-text", role: "status" }, "Reading the workspace, its roles, definitions and run history… Nothing is written and no Fabric job starts."));
     else if (e.error) fill(view, h("p", { class: "muted-text", role: "alert" }, e.error));
     else if (!e.result) fill(view, excEmpty(() => run({ demo: true })));
     else fill(view, ...excResult(e.result, showGaps));
@@ -113,7 +113,7 @@ function excellencePanel(body, showGaps) {
   const drawScope = () => {
     const demo = !!e.result?.fixture;
     const pick = h("select", { "aria-label": "Workspace", class: "assess-pick" },
-      h("option", { value: "" }, state.user ? "Listing workspaces..." : "Sign in to list workspaces"));
+      h("option", { value: "" }, state.user ? "Listing workspaces…" : "Sign in to list workspaces"));
     const days = h("select", { "aria-label": "Run history" }, [7, 30, 90].map((d) =>
       h("option", { value: d, selected: d === e.days ? true : null }, `Last ${d} days`)));
     days.onchange = () => { e.days = Number(days.value); };

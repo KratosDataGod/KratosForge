@@ -2,7 +2,7 @@
 // grid's keys (arrows, Home, End, Page Up and Down, Ctrl with them, Ctrl+A, Shift+F10), a row's number
 // selecting the row, a drag selecting a block, a double-click opening a value in a reordered grid,
 // Escape clearing a filter box, no rows matching, filters on hidden columns, a column width set by
-// dragging and reset with Enter, Copy of the whole page, moving a column down in Columns..., Columns...
+// dragging and reset with Enter, Copy of the whole page, moving a column down in Columns…, Columns…
 // closing when a new result has other columns, a value that is a JSON object or text that only looks
 // like JSON, and statistics that failed or show the most common values. The grid is drawn into a box
 // with what it calls back recorded; what the person sees and what is called back is checked.
@@ -93,9 +93,9 @@ test("Escape clears a filter box; no rows matching and filters on hidden columns
   assert.strictEqual(await box().getByRole("textbox", { name: "Filter name" }).inputValue(), "");
   assert.deepStrictEqual(await calls(), [["filter", 1, ""]]);
   await draw(RESULT, { names: COLUMNS.map((c) => c.name), hidden: [2], widths: {}, filters: { 2: "x" } });
-  assert.strictEqual(await box().locator(".sql-grid-hidden").innerText(), "1 column is hidden. Columns... shows it. A filter on a hidden column still applies.");
+  assert.strictEqual(await box().locator(".sql-grid-hidden").innerText(), "1 column is hidden. Columns… shows it. A filter on a hidden column still applies.");
   await draw(RESULT, { names: COLUMNS.map((c) => c.name), hidden: [1, 2], widths: {}, filters: { 1: "x", 2: "y" } });
-  assert.strictEqual(await box().locator(".sql-grid-hidden").innerText(), "2 columns are hidden. Columns... shows them. Filters on 2 hidden columns still apply.");
+  assert.strictEqual(await box().locator(".sql-grid-hidden").innerText(), "2 columns are hidden. Columns… shows them. Filters on 2 hidden columns still apply.");
   assert.deepStrictEqual(app.errors, []);
 });
 
@@ -126,7 +126,7 @@ test("Copy with nothing selected takes the whole page, and its note says how man
   assert.deepStrictEqual(app.errors, []);
 });
 
-test("Columns... moves a column down, and closes when the grid now holds other columns", { skip }, async () => {
+test("Columns… moves a column down, and closes when the grid now holds other columns", { skip }, async () => {
   await draw();
   await page().evaluate((cols) => { sqlColumnsDialog(cols, () => window.__g, () => window.__redraw()); }, COLUMNS);
   const d = page().getByRole("dialog", { name: "Columns" });

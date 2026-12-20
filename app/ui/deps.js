@@ -251,7 +251,7 @@ function depsStrip(cell) {
   if (!depsOn() || cell.type !== "code" || !nb) return h("div", { class: "deps-strip", hidden: true });
   if (nb.deps?.problem) return h("div", { class: "deps-strip" }, h("span", { class: "warn", title: nb.deps.details || null }, `Couldn't read dependencies: ${nb.deps.problem}`));
   const g = nb.deps?.byId.get(cell.cell_id);
-  if (!g) return h("div", { class: "deps-strip" }, h("span", {}, nb.deps ? "Nothing to show for this cell." : "Reading dependencies..."));
+  if (!g) return h("div", { class: "deps-strip" }, h("span", {}, nb.deps ? "Nothing to show for this cell." : "Reading dependencies…"));
   const ref = (n) => h("button", { class: "deps-ref", title: `Go to cell ${n}`, onclick: () => depsGo(nb, n) }, String(n));
   const lines = depsLines(g);
   const above = depsAbove(nb, cell);

@@ -238,8 +238,8 @@ test("4a: the history isn't read until you ask, and says it uses credits", { ski
   await shot("4a-history-not-read.png");
 });
 
-test("4b: Read history... names the warehouse, the account and the auto-suspend; Cancel runs nothing", { skip }, async () => {
-  await shown().locator(".sf-history-card").getByRole("button", { name: "Read history..." }).click();
+test("4b: Read history… names the warehouse, the account and the auto-suspend; Cancel runs nothing", { skip }, async () => {
+  await shown().locator(".sf-history-card").getByRole("button", { name: "Read history…" }).click();
   await dialog().waitFor();
   const text = await dialog().textContent();
   assert.match(text, /Read your query history from Snowflake\?/);
@@ -253,7 +253,7 @@ test("4b: Read history... names the warehouse, the account and the auto-suspend;
 });
 
 test("the confirm has no serious axe findings", { skip: noAxe }, async () => {
-  await shown().locator(".sf-history-card").getByRole("button", { name: "Read history..." }).click();
+  await shown().locator(".sf-history-card").getByRole("button", { name: "Read history…" }).click();
   await dialog().waitFor();
   assert.deepStrictEqual(await axeFindings(shown(), "#dialog-root .dialog"), []);
   await dialog().getByRole("button", { name: "Cancel" }).click();
@@ -261,7 +261,7 @@ test("the confirm has no serious axe findings", { skip: noAxe }, async () => {
 
 test("4c: after the confirm, your queries newest first, a failed one flagged", { skip }, async () => {
   app.calls.length = 0;
-  await shown().locator(".sf-history-card").getByRole("button", { name: "Read history..." }).click();
+  await shown().locator(".sf-history-card").getByRole("button", { name: "Read history…" }).click();
   await dialog().getByRole("button", { name: "Read history" }).click();
   await shown().locator(".sf-queries").waitFor();
   assert.deepStrictEqual(calls("snowflake_history"), [{ connection: "profile:team:analytics", hours: 24 }, { connection: "profile:team:analytics", hours: 24, confirmed: true, remembered: false }]);
@@ -275,7 +275,7 @@ test("4c: after the confirm, your queries newest first, a failed one flagged", {
   assert.strictEqual(await shown().locator(".sf-queries tbody tr.flag").count(), 1);
   assert.match(rows[3][0] || (await shown().locator(".sf-queries tbody tr").last().textContent()),
     /Query text is cut at 500 characters, after anything that looks like a password or token is removed\./);
-  assert.deepStrictEqual(await shown().locator(".sf-history-card .row button").allTextContents(), ["Read again..."]);
+  assert.deepStrictEqual(await shown().locator(".sf-history-card .row button").allTextContents(), ["Read again…"]);
   await shot("4c-history-list.png");
 });
 
@@ -310,7 +310,7 @@ const CONFIRMED = { ...UNCONFIRMED, confirmed: true, remembered: false };
 const REMEMBERED = { ...UNCONFIRMED, confirmed: true, remembered: true };  // the audit line says "remembered choice"
 async function readAgain() {
   app.calls.length = 0;
-  await shown().locator(".sf-history-card").getByRole("button", { name: /^Read (again|history)\.\.\.$/ }).click();
+  await shown().locator(".sf-history-card").getByRole("button", { name: /^Read (again|history)…$/ }).click();
   await shown().waitForFunction(() => !!document.querySelector("#dialog-root .dialog")
     || (!document.querySelector(".sf-history-card button[disabled]") && !!document.querySelector(".sf-queries")));
   await shown().waitForTimeout(200);
@@ -320,7 +320,7 @@ test("Don't ask again skips the confirm for that warehouse on this PC, only whil
   wh = WH;
   await openHistory();
   assert.strictEqual(await shown().locator(".sf-history-card").getByRole("button", { name: "Ask again before reading" }).count(), 0);
-  await shown().locator(".sf-history-card").getByRole("button", { name: "Read history..." }).click();
+  await shown().locator(".sf-history-card").getByRole("button", { name: "Read history…" }).click();
   assert.strictEqual(await dialog().locator(".sf-why").count(), 0, "no reason line before the box is ticked");
   await dialog().locator('input[type="checkbox"]').check();
   await dialog().getByRole("button", { name: "Read history" }).click();
@@ -355,7 +355,7 @@ test("Don't ask again skips the confirm for that warehouse on this PC, only whil
 test("4e: Ask again before reading undoes Don't ask again for that warehouse", { skip: noAxe }, async () => {
   const card = shown().locator(".sf-history-card");
   const undo = card.getByRole("button", { name: "Ask again before reading" });
-  assert.deepStrictEqual(await card.locator(".row button").allTextContents(), ["Read again...", "Ask again before reading"]);
+  assert.deepStrictEqual(await card.locator(".row button").allTextContents(), ["Read again…", "Ask again before reading"]);
   await shot("4e-history-ask-again.png");
   if (axeSource) assert.deepStrictEqual(await axeFindings(shown(), "#view .sf-history-card"), []);
   await undo.click();
@@ -396,7 +396,7 @@ test("5a: credits aren't read until you ask; the section sits after the Databric
     const dbx = document.querySelector(".dbx-cost"), sf = document.querySelector(".sf-credits");
     return !!dbx && !!(dbx.compareDocumentPosition(sf) & Node.DOCUMENT_POSITION_FOLLOWING);
   }), "after the Databricks section");
-  assert.match(await card.locator(".row").first().textContent(), /^Snowflake creditsPreviewConnection.*Read credits\.\.\.$/);
+  assert.match(await card.locator(".row").first().textContent(), /^Snowflake creditsPreviewConnection.*Read credits…$/);
   assert.strictEqual(await card.locator(".sf-read-note").textContent(),
     "Credits each warehouse used per day, from Snowflake's own metering. Reading them is a query, so it runs on a warehouse and uses credits itself.");
   assert.strictEqual(await card.locator(".sf-status").textContent(),
@@ -406,8 +406,8 @@ test("5a: credits aren't read until you ask; the section sits after the Databric
   await shot("5a-credits-not-read.png");
 });
 
-test("5b: Read credits... asks first, naming what it reads", { skip }, async () => {
-  await shown().locator(".sf-credits").getByRole("button", { name: "Read credits..." }).click();
+test("5b: Read credits… asks first, naming what it reads", { skip }, async () => {
+  await shown().locator(".sf-credits").getByRole("button", { name: "Read credits…" }).click();
   await dialog().waitFor();
   const text = await dialog().textContent();
   assert.match(text, /Read 30 days of credits from Snowflake\?/);
@@ -420,7 +420,7 @@ test("5b: Read credits... asks first, naming what it reads", { skip }, async () 
 });
 
 test("5c: after the confirm, credits per warehouse per day, Measured, and never money", { skip: noAxe }, async () => {
-  await shown().locator(".sf-credits").getByRole("button", { name: "Read credits..." }).click();
+  await shown().locator(".sf-credits").getByRole("button", { name: "Read credits…" }).click();
   await dialog().getByRole("button", { name: "Read credits" }).click();
   const card = shown().locator(".sf-credits");
   await card.locator("table").waitFor();
@@ -439,7 +439,7 @@ test("credits always ask, even with Don't ask again ticked and the warehouse run
   await shown().evaluate((k) => localStorage.setItem(k, JSON.stringify(["contoso-xy12345/ANALYTICS_WH"])), NOASK);  // pragma: allowlist secret
   wh = { ...WH, state: "started" };
   app.calls.length = 0;
-  await shown().locator(".sf-credits").getByRole("button", { name: /^Read (again|credits)\.\.\.$/ }).click();
+  await shown().locator(".sf-credits").getByRole("button", { name: /^Read (again|credits)…$/ }).click();
   await dialog().waitFor();
   assert.doesNotMatch(await dialog().textContent(), /Don't ask again/);
   await dialog().getByRole("button", { name: "Cancel" }).click();
@@ -486,17 +486,17 @@ test("a connection changed on Monitor reloads the Workspaces tree for it, and se
 test("a connection changed on Cost reloads the Workspaces tree, and drops the last account's credits and history", { skip }, async () => {
   await treeOnA();
   await openHistory();
-  await shown().locator(".sf-history-card").getByRole("button", { name: "Read history..." }).click();
+  await shown().locator(".sf-history-card").getByRole("button", { name: "Read history…" }).click();
   await dialog().getByRole("button", { name: "Read history" }).click();
   await shown().locator(".sf-queries").waitFor();
   await openCredits();
-  await shown().locator(".sf-credits").getByRole("button", { name: "Read credits..." }).click();
+  await shown().locator(".sf-credits").getByRole("button", { name: "Read credits…" }).click();
   await dialog().getByRole("button", { name: "Read credits" }).click();
   await shown().locator(".sf-credits table").waitFor();
   app.calls.length = 0;
   await shown().locator('.sf-credits select[aria-label="Connection"]').selectOption(B);
   assert.strictEqual(await shown().locator(".sf-credits table").count(), 0, "A's credits aren't shown for B");
-  assert.strictEqual(await shown().locator(".sf-credits").getByRole("button", { name: "Read credits..." }).count(), 1);
+  assert.strictEqual(await shown().locator(".sf-credits").getByRole("button", { name: "Read credits…" }).count(), 1);
   await treeIsB();
   await shown().evaluate(() => { monitorPage.panel = "snowflake"; go("monitor"); });
   await shown().locator(".sf-history-card").waitFor();

@@ -68,7 +68,7 @@ test("an install still running when the dialog is closed doesn't open it again",
   await box.fill("rich");
   await box.press("Enter");
   await dialog("Install into Data science?").getByRole("button", { name: "Install" }).click();
-  await dialog("Notebook environment").getByText("Installing...").waitFor();
+  await dialog("Notebook environment").getByText("Installing…").waitFor();
   // The check goes out a second later; close the dialog while it is out.
   await checked;
   await dialog("Notebook environment").getByRole("button", { name: "Close", exact: true }).last().click();

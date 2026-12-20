@@ -116,7 +116,7 @@ test("Compare: a failed Take the warehouse's version says why beside the button,
   await cmp.waitFor();
   const take = cmp.getByRole("button", { name: "Take the warehouse's version" });
   await take.waitFor();
-  // The "Reading WH_Gold's catalog..." note goes; only what the failed write shows is checked here.
+  // The "Reading WH_Gold's catalog…" note goes; only what the failed write shows is checked here.
   await page().evaluate(() => toastClose());
   const why = cmp.locator(".wh-cmp-actions [role=alert]");
 

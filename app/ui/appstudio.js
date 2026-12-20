@@ -31,7 +31,7 @@ async function renderAppStudio() {
   if (appStudio.connections) return renderAppStudioConnections();
   if (appStudio.fabric) return renderAppStudioFabric();
   if (appStudio.project) return renderAppStudioWorkspace();
-  const body = h("div", { class: "as-body" }, h("p", { class: "muted-text" }, "Reading your App Studio projects..."));
+  const body = h("div", { class: "as-body" }, h("p", { class: "muted-text" }, "Reading your App Studio projects…"));
   setView(h("div", { class: "page appstudio" },
     h("div", { class: "page-head" }, h("div", {},
       h("h1", {}, "App Studio ", previewTag()),
@@ -130,7 +130,7 @@ function appStudioChange(ops, note) {
 async function renderAppStudioWorkspace() {
   let got = appStudio.opened;
   if (!got || got.project !== appStudio.project) {
-    setView(h("div", { class: "page appstudio" }, h("p", { class: "muted-text" }, "Opening the app...")));
+    setView(h("div", { class: "page appstudio" }, h("p", { class: "muted-text" }, "Opening the app…")));
     got = await appStudioLoad().catch((err) => { toast(friendlyError(err).text, true); return null; });
     if (!got) { appStudio.project = null; return render(); }
     if (state.view !== "appStudio") return;
@@ -201,7 +201,7 @@ function appStudioNewId(prefix, spec) {
 // ---------- Preview ----------
 
 async function appStudioPreview(center, page) {
-  fill(center, h("p", { class: "muted-text" }, "Drawing the preview..."));
+  fill(center, h("p", { class: "muted-text" }, "Drawing the preview…"));
   const prev = await rpc("appstudio_preview", { project_name: appStudio.project, page: page?.id || "", selection: appStudio.selection })
     .catch((err) => { if (center.isConnected) fill(center, h("p", { class: "muted-text" }, friendlyError(err).text)); return null; });
   if (!prev || !center.isConnected) return;
@@ -353,7 +353,7 @@ function appStudioSpecView(got) {
 }
 
 async function appStudioHistory(center) {
-  fill(center, h("p", { class: "muted-text" }, "Reading the history..."));
+  fill(center, h("p", { class: "muted-text" }, "Reading the history…"));
   const [versions, changes] = await Promise.all([
     rpc("appstudio_versions", { project_name: appStudio.project }), rpc("appstudio_history", { project_name: appStudio.project, limit: 100 })])
     .catch((err) => { if (center.isConnected) fill(center, h("p", { class: "muted-text" }, friendlyError(err).text)); return [null, null]; });
@@ -616,7 +616,7 @@ function appStudioChangeView(ch) {
 // variable), never the key; what may be sent to it is the person's consent, and the organization's policy can
 // turn connections off or narrow them. Test lists the models the key can see and spends no tokens.
 async function renderAppStudioConnections() {
-  const body = h("div", { class: "as-body" }, h("p", { class: "muted-text" }, "Reading your model connections..."));
+  const body = h("div", { class: "as-body" }, h("p", { class: "muted-text" }, "Reading your model connections…"));
   setView(h("div", { class: "page appstudio" },
     h("div", { class: "page-head" }, h("div", {},
       h("a", { href: "#", class: "small", onclick: (e) => { e.preventDefault(); appStudioLeave(); } }, "App Studio"),
@@ -796,7 +796,7 @@ async function appStudioPublishDialog(got) {
   }
   const sample = !(got.spec?.sources || []).some((s) => s.kind === "semantic-model");
   if (!sample && !(await ensureSignedIn())) return;
-  const pane = h("div", { class: "as-publish" }, h("p", { class: "muted-text" }, "Checking what publishing would do..."));
+  const pane = h("div", { class: "as-publish" }, h("p", { class: "muted-text" }, "Checking what publishing would do…"));
   const closeBtn = btn("Cancel", null, closeDialog, "tool outline");
   const act = btn("Publish", "publish", null, "tool primary", { disabled: true });
   showDialog("Publish to Power BI", pane, [closeBtn, act]);
@@ -849,7 +849,7 @@ async function appStudioPublishDialog(got) {
   };
   const publish = async (c, typed) => {
     act.disabled = true;
-    fill(act, icon("publish", 16), "Publishing...");
+    fill(act, icon("publish", 16), "Publishing…");
     const r = await attempt(() => rpc("appstudio_publish", { project_name: appStudio.project, fingerprint: c.fingerprint, confirm_name: typed,
       workspace_id: c.workspace_id, name: c.name, replace: !!c.conflict && opts.replace }), "Could not publish");
     if (!pane.isConnected) return;

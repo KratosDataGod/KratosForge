@@ -86,7 +86,7 @@ test("Vim edits a cell modally, Esc in normal mode still leaves the cell, and it
 
 test("Change keys moves Format to a new key, refuses a reserved key or another command's, and resets", { skip: noAxe }, async () => {
   await page().evaluate(() => go("settings"));
-  await page().locator(".editor-settings").getByRole("button", { name: "Change keys..." }).click();
+  await page().locator(".editor-settings").getByRole("button", { name: "Change keys…" }).click();
   const dialog = page().getByRole("dialog", { name: "Change keys" });
   await dialog.getByPlaceholder("Find a command").fill("format");
   await dialog.getByRole("button", { name: "Change the key for Format" }).click();
@@ -114,7 +114,7 @@ test("Change keys moves Format to a new key, refuses a reserved key or another c
   assert.strictEqual(await page().evaluate(() => window.formatted), 1);
 
   await page().evaluate(() => go("settings"));
-  await page().locator(".editor-settings").getByRole("button", { name: "Change keys..." }).click();
+  await page().locator(".editor-settings").getByRole("button", { name: "Change keys…" }).click();
   await dialog.getByRole("button", { name: "Reset Format to Alt+Shift+F" }).click();
   await page().waitForFunction(() => !state.settings.editor_key_overrides.value.format);
   await dialog.getByRole("button", { name: "Done" }).click();
@@ -136,7 +136,7 @@ async function commandMode() {
 const cellCount = () => page().evaluate(() => state.notebook.cells.length);
 const openKeys = async () => {
   await page().evaluate(() => go("settings"));
-  await page().locator(".editor-settings").getByRole("button", { name: "Change keys..." }).click();
+  await page().locator(".editor-settings").getByRole("button", { name: "Change keys…" }).click();
   return page().getByRole("dialog", { name: "Change keys" });
 };
 

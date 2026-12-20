@@ -67,7 +67,7 @@ test("while the list is read the tab says so, without its filter", { skip }, asy
   let release;
   db.holdList = new Promise((r) => { release = r; });
   await showQueries();
-  await box().getByText("Reading saved queries...").waitFor();
+  await box().getByText("Reading saved queries…").waitFor();
   assert.ok(await box().getByLabel("Filter queries").isHidden());
   release();
   await box().locator(".wh-q-row", { hasText: "Top customers" }).waitFor();

@@ -75,7 +75,7 @@ function whTableDetail(ref, o, cols, actions) {
   const profileBtn = btn("Profile", "dataBarVertical", async () => {
     if (!(await warehouseRunOk(ref))) return;
     profileBtn.disabled = true;
-    summary.textContent = `Counting ${o.schema}.${o.name} in Fabric...`;
+    summary.textContent = `Counting ${o.schema}.${o.name} in Fabric…`;
     try {
       const out = await whCatalogQuery(ref, whProfileSql(o, profiled));
       profile = Object.fromEntries(out.columns.map((c, i) => [c.name, out.rows[0]?.[i] ?? null]));

@@ -56,7 +56,7 @@ function profilePageView(cls, ...children) {
 }
 
 async function renderProfile() {
-  setView(profilePageView("page", h("p", { class: "muted-text" }, "Loading...")));
+  setView(profilePageView("page", h("p", { class: "muted-text" }, "Loading…")));
   const p = await loadProfile();
   if (state.view !== "profile") return;
   if (!p) {
@@ -528,7 +528,7 @@ function profileTrees() {
   }
   if (!t.data) {
     loadTrees(t.classId);
-    return h("p", { class: "muted-text" }, "Loading your skill trees...");
+    return h("p", { class: "muted-text" }, "Loading your skill trees…");
   }
   const d = t.data, c = d.class;
   const spec = c.specializations.find((s) => s.id === t.spec) || c.specializations[0];
@@ -982,7 +982,7 @@ function profileReport(p) {
   const games = h("label", { class: "row" }, h("input", { type: "checkbox", checked: profilePage.achievements ? true : null,
     onchange: (e) => { profilePage.achievements = e.target.checked; profilePage.report = null; render(); } }), "Include KratosForge achievements");
   const summary = h("textarea", { rows: 4, maxlength: 2000, placeholder: "Leave empty to use a summary worded from your verified accomplishments." }, p.report.summary || "");
-  const preview = h("div", { class: "card pad profile-report", "aria-live": "polite" }, h("p", { class: "muted-text" }, "Loading..."));
+  const preview = h("div", { class: "card pad profile-report", "aria-live": "polite" }, h("p", { class: "muted-text" }, "Loading…"));
   const params = () => ({ days: profilePage.days, include_achievements: profilePage.achievements });
   (async () => {
     const asked = params();

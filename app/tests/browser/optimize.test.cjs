@@ -91,7 +91,7 @@ test("connected, Overview lists open improvements and dismissing asks why", { sk
   assert.match(text, /Read and write/);
   assert.match(text, /fact_orders has 1,240 small files/);
   await shot("optimize-overview");
-  await page().locator("button", { hasText: "Dismiss..." }).click();
+  await page().locator("button", { hasText: "Dismiss…" }).click();
   await page().locator(".dialog input").fill("Table is retired next month");
   await page().locator(".dialog button", { hasText: /^Dismiss$/ }).click();
   await page().waitForFunction(() => !document.querySelector(".optimize-body table.list"));
@@ -146,7 +146,7 @@ test("Settings lists the lakehouse on one line, and Disconnect asks first", { sk
   assert.match(await section.textContent(), /FabricDesktop_Optimization.*Platform - Prod · Read and write · schema 1/s);
   await section.scrollIntoViewIfNeeded();
   await shot("optimize-settings");
-  await section.locator("button", { hasText: "Disconnect..." }).click();
+  await section.locator("button", { hasText: "Disconnect…" }).click();
   assert.match(await page().locator(".dialog").textContent(), /Its data stays/);
   await page().locator(".dialog button", { hasText: "Cancel" }).click();
   assert.ok(!app.calls.some((c) => c.method === "optimize_disconnect"), "nothing happens without OK");

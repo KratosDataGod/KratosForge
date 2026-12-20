@@ -301,7 +301,7 @@ function problemsBody(nb) {
   }
   const result = validateResult(nb);
   if (!result) {
-    body.append(h("span", { class: "muted" }, "Checking the notebook..."));
+    body.append(h("span", { class: "muted" }, "Checking the notebook…"));
     return body;
   }
   const isRun = result === r;
@@ -363,7 +363,7 @@ function cleanupBody(nb) {
   if (v.undo) body.append(h("div", { class: "prove-note" }, "Cleaned up. ", h("button", { class: "link-btn", onclick: () => undoCleanup(nb) }, "Undo")));
   const plan = v.plan;
   if (!plan) {
-    body.append(h("span", { class: "muted" }, "Reading the code..."));
+    body.append(h("span", { class: "muted" }, "Reading the code…"));
     return body;
   }
   if (plan.problem) body.append(h("div", { class: "problems" }, plan.problem));

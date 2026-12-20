@@ -41,7 +41,7 @@ async function renderLearn() {
   if (!LEARN_TABS.some(([id]) => id === learnPage.tab)) learnPage.tab = "home";
   const cont = h("span", { class: "learn-continue-slot" });
   const actions = h("div", { class: "head-actions" }, learnGuidancePicker(), cont);
-  const body = h("div", { class: "learn-body" }, h("p", { class: "muted-text" }, "Reading the lessons..."));
+  const body = h("div", { class: "learn-body" }, h("p", { class: "muted-text" }, "Reading the lessons…"));
   setView(h("div", { class: "page learn" },
     h("div", { class: "page-head" }, h("div", {},
       h("h1", {}, "Learn ", previewTag()),
@@ -529,7 +529,7 @@ function learnFixPreview(f, ctx, key) {
 
 // What Compare found: the same rows or not, each run's measured time, and what the comparison covered.
 function learnFixResult(cmp, ctx) {
-  if (cmp.state === "running") return h("p", { class: "muted-text small", role: "status" }, `Running both versions ${ctx.fix.where}...`);
+  if (cmp.state === "running") return h("p", { class: "muted-text small", role: "status" }, `Running both versions ${ctx.fix.where}…`);
   if (cmp.state === "failed") return h("p", { class: "output error", role: "status" }, `Couldn't compare: ${cmp.error}`);
   const r = cmp.result;
   const same = r.result === "match";
@@ -586,7 +586,7 @@ function learnLesson(src) {
 }
 
 async function renderLearnModule(id) {
-  setView(h("div", { class: "page learn" }, h("p", { class: "muted-text" }, "Opening the lesson...")));
+  setView(h("div", { class: "page learn" }, h("p", { class: "muted-text" }, "Opening the lesson…")));
   const m = await rpc("learn_module", { module_id: id }).catch((err) => { toast(friendlyError(err).text); return null; });
   if (!m) { learnPage.open = null; return render(); }
   if (state.view !== "learn" || learnPage.open !== id) return;
@@ -631,7 +631,7 @@ function learnExercise(m, ex) {
   const runIt = async () => {
     if (learnPage.busy) return;
     learnPage.busy = true;
-    fill(out, h("p", { class: "muted-text" }, "Running on this PC..."));
+    fill(out, h("p", { class: "muted-text" }, "Running on this PC…"));
     clearTimeout(saveTimer);
     save();
     try { learnPage.results[ex.id] = await rpc("learn_lab_run", { module_id: m.id, sql: boxChosenText(editor) }); }
@@ -686,7 +686,7 @@ function learnAsideFill(aside, m, ex) {
   aside._module = m;
   if (!ex) return fill(aside, h("p", { class: "muted-text" }, "This lesson has no exercises."));
   const c = learnPage.checks[ex.id];
-  const list = c?.running ? h("p", { class: "muted-text", role: "status" }, "Checking on this PC...")
+  const list = c?.running ? h("p", { class: "muted-text", role: "status" }, "Checking on this PC…")
     : c?.error ? h("p", { class: "learn-error", role: "alert" }, c.error)
     : c ? h("div", { role: "status" }, h("ul", { class: "learn-checks" }, c.results.map((r) => h("li", { class: r.passed ? "ok" : "no" },
       h("span", { class: "learn-mark", "aria-hidden": "true" }, r.passed ? "✓" : "✗"),
@@ -710,7 +710,7 @@ function learnAsideFill(aside, m, ex) {
 }
 
 async function learnStart(m) {
-  fill(document.querySelector(".learn-work") || h("div"), h("p", { class: "muted-text", role: "status" }, "Making the lab's data on this PC..."));
+  fill(document.querySelector(".learn-work") || h("div"), h("p", { class: "muted-text", role: "status" }, "Making the lab's data on this PC…"));
   await attempt(() => rpc("learn_lab_start", { module_id: m.id }), "Could not start the lab");
   render();
 }

@@ -260,7 +260,7 @@ function cxCheckList(el) {
   const rows = cxCheckRows();
   return h("section", { class: "card pad cx-checks", "aria-label": "Connections" },
     h("div", { class: "row" }, h("h2", { class: "grow" }, "Connections"), previewTag(),
-      btn("Add connection...", null, () => { const add = el.querySelector(".cx-add"); add?.scrollIntoView({ block: "start" }); add?.focus(); }, "tool outline")),
+      btn("Add connection…", null, () => { const add = el.querySelector(".cx-add"); add?.scrollIntoView({ block: "start" }); add?.focus(); }, "tool outline")),
     h("p", { class: "muted-text small cx-checks-note" }, "Each check reads who you are and what you may do. It starts no job, resumes no warehouse and uses no compute."),
     h("div", { class: "table-wrap" }, h("table", { class: "list cx-check-list" },
       h("thead", {}, h("tr", {}, h("th", {}, "Connection"), h("th", {}, "Platform"), h("th", {}, "Last check"), h("th", {}, h("span", { class: "sr-only" }, "Check")))),

@@ -124,7 +124,7 @@ function productOfferCard(p, onItems = () => {}) {
 async function productItemDialog(p, g, done) {
   const problem = h("p", { class: "fail-text small", role: "alert" });
   const list = h("div", { class: "product-item-pick", role: "radiogroup", "aria-label": g.title });
-  const ws = h("select", { "aria-label": "Workspace", disabled: true }, h("option", {}, "Loading workspaces..."));
+  const ws = h("select", { "aria-label": "Workspace", disabled: true }, h("option", {}, "Loading workspaces…"));
   let items = [];
   const listItems = async () => {
     problem.textContent = "";

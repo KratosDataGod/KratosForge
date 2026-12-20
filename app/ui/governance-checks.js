@@ -107,7 +107,7 @@ async function governanceCheckTab(body, fresh = null) {
   const r = last?.result;
   const run = btn("Check now", "shield", async () => {
     run.disabled = true;
-    run.textContent = "Checking...";
+    run.textContent = "Checking…";
     const res = await platformCall("governance_check_now", {}, "Could not check the project");
     if (res) rerender(res);
     else { run.disabled = false; run.textContent = "Check now"; }

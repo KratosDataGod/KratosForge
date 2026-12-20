@@ -195,7 +195,7 @@ test("while a workspace is read the list says so; with nothing embeddable it say
   let release;
   world.hold = { promise: new Promise((r) => { release = r; }) };
   await openList();
-  await page().getByRole("status").getByText("Reading 1 more workspace...").waitFor();
+  await page().getByRole("status").getByText("Reading 1 more workspace…").waitFor();
   assert.ok((await names()).includes("Sales today"), "what has been read is listed meanwhile");
   release();
   await page().locator(".pbi-list").getByText("Budget").waitFor();

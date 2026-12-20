@@ -78,7 +78,7 @@ test("Remove shows what it holds, then deletes only after the red confirm with d
   assert.match(await page.textContent(".dialog"), /✓ Sales load refreshed/);
   assert.deepStrictEqual(calls.map((c) => c[0]), ["preview"], "it deleted before the confirm");
   await shot(page, "2-preview", ".dialog");
-  await page.getByRole("button", { name: "Remove..." }).click();
+  await page.getByRole("button", { name: "Remove…" }).click();
   const ok = page.getByRole("button", { name: "Delete lakehouse" });
   assert.ok(await ok.isDisabled());
   await page.locator(".dialog input").fill("delete");
@@ -97,7 +97,7 @@ test("A staging lakehouse the check keeps says why and can't be deleted", { skip
   await page.locator("#xray-under-test .xray-item", { hasText: MID }).getByRole("button", { name: "Remove" }).click();
   await page.waitForSelector(".dialog ul.reason");
   assert.match(await page.textContent(".dialog"), /stays\. Nothing will be deleted/);
-  assert.ok(await page.getByRole("button", { name: "Remove..." }).isDisabled());
+  assert.ok(await page.getByRole("button", { name: "Remove…" }).isDisabled());
   await shot(page, "4-kept", ".dialog");
   assert.ok(!calls.some((c) => c[0] === "remove"));
   assert.deepStrictEqual(errors, []);

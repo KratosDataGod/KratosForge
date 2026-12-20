@@ -104,7 +104,7 @@ test("environments that can't be read offer Try again; a failed connection shows
 
 test("the list shows the last known status; Switch moves this PC; with no environment the list says so", { skip }, async () => {
   await open(".kfe-status");
-  await card().getByRole("button", { name: "Switch or disconnect..." }).click();
+  await card().getByRole("button", { name: "Switch or disconnect…" }).click();
   await card().locator("h3", { hasText: "Environments on this PC" }).waitFor();
   const rows = await card().locator(".kfe-table").first().locator("tbody tr").allInnerTexts();
   assert.match(rows[0], /Contoso data platform\s*Active\s+KratosForge\s+Connection failed, today /);
@@ -123,7 +123,7 @@ test("the list shows the last known status; Switch moves this PC; with no enviro
 test("with the policy off, Disconnect still asks first and forgets the environment", { skip }, async () => {
   w.allowed = false;
   await open(".kfe-card");
-  await card().getByRole("button", { name: "Disconnect this PC..." }).click();
+  await card().getByRole("button", { name: "Disconnect this PC…" }).click();
   assert.match(await dialog().innerText(), /Disconnect this PC from Contoso data platform\?/);
   await dialog().locator("button.danger-solid").click();
   await toastSays(/^Disconnected this PC from Contoso data platform\.$/);
@@ -133,8 +133,8 @@ test("with the policy off, Disconnect still asks first and forgets the environme
 
 async function startCreate() {
   w.active = null;
-  await open("text=Create an environment...");
-  await card().getByRole("button", { name: "Create an environment..." }).click();
+  await open("text=Create an environment…");
+  await card().getByRole("button", { name: "Create an environment…" }).click();
   await card().getByRole("combobox", { name: "Workspace", exact: true }).locator("option", { hasText: "Sales Prod" }).waitFor({ state: "attached" });
   await card().getByRole("textbox", { name: "Name", exact: true }).fill("Sales team");
   await card().getByRole("combobox", { name: "Workspace", exact: true }).selectOption("ws-sales");
@@ -157,13 +157,13 @@ test("Create in an existing workspace and lakehouse: the plan names them, refuse
   assert.match(rows[0], /^Use lakehouse LH_Gold/);
   assert.match(rows[1], /^This environment/);
   assert.match(rows[3], /Included above\./);
-  await card().getByRole("button", { name: "Create environment..." }).click();
+  await card().getByRole("button", { name: "Create environment…" }).click();
   assert.match(await dialog().innerText(), /This creates a lakehouse in Fabric, the shared tables and the manifest\. Nothing is deleted\./);
   await dialog().getByRole("button", { name: "Create" }).click();
   await card().locator(".kfe-status", { hasText: "Not created" }).waitFor();
   assert.match(await card().locator(".kfe-status").innerText(), /You need Contributor on Sales Prod\./);
   await card().getByRole("button", { name: "Cancel" }).click();
-  await card().getByRole("button", { name: "Create an environment..." }).waitFor();
+  await card().getByRole("button", { name: "Create an environment…" }).waitFor();
   assert.deepStrictEqual(app.errors, []);
 });
 
@@ -173,7 +173,7 @@ test("a create that stops part way says which step and what to do", { skip }, as
   w.create = { ok: false, steps: [{ step: "Workspace", status: "done", detail: "Kept" }, { step: "Optimize tables", status: "failed", detail: "The SQL endpoint timed out" }] };
   await startCreate();
   await card().getByRole("button", { name: "Show what will happen" }).click();
-  await card().getByRole("button", { name: "Create environment..." }).click();
+  await card().getByRole("button", { name: "Create environment…" }).click();
   assert.match(await dialog().innerText(), /This sets up the shared tables and writes the manifest\. Nothing is deleted\./);
   await dialog().getByRole("button", { name: "Create" }).click();
   await card().locator(".kfe-status", { hasText: "Stopped" }).waitFor();
@@ -186,8 +186,8 @@ test("Connect: the search narrows the workspaces; a workspace with nothing to co
   w.active = null;
   w.truncated = true;
   w.found = [{ workspace_id: WS, lakehouse_id: "lh-other", display_name: "FabricDesktop_Old", state: "adoptable", reason: "", environment: null }];
-  await open("text=Connect to one...");
-  await card().getByRole("button", { name: "Connect to one..." }).click();
+  await open("text=Connect to one…");
+  await card().getByRole("button", { name: "Connect to one…" }).click();
   await card().getByRole("button", { name: "Look inside Sales Prod" }).waitFor();
   const find = card().getByRole("textbox", { name: "Find a workspace" });
   await find.pressSequentially("sal");
@@ -222,7 +222,7 @@ test("Adopt: nothing to adopt, a refused preview, and a Prod workspace's name ty
   await card().locator(".kfe-status", { hasText: "Nothing to adopt" }).waitFor();
   assert.match(await card().innerText(), /Connect this PC to a central lakehouse first/);
   await card().getByRole("button", { name: "Back" }).click();
-  await card().getByRole("button", { name: "Adopt this PC's central lakehouse..." }).click();
+  await card().getByRole("button", { name: "Adopt this PC's central lakehouse…" }).click();
 
   w.adoptPreview = new Error("RuntimeError: OneLake didn't answer.");
   await card().locator(".kfe-adopt-name input").fill("Sales");
@@ -243,7 +243,7 @@ test("Adopt: nothing to adopt, a refused preview, and a Prod workspace's name ty
   assert.strictEqual(await card().locator(".kfe-adopt-name input").inputValue(), "Sales team");
   await card().getByRole("button", { name: "Show the manifest" }).click();
   w.adopt = new Error("PermissionError: You can't write to FabricDesktop_Central.");
-  await card().getByRole("button", { name: "Adopt..." }).click();
+  await card().getByRole("button", { name: "Adopt…" }).click();
   assert.match(await dialog().innerText(), /Adopt FabricDesktop_Central\?\s+Sales Prod is a Prod workspace/);
   const ok = dialog().getByRole("button", { name: "Adopt" });
   assert.ok(await ok.isDisabled());
@@ -262,22 +262,22 @@ test("Upgrade in a Prod workspace: refused, it can't be run again until planned 
   w.check = { status: "Upgrade required", next: "Choose Upgrade.", detail: "", waiting: 0, compatibility: { state: "upgrade", can_upgrade: true } };
   w.upgradePlan = UPGRADE;
   w.upgrade = new Error("RuntimeError: The plan is out of date. Make it again.");
-  await open("text=Upgrade...");
-  await card().getByRole("button", { name: "Upgrade..." }).click();
+  await open("text=Upgrade…");
+  await card().getByRole("button", { name: "Upgrade…" }).click();
   await card().locator("h3", { hasText: "Upgrade Contoso data platform" }).waitFor();
-  await card().locator(".kfe-buttons").getByRole("button", { name: "Upgrade..." }).click();
+  await card().locator(".kfe-buttons").getByRole("button", { name: "Upgrade…" }).click();
   assert.match(await dialog().innerText(), /Upgrade Contoso data platform in Sales Prod\?\s+Sales Prod is a Prod workspace/);
   await dialog().locator("input").fill("Sales Prod");
   await dialog().getByRole("button", { name: "Upgrade" }).click();
   await card().locator(".kfe-status", { hasText: "Not upgraded" }).waitFor();
-  assert.ok(await card().locator(".kfe-buttons").getByRole("button", { name: "Upgrade..." }).isDisabled());
+  assert.ok(await card().locator(".kfe-buttons").getByRole("button", { name: "Upgrade…" }).isDisabled());
   assert.deepStrictEqual(sent("cp_upgrade"), [{ token: "tok-up", confirmed: true, confirm_name: "Sales Prod" }]);
   await card().getByRole("button", { name: "Cancel" }).click();
   await card().locator(".kfe-status", { hasText: "Upgrade required" }).waitFor();
 
   w.upgrade = { ok: false, steps: [{ step: "Access tables", status: "failed", detail: "Timed out." }] };
-  await card().getByRole("button", { name: "Upgrade..." }).click();
-  await card().locator(".kfe-buttons").getByRole("button", { name: "Upgrade..." }).click();
+  await card().getByRole("button", { name: "Upgrade…" }).click();
+  await card().locator(".kfe-buttons").getByRole("button", { name: "Upgrade…" }).click();
   await dialog().locator("input").fill("Sales Prod");
   await dialog().getByRole("button", { name: "Upgrade" }).click();
   await card().locator(".kfe-status", { hasText: "Stopped" }).waitFor();

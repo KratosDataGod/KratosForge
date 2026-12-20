@@ -92,7 +92,7 @@ async function drawPreview(panel) {
   panel.classList.toggle("open", !!t);
   if (!t) { panel.replaceChildren(); placeFabricView(); return; }
   const key = previewKey(t);
-  const body = h("div", { class: "preview-body" }, h("p", { class: "muted-text" }, "Loading the preview..."));
+  const body = h("div", { class: "preview-body" }, h("p", { class: "muted-text" }, "Loading the preview…"));
 
   if (t.kind === "item" && t.item.type === "Lakehouse") {
     const ref = lakehouseRef({ id: t.item.workspace_id, displayName: t.item.workspace_name }, { id: t.item.item_id, displayName: t.item.name });

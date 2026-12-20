@@ -93,7 +93,7 @@ for (const [skin, drawn] of [
       await page().keyboard.press("Escape");
     } else {
       const items = await more();
-      assert.strictEqual(items[items.indexOf("Publish to OneLake") + 1], "Change publish workspace...");
+      assert.strictEqual(items[items.indexOf("Publish to OneLake") + 1], "Change publish workspace…");
     }
     assert.strictEqual(await page().$('.ribbon .toolbar > button[data-save]'), null, "Save isn't on the ribbon twice");
     if (axeSource) assert.deepStrictEqual(await axeFindings(page(), ".ribbon"), []);

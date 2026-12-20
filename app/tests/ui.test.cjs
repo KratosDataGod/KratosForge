@@ -897,9 +897,9 @@ test("the result grid keeps a column layout for one set of names: widths, hidden
   assert.strictEqual(sqlGridWidthCss(g.widths), '.sql-result-table [data-col="2"] { width: 180px; min-width: 180px; max-width: 180px; }');
   const notes = {};
   vm.runInNewContext(`${fs.readFileSync(path.join(ui, "sqlgrid.js"), "utf8")}; this.note = sqlGridHiddenNote;`, notes);
-  assert.strictEqual(notes.note(3, [0, 2], {}), "1 column is hidden. Columns... shows it.");
-  assert.strictEqual(notes.note(3, [0, 2], { 1: "West", 0: "x" }), "1 column is hidden. Columns... shows it. A filter on a hidden column still applies.");
-  assert.strictEqual(notes.note(4, [0], { 1: "a", 2: " ", 3: "> 1" }), "3 columns are hidden. Columns... shows them. Filters on 2 hidden columns still apply.");
+  assert.strictEqual(notes.note(3, [0, 2], {}), "1 column is hidden. Columns… shows it.");
+  assert.strictEqual(notes.note(3, [0, 2], { 1: "West", 0: "x" }), "1 column is hidden. Columns… shows it. A filter on a hidden column still applies.");
+  assert.strictEqual(notes.note(4, [0], { 1: "a", 2: " ", 3: "> 1" }), "3 columns are hidden. Columns… shows them. Filters on 2 hidden columns still apply.");
   assert.strictEqual(sqlGridWidthCss(g.widths, "g7"), '.sql-result-table[data-grid="g7"] [data-col="2"] { width: 180px; min-width: 180px; max-width: 180px; }',
     "a width belongs to its own grid: a notebook shows a table per cell");
   const next = sqlGridCarry(g);
@@ -5092,7 +5092,7 @@ test("Inspect profiles every row of a held result, and says so when the kernel n
   vm.runInContext(grab("renderFrameProfile") + grab("renderInspect") + "this.p = renderFrameProfile;", ctx);
   const o = { frame: "f", columns: ["n", "s"], rows: [[1, "a"]] };
   const box = ctx.p(o, [true, false], "Showing the first 1000 of 10000 rows");
-  assert.match(texts(box), /Profiling every row\.\.\.$/);
+  assert.match(texts(box), /Profiling every row…$/);
   await new Promise((r) => setImmediate(r));
   const t = texts(box);
   assert.match(t, /Profile of all 10,000 rows$/);

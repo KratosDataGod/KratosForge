@@ -117,7 +117,7 @@ async function drawn(from) {
   }
   await page().waitForFunction(() => {
     const box = document.querySelector(".page.monitor .inc-report");
-    return box && !box.textContent.includes("Reading the report...");
+    return box && !box.textContent.includes("Reading the report…");
   });
 }
 

@@ -126,7 +126,7 @@ async function runFabricStep(cell, nb) {
     return false;
   }
   cell.status = "running";
-  cell.outputs = [{ type: "fabric_step", status: "Publishing", text: `Publishing ${check.item_name} to ${check.workspace_name || "the workspace"}...` }];
+  cell.outputs = [{ type: "fabric_step", status: "Publishing", text: `Publishing ${check.item_name} to ${check.workspace_name || "the workspace"}…` }];
   if (state.notebook?.cells.includes(cell)) updateResults(cell);
   const run = await rpc("run_notebook_fabric_step", { name: nb.name, cells: stepCells(nb), lakehouse_ref: nbLakehouse(nb) }).catch((e) => ({ error: String(e) }));
   if (run.error) return stepError(cell, run.error);

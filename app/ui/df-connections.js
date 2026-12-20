@@ -41,7 +41,7 @@ function dfEnvCell(row, ws, missing) {
 
 async function renderDfConnections() {
   clearTimeout(dfConnPage.timer);
-  const body = h("div", { class: "df-conn-body" }, loading("Reading connections and what uses them..."));
+  const body = h("div", { class: "df-conn-body" }, loading("Reading connections and what uses them…"));
   setView(h("div", { class: "page df-connections" }, dfAreaTabs(),
     h("div", { class: "df-conn-head" }, h("h1", {}, "Connections ", previewTag()),
       h("div", { class: "pl-actions" },

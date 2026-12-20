@@ -100,7 +100,7 @@ function pbiRows(workspaces) {
 async function renderPowerBi() {
   if (!previewShown()) { state.view = "workspaces"; renderWorkspaces(); return; }
   const pp = pbiPage;
-  const body = h("div", {}, state.user ? loading("Loading workspaces...") : "");
+  const body = h("div", {}, state.user ? loading("Loading workspaces…") : "");
   const filters = h("div", { class: "pbi-filters" });
   // Refresh reads the workspaces and their items again, for content published since the list was read.
   const refresh = btn("Refresh", "restart", () => {
@@ -158,7 +158,7 @@ async function renderPowerBi() {
       && (!pp.favoritesOnly || favs.includes(r.item_id)) && (!text || r.name.toLowerCase().includes(text)))
       .sort((a, b) => (opened[b.item_id] || 0) - (opened[a.item_id] || 0) || a.name.localeCompare(b.name));
     const notes = [];
-    if (pp.reading) notes.push(h("p", { class: "muted-text small", role: "status" }, `Reading ${pp.reading} more workspace${pp.reading === 1 ? "" : "s"}...`));
+    if (pp.reading) notes.push(h("p", { class: "muted-text small", role: "status" }, `Reading ${pp.reading} more workspace${pp.reading === 1 ? "" : "s"}…`));
     if (pp.failed.size) notes.push(h("p", { class: "muted-text small" }, `${pp.failed.size} workspace${pp.failed.size === 1 ? "" : "s"} couldn't be read and aren't listed.`));
     const table = shown.length ? h("table", { class: "list pbi-list" },
       h("thead", {}, h("tr", {}, h("th", { class: "pbi-star-col" }), h("th", {}, "Name"), h("th", {}, "Type"), h("th", {}, "Workspace"),
@@ -403,7 +403,7 @@ async function renderEmbedStudio() {
       fact("Licence", "Pro or Premium Per User, or F64 or larger capacity for viewers without one"),
       fact("Token", "Renews by itself before it expires"),
       c.tiles?.length ? fact("Tiles", c.tiles.map((t) => t.title || t.id).join(", ")) : null,
-    ] : [h("p", { class: "muted-text" }, "Reading it from Power BI...")];
+    ] : [h("p", { class: "muted-text" }, "Reading it from Power BI…")];
     const supports = c ? [
       ...[["Pages", caps.pages], ["Filters", caps.filters], ["Bookmarks", caps.bookmarks], ["Slicers", caps.slicers], ["Visuals", caps.visuals],
         ["Tiles", caps.tiles], ["Parameters", caps.parameters]].filter(([, v]) => v !== undefined).map(([k, v]) => fact(k, yes(v))),

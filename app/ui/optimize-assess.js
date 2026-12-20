@@ -43,7 +43,7 @@ async function optimizeAssessPanel(body) {
   const view = h("div", { class: "assess-view" });
   fill(body, scope, view);
   const draw = () => {
-    if (a.running) fill(view, h("p", { class: "muted-text", role: "status" }, "Reading definitions and run history... Nothing is written and no Fabric job starts."));
+    if (a.running) fill(view, h("p", { class: "muted-text", role: "status" }, "Reading definitions and run history… Nothing is written and no Fabric job starts."));
     else if (a.error) fill(view, h("p", { class: "muted-text", role: "alert" }, a.error));
     else if (!a.result) fill(view, assessEmpty(() => run({ demo: true })));
     else fill(view, ...assessResult(a.result));
@@ -69,7 +69,7 @@ async function optimizeAssessPanel(body) {
         h("button", { type: "button", class: "chip", "aria-pressed": a.scope === id ? "true" : "false",
           onclick: () => { a.scope = id; drawScope(); } }, label)));
     const pick = h("select", { "aria-label": a.scope === "capacity" ? "Capacity" : "Workspace", class: "assess-pick" },
-      h("option", { value: "" }, "Sign in to list them..."));
+      h("option", { value: "" }, "Sign in to list them…"));
     const days = h("select", { "aria-label": "Run history" }, [7, 30, 90].map((d) =>
       h("option", { value: d, selected: d === a.days ? true : null }, `Last ${d} days`)));
     days.onchange = () => { a.days = Number(days.value); };
@@ -169,7 +169,7 @@ function assessShare(r) {
     const noLake = !!status && (!status.allowed || !status.active);
     const readOnly = !!status?.active && status.active.access === "read";
     const off = !status || noLake || readOnly || st?.state === "busy" || st?.state === "restart";
-    const label = st?.state === "shared" ? "Shared" : st?.state === "queued" ? "Waiting to share" : "Share with your team...";
+    const label = st?.state === "shared" ? "Shared" : st?.state === "queued" ? "Waiting to share" : "Share with your team…";
     const share = btn(label, null, () => ask(false), "tool outline small", {
       title: "Add these findings to the central lakehouse your team reads",
       disabled: off || st?.state === "shared" || st?.state === "queued" ? true : null,

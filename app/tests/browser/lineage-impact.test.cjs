@@ -109,7 +109,7 @@ test("Save anyway saves", { skip }, async () => {
 test("Export OpenLineage says what it writes and leaves out, then writes it", { skip }, async () => {
   await page().getByRole("button", { name: /^Impact/ }).click();
   await page().waitForSelector(".impact-row");
-  await page().getByRole("button", { name: "Export OpenLineage..." }).click();
+  await page().getByRole("button", { name: "Export OpenLineage…" }).click();
   await page().waitForSelector("#dialog-root .dialog .gate-list");
   const text = await page().locator("#dialog-root .dialog").innerText();
   assert.match(text, /Export lineage as OpenLineage/);

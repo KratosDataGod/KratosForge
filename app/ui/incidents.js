@@ -103,7 +103,7 @@ function backToIncidents() {
 function incidentsPanel() {
   incViews();
   if (incPage.view === "reports") return incReportsPanel();
-  const box = h("div", { class: "inc-panel" }, h("p", { class: "muted-text monitor-empty" }, "Reading incidents..."));
+  const box = h("div", { class: "inc-panel" }, h("p", { class: "muted-text monitor-empty" }, "Reading incidents…"));
   loadIncidents(box);
   return h("div", { class: "mon-how" }, withHowItWorks(box, howItWorks("monitor.incidents", {
     reads: "Each environment's incident list, incidents/incidents.json in its LH_Meta, and the status records of the agents that serve it, with your sign-in.",
@@ -190,7 +190,7 @@ function incDuration(m) {
 }
 
 function incReportsPanel() {
-  const box = h("div", { class: "inc-panel inc-report" }, h("p", { class: "muted-text monitor-empty" }, "Reading the report..."));
+  const box = h("div", { class: "inc-panel inc-report" }, h("p", { class: "muted-text monitor-empty" }, "Reading the report…"));
   loadIncidentReport(box);
   return h("div", { class: "mon-how" }, withHowItWorks(box, howItWorks("monitor.incidents.reports", {
     reads: "Each incident's latest state in the central KratosForge lakehouse, and your organization's SLA targets.",
@@ -211,7 +211,7 @@ async function loadIncidentReport(box, approve = false) {
     h("button", { class: d === days ? "on" : null, "aria-pressed": String(d === days), onclick: () => again({ days: d }) }, `${d} days`)));
   const head = h("div", { class: "monitor-filters inc-report-head" }, h("b", {}, "SLA report"), h("span", { class: "spacer" }),
     h("label", { class: "row tight muted-text small" }, "Environment", envPick), daysPick);
-  box.replaceChildren(head, h("p", { class: "muted-text monitor-empty" }, "Reading the report..."));
+  box.replaceChildren(head, h("p", { class: "muted-text monitor-empty" }, "Reading the report…"));
   let out, policy;
   try {
     [out, policy] = await Promise.all([rpc("incidents_measures", { env, days, approve }),
@@ -601,7 +601,7 @@ async function renderIncident() {
 function incImpactCard(inc, reload) {
   if (!inc.workload || !inc.workload.startsWith("meta:")) return null;
   const head = () => h("h2", {}, "Who's affected", " ", previewTag());
-  const box = h("section", { class: "card pad inc-impact" }, head(), h("p", { class: "muted-text" }, "Reading the data mesh..."));
+  const box = h("section", { class: "card pad inc-impact" }, head(), h("p", { class: "muted-text" }, "Reading the data mesh…"));
   rpc("incident_impact", { env: inc.env, id: inc.id }).then((out) => {
     if (!box.isConnected) return;
     box.replaceChildren(head(), ...incImpactBody(inc, out, reload).filter((n) => n != null));
@@ -748,7 +748,7 @@ function incHistory(inc) {
 function workloadIncidentsCard(w) {
   if (!previewShown() || w.kind !== "meta_entity") return null;
   const box = h("section", { class: "card pad inc-card" }, h("h2", {}, "Incidents", preview("incidents", h("span", {}))),
-    h("p", { class: "muted-text" }, "Reading incidents..."));
+    h("p", { class: "muted-text" }, "Reading incidents…"));
   rpc("incidents_summary", { workload: w.id }).then((s) => {
     if (!box.isConnected) return;
     const items = (s.envs || []).flatMap((e) => e.incidents);

@@ -1,5 +1,5 @@
 // Cell comments (notebook-comments.js), the paths notebook-comments leaves out: the ribbon's
-// Comments button opening and closing the panel, "Loading comments..." while the file is read, a
+// Comments button opening and closing the panel, "Loading comments…" while the file is read, a
 // cell's badge opening the panel on that cell only, Ctrl+Enter sending a reply, deleting a whole
 // thread naming how many comments go with it, and the palette's Comment on the selected cell.
 // The engine's replies are mocked; what the person sees and what was sent is checked.
@@ -60,7 +60,7 @@ test("the Comments button opens the panel, which says it's loading until the fil
   await page().evaluate(() => { delete state.notebook.comments; renderNotebook(); });
   const toggle = page().getByRole("button", { name: "Comments", exact: true });
   await toggle.click();
-  await pane().getByText("Loading comments...").waitFor();
+  await pane().getByText("Loading comments…").waitFor();
   assert.strictEqual(await toggle.getAttribute("aria-pressed"), "true");
   release();
   await pane().locator(".comment-thread").first().waitFor();

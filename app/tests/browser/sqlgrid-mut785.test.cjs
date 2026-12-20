@@ -1,7 +1,7 @@
 // The SQL result grid (sqlgrid.js), what the other tests leave unchecked: row numbers on a later page,
 // when "No rows match the filters." shows, two grids keeping their own column widths, the arrow keys
 // on a width handle, the Copy as menu's groups, Copied notes for one row and for two cells, copying a
-// block of columns, moving a column up in Columns..., the histogram's bars, the focused cell's mark,
+// block of columns, moving a column up in Columns…, the histogram's bars, the focused cell's mark,
 // a drag that started outside the grid, a click that doesn't scroll the grid, and right-click on a
 // row's number, inside the selection and outside it. The grid is drawn into a box with what it calls
 // back recorded; what the person sees and what is called back is checked.
@@ -126,7 +126,7 @@ test("copying a block takes only its columns", { skip }, async () => {
   assert.deepStrictEqual(text.split(/\r?\n/).filter(Boolean).map((l) => l.split("\t")), [["1", "n1"], ["2", "n2"]]);
 });
 
-test("Columns... moves a column up one place", { skip }, async () => {
+test("Columns… moves a column up one place", { skip }, async () => {
   await draw();
   await page().evaluate((cols) => { sqlColumnsDialog(cols, () => window.__g, () => window.__redraw()); }, COLUMNS);
   const d = page().getByRole("dialog", { name: "Columns" });

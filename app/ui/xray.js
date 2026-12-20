@@ -267,7 +267,7 @@ function vacuumArgs(f) {
 // again on start: it refuses blocked or changed findings and records going ahead past warnings.
 async function optimizeDialog(f, box, res, refresh = false) {
   const label = f.schema ? `${f.schema}.${f.table}` : f.table;
-  const body = h("div", { class: "wl-confirm" }, h("p", { class: "muted-text" }, `Checking ${label} and its capacity...`));
+  const body = h("div", { class: "wl-confirm" }, h("p", { class: "muted-text" }, `Checking ${label} and its capacity…`));
   const start = btn("Optimize", "sync", async () => {
     if (ack && !ack.querySelector("input").checked) { toast("Tick \"I've looked at these\" first, or cancel.", true); return; }
     start.disabled = true;
@@ -301,7 +301,7 @@ async function optimizeDialog(f, box, res, refresh = false) {
 // settings ask for it. The engine checks again on start, as it does for Optimize.
 async function vacuumDialog(f, box, res, refresh = false) {
   const label = f.schema ? `${f.schema}.${f.table}` : f.table;
-  const body = h("div", { class: "wl-confirm" }, h("p", { class: "muted-text" }, `Checking what Vacuum would delete from ${label} and its capacity...`));
+  const body = h("div", { class: "wl-confirm" }, h("p", { class: "muted-text" }, `Checking what Vacuum would delete from ${label} and its capacity…`));
   const vacuumBtn = btn("Vacuum", "delete", async () => {
     if (ack && !ack.querySelector("input").checked) { toast("Tick \"I've looked at these\" first, or cancel.", true); return; }
     vacuumBtn.disabled = true;
@@ -337,9 +337,9 @@ async function vacuumDialog(f, box, res, refresh = false) {
 // one exists and nothing was written to this one lately; anything it couldn't confirm keeps it.
 async function stagingDialog(f, box, res) {
   const args = { workspace_id: f.workspace_id, lakehouse_id: f.lakehouse_id };
-  const body = h("div", {}, h("p", { class: "muted-text" }, `Checking ${f.lakehouse_name}...`));
+  const body = h("div", {}, h("p", { class: "muted-text" }, `Checking ${f.lakehouse_name}…`));
   let p = null;
-  const removeBtn = btn("Remove...", "delete", async () => {
+  const removeBtn = btn("Remove…", "delete", async () => {
     const ok = await confirmDialog(`Delete ${p.lakehouse_name}?`,
       `This deletes the lakehouse ${p.lakehouse_name} in ${f.workspace_name} with its ${p.files.toLocaleString()} file${p.files === 1 ? "" : "s"} `
       + `(${sizeText(p.bytes)}). Fabric may not let you get it back. ${p.kept} is kept.`, "Delete lakehouse",
@@ -382,7 +382,7 @@ async function stagingDialog(f, box, res) {
 // Each table's risk check runs first: only tables that pass start here. A table with warnings or a
 // block is left for its own Vacuum dialog, which shows the check and asks before going ahead.
 async function vacuumAll(findings, box, res) {
-  const body = h("div", {}, h("p", { class: "muted-text" }, `Checking ${findings.length} tables and their capacity...`));
+  const body = h("div", {}, h("p", { class: "muted-text" }, `Checking ${findings.length} tables and their capacity…`));
   const go = btn(`Vacuum ${findings.length}`, "delete", () => run(), "tool danger-solid");
   go.disabled = true;
   showDialog(`Vacuum ${findings.length} tables`, body, [btn("Cancel", null, closeDialog, "tool outline"), go]);
@@ -672,7 +672,7 @@ async function adoptDialog(r) {
     [btn("Cancel", null, closeDialog, "tool outline"), btn("Open Data mesh", null, () => { closeDialog(); go("metadata"); }, "tool primary")]);
     return;
   }
-  const body = h("div", { class: "scroll" }, h("p", { class: "muted-text" }, `Reading the tables in ${r.lakehouse_name}...`));
+  const body = h("div", { class: "scroll" }, h("p", { class: "muted-text" }, `Reading the tables in ${r.lakehouse_name}…`));
   const layerSel = h("select", {});
   let plan = null;
   const adopt = async () => {

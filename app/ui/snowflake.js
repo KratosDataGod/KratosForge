@@ -340,7 +340,7 @@ function sfHistoryDraw(box) {
     h("label", { class: "sf-inline" }, h("b", {}, "Last"), h("select", { "aria-label": "Last", onchange: (e) => { hs.hours = Number(e.target.value); } },
       [[24, "24 hours", null], [167, "7 days", "Snowflake keeps 7 days, less one hour, of your query history"]].map(([v, t, tip]) =>
         h("option", { value: v, selected: v === hs.hours, title: tip }, t)))),
-    btn(hs.reading ? "Reading…" : read ? "Read again..." : "Read history...", null, () => sfHistoryRead(live), read ? "tool outline" : "tool primary",
+    btn(hs.reading ? "Reading…" : read ? "Read again…" : "Read history…", null, () => sfHistoryRead(live), read ? "tool outline" : "tool primary",
       { disabled: hs.reading || null }),
     conn.warehouse && sfNoAskHas(`${conn.account}/${conn.warehouse}`) ? btn("Ask again before reading", null, () => {
       sfNoAskClear(`${conn.account}/${conn.warehouse}`);
@@ -467,7 +467,7 @@ function sfCreditsDraw(box, conns = sfState.conns || []) {
       h("label", { class: "sf-inline" }, h("b", {}, "Connection"), h("select", { "aria-label": "Connection",
         onchange: (e) => { sfUse(e.target.value); sfCreditsDraw(live); } },
       conns.map((c) => h("option", { value: c.key, selected: c.key === sfState.connection }, c.name)))),
-      btn(cs.reading ? "Reading…" : read ? "Read again..." : "Read credits...", null, () => sfCreditsRead(live), read ? "tool outline" : "tool primary",
+      btn(cs.reading ? "Reading…" : read ? "Read again…" : "Read credits…", null, () => sfCreditsRead(live), read ? "tool outline" : "tool primary",
         { disabled: cs.reading || null })),
     h("p", { class: "muted-text small sf-read-note" }, "Credits each warehouse used per day, from Snowflake's own metering. Reading them is a query, so it runs on a warehouse and uses credits itself."),
     cs.error ? sfStatus("wrn", "Not read", cs.error)

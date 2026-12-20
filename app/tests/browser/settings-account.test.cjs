@@ -84,7 +84,7 @@ async function openSettings({ on = false } = {}) {
   await page().evaluate(() => go("settings"));
   await page().waitForFunction((on) => {
     const p = document.querySelector(".page.settings");
-    return p && (!on || /Install ID/.test(p.textContent)) && /Files on this PC/.test(p.textContent) && !/Looking\.\.\./.test(p.textContent);
+    return p && (!on || /Install ID/.test(p.textContent)) && /Files on this PC/.test(p.textContent) && !/Looking…/.test(p.textContent);
   }, on);
 }
 

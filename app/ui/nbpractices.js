@@ -164,7 +164,7 @@ function practicesContent(nb) {
   if (p.note) body.append(h("p", { class: "muted-text" }, p.note));
   if (p.error) body.append(h("p", { class: "error-text" }, `Couldn't check this notebook: ${p.error}`));
   if (!p.rows) {
-    body.append(h("p", { class: "muted-text" }, "Checking..."));
+    body.append(h("p", { class: "muted-text" }, "Checking…"));
   } else {
     // Dismissed findings (learn.js) leave the list and the counts; a rule a policy names stays.
     const ctx = practiceCtx(nb);

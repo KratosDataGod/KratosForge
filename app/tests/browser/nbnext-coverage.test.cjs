@@ -1,5 +1,5 @@
 // The notebook's actions and next step (nbnext.js), the paths action-first and the notebook tests leave
-// out: Run the selected cell, Restart the kernel and run all, Validate, Change publish workspace...
+// out: Run the selected cell, Restart the kernel and run all, Validate, Change publish workspace…
 // under More, and the next-step line naming Validate's errors and warnings. Each action is run the way
 // the command bar runs it (runAction); the functions it calls are recorded instead of run.
 const { test, before, after, beforeEach } = require("node:test");
@@ -48,9 +48,9 @@ test("Run the selected cell runs it; Restart and run all restarts first; Validat
   assert.deepStrictEqual(app.errors, []);
 });
 
-test("Change publish workspace... under More signs in, then asks for the workspace", { skip }, async () => {
+test("Change publish workspace… under More signs in, then asks for the workspace", { skip }, async () => {
   const items = await page().evaluate(() => actionRegistry.actions.get("notebook.publish").moreAfter(actionContext()).map((i) => i.label));
-  assert.deepStrictEqual(items, ["Change publish workspace..."]);
+  assert.deepStrictEqual(items, ["Change publish workspace…"]);
   await page().evaluate(() => actionRegistry.actions.get("notebook.publish").moreAfter(actionContext())[0].action());
   await page().waitForFunction(() => window.__done.length === 2);
   assert.deepStrictEqual(await done(), [["ensureSignedIn"], ["chooseNotebookWorkspace", "Next"]]);

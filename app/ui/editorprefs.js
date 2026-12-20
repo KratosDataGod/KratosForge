@@ -316,7 +316,7 @@ function editorKeysDialog(locked) {
     if (why) {
       problem.textContent = why;
       const capture = body.querySelector(".editor-key-capture");
-      if (capture) capture.textContent = "Press the new key...";
+      if (capture) capture.textContent = "Press the new key…";
       return;
     }
     problem.textContent = "";
@@ -338,7 +338,7 @@ function editorKeysDialog(locked) {
     if (!command) { take(id, key); return; }
     if (first) { const pair = `${first} ${key}`; stopFirst(); take(id, pair); return; }
     first = key;
-    e.currentTarget.textContent = `${editorKeyLabel(key)}, then...`;
+    e.currentTarget.textContent = `${editorKeyLabel(key)}, then…`;
     firstTimer = setTimeout(() => { const one = first; first = null; if (one && capturing === id) take(id, one); }, 800);
   };
   function draw() {
@@ -350,7 +350,7 @@ function editorKeysDialog(locked) {
       const keyCell = capturing === c.id
         ? h("button", { class: "tool outline small editor-key-capture", "aria-label": c.in === "command"
           ? `Press the new key for ${c.label}, or two keys one after the other. Esc cancels.` : `Press the new key for ${c.label}. Esc cancels.`,
-          onkeydown: listen(c.id), onblur: () => { if (capturing === c.id && !first) { capturing = null; draw(); } } }, "Press the new key...")
+          onkeydown: listen(c.id), onblur: () => { if (capturing === c.id && !first) { capturing = null; draw(); } } }, "Press the new key…")
         : h("span", {}, h("kbd", {}, editorKeyLabel(editorKey(c.id))), isChanged ? h("span", { class: "pill-s info" }, "Changed") : null);
       return h("tr", { "data-command": c.id }, h("td", {}, c.label, h("div", { class: "muted-text small" }, where)), h("td", {}, keyCell),
         h("td", {}, locked ? null : capturing === c.id ? null : isChanged
@@ -393,5 +393,5 @@ function editorSettingsCard(s, locked) {
       "Vim adds modal editing to cells and SQL editors. Esc still leaves a cell.",
       seg("editor_keys", "Key bindings", [["default", "Default"], ["vim", "Vim"]]), source("editor_keys")) : null,
     settingRow("Shortcuts", `Change the key for any editor command or notebook command-mode key.${changed ? ` ${changed} changed.` : ""}`,
-      btn("Change keys...", null, () => editorKeysDialog(locked("editor_key_overrides")), "tool outline"), source("editor_key_overrides")));
+      btn("Change keys…", null, () => editorKeysDialog(locked("editor_key_overrides")), "tool outline"), source("editor_key_overrides")));
 }

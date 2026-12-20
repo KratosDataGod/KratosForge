@@ -156,7 +156,7 @@ function nbfImportDialog() {
     if (f.size > NBF_MAX_BYTES) { fill(out, h("p", { class: "error-text" }, "The file is larger than 64 MB, so it can't be imported.")); return; }
     const dbc = /\.dbc$/i.test(f.name);
     Object.assign(picked, { name: f.name, encoding: dbc ? "base64" : "text", content: dbc ? nbfBase64(await f.arrayBuffer()) : await f.text() });
-    fill(out, h("p", { class: "muted-text" }, "Reading the file..."));
+    fill(out, h("p", { class: "muted-text" }, "Reading the file…"));
     const check = await attempt(() => rpc("notebook_formats_import_check", { file_name: picked.name, content: picked.content, encoding: picked.encoding }), "Not read");
     if (!check) { fill(out); return; }
     fill(out, h("p", { class: "text" }, `${check.format}: ${nbfPlural(check.notebooks.length, "new notebook")} will be created.`),

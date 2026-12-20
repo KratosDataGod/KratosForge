@@ -299,7 +299,7 @@ test("an export without its period asks for one; Use this period previews again 
   assert.match(text, /Compute billed12 CU h/);
   assert.match(text, /Billed cost/);
   assert.match(text, /5 rows skipped/);
-  assert.match(text, /Not a Fabric meter: 4 \(lines 3, 5, 7, \.\.\.\)/);
+  assert.match(text, /Not a Fabric meter: 4 \(lines 3, 5, 7, …\)/);
   assert.match(text, /No date: 1 \(line 9\)/);
   assert.match(text, /Costs are in the billing currency\./);
   assert.strictEqual(await dialog().locator("p.muted-text", { hasText: "Some rows were skipped." }).count(), 1, "a ready file's note isn't an error");

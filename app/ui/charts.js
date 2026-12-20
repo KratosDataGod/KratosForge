@@ -109,7 +109,7 @@ function renderChartBuilder(o, numeric, cell, i = 0, onRemove = null) {
     title,
     !i && cell?.meta?.chart ? btn("Reset", "undo", () => { delete cell.meta.chart; delete held.cfg; delete held.data; if (typeof markDirty === "function") markDirty(); redraw(); }, "tool outline small") : null,
     i ? btn("Remove chart", "delete", () => { removeChart(o, cell, i); if (onRemove) onRemove(i, "removed"); }, "tool outline small") : null));
-  const area = h("div", { class: "chart-area", role: "status" }, "Charting every row...");
+  const area = h("div", { class: "chart-area", role: "status" }, "Charting every row…");
   box.append(area);
   const draw = (d) => {
     if (d.gone) { area.textContent = "Run the cell again to chart this result: the kernel no longer holds it."; return; }

@@ -11,8 +11,8 @@ const OPTIMIZE_OWN_TABS = ["assessment", "cost", "settings"];
 // A recommendation's state as people say it, and the moves offered from it (shared.TRANSITIONS).
 const REC_STATE = { open: "Open", accepted: "Accepted", applied: "Applied", dismissed: "Dismissed", verified: "Verified", superseded: "Superseded" };
 const REC_MOVES = {
-  open: [["accepted", "Accept"], ["applied", "Mark applied"], ["dismissed", "Dismiss..."]],
-  accepted: [["applied", "Mark applied"], ["dismissed", "Dismiss..."], ["open", "Reopen"]],
+  open: [["accepted", "Accept"], ["applied", "Mark applied"], ["dismissed", "Dismiss…"]],
+  accepted: [["applied", "Mark applied"], ["dismissed", "Dismiss…"], ["open", "Reopen"]],
   applied: [["verified", "Mark verified"], ["open", "Reopen"]],
   dismissed: [["open", "Reopen"]],
   verified: [["open", "Reopen"]],
@@ -23,7 +23,7 @@ async function renderOptimize() {
   if (!OPTIMIZE_TABS.some(([id]) => id === optimizePage.tab) || (optimizePage.tab === "assessment" && !previewShown())) optimizePage.tab = "overview";
   // The page layout every tabbed page shares (docs/ui-guidelines.md): which lakehouse results are shared
   // through is the line under the title, setting one up is the page's buttons, then the tabs and Refresh.
-  const band = h("p", { class: "sub optimize-band" }, "Reading Optimize's settings...");
+  const band = h("p", { class: "sub optimize-band" }, "Reading Optimize's settings…");
   const sync = h("p", { class: "sub optimize-sync", hidden: true });
   const actions = h("div", { class: "head-actions" });
   const body = h("div", { class: "optimize-body" });
@@ -69,7 +69,7 @@ async function renderOptimize() {
     else fill(body, note);
     return;
   }
-  fill(body, h("p", { class: "muted-text" }, "Reading shared results..."));
+  fill(body, h("p", { class: "muted-text" }, "Reading shared results…"));
   const [findings, recs] = await Promise.all([
     rpc("optimize_findings"),
     rpc("optimize_recommendations", { include_closed: optimizePage.tab === "opportunities" && optimizePage.closed }),
@@ -135,7 +135,7 @@ const XRAY_IMPACT = { high: "High", medium: "Medium", low: "Low" };
 function optimizeLocalCard() {
   const box = h("section", { class: "card pad optimize-local" },
     h("div", { class: "row" }, h("h2", { class: "grow" }, "Recommended improvements")),
-    h("p", { class: "muted-text" }, state.user ? "Reading this PC's last Estate X-ray scan..."
+    h("p", { class: "muted-text" }, state.user ? "Reading this PC's last Estate X-ray scan…"
       : "Sign in and scan with the Estate X-ray on Home, and what it finds shows here with a fix for each."));
   if (state.user) loadOptimizeLocal(box);
   return box;
@@ -173,7 +173,7 @@ function drawOptimizeLocal(box, res) {
           h("td", { class: "n" }, f.dismissed ? btn("Reopen", null, () => optimizeLocalDismiss(f, true, box), "tool outline small")
             : f.fix?.state === "submitted" ? null
             : [xrayAction(f, redraw, res, { small: true, solid: i === 0 }),
-              btn("Dismiss...", null, () => optimizeLocalDismiss(f, false, box), "tool link small")]))))),
+              btn("Dismiss…", null, () => optimizeLocalDismiss(f, false, box), "tool link small")]))))),
     dismissed.length ? h("label", { class: "check small" }, h("input", { type: "checkbox", checked: !!optimizePage.localDismissed,
       onchange: (e) => { optimizePage.localDismissed = e.target.checked; redraw(); } }), `Show dismissed (${dismissed.length})`) : null,
     open.length > OPTIMIZE_LOCAL_LIMIT ? home(`All ${open.length} in the Estate X-ray on Home`) : null);
@@ -292,7 +292,7 @@ async function optimizeCreateFlow() {
       btn("Create", null, () => { closeDialog(); resolve(input.value.trim()); }, "tool primary")]);
   });
   if (!name) return;
-  toast(`Creating ${name}...`);
+  toast(`Creating ${name}…`);
   const res = await attempt(() => rpc("optimize_create", { workspace_id: ws.id, name, workspace_name: ws.displayName }), "Could not create the lakehouse");
   if (res) { toast(`${name} is ready: ${res.access.message}`); render(); }
 }
@@ -355,7 +355,7 @@ async function optimizeSettingsSection() {
         if (res?.needs_confirmation) toast(res.inspection.message);
         else if (res) { toast(res.access.message); render(); }
       }, "tool outline small"),
-      btn("Disconnect...", null, async () => {
+      btn("Disconnect…", null, async () => {
         if (!(await confirmDialog(`Disconnect ${c.lakehouse_name || "this lakehouse"}?`,
           "This PC stops writing to it. Its data stays, and everyone else connected keeps using it. You can connect again at any time.", "Disconnect"))) return;
         if (await attempt(() => rpc("optimize_disconnect", { lakehouse_id: c.lakehouse_id }), "Could not disconnect")) render();
@@ -421,7 +421,7 @@ function settingsHistorySetup(value) {
 }
 
 function settingsHistoryPanel() {
-  const panel = h("div", { class: "settings-history" }, h("p", { class: "muted-text" }, "Reading the settings history..."));
+  const panel = h("div", { class: "settings-history" }, h("p", { class: "muted-text" }, "Reading the settings history…"));
   Promise.all([rpc("tenant_settings_history", {}), rpc("optimize_status").catch(() => null)])
     .then(([hist, status]) => {
       settingsHistoryPage.lakehouse = status?.active?.lakehouse_id || null;

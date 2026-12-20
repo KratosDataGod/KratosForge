@@ -177,7 +177,7 @@ async function renderAssessments(container, pack) {
   }
   if (assess.mode !== "home" && (assess.view || assess.result)) { assessDraw(); return; }
   assess.mode = "home";
-  fill(container, loading("Reading the assessments..."));
+  fill(container, loading("Reading the assessments…"));
   const home = await assessCall("academy_exam_home", { pack: assess.pack });
   if (!home || assess.container !== container || !container.isConnected) return;
   assess.home = home;
@@ -207,7 +207,7 @@ function assessNotice(text) {
 
 function assessHome() {
   const home = assess.home;
-  if (!home) return loading("Reading the assessments...");
+  if (!home) return loading("Reading the assessments…");
   const code = home.certification.code || home.certification.id.toUpperCase();
   const practice = h("section", { class: "card pad assess-card" },
     h("h2", {}, `${code} practice exam`),

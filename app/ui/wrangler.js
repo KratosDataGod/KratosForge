@@ -39,7 +39,7 @@ function renderWrangler(o, cell) {
     h("label", { class: "chart-opt" }, "Data frame", name),
     h("span", { class: "muted-text" }, "Steps run on the whole result for the preview; the notebook changes only when you run the new cell.")));
   const steps = h("ol", { class: "wrangle-steps", "aria-label": "Steps" });
-  const preview = h("div", { class: "wrangle-preview", role: "status" }, "Previewing every row...");
+  const preview = h("div", { class: "wrangle-preview", role: "status" }, "Previewing every row…");
   box.append(h("div", { class: "wrangle-body" }, h("div", { class: "wrangle-side" }, h("div", { class: "wrangle-label" }, "Steps"), steps,
     renderWrangleAdd(o, w, refresh)), preview));
   const draw = (d) => {
@@ -76,7 +76,7 @@ function renderWrangler(o, cell) {
 // The form for the next step, using the columns as the steps so far leave them.
 function renderWrangleAdd(o, w, refresh) {
   const columns = w.data?.columns || o.columns;
-  const op = h("select", { "aria-label": "Add a step" }, h("option", { value: "" }, "Choose an operation..."),
+  const op = h("select", { "aria-label": "Add a step" }, h("option", { value: "" }, "Choose an operation…"),
     WRANGLE_OPS.map(([v, label]) => h("option", { value: v, selected: w.adding === v || null }, label)));
   const form = h("div", { class: "wrangle-add" }, h("label", { class: "chart-opt" }, "Add a step", op));
   op.addEventListener("change", () => { w.adding = op.value; refresh(); });

@@ -32,7 +32,7 @@ function scRefs(lakehouses) {
 
 async function renderShortcuts() {
   const sp = scPage;
-  const body = h("div", { class: "sc-body" }, h("p", { class: "muted-text", style: "padding:16px" }, state.user ? "Reading shortcuts in every lakehouse..." : ""));
+  const body = h("div", { class: "sc-body" }, h("p", { class: "muted-text", style: "padding:16px" }, state.user ? "Reading shortcuts in every lakehouse…" : ""));
   const views = h("div", { class: "seg", role: "group", "aria-label": "Show" });
   const checkBtn = btn("Check all now", "ok", () => checkAll(), "tool outline", { disabled: true });
   const newBtn = btn("New shortcut", "add", () => shortcutDialog("create"), "tool primary", { disabled: true });
@@ -65,9 +65,9 @@ async function renderShortcuts() {
   function draw() {
     if (!here()) return;
     checkBtn.disabled = !sp.data || sp.checking;
-    checkBtn.lastChild.textContent = sp.checking ? "Checking..." : "Check all now";
+    checkBtn.lastChild.textContent = sp.checking ? "Checking…" : "Check all now";
     newBtn.disabled = !lakehouses.length;
-    if (!sp.data) { fill(body, h("p", { class: "muted-text", style: "padding:16px" }, "Reading shortcuts in every lakehouse...")); return; }
+    if (!sp.data) { fill(body, h("p", { class: "muted-text", style: "padding:16px" }, "Reading shortcuts in every lakehouse…")); return; }
     const top = [
       sp.data.problems?.length ? h("div", { class: "problems" }, h("b", {}, "Couldn't read everything"), gateList(sp.data.problems)) : null,
       Object.keys(sp.data.errors || {}).length ? h("p", { class: "muted-text small" },
@@ -251,7 +251,7 @@ async function renderShortcuts() {
           h("button", { class: "name-link", onclick: () => openEntity(u.entity) }, u.entity), ` ${u.how}`)))
           : h("p", { class: "muted-text small" }, "No managed table in the open metadata project reads it.")].filter(Boolean));
     } else if (sp.panelTab === "readers") {
-      const box = h("div", {}, h("p", { class: "muted-text" }, "Reading workspace roles and data access roles..."));
+      const box = h("div", {}, h("p", { class: "muted-text" }, "Reading workspace roles and data access roles…"));
       inner.append(box);
       const readers = () => rpc("shortcut_readers", { shortcut: s }).then((r) => {
         fill(box, h("p", { class: r.gap || r.partial ? "warn-text" : "" }, r.text),
@@ -264,7 +264,7 @@ async function renderShortcuts() {
       }).catch((err) => fill(box, errorPanel(err, { label: "Couldn't read who can read this shortcut", retry: readers })));
       readers();
     } else {
-      const box = h("div", {}, h("p", { class: "muted-text" }, "Reading the history..."));
+      const box = h("div", {}, h("p", { class: "muted-text" }, "Reading the history…"));
       inner.append(box);
       const history = () => rpc("shortcut_changes", { days: 3650, shortcut: s.id }).then((r) => fill(box, scChangeList(r.changes, () => { sp.data = null; load(true); }, false)))
         .catch((err) => fill(box, errorPanel(err, { label: "Couldn't read the history", retry: history })));
@@ -318,7 +318,7 @@ async function renderShortcuts() {
     return [
       t ? preview("shortcutFixes", btn(`Repoint to ${scEnv(t.env)}'s ${t.lakehouse_name}`, null, () => repointSameEnv(s, t), "tool primary small"))
         : btn("Repoint", null, () => shortcutDialog("repoint", { shortcut: s }), "tool primary small"),
-      sp.data.admin ? preview("shortcutFixes", btn("Accept...", null, () => acceptRisk(s), "tool outline small")) : null];
+      sp.data.admin ? preview("shortcutFixes", btn("Accept…", null, () => acceptRisk(s), "tool outline small")) : null];
   }
 
   async function repointSameEnv(s, t) {
@@ -368,7 +368,7 @@ async function renderShortcuts() {
     const ws = s0.target_workspace_name || wsNames[s0.workspace_id] || s0.workspace_id;
     const n = list.length;
     const box = h("div", { class: "sc-moved" });
-    const another = preview("shortcutFixes", btn("Repoint all to another lakehouse...", null, () => pickLakehouse(list), "tool outline small"));
+    const another = preview("shortcutFixes", btn("Repoint all to another lakehouse…", null, () => pickLakehouse(list), "tool outline small"));
     // m: what shortcut_find_moved said; null while it's looking (or with no name to look for)
     const show = (m) => {
       const c = m?.candidate;
@@ -378,7 +378,7 @@ async function renderShortcuts() {
           : `A lakehouse called ${c.lakehouse_name} is now in ${c.workspace_name}, and ${found.length} of ${n} tables are there.`),
         found.length ? preview("shortcutFixes", btn(`Repoint all ${found.length} there`, null, () => repointMany(found, c), "tool primary small")) : null)
         : !lh ? null
-          : !m ? h("p", { class: "muted-text small" }, `Looking for a lakehouse called ${lh}...`)
+          : !m ? h("p", { class: "muted-text small" }, `Looking for a lakehouse called ${lh}…`)
             : m.error ? h("p", { class: "muted-text small" }, `Couldn't look for where it went: ${m.error}`)
               : h("p", { class: "muted-text small" }, `No lakehouse called ${lh} in a workspace you can open.`),
         another);
@@ -445,7 +445,7 @@ async function renderShortcuts() {
         h("p", { class: "small" }, sp.data.checked_at
           ? `${relTime(sp.data.checked_at)}: ${c.total - c.broken - c.unreachable - c.not_checked} healthy, ${c.broken} broken, ${c.unreachable} you can't check, ${c.not_checked} not checked.`
           : "Not checked yet."),
-        btn(sp.checking ? "Checking..." : "Check all now", "ok", () => checkAll(), "tool primary", { disabled: sp.checking })));
+        btn(sp.checking ? "Checking…" : "Check all now", "ok", () => checkAll(), "tool primary", { disabled: sp.checking })));
     return h("div", { class: "sc-pad sc-two" }, left, right);
   }
 
@@ -453,10 +453,10 @@ async function renderShortcuts() {
 
   function drawAccess() {
     const box = h("div", { class: "card pad" });
-    const rulesBox = h("div", { class: "card pad" }, h("p", { class: "muted-text" }, "Reading the shortcut rules..."));
+    const rulesBox = h("div", { class: "card pad" }, h("p", { class: "muted-text" }, "Reading the shortcut rules…"));
     const draw_ = () => {
       if (!sp.access || sp.access.pending) {
-        fill(box, h("b", {}, "Where readers and targets don't match"), h("p", { class: "muted-text" }, "Reading workspace roles and data access roles of every shortcut..."));
+        fill(box, h("b", {}, "Where readers and targets don't match"), h("p", { class: "muted-text" }, "Reading workspace roles and data access roles of every shortcut…"));
         return;
       }
       const rows = sp.data.rows.map((s) => ({ s, a: sp.access.items[s.id] || {} })).filter(({ a }) => a.gap || a.partial);
@@ -527,7 +527,7 @@ async function renderShortcuts() {
   // ---- Changes
 
   function drawChanges() {
-    const box = h("div", {}, h("p", { class: "muted-text" }, "Reading the history..."));
+    const box = h("div", {}, h("p", { class: "muted-text" }, "Reading the history…"));
     const days = h("select", { "aria-label": "Period" }, [[7, "Last 7 days"], [30, "Last 30 days"], [90, "Last 90 days"], [365, "Last year"]].map(([v, l]) => h("option", { value: v }, l)));
     days.value = String(sp.days);
     days.addEventListener("change", () => { sp.days = Number(days.value); sp.changes = null; draw(); });
@@ -690,7 +690,7 @@ async function shortcutDialog(mode, opts = {}) {
   let verdict = { blocked: [], warnings: [] };
   const loadTables = async () => {
     const l = lakehouses.find((x) => x.item_id === targetLh.value);
-    fill(targetTable, h("option", { value: "" }, "Loading tables..."));
+    fill(targetTable, h("option", { value: "" }, "Loading tables…"));
     const tables = l ? await rpc("list_tables", { workspace_id: l.workspace_id, lakehouse_id: l.item_id }).catch(() => ({})) : {};
     fill(targetTable, h("option", { value: "" }, "A folder in Files instead"),
       ...Object.entries(tables).flatMap(([sc, ts]) => ts.map((t) => h("option", { value: `Tables/${sc}/${t}` }, `${sc}.${t}`))));
@@ -702,7 +702,7 @@ async function shortcutDialog(mode, opts = {}) {
     sync();
   };
   targetLh.addEventListener("change", loadTables);
-  const conn = h("select", { "aria-label": "Connection" }, h("option", { value: "" }, "Loading connections..."));
+  const conn = h("select", { "aria-label": "Connection" }, h("option", { value: "" }, "Loading connections…"));
   const location = h("input", { placeholder: "https://account.dfs.core.windows.net", value: s?.location || "" });
   const subpath = h("input", { placeholder: "container/folder", value: (s?.subpath || "").replace(/^\//, "") });
   let connections = null;

@@ -87,7 +87,7 @@ async function entraGroupsDialog(d, allDomains = [], was = null) {
   }
 
   async function check() {
-    problem.replaceChildren(h("span", { class: "muted-text small" }, "Checking Entra..."));
+    problem.replaceChildren(h("span", { class: "muted-text small" }, "Checking Entra…"));
     try {
       view.status = (await rpc("platform_entra_check", params())).status;
       problem.replaceChildren();

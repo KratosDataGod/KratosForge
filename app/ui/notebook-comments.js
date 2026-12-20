@@ -204,9 +204,9 @@ function commentsContent(nb) {
   }
   body.append(btn("Comment on the selected cell", "add", () => addComment(nb, selectedCell()), "tool outline"));
   const rows = commentRows(threads, nb.cells, c.filter, c.cellId);
-  if (c.threads === null) body.append(h("p", { class: "muted-text" }, "Loading comments..."));
+  if (c.threads === null) body.append(h("p", { class: "muted-text" }, "Loading comments…"));
   else if (!rows.length) body.append(h("p", { class: "muted-text" }, c.filter === "open"
-    ? "No open comments. Select a cell and use Comment, or Add comment in the cell's ... menu. Select lines of code first to comment on them."
+    ? "No open comments. Select a cell and use Comment, or Add comment in the cell's … menu. Select lines of code first to comment on them."
     : "No resolved comments."));
   rows.forEach((r) => body.append(commentThread(nb, r)));
   return [head, tabs, body, h("div", { class: "validate-how" }, howItWorks("comments", {

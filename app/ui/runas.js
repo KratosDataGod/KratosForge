@@ -73,7 +73,7 @@ function raAttention(out) {
 }
 
 function runAsPanel() {
-  const box = h("div", { class: "inc-panel" }, h("p", { class: "muted-text monitor-empty" }, "Reading who runs what..."));
+  const box = h("div", { class: "inc-panel" }, h("p", { class: "muted-text monitor-empty" }, "Reading who runs what…"));
   loadRunAs(box);
   return h("div", { class: "mon-how" }, withHowItWorks(box, howItWorks("monitor.runas", {
     reads: "Your sign-in on this PC and your organization's policy, each agent's status record in the environments' LH_Meta, and the Fabric schedules Monitor > Fabric > Schedules last read. It makes no Fabric call.",

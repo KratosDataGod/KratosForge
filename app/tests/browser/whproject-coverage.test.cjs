@@ -141,7 +141,7 @@ test("with no repository the tab says to open one; with only another project it 
   world.projects = { repos: [{ repo: OTHER.repo, label: "finance" }], projects: [OTHER] };
   await showProject();
   await panel().getByText(/No WH_Gold\.Warehouse folder in the repositories opened in Source control/).waitFor();
-  await panel().getByLabel("Project").selectOption("");  // Choose...: nothing to read
+  await panel().getByLabel("Project").selectOption("");  // Choose…: nothing to read
   assert.deepStrictEqual(calls("wh_project_files"), []);
   await panel().getByLabel("Project").selectOption(`${OTHER.repo}|${OTHER.folder}`);
   await panel().getByText("No .sql files yet. Import from the warehouse, or add a New object.").waitFor();
@@ -223,7 +223,7 @@ test("Import's summary names skipped files and the first six that differ; cancel
   const text = await d.innerText();
   assert.match(text, /5 objects scripted from WH_Gold's catalog\./);
   assert.match(text, /1 new file\s*7 files that differ from the warehouse\s*0 already the same\s*4 skipped: queryinsights\.x \(Fabric keeps it\); dbo\.Sales \(case\); dbo\.sales \(case\)$/m);
-  assert.match(text, /Differ: dbo\.vw_A, dbo\.vw_B, dbo\.vw_C, dbo\.vw_D, dbo\.vw_E, dbo\.vw_F, \.\.\./);
+  assert.match(text, /Differ: dbo\.vw_A, dbo\.vw_B, dbo\.vw_C, dbo\.vw_D, dbo\.vw_E, dbo\.vw_F, …/);
   await d.getByRole("button", { name: "Cancel" }).click();
   await frames(5);
   assert.strictEqual(calls("wh_project_write").length, 1);

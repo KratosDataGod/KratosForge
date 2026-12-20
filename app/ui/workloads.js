@@ -69,7 +69,7 @@ function openWorkload(id) {
 // ---------- Monitor > KratosForge > Operations > Workloads ----------
 
 function workloadsPanel() {
-  const box = h("div", { class: "wl-panel" }, h("p", { class: "muted-text monitor-empty" }, "Reading your workloads..."));
+  const box = h("div", { class: "wl-panel" }, h("p", { class: "muted-text monitor-empty" }, "Reading your workloads…"));
   loadWorkloads(box, false);
   return h("div", { class: "mon-how" }, withHowItWorks(box, howItWorks("monitor.workloads", {
     reads: "Your project's metadata entities, notebooks on this PC, pipelines on this PC (the Git folders this PC opened, its schedules and local run records; Preview), and the pipelines, notebooks and Spark job definitions in the workspaces the app works in (pinned, your environments' and the ones your notebooks publish to), with their run records and Fabric's job history. Never your whole tenant. It reads when this view opens and when you press Refresh.",
@@ -98,8 +98,8 @@ async function loadWorkloads(box, refresh) {
     WL_GROUPS.map(([id, label]) => h("option", { value: id, selected: wlPage.group === id }, label)));
   const sources = h("div", { class: "wl-sources" }, (data.sources || []).map((s) => h("span", { class: "wl-source" }, obsPill(s),
     " ", s.source, s.detail ? h("span", { class: "muted-text small" }, ` · ${s.detail}`) : null)),
-  data.scanning ? h("span", { class: "muted-text small" }, "Reading Fabric items in the background...") : null,
-  btn("Refresh", "sync", () => { box.replaceChildren(h("p", { class: "muted-text monitor-empty" }, "Reading again...")); loadWorkloads(box, true); }, "tool link small"));
+  data.scanning ? h("span", { class: "muted-text small" }, "Reading Fabric items in the background…") : null,
+  btn("Refresh", "sync", () => { box.replaceChildren(h("p", { class: "muted-text monitor-empty" }, "Reading again…")); loadWorkloads(box, true); }, "tool link small"));
 
   const groups = new Map((data.groups || []).map((g) => [g.id, g]));
   const rows = [];
@@ -223,7 +223,7 @@ function platformAuditNote(a) {
 // usage row matched the run, else the app's estimate; a run with neither is left out, not counted as 0.
 function workloadCapacityCard(w) {
   const head = () => h("h2", {}, "Capacity use ", h("span", { class: "muted-text small" }, "runs from this app, last 30 days"), preview("workloads", h("span", {})));
-  const box = h("section", { class: "card pad wl-capacity" }, head(), h("p", { class: "muted-text" }, "Adding up its runs..."));
+  const box = h("section", { class: "card pad wl-capacity" }, head(), h("p", { class: "muted-text" }, "Adding up its runs…"));
   rpc("workload_capacity_use", { id: w.id, days: 30 }).then((u) => {
     if (!box.isConnected) return;
     const toCost = btn("Optimize > Cost and savings", null, () => { optimizePage.tab = "cost"; go("optimize"); }, "tool link small");
@@ -552,7 +552,7 @@ async function unlinkNotebook(w) {
 // What you own, worst first. Empty until it knows who you are; never from who last ran something.
 function yourWorkloadsCard() {
   if (!previewShown()) return null;
-  const body = h("div", { class: "muted-text" }, "Reading your workloads...");
+  const body = h("div", { class: "muted-text" }, "Reading your workloads…");
   const box = h("section", { class: "card pad wl-home" },
     h("div", { class: "row" }, h("h2", { class: "grow" }, "Your workloads", preview("workloads", h("span", {}))),
       btn("See all in Monitor", null, () => { wlPage.view = "mine"; wlPage.offset = 0; backToWorkloads(); }, "tool link small")),

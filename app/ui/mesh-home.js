@@ -132,7 +132,7 @@ async function mhLoad(view) {
 async function renderMeshHomeTab(body, p) {
   // Ask for data is the page's button on Home and Products, where you look for data.
   meshChrome({ actions: previewShown() ? btn("Ask for data", null, () => newRequestDialog(null, "data"), "tool primary") : null });
-  body.replaceChildren(loading("Reading the platform's catalog..."));
+  body.replaceChildren(loading("Reading the platform's catalog…"));
   const here = () => state.view === "metadata" && state.meta.tab === "home" && body.isConnected;
   let view = meshHome.view || meshHomeSaved();
   let out = await mhLoad(view || "team");

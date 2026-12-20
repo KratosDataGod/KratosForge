@@ -55,7 +55,7 @@ function consolePanel(nb) {
 function consoleEntry(e) {
   return h("div", { class: `console-entry${e.status === "error" ? " failed" : ""}` },
     h("pre", { class: "console-in" }, e.code),
-    e.status === "running" ? h("div", { class: "muted-text small" }, "Running...")
+    e.status === "running" ? h("div", { class: "muted-text small" }, "Running…")
       : e.outputs.length ? e.outputs.map((o) => (o.type === "widget" || o.type === "fabric_step"
         ? h("div", { class: "output muted-text" }, "Widgets show in cells, not in the scratch console.") : renderOutput(o, null)))
       : h("div", { class: "muted-text small" }, e.status === "ok" ? "Done, no output." : ""));

@@ -93,7 +93,7 @@ function fabricPipelineRunRows(result, cloud) {
 // What Runs says about the Fabric pipeline scan: still reading, or why nothing is listed.
 function fabricPipelineRunNote(result) {
   if (!result) return "";
-  if (result.pending) return "Reading pipeline, copy job and dataflow runs in Fabric...";
+  if (result.pending) return "Reading pipeline, copy job and dataflow runs in Fabric…";
   if (result.error) return `Runs in Fabric not shown: ${String(result.error).replace(/\.$/, "")}`;
   return result.missed ? `Runs of ${result.missed} item${result.missed === 1 ? "" : "s"} in Fabric couldn't be read` : "";
 }
@@ -153,7 +153,7 @@ function pipelineChildRow(id, ...cells) {
 async function showPipelineActivities(tr, r) {
   if (r.fabricRun) { await showFabricActivities(tr, r); return; }
   const id = r.pipelineRun;
-  const wait = pipelineChildRow(id, h("td", { colspan: "8", class: "muted-text small" }, "Loading activities..."));
+  const wait = pipelineChildRow(id, h("td", { colspan: "8", class: "muted-text small" }, "Loading activities…"));
   tr.after(wait);
   let record = null;
   let problem = "";
@@ -207,7 +207,7 @@ function pipelineActivityRow(id, a, acts) {
 async function showFabricActivities(tr, r) {
   const id = r.pipelineRun;
   const run = r.fabricRun;
-  const wait = pipelineChildRow(id, h("td", { colspan: "8", class: "muted-text small" }, "Activities not loaded yet: reading them from Fabric..."));
+  const wait = pipelineChildRow(id, h("td", { colspan: "8", class: "muted-text small" }, "Activities not loaded yet: reading them from Fabric…"));
   tr.after(wait);
   let { found, problem } = fabricActivityCache.get(id) || {};
   if (!found && !problem) {

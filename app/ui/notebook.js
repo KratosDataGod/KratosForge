@@ -441,7 +441,7 @@ function renderVariables() {
     h("div", { class: "explorer-head" }, "Variables",
       h("button", { class: "tool small", title: "Refresh", "aria-label": "Refresh variables", onclick: refreshVariables }, icon("restart", 14))),
     dbgOn() && state.notebook && !nbWhere(state.notebook).fabric ? dbgPane(state.notebook)  // debugging.js
-      : h("div", { class: "var-list" }, state.variables ? variableTable(state.variables) : h("div", { class: "muted-text" }, "Loading...")));
+      : h("div", { class: "var-list" }, state.variables ? variableTable(state.variables) : h("div", { class: "muted-text" }, "Loading…")));
 }
 
 // variableTable is in nbvars.js.
@@ -506,7 +506,7 @@ function renderCell(cell, index, shown) {
     h("button", { class: "tool small", title: "Move up", "aria-label": "Move up", onclick: () => moveCell(-1, cell) }, icon("up", 14)),
     h("button", { class: "tool small", title: "Move down", "aria-label": "Move down", onclick: () => moveCell(1, cell) }, icon("down", 14)),
     h("button", { class: "tool small", title: "More cell actions", "aria-label": "More cell actions",
-      onclick: (e) => showMenu(e.currentTarget, cellMenu(cell)) }, "..."),
+      onclick: (e) => showMenu(e.currentTarget, cellMenu(cell)) }, "…"),
     h("button", { class: "tool small", title: "Delete cell", "aria-label": "Delete cell", onclick: () => deleteCell(cell) }, icon("delete", 14)));
 
   if (cell.type === "markdown") {
@@ -1457,7 +1457,7 @@ function renderResultViewer(o, wrap, bar, numeric, count, redraw = () => {}) {
     if (v.filterOn) body.querySelector(".sql-filter")?.focus();
   }, "tool outline small", { title: "A filter box under each column. Filters apply to every row of the result; nothing runs again." });
   const error = h("p", { class: "sql-grid-error", role: "alert", hidden: true });
-  const columnsBtn = btn("Columns...", null, () => sqlColumnsDialog(cols, g, draw), "tool outline small",
+  const columnsBtn = btn("Columns…", null, () => sqlColumnsDialog(cols, g, draw), "tool outline small",
     { title: "Show, hide and reorder the table's columns" });
   bar.append(h("span", { class: "spacer" }), search, filterBtn, columnsBtn, btn("Copy", "document", () => copyResultPage(o), "tool outline small"), previewMarked("resultViewer", menu));
   wrap.append(h("div", { class: "nb-grid-row" }, body, sideBox), error, h("div", { class: "row result-pager" }, prev, next, status));
@@ -1608,7 +1608,7 @@ function copyResultPage(o) {
 // apostrophe in front of a text cell a spreadsheet would run as a formula, unless raw (Keep raw values, WR-228).
 async function downloadResult(o, format, raw = false) {
   const label = { csv: "CSV", xlsx: "Excel", parquet: "Parquet" }[format];
-  toast(`Downloading the whole result as ${label}...`);
+  toast(`Downloading the whole result as ${label}…`);
   const out = await attempt(() => rpc("notebook_frame_download", { frame: o.frame, format, name: state.notebook?.name || "notebook",
     notebook: state.notebook?.name, ...(raw ? { raw: true } : {}) }), "Could not download");
   if (!out) return;
@@ -1752,7 +1752,7 @@ function renderFrameProfile(o, numeric, count) {
       (p.more_columns ? `. ${p.more_columns} more column${p.more_columns === 1 ? " isn't" : "s aren't"} profiled; select fewer columns to see them.` : "")));
   };
   if (o.profile) { show(o.profile); return box; }
-  box.append(renderInspect(o, numeric), h("div", { class: "more", role: "status" }, `Summary of ${count.toLowerCase()}. Profiling every row...`));
+  box.append(renderInspect(o, numeric), h("div", { class: "more", role: "status" }, `Summary of ${count.toLowerCase()}. Profiling every row…`));
   rpc("notebook_frame_profile", { frame: o.frame, notebook: state.notebook?.name }).then((p) => {
     if (p.gone) {
       o.profileGone = true;

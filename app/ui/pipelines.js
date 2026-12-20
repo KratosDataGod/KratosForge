@@ -136,7 +136,7 @@ function plSave(name, settings) {
 }
 
 async function pipelineOpenDialog() {
-  const list = h("div", { class: "pl-open-list" }, loading("Looking for pipelines in your repositories..."));
+  const list = h("div", { class: "pl-open-list" }, loading("Looking for pipelines in your repositories…"));
   const problem = h("p", { class: "error-text", hidden: true });
   const fail = (text) => { problem.textContent = text; problem.hidden = false; };
   const folder = h("input", { type: "file", webkitdirectory: true, hidden: true, "aria-label": "Choose a .DataPipeline folder" });
@@ -189,7 +189,7 @@ function plWorkspaceSource(fail) {
   const rows = h("div", { class: "pl-open-list" });
   const listIn = async (ws) => {
     try { localStorage.setItem(PL_WORKSPACE_KEY, ws.id); } catch { /* this session only */ }
-    fill(rows, loading(`Reading the pipelines in ${ws.displayName}...`));
+    fill(rows, loading(`Reading the pipelines in ${ws.displayName}…`));
     const found = await rpc("workspace_pipelines", { workspace_id: ws.id })
       .catch((err) => { fill(rows, h("p", { class: "muted-text" }, friendlyError(err).text)); return null; });
     if (!found || !rows.isConnected) return;
@@ -200,7 +200,7 @@ function plWorkspaceSource(fail) {
       : h("p", { class: "muted-text" }, `${ws.displayName} has no pipelines.`));
   };
   const show = async () => {
-    fill(box, loading("Listing your workspaces..."));
+    fill(box, loading("Listing your workspaces…"));
     const workspaces = await loadWorkspaces();
     if (!box.isConnected) return;
     if (!workspaces.length) { fill(box, h("p", { class: "muted-text" }, "No workspaces to list. Sign in, or ask for access to a workspace.")); return; }
@@ -280,7 +280,7 @@ async function renderPipelines() {
         action: btn("Open a pipeline", "folderOpen", pipelineOpenDialog, "tool primary") })));
     return;
   }
-  const body = h("div", { class: "pl-body" }, loading("Checking what can run here..."));
+  const body = h("div", { class: "pl-body" }, loading("Checking what can run here…"));
   setView(h("div", { class: "page pipelines" }, dfAreaTabs(),
     h("section", { class: "card pad pl-head" },
       h("div", { class: "pl-title" }, h("h1", {}, p.imp.name || "Pipeline", " ", previewTag()),
@@ -382,7 +382,7 @@ function plCompatTable(p, verdicts, problems) {
 }
 
 async function plRunsTab(p, main) {
-  fill(main, loading("Reading this pipeline's runs..."));
+  fill(main, loading("Reading this pipeline's runs…"));
   const out = await rpc("pipeline_runs", { limit: 200 }).catch((err) => { fill(main, h("p", { class: "muted-text" }, friendlyError(err).text)); return null; });
   if (!out || !main.isConnected) return;
   const runs = out.runs.filter((r) => r.pipeline === p.imp.name);
@@ -396,7 +396,7 @@ async function plRunsTab(p, main) {
 }
 
 async function plDefinitionTab(p, main) {
-  fill(main, loading("Reading the definition..."));
+  fill(main, loading("Reading the definition…"));
   const out = await rpc("pipeline_export", { ...plSourceOf(p), format: "pipeline_content" }).catch((err) => ({ ok: false, diagnostics: [{ message: friendlyError(err).text }] }));
   if (!main.isConnected) return;
   if (!out.ok) { fill(main, h("p", { class: "muted-text" }, out.diagnostics?.[0]?.message || "The definition can't be shown.")); return; }
@@ -458,7 +458,7 @@ async function pipelineRunDialog(again = null) {
   }
 
   const problem = h("p", { class: "error-text", hidden: true });
-  const status = h("div", { class: "pl-check" }, loading("Checking...", "", { live: false }));
+  const status = h("div", { class: "pl-check" }, loading("Checking…", "", { live: false }));
   const runBtn = btn("Run", "play", () => start(), "tool primary", { disabled: true });
   const mockBox = h("div", { class: "pl-mocks" });
   const dataBox = h("div", { class: "pl-section" });
@@ -477,7 +477,7 @@ async function pipelineRunDialog(again = null) {
   const check = async () => {
     const no = ++checkNo;
     runBtn.disabled = true;
-    fill(status, loading("Checking...", "", { live: false }));
+    fill(status, loading("Checking…", "", { live: false }));
     const out = await rpc("pipeline_run_check", payload()).catch((err) => ({ ok: false, problems: [{ message: friendlyError(err).text }] }));
     if (no !== checkNo || !status.isConnected) return;
     lastCheck = out;
@@ -650,7 +650,7 @@ async function renderPipelineRun() {
   const id = plPage.runId;
   if (!id) { go("pipelines"); return; }
   if (!plPage.run || plPage.run.run_id !== id) {
-    setView(h("div", { class: "page" }, loading("Reading the run...")));
+    setView(h("div", { class: "page" }, loading("Reading the run…")));
     const run = await attempt(() => rpc("pipeline_run_status", { run_id: id }), "Could not read the run");
     if (!run || plPage.runId !== id) { if (plPulse === id) plPulse = null; return; }  // a run never drawn never pulses later
     plPage.run = run;

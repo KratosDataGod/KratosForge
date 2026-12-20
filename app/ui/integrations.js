@@ -191,7 +191,7 @@ async function revokeTool(c, refresh) {
 }
 
 async function testTool(c) {
-  toast(`Testing ${c.name}...`);
+  toast(`Testing ${c.name}…`);
   const res = await attempt(() => rpc("integrations_test", { client_id: c.id }), "Test failed");
   if (res) toast(res.message, !res.ok);
 }
@@ -268,7 +268,7 @@ function setupDialog(client, token, kind) {
   const snippet = client.config[kind] || client.config["other-mcp"];
   const result = h("p", { class: "muted-text small" });
   const test = async () => {
-    result.textContent = "Testing...";
+    result.textContent = "Testing…";
     const res = await rpc("integrations_test", { client_id: client.id }).catch((err) => ({ ok: false, message: friendlyError(err).text }));
     result.className = res.ok ? "small" : "fail-text small";
     result.textContent = res.message;

@@ -82,7 +82,7 @@ test("this PC's schedules: not Windows, a failed run with both reasons, a skippe
 test("Fabric's schedules: read again by itself while pending, then a run going on, Open, and no match", { skip }, async () => {
   db.fabric = { pending: true, items: [], workspaces: 0 };
   await monitor("fabric_schedules");
-  await page().getByText("Reading schedules from Fabric...").waitFor();
+  await page().getByText("Reading schedules from Fabric…").waitFor();
   db.fabric = fresh().fabric;
   await row("pl_load_gold").waitFor({ timeout: 10000 });
   assert.ok(sent("all_schedules").length >= 2);

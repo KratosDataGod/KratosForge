@@ -247,12 +247,12 @@ test("A source landed by a Copy job says so, and Run now confirms before it star
   const line = page().locator(".copy-job-line");
   await line.waitFor();
   assert.match(await line.innerText(), /Lands with CJ_Landing_erp[\s\S]*A Copy job made from a request: 2 tables, no schedule\./);
-  await line.getByRole("button", { name: "Run now..." }).click();
+  await line.getByRole("button", { name: "Run now…" }).click();
   const d = dialog("Run CJ_Landing_erp now?");
   assert.match(await d.innerText(), /It copies 2 tables into the landing zone in Fabric\. It uses capacity, and the gateway reads the source\./);
   await d.getByRole("button", { name: "Cancel" }).click();
   assert.strictEqual(sent("run_fabric_item_now").length, 0);
-  await line.getByRole("button", { name: "Run now..." }).click();
+  await line.getByRole("button", { name: "Run now…" }).click();
   await d.getByRole("button", { name: "Run now" }).click();
   await toastSays(/^CJ_Landing_erp started; it shows in Monitor > Runs/);
   assert.deepStrictEqual(sent("run_fabric_item_now"), [{ workspace_id: "wl", item_id: "cj1", job_type: "Execute", name: "CJ_Landing_erp", item_type: "CopyJob" }]);

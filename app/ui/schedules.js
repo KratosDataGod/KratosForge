@@ -237,7 +237,7 @@ async function openScheduleDialog(o) {
     intro.textContent = mode === "pc" ? `${o.pc.intro} ${PC_SCHEDULE_NOTE}` : o.fabric.intro;
     form.sync();
     hideZone();
-    list.replaceChildren(loading("Loading schedules..."));
+    list.replaceChildren(loading("Loading schedules…"));
     if (mode === "pc") {
       showPc(await attempt(() => rpc("pc_schedules_for", o.pc.query), "Could not read schedules"));
     } else {
@@ -265,7 +265,7 @@ async function openScheduleDialog(o) {
       toast(res.windows ? "Scheduled on this PC. Windows starts it at those times, even with the app closed."
         : "Saved, but only Windows can start schedules on this PC.", !res.windows);
     } else {
-      toast(o.fabric.adding || "Adding the schedule in Fabric...");
+      toast(o.fabric.adding || "Adding the schedule in Fabric…");
       const res = await attempt(() => o.fabric.add(schedule), "Schedule not added");
       if (!res) return;
       toast(o.fabric.added || "Scheduled in Fabric.");
@@ -289,7 +289,7 @@ const schedulesPage = { allWorkspaces: false, data: null, timer: null, refresh: 
 const onSchedules = () => state.view === "monitor" && ["schedules", "fabric_schedules"].includes(monitorPage.panel);
 
 function schedulesPanel() {
-  const box = h("div", { class: "monitor-scroll schedules-panel" }, loading("Loading schedules...", "monitor-empty"));
+  const box = h("div", { class: "monitor-scroll schedules-panel" }, loading("Loading schedules…", "monitor-empty"));
   const refresh = schedulesPage.refresh;
   schedulesPage.refresh = false;
   loadSchedules(box, refresh);
@@ -347,7 +347,7 @@ function drawSchedules(box) {
   // Which workspaces are read is this tab's view; how far the read got sits by Refresh.
   monitorSlots.views?.replaceChildren(h("div", { class: "seg", role: "group", "aria-label": "Workspaces" },
     scope(false, "Workspaces I work in"), scope(true, "All workspaces")));
-  monitorSlots.tools?.replaceChildren(fabric.pending ? h("span", { class: "muted-text small" }, "Reading schedules from Fabric...")
+  monitorSlots.tools?.replaceChildren(fabric.pending ? h("span", { class: "muted-text small" }, "Reading schedules from Fabric…")
     : fabric.scanned ? h("span", { class: "muted-text small" }, `${fabric.workspaces} workspace${fabric.workspaces === 1 ? "" : "s"} read `, when(fabric.scanned)) : "");
   fill(box,
     h("div", { class: "schedule-summary" },

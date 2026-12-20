@@ -8,7 +8,7 @@ async function renderMeshRequestsTab(body) {
   const rerender = () => renderMeshRequestsTab(body);
   // New request is the page's button; its dialog asks for data too. Who decides is in How this works.
   meshChrome({ actions: btn("New request", "add", () => newRequestDialog(rerender), "tool primary") });
-  body.replaceChildren(loading("Reading requests..."));
+  body.replaceChildren(loading("Reading requests…"));
   const all = await platformCall("platform_requests", {}, "Could not read requests");
   if (!all || state.view !== "metadata" || state.meta.tab !== "requests" || !body.isConnected) return;
   const filters = {

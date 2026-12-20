@@ -3,7 +3,7 @@
 // platform's catalog (mesh_map), so it shows the whole organization, not only the open project.
 
 function meshMapCard() {
-  const body = loading("Loading the mesh...");
+  const body = loading("Loading the mesh…");
   const head = preview("mesh", h("h2", {}, "Data mesh"));
   if (!head) return null;
   const card = foldable("home.mesh", head, body);

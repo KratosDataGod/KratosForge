@@ -270,7 +270,7 @@ test("a .sql file opens in a tab, saves back to itself and says when another pro
     window.__TAURI__.core.invoke = async (cmd, args) => (cmd === "pick_sql_file" ? window.__fdPick(args) : invoke(cmd, args));
   });
   await page().evaluate((file) => { window.__fdPick = () => file; }, file);
-  await page().getByRole("button", { name: "Open .sql..." }).click();
+  await page().getByRole("button", { name: "Open .sql…" }).click();
   await page().waitForSelector(".sql-file-chip");
   assert.strictEqual(await page().locator(".sql-tabs [aria-selected=true]").textContent(), "orders.sql");
   assert.strictEqual(await page().locator(".sql-file-chip").textContent(), `File on this PC: ${file}`);
@@ -310,7 +310,7 @@ test("a .sql file opens in a tab, saves back to itself and says when another pro
   const copy = path.join(dir, "copy.sql");
   await page().evaluate((copy) => { window.__fdPick = (args) => (args.saveName ? copy : null); }, copy);
   await setDoc("SELECT 1 AS one\nSELECT 2 AS two");
-  await page().getByRole("button", { name: "Save as .sql..." }).click();
+  await page().getByRole("button", { name: "Save as .sql…" }).click();
   await page().waitForSelector(".sql-file-chip");
   assert.strictEqual(fs.readFileSync(copy, "utf8"), "SELECT 1 AS one\r\nSELECT 2 AS two", "a new file has Windows line endings");
   assert.strictEqual(await page().locator(".sql-tabs [aria-selected=true]").textContent(), "copy.sql");
@@ -431,13 +431,13 @@ test("cells select with the mouse and keys, right-click copies them, a value ope
   assert.strictEqual(app.calls.filter((c) => c.method === "sql_column_stats").at(-1).params.column, 0);
 });
 
-test("Columns... hides and reorders the grid's columns, a header's edge resizes one, and a new run keeps the layout", { skip: noAxe }, async () => {
+test("Columns… hides and reorders the grid's columns, a header's edge resizes one, and a new run keeps the layout", { skip: noAxe }, async () => {
   const q = "SELECT range AS n, 'r' || range AS note, range * 2 AS twice FROM range(50)";
   await setDoc(q);
   await page().keyboard.press("Control+Enter");
   await waitPill("Succeeded");
   const heads = () => page().locator(".sql-grid thead tr:first-child th[data-col] .sql-sort").evaluateAll((els) => els.map((e) => e.firstChild.textContent));
-  await page().getByRole("button", { name: "Columns...", exact: true }).click();
+  await page().getByRole("button", { name: "Columns…", exact: true }).click();
   const dialog = page().getByRole("dialog", { name: "Columns" });
   await dialog.getByRole("checkbox", { name: /note/ }).uncheck();
   await dialog.getByRole("button", { name: "Move twice up" }).click();
@@ -473,8 +473,8 @@ test("Columns... hides and reorders the grid's columns, a header's edge resizes 
   await widthIs(w1);  // the width too
   await th.locator(".sql-col-resize").dblclick();
   await page().waitForFunction((w) => document.querySelector('.sql-grid th[data-col="2"]').getBoundingClientRect().width < w - 8, w1);  // fits again
-  // A run that ends while Columns... is open carries the layout to a new grid state: changes go to that one.
-  await page().getByRole("button", { name: "Columns...", exact: true }).click();
+  // A run that ends while Columns… is open carries the layout to a new grid state: changes go to that one.
+  await page().getByRole("button", { name: "Columns…", exact: true }).click();
   const old = await page().evaluate(() => { const t = sqlPage.tabs[sqlPage.active]; const g = t.grid; t.grid = sqlGridCarry(g); window.__oldGrid = g; return g.hidden.length; });
   await dialog.getByRole("checkbox", { name: /^n\b/ }).uncheck();
   assert.deepStrictEqual(await heads(), ["twice"], "the grid on screen changed");
@@ -484,7 +484,7 @@ test("Columns... hides and reorders the grid's columns, a header's edge resizes 
   assert.deepStrictEqual(await heads(), ["n", "note", "twice"]);
   // Opened on a state kept from other columns, it starts again for these.
   await page().evaluate(() => { Object.assign(sqlPage.tabs[sqlPage.active].grid, { names: ["gone"], hidden: [0] }); });
-  await page().getByRole("button", { name: "Columns...", exact: true }).click();
+  await page().getByRole("button", { name: "Columns…", exact: true }).click();
   assert.strictEqual(await dialog.getByRole("checkbox").count(), 3);
   await dialog.getByRole("button", { name: "Done" }).click();
   assert.deepStrictEqual(app.errors, []);

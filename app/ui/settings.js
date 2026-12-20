@@ -959,7 +959,7 @@ function settingRow(title, help, control, source) {
 // With preview features hidden, Notifications still shows the company mail server (platform-notices.js),
 // since email incident alerts send through it.
 function mailServerOnly() {
-  const box = h("div", { class: "pn-settings" }, h("p", { class: "muted-text small" }, "Loading the mail server..."));
+  const box = h("div", { class: "pn-settings" }, h("p", { class: "muted-text small" }, "Loading the mail server…"));
   const draw = async () => {
     const s = await rpc("platform_notify_settings", {}).catch((e) => ({ error: e }));
     box.replaceChildren(s.error
@@ -978,7 +978,7 @@ function settingsPageView(...children) {
 }
 
 async function renderSettings() {
-  setView(settingsPageView(h("p", { class: "muted-text" }, "Loading...")));
+  setView(settingsPageView(h("p", { class: "muted-text" }, "Loading…")));
   // The organization sign-in goes to is read alongside (reads only: no sign-in, no network).
   // The Mobile companion tab shows only when the engine's developer flag is on (companion.js, MC-006).
   const [s, org, companion] = await Promise.all([loadSettings(), rpc("organization_status").catch(() => null),
@@ -1206,7 +1206,7 @@ function advancedSection(s, locked, limitRow) {
 // Python on this PC. The row says whether runs use it and how many folders hold that permission, and
 // removes the permission (academy_sandbox_remove_grants). The next exercise run adds it back.
 function exerciseSandboxSection() {
-  const side = h("div", { class: "sandbox-status" }, h("div", { class: "muted-text small" }, "Looking..."));
+  const side = h("div", { class: "sandbox-status" }, h("div", { class: "muted-text small" }, "Looking…"));
   const result = h("div", { class: "sandbox-result" });
   const folders = (n) => `${n.toLocaleString()} folder${n === 1 ? "" : "s"}`;
   const load = () => rpc("academy_sandbox_status").then((st) => {
@@ -1277,7 +1277,7 @@ function oneLakeWritesSection(s, locked) {
 
 // The files local writes keep on this PC (local_writes_service.py), with a way to open each folder.
 function localWritesRow() {
-  const status = h("div", { class: "muted-text small" }, "Looking...");
+  const status = h("div", { class: "muted-text small" }, "Looking…");
   const extra = h("div", { class: "local-writes" });
   const open = btn("Open folder", "folderOpen", () => openLocalWrites(), "tool small");  // app.js
   const clear = btn("Delete left-overs", "delete", () => clearLocalWrites(), "tool small", { disabled: true });
@@ -1493,7 +1493,7 @@ function readinessRow(row, rerun, extra = null) {
 }
 
 function writeTestDialog(done) {
-  const wsSelect = h("select", {}, h("option", { value: "" }, "Loading workspaces..."));
+  const wsSelect = h("select", {}, h("option", { value: "" }, "Loading workspaces…"));
   const lhSelect = h("select", { disabled: true }, h("option", { value: "" }, "Pick a workspace first"));
   const why = h("div", { class: "muted-text small" });
   const start = btn("Write and delete the test file", null, async () => {
@@ -1507,7 +1507,7 @@ function writeTestDialog(done) {
   const canGo = () => { start.disabled = !(wsSelect.value && lhSelect.value); };
   wsSelect.addEventListener("change", async () => {
     lhSelect.disabled = true;
-    lhSelect.replaceChildren(h("option", { value: "" }, "Loading lakehouses..."));
+    lhSelect.replaceChildren(h("option", { value: "" }, "Loading lakehouses…"));
     const lakehouses = await attempt(() => rpc("list_lakehouses", { workspace_id: wsSelect.value }), "Lakehouses") || [];
     lhSelect.replaceChildren(...(lakehouses.length ? lakehouses.map((l) => h("option", { value: l.id }, l.displayName))
       : [h("option", { value: "" }, "No lakehouses in this workspace")]));
@@ -1612,7 +1612,7 @@ function readinessCard({ tail = [] } = {}) {
   };
   async function run() {
     box.replaceChildren(h("div", { class: "row wrap ready-line" }, h("b", { id: "ready-title" }, "Ready to work"),
-      h("span", { class: "muted-text small" }, "Checking..."), h("span", { class: "grow" }), ...tail));
+      h("span", { class: "muted-text small" }, "Checking…"), h("span", { class: "grow" }), ...tail));
     const rows = await attempt(() => rpc("readiness_check"), "Ready to work");
     if (rows) draw(rows, timeText(new Date()));
   }

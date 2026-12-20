@@ -44,7 +44,7 @@ test("the command bar opens Recent runs in place of Validate; runs that can't be
   assert.strictEqual(await page().evaluate(() => state.notebook.validate.open), false, "one panel beside the cells at a time");
   await pane().locator(".problems").waitFor();
   assert.match(await pane().locator(".problems").textContent(), /^Couldn't read this notebook's runs\. /);
-  assert.strictEqual(await pane().locator(".muted.small.grow").textContent(), "Reading runs...");
+  assert.strictEqual(await pane().locator(".muted.small.grow").textContent(), "Reading runs…");
 
   runs = () => [RUN];
   await pane().getByRole("button", { name: "Refresh", exact: true }).click();

@@ -95,7 +95,7 @@ async function renderAccessAll(slot) {
   if (!slot.isConnected) return;
   const d = ac.data;
   if (!d) { fill(slot, h("p", { class: "muted-text" }, "Couldn't read the access cache. Details are in Activity (the bell).")); return; }
-  const refreshBtn = btn(ac.busy ? "Refreshing..." : d.ready ? "Refresh changes" : "Set up and refresh", "sync", () => refreshAccessCache(), "tool primary");
+  const refreshBtn = btn(ac.busy ? "Refreshing…" : d.ready ? "Refresh changes" : "Set up and refresh", "sync", () => refreshAccessCache(), "tool primary");
   refreshBtn.disabled = ac.busy || (d.state != null && !d.can_write) ? true : null;
   if (!d.ready) {
     fill(slot, h("div", { class: "card pad" }, h("b", {}, "The access cache isn't set up yet"),

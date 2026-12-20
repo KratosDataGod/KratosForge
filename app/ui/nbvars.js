@@ -89,7 +89,7 @@ async function toggleVariable(name, redraw) {
 function variableDetail(name) {
   const d = nbVars.detail.get(name);
   const note = (text) => h("div", { class: "muted-text vars-note" }, text);
-  if (!d) return note("Loading...");
+  if (!d) return note("Loading…");
   if (d.error) return note(`Couldn't read it: ${d.error}`);
   if (d.missing) return note("This variable is gone. Refresh the pane.");
   if (d.hidden) return note("Hidden: it looks like a secret.");

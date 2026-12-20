@@ -99,7 +99,7 @@ function dfCopyDetail(ws) {
       onclick: () => { dfCopyPage.tab = id; render(); } }, label)));
   // As on the Dataflows tab, Run history shows even when the definition couldn't be read.
   let body;
-  if (!detail) body = loading(`Reading ${c.name} from Fabric...`);
+  if (!detail) body = loading(`Reading ${c.name} from Fabric…`);
   else if (dfCopyPage.tab === "runs") {
     body = h("div", {}, detail.error ? null : dfCopySummary(detail, ws), tabs,
       dfCopyPage.runs.error ? h("p", { class: "error-text" }, `Could not read runs: ${dfCopyPage.runs.error}`) : dfCopyRuns(dfCopyPage.runs.runs || []));
@@ -144,7 +144,7 @@ async function renderDfCopyJobs() {
   pick.addEventListener("change", () => { const w = workspaces.find((x) => x.id === pick.value); if (w) dfListCopyJobs(w); });
   if (!ws) { fill(body, h("label", { class: "df-ws" }, "Workspace ", pick)); return; }
   const list = dfCopyPage.list;
-  const rows = !list ? loading(`Reading the copy jobs in ${ws.displayName}...`)
+  const rows = !list ? loading(`Reading the copy jobs in ${ws.displayName}…`)
     : list.error ? h("p", { class: "error-text" }, `Could not list copy jobs: ${list.error}`)
     : !list.copy_jobs.length ? h("p", { class: "muted-text" }, `${ws.displayName} has no copy jobs.`)
     : h("div", { class: "df-flow-list", role: "list" }, list.copy_jobs.map((c) => h("button", {

@@ -21,7 +21,7 @@ const PAGES = [
   { view: "academy", name: "academy", title: "Academy", prep: () => { academyPage.open = null; } },
   { view: "source", name: "source", title: "Source control" },
   { view: "settings", name: "settings", title: "Settings" },
-  // Profile draws its header twice: at once with "Loading...", then again when profile_get answers. ready is
+  // Profile draws its header twice: at once with "Loading…", then again when profile_get answers. ready is
   // what only the second draw has, so the picture is measured on the page as it stays.
   { view: "profile", name: "profile", title: "Profile", prep: () => { profilePage.tab = "overview"; }, ready: ".page.profile .profile-id" },
   // With the Forge view off: its band carries #2226's own Monitor art, and the header steps aside for it.

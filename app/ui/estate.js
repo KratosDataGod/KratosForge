@@ -13,7 +13,7 @@ function fill(el, ...kids) {
 
 async function historyDialog(name) {
   const env = state.meta.env;
-  const body = h("div", { class: "scroll estate" }, h("p", { class: "muted-text" }, "Reading the table's history..."));
+  const body = h("div", { class: "scroll estate" }, h("p", { class: "muted-text" }, "Reading the table's history…"));
   const overlay = showDialog(`History of ${name} in ${ENV_LABEL[env]}`, body, [btn("Close", null, closeDialog, "tool outline")]);
   overlay.querySelector(".dialog").classList.add("wide");
   if (env !== "dev" && !state.user && !(await signIn())) return;
@@ -59,7 +59,7 @@ function restoreDialog(name, env, v, hist) {
   const restore = async () => {
     if (typed && typed.value.trim() !== needs) return;
     closeDialog();
-    toast(`Restoring ${name} to version ${v.version}...`);
+    toast(`Restoring ${name} to version ${v.version}…`);
     const res = await metaCall("meta_restore", { name, env, version: v.version, reason: reason.value.trim(), ...(needs ? { confirm_name: needs } : {}) }, "Not restored");
     if (!res) return;
     toast(`${name} in ${ENV_LABEL[env]} is back to version ${v.version}`, false, { log: true });
@@ -102,13 +102,13 @@ function shortcutLineage(e) {
 
 async function renderTestsTab(body) {
   const m = state.meta;
-  fill(body, h("p", { class: "muted-text" }, "Reading the tests..."));
+  fill(body, h("p", { class: "muted-text" }, "Reading the tests…"));
   let t = await metaCall("meta_tests", { run: false });
   if (!t || state.view !== "metadata" || m.tab !== "tests") return;
   if (!t.at && t.files.length) t = (await metaCall("meta_tests", { run: true })) || t;
   if (state.view !== "metadata" || m.tab !== "tests") return;
   const run = async () => {
-    body.querySelector(".tests-summary")?.replaceChildren(h("span", { class: "muted-text" }, "Running the tests..."));
+    body.querySelector(".tests-summary")?.replaceChildren(h("span", { class: "muted-text" }, "Running the tests…"));
     const res = await metaCall("meta_tests", { run: true }, "Tests didn't run");
     draw(res || shown);  // a refused run shows the last results again, not "Running the tests..." for good
   };
@@ -144,7 +144,7 @@ async function renderTestsTab(body) {
 
 function varlibCard() {
   const card = h("div", { class: "card pad estate" }, h("b", {}, "Variable library VL_Sources"),
-    h("p", { class: "muted-text small" }, "Reading the source systems..."));
+    h("p", { class: "muted-text small" }, "Reading the source systems…"));
   const load = () => rpc("meta_varlib").then((v) => { if (card.isConnected) fill(card, ...varlibBody(v, load)); })
     .catch((err) => fill(card, h("b", {}, "Variable library VL_Sources"), h("p", { class: "muted-text" }, friendlyError(err).text)));
   load();
@@ -157,7 +157,7 @@ function varlibBody(v, reload) {
   const snippet = `lib = notebookutils.variableLibrary.getLibrary("${v.library}")\nlib.${first ? first.name : "CRM_server_host"}`;
   const publish = async (env) => {
     if (!state.user && !(await signIn())) return;
-    toast(`Publishing ${v.library} to ${ENV_LABEL[env]}...`);
+    toast(`Publishing ${v.library} to ${ENV_LABEL[env]}…`);
     const res = await metaCall("meta_publish_varlib", { env }, "Not published");
     if (!res) return;
     toast(`${v.library} ${res.created ? "created" : "updated"} in ${res.workspace_name || ENV_LABEL[env]}, with ${res.value_set} active`, false, { log: true });
@@ -202,7 +202,7 @@ function cuHours(n) {
 }
 
 function costPanel() {
-  const panel = h("div", { class: "monitor-scroll estate cost" }, h("p", { class: "muted-text monitor-empty" }, "Adding up the runs..."));
+  const panel = h("div", { class: "monitor-scroll estate cost" }, h("p", { class: "muted-text monitor-empty" }, "Adding up the runs…"));
   rpc("cost_report", { days: costPage.days }).then((r) => { if (panel.isConnected) fill(panel, ...costBody(r)); })
     .catch((err) => fill(panel, h("p", { class: "muted-text monitor-empty" }, friendlyError(err).text)));
   return panel;
@@ -420,7 +420,7 @@ function usageImportDialog() {
     go.disabled = true;
     if (!state.text) return;
     state.options.tz = tz.value.trim() || "UTC";
-    fill(out, h("p", { class: "muted-text" }, "Checking the file..."));
+    fill(out, h("p", { class: "muted-text" }, "Checking the file…"));
     const n = ++seq, options = { ...state.options };
     const p = await attempt(() => rpc("usage_preview", { file_name: state.name, content: state.text, options }), "Not read");
     if (n !== seq) return;  // a newer preview, of the options chosen since, answers instead
@@ -475,7 +475,7 @@ function usagePreview(p, choose) {
       p.total && p.to_import ? row(p.provider.id === "cost_management" ? "Compute billed" : "Measured CU", measureFigure("Measured CU in this file", p.total)) : null,
       p.cost?.length && p.to_import ? row("Billed cost", h("span", {}, p.cost.map((c) => measureFigure(`Billed cost in this file (${c.currency})`, c)))) : null)) : null,
     p.skipped?.length ? h("div", {}, h("p", { class: "text" }, h("b", {}, `${plural(p.skipped.reduce((a, s) => a + s.count, 0), "row")} skipped`)),
-      h("ul", { class: "text" }, p.skipped.map((s) => h("li", {}, `${s.reason}: ${s.count} (line${s.lines.length === 1 ? "" : "s"} ${s.lines.join(", ")}${s.count > s.lines.length ? ", ..." : ""})`)))) : null,
+      h("ul", { class: "text" }, p.skipped.map((s) => h("li", {}, `${s.reason}: ${s.count} (line${s.lines.length === 1 ? "" : "s"} ${s.lines.join(", ")}${s.count > s.lines.length ? ", …" : ""})`)))) : null,
     p.notes?.length ? h("ul", { class: "muted-text small" }, p.notes.map((n) => h("li", {}, n))) : null,
   ];
 }
@@ -568,9 +568,9 @@ const ACCESS_VIEWS = [["all", "All workspaces"], ["roles", "Environments"], ["ta
 async function renderAccess() {
   const ap = accessPage;
   const view = ACCESS_VIEWS.some(([id]) => id === ap.view) ? ap.view : "all";
-  const people = h("div", { class: "estate" }, h("p", { class: "muted-text" }, state.user ? "Reading workspace roles..." : ""));
+  const people = h("div", { class: "estate" }, h("p", { class: "muted-text" }, state.user ? "Reading workspace roles…" : ""));
   const lhSlot = h("div", { class: "estate" });
-  const allSlot = h("div", { class: "estate" }, h("p", { class: "muted-text" }, state.user ? "Reading the access cache..." : ""));
+  const allSlot = h("div", { class: "estate" }, h("p", { class: "muted-text" }, state.user ? "Reading the access cache…" : ""));
   const seg = h("div", { class: "seg", role: "group", "aria-label": "Show" }, ACCESS_VIEWS.map(([id, label]) =>
     h("button", { class: view === id ? "on" : null, onclick: () => { ap.view = id; render(); } }, label)));
   const body = view === "all" ? allSlot
@@ -681,7 +681,7 @@ async function drawLakehouseAccess(slot) {
   const lakehouses = lakehouseRows(data).sort((a, b) => (reviewed.has(b.workspace_id) - reviewed.has(a.workspace_id)));
   if (!ap.lakehouse) ap.lakehouse = lakehouses[0]?.item_id || null;
   const sel = h("select", { "aria-label": "Lakehouse" }, lakehouses.map((l) => h("option", { value: l.item_id, selected: l.item_id === ap.lakehouse ? true : null }, `${l.name} · ${l.workspace_name}`)));
-  const out = h("div", { class: "estate" }, h("p", { class: "muted-text" }, "Reading its data access roles..."));
+  const out = h("div", { class: "estate" }, h("p", { class: "muted-text" }, "Reading its data access roles…"));
   sel.addEventListener("change", () => { ap.lakehouse = sel.value; ap.lh = null; drawLakehouseAccess(slot); });
   fill(slot, h("div", { class: "row wrap" }, h("label", { class: "field grow" }, "Lakehouse", sel)), out);
   const lh = lakehouses.find((l) => l.item_id === ap.lakehouse);
@@ -704,7 +704,7 @@ function lakehouseAccessBody(a, lh, redraw) {
   const tableSel = h("select", { "aria-label": "Table" }, h("option", { value: "" }, "Pick a table"), a.tables.map((t) => h("option", { value: t }, pathLabel(t))));
   tableSel.addEventListener("change", async () => {
     if (!tableSel.value) { fill(who); return; }
-    fill(who, h("p", { class: "muted-text small" }, "Working it out..."));
+    fill(who, h("p", { class: "muted-text small" }, "Working it out…"));
     const res = await attempt(() => rpc("access_who_can_read", { workspace_id: lh.workspace_id, item_id: lh.item_id, table: tableSel.value }), "Could not work it out");
     if (!res) { fill(who); return; }
     const list = res.readers;

@@ -163,13 +163,13 @@ function replayBody(nb) {
   const when = dateTimeText(r.saved_at);
   const out = [h("div", { class: "replay-title" }, h("b", {}, `Replay of ${r.notebook}, failed at cell ${r.failed_cell}${when ? ` on ${when}` : ""}`), previewTag())];
   if (v.problem) out.push(h("span", { class: "error-text" }, v.problem));
-  if (!c) return [...out, h("span", { class: "muted small" }, "Checking the bundle's tables...")];
+  if (!c) return [...out, h("span", { class: "muted small" }, "Checking the bundle's tables…")];
   const pinned = c.tables.filter((t) => t.readable).map((t) => `${t.table} v${t.version}`);
   out.push(h("span", {}, pinned.length ? `Tables are read at the versions in the bundle: ${pinned.join(", ")}. ` : "",
     "Writes go to a sandbox in the lakehouse's Files, never its tables, as in a proof. The code runs on this PC with your sign-in."));
   for (const t of c.tables.filter((x) => !x.readable)) {
     const pick = h("select", { "aria-label": `What to read for ${t.table}` },
-      h("option", { value: "" }, "Choose..."),
+      h("option", { value: "" }, "Choose…"),
       t.has_sample ? h("option", { value: "sample" }, "Use the bundle's sample") : null,
       t.latest != null ? h("option", { value: "latest" }, `Use the latest version (v${t.latest}), marked as not the same input`) : null);
     pick.value = v.use[t.table] || "";

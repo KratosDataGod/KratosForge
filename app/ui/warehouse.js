@@ -79,7 +79,7 @@ function whScriptItems(ref, o, cols, { open, query, compare }) {
   const full = whName(o.schema, o.name);
   const drop = () => open(`${o.name} (DROP)`, `${whScriptHeader(ref, "DROP")}DROP ${WH_DROP_KIND[o.type]} ${full};\n`);
   const module = (verb) => async () => {
-    toast(`Reading the definition of ${o.name}...`);
+    toast(`Reading the definition of ${o.name}…`);
     try {
       const def = await whDefinition(ref, o);
       open(`${o.name} (${verb})`, `${whScriptHeader(ref, verb)}${verb === "ALTER" ? whAsAlter(def) : def}\n`);
@@ -232,7 +232,7 @@ function whExplorer(ref, actions) {
         btn("List objects", "sync", actions.load, "tool outline small", { title: "Runs two catalog queries in Fabric (uses capacity)" }));
       return;
     }
-    if (cat.state === "loading") { box.replaceChildren(h("div", { class: "tree-row muted" }, "Listing objects in Fabric...")); return; }
+    if (cat.state === "loading") { box.replaceChildren(h("div", { class: "tree-row muted" }, "Listing objects in Fabric…")); return; }
     if (cat.state === "failed") {
       box.replaceChildren(h("div", { class: "output error wh-note" }, `Could not list the objects: ${cat.error}`),
         btn("Try again", "sync", actions.load, "tool outline small"));
@@ -275,7 +275,7 @@ function whExplorer(ref, actions) {
               onclick: () => (readable ? actions.query(full) : actions.insert(full)) },
             icon(WH_ICONS[o.type] || "code", 15), h("span", { class: "label" }, o.name)),
             h("button", { class: "tree-row wh-more", "aria-label": `Script ${o.name}`, "aria-haspopup": "menu", tabindex: "-1",
-              title: "Script as... (Shift+F10)", onclick: menu }, "⋯")));
+              title: "Script as… (Shift+F10)", onclick: menu }, "⋯")));
           if (readable && open.has(oid)) {
             for (const c of cols || []) {
               rows.push(h("button", { class: "tree-row sql-col", style: "padding-left:70px", title: `Insert ${c.name}`,

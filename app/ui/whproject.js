@@ -138,7 +138,7 @@ function whProject(ref, actions) {
       return;
     }
     if (whProjects.state === "idle" || whProjects.state === "loading") {
-      box.replaceChildren(h("div", { class: "tree-row muted" }, "Looking for warehouse projects..."));
+      box.replaceChildren(h("div", { class: "tree-row muted" }, "Looking for warehouse projects…"));
       return;
     }
     if (whProjects.state === "failed") {
@@ -157,7 +157,7 @@ function whProject(ref, actions) {
       if (others.length) {
         rows.push(h("label", { class: "field wh-note" }, "Or use another project",
           h("select", { "aria-label": "Project", onchange: (e) => { pick[sqlRefKey(ref)] = e.target.value; const p = current(); if (p) loadFiles(p); } },
-            h("option", { value: "" }, "Choose..."), others.map((p) => h("option", { value: whProjectId(p) }, `${p.folder} · ${p.repo_label}`)))));
+            h("option", { value: "" }, "Choose…"), others.map((p) => h("option", { value: whProjectId(p) }, `${p.folder} · ${p.repo_label}`)))));
       }
       box.replaceChildren(...rows);
       return;
@@ -172,7 +172,7 @@ function whProject(ref, actions) {
     if (!f) { loadFiles(project); return; }
     rows.push(h("div", { class: "wh-p-where" }, h("b", {}, project.folder), ` · ${project.repo_label}`,
       f.data?.branch ? h("span", { class: "muted-text" }, ` · ${f.data.branch}`) : null));
-    if (f.state === "loading") rows.push(h("div", { class: "tree-row muted" }, "Reading the project's files..."));
+    if (f.state === "loading") rows.push(h("div", { class: "tree-row muted" }, "Reading the project's files…"));
     else if (f.state === "failed") rows.push(h("div", { class: "output error wh-note" }, `Could not read the project: ${f.error}`));
     else {
       if (!f.data.sqlproj) rows.push(h("p", { class: "muted-text wh-note" }, "This folder has no .sqlproj, so Fabric may not read it as a warehouse project."));
@@ -218,7 +218,7 @@ async function whScriptWarehouse(ref) {
 // project is null when there's none yet: the person picks the repository and <name>.Warehouse is made.
 async function whProjectImport(ref, project, done) {
   if (!(await warehouseRunOk(ref))) return;
-  toast(`Scripting ${ref.name} from its catalog...`);
+  toast(`Scripting ${ref.name} from its catalog…`);
   let objects;
   try { objects = await whScriptWarehouse(ref); } catch (err) {
     whFailed(`Could not script ${ref.name}`, err);
@@ -241,7 +241,7 @@ async function whProjectImport(ref, project, done) {
       h("li", { class: "muted-text" }, `${n("same")} already the same`),
       n("skipped") ? h("li", { class: "error-text" }, `${n("skipped")} skipped: ${plan.skipped.slice(0, 3).map((s) => `${s.name} (${s.why})`).join("; ")}`) : null),
     n("changed") ? h("label", { class: "check" }, replace, ` Replace the ${n("changed")} that differ with the warehouse's version`) : "",
-    n("changed") ? h("p", { class: "muted-text small" }, `Differ: ${plan.changed.slice(0, 6).map((c) => c.name).join(", ")}${n("changed") > 6 ? ", ..." : ""}`) : "");
+    n("changed") ? h("p", { class: "muted-text small" }, `Differ: ${plan.changed.slice(0, 6).map((c) => c.name).join(", ")}${n("changed") > 6 ? ", …" : ""}`) : "");
   drawSummary();
   if (repoPick) {
     repoPick.onchange = async () => {
@@ -328,7 +328,7 @@ const WH_STATE_LABEL = { changed: "Changed", only_project: "Only in project", on
 // Scripts the warehouse and compares it with the project, then shows the compare view.
 async function whProjectCompare(ref, project) {
   if (!(await warehouseRunOk(ref))) return;
-  toast(`Reading ${ref.name}'s catalog to compare...`);
+  toast(`Reading ${ref.name}'s catalog to compare…`);
   try {
     const objects = await whScriptWarehouse(ref);
     const result = await rpc("wh_project_compare", { repo: project.repo, folder: project.folder, objects });
@@ -478,7 +478,7 @@ async function whProjectDeploy(ref, project) {
     ? "Your organization has turned warehouse changes off, so this can't be deployed from here. Ask IT to change sql_warehouse_writes if you need it."
     : "Warehouse changes are turned off. Turn them on in Settings > Advanced > SQL queries to deploy.", true); return; }
   if (!(await warehouseRunOk(ref))) return;
-  toast(`Reading ${ref.name}'s catalog to plan the deploy...`);
+  toast(`Reading ${ref.name}'s catalog to plan the deploy…`);
   let plan;
   try {
     const objects = await whScriptWarehouse(ref);
@@ -569,7 +569,7 @@ async function whProjectDeploy(ref, project) {
   const run = plan.changes.filter((c) => c.offered && c.ticked);
   const results = [];
   for (const c of run) {
-    toast(`Deploying ${results.length + 1} of ${run.length}: ${label(c)}...`);
+    toast(`Deploying ${results.length + 1} of ${run.length}: ${label(c)}…`);
     let status;
     try { status = await whRunChange(ref, c.sql, c.precondition); } catch (err) { status = { state: "failed", error: whWhy(err) }; }
     results.push({ c, status });

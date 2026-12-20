@@ -48,7 +48,7 @@ function academyReady(r) {
 async function renderAcademy() {
   if (academyPage.open) return renderAcademyExercise(academyPage.open);
   if (!ACADEMY_TABS.some(([id]) => id === academyPage.tab)) academyPage.tab = "home";
-  const body = h("div", { class: "academy-body" }, h("p", { class: "muted-text" }, "Reading the certification..."));
+  const body = h("div", { class: "academy-body" }, h("p", { class: "muted-text" }, "Reading the certification…"));
   const intro = pageIntro("Certification prep you practise on this PC, checked the way each exercise says. ", docLink("academy-guide.md", "Learn more"));
   // Living Experience (home-hero.js, Preview): Chris's header art with the page's name on its sky. An open
   // exercise is a working view and keeps its plain heading.
@@ -310,7 +310,7 @@ function academyReadiness({ pack, ready }) {
 // ---------- Exercise workspace ----------
 
 async function renderAcademyExercise(eid) {
-  setView(h("div", { class: "page academy" }, h("p", { class: "muted-text" }, "Opening the exercise...")));
+  setView(h("div", { class: "page academy" }, h("p", { class: "muted-text" }, "Opening the exercise…")));
   const pack = academyPage.pack;
   const ex = await rpc("academy_exercise", { pack_id: pack, exercise_id: eid }).catch((err) => { toast(friendlyError(err).text, true); return null; });
   if (!ex) { academyPage.open = null; return render(); }
@@ -329,7 +329,7 @@ async function renderAcademyExercise(eid) {
   if (!ws?.started) {
     fill(work, h("p", {}, ex.scenario), h("div", { class: "row" },
       btn("Start the exercise", "play", async () => {
-        fill(work, h("p", { class: "muted-text", role: "status" }, "Making the exercise's data on this PC..."));
+        fill(work, h("p", { class: "muted-text", role: "status" }, "Making the exercise's data on this PC…"));
         await attempt(() => rpc("academy_start", { pack_id: pack, exercise_id: eid }), "Could not start the exercise");
         render();
       }, "tool primary"), h("span", { class: "muted-text small" }, "Makes this exercise's data on this PC. Nothing is downloaded.")));
@@ -346,13 +346,13 @@ async function renderAcademyExercise(eid) {
   editor.addEventListener("input", () => {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(save, 1500);
-    saved.textContent = "Saving...";
+    saved.textContent = "Saving…";
     if (academyPage.run) { academyPage.run = null; fill(out); }
   });
   const runIt = async () => {
     if (academyPage.busy) return;
     academyPage.busy = true;
-    fill(out, h("p", { class: "muted-text" }, "Running on this PC..."));
+    fill(out, h("p", { class: "muted-text" }, "Running on this PC…"));
     clearTimeout(saveTimer);
     save();
     try { academyPage.run = await rpc("academy_run", { pack_id: pack, exercise_id: eid, sql: boxChosenText(editor) }); }
@@ -482,7 +482,7 @@ function academyCheck(aside, ex, ws) {
       h("ul", { class: "learn-checks" }, ex.checks.map((k) => h("li", {}, h("span", { class: "learn-mark", "aria-hidden": "true" }, "○"), h("b", {}, LEARN_CHECKS[k] || k)))),
       ws?.last ? h("p", { class: "muted-text small" }, `Last time: ${ws.last.passed ? "passed" : "not yet"}.`) : null];
   }
-  if (c.running) return [h("p", { class: "muted-text", role: "status" }, "Checking on this PC...")];
+  if (c.running) return [h("p", { class: "muted-text", role: "status" }, "Checking on this PC…")];
   if (c.error) return [h("p", { class: "learn-error", role: "alert" }, c.error)];
   const passed = c.results.filter((r) => r.passed).length;
   const v = c.verification;

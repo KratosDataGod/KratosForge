@@ -42,7 +42,7 @@ async function shot(page, target, name) {
 }
 
 // The page can draw Settings again while it loads (a sign-in or settings read finishing), which
-// redraws the row from "Looking...", so the checks wait for the text instead of reading it once.
+// redraws the row from "Looking…", so the checks wait for the text instead of reading it once.
 const group = (page) => page.locator(".advanced-group:has(h3:text('Exercise sandbox'))");
 
 test("the row says On with the folder count, and Remove asks first, then says how many", { skip: noAxe }, async () => {

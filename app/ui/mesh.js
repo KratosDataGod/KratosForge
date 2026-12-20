@@ -147,7 +147,7 @@ const PROJECT_HOW = {
 function membersCard(o, rerender) {
   const head = (m) => h("div", { class: "row" }, h("b", { class: "grow" }, "Members"), previewTag(),
     m?.can_change ? btn("Add member", "add", () => addMemberDialog(rerender), "tool outline small") : null);
-  const card = h("div", { class: "card pad mesh-members" }, head(null), h("p", { class: "muted-text small" }, "Reading members..."));
+  const card = h("div", { class: "card pad mesh-members" }, head(null), h("p", { class: "muted-text small" }, "Reading members…"));
   if (!o.project.upgraded) {
     card.replaceChildren(head(null), h("p", { class: "muted-text small" }, "Join the mesh first: then whoever saves it is the project's first owner."));
     return card;
@@ -313,7 +313,7 @@ async function importFabricDomains(done) {
 }
 
 async function pickDesignationWorkspace(env, d, done) {
-  const list = h("div", { class: "scroll" }, h("p", { class: "muted-text" }, state.user ? "Loading workspaces..." : "Sign in to pick a Fabric workspace."));
+  const list = h("div", { class: "scroll" }, h("p", { class: "muted-text" }, state.user ? "Loading workspaces…" : "Sign in to pick a Fabric workspace."));
   showDialog(`${d.label} workspace for ${ENV_LABEL[env]}`, list, [btn("Cancel", null, closeDialog, "tool outline")]);
   if (!state.user && !(await signIn())) return;
   const workspaces = await loadWorkspaces();
@@ -464,9 +464,9 @@ async function renderMeshLinksTab(body) {
   if (!o || state.view !== "metadata" || state.meta.tab !== "links") return;
   const rerender = () => renderMeshLinksTab(body);
   const env = state.meta.env;
-  const status = h("span", { class: "muted-text small" }, "Checking where each link points...");
+  const status = h("span", { class: "muted-text small" }, "Checking where each link points…");
   const rows = o.links.map((l) => {
-    const where = h("td", { class: "mono small" }, "...");
+    const where = h("td", { class: "mono small" }, "…");
     return { l, where, row: h("tr", {},
       h("td", {}, h("span", { class: "item" }, icon("databaseLink", 18), h("b", { class: "mono" }, l.alias))),
       h("td", { class: "mono" }, `${l.product} · ${l.port}`),
@@ -541,7 +541,7 @@ function linkDialog(o, preset, done) {
 
 function aboutCard(e) {
   if (!previewShown()) return null;
-  const card = h("div", { class: "card pad" }, h("b", {}, "About"), h("p", { class: "muted-text small" }, "Loading the catalog..."));
+  const card = h("div", { class: "card pad" }, h("b", {}, "About"), h("p", { class: "muted-text small" }, "Loading the catalog…"));
   rpc("mesh_about", { name: e.name }).then((a) => fillAbout(card, e, a)).catch((err) => {
     card.replaceChildren(h("b", {}, "About"), h("p", { class: "muted-text small" }, friendlyError(String(err)).text));
   });
@@ -710,11 +710,11 @@ async function keysSetupDialog(s) {
   if (!state.user && !(await signIn())) return;
   const k = s.keys || {};
   const name = h("input", { value: k.workspace_name || k.default_name, disabled: k.workspace_id ? true : null });
-  const capacity = h("select", {}, h("option", { value: "" }, "Loading capacities..."));
+  const capacity = h("select", {}, h("option", { value: "" }, "Loading capacities…"));
   const steps = h("div", {});
   const run = async () => {
     if (!k.workspace_id && !(await confirmNewWorkspace(name.value.trim(), capacity, "SQL_Keys and UDF_Keys", open))) return;
-    steps.replaceChildren(h("p", { class: "muted-text" }, "Creating the Keys workspace. This takes a minute..."));
+    steps.replaceChildren(h("p", { class: "muted-text" }, "Creating the Keys workspace. This takes a minute…"));
     const res = await attempt(() => rpc("platform_keys_setup", { name: name.value.trim(), capacity_id: capacity.value }), "Keys workspace not created");
     if (!res) { steps.replaceChildren(); return; }
     steps.replaceChildren(h("ul", { class: "steps-list" }, res.steps.map((st) => h("li", {},
@@ -795,11 +795,11 @@ async function platformSetupDialog(env, s) {
   if (!state.user && !(await signIn())) return;
   const c = s.environments[env];
   const name = h("input", { value: c.workspace_name || s.default_names[env], disabled: c.workspace_id ? true : null });
-  const capacity = h("select", {}, h("option", { value: "" }, "Loading capacities..."));
+  const capacity = h("select", {}, h("option", { value: "" }, "Loading capacities…"));
   const steps = h("div", {});
   const run = async () => {
     if (!c.workspace_id && !(await confirmNewWorkspace(name.value.trim(), capacity, "LH_Meta, LH_Landing, SQL_Platform, UDF_Platform and VL_Platform", open))) return;
-    steps.replaceChildren(h("p", { class: "muted-text" }, "Creating the platform. This takes a minute..."));
+    steps.replaceChildren(h("p", { class: "muted-text" }, "Creating the platform. This takes a minute…"));
     const res = await attempt(() => rpc("platform_setup", { env, name: name.value.trim(), capacity_id: capacity.value }), "Platform not created");
     if (!res) { steps.replaceChildren(); return; }
     steps.replaceChildren(h("ul", { class: "steps-list" }, res.steps.map((st) => h("li", {},

@@ -56,7 +56,7 @@ test("Overview lists this PC's open X-ray findings, most severe first, each with
   assert.deepStrictEqual(titles, ["orders has many small files", "daily could run on this PC", "events keeps old files"]);
   assert.deepStrictEqual(rows.map((r) => r[1]), ["High", "Medium", "Low"]);
   assert.deepStrictEqual(rows.map((r) => r[2]), ["Low", "Medium", "Low"]);  // Effort: one button, or steps you take
-  assert.deepStrictEqual(rows.map((r) => r[4]), ["OptimizeDismiss...", "Open notebookDismiss...", "VacuumDismiss..."]);
+  assert.deepStrictEqual(rows.map((r) => r[4]), ["OptimizeDismiss…", "Open notebookDismiss…", "VacuumDismiss…"]);
   assert.match(await page().textContent(".optimize-local"), /From this PC's last Estate X-ray scan/);
   // Reads the saved scan only.
   assert.ok(app.calls.filter((c) => c.method === "xray").every((c) => !c.params.refresh && !c.params.auto));
@@ -96,7 +96,7 @@ test("Dismiss asks why, hides the finding on this PC and can be undone (OPT-010)
   app.calls.length = 0;
   await overview();
   await page().waitForSelector('.optimize-local tr[data-finding="events"]');
-  await page().click('.optimize-local tr[data-finding="events"] button:has-text("Dismiss...")');
+  await page().click('.optimize-local tr[data-finding="events"] button:has-text("Dismiss…")');
   assert.match(await page().textContent(".dialog"), /Nothing changes in Fabric/);
   await page().fill(".dialog input", "Retired next month");
   await page().click('.dialog button:has-text("Dismiss")');
@@ -118,7 +118,7 @@ test("axe finds nothing serious on the Dismiss dialog", { skip: skip || (!axeSou
   app.calls.length = 0;
   await overview();
   await page().waitForSelector('.optimize-local tr[data-finding="events"]');
-  await page().click('.optimize-local tr[data-finding="events"] button:has-text("Dismiss...")');
+  await page().click('.optimize-local tr[data-finding="events"] button:has-text("Dismiss…")');
   await page().waitForSelector(".dialog input");
   assert.deepStrictEqual(await axeFindings(page(), ".dialog"), [], "Dismiss dialog");
   await page().click('.dialog button:has-text("Cancel")');

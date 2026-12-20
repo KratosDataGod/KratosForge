@@ -45,7 +45,7 @@ function whQueries(ref, actions) {
   function draw() {
     if (sqlQueries.state === "idle" || sqlQueries.state === "loading") {
       filter.hidden = true;
-      list.replaceChildren(h("div", { class: "tree-row muted" }, "Reading saved queries..."));
+      list.replaceChildren(h("div", { class: "tree-row muted" }, "Reading saved queries…"));
       return;
     }
     if (sqlQueries.state === "failed") {

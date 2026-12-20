@@ -119,7 +119,7 @@ test("a column nothing reads says so, and Impact of a change opens Impact on tha
   await dialog().getByText("Pick a column to see where it comes from.").waitFor();
   await dialog().locator(".lineage-col", { hasText: "order_id" }).click();
   await dialog().getByText("Nothing in this project reads silver.orders.order_id. Reports in Power BI aren't shown here yet.").waitFor();
-  await dialog().getByRole("button", { name: "Impact of a change..." }).click();
+  await dialog().getByRole("button", { name: "Impact of a change…" }).click();
   await page().getByRole("dialog", { name: `Impact of a change: ${NAME}` }).locator(".impact-tiles").waitFor();
   assert.strictEqual(await dialog().getByLabel("Column").inputValue(), "order_id");
   assert.deepStrictEqual(callsOf("meta_impact").at(-1).params, { name: NAME, column: "order_id", change: "drop" });

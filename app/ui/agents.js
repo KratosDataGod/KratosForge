@@ -140,7 +140,7 @@ function backToAgents() {
 // ---------- Monitor > KratosForge > Operations > Agents ----------
 
 function agentsPanel() {
-  const box = h("div", { class: "inc-panel" }, h("p", { class: "muted-text monitor-empty" }, "Reading agent status records..."));
+  const box = h("div", { class: "inc-panel" }, h("p", { class: "muted-text monitor-empty" }, "Reading agent status records…"));
   loadAgents(box);
   return h("div", { class: "mon-how" }, withHowItWorks(box, agGuide()));
 }

@@ -24,7 +24,7 @@ const menuItem = async () => {
   return page().getByRole("menuitemcheckbox", { name: "Scroll output" });
 };
 
-test("Scroll output in a cell's ... menu caps its output, scrolls from the keyboard and turns off again", { skip }, async () => {
+test("Scroll output in a cell's … menu caps its output, scrolls from the keyboard and turns off again", { skip }, async () => {
   await page().evaluate((text) => {
     loadIntoState({ name: "Scroll", cells: [{ type: "code", cell_id: "c1", source: "print(long)", meta: {} }] });
     state.notebook.cells[0].outputs = [{ type: "stream", text }];

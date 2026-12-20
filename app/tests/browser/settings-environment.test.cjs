@@ -118,7 +118,7 @@ test("the status card shows the environment, its one status and next step, and t
   assert.match(await page().locator(".kfe-status").textContent(), /Connected.*Shared results are saved to the environment as they're made\..*No results wait on this PC\./);
   assert.match(text, /Azure Databricks.*Not available yet.*Snowflake.*Not available yet/);
   assert.doesNotMatch(text, /This PC \(one person/);
-  assert.strictEqual(await card().locator("button", { hasText: "Upgrade..." }).count(), 0);
+  assert.strictEqual(await card().locator("button", { hasText: "Upgrade…" }).count(), 0);
   if (SHOTS) await page().screenshot({ path: path.join(SHOTS, "settings-environment.png"), fullPage: true });
 });
 
@@ -126,10 +126,10 @@ test("Upgrade required offers Upgrade, which shows a plan and runs it by its tok
   world.check = { status: "Upgrade required", next: "Choose Upgrade. Every record is kept.", detail: "", waiting: 3, compatibility: { state: "upgrade", can_upgrade: true } };
   await openTab();
   assert.match(await page().locator(".kfe-status").textContent(), /Upgrade required.*Choose Upgrade\. Every record is kept\..*3 results wait on this PC\./);
-  await card().locator("button", { hasText: "Upgrade..." }).click();
+  await card().locator("button", { hasText: "Upgrade…" }).click();
   await page().locator(".kfe-plan").waitFor();
   assert.match(await card().textContent(), /Create Access tables \(fdacc_\).*other PCs can only read them/);
-  await card().locator(".kfe-buttons button", { hasText: "Upgrade..." }).click();
+  await card().locator(".kfe-buttons button", { hasText: "Upgrade…" }).click();
   await page().locator("#dialog-root .dialog").waitFor();
   assert.match(await page().locator("#dialog-root .dialog").textContent(), /Upgrade Contoso data platform\?.*Every record is kept/);
   await page().locator("#dialog-root .dialog button", { hasText: "Upgrade" }).click();
@@ -142,7 +142,7 @@ test("not connected offers Create, Connect and Adopt", { skip }, async () => {
   world.active = null;
   await openTab(".kfe-card h3");
   const text = await card().textContent();
-  assert.match(text, /This PC isn't connected to an environment.*Create an environment\.\.\..*Connect to one\.\.\..*Adopt this PC's central lakehouse\.\.\./);
+  assert.match(text, /This PC isn't connected to an environment.*Create an environment….*Connect to one….*Adopt this PC's central lakehouse…/);
   assert.ok(!app.calls.some((c) => c.method === "cp_check"));
 });
 
@@ -150,7 +150,7 @@ test("Create shows the plan, stays off while a step is blocked, then creates by 
   world.active = null;
   world.blocked = true;
   await openTab(".kfe-card h3");
-  await card().locator("button", { hasText: "Create an environment..." }).click();
+  await card().locator("button", { hasText: "Create an environment…" }).click();
   await card().getByRole("textbox", { name: "Name", exact: true }).fill("Contoso data platform");
   const providers = await card().getByRole("combobox", { name: "Provider" }).locator("option").allTextContents();
   assert.deepStrictEqual(providers, ["Microsoft Fabric (Preview)", "Azure Databricks (not available yet)", "Snowflake (not available yet)"]);
@@ -159,7 +159,7 @@ test("Create shows the plan, stays off while a step is blocked, then creates by 
   await page().locator(".kfe-plan").waitFor();
   assert.match(await page().locator(".kfe-plan").textContent(), /A workspace called KratosForge already exists/);
   assert.strictEqual(await page().locator(".kfe-plan tr.dim").count(), 3);
-  assert.ok(await card().locator("button", { hasText: "Create environment..." }).isDisabled());
+  assert.ok(await card().locator("button", { hasText: "Create environment…" }).isDisabled());
   assert.deepStrictEqual((await waitCall("cp_plan")).params.request,
     { name: "Contoso data platform", workspace_name: "KratosForge", capacity_id: "cap-1", lakehouse_name: "KratosForgeLakehouse" });
 
@@ -170,12 +170,12 @@ test("Create shows the plan, stays off while a step is blocked, then creates by 
   const rows = await page().locator(".kfe-plan tbody tr").allTextContents();
   assert.match(rows[2], /Create Optimize tables \(fdopt_\).*Included above\./);
   assert.match(rows[3], /Write the manifest.*Included above\..*Ids and versions only, never a secret\./);
-  await card().locator("button", { hasText: "Create environment..." }).click();
+  await card().locator("button", { hasText: "Create environment…" }).click();
   await page().locator("#dialog-root .dialog").waitFor();
   assert.match(await page().locator("#dialog-root .dialog").textContent(), /Create Contoso data platform in Fabric\?.*a workspace and a lakehouse.*Nothing is deleted/);
   await page().locator("#dialog-root .dialog button", { hasText: "Cancel" }).click();
   assert.ok(!app.calls.some((c) => c.method === "cp_create"));
-  await card().locator("button", { hasText: "Create environment..." }).click();
+  await card().locator("button", { hasText: "Create environment…" }).click();
   await page().locator("#dialog-root .dialog button", { hasText: "Create" }).click();
   assert.deepStrictEqual((await waitCall("cp_create")).params, { token: "tok-create", confirmed: true, confirm_name: "" });
   await page().locator(".kfe-status", { hasText: "Created" }).waitFor();
@@ -186,13 +186,13 @@ test("a Prod workspace asks for its exact name before Create", { skip }, async (
   world.active = null;
   world.prod = "Sales Prod";
   await openTab(".kfe-card h3");
-  await card().locator("button", { hasText: "Create an environment..." }).click();
+  await card().locator("button", { hasText: "Create an environment…" }).click();
   await card().getByRole("textbox", { name: "Name", exact: true }).fill("Ours");
   await card().getByRole("combobox", { name: "Workspace", exact: true }).locator("option", { hasText: "Sales Prod" }).waitFor({ state: "attached" });
   await card().getByRole("combobox", { name: "Workspace", exact: true }).selectOption("ws-prod");
   await card().locator("button", { hasText: "Show what will happen" }).click();
   await page().locator(".kfe-plan").waitFor();
-  await card().locator("button", { hasText: "Create environment..." }).click();
+  await card().locator("button", { hasText: "Create environment…" }).click();
   const dialog = page().locator("#dialog-root .dialog");
   await dialog.waitFor();
   assert.match(await dialog.textContent(), /Create Ours in Sales Prod\?.*Sales Prod is a Prod workspace/);
@@ -207,7 +207,7 @@ test("a Prod workspace asks for its exact name before Create", { skip }, async (
 test("Connect looks inside a workspace and shows what it found; a copied manifest is refused", { skip }, async () => {
   world.active = null;
   await openTab(".kfe-card h3");
-  await card().getByRole("button", { name: "Connect to one..." }).click();
+  await card().getByRole("button", { name: "Connect to one…" }).click();
   await card().locator("button", { hasText: "Look inside" }).first().click();
   await card().locator("h4", { hasText: "Couldn't read" }).waitFor();
   const text = await card().textContent();
@@ -224,12 +224,12 @@ test("Connect looks inside a workspace and shows what it found; a copied manifes
 test("Adopt shows the manifest it would write, then adopts by token after a confirm", { skip }, async () => {
   world.active = null;
   await openTab(".kfe-card h3");
-  await card().locator("button", { hasText: "Adopt this PC's central lakehouse..." }).click();
+  await card().locator("button", { hasText: "Adopt this PC's central lakehouse…" }).click();
   await card().locator(".kfe-adopt-name input").fill("Contoso data platform");
   await card().locator("button", { hasText: "Show the manifest" }).click();
   await card().locator("h4", { hasText: "The manifest it would write" }).waitFor();
   assert.match(await card().textContent(), /environment_id.*kfenv_.*Ids and versions only/);
-  await card().locator("button", { hasText: "Adopt..." }).click();
+  await card().locator("button", { hasText: "Adopt…" }).click();
   await page().locator("#dialog-root .dialog").waitFor();
   assert.match(await page().locator("#dialog-root .dialog").textContent(), /Adopt FabricDesktop_Central\?.*No table is created or changed/);
   await page().locator("#dialog-root .dialog button", { hasText: "Adopt" }).click();
@@ -241,12 +241,12 @@ test("Adopt says plainly when it links the Prod Platform's database", { skip }, 
   world.prodStore = true;
   try {
     await openTab(".kfe-card h3");
-    await card().locator("button", { hasText: "Adopt this PC's central lakehouse..." }).click();
+    await card().locator("button", { hasText: "Adopt this PC's central lakehouse…" }).click();
     await card().locator(".kfe-adopt-name input").fill("Contoso data platform");
     await card().locator("button", { hasText: "Show the manifest" }).click();
     await card().locator("h4", { hasText: "The manifest it would write" }).waitFor();
     assert.match(await card().textContent(), /operational_store\s*SQL_Platform \(Prod\)/);
-    await card().locator("button", { hasText: "Adopt..." }).click();
+    await card().locator("button", { hasText: "Adopt…" }).click();
     const dialog = page().locator("#dialog-root .dialog");
     await dialog.waitFor();
     assert.match(await dialog.textContent(), /Adopting also links your Prod Platform's database as the environment's operational store\. Only the database's ids are recorded, and nothing is written to it\./);
@@ -259,7 +259,7 @@ test("Adopt says plainly when it links the Prod Platform's database", { skip }, 
 test("Switch and Disconnect change only this PC; Disconnect is a danger confirm", { skip }, async () => {
   world.check = { ...world.check, waiting: 14 };
   await openTab();
-  await card().locator("button", { hasText: "Switch or disconnect..." }).click();
+  await card().locator("button", { hasText: "Switch or disconnect…" }).click();
   await card().locator("h3", { hasText: "Environments on this PC" }).waitFor();
   assert.match(await card().textContent(), /Contoso data platform.*Active.*Finance sandbox/);
   await card().getByRole("button", { name: "Disconnect Contoso data platform" }).click();
@@ -276,7 +276,7 @@ test("with the policy off, only Disconnect stays", { skip }, async () => {
   await openTab();
   const text = await card().textContent();
   assert.match(text, /Turned off.*allow_central_environment.*Work still runs on this PC\./);
-  assert.deepStrictEqual(await card().locator("button").allTextContents(), ["Disconnect this PC..."]);
+  assert.deepStrictEqual(await card().locator("button").allTextContents(), ["Disconnect this PC…"]);
   assert.ok(!app.calls.some((c) => c.method === "cp_check"));
 });
 
@@ -285,7 +285,7 @@ test("Settings > Environment has no serious axe findings", { skip: skip || (!axe
   assert.deepStrictEqual(await axeFindings(page(), "#view .kf-environment"), []);
   world.active = null;
   await openTab(".kfe-card h3");
-  await card().locator("button", { hasText: "Create an environment..." }).click();
+  await card().locator("button", { hasText: "Create an environment…" }).click();
   await card().getByRole("textbox", { name: "Name", exact: true }).fill("Ours");
   await card().locator("button", { hasText: "Show what will happen" }).click();
   await page().locator(".kfe-plan").waitFor();
@@ -304,7 +304,7 @@ test("offline and failed statuses say what to do, with the reason and the result
   await card().locator("button", { hasText: "Validate connection" }).click();
   await page().locator(".kfe-status[role=alert]", { hasText: "Connection failed" }).waitFor();
   assert.match(await card().textContent(), /manifest isn't in its lakehouse any more/);
-  assert.strictEqual(await card().locator("button", { hasText: "Upgrade..." }).count(), 0);
+  assert.strictEqual(await card().locator("button", { hasText: "Upgrade…" }).count(), 0);
 });
 
 test("an environment a newer app upgraded offers no Upgrade, only the update hint", { skip }, async () => {
@@ -312,17 +312,17 @@ test("an environment a newer app upgraded offers no Upgrade, only the update hin
     detail: "", waiting: 0, compatibility: { state: "read_only", can_upgrade: false } };
   await openTab();
   assert.match(await page().locator(".kfe-status").textContent(), /Update KratosForge/);
-  assert.strictEqual(await card().locator("button", { hasText: "Upgrade..." }).count(), 0);
+  assert.strictEqual(await card().locator("button", { hasText: "Upgrade…" }).count(), 0);
 });
 
 async function planAndCreate() {
   world.active = null;
   await openTab(".kfe-card h3");
-  await card().locator("button", { hasText: "Create an environment..." }).click();
+  await card().locator("button", { hasText: "Create an environment…" }).click();
   await card().getByRole("textbox", { name: "Name", exact: true }).fill("Ours");
   await card().locator("button", { hasText: "Show what will happen" }).click();
   await page().locator(".kfe-plan").waitFor();
-  await card().locator("button", { hasText: "Create environment..." }).click();
+  await card().locator("button", { hasText: "Create environment…" }).click();
   await page().locator("#dialog-root .dialog button", { hasText: "Create" }).click();
   await waitCall("cp_create");
 }
@@ -347,7 +347,7 @@ test("Adopt with no central lakehouse says there's nothing to adopt", { skip }, 
   world.active = null;
   world.nothingToAdopt = true;
   await openTab(".kfe-card h3");
-  await card().locator("button", { hasText: "Adopt this PC's central lakehouse..." }).click();
+  await card().locator("button", { hasText: "Adopt this PC's central lakehouse…" }).click();
   await card().locator(".kfe-adopt-name input").fill("Ours");
   await card().locator("button", { hasText: "Show the manifest" }).click();
   await card().locator(".kfe-status", { hasText: "Nothing to adopt" }).waitFor();

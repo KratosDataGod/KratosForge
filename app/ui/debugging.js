@@ -296,7 +296,7 @@ function dbgPane(nb) {
     h("div", { class: "dbg-tabs", role: "tablist" },
       ["now", "history"].map((t) => h("button", { class: `dbg-tab${d.tab === t ? " on" : ""}`, role: "tab", "aria-selected": String(d.tab === t),
         onclick: () => { d.tab = t; dbgPaint(); } }, t === "now" ? "Now" : "History"))),
-    d.tab === "now" ? h("div", { class: "var-list" }, state.variables ? variableTable(state.variables) : h("div", { class: "muted-text" }, "Loading..."))
+    d.tab === "now" ? h("div", { class: "var-list" }, state.variables ? variableTable(state.variables) : h("div", { class: "muted-text" }, "Loading…"))
       : dbgHistory(d));
 }
 

@@ -105,9 +105,9 @@ function nbFolderDepth(path) {
 // ---- All notebooks
 
 function renderAllNotebooks() {
-  const results = h("div", { class: "nbf-results" }, h("p", { class: "muted-text" }, "Loading notebooks..."));
+  const results = h("div", { class: "nbf-results" }, h("p", { class: "muted-text" }, "Loading notebooks…"));
   const chips = h("div", { class: "row wrap nbf-chips", role: "group", "aria-label": "Saved in" });
-  const deletedBox = h("div", {}, h("p", { class: "muted-text small" }, "Loading..."));
+  const deletedBox = h("div", {}, h("p", { class: "muted-text small" }, "Loading…"));
   const input = h("input", { type: "search", value: nbFiles.query, placeholder: "Search names and code in cells",
     "aria-label": "Search notebook names and code",
     oninput: (e) => { nbFiles.query = e.target.value; clearTimeout(nbFiles.timer); nbFiles.timer = setTimeout(() => nbFilesDraw(results, chips), 250); } });
@@ -146,7 +146,7 @@ async function nbFilesDraw(results, chips) {
   const folders = (folderOut?.folders || []).filter((f) => !nbFiles.savedIn || (nbFiles.savedIn === "pc" ? !f.place : f.place?.root === nbFiles.savedIn));
   if (!nbFiles.query.trim()) { results.replaceChildren(nbFilesTable(nbFilesShown(list, nbFiles.savedIn), redraw, folders, folderOut?.folders || [])); return; }
   const open = state.notebook?.dirty ? { name: state.notebook.name, cells: state.notebook.cells.map((c) => ({ type: c.type, source: c.source, cell_id: c.cell_id })) } : null;
-  results.replaceChildren(h("p", { class: "muted-text" }, "Searching..."));
+  results.replaceChildren(h("p", { class: "muted-text" }, "Searching…"));
   const found = await rpc("notebook_search", { query: nbFiles.query, names_only: nbFiles.namesOnly, saved_in: nbFiles.savedIn, open_notebook: open })
     .catch((err) => ({ error: friendlyError(err).text }));
   if (seq !== nbFiles.seq || !results.isConnected) return;
@@ -541,7 +541,7 @@ function nbFoldersHowItWorks() {
 
 // The notebook explorer's Notebooks tab (notebook.js): every notebook grouped by folder, to open one.
 function nbExplorerNotebooks() {
-  const box = h("div", { class: "nb-explorer-books" }, h("p", { class: "muted-text small" }, "Loading notebooks..."));
+  const box = h("div", { class: "nb-explorer-books" }, h("p", { class: "muted-text small" }, "Loading notebooks…"));
   Promise.all([rpc("list_notebooks").catch(() => null), rpc("notebook_folders").catch(() => null)]).then(([list, out]) => {
     if (!box.isConnected) return;
     if (!list) { box.replaceChildren(h("p", { class: "error-text small" }, "Couldn't list notebooks.")); return; }
@@ -620,7 +620,7 @@ async function nbOpenFileDialog(file, content, check) {
 
 async function nbEditFromFabric(item) {
   if (!(await ensureSignedIn())) return;
-  toast(`Reading ${item.name} from Fabric...`);
+  toast(`Reading ${item.name} from Fabric…`);
   const check = await attempt(() => rpc("notebook_fabric_check", { workspace_id: item.workspace_id, item_id: item.item_id, name: item.name }),
     `Couldn't read ${item.name} from Fabric`);
   if (!check) return;

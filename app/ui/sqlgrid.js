@@ -101,7 +101,7 @@ function sqlGridHiddenNote(count, vis, filters) {
   const hidden = count - vis.length;
   const shown = new Set(vis);
   const filtering = Object.entries(filters || {}).filter(([k, t]) => String(t ?? "").trim() && !shown.has(Number(k))).length;
-  return `${hidden.toLocaleString()} column${hidden === 1 ? " is" : "s are"} hidden. Columns... shows ${hidden === 1 ? "it" : "them"}.` +
+  return `${hidden.toLocaleString()} column${hidden === 1 ? " is" : "s are"} hidden. Columns… shows ${hidden === 1 ? "it" : "them"}.` +
     (filtering === 1 ? " A filter on a hidden column still applies." : filtering ? ` Filters on ${filtering} hidden columns still apply.` : "");
 }
 
@@ -362,7 +362,7 @@ function sqlStatsPanel(col, s, on) {
   const head = h("div", { class: "sql-side-head" }, h("h3", { id }, col.name),
     h("button", { type: "button", class: "tool small sql-side-close", "aria-label": "Close", title: "Close (Esc)", onclick: on.close }, "✕"));
   let body;
-  if (s.busy) body = [h("p", { class: "muted-text", role: "status" }, "Reading every row of the result...")];
+  if (s.busy) body = [h("p", { class: "muted-text", role: "status" }, "Reading every row of the result…")];
   else if (s.error) body = [h("p", { class: "sql-grid-error", role: "alert" }, s.error)];
   else {
     const kv = [["Rows", fmt(s.rows)], ["Empty (null)", fmt(s.missing)], ["Distinct", `≈ ${fmt(s.distinct)}`]];  // counted approximately

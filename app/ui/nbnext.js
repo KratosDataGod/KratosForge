@@ -30,7 +30,7 @@ defineAction({ id: "notebook.publish", label: "Publish to OneLake", icon: "publi
   // In a skin's command group (actions.js): on the bar it keeps its split chevron, as on KratosForge's
   // ribbon; under More, choosing the workspace follows it.
   split: (ctx) => publishMenu(ctx.nb),
-  moreAfter: (ctx) => [{ label: "Change publish workspace...", icon: "folder",
+  moreAfter: (ctx) => [{ label: "Change publish workspace…", icon: "folder",
     action: () => ensureSignedIn().then((ok) => ok && chooseNotebookWorkspace(ctx.nb)) }] });
 defineAction({ id: "notebook.run_in_fabric", label: "Run in Fabric", icon: "cloud", keywords: "notebook run fabric capacity job",
   contexts: ["notebook"], risk: "moderate", where: "fabric", preview: "fabricRun", spendsCapacity: true,

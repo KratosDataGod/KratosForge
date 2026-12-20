@@ -96,8 +96,8 @@ function kfeStatusCard(el, env) {
   return h("section", { class: "card pad kfe-card", "aria-labelledby": "kfe-name" },
     h("div", { class: "row" }, h("h3", { class: "grow", id: "kfe-name" }, env.name || env.environment_id),
       btn("Validate connection", null, () => kfeValidate(el), "tool outline", { disabled: c?.checking ? true : null }),
-      upgrade ? btn("Upgrade...", null, () => kfeUpgradePlan(el), "tool primary") : null,
-      btn("Switch or disconnect...", null, () => kfeGo(el, "list"), "tool outline")),
+      upgrade ? btn("Upgrade…", null, () => kfeUpgradePlan(el), "tool primary") : null,
+      btn("Switch or disconnect…", null, () => kfeGo(el, "list"), "tool outline")),
     h("dl", { class: "kfe-kv" },
       h("dt", {}, "Provider"), h("dd", {}, kfeProviderLabel(env.provider), " ", previewTag()),
       h("dt", {}, "Workspace"), h("dd", {}, env.workspace_name || env.workspace_id),
@@ -119,9 +119,9 @@ function kfeNoneCard(el) {
     h("h3", {}, "This PC isn't connected to an environment"),
     h("p", { class: "muted-text" }, "Create an environment, or connect to one your team already has. Until then, work runs on this PC as it does today."),
     h("div", { class: "row" },
-      btn("Create an environment...", null, () => kfeGo(el, "create"), "tool primary"),
-      btn("Connect to one...", null, () => kfeGo(el, "connect"), "tool outline"),
-      btn("Adopt this PC's central lakehouse...", null, () => kfeGo(el, "adopt"), "tool outline")));
+      btn("Create an environment…", null, () => kfeGo(el, "create"), "tool primary"),
+      btn("Connect to one…", null, () => kfeGo(el, "connect"), "tool outline"),
+      btn("Adopt this PC's central lakehouse…", null, () => kfeGo(el, "adopt"), "tool outline")));
 }
 
 function kfeDoneCard() {
@@ -260,7 +260,7 @@ function kfeShowPlanState(el) {
   box.replaceChildren(h("h4", {}, "What will happen"), kfePlanTable(p.steps, kfeNames()),
     p.token ? h("p", { class: "small muted-text" }, "Nothing is created until you confirm.") : "",
     h("div", { class: "row kfe-buttons" }, cancel,
-      btn("Create environment...", null, () => kfeCreateRun(el), "tool primary", { disabled: p.token ? null : true })));
+      btn("Create environment…", null, () => kfeCreateRun(el), "tool primary", { disabled: p.token ? null : true })));
 }
 
 const KFE_VERB = { create: "Create", initialize: "Create", upgrade: "Upgrade", find: "Use", write_manifest: "Write", refuse: "Can't use" };
@@ -413,7 +413,7 @@ function kfeInside(el) {
             ? "Holds KratosForge's central tables but no manifest yet."
             : "Holds KratosForge's central tables but no manifest yet. To adopt it, connect this PC to it in Optimize lakehouses first.")),
         h("td", { class: "kfe-act" }, f.lakehouse_id === kfe.inside.central
-          ? btn("Adopt...", null, () => kfeGo(el, "adopt"), "tool outline small", { "aria-label": `Adopt ${f.display_name}` }) : null)))))] : null,
+          ? btn("Adopt…", null, () => kfeGo(el, "adopt"), "tool outline small", { "aria-label": `Adopt ${f.display_name}` }) : null)))))] : null,
     unread.length ? [h("h4", {}, "Couldn't read"),
       h("table", { class: "kfe-table" }, h("tbody", {}, unread.map((f) => h("tr", {},
         h("td", {}, f.display_name || f.lakehouse_id), h("td", { class: "muted-text" }, f.reason)))))] : null,
@@ -476,7 +476,7 @@ function kfeAdopt(el) {
       h("p", { class: "small muted-text" }, "Ids and versions only. No secret, email or name of a person.")] : null,
     h("div", { class: "row kfe-buttons" },
       btn("Cancel", null, () => kfeGo(el, "status"), "tool outline"),
-      m ? btn("Adopt...", null, () => kfeAdoptRun(el), "tool primary")
+      m ? btn("Adopt…", null, () => kfeAdoptRun(el), "tool primary")
         : btn("Show the manifest", null, () => kfeAdoptPreview(el), "tool primary kfe-show-manifest", { disabled: kfe.adoptName.trim() ? null : true })));
 }
 
@@ -540,7 +540,7 @@ function kfeUpgrade(el) {
     u.token ? h("p", { class: "small muted-text" }, "Nothing changes until you confirm.") : null,
     h("div", { class: "row kfe-buttons" },
       btn("Cancel", null, () => { kfe.upgrade = null; kfeGo(el, "status"); }, "tool outline"),
-      btn("Upgrade...", null, () => kfeUpgradeRun(el), "tool primary", { disabled: u.token ? null : true })));
+      btn("Upgrade…", null, () => kfeUpgradeRun(el), "tool primary", { disabled: u.token ? null : true })));
 }
 
 async function kfeUpgradeRun(el) {
@@ -592,7 +592,7 @@ function kfeList(el) {
         h("td", { class: "kfe-act" },
           e.environment_id === activeId || !s.allowed ? null : btn("Switch to it", null, () => kfeSwitch(el, e), "tool outline small",
             { "aria-label": `Switch to ${e.name}` }),
-          btn("Disconnect...", null, () => kfeDisconnect(el, e), "tool outline small", { "aria-label": `Disconnect ${e.name}` }))))))
+          btn("Disconnect…", null, () => kfeDisconnect(el, e), "tool outline small", { "aria-label": `Disconnect ${e.name}` }))))))
       : h("p", { class: "muted-text small" }, "This PC isn't connected to any environment."));
 }
 
@@ -625,5 +625,5 @@ function kfePolicyOff(el) {
   return h("section", { class: "card pad kfe-card" },
     kfeStatusLine("neu", "Turned off", "Your organization has turned off KratosForge Environments. Ask IT to change allow_central_environment in Group Policy or the policy file if you need them."),
     h("p", { class: "small muted-text" }, "Work still runs on this PC. ",
-      active ? btn("Disconnect this PC...", null, () => kfeDisconnect(el, active), "tool outline small") : null));
+      active ? btn("Disconnect this PC…", null, () => kfeDisconnect(el, active), "tool outline small") : null));
 }

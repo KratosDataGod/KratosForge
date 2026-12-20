@@ -126,9 +126,9 @@ test("an acknowledged alert shows as acknowledged, with no actions", { skip }, a
   assert.match(tiles[2], /^Can't tell/);
 });
 
-test("Watch a table... offers only tables not watched yet", { skip: noAxe }, async () => {
+test("Watch a table… offers only tables not watched yet", { skip: noAxe }, async () => {
   await rows();
-  await page().locator(".page.monitor .dh-panel button", { hasText: "Watch a table..." }).click();
+  await page().locator(".page.monitor .dh-panel button", { hasText: "Watch a table…" }).click();
   const options = await page().locator(".dialog select option").allTextContents();
   assert.deepStrictEqual(options, ["gold.fact_returns"]);
   if (axeSource) assert.deepStrictEqual(await axeFindings(page(), ".dialog"), []);

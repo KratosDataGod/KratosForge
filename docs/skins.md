@@ -214,7 +214,7 @@ Preview features are shown, and an administrator's policy can lock it.
 | Databricks-familiar | A blue accent, with the active rail item's stripe in the same blue, and Workspace, Recents, New, Catalog and Jobs and pipelines at the top of the rail, with those names, as Databricks developers expect. In Dark color mode it draws with its own dark colors. It follows Databricks' documented layout, not its branding: no Databricks logos or assets. |
 | Snowflake-familiar | A blue accent and light surfaces, with the active rail item's stripe in the same blue, and Worksheets, Data, Load and create and Monitoring at the top of the rail, in that order, with those names, as Snowflake developers expect. It follows Snowflake's documented layout, not its branding: no Snowflake logos or assets. |
 
-Every skin keeps all of KratosForge's pages (local runs, compare local vs cloud, Optimize, shared
+Every skin keeps all of KratosForge's pages (local runs, compare local and cloud runs, Optimize, shared
 services, Learn), at most 8 main pages in the rail, and Settings at the bottom. In a platform skin, KratosForge's own
 pages (Platform, Optimize and Data mesh) sit together under a "KratosForge" label in the rail, so you can
 see what the app adds to the platform you know. Every skin also keeps the same "where it runs" chip

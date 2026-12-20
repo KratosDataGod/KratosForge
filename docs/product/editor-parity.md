@@ -12,7 +12,7 @@ This page is that plan. It was read against main `e9e8e3e8b` (2026-11-13), and r
   notebooks, Databricks notebooks, Hex. SQL editors: SSMS 21/22, Azure Data Studio and its successor
   the VS Code MSSQL extension (Azure Data Studio was retired in February 2026), DataGrip, DBeaver,
   Snowflake Snowsight.
-- **Competitor columns** come from each product's public documentation and common use as of
+- **Other products' columns** come from each product's public documentation and common use as of
   November 2026. They were not re-read or re-tested for this page, and products change fast (Azure Data
   Studio was retired this year), so a dated correction to any cell is welcome. **Y** has it, **P** has part of it (or only
   through a common extension), **N** doesn't.

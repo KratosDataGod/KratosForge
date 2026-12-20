@@ -655,14 +655,14 @@ def expr(text: str) -> Column:
     otherwise it is named as Spark names the expression, not after its DuckDB SQL. An aggregate with a FILTER
     clause is marked, so .over(w) refuses it as Spark does (WR-1050)."""
     read = _parse(text)
-    col = _expr(read)
+    col = _expr(read, text)
     body = read.this if isinstance(read, exp.Alias) else read  # "sum(x) FILTER (WHERE x > 1) AS s" too
     if isinstance(body, exp.Filter):
         col._fd_filtered = spark_windows.filtered_window(body)  # type: ignore[attr-defined]
     return col
 
 
-def _expr(read: exp.Expression) -> Column:
+def _expr(read: exp.Expression, text: str) -> Column:
     # as spark.sql reads it, in a SELECT (a rewrite replaces a node in its parent)
     select = spark_sql.spark_legacy_times(spark_sql.spark_fixes(spark_sql.spark_legacy_casts(exp.select(read.copy()))))
     item = cast(exp.Select, select).expressions[0]

@@ -95,3 +95,17 @@ def test_a_uniqueidentifier_column_as_text_is_upper_case(engine):
 def test_other_text_keeps_its_case(engine):
     assert first(engine, "SELECT CAST('abc' AS VARCHAR(5))") == "abc"
     assert first(engine, "SELECT CAST(s AS VARCHAR(5)) FROM (VALUES ('aBc')) v(s)") == "aBc"
+
+
+@pytest.mark.parametrize("sql, what", [
+    ("SELECT APPROX_COUNT_DISTINCT(x) OVER () FROM (VALUES (1), (2)) v(x)", "with OVER"),
+    ("SELECT APPROX_COUNT_DISTINCT(x) OVER (PARTITION BY x) FROM (VALUES (1), (2)) v(x)", "with OVER"),
+    ("SELECT APPROX_COUNT_DISTINCT(DISTINCT x) FROM (VALUES (1), (2)) v(x)", "with DISTINCT"),
+])
+def test_approx_count_distinct_outside_its_syntax_is_refused_by_name(engine, sql, what):
+    """Learn's syntax is APPROX_COUNT_DISTINCT ( expression ): no OVER and no DISTINCT. Refused by name, not with
+    DuckDB's parser error from the rewritten count."""
+    with pytest.raises(ValueError, match=rf"^This T-SQL can't be run on the local engine: APPROX_COUNT_DISTINCT {what} "
+                                         r"isn't carried.*Nothing ran\."):
+        engine.execute(sql, dialect="tsql")
+

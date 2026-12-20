@@ -17,6 +17,9 @@ from sqlglot import exp
 
 from . import tsql_types
 
+_NOT_YET = "This T-SQL can't be run on the local engine: "
+_SHAPE = ("APPROX_COUNT_DISTINCT {what} isn't carried, because its Microsoft Learn page takes one expression and "
+          "nothing more (APPROX_COUNT_DISTINCT ( expression )). Nothing ran. {instead}")
 _TEXT = {exp.DataType.Type.VARCHAR, exp.DataType.Type.NVARCHAR, exp.DataType.Type.CHAR, exp.DataType.Type.NCHAR,
          exp.DataType.Type.TEXT}
 
@@ -24,6 +27,13 @@ _TEXT = {exp.DataType.Type.VARCHAR, exp.DataType.Type.NVARCHAR, exp.DataType.Typ
 def rewrite(tree: exp.Expression, column_types: dict[str, set[str]]) -> None:
     """Each ``APPROX_COUNT_DISTINCT`` as an exact count, and each ``uniqueidentifier`` written as text in upper case."""
     for approx in list(tree.find_all(exp.ApproxDistinct)):
+        if isinstance(approx.parent, exp.Window) and approx.parent.this is approx:
+            raise ValueError(_NOT_YET + _SHAPE.format(what="with OVER", instead=(
+                "Count in a subquery grouped by the partition and join it back, or use COUNT(DISTINCT x) in a GROUP "
+                "BY.")))
+        if isinstance(approx.this, exp.Distinct):
+            raise ValueError(_NOT_YET + _SHAPE.format(what="with DISTINCT", instead=(
+                "Leave DISTINCT out: APPROX_COUNT_DISTINCT(x) already counts distinct values.")))
         counted = exp.Count(this=exp.Distinct(expressions=[approx.this.copy()]))
         approx.replace(exp.Cast(this=counted, to=exp.DataType.build("BIGINT")))
     for node in list(tree.find_all(exp.Cast, exp.TryCast, exp.Convert)):

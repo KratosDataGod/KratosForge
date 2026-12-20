@@ -322,7 +322,7 @@ review moves it to Accepted; a merge alone does neither.
 
 **Notebook debugger** · P3 (score 1.6) · L · confidence Medium · Accepted
 
-- **Problem:** There are no breakpoints, stepping or watches; competitors (Databricks, Snowflake, VS Code) offer debugging.
+- **Problem:** There are no breakpoints, stepping or watches, while Databricks, Snowflake and VS Code already offer debugging.
 - **Proposed capability:** Breakpoints and stepping in the process kernel, planned by the Prove program.
 - **Current-state evidence:** No debugger code; docs/prove/plan.md Stage 5 backlog #44; No implementation review; checked against product data and main in the acceptance batch of 2026-10-28 (product-management/in-review-acceptance-batch.html): Accepted with Documented Limitations (Chris 'I approve all of these move these forward', 2026-10-28, project message cmsg_018T4o2pQdpbLBNhHpgVNNGpFeQHvbSrE9FwPZyTzr8ao4); limitations: Notebooks only, and it needs Run notebooks in their own process.
 - **Inventory features:** [FEAT-EXT-04](FEATURE_INVENTORY.md#feat-ext-04)

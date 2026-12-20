@@ -1356,6 +1356,8 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
             elif isinstance(node, exp.DateAdd) and _is(info.this.type, {exp.DataType.Type.TIMESTAMP,
                                                                          exp.DataType.Type.DATETIME2}):
                 _date_add_in_range(node, "datetime2")
+            if isinstance(node, exp.DateAdd) and _is(info.this.type, _HELD_NARROW):
+                _keeps_held_type(node, info.this.type)
         elif isinstance(node, exp.DateFromParts):
             _date_from_parts(node)
         elif isinstance(node, exp.Add):
@@ -2334,13 +2336,18 @@ def _text_as_number(node: exp.Expression, side: str, to: exp.DataType) -> None:
 
 def _floats_joined(node: exp.Expression, info: exp.Expression) -> list[str]:
     """``CONCAT`` and ``CONCAT_WS`` write a float as text in T-SQL's style 0 (``0.333333``), as a CAST to text does;
-    DuckDB writes its shortest exact form. An argument whose type can't be told is left as it is, with a note."""
+    DuckDB writes its shortest exact form. A datetime2(n) or time(n) keeps its n digits of a second, zeros too. An argument whose type can't be told is left as it is, with a note."""
     notes = []
     for arg, typed in zip(list(node.expressions), info.expressions, strict=True):
         if _is(typed.type, _FLOATS) and not _written_decimal(arg):  # 1.50 is a decimal: '1.50' (WR-210)
             arg.replace(_float_text(arg.copy()))
         elif _is(typed.type, _BITS):
             arg.replace(_bit_text(arg.copy()))
+        elif (digits := _fraction_digits(typed.type)) is not None:
+            # WR-807: a datetime2(n) or time(n) with its n digits of a second, as a CAST to text writes it
+            arg.replace(_time_text(arg.copy(), typed.type, digits))
+        elif _is(typed.type, {exp.DataType.Type.DATETIME, exp.DataType.Type.SMALLDATETIME}) or tsql_types.is_rounded(arg):
+            arg.replace(_style_0_text(arg.copy()))  # a datetime as text is style 0, as a CAST writes it (WR-807)
         elif _unknown(typed.type) and not isinstance(arg, (exp.Literal, exp.Null)):
             notes.append(f"Couldn't tell the type of {arg.sql(dialect='tsql')} in {node.sql(dialect='tsql')}: a float "
                          "there is written as DuckDB does (0.3333333333333333), and T-SQL writes at most 6 "
@@ -2634,9 +2641,20 @@ def _sized_text(node: exp.Expression, source: exp.DataType | None) -> None:
 _STARRED = {exp.DataType.Type.INT, exp.DataType.Type.SMALLINT, exp.DataType.Type.TINYINT, exp.DataType.Type.UTINYINT}
 
 
+# WR-807: a datetime2(n) table column as DuckDB holds it, and as sqlglot types it (a DATEADD on it too, which keeps its
+# type in T-SQL). A warehouse table's datetime2 keeps at most 6 digits (tsql_types refuses 7), and datetime is refused
+# there, so a TIMESTAMP column is a datetime2(6), TIMESTAMP_MS a datetime2(3) and TIMESTAMP_S a datetime2(0). The digits
+# are told from the value's DuckDB type as the query runs (HELD), not from sqlglot's: sqlglot gives an IIF, CASE or
+# UNION of a datetime2(3) and a datetime2(6) the narrower type, where T-SQL and DuckDB give the wider.
+HELD = -1
+_HELD_TYPES = {exp.DataType.Type.TIMESTAMPNTZ, exp.DataType.Type.TIMESTAMP_MS, exp.DataType.Type.TIMESTAMP_S}
+
+
 def _fraction_digits(source: exp.DataType | None) -> int | None:
     """A datetime2(n) or time(n): T-SQL shows n digits of a second as text, zeros too; with no n written it is 7
     (WR-258: datetime2 and time are datetime2(7) and time(7), and CAST(x AS VARCHAR) writes 7 digits)."""
+    if isinstance(source, exp.DataType) and source.this in _HELD_TYPES:
+        return HELD
     if not (isinstance(source, exp.DataType) and source.this in (exp.DataType.Type.DATETIME2, exp.DataType.Type.TIME)):
         return None
     if not source.expressions:
@@ -2660,6 +2678,8 @@ def _fraction_text(stamp: exp.Expression, shape: str, digits: int) -> exp.Expr:
     """``stamp`` written with ``shape`` and n digits of a second, zeros too; the value is read once. It is made a
     TIMESTAMP first: DuckDB's STRFTIME of a TIMESTAMP_S or TIMESTAMP_MS goes through nanoseconds, which stop before
     1678."""
+    if digits == HELD:
+        return _held_text(stamp, shape)
     stamp = exp.Cast(this=stamp, to=exp.DataType.build("TIMESTAMP"))
     if digits <= 0:
         return exp.Anonymous(this="STRFTIME", expressions=[stamp, exp.Literal.string(shape)])
@@ -2670,6 +2690,40 @@ def _fraction_text(stamp: exp.Expression, shape: str, digits: int) -> exp.Expr:
     if digits >= 6:
         return text
     return exp.func("REGEXP_REPLACE", text, exp.Literal.string(f"[0-9]{{{6 - digits}}}$"), exp.Literal.string(""))
+
+
+_HELD_NARROW = {exp.DataType.Type.TIMESTAMP_MS, exp.DataType.Type.TIMESTAMP_S}
+
+
+def _keeps_held_type(node: exp.DateAdd, kind: exp.DataType | None) -> None:
+    """WR-807: ``DATEADD`` gives its date's type in T-SQL, so a datetime2(3) column's stays a datetime2(3); DuckDB
+    makes a TIMESTAMP_MS + INTERVAL a TIMESTAMP, which then showed 6 digits as text. A unit smaller than the column
+    keeps (microsecond, nanosecond) is left as DuckDB adds it."""
+    unit = node.args.get("unit")
+    if kind is None or _DATEPARTS.get(unit.name.upper() if unit is not None else "DAY") in ("MICROSECOND", "NANOSECOND"):
+        return
+    wrapper = exp.Cast(to=exp.DataType(this=kind.this))
+    node.replace(wrapper)
+    wrapper.set("this", node)  # the same node, so a later step still finds what's inside it
+
+
+def _held_text(stamp: exp.Expression, shape: str) -> exp.Expr:
+    """WR-807: a datetime2 table column's value written with ``shape`` and the digits its DuckDB type holds: none for
+    a TIMESTAMP_S (datetime2(0)), 3 for a TIMESTAMP_MS (datetime2(3)), 6 otherwise. The value is read once."""
+    held = exp.to_identifier("__kf_held")
+
+    def text(fraction: bool) -> exp.Expression:
+        stamp_ = exp.Cast(this=exp.column("__kf_held"), to=exp.DataType.build("TIMESTAMP"))
+        return exp.Anonymous(this="STRFTIME", expressions=[stamp_, exp.Literal.string(shape + (".%f" if fraction else ""))])
+
+    kind = exp.func("TYPEOF", exp.column("__kf_held"))
+    case = exp.Case(ifs=[
+        exp.If(this=exp.EQ(this=kind, expression=exp.Literal.string("TIMESTAMP_S")), true=text(False)),
+        exp.If(this=exp.EQ(this=kind.copy(), expression=exp.Literal.string("TIMESTAMP_MS")),
+               true=exp.func("REGEXP_REPLACE", text(True), exp.Literal.string("[0-9]{3}$"), exp.Literal.string("")))],
+        default=text(True))
+    bound = exp.func("LIST_TRANSFORM", exp.Array(expressions=[stamp]), exp.Lambda(this=case, expressions=[held]))
+    return exp.Bracket(this=bound, expressions=[exp.Literal.number(1)], offset=1)  # DuckDB lists count from 1
 
 
 # The date styles whose values are checked against T-SQL's (WR-208); 0 is the default, as a CAST.

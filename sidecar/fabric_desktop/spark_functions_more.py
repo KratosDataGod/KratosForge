@@ -1,4 +1,4 @@
-"""pyspark.sql.functions that DuckDB's Spark API doesn't have, written as the Spark SQL call each one is (WR-1051).
+"""pyspark.sql.functions that DuckDB's Spark API doesn't have, written as the Spark SQL call each one is (WR-1051, WR-1052).
 
 PySpark 3.5 and 4.0 build each of these as one call of a Spark SQL function of the same (or a listed) name over its
 arguments. Here the call goes through the same Spark SQL translation a ``spark.sql`` cell gets (spark_compat._call),
@@ -26,6 +26,7 @@ from duckdb.experimental.spark.sql.column import Column
 _Param = tuple[str, str, bool]  # name, kind, optional (None leaves it out)
 
 _C, _N, _L, _MANY = "c", "n", "l", "*c"
+_SCHEMA, _OPTIONS = "schema", "options"  # a DataType, DDL text or a Column (WR-1052); a dict of reader options
 
 
 def _p(name: str, kind: str = _C, optional: bool = False) -> _Param:
@@ -66,6 +67,11 @@ SPECS: dict[str, tuple[str, list[_Param]]] = {
     "to_number": ("to_number", [_p("col"), _p("format")]),
     "to_char": ("to_char", [_p("col"), _p("format")]),
     "to_varchar": ("to_varchar", [_p("col"), _p("format")]),
+    # JSON and CSV text (WR-1052)
+    "from_json": ("from_json", [_p("col"), _p("schema", _SCHEMA), _p("options", _OPTIONS, True)]),
+    "schema_of_json": ("schema_of_json", [_p("json", _L), _p("options", _OPTIONS, True)]),
+    "from_csv": ("from_csv", [_p("col"), _p("schema", _SCHEMA), _p("options", _OPTIONS, True)]),
+    "schema_of_csv": ("schema_of_csv", [_p("csv", _L), _p("options", _OPTIONS, True)]),
     # text
     "position": ("position", [_p("substr"), _p("str"), _p("start", _C, True)]),
     "replace": ("replace", [_p("src"), _p("search"), _p("replace", _C, True)]),
@@ -155,6 +161,40 @@ def _inline(value: Column) -> str | None:
     if text.startswith("'"):
         return _literal(text[1:-1].replace("''", "'"))
     return text.upper() if text.isalpha() else text
+
+
+_NOT_SCHEMA = ("{fn}()'s schema takes a DataType (such as StructType), DDL text such as 'a INT, b STRING' or a "
+               "Column, and this call gives it {value!r}, so nothing ran. Spark stops on it too.")
+_NOT_OPTIONS = ("{fn}()'s options takes a dict of option names and values, and this call gives it {value!r}, so "
+                "nothing ran. Spark stops on it too.")
+
+
+def _ddl(fn_name: str, data_type: Any) -> str:
+    """A DataType as Spark SQL DDL, struct field names quoted (PySpark sends Spark the schema's JSON instead;
+    Spark reads both the same)."""
+    from duckdb.experimental.spark.sql import types as T
+    if isinstance(data_type, T.StructType):
+        fields = ", ".join(f"`{f.name.replace('`', '``')}`: {_ddl(fn_name, f.dataType)}" for f in data_type.fields)
+        return f"STRUCT<{fields}>"
+    if isinstance(data_type, T.ArrayType):
+        return f"ARRAY<{_ddl(fn_name, data_type.elementType)}>"
+    if isinstance(data_type, T.MapType):
+        return f"MAP<{_ddl(fn_name, data_type.keyType)}, {_ddl(fn_name, data_type.valueType)}>"
+    if isinstance(data_type, T.DataType):
+        return str(data_type.simpleString())
+    raise TypeError(_NOT_SCHEMA.format(fn=fn_name, value=data_type))
+
+
+def _option_text(value: Any) -> str:
+    """An option's value as PySpark sends it (pyspark.sql.functions._options_to_str: True as 'true')."""
+    return str(value).lower() if isinstance(value, bool) else str(value)
+
+
+def _options(fn_name: str, options: Any) -> str:
+    if not isinstance(options, dict):
+        raise TypeError(_NOT_OPTIONS.format(fn=fn_name, value=options))
+    pairs = [_literal(str(k)) + ", " + _literal(_option_text(v)) for k, v in options.items()]
+    return f"map({', '.join(pairs)})"
 
 
 _INLINED_DOUBLE = re.compile(r"CAST\('([^']*)' AS DOUBLE\)")
@@ -268,6 +308,14 @@ def _make(fn_name: str, sql_name: str, params: list[_Param]) -> Callable[..., Co
                     shown.append(_as_shown(parts[-1]))
                 continue
             if value is None and optional:
+                continue
+            if kind == _OPTIONS:
+                parts.append(_options(fn_name, value))
+                shown.append(parts[-1])
+                continue
+            if kind == _SCHEMA and not isinstance(value, Column):
+                parts.append(_literal(value if isinstance(value, str) else _ddl(fn_name, value)))
+                shown.append(parts[-1])
                 continue
             if isinstance(value, Column) or (kind in (_C, _N) and isinstance(value, str)):
                 parts.append(hole(value))

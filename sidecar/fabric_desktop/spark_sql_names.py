@@ -562,7 +562,9 @@ class _Printer:
             return self.pretty(args[0])  # Spark writes a cast it made (double(x)) as its value; CAST is one written
         if name in ("first", "last", "first_value", "last_value") and len(args) == 2 and isinstance(args[1], exp.Boolean):
             args = args[:1]
-        if name == "from_json":
+        if name == "from_json" and len(args) >= 2 and args[1].is_string and args[1].name.strip().upper().startswith("MAP"):
+            return "entries"  # Spark 3.5 and 4.0 name a from_json read as a map so (WR-1052)
+        if name in ("from_json", "from_csv"):
             args = args[:1]
         if name == "array_sort" and len(args) == 1:
             return f"array_sort({self.pretty(args[0])}, {_SORTED_ARRAY})"

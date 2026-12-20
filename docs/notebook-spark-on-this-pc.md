@@ -65,6 +65,12 @@ These `F.` functions run as the Spark SQL function of the same name runs in a `s
 `F.lit(...)`. `xpath` and its typed forms, `reflect` and `java_method` stop with the reason their SQL function
 gives on this PC.
 
+`from_json`, `schema_of_json`, `from_csv` and `schema_of_csv` run the same way (WR-1052). A schema can be a
+`DataType` such as `StructType`, DDL text such as `'a INT, b STRING'`, or a Column. Options are a dict, as in
+PySpark: `from_json` takes the options its SQL function takes, and `from_csv` reads `sep` (or `delimiter`, one
+character) and mode `PERMISSIVE`. It stops on any other `from_csv` option by name, in SQL too. `schema_of_csv`
+stops, since this PC doesn't infer a CSV schema the way Spark does.
+
 ## DataFrame methods
 
 `freqItems` (and `df.stat.freqItems`) lists, for each column, the values in at least `support` of the

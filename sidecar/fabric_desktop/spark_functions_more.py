@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import inspect
 import re
+import secrets
 from collections.abc import Callable
 from typing import Any
 
@@ -134,18 +135,21 @@ def _literal(value: Any) -> str:
     return str(exp.convert(value).sql("spark"))
 
 
-_HOLE = "__fdc{}__"
+# A column's place in the Spark SQL text. The SQL takes the column by a name made in the parse tree for each call
+# (_spark_call); the column's name is put in by text, so this token carries a random part too.
+_HOLE = "__fdc{}_" + secrets.token_hex(8) + "__"
 # A Column that is only a literal, as DuckDB writes F.lit's constant: inlined into the SQL call, so a function
 # that needs a literal argument (to_char's format, str_to_map's delimiters) reads it as Spark does.
 _CONSTANT = re.compile(r"""'(?:[^']|'')*'|-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?|NULL|TRUE|FALSE""", re.I)
-_DOUBLE_CONSTANT = re.compile(r"""CAST\('([^']*)' AS DOUBLE\)|\(?(-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)::DOUBLE\)?""", re.I)
+_DOUBLE_CONSTANT = re.compile(r"""CAST\('([^']*)' AS DOUBLE\)|\(?(-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)::DOUBLE\)?|"""
+                              r"""CAST\((-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?) AS "?DOUBLE"?\)""", re.I)
 
 
 def _inline(value: Column) -> str | None:
     """Spark SQL for a literal-only Column (F.lit's), else None."""
     text = str(value.expr).strip()
     if m := _DOUBLE_CONSTANT.fullmatch(text):
-        return f"CAST('{m.group(1) or m.group(2)}' AS DOUBLE)"
+        return f"CAST('{m.group(1) or m.group(2) or m.group(3)}' AS DOUBLE)"
     if not _CONSTANT.fullmatch(text):
         return None
     if text.startswith("'"):
@@ -153,28 +157,78 @@ def _inline(value: Column) -> str | None:
     return text.upper() if text.isalpha() else text
 
 
-def _spark_call(text: str, cols: list[Any], shown_text: str | None = None) -> Column:
-    """``text`` (Spark SQL with __fdc0__... for ``cols``) as spark.sql reads it, named as Spark names
-    ``shown_text`` (the same call with a double written as its digits)."""
+_INLINED_DOUBLE = re.compile(r"CAST\('([^']*)' AS DOUBLE\)")
+
+
+def _as_shown(part: str) -> str:
+    """An argument's SQL as Spark shows it in the column's name: an inlined F.lit double by its digits."""
+    from . import spark_compat
+    if m := _INLINED_DOUBLE.fullmatch(part):
+        return spark_compat._java_double(float(m.group(1)))
+    return part
+
+
+def _spark_call(text: str, cols: list[Any], shown_text: str | None = None, eager: bool = True) -> Column:
+    """``text`` (Spark SQL with a hole, _HOLE, for each of ``cols``) as spark.sql reads it, named as Spark names
+    ``shown_text`` (the same call with a double written as its digits).
+
+    Each hole column of the parsed call is renamed, in the parse tree, to a quoted name with a random part made for
+    this call, so the translated SQL has that name only where a column goes: never inside a literal, since no
+    literal of the call can hold a name made after it. A column the translation reads more than once is read once,
+    as (LIST_TRANSFORM([column], LAMBDA kf_once0 : call))[1], as the Spark SQL translation binds an argument
+    (spark_builtins_sql._with_args), so nesting these functions grows the SQL linearly. Not when the call holds an
+    aggregate, window or subquery (which can't go in a lambda; the column then goes in at each place, one level
+    only, as aggregates don't nest), nor for a column that may stop the query when ``eager`` is False (elt and the
+    try_ functions, which may skip an argument or catch its error)."""
     from sqlglot import exp
 
-    from . import spark_compat
+    from . import spark_builtins_sql, spark_compat
     from . import sql as spark_sql
     read = spark_compat._parse(text)
     select = spark_sql.spark_legacy_times(spark_sql.spark_fixes(spark_sql.spark_legacy_casts(exp.select(read.copy()))))
     item = select.expressions[0]
-    duck = spark_sql.duckdb_sql(item.this if isinstance(item, exp.Alias) else item)
+    call = item.this if isinstance(item, exp.Alias) else item
+    holes = {_HOLE.format(i): i for i in range(len(cols))}
+    nonce = secrets.token_hex(8)
+    for column in list(call.find_all(exp.Column)):
+        if not column.table and column.name in holes:
+            column.replace(exp.column(exp.to_identifier(f"fj_{nonce}_{holes[column.name]}", quoted=True)))
+    duck = spark_sql.duckdb_sql(call)
+    in_lambda = call.find(*spark_builtins_sql._NOT_IN_LAMBDA) is None
+    for i, col in enumerate(cols):
+        place = f'"fj_{nonce}_{i}"'
+        column = f"({spark_compat._col_sql(col)})"
+        if duck.count(place) > 1 and in_lambda and _bindable(column, eager):
+            duck = duck.replace(place, f"kf_once{i}")
+            duck = f"(LIST_TRANSFORM([{column}], LAMBDA kf_once{i} : {duck}))[1]"
+        else:
+            duck = duck.replace(place, column)
     shown = spark_compat._parse(shown_text) if shown_text is not None else read.copy()
     for literal in list(shown.find_all(exp.Literal)):
         if literal.is_string and literal is not shown:
             literal.replace(exp.Var(this=literal.this))  # Spark's name drops a string literal's quotes
     name = spark_compat.spark_sql_names.column_name(shown) or spark_sql.spark_name(shown)
-    for i, col in enumerate(cols):
-        hole = _HOLE.format(i)
-        inner = f"({spark_compat._col_sql(col)})"
-        duck = re.sub(rf'"?{hole}"?', lambda _m: inner, duck)  # noqa: B023  (used at once, inside the loop)
-        name = name.replace(hole, spark_compat._spark_text(col))
+    for hole, i in holes.items():
+        name = name.replace(hole, spark_compat._spark_text(cols[i]))  # a name only: never read as SQL
     return spark_compat._named(spark_compat._sql(duck), name)
+
+
+def _bindable(column: str, eager: bool) -> bool:
+    """Whether a column's SQL can be read once outside the call: it holds no aggregate, window or subquery (which
+    can't go in a lambda), and, for a call that may skip or catch its arguments (not ``eager``), builds no error.
+    A column too deeply nested for sqlglot to read is one these functions made, read once already."""
+    import sqlglot
+    from sqlglot import exp
+
+    from . import spark_builtins_sql, spark_compat
+    try:
+        tree = sqlglot.parse_one(spark_compat._readable(column), read="duckdb")
+    except RecursionError:
+        return eager
+    except sqlglot.errors.ParseError:
+        return False
+    return (isinstance(tree, exp.Expression) and tree.find(*spark_builtins_sql._NOT_IN_LAMBDA) is None
+            and (eager or not spark_builtins_sql._raises(tree)))
 
 
 def _text(sql_name: str, parts: list[str]) -> str:
@@ -211,19 +265,20 @@ def _make(fn_name: str, sql_name: str, params: list[_Param]) -> Callable[..., Co
                     if not isinstance(item, (Column, str)):
                         raise TypeError(_NOT_COLUMN.format(fn=fn_name, arg=name, value=item))
                     parts.append(hole(item))
-                    shown.append(parts[-1])
+                    shown.append(_as_shown(parts[-1]))
                 continue
             if value is None and optional:
                 continue
             if isinstance(value, Column) or (kind in (_C, _N) and isinstance(value, str)):
                 parts.append(hole(value))
-                shown.append(parts[-1])
+                shown.append(_as_shown(parts[-1]))
             elif kind == _C:
                 raise TypeError(_NOT_COLUMN.format(fn=fn_name, arg=name, value=value))
             else:
                 parts.append(_literal(value))
                 shown.append(_shown(value))
-        out = _spark_call(_text(sql_name, parts), cols, _text(sql_name, shown))
+        out = _spark_call(_text(sql_name, parts), cols, _text(sql_name, shown),
+                          eager=not (sql_name == "elt" or sql_name.startswith("try_")))
         if fn_name in NAMES and (named := str(vars(out).get("_fd_name", ""))).startswith(f"{sql_name}("):
             out._fd_name = NAMES[fn_name] + named[len(sql_name):]  # type: ignore[attr-defined]
         return out

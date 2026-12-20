@@ -891,8 +891,10 @@ def isnan(col: Any) -> Column:
 
 
 # DuckDB 1.5 writes a column's lambda back as (lambda x: ...), in parentheses sqlglot doesn't read. Quoted
-# text is matched first and kept, so a string that holds "(lambda x: " is left as it is.
-_PAREN_LAMBDA = re.compile(r"""('(?:[^']|'')*'|"(?:[^"]|"")*")|\(lambda ([A-Za-z_]\w*(?:, [A-Za-z_]\w*)*): """)
+# text is matched first and kept, so a string that holds "(lambda x: " is left as it is. ("(lambda" is never
+# inside a quoted name's match: a quoted text alternative starts at a quote.)
+_LAMBDA_NAME = r"""(?:[A-Za-z_]\w*|"(?:[^"]|"")+")"""  # DuckDB quotes a name it made, such as "=t"
+_PAREN_LAMBDA = re.compile(rf"""('(?:[^']|'')*'|"(?:[^"]|"")*")|\(lambda ({_LAMBDA_NAME}(?:, {_LAMBDA_NAME})*): """)
 
 
 def _readable(text: str) -> str:

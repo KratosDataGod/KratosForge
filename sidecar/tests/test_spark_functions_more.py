@@ -226,3 +226,49 @@ def test_every_added_function_is_on_F_and_keeps_its_pyspark_parameter_names(F):
     for name, fn in spark_functions_more.functions().items():
         assert hasattr(F, name), name
         assert list(inspect.signature(getattr(F, name)).parameters) == list(inspect.signature(fn).parameters), name
+
+
+def _nested(F, kind, depth):
+    column = F.col("d") if kind == "width_bucket" else F.col("s")
+    for _ in range(depth):
+        column = (F.width_bucket(column, F.lit(0), F.lit(10), 5) if kind == "width_bucket"
+                  else F.overlay(column.cast("string"), F.lit("x"), 1, 1))
+    return column
+
+
+@pytest.mark.parametrize("kind", ["width_bucket", "overlay"])
+def test_nesting_grows_the_sql_linearly(F, df, kind):
+    """A column the translation reads more than once goes in once (spark.sql binds it so too), so each level adds
+    about the same SQL, not a multiple of it."""
+    from fabric_desktop import spark_compat
+    sizes = {depth: len(spark_compat._col_sql(_nested(F, kind, depth))) for depth in (2, 4, 8)}
+    assert sizes[8] - sizes[4] < 2.5 * (sizes[4] - sizes[2]), sizes
+    assert df.select(_nested(F, kind, 8)).collect()[0][0] == (2 if kind == "width_bucket" else "x,b")
+
+
+def test_regexp_instr_nested_reads_its_argument_once(F, df):
+    from fabric_desktop import spark_compat
+    column, sizes = F.col("s"), []
+    for _ in range(4):
+        column = F.regexp_instr(column.cast("string"), F.lit("b")).cast("string")
+        sizes.append(len(spark_compat._col_sql(column)))
+    assert sizes[3] < 5 * sizes[0], sizes
+    assert df.select(column).collect()[0][0] == "0"
+
+
+def test_a_literal_that_holds_the_column_marker_stays_a_literal(F, df):
+    frame = df.select(F.replace(F.concat(F.col("s"), F.lit("q")), F.lit("a"), F.lit("x __fdc0__ x")).alias("r"),
+                      F.replace("s", F.lit("__fdc0__")).alias("q"))
+    assert [tuple(r) for r in frame.collect()] == [("x __fdc0__ x,bq", "a,b")]
+
+
+def test_a_python_float_is_a_double_as_pyspark_lit_gives(F, df):
+    frame = df.select(F.pmod("n", 2.5), F.hypot(F.lit(3.0), "d"))
+    assert [kind for _, kind in frame.dtypes] == ["double", "double"]
+    assert df.agg(F.approx_percentile("n", F.lit(0.5))).dtypes == [("approx_percentile(n, 0.5, 10000)", "int")]
+
+
+@pytest.mark.parametrize("call", ["create_map(1, 2)", "elt(1)", "named_struct('a', 1)"])
+def test_a_value_in_a_list_of_columns_is_refused_as_pyspark_does(F, call):
+    with pytest.raises(TypeError, match="NOT_COLUMN_OR_STR"):
+        eval(f"F.{call}")  # noqa: S307  (fixed test text)

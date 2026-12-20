@@ -148,10 +148,49 @@ class SideBySideMixin:
 
     # ---- what the app calls
 
-    def side_by_side_writes(self, cells: list[dict[str, Any]]) -> dict[str, Any]:
+    def side_by_side_writes(self, cells: list[dict[str, Any]], name: str = "",
+                            lakehouse_ref: dict[str, str] | None = None) -> dict[str, Any]:
         """The tables a side-by-side run writes for real, twice (once per side), read from the code.
-        ``unknown`` is True when a cell does something reading can't follow (exec, %run, import *)."""
-        return _writes(cells)
+        ``unknown`` is True when a cell does something reading can't follow (exec, %run, import *) or
+        writes a table whose name is worked out when it runs. For a TPC-H benchmark notebook ``name``, the
+        tables its parameters (with the Parameters bar's values) name are listed instead of its computed
+        names, so the list is complete; when they can't be read it stays unknown (WR-831). With
+        ``lakehouse_ref``, ``prod`` names its workspace when that is marked Prod: side_by_side_start then
+        needs that name typed, for both sides (WR-832)."""
+        writes = self._sbs_listed_writes(cells, name)
+        ws = (lakehouse_ref or {}).get("workspace_id") or ""
+        if ws and self._prod_marked(ws):  # type: ignore[attr-defined]
+            writes["prod"] = {"workspace_id": ws, "workspace_name": self._sbs_workspace_name(ws)}
+        return writes
+
+    def _sbs_workspace_name(self, workspace_id: str) -> str:
+        """The name to type for a Prod workspace, as Fabric lists it (never the caller's copy), else its id."""
+        try:
+            listed = self.fabric.list_workspaces()  # type: ignore[attr-defined]
+        except Exception as exc:  # noqa: BLE001 - offline or signed out: the id is still exact
+            _log.info("Couldn't list workspaces for the Prod name: %s", describe(exc))
+            listed = []
+        wanted = workspace_id.lower()
+        found = next((w for w in listed if str(w.get("id") or "").lower() == wanted), None)
+        return str((found or {}).get("displayName") or "") or workspace_id
+
+    def _sbs_listed_writes(self, cells: list[dict[str, Any]], name: str) -> dict[str, Any]:
+        from . import benchmark
+        writes = _writes(cells)
+        if not name or not writes["computed"] or not benchmark.is_benchmark(name, cells):
+            return _fail_closed(writes)
+        values = benchmark.parameter_values(name, cells)
+        try:
+            bar = {k: v.get("value") for k, v in (self._bar_parameters(name, cells) or {}).items()}  # type: ignore[attr-defined]
+        except (ValueError, OSError):  # a value the bar shows in red: start refuses it; here it's unknown
+            values = None
+        else:
+            values = None if values is None else values | bar
+        tables = benchmark.writes(name, values) if values is not None else None
+        if tables is None:
+            return _fail_closed(writes)
+        return {"tables": sorted(set(writes["tables"]) | set(tables)), "unknown": writes["unknown"],
+                "reasons": writes["reasons"], "schemaless": benchmark.schemaless_note(tables)}
 
     def _sbs_cores_choice(self, name: str) -> Any:
         try:
@@ -183,7 +222,7 @@ class SideBySideMixin:
     def side_by_side_start(self, name: str, cells: list[dict[str, Any]], lakehouse_ref: dict[str, str] | None = None,
                            compute: str | None = None, workspace: dict[str, str] | None = None,
                            confirm_writes: list[str] | None = None, confirm_unknown: bool = False,
-                           location_ref: dict[str, str] | None = None) -> dict[str, Any]:
+                           location_ref: dict[str, str] | None = None, confirm_name: str = "") -> dict[str, Any]:
         """Run a TPC-H benchmark notebook on this PC, then publish and run it in Fabric, then compare (any
         other notebook is refused with BENCHMARK_ONLY: Prove checks it in a sandbox). Returns at once;
         side_by_side_status reports progress. Takes what the notebook screen sends (publishPayload):
@@ -192,7 +231,9 @@ class SideBySideMixin:
 
         Both runs write the attached lakehouse's real tables (Prove is the sandboxed way). So a notebook
         that writes tables runs only when the caller confirms exactly the tables side_by_side_writes
-        lists, and confirm_unknown when that says reading can't tell."""
+        lists, and confirm_unknown when that says reading can't tell. When the lakehouse's workspace, or the
+        one it publishes to, is marked Prod, ``confirm_name`` must be that workspace's name exactly: one typed
+        name covers both runs, so this PC's writes aren't stopped mid-run while Fabric's go ahead (WR-832)."""
         from .benchmark import is_benchmark
         if not is_benchmark(name, cells):  # by its code too: a notebook renamed to a benchmark's name isn't one
             raise ValueError(BENCHMARK_ONLY)
@@ -214,7 +255,7 @@ class SideBySideMixin:
                 reason = check[where]["reasons"][0]
                 cell = f"Cell {reason['cell']} " if reason.get("cell") else "It "
                 raise ValueError(f"This notebook can't run {label}: {cell}{reason['text']}.")
-        writes = _writes(cells)
+        writes = self._sbs_listed_writes(cells, name)
         if sorted(confirm_writes or []) != writes["tables"] or (writes["unknown"] and not confirm_unknown):
             raise PermissionError("Side by side writes this notebook's tables for real, on this PC and then in Fabric. "
                                   "Confirm the tables it writes first, or use Prove, which keeps both runs' writes in a sandbox.")
@@ -231,6 +272,7 @@ class SideBySideMixin:
         # The code revision a receipt would name, so a comparison counts only for the code it ran.
         revision = receipts.code_revision([dict(c) | {"cell_id": cid} for c, cid in zip(cells, saved["cell_ids"], strict=True)])
         ws = self._publish_workspace(name, lakehouse_ref, workspace)  # type: ignore[attr-defined]
+        prod_allowed = self._sbs_prod_allowance(lakehouse_ref, ws, writes["tables"], confirm_name)
         # Sign in now, while the app is in front, rather than from the background.
         self.auth.storage_token()  # type: ignore[attr-defined]
         self.auth.fabric_token()  # type: ignore[attr-defined]
@@ -250,11 +292,33 @@ class SideBySideMixin:
             "local": {"status": "pending", "seconds": None, "cell": None, "cells_total": len(code), "cells": {}},
             "fabric": {"status": "pending", "engine": engine, "vcores": vcores},
             "tables": [], "verdict": None, "speed": {}, "_cancel": False,
-            "_cores": cores, "_parameters": parameters, "_saved_ref": saved_ref, "_suffixes": self._bar_suffixes(name, cells)}  # type: ignore[attr-defined]
+            "_cores": cores, "_prod_allowed": prod_allowed, "_parameters": parameters, "_saved_ref": saved_ref, "_suffixes": self._bar_suffixes(name, cells)}  # type: ignore[attr-defined]
         runs[record["id"]] = record
         threading.Thread(target=self._sbs_run, args=(record, cells, code, lakehouse_ref, compute, ws), daemon=True,
                          name=f"side-by-side-{record['id']}").start()
         return self.side_by_side_status(record["id"])
+
+    def _sbs_prod_allowance(self, lakehouse_ref: dict[str, str] | None, ws: dict[str, str], tables: list[str],
+                            confirm_name: str) -> frozenset[str]:
+        """The workspace this run's cells on this PC may change after the typed name, or nothing when neither
+        the lakehouse's workspace nor the publish workspace is marked Prod. PermissionError (nothing ran)
+        when one is and the name typed isn't its name exactly."""
+        from .lakehouse import ProdConfirmNeeded
+        ids = {(ref.get("workspace_id") or "") for ref in (lakehouse_ref or {}, ws or {})}
+        marked = {i.lower(): i for i in ids if i and self._prod_marked(i)}  # type: ignore[attr-defined]
+        if not marked:
+            return frozenset()
+        if len(marked) > 1:
+            raise PermissionError("The lakehouse and the workspace it publishes to are both Prod workspaces, and one "
+                                  "typed name can't allow both, so nothing ran. Publish it to a workspace that isn't "
+                                  "Prod, or use Prove.")
+        (workspace_id, given), = marked.items()
+        shown = self._sbs_workspace_name(given)  # resolved here, so a caller can't supply both halves
+        if confirm_name != shown:
+            what = f"writes {len(tables)} table{'s' if len(tables) != 1 else ''}" if tables else "runs"
+            raise ProdConfirmNeeded(f"Side by side {what} in {shown}, a Prod workspace, on this PC and then in Fabric, "
+                                    f"so nothing ran without its name. Start it again and type {shown} when it asks.")
+        return frozenset({workspace_id})
 
     def side_by_side_status(self, id: str) -> dict[str, Any]:
         record = self._sbs_state().get(id) or next((r for r in self._sbs_saved() if r.get("id") == id), None)
@@ -373,6 +437,9 @@ class SideBySideMixin:
         kernel.resources_dir = self._resources_dir(record["name"])  # type: ignore[attr-defined]
         kernel.onelake_writes = self._onelake_writes(record["name"])  # type: ignore[attr-defined]
         kernel.widget_values = dict((self._saved_inputs(record["name"]) or {}).get("widgets") or {})  # type: ignore[attr-defined]
+        # The typed name at start allows this run's cells to change that Prod workspace; set every run, so
+        # an allowance never carries over from an earlier cell run (prod_writes_service.py).
+        kernel.prod_allowed = record.get("_prod_allowed") or frozenset()
         suffixes = record.get("_suffixes") or []
         started = time.monotonic()
         status = "ok"
@@ -474,13 +541,22 @@ def _split(seconds: float, cells: list[dict[str, Any]]) -> dict[str, Any]:
 def _writes(cells: list[dict[str, Any]]) -> dict[str, Any]:
     tables: set[str] = set()
     unknown: list[str] = []
+    computed: list[str] = []
     for n, c in enumerate(cells, 1):
         if c.get("type") == "markdown" or not (c.get("source") or "").strip() or (c.get("meta") or {}).get("frozen"):
             continue
         a = depgraph.analyze(c["source"])
         tables |= {w["name"] for w in a["writes"] if w["kind"] == "table"}
         unknown += [f"Cell {n}: {d['text']}" for d in a["dynamic"]]
-    return {"tables": sorted(tables), "unknown": bool(unknown), "reasons": unknown}
+        computed += [f"Cell {n}: {d['text']}" for d in a["computed_writes"]]
+    return {"tables": sorted(tables), "unknown": bool(unknown), "reasons": unknown, "computed": computed}
+
+
+def _fail_closed(writes: dict[str, Any]) -> dict[str, Any]:
+    """The writes as the app is told them: a table written under a name reading can't name makes the list
+    unknown, so the run waits for confirm_unknown as for code reading can't follow."""
+    reasons = writes["reasons"] + writes["computed"]
+    return {"tables": writes["tables"], "unknown": bool(reasons), "reasons": reasons}
 
 
 def _readable_run(row: Any) -> dict[str, Any] | None:

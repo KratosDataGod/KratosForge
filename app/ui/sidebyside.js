@@ -46,6 +46,7 @@ async function runSideBySide() {
   if (!(await ensureSignedIn())) return;
   // The Fabric side runs on the workspace's capacity: the risk check, then a confirm, as Prove does.
   if (!(await riskGate({ id: `notebook:${nb.name}`, action: "run_in_fabric", title: `Run ${nb.name} side by side?`, runLabel: "Run side by side" }))) return;
+  await nbInputsSaved();  // the tables the confirm lists are the ones the Parameters bar's values name
   const confirm = await confirmSbsWrites(nb);
   if (!confirm) return;
   await nbInputsSaved();  // nbinputs.js: both runs get the values the Parameters bar shows
@@ -135,26 +136,41 @@ async function addBenchmarkNotebooks() {
 // A notebook that writes no tables still asks, as the Fabric run uses capacity.
 // Resolves to the confirmation the engine needs, or null when they cancel.
 async function confirmSbsWrites(nb) {
-  const writes = await attempt(() => rpc("side_by_side_writes", { cells: notebookPayload().cells }), "Could not check the notebook");
+  const p = notebookPayload();
+  const writes = await attempt(() => rpc("side_by_side_writes", { cells: p.cells, name: p.name, lakehouse_ref: p.lakehouse_ref }),
+    "Could not check the notebook");
   if (!writes) return null;
   const confirm = { confirm_writes: writes.tables, confirm_unknown: writes.unknown };
   const capacity = "The Fabric run uses Fabric capacity for one notebook run.";
-  if (!writes.tables.length && !writes.unknown) {
-    return (await confirmDialog(`Run ${nb.name} side by side?`, "Runs it on this PC, then publishes it and runs it in Fabric. "
-      + `${capacity} It writes no tables.`, "Run side by side")) ? confirm : null;
-  }
-  return new Promise((resolve) => {
-    const done = (value) => { closeDialog(); resolve(value); };
-    showDialog("Overwrite these tables twice?", h("div", { class: "dialog-text" },
-      h("p", {}, `Side by side runs this notebook on this PC and then in Fabric, and both runs write to ${nb.lakehouse.name} for real. ${capacity} What's in these tables now is replaced, then replaced again:`),
-      writes.tables.length ? h("ul", {}, writes.tables.map((t) => h("li", { class: "mono" }, t))) : null,
-      writes.unknown ? h("p", {}, "Some cells can write tables reading the code can't see: ", writes.reasons.join("; "), ".") : null,
-      h("p", {}, "Prove runs both sides from the same table versions and keeps their writes in a sandbox, so your tables aren't changed.")), [
-      btn("Overwrite and run", null, () => done(confirm), "tool primary"),
-      previewShown() ? btn("Use Prove instead", null, () => { done(null); openProve(nb); }, "tool outline") : null,
-      btn("Cancel", null, () => done(null), "tool outline"),
-    ].filter(Boolean));
-  });
+  const asked = !writes.tables.length && !writes.unknown
+    ? ((await confirmDialog(`Run ${nb.name} side by side?`, "Runs it on this PC, then publishes it and runs it in Fabric. "
+      + `${capacity} It writes no tables.`, "Run side by side")) ? confirm : null)
+    : await new Promise((resolve) => {
+      const done = (value) => { closeDialog(); resolve(value); };
+      showDialog("Overwrite these tables twice?", h("div", { class: "dialog-text" },
+        h("p", {}, `Side by side runs this notebook on this PC and then in Fabric, and both runs write to ${nb.lakehouse.name} for real. ${capacity} What's in these tables now is replaced, then replaced again:`),
+        writes.tables.length ? h("ul", {}, writes.tables.map((t) => h("li", { class: "mono" }, t))) : null,
+        writes.schemaless ? h("p", { class: "muted-text small" }, writes.schemaless) : null,
+        writes.unknown ? h("p", {}, "Some cells can write tables reading the code can't see: ", writes.reasons.join("; "), ".") : null,
+        h("p", {}, "Prove runs both sides from the same table versions and keeps their writes in a sandbox, so your tables aren't changed.")), [
+        btn("Overwrite and run", null, () => done(confirm), "tool primary"),
+        previewShown() ? btn("Use Prove instead", null, () => { done(null); openProve(nb); }, "tool outline") : null,
+        btn("Cancel", null, () => done(null), "tool outline"),
+      ].filter(Boolean));
+    });
+  return asked && writes.prod ? confirmSbsProd(writes, asked) : asked;
+}
+
+// A Prod-marked workspace: one typed name allows both runs' writes (WR-832), so this PC's run isn't
+// stopped partway while Fabric's goes ahead. The engine checks the name again.
+async function confirmSbsProd(writes, confirm) {
+  const ws = writes.prod.workspace_name;
+  const n = writes.tables.length;
+  const what = n ? `writes ${n} table${n === 1 ? "" : "s"} in ${ws}` : `runs this notebook against ${ws}`;
+  const ok = await confirmDialog(`Write to ${ws}, a Prod workspace?`,
+    `Side by side ${what} twice, first on this PC and then in Fabric. ${ws} is marked Prod, so type its name to run both.`,
+    "Run side by side", { danger: true, typeToConfirm: ws });
+  return ok ? { ...confirm, confirm_name: ws } : null;
 }
 
 function sbsPanel(nb) {

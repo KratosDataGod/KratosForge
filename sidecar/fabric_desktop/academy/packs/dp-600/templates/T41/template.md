@@ -1,6 +1,6 @@
 # T41 Model best-practice assessment
 
-Objectives 3.2.1 (performance improvements in queries and report visuals) and 3.2.2 (DAX performance). Native local: an assessment form. In KratosForge, the model best-practice rules can read a PBIP model folder on this PC and fill in the findings section. Nothing runs against Fabric.
+Objectives 3.2.1 (performance improvements in queries and report visuals) and 3.2.2 (DAX performance). Native local: an assessment form. Fill it in by hand, or from the findings of a best-practices check. Nothing here runs against Fabric.
 
 Model: ________ Assessed by: ________ Date: ________
 
@@ -33,7 +33,7 @@ Model: ________ Assessed by: ________ Date: ________
 
 ## 4. Report visuals (from Performance Analyzer)
 
-Record the slowest visuals. Performance Analyzer splits each visual's time into DAX query, visual display and other; on a Direct Lake model, a Direct query duration means that query fell back to DirectQuery.
+Record the slowest visuals. Performance Analyzer splits each visual's time into DAX query, visual display and other. On a Direct Lake model, a Direct query duration means that query fell back to DirectQuery.
 
 | Page | Visual | DAX query (ms) | Visual display (ms) | Other (ms) | Direct query (ms) | Action |
 | --- | --- | --- | --- | --- | --- | --- |

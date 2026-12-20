@@ -1,6 +1,6 @@
 # T44 Data lineage documentation
 
-Objective 1.2.4 (impact analysis of downstream dependencies from lakehouses, warehouses, dataflows and semantic models). Native local: a document you fill in. In KratosForge, the lineage and impact view can list the dependencies it finds in this PC's project to start the tables below. Fabric's own lineage view and impact analysis stay the record for what's in the service.
+Objective 1.2.4 (impact analysis of downstream dependencies from lakehouses, warehouses, dataflows and semantic models). Native local: a document you fill in. Fabric's lineage view and impact analysis are the record for what's in the service.
 
 ## 1. Item chain
 
@@ -24,7 +24,7 @@ Change: ________ on item ________ (date ________)
 | --- | --- | --- | --- | --- |
 | | | | | |
 
-Before changing an upstream item, open impact analysis on it in Fabric (from its card in lineage view, or Lineage on its details page). It needs write permission on the item. Choose All downstream items rather than Child items to see the whole chain; for a data source only direct children show, so run it again on each child. Items you can't access appear as Limited access. Notify contacts emails the contact lists of every affected workspace.
+Before changing an upstream item, open impact analysis on it in Fabric (from its card in lineage view, or Lineage on its details page). It needs write permission on the item. Choose All downstream items rather than Child items to see the whole chain. For a data source only direct children show, so run it again on each child. Items you can't access appear as Limited access. Notify contacts emails the contact lists of every affected workspace.
 
 ## 4. External sources
 

@@ -21,7 +21,7 @@ repo/
 └── Sales.pbip
 ```
 
-`skeleton/` holds the .gitignore to copy into a new repository. Power BI Desktop writes the item folders itself the first time you save as a project; don't create them by hand.
+`skeleton/` holds the .gitignore to copy into a new repository. Power BI Desktop writes the item folders itself the first time you save as a project, so don't create them by hand.
 
 ## Git settings
 
@@ -31,12 +31,12 @@ repo/
 
 ## Rules of thumb
 
-- Keep the repository root short: project paths are limited to 260 characters on Windows by default, and long table names add up.
-- Don't save a PBIP straight into OneDrive or SharePoint; a locally synced folder can cause failed saves.
+- Keep the repository root short. Project paths are limited to 260 characters on Windows by default, and long table names add up.
+- Don't save a PBIP straight into OneDrive or SharePoint, because a locally synced folder can cause failed saves.
 - Save edited files as UTF-8 without BOM.
-- report.json, mobileState.json, semanticModelDiagramLayout.json and diagramLayout.json have no documented schema; don't edit them outside Desktop.
-- Several reports can share one folder; each opens from its own definition.pbir, so one .pbip per report isn't needed.
-- When a Fabric workspace syncs with Git there's no .pbip file; open definition.pbir instead.
+- report.json, mobileState.json, semanticModelDiagramLayout.json and diagramLayout.json have no documented schema, so don't edit them outside Desktop.
+- Several reports can share one folder. Each opens from its own definition.pbir, so one .pbip per report isn't needed.
+- When a Fabric workspace syncs with Git there's no .pbip file, so open definition.pbir instead.
 - Sensitivity labels aren't supported with Power BI projects.
 
 ## Sources

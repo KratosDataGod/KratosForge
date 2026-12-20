@@ -13,7 +13,7 @@ The sample rows are the ones in the many-to-many guidance: Account-01 balance 75
 - The bridging table AccountCustomer is hidden, and so are all the ID columns.
 - ID columns have Is Nullable turned off, so a refresh fails rather than silently dropping rows with missing IDs.
 - Only one relationship is bi-directional.
-- The two dimensions aren't related directly with many-to-many cardinality; the guidance doesn't recommend that.
+- The two dimensions aren't related directly with many-to-many cardinality, which the guidance doesn't recommend.
 
 ## Files
 

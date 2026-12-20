@@ -1,6 +1,6 @@
 # T09 Dynamic RLS configuration
 
-Objective 1.1.3 (Implement row-level, column-level, object-level and file-level access control). Native local: TMDL files you copy into the definition folder of a Power BI project (PBIP). Nothing runs here: role members are assigned in the Power BI service, and the rule only filters there or in Power BI Desktop's View as.
+Objective 1.1.3 (Implement row-level, column-level, object-level and file-level access control). Native local: TMDL files you copy into the definition folder of a Power BI project (PBIP). Nothing runs here. Role members are assigned in the Power BI service, and the rule only filters there or in Power BI Desktop's View as.
 
 ## The pattern
 
@@ -8,7 +8,7 @@ One role, `Region Manager`, whose rule filters the Region table to rows where `[
 
 ## Things to know
 
-- USERPRINCIPALNAME() returns the user's UPN (it looks like an email address). In the service, USERNAME() returns the UPN too; in Power BI Desktop USERNAME() returns DOMAIN\User. Store UPNs in the mapping column.
+- USERPRINCIPALNAME() returns the user's UPN (it looks like an email address). In the service, USERNAME() returns the UPN too, but in Power BI Desktop USERNAME() returns DOMAIN\User. Store UPNs in the mapping column.
 - Users can't be assigned to roles in Desktop. After publishing, assign members in the service, preferably security groups.
 - RLS applies to workspace Viewers. Admins, Members and Contributors can edit the semantic model, so RLS doesn't apply to them.
 - For guest (B2B) users the UPN format can differ. The `Signed-in UPN` measure is a test helper: show it in a card to see what the rule compares, then remove it.

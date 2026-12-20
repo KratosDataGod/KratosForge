@@ -6,7 +6,7 @@ Deployment: from stage ________ to stage ________ on ________ (date)
 
 ## Before you deploy
 
-- [ ] The items to deploy are listed below, with related items picked too. Relationships between items aren't kept: deploying a report alone doesn't deploy its semantic model (use Select related).
+- [ ] The items to deploy are listed below, with related items picked too. Relationships between items aren't kept, so deploying a report alone doesn't deploy its semantic model (use Select related).
 - [ ] Paired items in the target stage are expected to be overwritten. Items that don't exist in the source stage stay as they are.
 - [ ] Deployment rules for the target stage are set and valid (data sources, parameters, default lakehouse for notebooks).
 - [ ] Changes were tested in the source stage.

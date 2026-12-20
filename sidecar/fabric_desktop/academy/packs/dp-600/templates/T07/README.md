@@ -11,7 +11,7 @@ A Sales table has an order date and a ship date, and reports need to filter by e
 - **Option A, one Date table:** an active relationship on OrderDate and an inactive one on ShipDate, plus a measure that turns the inactive one on with USERELATIONSHIP. Every ship-date measure needs its own version, and a visual can't filter by order date and ship date at the same time.
 - **Option B, one table per role (recommended in the star schema guidance):** a separate Ship Date table with its own active relationship. No extra measures, and both dates can filter together. The price is a duplicated date table, which is rarely a concern because date tables are small.
 
-Pick one: keep the files for that option and delete the other option's relationship and measure. Both date tables load from the shared `CalendarRows` query, so they stay identical; the columns in Ship Date are renamed (Ship Year, Ship Month Number) so visual titles explain themselves.
+Pick one. Keep the files for that option and delete the other option's relationship and measure. Both date tables load from the shared `CalendarRows` query, so they stay identical. The columns in Ship Date are renamed (Ship Year, Ship Month Number) so visual titles explain themselves.
 
 ## Files
 

@@ -1,6 +1,6 @@
 # T38 Security design matrix
 
-Objectives 1.1.1 (workspace-level access controls) and 1.1.3 (row, column, object and file-level access). Native local: a planning document. Nothing is granted or enforced here; roles take effect only when you set them up in Fabric or Power BI.
+Objectives 1.1.1 (workspace-level access controls) and 1.1.3 (row, column, object and file-level access). Native local: a planning document. Nothing is granted or enforced here. Roles take effect only when you set them up in Fabric or Power BI.
 
 ## 1. Workspace roles
 
@@ -28,7 +28,7 @@ Reminders from the role table on Learn:
 | --- | --- | --- | --- | --- |
 | | | | | |
 
-Where the rule lives: semantic model, warehouse or SQL analytics endpoint, or OneLake security. Note that RLS defined at the SQL analytics endpoint makes a Direct Lake on SQL model fall back to DirectQuery for that table (see T50).
+Note where each rule lives (semantic model, warehouse or SQL analytics endpoint, or OneLake security). RLS defined at the SQL analytics endpoint makes a Direct Lake on SQL model fall back to DirectQuery for that table (see T50).
 
 ## 4. Column and object-level security
 

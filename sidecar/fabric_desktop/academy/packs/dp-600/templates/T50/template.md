@@ -1,6 +1,6 @@
 # T50 Direct Lake readiness check
 
-Objective 3.2.3 (Configure Direct Lake, including default fallback and refresh behavior). Native local: a checklist. In KratosForge, the Direct Lake fallback checks can count Parquet files, row groups and rows for Delta tables on this PC. A real framing run or fallback needs Fabric (Cloud required).
+Objective 3.2.3 (Configure Direct Lake, including default fallback and refresh behavior). Native local: a checklist. In KratosForge, the Direct Lake check on the Semantic model tab reads each table's Parquet files, row groups and rows from its Delta log and file footers, and compares them with the guardrails for the SKU you pick. A real framing run or fallback needs Fabric (Cloud required).
 
 Model: ________ Direct Lake on OneLake / Direct Lake on SQL analytics endpoint (circle one) Capacity SKU: ________
 
@@ -19,17 +19,17 @@ The limits per table, from the Direct Lake overview (read 2026-12-20):
 | F512 / P4 | 10,000 | 10,000 | 12,000 | Unlimited |
 | F1024 and up / P5 | 10,000 | 10,000 | 24,000 | Unlimited |
 
-Check the overview page again before you rely on a number; limits can change.
+Check the overview page again before you rely on a number, because limits can change.
 
 | Table | Parquet files | Row groups | Rows | Within limits for the SKU? |
 | --- | --- | --- | --- | --- |
 | | | | | |
 
-A single table over any limit affects the whole model. What happens then depends on the flavour:
+A single table over any limit affects the whole model. What happens then depends on the flavor:
 - Direct Lake on OneLake: refresh fails and the model can't be queried until the tables are optimized within the limits. It never falls back to DirectQuery.
-- Direct Lake on SQL: queries fall back to DirectQuery if fallback is allowed; refresh succeeds with a warning and queries are slower.
+- Direct Lake on SQL: queries fall back to DirectQuery if fallback is allowed, and refresh succeeds with a warning and queries are slower.
 
-Fix first with OPTIMIZE and VACUUM on the Delta table to cut files and row groups; move to a larger SKU only if it still doesn't fit.
+Fix first with OPTIMIZE and VACUUM on the Delta table to cut files and row groups. Move to a larger SKU only if it still doesn't fit.
 
 ## 2. Other fallback causes (Direct Lake on SQL only)
 

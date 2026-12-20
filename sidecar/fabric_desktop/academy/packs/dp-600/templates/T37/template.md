@@ -18,7 +18,7 @@ Use it when a model is handed to another team, goes to production, or is endorse
 
 ## 2. Tables
 
-List each table as a dimension or a fact. A table on the "one" side of a one-to-many relationship is a dimension; the "many" side is a fact. Avoid tables that are both.
+List each table as a dimension or a fact. A table on the "one" side of a one-to-many relationship is a dimension, and the "many" side is a fact. Avoid tables that are both.
 
 | Table | Type (dimension / fact / bridge) | Grain: one row per | Key column | Source | Rows (approx.) |
 | --- | --- | --- | --- | --- | --- |

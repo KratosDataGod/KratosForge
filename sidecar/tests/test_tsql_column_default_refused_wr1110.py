@@ -32,6 +32,8 @@ def test_alter_table_add_with_a_default_is_refused_and_nothing_changes(engine):
     engine.execute("CREATE TABLE dbo.t (id INT)", dialect="tsql")
     with pytest.raises(ValueError, match=r"A DEFAULT on a column \(column d\)"):
         engine.execute("ALTER TABLE dbo.t ADD d INT DEFAULT 3", dialect="tsql")
+    with pytest.raises(ValueError, match=r"A DEFAULT on a column \(column id\)"):
+        engine.execute("ALTER TABLE dbo.t ALTER COLUMN id SET DEFAULT 2", dialect="tsql")
     engine.execute("ALTER TABLE dbo.t ADD d INT", dialect="tsql")  # the column wasn't added by the refused statement
     engine.execute("INSERT INTO dbo.t VALUES (1, NULL)", dialect="tsql")
     assert engine.execute("SELECT id, d FROM dbo.t", dialect="tsql")["rows"] == [[1, None]]

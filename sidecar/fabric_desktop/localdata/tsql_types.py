@@ -128,6 +128,11 @@ def check(tree: exp.Expression) -> list[str]:
     return notes
 
 
+_DEFAULT_REFUSED = ("A DEFAULT on a column (column {column}) isn't supported in a Fabric Warehouse table, so it's "
+                    "refused here as the warehouse refuses it. Remove the DEFAULT, and write the value in each INSERT "
+                    "instead.")
+
+
 def _no_defaults(tree: exp.Expression) -> None:
     """WR-1110: a column DEFAULT in CREATE TABLE or ALTER TABLE ... ADD is refused by name: "SQL analytics endpoint and
     Warehouse don't support default constraints at this time" (fabric/data-warehouse/table-constraints). DuckDB took
@@ -136,15 +141,17 @@ def _no_defaults(tree: exp.Expression) -> None:
             isinstance(tree.this, exp.Schema):
         columns = [c for c in tree.this.expressions if isinstance(c, exp.ColumnDef)]
     elif isinstance(tree, exp.Alter) and (tree.args.get("kind") or "").upper() == "TABLE":
-        columns = [a for a in tree.args.get("actions") or [] if isinstance(a, exp.ColumnDef)]
+        actions = tree.args.get("actions") or []
+        columns = [a for a in actions if isinstance(a, exp.ColumnDef)]
+        for action in actions:  # ALTER COLUMN ... SET DEFAULT, which isn't T-SQL, but DuckDB took it
+            if isinstance(action, exp.AlterColumn) and action.args.get("default") is not None:
+                raise ValueError(_DEFAULT_REFUSED.format(column=action.name))
     else:
         return
     for column in columns:
         if any(isinstance(c, exp.ColumnConstraint) and isinstance(c.args.get("kind"), exp.DefaultColumnConstraint)
                for c in column.args.get("constraints") or []):
-            raise ValueError(f"A DEFAULT on a column (column {column.name}) isn't supported in a Fabric Warehouse "
-                             "table, so it's refused here as the warehouse refuses it. Remove the DEFAULT, and "
-                             "write the value in each INSERT instead.")
+            raise ValueError(_DEFAULT_REFUSED.format(column=column.name))
 
 
 def _kept(tree: exp.Expression) -> list[tuple[exp.DataType, str, bool]]:

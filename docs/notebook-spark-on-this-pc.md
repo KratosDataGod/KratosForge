@@ -63,7 +63,9 @@ These `F.` functions run as the Spark SQL function of the same name runs in a `s
 `bitwiseNOT`, `bit_count`, `bit_get`, `getbit`, `bit_length`, `width_bucket`, `approx_percentile` and the
 `regr_` aggregates. A column argument takes a Column or a column name, as in PySpark; give a value with
 `F.lit(...)`. `xpath` and its typed forms, `reflect` and `java_method` stop with the reason their SQL function
-gives on this PC.
+gives on this PC. A window or aggregate argument that a function reads more than once (`hypot(c, c)`,
+`width_bucket`) is written out at each place, so nesting such calls a few levels deep stops by name: add the
+inner column first with `withColumn`, then pass its name.
 
 `from_json`, `schema_of_json`, `from_csv` and `schema_of_csv` run the same way (WR-1052). A schema can be a
 `DataType` such as `StructType`, DDL text such as `'a INT, b STRING'`, or a Column (`from_csv` takes no

@@ -334,7 +334,9 @@ def _set_types(node: exp.SetOperation, copies: dict[int, exp.Expr], nested: bool
             widened.append(None)
             continue
         want = None if mix else wider(a, b, ansi)
-        if want is None and ansi and not mix:  # left as it was before WR-933: DuckDB's own widening or stop
+        if want is None and ansi and not mix and "text" in (a[0], b[0]):
+            # text beside another type: spark_coercion gives it ANSI's type (WR-987); other mixes Spark has no
+            # type for stop here as in Spark SQL, as Databricks stops on them (true UNION 1, WR-1083)
             widened.append(None)
             continue
         if want is None:

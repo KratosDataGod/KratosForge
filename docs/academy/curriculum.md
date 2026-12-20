@@ -149,6 +149,10 @@ validation checks both the fix and that nothing else changed.
 | E97 | A Dataflow Gen2 shows date errors and fails on an empty date: a locale and a non-nullable column | 3.2.2 | SIM | config | 20 | |
 | E98 | An eventhouse update policy stops filling its table: a function that no longer matches the table | 3.2.4 | SIM | config | 20 | |
 | E99 | An eventstream misses a CDC snapshot and shares another app's consumer group | 3.2.5 | SIM | config | 20 | |
+| E101 | A daily sales summary that double counts after a join | 2.2.8 | LV | duckdb | 20 | LM-04 |
+| E102 | A wide sales table that loses some sales and repeats others | 2.2.7 | LV | duckdb | 20 | LM-04 |
+| E103 | Door alerts in the wrong five-minute window | 2.3.5 | LV | duckdb | 20 | LM-15 |
+| E104 | Fact rows whose keys don't line up with their dimensions | 2.1.2 | LV | duckdb | 20 | LAB-03 |
 
 ## Capstone projects
 
@@ -162,13 +166,13 @@ validation checks both the fix and that nothing else changed.
 
 | | Count |
 | --- | --- |
-| Exercises | 100 (81 Guided or Challenge, 19 Troubleshoot) |
-| LOCAL VERIFIED | 42 |
+| Exercises | 104 (81 Guided or Challenge, 23 Troubleshoot) |
+| LOCAL VERIFIED | 46 |
 | SIMULATED | 48 |
 | KNOWLEDGE ONLY | 10 |
 | With a planned FABRIC VERIFIED version | 53 |
 | Capstones | 3 |
-| Built from existing Learn lessons or labs | 26 |
+| Built from existing Learn lessons or labs | 30 |
 
 Exam questions are separate from exercises (ACD-013): at least four original questions per
 objective (196 or more), in the five types the directive names.

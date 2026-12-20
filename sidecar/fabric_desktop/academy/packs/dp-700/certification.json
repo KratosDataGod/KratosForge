@@ -545,7 +545,8 @@
               "exercises": [
                 "E23",
                 "E24",
-                "E25"
+                "E25",
+                "E104"
               ],
               "capstones": [
                 "C1"
@@ -773,7 +774,8 @@
               "best_local": "local_verified",
               "exercises": [
                 "E35",
-                "E78"
+                "E78",
+                "E102"
               ],
               "capstones": [
                 "C1"
@@ -801,7 +803,8 @@
               "best_local": "local_verified",
               "exercises": [
                 "E36",
-                "E70"
+                "E70",
+                "E101"
               ],
               "capstones": [
                 "C1"
@@ -977,7 +980,8 @@
               "best_local": "local_verified",
               "exercises": [
                 "E43",
-                "E79"
+                "E79",
+                "E103"
               ],
               "capstones": [
                 "C2"

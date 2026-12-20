@@ -1,0 +1,117 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E104",
+  "version": 1,
+  "status": "draft",
+  "title": "Broken: fact rows whose keys don't line up with their dimensions",
+  "objectives": [
+    "2.1.2"
+  ],
+  "objective_text": "Diagnose why a fact load drops orders and points others at the wrong or a missing dimension row, repair the key lookups and the date key, and prove every fact row finds its dimensions.",
+  "scenario": "The sales model shows less revenue than the CRM, a known customer under Unknown customer, and every order outside the calendar. fact_sales is loaded by the SQL in your workspace; the dimensions are right and stay as they are. A code a dimension doesn't have should get its unknown member, -1.",
+  "prerequisites": [
+    "LAB-03",
+    "E25"
+  ],
+  "minutes": 20,
+  "mode": "troubleshoot",
+  "class": "local_verified",
+  "adapter": "duckdb_lab",
+  "engine_label": "DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "load_fact_sales.sql",
+  "verifies": [
+    "Your repaired load ran on this PC with DuckDB and fact_sales has every order once, with the right customer, product and date keys.",
+    "Every customer_key, product_key and date_key in fact_sales exists in its dimension, and the dimensions and staging table are unchanged."
+  ],
+  "does_not_verify": [
+    "The same load into a Fabric warehouse, where keys are usually looked up in a stored procedure or a dataflow.",
+    "Late-arriving dimension members, which need an inferred member added to the dimension instead of -1."
+  ],
+  "datasets": [],
+  "fault": {
+    "summary": "The lookups compare raw codes that the CRM types in a different case and with spaces, the product lookup is an inner join, and the date key is built as YYYYDDMM.",
+    "planted": [
+      {
+        "where": "load_fact_sales.sql, dim_customer join",
+        "what": "' c-002' doesn't equal 'C-002', so order 2 falls to the unknown customer"
+      },
+      {
+        "where": "load_fact_sales.sql, JOIN dim_product",
+        "what": "an inner join drops order 3 ('p-a') and order 5 (no product), instead of giving them a key"
+      },
+      {
+        "where": "load_fact_sales.sql, strftime '%Y%d%m'",
+        "what": "day and month are swapped, so 1 July becomes 20260107 and no date_key is in dim_date"
+      }
+    ],
+    "symptom": "fact_sales has 3 of the 5 orders, order 2 is on the unknown customer, and none of its rows join to dim_date."
+  },
+  "expected": {
+    "tables": {
+      "fact_sales": {
+        "unique": [
+          "order_id"
+        ]
+      }
+    },
+    "result": "The starter's final SELECT over fact_sales."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "ordered": true,
+      "pass": "Every order has the keys of its customer, product and day.",
+      "fail": "Look up each order's codes and date in the dimensions by hand, then compare with fact_sales."
+    },
+    {
+      "kind": "table_shape",
+      "table": "fact_sales",
+      "unique": [
+        "order_id"
+      ],
+      "pass": "One row per order.",
+      "fail": "An order appears twice in fact_sales."
+    },
+    {
+      "kind": "integrity",
+      "child": "fact_sales",
+      "column": "date_key",
+      "parent": "dim_date",
+      "pass": "Every fact row finds its day in dim_date.",
+      "fail": "Some date keys aren't in dim_date: look at how the key is built from order_date."
+    },
+    {
+      "kind": "integrity",
+      "child": "fact_sales",
+      "column": "product_key",
+      "parent": "dim_product",
+      "pass": "Every fact row finds its product.",
+      "fail": "Some product keys aren't in dim_product: a missing product gets the unknown member, -1."
+    },
+    {
+      "kind": "unchanged",
+      "tables": [
+        "stg_orders",
+        "dim_customer",
+        "dim_product",
+        "dim_date"
+      ],
+      "pass": "The staging table and the dimensions are untouched.",
+      "fail": "The load changed a source table; clean the codes in the query, not in the data."
+    }
+  ],
+  "hints": [
+    "Count the orders in stg_orders and in fact_sales. Which ones are missing, and what do their product codes look like?",
+    "Compare stg_orders.customer_code with dim_customer.customer_code character by character. Clean both lookups the way the dimension stores its codes (upper and trim), and use LEFT JOIN with COALESCE(key, -1) for every dimension.",
+    "Build the date key from order_date and look for it in dim_date. strftime's %d is the day and %m the month: the key is %Y%m%d."
+  ],
+  "explanation": "A fact row is only useful if each of its keys finds a row in its dimension. Three things commonly break that. Natural keys from a source system aren't always typed the way the dimension stores them, so normalize them (case, spaces, leading zeros) before the lookup. A lookup must never drop facts: use LEFT JOIN and send what isn't found to an unknown member (-1) so totals still add up and the gap is visible. A smart date key such as YYYYMMDD must be built with exactly the dimension's format, or every row points at a day that doesn't exist. After a load, check referential integrity for every key, as the integrity checks here do.",
+  "remediation": [
+    "LAB-03",
+    "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-load-tables"
+  ],
+  "reset": "Reset restores the staging table, the dimensions and the original load_fact_sales.sql, and drops fact_sales.",
+  "parity": null
+}

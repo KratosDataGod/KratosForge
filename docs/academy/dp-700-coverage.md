@@ -44,7 +44,7 @@ four original exam questions (ACD-013).
 | Id | Objective | Exercises | Best local | Fabric | Lessons |
 | --- | --- | --- | --- | --- | --- |
 | 2.1.1 | Design and implement full and incremental data loads | E21, E22, E57, E67, C1 | LV | No | LM-12, LM-21 |
-| 2.1.2 | Prepare data for loading into a dimensional model | E23, E24, E25, C1 | LV | No | LAB-03, LAB-05 |
+| 2.1.2 | Prepare data for loading into a dimensional model | E23, E24, E25, E104, C1 | LV | No | LAB-03, LAB-05 |
 | 2.1.3 | Design and implement a loading pattern for streaming data | E26, E93, C2 | LV | Yes | |
 | 2.2.1 | Choose an appropriate data store | E27, E74 | SIM | No | LM-06, LM-23 |
 | 2.2.2 | Choose between dataflows, notebooks, and T-SQL for data transformation | E17, E28 | KO | No | |
@@ -52,14 +52,14 @@ four original exam questions (ACD-013).
 | 2.2.4 | Implement mirroring | E30, E94 | SIM | Yes | |
 | 2.2.5 | Ingest data by using pipelines | E31, E89 | LV | Yes | |
 | 2.2.6 | Transform data by using PySpark, SQL, and KQL | E32, E33, E34, E69, C1 | LV (PySpark API, SQL); KO (KQL) | Yes (KQL) | LM-08, LM-19 |
-| 2.2.7 | Denormalize data | E35, E78, C1 | LV | No | LAB-07 |
-| 2.2.8 | Group and aggregate data | E36, E70, C1 | LV | No | LM-04 |
+| 2.2.7 | Denormalize data | E35, E78, E102, C1 | LV | No | LAB-07 |
+| 2.2.8 | Group and aggregate data | E36, E70, E101, C1 | LV | No | LM-04 |
 | 2.2.9 | Handle duplicate, missing, and late-arriving data | E25, E37, E38, E39, E57, E58, E68, C1, C2 | LV | No | LM-13, LM-17, LAB-04, LAB-06 |
 | 2.3.1 | Choose an appropriate streaming engine | E40, E75 | SIM | No | |
 | 2.3.2 | Process data by using eventstreams | E41, E95 | SIM | Yes | |
 | 2.3.3 | Process data by using Spark structured streaming | E26, E42, C2 | LV (availableNow only) | Yes | |
 | 2.3.4 | Process data by using KQL | E34, E96 | SIM (SQL equivalent of KQL) | Yes | |
-| 2.3.5 | Create windowing functions | E43, E79, C2 | LV (SQL windows); KO (KQL, Eventstream) | Yes | LM-15 |
+| 2.3.5 | Create windowing functions | E43, E79, E103, C2 | LV (SQL windows); KO (KQL, Eventstream) | Yes | LM-15 |
 
 ## 3. Monitor and optimize an analytics solution (30–35%)
 

@@ -1,0 +1,101 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E101",
+  "version": 1,
+  "status": "draft",
+  "title": "Broken: a daily sales summary that double counts after a join",
+  "objectives": [
+    "2.2.8"
+  ],
+  "objective_text": "Diagnose why a grouped summary with subtotals overstates its totals after a join, repair the grain and the subtotal label, and prove every row adds up.",
+  "scenario": "Finance says the daily sales dashboard shows more shipping than the carrier billed, more orders than the order system has, and two rows called 'All regions' on 1 May. The summary is the SQL in your workspace.",
+  "prerequisites": [
+    "LM-04",
+    "E36"
+  ],
+  "minutes": 20,
+  "mode": "troubleshoot",
+  "class": "local_verified",
+  "adapter": "duckdb_lab",
+  "engine_label": "DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "daily_sales.sql",
+  "verifies": [
+    "Your repaired summary ran on this PC with DuckDB and gold_daily_sales has the right orders, revenue and shipping for every region and every day.",
+    "Each (sales_date, region_label) appears once, and orders and order_lines are unchanged."
+  ],
+  "does_not_verify": [
+    "The same summary in a Fabric warehouse or a Spark notebook, where GROUPING and NULL ordering follow that engine's rules.",
+    "Lines whose order is missing, which an inner join drops silently and needs its own check."
+  ],
+  "datasets": [],
+  "fault": {
+    "summary": "The join to order_lines repeats each order once per line, so order-level columns are counted and summed per line, and COALESCE gives a NULL region the same label as the day subtotal.",
+    "planted": [
+      {
+        "where": "daily_sales.sql, SUM(o.shipping)",
+        "what": "shipping is an order-level amount, so after the join it's added once per line: order 4 has three lines and is charged 15.00"
+      },
+      {
+        "where": "daily_sales.sql, COUNT(*)",
+        "what": "COUNT(*) counts joined rows, which are lines, not orders"
+      },
+      {
+        "where": "daily_sales.sql, COALESCE(o.region, 'All regions')",
+        "what": "order 3 has no region, so its row and the day subtotal both read 'All regions'"
+      }
+    ],
+    "symptom": "On 1 May the summary shows two 'All regions' rows, and the day's shipping is 21.00 while the carrier billed 13.00."
+  },
+  "expected": {
+    "tables": {
+      "gold_daily_sales": {
+        "unique": [
+          "sales_date",
+          "region_label"
+        ]
+      }
+    },
+    "result": "The starter's final SELECT over gold_daily_sales."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "ordered": true,
+      "pass": "Every region and every day adds up to the orders behind it.",
+      "fail": "Total one order by hand, then find it in gold_daily_sales. Check orders, shipping and the region label."
+    },
+    {
+      "kind": "table_shape",
+      "table": "gold_daily_sales",
+      "unique": [
+        "sales_date",
+        "region_label"
+      ],
+      "pass": "Each day has one row per region and one subtotal.",
+      "fail": "Two rows share a date and a label: a region row and the subtotal can't have the same name."
+    },
+    {
+      "kind": "unchanged",
+      "tables": [
+        "orders",
+        "order_lines"
+      ],
+      "pass": "The source tables are untouched.",
+      "fail": "The summary changed orders or order_lines; it should only read them."
+    }
+  ],
+  "hints": [
+    "Run the join on its own for order 4 and count the rows. How many times does its shipping appear?",
+    "Shipping and the order count belong to an order, revenue to a line. Total the lines per order first, then join one row per order.",
+    "GROUPING(o.region) is 1 on the subtotal row and 0 on a region row, even when the region is NULL. Use it to pick the label, and give a missing region its own name such as 'Unknown'."
+  ],
+  "explanation": "A join to a child table changes the grain: every parent row repeats once per child. Any parent-level measure summed after that join, such as shipping, is multiplied by the number of children, and COUNT(*) counts children. The repair is to aggregate the child table to the parent's grain first (or to aggregate each measure at its own grain) and only then join. COUNT(DISTINCT) can fix a count but not a sum, and SUM(DISTINCT) is wrong whenever two orders share an amount. Subtotals have their own trap: GROUPING SETS and ROLLUP mark a subtotal with NULL in the grouped column, which looks the same as a real NULL. GROUPING(column) tells them apart, so label with it instead of COALESCE.",
+  "remediation": [
+    "LM-04",
+    "https://learn.microsoft.com/sql/t-sql/functions/grouping-transact-sql"
+  ],
+  "reset": "Reset restores orders, order_lines and the original daily_sales.sql, and drops gold_daily_sales.",
+  "parity": null
+}

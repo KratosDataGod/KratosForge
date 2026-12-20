@@ -1,0 +1,100 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E103",
+  "version": 1,
+  "status": "draft",
+  "title": "Broken: door alerts in the wrong five-minute window",
+  "objectives": [
+    "2.3.5"
+  ],
+  "objective_text": "Diagnose why a tumbling-window count puts events in the wrong window or in two, repair the window on event time with a half-open boundary, and count each event once.",
+  "scenario": "The cold-store alert reads gold_door_windows: per door, how often it opened in each five-minute window and the longest opening. The night shift says a long opening at 10:04 was reported at 10:05, and door D2 shows openings it didn't have. The job is the SQL in your workspace.",
+  "prerequisites": [
+    "LM-15",
+    "E43"
+  ],
+  "minutes": 20,
+  "mode": "troubleshoot",
+  "class": "local_verified",
+  "adapter": "duckdb_lab",
+  "engine_label": "DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "door_windows.sql",
+  "verifies": [
+    "Your repaired job ran on this PC with DuckDB and gold_door_windows has the right openings and longest opening for each door and window.",
+    "Each (window_start, door_id) appears once, and door_events is unchanged."
+  ],
+  "does_not_verify": [
+    "The same window in an eventstream or in KQL with bin(), where late events need a watermark or an update policy.",
+    "Events that arrive after a window has already been reported, which need the window recomputed (C2 covers that)."
+  ],
+  "datasets": [],
+  "fault": {
+    "summary": "The windows are cut by arrival time instead of event time, BETWEEN makes both ends of a window inclusive, and a redelivered event is counted again.",
+    "planted": [
+      {
+        "where": "door_windows.sql, e.ingested_at",
+        "what": "the 90-second opening at 10:04:50 arrived at 10:06:30, so it lands in the 10:05 window"
+      },
+      {
+        "where": "door_windows.sql, BETWEEN",
+        "what": "an event at exactly 10:05:00 matches the end of one window and the start of the next"
+      },
+      {
+        "where": "door_events",
+        "what": "the gateway redelivered event 5 with the same event_id and a later ingested_at"
+      }
+    ],
+    "symptom": "D1's longest opening in the 10:00 window is 45 s, though it was open 90 s from 10:04:50, and D2's opening at 10:05:00 is counted in two windows."
+  },
+  "expected": {
+    "tables": {
+      "gold_door_windows": {
+        "unique": [
+          "window_start",
+          "door_id"
+        ]
+      }
+    },
+    "result": "The starter's final SELECT over gold_door_windows."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "ordered": true,
+      "pass": "Every opening is in the window it happened in, once.",
+      "fail": "Place each event in its window by hand from event_time, then compare with gold_door_windows."
+    },
+    {
+      "kind": "table_shape",
+      "table": "gold_door_windows",
+      "unique": [
+        "window_start",
+        "door_id"
+      ],
+      "pass": "One row per door and window.",
+      "fail": "A door has two rows for one window."
+    },
+    {
+      "kind": "unchanged",
+      "tables": [
+        "door_events"
+      ],
+      "pass": "The events are untouched.",
+      "fail": "The job changed door_events; deduplicate in the query, not in the source."
+    }
+  ],
+  "hints": [
+    "Find event 4. Which of its two times says when the door opened, and which one does the job window on?",
+    "A tumbling window holds start <= time < end. BETWEEN includes both ends, so an event on a boundary is in two windows. time_bucket(INTERVAL 5 MINUTE, event_time) gives each event exactly one window.",
+    "Look for an event_id that appears twice. Keep one row per event_id before counting; SELECT DISTINCT * won't do it, because the copies arrived at different times."
+  ],
+  "explanation": "A window aggregate answers \"what happened in this interval\", so it must be cut by event time, not by when the data arrived; arrival time puts every late event in a later window. Tumbling windows don't overlap: each is half-open, start <= time < end, so an event on a boundary belongs to exactly one. BETWEEN is inclusive at both ends and double counts boundary events; a bucketing function such as time_bucket in DuckDB, bin() in KQL or a tumbling window in an eventstream does it for you. Streams are at-least-once, so the same event can arrive twice: deduplicate on the event's own id before you count, keeping one row per id.",
+  "remediation": [
+    "LM-15",
+    "https://learn.microsoft.com/fabric/real-time-intelligence/event-streams/process-events-using-event-processor-editor"
+  ],
+  "reset": "Reset restores door_events and the original door_windows.sql, and drops gold_door_windows.",
+  "parity": null
+}

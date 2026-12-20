@@ -80,6 +80,8 @@ def _query(session, sql, dialect):
     ("SELECT i AS x FROM t UNION ALL SELECT array(i) FROM t", "INCOMPATIBLE_COLUMN_TYPE"),
     ("SELECT coalesce(1, array(1))", "DATATYPE_MISMATCH"),
     ("SELECT CASE WHEN rand() > 2 THEN 1 ELSE array(1) END", "DATATYPE_MISMATCH"),
+    ("SELECT coalesce(named_struct('a', 1), 'x')", "DATATYPE_MISMATCH"),
+    ("SELECT CASE WHEN rand() > 2 THEN named_struct('a', 1) ELSE 'x' END", "DATATYPE_MISMATCH"),
 ])
 def test_an_array_map_or_struct_beside_another_value_stops_as_spark(session, sql, code, dialect):
     # Spark has no common type for them; DuckDB stopped with its own "Conversion Error" on the UNION (Coverage)
@@ -95,3 +97,9 @@ def test_an_array_map_or_struct_beside_another_value_stops_as_spark(session, sql
 ])
 def test_arrays_with_arrays_or_null_still_answer(session, sql, want, dialect):
     assert _query(session, sql, dialect) == want
+
+
+def test_databricks_array_text_is_cast_once_to_the_type_of_them_all(session):
+    # findWiderCommonType folds the text first ('2.5' with 3 is a bigint) but casts each value once, to the
+    # type of them all (decimal with d): Spark answers [3.0, 2.5, 0.1], it doesn't stop on '2.5' (review)
+    assert _run(session, "CAST(array(i, '2.5', d) AS STRING)", "databricks") == "[3.0, 2.5, 0.1]"

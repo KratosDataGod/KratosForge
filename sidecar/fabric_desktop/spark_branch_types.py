@@ -279,7 +279,8 @@ def _call_types(node: exp.Expr, copies: dict[int, exp.Expr], ansi: bool = False)
             k[0] not in ("text", "null") for k in known):
         want = None  # greatest and least widen without turning text into another type or the other way round
     if want is None:
-        if ansi:  # spark_coercion refuses it with Databricks' own error code (WR-979)
+        if ansi and not mix:  # spark_coercion refuses it with Databricks' own error code (WR-979); an array, map
+            # or struct beside another kind is refused here: spark_coercion leaves a struct untyped
             return
         raise _refuse(_CALL_NAMES[type(node)], known)
     for value, have in zip(_values(node), known, strict=True):

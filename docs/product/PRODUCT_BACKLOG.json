@@ -9636,7 +9636,7 @@
       "problem": "Work built on this PC reaches Fabric through Publish and promote, and Databricks through Asset Bundles validate, plan and deploy, but Snowflake objects are only checked on this PC; the checks end by asking people to try the statement in a Snowflake worksheet before they deploy it.",
       "capability": "From a project, plan the changes a set of Snowflake object definitions would make in a chosen database and schema, show the plan, and apply it only after a confirm, with a typed name for a production target. Same pattern as the Databricks bundle deploy: plan again before applying and stop if it changed.",
       "evidence": [
-        "Capability gap review for teams moving daily work onto KratosForge, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card",
+        "Capability gap review for teams that build and test their daily work in KratosForge before carrying it to Fabric, Databricks or Snowflake, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card",
         "Databricks bundles deploy with plan, re-plan and typed-name confirm (sidecar/fabric_desktop/engines/databricks_bundles.py, Preview)",
         "Snowflake objects are validated locally only (sidecar/fabric_desktop/snowflake_objects_validate.py); no deploy path exists"
       ],
@@ -9650,9 +9650,7 @@
         "Tested against fakes first; a live run needs the product owner's go on a test account"
       ],
       "source_refs": [
-        "docs/product/editor-parity.md",
-        "docs/platforms.md",
-        "WR-1100 (reserved; used only after the product owner's card)"
+        "Capability gap review 2026-12-20"
       ],
       "prs": [],
       "depends_on": [
@@ -9686,7 +9684,7 @@
       "problem": "Monitor > Runs lists PC and Fabric runs, while Databricks job runs sit on their own Databricks monitor screen and Snowflake task runs have no screen, so a team running work on more than one platform checks several places to see what failed.",
       "capability": "Add Databricks job runs and Snowflake task runs to Monitor > Runs as read-only rows with platform, status, start, duration and a link to the run, filtered by connection, reusing the existing readers.",
       "evidence": [
-        "Capability gap review for teams moving daily work onto KratosForge, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card",
+        "Capability gap review for teams that build and test their daily work in KratosForge before carrying it to Fabric, Databricks or Snowflake, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card",
         "Monitor > Runs (FEAT-OPS-03, app/ui/runs.js) has no Databricks or Snowflake rows; Databricks runs are on app/ui/dbx-monitor.js"
       ],
       "features": [
@@ -9699,9 +9697,7 @@
         "New screen parts only after an approved mockup"
       ],
       "source_refs": [
-        "docs/product/editor-parity.md",
-        "docs/platforms.md",
-        "WR-1101 (reserved; used only after the product owner's card)"
+        "Capability gap review 2026-12-20"
       ],
       "prs": [],
       "depends_on": [],
@@ -9733,7 +9729,7 @@
       "problem": "Project tests gate promote and the headless agent runs jobs on one PC, but there is no supported, documented way to run a project's checks, the parity compare and a deploy plan from a team's CI pipeline on a pull request, so teams can't make those checks a merge gate.",
       "capability": "A documented CLI entry point that runs a project's checks and prints a deploy plan with machine-readable output and exit codes, plus example GitHub Actions and Azure DevOps pipeline files for a Windows runner. Signing in uses the platform's own workload identity; KratosForge stores no secret.",
       "evidence": [
-        "Capability gap review for teams moving daily work onto KratosForge, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card",
+        "Capability gap review for teams that build and test their daily work in KratosForge before carrying it to Fabric, Databricks or Snowflake, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card",
         "Project tests gate promote (FEAT-GOV-02) and the command-line interface (FEAT-EXT-01) exist; no CI guide or example pipeline is in docs/"
       ],
       "features": [
@@ -9747,9 +9743,7 @@
         "A deploy from CI stays a plan unless the pipeline passes an explicit apply flag and the target's policy allows it"
       ],
       "source_refs": [
-        "docs/product/editor-parity.md",
-        "docs/platforms.md",
-        "WR-1102 (reserved; used only after the product owner's card)"
+        "Capability gap review 2026-12-20"
       ],
       "prs": [],
       "depends_on": [],
@@ -9781,7 +9775,7 @@
       "problem": "The access review shows who can read what across Fabric environments, but a team that also keeps data in Unity Catalog or Snowflake has to review those grants separately, in each platform's own console.",
       "capability": "Extend the read-only access review with Unity Catalog grants and Snowflake role grants for the objects a project uses, one person or group per row, with the same second-look flags.",
       "evidence": [
-        "Capability gap review for teams moving daily work onto KratosForge, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card",
+        "Capability gap review for teams that build and test their daily work in KratosForge before carrying it to Fabric, Databricks or Snowflake, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card",
         "Fabric workspace roles and OneLake data access roles are reviewed in sidecar/fabric_desktop/access.py (FEAT-ONE-04); no Unity Catalog or Snowflake grants are read"
       ],
       "features": [
@@ -9794,9 +9788,7 @@
         "A live read needs the product owner's go on a test workspace or account"
       ],
       "source_refs": [
-        "docs/product/editor-parity.md",
-        "docs/platforms.md",
-        "WR-1103 (reserved; used only after the product owner's card)"
+        "Capability gap review 2026-12-20"
       ],
       "prs": [],
       "depends_on": [
@@ -9830,7 +9822,7 @@
       "problem": "Streams run on this PC without state between micro-batches, so watermarks, deduplication within a watermark and applyInPandasWithState are refused and must be tested in Fabric or Databricks.",
       "capability": "Keep stream state between micro-batches on this PC for watermarks, windowed aggregation and stream deduplication, with a checkpoint folder in the project, so a team can test a streaming notebook before carrying it to the platform.",
       "evidence": [
-        "Capability gap review for teams moving daily work onto KratosForge, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card",
+        "Capability gap review for teams that build and test their daily work in KratosForge before carrying it to Fabric, Databricks or Snowflake, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card",
         "spark_local.py refuses withWatermark on a stream, dropDuplicatesWithinWatermark and applyInPandasWithState because this PC's streams keep no state between batches"
       ],
       "features": [
@@ -9843,9 +9835,7 @@
         "Anything still refused says so by name"
       ],
       "source_refs": [
-        "docs/product/editor-parity.md",
-        "docs/platforms.md",
-        "WR-1104 (reserved; used only after the product owner's card)"
+        "Capability gap review 2026-12-20"
       ],
       "prs": [],
       "depends_on": [],

@@ -73,3 +73,18 @@ def test_a_record_saved_before_this_counts_nothing_ignored_as_unchanged(pc):  # 
     seen.write_text(json.dumps(old), encoding="utf-8")
     pc.check()
     assert len(pc.entries()) == 1  # an earlier version's record: no spurious change line
+
+
+def test_a_record_saved_before_this_writes_one_change_when_settings_are_ignored_now(pc, monkeypatch):  # noqa: F811
+    import json
+    pc.write({"lineage_hosts": ["lineage.contoso.com"]})
+    pc.check()
+    seen = pc.root / "policy-seen.json"
+    old = json.loads(seen.read_text(encoding="utf-8"))
+    old.pop("ignored")  # an earlier version's record, saved while the file was admin-only
+    seen.write_text(json.dumps(old), encoding="utf-8")
+    monkeypatch.setattr(app_settings, "policy_file_untrusted", lambda: UNTRUSTED)
+    pc.check()
+    pc.check()
+    first, changed = pc.entries()  # exactly one change line, then nothing for the same state
+    assert changed["action"] == "policy_file_changed" and changed["target"]["ignored"] == {"file": ["lineage_hosts"]}

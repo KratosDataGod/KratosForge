@@ -51,8 +51,8 @@ def test_the_persons_saved_list_doesnt_take_its_place(policy, gp):  # noqa: F811
     assert app_settings.load()["lineage_hosts"] == {"value": ["mine.example.com"], "source": "user"}
     gp(lists={"lineage_hosts": [HOST, 7]})
     assert app_settings.load()["lineage_hosts"] == {"value": [], "source": "default"}  # not the person's hosts
-    with pytest.raises(ValueError, match="^Group Policy on this PC sets lineage_hosts in a form KratosForge can't use, "
-                                         "so lineage_hosts can only be made stricter until IT fixes it. Ask IT to check "
+    with pytest.raises(ValueError, match="^Group Policy on this PC sets lineage_hosts, but KratosForge can't read or use its "
+                                         "value, so lineage_hosts can't be changed here until IT fixes it. Ask IT to check "
                                          "lineage_hosts in Group Policy.$"):
         app_settings.save({"lineage_hosts": ["other.example.com"]})
     gp(lists={"lineage_hosts": [HOST]})  # fixed: IT's list applies again

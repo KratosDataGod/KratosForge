@@ -1015,8 +1015,9 @@ def save(changes: dict[str, Any]) -> dict[str, Any]:
                 raise ValueError(f"Group Policy on this PC couldn't be read, and it may set {key}, so {key} can only be "
                                  "made stricter until Group Policy can be read. Try again later. If it doesn't clear, "
                                  "ask IT to check that this PC can read the Group Policy key.")
-            raise ValueError(f"Group Policy on this PC sets {key} in a form KratosForge can't use, so {key} can only be "
-                             f"made stricter until IT fixes it. Ask IT to check {key} in Group Policy.")
+            raise ValueError(f"Group Policy on this PC sets {key}, but KratosForge can't read or use its value, so {key} "
+                             + ("can only be made stricter" if key in RESTRICTED else "can't be changed here")
+                             + f" until IT fixes it. Ask IT to check {key} in Group Policy.")
         if current[key]["source"] == "policy":
             raise ValueError(f"Your organization sets {key}, so it can't be changed here. {ask_it(key)}")
         if current[key]["source"] == "environment":

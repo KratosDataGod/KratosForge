@@ -60,6 +60,10 @@ test("F2 on a query tab renames it, and focus comes back to the tab (WR-544)", {
   const tab = p.locator(".sql-tabs [aria-selected=true]");
   assert.match(await tab.getAttribute("aria-keyshortcuts"), /\bF2\b/);
   await tab.focus();
+  // Shift+F2 (and Ctrl or Alt with F2) is not F2: no rename
+  await p.keyboard.press("Shift+F2");
+  await p.waitForTimeout(300);
+  assert.strictEqual(await p.locator("#dialog-root .dialog").count(), 0);
   await p.keyboard.press("F2");
   const box = p.locator("#dialog-root").getByRole("textbox", { name: "Name" });
   await box.waitFor();

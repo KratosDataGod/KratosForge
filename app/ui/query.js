@@ -1238,12 +1238,7 @@ function renderQuery() {
     const view = extra.includes(tab.view) ? tab.view : "results";
     const viewTab = (id, label) => {
       const b = h("button", { role: "tab", class: `sql-view${view === id ? " on" : ""}`, "aria-selected": String(view === id),
-        "data-view": id, onclick: (e) => {
-          const kb = !!e.currentTarget.closest("[role=tablist]")?.contains(document.activeElement);  // Enter, or an arrow from a sibling tab
-          tab.view = id;
-          drawResults();
-          if (kb) band.querySelector(`[data-view="${id}"]`)?.focus();  // the band is drawn afresh
-        } }, label);
+        onclick: () => { tab.view = id; drawResults(); } }, label);
       return id === "results" || wh ? b : preview("sqlResultViews", b);
     };
     band.replaceChildren(...[h("div", { class: "sql-views", role: "tablist", "aria-label": "Result views" },

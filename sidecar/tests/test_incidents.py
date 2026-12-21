@@ -378,7 +378,7 @@ def test_the_agent_evaluates_on_its_timer_and_tells_teams(agent_setup, monkeypat
     agent = Agent(agent_setup, clock=clock)
     name = sorted(agent.runtime.entity_names())[0]
     runs = [run(name, "failed", "r1", message="boom")]
-    monkeypatch.setattr(agent.runtime, "meta_runs", lambda env, limit: list(runs))
+    monkeypatch.setattr(agent.runtime, "meta_runs_by_entity", lambda env, limit: list(runs))
     agent.step()
     log = IncidentLog(agent._control("dev"), "dev")
     [inc] = log.active()
@@ -400,7 +400,7 @@ def test_alerts_left_from_before_a_restart_go_out_with_the_next_evaluation(agent
     clock = Clock()
     Outbox(agent_setup.home / "alerts.sqlite3", clock).add("New: x failed in Dev (agent etl-01)", ["x"], "offline")
     agent = Agent(agent_setup, clock=clock)
-    monkeypatch.setattr(agent.runtime, "meta_runs", lambda env, limit: [])
+    monkeypatch.setattr(agent.runtime, "meta_runs_by_entity", lambda env, limit: [])
     assert agent.evaluate_incidents() == {"dev": []}
     assert posted == ["Delayed: New: x failed in Dev (agent etl-01)"]
 
@@ -411,7 +411,7 @@ def test_the_agent_reports_an_unreadable_run_log_without_crashing(agent_setup, m
     def broken(env, limit):
         raise ConnectionError("network is unreachable")
 
-    monkeypatch.setattr(agent.runtime, "meta_runs", broken)
+    monkeypatch.setattr(agent.runtime, "meta_runs_by_entity", broken)
     changed = agent.evaluate_incidents()
     [c] = changed["dev"]
     assert c["incident"]["kind"] == "cant_evaluate" and c["incident"]["title"] == "Can't check Dev: offline"
@@ -424,20 +424,20 @@ def test_an_environment_that_isnt_set_up_opens_no_incident_and_clears_a_cant_che
                                       fabric_token=lambda: None, storage_token=lambda: None)
     svc.meta_init(str(tmp_path / "proj"), "3")
     name = sorted(svc._project().entities)[0]
-    monkeypatch.setattr(svc, "meta_runs", lambda env, limit: [run(name, "failed", "r1")])
+    monkeypatch.setattr(svc, "meta_runs_by_entity", lambda env, limit: [run(name, "failed", "r1")])
     svc.incidents_evaluate("dev")
 
     def offline(env, limit):
         raise ConnectionError("network is unreachable")
 
-    monkeypatch.setattr(svc, "meta_runs", offline)
+    monkeypatch.setattr(svc, "meta_runs_by_entity", offline)
     assert [c["change"] for c in svc.incidents_evaluate("dev")["changes"]] == ["opened"]
     assert {i["kind"] for i in svc.incidents_list("dev")["incidents"] if i["state"] != "resolved"} == {"run_failed", "cant_evaluate"}
 
     def not_set_up(env, limit):
         raise NotSetUp("Assign a workspace to Dev first (Data mesh > Environments).")
 
-    monkeypatch.setattr(svc, "meta_runs", not_set_up)
+    monkeypatch.setattr(svc, "meta_runs_by_entity", not_set_up)
     out = svc.incidents_evaluate("dev")
     assert out["not_set_up"].startswith("Assign a workspace") and not out["evaluated"]
     # The "Can't check" incident clears; the workload's own incident stays, because nothing was read.
@@ -452,7 +452,7 @@ def test_the_agent_opens_no_incident_for_an_environment_that_isnt_set_up(agent_s
     def not_set_up(env, limit):
         raise NotSetUp("Assign a workspace to Dev first.")
 
-    monkeypatch.setattr(agent.runtime, "meta_runs", not_set_up)
+    monkeypatch.setattr(agent.runtime, "meta_runs_by_entity", not_set_up)
     assert agent.evaluate_incidents() == {"dev": []}
     assert IncidentLog(agent._control("dev"), "dev").active() == []
 
@@ -463,7 +463,7 @@ def test_the_app_and_the_agent_share_one_incident_list(tmp_path, monkeypatch):
                                       fabric_token=lambda: None, storage_token=lambda: None)
     svc.meta_init(str(tmp_path / "proj"), "3")
     name = sorted(svc._project().entities)[0]
-    monkeypatch.setattr(svc, "meta_runs", lambda env, limit: [run(name, "failed", "r1")])
+    monkeypatch.setattr(svc, "meta_runs_by_entity", lambda env, limit: [run(name, "failed", "r1")])
     out = svc.incidents_evaluate("dev")
     assert out["evaluated"] and [c["change"] for c in out["changes"]] == ["opened"]
     assert svc.incidents_evaluate("dev")["changes"] == []
@@ -666,7 +666,7 @@ def test_the_agent_reports_other_agents_that_went_quiet_and_routes_by_team(agent
     posted = []
     monkeypatch.setattr("fabric_desktop.agent.post_teams", lambda url, title, lines: posted.append((url, title)))
     agent = Agent(agent_setup, clock=Clock(dt.datetime(2026, 10, 17, 12, 0, tzinfo=UTC).timestamp()))
-    monkeypatch.setattr(agent.runtime, "meta_runs", lambda env, limit: [])
+    monkeypatch.setattr(agent.runtime, "meta_runs_by_entity", lambda env, limit: [])
     agent._control("dev").create("agents/etl-02.json", json.dumps(
         status("etl-02", "2026-10-17T07:40:00Z", "2026-10-17T07:43:00Z")).encode())
     [c] = agent.evaluate_incidents()["dev"]
@@ -680,7 +680,7 @@ def test_the_app_lists_agents_serving_an_environment_and_sums_incidents(tmp_path
                                       fabric_token=lambda: None, storage_token=lambda: None)
     svc.meta_init(str(tmp_path / "proj"), "3")
     name = sorted(svc._project().entities)[0]
-    monkeypatch.setattr(svc, "meta_runs", lambda env, limit: [run(name, "failed", "r1")] if env == "dev" else [])
+    monkeypatch.setattr(svc, "meta_runs_by_entity", lambda env, limit: [run(name, "failed", "r1")] if env == "dev" else [])
     backend = svc._incident_log("dev").backend
     fresh = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=3)).isoformat()
     backend.create("agents/etl-01.json", json.dumps({**status("etl-01", "now", fresh),
@@ -718,7 +718,7 @@ def test_the_app_checks_only_environments_no_running_agent_checks(tmp_path, monk
                                       fabric_token=lambda: None, storage_token=lambda: None)
     svc.meta_init(str(tmp_path / "proj"), "3")
     name = sorted(svc._project().entities)[0]
-    monkeypatch.setattr(svc, "meta_runs", lambda env, limit: [run(name, "failed", "r1")])
+    monkeypatch.setattr(svc, "meta_runs_by_entity", lambda env, limit: [run(name, "failed", "r1")])
     posted = []
     monkeypatch.setattr("fabric_desktop.platform_notify_service.post_teams", lambda url, title, lines: posted.append(title))
     settings = svc._settings
@@ -733,7 +733,7 @@ def test_the_app_checks_only_environments_no_running_agent_checks(tmp_path, monk
     fresh = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=3)).isoformat()
     svc._incident_log("dev").backend.create("agents/etl-01.json", json.dumps(
         {**status("etl-01", "now", fresh), "incidents": {"enabled": True, "seconds": 300}}).encode())
-    monkeypatch.setattr(svc, "meta_runs", lambda env, limit: [run(name, "ok", "r2")])
+    monkeypatch.setattr(svc, "meta_runs_by_entity", lambda env, limit: [run(name, "ok", "r2")])
     dev = svc.incidents_watch(notify=True)["envs"][0]
     assert dev["mode"] == "agent" and dev["agents"] == ["etl-01"] and "changes" not in dev
     assert [i["kind"] for i in dev["incidents"]] == ["run_failed"]  # recovery is the agent's to record
@@ -880,7 +880,7 @@ def test_the_agent_sends_to_a_flow_and_leaves_email_routes_to_the_app(agent_setu
     monkeypatch.setattr("fabric_desktop.agent.post_teams", lambda url, title, lines: teams.append(title))
     agent = Agent(agent_setup, clock=Clock())
     name = sorted(agent.runtime.entity_names())[0]
-    monkeypatch.setattr(agent.runtime, "meta_runs", lambda env, limit: [run(name, "failed", "r1", message="boom")])
+    monkeypatch.setattr(agent.runtime, "meta_runs_by_entity", lambda env, limit: [run(name, "failed", "r1", message="boom")])
     agent.step()
     assert flows == [("https://prod-12.westeurope.logic.azure.com/workflows/abc", f"New: {name} failed in Dev (agent etl-01)")]
     assert teams == []
@@ -910,7 +910,7 @@ def test_the_app_sends_alerts_to_a_flow_or_email_and_needs_a_mail_server_for_ema
     assert out == {"set": True, "kind": "flow", "label": "prod-12.westeurope.logic.azure.com"}
     assert flows and flows[0][0] == "KratosForge alerts are on"
     name = sorted(svc._project().entities)[0]
-    monkeypatch.setattr(svc, "meta_runs", lambda env, limit: [run(name, "failed", "r1", message="token=abc123secret")])
+    monkeypatch.setattr(svc, "meta_runs_by_entity", lambda env, limit: [run(name, "failed", "r1", message="token=abc123secret")])
     svc.incidents_evaluate("dev", notify=True)
     title, lines = flows[-1]
     assert title.startswith("New: ") and "abc123secret" not in " ".join(lines)

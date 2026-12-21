@@ -499,8 +499,29 @@ _NUMBER_TYPE_END = re.compile(r' AS "?(?:DOUBLE|FLOAT|REAL|DECIMAL\(\d{1,2},\s?\
 _LIT_NUMBER = re.compile(r'\(?(?:CAST\()?\s*(-?\d+(?:\.\d*)?(?:[eE][-+]?\d+)?)\s*(?:AS "?[A-Z]+"?\))?\)?', re.I)
 
 
+def _each_over(col: Column) -> Column:
+    """``col`` marked as this engine's rewrite of one Spark aggregate, so .over(w) puts OVER on each
+    aggregate call inside it (WR-1060)."""
+    col._fd_each_over = True  # type: ignore[attr-defined]
+    return col
+
+
+# skewness and corr are Spark's (population skewness, NULL for no spread) on every DuckDB, not DuckDB's
+# own; DuckDB's Spark API gives its sample skewness and NaN on 1.x
 def kurtosis(col: Any) -> Column:
-    return _call("kurtosis({0})", col)
+    return _each_over(_call("kurtosis({0})", col))
+
+
+def skewness(col: Any) -> Column:
+    return _each_over(_call("skewness({0})", col))
+
+
+def corr(col1: Any, col2: Any) -> Column:
+    return _each_over(_call("corr({0}, {1})", col1, col2))
+
+
+def array_agg(col: Any) -> Column:  # Spark's collect_list: NULLs left out
+    return collect_list(col)
 
 
 _TRUNC = {"year": "year", "yyyy": "year", "yy": "year", "quarter": "quarter", "month": "month", "mon": "month",
@@ -1262,7 +1283,8 @@ def _over(self: Column, window: WindowSpec) -> Column:
         raise ValueError(why)
     run = WindowSpec(window._partition, window._order, spark_windows.checked_frame(window._frame)) \
         if window._frame else window  # the frame as SQL's: wrong way round refused, an empty one empty
-    over = spark_windows.over_wrapped(text, run.sql(), one_call)
+    over = spark_windows.over_each(text, run.sql()) if vars(self).get("_fd_each_over") else \
+        spark_windows.over_wrapped(text, run.sql(), one_call)
     if over is None and read is not None:  # (F.sum(x) + 1).over(w): Spark names it; DuckDB gave a parser error
         spark_windows.check_over(read, spark=False)
     over = over or f"{text} OVER ({run.sql()})"
@@ -2881,6 +2903,7 @@ def install() -> None:
                     "ceil", "ceiling", "floor",
                     "split", "rand", "isnan", "printf", "collect_list", "collect_set", "approx_count_distinct",
                     "array_contains", "array_position", "flatten", "reverse", "sequence", "cardinality", "median",
+                    "skewness", "corr", "array_agg",
                     ) or not hasattr(F, name):
             setattr(F, name, fn)
     vars(F).update(expr=expr)  # Spark SQL, translated (DuckDB's own expr takes DuckDB SQL)

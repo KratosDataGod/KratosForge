@@ -153,6 +153,8 @@ def _kind(node: exp.Expr, copies: dict[int, exp.Expr]) -> Kind | None:
     kind = copy.type if copy is not None else None
     if not isinstance(kind, exp.DataType):
         return None
+    if kind.this == _T.DOUBLE and not _double_source(cast(exp.Expr, copy)):
+        return None  # sqlglot's DOUBLE for i / 2.0 or abs(i + 0.5), which Spark keeps decimal: left as written
     if kind.this in _WHOLE:
         return ("int", _WHOLE[kind.this])
     if kind.this == _T.DECIMAL:
@@ -203,6 +205,37 @@ def _array_from_text(a: Kind, b: Kind) -> Kind | None:
     return None if want is None else ("complex", f"ARRAY<{_spark_name(want)}>")
 
 
+_KEEPS_DECIMAL = (exp.Paren, exp.Neg, exp.Abs, exp.Add, exp.Sub, exp.Mul, exp.Mod, exp.Round, exp.Ceil,
+                  exp.Floor, exp.Coalesce, exp.If, exp.Case, exp.Nullif, exp.Greatest, exp.Least, exp.Avg, exp.Sum,
+                  exp.Min, exp.Max)
+
+
+def _double_source(node: exp.Expr) -> bool:
+    """Whether a value sqlglot typed DOUBLE (in the typed copy) is a double to Spark too: an exponent literal, a
+    double or float column or cast, a whole number divided by a whole number, or a function Spark gives a double
+    (sqrt, pow). sqlglot types most decimal arithmetic DOUBLE, where Spark keeps a decimal (Fifth on #4119)."""
+    if isinstance(node, exp.Null):
+        return False
+    if isinstance(node, exp.Literal):
+        return not node.is_string and "e" in node.this.lower()
+    if isinstance(node, (exp.Column, exp.Cast, exp.TryCast)):
+        return isinstance(node.type, exp.DataType) and node.type.this in (_T.DOUBLE, _T.FLOAT)
+    if isinstance(node, exp.Div):
+        operands = [node.this, node.expression]
+        for index, operand in enumerate(operands):
+            while isinstance(operand, exp.Paren):
+                operand = operand.this
+            operands[index] = operand
+        sides = [_kind(o, {id(o): o}) for o in operands]
+        return all(k is not None and k[0] == "int" for k in sides) or any(
+            k is not None and k[0] in ("double", "float") for k in sides)
+    if isinstance(node, (exp.Case, exp.If)):  # its values, not its conditions (Databricks' divisor check)
+        return any(_double_source(value) for value in _values(node))
+    if isinstance(node, _KEEPS_DECIMAL):
+        return any(_double_source(child) for child in node.iter_expressions())
+    return True
+
+
 def _decimal_arithmetic(copy: exp.Add | exp.Sub | exp.Mul) -> Kind | None:
     """A whole number or decimal plus, minus or times a decimal (in the typed copy): Spark's decimal type for it
     (DecimalPrecision), where sqlglot typed i + 0.5 a DOUBLE (fuzz round 7). None for anything else, which is
@@ -213,6 +246,9 @@ def _decimal_arithmetic(copy: exp.Add | exp.Sub | exp.Mul) -> Kind | None:
             operand = operand.this
         operands[index] = operand
     sides = [_kind(o, {id(o): o}) for o in operands]
+    if any(k is not None and k[0] in ("double", "float") for k in sides) and all(
+            k is not None and k[0] in ("int", "decimal", "double", "float") for k in sides):
+        return ("double",)  # m * 1e0: a decimal beside a double is a double to Spark
     if not all(k is not None and k[0] in ("int", "decimal") for k in sides) or not any(
             k is not None and k[0] == "decimal" for k in sides):
         return None

@@ -353,11 +353,29 @@ def test_arrays_spark_widens_still_answer(session, dialect):
     ("SELECT typeof(coalesce((i + 0.5) * -2, 1)) FROM t", [["decimal(14,1)"]]),
     ("SELECT typeof(r) FROM (SELECT ((i + 0.5) * -2) AS r FROM t UNION ALL SELECT 1)", [["decimal(14,1)"]] * 2),
     ("SELECT typeof(coalesce((i + 0.5) * -2.5, 1)) FROM t", [["decimal(15,2)"]]),
+    # Fifth's second re-check: decimal values sqlglot types DOUBLE keep Spark's decimal; real doubles stay double
+    ("SELECT typeof(coalesce(i / 2.0, 1)) FROM t", [["decimal(17,6)"]]),
+    ("SELECT typeof(coalesce(-(i + 0.5), 1)) FROM t", [["decimal(12,1)"]]),
+    ("SELECT typeof(coalesce(abs(i + 0.5), 1)) FROM t", [["decimal(12,1)"]]),
+    ("SELECT typeof(coalesce((i + 0.5) % 2, 1)) FROM t", [["decimal(11,1)"]]),
+    ("SELECT typeof(coalesce(round(i + 0.5, 0), 1)) FROM t", [["decimal(12,0)"]]),
+    ("SELECT typeof(r) FROM (SELECT (i + 0.5) / 2 AS r FROM t UNION ALL SELECT 1)", [["decimal(17,6)"]] * 2),
+    ("SELECT typeof(coalesce(m * 1e0, 1)) FROM t", [["double"]]),
+    ("SELECT typeof(coalesce(i / 2, 1)) FROM t", [["double"]]),
+    ("SELECT typeof(coalesce(sqrt(m), 1)) FROM t", [["double"]]),
+    ("SELECT typeof(coalesce(-d, 1)) FROM t", [["double"]]),
 ])
 def test_decimal_arithmetic_has_sparks_exact_precision_and_scale(session, sql, want, dialect):
     # Fifth on #4119: nested sums read sqlglot's DOUBLE, and a whole-number literal is a decimal of its own digits
     # (2 is decimal(1,0)); past 38 digits Spark keeps the whole digits and gives up scale down to 6
     assert _query(session, sql, dialect) == want
+
+
+@pytest.mark.parametrize("dialect, want", [("spark", [["2.6457513110645907"], ["1"]]),
+                                           ("databricks", [["2.6457513110645907"], ["1.0"]])])
+def test_a_double_function_beside_text_keeps_sparks_types(session, dialect, want):
+    # sqrt is a double to Spark: Databricks casts '1' to it, Spark SQL makes the double text
+    assert _query(session, "SELECT string(r) FROM (SELECT sqrt(i) AS r FROM t UNION ALL SELECT '1')", dialect) == want
 
 
 @pytest.mark.parametrize("sql, want", [

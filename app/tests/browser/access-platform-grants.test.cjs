@@ -75,6 +75,10 @@ test("Read grants sends exactly the connections and objects entered, and shows w
   const from = app.calls.length;
   await page().getByRole("button", { name: "Read grants" }).click();
   await page().getByText("2 grants to look at.").waitFor();
+  await page().waitForFunction(() => /^Read grants for 3 people, groups or roles, 2 grants to look at\.$/
+    .test(document.getElementById("announce")?.textContent || ""));
+  assert.ok(await page().evaluate(() => document.activeElement?.classList.contains("grant-results")),
+    "focus moves to the results the redraw put in place of the button");
   const calls = app.calls.slice(from).filter((c) => c.method === "access_platform_grants").map((c) => c.params);
   assert.deepStrictEqual(calls, [{ databricks: "cli:dev", snowflake: "profile:team:prod",
     databricks_objects: [{ kind: "table", name: "main.sales.orders" }, { kind: "schema", name: "main.sales" }],
@@ -84,7 +88,7 @@ test("Read grants sends exactly the connections and objects entered, and shows w
   assert.match(text, /Read as Databricks Contoso dev: the account signed in to adb-123\.azuredatabricks\.net; Snowflake Contoso prod: role SECURITYADMIN\./);
   assert.match(text, /Each one is flagged next to its person, group or role\./);
   assert.match(text, /SALES\.RAW\.ORDERS: INSERT \(with grant option: INSERT\)/);
-  assert.match(text, /1 object couldn't be read\.\s*main\.hr\.salaries: The account signed in/);
+  assert.match(text, /1 object couldn't be read in full\.\s*main\.hr\.salaries: The account signed in/);
   const flag = page().locator(".grant-flag").first();
   const [color, danger] = await flag.evaluate((el) => [getComputedStyle(el).color,
     getComputedStyle(document.documentElement).getPropertyValue("--danger").trim()]);

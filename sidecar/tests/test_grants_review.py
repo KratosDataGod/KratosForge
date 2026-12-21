@@ -233,3 +233,113 @@ def test_a_platform_not_signed_in_says_so_and_the_other_is_still_read():
 def test_nothing_to_review_is_refused():
     with pytest.raises(ValueError, match="Choose a Databricks or Snowflake connection"):
         Svc().access_platform_grants("dbx", [], "", [])
+
+
+# ---- review fixes (Second on #4092)
+
+
+def test_a_snowflake_user_and_a_role_with_one_name_are_two_rows_and_the_user_is_flagged():
+    acct = account([grant("SELECT", "ROLE", "ANALYST"), grant("DELETE", "USER", "ANALYST")])
+    out = gr.review([gr.snowflake(so.Browser({}, client=acct), [{"kind": "table", "name": "sales.raw.orders"}])])
+    assert [(r["kind"], r["principal"], r["flags"]) for r in out["people"]] == [
+        ("user", "ANALYST", ["A user, not a role, can change SALES.RAW.ORDERS (DELETE)"]), ("role", "ANALYST", [])]
+
+
+@pytest.mark.parametrize("to, kind", [("DATABASE_ROLE", "role"), ("APPLICATION", "app"), ("APPLICATION_ROLE", "app"),
+                                      ("SHARE", "share"), ("USER", "user"), ("ROLE", "role")])
+def test_snowflake_grantee_kinds(to, kind):
+    acct = account([grant("SELECT", to, "X")])
+    [row] = gr.snowflake(so.Browser({}, client=acct), [{"kind": "table", "name": "sales.raw.orders"}])["objects"]
+    assert row["grants"][0]["kind"] == kind
+
+
+def test_rows_without_a_grantee_or_privilege_are_skipped():
+    acct = account([grant("SELECT", "ROLE", ""), grant("", "ROLE", "ANALYST"), grant("SELECT", "ROLE", "LOADER")])
+    [row] = gr.snowflake(so.Browser({}, client=acct), [{"kind": "table", "name": "sales.raw.orders"}])["objects"]
+    assert [g["principal"] for g in row["grants"]] == ["LOADER"]
+
+
+def test_more_snowflake_grants_than_the_cap_says_so(monkeypatch):
+    monkeypatch.setattr(gr, "SHOW_CAP", 2)
+    acct = account([grant("SELECT", "ROLE", f"R{i}") for i in range(3)])
+    [row] = gr.snowflake(so.Browser({}, client=acct), [{"kind": "table", "name": "sales.raw.orders"}])["objects"]
+    assert len(row["grants"]) == 2 and "more than 2 grants, so only the first 2 are listed" in row["error"]
+
+
+def test_an_odd_snowflake_row_stops_only_its_object():
+    class OddFirst(so.Browser):
+        odd = True
+
+        def _show(self, sql, cap):
+            if "GRANTS" in sql and self.odd:
+                self.odd = False
+                return ["not a row"]
+            return super()._show(sql, cap)
+    browser = OddFirst({}, client=account([grant("SELECT", "ROLE", "ANALYST")]))
+    first, second = gr.snowflake(browser, [{"kind": "table", "name": "sales.raw.orders"},
+                                           {"kind": "table", "name": "sales.raw.orders"}])["objects"]
+    assert "shape KratosForge doesn't know" in first["error"] and second["grants"][0]["principal"] == "ANALYST"
+
+
+def test_an_empty_name_part_sends_nothing_to_snowflake():
+    acct = account([])
+    [row] = gr.snowflake(so.Browser({}, client=acct), [{"kind": "table", "name": "sales..orders"}])["objects"]
+    assert row["error"].startswith("Nothing was sent.") and acct.sent == []
+
+
+def test_unity_catalog_pages_are_followed_and_too_many_say_so(monkeypatch):
+    path = f"{gr.PERMISSIONS}/table/main.sales.orders"
+
+    class Paged(Workspace):
+        def get(self, p, params=None):
+            self.paths.append((p, dict(params or {})))
+            n = int((params or {}).get("page_token") or 0)
+            return {"privilege_assignments": [{"principal": f"g{n}", "privileges": ["SELECT"]}],
+                    **({"next_page_token": str(n + 1)} if n < 2 else {})}
+    ws = Paged({})
+    [row] = gr.databricks(ws, [{"kind": "table", "name": "main.sales.orders"}])["objects"]
+    assert [g["principal"] for g in row["grants"]] == ["g0", "g1", "g2"] and "error" not in row
+    assert ws.paths == [(path, {}), (path, {"page_token": "1"}), (path, {"page_token": "2"})]
+    monkeypatch.setattr(gr, "UC_PAGES", 2)
+    [row] = gr.databricks(Paged({}), [{"kind": "table", "name": "main.sales.orders"}])["objects"]
+    assert len(row["grants"]) == 2 and "Only the first 2 pages of grants" in row["error"]
+
+
+@pytest.mark.parametrize("name, kind", [("users", "everyone"), ("Account Users", "everyone"),
+                                        ("team 6f1c8a2e-3b4d-4e5f-8a9b-0c1d2e3f4a5b", "group"),
+                                        ("6f1c8a2e-3b4d-4e5f-8a9b-0c1d2e3f4a5b", "app"), ("a@b.c", "user")])
+def test_unity_catalog_principal_kinds(name, kind):
+    assert gr.principal_kind(name) == kind
+
+
+def test_an_odd_unity_catalog_assignment_says_so():
+    path = f"{gr.PERMISSIONS}/table/main.sales.orders"
+    [row] = gr.databricks(Workspace({path: {"privilege_assignments": [{"principal": "g", "privileges": 5}]}}),
+                          [{"kind": "table", "name": "main.sales.orders"}])["objects"]
+    assert "shape KratosForge doesn't know" in row["error"]
+
+
+def test_users_come_before_groups_among_flagged_and_unflagged_rows():
+    ws = Workspace({f"{gr.PERMISSIONS}/table/main.sales.orders": perms(("a-group", ["SELECT"]), ("z@contoso.com", ["SELECT"]))})
+    out = gr.review([gr.databricks(ws, [{"kind": "table", "name": "main.sales.orders"}])])
+    assert [r["principal"] for r in out["people"]] == ["z@contoso.com", "a-group"]
+
+
+def test_long_principal_names_are_cut_and_control_characters_folded():
+    ws = Workspace({f"{gr.PERMISSIONS}/table/main.sales.orders": perms(("x\x1b[31m" + "a" * 400, ["SELECT"]))})
+    [row] = gr.databricks(ws, [{"kind": "table", "name": "main.sales.orders"}])["objects"]
+    who = row["grants"][0]["principal"]
+    assert len(who) == gr._TEXT_MAX and who.endswith("…") and "\x1b" not in who
+
+
+def test_a_databricks_connection_with_no_host_doesnt_stop_snowflake():
+    class NoHost(Svc):
+        def _connection(self, key):
+            if key == "dbx":
+                return {"platform": "databricks", "name": "Broken"}, {}, "Team"
+            return super()._connection(key)
+    out = NoHost(acct=account([grant("SELECT", "ROLE", "ANALYST")])).access_platform_grants(
+        "dbx", [{"kind": "table", "name": "main.sales.orders"}], "sf", [{"kind": "table", "name": "sales.raw.orders"}])
+    assert out["not_signed_in"][0]["connection"] == "Broken"
+    assert "isn't a Databricks workspace connection" in out["not_signed_in"][0]["error"]
+    assert [p["platform"] for p in out["platforms"]] == ["snowflake"]

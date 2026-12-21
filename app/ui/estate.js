@@ -658,7 +658,15 @@ async function drawPlatformGrants(slot) {
     const out = await attempt(() => rpc("access_platform_grants", args), "Grants not read");
     g.reading = false;
     if (out) g.read = out;
-    if (slot.isConnected) drawPlatformGrants(slot);
+    if (!slot.isConnected) return;
+    await drawPlatformGrants(slot);
+    // The redraw replaces the button: keep keyboard focus on the results, and say what came back.
+    if (out) {
+      slot.querySelector(".grant-results")?.focus();
+      const flags = grantFlagCount(out);
+      announce(`Read grants for ${out.people.length} ${out.people.length === 1 ? "person, group or role" : "people, groups or roles"}, `
+        + `${flags} ${flags === 1 ? "grant" : "grants"} to look at.`);
+    } else slot.querySelector(".grant-read")?.focus();
   };
   fill(slot,
     h("div", { class: "form-grid" },
@@ -668,14 +676,14 @@ async function drawPlatformGrants(slot) {
       h("label", { class: "field" }, "Snowflake objects, one per line", area("Snowflake objects", "sfObjects", "sales.raw.orders\nview sales.raw.daily"))),
     h("div", { class: "row" }, h("span", { class: "muted-text small grow" }, "A line is a table unless it starts with its kind: "
       + "catalog, schema or volume for Databricks; database, schema or view for Snowflake."),
-    btn(g.reading ? "Reading grants..." : "Read grants", null, read, "tool primary", { disabled: g.reading ? true : null })),
+    btn(g.reading ? "Reading grants..." : "Read grants", null, read, "tool primary grant-read", { disabled: g.reading ? true : null })),
     g.read ? platformGrantsBody(g.read) : null);
 }
 
 function platformGrantsBody(d) {
   const readAs = d.platforms.map((p) => `${p.platform === "databricks" ? "Databricks" : "Snowflake"} ${p.connection}: ${p.read_as}`);
-  const n = d.flagged;
-  return h("div", { class: "estate" },
+  const n = grantFlagCount(d);
+  return h("div", { class: "estate grant-results", tabindex: "-1", "aria-label": "Grants read" },
     h("p", { class: "muted-text small" }, readAs.length ? `Read as ${readAs.join("; ")}. A grant those can't see isn't listed. ` : "",
       "Nothing is granted, revoked or changed, and no warehouse or cluster starts."),
     (d.not_signed_in || []).map((x) => h("div", { class: "callout small", role: "note" }, h("b", {}, `${x.connection}: `), x.error)),
@@ -691,9 +699,12 @@ function platformGrantsBody(d) {
           x.grant_option?.length ? ` (with grant option: ${x.grant_option.join(", ")})` : ""))),
         h("td", {}, r.flags.map((f) => h("div", { class: "grant-flag small" }, f)))))))) : (d.platforms.length ? h("p", { class: "muted-text" }, "No grants were listed for these objects.") : null),
     d.unread.length ? h("div", { class: "callout small", role: "note" },
-      h("b", {}, `${d.unread.length} ${d.unread.length === 1 ? "object" : "objects"} couldn't be read.`),
+      h("b", {}, `${d.unread.length} ${d.unread.length === 1 ? "object" : "objects"} couldn't be read in full.`),
       d.unread.map((u) => h("div", {}, `${u.name}: ${u.error}`))) : null);
 }
+
+// Each flag is one grant worth a look; a row can have several.
+const grantFlagCount = (d) => d.people.reduce((n, r) => n + r.flags.length, 0);
 
 const GRANT_KIND_LABEL = { user: "User", group: "Group", role: "Role", app: "App", share: "Share", everyone: "Everyone in the account" };
 

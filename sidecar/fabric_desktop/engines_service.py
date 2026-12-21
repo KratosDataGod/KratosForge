@@ -418,12 +418,13 @@ class EnginesMixin:
         failed: list[dict[str, Any]] = []
         if databricks and databricks_objects:
             conn, _, _ = self._connection(databricks)
-            if not conn.get("host"):
-                raise ValueError("That connection isn't a Databricks workspace connection.")
             label = str(conn.get("name") or conn.get("host") or databricks)
             try:
+                if not conn.get("host"):
+                    raise ValueError("That connection isn't a Databricks workspace connection. Choose another in "
+                                     "Settings > Connections.")
                 client = self._discovery_client(conn)
-            except databricks_auth.DatabricksAuthError as exc:
+            except (databricks_auth.DatabricksAuthError, ValueError) as exc:
                 failed.append({"platform": "databricks", "connection": label, "error": redact.secrets(str(exc))})
             else:
                 parts.append(grants_review.databricks(client, databricks_objects, connection=label))

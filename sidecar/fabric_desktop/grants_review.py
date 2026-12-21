@@ -30,11 +30,13 @@ from .engines.databricks_auth import DatabricksAuthError
 from .engines.databricks_discovery import OddReply, _object
 from .engines.databricks_sql import DatabricksError
 from .engines.snowflake_remote import SnowflakeError, _find, _ident, _literal
+from .paging import Pages, PagingError
 
 SCHEMA = "kratosforge.grants-review/1"
 PERMISSIONS = "/api/2.1/unity-catalog/permissions"
 MAX_OBJECTS = 200        # objects read in one review; more is refused, never cut silently
-SHOW_CAP = 10_000        # grants kept for one Snowflake object
+SHOW_CAP = 10_000        # grants kept for one Snowflake object; more is reported, never cut silently
+UC_PAGES = 50            # pages of one Unity Catalog permissions answer followed; more is reported
 _TEXT_MAX = 300
 _GUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 
@@ -91,6 +93,28 @@ def _uc_name(kind: str, name: str) -> list[str]:
     return [uc.check_part(p, w) for p, w in zip(parts, what, strict=True)]
 
 
+def _uc_assignments(client: Any, path: str) -> tuple[list[Any], bool]:
+    """Every privilege assignment on one securable, following ``next_page_token`` up to UC_PAGES pages, and
+    whether there were more (never cut silently)."""
+    found: list[Any] = []
+    token = ""
+    pages = Pages(f"{client.host}{path}")
+    for _ in range(UC_PAGES):
+        answer = _object(client.get(path, {"page_token": token} if token else {}), "the grants")
+        page = answer.get("privilege_assignments") or []
+        if not isinstance(page, list):
+            raise OddReply("the privilege assignments aren't a list")
+        found += page
+        token = str(answer.get("next_page_token") or "")
+        if not token:
+            return found, False
+        try:
+            pages.follow(token)
+        except PagingError as exc:
+            raise DatabricksError(str(exc)) from None
+    return found, True
+
+
 def principal_kind(name: str) -> str:
     """What a Unity Catalog principal most likely is: Unity Catalog names users by email, apps by application
     id, and groups by name. ``everyone`` is the account-wide group."""
@@ -112,11 +136,10 @@ def databricks(client: Any, objects: Any, connection: str = "") -> dict[str, Any
             parts = _uc_name(kind, name)
             full = ".".join(parts)
             row["name"] = full
-            answer = _object(client.get(f"{PERMISSIONS}/{kind}/{'.'.join(quote(p, safe='') for p in parts)}"),
-                             "the grants")
-            found = answer.get("privilege_assignments") or []
-            if not isinstance(found, list):
-                raise OddReply("the privilege assignments aren't a list")
+            found, more = _uc_assignments(client, f"{PERMISSIONS}/{kind}/{'.'.join(quote(p, safe='') for p in parts)}")
+            if more:
+                row["error"] = (f"Only the first {UC_PAGES} pages of grants on {full} were read, so some may be "
+                                "missing. Review the rest in Catalog Explorer.")
             for a in found:
                 a = _object(a, "one privilege assignment")
                 who = _text(a.get("principal"))
@@ -177,7 +200,12 @@ def snowflake(browser: Any, objects: Any, connection: str = "") -> dict[str, Any
             on, shown = _sf_target(browser, kind, name)
             row["name"] = _text(shown)
             by: dict[tuple[str, str], dict[str, Any]] = {}
-            for g in browser._show(f"SHOW GRANTS ON {on}", SHOW_CAP):
+            listed = browser._show(f"SHOW GRANTS ON {on}", SHOW_CAP + 1)
+            if len(listed) > SHOW_CAP:
+                listed = listed[:SHOW_CAP]
+                row["error"] = (f"{shown} has more than {SHOW_CAP:,} grants, so only the first {SHOW_CAP:,} are listed. "
+                                "Review the rest in Snowflake.")
+            for g in listed:
                 to = _text(g.get("granted_to")).upper()
                 who = _text(g.get("grantee_name"))
                 priv = _text(g.get("privilege")).upper()
@@ -198,6 +226,9 @@ def snowflake(browser: Any, objects: Any, connection: str = "") -> dict[str, Any
             row["error"] = f"Nothing was sent. {exc}"
         except SnowflakeError as exc:
             row["error"] = f"Couldn't read the grants on {row['name']}. {exc}"
+        except (TypeError, AttributeError):   # a row that isn't one Snowflake sends: this object only
+            row["error"] = (f"Snowflake answered in a shape KratosForge doesn't know for {row['name']}. Try again, or "
+                            "check the grants in Snowflake.")
         part["objects"].append(row)
     return part
 
@@ -231,11 +262,12 @@ def _flags(platform: str, kind: str, grants: list[dict[str, Any]]) -> list[str]:
 def review(parts: list[dict[str, Any]]) -> dict[str, Any]:
     """``parts`` from databricks() and snowflake(): one row per person, group or role on each connection,
     with every object they hold privileges on and the grants worth a second look. Flagged rows first."""
-    rows: dict[tuple[str, str, str], dict[str, Any]] = {}
+    rows: dict[tuple[str, str, str, str], dict[str, Any]] = {}
     for p in parts:
         for o in p["objects"]:
             for g in o.get("grants") or []:
-                row = rows.setdefault((p["platform"], p["connection"], g["principal"]),
+                # A Snowflake user and a role may share a name: they are different grantees.
+                row = rows.setdefault((p["platform"], p["connection"], g["kind"], g["principal"]),
                                       {"platform": p["platform"], "connection": p["connection"],
                                        "read_as": p["read_as"], "principal": g["principal"], "kind": g["kind"],
                                        "grants": [], "flags": []})

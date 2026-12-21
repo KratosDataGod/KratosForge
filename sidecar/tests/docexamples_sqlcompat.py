@@ -28,6 +28,11 @@ def _column_type(select: str, table: str, column: str = "v") -> dict:
 
 
 CLAIMS: list[Claim] = [
+    # WR-1111: binary conversions, the bytes read back as text with style 1
+    Claim(P, "CONVERT(BINARY(8), 'Name', 0)", "local-tsql",
+          query="SELECT CONVERT(VARCHAR(MAX), CONVERT(BINARY(8), 'Name', 0), 1)"),
+    _ts("CONVERT(CHAR(8), 0x4E616d65, 1)"),
+    Claim(P, "CAST(123456 AS BINARY(2))", "local-tsql", query="SELECT CONVERT(VARCHAR(MAX), CAST(123456 AS BINARY(2)), 1)"),
     # T-SQL fractions made a bigint and DATETRUNC by its value's type; Spark dates past the year 9999
     _ts("SUBSTRING('abcdef', 2.7, 2.9)"),
     _ts("CHARINDEX('c', 'abcabc', 3.9)"),

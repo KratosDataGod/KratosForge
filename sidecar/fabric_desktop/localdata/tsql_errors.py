@@ -90,7 +90,7 @@ _NUMBERS = [
     (re.compile(r"^The \w+ function requires \d+ to \d+ arguments\.$"), 189, 15),
     (re.compile(r"^Conversion failed when converting the n?varchar value '.*' to data type \w+\.$", re.DOTALL), 245, 16),
     (re.compile(r"^The conversion of the n?varchar value '.*' overflowed an int column\.$", re.DOTALL), 248, 16),
-    (re.compile(r"^Error converting data type varchar to (?:numeric|float|real)\.$"), 8114, 16),
+    (re.compile(r"^Error converting data type varchar to (?:numeric|float|real|varbinary)\.$"), 8114, 16),
     (re.compile(r"^Conversion failed when converting date and/or time from character string\.$"), 241, 16),
     # WR-719: Database Engine events and errors 289 and 517, in their words
     (re.compile(r"^Cannot construct data type date, some of the arguments have values which are not valid\.$"), 289, 16),

@@ -58,8 +58,8 @@ from sqlglot.helper import seq_get
 from sqlglot.tokens import Token, TokenType
 
 from ..sql import KfDuckDB, duckdb_sql
-from . import (tsql_arity, tsql_ctes, tsql_dates, tsql_format, tsql_hints, tsql_math, tsql_merge, tsql_offsets, tsql_parts,
-               tsql_routines, tsql_shapes, tsql_tables, tsql_types, tsql_windows)
+from . import (tsql_arity, tsql_binary, tsql_ctes, tsql_dates, tsql_format, tsql_hints, tsql_math, tsql_merge, tsql_offsets,
+               tsql_parts, tsql_routines, tsql_shapes, tsql_tables, tsql_types, tsql_windows)
 from .. import sql_dialects, tsql_clone
 
 _GO = re.compile(r"^[ \t]*GO[ \t]*(?:--[^\n]*)?\r?$", re.IGNORECASE | re.MULTILINE)
@@ -1188,7 +1188,8 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
         typed = annotate_types(typed, schema=schema, dialect="duckdb")
     except SqlglotError:
         for cast_node in sized:
-            _sized_text(cast_node, None)
+            if not _binary_cast(cast_node, None):
+                _sized_text(cast_node, None)
         return [("Couldn't tell the column types, so divisions, averages, casts to integers, text comparisons and "
                 "floats joined into text are done as DuckDB does them (T-SQL divides and averages integers as "
                 "integers, cuts a decimal cast to an integer toward zero, ignores trailing spaces when it compares "
@@ -1212,7 +1213,8 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
     there = _typed_calls(_in_order(typed, kinds))
     if len(there) != len(here):
         for cast_node in sized:
-            _sized_text(cast_node, None)
+            if not _binary_cast(cast_node, None):
+                _sized_text(cast_node, None)
         for again in later:
             again()
         return notes + [("Couldn't match the query's columns to their types, so divisions, averages, casts to "
@@ -1361,6 +1363,8 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
             elif (_is(a, _TEXT) or _is(b, _TEXT)) and (_unknown(a) or _unknown(b)):
                 notes.append(f"Couldn't tell the types in {node.sql(dialect='tsql')}: T-SQL adds a number to text "
                              "as numbers and joins two strings, and here it is done as DuckDB does it.")
+        elif isinstance(node, (exp.Cast, exp.TryCast)) and _binary_cast(node, info.this.type):
+            pass  # WR-1111: to or from binary(n) and varbinary(n)
         elif isinstance(node, (exp.Cast, exp.TryCast)):  # the rest are _argument_types' (WR-280)
             to = node.args.get("to")
             if isinstance(to, exp.DataType) and to.this in _INTEGERS - {exp.DataType.Type.BIT} \
@@ -2500,6 +2504,10 @@ def _numeric_style(node: exp.Expression, info: exp.Expression) -> exp.DataType |
     if style is None or not isinstance(node.this, exp.TimeToStr) or not isinstance(info.this, exp.TimeToStr):
         return None
     kind = info.this.this.type
+    if tsql_binary.is_binary(kind):  # WR-1111: a binary style, not a date's
+        hexed = tsql_binary.binary_text(node.this.this, style)
+        node.set("this", hexed if hexed is not None else node.this.this)
+        return exp.DataType.build("VARCHAR")
     if not _is(kind, _NUMBERS):
         _date_style(node.this, node.meta.get("kf_written") or kind, style)
         if style not in CHECKED_DATE_STYLES:
@@ -2510,6 +2518,26 @@ def _numeric_style(node: exp.Expression, info: exp.Expression) -> exp.DataType |
                          "carried yet. Leave the style out, or use 0.")
     node.set("this", node.this.this)
     return kind
+
+
+_BINARY_STYLE = "kf_binary_style"
+
+
+def _binary_cast(node: exp.Expression, source: exp.DataType | None) -> bool:
+    """WR-1111: a CAST or CONVERT to binary(n) or varbinary(n), or of a binary value to an int type, as T-SQL does it
+    (see tsql_binary). True when ``node`` was one, and was rewritten or refused."""
+    to = node.args.get("to")
+    if not isinstance(to, exp.DataType):
+        return False
+    if tsql_binary.is_binary(to):
+        node.replace(tsql_binary.to_binary(cast(exp.Cast, node), source, node.meta.get(_BINARY_STYLE), _once))
+        return True
+    if not tsql_binary.is_binary(source) or to.this in _TEXT:
+        return False  # binary to text: a plain cast (style 0), or _numeric_style's for styles 1 and 2
+    if to.this in tsql_binary.INT_BYTES:
+        node.replace(tsql_binary.from_binary(cast(exp.Cast, node), _once))
+        return True
+    raise tsql_binary.refuse_from_binary(to)
 
 
 def _date_style(text: exp.TimeToStr, kind: exp.DataType | None, style: str) -> None:
@@ -2808,6 +2836,14 @@ def _converts(tree: exp.Expression) -> list[str]:
             # TRY_CONVERT's NULL and the ISO styles' optional parts apply there too (WR-208).
             new = exp.Cast(this=new, to=node.this.copy())
         written = tsql_types.written_type(node.expression)
+        if _holds_binary_cast(node.expression):
+            # WR-1111: keep the value's own tree. The DuckDB text writes BINARY(n) as BLOB, so a binary(n) inside
+            # lost its zero padding, and a CONVERT's binary style inside was dropped.
+            held = new.this if isinstance(new, (exp.Cast, exp.TryCast)) else None
+            if isinstance(held, (exp.TimeToStr, exp.StrToTime)):
+                held.set("this", node.expression)
+            elif held is not None:
+                new.set("this", node.expression)
         if isinstance(new, (exp.Cast, exp.TryCast)):
             # Keep CONVERT's own type, length included (the DuckDB text drops it), and TRY_CONVERT's NULL.
             kind = exp.TryCast if node.args.get("safe") else exp.Cast
@@ -2825,6 +2861,8 @@ def _converts(tree: exp.Expression) -> list[str]:
                 elif kind is exp.TryCast:
                     new.this.set("safe", True)  # TRY_CONVERT gives NULL for a date that doesn't exist, not an error
             style = node.args.get("style")
+            if isinstance(style, exp.Literal) and not style.is_string and tsql_binary.is_binary(node.this):
+                new.meta[_BINARY_STYLE] = style.name  # the DuckDB text dropped it (WR-1111)
             if style is not None and not (isinstance(style, exp.Literal) and not style.is_string):
                 raise ValueError(f"{_NOT_YET}CONVERT's style has to be a number written in the query. A style "
                                  f"from {style.sql('tsql')} isn't carried yet. Write the style as a number, such as 101.")
@@ -2835,6 +2873,18 @@ def _converts(tree: exp.Expression) -> list[str]:
                 new.meta["tsql_style"] = style.name  # a date style, unless _types finds a number (_numeric_style)
         node.replace(new)
     return notes
+
+
+def _holds_binary_cast(value: exp.Expression) -> bool:
+    """A binary CAST inside, or a CONVERT inside: written as DuckDB text and read back, the CONVERT would be a plain
+    cast or a STRFTIME before its own turn, its style lost (CONVERT(VARBINARY, CONVERT(VARCHAR, b, 2), 2))."""
+    for inner in value.walk():
+        if isinstance(inner, exp.Convert):
+            return True
+        to = inner.args.get("to") if isinstance(inner, exp.Cast) else None
+        if isinstance(to, exp.DataType) and tsql_binary.is_binary(to):
+            return True
+    return False
 
 
 _LIKE_NOTE = ("A LIKE pattern that isn't written in the query (such as LIKE other_column) matches as DuckDB's LIKE "

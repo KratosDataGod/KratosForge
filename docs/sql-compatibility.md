@@ -1147,6 +1147,18 @@ A `#temp` table takes `nchar`, `nvarchar`, `text`, `ntext`, `image` and `tinyint
 
 Sizes T-SQL doesn't take stop with T-SQL's message: `varchar(8001)` is "The size (8001) given to the type 'varchar' exceeds the maximum allowed for any data type (8000)." (4000 for `nchar` and `nvarchar`), and `datetime2(8)` is "Specified scale 8 is invalid." A `decimal` with more than 38 digits, or a scale larger than its precision, is refused with a message of the local engine's own.
 
+**Binary conversions.** `CAST` and `CONVERT` to `binary(n)` and `varbinary(n)` give T-SQL's bytes, as Microsoft's CAST and CONVERT page and its binary and varbinary page describe them:
+
+| Conversion | On the local engine |
+| --- | --- |
+| Text to `binary(n)` or `varbinary(n)` | Its UTF-8 bytes, cut on the right to n. `binary(n)` is padded with zero bytes: `CONVERT(BINARY(8), 'Name', 0)` is `0x4E616D6500000000`. With no length it's 30 bytes, as in T-SQL |
+| Text with style 1 or 2 | Read as hex: `CONVERT(BINARY(4), '0x4E616D65', 1)` and `CONVERT(BINARY(4), '4E616D65', 2)` are both `0x4E616D65`. An odd number of digits, a character that isn't a hex digit, or `0x` missing for style 1 (or there for style 2) is T-SQL's "Error converting data type varchar to varbinary." (Msg 8114). `TRY_CONVERT` gives `NULL` |
+| Binary to text | Style 0, the default, writes each byte as a character. Style 1 writes `0x` and the hex digits, and style 2 writes the digits alone. Either is then cut to the text's length: `CONVERT(CHAR(8), 0x4E616d65, 1)` is `0x4E616D` |
+| `int`, `smallint`, `tinyint`, `bigint` to binary | Its 4, 2, 1 or 8 bytes, most significant first. A shorter length cuts on the left: `CAST(123456 AS BINARY(2))` is `0xE240`. `binary(n)` pads with zero bytes on the left |
+| Binary to `int`, `smallint`, `tinyint`, `bigint` | Its last 4, 2, 1 or 8 bytes, with zero bytes in front of fewer. A `tinyint` has no sign |
+
+These conversions are refused by name: a decimal, float or date to or from binary (Microsoft says those bytes can change between versions), and `N''` text to binary (T-SQL gives its UTF-16 bytes). CONVERT styles other than 0, 1 and 2 are refused too, because T-SQL doesn't take them for binary.
+
 **Through a Delta table.** Each supported type keeps its exact value when a T-SQL table is written as a local Delta table (`CREATE TABLE ... USING DELTA AS SELECT` in Spark SQL or DuckDB SQL) and read back in T-SQL: a decimal's precision and scale, every digit of a `float` and `real`, `datetime2(6)` to the microsecond from year 1 to 9999, text and bytes in full, and a `uniqueidentifier`. A Delta table keeps its timestamps in UTC, and T-SQL reads them as `datetime2`, the UTC clock time without a zone, as a warehouse's SQL analytics endpoint reads a Delta `TIMESTAMP`. Delta has no time-of-day type, so writing a `time` column to Delta is refused by name; cast it to `varchar` or join it to a date.
 
 What can still differ:

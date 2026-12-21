@@ -36,7 +36,7 @@
       "workstream": "fabric",
       "blocks": [{"first": "WR-200", "last": "WR-269"}, {"first": "WR-700", "last": "WR-749"}, {"first": "WR-790", "last": "WR-809"}, {"first": "WR-1110", "last": "WR-1119"}, {"first": "WR-1142", "last": "WR-1142"}],
       "next": "WR-1114",
-      "note": "WR-1110 to WR-1119 granted 12-20: WR-1110 = refuse a column DEFAULT by name, WR-1111 and WR-1112 = binary CAST/CONVERT and padded CHAR(n) columns (#4120). WR-723 to WR-736 were finished on 11-28 but never reached main; what is still missing comes back from WR-1113 on. WR-1142 = PB-150 warehouse query monitor, mockup only."
+      "note": "WR-1110 to WR-1119 granted 12-20: WR-1110 = refuse a column DEFAULT by name, WR-1111 and WR-1112 = binary CAST/CONVERT and padded CHAR(n) columns (#4120). WR-723 to WR-736 were finished on 11-28 but never reached main; WR-1112 restores WR-723 and WR-724, WR-1113 = a date part on a time gives Msg 9810, and the other gaps still on main (CONVERT styles 9 and 109, RANK with a frame, a frame with no ORDER BY) take ids from WR-1114. WR-1142 = PB-150, seeing and stopping running warehouse queries, built against fakes (Chris approved the build on 12-21)."
     },
     {
       "key": "warehouse-b",

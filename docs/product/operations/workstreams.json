@@ -100,11 +100,10 @@
         "WR-218's live check and Run 11 part 2 wait on Chris's yes (kf_tenant_test only)",
         "The T-SQL variables and control-flow interpreter is a new capability: waits on Chris's go",
         "#799 staging cleaner held",
-        "WR-796's live check on kf_tenant_test waits on Chris's tap",
-        "PB-150 warehouse query monitor (WR-1142) is mockup only until Chris taps a build"
+        "WR-796's live check on kf_tenant_test waits on Chris's tap"
       ],
       "last_completed": "Week of 12-14: WR-794 (#4030), WR-798 (#3968), WR-799 (#4032), WR-801, WR-802, WR-804 (#4074); Warehouse B WR-744 to WR-749 (#3964, #3965, #3974, #4034, #4038, #4057) and WR-1031 (#4066); semantic model surrogate key (#3969). Week of 12-07: WR-241 DATETIMEOFFSET and AT TIME ZONE (#3860), WR-711 to WR-722 (#3835), WR-737 to WR-739 (#3850, #3862), WR-742 and WR-743 (#3701, #3746), WR-790 to WR-793 (#3857, #3865, #3871), SQL translator sweeps (#3731, #3753, #3787 to #3834). Week of 11-23: WR-238 refused statements named by place (#3184), WR-247 arithmetic error numbers (#3248), WR-246 (#3227), WR-253, WR-255, WR-257 and WR-259 in the SQL translator thread, WR-270 to WR-274 translator sweeps, WR-700. Week of 11-16: WR-248 (#3100) with Prod typed-name follow-ups WR-249 (#3111) and #3114, #3129, #3144 (their titles reuse WR-250 to WR-252), WR-246 (#3179), WR-245 (#3135), WR-244 (#3145), WR-243 (#3075), WR-236 (#3067), WR-235 (#2999), WR-234 (#2996), WR-233 (#2993), WR-232 (#2981), WR-231 (#2965), WR-230 (#2954), WR-229 (#2952), WR-228 (#2932), WR-227 (#2898), WR-226 (#2888), WR-225 (#2887), WR-224 (#2874), WR-223 (#2870), WR-222 (#2865), WR-221 (#2861), WR-220 (#2847), WR-219 (#2841), WR-218 prepared, not run (#2840), WR-208 to WR-217 (#2783 to #2837); SQL translator thread WR-250 to WR-254 (#3101), WR-257 (#3181); PB-110 slices 2 and 3 (#2910, #3039, #3064, #3077, #3107); PB-115 BPA live test (#2913). Earlier: WR-201 to WR-207",
-      "next_action": "#4120 (WR-1111, WR-1112) is with Second and Security; #4075 (WR-800), then WR-809 on it. Warehouse B: #4083 (WR-1030), #4116 (WR-1032 HASHBYTES, after #4120), WR-1163 after #4083, then WR-1033. Warehouse brings back the lost WR-725 to WR-731 work as WR-1113 on, after checking Warehouse B's WR-744 to WR-746 and WR-1030. BPA #4094 (WR-1120 to WR-1128), then WR-1129. TMDL #4091 (WR-1130 to WR-1132), WR-1133 waits on a card. Lakehouse optimize: #4113 (WR-831, WR-832), then WR-1022 to WR-1025 one at a time. SQL parity #4095, #4096. Next free ids WR-1114 (Warehouse), WR-1034 (Warehouse B), WR-1129 (BPA), WR-1134 (TMDL).",
+      "next_action": "#4120 (WR-1111, WR-1112) is with Second and Security; #4075 (WR-800), then WR-809 on it. Warehouse B: #4083 (WR-1030), #4116 (WR-1032 HASHBYTES, after #4120), WR-1163 after #4083, then WR-1033. Checking the 11-28 work that never reached main (WR-725 to WR-736) against main left four silent gaps: a date part on a time (WR-1113, built on a branch), CONVERT styles 9 and 109, RANK with a frame (Msg 10752) and a frame with no ORDER BY (Msg 10756); Warehouse takes the last three from WR-1114. PB-150 (WR-1142), seeing and stopping running warehouse queries, is built against fakes with Security's pre-PR read and opens when a slot frees; a live stop needs its own card. BPA #4094 (WR-1120 to WR-1128), then WR-1129. TMDL #4091 (WR-1130 to WR-1132), WR-1133 waits on a card. Lakehouse optimize: #4113 (WR-831, WR-832), then WR-1022 to WR-1025 one at a time. SQL parity #4095, #4096. Next free ids WR-1114 (Warehouse), WR-1034 (Warehouse B), WR-1129 (BPA), WR-1134 (TMDL).",
       "active": {
         "story": "WR-1111"
       }
@@ -1683,13 +1682,13 @@
       "agent": "Build full warehouse development experience"
     },
     "WR-1113": {
-      "title": "T-SQL work finished on 11-28 that never reached main (WR-725 to WR-731) is checked against main and brought back",
+      "title": "DATEADD and DATEPART of a date part on a time value give Msg 9810, as a warehouse does",
       "priority": "P2",
-      "problem": "CHAR padding in UPDATE, DELETE and MERGE, date text formats, DATEADD of text, DATETRUNC on time, TIMEFROMPARTS and the full CONVERT style table were built on branches that never merged.",
+      "problem": "Silent difference found while checking the T-SQL work of 11-28 that never reached main (WR-725 to WR-736): a date part (year, month, day) on a time value answers locally, where a Fabric warehouse stops with Msg 9810.",
       "acceptance": [
-        "Each item is checked against main and Warehouse B's WR-744 to WR-746 and WR-1030 first",
-        "What is still missing gets its own id from WR-1113 on",
-        "Each comes with Learn-cited tests"
+        "DATEADD and DATEPART with a date part on a time value stop with Msg 9810 and its text",
+        "Time parts on a time value still answer as before",
+        "Learn-cited tests pass on DuckDB 1.5.6 and 2.0"
       ],
       "agent": "Build full warehouse development experience"
     },

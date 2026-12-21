@@ -96,7 +96,7 @@ function whHistory(ref, actions) {
     const rows = [];
     if (!shown.length) rows.push(h("p", { class: "muted-text wh-note" }, term ? "Nothing matches." : "No runs yet. Each query you run here is kept, newest first."));
     for (const e of shown) {
-      const state = SQL_STATE[e.state]?.[1] || e.state;
+      const state = e.refused ? "Not sent" : SQL_STATE[e.state]?.[1] || e.state;
       const first = e.sql.trim().split("\n").find((l) => l.trim() && !l.trim().startsWith("--")) || e.sql.trim();
       rows.push(h("button", { class: "tree-row wh-h-row", title: e.error ? `${state}${e.batch ? ` at batch ${e.batch}` : ""}: ${e.error}` : "Open in a new tab (doesn't run it)",
         onclick: () => actions.open(`Run at ${when(e.at)}`, e.sql) },
@@ -111,8 +111,9 @@ function whHistory(ref, actions) {
       sqlHistoryClear(ref);
       sqlPage.whRedraw?.();
     }, "tool outline small wh-h-clear"));
-    rows.push(h("p", { class: "muted-text wh-note" }, `Up to ${SQL_HISTORY_MAX} runs, with their SQL, kept in the app on this PC only.`),
-      h("div", { class: "wh-q-head" }, "Query insights from Fabric"),
+    rows.push(h("p", { class: "muted-text wh-note" }, `Up to ${SQL_HISTORY_MAX} runs, with their SQL, kept in the app on this PC only.`));
+    // Query insights are Fabric's: a Databricks or Snowflake warehouse (WR-1091) has none here.
+    if (actions.insight) rows.push(h("div", { class: "wh-q-head" }, "Query insights from Fabric"),
       h("p", { class: "muted-text wh-note" }, `Everyone's queries on ${ref.name}, from its queryinsights views. Each opens in a new tab and runs a query in Fabric (uses capacity).`),
       ...SQL_INSIGHTS.map(([name, about, sql]) => h("button", { class: "tree-row", title: about, onclick: () => actions.insight(name, sql) },
         icon("history", 14), h("span", { class: "label" }, name))));

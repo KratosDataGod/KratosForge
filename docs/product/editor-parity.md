@@ -48,7 +48,8 @@ grid now sorts, filters, resizes, opens and copies over every row, with several 
 result sets per run. Compare data (S34) now compares the rows of two tables or queries on this PC, on the lakehouse and
 warehouse SQL pages, in Preview. Its open rows are templates and history on the lakehouse page (S10, S36), running
 queries (S41, needs a mockup), and three rows that need Chris's decision: open transactions across runs
-(S18), editing rows in the grid (S35) and other engines (S42).
+(S18), editing rows in the grid (S35) and the rest of other engines (S42: Databricks SQL and Snowflake now run
+there, reads only, in Preview; SQL Server and Postgres remain).
 
 ## Notebook matrix
 
@@ -164,7 +165,7 @@ Products: SSMS, ADS = Azure Data Studio / VS Code MSSQL, DG = DataGrip, DBv = DB
 | S39 | Estimated plan, drawn | Y | Y | Y | Y | P | Have | warehouse (`sqlplan.js`); lakehouse queries on this PC through DuckDB EXPLAIN, Preview (#2604) |
 | S40 | Actual plan or profile after a run | Y | Y | Y | Y | Y | Have | Profile runs a lakehouse query under EXPLAIN ANALYZE and shows the Query profile, Preview (#2604) |
 | S41 | Running queries; stop someone's | Y | N | P | Y | Y | Gap | `whmonitor.js` (Preview) reads completed queries only; no live list of running queries and no way to stop someone's |
-| S42 | Connect to other engines (SQL Server, Postgres, Snowflake, Databricks SQL) | P | P | Y | Y | N | Partial | lakehouse, SQL endpoint, warehouse and local project only |
+| S42 | Connect to other engines (SQL Server, Postgres, Snowflake, Databricks SQL) | P | P | Y | Y | N | Partial | Runs on picker adds Databricks SQL warehouses and Snowflake warehouses, reads only (`sqlplatform.js`, Preview, WR-1091); SQL Server and Postgres not yet |
 | S43 | SQL notebooks mixing SQL and Markdown | N | Y | N | N | Y | Have | notebooks with `%%sql` |
 | S44 | SSMS-style keys beyond F5 (Ctrl+R, Ctrl+Shift+U/L) | Y | Y | Y | Y | P | Have | F5, Ctrl+Enter, Shift+Alt+F, Ctrl+R, Ctrl+Shift+U/L (#2583) |
 | S45 | Dark mode | Y | Y | Y | Y | Y | Have | as N60 (#2585) |
@@ -214,7 +215,7 @@ Wave 1 closes 24 Gap rows and 11 Partial rows. Afterwards: 94.5 of 99 rows, **95
 | Presentation (slide) mode | N49 | Lower use |
 | Data compare between two tables | S34 | Builds on the result grid and several result sets |
 | Edit rows in the result grid | S35 | Writes to lakehouse and warehouse tables are guarded on purpose; needs Chris's decision and a Security read |
-| Connect to other engines (Azure SQL Database first) | S42 | Needs a Security read (token audience, SQL auth) and Chris's go; the Azure SQL query editor check ranked it first |
+| Connect to other engines (Azure SQL Database first) | S42 | Databricks SQL and Snowflake are built (WR-1091, Preview); Azure SQL Database needs a Security read (token audience, SQL auth) and Chris's go |
 
 ## Execution plan
 

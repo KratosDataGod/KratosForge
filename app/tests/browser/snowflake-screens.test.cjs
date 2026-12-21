@@ -129,12 +129,14 @@ test("3a: a table's rows, size, owner, clustering and columns, read with SHOW an
   assert.match(await d.locator("h2").textContent(), /^SALES_DB\.PUBLIC\.ORDERS$/);
   assert.deepStrictEqual(await d.locator("dl dt, dl dd").allTextContents(),
     ["Rows", "48,213,904", "Size", "3.1 GB", "Owner", "SYSADMIN", "Created", "2025-03-14", "Clustered by", "(ORDER_DATE)"]);
-  assert.match(await d.locator("h3").textContent(), /^Columns \(9\)$/);
+  assert.match(await d.locator("h3").first().textContent(), /^Columns \(9\)$/);
   const rows = await d.locator("tbody tr").evaluateAll((trs) => trs.map((tr) => [...tr.cells].map((c) => c.textContent)));
   assert.deepStrictEqual(rows.slice(0, 4), [["ORDER_ID", "NUMBER(38,0)", "No", ""], ["CUSTOMER_ID", "NUMBER(38,0)", "No", ""],
     ["ORDER_DATE", "DATE", "No", ""], ["AMOUNT", "NUMBER(12,2)", "Yes", "Gross, in USD"]]);
   assert.match(rows[4][0], /^… 5 more/);
-  assert.deepStrictEqual(await d.locator(".sf-btns button").allTextContents(), ["Copy name", "Copy a SELECT"]);
+  // WR-1091 (Preview): Open in SQL editor and Preview rows on the connection's warehouse; nothing runs until a click.
+  assert.deepStrictEqual(await d.locator(".sf-btns button").allTextContents(), ["Open in SQL editor", "Copy name", "Copy a SELECT"]);
+  assert.deepStrictEqual(await d.locator(".sql-platform-preview button").allTextContents(), ["Preview rows"]);
   assert.match(await shown().locator(".sf-tree").textContent(), /Tables2\+.*ORDERS.*CUSTOMERS.*More….*Views1.*V_ORDERS_DAILY/);
   assert.ok(!app.calls.some((c) => /snowflake_(history|credits)/.test(c.method)), "nothing ran on a warehouse");
   await shot("3a-sf-table.png");

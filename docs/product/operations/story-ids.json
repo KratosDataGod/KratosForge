@@ -19,7 +19,7 @@
       "workstream": "local-exec",
       "blocks": [{"first": "WR-190", "last": "WR-199"}, {"first": "WR-1050", "last": "WR-1059"}],
       "next": "WR-1055",
-      "note": "WR-190 to WR-199 inside Local engine's WR-100 to WR-199 block, all used (WR-199 = #4035). WR-1050 to WR-1059 granted by the Orchestrator 12-19; WR-1050 = window aggregate with FILTER refused. WR-1051 = #4077, WR-1052 = #4081, WR-1053 = higher-order F functions with Python lambdas, WR-1054 = more F wrappers and SQL-path value fixes."
+      "note": "WR-190 to WR-199 inside Local engine's WR-100 to WR-199 block, all used (WR-199 = #4035). WR-1050 to WR-1059 granted by the Orchestrator 12-19; WR-1050 = window aggregate with FILTER refused. WR-1051 = PySpark functions DuckDB's Spark API lacks (#4077), WR-1052 = #4081, WR-1053 = higher-order F functions with Python lambdas, WR-1054 = more F wrappers and SQL-path value fixes."
     },
     {
       "key": "notebook-parity",

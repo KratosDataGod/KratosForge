@@ -338,7 +338,7 @@ def _ansi_divisions(statement: exp.Expression) -> exp.Expression:
     return cast(exp.Expression, holder.expressions[0])
 
 
-_DIVIDEND, _DIVISOR, _PMOD_N = spark_decimals.READ_ONCE_MARKS
+_DIVIDEND, _DIVISOR, _PMOD_N, _PMOD_A = spark_decimals.READ_ONCE_MARKS
 _DIVISION_NUMBER, _PMOD_NUMBER = "kf_division_number", "kf_pmod_number"
 # The checks _ansi_divisions and _pmod leave for _read_once_forms: DuckDB has no such function, so a CASE that
 # lost its mark on the way would stop with an error rather than answer without its check.
@@ -355,22 +355,23 @@ _READ_ONCE: dict[str, tuple[str, str, tuple[tuple[str, tuple[str, ...]], ...]]] 
                   _DIVISION_NUMBER, ((_DIVIDEND, ("n", "kf_z")), (_DIVISOR, ("d", "kf_z")))),
     # Spark's MathUtils.pmod: the remainder r = a % n, moved by the divisor only when it's negative: (r + n) % n.
     # r is pmod's own %, as the passes typed it (a FLOAT widened, a decimal's scale); a zero divisor makes it NULL
-    # with ANSI mode off, and stops with it on, as Spark's
-    _PMOD_CHECK: (("LIST_TRANSFORM([fj_arg0], kf_pn -> LIST_TRANSFORM([fj_arg1], kf_pr -> CASE WHEN kf_pr < 0 "
-                   "THEN (kf_pr + kf_pn) % NULLIF(kf_pn, 0) ELSE kf_pr END)[1])[1]"),
-                  _PMOD_NUMBER, ((_PMOD_N, ("kf_pn",)),)),
+    # with ANSI mode off, and stops with it on, as Spark's. The dividend is bound with n, outside every lambda: in
+    # a lambda's body, a nested pmod made DuckDB 2.0 take memory exponentially in the depth (16 levels, ~10 GB)
+    _PMOD_CHECK: (("LIST_TRANSFORM([{'a': fj_arg0, 'n': fj_arg1}], kf_p -> LIST_TRANSFORM([fj_arg2], kf_pr -> "
+                   "CASE WHEN kf_pr < 0 THEN (kf_pr + kf_p.n) % NULLIF(kf_p.n, 0) ELSE kf_pr END)[1])[1]"),
+                  _PMOD_NUMBER, ((_PMOD_A, ("a", "kf_p")), (_PMOD_N, ("n", "kf_p")))),
 }
 
 
 def _pmod(a: exp.Expression, n: exp.Expression) -> exp.Expression:
     """pmod(a, n) as a CASE holding (a) % (n), typed by spark_decimals by Spark's Remainder rule; _read_once_forms
-    writes out the rest, reading n and the remainder once each. Its template named n five times, so nested pmod
+    writes out the rest, reading a, n and the remainder once each. Its template named n five times, so nested pmod
     grew exponentially."""
     number = next(_READ_ONCE_NUMBERS)
-    n = exp.paren(n)
-    n.meta[_PMOD_N] = number
+    a, n = exp.paren(a), exp.paren(n)
+    a.meta[_PMOD_A], n.meta[_PMOD_N] = number, number
     written = exp.Case(ifs=[exp.If(this=exp.Anonymous(this=_PMOD_CHECK), true=exp.Null())],
-                       default=exp.Mod(this=exp.paren(a), expression=n))
+                       default=exp.Mod(this=a, expression=n))
     written.meta[SPARK_FUNCTION] = "PMOD"  # spark_decimals types pmod by Spark's Remainder rule
     written.meta[_PMOD_NUMBER] = number
     return written

@@ -426,12 +426,14 @@ def _repeated_args_once(tree: exp.Expression) -> None:
     LIST_TRANSFORM over a list of them, and the function reads them by name, so its SQL grows by a fixed amount
     at each nesting level (as _length_once does for LENGTH). Innermost first, so each level wraps the level
     below once. The values sit outside the lambda, where DuckDB allows a subquery or an aggregate."""
-    for node in reversed(list(tree.find_all(*_REPEATED_SLOTS))):  # _cheap ones stay as written
+    # each lambda is named by its place in this walk, not by _height, which walks the whole subtree at each
+    # level and made the rewrite time grow with the square of the depth
+    for place, node in enumerate(reversed(list(tree.find_all(*_REPEATED_SLOTS)))):  # _cheap ones stay as written
         slots = [slot for slot in _REPEATED_SLOTS[type(node)]
                  if isinstance(node.args.get(slot), exp.Expression) and not _cheap(node.args[slot])]
         if not slots:
             continue
-        name = f"__sf_rep{_height(node)}"
+        name = f"__sf_rep{place}"
         values = [node.args[slot] for slot in slots]
         if len(slots) == 1:
             listed = "__sf_value0"
@@ -446,15 +448,17 @@ def _repeated_args_once(tree: exp.Expression) -> None:
         node.replace(holder)
         for slot, read in zip(slots, reads, strict=True):
             node.set(slot, read)
-        _swap(once, "__sf_body", node)
-        for j, value in enumerate(values):
-            _swap(once, f"__sf_value{j}", value)
+        # marked while ``once`` is only the template: after the swaps it holds every level below, and walking
+        # that at each level made the rewrite time grow with the square of the depth
         for ident in once.find_all(exp.Identifier):
             if ident.name == name:
                 ident.meta[_OWN_LAMBDA] = True  # this PC's own, not the person's (_refuse_lambda_clashes)
         for lambda_ in once.find_all(exp.Lambda):
             if lambda_.expressions and lambda_.expressions[0].name == name:
                 lambda_.meta[_OWN_LAMBDA] = True
+        _swap(once, "__sf_body", node)
+        for j, value in enumerate(values):
+            _swap(once, f"__sf_value{j}", value)
         holder.replace(once)
 
 

@@ -642,6 +642,12 @@ function renderUpdateBanner() {
 
 // ---------- What's new ----------
 
+// Whether this PC has started KratosForge before: the build it last announced (or, on its first
+// start, quietly marked) is kept in fd.whatsnew.seen. Unreadable storage counts as an earlier start.
+function whatsNewSeen() {
+  try { return !!localStorage.getItem("fd.whatsnew.seen"); } catch { return true; }
+}
+
 // After an update, the release notes of the build now running, once. From the account menu,
 // whenever asked. Below the notes, everything that reached main in the 30 days before the build
 // (version.json "history", newest first): the 10 newest show, the rest behind Show more.
@@ -729,6 +735,10 @@ function showRenameSplash(then = () => {}, asked = false) {
   try { seen = localStorage.getItem(RENAME_SEEN) === "1"; } catch { /* show it */ }
   if (seen && !asked) return false;
   try { localStorage.setItem(RENAME_SEEN, "1"); } catch { /* shown again next start */ }
+  // A first start on this PC is an install, not an update: someone new never knew the old name and
+  // has nothing "where you left it", so it stays quiet, as the update splash does. Every start after
+  // the first has fd.whatsnew.seen (showUpdateSplash keeps it).
+  if (!asked && !whatsNewSeen()) return false;
   const done = () => { closeDialog(); then(); };
   forgeSplash({
     kicker: [h("s", {}, "Fabric Desktop"), " is now"],

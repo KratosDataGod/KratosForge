@@ -114,6 +114,8 @@ def hook_sources() -> dict[str, dict[str, set[str]]]:
             ref = f"{pack}/{ex['id']}"
             kind = "draft" if ex.get("status") != "live" else kind_of.get(ex["class"], "practice")
             out[ref] = {kind: {ref}}
+            if ex.get("extra"):   # beyond the exam bullets: never makes an objective count as practised (WR-882)
+                continue
             for o in ex.get("objectives") or []:
                 out.setdefault(f"{pack}:{o}", {}).setdefault(kind, set()).add(ref)
     return out

@@ -171,12 +171,14 @@ async function sqlPlatformOpenTable(ref, parts) {
 async function sqlPlatformPreview(box, ref, parts) {
   const p = SQL_PLATFORMS[ref.kind];
   const show = (...nodes) => box.replaceChildren(...nodes);  // the box is kept across the page's redraws
-  // focus: after a keyboard press, the button that started the read is gone, so focus moves to what replaced it.
+  // The button that started a read is replaced, so focus moves to what replaced it, unless the person has
+  // moved elsewhere on the page while the read ran.
+  const take = (el) => { const a = document.activeElement; if (box.isConnected && (!a || a === document.body || box.contains(a))) el.focus(); };
   const ask = (focus = false) => {
     const go = btn("Preview rows", null, () => read(), "tool primary");
     show(h("div", { class: "sql-platform-ask" },
       h("p", { class: "muted-text" }, `Preview reads the first 100 rows with one query on ${p.place} ${ref.name}, so it asks first.`), go));
-    if (focus) go.focus();
+    if (focus) take(go);
   };
   async function read() {
     show(loading(`Reading the first 100 rows on ${ref.name}…`));
@@ -197,12 +199,12 @@ async function sqlPlatformPreview(box, ref, parts) {
       h("div", { class: "table-wrap sql-platform-rows" }, h("table", { class: "list" },
         h("thead", {}, h("tr", {}, page.columns.map((c) => h("th", { title: c.type || "" }, c.name)))),
         h("tbody", {}, page.rows.map((r) => h("tr", {}, r.map((v) => h("td", {}, cellText(v)))))))));
-      if (box.isConnected) again.focus();
-      announce(`Read ${page.rows.length.toLocaleString()} row${page.rows.length === 1 ? "" : "s"} on ${ref.name}`);
+      take(again);
+      announce(`Showing ${page.rows.length.toLocaleString()} row${page.rows.length === 1 ? "" : "s"} from ${ref.name}`);
     } catch (err) {
       const retry = btn("Try again", "sync", () => read(), "tool outline small");
       show(h("div", { class: "output error", role: "alert" }, String(err.message || err).replace(/^Error: /, "")), retry);
-      if (box.isConnected) retry.focus();
+      take(retry);
     }
   }
   ask();

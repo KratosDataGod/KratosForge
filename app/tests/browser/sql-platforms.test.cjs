@@ -104,6 +104,11 @@ test("Runs on lists this page's lakehouse and each platform connection with a wa
 
 test("the first run asks, naming the warehouse, account, role and what resuming costs; Cancel sends nothing", { skip }, async () => {
   app.calls.length = 0;
+  await page().evaluate(() => {  // every announcement, so a declined run can be shown never to say "Query running"
+    window.saidLog = [];
+    new MutationObserver(() => { const t = document.getElementById("announce").textContent; if (t) window.saidLog.push(t); })
+      .observe(document.getElementById("announce"), { childList: true, characterData: true, subtree: true });
+  });
   await setSql("SELECT region, SUM(amount) AS revenue\nFROM ANALYTICS.SALES.ORDERS\nGROUP BY region\nORDER BY revenue DESC;");
   await page().getByRole("button", { name: "Run", exact: true }).click();
   await dialog().waitFor();
@@ -119,6 +124,7 @@ test("the first run asks, naming the warehouse, account, role and what resuming 
   await settled();
   assert.deepStrictEqual(calls("platform_sql_start").map((p) => !!p.confirmed), [false], "only the question went to the engine");
   await page().waitForFunction(() => document.getElementById("announce").textContent === "Query not run");
+  assert.ok(!(await page().evaluate(() => window.saidLog)).includes("Query running"), "nothing was sent, so nothing was said to run");
 });
 
 test("after the confirm the rows come back as any run's, and platform text is drawn as text", { skip }, async () => {
@@ -232,7 +238,7 @@ test("a Snowflake table opens in the SQL editor and previews rows after a click"
   await dialog().getByRole("button", { name: "Run on ANALYST_WH" }).click();
   await d.locator(".sql-platform-rows table").waitFor();
   await page().waitForFunction(() => document.activeElement?.textContent === "Refresh");
-  await page().waitForFunction(() => document.getElementById("announce").textContent === "Read 3 rows on ANALYST_WH");
+  await page().waitForFunction(() => document.getElementById("announce").textContent === "Showing 3 rows from ANALYST_WH");
   assert.deepStrictEqual(calls("platform_sql_preview").at(-1).parts, ["ANALYTICS", "SALES", "ORDERS"]);
   assert.match(await d.locator(".sql-platform-preview").textContent(), /First 3 rows, read on ANALYST_WH as role ANALYST at .*Not cached\./);
   await shot("3b-rows.png");

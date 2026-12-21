@@ -94,8 +94,8 @@ def wider(a: Kind, b: Kind, ansi: bool = False) -> Kind | None:
         return ("timestamp",)
     if "text" in (a[0], b[0]):
         other = b if a[0] == "text" else a
-        if other[0] == "days":
-            return None  # an interval and text: Databricks SQL stops (Spark SQL's is left, _days_beside_text)
+        if other[0] == "days":  # an interval and text: Databricks SQL stops, Spark SQL writes it as text
+            return None if ansi else ("text",)
         if ansi:
             return _ANSI_FROM_TEXT.get(other[0], other)
         return None if other[0] in ("bool", "binary") else ("text",)
@@ -217,6 +217,8 @@ def _converted(value: exp.Expr, have: Kind, want: Kind) -> exp.Expr:
               else spark_decimal_cast(_LAMBDA, want[1], want[2], "ansi"))
         return exp.paren(_with_args(f"(LIST_TRANSFORM([fj_arg0], {_LAMBDA} -> {to}))[1]", [cast(Any, value)]))
     if want[0] == "text":
+        if have[0] == "days":  # a date minus a date as Spark writes an INTERVAL DAY (WR-1161)
+            return exp.paren(_with_args("PRINTF('INTERVAL ''%d'' DAY', fj_arg0)", [cast(Any, value)]))
         if have[0] in ("double", "float", "timestamp"):
             # spark_text_cast names its value several times: it is read once, through a lambda.
             return exp.paren(_with_args(f"(LIST_TRANSFORM([fj_arg0], {_LAMBDA} -> {spark_text_cast(_LAMBDA)}))[1]",
@@ -248,12 +250,6 @@ def _variant_stop(node: exp.Expr) -> bool:
     ifs = node.args.get("ifs") or [] if isinstance(node, exp.Case) else []
     stop = ifs[0].args.get("true") if len(ifs) == 1 else None
     return isinstance(stop, exp.Anonymous) and stop.name.lower() == "error" and node.args.get("default") is not None
-
-
-def _days_beside_text(kinds: list[Kind]) -> bool:
-    """A date minus a date (an INTERVAL DAY in Spark) beside text: Spark SQL writes it as Spark's interval text,
-    which isn't written here, so it's left as it was (known limitation)."""
-    return any(k[0] == "days" for k in kinds) and any(k[0] == "text" for k in kinds)
 
 
 def _complex_mix(kinds: list[Kind]) -> bool | None:
@@ -363,7 +359,7 @@ def _call_types(node: exp.Expr, copies: dict[int, exp.Expr], ansi: bool = False)
         return
     known = cast(list[Kind], kinds)
     mix = _complex_mix(known)
-    if mix is None or (not ansi and _days_beside_text(known)):
+    if mix is None:
         return
     if mix:  # in spark_coercion's words, which some calls reach first (nvl, CASE with a map: not all of them)
         raise _no_one_type(_CALL_WORDS[type(node)], known)
@@ -423,7 +419,7 @@ def _set_types(node: exp.SetOperation, copies: dict[int, exp.Expr], nested: bool
             widened.append(None)
             continue
         mix = _complex_mix([a, b])
-        if mix is None or (not ansi and _days_beside_text([a, b])):
+        if mix is None:
             widened.append(None)
             continue
         want = None if mix else wider(a, b, ansi)

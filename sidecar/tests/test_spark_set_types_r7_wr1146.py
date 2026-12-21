@@ -225,3 +225,29 @@ def test_decimal_arithmetic_beside_another_value_has_sparks_decimal_type(session
     # Fuzz round 7 re-run: i + 0.5 was typed a DOUBLE (sqlglot) and m * 1.5 decimal(12,2); Spark's DecimalPrecision
     # gives decimal(12,1) and decimal(13,3)
     assert _query(session, sql, dialect) == want
+
+
+@pytest.mark.parametrize("sql, want", [
+    ("SELECT string(r) FROM (SELECT dt - dt AS r FROM t UNION ALL SELECT 'a')", [["INTERVAL '0' DAY"], ["a"]]),
+    ("SELECT string(r) FROM (SELECT date_sub(dt, 3) - dt AS r FROM t UNION ALL SELECT 'a')",
+     [["INTERVAL '-3' DAY"], ["a"]]),
+    ("SELECT string(r) FROM (SELECT dt - dt AS r FROM t UNION ALL SELECT concat(s, 'x') FROM t)",
+     [["INTERVAL '0' DAY"], ["é1x"]]),
+    ("SELECT r FROM (SELECT dt - dt AS r FROM t INTERSECT ALL SELECT coalesce(i, '9') FROM t)", []),
+    ("SELECT coalesce(dt - dt, 'x') FROM t", [["INTERVAL '0' DAY"]]),
+])
+def test_spark_sql_writes_a_date_difference_beside_text_as_spark_does(session, sql, want):
+    # WR-1161: it was DuckDB's '0' (a whole number), so INTERSECT ALL matched '9'-style text Spark doesn't
+    assert _query(session, sql, "spark") == want
+
+
+def test_spark_sql_date_difference_beside_text_is_text_in_a_distinct_union(session):
+    got = _query(session, "SELECT r FROM (SELECT dt - dt AS r FROM t UNION SELECT 'a')", "spark")
+    assert sorted(got) == [["INTERVAL '0' DAY"], ["a"]]
+
+
+@pytest.mark.parametrize("dialect", ["spark", "databricks"])
+def test_a_date_difference_text_and_a_boolean_stop(session, dialect):
+    # three branches: the first two are text in Spark SQL, which a boolean beside it stops on (fuzz round 7)
+    sql = "SELECT string(r) FROM (SELECT dt - dt AS r FROM t UNION ALL SELECT 'a' UNION ALL SELECT true)"
+    _stops(_query(session, sql, dialect), "INCOMPATIBLE_COLUMN_TYPE")

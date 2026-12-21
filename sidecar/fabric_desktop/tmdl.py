@@ -73,10 +73,12 @@ OBJECTS: dict[str, tuple[str, str | None]] = {
 }
 # Objects with no name that may carry a default expression and properties.
 SINGLE = {"formatStringDefinition": "expression", "detailRowsDefinition": "expression",
-          "linguisticMetadata": "content"}
+          "dataCoverageDefinition": "expression", "noSelectionExpression": "expression",
+          "multipleOrEmptySelectionExpression": "expression", "linguisticMetadata": "content"}
 CULTURES = ("culture", "cultureInfo")
 # "ref <keyword> <name>" lines in model.tmdl whose order the reader keeps, and the collection each orders.
-ORDERED_REFS = {"table": "tables", "culture": "cultures", "cultureInfo": "cultures"}
+ORDERED_REFS = {"table": "tables", "culture": "cultures", "cultureInfo": "cultures", "role": "roles",
+                "perspective": "perspectives"}
 # Translations: TMDL repeats the model's tree under ``translations`` with plain property names, where TMSL's
 # ``translations.model`` tree has ``translated...`` ones. These are the properties a translation has
 # (Microsoft's TMDL reference) and the collections each translated object holds.
@@ -499,7 +501,10 @@ _PERSPECTIVE_KINDS = {("perspective", "tables"): "perspectiveTable", ("perspecti
 _KINDS = {coll: kind for kind, (coll, _) in OBJECTS.items() if coll and not kind.startswith("perspective")}
 _KINDS["perspectives"] = "perspective"
 _KINDS["cultures"] = "culture"  # how a report names one; the files say cultureInfo, as Power BI Desktop writes
-_EXPRESSION_KEYS = {"expression", "filterExpression", "query", "description"}
+# Properties written after "=", as Microsoft's TMDL reference has every expression (a partition's one-line source,
+# a KPI's, a refresh policy's), even on one line: ":" is only for values that aren't expressions.
+_EXPRESSION_KEYS = {"expression", "filterExpression", "query", "description", "source", "targetExpression",
+                    "statusExpression", "trendExpression", "sourceExpression", "pollingExpression"}
 # Model collections that get files of their own, as Fabric and Power BI projects lay them out.
 _FILES = {"tables": "tables", "roles": "roles", "perspectives": "perspectives"}
 _ONE_FILE = {"relationships": "relationships.tmdl", "expressions": "expressions.tmdl", "dataSources": "dataSources.tmdl"}
@@ -874,6 +879,10 @@ def _from_bim(bim: dict[str, Any], culture_refs: list[str] | None = None) -> tup
         for t in split.get("tables") or []:
             if isinstance(t, dict) and isinstance(t.get("name"), str):
                 lines.append(f"ref table {quote(t['name'])}")
+        for key, word in (("roles", "role"), ("perspectives", "perspective")):  # their order, as for tables
+            named = [o["name"] for o in split.get(key) or [] if isinstance(o, dict) and isinstance(o.get("name"), str)]
+            if len(named) > 1:
+                lines.extend(f"ref {word} {quote(n)}" for n in named)
         if culture_refs is None:
             culture_refs = [c["name"] for c in cultures or [] if isinstance(c, dict) and isinstance(c.get("name"), str)]
         for c in culture_refs:  # the cultures' order, which TMSL keeps and the reader above reads

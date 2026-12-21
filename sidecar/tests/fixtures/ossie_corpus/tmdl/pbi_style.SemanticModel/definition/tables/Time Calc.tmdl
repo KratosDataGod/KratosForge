@@ -1,0 +1,34 @@
+table 'Time Calc'
+	lineageTag: t-tc
+
+	calculationGroup
+		precedence: 10
+		noSelectionExpression = SELECTEDMEASURE()
+		multipleOrEmptySelectionExpression = BLANK()
+			formatStringDefinition = "0"
+
+		calculationItem Current = SELECTEDMEASURE()
+
+		calculationItem YTD =
+				CALCULATE(
+				    SELECTEDMEASURE(),
+				    DATESYTD('Date'[Date])
+				)
+			formatStringDefinition = SELECTEDMEASUREFORMATSTRING()
+
+		calculationItem 'Prior "Year"' = CALCULATE(SELECTEDMEASURE(), SAMEPERIODLASTYEAR('Date'[Date]))
+
+	column Period
+		dataType: string
+		lineageTag: c-period
+		summarizeBy: none
+		sourceColumn: Name
+		sortByColumn: Ordinal
+
+	column Ordinal
+		dataType: int64
+		formatString: 0
+		lineageTag: c-ord
+		summarizeBy: sum
+		sourceColumn: Ordinal
+

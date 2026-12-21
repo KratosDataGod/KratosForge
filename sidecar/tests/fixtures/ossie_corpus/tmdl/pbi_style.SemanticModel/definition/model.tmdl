@@ -1,0 +1,28 @@
+model Model
+	culture: en-US
+	defaultPowerBIDataSourceVersion: powerBI_V3
+	discourageImplicitMeasures
+	sourceQueryCulture: en-US
+	dataAccessOptions
+		legacyRedirects
+		returnErrorValuesAsNull
+
+annotation __PBI_TimeIntelligenceEnabled = 0
+
+annotation PBI_QueryOrder = ["Sales","Date"]
+
+annotation PBIDesktopVersion = 2.130.754.0 (24.06)
+
+ref table Sales
+ref table Date
+ref table 'Time Calc'
+
+ref perspective Finance
+ref perspective Executive
+
+ref role Readers
+ref role Admins
+
+ref cultureInfo en-US
+ref cultureInfo fr-FR
+

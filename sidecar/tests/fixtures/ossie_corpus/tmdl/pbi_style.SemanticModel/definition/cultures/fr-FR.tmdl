@@ -1,0 +1,15 @@
+cultureInfo fr-FR
+
+	translations
+		model Model
+			table Sales
+				caption: Ventes
+				description: Une ligne par vente
+				column Amount
+					caption: Montant
+				measure 'Total Sales'
+					caption: Ventes totales
+					displayFolder: Indicateurs
+			perspective Finance
+				caption: Finances
+

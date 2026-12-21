@@ -115,11 +115,24 @@ def _drive_type(root: str) -> int:
 _GLOBALROOT = ("\\\\?\\GLOBALROOT\\", "\\\\.\\GLOBALROOT\\", "\\??\\GLOBALROOT\\")
 
 
-def folder_on_this_pc(text: str, drive_type: Callable[[str], int] | None = None) -> bool | None:
+def _volume_root(path: str) -> str | None:
+    """The root of the volume that holds ``path`` (GetVolumePathNameW): ``C:\\`` for most folders, but the
+    mount folder itself (``C:\\mnt\\usb\\``) for a folder on a drive mounted into a folder. None if Windows
+    can't say. The path needn't exist: Windows walks up to the part that does."""
+    import ctypes
+    buf = ctypes.create_unicode_buffer(32768)
+    if not ctypes.windll.kernel32.GetVolumePathNameW(path, buf, len(buf)):  # type: ignore[attr-defined]
+        return None
+    return buf.value or None
+
+
+def folder_on_this_pc(text: str, drive_type: Callable[[str], int] | None = None,
+                      volume_root: Callable[[str], str | None] | None = None) -> bool | None:
     """Whether the folder ``text`` names is on a drive inside this PC (WR-449): False for a share, in any
     form, or a drive letter Windows reports as removable, a network drive, a CD or a RAM disk; True for a
     fixed drive; None when it can't tell (an empty or relative path, a drive with no root, or not
-    Windows), which warns of nothing. Reads only; the folder needn't exist."""
+    Windows), which warns of nothing. A drive mounted into a folder of a fixed drive (C:\\mnt\\usb) goes by
+    what that mounted drive is, not C:. Reads only; the folder needn't exist."""
     raw = str(text or "").strip()
     if raw.replace("/", "\\").upper().startswith(_GLOBALROOT):
         return False  # a device path (\\?\GLOBALROOT\Device\Mup\server\share) may reach a share too
@@ -134,8 +147,19 @@ def folder_on_this_pc(text: str, drive_type: Callable[[str], int] | None = None)
         if sys.platform != "win32":
             return None
         drive_type = _drive_type
+    if volume_root is None and sys.platform == "win32":
+        volume_root = _volume_root
+    root = f"{text[:2]}\\"
     try:
-        kind = drive_type(f"{text[:2]}\\")
+        found = volume_root(text) if volume_root is not None else None
+    except (OSError, AttributeError, ValueError):
+        found = None
+    if found:
+        if win_paths.is_share(found) or found.replace("/", "\\").upper().startswith(_GLOBALROOT):
+            return False
+        root = found if found.endswith(("\\", "/")) else found + "\\"
+    try:
+        kind = drive_type(root)
     except (OSError, AttributeError):
         return None
     if kind in (0, 1):  # unknown, or no such root

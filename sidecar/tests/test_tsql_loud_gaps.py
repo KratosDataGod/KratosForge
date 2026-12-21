@@ -294,7 +294,7 @@ REFUSED_IN_THE_DOCS = {
     "TODATETIMEOFFSET": "SELECT TODATETIMEOFFSET(SYSUTCDATETIME(), '+01:00')",
     "CURRENT_TIMEZONE": "SELECT CURRENT_TIMEZONE()",
     "JARO_WINKLER_SIMILARITY": "SELECT JARO_WINKLER_SIMILARITY('Colour', 'Color')",
-    "HASHBYTES": "SELECT HASHBYTES('SHA2_256', 'a')",
+    "HASHBYTES": "SELECT HASHBYTES('SHA2_512', 'a')",  # WR-1032: MD5, SHA1 and SHA2_256 run
     "CURRENT_USER": "SELECT CURRENT_USER",
     "USER": "SELECT USER",
     "SESSION_USER": "SELECT SESSION_USER",
@@ -428,12 +428,11 @@ def test_timefromparts_takes_fractions_from_a_column(engine):
     assert first(engine, "SELECT DATEPART(millisecond, TIMEFROMPARTS(1, 2, s, f, 3)) FROM dbo.parts") == 250
 
 
-@pytest.mark.parametrize("sql", ["SELECT HASHBYTES('MD5', 'a')", "SELECT HASHBYTES('SHA1', 'a')",
-                                 "SELECT CASE WHEN HASHBYTES('MD5', 'a') = 0x0CC175B9C0F1B6A831C399E269772661 THEN 1 END",
-                                 "SELECT id FROM dbo.orders WHERE SUSER_SNAME() = 'x'"])
+@pytest.mark.parametrize("sql", ["SELECT id FROM dbo.orders WHERE SUSER_SNAME() = 'x'"])
 def test_a_function_duckdb_has_with_another_meaning_is_refused_by_name(engine, sql):
-    """WR-203: each of these gave another answer here (hex text for HASHBYTES' bytes, the engine's user name)."""
-    with pytest.raises(Exception, match="local engine: (HASHBYTES|CURRENT_USER) isn't mapped yet"):
+    """WR-203: these gave another answer here (the engine's user name). HASHBYTES, which gave hex text, runs as T-SQL's
+    bytes from WR-1032 (test_tsql_hashbytes_values)."""
+    with pytest.raises(Exception, match="local engine: CURRENT_USER isn't mapped yet"):
         engine.execute(sql, dialect="tsql")
 
 

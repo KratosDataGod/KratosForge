@@ -374,13 +374,18 @@ def _wider_interval(a: Type, b: Type) -> Type | None:
     return None
 
 
-def _wider_decimal(a: Type, b: Type) -> Type | None:
+def _wider_decimal(a: Type, b: Type, whole_first: bool = False) -> Type | None:
+    """``whole_first``: Databricks SQL's, as Spark 4 widens decimals past 38 digits (boundedPreferIntegralDigits):
+    the whole digits are kept and the scale gives way, so a BIGINT with a decimal(38, 20) is a decimal(38, 18)
+    (WR-1065). Spark 3.5, as Fabric runs it, keeps the scale."""
     if a[0] == b[0] == "interval":
         return _wider_interval(a, b)
     if a[0] in ("dec", "int") and b[0] in ("dec", "int") and "dec" in (a[0], b[0]):
         da, db = cast(Type, _as_decimal(a)), cast(Type, _as_decimal(b))
         scale = max(da[2], db[2])
         whole = max(da[1] - da[2], db[1] - db[2])
+        if whole_first and whole + scale > 38:
+            return ("dec", 38, max(38 - whole, 0))
         return ("dec", min(whole + scale, 38), min(scale, 38))
     if {a[0], b[0]} in ({"dec", "double"}, {"dec", "float"}):
         return ("double",)
@@ -406,7 +411,7 @@ def _ansi_wider(a: Type, b: Type) -> Type | None:
     """AnsiTypeCoercion's wider type, for Databricks SQL: a string takes the other value's type (array(1, '2') is
     an array<bigint>, array(true, 'true') an array<boolean>), and a boolean, a date or a binary next to a number has
     no type, as with ANSI off (WR-979)."""
-    found = _tightest(a, b) or _wider_decimal(a, b)
+    found = _tightest(a, b) or _wider_decimal(a, b, whole_first=True)
     if found is not None:
         return found
     if a[0] == "string" and b[0] not in ("array", "map", "interval"):
@@ -600,6 +605,9 @@ def spark_coercions(statement: exp.Expr, conn: Any, schema: MappingSchema | None
                         plans[(gid, index)] = steps
                     continue
                 _ansi_check(kind, what, code, ordered)
+                if kind == _WIDER and not (arrays_only and not any(t[0] in ("array", "map") for t in ordered)):
+                    # decimals past 38 digits keep their whole digits (Spark 4); DuckDB widens the rest as ANSI does
+                    plans.update({(gid, i): [step] for i, step in _whole_first_plan(ordered).items()})
                 continue
             if arrays_only and not any(t[0] in ("array", "map") for t in ordered):
                 continue  # plain values: spark_branch_types' to type (it runs first, so retyping them here too
@@ -622,6 +630,18 @@ def spark_coercions(statement: exp.Expr, conn: Any, schema: MappingSchema | None
             node.meta.pop(_KEY, None)
             node.meta.pop(_CALL, None)
     return statement
+
+
+def _whole_first_plan(types: list[Type]) -> dict[int, tuple[Type, Type]]:
+    """Databricks SQL's casts for values whose wider type is a decimal past 38 digits: Spark 4 keeps the whole
+    digits there (decimal(38, 18) for a BIGINT with a decimal(38, 20)), where DuckDB, as Spark 3.5, keeps the scale
+    and stopped on 9223372036854775807 in array(l, d) (WR-1065). Empty when Spark 3.5's type is the same."""
+    if any(t[0] == "other" for t in types):
+        return {}
+    common, kept = _common(types, _ansi_wider), _common(types, _wider)
+    if common is None or common == kept or not _has_decimal(common):
+        return {}
+    return {i: (t, common) for i, t in enumerate(types) if t != common and t[0] != "null"}
 
 
 def _ansi_check(kind: str, what: str, code: str, types: list[Type]) -> None:

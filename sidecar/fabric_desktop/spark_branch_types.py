@@ -83,8 +83,13 @@ def wider(a: Kind, b: Kind, ansi: bool = False) -> Kind | None:
         if "float" in (a[0], b[0]):
             return ("float",)
         (p1, s1), (p2, s2) = _as_decimal(a), _as_decimal(b)
-        scale = max(s1, s2)
-        return ("decimal", min(max(p1 - s1, p2 - s2) + scale, MAX), min(scale, MAX))  # DecimalType.bounded
+        scale, whole = max(s1, s2), max(p1 - s1, p2 - s2)
+        if ansi and whole + scale > MAX:
+            # Databricks SQL, as Spark 4 (DecimalType.boundedPreferIntegralDigits): the whole digits are kept and
+            # the scale gives way, so a BIGINT with a decimal(38, 20) is a decimal(38, 18), not decimal(38, 20),
+            # which turned 9223372036854775807 into NULL (WR-1065)
+            return ("decimal", MAX, max(MAX - whole, 0))
+        return ("decimal", min(whole + scale, MAX), min(scale, MAX))  # DecimalType.bounded
     if {a[0], b[0]} == {"date", "timestamp"}:
         return ("timestamp",)
     if "text" in (a[0], b[0]):

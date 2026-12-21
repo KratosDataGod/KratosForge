@@ -115,12 +115,15 @@ function sqlPlatformConfirm(ref, ask, why = null) {
     let settled = false;
     const box = ask.remember === false ? null : h("input", { type: "checkbox" });
     const done = (ok) => { if (settled) return; settled = true; const r = { ok, remember: !!box?.checked }; closeDialog(); resolve(r); };
+    const cancel = btn("Cancel", null, () => done(false), "tool outline");
     showDialog(`Run on ${name}?`, h("div", { class: "sf-confirm sql-platform-confirm" }, why, lead,
       h("ul", { class: "gate-list" }, items.map((t) => h("li", {}, t))),
       box ? h("label", { class: "check" }, box, "Don't ask again for this warehouse on this PC")
         : h("p", { class: "muted-text small" }, "Your organization asks for this every time.")),
-    [btn("Cancel", null, () => done(false), "tool outline"), btn(`Run on ${name}`, null, () => done(true), "tool primary")],
+    [cancel, btn(`Run on ${name}`, null, () => done(true), "tool primary")],
     () => { if (!settled) { settled = true; resolve({ ok: false, remember: false }); } });
+    // Focus starts on Cancel, not on Don't ask again, so a stray Space can't opt the person out.
+    if (cancel.isConnected) cancel.focus();
   });
 }
 
@@ -168,15 +171,19 @@ async function sqlPlatformOpenTable(ref, parts) {
 async function sqlPlatformPreview(box, ref, parts) {
   const p = SQL_PLATFORMS[ref.kind];
   const show = (...nodes) => box.replaceChildren(...nodes);  // the box is kept across the page's redraws
-  const ask = () => show(h("div", { class: "sql-platform-ask" },
-    h("p", { class: "muted-text" }, `Preview reads the first 100 rows with one query on ${p.place} ${ref.name}, so it asks first.`),
-    btn("Preview rows", null, () => read(), "tool primary")));
+  // focus: after a keyboard press, the button that started the read is gone, so focus moves to what replaced it.
+  const ask = (focus = false) => {
+    const go = btn("Preview rows", null, () => read(), "tool primary");
+    show(h("div", { class: "sql-platform-ask" },
+      h("p", { class: "muted-text" }, `Preview reads the first 100 rows with one query on ${p.place} ${ref.name}, so it asks first.`), go));
+    if (focus) go.focus();
+  };
   async function read() {
     show(loading(`Reading the first 100 rows on ${ref.name}…`));
     let status;
     try {
       status = await sqlPlatformStart(ref, { parts }, "platform_sql_preview");
-      if (!status) { ask(); return; }
+      if (!status) { ask(true); return; }
       while (["queued", "running", "cancelling"].includes(status.state)) {
         await new Promise((r) => setTimeout(r, 300));
         status = await rpc("sql_status", { execution: status.id });
@@ -184,14 +191,18 @@ async function sqlPlatformPreview(box, ref, parts) {
       if (status.state !== "completed") throw new Error(status.error || `The preview ${SQL_STATE[status.state]?.[1].toLowerCase() || status.state}.`);
       const page = await rpc("sql_page", { execution: status.id, offset: 0 });
       const at = timeText(Date.now());
+      const again = btn("Refresh", null, () => read(), "tool outline small", { title: "Read them again (a query on the warehouse)" });
       show(h("p", { class: "muted-text small" }, `First ${page.rows.length.toLocaleString()} rows, read on ${ref.name}${ref.role ? ` as role ${ref.role}` : ""} at ${at}. Not cached. `,
-        btn("Refresh", null, () => read(), "tool outline small", { title: "Read them again (a query on the warehouse)" })),
+        again),
       h("div", { class: "table-wrap sql-platform-rows" }, h("table", { class: "list" },
         h("thead", {}, h("tr", {}, page.columns.map((c) => h("th", { title: c.type || "" }, c.name)))),
         h("tbody", {}, page.rows.map((r) => h("tr", {}, r.map((v) => h("td", {}, cellText(v)))))))));
+      if (box.isConnected) again.focus();
+      announce(`Read ${page.rows.length.toLocaleString()} row${page.rows.length === 1 ? "" : "s"} on ${ref.name}`);
     } catch (err) {
-      show(h("div", { class: "output error", role: "alert" }, String(err.message || err).replace(/^Error: /, "")),
-        btn("Try again", "sync", () => read(), "tool outline small"));
+      const retry = btn("Try again", "sync", () => read(), "tool outline small");
+      show(h("div", { class: "output error", role: "alert" }, String(err.message || err).replace(/^Error: /, "")), retry);
+      if (box.isConnected) retry.focus();
     }
   }
   ask();

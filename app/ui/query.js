@@ -564,11 +564,11 @@ function renderQuery() {
     Object.assign(tab, { error: null, errorRetry: null, result: null, exec: null, ranNotice: "", chart: null, grid: sqlGridCarry(tab.grid),
       multi: null, old: null, ranParams: [] });
     drawResults();
-    announce("Query running");
     let status = null;
     try {
       status = await sqlPlatformStart(ref, { query });
       if (status) {
+        announce("Query running");  // only once it's sent: a confirm the person declined runs nothing
         Object.assign(tab, { exec: status, ranSql: query, ranDialect: tab.dialect });
         status = await followRun(tab, status);
       }
@@ -599,7 +599,7 @@ function renderQuery() {
       runFx(status, []);
       announce(status?.state === "completed" && !tab.error
         ? `Query succeeded: ${(status.rows ?? 0).toLocaleString()} row${status.rows === 1 ? "" : "s"}`
-        : refused ? "Query not sent" : `Query ${(SQL_STATE[status?.state]?.[1] || "failed").toLowerCase()}`);
+        : !status && !tab.error ? "Query not run" : refused ? "Query not sent" : `Query ${(SQL_STATE[status?.state]?.[1] || "failed").toLowerCase()}`);
     }
   }
 

@@ -113,9 +113,12 @@ test("the first run asks, naming the warehouse, account, role and what resuming 
   assert.match(body, /Your role still decides what the warehouse allows\. Results stay on this PC\./);
   assert.match(body, /Don't ask again for this warehouse on this PC/);
   await shot("2a-confirm.png");
+  assert.strictEqual(await page().evaluate(() => document.activeElement?.textContent), "Cancel",
+    "focus starts on Cancel, so a stray Space can't tick Don't ask again");
   await dialog().getByRole("button", { name: "Cancel" }).click();
   await settled();
   assert.deepStrictEqual(calls("platform_sql_start").map((p) => !!p.confirmed), [false], "only the question went to the engine");
+  await page().waitForFunction(() => document.getElementById("announce").textContent === "Query not run");
 });
 
 test("after the confirm the rows come back as any run's, and platform text is drawn as text", { skip }, async () => {
@@ -219,9 +222,17 @@ test("a Snowflake table opens in the SQL editor and previews rows after a click"
   await d.locator(".sql-platform-preview button").waitFor();
   assert.strictEqual(calls("platform_sql_preview").length, 0, "nothing runs until a click");
   await shot("3a-before-preview.png");
-  await d.getByRole("button", { name: "Preview rows" }).click();
+  // From the keyboard: a declined confirm gives focus back to Preview rows; after the read, focus is on
+  // Refresh and the rows are announced, as the button that started the read is gone.
+  await d.getByRole("button", { name: "Preview rows" }).focus();
+  await page().keyboard.press("Enter");
+  await dialog().getByRole("button", { name: "Cancel" }).click();
+  await page().waitForFunction(() => document.activeElement?.textContent === "Preview rows");
+  await page().keyboard.press("Enter");
   await dialog().getByRole("button", { name: "Run on ANALYST_WH" }).click();
   await d.locator(".sql-platform-rows table").waitFor();
+  await page().waitForFunction(() => document.activeElement?.textContent === "Refresh");
+  await page().waitForFunction(() => document.getElementById("announce").textContent === "Read 3 rows on ANALYST_WH");
   assert.deepStrictEqual(calls("platform_sql_preview").at(-1).parts, ["ANALYTICS", "SALES", "ORDERS"]);
   assert.match(await d.locator(".sql-platform-preview").textContent(), /First 3 rows, read on ANALYST_WH as role ANALYST at .*Not cached\./);
   await shot("3b-rows.png");

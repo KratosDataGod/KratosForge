@@ -1,0 +1,182 @@
+"""PB-146: a read-only grants review for a project's Unity Catalog and Snowflake objects, against stand-ins (no
+live workspace or account). Only GETs and SHOW commands are sent; names are checked or matched before anything
+goes out; each platform says which connection read it and as whom; an object that can't be read keeps its
+reason and the rest are still read; and the grants worth a second look are flagged."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from fabric_desktop import grants_review as gr
+from fabric_desktop.engines import snowflake_objects as so
+from fabric_desktop.engines.databricks_sql import DatabricksError
+
+HOST = "adb-123.azuredatabricks.net"
+
+
+class Workspace:
+    """databricks_sql.Client's read side: ``get`` answers from ``grants`` by URL path, or raises ``errors``."""
+
+    def __init__(self, grants: dict[str, Any], errors: dict[str, DatabricksError] | None = None):
+        self.host, self.grants, self.errors, self.paths = HOST, grants, errors or {}, []
+
+    def get(self, path: str, params: dict[str, str] | None = None) -> dict[str, Any]:
+        self.paths.append(path)
+        if path in self.errors:
+            raise self.errors[path]
+        return self.grants[path]
+
+
+def perms(*assignments: tuple[str, list[str]]) -> dict[str, Any]:
+    return {"privilege_assignments": [{"principal": p, "privileges": privs} for p, privs in assignments]}
+
+
+def test_unity_catalog_grants_are_read_with_gets_only_and_flagged():
+    ws = Workspace({
+        f"{gr.PERMISSIONS}/table/main.sales.orders": perms(("data-engineers", ["SELECT", "MODIFY"]),
+                                                           ("dana@contoso.com", ["MODIFY", "SELECT"]),
+                                                           ("account users", ["SELECT"])),
+        f"{gr.PERMISSIONS}/schema/main.sales": perms(("ops@contoso.com", ["ALL_PRIVILEGES"]),
+                                                     ("6f1c8a2e-3b4d-4e5f-8a9b-0c1d2e3f4a5b", ["USE_SCHEMA"])),
+    })
+    part = gr.databricks(ws, [{"kind": "table", "name": "main.sales.orders"}, {"kind": "schema", "name": "main.sales"}],
+                         connection="Contoso dev")
+    assert part["read_as"] == f"the account signed in to {HOST}" and part["connection"] == "Contoso dev"
+    out = gr.review([part])
+    assert out["read_only"] is True and out["unread"] == []
+    rows = {r["principal"]: r for r in out["people"]}
+    assert rows["dana@contoso.com"]["kind"] == "user"
+    assert rows["dana@contoso.com"]["flags"] == ["Can change main.sales.orders directly (MODIFY); a group is easier to review"]
+    assert rows["ops@contoso.com"]["flags"] == ["Can grant others access to main.sales (ALL_PRIVILEGES); a group is easier to review"]
+    assert rows["account users"]["kind"] == "everyone" and rows["account users"]["flags"] == [
+        "Everyone in the account can use main.sales.orders (SELECT)"]
+    assert rows["data-engineers"]["kind"] == "group" and rows["data-engineers"]["flags"] == []  # a group: as it should be
+    assert rows["6f1c8a2e-3b4d-4e5f-8a9b-0c1d2e3f4a5b"]["kind"] == "app"
+    assert out["flagged"] == 3 and all(r["flags"] for r in out["people"][:3])  # flagged rows first
+    assert rows["dana@contoso.com"]["grants"] == [{"object": "main.sales.orders", "object_kind": "table",
+                                                   "privileges": ["MODIFY", "SELECT"]}]
+
+
+def test_a_unity_catalog_name_is_checked_and_encoded_before_anything_is_sent():
+    ws = Workspace({f"{gr.PERMISSIONS}/table/main.%60odd%20name%60.t": perms()}, {})
+    part = gr.databricks(ws, [{"kind": "table", "name": "main.sales"},           # two parts for a table
+                              {"kind": "table", "name": "main.a/b.t"},           # a slash in a name
+                              {"kind": "catalog", "name": "main.sales"}])        # two parts for a catalog
+    assert ws.paths == []  # nothing was sent for any of them
+    assert all(o["error"].startswith("Nothing was sent.") for o in part["objects"])
+    ws = Workspace({f"{gr.PERMISSIONS}/table/main.%3Fx%26y.t": perms(("g", ["SELECT"]))})
+    gr.databricks(ws, [{"kind": "table", "name": "main.`?x&y`.t"}])
+    assert ws.paths == [f"{gr.PERMISSIONS}/table/main.%3Fx%26y.t"]  # each part encoded on its own: no query added
+
+
+def test_an_object_that_cant_be_read_keeps_its_reason_and_the_rest_are_read():
+    ok = f"{gr.PERMISSIONS}/table/main.sales.orders"
+    denied = f"{gr.PERMISSIONS}/table/main.hr.salaries"
+    ws = Workspace({ok: perms(("g", ["SELECT"]))}, {denied: DatabricksError("Forbidden", status=403)})
+    out = gr.review([gr.databricks(ws, [{"kind": "table", "name": "main.hr.salaries"},
+                                        {"kind": "table", "name": "main.sales.orders"}])])
+    assert [r["principal"] for r in out["people"]] == ["g"]
+    [unread] = out["unread"]
+    assert unread["name"] == "main.hr.salaries" and "can't read the grants on main.hr.salaries" in unread["error"]
+    assert out["platforms"][0]["unread"] == 1 and out["platforms"][0]["objects"] == 2
+
+
+def test_an_odd_answer_says_so():
+    path = f"{gr.PERMISSIONS}/table/main.sales.orders"
+    part = gr.databricks(Workspace({path: {"privilege_assignments": {"not": "a list"}}}),
+                         [{"kind": "table", "name": "main.sales.orders"}])
+    assert "shape KratosForge doesn't know" in part["objects"][0]["error"]
+
+
+@pytest.mark.parametrize("objects, why", [
+    ([], "at least one object"), ([{"kind": "cluster", "name": "x"}], "kind is one of"),
+    ([{"kind": "table", "name": " "}], "name is empty"),
+    ([{"kind": "table", "name": f"main.s.t{i}"} for i in range(gr.MAX_OBJECTS + 1)], f"at most {gr.MAX_OBJECTS}"),
+])
+def test_a_bad_list_of_objects_is_refused_before_anything_is_sent(objects, why):
+    ws = Workspace({})
+    with pytest.raises(ValueError, match=why):
+        gr.databricks(ws, objects)
+    assert ws.paths == []
+
+
+# ---- Snowflake
+
+
+def answer(columns: list[str], data: list[list[Any]]) -> dict[str, Any]:
+    return {"resultSetMetaData": {"rowType": [{"name": c} for c in columns], "partitionInfo": [{}]}, "data": data}
+
+
+GRANT_COLS = ["created_on", "privilege", "granted_on", "name", "granted_to", "grantee_name", "grant_option", "granted_by"]
+
+
+class Account:
+    """snowflake_remote.Client's statement side, answering by statement prefix; records the SQL and role."""
+
+    def __init__(self, replies: dict[str, dict[str, Any]]):
+        self.replies, self.sent = replies, []
+
+    def statement(self, sql: str, *, role: str = "", **kw: Any) -> dict[str, Any]:
+        assert not kw.get("warehouse")  # SHOW needs no warehouse, and none is sent
+        self.sent.append((sql, role))
+        for prefix in sorted(self.replies, key=len, reverse=True):
+            if sql.startswith(prefix):
+                return self.replies[prefix]
+        raise AssertionError(sql)
+
+
+def grant(priv: str, to: str, who: str, option: str = "false") -> list[str]:
+    return ["2026-12-01", priv, "TABLE", "SALES.RAW.ORDERS", to, who, option, "SYSADMIN"]
+
+
+def account(grants: list[list[str]]) -> Account:
+    return Account({
+        "SHOW DATABASES LIKE 'sales'": answer(["name"], [["SALES"]]),
+        'SHOW SCHEMAS LIKE \'raw\' IN DATABASE "SALES"': answer(["name"], [["RAW"]]),
+        'SHOW TABLES LIKE \'orders\' IN SCHEMA "SALES"."RAW"': answer(["name"], [["ORDERS"]]),
+        'SHOW VIEWS LIKE \'orders\'': answer(["name"], []),
+        'SHOW GRANTS ON TABLE "SALES"."RAW"."ORDERS"': answer(GRANT_COLS, grants),
+    })
+
+
+def test_snowflake_grants_are_read_with_show_only_as_the_connections_role_and_flagged():
+    acct = account([grant("SELECT", "ROLE", "ANALYST"), grant("INSERT", "ROLE", "LOADER", "true"),
+                    grant("SELECT", "ROLE", "PUBLIC"), grant("SELECT", "SHARE", "PARTNER_SHARE"),
+                    grant("OWNERSHIP", "ROLE", "SYSADMIN")])
+    browser = so.Browser({"role": "SECURITYADMIN"}, client=acct)
+    part = gr.snowflake(browser, [{"kind": "table", "name": "sales.raw.orders"}], connection="Contoso prod")
+    assert part["read_as"] == "role SECURITYADMIN" and part["connection"] == "Contoso prod"
+    assert all(sql.startswith("SHOW ") for sql, _ in acct.sent) and {r for _, r in acct.sent} == {"SECURITYADMIN"}
+    out = gr.review([part])
+    rows = {r["principal"]: r for r in out["people"]}
+    assert rows["LOADER"]["flags"] == ["Can pass on INSERT on SALES.RAW.ORDERS to other roles (WITH GRANT OPTION)"]
+    assert rows["LOADER"]["grants"][0]["grant_option"] == ["INSERT"]
+    assert rows["PUBLIC"]["kind"] == "everyone" and rows["PUBLIC"]["flags"] == [
+        "Every role in the account (PUBLIC) can use SALES.RAW.ORDERS (SELECT)"]
+    assert rows["PARTNER_SHARE"]["flags"] == ["SALES.RAW.ORDERS is shared outside the account through this share"]
+    assert rows["ANALYST"]["flags"] == [] and rows["SYSADMIN"]["flags"] == []
+    assert out["flagged"] == 3
+
+
+def test_a_snowflake_object_the_role_cant_see_keeps_its_reason():
+    acct = account([])
+    acct.replies['SHOW TABLES LIKE \'missing\' IN SCHEMA "SALES"."RAW"'] = answer(["name"], [])
+    part = gr.snowflake(so.Browser({}, client=acct), [{"kind": "table", "name": "sales.raw.missing"},
+                                                      {"kind": "table", "name": "sales.raw.orders"},
+                                                      {"kind": "table", "name": "sales.orders"}])
+    first, second, third = part["objects"]
+    assert "doesn't exist in SALES.RAW, or your default role can't see it" in first["error"]
+    assert "error" not in second and second["name"] == "SALES.RAW.ORDERS"
+    assert third["error"].startswith("Nothing was sent.")
+    assert not any("sales.orders" in sql.lower() and "GRANTS" in sql for sql, _ in acct.sent)
+
+
+def test_both_platforms_review_side_by_side():
+    ws = Workspace({f"{gr.PERMISSIONS}/table/main.sales.orders": perms(("ANALYST", ["SELECT"]))})
+    out = gr.review([gr.databricks(ws, [{"kind": "table", "name": "main.sales.orders"}]),
+                     gr.snowflake(so.Browser({}, client=account([grant("SELECT", "ROLE", "ANALYST")])),
+                                  [{"kind": "table", "name": "sales.raw.orders"}])])
+    assert [(r["platform"], r["principal"]) for r in out["people"]] == [("databricks", "ANALYST"), ("snowflake", "ANALYST")]
+    assert [p["platform"] for p in out["platforms"]] == ["databricks", "snowflake"]  # one row per platform, never merged

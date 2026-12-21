@@ -296,7 +296,7 @@ The run found two bugs, both fixed since:
 
 Still not checked on a tenant:
 
-- **The app's own Azure SQL sign-in.** The app had no saved Azure SQL sign-in to use without asking, so the run used the Azure CLI's sign-in instead. Fabric accepted that token, but whether Microsoft's sign-in app can get a token for `https://database.windows.net/user_impersonation` is still unknown ([permissions](permissions.md)).
+- **The app's own Azure SQL sign-in.** The app had no saved Azure SQL sign-in to use without asking, so the run used the Azure CLI's sign-in instead, and Fabric accepted that token. Microsoft's Fabric CLI sign-in app was later refused that token (AADSTS65002, live runs on 2026-10-30 and 2026-12-07), so with the default sign-in the app now gets it from the Azure CLI's sign-in app, for the same account ([permissions](permissions.md)). Not yet tried through the app on a live tenant.
 - **The Monitoring tab** (WH-19): see [Monitoring](#monitoring-preview).
 
 ## The plan

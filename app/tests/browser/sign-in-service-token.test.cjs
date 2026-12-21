@@ -1,4 +1,4 @@
-// WR-791: when Microsoft's Fabric sign-in app isn't allowed a warehouse's SQL or Kusto token, the message names
+// WR-791: when neither of Microsoft's sign-in apps (Fabric CLI, then Azure CLI) is allowed a warehouse's SQL or Kusto token, the message names
 // the feature and the fix. It needs no browser; it sits here because CI runs every file in this folder.
 const { test } = require("node:test");
 const assert = require("node:assert");
@@ -11,7 +11,7 @@ const ctx = {};
 vm.runInNewContext(`${src.match(/function friendlyError\([\s\S]*?\n}\n/)[0]}; this.friendlyError = friendlyError;`, ctx);
 const say = (raw) => ctx.friendlyError(raw).text;
 const engine = (feature, api) => `SignInError: AADSTS65002: Your organization's own sign-in app is needed for ${feature}. ` +
-  `Microsoft's Fabric sign-in, which KratosForge uses by default, isn't allowed a token for ${api}.`;
+  `Microsoft's sign-in apps, which KratosForge uses by default, weren't allowed a token for ${api}.`;
 
 test("a refused warehouse query token names warehouse queries and Azure SQL's permission", () => {
   const text = say(engine("warehouse queries", "Azure SQL Database"));

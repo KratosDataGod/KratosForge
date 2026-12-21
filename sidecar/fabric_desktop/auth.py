@@ -57,6 +57,14 @@ SIGN_IN_CONNECT_SECONDS = 5
 SIGN_IN_TIMEOUT = (SIGN_IN_CONNECT_SECONDS, http_session.DEFAULT_TIMEOUT)
 # Microsoft's Fabric sign-in app (Fabric CLI's AUTH_DEFAULT_CLIENT_ID): no app registration needed.
 MICROSOFT_CLIENT_ID = "5814bfb4-2705-4994-b8d6-39aabeb5eaeb"
+# Microsoft's Azure CLI sign-in app (``az login``): also Microsoft's own public app, no app registration. Microsoft
+# pre-authorized it for Azure SQL and Azure Data Explorer, which the Fabric CLI app isn't (AADSTS65002, live runs
+# 2026-10-30 and 2026-12-07), so with the default sign-in, warehouse queries and Monitoring get their tokens from it,
+# for the same account. Fabric's own docs use this app's tokens for both (dbt-fabric, query telemetry), and a tenant
+# warehouse run accepted one (docs/warehouse.md). It signs in through Windows (WAM) too: Microsoft registered its
+# broker redirect.
+AZURE_CLI_CLIENT_ID = "04b07795-8ddb-461a-bbee-02f9e1bf7b46"
+MICROSOFT_APPS = frozenset({MICROSOFT_CLIENT_ID, AZURE_CLI_CLIENT_ID})
 
 # How long a browser sign-in may stay open before the call gives up (the person can sign in again).
 # Windows sign-in (WAM) takes no limit; it returns when its window is closed.
@@ -129,6 +137,19 @@ def resource_of(scope: str) -> str:
     head, _, last = path.rpartition("/")
     path = head if last else path
     return f"{parts.scheme}://{parts.netloc}{path}"
+
+
+def _token_claims(token: str) -> dict[str, Any]:
+    """The claims of a JWT access token, unverified: only to tell which account Entra issued it for. {} when it
+    isn't a JWT."""
+    import base64
+    import json
+    try:
+        body = token.split(".")[1]
+        claims = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
+    except (IndexError, ValueError):
+        return {}
+    return claims if isinstance(claims, dict) else {}
 
 
 def default_scope(scopes: list[str]) -> str:
@@ -527,7 +548,11 @@ class Authenticator:
         # its sessions revoked, and Entra may issue longer-lived tokens that can be ended that way.
         self.continuous_access = continuous_access
         capabilities = {"client_capabilities": ["CP1"]} if continuous_access else {}
-        self.microsoft = self.client_id == MICROSOFT_CLIENT_ID  # no app registration
+        self.microsoft = self.client_id in MICROSOFT_APPS  # no app registration
+        # With the default sign-in: the Azure CLI app's sign-in for Azure SQL and Kusto, made on first use (_companion).
+        self._service_auth: Authenticator | None = None
+        self._service_auth_lock = threading.Lock()
+        self.login_hint = ""  # the account a sign-in window starts with (the companion's: the account signed in)
         self.cache_path = cache_path or default_cache_path()
         self.interactive = interactive  # False for scheduled runs: nobody is there to sign in
         self._short_lived = False  # the tenant issues tokens with less than STORAGE_MIN_SECONDS to live
@@ -694,6 +719,8 @@ class Authenticator:
             more = {"claims_challenge": asked} if isinstance(asked, str) and asked else {}
             with self._end_lock:
                 self._windows += 1
+            if self.login_hint:
+                more["login_hint"] = self.login_hint
             if self.broker:  # Windows sign-in returns when its window is closed
                 result = self.app.acquire_token_interactive(scopes, parent_window_handle=_window_handle(), **more)
             else:
@@ -804,18 +831,46 @@ class Authenticator:
         return self._service_token(KUSTO_SCOPES, "warehouse Monitoring", "Azure Data Explorer")
 
     def _service_token(self, scopes: list[str], feature: str, api: str) -> str:
-        """WR-791: a token for a service Microsoft's Fabric sign-in app isn't pre-authorized for. Entra refuses it
-        with AADSTS65002, which Windows sign-in reports as Status_IncorrectConfiguration (live runs 2026-10-30 and
-        2026-12-07), so the refusal names the feature and the one fix: the organization's own app registration."""
-        try:
+        """A token for Azure SQL or Kusto. With the default sign-in, Microsoft's Fabric CLI app isn't pre-authorized
+        for either: Entra refuses it with AADSTS65002, which Windows sign-in reports as Status_IncorrectConfiguration
+        (WR-791, live runs 2026-10-30 and 2026-12-07). So the token comes from Microsoft's Azure CLI app instead,
+        for the account signed in, with no app registration. An organization's own app asks for itself, as before.
+        If the Azure CLI app is refused too (a policy blocking Microsoft's developer tools), the refusal names the
+        feature and the remaining fix: the organization's own app registration."""
+        if self.client_id != MICROSOFT_CLIENT_ID:
             return self._token(scopes)
+        try:
+            return self._companion()._same_account_token(scopes, self)
         except SignInError as exc:
-            if not self.microsoft or not _NOT_PREAUTHORIZED.search(str(exc)):
+            if not _NOT_PREAUTHORIZED.search(str(exc)) and exc.code not in BLOCKED_CODES:
                 raise
-            raise SignInError("AADSTS65002", f"Your organization's own sign-in app is needed for {feature}. Microsoft's "
-                              f"Fabric sign-in, which KratosForge uses by default, isn't allowed a token for {api}. "
+            raise SignInError(exc.code if exc.code in BLOCKED_CODES else "AADSTS65002",
+                              f"Your organization's own sign-in app is needed for {feature}. Microsoft's sign-in "
+                              f"apps, which KratosForge uses by default, weren't allowed a token for {api}. "
                               f"An admin can register one with {api} user_impersonation (docs/permissions.md).",
                               exc.error) from exc
+
+    def _companion(self) -> Authenticator:
+        """The Azure CLI app's sign-in, sharing this one's saved-sign-in file, organization and settings."""
+        with self._service_auth_lock:
+            if self._service_auth is None:
+                more: dict[str, Any] = {"tenant": self.tenant} if self.tenant else {}
+                self._service_auth = Authenticator(AZURE_CLI_CLIENT_ID, cache_path=self.cache_path,
+                                                   interactive=self.interactive,
+                                                   continuous_access=self.continuous_access, **more)
+            self._service_auth.login_hint = self.signed_in_user() or ""
+            return self._service_auth
+
+    def _same_account_token(self, scopes: list[str], main: Authenticator) -> str:
+        """A token from this (companion) sign-in, refused unless it is for the account ``main`` signed in: a
+        Windows sign-in window could otherwise hand back another work account on the PC."""
+        token = self._token(scopes)
+        expected = main.signed_in_object_id()
+        got = _token_claims(token).get("oid")
+        if expected and isinstance(got, str) and got.lower() != expected.lower():
+            raise SignInError("wrong_account", "Sign in to the warehouse with the same account KratosForge is "
+                              f"signed in with ({main.signed_in_user() or 'your work account'}).")
+        return token
 
     def sign_out(self) -> None:
         """Every account and its tokens, removed in one change under the cache's lock, so a token

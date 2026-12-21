@@ -198,7 +198,8 @@ def test_writes_ask_for_the_publish_workspace_name_when_only_it_is_prod(tmp_path
     assert h.side_by_side_writes(cs, BENCHMARK_NOTEBOOK, None, location_ref=located)["prod"]["workspace_id"] == "pub"
     # Two Prod workspaces: no prompt can allow both; start refuses with why.
     both = Host(tmp_path / "b", prod=["w", "pub"])
-    assert "prod" not in both.side_by_side_writes(cs, BENCHMARK_NOTEBOOK, LAKEHOUSE, workspace=ws)
+    two = both.side_by_side_writes(cs, BENCHMARK_NOTEBOOK, LAKEHOUSE, workspace=ws)
+    assert "prod" not in two and two["prod_refused"].startswith("The lakehouse and the workspace it publishes to are both Prod")
 
 
 def test_two_different_prod_workspaces_cant_be_allowed_by_one_name(tmp_path):
@@ -227,5 +228,25 @@ def test_this_pcs_cells_run_with_the_allowance_the_start_took_and_no_other(tmp_p
     k = CellKernel({"status": "ok", "outputs": []})
     k.prod_allowed = frozenset({"left-over"})  # from an earlier cell run: never carried into this one
     r = record() | ({"_prod_allowed": allowed} if allowed is not None else {})
+    during = []
+    k.on_start = lambda: during.append(k.prod_allowed)
     host._sbs_cells(r, k, [{"source": "a"}], [0])
-    assert k.prod_allowed == (allowed or frozenset())
+    assert during == [allowed or frozenset()]
+    assert k.prod_allowed == frozenset()  # cleared after the run, so the session kernel keeps none
+
+
+def test_the_allowance_is_cleared_even_when_a_cell_raises(tmp_path):
+    host = CellsHost(tmp_path / "app")
+    k = CellKernel({"status": "ok", "outputs": []}, on_start=lambda: (_ for _ in ()).throw(RuntimeError("kernel died")))
+    with pytest.raises(RuntimeError):
+        host._sbs_cells(record() | {"_prod_allowed": frozenset({"w"})}, k, [{"source": "a"}], [0])
+    assert k.prod_allowed == frozenset()
+
+
+def test_run_cell_never_carries_an_allowance(tmp_path):
+    from fabric_desktop.service import Service
+    s = Service(root=tmp_path / "app")
+    kernel = s.sessions.kernel("nb")
+    kernel.prod_allowed = frozenset({"w"})  # left by a side-by-side run in this session
+    s.run_cell("x = 1", notebook="nb")
+    assert kernel.prod_allowed == frozenset()

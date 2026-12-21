@@ -190,6 +190,17 @@ test("Cancelling the Prod name sends no start", { skip }, async () => {
   assert.strictEqual(sent("side_by_side_start").length, 0);
 });
 
+test("Two Prod workspaces: it says why before asking anything, and sends no start", { skip }, async () => {
+  const why = "The lakehouse and the workspace it publishes to are both Prod workspaces, and one typed name can't allow both, so nothing ran. Publish it to a workspace that isn't Prod, or use Prove.";
+  writesAnswer = { tables: ["bench.q01"], unknown: false, reasons: [], prod_refused: why };
+  await open("Prod twice");
+  await card().getByText("Side by side is on").waitFor();
+  await page().getByRole("button", { name: "Run all", exact: true }).first().click();
+  await page().waitForFunction((w) => { const t = document.getElementById("toast"); return !t.hidden && t.textContent.includes(w); }, why);
+  assert.strictEqual(await page().locator(".dialog").count(), 0);
+  assert.strictEqual(sent("side_by_side_start").length, 0);
+});
+
 test("A Prod workspace needs its name typed once, after the tables, and the start carries it (WR-832)", { skip }, async () => {
   writesAnswer = { tables: ["bench.q01", "bench.q02"], unknown: false, reasons: [],
     schemaless: "In a lakehouse without schemas they're named bench_q01 and so on.",

@@ -141,6 +141,8 @@ async function confirmSbsWrites(nb) {
     location_ref: p.location_ref, workspace: p.workspace }),
     "Could not check the notebook");
   if (!writes) return null;
+  // Two Prod workspaces: start would refuse, so nothing is asked (WR-832).
+  if (writes.prod_refused) { toast(writes.prod_refused, true); return null; }
   const confirm = { confirm_writes: writes.tables, confirm_unknown: writes.unknown };
   const capacity = "The Fabric run uses Fabric capacity for one notebook run.";
   const asked = !writes.tables.length && !writes.unknown

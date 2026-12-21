@@ -36,6 +36,8 @@ MAX_FABRIC_SECONDS = 6 * 3600
 # sandbox, so no real table is written twice (PB-076, FD-112).
 BENCHMARK_ONLY = ("Side by side now runs only the TPC-H benchmark notebooks. To check this notebook on this PC "
                   "against Fabric, use Prove. Both runs write to a sandbox, so none of your tables is written twice.")
+TWO_PROD = ("The lakehouse and the workspace it publishes to are both Prod workspaces, and one typed name can't "
+            "allow both, so nothing ran. Publish it to a workspace that isn't Prod, or use Prove.")
 
 
 
@@ -169,6 +171,8 @@ class SideBySideMixin:
         if len(marked) == 1:
             (given,) = marked.values()
             writes["prod"] = {"workspace_id": given, "workspace_name": self._sbs_workspace_name(given)}
+        elif marked:  # start refuses this: say so before anything is asked
+            writes["prod_refused"] = TWO_PROD
         return writes
 
     def _sbs_prod_marked(self, lakehouse_ref: dict[str, str] | None, ws: dict[str, str] | None) -> dict[str, str]:
@@ -321,9 +325,7 @@ class SideBySideMixin:
         if not marked:
             return frozenset()
         if len(marked) > 1:
-            raise PermissionError("The lakehouse and the workspace it publishes to are both Prod workspaces, and one "
-                                  "typed name can't allow both, so nothing ran. Publish it to a workspace that isn't "
-                                  "Prod, or use Prove.")
+            raise PermissionError(TWO_PROD)
         (workspace_id, given), = marked.items()
         shown = self._sbs_workspace_name(given)  # resolved here, so a caller can't supply both halves
         if confirm_name != shown:
@@ -444,7 +446,6 @@ class SideBySideMixin:
         self._sbs_cells(record, kernel, cells, code)
 
     def _sbs_cells(self, record: dict[str, Any], kernel: Any, cells: list[dict[str, Any]], code: list[int]) -> None:
-        local = record["local"]
         kernel.notebook_name = record["name"]
         kernel.resources_dir = self._resources_dir(record["name"])  # type: ignore[attr-defined]
         kernel.onelake_writes = self._onelake_writes(record["name"])  # type: ignore[attr-defined]
@@ -452,6 +453,15 @@ class SideBySideMixin:
         # The typed name at start allows this run's cells to change that Prod workspace; set every run, so
         # an allowance never carries over from an earlier cell run (prod_writes_service.py).
         kernel.prod_allowed = record.get("_prod_allowed") or frozenset()
+        try:
+            self._sbs_cells_run(record, kernel, cells, code)
+        finally:
+            # This run's cells only: the notebook's own session kernel, which run_cell and later
+            # cells use, keeps no allowance after it.
+            kernel.prod_allowed = frozenset()
+
+    def _sbs_cells_run(self, record: dict[str, Any], kernel: Any, cells: list[dict[str, Any]], code: list[int]) -> None:
+        local = record["local"]
         suffixes = record.get("_suffixes") or []
         started = time.monotonic()
         status = "ok"

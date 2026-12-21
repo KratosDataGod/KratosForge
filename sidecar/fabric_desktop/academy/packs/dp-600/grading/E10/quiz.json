@@ -1,0 +1,88 @@
+{
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "stem": "Ben is in two rows of the Security table. Under the Region managers role, what does `[Sales Amount]` return for him with no other filters?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1,000"
+        },
+        {
+          "id": "b",
+          "text": "1,585"
+        },
+        {
+          "id": "c",
+          "text": "585"
+        },
+        {
+          "id": "d",
+          "text": "2,635"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Ben's rows give West and North, so the role keeps both regions: 1,000 + 585 = 1,585.",
+      "source": "https://learn.microsoft.com/fabric/security/service-admin-row-level-security"
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "stem": "Cho (cho@harbor.example) is a member of the Region managers role but has no row in the Security table. What does Cho see in a card showing `[Sales Amount]`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2,635, every region's sales"
+        },
+        {
+          "id": "b",
+          "text": "A blank card: no region matches, so no sales rows are visible"
+        },
+        {
+          "id": "c",
+          "text": "An error saying the user isn't in the security table"
+        },
+        {
+          "id": "d",
+          "text": "1,050, the first region"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The filter expression returns an empty list of regions for Cho, so the Region table (and through it Sales) has no visible rows. RLS fails closed.",
+      "source": "https://learn.microsoft.com/fabric/security/service-admin-row-level-security"
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "stem": "Before publishing, how do you check in Power BI Desktop what Ana will see?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sign in to Power BI Desktop as Ana"
+        },
+        {
+          "id": "b",
+          "text": "Modeling > View as, tick Region managers and Other user, and enter ana@harbor.example"
+        },
+        {
+          "id": "c",
+          "text": "Add Ana to the Security table twice"
+        },
+        {
+          "id": "d",
+          "text": "Remove the role and filter the report page to East"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "View as lets you combine a role with another user's name, so USERPRINCIPALNAME() returns that name.",
+      "source": "https://learn.microsoft.com/power-bi/guidance/rls-guidance"
+    }
+  ]
+}

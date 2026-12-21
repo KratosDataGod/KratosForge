@@ -1,0 +1,7 @@
+DEFINE
+    MEASURE Sales[Sales Growth %] =
+        VAR ThisYear = [Sales Amount]
+        VAR LastYear = CALCULATE ( [Sales Amount], SAMEPERIODLASTYEAR ( 'Date'[Date] ) )
+        RETURN DIVIDE ( ThisYear - LastYear, LastYear )
+EVALUATE
+SUMMARIZECOLUMNS ( 'Date'[Year], TREATAS ( { 2025 }, 'Date'[Year] ), "Growth", [Sales Growth %] )

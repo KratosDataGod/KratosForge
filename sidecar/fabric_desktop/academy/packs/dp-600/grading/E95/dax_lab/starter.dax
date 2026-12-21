@@ -1,0 +1,11 @@
+DEFINE
+    MEASURE Sales[Sales YTD] = // year to date
+    MEASURE Sales[Sales PY] = // same period last year
+    MEASURE Sales[YoY %] = // change against last year
+EVALUATE
+SUMMARIZECOLUMNS (
+    'Date'[YearMonth],
+    TREATAS ( { "2025-01", "2025-02", "2025-03", "2025-04", "2025-05", "2025-06" }, 'Date'[YearMonth] ),
+    "Sales", [Sales Amount], "YTD", [Sales YTD], "PY", [Sales PY], "YoY %", [YoY %]
+)
+ORDER BY 'Date'[YearMonth]

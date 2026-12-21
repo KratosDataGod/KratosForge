@@ -1,0 +1,51 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "knowledge_only",
+  "adapter": "quiz",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "mode": "guided",
+  "engine_label": "Knowledge check: you predict DAX results; nothing runs on this PC",
+  "prerequisites": [],
+  "id": "E95",
+  "title": "Time intelligence: YTD, prior year and YoY %",
+  "objectives": [
+    "3.1.4"
+  ],
+  "objective_text": "Write and predict year-to-date, prior-year and year-over-year measures with DAX time intelligence functions.",
+  "scenario": "Harbor Outfitters' monthly pack needs sales year to date, the same month last year and the change. The model has a Date table with every day of 2024 and 2025, marked as the date table.",
+  "minutes": 25,
+  "verifies": [
+    "KNOWLEDGE ONLY: you can predict year-to-date, prior-year and year-over-year results."
+  ],
+  "does_not_verify": [
+    "That your own DAX runs and returns these rows: nothing runs here. A graded lab in Power BI Desktop's engine (dax_lab) comes later."
+  ],
+  "expected": {
+    "description": "All 3 questions answered correctly."
+  },
+  "validation": [
+    {
+      "kind": "quiz_score",
+      "pass": "All right.",
+      "fail": "Not all right yet: work through the lesson's rows again and try again."
+    }
+  ],
+  "hints": [
+    "Add the months from January to March.",
+    "Compare April 2025 with April 2024 and divide by April 2024.",
+    "What does a date table give that the fact table doesn't?"
+  ],
+  "explanation": "TOTALYTD accumulates from the start of the year, SAMEPERIODLASTYEAR moves the context back a year, and DIVIDE over last year's value gives the change. All rely on a complete, marked date table.",
+  "remediation": [
+    "https://learn.microsoft.com/dax/totalytd-function-dax",
+    "https://learn.microsoft.com/dax/sameperiodlastyear-function-dax"
+  ],
+  "reset": "Reset clears your answers.",
+  "review_notes": [
+    "Expected values were worked out by hand from the seeded rows (WR-891 generator, private Python oracle); none was recorded from Power BI Desktop yet. dax_lab (WR-890) re-checks grading/E95/dax_lab/expected.json against the engine before the lab goes live."
+  ]
+}

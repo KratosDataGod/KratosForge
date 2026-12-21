@@ -1,0 +1,56 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "knowledge_only",
+  "adapter": "quiz",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "mode": "troubleshoot",
+  "engine_label": "Knowledge check: you predict DAX results; nothing runs on this PC",
+  "prerequisites": [],
+  "id": "E115",
+  "title": "Where a variable is evaluated: VAR inside an iterator",
+  "objectives": [
+    "3.1.4"
+  ],
+  "objective_text": "Predict when a variable is evaluated, and why moving it outside an iterator changes the total.",
+  "scenario": "Harbor Outfitters pays a 10% bonus on each product that sold more than 300 in 2025. Two versions of the measure agree on every product row, but the totals are wildly different.",
+  "minutes": 35,
+  "verifies": [
+    "KNOWLEDGE ONLY: you can predict where a variable is evaluated relative to an iterator."
+  ],
+  "does_not_verify": [
+    "That your own DAX runs and returns these rows: nothing runs here. A graded lab in Power BI Desktop's engine (dax_lab) comes later."
+  ],
+  "expected": {
+    "description": "All 3 questions answered correctly."
+  },
+  "validation": [
+    {
+      "kind": "quiz_score",
+      "pass": "All right.",
+      "fail": "Not all right yet: work through the lesson's rows again and try again."
+    }
+  ],
+  "hints": [
+    "Which products are over 300?",
+    "What is ProductSales on the total row when defined outside?",
+    "Is Headlamp over 300?"
+  ],
+  "explanation": "Variables are evaluated once, in the context where they're defined. Inside the iterator that's each product; outside, on the total, it's every product at once, reused as a constant.",
+  "remediation": [
+    "https://learn.microsoft.com/dax/var-dax",
+    "https://learn.microsoft.com/dax/best-practices/dax-variables"
+  ],
+  "reset": "Reset clears your answers.",
+  "review_notes": [
+    "Expected values were worked out by hand from the seeded rows (WR-891 generator, private Python oracle); none was recorded from Power BI Desktop yet. dax_lab (WR-890) re-checks grading/E115/dax_lab/expected.json against the engine before the lab goes live."
+  ],
+  "fault": {
+    "summary": "The variable is defined outside SUMX, so it holds all products' sales and is reused for every product.",
+    "symptom": "Both bonus measures agree on every product row, but one total is ten times too big.",
+    "planted": "Bonus (VAR outside) defines ProductSales before SUMX instead of inside it."
+  }
+}

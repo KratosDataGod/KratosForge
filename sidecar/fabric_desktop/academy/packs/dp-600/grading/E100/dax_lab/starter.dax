@@ -1,0 +1,8 @@
+DEFINE
+    MEASURE Inventory[Closing by product] = // each product's last count in the period, added across products
+EVALUATE
+SUMMARIZECOLUMNS (
+    TREATAS ( { 2025 }, 'Date'[Year] ),
+    TREATAS ( { "Q1" }, 'Date'[Quarter] ),
+    "By product", [Closing by product]
+)

@@ -1,0 +1,10 @@
+EVALUATE
+TOPN (
+    3,
+    CALCULATETABLE (
+        SUMMARIZECOLUMNS ( 'Product'[Product], "Sales", [Sales Amount] ),
+        'Date'[Year] = 2025
+    ),
+    [Sales], DESC
+)
+ORDER BY [Sales] DESC

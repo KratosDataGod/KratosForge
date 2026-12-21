@@ -1,0 +1,51 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "knowledge_only",
+  "adapter": "quiz",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "mode": "guided",
+  "engine_label": "Knowledge check: you predict DAX results; nothing runs on this PC",
+  "prerequisites": [],
+  "id": "E96",
+  "title": "Window functions: WINDOW, OFFSET and INDEX",
+  "objectives": [
+    "3.1.4"
+  ],
+  "objective_text": "Use OFFSET, WINDOW and INDEX over a sorted relation of months and predict their results, including at the edges.",
+  "scenario": "Harbor Outfitters' planners want, for each month of the first half of 2025, the previous month's sales, a running three-month total and the first month's sales as a baseline, without writing date arithmetic.",
+  "minutes": 35,
+  "verifies": [
+    "KNOWLEDGE ONLY: you can predict OFFSET, WINDOW and INDEX over a sorted relation, including its edges."
+  ],
+  "does_not_verify": [
+    "That your own DAX runs and returns these rows: nothing runs here. A graded lab in Power BI Desktop's engine (dax_lab) comes later."
+  ],
+  "expected": {
+    "description": "All 3 questions answered correctly."
+  },
+  "validation": [
+    {
+      "kind": "quiz_score",
+      "pass": "All right.",
+      "fail": "Not all right yet: work through the lesson's rows again and try again."
+    }
+  ],
+  "hints": [
+    "Which three months end at May?",
+    "Is 2024-12 in ALLSELECTED here?",
+    "INDEX counts from the start of the relation."
+  ],
+  "explanation": "Window functions work over a relation sorted with ORDERBY. OFFSET moves relative to the current row, WINDOW takes a range of rows, INDEX picks an absolute row; nothing outside the relation is reached.",
+  "remediation": [
+    "https://learn.microsoft.com/dax/offset-function-dax",
+    "https://learn.microsoft.com/dax/window-function-dax"
+  ],
+  "reset": "Reset clears your answers.",
+  "review_notes": [
+    "Expected values were worked out by hand from the seeded rows (WR-891 generator, private Python oracle); none was recorded from Power BI Desktop yet. dax_lab (WR-890) re-checks grading/E96/dax_lab/expected.json against the engine before the lab goes live."
+  ]
+}

@@ -1,0 +1,7 @@
+EVALUATE
+TOPN (
+    3,
+    SUMMARIZECOLUMNS ( 'Product'[Product], "Sales", [Sales Amount] ),
+    [Sales], DESC
+)
+ORDER BY [Sales] DESC

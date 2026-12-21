@@ -1,0 +1,56 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "knowledge_only",
+  "adapter": "quiz",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "mode": "troubleshoot",
+  "engine_label": "Knowledge check: you predict DAX results; nothing runs on this PC",
+  "prerequisites": [],
+  "id": "E101",
+  "title": "Fix a total that adds up averages",
+  "objectives": [
+    "3.1.4"
+  ],
+  "objective_text": "Find why an iterator gives a wrong total for a non-additive measure, and predict the fixed and broken totals.",
+  "scenario": "Harbor Outfitters' regional report shows the average order value per region, and every region looks right. The total row, though, shows an average order bigger than any region's. Someone wrote the measure with SUMX \"so the total would work\".",
+  "minutes": 25,
+  "verifies": [
+    "KNOWLEDGE ONLY: you can find and predict a wrong total from iterating a non-additive measure."
+  ],
+  "does_not_verify": [
+    "That your own DAX runs and returns these rows: nothing runs here. A graded lab in Power BI Desktop's engine (dax_lab) comes later."
+  ],
+  "expected": {
+    "description": "All 3 questions answered correctly."
+  },
+  "validation": [
+    {
+      "kind": "quiz_score",
+      "pass": "All right.",
+      "fail": "Not all right yet: work through the lesson's rows again and try again."
+    }
+  ],
+  "hints": [
+    "Add the three regions' averages.",
+    "Total sales over total orders.",
+    "Is each region weighted by its orders?"
+  ],
+  "explanation": "Ratios and averages must be recomputed at the total from totals. Iterating regions and adding (or averaging) their averages gives a number no order ever had.",
+  "remediation": [
+    "https://learn.microsoft.com/dax/sumx-function-dax",
+    "https://learn.microsoft.com/dax/averagex-function-dax"
+  ],
+  "reset": "Reset clears your answers.",
+  "review_notes": [
+    "Expected values were worked out by hand from the seeded rows (WR-891 generator, private Python oracle); none was recorded from Power BI Desktop yet. dax_lab (WR-890) re-checks grading/E101/dax_lab/expected.json against the engine before the lab goes live."
+  ],
+  "fault": {
+    "summary": "The total adds up each region's average order value instead of dividing total sales by total orders.",
+    "symptom": "Every region's average order looks right, but the total row shows an average bigger than any region's.",
+    "planted": "Avg order (report) wraps the average in SUMX over the regions."
+  }
+}

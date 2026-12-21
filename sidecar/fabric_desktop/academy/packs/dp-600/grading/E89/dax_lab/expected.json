@@ -1,0 +1,22 @@
+{
+  "note": "Worked out by hand from the seeded rows; to be confirmed in Power BI Desktop (dax_lab, WR-890).",
+  "ordered": true,
+  "tolerance": 1e-06,
+  "columns": [
+    "Date[YearMonth]",
+    "[By order date]",
+    "[By ship date]"
+  ],
+  "rows": [
+    [
+      "2024-01",
+      280.0,
+      160.0
+    ],
+    [
+      "2024-02",
+      270.0,
+      390.0
+    ]
+  ]
+}

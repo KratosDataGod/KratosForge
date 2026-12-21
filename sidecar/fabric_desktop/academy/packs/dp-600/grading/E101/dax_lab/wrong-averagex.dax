@@ -1,0 +1,10 @@
+DEFINE
+    MEASURE Sales[Orders] = COUNTROWS ( Sales )
+    MEASURE Sales[Avg order] = DIVIDE ( [Sales Amount], [Orders] )
+    MEASURE Sales[Avg order (report)] = AVERAGEX ( VALUES ( 'Region'[Region] ), [Avg order] )
+EVALUATE
+SUMMARIZECOLUMNS (
+    ROLLUPADDISSUBTOTAL ( 'Region'[Region], "Is total" ),
+    "Orders", [Orders], "Avg order", [Avg order], "Report", [Avg order (report)]
+)
+ORDER BY [Is total], 'Region'[Region]

@@ -1,0 +1,88 @@
+{
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "stem": "What does Budget return for Bags in Query 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1,700"
+        },
+        {
+          "id": "b",
+          "text": "900"
+        },
+        {
+          "id": "c",
+          "text": "4,450"
+        },
+        {
+          "id": "d",
+          "text": "605"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "TREATAS filters Budget to Category Bags and Year 2025: one row.",
+      "source": "https://learn.microsoft.com/dax/treatas-function-dax"
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "stem": "What does Plain sum return for Gear in Query 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "300"
+        },
+        {
+          "id": "b",
+          "text": "(blank)"
+        },
+        {
+          "id": "c",
+          "text": "550"
+        },
+        {
+          "id": "d",
+          "text": "4,450"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Nothing relates Budget to Product or Date, so no filter reaches it: every row shows the sum of all six rows.",
+      "source": "https://learn.microsoft.com/dax/treatas-function-dax"
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "stem": "What does Variance return for Jackets in Query 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "555"
+        },
+        {
+          "id": "b",
+          "text": "-3,805"
+        },
+        {
+          "id": "c",
+          "text": "-555"
+        },
+        {
+          "id": "d",
+          "text": "645"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Sales 645 minus budget 1,200.",
+      "source": "https://learn.microsoft.com/dax/treatas-function-dax"
+    }
+  ]
+}

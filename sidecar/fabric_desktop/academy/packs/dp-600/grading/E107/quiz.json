@@ -1,0 +1,88 @@
+{
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "stem": "What does Query 1 return for Sales?",
+      "options": [
+        {
+          "id": "a",
+          "text": "550"
+        },
+        {
+          "id": "b",
+          "text": "450"
+        },
+        {
+          "id": "c",
+          "text": "575"
+        },
+        {
+          "id": "d",
+          "text": "460"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Tax has the higher precedence, so it's the outer expression: (360 + 100) * 1.25 = 575. Tax is charged on the freight.",
+      "source": "https://learn.microsoft.com/analysis-services/tabular-models/calculation-groups"
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "stem": "If Freight's precedence were changed to 300, what would Query 1 return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "550"
+        },
+        {
+          "id": "b",
+          "text": "575"
+        },
+        {
+          "id": "c",
+          "text": "360"
+        },
+        {
+          "id": "d",
+          "text": "460"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Now Freight is outer: 360 * 1.25 + 100 = 550.",
+      "source": "https://learn.microsoft.com/analysis-services/tabular-models/calculation-groups"
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "stem": "In the item `SELECTEDMEASURE() * 1.25`, what is SELECTEDMEASURE() in Query 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always the first measure in the model"
+        },
+        {
+          "id": "b",
+          "text": "The Tax group's own column"
+        },
+        {
+          "id": "c",
+          "text": "The measure selected in a slicer, or blank"
+        },
+        {
+          "id": "d",
+          "text": "The measure the item is applied to, here [Sales Amount], already wrapped by any item applied before it"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "SELECTEDMEASURE refers to the measure in context when the item is applied.",
+      "source": "https://learn.microsoft.com/dax/selectedmeasure-function-dax"
+    }
+  ]
+}

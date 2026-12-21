@@ -1,0 +1,43 @@
+{
+  "note": "Worked out by hand from the seeded rows; to be confirmed in Power BI Desktop (dax_lab, WR-890).",
+  "ordered": true,
+  "tolerance": 1e-06,
+  "columns": [
+    "Product[Product]",
+    "[Sales]",
+    "[Predicate]",
+    "[FILTER ALL]"
+  ],
+  "rows": [
+    [
+      "Day Pack",
+      285.0,
+      285.0,
+      605.0
+    ],
+    [
+      "Fleece",
+      285.0,
+      null,
+      605.0
+    ],
+    [
+      "Headlamp",
+      180.0,
+      null,
+      605.0
+    ],
+    [
+      "Rain Shell",
+      360.0,
+      null,
+      605.0
+    ],
+    [
+      "Trail Pack",
+      320.0,
+      320.0,
+      605.0
+    ]
+  ]
+}

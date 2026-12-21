@@ -1,0 +1,88 @@
+{
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "stem": "In a visual filtered to 2025, what does Measure 1 return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "15.73%"
+        },
+        {
+          "id": "b",
+          "text": "18.67%"
+        },
+        {
+          "id": "c",
+          "text": "118.67%"
+        },
+        {
+          "id": "d",
+          "text": "-18.67%"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "This year 1,430, last year 1,205: (1,430 - 1,205) / 1,205 = 18.67%.",
+      "source": "https://learn.microsoft.com/power-bi/guidance/dax-variables"
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "stem": "In a visual filtered to 2025, what does Measure 2 return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1,205"
+        },
+        {
+          "id": "b",
+          "text": "(blank)"
+        },
+        {
+          "id": "c",
+          "text": "1,430"
+        },
+        {
+          "id": "d",
+          "text": "2,635"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "ThisYear was evaluated in the 2025 filter context before CALCULATE ran. CALCULATE can't change a variable's value, so it returns 1,430.",
+      "source": "https://learn.microsoft.com/dax/var-dax"
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "stem": "Why is Measure 1 faster than the version that wrote the prior-year CALCULATE out three times?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Variables are cached across all visuals in the report"
+        },
+        {
+          "id": "b",
+          "text": "The prior-year value is computed once and reused, instead of once per mention"
+        },
+        {
+          "id": "c",
+          "text": "RETURN runs on the storage engine"
+        },
+        {
+          "id": "d",
+          "text": "It isn't: variables only make code easier to read"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each mention of an expression can be evaluated again; a variable evaluates it once.",
+      "source": "https://learn.microsoft.com/power-bi/guidance/dax-variables"
+    }
+  ]
+}

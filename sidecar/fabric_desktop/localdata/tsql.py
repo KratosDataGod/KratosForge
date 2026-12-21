@@ -3396,7 +3396,7 @@ def _trimmed_groups(tree: exp.Expression, typed: exp.Expression) -> set[int]:
 _GROUPING_SHAPES = (exp.Rollup, exp.Cube, exp.GroupingSets)
 
 
-def _named_in_a_subquery(select: exp.Select, columns: list[exp.Expression]) -> bool:
+def _named_in_a_subquery(select: exp.Expression, columns: list[exp.Expression]) -> bool:
     """Whether a subquery in ``select``'s list, HAVING or ORDER BY names one of ``columns`` (by name, whichever table):
     a correlated reference to a grouped column can't follow the group onto RTRIM(column), so that query is left as
     written, with _GROUPED_NOTE."""

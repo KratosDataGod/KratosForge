@@ -419,6 +419,7 @@ def _length_once(tree: exp.Expression) -> None:
 # value twice, so nesting doubled or tripled the SQL at each level.
 _REPEATED_SLOTS: dict[type[exp.Expression], tuple[str, ...]] = {
     exp.Split: ("this", "expression"), exp.ArrayContains: ("this", "expression"),
+    exp.ArrayOverlaps: ("this", "expression"),  # WR-1162: && and an ARRAY_LENGTH/LIST_COUNT check of each
 }
 
 
@@ -1079,6 +1080,12 @@ def _as_array(value: exp.Expression) -> exp.Expression:
     return exp.Cast(this=_with_args(guard, [value]), to=exp.DataType.build("ARRAY"))
 
 
+def _variant_cast(node: exp.Expression) -> bool:
+    """``node`` is a VARIANT cast to ARRAY: SFX-089's (_as_array) or v:n::ARRAY as written."""
+    return isinstance(node, (exp.Cast, exp.TryCast)) and node.to.this == exp.DataType.Type.ARRAY \
+        and not node.to.expressions and (_plainly_variant(node.this) or isinstance(node.this, exp.Bracket))
+
+
 def _variant_array_arguments(statement: exp.Expression) -> None:
     """SFX-089: a VARIANT given to an ARRAY function where it takes an array is cast to ARRAY, as Snowflake casts
     it (SFX-024 then makes it a list of VARIANT values). One that holds an object, string, number or boolean stops
@@ -1097,6 +1104,12 @@ def _variant_array_arguments(statement: exp.Expression) -> None:
                 elif isinstance(arg, (exp.Cast, exp.TryCast)) and arg.to.this == exp.DataType.Type.ARRAY \
                         and not arg.to.expressions and _plainly_variant(arg.this):
                     cast_any = True  # v:n::ARRAY, written
+        if cast_any and isinstance(node, exp.ArrayOverlaps):
+            # WR-1162: the other array's elements made VARIANT the same way (through JSON), so 2 finds the JSON 2
+            for slot in ("this", "expression"):
+                other = node.args.get(slot)
+                if isinstance(other, exp.Expression) and not _variant_cast(other):
+                    other.replace(_as_array(exp.Cast(this=other.copy(), to=exp.DataType.build("JSON"))))
         value = node.args.get("expression")
         if cast_any and isinstance(node, (exp.ArrayContains, exp.ArrayPosition)) and isinstance(value, exp.Expression):
             value.replace(exp.Cast(this=exp.Cast(this=value.copy(), to=exp.DataType.build("JSON")),

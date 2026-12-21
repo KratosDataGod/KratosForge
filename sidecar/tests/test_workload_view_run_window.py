@@ -24,10 +24,34 @@ def test_the_view_reads_each_tables_50_runs_or_a_longer_objective_window(svc, mo
     from fabric_desktop import workload_service
 
     asked = []
-    monkeypatch.setattr(svc, "meta_runs_by_entity", lambda env, per_entity: asked.append((env, per_entity)) or [])
+    monkeypatch.setattr(svc, "meta_runs_by_entity", lambda env, per_entity, recent=0: asked.append((env, per_entity, recent)) or [])
     svc._wl_meta(False, {}, [], "")
-    assert asked and {n for _, n in asked} == {50}
+    assert asked and {(n, r) for _, n, r in asked} == {(50, 50)}
     asked.clear()
     monkeypatch.setattr(workload_service.evaluate, "runs_needed", lambda specs: 80)
     svc._wl_meta(False, {}, [], "")
-    assert asked and {n for _, n in asked} == {80}
+    assert asked and {(n, r) for _, n, r in asked} == {(80, 80)}
+
+
+def test_skipped_runs_between_verdicts_stay_in_the_tables_history(svc):  # noqa: F811
+    """Reading per table kept only runs with a verdict and the newest run, so the history lost
+    skipped runs that the old 2,000-row read showed."""
+    project = svc._project()
+    name = sorted(project.entities)[0]
+    store = svc._store(project, "dev", create=True)
+    store.meta_append("run_log", [row(name, "ok", "a", 5), row(name, "skipped", "b", 4),
+                                  row(name, "skipped", "c", 3), row(name, "failed", "d", 2, "boom"),
+                                  row(name, "skipped", "e", 1)])
+    rec = next(r for r in svc.workloads_list(refresh=True)["rows"] if r.get("name") == name)
+    assert [r["id"] for r in svc.workload_detail(rec["id"])["runs"]] == ["e", "d", "c", "b", "a"]
+
+
+def test_the_incident_checks_still_read_only_the_runs_they_need(svc):  # noqa: F811
+    project = svc._project()
+    name = sorted(project.entities)[0]
+    store = svc._store(project, "dev", create=True)
+    store.meta_append("run_log", [row(name, "ok", "a", 5), row(name, "skipped", "b", 4),
+                                  row(name, "skipped", "c", 3), row(name, "failed", "d", 2, "boom"),
+                                  row(name, "skipped", "e", 1)])
+    assert [r["run_id"] for r in svc.meta_runs_by_entity("dev", 20)] == ["e", "d", "a"]
+    assert [r["run_id"] for r in svc.meta_runs_by_entity("dev", 2, recent=3)] == ["e", "d", "c", "a"]

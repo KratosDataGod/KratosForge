@@ -87,7 +87,8 @@ class WorkloadMixin:
     def _wl_meta_env(self, project: Any, pname: str, env: str, refresh: bool,
                      per_entity: int = DETAIL_RUNS) -> dict[str, Any]:
         """One environment's run log and deployments, with how they were read: each table's own newest
-        ``per_entity`` runs (meta_runs_by_entity), however many runs other tables logged since."""
+        ``per_entity`` runs of any status plus the runs its checks need (meta_runs_by_entity), however
+        many runs other tables logged since."""
         cfg = project.environments.get(env, {})
         local = cfg.get("target", "onelake" if env != "dev" else "local") == "local"
         if not local and not cfg.get("workspace_id"):
@@ -104,7 +105,7 @@ class WorkloadMixin:
             if not (self._wl_token(STORAGE_SCOPES) and self._wl_token(FABRIC_SCOPES)):
                 return self._wl_cached_or(cached, source, "signed_out", "Sign in to read this environment's runs.")
         try:
-            runs = self.meta_runs_by_entity(env, per_entity)  # type: ignore[attr-defined]
+            runs = self.meta_runs_by_entity(env, per_entity, recent=per_entity)  # type: ignore[attr-defined]
             deployments = [] if env == "dev" else _rows(self._store(project, env).meta("deployments"))  # type: ignore[attr-defined]
         except Exception as exc:  # noqa: BLE001 - offline, no access, lakehouse gone
             state, message = model.classify_error(exc)

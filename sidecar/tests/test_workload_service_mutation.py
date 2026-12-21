@@ -108,7 +108,7 @@ class Frame:
 def _env_service(svc, monkeypatch, envs):
     asked = []
 
-    def runs(env, limit=100):
+    def runs(env, limit=100, **kw):
         asked.append((env, limit))
         return [{"run_id": f"{env}-1"}]
 
@@ -238,7 +238,7 @@ def test_freshness_reads_the_newest_run_first_in_every_readable_environment(
     monkeypatch.setattr(
         svc,
         "meta_runs_by_entity",
-        lambda env, limit=100: [dict(r) for r in rows] if env == "dev" else [],
+        lambda env, limit=100, **kw: [dict(r) for r in rows] if env == "dev" else [],
     )
     records, _ = svc._wl_meta(False, {}, [], "")
     dev = next(
@@ -810,7 +810,7 @@ def test_a_workloads_page_shows_its_newest_50_runs(svc, project, monkeypatch):  
     monkeypatch.setattr(
         svc,
         "meta_runs_by_entity",
-        lambda env, limit=100: [dict(r) for r in rows] if env == "dev" else [],
+        lambda env, limit=100, **kw: [dict(r) for r in rows] if env == "dev" else [],
     )
     runs = svc.workload_detail(model.meta_id("proj", name))["runs"]
     assert len(runs) == 50 and runs[0]["started_at"] == "2026-11-01T00:50:00+00:00"

@@ -85,6 +85,13 @@ What each table holds, what in it is identifying, what isn't enforced yet (such 
 
 ## Before a lakehouse is connected
 
+With a lakehouse connected, Overview starts with two cards read from the shared tables, for items in workspaces you can open (OPT-005):
+
+- **Work done**, for the last 30 days: open findings (by rule), fixes (recommendations marked applied or verified), dismissals, and how many installations recorded an analysis.
+- **Savings, by how sure we are**: one box per classification. **Measured** and **Estimated** show their figure from `fdopt_savings` with its unit, and **Evidence** opens the rows behind it (workload, figure, method, runs, period and assumptions as stored). Until a measured Fabric baseline exists they say why they're empty, never 0. **Potential** counts open recommendations and **Unknown** counts fixes with no savings row: neither is a saving. Groups are never added together, and each unit keeps its own total within a group. A savings row whose workspace you can't open, or that has no workspace, isn't shown. A figure counts only rows that still stand: a row the ledger has corrected or reversed is left out (corrections hold no figure of their own here), and when the same workload is measured again for a later period the later row replaces the earlier one, whichever group either is in (latest wins); the box says how many rows it left out. Percentages are shown on their rows and never added up. A row marked Measured that lacks a baseline or compared runs is shown under **Estimated**.
+
+Before and after performance changes from fixes (file count and size) come with OPT-004's measurement rows; they aren't shown yet.
+
 Overview lists this PC's last Estate X-ray findings, most severe first, each with its fix. **Effort** says what the fix asks of you: **Low** is one button that asks first and then runs in Fabric (Optimize, Vacuum, Remove staging), **Medium** is steps you take yourself (open the lakehouse, review access, open the notebook). **Dismiss** asks why and hides the finding on this PC only; it stays dismissed when the next scan finds it again, and **Show dismissed** lets you reopen it. Dismissing changes nothing in Fabric.
 
 ## When the lakehouse can't be reached

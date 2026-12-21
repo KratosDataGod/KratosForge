@@ -5118,3 +5118,11 @@ html[data-motion="on"] .tree-ach.earned .tree-ach-badge { filter: drop-shadow(0 
 .opt-check { margin-top: 4px; }
 .opt-check .pill-s { margin-right: 6px; }
 .opt-upgrade ul { margin: 4px 0 8px 18px; padding: 0; }
+
+
+/* OPT-005: Optimize > Overview, work done and savings grouped by classification */
+.opt-saving-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 8px 0; }
+.opt-saving { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; }
+.opt-saving-v { font-size: 20px; }
+.opt-saving-v.muted { font-size: 15px; color: var(--text-2); }
+.opt-saving p { margin: 0; }

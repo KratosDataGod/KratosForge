@@ -19,7 +19,7 @@ const skip = !playwright && "Playwright is not installed";
 let app;
 const page = () => app.page;
 
-const READS = ["optimize_status", "optimize_discover", "optimize_findings", "optimize_recommendations", "list_workspaces"];
+const READS = ["optimize_status", "optimize_discover", "optimize_findings", "optimize_recommendations", "optimize_dashboard", "list_workspaces"];
 const WRITES = ["optimize_create", "optimize_connect", "optimize_switch", "optimize_disconnect", "optimize_new_installation_id",
   "optimize_set_label", "optimize_set_recommendation", "optimize_share_local_runs"];
 

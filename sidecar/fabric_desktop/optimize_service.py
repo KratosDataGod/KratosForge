@@ -53,7 +53,7 @@ METHODS = {"optimize_status", "optimize_discover", "optimize_create", "optimize_
            "optimize_switch", "optimize_disconnect", "optimize_new_installation_id", "optimize_set_label",
            "optimize_findings", "optimize_recommendations", "optimize_set_recommendation",
            "optimize_share_local_runs", "optimize_check_all", "optimize_upgrade_plan", "optimize_upgrade",
-           "optimize_discard_pending"}
+           "optimize_discard_pending", "optimize_dashboard"}
 CHANGED_PENDING = "Rows waiting to send changed since you looked. Look again before discarding."
 CHANGED_PLAN = "The lakehouse changed since you looked. Look at the upgrade again before confirming."
 
@@ -525,6 +525,11 @@ class OptimizeMixin:
     def optimize_recommendations(self, include_closed: bool = False) -> list[dict[str, Any]]:
         """Recommendations at their latest state, for items the person can open."""
         return self._optimize_shared().recommendations(self._optimize_workspaces(), include_closed=include_closed)
+
+    def optimize_dashboard(self) -> dict[str, Any]:
+        """Overview's figures (OPT-005): work done and savings grouped by classification, for items the
+        person can open. Reads only."""
+        return self._optimize_shared().dashboard(self._optimize_workspaces())
 
     def optimize_share_local_runs(self, approve: bool = False, confirm: str = "") -> dict[str, Any]:
         """Add this PC's work (notebook writes to OneLake tables, scheduled notebook runs, metadata runs,

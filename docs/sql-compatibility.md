@@ -1157,7 +1157,7 @@ Sizes T-SQL doesn't take stop with T-SQL's message: `varchar(8001)` is "The size
 | Text with style 1 or 2 | Read as hex: `CONVERT(BINARY(4), '0x4E616D65', 1)` and `CONVERT(BINARY(4), '4E616D65', 2)` are both `0x4E616D65`. An odd number of digits, a character that isn't a hex digit, or `0x` missing for style 1 (or there for style 2) is T-SQL's "Error converting data type varchar to varbinary." (Msg 8114). `TRY_CONVERT` gives `NULL` |
 | Binary to text | Style 0, the default, writes each byte as a character. Style 1 writes `0x` and the hex digits, and style 2 writes the digits alone. Either is then cut to the text's length: `CONVERT(CHAR(8), 0x4E616d65, 1)` is `0x4E616D` |
 | `int`, `smallint`, `tinyint`, `bigint` to binary | Its 4, 2, 1 or 8 bytes, most significant first. A shorter length cuts on the left: `CAST(123456 AS BINARY(2))` is `0xE240`. `binary(n)` pads with zero bytes on the left |
-| Binary to `int`, `smallint`, `tinyint`, `bigint` | Its last 4, 2, 1 or 8 bytes, with zero bytes in front of fewer. A `tinyint` has no sign |
+| Binary to `int`, `smallint`, `tinyint`, `bigint` | Its last 4, 2, 1 or 8 bytes, padded with zero bytes in front when there are fewer. A `tinyint` has no sign |
 | `DATALENGTH` of a binary value | Its bytes after the cut or the padding: `DATALENGTH(CAST('ab' AS BINARY(6)))` is 6 |
 
 These conversions are refused by name: a decimal, float or date to or from binary (Microsoft says those bytes can change between versions), and `N''` text to binary (T-SQL gives its UTF-16 bytes). CONVERT styles other than 0, 1 and 2 are refused too, because T-SQL doesn't take them for binary.

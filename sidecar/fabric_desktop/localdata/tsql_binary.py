@@ -86,8 +86,8 @@ def to_binary(node: exp.Cast, source: exp.DataType | None, style: str | None, on
     if style is not None and style not in STYLES:
         raise _style_refused(style, f"to {_name(to)} isn't a binary style")
     if any(isinstance(n_, exp.National) or n_.meta.get("kf_national") for n_ in value.walk()):
-        raise ValueError(f"{_NOT_YET}N'' text converted to {_name(to)} isn't carried yet: T-SQL gives its UTF-16 "
-                         "bytes, two or more a character. Write the text without N, which gives its UTF-8 bytes.")
+        raise ValueError(f"{_NOT_YET}N'' text converted to {_name(to)} isn't carried yet, because T-SQL gives its "
+                         "UTF-16 bytes, two or more a character. Write the text without N to convert its UTF-8 bytes.")
     if source is not None and source.this in INT_BYTES:
         k = INT_BYTES[source.this]
         digits = _last_bytes(exp.func("HEX", exp.cast(value, "BIGINT")), k)  # DuckDB's HEX of -1 is 16 F's
@@ -102,8 +102,9 @@ def to_binary(node: exp.Cast, source: exp.DataType | None, style: str | None, on
         kind = "a value whose type couldn't be told" if source is None or source.this == T.UNKNOWN \
             else "a decimal or float" if source.this in exp.DataType.NUMERIC_TYPES \
             else f"a {source.sql(dialect='tsql').lower()}"  # 1.5 is a numeric in T-SQL, typed DOUBLE here
-        raise ValueError(f"{_NOT_YET}converting {kind} to {_name(to)} isn't carried yet. Text, binary and the int "
-                         "types convert; Learn says the bytes of a decimal, float or date can change between versions.")
+        raise ValueError(f"{_NOT_YET}converting {kind} to {_name(to)} isn't carried yet. Learn says the bytes of a "
+                         "decimal, float or date can change between versions. Convert text, binary or an int type "
+                         "instead.")
     if style in (None, "0"):
         return exp.func("UNHEX", _fitted(exp.func("HEX", exp.Anonymous(this="ENCODE", expressions=[value])), n, fixed))
 
@@ -156,5 +157,6 @@ def from_binary(node: exp.Cast, once: Once) -> exp.Expr:
 
 
 def refuse_from_binary(to: exp.DataType) -> ValueError:
-    return ValueError(f"{_NOT_YET}converting binary to {_name(to)} isn't carried yet. Binary converts to text and to "
-                      "the int types; Learn says the bytes of a decimal, float or date can change between versions.")
+    return ValueError(f"{_NOT_YET}converting binary to {_name(to)} isn't carried yet. Learn says the bytes of a "
+                      "decimal, float or date can change between versions. Convert the binary to text or an int type "
+                      "instead.")

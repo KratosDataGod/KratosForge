@@ -173,3 +173,14 @@ def test_a_distinct_set_keeps_the_decimal_scale_spark_gives(quarter, sql, want, 
 ])
 def test_databricks_distinct_sets_check_as_union_all_does(session, sql, code):
     _stops(_query(session, sql, "databricks"), code)
+
+
+@pytest.mark.parametrize("sql, want", [
+    ("SELECT string(r) FROM (SELECT nvl(m, d) AS r FROM t UNION SELECT 1)", [["1.0"], ["2.5"]]),
+    ("SELECT string(r) FROM (SELECT coalesce(m, d) AS r FROM t EXCEPT ALL SELECT CAST(1 AS DECIMAL(38,0)))",
+     [["2.5"]]),
+])
+def test_databricks_distinct_sets_read_a_call_inside_a_variant_stop_as_its_own_type(session, sql, want):
+    # Fuzz round 7 re-run: reading the VARIANT stop's ELSE took nvl's first argument (a decimal), where Spark types
+    # nvl(decimal, double) as a double
+    assert sorted(_query(session, sql, "databricks")) == want

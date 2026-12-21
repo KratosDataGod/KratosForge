@@ -117,8 +117,8 @@ def _wider_all(kinds: list[Kind], ansi: bool = False) -> Kind | None:
 
 def _kind(node: exp.Expr, copies: dict[int, exp.Expr]) -> Kind | None:
     outer = node  # a rewrite typed by itself is a parenthesis whose copy holds its type (_keep_written_types)
-    while isinstance(node, exp.Paren):
-        node = node.this
+    while isinstance(node, exp.Paren) or _variant_stop(node):  # a VARIANT stop gives its ELSE value's kind
+        node = node.args["default"] if isinstance(node, exp.Case) else node.this
     if _KEY in node.meta:  # a call typed here already: its Spark type, not the one sqlglot gave it
         return cast(Kind, node.meta[_KEY])
     if isinstance(node, exp.Null):

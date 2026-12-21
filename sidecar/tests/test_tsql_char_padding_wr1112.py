@@ -166,3 +166,12 @@ def test_datalength_of_other_nvarchar_text_is_refused(engine):
 def test_cutting_a_character_past_uffff_to_nvarchar_is_refused(engine):
     with pytest.raises(Exception, match="past U\\+FFFF to 1 UTF-16 code units isn't mapped yet"):
         engine.execute("SELECT DATALENGTH(CAST('😀' AS NVARCHAR(1)))", dialect="tsql")
+
+
+def test_datalength_of_an_nvarchar_cast_reads_its_value_once(engine):
+    # Security's read of WR-1112: the NULL check, the count and the split check read one value, so a NEWID() inside
+    # can't give a NULL check and a count that disagree
+    sql = "SELECT DATALENGTH(CAST(CAST(NEWID() AS VARCHAR(36)) AS NVARCHAR(40)))"
+    assert one(engine, sql) == 72
+    from fabric_desktop.localdata import tsql
+    assert tsql.translate(sql)[0][0].count("UUID()") == 1

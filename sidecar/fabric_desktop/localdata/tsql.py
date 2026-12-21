@@ -4449,11 +4449,14 @@ def _utf16_units(value: exp.Expression) -> exp.Expression:
     """The UTF-16 code units of ``value``: one a character, two for one past U+FFFF. The value is read once. The
     characters past U+FFFF are counted as a list's length, so no regular expression carries a flag T-SQL's own
     REGEXP_* check would refuse."""
-    def units(v: exp.Expression) -> exp.Expression:
-        past = exp.Anonymous(this="REGEXP_EXTRACT_ALL", expressions=[v.copy(), exp.Literal.string(_SUPPLEMENTARY)])
-        return exp.Add(this=exp.Anonymous(this="LENGTH", expressions=[v.copy()]),
-                       expression=exp.Anonymous(this="LEN", expressions=[past]))
-    return _once([value], units)
+    return _once([value], _utf16_count)
+
+
+def _utf16_count(v: exp.Expression) -> exp.Expression:
+    """``_utf16_units`` of a value that is already read once (a bound name): it is named twice here."""
+    past = exp.Anonymous(this="REGEXP_EXTRACT_ALL", expressions=[v.copy(), exp.Literal.string(_SUPPLEMENTARY)])
+    return exp.Add(this=exp.Anonymous(this="LENGTH", expressions=[v.copy()]),
+                   expression=exp.Anonymous(this="LEN", expressions=[past]))
 
 
 def _national_lengths(tree: exp.Expression) -> None:
@@ -4481,15 +4484,21 @@ def _national_lengths(tree: exp.Expression) -> None:
                                  "literal and on CAST(text AS NVARCHAR(n)) or NCHAR(n).")
             n = int(size.name)
             text = exp.cast(value.this.copy(), "VARCHAR")
+            # Read once, always bound (a NEWID() or RAND() inside would otherwise give a NULL check and a count
+            # that disagree): the CASE reads the bound name four times.
+            v = exp.to_identifier("__kf_nv")
+            counted = _utf16_count(v)
             units: exp.Expr = exp.Literal.number(n) if _NATIONAL_TYPES[to.this] else exp.func(
-                "LEAST", _utf16_units(text), exp.Literal.number(n))
-            split = exp.and_(exp.GT(this=_utf16_units(text), expression=exp.Literal.number(n)),
-                             exp.func("REGEXP_MATCHES", text.copy(), exp.Literal.string(_SUPPLEMENTARY)))
+                "LEAST", counted, exp.Literal.number(n))
+            split = exp.and_(exp.GT(this=counted.copy(), expression=exp.Literal.number(n)),
+                             exp.func("REGEXP_MATCHES", v.copy(), exp.Literal.string(_SUPPLEMENTARY)))
             stop = exp.func("ERROR", exp.Literal.string(_NOT_YET + f"cutting text with a character past U+FFFF to "
                             f"{n} UTF-16 code units isn't mapped yet. The statement stopped at that value."))
-            call.replace(exp.Case(ifs=[exp.If(this=exp.Is(this=text.copy(), expression=exp.Null()), true=exp.Null()),
-                                       exp.If(this=split, true=stop)],
-                                  default=exp.Mul(this=exp.Literal.number(2), expression=units)))
+            case = exp.Case(ifs=[exp.If(this=exp.Is(this=v.copy(), expression=exp.Null()), true=exp.Null()),
+                                 exp.If(this=split, true=stop)],
+                            default=exp.Mul(this=exp.Literal.number(2), expression=units))
+            call.replace(exp.Bracket(this=exp.func("LIST_TRANSFORM", exp.Array(expressions=[text]), exp.Lambda(
+                this=case, expressions=[v.copy()])), expressions=[exp.Literal.number(1)], offset=1))
             continue
         if any(True for n in value.walk() if isinstance(n, exp.National) or isinstance(n, exp.DataType)
                and n.this in _NATIONAL_TYPES):

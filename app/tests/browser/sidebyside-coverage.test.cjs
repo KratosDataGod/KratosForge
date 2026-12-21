@@ -190,6 +190,21 @@ test("Cancelling the Prod name sends no start", { skip }, async () => {
   assert.strictEqual(sent("side_by_side_start").length, 0);
 });
 
+test("Only the publish workspace is Prod: the typed-name confirm says it runs there, not that tables are written there", { skip }, async () => {
+  writesAnswer = { tables: ["bench.q01"], unknown: false, reasons: [], prod: { workspace_id: "ws-p", workspace_name: "Fabric Prod", role: "publish" } };
+  await open("Prod publish");
+  await card().getByText("Side by side is on").waitFor();
+  await page().getByRole("button", { name: "Run all", exact: true }).first().click();
+  const d = page().locator(".dialog");
+  await d.getByRole("button", { name: "Overwrite and run" }).click();
+  await d.getByText("Run in Fabric Prod, a Prod workspace?").waitFor();
+  assert.match(await d.innerText(), /Side by side publishes this notebook to Fabric Prod, a Prod workspace, and runs it there after this PC\. Type Fabric Prod to run both\./);
+  assert.doesNotMatch(await d.innerText(), /tables? in Fabric Prod/);
+  await d.getByRole("button", { name: "Cancel" }).click();
+  await d.waitFor({ state: "detached" });
+  assert.strictEqual(sent("side_by_side_start").length, 0);
+});
+
 test("Two Prod workspaces: it says why before asking anything, and sends no start", { skip }, async () => {
   const why = "The lakehouse and the workspace it publishes to are both Prod workspaces, and one typed name can't allow both, so nothing ran. Publish it to a workspace that isn't Prod, or use Prove.";
   writesAnswer = { tables: ["bench.q01"], unknown: false, reasons: [], prod_refused: why };

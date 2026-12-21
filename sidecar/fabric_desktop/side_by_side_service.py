@@ -170,10 +170,18 @@ class SideBySideMixin:
         marked = self._sbs_prod_marked(ref, ws)
         if len(marked) == 1:
             (given,) = marked.values()
-            writes["prod"] = {"workspace_id": given, "workspace_name": self._sbs_workspace_name(given)}
+            writes["prod"] = {"workspace_id": given, "workspace_name": self._sbs_workspace_name(given),
+                              "role": self._sbs_prod_role(ref, given)}
         elif marked:  # start refuses this: say so before anything is asked
             writes["prod_refused"] = TWO_PROD
         return writes
+
+    @staticmethod
+    def _sbs_prod_role(lakehouse_ref: dict[str, str] | None, workspace_id: str) -> str:
+        """Whether the Prod workspace is the lakehouse's ("lakehouse": the tables are written there) or
+        only the one the notebook publishes to and runs in ("publish")."""
+        lake = ((lakehouse_ref or {}).get("workspace_id") or "").lower()
+        return "lakehouse" if lake and lake == workspace_id.lower() else "publish"
 
     def _sbs_prod_marked(self, lakehouse_ref: dict[str, str] | None, ws: dict[str, str] | None) -> dict[str, str]:
         """The Prod-marked workspaces among the lakehouse's and the publish workspace, by lowercase id."""
@@ -329,9 +337,12 @@ class SideBySideMixin:
         (workspace_id, given), = marked.items()
         shown = self._sbs_workspace_name(given)  # resolved here, so a caller can't supply both halves
         if confirm_name != shown:
+            retry = f"Nothing ran because its name wasn't typed. Start it again and type {shown} when it asks."
+            if self._sbs_prod_role(lakehouse_ref, given) == "publish":
+                raise ProdConfirmNeeded(f"Side by side publishes this notebook to {shown}, a Prod workspace, and runs it "
+                                        f"there. {retry}")
             what = f"writes {len(tables)} table{'s' if len(tables) != 1 else ''}" if tables else "runs"
-            raise ProdConfirmNeeded(f"Side by side {what} in {shown}, a Prod workspace, on this PC and then in Fabric. "
-                                    f"Nothing ran because its name wasn't typed. Start it again and type {shown} when it asks.")
+            raise ProdConfirmNeeded(f"Side by side {what} in {shown}, a Prod workspace, on this PC and then in Fabric. {retry}")
         return frozenset({workspace_id})
 
     def side_by_side_status(self, id: str) -> dict[str, Any]:

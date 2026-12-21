@@ -139,7 +139,7 @@ def test_writes_say_when_the_lakehouse_is_in_a_prod_workspace_with_the_name_fabr
     assert "prod" not in Host(tmp_path / "a").side_by_side_writes(cells(BENCHMARK_NOTEBOOK), BENCHMARK_NOTEBOOK, ref)
     marked = Host(tmp_path / "b", prod=["W"], names={"W": "Sales Prod"}).side_by_side_writes(
         cells(BENCHMARK_NOTEBOOK), BENCHMARK_NOTEBOOK, ref)
-    assert marked["prod"] == {"workspace_id": "w", "workspace_name": "Sales Prod"}
+    assert marked["prod"] == {"workspace_id": "w", "workspace_name": "Sales Prod", "role": "lakehouse"}
 
 
 def test_no_prod_workspace_needs_no_name_and_allows_nothing(tmp_path):
@@ -180,8 +180,10 @@ def test_offline_the_name_to_type_is_the_workspace_id(tmp_path):
 def test_publishing_into_a_prod_workspace_asks_for_that_workspaces_name(tmp_path):
     h = Host(tmp_path / "app", prod=["pub"], names={"pub": "Publish Prod"})
     ws = {"workspace_id": "pub", "workspace_name": "Publish Prod"}
-    with pytest.raises(ProdConfirmNeeded, match="type Publish Prod when it asks"):
-        h._sbs_prod_allowance(LAKEHOUSE, ws, [], "")
+    with pytest.raises(ProdConfirmNeeded) as said:
+        h._sbs_prod_allowance(LAKEHOUSE, ws, ["t"], "")
+    assert str(said.value) == ("Side by side publishes this notebook to Publish Prod, a Prod workspace, and runs it there. "
+                               "Nothing ran because its name wasn't typed. Start it again and type Publish Prod when it asks.")
     assert h._sbs_prod_allowance(LAKEHOUSE, ws, [], "Publish Prod") == frozenset({"pub"})
 
 
@@ -192,7 +194,7 @@ def test_writes_ask_for_the_publish_workspace_name_when_only_it_is_prod(tmp_path
     cs = cells(BENCHMARK_NOTEBOOK)
     ws = {"workspace_id": "pub", "workspace_name": "what the caller says"}
     assert h.side_by_side_writes(cs, BENCHMARK_NOTEBOOK, LAKEHOUSE, workspace=ws)["prod"] == {
-        "workspace_id": "pub", "workspace_name": "Publish Prod"}
+        "workspace_id": "pub", "workspace_name": "Publish Prod", "role": "publish"}
     assert "prod" not in h.side_by_side_writes(cs, BENCHMARK_NOTEBOOK, LAKEHOUSE)
     located = LAKEHOUSE | {"workspace_id": "pub"}
     assert h.side_by_side_writes(cs, BENCHMARK_NOTEBOOK, None, location_ref=located)["prod"]["workspace_id"] == "pub"

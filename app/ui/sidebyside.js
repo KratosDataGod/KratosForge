@@ -170,9 +170,14 @@ async function confirmSbsProd(writes, confirm) {
   const ws = writes.prod.workspace_name;
   const n = writes.tables.length;
   const what = n ? `writes ${n} table${n === 1 ? "" : "s"} in ${ws}` : `runs this notebook against ${ws}`;
-  const ok = await confirmDialog(`Write to ${ws}, a Prod workspace?`,
-    `Side by side ${what} twice, first on this PC and then in Fabric. ${ws} is marked Prod, so type its name to run both.`,
-    "Run side by side", { danger: true, typeToConfirm: ws });
+  // Only the workspace it publishes to is Prod: the tables are in the lakehouse's own workspace.
+  const ok = writes.prod.role === "publish"
+    ? await confirmDialog(`Run in ${ws}, a Prod workspace?`,
+      `Side by side publishes this notebook to ${ws}, a Prod workspace, and runs it there after this PC. Type ${ws} to run both.`,
+      "Run side by side", { danger: true, typeToConfirm: ws })
+    : await confirmDialog(`Write to ${ws}, a Prod workspace?`,
+      `Side by side ${what} twice, first on this PC and then in Fabric. ${ws} is marked Prod, so type its name to run both.`,
+      "Run side by side", { danger: true, typeToConfirm: ws });
   return ok ? { ...confirm, confirm_name: ws } : null;
 }
 

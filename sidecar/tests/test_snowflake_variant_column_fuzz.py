@@ -154,3 +154,58 @@ def test_nested_index_reads_take_linear_time_to_run(session, column: str) -> Non
 def test_nested_and_negative_index_answers(session, expression: str, want: list[object]) -> None:
     got = _answers(session, f"SELECT {expression} FROM u ORDER BY k")
     assert [None if g is None else int(str(g)) for g in got] == want
+
+
+# Second's review of #4098: guards that keep wrong answers out, each pinned so that removing it fails a test.
+
+
+@pytest.mark.parametrize("array", [
+    "PARSE_JSON('[1, {\"a\": 1}]')",  # an object (family 0)
+    "PARSE_JSON('[2, [1], 1]')",  # a nested array (family 0)
+    "PARSE_JSON('[1, true, 0]')",  # a boolean beside numbers (family 2 against 1)
+    "PARSE_JSON('[[2], [1]]')",  # only nested arrays: one family, but not one Snowflake orders as here
+])
+@pytest.mark.parametrize("function", ["ARRAY_SORT", "ARRAY_MIN"])
+def test_an_array_of_mixed_families_stops_by_name(session, function: str, array: str) -> None:
+    con, tables = session
+    translation = sf.translate(f"SELECT {function}({array}::ARRAY)", tables=tables)
+    with pytest.raises(duckdb.Error, match="SFN-092"):
+        con.execute(translation.duckdb_sql).fetchall()
+
+
+def test_an_array_of_one_family_sorts(session) -> None:
+    assert _answers(session, "SELECT ARRAY_SORT(PARSE_JSON('[true, false]')::ARRAY)") == [[False, True]]
+
+
+def test_an_array_column_in_a_window_key_has_no_stop(session) -> None:
+    # DuckDB 2.0 refuses a volatile ERROR() in a window's ORDER BY, so SFN-087's list text stays out of it
+    con, tables = session
+    translation = sf.translate("SELECT k, ROW_NUMBER() OVER (ORDER BY a::VARCHAR) FROM u ORDER BY k", tables=tables)
+    assert "ERROR(" not in translation.duckdb_sql
+    assert [row[1] for row in con.execute(translation.duckdb_sql).fetchall()] == [1, 2, 3]
+
+
+def test_a_with_query_of_a_table_name_hides_the_table_columns(session) -> None:
+    _, tables = session
+    shadowed = sf.translate("WITH u AS (SELECT 'xyz' AS a, 1 AS n) SELECT a[n] FROM u", tables=tables)
+    plain = sf.translate("SELECT a[n] FROM u", tables=tables)
+    assert "list_extract" in plain.duckdb_sql.lower()
+    assert "list_extract" not in shadowed.duckdb_sql.lower()
+
+
+def test_a_source_whose_columns_are_unknown_leaves_unqualified_columns_alone(session) -> None:
+    _, tables = session
+    joined = sf.translate("SELECT u.k FROM u, elsewhere AS y WHERE a[n] = 10", tables=tables)
+    qualified = sf.translate("SELECT u.k FROM u, elsewhere AS y WHERE u.a[u.n] = 10", tables=tables)
+    assert "list_extract" not in joined.duckdb_sql.lower()
+    assert "list_extract" in qualified.duckdb_sql.lower()
+
+
+def test_a_split_column_is_named_by_its_call(session) -> None:
+    con, _ = session
+    translation = sf.translate("SELECT SPLIT(s0::VARCHAR, ',') FROM (SELECT 'a,b' AS s0)")
+    assert con.execute(translation.duckdb_sql).description[0][0] == "SPLIT(CAST(s0 AS TEXT), ',')"
+
+
+def test_an_index_at_the_top_of_bigint_reads_null(session) -> None:
+    assert _answers(session, "SELECT a[n + 9223372036854775806] FROM u ORDER BY k") == [None, None, None]

@@ -31,7 +31,9 @@ def test_the_format_named_in_load_is_read_and_one_that_isnt_text_is_not():
 
 def test_a_write_limited_by_options_or_partitioning_is_filtered():
     assert np_mod._filtered(call('df.write.options(replaceWhere="d > 1").mode("overwrite").save("t")')) is True
-    assert np_mod._filtered(call('df.write.partitionBy("d").mode("overwrite").saveAsTable("t")')) is True
+    # partitionBy limits an overwrite only when partitionOverwriteMode is dynamic (WR-1129): static is the default
+    assert np_mod._filtered(call('df.write.partitionBy("d").mode("overwrite").saveAsTable("t")'), dynamic=True) is True
+    assert np_mod._filtered(call('df.write.partitionBy("d").mode("overwrite").saveAsTable("t")')) is False
     assert np_mod._filtered(call('df.write.mode("overwrite").saveAsTable("t")')) is False
 
 

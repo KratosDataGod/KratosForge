@@ -149,3 +149,19 @@ def test_dm002_key_names(column, expected):
     assert sql(q) == expected
     alias = f"INSERT INTO dbo.dim SELECT ROW_NUMBER() OVER (ORDER BY a) AS {column}, a FROM stg.s"
     assert sql(alias) == expected
+
+
+# WR-1129: NB007: partitionBy with an overwrite rewrites the whole table unless the session's
+# partitionOverwriteMode is dynamic (static is Spark's default).
+@pytest.mark.parametrize("cells, expected", [
+    (['df.write.partitionBy("d").mode("overwrite").saveAsTable("t")'], ["NB007"]),
+    (['spark.conf.set("spark.sql.sources.partitionOverwriteMode", "dynamic")',
+      'df.write.partitionBy("d").mode("overwrite").saveAsTable("t")'], []),
+    (['%%sql\nSET spark.sql.sources.partitionOverwriteMode=dynamic',
+      'df.write.partitionBy("d").mode("overwrite").saveAsTable("t")'], []),
+    (['spark.conf.set("spark.sql.sources.partitionOverwriteMode", "static")',
+      'df.write.partitionBy("d").mode("overwrite").saveAsTable("t")'], ["NB007"]),
+    (['df.write.partitionBy("d").mode("append").saveAsTable("t")'], []),
+])
+def test_nb007_partition_by_needs_dynamic_mode(cells, expected):
+    assert [f["rule_id"] for f in np_.check(cells)["findings"]] == expected

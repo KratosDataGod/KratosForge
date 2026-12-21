@@ -98,6 +98,8 @@ _PIP_VALUE_OPTS = {"-r", "--requirement", "-c", "--constraint", "-i", "--index-u
 _WRITES = {"saveAsTable", "insertInto", "save", "write_deltalake"}
 _VACUUM = re.compile(r"(?is)\bvacuum\b[^;]*?\bretain\s+(\d+(?:\.\d+)?)\s+hours?\b")
 _SAFE_HOURS = 168
+# spark.conf.set("spark.sql.sources.partitionOverwriteMode", "dynamic"), or SET ...=dynamic in SQL
+_DYNAMIC_SESSION = re.compile(r"""(?i)partitionOverwriteMode['"]?\s*(?:,|=)\s*['"]?dynamic\b""")
 
 
 def _select_star(sql: str) -> re.Match[str] | None:
@@ -125,8 +127,9 @@ def check(sources: list[str], scheduled: bool = False,
     found: list[dict[str, Any] | None] = []  # _finding gives None for a rule that's turned off
     counts: dict[str, list[tuple[int, int]]] = {}
     trees: list[tuple[int, ast.AST]] = []  # each Python cell's tree, for rules that read across cells
+    dynamic = any(_DYNAMIC_SESSION.search(s) for s in sources)
     for n, source in enumerate(sources, 1):
-        for rule_id, at in _cell(source, scheduled, counts, n, trees):
+        for rule_id, at in _cell(source, scheduled, counts, n, trees, dynamic):
             place = _place(source, at)
             found.append(_finding(rule_id, n, place["line"], settings, place=place))
     parsed = {n for n, _ in trees}
@@ -193,7 +196,7 @@ def _chars(lines: list[str], line: int, byte_col: int | None) -> int:
 
 
 def _cell(source: str, scheduled: bool, counts: dict[str, list[tuple[int, int]]], n: int,
-          trees: list[tuple[int, ast.AST]] | None = None) -> Iterator[tuple[str, _At]]:
+          trees: list[tuple[int, ast.AST]] | None = None, dynamic: bool = False) -> Iterator[tuple[str, _At]]:
     for f in scan_text(source):
         yield "NB001", f["line"]
     for m in _ONELAKE_ID_PATH.finditer(source):
@@ -217,7 +220,7 @@ def _cell(source: str, scheduled: bool, counts: dict[str, list[tuple[int, int]]]
         return  # the editor already underlines it; nothing here can be read reliably
     if trees is not None:
         trees.append((n, tree))
-    yield from _python(tree, source, scheduled, counts, n)
+    yield from _python(tree, source, scheduled, counts, n, dynamic)
 
 
 def _without_magics(source: str) -> str:
@@ -248,7 +251,7 @@ def _unpinned(args: str) -> bool:
 
 
 def _python(tree: ast.AST, source: str, scheduled: bool, counts: dict[str, list[tuple[int, int]]],
-            n: int) -> Iterator[tuple[str, _At]]:
+            n: int, dynamic: bool = False) -> Iterator[tuple[str, _At]]:
     in_loop: set[int] = set()
     decorators: set[int] = set()  # @udf(...) is found on its function, not again as a call
     # lf = pl.scan_parquet(...).filter(...), then lf.collect() later in the cell: lf is a Polars lazy frame
@@ -311,7 +314,7 @@ def _python(tree: ast.AST, source: str, scheduled: bool, counts: dict[str, list[
             yield "NB018", node
         elif name == "vacuum" and _short_hours(node):
             yield "NB020", node
-        elif name in {"saveAsTable", "save"} and _overwrites(node) and not _filtered(node):
+        elif name in {"saveAsTable", "save"} and _overwrites(node) and not _filtered(node, dynamic):
             yield "NB007", node
         elif name == "count" and not node.args and isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name):
             counts.setdefault(node.func.value.id, []).append((n, node.lineno))
@@ -447,7 +450,10 @@ def _overwrites(call: ast.Call) -> bool:
     return False
 
 
-def _filtered(call: ast.Call) -> bool:
+def _filtered(call: ast.Call, dynamic: bool = False) -> bool:
+    """Whether an overwrite replaces only part of the table: replaceWhere, a dynamic partition overwrite, or
+    partitionBy when the notebook sets the session's partitionOverwriteMode to dynamic. partitionBy alone
+    overwrites the whole table, because the default mode is static."""
     for c in _chain_calls(call):
         # partitionOverwriteMode counts only as dynamic: a static overwrite still rewrites the whole table.
         args = [a.lower() for a in _str_args(c)]
@@ -456,7 +462,7 @@ def _filtered(call: ast.Call) -> bool:
         if _called(c) == "options" and any(k.arg == "replaceWhere" or (k.arg == "partitionOverwriteMode" and isinstance(k.value, ast.Constant)
                                                                        and str(k.value.value).lower() == "dynamic") for k in c.keywords):
             return True
-        if _called(c) == "partitionBy":
+        if _called(c) == "partitionBy" and dynamic:
             return True
     return False
 

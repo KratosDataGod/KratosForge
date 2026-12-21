@@ -7680,9 +7680,10 @@ test("Databricks runs in Monitor > Runs: rows, sub-lines and per-connection note
   const src = fs.readFileSync(path.join(ui, "dbx-monitor.js"), "utf8");
   const part = src.slice(src.indexOf("// ---------- Databricks runs in Monitor > Runs"));
   const ctx = { h: (tag, attrs, ...kids) => ({ tag, attrs, kids }) };
-  vm.runInNewContext(`${part}; Object.assign(this, { dbxRunSubline, dbxRunProfile, dbxRunRows, dbxRunNotes, dbxReadFailed });`, ctx);
+  vm.runInNewContext(`${part}; Object.assign(this, { dbxRunSubline, dbxRunProfile, dbxRunRows, dbxRunNotes, dbxReadFailed, dbxPipelinesFailed });`, ctx);
   assert.strictEqual(ctx.dbxRunSubline({ kind: "job", trigger: "Periodic" }), "Job run in Databricks · scheduled");
   assert.strictEqual(ctx.dbxRunSubline({ kind: "job", trigger: "Run_Job_Task" }), "Job run in Databricks · started by a job");
+  assert.strictEqual(ctx.dbxRunSubline({ kind: "job", trigger: "Retry" }), "Job run in Databricks · retried");
   assert.strictEqual(ctx.dbxRunSubline({ kind: "pipeline", trigger: "User_Action" }), "Lakeflow pipeline update in Databricks · started by hand");
   assert.strictEqual(ctx.dbxRunSubline({ kind: "pipeline", trigger: "Full refresh" }), "Lakeflow pipeline update in Databricks · full refresh");
   assert.strictEqual(ctx.dbxRunSubline({ kind: "job", trigger: "" }), "Job run in Databricks");
@@ -7723,11 +7724,19 @@ test("Databricks runs in Monitor > Runs: rows, sub-lines and per-connection note
   assert.deepStrictEqual(plain(ctx.dbxRunNotes(failed, "any", "all").map((n) => [n.title, n.text])), [["Databricks · dev (Databricks CLI) runs not shown.",
     "Couldn't read job runs. Databricks refused: 403. Select Refresh to try again. Runs from your other connections are still listed."]]);
   const partly = { conns: [dev], results: [{ conn: dev, out: { signed_in: true, jobs: { ok: true }, pipelines: { ok: false, error: "403" }, rows: [job] } }] };
-  assert.deepStrictEqual(plain(ctx.dbxRunNotes(partly, "any", "all").map((n) => n.text)), ["Lakeflow pipelines not shown: 403"]);
+  assert.deepStrictEqual(plain(ctx.dbxRunNotes(partly, "any", "all").map((n) => n.text)), ["Lakeflow pipeline updates aren't shown. 403. Select Refresh to try again."]);
+  assert.strictEqual(ctx.dbxPipelinesFailed("Databricks refused."), "Lakeflow pipeline updates aren't shown. Databricks refused. Select Refresh to try again.");
+  // A connection that isn't a CLI profile has no command to give, so it points at Settings.
+  const other = { key: "profile:p1:c1", label: "Sales (profile)" };
+  assert.deepStrictEqual(plain(ctx.dbxRunNotes({ conns: [other], results: [{ conn: other, out: { signed_in: false, rows: [] } }] }, "any", "all").map((n) => [n.title, n.text])), [[
+    "Databricks · Sales (profile): your sign-in has expired.",
+    "Check this connection in Settings > Connections, then select Refresh. Runs from your other connections are still listed."]]);
   // No connection: said only while Databricks is asked for.
   const none = { conns: [], results: [] };
   assert.deepStrictEqual(plain(ctx.dbxRunNotes(none, "any", "all")), []);
   assert.deepStrictEqual(plain(ctx.dbxRunNotes(none, "databricks", "all").map((n) => [n.title, n.button])), [["Runs on Databricks aren't listed.", "connections"]]);
+  assert.strictEqual(ctx.dbxRunNotes(none, "databricks", "all")[0].text,
+    "There's no Databricks connection on this PC yet. Add one in Settings > Connections to see its runs here.");
   assert.strictEqual(ctx.dbxReadFailed(""), "Couldn't read job runs. Select Refresh to try again. Runs from your other connections are still listed.");
 
   // Read on Monitor's draw only, with the Databricks tab's GET readers; the detail has no repair or rerun.

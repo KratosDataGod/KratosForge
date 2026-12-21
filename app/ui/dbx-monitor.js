@@ -115,7 +115,7 @@ function dbxDetail(d) {
 const DBX_RUN_STARTED = {
   Periodic: "scheduled", Cron: "scheduled", Scheduled: "scheduled", One_Time: "started by hand", User_Action: "started by hand",
   Run_Job_Task: "started by a job", Job_Task: "started by a job", File_Arrival: "started by a file arriving",
-  Table: "started by a table update", Continuous: "continuous", Retry: "a retry", Api_Call: "started by the API",
+  Table: "started by a table update", Continuous: "continuous", Retry: "retried", Api_Call: "started by the API",
 };
 
 function dbxRunSubline(r) {
@@ -169,7 +169,7 @@ function dbxRunNotes(read, where, connection) {
   const asked = where === "databricks" || connection !== "all";
   if (!read.conns.length) {
     return asked ? [{ title: "Runs on Databricks aren't listed.",
-      text: "There's no Databricks connection on this PC yet. Add one in Settings > Connections to see those runs here.", button: "connections" }] : [];
+      text: "There's no Databricks connection on this PC yet. Add one in Settings > Connections to see its runs here.", button: "connections" }] : [];
   }
   const notes = [];
   for (const { conn, out } of read.results) {
@@ -178,18 +178,24 @@ function dbxRunNotes(read, where, connection) {
     const profile = dbxRunProfile(conn);
     if (out.signed_in === false) {
       notes.push({ title: `${name}: your sign-in has expired.`,
-        text: `Sign in again with the Databricks CLI${profile ? ` (databricks auth login --profile ${profile})` : ""}, then select Refresh. Runs from your other connections are still listed.` });
+        text: profile ? `Sign in again with the Databricks CLI (databricks auth login --profile ${profile}), then select Refresh. Runs from your other connections are still listed.`
+          : "Check this connection in Settings > Connections, then select Refresh. Runs from your other connections are still listed." });
     } else if (out.error && !(out.rows || []).length) {
       notes.push({ title: `${name} runs not shown.`, text: dbxReadFailed(out.error) });
     } else {
       if (out.jobs && out.jobs.ok === false) notes.push({ title: `${name} runs not shown.`, text: dbxReadFailed(out.jobs.error) });
-      if (out.pipelines && out.pipelines.ok === false) notes.push({ title: "", text: `Lakeflow pipelines not shown: ${out.pipelines.error}` });
+      if (out.pipelines && out.pipelines.ok === false) notes.push({ title: "", text: dbxPipelinesFailed(out.pipelines.error) });
       if (asked && !(out.rows || []).length && out.jobs?.ok !== false) {
         notes.push({ title: "", text: `No runs you started on ${name} in the last 24 hours.` });
       }
     }
   }
   return notes;
+}
+
+function dbxPipelinesFailed(reason) {
+  const why = String(reason || "").trim();
+  return `Lakeflow pipeline updates aren't shown. ${why ? `${why.replace(/\.?$/, ".")} ` : ""}Select Refresh to try again.`;
 }
 
 function dbxReadFailed(reason) {

@@ -145,7 +145,8 @@ def test_tsqls_answer(engine, sql, want):
 
 
 @pytest.mark.parametrize("sql", ["SELECT 5.5E0 % 2", "SELECT 5 % CAST(2 AS FLOAT)", "SELECT 5 % CONVERT(REAL, 2)",
-                                 "SELECT -2E0 % 2", "SELECT (5E0) % 2"])
+                                 "SELECT -2E0 % 2", "SELECT (5E0) % 2",
+                                 "SELECT (5.5E0 + 1) % 2", "SELECT 7 % (2E0 * 3)"])
 def test_modulo_of_a_float_is_refused(engine, sql):
     """Learn's % page takes integers, money and numeric; a float stops in T-SQL too."""
     with pytest.raises(ValueError, match="% takes integers and decimals, and one side here is a float"):
@@ -212,6 +213,18 @@ def test_top_in_a_change_is_refused_by_name(engine, sql, verb):
 
 
 def test_a_table_named_top_isnt_given_the_top_message(engine):
-    with pytest.raises(ValueError) as caught:
+    # DELETE [TOP] runs as DELETE FROM [TOP] (WR-1031: the first FROM is optional), so it is looked for as a table
+    with pytest.raises(Exception, match=r"Invalid object name 'TOP'") as caught:
         engine.execute("DELETE [TOP] WHERE id = 2", dialect="tsql")
     assert "TOP (n)" not in str(caught.value)
+
+
+def test_a_float_columns_refusal_reads_as_the_translators_own_words(engine):
+    """The refusal raised as the query runs keeps the translator's words, without DuckDB's "Invalid Input Error: "
+    prefix (tsql_errors.warehouse passes it on; Fifth's review of #4038)."""
+    engine.execute(_table("wr748_words", "CREATE TABLE dbo.wr748_words (f FLOAT);",
+                          "INSERT INTO dbo.wr748_words VALUES (5.5);"), dialect="tsql")
+    with pytest.raises(Exception) as caught:
+        engine.execute("SELECT f % 2 FROM dbo.wr748_words", dialect="tsql")
+    assert str(caught.value).startswith("This T-SQL can't be run on the local engine: % takes integers and decimals")
+    assert "Invalid Input Error" not in str(caught.value)

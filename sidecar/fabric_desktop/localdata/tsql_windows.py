@@ -6,6 +6,9 @@ silent answer, or its own error, for each of these:
 - A ranking or analytic function (ROW_NUMBER, RANK, DENSE_RANK, NTILE, CUME_DIST, PERCENT_RANK, LAG, LEAD,
   FIRST_VALUE, LAST_VALUE) needs an ORDER BY in its OVER clause (row-number-transact-sql and each function's
   syntax); DuckDB numbered the rows in any order.
+- WR-1114: a ranking function, NTILE, LAG, LEAD, CUME_DIST and PERCENT_RANK take no ROWS or RANGE frame (Msg 10752),
+  and a frame needs an ORDER BY in its OVER clause (Msg 10756) (select-over-clause-transact-sql: "ROWS/RANGE
+  requires that the ORDER BY clause be specified"); DuckDB ignored the frame, or framed rows in any order.
 - "You can't use the OVER clause with the DISTINCT aggregations" (select-over-clause-transact-sql); DuckDB counted.
 - LAG and LEAD: "offset cannot be a negative value" (lag-transact-sql); DuckDB read LAG(x, -1) as LEAD(x, 1).
 - NTILE takes "a positive integer expression ... of type int, or bigint" (ntile-transact-sql).
@@ -30,6 +33,9 @@ _NOT_YET = "This T-SQL can't be run on the local engine: "
 _NEEDS_ORDER = {exp.RowNumber: "ROW_NUMBER", exp.Rank: "RANK", exp.DenseRank: "DENSE_RANK", exp.Ntile: "NTILE",
                 exp.CumeDist: "CUME_DIST", exp.PercentRank: "PERCENT_RANK", exp.Lag: "LAG", exp.Lead: "LEAD",
                 exp.FirstValue: "FIRST_VALUE", exp.LastValue: "LAST_VALUE"}
+# Msg 10752: these may not have a window frame (FIRST_VALUE and LAST_VALUE can).
+_NO_FRAME = {exp.RowNumber: "ROW_NUMBER", exp.Rank: "RANK", exp.DenseRank: "DENSE_RANK", exp.Ntile: "NTILE",
+             exp.CumeDist: "CUME_DIST", exp.PercentRank: "PERCENT_RANK", exp.Lag: "LAG", exp.Lead: "LEAD"}
 _PERCENTILES: dict[type[exp.Expression], str] = {exp.PercentileCont: "PERCENTILE_CONT",
                                                  exp.PercentileDisc: "PERCENTILE_DISC"}
 
@@ -78,6 +84,12 @@ def _window(window: exp.Window) -> None:
         raise ValueError(f"The function '{name}' must have an OVER clause with ORDER BY.")
     if isinstance(function, exp.AggFunc) and isinstance(function.this, exp.Distinct):
         raise ValueError("Use of DISTINCT is not allowed with the OVER clause.")
+    framed = window.args.get("spec") is not None
+    unframed = next((n for k, n in _NO_FRAME.items() if type(function) is k), None)
+    if framed and unframed is not None:
+        raise ValueError(f"The function '{unframed}' may not have a window frame.")
+    if framed and window.args.get("order") is None and not isinstance(function, exp.WithinGroup):
+        raise ValueError("Window frame with ROWS or RANGE must have an ORDER BY clause.")
     if isinstance(function, exp.Lag | exp.Lead):
         _offset(function, "LAG" if isinstance(function, exp.Lag) else "LEAD")
     elif isinstance(function, exp.Ntile):

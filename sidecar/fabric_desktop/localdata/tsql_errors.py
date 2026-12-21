@@ -80,6 +80,8 @@ _NUMBERS = [
     (re.compile(r"^Operand data type bit is invalid for (?:min|max|sum|avg|stdev|stdevp|var|varp) operator\.$"), 8117, 16),
     (re.compile(r"^The function '[A-Z_]+' must have an OVER clause with ORDER BY\.$"), 4112, 16),
     (re.compile(r"^Use of DISTINCT is not allowed with the OVER clause\.$"), 10759, 15),
+    (re.compile(r"^The function '[A-Z_]+' may not have a window frame\.$"), 10752, 15),  # WR-1114
+    (re.compile(r"^Window frame with ROWS or RANGE must have an ORDER BY clause\.$"), 10756, 15),
     (re.compile(r"^Arithmetic overflow error converting expression to data type \w+\.$"), 8115, 16),
     # WR-747: ASIN and ACOS outside -1 to 1 (functions/asin-transact-sql gives Msg 3622, Level 16), and a float math
     # function with no float answer (Database Engine events and errors, 3000 to 3999)

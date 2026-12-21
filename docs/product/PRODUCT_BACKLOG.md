@@ -65,18 +65,18 @@ from, and keep the stricter acceptance criteria. In this first pass:
 | Category | P0 | P1 | P2 | P3 | Total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [Local Development and Execution](#local-development-and-execution) | 1 | 3 | 2 | 2 | 8 |
-| [SQL, Python, and Notebook Development](#sql-python-and-notebook-development) | 0 | 1 | 6 | 5 | 12 |
+| [SQL, Python, and Notebook Development](#sql-python-and-notebook-development) | 0 | 1 | 9 | 5 | 15 |
 | [Data Engineering and Transformation](#data-engineering-and-transformation) | 0 | 0 | 5 | 0 | 5 |
 | [Pipelines and Orchestration](#pipelines-and-orchestration) | 0 | 1 | 5 | 4 | 10 |
 | [Fabric Integration and Deployment](#fabric-integration-and-deployment) | 1 | 1 | 7 | 5 | 14 |
 | [Enterprise Shared Services](#enterprise-shared-services) | 0 | 1 | 2 | 2 | 5 |
-| [Data Governance and Quality](#data-governance-and-quality) | 0 | 3 | 10 | 0 | 13 |
-| [Developer Experience and Productivity](#developer-experience-and-productivity) | 0 | 3 | 11 | 4 | 18 |
+| [Data Governance and Quality](#data-governance-and-quality) | 0 | 3 | 11 | 0 | 14 |
+| [Developer Experience and Productivity](#developer-experience-and-productivity) | 0 | 3 | 12 | 4 | 19 |
 | [Enterprise Administration and FinOps](#enterprise-administration-and-finops) | 0 | 4 | 5 | 6 | 15 |
 | [Extensibility, APIs, CLI, and MCP](#extensibility-apis-cli-and-mcp) | 0 | 4 | 2 | 3 | 9 |
 | [Security and Enterprise Readiness](#security-and-enterprise-readiness) | 3 | 8 | 2 | 0 | 13 |
 | [Reliability, Testing, and Performance](#reliability-testing-and-performance) | 2 | 5 | 6 | 0 | 13 |
-| **Total** | **7** | **34** | **63** | **31** | **135** |
+| **Total** | **7** | **34** | **68** | **31** | **140** |
 <!-- END GENERATED: summary -->
 
 States: Proposed (not yet approved), Approved (the product owner said go), In progress, In review
@@ -250,6 +250,9 @@ review moves it to Accepted; a merge alone does neither.
 | [PB-106](#pb-106) | Warehouse development program | P2 | Build full warehouse development experience | XL | In progress |
 | [PB-114](#pb-114) | Fabric SQL database connectivity | P3 | Build full warehouse development experience | L | Proposed |
 | [PB-118](#pb-118) | Databricks notebook conversion says what it could not carry over | P3 | Fabric and Databricks unified development | S | Accepted |
+| [PB-150](#pb-150) | See running warehouse queries and stop one | P2 | Warehouse | M | Proposed |
+| [PB-151](#pb-151) | Query history and templates on the lakehouse SQL page | P2 | SQL parity | S | Proposed |
+| [PB-152](#pb-152) | Show the platform's query profile in the SQL editor | P2 | SQL editor platforms | M | Proposed |
 
 ### PB-020
 
@@ -426,6 +429,50 @@ review moves it to Accepted; a merge alone does neither.
     - Each dropped or changed construct is listed with its cell
     - Round-trip tests cover widgets, %sh, %fs and dbutils
     - Docs list what converts and what doesn't
+
+### PB-150
+
+**See running warehouse queries and stop one** · P2 (score 2.1) · M · confidence Medium · Proposed
+
+- **Problem:** The warehouse monitor reads completed queries only, so a person can't see what is running now or stop a runaway query from the app (editor parity row S41).
+- **Proposed capability:** A live list of running queries on a warehouse or SQL endpoint, refreshed on demand, with Stop for a query the person is allowed to stop, behind a confirm that names the query and its owner.
+- **Current-state evidence:** Second capability gap review, 2026-12-21, for teams that build and test their daily work in KratosForge before carrying it to Fabric, Databricks or Snowflake; new feature, so building it needs the product owner's card; docs/product/editor-parity.md S41: whmonitor.js (Preview) reads completed queries only
+- **Inventory features:** [FEAT-FAB-11](FEATURE_INVENTORY.md#feat-fab-11)
+- **Dependencies:** none
+- **Owner:** Warehouse (Capability gap review 2026-12-21)
+- **Acceptance criteria:**
+    - The list shows each running query's owner, start and elapsed time
+    - Stop needs a confirm and only stops a query the person is allowed to stop
+    - New screen parts only after an approved mockup
+
+### PB-151
+
+**Query history and templates on the lakehouse SQL page** · P2 (score 2.38) · S · confidence High · Proposed
+
+- **Problem:** Query history with search and SQL templates work on the warehouse and SQL endpoint pages but not on the lakehouse page, where most local work starts (editor parity rows S36 and S10).
+- **Proposed capability:** Reuse the existing history (sqlhistory.js) and templates (sqltemplates.js) on the lakehouse SQL page, keyed per lakehouse, with the same retention and clear as the warehouse pages.
+- **Current-state evidence:** Second capability gap review, 2026-12-21, for teams that build and test their daily work in KratosForge before carrying it to Fabric, Databricks or Snowflake; new feature, so building it needs the product owner's card; docs/product/editor-parity.md S10 and S36 are Partial: warehouse and SQL endpoint pages only
+- **Inventory features:** [FEAT-SQL-01](FEATURE_INVENTORY.md#feat-sql-01)
+- **Dependencies:** none
+- **Owner:** SQL parity (Capability gap review 2026-12-21)
+- **Acceptance criteria:**
+    - History with search and templates appear on the lakehouse SQL page
+    - History keeps no results and follows the same retention and clear
+
+### PB-152
+
+**Show the platform's query profile in the SQL editor** · P2 (score 2.24) · M · confidence Medium · Proposed
+
+- **Problem:** When a query runs on Databricks SQL or a Snowflake warehouse from the SQL editor, the person has to open the platform's console to see why it was slow.
+- **Proposed capability:** After a run on a platform, read that query's profile from the platform's own documented API (Databricks query history, Snowflake query operator stats) and show it in the existing plan view, read-only.
+- **Current-state evidence:** Second capability gap review, 2026-12-21, for teams that build and test their daily work in KratosForge before carrying it to Fabric, Databricks or Snowflake; new feature, so building it needs the product owner's card; The SQL editor runs reads on Databricks SQL and Snowflake (#4051, #4054, Preview); the 12-19 UI parity review ranked a platform query profile among its gaps
+- **Inventory features:** [FEAT-EXT-05](FEATURE_INVENTORY.md#feat-ext-05)
+- **Dependencies:** [PB-140](#pb-140)
+- **Owner:** SQL editor platforms (Capability gap review 2026-12-21)
+- **Acceptance criteria:**
+    - A finished platform query shows its operators, rows and time in the plan view
+    - Reading the profile runs no new query on the warehouse beyond the documented profile call
+    - A live read needs the product owner's go
 
 ## Data Engineering and Transformation
 
@@ -674,7 +721,7 @@ review moves it to Accepted; a merge alone does neither.
 
 - **Problem:** Monitor > Runs lists PC and Fabric runs, while Databricks job runs sit on their own Databricks monitor screen and Snowflake task runs have no screen, so a team running work on more than one platform checks several places to see what failed.
 - **Proposed capability:** Add Databricks job runs and Snowflake task runs to Monitor > Runs as read-only rows with platform, status, start, duration and a link to the run, filtered by connection, reusing the existing readers.
-- **Current-state evidence:** Capability gap review for teams that build and test their daily work in KratosForge before carrying it to Fabric, Databricks or Snowflake, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card; Monitor > Runs (FEAT-OPS-03, app/ui/runs.js) has no Databricks or Snowflake rows; Databricks runs are on app/ui/dbx-monitor.js
+- **Current-state evidence:** Capability gap review for teams that build and test their daily work in KratosForge before carrying it to Fabric, Databricks or Snowflake, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card; Monitor > Runs (FEAT-OPS-03, app/ui/runs.js) has no Databricks or Snowflake rows; Databricks runs are on app/ui/dbx-monitor.js; Approved for a mockup only on the product owner's card, 2026-12-21 00:30Z (Chris 'Yes, mock up PB-144'); building it needs a later card
 - **Inventory features:** [FEAT-OPS-03](FEATURE_INVENTORY.md#feat-ops-03)
 - **Dependencies:** none
 - **Owner:** Workload management (Capability gap review 2026-12-20)
@@ -916,7 +963,7 @@ review moves it to Accepted; a merge alone does neither.
 
 - **Problem:** Work built on this PC reaches Fabric through Publish and promote, and Databricks through Asset Bundles validate, plan and deploy, but Snowflake objects are only checked on this PC; the checks end by asking people to try the statement in a Snowflake worksheet before they deploy it.
 - **Proposed capability:** From a project, plan the changes a set of Snowflake object definitions would make in a chosen database and schema, show the plan, and apply it only after a confirm, with a typed name for a production target. Same pattern as the Databricks bundle deploy: plan again before applying and stop if it changed.
-- **Current-state evidence:** Capability gap review for teams that build and test their daily work in KratosForge before carrying it to Fabric, Databricks or Snowflake, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card; Databricks bundles deploy with plan, re-plan and typed-name confirm (sidecar/fabric_desktop/engines/databricks_bundles.py, Preview); Snowflake objects are validated locally only (sidecar/fabric_desktop/snowflake_objects_validate.py); no deploy path exists
+- **Current-state evidence:** Capability gap review for teams that build and test their daily work in KratosForge before carrying it to Fabric, Databricks or Snowflake, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card; Databricks bundles deploy with plan, re-plan and typed-name confirm (sidecar/fabric_desktop/engines/databricks_bundles.py, Preview); Snowflake objects are validated locally only (sidecar/fabric_desktop/snowflake_objects_validate.py); no deploy path exists; Approved to plan and build on the product owner's card, 2026-12-21 00:30Z (Chris 'Yes, plan and build PB-143'): tested against fakes; live Snowflake runs need a separate go
 - **Inventory features:** [FEAT-EXT-05](FEATURE_INVENTORY.md#feat-ext-05)
 - **Dependencies:** [PB-140](#pb-140)
 - **Owner:** Databricks and Snowflake parity (Capability gap review 2026-12-20)
@@ -1031,6 +1078,7 @@ review moves it to Accepted; a merge alone does neither.
 | [PB-112](#pb-112) | Semantic model best-practice checks in governance policies | P2 | Best Practice Analyzer | M | Accepted |
 | [PB-115](#pb-115) | Run the Fabric Best Practice Analyzer live | P2 | Best Practice Analyzer | M | In progress |
 | [PB-146](#pb-146) | Access review across Databricks and Snowflake | P2 | Governance | M | Proposed |
+| [PB-148](#pb-148) | Lineage across Databricks and Snowflake | P2 | Lineage | L | Proposed |
 
 ### PB-056
 
@@ -1210,13 +1258,28 @@ review moves it to Accepted; a merge alone does neither.
 
 - **Problem:** The access review shows who can read what across Fabric environments, but a team that also keeps data in Unity Catalog or Snowflake has to review those grants separately, in each platform's own console.
 - **Proposed capability:** Extend the read-only access review with Unity Catalog grants and Snowflake role grants for the objects a project uses, one person or group per row, with the same second-look flags.
-- **Current-state evidence:** Capability gap review for teams that build and test their daily work in KratosForge before carrying it to Fabric, Databricks or Snowflake, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card; Fabric workspace roles and OneLake data access roles are reviewed in sidecar/fabric_desktop/access.py (FEAT-ONE-04); no Unity Catalog or Snowflake grants are read
+- **Current-state evidence:** Capability gap review for teams that build and test their daily work in KratosForge before carrying it to Fabric, Databricks or Snowflake, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card; Fabric workspace roles and OneLake data access roles are reviewed in sidecar/fabric_desktop/access.py (FEAT-ONE-04); no Unity Catalog or Snowflake grants are read; Approved to plan and build on the product owner's card, 2026-12-21 00:30Z (Chris 'Yes, plan and build PB-146'): read-only; any new screen gets a mockup and card first
 - **Inventory features:** [FEAT-ONE-04](FEATURE_INVENTORY.md#feat-one-04)
 - **Dependencies:** [PB-140](#pb-140)
 - **Owner:** Governance (Capability gap review 2026-12-20)
 - **Acceptance criteria:**
     - Grants are read only; nothing is granted or revoked
     - Each platform's rows say which connection and role read them
+    - A live read needs the product owner's go on a test workspace or account
+
+### PB-148
+
+**Lineage across Databricks and Snowflake** · P2 (score 2.04) · L · confidence Medium · Proposed
+
+- **Problem:** Column lineage reads Fabric items and this PC's projects only, so a team whose data passes through Unity Catalog or Snowflake sees the trail stop at the platform's edge.
+- **Proposed capability:** Read table and column lineage from Unity Catalog's lineage API and Snowflake's access history for the objects a project uses, and join them to the existing lineage graph as read-only edges that say which platform they came from.
+- **Current-state evidence:** Second capability gap review, 2026-12-21, for teams that build and test their daily work in KratosForge before carrying it to Fabric, Databricks or Snowflake; new feature, so building it needs the product owner's card; sidecar/fabric_desktop/meta/lineage.py and openlineage.py have no Databricks or Snowflake source (FEAT-META-17)
+- **Inventory features:** [FEAT-META-17](FEATURE_INVENTORY.md#feat-meta-17)
+- **Dependencies:** [PB-140](#pb-140)
+- **Owner:** Lineage (Capability gap review 2026-12-21)
+- **Acceptance criteria:**
+    - Edges from each platform appear in the same lineage view, labelled with their source
+    - Reading lineage changes nothing on the platform
     - A live read needs the product owner's go on a test workspace or account
 
 ## Developer Experience and Productivity
@@ -1241,6 +1304,7 @@ review moves it to Accepted; a merge alone does neither.
 | [PB-128](#pb-128) | KratosForge Academy: DP-700 certification preparation | P3 | Academy | L | Accepted |
 | [PB-134](#pb-134) | Developer classes and mastery | P3 | Build developer class and mastery system | L | In progress |
 | [PB-135](#pb-135) | KratosForge Academy: Databricks Data Engineer Associate track | P3 | Academy | L | In progress |
+| [PB-149](#pb-149) | Find a table or item on any connected platform from one search | P2 | Databricks and Snowflake parity | M | Proposed |
 
 ### PB-034
 
@@ -1531,6 +1595,21 @@ review moves it to Accepted; a merge alone does neither.
     - An exercise is graded on what the learner made, read as untrusted input, in a limited process
     - Practice exams, diagnostics and drills run on one exam engine with original questions
     - Nothing in Academy writes to Fabric or spends capacity
+
+### PB-149
+
+**Find a table or item on any connected platform from one search** · P2 (score 2.4) · M · confidence Medium · Proposed
+
+- **Problem:** The command palette finds pages and commands, so finding a table means opening the OneLake catalog, the Unity Catalog browser or the Snowflake browser one by one.
+- **Proposed capability:** One search across the catalogs already read for each connection (OneLake, Unity Catalog, Snowflake, local projects), with results that open the object in its browser or in the SQL editor. It searches what the app has already listed and sends no new query per keystroke.
+- **Current-state evidence:** Second capability gap review, 2026-12-21, for teams that build and test their daily work in KratosForge before carrying it to Fabric, Databricks or Snowflake; new feature, so building it needs the product owner's card; openPalette (app/ui/features.js) lists pages and commands only; the 12-19 UI parity review ranked cross-platform search among its gaps
+- **Inventory features:** [FEAT-ONE-01](FEATURE_INVENTORY.md#feat-one-01), [FEAT-EXT-05](FEATURE_INVENTORY.md#feat-ext-05)
+- **Dependencies:** none
+- **Owner:** Databricks and Snowflake parity (Capability gap review 2026-12-21)
+- **Acceptance criteria:**
+    - One box finds tables and items from every connected platform, labelled by platform
+    - Search stays on this PC and sends nothing per keystroke
+    - New screen parts only after an approved mockup
 
 ## Enterprise Administration and FinOps
 
@@ -1912,7 +1991,7 @@ review moves it to Accepted; a merge alone does neither.
 
 - **Problem:** Project tests gate promote and the headless agent runs jobs on one PC, but there is no supported, documented way to run a project's checks, the parity compare and a deploy plan from a team's CI pipeline on a pull request, so teams can't make those checks a merge gate.
 - **Proposed capability:** A documented CLI entry point that runs a project's checks and prints a deploy plan with machine-readable output and exit codes, plus example GitHub Actions and Azure DevOps pipeline files for a Windows runner. Signing in uses the platform's own workload identity; KratosForge stores no secret.
-- **Current-state evidence:** Capability gap review for teams that build and test their daily work in KratosForge before carrying it to Fabric, Databricks or Snowflake, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card; Project tests gate promote (FEAT-GOV-02) and the command-line interface (FEAT-EXT-01) exist; no CI guide or example pipeline is in docs/
+- **Current-state evidence:** Capability gap review for teams that build and test their daily work in KratosForge before carrying it to Fabric, Databricks or Snowflake, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card; Project tests gate promote (FEAT-GOV-02) and the command-line interface (FEAT-EXT-01) exist; no CI guide or example pipeline is in docs/; Approved to plan and build on the product owner's card, 2026-12-21 00:30Z (Chris 'Yes, plan and build PB-145'); any new screen gets a mockup and card first
 - **Inventory features:** [FEAT-EXT-01](FEATURE_INVENTORY.md#feat-ext-01), [FEAT-GOV-02](FEATURE_INVENTORY.md#feat-gov-02)
 - **Dependencies:** none
 - **Owner:** Central platform (Capability gap review 2026-12-20)

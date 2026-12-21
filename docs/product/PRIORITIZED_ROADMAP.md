@@ -110,7 +110,7 @@ items are sequenced at the priority of the work that needs them:
 | [PB-056](PRODUCT_BACKLOG.md#pb-056) | Enterprise policy registry | P2 | P1 | [PB-108](PRODUCT_BACKLOG.md#pb-108) |
 | [PB-095](PRODUCT_BACKLOG.md#pb-095) | MCP server and local API for external AI tools | P2 | P1 | [PB-096](PRODUCT_BACKLOG.md#pb-096) |
 | [PB-024](PRODUCT_BACKLOG.md#pb-024) | Native Warehouse connectivity | P3 | P2 | [PB-106](PRODUCT_BACKLOG.md#pb-106) |
-| [PB-140](PRODUCT_BACKLOG.md#pb-140) | Three-platform parity: Fabric, Databricks and Snowflake | P3 | P2 | [PB-146](PRODUCT_BACKLOG.md#pb-146) |
+| [PB-140](PRODUCT_BACKLOG.md#pb-140) | Three-platform parity: Fabric, Databricks and Snowflake | P3 | P2 | [PB-152](PRODUCT_BACKLOG.md#pb-152) |
 <!-- END GENERATED: pulled -->
 
 ## Recommended sequence
@@ -193,7 +193,7 @@ are sequenced by those programs; the order here is what the master product view 
 | [PB-006](PRODUCT_BACKLOG.md#pb-006) | Content Security Policy for the main window | 1 | 1 | 5 | 1 | 4 | 3 | 3 | 2.45 | 3.0 | 1.47 | required | M | Medium | none | Enterprise readiness |
 | [PB-104](PRODUCT_BACKLOG.md#pb-104) | Optimize central lakehouse program | 3 | 5 | 4 | 5 | 5 | 5 | 4 | 4.25 | 4.5 | 1.27 | none | XL | Low | none | Optimize central lakehouse |
 
-### P2 (63 items)
+### P2 (68 items)
 
 | Id | Item | Dev | CU | Ent | Diff | Align | Cplx | Risk | Benefit | Cost | Score | Mandatory | Effort | Confidence | Depends on | Owner |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- | --- | --- |
@@ -210,8 +210,10 @@ are sequenced by those programs; the order here is what the master product view 
 | [PB-144](PRODUCT_BACKLOG.md#pb-144) | One Monitor for runs on every platform | 4 | 2 | 4 | 3 | 4 | 3 | 2 | 3.45 | 2.5 | 2.42 | none | M | Medium | none | Workload management |
 | [PB-034](PRODUCT_BACKLOG.md#pb-034) | Start the notebook wizard from a table | 3 | 2 | 2 | 2 | 3 | 1 | 1 | 2.4 | 1.0 | 2.4 | none | S | High | none | Prove |
 | [PB-091](PRODUCT_BACKLOG.md#pb-091) | Agent dashboard | 2 | 1 | 5 | 3 | 4 | 2 | 2 | 3.0 | 2.0 | 2.4 | none | M | High | none | Workload management |
+| [PB-149](PRODUCT_BACKLOG.md#pb-149) | Find a table or item on any connected platform from one search | 4 | 1 | 3 | 3 | 4 | 3 | 1 | 3.0 | 2.0 | 2.4 | none | M | Medium | none | Databricks and Snowflake parity |
 | [PB-056](PRODUCT_BACKLOG.md#pb-056) | Enterprise policy registry | 3 | 1 | 5 | 4 | 4 | 3 | 2 | 3.4 | 2.5 | 2.38 | none | M | Medium | none | Enterprise governance foundation |
 | [PB-082](PRODUCT_BACKLOG.md#pb-082) | Versioned data contracts with consumer declarations | 3 | 1 | 5 | 4 | 4 | 3 | 2 | 3.4 | 2.5 | 2.38 | none | M | Medium | none | Staged roadmap |
+| [PB-151](PRODUCT_BACKLOG.md#pb-151) | Query history and templates on the lakehouse SQL page | 4 | 2 | 2 | 1 | 4 | 2 | 1 | 2.65 | 1.5 | 2.38 | none | S | High | none | SQL parity |
 | [PB-119](PRODUCT_BACKLOG.md#pb-119) | Learn v1: lessons, labs and finding actions | 3 | 1 | 3 | 3 | 3 | 2 | 1 | 2.6 | 1.5 | 2.34 | none | L | Medium | none | Learning experience (LX) |
 | [PB-122](PRODUCT_BACKLOG.md#pb-122) | Guided Development: levels, Try the fix and Compare | 3 | 1 | 3 | 3 | 3 | 2 | 1 | 2.6 | 1.5 | 2.34 | none | L | Medium | none | Guided development (GD) |
 | [PB-123](PRODUCT_BACKLOG.md#pb-123) | Learn phase 2: rule batches, Profile v2 and comparison lessons | 3 | 1 | 3 | 3 | 3 | 2 | 1 | 2.6 | 1.5 | 2.34 | none | L | Medium | none | Learning experience (LX) |
@@ -224,6 +226,7 @@ are sequenced by those programs; the order here is what the master product view 
 | [PB-023](PRODUCT_BACKLOG.md#pb-023) | Managed SQL execution with cancel and streaming | 4 | 3 | 3 | 2 | 4 | 3 | 2 | 3.25 | 2.5 | 2.27 | none | M | High | none | SQL development sprint |
 | [PB-047](PRODUCT_BACKLOG.md#pb-047) | Incident screens | 3 | 1 | 5 | 3 | 4 | 3 | 2 | 3.25 | 2.5 | 2.27 | none | M | High | none | Workload management |
 | [PB-015](PRODUCT_BACKLOG.md#pb-015) | Write semantics for MERGE, UPDATE and DELETE on this PC | 5 | 5 | 3 | 5 | 5 | 4 | 3 | 4.5 | 3.5 | 2.25 | none | L | Medium | PB-012 | Prove |
+| [PB-152](PRODUCT_BACKLOG.md#pb-152) | Show the platform's query profile in the SQL editor | 4 | 2 | 3 | 3 | 4 | 3 | 2 | 3.2 | 2.5 | 2.24 | none | M | Medium | PB-140 | SQL editor platforms |
 | [PB-027](PRODUCT_BACKLOG.md#pb-027) | Column completion for attached tables | 4 | 1 | 2 | 2 | 3 | 2 | 1 | 2.45 | 1.5 | 2.21 | none | S | High | none | Prove |
 | [PB-049](PRODUCT_BACKLOG.md#pb-049) | Run the pipeline mailbox once on a tenant | 2 | 3 | 4 | 4 | 3 | 2 | 3 | 3.15 | 2.5 | 2.21 | none | S | Medium | PB-002 | Staged roadmap |
 | [PB-019](PRODUCT_BACKLOG.md#pb-019) | Late-arriving rows and source deletes in incremental loads | 4 | 3 | 4 | 3 | 4 | 3 | 3 | 3.65 | 3.0 | 2.19 | none | M | Medium | none | Staged roadmap |
@@ -232,12 +235,14 @@ are sequenced by those programs; the order here is what the master product view 
 | [PB-035](PRODUCT_BACKLOG.md#pb-035) | Pipeline definition engine | 4 | 4 | 4 | 5 | 5 | 4 | 3 | 4.3 | 3.5 | 2.15 | none | L | Medium | none | Local Fabric pipeline execution |
 | [PB-053](PRODUCT_BACKLOG.md#pb-053) | Scheduled shortcut health check with alerts | 2 | 2 | 4 | 2 | 3 | 2 | 2 | 2.65 | 2.0 | 2.12 | none | S | Medium | none | Master product (unassigned) |
 | [PB-146](PRODUCT_BACKLOG.md#pb-146) | Access review across Databricks and Snowflake | 2 | 1 | 5 | 3 | 4 | 3 | 2 | 3.0 | 2.5 | 2.1 | none | M | Medium | PB-140 | Governance |
+| [PB-150](PRODUCT_BACKLOG.md#pb-150) | See running warehouse queries and stop one | 4 | 3 | 4 | 2 | 4 | 3 | 3 | 3.5 | 3.0 | 2.1 | none | M | Medium | none | Warehouse |
 | [PB-054](PRODUCT_BACKLOG.md#pb-054) | Screens for platform revoke and source list | 2 | 1 | 4 | 1 | 3 | 1 | 2 | 2.3 | 1.5 | 2.07 | none | S | High | none | Master product (unassigned) |
 | [PB-070](PRODUCT_BACKLOG.md#pb-070) | UI tests for the notebook editor and command bar | 3 | 1 | 3 | 1 | 3 | 2 | 1 | 2.3 | 1.5 | 2.07 | none | M | High | none | Master product (unassigned) |
 | [PB-065](PRODUCT_BACKLOG.md#pb-065) | Separation of duties by signed-in identity | 1 | 1 | 4 | 1 | 3 | 1 | 1 | 2.05 | 1.0 | 2.05 | none | S | High | none | Enterprise readiness |
 | [PB-089](PRODUCT_BACKLOG.md#pb-089) | Measured CU import and reconciliation | 2 | 5 | 5 | 4 | 5 | 4 | 3 | 4.1 | 3.5 | 2.05 | none | L | Low | PB-050 | Administration and FinOps sprint |
 | [PB-031](PRODUCT_BACKLOG.md#pb-031) | Schema evolution without full rewrites | 3 | 3 | 4 | 3 | 4 | 3 | 3 | 3.4 | 3.0 | 2.04 | none | M | Medium | none | Staged roadmap |
 | [PB-085](PRODUCT_BACKLOG.md#pb-085) | Declare cell dependencies and mark stale on new table versions | 3 | 2 | 2 | 3 | 3 | 2 | 2 | 2.55 | 2.0 | 2.04 | none | S | Medium | none | Prove |
+| [PB-148](PRODUCT_BACKLOG.md#pb-148) | Lineage across Databricks and Snowflake | 3 | 1 | 5 | 4 | 4 | 4 | 2 | 3.4 | 3.0 | 2.04 | none | L | Medium | PB-140 | Lineage |
 | [PB-028](PRODUCT_BACKLOG.md#pb-028) | Package install magics that work on this PC | 4 | 2 | 2 | 1 | 3 | 2 | 2 | 2.5 | 2.0 | 2.0 | none | S | Medium | PB-016 | Prove |
 | [PB-069](PRODUCT_BACKLOG.md#pb-069) | Compare large tables in batches | 3 | 3 | 3 | 2 | 3 | 3 | 2 | 2.85 | 2.5 | 1.99 | none | M | Medium | none | Staged roadmap |
 | [PB-059](PRODUCT_BACKLOG.md#pb-059) | Governance exception requests and approvals | 2 | 1 | 4 | 2 | 3 | 2 | 2 | 2.45 | 2.0 | 1.96 | none | M | Medium | PB-056 | Enterprise governance foundation |

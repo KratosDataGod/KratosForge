@@ -13,6 +13,8 @@ from sqlglot import exp
 
 from fabric_desktop import sql_exec as se
 
+from tests.module_time import own_time
+
 
 class Proc:
     def __init__(self, kill_error=None, wait_error=None):
@@ -56,6 +58,21 @@ def test_closing_the_app_ends_running_workers_even_when_one_wont_die_or_wait(tmp
     assert m._runs["a"].stop_reason == "cancel" and m._runs["b"].stop_reason == "timeout"
     assert cancel.is_set()
 
+
+
+def test_closing_the_app_never_waits_longer_than_the_shutdown_wait_when_the_clock_hasnt_moved(tmp_path, monkeypatch):
+    # Windows' clock reads the same for about 15.6 ms, and at such a reading (deadline - now) rounds to a hair
+    # over 10 s: 10.000000000000227 here, which failed the test above on Windows CI.
+    monkeypatch.setattr(own_time(monkeypatch, se), "monotonic", lambda: 262136.4223085183)
+    m = _manager(tmp_path)
+    procs = [Proc(), Proc()]
+    reader = types.SimpleNamespace(timeouts=[])
+    reader.join = reader.timeouts.append
+    m._runs = {k: types.SimpleNamespace(state="running", stop_reason="", target="lakehouse", proc=p, reader=reader)
+               for k, p in zip("ab", procs, strict=True)}
+    m.shutdown()
+    waits = procs[0].waited + procs[1].waited + reader.timeouts
+    assert len(waits) == 4 and all(w == se.SHUTDOWN_WAIT_SECONDS for w in waits), waits
 
 def test_an_e_string_with_no_closing_quote_runs_to_the_end():
     assert se._escape_string_end(r"abc\'def", 0) == len(r"abc\'def")

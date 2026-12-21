@@ -588,14 +588,18 @@ class SqlExecutions:
                 export.cancel.set()
         # Every process was told to end above, so they all stop at once; waiting for each against one
         # shared deadline (not 10 s apiece) keeps the close to about the slowest run, however many are open.
+        # min(): when the clock hasn't moved, deadline - now can round to a hair over the wait itself.
         deadline = time.monotonic() + SHUTDOWN_WAIT_SECONDS
+
+        def left() -> float:
+            return max(0.0, min(SHUTDOWN_WAIT_SECONDS, deadline - time.monotonic()))
         for proc in procs:
             try:
-                proc.wait(max(0.0, deadline - time.monotonic()))
+                proc.wait(left())
             except subprocess.TimeoutExpired:
                 pass
         for reader in readers:
-            reader.join(max(0.0, deadline - time.monotonic()))
+            reader.join(left())
 
     def _get(self, run_id: str) -> Execution:
         with self._lock:

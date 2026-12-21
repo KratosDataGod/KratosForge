@@ -108,7 +108,7 @@ def read_all(reader: Callable[[], Raw] | None = None) -> tuple[dict[str, Any], l
         return ({k: v for k, v in {**SAFE, **_safest()}.items()
                  if not isinstance(v, list) or (k in POLICY_RESTRICTS and k not in SIGN_IN)},
                 [f"The Group Policy settings couldn't be read ({exc}). {UNREADABLE}"], frozenset({ALL}))
-    from .app_settings import RESTRICTED
+    from .app_settings import LOOSENING, RESTRICTED
     strict = {**_safest(), **{k: v for k, v in RESTRICTED.items() if not isinstance(v, list)}}
     kinds = {st.key: st for st in policy_schema.settings() if st.kind != "json"}
     out: dict[str, Any] = {}
@@ -124,12 +124,19 @@ def read_all(reader: Callable[[], Raw] | None = None) -> tuple[dict[str, Any], l
             out[name] = strict[name]
             problems.append(f"Group Policy value {name} {why}, so its most restrictive value applies. "
                             f"Ask IT to fix {name} in Group Policy.")
+        elif name in LOOSENING:
+            # A setting that widens what KratosForge trusts, or where it sends or fetches things: IT meant to set
+            # it, so what it allows is unknown, as for a key that can't be read. Ignoring it would let the policy
+            # file's or the person's own value apply instead (WR-456), so it takes its default.
+            unknown.add(name)
+            problems.append(f"Group Policy value {name} {why}, so {name} takes its default and can't be changed "
+                            f"here until IT fixes it. Ask IT to fix {name} in Group Policy.")
         else:
             problems.append(f"Group Policy value {name} {why}, so it's ignored. Ask IT to fix {name} in Group Policy.")
 
     for name, (data, kind) in sorted(values.items()):
         st = kinds.get(name)
-        if st is not None and st.kind == "list" and name in strict:
+        if st is not None and st.kind == "list" and (name in strict or name in LOOSENING):
             bad(name, "should be a subkey of items")
             continue
         if st is None or st.kind == "list":
@@ -166,7 +173,7 @@ def read_all(reader: Callable[[], Raw] | None = None) -> tuple[dict[str, Any], l
                                 f"not apply. Until the key can be read, {name} comes from the policy file or its default. "
                                 f"Ask IT to check that this PC can read the {name} key in Group Policy.")
             else:
-                problems.append(f"Group Policy key {name} couldn't be read ({items}), so {name} is kept as it is and "
+                problems.append(f"Group Policy key {name} couldn't be read ({items}), so {name} takes its default and "
                                 "can't be changed here until the key can be read. "
                                 f"Ask IT to check that this PC can read the {name} key in Group Policy.")
             continue
@@ -178,7 +185,7 @@ def read_all(reader: Callable[[], Raw] | None = None) -> tuple[dict[str, Any], l
             continue
         kept = [item for item in items if isinstance(item, str)]
         if len(kept) < len(items):  # IT meant to set the items it can't read: the file's rules for a bad list
-            if name in strict or not kept:
+            if name in strict or name in LOOSENING or not kept:
                 bad(name, "has items that aren't strings")
                 continue
             problems.append(f"Group Policy key {name} has {len(items) - len(kept)} items that aren't strings, so "

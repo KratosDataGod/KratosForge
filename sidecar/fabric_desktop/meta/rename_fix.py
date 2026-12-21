@@ -60,8 +60,14 @@ def _word(column: str) -> re.Pattern[str]:
     return re.compile(rf"(?<![A-Za-z0-9_.]){re.escape(column)}(?![A-Za-z0-9_])")
 
 
+_SQL_TEXT = re.compile(r"('(?:[^']|'')*')")
+
+
 def _swap(value: str, column: str, new: str) -> str:
-    return _word(column).sub(new, value)
+    """``column`` renamed in ``value``, except inside SQL text in single quotes ('amount', with '' for a quote):
+    a check that compares with the word 'amount' keeps comparing with it."""
+    parts = _SQL_TEXT.split(value)
+    return "".join(p if n % 2 else _word(column).sub(new, p) for n, p in enumerate(parts))
 
 
 def _renamed_spec(spec: Any, column: str, new: str, path: tuple[str, ...] = ()) -> Any:
@@ -145,10 +151,14 @@ _STRING = re.compile(r'"(?:[^"\\]|\\.)*"|\'[^\']*\'')
 
 def _swap_strings(line: str, column: str, new: str) -> str:
     """``column`` renamed inside each quoted string on ``line`` that comes after its ``=``; keys stay."""
+    def inside(s: re.Match[str]) -> str:  # the string's own quotes stay out of the SQL text check
+        text = s.group(0)
+        return text[0] + _swap(text[1:-1], column, new) + text[-1]
+
     eq = line.find("=")
     if eq < 0:
-        return re.sub(_STRING, lambda s: _swap(s.group(0), column, new), line)  # a line inside a list
-    return line[:eq] + _STRING.sub(lambda s: _swap(s.group(0), column, new), line[eq:])
+        return _STRING.sub(inside, line)  # a line inside a list
+    return line[:eq] + _STRING.sub(inside, line[eq:])
 
 
 def _diff(before: list[str], after: list[str]) -> list[dict[str, Any]]:

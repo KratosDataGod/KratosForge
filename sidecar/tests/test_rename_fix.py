@@ -165,3 +165,15 @@ def test_a_preview_leaves_the_import_path_and_the_loaded_transforms_as_they_were
         assert sys.modules.get("transforms.live_hook") is live, "a run's loaded module isn't dropped"
     finally:
         sys.modules.pop("transforms.live_hook", None)
+
+
+def test_sql_text_in_single_quotes_keeps_the_old_word(svc):
+    path = entity_path(svc, "silver.orders")
+    text = path.read_text()
+    assert "status <> 'returned' or amount < 0" in text
+    path.write_text(text.replace("status <> 'returned' or amount < 0", "status <> 'amount' or amount < 0 or note = 'it''s amount'"))
+    plan = svc.meta_rename_preview("silver.orders", "amount", "gross")
+    svc.meta_rename_apply("silver.orders", "amount", "gross", {f["entity"]: f["fingerprint"] for f in plan["files"]})
+    assert "status <> 'amount' or gross < 0 or note = 'it''s amount'" in path.read_text()
+    assert rf._swap("x = 'amount' and amount > 0", "amount", "gross") == "x = 'amount' and gross > 0"
+    assert rf._swap("amount", "amount", "gross") == "gross"

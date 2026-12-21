@@ -7677,13 +7677,16 @@ test("a pop-out window never answers the main window's close", () => {
 // WR-1011: a schedule on this PC that didn't run at its latest due time says Missed, and why, in place of its last result.
 test("a PC schedule that missed its due time shows a Missed pill that says why and what to do", () => {
   const s = fs.readFileSync(path.join(ui, "schedules.js"), "utf8");
-  const ctx = { h: (tag, attrs, ...kids) => ({ tag, attrs, text: kids.flat().join("") }), dateTimeText: (iso) => `at:${iso}` };
+  const ctx = { h: (tag, attrs, ...kids) => ({ tag, attrs, kids: kids.flat(), text: kids.flat().map((k) => (typeof k === "string" ? k : k.text)).join("") }),
+    dateTimeText: (iso) => `at:${iso}` };
   vm.runInNewContext(`${s.match(/function pcMissedPill\([\s\S]*?\n}\n/)[0]}; this.f = pcMissedPill;`, ctx);
   const pill = ctx.f({ due: "2026-12-19T06:00:00", since: null });
-  assert.strictEqual(pill.text, "Missed");
+  assert.strictEqual(pill.kids[0], "Missed");  // what's shown
   assert.strictEqual(pill.attrs.class, "pill-s warn");  // the tone Queue gives an agent's missed schedule
   assert.strictEqual(pill.attrs.title, "Didn't run at at:2026-12-19T06:00:00. PC schedules run only while this PC is on and you're signed in. Check both, then select Run now if you need this run.");
-  assert.strictEqual(pill.attrs["aria-label"], `Missed. ${pill.attrs.title}`);  // keyboard and touch users get the reason too
+  assert.strictEqual(pill.attrs["aria-label"], undefined);  // not allowed on a span with no role (ARIA 1.2)
+  assert.deepStrictEqual([pill.kids[1].attrs.class, pill.kids[1].text], ["sr-only", `. ${pill.attrs.title}`]);
+  assert.strictEqual(pill.text, `Missed. ${pill.attrs.title}`);  // keyboard, touch and screen reader users get the reason too
   assert.match(s, /h\("td", \{\}, s\.missed \? pcMissedPill\(s\.missed\) : scheduleRunPill\(s\.last\), /);
   assert.match(s, /btn\("Run now", "play", async \(\) => \{\n\s+if \(await attempt\(\(\) => rpc\("run_pc_schedule_now"/);  // the button the text names
   assert.match(fs.readFileSync(path.join(ui, "queue.js"), "utf8"), /missed: \["warn", "Missed"\]/);

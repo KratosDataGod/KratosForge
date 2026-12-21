@@ -12,7 +12,8 @@ function scheduleRunPill(last) {
 function pcMissedPill(missed) {
   const why = `Didn't run at ${dateTimeText(missed.due)}. PC schedules run only while this PC is on and you're signed in. Check both, then select Run now if you need this run.`;
   // The reason is in the accessible name too: a title tooltip alone doesn't reach keyboard or touch users.
-  return h("span", { class: "pill-s warn", title: why, "aria-label": `Missed. ${why}` }, "Missed");
+  // The reason is read out as hidden text too: a title alone doesn't reach keyboard or touch users.
+  return h("span", { class: "pill-s warn", title: why }, "Missed", h("span", { class: "sr-only" }, `. ${why}`));
 }
 
 function fabricRunPill(last) {

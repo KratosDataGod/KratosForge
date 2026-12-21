@@ -3324,6 +3324,9 @@ def _grouped_text(typed: exp.Expression, tree: exp.Expression | None = None, sch
             sets.append(node.parent.selects)  # SELECT DISTINCT: its columns
         else:
             sets.append(node.expressions)
+            if isinstance(node, exp.Group):  # ROLLUP, CUBE and GROUPING SETS keep theirs apart too (WR-1112)
+                items = [*node.expressions, *(i for k in ("rollup", "cube", "grouping_sets") for i in node.args.get(k) or [])]
+                sets += [list(item.find_all(exp.Column)) for item in items if isinstance(item, _GROUPING_SHAPES)]
     if any(risky(e) for exprs in sets for e in exprs):
         return [_GROUPED_NOTE]
     starred = any(isinstance(e, exp.Star) or (isinstance(e, exp.Column) and isinstance(e.this, exp.Star))
@@ -3359,13 +3362,14 @@ def _trimmed_groups(tree: exp.Expression, typed: exp.Expression) -> set[int]:
             continue  # GROUPING(s) names the group as written
         group, distinct = select.args.get("group"), select.args.get("distinct")
         if group is not None and distinct is None:
-            if any(group.args.get(k) for k in ("rollup", "cube", "grouping_sets", "totals")):
+            if any(group.args.get(k) for k in ("rollup", "cube", "grouping_sets", "totals")) \
+                    or any(isinstance(g, _GROUPING_SHAPES) for g in group.expressions):  # sqlglot 30 keeps them here
                 continue
             pairs = list(zip(group.expressions, info.args["group"].expressions, strict=False))
             if len(pairs) != len(group.expressions):
                 continue
             texts = [g for g, i in pairs if _is(i.type, _TEXT)]
-            if not texts or not all(isinstance(g, exp.Column) for g in texts):
+            if not texts or not all(isinstance(g, exp.Column) for g in texts) or _named_in_a_subquery(select, texts):
                 continue
             _shown_as_min(select, texts)
             for column in texts:
@@ -3387,6 +3391,19 @@ def _trimmed_groups(tree: exp.Expression, typed: exp.Expression) -> set[int]:
             select.set("group", exp.Group(expressions=keys))
             done.add(id(info.args["distinct"]))
     return done
+
+
+_GROUPING_SHAPES = (exp.Rollup, exp.Cube, exp.GroupingSets)
+
+
+def _named_in_a_subquery(select: exp.Select, columns: list[exp.Expression]) -> bool:
+    """Whether a subquery in ``select``'s list, HAVING or ORDER BY names one of ``columns`` (by name, whichever table):
+    a correlated reference to a grouped column can't follow the group onto RTRIM(column), so that query is left as
+    written, with _GROUPED_NOTE."""
+    names = {c.name.lower() for c in columns}
+    parts = [*select.expressions, *(select.args[k] for k in ("having", "order") if select.args.get(k) is not None)]
+    return any(c.name.lower() in names for part in parts for sub in part.find_all(exp.Select) if sub is not select
+               for c in sub.find_all(exp.Column))
 
 
 def _trimmed_set_plan(tree: exp.Expression, typed: exp.Expression) -> list[tuple[exp.Expression, exp.Expression, set[int]]]:

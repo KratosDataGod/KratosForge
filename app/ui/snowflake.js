@@ -221,6 +221,13 @@ function sfQuoted(name) {
   return /^[A-Z_][A-Z0-9_$]*$/.test(name) ? name : `"${name.replace(/"/g, '""')}"`;
 }
 
+// The SQL page's ref for the connection on screen (sqlplatform.js, WR-1091): its warehouse, if it names one.
+function sfSqlRef() {
+  const c = (sfState.conns || []).find((x) => x.key === sfState.connection);
+  if (!c?.warehouse) return null;
+  return { kind: "snowflake", connection: c.key, name: c.warehouse, conn_name: c.name, where: c.account, role: c.role, warehouse: c.warehouse };
+}
+
 function sfDetail(body) {
   const notice = sfState.notice;
   if (notice) return h("section", { class: "card pad sf-detail" }, sfStatus("wrn", "Not visible", notice.text));
@@ -252,7 +259,8 @@ function sfDetail(body) {
       h("div", { class: "table-wrap" }, h("table", { class: "list sf-cols" },
         h("thead", {}, h("tr", {}, h("th", {}, "Name"), h("th", {}, "Type"))),
         h("tbody", {}, cols.items.map((c) => h("tr", {}, h("td", { class: "mono" }, c.name), h("td", { class: "mono" }, sfType(c)))), moreRow(2)))),
-      h("div", { class: "sf-btns" }, copy));
+      sqlPlatformTablePreview(sfState, sfSqlRef(), [pick.database, pick.schema, pick.name]),
+      h("div", { class: "sf-btns" }, sqlPlatformOpenButton(sfSqlRef(), [pick.database, pick.schema, pick.name]), copy));
   }
   return h("section", { class: "card pad sf-detail" },
     h("div", { class: "row" }, h("h2", { class: "grow mono" }, full), h("span", { class: "pill-s neu" }, SF_KIND[o.kind] || "Table")),
@@ -263,7 +271,8 @@ function sfDetail(body) {
       h("thead", {}, h("tr", {}, h("th", {}, "Name"), h("th", {}, "Type"), h("th", {}, "Null"), h("th", {}, "Comment"))),
       h("tbody", {}, cols.items.map((c) => h("tr", {}, h("td", { class: "mono" }, c.name), h("td", { class: "mono" }, sfType(c)),
         h("td", {}, c.nullable ? "Yes" : "No"), h("td", {}, c.comment))), moreRow(4)))),
-    h("div", { class: "sf-btns" }, copy,
+    sqlPlatformTablePreview(sfState, sfSqlRef(), [pick.database, pick.schema, pick.name]),
+    h("div", { class: "sf-btns" }, sqlPlatformOpenButton(sfSqlRef(), [pick.database, pick.schema, pick.name]), copy,
       btn("Copy a SELECT", null, () => copySelect(`SELECT * FROM ${sfQuoted(pick.database)}.${sfQuoted(pick.schema)}.${sfQuoted(pick.name)} LIMIT 100;`,
         "a Snowflake worksheet"), "tool outline")));
 }

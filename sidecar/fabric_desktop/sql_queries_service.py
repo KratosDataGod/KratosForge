@@ -17,6 +17,11 @@ shown in the list; a query can be opened on any warehouse. Nothing here runs SQL
 A query saved on a lakehouse's SQL page (S37) has ``-- lakehouse:`` and ``-- lakehouse_id:`` lines in
 place of ``-- warehouse:``. That page lists a query only on the lakehouse whose id it names, and the
 Warehouse page leaves it out. A file without those lines reads as before.
+
+A query saved on the SQL page while it runs on a Databricks SQL warehouse or a Snowflake warehouse
+(WR-1091, Preview) has a ``-- platform: databricks`` or ``-- platform: snowflake`` line beside
+``-- warehouse:``. The SQL page lists it only on that platform's connections, and the Warehouse page
+leaves it out, since each platform's SQL differs.
 """
 
 from __future__ import annotations
@@ -34,8 +39,9 @@ FOLDER = "sql-queries"
 MINE = "My queries"
 MAX_TITLE = 100
 MAX_LINE = 200
-_HEADER = re.compile(r"^--\s*(query|title|warehouse|lakehouse|lakehouse_id|description)\s*:\s*(.*?)\s*$", re.IGNORECASE)
+_HEADER = re.compile(r"^--\s*(query|title|warehouse|platform|lakehouse|lakehouse_id|description)\s*:\s*(.*?)\s*$", re.IGNORECASE)
 _LAKEHOUSE_ID = re.compile(r"[A-Za-z0-9-]{1,64}")
+PLATFORMS = ("databricks", "snowflake")
 
 
 def parse(text: str, stem: str = "") -> dict[str, Any]:
@@ -81,6 +87,11 @@ def problem(meta: dict[str, Any]) -> str:
         return "That lakehouse id isn't valid. Reopen the lakehouse's SQL page and save again."
     if lakehouse_id and str(meta.get("warehouse") or "").strip():
         return "A saved query belongs to a warehouse or a lakehouse, not both. Save it from one SQL page."
+    platform = str(meta.get("platform") or "").strip()
+    if platform and platform not in PLATFORMS:
+        return "A saved query's platform is databricks or snowflake. Save it again from the SQL page."
+    if platform and lakehouse_id:
+        return "A saved query belongs to a platform warehouse or a lakehouse, not both. Save it from one SQL page."
     if str(meta.get("lakehouse") or "").strip() and not lakehouse_id:
         return "A query saved on a lakehouse needs the lakehouse's id. Reopen the lakehouse's SQL page and save again."
     if not str(meta.get("sql") or "").strip():
@@ -90,7 +101,7 @@ def problem(meta: dict[str, Any]) -> str:
 
 def render(meta: dict[str, Any]) -> str:
     head = [f"-- query: {meta['title'].strip()}"]
-    for key in ("warehouse", "lakehouse", "lakehouse_id", "description"):
+    for key in ("warehouse", "platform", "lakehouse", "lakehouse_id", "description"):
         if str(meta.get(key) or "").strip():
             head.append(f"-- {key}: {meta[key].strip()}")
     return "\n".join(head) + "\n\n" + str(meta["sql"]).strip("\n") + "\n"
@@ -126,13 +137,14 @@ class SqlQueriesMixin:
 
     def sql_query_save(self, place: str, title: str, sql: str, warehouse: str = "", description: str = "",
                        name: str | None = None, expect: str = "", lakehouse: str = "",
-                       lakehouse_id: str = "") -> dict[str, Any]:
+                       lakehouse_id: str = "", platform: str = "") -> dict[str, Any]:
         """Writes a saved query. ``name`` replaces that file in the place (Save on a tab opened from
         it); without it the file is new, named after the title, and a name that is taken gets a number.
         ``expect`` is the version the tab opened: a file that has changed since is left alone.
-        ``lakehouse`` and ``lakehouse_id`` name the lakehouse a query saved on its SQL page is for."""
+        ``lakehouse`` and ``lakehouse_id`` name the lakehouse a query saved on its SQL page is for;
+        ``platform`` (databricks or snowflake) the platform whose warehouse ``warehouse`` names."""
         meta = {"title": title, "warehouse": warehouse, "description": description, "sql": sql,
-                "lakehouse": lakehouse, "lakehouse_id": lakehouse_id}
+                "lakehouse": lakehouse, "lakehouse_id": lakehouse_id, "platform": platform}
         why = problem(meta)
         if why:
             raise ValueError(why)

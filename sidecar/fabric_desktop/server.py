@@ -173,6 +173,11 @@ from .engines_service import METHODS as ENGINE_METHODS  # noqa: E402
 
 METHODS |= ENGINE_METHODS
 
+# The SQL page's Runs on picker: Databricks SQL and Snowflake warehouses (platform_sql_service.py, Preview).
+from .platform_sql_service import METHODS as PLATFORM_SQL_METHODS  # noqa: E402
+
+METHODS |= PLATFORM_SQL_METHODS
+
 # Workspaces > Databricks > Volumes on this PC (databricks_volumes_service.py, Preview).
 from .databricks_volumes_service import METHODS as DATABRICKS_VOLUME_METHODS  # noqa: E402
 

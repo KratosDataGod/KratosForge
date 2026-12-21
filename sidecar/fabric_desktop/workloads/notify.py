@@ -43,6 +43,7 @@ from pathlib import Path
 from typing import Any, Callable, ContextManager
 
 from .. import jsonfile, redact, sqlitefile
+from ..timeutil import wall_time
 from .evaluate import describe
 
 _log = logging.getLogger(__name__)
@@ -163,9 +164,13 @@ class Quiet:
         inside = (self.start <= t < self.end) if self.start < self.end else (t >= self.start or t < self.end)
         if not inside:
             return None
-        end = now.replace(hour=self.end.hour, minute=self.end.minute, second=self.end.second,
-                          microsecond=self.end.microsecond)
-        return end if end > now else end + dt.timedelta(days=1)
+        # From the date, not now.replace(): on a change day the end doesn't have now's offset.
+        end = wall_time(now.date(), self.end, now)
+        return (
+            end
+            if end > now
+            else wall_time(now.date() + dt.timedelta(days=1), self.end, now)
+        )
 
 
 @dataclass

@@ -60,3 +60,23 @@ def seconds_between(start: Any, end: Any) -> float | None:
     """Seconds from ``start`` to ``end``, or None when either is missing or unreadable."""
     a, b = parse_time(start), parse_time(end)
     return (b - a).total_seconds() if a and b else None
+
+
+def wall_time(day: dt.date, at: dt.time, like: dt.datetime) -> dt.datetime:
+    """``at`` on ``day`` by the clock ``like`` is read on, with the offset that clock has at that moment.
+
+    ``now.replace(hour=...)`` keeps now's offset, an hour out on the days the clocks change. When
+    ``like`` is this PC's local time, the wall time is resolved as local_schedules.next_run resolves
+    one: a time the clocks skip comes an hour later, a time they repeat is its first occurrence. Any
+    other zone keeps its own tzinfo (a fixed zone like UTC has no changes); naive stays naive. "Local" is
+    decided by ``like``'s offset matching this PC's at that instant, so a UTC ``like`` on a PC at UTC+0
+    just then (London in winter) is read as local; callers pass local times."""
+    naive = dt.datetime.combine(day, at)
+    if like.tzinfo is None:
+        return naive
+    try:
+        local = like.utcoffset() == like.astimezone().utcoffset()
+        return naive.astimezone() if local else naive.replace(tzinfo=like.tzinfo)
+    # Out of the platform's range (Windows raises OSError): read as before.
+    except (OverflowError, OSError, ValueError):
+        return naive.replace(tzinfo=like.tzinfo)

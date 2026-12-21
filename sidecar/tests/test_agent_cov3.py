@@ -36,7 +36,7 @@ def messages(caplog, level="WARNING"):
 def incident_agent(cfg, monkeypatch):
     monkeypatch.setenv("TEST_INCIDENT_HOOK", HOOK)
     a = Agent(cfg, clock=Clock())
-    monkeypatch.setattr(a.runtime, "meta_runs", lambda env, limit: [])
+    monkeypatch.setattr(a.runtime, "meta_runs_by_entity", lambda env, limit: [])
     posted = []
     monkeypatch.setattr(a, "_post", lambda url, title, lines: posted.append(title))
     return a, posted

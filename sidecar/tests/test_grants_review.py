@@ -180,3 +180,56 @@ def test_both_platforms_review_side_by_side():
                                   [{"kind": "table", "name": "sales.raw.orders"}])])
     assert [(r["platform"], r["principal"]) for r in out["people"]] == [("databricks", "ANALYST"), ("snowflake", "ANALYST")]
     assert [p["platform"] for p in out["platforms"]] == ["databricks", "snowflake"]  # one row per platform, never merged
+
+
+# ---- the call behind OneLake > Access > Databricks and Snowflake
+
+
+class Svc:
+    """engines_service.EnginesMixin's access_platform_grants, with one connection of each platform and stand-ins."""
+
+    from fabric_desktop.engines_service import EnginesMixin as _M
+    access_platform_grants = _M.access_platform_grants
+    _snowflake_connection = _M._snowflake_connection
+
+    def __init__(self, ws: Any = None, acct: Any = None, ws_error: Exception | None = None):
+        self.ws, self.acct, self.ws_error = ws, acct, ws_error
+
+    def _connection(self, key: str):
+        if key == "dbx":
+            return {"platform": "databricks", "name": "Contoso dev", "host": HOST}, {}, "Team"
+        return {"platform": "snowflake", "name": "Contoso prod", "account": "contoso", "role": "SECURITYADMIN"}, {}, "Team"
+
+    def _discovery_client(self, connection):
+        if self.ws_error:
+            raise self.ws_error
+        return self.ws
+
+    def _snowflake_client(self, connection):
+        return self.acct
+
+
+def test_the_call_reads_both_platforms_and_is_read_only_in_the_audit_trail():
+    from fabric_desktop import audit, server
+    ws = Workspace({f"{gr.PERMISSIONS}/table/main.sales.orders": perms(("dana@contoso.com", ["MODIFY"]))})
+    out = Svc(ws, account([grant("SELECT", "ROLE", "PUBLIC")])).access_platform_grants(
+        "dbx", [{"kind": "table", "name": "main.sales.orders"}], "sf", [{"kind": "table", "name": "sales.raw.orders"}])
+    assert [(p["platform"], p["connection"], p["read_as"]) for p in out["platforms"]] == [
+        ("databricks", "Contoso dev", f"the account signed in to {HOST}"), ("snowflake", "Contoso prod", "role SECURITYADMIN")]
+    assert out["flagged"] == 2 and out["not_signed_in"] == []
+    assert "access_platform_grants" in server.METHODS and "access_platform_grants" in audit.READ_ONLY
+
+
+def test_a_platform_not_signed_in_says_so_and_the_other_is_still_read():
+    from fabric_desktop.engines.databricks_auth import DatabricksAuthError
+    out = Svc(acct=account([grant("SELECT", "ROLE", "ANALYST")]), ws_error=DatabricksAuthError("Sign in to Databricks first.")
+              ).access_platform_grants("dbx", [{"kind": "table", "name": "main.sales.orders"}],
+                                       "sf", [{"kind": "table", "name": "sales.raw.orders"}])
+    assert out["not_signed_in"] == [{"platform": "databricks", "connection": "Contoso dev",
+                                     "error": "Sign in to Databricks first."}]
+    assert [p["platform"] for p in out["platforms"]] == ["snowflake"]
+
+
+def test_nothing_to_review_is_refused():
+    with pytest.raises(ValueError, match="Choose a Databricks or Snowflake connection"):
+        Svc().access_platform_grants("dbx", [], "", [])

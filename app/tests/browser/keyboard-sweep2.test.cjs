@@ -84,6 +84,10 @@ test("a result view or Explorer view tab chosen from the keyboard keeps focus (W
   await p.locator(".sql-views[aria-label='Result views'] [role=tab]", { hasText: "Results" }).focus();
   await p.keyboard.press("Enter");
   await p.waitForFunction(() => document.activeElement?.matches(".sql-views [role=tab][aria-selected=true]") && document.activeElement.textContent.trim() === "Results");
+  // ArrowRight (app.js clicks the next tab while focus is still on this one) keeps focus in the list too.
+  await p.keyboard.press("ArrowRight");
+  await p.waitForFunction((n) => document.activeElement?.matches(".sql-views [role=tab][aria-selected=true]")
+    && document.activeElement.textContent.trim() === n, name);
 
   const aside = p.locator(".sql-explorer [aria-label='Explorer views'] [role=tab]");
   if (await aside.count() > 1) {
@@ -95,7 +99,11 @@ test("a result view or Explorer view tab chosen from the keyboard keeps focus (W
     await p.locator(".sql-explorer [aria-label='Explorer views'] [role=tab]").first().focus();
     await p.keyboard.press("Enter");
     await p.waitForFunction(() => document.activeElement?.matches(".sql-explorer [role=tab][aria-selected=true]"));
+    await p.keyboard.press("ArrowRight");
+    await p.waitForFunction((n) => document.activeElement?.matches(".sql-explorer [role=tab][aria-selected=true]")
+      && document.activeElement.textContent.trim() === n, label);
   }
+  assert.ok(await aside.count() > 1, "the Explorer has more than one view here");
   assert.deepStrictEqual(app.errors, []);
 });
 

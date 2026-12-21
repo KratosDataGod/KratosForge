@@ -114,6 +114,8 @@ def test_a_guest_compares_the_host_organizations_ids(tmp_path, monkeypatch):
 
 def test_the_azure_cli_sign_in_uses_only_the_signed_in_account(tmp_path, monkeypatch):
     _sign_in(monkeypatch)
+    # Not MSAL's silent lookup for these stand-in accounts: with Windows sign-in it needs fields they don't have.
+    monkeypatch.setattr(auth.Authenticator, "silent_token", lambda self, scopes: FABRIC)
     a = _authenticator(tmp_path)
     monkeypatch.setattr(a.app, "get_accounts", lambda: [{"home_account_id": "me.t"}, {"home_account_id": "stale.t"}])
     a.warehouse_token()

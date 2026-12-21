@@ -102,8 +102,8 @@ _HELD = {"TIMESTAMP_S": ("DATETIME2", 0), "TIMESTAMP_MS": ("DATETIME2", 3), "TIM
          "TIME": ("TIME", 6)}
 _RECORDED_KIND = re.compile(r"(DATETIME2|TIME)\(([0-6])\)")
 # a date or time written as text with 7 digits of a second, T-SQL's most: the head, the digits, and what follows
-_PAST_SEVEN = re.compile(r"^.*[0-9]:[0-9]{2}:[0-9]{2}\.[0-9]{8,}\s*$", re.DOTALL)
-_LONG_FRACTION = re.compile(r"^(?P<head>.*[0-9]:[0-9]{2}:[0-9]{2})\.(?P<digits>[0-9]{7})(?P<tail>\s*)$", re.DOTALL)
+_PAST_SEVEN = re.compile(r".*[0-9]:[0-9]{2}:[0-9]{2}\.[0-9]{8,}\s*", re.DOTALL)
+_LONG_FRACTION = re.compile(r"(?P<head>.*[0-9]:[0-9]{2}:[0-9]{2})\.(?P<digits>[0-9]{7})(?P<tail>\s*)", re.DOTALL)
 
 
 def _held_digits(kinds: dict[str, str], name: str) -> tuple[str, int] | None:
@@ -123,9 +123,9 @@ def _long_text_rounded(value: exp.Expression, held: tuple[str, int] | None) -> e
     if held is None or not (isinstance(value, exp.Literal) and value.is_string):
         return value
     name, n = held
-    if _PAST_SEVEN.match(value.this):  # T-SQL's Msg 241, as tsql_types gives a CAST of such text
+    if _PAST_SEVEN.fullmatch(value.this):  # T-SQL's Msg 241, as tsql_types gives a CAST of such text
         return exp.Cast(this=value.copy(), to=exp.DataType.build(f"{name}({n})", dialect="tsql"))
-    found = _LONG_FRACTION.match(value.this)
+    found = _LONG_FRACTION.fullmatch(value.this)
     if found is None:
         return value
     digits = found["digits"]

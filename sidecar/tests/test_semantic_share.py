@@ -301,9 +301,9 @@ def test_named_models_only_and_a_missing_name_is_refused(svc, monkeypatch):  # n
     reads = _wire(svc, monkeypatch, {"Sales": a, "Sales copy": b, "Other": _bim()})
     seen = svc.model_semantic_share_preview("test", names=["Sales", "Sales copy"])
     assert seen["items"] == 2 and "Other" not in reads
-    with pytest.raises(LookupError, match="Nope isn't in Sales"):
+    with pytest.raises(LookupError, match="Not in Sales: Nope"):
         svc.model_semantic_share_preview("test", names=["Sales", "Nope"])
-    with pytest.raises(LookupError, match="7 isn't in Sales"):
+    with pytest.raises(LookupError, match="Not in Sales: 7"):
         svc.model_semantic_share_preview("test", names=["Sales", 7])  # not a name: refused by name, not a crash
 
 
@@ -316,7 +316,7 @@ def test_no_models_none_readable_or_too_many_are_refused(svc, monkeypatch):  # n
         svc.model_semantic_share_preview("test")
     many = {f"M{i}": {} for i in range(ss.MAX_MODELS + 1)}
     reads = _wire(svc, monkeypatch, many)
-    with pytest.raises(ValueError, match="Name the models"):
+    with pytest.raises(ValueError, match="Choose the models to check"):
         svc.model_semantic_share_preview("test")
     assert reads == [], "nothing is read past the cap"
 

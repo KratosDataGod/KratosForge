@@ -83,6 +83,7 @@ const PREVIEW_FEATURES = {
   semanticView: "Semantic View files and publish steps",
   directLakeCheck: "Direct Lake fallback risk",
   modelBpa: "Semantic model best practices check",
+  semanticShare: "Metrics across models",
   dataDictionary: "Data dictionary",
   tests: "Tests",
   xray: "Estate X-ray",

@@ -52,7 +52,7 @@ from sqlglot.tokens import Token, TokenType
 from .. import redact
 from ..snowflake_objects_validate import _split
 from .snowflake_auth import provider_for
-from .snowflake_objects import Browser
+from .snowflake_objects import SHOW_LIMIT, Browser, read_rows
 from .snowflake_remote import Client, SnowflakeError, _find, _ident, _literal, rows
 
 SCHEMA = "kratosforge.snowflake-deploy/1"
@@ -83,6 +83,7 @@ KINDS = (
     Kind("table", "table", "TABLES", "TABLE", "create", ("TABLE",)),
     Kind("sequence", "sequence", "SEQUENCES", "SEQUENCE", "create", ("SEQUENCE",)),
 )
+_NOT_NAMES = {"AS", "SELECT", "WITH", "CLONE", "LIKE", "COPY"}   # words after the kind that start the body, not a name
 _MODIFIERS = {"SECURE", "TRANSIENT", "TEMPORARY", "TEMP", "RECURSIVE"}
 ACTIONS = {"create": "Create", "replace": "Replace", "rebuild": "Rebuild", "unchanged": "No change",
            "blocked": "Change it yourself", "drop": "Drop"}
@@ -127,7 +128,7 @@ def _normalized(tokens: list[Token]) -> tuple[tuple[str, str], ...]:
 def _part(tok: Token) -> str | None:
     if tok.token_type == TokenType.IDENTIFIER:
         return tok.text
-    if tok.token_type in _STRINGS or not tok.text[:1].isalpha() and tok.text[:1] != "_":
+    if tok.token_type in _STRINGS or tok.text.upper() in _NOT_NAMES or not tok.text[:1].isalpha() and tok.text[:1] != "_":
         return None
     return tok.text.upper()
 
@@ -263,7 +264,8 @@ class _Target:
 
     def listed(self, kind: Kind, name: str = "") -> list[dict[str, Any]]:
         like = f" LIKE {_literal(name)}" if name else ""
-        return rows(self.run(f"SHOW {kind.show}{like} IN SCHEMA {self.scope}"))
+        return read_rows(self.client, self.run(f"SHOW {kind.show}{like} IN SCHEMA {self.scope} LIMIT {SHOW_LIMIT}"),
+                         SHOW_LIMIT)
 
     def ddl(self, kind: Kind, name: str) -> str:
         found = rows(self.run(f"SELECT GET_DDL({_literal(kind.ddl)}, {_literal(self.scope + '.' + _ident(name))})"))

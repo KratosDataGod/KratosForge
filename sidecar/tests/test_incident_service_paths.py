@@ -63,7 +63,7 @@ def test_without_a_project_fabric_rows_show_no_environment(svc):
 def test_agent_records_that_cant_be_read_leave_their_incidents_as_they_are(with_project, monkeypatch, caplog):
     from fabric_desktop import incident_service
     name = sorted(with_project._project().entities)[0]
-    monkeypatch.setattr(with_project, "meta_runs", lambda env, limit: [run(name, "failed", "r1")])
+    monkeypatch.setattr(with_project, "meta_runs_by_entity", lambda env, limit: [run(name, "failed", "r1")])
     monkeypatch.setattr(incident_service, "read_status", _boom)
     with caplog.at_level("WARNING"):
         out = with_project.incidents_evaluate("dev")

@@ -261,7 +261,7 @@ def test_a_locked_outbox_doesnt_stop_the_app_opening_an_incident(tmp_path, monke
                                       fabric_token=lambda: None, storage_token=lambda: None)
     svc.meta_init(str(tmp_path / "proj"), "3")
     name = sorted(svc._project().entities)[0]
-    monkeypatch.setattr(svc, "meta_runs", lambda env, limit: [run(name, "failed", "r1")])
+    monkeypatch.setattr(svc, "meta_runs_by_entity", lambda env, limit: [run(name, "failed", "r1")])
     posted = []
     monkeypatch.setattr("fabric_desktop.platform_notify_service.post_teams", lambda url, title, lines: posted.append(title))
     settings = svc._settings
@@ -294,7 +294,7 @@ def test_the_agent_posts_its_incidents_when_its_outbox_cant_be_opened(agent_setu
     monkeypatch.setattr("fabric_desktop.agent.Outbox", unopenable)
     agent = Agent(agent_setup, clock=Clock())
     name = sorted(agent.runtime.entity_names())[0]
-    monkeypatch.setattr(agent.runtime, "meta_runs", lambda env, limit: [run(name, "failed", "r1", message="boom")])
+    monkeypatch.setattr(agent.runtime, "meta_runs_by_entity", lambda env, limit: [run(name, "failed", "r1", message="boom")])
     with caplog.at_level(logging.WARNING, logger="fabric_desktop.agent"):
         [c] = agent.evaluate_incidents()["dev"]
     assert c["change"] == "opened" and posted == [f"New: {name} failed in Dev (agent etl-01)"]

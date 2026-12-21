@@ -3,10 +3,12 @@
 The state of development at the end of the last product management cycle. It's replaced each
 cycle, and the history is in Git. The counts come from `python docs/product/tools/product_data.py summary`.
 
-**Product check of 2026-12-20 23:42 UTC, main f1ad9e11.** Covers the PRs merged from #135 to #4080.
+**Product check of 2026-12-21 11:42 UTC, main 9df5898b.** Covers the PRs merged from #135 to #4089.
 
 ## Summary
 
+- Morning check, 2026-12-21: 2 PRs merged after f1ad9e11, both linked by title.
+  Two items moved to In progress as their builds opened: PB-145 project checks in a team's CI (#4093) and PB-146 the read-only grants review (#4092). The product owner's cards are recorded on PB-147 to PB-152: PB-147, PB-148 and PB-152 to plan and build, PB-151 to build, and PB-149 and PB-150 for a mockup only. More Spark typing matches Databricks, and pmod rewrites grow linearly on DuckDB 2.0 (PB-140).
 - Evening check, 2026-12-20: 11 PRs merged after c3804c5a. 1 was product data, and the other 10 were linked by title.
   No backlog item changed state. Five new Proposed items from a capability gap review (#4065): PB-145 project checks in a team's CI (P1), PB-144 one Monitor across platforms, PB-146 access review across Databricks and Snowflake, PB-143 Snowflake plan and deploy (P2), and PB-147 stateful streaming on this PC (P3); each needs the product owner's card. More T-SQL, Spark and Databricks SQL answers match the platforms (PB-106, PB-103, PB-140), DP-600 gains questions (PB-128), and policy audit records name the settings they leave out (PB-124).
 - Morning check, 2026-12-20: 24 PRs merged after 8d77c92e. 3 were product data or docs, and the other 21 were linked by title.

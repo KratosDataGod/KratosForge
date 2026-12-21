@@ -27,6 +27,7 @@ from __future__ import annotations
 import contextvars
 import json
 import logging
+import sqlite3
 import sys
 import threading
 import weakref
@@ -43,7 +44,7 @@ from mcp.shared.exceptions import MCPError
 from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from pydantic import ValidationError
 
-from .. import __version__
+from .. import __version__, sqlitefile
 from ..redact import describe
 from . import prompts
 from .core import CallContext, Caller, IntegrationError
@@ -316,13 +317,26 @@ def build_server(registry: Registry | None = None, service_factory: Callable[[],
     server = _Server("fabric-desktop", version=__version__, title="KratosForge",
                     description="Local Microsoft Fabric data engineering: projects, workspaces, lakehouses and notebooks.",
                     instructions=INSTRUCTIONS, website_url="https://github.com/KratosDataGod/KratosForge",
-                    on_list_tools=list_tools, on_call_tool=call_tool,
-                    on_list_resources=list_resources, on_list_resource_templates=list_resource_templates,
+                    on_list_tools=_sqlite_named(list_tools), on_call_tool=call_tool,
+                    on_list_resources=_sqlite_named(list_resources),
+                    on_list_resource_templates=_sqlite_named(list_resource_templates),
                     on_read_resource=read_resource, on_list_prompts=list_prompts, on_get_prompt=get_prompt,
                     on_subscriptions_listen=changes.listen, lifespan=lifespan)
     server.middleware.append(_RefusedCalls(reg, caller))
     server.changes = changes  # type: ignore[attr-defined]
     return server
+
+
+def _sqlite_named(handler: Callable[[Any, Any], Any]) -> Callable[[Any, Any], Any]:
+    """``handler`` (a list request, which reads the integration store), whose SQLite failure is answered
+    as an internal error with SQLite's text and extended code (sqlitefile.named): the SDK's own answer
+    was the text alone over stdio and "Internal server error" in memory."""
+    async def named(ctx: Any, params: Any) -> Any:
+        try:
+            return await handler(ctx, params)
+        except sqlite3.Error as exc:
+            raise MCPError(types.INTERNAL_ERROR, sqlitefile.named(exc)) from exc
+    return named
 
 
 # Set by _RefusedCalls for each tools/call; call_tool adds to it once the SDK has handed it the

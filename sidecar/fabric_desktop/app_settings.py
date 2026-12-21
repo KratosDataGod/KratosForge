@@ -953,15 +953,19 @@ def load() -> dict[str, Any]:
     """Each setting's value and where it came from: policy, environment, user, built_in or default."""
     policy, error = read_policy()
     user = _read(user_path())
+    unknown = group_policy_unknown()
     out: dict[str, Any] = {}
     for key, default in DEFAULTS.items():
         if _restricted(key, policy, error):
             out[key] = {"value": RESTRICTED[key], "source": "policy"}
             continue
         candidates = [("policy", policy.get(key))]
-        if key in ENV_VARS:
+        # What Group Policy says about a LOOSENING setting is unknown: neither the environment nor the person's
+        # own value takes its place, as the policy file's doesn't (_policy_sources), so it takes its default.
+        held = bool(unknown) and key in LOOSENING and _unknown(key, unknown)
+        if key in ENV_VARS and not held:
             candidates.append(("environment", os.environ.get(ENV_VARS[key])))
-        if key in USER_KEYS:
+        if key in USER_KEYS and not held:
             candidates.append(("user", user.get(key)))
         if key == "client_id":
             candidates.append(("built_in", built_in_client_id()))
@@ -1001,9 +1005,13 @@ def save(changes: dict[str, Any]) -> dict[str, Any]:
             raise ValueError(f"{key} is not a setting you can change")
         if unknown and _unknown(key, unknown) and not (key in RESTRICTED and new == RESTRICTED[key]):
             # What Group Policy says about it is unknown: it stays as it is, unless it's made stricter.
-            raise ValueError(f"Group Policy on this PC couldn't be read, and it may set {key}, so {key} can only be made "
-                             "stricter until Group Policy can be read. Try again later. If it doesn't clear, ask IT to "
-                             "check that this PC can read the Group Policy key.")
+            from .registry_policy import ALL
+            if ALL in unknown:
+                raise ValueError(f"Group Policy on this PC couldn't be read, and it may set {key}, so {key} can only be "
+                                 "made stricter until Group Policy can be read. Try again later. If it doesn't clear, "
+                                 "ask IT to check that this PC can read the Group Policy key.")
+            raise ValueError(f"Group Policy on this PC sets {key} in a form KratosForge can't use, so {key} can only be "
+                             f"made stricter until IT fixes it. Ask IT to check {key} in Group Policy.")
         if current[key]["source"] == "policy":
             raise ValueError(f"Your organization sets {key}, so it can't be changed here. {ask_it(key)}")
         if current[key]["source"] == "environment":

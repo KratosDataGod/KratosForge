@@ -36,6 +36,7 @@ When a page or panel couldn't load something, the error shows in place with **Re
 | "The local engine keeps stopping as it starts" | The engine stopped 3 times in a row within a minute of starting, so the app stopped starting it for 5 minutes instead of starting it again for every action. Your files and settings are untouched. | Wait for it to try again, or restart KratosForge. If it still stops, send IT `sidecar.log`, `sidecar.prev.log`, `engine-crash.log` and `app-crash.log` from `%LOCALAPPDATA%\FabricDesktop` (the support bundle can't be made while the engine won't start). |
 | "The local engine stopped answering, so the app restarted it" | A quick request (opening a notebook, reading variables, checking a running cell) had no answer for 60 seconds, so the app ended the engine instead of freezing. Notebook variables are gone. | Run the notebook's cells again. If it keeps happening, report it with the request named in the details and `%LOCALAPPDATA%\FabricDesktop\sidecar.log`. |
 | A setting can't be changed: "Group Policy on this PC couldn't be read, and it may set ..." | The Group Policy key can't be read right now, so the setting can only be made stricter. | Try again later. Ask IT if it doesn't clear. |
+| A setting can't be changed: "Group Policy on this PC sets ... in a form KratosForge can't use" | IT set it in Group Policy with the wrong type, so it takes its default and can only be made stricter. | Ask IT to fix that setting in Group Policy. |
 
 ## Signing in
 

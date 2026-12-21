@@ -204,6 +204,7 @@ NOT_ACTIONS: dict[str, str] = {
 # Read-only calls (audit.READ_ONLY) named like an action or taking a go-ahead, each with why it changes
 # nothing. They are never audited, so fails_closed never applies to them: a change must not hide here.
 PREVIEWS: dict[str, str] = {
+    "access_platform_grants": "reads who holds grants on Databricks and Snowflake objects (permissions GET, SHOW GRANTS); grants or revokes nothing",
     "appstudio_publish_check": "what publishing would do; appstudio_publish makes the change",
     "cp_adopt_preview": "the manifest adopting would write; cp_adopt writes it",
     "cp_upgrade_plan": "what upgrading would do; cp_upgrade makes the change",

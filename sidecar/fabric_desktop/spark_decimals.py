@@ -750,8 +750,8 @@ def _text_as_double(node: exp.Expr, typed: dict[int, tuple[int, int] | tuple[str
     if not any(texts):
         return None
     for value, text in zip(values, texts, strict=True):
-        if not text and not (isinstance(value, exp.Null) or _is_double(value, annotated)
-                             or _decimal(value, typed, annotated) is not None):
+        if not text and not (value is not None and (isinstance(value, exp.Null) or _is_double(value, annotated)
+                                                    or _decimal(value, typed, annotated) is not None)):
             return None
     from .spark_builtins_sql import _with_args as _bound
     from .spark_complex import TYPED

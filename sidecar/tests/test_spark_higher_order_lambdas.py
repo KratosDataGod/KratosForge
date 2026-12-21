@@ -143,3 +143,9 @@ def test_each_higher_order_function_keeps_pyspark_parameter_names(F):
                 "array_sort": ["col", "comparator"]}
     for name, params in expected.items():
         assert list(inspect.signature(getattr(F, name)).parameters) == params, name
+
+
+def test_a_user_column_named_like_a_lambda_variable_is_not_shadowed(F, spark):
+    frame = spark.sql("SELECT array(1, 2) AS a, 10 AS fdl0, 20 AS fdl1")
+    got = frame.select(F.transform("a", lambda x: x + F.col("fdl0") + F.col("fdl1")).alias("r")).collect()
+    assert got[0][0] == [31, 32]

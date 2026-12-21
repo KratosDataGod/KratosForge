@@ -387,7 +387,7 @@ def higher_order(array_sort: Callable[..., Column]) -> dict[str, Callable[..., C
 
 
 # Higher-order functions over a Python lambda (WR-1053): PySpark's F.transform(col, lambda x: ...) and the rest.
-# The lambda is called with a Column for each of its variables (a DuckDB lambda variable named fdl<n>, shown in
+# The lambda is called with a Column for each of its variables (a DuckDB lambda variable named fdl<n>_<salt>, shown in
 # the column's name as Spark shows a lambda variable, namedlambdavariable()); what it gives is the body. The call
 # goes through the Spark SQL translation as spark.sql's transform(col, x -> ...) does, with the body as a column.
 # Name: the Spark SQL function, then (number of the lambda's arguments allowed, in order).
@@ -421,6 +421,7 @@ _NOT_A_FUNCTION = ("{fn}()'s {arg} takes a Python function, such as lambda x: x 
 _NOT_A_COLUMN_BODY = ("{fn}()'s {arg} must give a Column, built from its arguments with Column methods and F "
                       "functions, and it gave {value!r}, so nothing ran. Spark stops on it too.")
 _lambda_names = iter(range(1 << 62))
+_LAMBDA_SALT = secrets.token_hex(4)  # so a lambda variable never shadows a user's column named like fdl0
 
 
 def _lambda_arity(fn_name: str, arg: str, f: Any, allowed: tuple[int, ...]) -> int:
@@ -437,7 +438,7 @@ def _lambda_arity(fn_name: str, arg: str, f: Any, allowed: tuple[int, ...]) -> i
 def _lambda(fn_name: str, arg: str, f: Any, allowed: tuple[int, ...], cols: list[Any]) -> tuple[str, str]:
     """``f`` as a Spark SQL lambda over a hole for its body; and as Spark names it."""
     from . import spark_compat
-    names = [f"fdl{next(_lambda_names)}" for _ in range(_lambda_arity(fn_name, arg, f, allowed))]
+    names = [f"fdl{next(_lambda_names)}_{_LAMBDA_SALT}" for _ in range(_lambda_arity(fn_name, arg, f, allowed))]
     variables = []
     for i, name in enumerate(names):
         # transform's and filter's second variable is the element's 0-based position, an INT in Spark (DuckDB's

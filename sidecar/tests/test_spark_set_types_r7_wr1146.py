@@ -278,3 +278,31 @@ def test_databricks_an_array_of_text_beside_an_array_of_numbers_casts_its_elemen
 ])
 def test_databricks_an_array_of_text_that_casts_answers_as_spark_does(session, sql, want):
     assert _query(session, sql, "databricks") == want
+
+
+@pytest.mark.parametrize("dialect", ["spark", "databricks"])
+@pytest.mark.parametrize("sql", [
+    ("SELECT string(r) FROM (SELECT CAST('2024-01-01' AS TIMESTAMP) - INTERVAL '1' HOUR AS r UNION ALL "
+    "SELECT INTERVAL '1' DAY UNION ALL SELECT concat(s, 'x') FROM t)"),
+    ("SELECT string(r) FROM (SELECT CAST('2024-01-01' AS TIMESTAMP) + INTERVAL '1' DAY AS r UNION ALL "
+    "SELECT INTERVAL '2' DAY)"),
+    "SELECT string(r) FROM (SELECT CAST(dt AS TIMESTAMP) + INTERVAL '1' DAY AS r FROM t UNION ALL SELECT INTERVAL '2' DAY)",
+])
+def test_a_timestamp_shifted_by_an_interval_beside_an_interval_stops(session, sql, dialect):
+    # Fuzz round 7 re-run: sqlglot left ts - INTERVAL '1' HOUR untyped, so the set answered (or hit a DuckDB cast)
+    _stops(_query(session, sql, dialect), "INCOMPATIBLE_COLUMN_TYPE")
+
+
+@pytest.mark.parametrize("sql, spark, databricks", [
+    (("SELECT string(r) FROM (SELECT CAST('2024-01-01' AS TIMESTAMP) - INTERVAL '1' HOUR AS r UNION ALL "
+     "SELECT concat(s, 'x') FROM t)"), [["2023-12-31 23:00:00"], ["é1x"]], "CAST_INVALID_INPUT"),
+    (("SELECT string(r) FROM (SELECT INTERVAL '1' HOUR + CAST('2024-01-01' AS TIMESTAMP) AS r UNION ALL "
+     "SELECT CAST('2024-01-02' AS TIMESTAMP))"), [["2024-01-01 01:00:00"], ["2024-01-02 00:00:00"]], None),
+])
+def test_a_shifted_timestamp_is_a_timestamp(session, sql, spark, databricks):
+    assert _query(session, sql, "spark") == spark
+    got = _query(session, sql, "databricks")
+    if databricks is None:
+        assert got == spark
+    else:
+        _stops(got, databricks)

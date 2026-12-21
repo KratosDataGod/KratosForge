@@ -846,8 +846,29 @@ def _type_columns(statement: exp.Expr, conn: Any, schema: MappingSchema | None,
             groups[gid][index] = _spark_type(node)
             if groups[gid][index] is None and _typed_text(node):
                 groups[gid][index] = ("string",)  # concat(s, 'x'), upper(s): text however it's written (WR-1149)
+            if groups[gid][index] is None:
+                groups[gid][index] = _shifted_timestamp(node)
             if groups[gid][index] is None and node.find_ancestor(exp.Lambda) is not None:
                 groups[gid][index] = _lambda_value_type(node, seen)
+
+
+def _shifted_timestamp(node: exp.Expr) -> Type | None:
+    """A timestamp plus or minus an interval written out (ts - INTERVAL '1' HOUR), which sqlglot leaves untyped:
+    a timestamp, as in Spark, so beside an interval it stops (fuzz round 7). None for anything else."""
+    node = node.unnest()
+    if not isinstance(node, (exp.Add, exp.Sub)):
+        return None
+    sides = [node.this.unnest(), node.expression.unnest()]
+    if isinstance(node, exp.Sub):
+        sides = sides[:1] if isinstance(sides[1], exp.Interval) else []
+    else:
+        sides = [o for o in sides if not isinstance(o, exp.Interval)] if any(
+            isinstance(o, exp.Interval) for o in sides) else []
+    if len(sides) != 1:
+        return None
+    typed = sides[0].type  # a cast written out as Spark casts (CAST(dt AS TIMESTAMP)) keeps sqlglot's type
+    return ("ts",) if _spark_type(sides[0]) == ("ts",) or (isinstance(typed, exp.DataType) and typed.this in (
+        exp.DataType.Type.TIMESTAMP, exp.DataType.Type.TIMESTAMPTZ, exp.DataType.Type.TIMESTAMPLTZ)) else None
 
 
 def _typed_text(node: exp.Expr) -> bool:

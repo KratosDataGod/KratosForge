@@ -228,7 +228,7 @@ function renderNotebook() {
   // workspace choice goes with Publish, on the bar or under More.
   const skinGroup = skinCommandGroup({ view: "notebook", nb, busy });
   const toolbars = {
-    home: [skinGroup || runAllBtn, skinGroup ? h("div", { class: "sep" }) : null, cancelBtn, ...engineCtl(), ribbonMenu("Check", "ok", () => [sbsToggle(nb), validateToggle(nb), proveToggle(nb)],
+    home: [skinGroup || runAllBtn, skinGroup ? h("div", { class: "sep" }) : null, cancelBtn, ...engineCtl(), placementChip(nb), ribbonMenu("Check", "ok", () => [sbsToggle(nb), validateToggle(nb), proveToggle(nb)],
         "Side by side, Validate and Prove (also on the Run tab)"),
       h("div", { class: "sep" }), btn("Add data items", "lakehouse", openDataItems),
       btn("Format notebook", "code", formatNotebook, "tool", { title: FORMAT_NOTEBOOK_TITLE }),  // nbformat.js
@@ -260,7 +260,7 @@ function renderNotebook() {
       btn("Run cell and below", "down", runBelow, "tool", localOnlyAttrs({ disabled: busy, "data-run": true })),
       btn("Run selected cells", "play", runSelectedCells, "tool", localOnlyAttrs({ disabled: busy, "data-run": true,
         title: "Run the cells you selected with Shift+click or Shift+Up/Down, in order" })),
-      depsRunButton(nb, localOnlyAttrs({ disabled: busy, "data-run": true })), cancelBtn, ...engineCtl(), sbsToggle(nb), validateToggle(nb), proveToggle(nb), h("div", { class: "sep" }),
+      depsRunButton(nb, localOnlyAttrs({ disabled: busy, "data-run": true })), cancelBtn, ...engineCtl(), placementChip(nb), sbsToggle(nb), validateToggle(nb), proveToggle(nb), h("div", { class: "sep" }),
       btn("Restart kernel", "restart", restartKernel), btn("Restart and run all", "restart", async () => { await restartKernel(); runAll(); }, "tool", localOnlyAttrs({ disabled: busy, "data-run": true })),
       h("div", { class: "sep" }), preview("schedules", btn("Schedule", "history", scheduleNotebook)), runsToggle(nb)],
     view: [toggleBtn("Explorer", "panel", state.showExplorer, () => { state.showExplorer = !state.showExplorer; renderNotebook(); }),

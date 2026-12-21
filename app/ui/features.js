@@ -60,6 +60,7 @@ const PREVIEW_FEATURES = {
   fabricRun: "Run in Fabric",
   schedules: "Schedules",
   sideBySide: "Side by side",
+  placementAdvice: "Where-to-run advice",
   prove: "Prove this notebook",
   validate: "Validate notebook",
   notebookRuns: "Notebook runs",

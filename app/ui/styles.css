@@ -4799,3 +4799,9 @@ html[data-motion="on"] .tree-ach.earned .tree-ach-badge { filter: drop-shadow(0 
 .sql-runs-on b { font-weight: 600; }
 .sql-platform-preview .table-wrap { max-height: 360px; overflow: auto; }
 .sql-not-sent { margin: 0; white-space: normal; }
+
+/* Where-to-run advice beside Runs on (prove.js, OPT-013): a chip, never a warning. */
+.placement-chip { gap: 4px; }
+.placement-chip.ok { color: var(--success, var(--ok-2)); }
+.placement-advice .placement-reason { margin: 6px 0; padding-top: 6px; border-top: 1px solid var(--border); }
+.placement-advice .link-btn { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }

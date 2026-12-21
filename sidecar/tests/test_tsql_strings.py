@@ -112,8 +112,7 @@ def test_a_filter_on_text_ignores_trailing_spaces_and_keeps_case(engine):
 GROUPED = "T-SQL counts text that differs only in trailing spaces ('a' and 'a  ') as one value"
 
 
-@pytest.mark.parametrize("sql", ["SELECT s, COUNT(*) FROM dbo.t GROUP BY s", "SELECT DISTINCT s FROM dbo.t",
-                                 "SELECT 'a' UNION SELECT 'a '",
+@pytest.mark.parametrize("sql", ["SELECT 'a' UNION SELECT 'a '",  # WR-803: GROUP BY s and DISTINCT s are grouped now
                                  "SELECT s FROM dbo.t INTERSECT SELECT 'a'", "SELECT s FROM dbo.t EXCEPT SELECT 'a'"])
 def test_grouping_text_says_trailing_spaces_stay_apart(engine, sql):
     notes = engine.execute(sql, dialect="tsql")["translation"]["notes"]

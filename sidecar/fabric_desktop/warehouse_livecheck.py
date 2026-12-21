@@ -115,7 +115,7 @@ CASES: tuple[Case, ...] = (
          "SELECT CASE WHEN 'abc  ' LIKE 'abc__' THEN 1 ELSE 0 END", "1", "live run"),
     Case("TXT-05", "WR-210", "text", "CHARINDEX with a NULL start",
          "SELECT CHARINDEX('b', 'abc', NULL)", "NULL", "live run"),
-    Case("TXT-06", "WR-210", "text", "GROUP BY counts 'a' and 'a  ' as one value (differs locally)",
+    Case("TXT-06", "WR-210", "text", "GROUP BY counts 'a' and 'a  ' as one value",
          "SELECT COUNT(*) FROM (SELECT v FROM {s}.g GROUP BY v) AS x", "1",
          setup=("CREATE TABLE {s}.g (v VARCHAR(5))",), statements=("INSERT INTO {s}.g VALUES ('a'), ('a  ')",)),
     # WR-211 arithmetic and conversion

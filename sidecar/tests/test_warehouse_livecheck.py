@@ -184,11 +184,10 @@ def test_the_dry_run_gives_local_answers_and_connects_nowhere(tmp_path):
     # where the docs say local matches the warehouse, it gives the documented answer
     for id in ("DEC-01", "DEC-02", "DEC-03", "DT-01", "DT-02", "DT-03", "DT-04", "DT-05", "ORD-01", "ORD-03",
                "TXT-01", "TXT-02", "TXT-03", "TXT-04", "TXT-05", "AR-01", "AR-02", "AR-03", "AR-04", "DEC-04", "SET-02",
-               "FMT-01", "FMT-02", "FMT-03"):
+               "FMT-01", "FMT-02", "FMT-03", "TXT-06"):  # TXT-06: WR-803 groups 'a' and 'a  ' as one
         assert w.same(by[id]["local"], by[id]["documented"]), (id, by[id]["local"])
     # where the docs say local differs, it gives the documented local answer or stops by name
-    assert {id: by[id]["local"] for id in ("TXT-06", "TBL-01", "TBL-03", "VW-01")} == {
-        "TXT-06": "2", "TBL-01": "YES", "TBL-03": "5", "VW-01": "2"}
+    assert {id: by[id]["local"] for id in ("TBL-01", "TBL-03", "VW-01")} == {"TBL-01": "YES", "TBL-03": "5", "VW-01": "2"}
     assert by["TBL-02"]["local"] == by["TBL-02"]["documented"] == "5"  # WR-1112: CHAR(n) is padded here too
     # TXT-01 runs since WR-276 carries NCHAR: a no-break space isn't a trailing blank, as the docs say
     assert by["SCR-01"]["local"] == "1"  # WR-790: the batch stops at the error, and what ran before it is kept
@@ -227,7 +226,7 @@ def test_a_run_rolls_back_each_case_and_drops_the_scratch_schema(tmp_path):
     by = {c["id"]: c for c in result["cases"]}
     assert by["DEC-01"]["verdict"] == "as documented"
     assert by["TXT-03"]["verdict"] == "docs are wrong"  # this fake warehouse says 0, where live run 11 said 1
-    assert by["TXT-06"]["verdict"] == "documented difference"
+    assert by["TXT-06"]["verdict"] == "as documented"  # WR-803
     assert by["VW-01"]["warehouse"] == "error: Invalid column name 'b'." and by["VW-01"]["verdict"] == \
         "documented difference"
     assert result["outcome"] == "findings" and result["cleanup"] == f"Dropped {SCRATCH} and 2 object(s) left in it."

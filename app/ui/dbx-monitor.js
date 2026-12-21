@@ -141,6 +141,23 @@ async function dbxMonitorRead() {
   return { conns, results, error: found.error || "" };
 }
 
+// Monitor > Runs keeps its last Databricks read: a filter, Connection or Problems first redraws from
+// it, and only Refresh or opening Monitor again reads Databricks (forgetDbxRuns). The promise is kept,
+// so redraws while a read is out wait for that read instead of starting another.
+let dbxRunsCache = null;
+function dbxMonitorRuns() {
+  if (!dbxRunsCache) dbxRunsCache = dbxMonitorRead().catch(() => null);
+  return dbxRunsCache;
+}
+function forgetDbxRuns() { dbxRunsCache = null; }
+
+// A run's start as an ISO time, or "" when Databricks sent none or one Date can't hold: the row then
+// shows no start and sorts last, and one odd row can't blank Runs.
+function dbxStartedIso(ms) {
+  const d = ms ? new Date(ms) : null;
+  return d && Number.isFinite(d.getTime()) ? d.toISOString() : "";
+}
+
 // Monitor > Runs rows for what dbxMonitorRead found. open(conn, run) shows a job run's detail.
 function dbxRunRows(read, open) {
   const out = [];
@@ -148,7 +165,7 @@ function dbxRunRows(read, open) {
     for (const r of got?.rows || []) {
       const status = { ok: "ok", failed: "failed", running: "running" }[r.outcome] || "skipped";
       out.push({
-        at: r.started ? new Date(r.started).toISOString() : "", status,
+        at: dbxStartedIso(r.started), status,
         pill: status === "skipped" ? h("span", { class: "pill-s neu" }, r.result || "Skipped") : null,
         activity: r.name, kind: dbxRunSubline(r), note: "", env: "", where: "databricks", conn: conn.key,
         envWhy: "Listed by Databricks workspace, not by one of the project's environments",
@@ -219,7 +236,11 @@ function dbxRunNotesBox(read, where, connection) {
 function dbxConnectionSelect(read) {
   if (!read?.conns.length) return null;
   if (monitorPage.connection !== "all" && !read.conns.some((c) => c.key === monitorPage.connection)) monitorPage.connection = "all";
-  return h("select", { class: "group-select", "aria-label": "Connection", onchange: (e) => { monitorPage.connection = e.target.value; render(); } },
+  return h("select", { class: "group-select", "aria-label": "Connection", onchange: (e) => {
+    // Runs is redrawn after its reads come back, so keepFocus can't follow it: the redraw puts focus
+    // back on the new Connection menu instead, and arrow keys keep moving through the connections.
+    monitorPage.connection = e.target.value; monitorPage.connectionFocus = true; render();
+  } },
     h("option", { value: "all", selected: monitorPage.connection === "all" }, "All connections"),
     read.conns.map((c) => h("option", { value: c.key, selected: c.key === monitorPage.connection }, `Databricks · ${c.label}`)));
 }

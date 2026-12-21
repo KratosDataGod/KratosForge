@@ -7680,10 +7680,13 @@ test("Databricks runs in Monitor > Runs: rows, sub-lines and per-connection note
   const src = fs.readFileSync(path.join(ui, "dbx-monitor.js"), "utf8");
   const part = src.slice(src.indexOf("// ---------- Databricks runs in Monitor > Runs"));
   const ctx = { h: (tag, attrs, ...kids) => ({ tag, attrs, kids }) };
-  vm.runInNewContext(`${part}; Object.assign(this, { dbxRunSubline, dbxRunProfile, dbxRunRows, dbxRunNotes, dbxReadFailed, dbxPipelinesFailed });`, ctx);
+  vm.runInNewContext(`${part}; Object.assign(this, { dbxRunSubline, dbxRunProfile, dbxRunRows, dbxRunNotes, dbxReadFailed, dbxPipelinesFailed, dbxStartedIso });`, ctx);
   assert.strictEqual(ctx.dbxRunSubline({ kind: "job", trigger: "Periodic" }), "Job run in Databricks · scheduled");
   assert.strictEqual(ctx.dbxRunSubline({ kind: "job", trigger: "Run_Job_Task" }), "Job run in Databricks · started by a job");
   assert.strictEqual(ctx.dbxRunSubline({ kind: "job", trigger: "Retry" }), "Job run in Databricks · retried");
+  assert.match(src, /monitorPage\.connectionFocus = true; render\(\)/, "changing the connection asks the redraw to keep focus");
+  assert.match(fs.readFileSync(path.join(ui, "app.js"), "utf8"), /if \(monitorPage\.connectionFocus\) \{ monitorPage\.connectionFocus = false; document\.querySelector\("\.page\.monitor \.dbx-conn-slot select"\)\?\.focus\(\); \}/,
+    "the redraw puts focus back on the Connection menu");
   assert.strictEqual(ctx.dbxRunSubline({ kind: "pipeline", trigger: "User_Action" }), "Lakeflow pipeline update in Databricks · started by hand");
   assert.strictEqual(ctx.dbxRunSubline({ kind: "pipeline", trigger: "Full refresh" }), "Lakeflow pipeline update in Databricks · full refresh");
   assert.strictEqual(ctx.dbxRunSubline({ kind: "job", trigger: "" }), "Job run in Databricks");
@@ -7741,7 +7744,18 @@ test("Databricks runs in Monitor > Runs: rows, sub-lines and per-connection note
 
   // Read on Monitor's draw only, with the Databricks tab's GET readers; the detail has no repair or rerun.
   const app = fs.readFileSync(path.join(ui, "app.js"), "utf8");
-  assert.match(app, /previewShown\(\) \? dbxMonitorRead\(\)\.catch\(\(\) => null\) : null/);
+  assert.match(app, /previewShown\(\) \? dbxMonitorRuns\(\) : null/);
+  // The read is kept for redraws: only Refresh and opening Monitor again forget it.
+  assert.match(app, /if \(!document\.querySelector\("#view \.page\.monitor"\)\) forgetDbxRuns\(\);/);
+  assert.match(app, /forgetFabricActivities\(\);\n\s+forgetDbxRuns\(\);\n\s+render\(\);/);
+  assert.deepStrictEqual([...app.matchAll(/forgetDbxRuns\(\)/g)].length, 2);
+  // A start time Date can't hold shows no start and sorts last; it never throws.
+  assert.strictEqual(ctx.dbxStartedIso(Date.UTC(2026, 11, 20, 6)), "2026-12-20T06:00:00.000Z");
+  assert.strictEqual(ctx.dbxStartedIso(9e15), "");
+  assert.strictEqual(ctx.dbxStartedIso("not a time"), "");
+  assert.strictEqual(ctx.dbxStartedIso(0), "");
+  const odd = ctx.dbxRunRows({ conns: [dev], results: [{ conn: dev, out: { rows: [{ ...job, started: 9e15 }] } }] }, () => {});
+  assert.strictEqual(odd[0].at, "");
   assert.match(app, /\.\.\.dbxRunRows\(dbxRuns, dbxRunDialog\)/);
   assert.doesNotMatch(part, /setInterval|setTimeout/, "no background polling");
   assert.deepStrictEqual([...part.matchAll(/rpc\("(\w+)"/g)].map((m) => m[1]).sort(), ["databricks_run", "databricks_runs", "engine_connections"]);

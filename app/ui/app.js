@@ -1152,7 +1152,7 @@ function renderCreate() {
 }
 
 // Filters on Monitor, kept for the session.
-const monitorPage = { env: "all", where: "any", connection: "all", problemsFirst: true, panel: "runs", opsView: "workloads",
+const monitorPage = { env: "all", where: "any", connection: "all", connectionFocus: false, problemsFirst: true, panel: "runs", opsView: "workloads",
   refreshing: false };
 // Pop-out windows (Preview, popout.js). In a pop-out window, POP_OUT is the one section it shows ("runs"
 // "fabric" or a notebook's "report", nbreport.js); in the main window it is null and popOuts holds the
@@ -1216,6 +1216,8 @@ async function renderMonitor() {
   // The runs window shows only what KratosForge ran.
   if (POP_OUT === "runs" && monitorSource(monitorPage.panel) !== "kratosforge") monitorPage.panel = "runs";
   // A pop-out window's refresh keeps the list it has, and your place in it, until the new one is read.
+  // Opening Monitor again reads Databricks afresh; a redraw of the page already shown uses the last read.
+  if (!document.querySelector("#view .page.monitor")) forgetDbxRuns();
   const kept = monitorPage.refreshing ? document.querySelector(".page.monitor .monitor-scroll") : null;
   const keptTop = kept?.scrollTop || 0;
   monitorPage.refreshing = false;
@@ -1256,6 +1258,7 @@ async function renderMonitor() {
     monitorPage.fabricPipelinesRefresh = true;
     schedulesPage.refresh = monitorPage.panel === "fabric_schedules";
     forgetFabricActivities();
+    forgetDbxRuns();
     render();
   };
   const viewRow = h("div", { class: "row mesh-view-row monitor-view-row" }, pageSeg,
@@ -1320,8 +1323,9 @@ async function renderMonitor() {
     previewShown() ? rpc("pipeline_runs", { limit: 50 }).catch((err) => ({ runs: [], error: friendlyError(err).text })) : { runs: [] },
     previewShown() ? rpc("fabric_pipeline_runs", { refresh: refreshFabricPipelines })
       .catch((err) => ({ runs: [], error: friendlyError(err).text })) : null,
-    // Databricks runs (PB-144, dbx-monitor.js; Preview): read now, on Monitor and on Refresh only.
-    previewShown() ? dbxMonitorRead().catch(() => null) : null,
+    // Databricks runs (PB-144, dbx-monitor.js; Preview): read on opening Monitor and on Refresh only;
+    // a filter change redraws from the last read.
+    previewShown() ? dbxMonitorRuns() : null,
   ]);
   if (state.view !== "monitor") return;
   const unavailable = Object.entries(meta.unavailable || {});
@@ -1377,6 +1381,7 @@ async function renderMonitor() {
   if (forge) forgeActivityFill(forgeStripSlot, forgeBandSlot, all);
   if (!dbxRuns?.conns.length) monitorPage.connection = "all";
   document.querySelector(".page.monitor .dbx-conn-slot")?.replaceChildren(...[dbxConnectionSelect(dbxRuns)].filter(Boolean));
+  if (monitorPage.connectionFocus) { monitorPage.connectionFocus = false; document.querySelector(".page.monitor .dbx-conn-slot select")?.focus(); }
   const rows = all.filter((r) => (monitorPage.env === "all" || r.env === monitorPage.env)
       && (monitorPage.where === "any" || r.where === monitorPage.where)
       && (monitorPage.connection === "all" || r.conn === monitorPage.connection)

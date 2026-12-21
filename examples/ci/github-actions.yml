@@ -1,0 +1,94 @@
+# KratosForge project checks on a pull request (PB-145). Copy to .github/workflows/kratosforge.yml in your
+# repository and change the paths under env: to your layout. See docs/ci.md.
+#
+# Two jobs, and make both required checks in the branch protection rule:
+# - policy: governance from the pinned policy package, and the deploy plan. It imports none of the project's
+#   Python, so the pull request's code can't change its result.
+# - code: the save gate and the project's tests. Both import the pull request's own Python, in a child process.
+#   It is a separate job because code running on a runner can end the process that would report on it.
+#
+# `fabric-desktop ci check` reads files on the runner only. It signs in to nothing and calls no platform, Fabric or
+# OneLake, so neither job gets a secret, and both get only read access to the repository.
+#
+# Exit codes: 0 every check passed, 1 a check failed, 2 a check couldn't run (a missing pin, an unreadable
+# folder). Both 1 and 2 fail the job, so a broken setup never shows green. A pull request runs its own copy of
+# this file, so put it and policies.json under CODEOWNERS with required code-owner review. Keep GitHub-hosted
+# runners.
+name: KratosForge checks
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  # Pin the KratosForge engine to a commit you have reviewed; never a branch.
+  KRATOSFORGE_REF: "0000000000000000000000000000000000000000"
+  PROJECT: project            # the metadata project's folder (it has layers.toml)
+  FABRIC_FOLDER: fabric       # the Fabric Git / fabric-cicd items folder (with parameter.yml)
+  DEPLOY_ENV: TEST            # the parameter.yml environment to plan for
+  POLICY_PACKAGE: policies.json
+
+jobs:
+  policy:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - name: Install the KratosForge engine
+        shell: pwsh
+        run: python -m pip install "fabric-desktop @ git+https://github.com/KratosDataGod/KratosForge@$env:KRATOSFORGE_REF#subdirectory=sidecar"
+      - name: Governance and deploy plan
+        shell: pwsh
+        env:
+          # Set these as repository variables (Settings > Secrets and variables > Actions > Variables).
+          # The hash pins the policy package: keep it where a pull request can't change it.
+          KRATOSFORGE_POLICY_PACKAGE_SHA256: ${{ vars.KRATOSFORGE_POLICY_PACKAGE_SHA256 }}
+          TARGET_WORKSPACE_ID: ${{ vars.KRATOSFORGE_TEST_WORKSPACE_ID }}
+        run: >-
+          fabric-desktop ci check --part policy
+          --project $env:PROJECT
+          --package $env:POLICY_PACKAGE --require-pin --max-age 30
+          --deploy-env $env:DEPLOY_ENV --repo . --deploy-folder $env:FABRIC_FOLDER
+          --workspace-id "$env:TARGET_WORKSPACE_ID"
+          --report kratosforge-policy.json
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: kratosforge-policy
+          path: kratosforge-policy.json
+          if-no-files-found: ignore
+
+  code:
+    runs-on: windows-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - name: Install the KratosForge engine
+        shell: pwsh
+        run: python -m pip install "fabric-desktop @ git+https://github.com/KratosDataGod/KratosForge@$env:KRATOSFORGE_REF#subdirectory=sidecar"
+      - name: Save gate and project tests
+        shell: pwsh
+        run: >-
+          fabric-desktop ci check --part code
+          --project $env:PROJECT
+          --report kratosforge-code.json
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: kratosforge-code
+          path: kratosforge-code.json
+          if-no-files-found: ignore

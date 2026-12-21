@@ -90,7 +90,9 @@ _SELECT_STAR = re.compile(r"(?is)\bselect\s+(?:distinct\s+|top\s+\d+\s+)?(?:\*|\
 # EXISTS (SELECT * ...) reads no columns: the * there only asks whether a row exists.
 _IN_EXISTS = re.compile(r"(?is)\bexists\s*\(\s*$")
 # LIMIT n (Spark SQL) or TOP n on the query's top level: the same as .limit(n).
-_SQL_LIMIT = re.compile(r"(?is)\blimit\s+\d+|^\s*select\s+(?:distinct\s+)?top\s*\x01?\s*\d*")
+_SQL_LIMIT = re.compile(r"(?is)\blimit\s+\d+\b|^\s*select\s+(?:distinct\s+)?top\s*(?:\x01|\d+\b)")
+# Comments and quoted text, taken out before reading a query's clauses.
+_SQL_NOISE = re.compile(r"(?s)--[^\n]*|/\*.*?\*/|'(?:[^']|'')*'|\"(?:[^\"]|\"\")*\"")
 _PIP = re.compile(r"^\s*[%!]\s*pip\s+install\b(.*)$", re.MULTILINE)
 # pip options that take a value, so the value isn't read as a package.
 _PIP_VALUE_OPTS = {"-r", "--requirement", "-c", "--constraint", "-i", "--index-url", "--extra-index-url",
@@ -421,8 +423,10 @@ def _sql_text(arg: ast.AST) -> str | None:
 
 
 def _sql_limited(node: ast.AST) -> bool:
-    """spark.sql("... LIMIT n") along the chain: the query already brings back at most n rows."""
-    return any(_called(c) == "sql" and c.args and _SQL_LIMIT.search(_top_level(_sql_text(c.args[0]) or ""))
+    """spark.sql("... LIMIT n") along the chain: the query already brings back at most n rows.
+    A LIMIT in a comment or a quoted string doesn't count."""
+    return any(_called(c) == "sql" and c.args
+               and _SQL_LIMIT.search(_top_level(_SQL_NOISE.sub(" ", _sql_text(c.args[0]) or "")))
                for c in _chain_calls(node))
 
 

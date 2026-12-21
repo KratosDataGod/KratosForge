@@ -274,12 +274,18 @@ def _comma_join(s: Stmt, i: int) -> int | None:
     toks = s.toks
     d = toks[i].depth
     comma = None
+    joined = False  # past a JOIN: later commas aren't in the FROM list, but a WHERE still counts
     for k in range(i + 1, len(toks)):
         t = toks[k]
-        if t.depth < d or (t.depth == d and (t.kw in {"WHERE", "JOIN", "APPLY", "ON", "SELECT", "SET"} | _CLAUSE_END
+        if t.depth == d and t.kw in {"JOIN", "APPLY", "ON"}:
+            if comma is None:
+                return None
+            joined = True
+            continue
+        if t.depth < d or (t.depth == d and (t.kw in {"WHERE", "SELECT", "SET"} | _CLAUSE_END
                                              or t.type == TokenType.SEMICOLON)):
             return comma if comma is not None and not (t.depth == d and t.kw == "WHERE") else None
-        if t.depth == d and t.type == TokenType.COMMA and comma is None:
+        if t.depth == d and t.type == TokenType.COMMA and comma is None and not joined:
             comma = k
     return comma
 

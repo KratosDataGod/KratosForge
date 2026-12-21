@@ -3649,7 +3649,8 @@
         "Change impact gathers checks and readers once, not per reached column (#3591, WR-643) on main at be20c203",
         "Each run's OpenLineage event can be sent to a catalog address (#3917, WR-695, Preview) on main at 44fd4347",
         "OpenLineage push failure paths and sent fields tested; a blank address is off (#3941, WR-950) on main at bad58eec",
-        "Lineage: when IT sets the catalog list a run says so and offers no Allow (#4026, WR-1006); each run's send to a catalog is recorded in the audit trail (#4028, WR-450); a policy host list applies to agents too (#4029, WR-451) on main at c3804c5a"
+        "Lineage: when IT sets the catalog list a run says so and offers no Allow (#4026, WR-1006); each run's send to a catalog is recorded in the audit trail (#4028, WR-450); a policy host list applies to agents too (#4029, WR-451) on main at c3804c5a",
+        "The row-value check reads parsed values (#4088, WR-1019); an agent sends no lineage while Group Policy's host list can't be read (#4071, WR-454) on main at 5f1caa06"
       ],
       "features": [
         "FEAT-META-17"
@@ -3686,7 +3687,9 @@
         3941,
         4026,
         4028,
-        4029
+        4029,
+        4071,
+        4088
       ],
       "computed": {
         "benefit": 3.4,
@@ -3849,7 +3852,8 @@
         "deps.js",
         "Started on Chris's go (card tap 2026-12-03 23:45Z, 'Start the 5 P2 items only'); notebook cells go stale when a table they read gets a new version (#3726) on main at 40082b8f",
         "Depends on… picks the cells above that a cell depends on (#3840, WR-534) on main at 1af5fa7e",
-        "A step key pressed while an Evaluate is answering is sent, not dropped (#4015, WR-538) on main at c31b8fb6"
+        "A step key pressed while an Evaluate is answering is sent, not dropped (#4015, WR-538) on main at c31b8fb6",
+        "Errors keep 'check first' for unsure writes and show the engine's own message (#4076, WR-537) on main at 5f1caa06"
       ],
       "features": [
         "FEAT-NB-09"
@@ -3881,7 +3885,8 @@
       "prs": [
         3726,
         3840,
-        4015
+        4015,
+        4076
       ]
     },
     {
@@ -4799,7 +4804,8 @@
         "Debugger browser test waits for the Evaluate reply before stepping (#4014, WR-1003) on main at c31b8fb6",
         "Browser tests for untested app.js, settings.js and App Studio Fabric lines (#4040, WR-1005); tests for the newest FLOAT and interval rewrites (#4033, WR-1004); mutation batches 799-803 (#4042) and 836-842 (#4037); the picomatch audit exception renewed to 2027-01-17 (#4024) on main at 8d77c92e",
         "Mutation batches 844-852 (#4048, #4049); docs build checks run in preflight batches (#4056); the MCP call and approver-thread tests made deterministic (#4053, #4046); main's lint fixed (#4059) on main at c3804c5a",
-        "Mutation batches 805, 807, 809, 854 and 856-858 (#4078, #4068, #4080) on main at f1ad9e11"
+        "Mutation batches 805, 807, 809, 854 and 856-858 (#4078, #4068, #4080) on main at f1ad9e11",
+        "DAX readers timed on the reading thread (#4104, WR-1018); a local run that hits an unexpected error ends failed, and NotStarted Fabric runs stay listed (#4073, WR-1009) on main at 5f1caa06"
       ],
       "features": [
         "FEAT-SHL-09",
@@ -5645,8 +5651,10 @@
         4056,
         4059,
         4068,
+        4073,
         4078,
-        4080
+        4080,
+        4104
       ],
       "issues": [
         910,
@@ -5851,7 +5859,8 @@
         "Spark differential recaptured (#3970, WR-697); ordered or framed median and percentile windows refused as Spark does (#3947, WR-198); DataFrame windows checked as Spark checks them (#3944, WR-926..928); floats written as text as Spark writes them (#3955, WR-929); coalesce(count_if(...)) counts 0 for no rows (#3945, WR-930); TBLPROPERTIES refusal sees past comments and finished jobs leave the list (#3958, WR-954, WR-955) on main at bad58eec",
         "A part-read spark.conn result no longer blocks the notebook Spark session on DuckDB 2.0 (#3977, WR-932); a double past FLOAT's range cast to FLOAT is Infinity, as in Spark (#3967, WR-931) on main at 7daff588",
         "Text beside a number typed as Spark ANSI does (#4039, WR-933); .over(w) only on one aggregate call (#4044, WR-934); an aggregate with FILTER over a window is refused (#4041, WR-1050); percentile of an empty percentage array is NULL (#4035, WR-199) on main at c3804c5a",
-        "Spark's answers for months_between seconds, nested double functions and partial timestamp text (#4060, WR-937..939) on main at f1ad9e11"
+        "Spark's answers for months_between seconds, nested double functions and partial timestamp text (#4060, WR-937..939) on main at f1ad9e11",
+        "PySpark functions DuckDB's Spark API lacks added to notebook F (#4077, WR-1051); skewness, kurtosis, corr and array_agg over a window and in groups (#4067, WR-1060); an interval in a set operation beside a star's text (#4086, WR-1081) on main at 5f1caa06"
       ],
       "features": [
         "FEAT-NB-04",
@@ -6209,7 +6218,10 @@
         4039,
         4041,
         4044,
-        4060
+        4060,
+        4067,
+        4077,
+        4086
       ]
     },
     {
@@ -6341,7 +6353,8 @@
         "A time with no zone is UTC everywhere in incidents; desk, history and evaluate error paths tested (#3259) on main at b4bc548d",
         "Stage 4 reports screen built (Preview): Monitor > KratosForge > Operations > Incidents > Reports, beside Board, shows incidents_measures for one environment over 7, 30 or 90 days (summary, one row per priority, No target, Nothing to measure and None judged yet, never 0), from the UX mockup Chris approved on 2026-11-24 with ticket integration left out. Stage 5, opening tickets in ServiceNow or Jira Service Management, still waits on Chris's go and a Security read",
         "SLA report screen under Reports, beside Board (#3353, stage 4, Preview); data health failure tests fixed three bugs (#3374) on main at f679a9ca",
-        "Data health proves the list checks four tables at a time (#3461) on main at c8511f1b"
+        "Data health proves the list checks four tables at a time (#3461) on main at c8511f1b",
+        "Incident checks read each table's own runs, so a busy project can't recover a broken table (#4064); an agent-opened incident says why criticality isn't set (#4069, WR-453) on main at 5f1caa06"
       ],
       "features": [
         "FEAT-OPS-02"
@@ -6400,7 +6413,9 @@
         3259,
         3353,
         3374,
-        3461
+        3461,
+        4064,
+        4069
       ]
     },
     {
@@ -6445,7 +6460,8 @@
         "Window functions checked against T-SQL's answers (#3965, WR-745) on main at bad58eec",
         "Grouping and totals (#3974, WR-746) and date parts and the current time (#3964, WR-744) give Fabric's answer locally; DATEADD of a datetime2(7) value works on DuckDB 2.0.1 (#3968, WR-798) on main at 7daff588",
         "Math functions, GREATEST and LEAST (#4034, WR-747) and statements and operators (#4038, WR-748) give T-SQL's answers; DATEADD past 9999 is Msg 517 (#4032, WR-799); Msg 174, 189 and 10759 print Level 15 (#4030, WR-794) on main at c3804c5a",
-        "APPROX_COUNT_DISTINCT and NEWID give T-SQL's answers locally (#4057, WR-749) on main at f1ad9e11"
+        "APPROX_COUNT_DISTINCT and NEWID give T-SQL's answers locally (#4057, WR-749) on main at f1ad9e11",
+        "datetime2(n) and time(n) keep n digits of a second (#4075, WR-800); text comparisons built with + and T-SQL int types for LEN, CASE, COALESCE (#4074, WR-801, WR-802, WR-804); DELETE with a second FROM refused as a Fabric Warehouse does (#4066, WR-1031) on main at 5f1caa06"
       ],
       "features": [
         "FEAT-FAB-11",
@@ -6624,7 +6640,10 @@
         4032,
         4034,
         4038,
-        4057
+        4057,
+        4066,
+        4074,
+        4075
       ],
       "mandatory": "none",
       "state": "In progress",
@@ -9400,7 +9419,8 @@
         "Databricks/Spark: a FLOAT compares as a DOUBLE in simple CASE, decode, IN (SELECT), nullif and array_contains (#4019, WR-984) and in UNION/INTERSECT/EXCEPT subqueries (#4020, WR-985) on main at 4184072d",
         "Snowflake arrays, VARIANT arrays and INSERT OVERWRITE run locally (#4047, WR-1040..1043); Databricks zero divisor inside a division and in pmod stops (#4045, WR-988, WR-989); intervals beside text in UNION columns and compares (#4031, WR-986) on main at c3804c5a",
         "Databricks SQL UNION column with text takes the other type (#4058, WR-987); negated interval, make_dt_interval and interval sums beside text typed as Spark does (#4061, WR-996); tests for the Snowflake and Spark call-typing lines (#4079, WR-1017) on main at f1ad9e11",
-        "A number beside a text column and arrays beside other values typed as Spark (#4085, WR-995); pmod binds its dividend outside lambdas so rewrites grow linearly on DuckDB 2.0 (#4089, WR-1020) on main at 9df5898b"
+        "A number beside a text column and arrays beside other values typed as Spark (#4085, WR-995); pmod binds its dividend outside lambdas so rewrites grow linearly on DuckDB 2.0 (#4089, WR-1020) on main at 9df5898b",
+        "The SQL page runs on Databricks SQL and Snowflake warehouses, sending only reads (#4054, WR-1091, Preview; #4051, WR-1090) on main at 5f1caa06"
       ],
       "features": [
         "FEAT-EXT-05"
@@ -9523,6 +9543,8 @@
         4031,
         4045,
         4047,
+        4051,
+        4054,
         4058,
         4061,
         4079,
@@ -9686,7 +9708,7 @@
     {
       "id": "PB-144",
       "title": "One Monitor for runs on every platform",
-      "state": "Proposed",
+      "state": "In progress",
       "category": "Pipelines and Orchestration",
       "mandatory": "none",
       "confidence": "Medium",
@@ -9706,7 +9728,8 @@
       "evidence": [
         "Capability gap review for teams that build and test their daily work in KratosForge before carrying it to Fabric, Databricks or Snowflake, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card",
         "Monitor > Runs (FEAT-OPS-03, app/ui/runs.js) has no Databricks or Snowflake rows; Databricks runs are on app/ui/dbx-monitor.js",
-        "Approved for a mockup only on the product owner's card, 2026-12-21 00:30Z (Chris 'Yes, mock up PB-144'); building it needs a later card"
+        "Approved for a mockup only on the product owner's card, 2026-12-21 00:30Z (Chris 'Yes, mock up PB-144'); building it needs a later card",
+        "Build open: Monitor > Runs lists Databricks job runs and Lakeflow updates (#4105, WR-1101, open PR, Preview); the 12-21 card approved a mockup only, so the build waits on the product owner's build card"
       ],
       "features": [
         "FEAT-OPS-03"
@@ -9720,7 +9743,9 @@
       "source_refs": [
         "Capability gap review 2026-12-20"
       ],
-      "prs": [],
+      "prs": [
+        4105
+      ],
       "depends_on": [],
       "computed": {
         "benefit": 3.45,

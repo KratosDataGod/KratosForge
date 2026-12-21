@@ -3,10 +3,12 @@
 The state of development at the end of the last product management cycle. It's replaced each
 cycle, and the history is in Git. The counts come from `python docs/product/tools/product_data.py summary`.
 
-**Product check of 2026-12-21 11:42 UTC, main 9df5898b.** Covers the PRs merged from #135 to #4089.
+**Product check of 2026-12-21 23:42 UTC, main 5f1caa06.** Covers the PRs merged from #135 to #4104.
 
 ## Summary
 
+- Evening check, 2026-12-21: 15 PRs merged after 9df5898b, all linked by title.
+  PB-144 moves to In progress as its build opened (#4105, Preview); its card approved a mockup only, so the build waits on the product owner's build card. The SQL page now runs reads on Databricks SQL and Snowflake warehouses (PB-140, Preview). More Spark and T-SQL answers match the platforms (PB-103, PB-106), incident checks read each table's own runs (PB-105), and lineage holds back sends while IT's host list can't be read (PB-081).
 - Morning check, 2026-12-21: 2 PRs merged after f1ad9e11, both linked by title.
   Two items moved to In progress as their builds opened: PB-145 project checks in a team's CI (#4093) and PB-146 the read-only grants review (#4092). The product owner's cards are recorded on PB-147 to PB-152: PB-147, PB-148 and PB-152 to plan and build, PB-151 to build, and PB-149 and PB-150 for a mockup only. More Spark typing matches Databricks, and pmod rewrites grow linearly on DuckDB 2.0 (PB-140).
 - Evening check, 2026-12-20: 11 PRs merged after c3804c5a. 1 was product data, and the other 10 were linked by title.

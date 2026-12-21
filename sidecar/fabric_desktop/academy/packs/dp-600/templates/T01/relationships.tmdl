@@ -1,0 +1,15 @@
+relationship 9a1c4e20-7b3d-4f61-8c2a-000000000060
+	fromColumn: Sales.OrderDate
+	toColumn: Date.Date
+
+relationship 9a1c4e20-7b3d-4f61-8c2a-000000000061
+	fromColumn: Sales.ProductKey
+	toColumn: Product.ProductKey
+
+relationship 9a1c4e20-7b3d-4f61-8c2a-000000000062
+	fromColumn: Sales.CustomerKey
+	toColumn: Customer.CustomerKey
+
+relationship 9a1c4e20-7b3d-4f61-8c2a-000000000063
+	fromColumn: Sales.StoreKey
+	toColumn: Store.StoreKey

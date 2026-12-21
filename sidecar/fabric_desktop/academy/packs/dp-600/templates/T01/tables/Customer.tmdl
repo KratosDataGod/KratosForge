@@ -1,0 +1,29 @@
+table Customer
+	lineageTag: 9a1c4e20-7b3d-4f61-8c2a-000000000020
+
+	column CustomerKey
+		dataType: int64
+		isHidden
+		isKey
+		isNullable: false
+		summarizeBy: none
+		sourceColumn: CustomerKey
+		lineageTag: 9a1c4e20-7b3d-4f61-8c2a-000000000021
+
+	column Customer
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Customer
+		lineageTag: 9a1c4e20-7b3d-4f61-8c2a-000000000022
+
+	column Segment
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Segment
+		lineageTag: 9a1c4e20-7b3d-4f61-8c2a-000000000023
+
+	partition Customer = m
+		mode: import
+		source =
+				#table(type table [CustomerKey = Int64.Type, Customer = text, Segment = text],
+				    {{1, "Harbor Goods", "Retail"}, {2, "Lumen Supply", "Wholesale"}, {0, "Unknown", "Unknown"}})

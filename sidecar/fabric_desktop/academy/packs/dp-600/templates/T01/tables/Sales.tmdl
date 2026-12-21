@@ -1,0 +1,94 @@
+/// Sales fact: one row per order line. Holds only keys, the order number (a degenerate dimension) and numeric columns. Summarize it through the measures.
+table Sales
+	lineageTag: 9a1c4e20-7b3d-4f61-8c2a-000000000040
+
+	measure 'Sales Amount' = SUM(Sales[SalesAmount])
+		formatString: #,##0.00
+		displayFolder: Sales
+		lineageTag: 9a1c4e20-7b3d-4f61-8c2a-000000000041
+
+	measure 'Total Cost' = SUM(Sales[TotalCost])
+		formatString: #,##0.00
+		displayFolder: Sales
+		lineageTag: 9a1c4e20-7b3d-4f61-8c2a-000000000042
+
+	measure Margin = [Sales Amount] - [Total Cost]
+		formatString: #,##0.00
+		displayFolder: Profit
+		lineageTag: 9a1c4e20-7b3d-4f61-8c2a-000000000043
+
+	/// DIVIDE returns blank, not an error, when there are no sales.
+	measure 'Margin %' = DIVIDE([Margin], [Sales Amount])
+		formatString: 0.0%
+		displayFolder: Profit
+		lineageTag: 9a1c4e20-7b3d-4f61-8c2a-000000000044
+
+	measure 'Order Count' = DISTINCTCOUNT(Sales[OrderNumber])
+		formatString: #,##0
+		displayFolder: Sales
+		lineageTag: 9a1c4e20-7b3d-4f61-8c2a-000000000045
+
+	column OrderNumber
+		dataType: string
+		summarizeBy: none
+		sourceColumn: OrderNumber
+		lineageTag: 9a1c4e20-7b3d-4f61-8c2a-000000000046
+
+	column OrderDate
+		dataType: dateTime
+		isHidden
+		summarizeBy: none
+		sourceColumn: OrderDate
+		lineageTag: 9a1c4e20-7b3d-4f61-8c2a-000000000047
+
+	column ProductKey
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: ProductKey
+		lineageTag: 9a1c4e20-7b3d-4f61-8c2a-000000000048
+
+	column CustomerKey
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: CustomerKey
+		lineageTag: 9a1c4e20-7b3d-4f61-8c2a-000000000049
+
+	column StoreKey
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: StoreKey
+		lineageTag: 9a1c4e20-7b3d-4f61-8c2a-000000000050
+
+	column Quantity
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: Quantity
+		lineageTag: 9a1c4e20-7b3d-4f61-8c2a-000000000051
+
+	column SalesAmount
+		dataType: decimal
+		isHidden
+		summarizeBy: none
+		sourceColumn: SalesAmount
+		lineageTag: 9a1c4e20-7b3d-4f61-8c2a-000000000052
+
+	column TotalCost
+		dataType: decimal
+		isHidden
+		summarizeBy: none
+		sourceColumn: TotalCost
+		lineageTag: 9a1c4e20-7b3d-4f61-8c2a-000000000053
+
+	partition Sales = m
+		mode: import
+		source =
+				#table(type table [OrderNumber = text, OrderDate = date, ProductKey = Int64.Type, CustomerKey = Int64.Type,
+				                   StoreKey = Int64.Type, Quantity = Int64.Type, SalesAmount = number, TotalCost = number],
+				    {{"SO-1001", #date(2025, 1, 15), 1, 1, 1, 2, 240, 150},
+				     {"SO-1001", #date(2025, 1, 15), 2, 1, 1, 1, 180, 110},
+				     {"SO-1002", #date(2025, 2, 3), 3, 2, 2, 5, 200, 120},
+				     {"SO-1003", #date(2025, 2, 20), 0, 0, 2, 1, 60, 45}})

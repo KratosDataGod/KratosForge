@@ -681,3 +681,46 @@ test("a step key pressed after an Evaluate's result shows, before its answer com
   }
   assert.deepStrictEqual(app.errors, []);
 });
+
+test("step keys pressed in a dialog or the command bar stay there, and step once it's closed (WR-541)", { skip }, async () => {
+  const p = page();
+  await p.evaluate(() => {
+    loadIntoState({ name: "Dialog keys", cells: [{ type: "code", cell_id: "k1", source: "a = 1\nb = 2", meta: {} }] });
+    go("notebook");
+  });
+  const panel = p.locator(".dbg-paused");
+  await p.evaluate(() => { debugCell(state.notebook.cells[0]); });
+  await panel.getByText("Paused at line 1").waitFor({ timeout: 30000 });
+  const from = app.calls.length;
+  await p.evaluate(() => { confirmDialog("Keys", "A dialog over the paused cell."); });
+  await p.locator("#dialog-root .dialog").waitFor();
+  for (const key of ["F10", "F11", "Shift+F11", "F5"]) await p.keyboard.press(key);
+  await p.keyboard.press("Escape");
+  await p.locator("#dialog-root .dialog").waitFor({ state: "detached" });
+  await p.keyboard.press("Control+k");
+  await p.locator("#palette").waitFor();
+  await p.keyboard.press("F10");
+  // Focus off the command bar's box but the bar still open (a click on the page behind): still not stepped.
+  await p.evaluate(() => { document.activeElement.blur(); });
+  await p.keyboard.press("F10");
+  await p.locator("#palette .palette-input input").focus();
+  await p.keyboard.press("Escape");
+  await p.locator("#palette").waitFor({ state: "detached" });
+  // A key from inside any other modal (not in dialog-root, not the command bar) stays there too.
+  await p.evaluate(() => {
+    const m = document.body.appendChild(Object.assign(document.createElement("div"), { id: "kf-test-modal" }));
+    m.setAttribute("aria-modal", "true");
+    m.dispatchEvent(new KeyboardEvent("keydown", { key: "F10", bubbles: true }));
+    m.remove();
+  });
+  await p.waitForTimeout(300);
+  assert.deepStrictEqual(sentSince(from), []);
+  await panel.getByText("Paused at line 1").waitFor();
+  // Closed: the keys step the cell again.
+  await p.keyboard.press("F10");
+  await panel.getByText("Paused at line 2").waitFor({ timeout: 30000 });
+  await p.keyboard.press("F5");
+  await p.locator(".cell-status", { hasText: "Succeeded" }).waitFor({ timeout: 30000 });
+  assert.deepStrictEqual(sentSince(from), ["next", "continue"]);
+  assert.deepStrictEqual(app.errors, []);
+});

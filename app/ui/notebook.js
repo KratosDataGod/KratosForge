@@ -198,6 +198,7 @@ function renderNotebook() {
   const scroller = document.querySelector(".cells");
   const scrollTop = scroller ? scroller.scrollTop : 0;
   const busy = state.kernel === "busy";
+  const ribbonFocus = document.activeElement?.closest?.(".ribbon") ? document.activeElement : null;
   if (nbLakehouse(nb)) loadTableNames(nbLakehouse(nb));
 
   const tabs = ["home", "edit", "run", "view"].map((t) => h("button", {
@@ -205,7 +206,10 @@ function renderNotebook() {
     onclick: () => { state.ribbonTab = t; renderNotebook(); },
   }, t[0].toUpperCase() + t.slice(1)));
 
-  const runAllBtn = btn("Run all", "play", runAll, "tool primary", { disabled: busy, "data-run": true });
+  // Run all stays focusable while cells run (aria-disabled, not disabled), so focus never moves off it: a second
+  // Enter from the keyboard (a double press, key repeat) then does nothing, rather than landing on Cancel (WR-542).
+  const runAllBtn = btn("Run all", "play", () => { if (state.kernel !== "busy") runAll(); }, "tool primary",
+    { "aria-disabled": busy ? "true" : null, "data-run": true, "data-run-all": true });
   runAllBtn.querySelector("svg").classList.add("play");
   const cancelBtn = btn("Cancel", "stop", cancelRun, "tool", { disabled: !busy, "data-stop": true,
     title: "Stop the running cell. Variables from earlier cells are kept." });
@@ -305,9 +309,23 @@ function renderNotebook() {
         : `Compute: Python ${state.python || "3"} on this PC, no Fabric job`),
       nbFabricRunStatus(nb)));
   document.querySelector(".cells").scrollTop = scrollTop;
+  if (ribbonFocus && !document.activeElement?.closest?.(".ribbon")) nbRibbonRefocus(ribbonFocus);
   observeNear(document.querySelector(".cells"));
   editors.forEach((v) => { if (v.dom.isConnected) v.requestMeasure(); });
   depsChanged();
+}
+
+// The notebook is drawn afresh (a run starting, a ribbon tab), or a ribbon button turns off: focus that
+// was on `had` goes to the same control in the ribbon now, by its label. If that one is off, it goes to
+// Cancel while a cell runs, to Run all otherwise, or to the selected cell, never to the page.
+function nbRibbonRefocus(had) {
+  const ribbon = document.querySelector(".ribbon");
+  if (!ribbon) return;
+  const id = (el) => el.getAttribute("aria-label") || el.textContent;
+  const same = had.isConnected ? had : [...ribbon.querySelectorAll(had.tagName)].find((el) => id(el) === id(had));
+  const to = same && !same.disabled ? same
+    : ribbon.querySelector(state.kernel === "busy" ? "[data-stop]:not(:disabled)" : "[data-run]:not(:disabled)");
+  (to || document.querySelector(`[data-cell="${state.selected}"]`))?.focus({ preventScroll: true });
 }
 
 function kernelLabel() {
@@ -2008,8 +2026,16 @@ function setKernel(status, nb = state.notebook) {
   if (state.view !== "notebook" || nb !== state.notebook) return;
   const bar = document.querySelector(".statusbar span");
   if (bar) bar.replaceChildren(h("span", { class: `dot ${status}` }), kernelLabel());
-  document.querySelectorAll("[data-run]").forEach((b) => { b.disabled = status === "busy" || b.hasAttribute("data-local-only"); });
+  const had = document.activeElement;
+  document.querySelectorAll("[data-run]").forEach((b) => {
+    if (!b.hasAttribute("data-run-all")) b.disabled = status === "busy" || b.hasAttribute("data-local-only");
+    else if (status === "busy") b.setAttribute("aria-disabled", "true");  // stays focusable (WR-542)
+    else b.removeAttribute("aria-disabled");
+  });
   document.querySelectorAll("[data-stop]").forEach((b) => { b.disabled = status !== "busy"; });
+  // A toolbar button pressed from the keyboard that turns off (Run all as the run starts, Cancel as it
+  // ends) would drop focus to the page (nbRibbonRefocus).
+  if (had?.disabled && had.closest?.(".ribbon")) nbRibbonRefocus(had);
   refreshSkinCommandGroup();  // a skin's run buttons say "A run is already going." while busy
 }
 

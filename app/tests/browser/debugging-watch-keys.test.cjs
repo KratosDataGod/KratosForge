@@ -50,3 +50,34 @@ test("Enter adds a watch and keeps focus in the box for the next one; an empty b
   assert.ok(await page().evaluate(() => document.activeElement?.matches(".varpane .dbg-add")));
   assert.deepStrictEqual(app.errors, []);
 });
+
+// WR-539: Remove on a watch drew the pane afresh and dropped focus to the page. Focus now goes to the
+// next watch's Remove (the last one's when it was the last), then to the box when none is left.
+test("removing watches from the keyboard keeps focus in the pane, ending in the box", { skip }, async () => {
+  const p = page();
+  const box = p.locator(".varpane").getByRole("textbox", { name: "Watch expression" });
+  for (const expr of ["a1", "a2", "a3"]) {
+    await box.click();
+    await p.keyboard.type(expr);
+    await p.keyboard.press("Enter");
+    await p.locator(".varpane .dbg-watch", { hasText: expr }).waitFor();
+  }
+  const label = () => p.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+  const removed = async (expr) => {
+    await p.keyboard.press("Enter");
+    await p.locator(".varpane .dbg-watch", { hasText: new RegExp(`^${expr}`) }).waitFor({ state: "detached" });
+  };
+  await p.getByRole("button", { name: "Remove watch a2" }).focus();
+  await removed("a2");
+  assert.strictEqual(await label(), "Remove watch a3", "the next one's Remove");
+  await removed("a3");
+  assert.strictEqual(await label(), "Remove watch a1", "the last one left");
+  // The first test's two watches are still there, above a1.
+  await removed("a1");
+  assert.strictEqual(await label(), "Remove watch rows[0]");
+  await removed("rows\\[0\\]");
+  assert.strictEqual(await label(), "Remove watch len(rows)");
+  await removed("len\\(rows\\)");
+  assert.ok(await p.evaluate(() => document.activeElement?.matches(".varpane .dbg-add")), "the box once none is left");
+  assert.deepStrictEqual(app.errors, []);
+});

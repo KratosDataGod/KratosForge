@@ -82,6 +82,10 @@ def _query(session, sql, dialect):
     ("SELECT CASE WHEN rand() > 2 THEN 1 ELSE array(1) END", "DATATYPE_MISMATCH"),
     ("SELECT coalesce(named_struct('a', 1), 'x')", "DATATYPE_MISMATCH"),
     ("SELECT CASE WHEN rand() > 2 THEN named_struct('a', 1) ELSE 'x' END", "DATATYPE_MISMATCH"),
+    # nvl and a CASE with a map aren't reached by spark_coercion first: refused here in its words (Security)
+    ("SELECT nvl(map(1, 2), 'x')", "[DATATYPE_MISMATCH.DATA_DIFF_TYPES]"),
+    ("SELECT CASE WHEN true THEN map('a', 1) ELSE 2 END", "[DATATYPE_MISMATCH.DATA_DIFF_TYPES]"),
+    ("SELECT nvl2(1, array(1), 2)", "[DATATYPE_MISMATCH.DATA_DIFF_TYPES]"),
 ])
 def test_an_array_map_or_struct_beside_another_value_stops_as_spark(session, sql, code, dialect):
     # Spark has no common type for them; DuckDB stopped with its own "Conversion Error" on the UNION (Coverage)

@@ -213,6 +213,16 @@ def _refuse(what: str, kinds: list[Kind], code: str = "DATATYPE_MISMATCH") -> Re
                    "or CAST(flag AS INT).")
 
 
+def _no_one_type(what: str, kinds: list[Kind]) -> Refused:
+    """An array, map or struct beside a value of another kind, refused as spark_coercion words it (Spark's
+    DATATYPE_MISMATCH.DATA_DIFF_TYPES), whichever of the two reaches the call first."""
+    names = list(dict.fromkeys(_spark_name(k).lower().replace(": ", ":").replace(", ", ",") for k in kinds if k[0] != "null"))
+    listed = ", ".join(names[:-1]) + " and " + names[-1]
+    return Refused(f"{what} can't take {listed} values together, because Spark finds no one type for them, so "
+                   "nothing ran. Spark stops on it too ([DATATYPE_MISMATCH.DATA_DIFF_TYPES]). Cast the values to "
+                   "one type first, such as CAST(value AS STRING).")
+
+
 def spark_branch_types(statement: exp.Expr, conn: Any, schema: MappingSchema | None = None,
                        ansi: bool = False) -> exp.Expr:
     """``statement`` with Spark's result types for the query's own CASE, if, coalesce, nvl2, UNION, INTERSECT
@@ -262,6 +272,8 @@ def spark_branch_types(statement: exp.Expr, conn: Any, schema: MappingSchema | N
 
 _CALL_NAMES: dict[type, str] = {exp.Case: "A CASE", exp.If: "An if()", exp.Coalesce: "A coalesce()",
                                 exp.Nvl2: "An nvl2()", exp.Greatest: "A greatest()", exp.Least: "A least()"}
+_CALL_WORDS: dict[type, str] = {exp.Case: "CASE", exp.If: "if()", exp.Coalesce: "coalesce()", exp.Nvl2: "nvl2()",
+                                exp.Greatest: "greatest()", exp.Least: "least()"}  # spark_coercion's names
 _SET_NAMES: dict[type, str] = {exp.Union: "A UNION", exp.Intersect: "An INTERSECT", exp.Except: "An EXCEPT"}
 
 
@@ -272,17 +284,18 @@ def _call_types(node: exp.Expr, copies: dict[int, exp.Expr], ansi: bool = False)
         return
     known = cast(list[Kind], kinds)
     mix = _complex_mix(known)
-    if mix is None or (mix and all(k[1].upper().startswith(("ARRAY", "MAP")) for k in known if k[0] == "complex")):
-        return  # spark_coercion refuses an array or map beside another kind with Spark's DATA_DIFF_TYPES wording
+    if mix is None:
+        return
+    if mix:  # in spark_coercion's words, which some calls reach first (nvl, CASE with a map: not all of them)
+        raise _no_one_type(_CALL_WORDS[type(node)], known)
     want = None if mix else _wider_all(known, ansi)
     if isinstance(node, (exp.Greatest, exp.Least)) and any(k[0] == "text" for k in known) and any(
             k[0] not in ("text", "null") for k in known):
         want = None  # greatest and least widen without turning text into another type or the other way round
     if want is None:
-        if ansi and not mix:  # spark_coercion refuses it with Databricks' own error code (WR-979); an array, map
-            # or struct beside another kind is refused here: spark_coercion leaves a struct untyped
+        if ansi:  # spark_coercion refuses it with Databricks' own error code (WR-979)
             return
-        raise _refuse(_CALL_NAMES[type(node)], known, "DATATYPE_MISMATCH.DATA_DIFF_TYPES")
+        raise _refuse(_CALL_NAMES[type(node)], known)
     for value, have in zip(_values(node), known, strict=True):
         if _needs(have, want):
             value.replace(_converted(value.copy(), have, want))

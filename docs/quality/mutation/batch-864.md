@@ -20,7 +20,7 @@ Kills took 6 to 21 seconds each, with no late streak. Each new kill was also che
 
 `spark_coercion.py` stays under 95% because 4 survivors type more UNION columns than the code does, and each extra column gets Spark's answer. A test that kills them would pin the bug below, so they are left.
 
-One bug was found. A UNION column is typed only when it holds a written interval, or text beside another type. So two kinds of column keep DuckDB's answer:
+One bug was found, now WR-1083 (Dbx parity). A UNION column is typed only when it holds a written interval, or text beside another type. So two kinds of column keep DuckDB's answer:
 - In Databricks SQL, a day-time interval beside a year-month interval answers: `SELECT INTERVAL '1' DAY c UNION ALL SELECT INTERVAL '1' YEAR` gives two rows, where Spark stops (`INCOMPATIBLE_COLUMN_TYPE`). The Spark SQL dialect here stops, as Spark does. An interval beside a number, a date or a boolean stops with DuckDB's conversion error, not Spark's.
 - In Spark SQL, a column of plain values with no text is left to DuckDB. `SELECT true UNION ALL SELECT 1` gives 1 and 1, where Spark stops (`INCOMPATIBLE_COLUMN_TYPE`). `SELECT 1.5 UNION ALL SELECT 10L` is `decimal(20,1)`, where Spark gives `decimal(21,1)`, as a bigint is `DECIMAL(20,0)` in Spark. The Databricks SQL dialect here gives `decimal(21,1)`.
 

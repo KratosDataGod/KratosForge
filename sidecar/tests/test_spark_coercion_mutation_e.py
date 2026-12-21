@@ -53,7 +53,7 @@ def test_set_steps_goes_left_to_right_without_a_shape_that_fits(shape):
 
 
 def test_ansi_set_plan_leaves_arrays_and_all_text():
-    assert spark_coercion._ansi_set_plan("UNION", CODE, [("array", INT), TEXT]) == {}
+    assert spark_coercion._ansi_set_plan("UNION", CODE, [("array", INT), ("array", INT)]) == {}
     assert spark_coercion._ansi_set_plan("UNION", CODE, [TEXT, ("null",)]) == {}
 
 

@@ -21,7 +21,7 @@ Kills came within a few seconds each, with no late streak. Mutant 709 (`_has_int
 | `spark_coercion.py`, `_has_interval` | the same | 14 of 825, targeted (14 + 0) | 9 / 5 | **64.3%** | 9/14 → 14/14 | none | 14 / 0 | **100%** | none |
 | `sql.py` | none run | 0 of 2505 (3 lines, no mutants) | – | – | none | none | – | – | none |
 
-One bug was found. `_set_groups` types a set operation's columns only when no SELECT under it holds a star, and it looks for a star anywhere inside each expression, so the star of `count(*)` or of a qualified `t.*` in another column counts too. Then an interval beside text goes back to DuckDB's own handling: in Spark SQL `SELECT INTERVAL '1' DAY AS x, count(*) AS n UNION ALL SELECT 'a', 1` gives `1 day` where Spark gives `INTERVAL '1' DAY`, and Databricks SQL answers where Spark stops (`INCOMPATIBLE_COLUMN_TYPE`). Without the `count(*)` column both dialects answer as Spark does. No test pins it.
+One bug was found, now WR-1081 (Dbx parity). `_set_groups` types a set operation's columns only when no SELECT under it holds a star, and it looks for a star anywhere inside each expression, so the star of `count(*)` or of a qualified `t.*` in another column counts too. Then an interval beside text goes back to DuckDB's own handling: in Spark SQL `SELECT INTERVAL '1' DAY AS x, count(*) AS n UNION ALL SELECT 'a', 1` gives `1 day` where Spark gives `INTERVAL '1' DAY`, and Databricks SQL answers where Spark stops (`INCOMPATIBLE_COLUMN_TYPE`). Without the `count(*)` column both dialects answer as Spark does. No test pins it.
 
 ### What the survivors were, and the tests that now kill them
 

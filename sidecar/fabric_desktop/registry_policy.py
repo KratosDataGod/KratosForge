@@ -124,12 +124,12 @@ def read_all(reader: Callable[[], Raw] | None = None) -> tuple[dict[str, Any], l
             out[name] = strict[name]
             problems.append(f"Group Policy value {name} {why}, so its most restrictive value applies. "
                             f"Ask IT to fix {name} in Group Policy.")
-        elif name in LOOSENING and kinds.get(name) is not None and kinds[name].kind == "list":
-            # A list that widens what KratosForge trusts: IT meant to set it, so what it allows is unknown, as
-            # for a key that can't be read. Ignoring it would let the policy file's or the person's own list
-            # apply instead (WR-456).
+        elif name in LOOSENING:
+            # A setting that widens what KratosForge trusts, or where it sends or fetches things: IT meant to set
+            # it, so what it allows is unknown, as for a key that can't be read. Ignoring it would let the policy
+            # file's or the person's own value apply instead (WR-456), so it takes its default.
             unknown.add(name)
-            problems.append(f"Group Policy value {name} {why}, so {name} is kept as it is and can't be changed "
+            problems.append(f"Group Policy value {name} {why}, so {name} takes its default and can't be changed "
                             f"here until IT fixes it. Ask IT to fix {name} in Group Policy.")
         else:
             problems.append(f"Group Policy value {name} {why}, so it's ignored. Ask IT to fix {name} in Group Policy.")
@@ -173,7 +173,7 @@ def read_all(reader: Callable[[], Raw] | None = None) -> tuple[dict[str, Any], l
                                 f"not apply. Until the key can be read, {name} comes from the policy file or its default. "
                                 f"Ask IT to check that this PC can read the {name} key in Group Policy.")
             else:
-                problems.append(f"Group Policy key {name} couldn't be read ({items}), so {name} is kept as it is and "
+                problems.append(f"Group Policy key {name} couldn't be read ({items}), so {name} takes its default and "
                                 "can't be changed here until the key can be read. "
                                 f"Ask IT to check that this PC can read the {name} key in Group Policy.")
             continue

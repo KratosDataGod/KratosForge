@@ -379,8 +379,8 @@ def _delete_from_a_join(tree: exp.Expression) -> None:
         tree.set("this", tables[0].pop())
         tree.set("tables", None)
         return
-    if any(isinstance(t, exp.Table) and t.name.upper() != "TOP"
-                                            for t in tree.args.get("tables") or []):
+    if any(isinstance(t, exp.Table) and (t.name.upper() != "TOP" or t.this.args.get("quoted"))
+           for t in tree.args.get("tables") or []):  # WR-1034: [top] is an alias, not TOP (n)
         raise ValueError(_NOT_YET + _DELETE_FROM)
 
 

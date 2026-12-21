@@ -9,9 +9,9 @@ It reads files on the runner only. It signs in to nothing and calls no platform,
 | Check | Runs when | What fails it |
 | --- | --- | --- |
 | **Save gate** | `--project` | Anything Save refuses in the metadata project: a broken entity file, a read that breaks the layer rules, an unknown column, and the rest of the [save gate](metadata-guide.md#6-quality-checks-quarantine-and-the-four-gates). |
-| **Tests** | `--project` | A failed or broken test in the project's `tests/test_*.py`, or a test that custom code names but doesn't exist. They run the way the promote gate runs them (plain `assert` functions, with `tmp_path` as the only fixture). |
 | **Governance** | `--package`, `--require-pin` or a pinned hash in `KRATOSFORGE_POLICY_PACKAGE_SHA256` | An Error finding (from a high or critical policy) that no exception covers. It is the same check as `fabric-desktop governance check` ([offline policy packages](governance-guide.md#when-the-platform-cant-be-reached)). |
 | **Deploy plan** | `--deploy-env` | An error in the Fabric Git or fabric-cicd folder once its `parameter.yml` is applied for that environment: a file that isn't valid JSON, a notebook with no cells, an item that points at a lakehouse or notebook in another workspace. These are the offline checks KratosForge's deployment preview runs. |
+| **Tests** | `--project` | A failed or broken test in the project's `tests/test_*.py`, or a test that custom code names but doesn't exist. They run the way the promote gate runs them (plain `assert` functions, with `tmp_path` as the only fixture), but last and in a separate process. A test run that stops, runs past an hour or leaves no result makes this check refused. |
 
 The deploy plan lists the items that would deploy, the order they would go in, what each needs, and how many parameter replacements were made. It is a plan made from the files alone. It doesn't compare them with what the workspace holds now, and it writes nothing.
 
@@ -42,7 +42,7 @@ fabric-desktop ci check --project project --package policies.json --require-pin 
 
 ## Keep the job safe
 
-- **It runs the pull request's code.** The project's tests are Python from the pull request, so the job gets no secrets, no service connection and read-only access to the repository, as the examples set it up. Don't add a sign-in step to this job.
+- **It runs the pull request's code.** The project's tests are Python from the pull request, so the job gets no secrets, no service connection and read-only access to the repository, as the examples set it up. Don't add a sign-in step to this job. The tests run after the other checks, in their own process, so they can't end the run early, change another check's result or pick the exit code. They can still misreport their own results, the same as editing a test in the pull request would.
 - **Pin what the pull request can't change.** The policy package's hash comes from a protected variable, and `--require-pin` refuses the check when that variable is missing. Editing `policies.json` and recomputing its hashes doesn't get past it.
 - **Protect the pipeline file.** A pull request runs its own copy of the workflow file, so it could drop `--require-pin`, or the whole step, and still report the check green. Put `.github/workflows/kratosforge.yml` or `azure-pipelines.yml` under `CODEOWNERS` with `policies.json`, and require a code owner's review on the target branch.
 - **Use hosted runners.** The examples run on GitHub-hosted and Microsoft-hosted Windows runners, which start clean for each job. A self-hosted runner would run a fork's test code on your own machine.

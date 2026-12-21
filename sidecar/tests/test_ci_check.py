@@ -137,12 +137,12 @@ def test_governance_runs_from_a_pinned_package_and_fails_on_an_unexcepted_error(
     proj = str(tmp_path / "crm")
     blocked = _block(monkeypatch)
     code, rep = report(["--project", proj, "--package", str(file), "--expect-sha256", sha, "--require-pin"], capsys)
-    gov = rep["checks"][2]
+    gov = rep["checks"][1]
     assert code == 1 and gov["name"] == "governance" and gov["status"] == "failed" and gov["pinned"] is True
     assert gov["findings"][0]["text"].startswith("silver.customers#") and gov["findings"][0]["rule"]
     monkeypatch.setenv("KRATOSFORGE_POLICY_PACKAGE_SHA256", sha)  # the protected CI variable, as the examples set it
     code, rep = report(["--project", proj, "--package", str(file)], capsys)
-    assert code == 1 and rep["checks"][2]["pinned"] is True
+    assert code == 1 and rep["checks"][1]["pinned"] is True
     assert blocked == []
 
 
@@ -151,10 +151,10 @@ def test_governance_refuses_with_exit_2_unpinned_or_with_another_package(svc, tm
     proj = str(tmp_path / "crm")
     monkeypatch.delenv("KRATOSFORGE_POLICY_PACKAGE_SHA256", raising=False)
     code, rep = report(["--project", proj, "--package", str(file), "--require-pin"], capsys)
-    assert code == 2 and rep["status"] == "refused" and rep["checks"][2]["status"] == "refused"
-    assert "--require-pin" in rep["checks"][2]["findings"][0]["text"]
+    assert code == 2 and rep["status"] == "refused" and rep["checks"][1]["status"] == "refused"
+    assert "--require-pin" in rep["checks"][1]["findings"][0]["text"]
     code, rep = report(["--project", proj, "--package", str(file), "--expect-sha256", "0" * 64], capsys)
-    assert code == 2 and rep["checks"][2]["status"] == "refused"
+    assert code == 2 and rep["checks"][1]["status"] == "refused"
     # A refused governance check outranks a failed one elsewhere: the run is refused, not failed.
     (tmp_path / "crm" / "tests" / "test_more.py").write_text("def test_x():\n    assert False\n", encoding="utf-8")
     code, rep = report(["--project", proj, "--package", str(file), "--expect-sha256", "0" * 64], capsys)
@@ -169,6 +169,44 @@ def test_governance_refuses_with_exit_2_unpinned_or_with_another_package(svc, tm
 def test_without_a_package_or_pin_governance_doesnt_run(project, capsys):
     code, rep = report(["--project", str(project)], capsys)
     assert "governance" not in [c["name"] for c in rep["checks"]]
+
+
+def test_a_project_test_that_ends_the_process_cant_skip_governance_or_pass_the_run(svc, tmp_path, capsys,  # noqa: F811
+                                                                                    monkeypatch):
+    """The tests are the pull request's code: os._exit(0) in one ends only their child process (Security, #4093)."""
+    file, sha = _package(svc, tmp_path)
+    proj = tmp_path / "crm"
+    (proj / "tests" / "test_zz_exit.py").write_text("import os\nos._exit(0)\n", encoding="utf-8")
+    code, rep = report(["--project", str(proj), "--package", str(file), "--expect-sha256", sha, "--require-pin"], capsys)
+    assert code == 2
+    assert [(c["name"], c["status"]) for c in rep["checks"]] == [
+        ("save_gate", "passed"), ("governance", "failed"), ("tests", "refused")]
+    assert "ended without a result (exit 0)" in rep["checks"][2]["findings"][0]["text"]
+    # Nor can a test reach this process to change the governance check: it runs in another process, after it.
+    (proj / "tests" / "test_zz_exit.py").write_text(
+        "import sys\n\ndef test_patch():\n    m = sys.modules.get('fabric_desktop.cli')\n"
+        "    if m:\n        m.unexcepted_errors = lambda result: []\n", encoding="utf-8")
+    code, rep = report(["--project", str(proj), "--package", str(file), "--expect-sha256", sha], capsys)
+    assert code == 1 and rep["checks"][1]["status"] == "failed" and rep["checks"][2]["status"] == "passed"
+
+
+def test_tests_that_run_too_long_or_write_a_broken_result_are_refused(project, monkeypatch):
+    (project / "tests" / "test_slow.py").write_text("import time\n\ndef test_slow():\n    time.sleep(30)\n",
+                                                   encoding="utf-8")
+    slow = ci.tests(project, seconds=2)
+    assert slow["status"] == "refused" and "ran past 2 seconds" in slow["findings"][0]["text"]
+    (project / "tests" / "test_slow.py").write_text(
+        "import os, sys\nopen(sys.argv[2], 'w').write('{\"tests\": \"lies\"}')\nos._exit(0)\n", encoding="utf-8")
+    broken = ci.tests(project)
+    assert broken["status"] == "refused" and "without a result" in broken["findings"][0]["text"]
+    for bad in ('[]', '{"tests": [], "missing": [], "passed": "1", "failed": 0}',
+                '{"tests": [{"id": 1, "status": "passed"}], "missing": [], "passed": 1, "failed": 0}',
+                '{"tests": [{"id": "x", "status": "fine"}], "missing": [], "passed": 1, "failed": 0}',
+                '{"tests": [], "missing": [3], "passed": 0, "failed": 0}', "not json"):
+        path = project / "r.json"
+        path.write_text(bad, encoding="utf-8")
+        assert ci._test_result(path) is None, bad
+    assert ci._test_result(project / "missing.json") is None
 
 
 # --------------------------------------------------------------------------- the deploy plan
@@ -268,7 +306,7 @@ def test_the_example_pipelines_run_green_against_fakes_and_red_when_a_test_fails
     assert code == 0, out
     rep = json.loads((repo / "kratosforge-ci.json").read_text(encoding="utf-8"))
     assert [(c["name"], c["status"]) for c in rep["checks"]] == [
-        ("save_gate", "passed"), ("tests", "passed"), ("governance", "passed"), ("deploy_plan", "passed")]
+        ("save_gate", "passed"), ("governance", "passed"), ("deploy_plan", "passed"), ("tests", "passed")]
     # The pin is missing (a variable nobody set): refused, never green.
     monkeypatch.delenv("KRATOSFORGE_POLICY_PACKAGE_SHA256")
     assert run(argv, capsys)[0] == 2

@@ -4,7 +4,8 @@
 prints one report a pipeline can gate a pull request on:
 
 - **save gate**: the metadata project's own rules (``meta.project.validate``), as Save checks them;
-- **tests**: the project's ``tests/test_*.py`` (``meta.testing``), as the promote gate runs them;
+- **tests**: the project's ``tests/test_*.py`` (``meta.testing``), as the promote gate runs them, in a child
+  process (``ci_tests``) and after the other checks, so the pull request's code can't change their results;
 - **governance**: the project's policies from a pinned policy package (``governance check``), when asked;
 - **deploy plan**: a Fabric Git / fabric-cicd folder read and its ``parameter.yml`` applied for one environment,
   with the offline checks, dependencies and order the deployment preview gives (PB-041), when asked.
@@ -22,7 +23,12 @@ reads as green.
 from __future__ import annotations
 
 import datetime as dt
+import json
+import os
 import re
+import subprocess
+import sys
+import tempfile
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -61,11 +67,51 @@ def save_gate(project: Any) -> dict[str, Any]:
                   f"{len(errors)} problems" if errors else f"{len(project.entities)} entities pass the save gate", started)
 
 
-def tests(project: Any) -> dict[str, Any]:
+TESTS_SECONDS = 3600.0  # the project's whole test run; past it the child is stopped and the check is refused
+
+
+def _test_result(path: Path) -> dict[str, Any] | None:
+    """The child's result, or None when it isn't the shape meta.testing.run writes."""
+    try:
+        got = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError, RecursionError):
+        return None
+    if not (isinstance(got, dict) and isinstance(got.get("tests"), list) and isinstance(got.get("missing"), list)
+            and all(isinstance(m, str) for m in got["missing"])
+            and isinstance(got.get("passed"), int) and isinstance(got.get("failed"), int)):
+        return None
+    for t in got["tests"]:
+        if not (isinstance(t, dict) and isinstance(t.get("id"), str) and t.get("status") in ("passed", "failed", "error")
+                and isinstance(t.get("message", ""), str) and isinstance(t.get("seconds", 0), (int, float))):
+            return None
+    return got
+
+
+def tests(folder: str | Path, seconds: float = TESTS_SECONDS) -> dict[str, Any]:
+    """The project's tests, run as the promote gate runs them but in a child process (ci_tests): they are the
+    pull request's code, so they can't end this process, change the other checks or pick the exit code. A child
+    that stops, runs out of time or writes no well-formed result makes this check refused."""
     from .meta import testing
 
     started = time.monotonic()
-    result = testing.run(project)
+    with tempfile.TemporaryDirectory(prefix="kf-ci-") as tmp:
+        out = Path(tmp) / "result.json"
+        # This engine's own package first on the child's path, wherever the pipeline runs it from.
+        here = str(Path(__file__).resolve().parent.parent)
+        env = dict(os.environ, PYTHONPATH=os.pathsep.join(p for p in (here, os.environ.get("PYTHONPATH", "")) if p))
+        try:
+            done = subprocess.run([sys.executable, "-m", "fabric_desktop.ci_tests", str(folder), str(out)],  # noqa: S603 - our own module, no shell
+                                  stdin=subprocess.DEVNULL, capture_output=True, timeout=max(seconds, 0.1), check=False,
+                                  env=env, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except subprocess.TimeoutExpired:
+            return _check("tests", "refused", [{"level": "error", "text": (
+                f"The project's tests ran past {seconds:g} seconds and were stopped.")}], "couldn't check", started)
+        result = _test_result(out) if done.returncode == 0 else None
+    if result is None:
+        last = done.stderr.decode("utf-8", "replace").strip().splitlines()[-1:] or ["no error was printed"]
+        return _check("tests", "refused", [{"level": "error", "text": (
+            f"The project's test run ended without a result (exit {done.returncode}): {last[0]}")}],
+            "couldn't check", started)
     errors = testing.gate_errors(result)
     findings = [{"level": "error", "text": e} for e in errors]
     summary = f"{result['passed']} passed, {result['failed']} failed" + (
@@ -73,8 +119,8 @@ def tests(project: Any) -> dict[str, Any]:
     if not result["tests"] and not result["missing"]:
         summary = "no tests in tests/test_*.py"
     return _check("tests", "failed" if errors else "passed", findings, summary, started,
-                  tests=[{k: t[k] for k in ("id", "status", "seconds")} | {"message": _clip(t["message"])}
-                         for t in result["tests"][:MAX_FINDINGS]])
+                  tests=[{"id": t["id"], "status": t["status"], "seconds": t.get("seconds", 0),
+                          "message": _clip(t.get("message", ""))} for t in result["tests"][:MAX_FINDINGS]])
 
 
 def governance(run: Callable[[], dict[str, Any]], unexcepted: Callable[[dict[str, Any]], list[dict]]) -> dict[str, Any]:

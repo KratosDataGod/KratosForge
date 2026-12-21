@@ -1460,6 +1460,7 @@ def _ci_check(args: argparse.Namespace) -> int:
         return 2
     checks: list[dict[str, Any]] = []
     folder = ""
+    opened = False
     if args.project:
         from .meta import Project
 
@@ -1472,8 +1473,8 @@ def _ci_check(args: argparse.Namespace) -> int:
         except Exception as exc:  # noqa: BLE001  # silent-ok: reported as the run's refused check, with the error named
             checks.append(ci.refused("project", exc))
         else:
-            checks += [ci.guarded("save_gate", lambda: ci.save_gate(project)),
-                       ci.guarded("tests", lambda: ci.tests(project))]
+            opened = True
+            checks.append(ci.guarded("save_gate", lambda: ci.save_gate(project)))
             if run_governance:
                 checks.append(ci.guarded("governance", lambda: ci.governance(
                     lambda: _ci_governance(project, args, expect), unexcepted_errors)))
@@ -1481,6 +1482,9 @@ def _ci_check(args: argparse.Namespace) -> int:
         checks.append(ci.guarded("deploy_plan", lambda: ci.deploy_plan(
             Path(args.repo).resolve(), args.deploy_folder, args.deploy_env, args.workspace_id.strip(),
             args.workspace_name.strip())))
+    if opened:
+        # Last, and in a child process: the tests are the pull request's code (Security, #4093).
+        checks.append(ci.guarded("tests", lambda: ci.tests(folder)))
     rep = ci.report(checks, folder)
     print(json.dumps(rep, indent=2, default=str) if args.json else "\n".join(ci.text(rep)))
     if args.report:

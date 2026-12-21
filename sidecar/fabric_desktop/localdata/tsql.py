@@ -1351,13 +1351,19 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
                     if _null(node.args[side]):
                         node.set(side, exp.cast(exp.null(), "VARCHAR"))
                 node.replace(exp.DPipe(this=node.this, expression=node.expression, safe=False))
+                if not _is(info.type, _TEXT):  # WR-1163: so a + around it joins text too ('[' + LEFT(a, 1) + ']')
+                    info.type = (a if _is(a, _TEXT) else b).copy()
             elif _is(a, _TEXT) and _is(b, _NUMBERS):
                 # A number outranks text in T-SQL: '1' + 1 is 2 (and 'x' + 1 is an error).
                 assert b is not None
                 _text_as_number(node, "this", b)
+                if _unknown(info.type):  # WR-1163: a number for a + around it, as T-SQL gives
+                    info.type = b.copy()
             elif _is(b, _TEXT) and _is(a, _NUMBERS):
                 assert a is not None
                 _text_as_number(node, "expression", a)
+                if _unknown(info.type):
+                    info.type = a.copy()
             elif (_is(a, _TEXT) or _is(b, _TEXT)) and (_unknown(a) or _unknown(b)):
                 notes.append(f"Couldn't tell the types in {node.sql(dialect='tsql')}: T-SQL adds a number to text "
                              "as numbers and joins two strings, and here it is done as DuckDB does it.")
@@ -2007,6 +2013,8 @@ def _isnull_first_type(node: exp.Coalesce, info: exp.Expression) -> None:
     kind = first.args["to"] if isinstance(first, (exp.Cast, exp.TryCast)) else info.this.type
     if len(node.expressions) != 1 or not isinstance(kind, exp.DataType) or _unknown(kind):
         return
+    if _is(kind, _TEXT) and _unknown(info.type):  # WR-1163: so '[' + ISNULL(RIGHT(a, 1), 'n') joins text
+        info.type = kind.copy()
     other, other_type = node.expressions[0], info.expressions[0].type
     if kind.this in _SIZED and kind.expressions:
         _cut_to_text(node, "expressions", other, other_type, kind)

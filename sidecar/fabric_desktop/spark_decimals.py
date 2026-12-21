@@ -708,6 +708,13 @@ def _rewrite(node: exp.Expr, typed: dict[int, tuple[int, int] | tuple[str, int]]
         return None
     left, right = operands
     a, b = _decimal(left, typed, annotated), _decimal(right, typed, annotated)
+    if not ansi and isinstance(node, (exp.Add, exp.Sub, exp.Mul, exp.Div, exp.Mod)):
+        texts = [_is_text(o, annotated) for o in (left, right)]
+        read = [_read_as_double(o) for o in (left, right)]
+        if any(texts) or any(read):
+            if all(t or r or found is not None or _is_double(o, annotated)
+                   for t, r, found, o in zip(texts, read, (a, b), (left, right), strict=True)):
+                return _text_arithmetic(node, left, right, texts, read), node, None  # type: ignore[return-value]
     if a is None or b is None:
         return None
     if isinstance(node, exp.IntDiv):
@@ -751,6 +758,38 @@ def _rewrite(node: exp.Expr, typed: dict[int, tuple[int, int] | tuple[str, int]]
     text = (f"CAST(CAST(fj_arg0 AS DECIMAL(38, {s1})) {op} CAST(fj_arg1 AS DECIMAL(38, {s2})) "
             f"AS DECIMAL({precision}, {scale}))")
     return _with_args(text, [left, right]), node, (precision, scale)
+
+
+_TEXT_DOUBLE = "kf_text_double"  # meta on a _text_arithmetic result: a double, whatever sqlglot typed it
+
+
+def _read_as_double(node: exp.Expr) -> bool:
+    while isinstance(node, exp.Paren):
+        node = node.this
+    return bool(node.meta.get(_TEXT_DOUBLE))
+
+
+def _text_arithmetic(node: exp.Expr, left: exp.Expr, right: exp.Expr, texts: list[bool], read: list[bool]
+                     ) -> exp.Expr:
+    """Spark SQL (ANSI off): text in +, -, *, / or % is read as a double (ImplicitTypeCasts), so a STRING
+    column's '2' + 1 is 3.0 and 'x' + 1 NULL, where DuckDB stopped with a binder error (WR-1086). The text
+    side is cast as Spark casts text to a DOUBLE, read once through a lambda; the other side is a double."""
+    from .sql import spark_double_cast
+    sides: list[exp.Expr] = []
+    for operand, text, double in zip((left, right), texts, read, strict=True):
+        if double:  # an inner one already read as a double ((s + 1) + 1)
+            sides.append(operand)
+        elif text:
+            to = spark_double_cast("kf_text_num", "DOUBLE", "off")
+            sides.append(_with_args(f"(LIST_TRANSFORM([fj_arg0], kf_text_num -> {to}))[1]", [operand]))
+        else:
+            sides.append(exp.cast(operand, exp.DataType.Type.DOUBLE))
+    ops: dict[type, str] = {exp.Add: "+", exp.Sub: "-", exp.Mul: "*", exp.Div: "/", exp.Mod: "%"}
+    op = ops[type(node)]
+    divisor = "NULLIF(fj_arg1, 0)" if op in ("/", "%") else "fj_arg1"  # NULL for a zero divisor, as ANSI off
+    result = _with_args(f"fj_arg0 {op} {divisor}", [exp.paren(sides[0]), exp.paren(sides[1])])
+    result.meta[_TEXT_DOUBLE] = True
+    return result
 
 
 # Spark's whole-number types by the precision _decimal gives them, with their width in bits.

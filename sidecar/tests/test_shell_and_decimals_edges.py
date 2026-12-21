@@ -155,8 +155,17 @@ def test_a_column_spark_names_is_changed_between_two_stars(conn):
     assert after != before and after.count('AS "(a / b)"') == 1
 
 
-def test_a_string_operand_has_no_decimal_type_so_nothing_changes(conn):
-    _same(conn, "SELECT a * '2' AS v FROM t")
+def test_a_string_operand_is_read_as_a_double_with_ansi_off(conn):
+    # Spark SQL reads text in arithmetic as a double (WR-1086); it has no decimal type, so no decimal rewrite
+    statement = spark_decimal_types(sql.parse("SELECT a * '2' AS v FROM t")[0], conn)
+    assert _types(conn, statement) == ["DOUBLE"]
+    assert conn.sql(sql.duckdb_sql(statement)).fetchall() == [(20.0,)]
+
+
+def test_a_string_operand_has_no_decimal_type_so_nothing_changes_with_ansi_on(conn):
+    statement = sql.parse("SELECT a * '2' AS v FROM t")[0]
+    before = sql.duckdb_sql(statement)
+    assert sql.duckdb_sql(spark_decimal_types(statement, conn, ansi=True)) == before
 
 
 def test_a_statement_duckdb_cant_bind_is_left_as_it_was_and_logged(conn, caplog):

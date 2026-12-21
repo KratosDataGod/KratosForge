@@ -759,8 +759,16 @@ def _text_as_double(node: exp.Expr, typed: dict[int, tuple[int, int] | tuple[str
     new = node.copy()
     for slot, text in zip(slots, texts, strict=True):
         if text:  # read as Spark's CAST(x AS DOUBLE) reads text ('1.5d' and ' 2 ' are numbers), once
-            new.set(slot, exp.paren(_bound(f"(LIST_TRANSFORM([fj_arg0], lambda kf_td: "
-                                           f"{spark_double_cast('kf_td', 'DOUBLE', 'legacy')}))[1]", [new.args[slot]])))
+            value = new.args[slot]
+            # a divisor's NULLIF(s, 0) (sql's guard against 0): the text inside is read, else DuckDB casts s to the 0's INT
+            inner = value.this if isinstance(value, exp.Nullif) and isinstance(value.expression, exp.Literal) \
+                and not value.expression.is_string and value.expression.name == "0" else None
+            read = exp.paren(_bound(f"(LIST_TRANSFORM([fj_arg0], lambda kf_td: "
+                                    f"{spark_double_cast('kf_td', 'DOUBLE', 'legacy')}))[1]", [inner or value]))
+            if inner is not None:
+                value.set("this", read)
+            else:
+                new.set(slot, read)
     new.type = exp.DataType.build("DOUBLE")
     new.meta[TYPED] = True
     return new, node, None
@@ -912,6 +920,8 @@ def _whole_wrapped(
     """``+``, ``-`` and ``*`` of two whole numbers as Java computes them, with ANSI mode off: in the wider of
     the two types, wrapping around past its range (2147483647 + 1 is -2147483648), where DuckDB stops."""
     if not isinstance(node, (exp.Add, exp.Sub, exp.Mul)) or not _wraps_here(node):
+        return None
+    if _is_double(left, {}) or _is_double(right, {}):  # text read as a double below it (_text_as_double)
         return None
     ranks = (_whole_rank(left, a), _whole_rank(right, b))
     if None in ranks:

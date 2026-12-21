@@ -48,6 +48,19 @@ CASES = [
         "SELECT coalesce(i, 'a') + 1 AS a FROM VALUES (1), (NULL) t(i)",
         [(2.0,), (None,)],
     ),
+    # text as the divisor: sql's NULLIF(s, 0) guard reads the text, not DuckDB's cast of it to the 0's INT
+    (
+        "SELECT (s + 1) + 1 AS a FROM VALUES ('1.5'), ('x'), (NULL) t(s)",
+        [(3.5,), (None,), (None,)],
+    ),
+    (
+        "SELECT 5 % s AS a FROM VALUES ('1.5'), ('x'), ('0') t(s)",
+        [(0.5,), (None,), (None,)],
+    ),
+    ("SELECT s / 0 AS a FROM VALUES ('1.5'), ('x') t(s)", [(None,), (None,)]),
+    ("SELECT s % 0 AS a FROM VALUES ('1.5'), ('x') t(s)", [(None,), (None,)]),
+    ("SELECT 1 / s AS a FROM VALUES ('4'), ('0') t(s)", [(0.25,), (None,)]),
+    ("SELECT s % s AS a FROM VALUES ('1.5'), ('0') t(s)", [(0.0,), (None,)]),
 ]
 
 

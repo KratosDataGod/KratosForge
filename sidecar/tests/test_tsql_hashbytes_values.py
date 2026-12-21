@@ -141,6 +141,7 @@ def test_a_number_is_refused_in_tsqls_words(engine, sql, kind):
     """SELECT HASHBYTES('MD5', JSON_QUERY('{"a":[1]}', '$.a'))""",
     "SELECT HASHBYTES('MD5', STRING_ESCAPE('a', 'json'))",
     "SELECT HASHBYTES('MD5', JSON_OBJECT('a':1))",
+    "SELECT HASHBYTES('MD5', JSON_ARRAY('a'))",
     "SELECT HASHBYTES('MD5', STRING_AGG(s, N',')) FROM (VALUES ('a')) v(s)",
 ])
 def test_national_text_worked_out_as_the_query_runs_is_refused(engine, sql):

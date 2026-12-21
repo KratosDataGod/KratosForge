@@ -111,9 +111,9 @@ def _unparen(value: exp.Expression) -> exp.Expression:
 
 
 NVARCHAR = "kf_nvarchar"  # meta on a node T-SQL types nvarchar that sqlglot builds as another kind (DATENAME)
-# Functions Learn types nvarchar: NCHAR, QUOTENAME (nvarchar(258)), STRING_ESCAPE, JSON_ARRAY and JSON_OBJECT
-# (nvarchar(max)); FORMAT, JSON_VALUE and JSON_QUERY are their own nodes.
-_NVARCHAR_CALLS = {"NCHAR", "QUOTENAME", "STRING_ESCAPE", "JSON_ARRAY", "JSON_OBJECT"}
+# Functions Learn types nvarchar: NCHAR, QUOTENAME (nvarchar(258)), STRING_ESCAPE and JSON_ARRAY (nvarchar(max));
+# FORMAT, JSON_VALUE, JSON_QUERY and JSON_OBJECT are their own nodes.
+_NVARCHAR_CALLS = {"NCHAR", "QUOTENAME", "STRING_ESCAPE", "JSON_ARRAY"}
 _NVARCHAR_NODES = (exp.National, exp.JSONExtractScalar, exp.JSONExtract, exp.JSONObject)
 
 

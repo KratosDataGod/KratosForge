@@ -3,10 +3,16 @@
 The state of development at the end of the last product management cycle. It's replaced each
 cycle, and the history is in Git. The counts come from `python docs/product/tools/product_data.py summary`.
 
-**Product check of 2026-12-20 11:42 UTC, main c3804c5a.** Covers the PRs merged from #135 to #4059.
+**Product check of 2026-12-21 23:42 UTC, main 5f1caa06.** Covers the PRs merged from #135 to #4104.
 
 ## Summary
 
+- Evening check, 2026-12-21: 15 PRs merged after 9df5898b, all linked by title.
+  PB-144 moves to In progress as its build opened (#4105, Preview), out of draft on the product owner's card. The SQL page now runs reads on Databricks SQL and Snowflake warehouses (PB-140, Preview). More Spark and T-SQL answers match the platforms (PB-103, PB-106), incident checks read each table's own runs (PB-105), and lineage holds back sends while IT's host list can't be read (PB-081).
+- Morning check, 2026-12-21: 2 PRs merged after f1ad9e11, both linked by title.
+  Two items moved to In progress as their builds opened: PB-145 project checks in a team's CI (#4093) and PB-146 the read-only grants review (#4092). The product owner's cards are recorded on PB-147 to PB-152: PB-147, PB-148 and PB-152 to plan and build, PB-151 to build, and PB-149 and PB-150 for a mockup only. More Spark typing matches Databricks, and pmod rewrites grow linearly on DuckDB 2.0 (PB-140).
+- Evening check, 2026-12-20: 11 PRs merged after c3804c5a. 1 was product data, and the other 10 were linked by title.
+  No backlog item changed state. Five new Proposed items from a capability gap review (#4065): PB-145 project checks in a team's CI (P1), PB-144 one Monitor across platforms, PB-146 access review across Databricks and Snowflake, PB-143 Snowflake plan and deploy (P2), and PB-147 stateful streaming on this PC (P3); each needs the product owner's card. More T-SQL, Spark and Databricks SQL answers match the platforms (PB-106, PB-103, PB-140), DP-600 gains questions (PB-128), and policy audit records name the settings they leave out (PB-124).
 - Morning check, 2026-12-20: 24 PRs merged after 8d77c92e. 3 were product data or docs, and the other 21 were linked by title.
   No backlog item changed state. Lineage records each catalog send in the audit trail and follows IT's catalog and host lists (PB-081). More T-SQL answers match SQL Server (PB-106), more Spark and Databricks checks behave as Spark (PB-103, PB-140), and Snowflake arrays and INSERT OVERWRITE run locally (PB-140). Academy exercises gain standard fields and DAX, KQL and TMDL snippets (PB-128). The docs now present KratosForge as working alongside Fabric, Databricks and Snowflake (#4025, #4043).
 - Evening check, 2026-12-19 (main was unchanged from 12-17 23:42 to 12-19 11:42): 7 PRs merged after 4184072d. 2 were product data, and the other 5 were linked by title.

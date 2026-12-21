@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated": "2026-12-20",
+  "updated": "2026-12-21",
   "scoring": {
     "benefit_weights": {
       "developer_value": 0.25,
@@ -3649,7 +3649,8 @@
         "Change impact gathers checks and readers once, not per reached column (#3591, WR-643) on main at be20c203",
         "Each run's OpenLineage event can be sent to a catalog address (#3917, WR-695, Preview) on main at 44fd4347",
         "OpenLineage push failure paths and sent fields tested; a blank address is off (#3941, WR-950) on main at bad58eec",
-        "Lineage: when IT sets the catalog list a run says so and offers no Allow (#4026, WR-1006); each run's send to a catalog is recorded in the audit trail (#4028, WR-450); a policy host list applies to agents too (#4029, WR-451) on main at c3804c5a"
+        "Lineage: when IT sets the catalog list a run says so and offers no Allow (#4026, WR-1006); each run's send to a catalog is recorded in the audit trail (#4028, WR-450); a policy host list applies to agents too (#4029, WR-451) on main at c3804c5a",
+        "The row-value check reads parsed values (#4088, WR-1019); an agent sends no lineage while Group Policy's host list can't be read (#4071, WR-454) on main at 5f1caa06"
       ],
       "features": [
         "FEAT-META-17"
@@ -3686,7 +3687,9 @@
         3941,
         4026,
         4028,
-        4029
+        4029,
+        4071,
+        4088
       ],
       "computed": {
         "benefit": 3.4,
@@ -3849,7 +3852,8 @@
         "deps.js",
         "Started on Chris's go (card tap 2026-12-03 23:45Z, 'Start the 5 P2 items only'); notebook cells go stale when a table they read gets a new version (#3726) on main at 40082b8f",
         "Depends on… picks the cells above that a cell depends on (#3840, WR-534) on main at 1af5fa7e",
-        "A step key pressed while an Evaluate is answering is sent, not dropped (#4015, WR-538) on main at c31b8fb6"
+        "A step key pressed while an Evaluate is answering is sent, not dropped (#4015, WR-538) on main at c31b8fb6",
+        "Errors keep 'check first' for unsure writes and show the engine's own message (#4076, WR-537) on main at 5f1caa06"
       ],
       "features": [
         "FEAT-NB-09"
@@ -3881,7 +3885,8 @@
       "prs": [
         3726,
         3840,
-        4015
+        4015,
+        4076
       ]
     },
     {
@@ -4798,7 +4803,9 @@
         "At-scale tool calls timed by CPU (#4008, WR-1001); each Preview upload is retried so one failed upload can't empty Preview (#3998, WR-1000) on main at 780f9a18",
         "Debugger browser test waits for the Evaluate reply before stepping (#4014, WR-1003) on main at c31b8fb6",
         "Browser tests for untested app.js, settings.js and App Studio Fabric lines (#4040, WR-1005); tests for the newest FLOAT and interval rewrites (#4033, WR-1004); mutation batches 799-803 (#4042) and 836-842 (#4037); the picomatch audit exception renewed to 2027-01-17 (#4024) on main at 8d77c92e",
-        "Mutation batches 844-852 (#4048, #4049); docs build checks run in preflight batches (#4056); the MCP call and approver-thread tests made deterministic (#4053, #4046); main's lint fixed (#4059) on main at c3804c5a"
+        "Mutation batches 844-852 (#4048, #4049); docs build checks run in preflight batches (#4056); the MCP call and approver-thread tests made deterministic (#4053, #4046); main's lint fixed (#4059) on main at c3804c5a",
+        "Mutation batches 805, 807, 809, 854 and 856-858 (#4078, #4068, #4080) on main at f1ad9e11",
+        "DAX readers timed on the reading thread (#4104, WR-1018); a local run that hits an unexpected error ends failed, and NotStarted Fabric runs stay listed (#4073, WR-1009) on main at 5f1caa06"
       ],
       "features": [
         "FEAT-SHL-09",
@@ -5642,7 +5649,12 @@
         4049,
         4053,
         4056,
-        4059
+        4059,
+        4068,
+        4073,
+        4078,
+        4080,
+        4104
       ],
       "issues": [
         910,
@@ -5846,7 +5858,9 @@
         "Spark 3.5.5 differential recaptured twice (#3927, #3934, WR-697); F.percentile and F.percentile_approx named as Spark names them (#3939, WR-197) on main at 99893e08",
         "Spark differential recaptured (#3970, WR-697); ordered or framed median and percentile windows refused as Spark does (#3947, WR-198); DataFrame windows checked as Spark checks them (#3944, WR-926..928); floats written as text as Spark writes them (#3955, WR-929); coalesce(count_if(...)) counts 0 for no rows (#3945, WR-930); TBLPROPERTIES refusal sees past comments and finished jobs leave the list (#3958, WR-954, WR-955) on main at bad58eec",
         "A part-read spark.conn result no longer blocks the notebook Spark session on DuckDB 2.0 (#3977, WR-932); a double past FLOAT's range cast to FLOAT is Infinity, as in Spark (#3967, WR-931) on main at 7daff588",
-        "Text beside a number typed as Spark ANSI does (#4039, WR-933); .over(w) only on one aggregate call (#4044, WR-934); an aggregate with FILTER over a window is refused (#4041, WR-1050); percentile of an empty percentage array is NULL (#4035, WR-199) on main at c3804c5a"
+        "Text beside a number typed as Spark ANSI does (#4039, WR-933); .over(w) only on one aggregate call (#4044, WR-934); an aggregate with FILTER over a window is refused (#4041, WR-1050); percentile of an empty percentage array is NULL (#4035, WR-199) on main at c3804c5a",
+        "Spark's answers for months_between seconds, nested double functions and partial timestamp text (#4060, WR-937..939) on main at f1ad9e11",
+        "PySpark functions DuckDB's Spark API lacks added to notebook F (#4077, WR-1051); skewness, kurtosis, corr and array_agg over a window and in groups (#4067, WR-1060); an interval in a set operation beside a star's text (#4086, WR-1081) on main at 5f1caa06"
       ],
       "features": [
         "FEAT-NB-04",
@@ -6203,7 +6217,11 @@
         4035,
         4039,
         4041,
-        4044
+        4044,
+        4060,
+        4067,
+        4077,
+        4086
       ]
     },
     {
@@ -6335,7 +6353,8 @@
         "A time with no zone is UTC everywhere in incidents; desk, history and evaluate error paths tested (#3259) on main at b4bc548d",
         "Stage 4 reports screen built (Preview): Monitor > KratosForge > Operations > Incidents > Reports, beside Board, shows incidents_measures for one environment over 7, 30 or 90 days (summary, one row per priority, No target, Nothing to measure and None judged yet, never 0), from the UX mockup Chris approved on 2026-11-24 with ticket integration left out. Stage 5, opening tickets in ServiceNow or Jira Service Management, still waits on Chris's go and a Security read",
         "SLA report screen under Reports, beside Board (#3353, stage 4, Preview); data health failure tests fixed three bugs (#3374) on main at f679a9ca",
-        "Data health proves the list checks four tables at a time (#3461) on main at c8511f1b"
+        "Data health proves the list checks four tables at a time (#3461) on main at c8511f1b",
+        "Incident checks read each table's own runs, so a busy project can't recover a broken table (#4064); an agent-opened incident says why criticality isn't set (#4069, WR-453) on main at 5f1caa06"
       ],
       "features": [
         "FEAT-OPS-02"
@@ -6394,7 +6413,9 @@
         3259,
         3353,
         3374,
-        3461
+        3461,
+        4064,
+        4069
       ]
     },
     {
@@ -6438,7 +6459,9 @@
         "Local T-SQL datetimeoffset, AT TIME ZONE, SWITCHOFFSET and TODATETIMEOFFSET answer as a Fabric Warehouse does (#3860, WR-241); Warehouse queries and Monitoring say they need the organization's own sign-in app (#3871, WR-791) on main at 56edebf6",
         "Window functions checked against T-SQL's answers (#3965, WR-745) on main at bad58eec",
         "Grouping and totals (#3974, WR-746) and date parts and the current time (#3964, WR-744) give Fabric's answer locally; DATEADD of a datetime2(7) value works on DuckDB 2.0.1 (#3968, WR-798) on main at 7daff588",
-        "Math functions, GREATEST and LEAST (#4034, WR-747) and statements and operators (#4038, WR-748) give T-SQL's answers; DATEADD past 9999 is Msg 517 (#4032, WR-799); Msg 174, 189 and 10759 print Level 15 (#4030, WR-794) on main at c3804c5a"
+        "Math functions, GREATEST and LEAST (#4034, WR-747) and statements and operators (#4038, WR-748) give T-SQL's answers; DATEADD past 9999 is Msg 517 (#4032, WR-799); Msg 174, 189 and 10759 print Level 15 (#4030, WR-794) on main at c3804c5a",
+        "APPROX_COUNT_DISTINCT and NEWID give T-SQL's answers locally (#4057, WR-749) on main at f1ad9e11",
+        "datetime2(n) and time(n) keep n digits of a second (#4075, WR-800); text comparisons built with + and T-SQL int types for LEN, CASE, COALESCE (#4074, WR-801, WR-802, WR-804); DELETE with a second FROM refused as a Fabric Warehouse does (#4066, WR-1031) on main at 5f1caa06"
       ],
       "features": [
         "FEAT-FAB-11",
@@ -6616,7 +6639,11 @@
         4030,
         4032,
         4034,
-        4038
+        4038,
+        4057,
+        4066,
+        4074,
+        4075
       ],
       "mandatory": "none",
       "state": "In progress",
@@ -7957,7 +7984,8 @@
         "Promote role check in a new session and promote docs (#3773, #3774, WR-439, WR-440); hover and signature help drop credential-shaped text (#3769, WR-435); data access roles name tables correctly in a lakehouse without schemas (#3782, WR-438) on main at c4b71696",
         "App errors mask values a notebook read from secrets (#3801, WR-436); Fabric run times without a zone read as UTC (#3793, WR-441); separate-promoter check and release records set up sign-in first (#3794, WR-442) on main at aff1deb3",
         "Retention deletes keep the 30-day floor themselves (#3963, WR-448) on main at bad58eec",
-        "Settings warns when the SQL temp folder is not on a fixed local drive (#3971, WR-449); three more policy settings apply only from an admin-only source (#3962, WR-446) on main at 7daff588"
+        "Settings warns when the SQL temp folder is not on a fixed local drive (#3971, WR-449); three more policy settings apply only from an admin-only source (#3962, WR-446) on main at 7daff588",
+        "Policy audit records name the settings they leave out (#4063) on main at f1ad9e11"
       ],
       "features": [
         "FEAT-SHL-01"
@@ -8271,7 +8299,8 @@
         3801,
         3962,
         3963,
-        3971
+        3971,
+        4063
       ],
       "issues": [],
       "computed": {
@@ -8596,6 +8625,7 @@
         3805,
         3822,
         3830,
+        3841,
         4010,
         4022
       ],
@@ -8638,7 +8668,8 @@
         "Accepted with Documented Limitations (Chris 'Accept with limits documented', 2026-12-09 21:06Z, cmsg_018T4o2pQdpbLBNhHpgVNNGpXwPUu52617oh2DWC7o8cgB): all 102 DP-700 exercises live (#3822), 574 questions (#3804); limits: no Fabric-verified checks (ACD-014) and no local KQL engine; see docs/product/reviews/PB-128-academy.md",
         "DP-700 learner copy in US spelling (#3700); Academy now has its own inventory row, FEAT-DEV-05 (WR-904) on main at 56edebf6",
         "Fewer learner threads in the Academy sandbox, so E80 fits under the 1 GiB limit (#4010, WR-1002) on main at c31b8fb6",
-        "Academy exercise standard fields, DAX/KQL/TMDL snippets and extra exercises (#4022, WR-882) on main at c3804c5a"
+        "Academy exercise standard fields, DAX/KQL/TMDL snippets and extra exercises (#4022, WR-882) on main at c3804c5a",
+        "DP-600 questions for Maintain a data analytics solution (#3841, WR-884) on main at f1ad9e11"
       ],
       "features": [
         "FEAT-DEV-04",
@@ -9386,7 +9417,10 @@
         "Databricks/Spark: array set calls in a lambda widen to double (#4007, WR-978); boolean casts of binary and of nested text (#4006, WR-977) and of trimmed text (#4003, WR-975); map lambdas that build arrays (#4005, WR-976) and transform_values/transform_keys array values (#4002, WR-974); array_remove of a NULL array (#4000, WR-395); next_day of an unknown day name stops with ILLEGAL_DAY_OF_WEEK (#3999, WR-972) on main at 780f9a18",
         "Databricks/Spark typing: FLOAT in /, decimals, comparisons and branches (#4017, WR-983) and widened to DOUBLE beside other types (#4016, WR-982); intervals next to text or intervals (#4013, WR-981); arrays of dates and timestamps cast to STRING (#4012, WR-980); ANSI stops where a call's values have no one type (#4009, WR-979) on main at c31b8fb6",
         "Databricks/Spark: a FLOAT compares as a DOUBLE in simple CASE, decode, IN (SELECT), nullif and array_contains (#4019, WR-984) and in UNION/INTERSECT/EXCEPT subqueries (#4020, WR-985) on main at 4184072d",
-        "Snowflake arrays, VARIANT arrays and INSERT OVERWRITE run locally (#4047, WR-1040..1043); Databricks zero divisor inside a division and in pmod stops (#4045, WR-988, WR-989); intervals beside text in UNION columns and compares (#4031, WR-986) on main at c3804c5a"
+        "Snowflake arrays, VARIANT arrays and INSERT OVERWRITE run locally (#4047, WR-1040..1043); Databricks zero divisor inside a division and in pmod stops (#4045, WR-988, WR-989); intervals beside text in UNION columns and compares (#4031, WR-986) on main at c3804c5a",
+        "Databricks SQL UNION column with text takes the other type (#4058, WR-987); negated interval, make_dt_interval and interval sums beside text typed as Spark does (#4061, WR-996); tests for the Snowflake and Spark call-typing lines (#4079, WR-1017) on main at f1ad9e11",
+        "A number beside a text column and arrays beside other values typed as Spark (#4085, WR-995); pmod binds its dividend outside lambdas so rewrites grow linearly on DuckDB 2.0 (#4089, WR-1020) on main at 9df5898b",
+        "The SQL page runs on Databricks SQL and Snowflake warehouses, sending only reads (#4054, WR-1091, Preview; #4051, WR-1090) on main at 5f1caa06"
       ],
       "features": [
         "FEAT-EXT-05"
@@ -9508,7 +9542,14 @@
         4020,
         4031,
         4045,
-        4047
+        4047,
+        4051,
+        4054,
+        4058,
+        4061,
+        4079,
+        4085,
+        4089
       ],
       "computed": {
         "benefit": 3.8,
@@ -9638,7 +9679,8 @@
       "evidence": [
         "Capability gap review for teams that build and test their daily work in KratosForge before carrying it to Fabric, Databricks or Snowflake, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card",
         "Databricks bundles deploy with plan, re-plan and typed-name confirm (sidecar/fabric_desktop/engines/databricks_bundles.py, Preview)",
-        "Snowflake objects are validated locally only (sidecar/fabric_desktop/snowflake_objects_validate.py); no deploy path exists"
+        "Snowflake objects are validated locally only (sidecar/fabric_desktop/snowflake_objects_validate.py); no deploy path exists",
+        "Approved to plan and build on the product owner's card, 2026-12-21 00:30Z (Chris 'Yes, plan and build PB-143'): tested against fakes; live Snowflake runs need a separate go"
       ],
       "features": [
         "FEAT-EXT-05"
@@ -9666,7 +9708,7 @@
     {
       "id": "PB-144",
       "title": "One Monitor for runs on every platform",
-      "state": "Proposed",
+      "state": "In progress",
       "category": "Pipelines and Orchestration",
       "mandatory": "none",
       "confidence": "Medium",
@@ -9685,7 +9727,9 @@
       "capability": "Add Databricks job runs and Snowflake task runs to Monitor > Runs as read-only rows with platform, status, start, duration and a link to the run, filtered by connection, reusing the existing readers.",
       "evidence": [
         "Capability gap review for teams that build and test their daily work in KratosForge before carrying it to Fabric, Databricks or Snowflake, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card",
-        "Monitor > Runs (FEAT-OPS-03, app/ui/runs.js) has no Databricks or Snowflake rows; Databricks runs are on app/ui/dbx-monitor.js"
+        "Monitor > Runs (FEAT-OPS-03, app/ui/runs.js) has no Databricks or Snowflake rows; Databricks runs are on app/ui/dbx-monitor.js",
+        "Approved for a mockup only on the product owner's card, 2026-12-21 00:30Z (Chris 'Yes, mock up PB-144'); building it needs a later card",
+        "Build open: Monitor > Runs lists Databricks job runs and Lakeflow updates (#4105, WR-1101, open PR, Preview); the product owner took it out of draft on a card, 2026-12-21 (Chris 'Yes, ready')"
       ],
       "features": [
         "FEAT-OPS-03"
@@ -9699,7 +9743,9 @@
       "source_refs": [
         "Capability gap review 2026-12-20"
       ],
-      "prs": [],
+      "prs": [
+        4105
+      ],
       "depends_on": [],
       "computed": {
         "benefit": 3.45,
@@ -9711,7 +9757,7 @@
     {
       "id": "PB-145",
       "title": "Run project checks and deploys in a team's CI pipeline",
-      "state": "Proposed",
+      "state": "In progress",
       "category": "Extensibility, APIs, CLI, and MCP",
       "mandatory": "none",
       "confidence": "Medium",
@@ -9730,7 +9776,9 @@
       "capability": "A documented CLI entry point that runs a project's checks and prints a deploy plan with machine-readable output and exit codes, plus example GitHub Actions and Azure DevOps pipeline files for a Windows runner. Signing in uses the platform's own workload identity; KratosForge stores no secret.",
       "evidence": [
         "Capability gap review for teams that build and test their daily work in KratosForge before carrying it to Fabric, Databricks or Snowflake, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card",
-        "Project tests gate promote (FEAT-GOV-02) and the command-line interface (FEAT-EXT-01) exist; no CI guide or example pipeline is in docs/"
+        "Project tests gate promote (FEAT-GOV-02) and the command-line interface (FEAT-EXT-01) exist; no CI guide or example pipeline is in docs/",
+        "Approved to plan and build on the product owner's card, 2026-12-21 00:30Z (Chris 'Yes, plan and build PB-145'); any new screen gets a mockup and card first",
+        "Build open: project checks and a deploy plan in a team's CI pipeline, stage 1 (#4093, open PR)"
       ],
       "features": [
         "FEAT-EXT-01",
@@ -9745,7 +9793,9 @@
       "source_refs": [
         "Capability gap review 2026-12-20"
       ],
-      "prs": [],
+      "prs": [
+        4093
+      ],
       "depends_on": [],
       "computed": {
         "benefit": 3.9,
@@ -9757,7 +9807,7 @@
     {
       "id": "PB-146",
       "title": "Access review across Databricks and Snowflake",
-      "state": "Proposed",
+      "state": "In progress",
       "category": "Data Governance and Quality",
       "mandatory": "none",
       "confidence": "Medium",
@@ -9776,7 +9826,9 @@
       "capability": "Extend the read-only access review with Unity Catalog grants and Snowflake role grants for the objects a project uses, one person or group per row, with the same second-look flags.",
       "evidence": [
         "Capability gap review for teams that build and test their daily work in KratosForge before carrying it to Fabric, Databricks or Snowflake, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card",
-        "Fabric workspace roles and OneLake data access roles are reviewed in sidecar/fabric_desktop/access.py (FEAT-ONE-04); no Unity Catalog or Snowflake grants are read"
+        "Fabric workspace roles and OneLake data access roles are reviewed in sidecar/fabric_desktop/access.py (FEAT-ONE-04); no Unity Catalog or Snowflake grants are read",
+        "Approved to plan and build on the product owner's card, 2026-12-21 00:30Z (Chris 'Yes, plan and build PB-146'): read-only; any new screen gets a mockup and card first",
+        "Build open: read-only grants review for Unity Catalog and Snowflake (#4092, open PR)"
       ],
       "features": [
         "FEAT-ONE-04"
@@ -9790,7 +9842,9 @@
       "source_refs": [
         "Capability gap review 2026-12-20"
       ],
-      "prs": [],
+      "prs": [
+        4092
+      ],
       "depends_on": [
         "PB-140"
       ],
@@ -9823,7 +9877,8 @@
       "capability": "Keep stream state between micro-batches on this PC for watermarks, windowed aggregation and stream deduplication, with a checkpoint folder in the project, so a team can test a streaming notebook before carrying it to the platform.",
       "evidence": [
         "Capability gap review for teams that build and test their daily work in KratosForge before carrying it to Fabric, Databricks or Snowflake, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card",
-        "spark_local.py refuses withWatermark on a stream, dropDuplicatesWithinWatermark and applyInPandasWithState because this PC's streams keep no state between batches"
+        "spark_local.py refuses withWatermark on a stream, dropDuplicatesWithinWatermark and applyInPandasWithState because this PC's streams keep no state between batches",
+        "Approved to plan and build on the product owner's card, 2026-12-21 00:31Z (Chris 'Yes, plan and build PB-147'): Local engine builds it after its higher-priority work"
       ],
       "features": [
         "FEAT-NB-04"
@@ -9844,6 +9899,240 @@
         "cost": 4.0,
         "score": 1.2,
         "priority": "P3"
+      }
+    },
+    {
+      "id": "PB-148",
+      "title": "Lineage across Databricks and Snowflake",
+      "state": "Proposed",
+      "category": "Data Governance and Quality",
+      "mandatory": "none",
+      "confidence": "Medium",
+      "scores": {
+        "developer_value": 3,
+        "cu_reduction": 1,
+        "enterprise_value": 5,
+        "differentiation": 4,
+        "strategic_alignment": 4,
+        "complexity": 4,
+        "risk": 2
+      },
+      "owner": "Lineage",
+      "effort": "L",
+      "problem": "Column lineage reads Fabric items and this PC's projects only, so a team whose data passes through Unity Catalog or Snowflake sees the trail stop at the platform's edge.",
+      "capability": "Read table and column lineage from Unity Catalog's lineage API and Snowflake's access history for the objects a project uses, and join them to the existing lineage graph as read-only edges that say which platform they came from.",
+      "evidence": [
+        "Second capability gap review, 2026-12-21, for teams that build and test their daily work in KratosForge before carrying it to Fabric, Databricks or Snowflake; new feature, so building it needs the product owner's card",
+        "sidecar/fabric_desktop/meta/lineage.py and openlineage.py have no Databricks or Snowflake source (FEAT-META-17)",
+        "Approved to plan and build on the product owner's card, 2026-12-21 00:35Z (Chris 'Yes, plan and build PB-148'): built against fakes; any live read of Unity Catalog or Snowflake needs a separate go"
+      ],
+      "features": [
+        "FEAT-META-17"
+      ],
+      "external_dependencies": [],
+      "acceptance": [
+        "Edges from each platform appear in the same lineage view, labelled with their source",
+        "Reading lineage changes nothing on the platform",
+        "A live read needs the product owner's go on a test workspace or account"
+      ],
+      "source_refs": [
+        "Capability gap review 2026-12-21"
+      ],
+      "prs": [],
+      "depends_on": [
+        "PB-140"
+      ],
+      "computed": {
+        "benefit": 3.4,
+        "cost": 3.0,
+        "score": 2.04,
+        "priority": "P2"
+      }
+    },
+    {
+      "id": "PB-149",
+      "title": "Find a table or item on any connected platform from one search",
+      "state": "Proposed",
+      "category": "Developer Experience and Productivity",
+      "mandatory": "none",
+      "confidence": "Medium",
+      "scores": {
+        "developer_value": 4,
+        "cu_reduction": 1,
+        "enterprise_value": 3,
+        "differentiation": 3,
+        "strategic_alignment": 4,
+        "complexity": 3,
+        "risk": 1
+      },
+      "owner": "Databricks and Snowflake parity",
+      "effort": "M",
+      "problem": "The command palette finds pages and commands, so finding a table means opening the OneLake catalog, the Unity Catalog browser or the Snowflake browser one by one.",
+      "capability": "One search across the catalogs already read for each connection (OneLake, Unity Catalog, Snowflake, local projects), with results that open the object in its browser or in the SQL editor. It searches what the app has already listed and sends no new query per keystroke.",
+      "evidence": [
+        "Second capability gap review, 2026-12-21, for teams that build and test their daily work in KratosForge before carrying it to Fabric, Databricks or Snowflake; new feature, so building it needs the product owner's card",
+        "openPalette (app/ui/features.js) lists pages and commands only; the 12-19 UI parity review ranked cross-platform search among its gaps",
+        "Approved for a mockup only on the product owner's card, 2026-12-21 00:35Z (Chris 'Yes, mock up PB-149'); building it needs a later card"
+      ],
+      "features": [
+        "FEAT-ONE-01",
+        "FEAT-EXT-05"
+      ],
+      "external_dependencies": [],
+      "acceptance": [
+        "One box finds tables and items from every connected platform, labelled by platform",
+        "Search stays on this PC and sends nothing per keystroke",
+        "New screen parts only after an approved mockup"
+      ],
+      "source_refs": [
+        "Capability gap review 2026-12-21"
+      ],
+      "prs": [],
+      "depends_on": [],
+      "computed": {
+        "benefit": 3.0,
+        "cost": 2.0,
+        "score": 2.4,
+        "priority": "P2"
+      }
+    },
+    {
+      "id": "PB-150",
+      "title": "See running warehouse queries and stop one",
+      "state": "Proposed",
+      "category": "SQL, Python, and Notebook Development",
+      "mandatory": "none",
+      "confidence": "Medium",
+      "scores": {
+        "developer_value": 4,
+        "cu_reduction": 3,
+        "enterprise_value": 4,
+        "differentiation": 2,
+        "strategic_alignment": 4,
+        "complexity": 3,
+        "risk": 3
+      },
+      "owner": "Warehouse",
+      "effort": "M",
+      "problem": "The warehouse monitor reads completed queries only, so a person can't see what is running now or stop a runaway query from the app (editor parity row S41).",
+      "capability": "A live list of running queries on a warehouse or SQL endpoint, refreshed on demand, with Stop for a query the person is allowed to stop, behind a confirm that names the query and its owner.",
+      "evidence": [
+        "Second capability gap review, 2026-12-21, for teams that build and test their daily work in KratosForge before carrying it to Fabric, Databricks or Snowflake; new feature, so building it needs the product owner's card",
+        "docs/product/editor-parity.md S41: whmonitor.js (Preview) reads completed queries only",
+        "Approved for a mockup only on the product owner's card, 2026-12-21 00:35Z (Chris 'Yes, mock up PB-150'); building it, and any live stop on a warehouse, need later cards"
+      ],
+      "features": [
+        "FEAT-FAB-11"
+      ],
+      "external_dependencies": [],
+      "acceptance": [
+        "The list shows each running query's owner, start and elapsed time",
+        "Stop needs a confirm and only stops a query the person is allowed to stop",
+        "New screen parts only after an approved mockup"
+      ],
+      "source_refs": [
+        "Capability gap review 2026-12-21"
+      ],
+      "prs": [],
+      "depends_on": [],
+      "computed": {
+        "benefit": 3.5,
+        "cost": 3.0,
+        "score": 2.1,
+        "priority": "P2"
+      }
+    },
+    {
+      "id": "PB-151",
+      "title": "Query history and templates on the lakehouse SQL page",
+      "state": "Proposed",
+      "category": "SQL, Python, and Notebook Development",
+      "mandatory": "none",
+      "confidence": "High",
+      "scores": {
+        "developer_value": 4,
+        "cu_reduction": 2,
+        "enterprise_value": 2,
+        "differentiation": 1,
+        "strategic_alignment": 4,
+        "complexity": 2,
+        "risk": 1
+      },
+      "owner": "SQL parity",
+      "effort": "S",
+      "problem": "Query history with search and SQL templates work on the warehouse and SQL endpoint pages but not on the lakehouse page, where most local work starts (editor parity rows S36 and S10).",
+      "capability": "Reuse the existing history (sqlhistory.js) and templates (sqltemplates.js) on the lakehouse SQL page, keyed per lakehouse, with the same retention and clear as the warehouse pages.",
+      "evidence": [
+        "Second capability gap review, 2026-12-21, for teams that build and test their daily work in KratosForge before carrying it to Fabric, Databricks or Snowflake; new feature, so building it needs the product owner's card",
+        "docs/product/editor-parity.md S10 and S36 are Partial: warehouse and SQL endpoint pages only",
+        "Approved to build on the product owner's card, 2026-12-21 00:35Z (Chris 'Yes, build PB-151')"
+      ],
+      "features": [
+        "FEAT-SQL-01"
+      ],
+      "external_dependencies": [],
+      "acceptance": [
+        "History with search and templates appear on the lakehouse SQL page",
+        "History keeps no results and follows the same retention and clear"
+      ],
+      "source_refs": [
+        "Capability gap review 2026-12-21"
+      ],
+      "prs": [],
+      "depends_on": [],
+      "computed": {
+        "benefit": 2.65,
+        "cost": 1.5,
+        "score": 2.38,
+        "priority": "P2"
+      }
+    },
+    {
+      "id": "PB-152",
+      "title": "Show the platform's query profile in the SQL editor",
+      "state": "Proposed",
+      "category": "SQL, Python, and Notebook Development",
+      "mandatory": "none",
+      "confidence": "Medium",
+      "scores": {
+        "developer_value": 4,
+        "cu_reduction": 2,
+        "enterprise_value": 3,
+        "differentiation": 3,
+        "strategic_alignment": 4,
+        "complexity": 3,
+        "risk": 2
+      },
+      "owner": "SQL editor platforms",
+      "effort": "M",
+      "problem": "When a query runs on Databricks SQL or a Snowflake warehouse from the SQL editor, the person has to open the platform's console to see why it was slow.",
+      "capability": "After a run on a platform, read that query's profile from the platform's own documented API (Databricks query history, Snowflake query operator stats) and show it in the existing plan view, read-only.",
+      "evidence": [
+        "Second capability gap review, 2026-12-21, for teams that build and test their daily work in KratosForge before carrying it to Fabric, Databricks or Snowflake; new feature, so building it needs the product owner's card",
+        "The SQL editor runs reads on Databricks SQL and Snowflake (#4051, #4054, Preview); the 12-19 UI parity review ranked a platform query profile among its gaps",
+        "Approved to plan and build on the product owner's card, 2026-12-21 00:35Z (Chris 'Yes, plan and build PB-152'): any new screen gets a mockup and card first; live platform runs need a separate go"
+      ],
+      "features": [
+        "FEAT-EXT-05"
+      ],
+      "external_dependencies": [],
+      "acceptance": [
+        "A finished platform query shows its operators, rows and time in the plan view",
+        "Reading the profile runs no new query on the warehouse beyond the documented profile call",
+        "A live read needs the product owner's go"
+      ],
+      "source_refs": [
+        "Capability gap review 2026-12-21"
+      ],
+      "prs": [],
+      "depends_on": [
+        "PB-140"
+      ],
+      "computed": {
+        "benefit": 3.2,
+        "cost": 2.5,
+        "score": 2.24,
+        "priority": "P2"
       }
     }
   ]

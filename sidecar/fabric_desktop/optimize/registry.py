@@ -68,6 +68,19 @@ class Registry:
             self._save(data)
         return self.get(lakehouse_id)  # type: ignore[return-value]
 
+    def update(self, lakehouse_id: str, **fields: Any) -> dict[str, Any]:
+        """Change this PC's note of a lakehouse in place (its last check: ``schema_version``,
+        ``access``, ``checked_at``, ``check``), keeping its place in the list and which one is active."""
+        allowed = {k: v for k, v in fields.items() if k in ("schema_version", "access", "checked_at", "check")}
+        with self._lock:
+            data = self._load(for_save=True)
+            entry = next((c for c in data["connections"] if c["lakehouse_id"] == lakehouse_id), None)
+            if entry is None:
+                raise LookupError("This PC isn't connected to that lakehouse. Connect to it first.")
+            entry.update(allowed)
+            self._save(data)
+        return self.get(lakehouse_id)  # type: ignore[return-value]
+
     def forget(self, lakehouse_id: str) -> None:
         """Disconnect this PC. The lakehouse and everything in it stay as they are."""
         with self._lock:

@@ -7166,6 +7166,7 @@ const FABRIC_WRITES = {
   cp_upgrade: ["kf-environment.js", null, null, 'kf-environment.js: h("h2", { class: "kfe-title" }, "KratosForge Environment ", previewTag())'],
   optimize_create: ["optimize.js", "page", null],
   optimize_connect: ["optimize.js", "page", null],
+  optimize_upgrade: ["optimize.js", "page", null], // adds columns to the central lakehouse tables (Settings > Optimize lakehouses, Upgrade…)
   optimize_set_recommendation: ["optimize.js", "page", null],
   optimization_share: ["optimize-assess.js", "page", null, "optimize.js"], // Share on the Preview-only Assessment tab
   capacity_settings_read: ["optimize.js", "page", null], // reads Fabric, writes the central lakehouse

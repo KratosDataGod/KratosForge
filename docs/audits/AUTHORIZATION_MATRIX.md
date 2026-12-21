@@ -128,7 +128,7 @@ Every call passes PermissionAuthorizer.check (integrations/permissions.py) befor
 | `fabric_desktop_start_pipeline_run` | `sidecar/fabric_desktop/integrations/services.py:463` | EXECUTE_LOCAL_CODE | yes | always |  |
 | `fabric_desktop_start_proof` | `sidecar/fabric_desktop/integrations/services.py:650` | MODIFY_FABRIC_ARTIFACTS | no (refused) | always |  |
 
-## 3. Engine methods that change something (495)
+## 3. Engine methods that change something (497)
 
 Reached only by the app window, over the engine's own pipe. "What it changes" and "Check" are found by reading the method and the methods it calls; "platform's check per operation" points at section 1.
 
@@ -469,14 +469,16 @@ Reached only by the app window, over the engine's own pipe. "What it changes" an
 | `notebook_version_delete` | `sidecar/fabric_desktop/notebook_versions_service.py:176` | this PC | the signed-in Windows user's own files |
 | `notebook_version_restore` | `sidecar/fabric_desktop/notebook_versions_service.py:164` | this PC | the signed-in Windows user's own files |
 | `optimization_share` | `sidecar/fabric_desktop/opportunities_service.py:123` | Fabric or OneLake | Fabric's own rights; PermissionError; confirm or approve argument; organization policy |
-| `optimize_connect` | `sidecar/fabric_desktop/optimize_service.py:139` | Fabric or OneLake | Fabric's own rights; PermissionError; confirm or approve argument; organization policy |
-| `optimize_create` | `sidecar/fabric_desktop/optimize_service.py:123` | Fabric or OneLake | Fabric's own rights; PermissionError; confirm or approve argument; organization policy |
-| `optimize_disconnect` | `sidecar/fabric_desktop/optimize_service.py:170` | this PC | the signed-in Windows user's own files |
-| `optimize_new_installation_id` | `sidecar/fabric_desktop/optimize_service.py:176` | this PC | the signed-in Windows user's own files |
-| `optimize_set_label` | `sidecar/fabric_desktop/optimize_service.py:179` | this PC | the signed-in Windows user's own files |
-| `optimize_set_recommendation` | `sidecar/fabric_desktop/optimize_service.py:531` | Fabric or OneLake | Fabric's own rights; PermissionError; organization policy |
-| `optimize_share_local_runs` | `sidecar/fabric_desktop/optimize_service.py:402` | Fabric or OneLake | Fabric's own rights; PermissionError; confirm or approve argument; organization policy |
-| `optimize_switch` | `sidecar/fabric_desktop/optimize_service.py:166` | this PC | the signed-in Windows user's own files |
+| `optimize_connect` | `sidecar/fabric_desktop/optimize_service.py:147` | Fabric or OneLake | Fabric's own rights; PermissionError; confirm or approve argument; organization policy |
+| `optimize_create` | `sidecar/fabric_desktop/optimize_service.py:131` | Fabric or OneLake | Fabric's own rights; PermissionError; confirm or approve argument; organization policy |
+| `optimize_discard_pending` | `sidecar/fabric_desktop/optimize_service.py:286` | this PC | PermissionError; confirm or approve argument |
+| `optimize_disconnect` | `sidecar/fabric_desktop/optimize_service.py:178` | this PC | the signed-in Windows user's own files |
+| `optimize_new_installation_id` | `sidecar/fabric_desktop/optimize_service.py:303` | this PC | the signed-in Windows user's own files |
+| `optimize_set_label` | `sidecar/fabric_desktop/optimize_service.py:306` | this PC | the signed-in Windows user's own files |
+| `optimize_set_recommendation` | `sidecar/fabric_desktop/optimize_service.py:658` | Fabric or OneLake | Fabric's own rights; PermissionError; organization policy |
+| `optimize_share_local_runs` | `sidecar/fabric_desktop/optimize_service.py:529` | Fabric or OneLake | Fabric's own rights; PermissionError; confirm or approve argument; organization policy |
+| `optimize_switch` | `sidecar/fabric_desktop/optimize_service.py:174` | this PC | the signed-in Windows user's own files |
+| `optimize_upgrade` | `sidecar/fabric_desktop/optimize_service.py:258` | Fabric or OneLake | Fabric's own rights; PermissionError; confirm or approve argument; organization policy |
 | `organization_check` | `sidecar/fabric_desktop/organizations_service.py:61` | this PC | PermissionError |
 | `organization_status` | `sidecar/fabric_desktop/organizations_service.py:38` | this PC | organization policy |
 | `organization_switch` | `sidecar/fabric_desktop/organizations_service.py:70` | Fabric or OneLake | Fabric's own rights; PermissionError; organization policy |

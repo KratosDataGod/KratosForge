@@ -3474,7 +3474,7 @@ def _trim_set_operation(node: exp.SetOperation, texts: set[int]) -> None:
     if where is not None:
         query = query.where(where, copy=False)
     query.set("group", exp.Group(expressions=[key(i, "kf_set") for i in range(width)]))
-    for k in ("order", "limit", "offset", "with"):
+    for k in ("order", "limit", "offset", "with", "with_"):  # sqlglot keeps a WITH under "with_"
         if node.args.get(k) is not None:
             query.set(k, node.args[k])
     if node.parent is None:

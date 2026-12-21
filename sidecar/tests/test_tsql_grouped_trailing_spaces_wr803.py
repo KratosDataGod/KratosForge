@@ -1,6 +1,6 @@
 """WR-803: GROUP BY and SELECT DISTINCT of a text column make 'abc' and 'abc ' one group, as T-SQL compares text
 without its trailing spaces. The group shows MIN(column), one of its own values (T-SQL shows one of them and doesn't
-say which). UNION, INTERSECT and EXCEPT still keep them apart, with a note."""
+say which). UNION, INTERSECT and EXCEPT do the same since WR-1112; a SELECT * of them keeps a note."""
 
 from __future__ import annotations
 

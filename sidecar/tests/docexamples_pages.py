@@ -10,6 +10,7 @@ _SALES = ("CREATE TABLE sales USING DELTA AS SELECT * FROM VALUES (1, 10.0), (2,
 
 CLAIMS: list[Claim] = [
     # local-data.md: a local data project's T-SQL
+    Claim("local-data.md", "DATEPART(day, '12:10:30')", "local-tsql"),  # WR-1113: text is read with 1900-01-01 as its date
     Claim("local-data.md", "1.0 / 3", "local-tsql"),
     Claim("local-data.md", "'Ann  ' = 'Ann'", "local-tsql",
           query="SELECT CASE WHEN 'Ann  ' = 'Ann' THEN 'true' ELSE 'false' END"),

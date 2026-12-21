@@ -1365,6 +1365,9 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
                     node.set(key, exp.cast(value, "TIMESTAMP"))
             elif isinstance(node, exp.TimestampTrunc):
                 _datetrunc_of(node, info.this.type)
+            elif isinstance(node, (exp.DateAdd, exp.Extract)) \
+                    and _is(info.args[key].type if info.args.get(key) is not None else None, {exp.DataType.Type.TIME}):
+                _no_day_part_of_a_time(node)
             elif not isinstance(node, exp.Extract) and _is(info.this.type, {exp.DataType.Type.DATE}):
                 _stays_a_date(node)
                 _date_add_in_range(node, "date")
@@ -5065,6 +5068,21 @@ def _no_bit_arithmetic(node: exp.Expression, info: exp.Expression) -> None:
     if _is(info.this.type, _BITS) or _is(info.expression.type, _BITS):
         raise ValueError(_NOT_YET + f"{op} with a bit value isn't mapped yet, because T-SQL's reference leaves bit "
                          "out of arithmetic. Nothing ran. CAST the bit to INT first.")
+
+
+def _no_day_part_of_a_time(node: exp.DateAdd | exp.Extract) -> None:
+    """WR-1113: ``DATEADD`` or ``DATEPART`` of a date part (year to day, week, weekday) on a typed time is T-SQL's error
+    9810 (functions/datepart-transact-sql, "Default Returned for a datepart That Isn't in a date Argument"). DuckDB
+    gave the time unchanged for DATEADD, and a binder error for DATEPART. Text written as the date isn't a typed
+    time: T-SQL reads it as a datetime2 there, with 1900-01-01 as its date."""
+    unit = node.args.get("this" if isinstance(node, exp.Extract) else "unit")
+    name = unit.name.upper() if unit is not None else "DAY"
+    if _DATEPARTS.get(name) not in _TIME_PARTS:  # sqlglot reads DATEPART's dw and isowk as DAYOFWEEK and WEEKISO
+        shown = _SQLGLOT_PARTS.get(name) or _DATEPARTS.get(name) or name
+        raise _unsupported_part(shown, "DATEPART" if isinstance(node, exp.Extract) else "DATEADD", "time")
+
+
+_SQLGLOT_PARTS = {"DAYOFWEEK": "WEEKDAY", "WEEKISO": "ISO_WEEK"}
 
 
 def _stays_a_date(node: exp.Expression) -> None:

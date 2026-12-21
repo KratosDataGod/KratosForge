@@ -14,6 +14,7 @@ const { playwright, openApp, startupReads, axeSource, axeFindings, animationsDon
 
 let app;
 const skip = !playwright && "Playwright is not installed";
+const noAxe = skip || (!axeSource && "axe-core is not installed");  // the cases that run axe
 const page = () => app.page;
 const SHOTS = process.env.SCREENSHOT_DIR;
 
@@ -296,7 +297,7 @@ test("durations read in minutes, hours and days, without a zero part", { skip },
   assert.deepStrictEqual(shown, ["0 min", "59 min", "1 h", "1 h 15 min", "1 h 29 min", "1 h 30 min", "23 h 59 min", "1 d", "1 d 1 h", "2 d"]);
 });
 
-test("when the incident tables need setting up, it asks first and approves only on Create and read", { skip }, async () => {
+test("when the incident tables need setting up, it asks first and approves only on Create and read", { skip: noAxe }, async () => {
   tables = false;
   await openReport();
   assert.deepStrictEqual(measures().at(-1), { env: "prod", days: 30, approve: false });

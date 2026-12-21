@@ -222,10 +222,14 @@ function plWorkspaceSource(fail) {
   return box;
 }
 
+// A pipeline read from a Fabric workspace was the last account's; one opened from a file on this PC stays.
+onAccountChange(() => { if (plPage.pipeline?.origin?.fabric) Object.assign(plPage, { pipeline: null, selected: null, runId: null, run: null, runSelected: null }); });  // features.js
+
 async function openWorkspacePipeline(ws, p, fail) {
+  const who = workspacesWho();  // app.js
   const res = await rpc("workspace_pipeline_definition", { workspace_id: ws.id, item_id: p.item_id, name: p.name })
     .catch((err) => { fail(`Could not read ${p.name} from Fabric: ${friendlyError(err).text}`); return null; });
-  if (!res) return;
+  if (!res || workspacesWho() !== who) return;
   await openPipeline({ text: res.text }, { label: `${ws.displayName} · Fabric workspace`,
     fabric: { type: "DataPipeline", workspace_id: ws.id, item_id: p.item_id } });
 }
@@ -447,7 +451,11 @@ async function pipelineRunDialog(again = null) {
   const [notebooks, projects] = await Promise.all([
     all.some((a) => PL_NOTEBOOK_TYPES.has(a.type)) ? rpc("list_notebooks").catch(() => []) : [],
     all.some((a) => a.type === "Script") ? rpc("list_local_projects").catch(() => []) : []]);
-  if (!state.workspaces && all.some((a) => PL_DATA_TYPES.has(a.type))) state.workspaces = await rpc("list_workspaces").catch(() => null);
+  if (!state.workspaces && all.some((a) => PL_DATA_TYPES.has(a.type))) {
+    const who = workspacesWho();  // app.js: a list read for an account that has since changed isn't kept
+    const list = await rpc("list_workspaces").catch(() => null);
+    if (workspacesWho() === who) state.workspaces = list;
+  }
 
   const problem = h("p", { class: "error-text", hidden: true });
   const status = h("div", { class: "pl-check" }, loading("Checking...", "", { live: false }));

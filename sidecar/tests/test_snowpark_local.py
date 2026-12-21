@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 import re
+import socket
 import sys
 import tomllib
 from pathlib import Path
@@ -284,6 +285,8 @@ def test_the_process_has_no_route_to_snowflakes_telemetry_host_or_anywhere(sessi
         assert "no network" in r.outputs[-1]["evalue"], (code, r.outputs[-1])
 
 
+@pytest.mark.skipif(not hasattr(socket, "_fallback_socketpair"),
+                    reason="this Python has no socket._fallback_socketpair to call directly")
 def test_socketpair_over_loopback_as_on_windows_is_refused_so_asyncio_fails_closed(session):
     # On Windows socket.socketpair() is socket._fallback_socketpair: a TCP connection over AF_INET
     # loopback. Linux and macOS have a native AF_UNIX socketpair, so the Windows one is called directly.

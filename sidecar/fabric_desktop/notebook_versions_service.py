@@ -63,11 +63,16 @@ class NotebookVersionsMixin:
 
     def notebook_sync_merge(self, name: str, cells: list[dict[str, Any]], disk_stamp: str,
                             choices: dict[str, str] | None = None, lakehouse_ref: dict[str, str] | None = None,
-                            compute: str | None = None, workspace: dict[str, str] | None = None) -> dict[str, Any]:
+                            compute: str | None = None, workspace: dict[str, str] | None = None,
+                            seen_stamp: str | None = None) -> dict[str, Any]:
         """Merges the screen's ``cells`` (as of ``disk_stamp``) with the file another program saved
         since, and saves the merge once every conflict has a choice. Without one for each, nothing
-        is saved: {"resolved": False, "conflicts", "cells"} comes back, both versions in each. If the
-        file changes again meanwhile, ``changed_on_disk`` comes back as from save_notebook."""
+        is saved: {"resolved": False, "conflicts", "cells"} comes back, both versions in each.
+
+        ``seen_stamp`` is the file's stamp when the person was shown the other side. If the file
+        changed after that (saved again in VS Code), the choices were made about a version they
+        never saw, so nothing is saved: ``changed_on_disk`` comes back as from save_notebook, with
+        ``merge`` against the newer file, to be picked again."""
         base = self._sync_bases.find(name, disk_stamp)
         if base is None:
             raise ValueError("KratosForge no longer has the version both started from, so it can't merge "
@@ -75,6 +80,12 @@ class NotebookVersionsMixin:
         loaded = self.notebooks.load(name)  # type: ignore[attr-defined]
         mine = [dict(c) for c in cells]
         assign_cell_ids(mine)
+        if seen_stamp and loaded["disk_stamp"] != seen_stamp:
+            self._keep_both_sides(name, cells, lakehouse_ref, compute, workspace, False)  # the newer file, under Versions too
+            saved = datetime.fromtimestamp(self.notebooks.path(name).stat().st_mtime, timezone.utc)  # type: ignore[attr-defined]
+            merge = merge_cells(base, mine, loaded["cells"]) | {"theirs_saved_at": saved.isoformat(timespec="seconds")}
+            return {"name": name, "changed_on_disk": True, "disk_stamp": loaded["disk_stamp"], "unreadable": False,
+                    "merge": merge}
         merged = merge_cells(base, mine, loaded["cells"], choices)
         if not merged["resolved"]:
             return {"name": name, "resolved": False, "conflicts": merged["conflicts"], "cells": merged["cells"],

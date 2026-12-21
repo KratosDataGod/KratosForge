@@ -181,6 +181,7 @@ def test_cancel_and_policy_timeout_stop_the_notebooks_kernel(svc):
     assert svc.pipeline_run_cancel(rid)["cancelled"] is True
     t0 = time.monotonic()
     r = finish(svc, rid, 30)
+    # wall clock: waits on the kernel
     assert r["state"] == "cancelled" and time.monotonic() - t0 < 20
     timed = pipeline(notebook("Slow", "nb") | {"policy": {"timeout": "0.00:00:02"}})
     r = finish(svc, svc.pipeline_run_start(text=timed, notebooks={"nb": "Slow"})["run_id"], 60)

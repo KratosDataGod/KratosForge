@@ -18,7 +18,7 @@ import tempfile
 import time
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, Callable, Iterator
 
 from . import file_locks, win_paths
 
@@ -31,6 +31,16 @@ REPLACE_ATTEMPTS = 6
 REPLACE_BACKOFF = 0.05
 # Set-aside copies kept per file: the newest ones, so a file damaged again and again can't fill the disk.
 KEEP_SET_ASIDE = 5
+
+
+def damaged(message: str) -> ValueError:
+    """The ValueError for a file on disk that can't be read as what it should be (cut off, not JSON,
+    the wrong shape). It is a plain ValueError, so the app shows and logs it as before; it is marked
+    ``damaged_file`` so the local API and MCP tools answer ``failed`` for it (the request was right,
+    the file is what's wrong), where any other ValueError is ``invalid_input``."""
+    exc = ValueError(message)
+    exc.damaged_file = True  # type: ignore[attr-defined]
+    return exc
 
 
 def write_json(path: Path, data: Any, indent: int | None = 2) -> None:
@@ -51,7 +61,7 @@ def write_text(path: Path, text: str, newline: str | None = None) -> None:
                 os.fsync(f.fileno())
             replace(tmp, path)
         except BaseException:
-            Path(tmp).unlink(missing_ok=True)
+            _drop_temp(tmp)
             raise
 
 
@@ -67,8 +77,17 @@ def write_bytes(path: Path, data: bytes) -> None:
                 os.fsync(f.fileno())
             replace(tmp, path)
         except BaseException:
-            Path(tmp).unlink(missing_ok=True)
+            _drop_temp(tmp)
             raise
+
+
+def _drop_temp(tmp: str) -> None:
+    """Remove a temporary file a failed write leaves; the file it was for is unchanged. A network folder or
+    drive that went away can't remove it either: that is logged, and the write's own error is the one raised."""
+    try:
+        Path(tmp).unlink(missing_ok=True)
+    except OSError as exc:
+        _log.info("Couldn't remove the temporary file %s after a failed write: %s", tmp, exc)
 
 
 def path_too_long(exc: BaseException, path: str | os.PathLike[str], doing: str = "saved") -> OSError | None:
@@ -84,11 +103,13 @@ def path_too_long(exc: BaseException, path: str | os.PathLike[str], doing: str =
 
 @contextmanager
 def long_path_named(path: str | os.PathLike[str], doing: str = "saved") -> Iterator[None]:
-    """Raise ``path_too_long``'s error in place of an OSError from the block that it explains."""
+    """Raise ``path_too_long``'s error in place of an OSError from the block that it explains, or
+    file_locks.unavailable's for a file out of reach (OneDrive couldn't download it, a network folder
+    stopped answering, a drive was unplugged)."""
     try:
         yield
     except OSError as exc:
-        refused = path_too_long(exc, path, doing)
+        refused = path_too_long(exc, path, doing) or file_locks.unavailable_error(exc, path, doing)
         if refused is None:
             raise
         raise refused from exc
@@ -127,17 +148,45 @@ def replace(src: str | os.PathLike[str], dst: str | os.PathLike[str]) -> None:
             time.sleep(REPLACE_BACKOFF * (2 ** attempt))
 
 
-def unlink(path: str | os.PathLike[str]) -> None:
-    """Remove ``path`` if it is there, waiting out Windows refusing it (PermissionError) while a virus
-    scanner or the indexer has it open, as ``replace`` does; still refused after that, the error."""
+def rename(src: str | os.PathLike[str], dst: str | os.PathLike[str]) -> None:
+    """Rename ``src`` to ``dst`` (a file or a folder), waiting out Windows refusing it (PermissionError)
+    while a virus scanner or the indexer has the file, or a file inside the folder, open, as ``replace``
+    does: about 1.5 s, then the error, naming the file and, where Windows says, the program. Unlike
+    ``replace``, it is for a name the caller has checked is free: callers refuse a ``dst`` that exists."""
     for attempt in range(REPLACE_ATTEMPTS):
         try:
-            Path(path).unlink(missing_ok=True)
+            Path(src).rename(dst)
             return
-        except PermissionError:
-            if attempt == REPLACE_ATTEMPTS - 1:
-                raise
+        except OSError as exc:
+            if not isinstance(exc, PermissionError) or attempt == REPLACE_ATTEMPTS - 1:
+                held = file_locks.locked_error(exc, src)
+                if held is None:
+                    raise
+                raise held from exc
             time.sleep(REPLACE_BACKOFF * (2 ** attempt))
+
+
+def unlink(path: str | os.PathLike[str], missing_ok: bool = True,
+           still: Callable[[], bool] | None = None) -> bool:
+    """Remove ``path`` (if it is there, unless ``missing_ok`` is False), waiting out Windows refusing it
+    (PermissionError) while a virus scanner or the indexer has it open, as ``replace`` does: about 1.5 s,
+    then the error, naming the file and, where Windows says, the program. ``still``, when given, is
+    asked again just before every try, and False (or its error) stops the delete: a check made once
+    before the first try would no longer hold for a try 1.5 s later. True once deleted."""
+    for attempt in range(REPLACE_ATTEMPTS):
+        if still is not None and not still():
+            return False
+        try:
+            Path(path).unlink(missing_ok=missing_ok)
+            return True
+        except PermissionError as exc:
+            if attempt == REPLACE_ATTEMPTS - 1:
+                held = file_locks.locked_error(exc, path, "deleted")
+                if held is None:
+                    raise
+                raise held from exc
+            time.sleep(REPLACE_BACKOFF * (2 ** attempt))
+    raise AssertionError("unreachable: the last try returns or raises")
 
 
 def set_aside(path: Path, then: str = "it is being started again empty", keep: bool = False) -> Path:
@@ -202,12 +251,19 @@ def _prune_set_aside(path: Path, dest: Path) -> None:
 def read_text(path: Path) -> str:
     """The whole file. On Windows, opening it just as a writer swaps in a new copy (write_text) fails with
     PermissionError for a moment, so that is waited out the same way the writer waits out a reader."""
-    for attempt in range(REPLACE_ATTEMPTS - 1):
+    for attempt in range(REPLACE_ATTEMPTS):
         try:
             return path.read_text(encoding="utf-8")
-        except PermissionError:
-            time.sleep(REPLACE_BACKOFF * (2 ** attempt))
-    return path.read_text(encoding="utf-8")
+        except OSError as exc:
+            if isinstance(exc, PermissionError) and attempt < REPLACE_ATTEMPTS - 1:
+                time.sleep(REPLACE_BACKOFF * (2 ** attempt))
+                continue
+            # A OneDrive cloud-only file offline, a network folder or drive gone: said plainly.
+            away = file_locks.unavailable_error(exc, path)
+            if away is None:
+                raise
+            raise away from exc
+    raise AssertionError("unreachable")
 
 
 def read_bytes(path: str | os.PathLike[str], limit: int | None = None) -> bytes:
@@ -219,8 +275,9 @@ def read_bytes(path: str | os.PathLike[str], limit: int | None = None) -> bytes:
         try:
             with open(path, "rb") as f:
                 return f.read() if limit is None else f.read(limit)
-        except PermissionError as exc:
-            if attempt == REPLACE_ATTEMPTS - 1:
+        except OSError as exc:
+            if not isinstance(exc, PermissionError) or attempt == REPLACE_ATTEMPTS - 1:
+                # Still held, or out of reach (OneDrive couldn't download it, a share or drive went away).
                 held = file_locks.locked_error(exc, path, "read")
                 if held is None:
                     raise
@@ -229,17 +286,42 @@ def read_bytes(path: str | os.PathLike[str], limit: int | None = None) -> bytes:
     raise AssertionError("unreachable")
 
 
+def missing(exc: BaseException) -> bool:
+    """Whether ``exc`` says the file isn't there, not that it couldn't be reached: a network folder that
+    stopped answering is FileNotFoundError too (file_locks.is_unavailable), and a save made as if the file
+    were missing would replace what is in it."""
+    return isinstance(exc, FileNotFoundError) and not file_locks.is_unavailable(exc)
+
+
 def read_json(path: Path, default: Any) -> Any:
-    """The parsed file; ``default`` when it is missing or unreadable (an unreadable one is set aside first)."""
+    """The parsed file; ``default`` when it is missing or unreadable (an unreadable one is set aside first).
+    One out of reach (a network folder or drive gone, OneDrive offline) raises file_locks.unavailable's
+    error instead, so a save that follows can't replace a file it never read."""
     try:
         return json.loads(read_text(path))
-    except FileNotFoundError:
+    except FileNotFoundError as exc:
+        if not missing(exc):
+            raise
         return default
     except (ValueError, RecursionError):  # torn or not JSON (UnicodeDecodeError is a ValueError too), or nested too deep
         try:
             set_aside(path)
         except OSError as exc:
             _log.warning("%s could not be read or moved aside (%s); it is being treated as empty.", path, exc)
+        return default
+
+
+def read_store(path: Path, default: Any, for_save: bool = False) -> Any:
+    """``read_json`` for a small store that is read to show and read to change. To show, a file that
+    can't be read (held open, a network folder or drive gone, OneDrive offline) reads as ``default``,
+    logged. ``for_save`` (a save follows) raises it instead, so the save can't replace what is in a file
+    it never read; a missing file, or one set aside as unreadable, is ``default`` either way."""
+    try:
+        return read_json(path, default)
+    except (OSError, ValueError) as exc:  # ValueError: as the stores' own reads allowed for, kept
+        if for_save:
+            raise
+        _log.info("%s couldn't be read, so it is shown as empty: %s", path, exc)
         return default
 
 

@@ -1,8 +1,8 @@
 {
   "schema_version": "1.0",
   "assessed": {
-    "commit": "046f9d3ed911e370b4f29ccec85ed97dea7d130a",
-    "date": "2026-11-26",
+    "commit": "c3804c5af4b1e06e430b46fe63cf3b1912b62e13",
+    "date": "2026-12-20",
     "method": [
       "Read the source of sidecar/fabric_desktop, app/ui, app/src-tauri and .github/workflows",
       "Ran the sidecar test suite (pytest) on Linux, Python 3.13",
@@ -82,7 +82,48 @@
       "Product check 2026-11-24 23:42 at 84a36dd631772d2e33f0fb2b6b92046eddde3c47: 30 PRs merged after a73ebb71; 3 were product data, docs audit, operations or plan PRs and the other 27 were linked by title; other rows were not re-read.",
       "Product check 2026-11-25 11:42 at b4bc548d8aab6deb39a312cdf1953dbcca58d9c2: 11 PRs merged after 84a36dd6; 0 were product data, docs audit, operations or plan PRs and the other 11 were linked by title; other rows were not re-read.",
       "Product check 2026-11-25 23:42 at 9ea9dfde733609bc7c148550236a1299de59558e: 15 PRs merged after b4bc548d; 2 were product data, docs audit, operations or plan PRs and the other 13 were linked by title; other rows were not re-read.",
-      "Product check 2026-11-26 11:42 at 046f9d3ed911e370b4f29ccec85ed97dea7d130a: 7 PRs merged after 9ea9dfde; 1 were product data, docs audit, operations or plan PRs and the other 6 were linked by title; other rows were not re-read."
+      "Product check 2026-11-26 11:42 at 046f9d3ed911e370b4f29ccec85ed97dea7d130a: 7 PRs merged after 9ea9dfde; 1 were product data, docs audit, operations or plan PRs and the other 6 were linked by title; other rows were not re-read.",
+      "Product check 2026-11-26 23:42 at 7b43ff882965dacf971c4deb766e0d0538a3e0ae: 8 PRs merged after 046f9d3e; 1 was a product data, docs audit, operations or plan PR and the other 7 were linked by title; other rows were not re-read.",
+      "Product check 2026-11-27 11:42 at 3b42256479b2358a4b15369935ccc65ab7ec919e: 31 PRs merged after 7b43ff88; 1 was a product data, docs audit, operations or plan PR and the other 30 were linked by title; other rows were not re-read.",
+      "Product check 2026-11-27 23:42 at f679a9cad2e8d1ff186b8e17705a829e8a8943c2: 21 PRs merged after 3b422564; 0 were product data, docs audit, operations or plan PRs and the other 21 were linked by title; other rows were not re-read.",
+      "Product check 2026-11-28 11:42 at be5ef815c1e22924c34413cc13ea6c20b9a07a3a: 3 PRs merged after f679a9ca; 0 were product data, docs audit, operations or plan PRs and the other 3 were linked by title; other rows were not re-read.",
+      "Product check 2026-11-28 23:42 at 42631cfc54fbc73cb1b4069d4f6233911bb084cf: 11 PRs merged after be5ef815; 1 was a product data, docs audit, operations or plan PR and the other 10 were linked by title; other rows were not re-read.",
+      "Product check 2026-11-29 11:42 at 26c78c04d8672438de788d0ff1aafc944e594769: 30 PRs merged after 42631cfc; 2 were product data, docs audit, operations or plan PRs and the other 28 were linked by title; other rows were not re-read.",
+      "Product check 2026-11-29 23:42 at c8511f1bbe106e0706391d667b7fc986ea4690d4: 23 PRs merged after 26c78c04; 1 was a product data, docs audit, operations or plan PR and the other 22 were linked by title; other rows were not re-read.",
+      "Product check 2026-11-30 11:42 at e034465c3a4fd232aedb19546c756ec11c6a9cb3: 18 PRs merged after c8511f1b; 1 was a product data, docs audit, operations or plan PR and the other 17 were linked by title; other rows were not re-read.",
+      "Product check 2026-11-30 23:42 at ba0bcac763f92ff3c79b55d58c61a6b1bbc005f8: 15 PRs merged after e034465c; 2 were product data, docs audit, operations or plan PRs and the other 13 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-01 11:42 at ef315da82b30fd0cc98a6d16040ec835e8a5cf66: 37 PRs merged after ba0bcac7; 3 were product data, docs audit, operations or plan PRs and the other 34 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-01 23:42 at e19d5e2db8d9c70f91ca69535fde4f0ca8e388ab: 26 PRs merged after ef315da8; 1 was a product data, docs audit, operations or plan PR and the other 25 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-02 11:42 at d5980e9d3d6b8af35b561183bfc87069652f7803: 13 PRs merged after e19d5e2d; 1 was a product data, docs audit, operations or plan PR and the other 12 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-02 23:42 at 9ef36fe6a5fa318629d9fbdb2738e492350d723e: 9 PRs merged after d5980e9d; 1 was a product data, docs audit, operations or plan PR and the other 8 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-03 11:42 at be20c20336638c9419a887545988bfcf1f24254f: 14 PRs merged after 9ef36fe6; 1 was a product data, docs audit, operations or plan PR and the other 13 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-03 23:42 at aa25ca38e070c167a3532bdc78d0306a4614d7ca: 19 PRs merged after be20c203; 1 was a product data, docs audit, operations or plan PR and the other 18 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-04 11:42 at afdd92f36188997b171bc7c02f6ce5632cb255e9: 15 PRs merged after aa25ca38; 1 was a product data, docs audit, operations or plan PR and the other 14 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-04 23:42 at 542d5a41bd4dd481e06cf87f7e0cf0833938092c: 1 PRs merged after afdd92f3; 0 were product data, docs audit, operations or plan PRs and the other 1 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-05 23:42 at d126dc081886988889916ab6cecf99c03e7de2ee: 30 PRs merged after 542d5a41; 0 were product data, docs audit, operations or plan PRs and the other 30 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-06 23:42 at 5d5a87c0e7552e872028a6ecf2aee4b672615424: 37 PRs merged after d126dc08; 1 was a product data, docs audit, operations or plan PR and the other 36 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-07 11:42 at 40082b8f3109a12e1913c5b1177f8f30391c6b19: 29 PRs merged after 5d5a87c0; 1 was a product data, docs audit, operations or plan PR and the other 28 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-07 23:42 at bf801dd786d5c3b5ad24817e9e863d62826a0ea5: 34 PRs merged after 40082b8f; 1 was a product data, docs audit, operations or plan PR and the other 33 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-08 11:42 at c4b71696b74cbe691ddce185cd2d89b788a94bae: 27 PRs merged after bf801dd7; 4 were product data, docs audit, operations or plan PRs and the other 23 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-08 23:42 at aff1deb3b8b0c3d9fc65954ea6b8a54e5fe4bda3: 24 PRs merged after c4b71696; 1 was a product data, docs audit, operations or plan PR and the other 23 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-09 11:42 at 2251880db35b4f92d56b95c2337aaa44591090be: 8 PRs merged after aff1deb3; 1 was a product data, docs audit, operations or plan PR and the other 7 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-09 23:42 at 5957f56e43276426eaf628593fd972960598ee9a: 2 PRs merged after 2251880d; 1 was a product data, docs audit, operations or plan PR and the other 1 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-10 11:42 at 1af5fa7ea8e123de72e6be39fcc9247aa6e18082: 13 PRs merged after 5957f56e; 1 was a product data, docs audit, operations or plan PR and the other 12 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-10 23:42 at 6cd02f86110d4377dad59b9614eab7d2d2a58a0f: 10 PRs merged after 1af5fa7e; 1 was a product data, docs audit, operations or plan PR and the other 9 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-11 11:42 at 7ed22afcadbc7348d1b6b1adf939bb2eb468b051: 5 PRs merged after 6cd02f86; 0 were product data, docs audit, operations or plan PRs and the other 5 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-11 23:42 at 56edebf6704a4aa02acea64976841bbca9fdae5b: 15 PRs merged after 7ed22afc; 1 was a product data, docs audit, operations or plan PR and the other 14 were linked by title; six inventory rows were added for WR-904 (FEAT-DEV-05, FEAT-DEV-06, FEAT-FAB-14, FEAT-ADM-12, FEAT-ADM-13, FEAT-META-20) from their code, docs and tests run here; other rows were not re-read.",
+      "Product check 2026-12-12 11:42 at b5de4a5f350f8c07e7f15f2b0a0e29cd65489b73: 15 PRs merged after 56edebf6; 0 were product data, docs audit, operations or plan PRs and the other 15 were linked by title; the commercial catalog (#3880, WR-900 to WR-903) has no backlog item yet and was not linked; other rows were not re-read.",
+      "Product check 2026-12-12 23:42 at 44fd43476bc4dce30b3a8a3383ef044ff0e3fbb9: 22 PRs merged after b5de4a5f; 1 was a product data, docs audit, operations or plan PR and the other 21 were linked by title; PB-142 (commercialization) was added on Chris's master prompt of 2026-12-11; other rows were not re-read.",
+      "Product check 2026-12-13 11:42 at a54921312d8d4ee793db78f6767ff4f82632434f: 2 PRs merged after 44fd4347; 0 were product data, docs audit, operations or plan PRs and the other 2 were linked by title;  other rows were not re-read.",
+      "Product check 2026-12-13 23:42 at 99893e0894509b40f2b2466372cb29d2e9f00c44: 15 PRs merged after a5492131; 1 was a product data, docs audit, operations or plan PR and the other 14 were linked by title;  other rows were not re-read.",
+      "Product check 2026-12-14 23:42 (the 12-14 11:42 check found main unchanged) at bad58eec02ff50cad4d9ecc605e49dd0af6aaad0: 24 PRs merged after 99893e08; 2 were product data, docs audit, operations or plan PRs and the other 22 were linked by title; the PB-041 live read of 12-10 and the PB-115 live run of 12-14 were recorded; other rows were not re-read.",
+      "Product check 2026-12-15 11:42 at 7daff5887bd90cd27e2510459e7f0ba9d18ec376: 20 PRs merged after bad58eec; 1 was a product data, docs audit, operations or plan PR and the other 19 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-15 23:42 at 3b3c2bf93e25eeba8d5cc8af7713ab99085b48e5: 10 PRs merged after 7daff588; 1 was a product data, docs audit, operations or plan PR and the other 9 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-16 11:42 at 780f9a182a23bf4bd36740806d33a924fbe154d3: 10 PRs merged after 3b3c2bf9; 1 was a product data, docs audit, operations or plan PR and the other 9 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-16 23:42 at c31b8fb6d8f864885e13e73e98a9a0df438041b5: 9 PRs merged after 780f9a18; 1 was a product data, docs audit, operations or plan PR and the other 8 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-17 11:42 at 4184072df52a3578f5a323c2380ea701c4dd90fb: 3 PRs merged after c31b8fb6; 1 was a product data, docs audit, operations or plan PR and the other 2 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-19 23:42 (the checks from 12-17 23:42 to 12-19 11:42 found main unchanged) at 8d77c92e0505fb799ba2148515b913e5fb55b1f3: 7 PRs merged after 4184072d; 2 were product data, docs audit, operations or plan PRs and the other 5 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-20 11:42 at c3804c5af4b1e06e430b46fe63cf3b1912b62e13: 24 PRs merged after 8d77c92e; 3 were product data, docs audit, operations or plan PRs and the other 21 were linked by title; other rows were not re-read."
     ],
     "test_run": "At b7b04cc: sidecar 656 passed, 2 skipped; UI 23 passed. At 9715e28: sidecar 1405 passed, 2 skipped (428 s); UI 51 passed; browser tests not run (Playwright not installed); Rust not run (build fails on Linux, and CI has no cargo test). At be3e45b: sidecar 3926 passed, 74 skipped (1,066 s, Linux, Python 3.13); UI 285 browser tests passed (Playwright, Chromium); ui.test.cjs passed At 524e6a3: CI run 2235 on main passed every job (engine pytest, ui.test.cjs, browser tests in headless Chromium, cargo test); here, ui.test.cjs passed 284 of 284 (Linux, Node 22). At bb084c6 (2026-10-26): CI on main runs the merged PRs' tests; not re-run here."
   },
@@ -345,7 +386,35 @@
         3312,
         3319,
         3321,
-        3325
+        3325,
+        3363,
+        3379,
+        3380,
+        3383,
+        3405,
+        3406,
+        3443,
+        3450,
+        3485,
+        3486,
+        3502,
+        3503,
+        3517,
+        3520,
+        3526,
+        3630,
+        3631,
+        3678,
+        3722,
+        3737,
+        3769,
+        3773,
+        3782,
+        3793,
+        3794,
+        3801,
+        3962,
+        3971
       ]
     },
     {
@@ -560,7 +629,8 @@
         2603,
         2684,
         2809,
-        2936
+        2936,
+        3420
       ]
     },
     {
@@ -729,7 +799,20 @@
         1932,
         1935,
         1937,
-        2286
+        2286,
+        3364,
+        3378,
+        3439,
+        3488,
+        3504,
+        3562,
+        3650,
+        3672,
+        3775,
+        3776,
+        3789,
+        3798,
+        3815
       ],
       "workstream": "Enterprise readiness (FD-139)",
       "next_action": "Fix the automated audit's findings (#905), then run the Narrator and keyboard pass on Windows (PB-063 part 2).",
@@ -807,6 +890,7 @@
         1685,
         2258,
         2305,
+        2419,
         2569,
         2577,
         2585
@@ -1035,7 +1119,9 @@
         2457,
         2599,
         3027,
-        3182
+        3182,
+        3356,
+        3714
       ]
     },
     {
@@ -1065,6 +1151,16 @@
           "kind": "report",
           "ref": "docs/platforms.md#live-runs",
           "note": "2026-10-29 KUDP comparison on a Trial capacity test workspace: sign-in, workspace and lakehouse listing, 10 Spark SQL queries in one Fabric Spark session compared with DuckDB (8 match; 2 differ, one fixed by #1144)"
+        },
+        {
+          "kind": "code",
+          "ref": "sidecar/fabric_desktop/claims.py",
+          "note": "Continuous access evaluation for sign-in, behind Preview (#2417) on main at ba0bcac7"
+        },
+        {
+          "kind": "test",
+          "ref": "sidecar/tests/test_continuous_access.py",
+          "note": "Claims challenges and Preview gating (#2417) on main at ba0bcac7"
         }
       ],
       "source": [
@@ -1090,7 +1186,8 @@
         42,
         111,
         1082,
-        1410
+        1410,
+        2417
       ],
       "issues": [
         96
@@ -1525,7 +1622,14 @@
         2524,
         2733,
         2739,
-        3059
+        3059,
+        3652,
+        3654,
+        3673,
+        3675,
+        3676,
+        3697,
+        3703
       ]
     },
     {
@@ -2104,6 +2208,12 @@
       "next_action": "Owned by the Git-native program (Phase 3, FD-120); reuse metadata promote gates.",
       "backlog": [
         "PB-041"
+      ],
+      "prs": [
+        3838,
+        3843,
+        3886,
+        3907
       ]
     },
     {
@@ -2832,7 +2942,97 @@
         3320,
         3328,
         3329,
-        3338
+        3338,
+        3354,
+        3357,
+        3362,
+        3368,
+        3372,
+        3373,
+        3382,
+        3384,
+        3386,
+        3387,
+        3393,
+        3395,
+        3397,
+        3400,
+        3412,
+        3427,
+        3432,
+        3433,
+        3435,
+        3451,
+        3457,
+        3462,
+        3463,
+        3464,
+        3496,
+        3511,
+        3528,
+        3538,
+        3546,
+        3550,
+        3552,
+        3559,
+        3565,
+        3569,
+        3570,
+        3571,
+        3583,
+        3584,
+        3586,
+        3588,
+        3593,
+        3595,
+        3600,
+        3603,
+        3606,
+        3608,
+        3609,
+        3615,
+        3619,
+        3637,
+        3656,
+        3660,
+        3668,
+        3696,
+        3717,
+        3724,
+        3741,
+        3749,
+        3762,
+        3763,
+        3764,
+        3767,
+        3768,
+        3772,
+        3780,
+        3813,
+        3845,
+        3874,
+        3875,
+        3894,
+        3902,
+        3911,
+        3915,
+        3918,
+        3923,
+        3927,
+        3934,
+        3939,
+        3944,
+        3945,
+        3947,
+        3955,
+        3958,
+        3967,
+        3970,
+        3977,
+        4035,
+        4039,
+        4041,
+        4044
       ]
     },
     {
@@ -3166,7 +3366,10 @@
       ],
       "prs": [
         68,
-        1298
+        1298,
+        3726,
+        3840,
+        4015
       ],
       "workstream": "Prove",
       "next_action": "Add UI to declare depends_on (engine reads it, no UI sets it); mark stale on a new Delta version.",
@@ -3217,7 +3420,8 @@
       ],
       "prs": [
         65,
-        1332
+        1332,
+        3808
       ],
       "workstream": "Prove",
       "next_action": "Add the entry point from a lakehouse table (plan Stage 3).",
@@ -3465,7 +3669,39 @@
         3230,
         3242,
         3248,
-        3274
+        3250,
+        3274,
+        3304,
+        3361,
+        3391,
+        3431,
+        3437,
+        3445,
+        3446,
+        3447,
+        3453,
+        3638,
+        3649,
+        3658,
+        3701,
+        3746,
+        3835,
+        3836,
+        3850,
+        3857,
+        3860,
+        3862,
+        3863,
+        3865,
+        3871,
+        3964,
+        3965,
+        3968,
+        3974,
+        4030,
+        4032,
+        4034,
+        4038
       ],
       "workstream": "SQL development sprint",
       "next_action": "SQL editor rows are tracked by the warehouse program now (WH-08 Messages and Chart merged).",
@@ -3822,7 +4058,8 @@
         819,
         822,
         829,
-        1457
+        1457,
+        3728
       ],
       "workstream": "Prove (FD-112)",
       "next_action": "Chris's SF1 local run is 65 s vs 101 s before (1.9x); keep the benchmark and retire correctness checks into Prove (PB-076).",
@@ -4134,7 +4371,9 @@
         2144,
         2145,
         2434,
-        2486
+        2486,
+        3497,
+        3521
       ],
       "workstream": "Staged roadmap (FD-114)",
       "next_action": "Build the run dialog (mockup first) and vacuum orphan files after a stopped batch (FD-114).",
@@ -4508,7 +4747,9 @@
         748,
         788,
         1755,
-        3343
+        3343,
+        3495,
+        3969
       ]
     },
     {
@@ -4683,7 +4924,15 @@
         76,
         124,
         2949,
-        3156
+        3156,
+        3221,
+        3402,
+        3591,
+        3917,
+        3941,
+        4026,
+        4028,
+        4029
       ],
       "workstream": "Staged roadmap (FD-128)",
       "next_action": "Implementation review of PR #124.",
@@ -5065,6 +5314,10 @@
       "next_action": "Owned by the governance foundation thread; complement Fabric's sensitivity labels, don't duplicate them.",
       "backlog": [
         "PB-060"
+      ],
+      "prs": [
+        3777,
+        3778
       ]
     },
     {
@@ -5188,7 +5441,13 @@
         3131,
         3137,
         3146,
-        3169
+        3169,
+        3214,
+        3424,
+        3662,
+        3695,
+        3784,
+        3811
       ],
       "next_action": "Blocked only by a live tenant run (WR-502, 2026-11-09): setup, the UDF executing_user and T-SQL on a tenant (platform.md lists these unverified).",
       "backlog": [
@@ -6031,7 +6290,10 @@
         3009,
         3049,
         3244,
-        3259
+        3259,
+        3353,
+        3374,
+        3461
       ],
       "workstream": "Workloads (FD-123)",
       "next_action": "Simplified incident management (PB-105) builds on these incidents; implementation review of PRs #125 and #127",
@@ -6204,7 +6466,22 @@
         2428,
         2468,
         2593,
-        2607
+        2607,
+        3303,
+        3410,
+        3411,
+        3626,
+        3643,
+        3694,
+        3708,
+        3715,
+        3738,
+        3786,
+        3799,
+        3891,
+        3966,
+        3975,
+        3980
       ],
       "workstream": "Administration and FinOps sprint (FINOPS-001)",
       "next_action": "Calibrate against the Capacity Metrics app and label every number (PB-050)",
@@ -6373,7 +6650,8 @@
       "prs": [
         95,
         687,
-        706
+        706,
+        3963
       ],
       "workstream": "Enterprise readiness (FD-131b)",
       "next_action": "Implementation review of PR #95",
@@ -6739,7 +7017,9 @@
         2167,
         2199,
         3306,
-        3322
+        3322,
+        3365,
+        3385
       ]
     },
     {
@@ -6843,7 +7123,10 @@
         3071,
         3087,
         3175,
-        3342
+        3235,
+        3342,
+        3419,
+        3456
       ],
       "workstream": "Bring your own AI integration",
       "next_action": "Finish the client checklist on Windows with a Fabric sign-in for each named AI tool (PB-096); HD-006 and HD-014 harden approvals and workspace limits",
@@ -7539,7 +7822,7 @@
     {
       "id": "FEAT-NB-20",
       "name": "Format code in notebooks",
-      "description": "Format a cell or the whole notebook: Python in Black's style with ruff, %%sql cells as Format SQL lays them out.",
+      "description": "Format a cell or the whole notebook: Python in Black's style with ruff, and %%sql and %%tsql cells as Format SQL lays them out.",
       "pillar": "Local development",
       "category": "Developer Experience and Productivity",
       "status": "Implemented",
@@ -7568,13 +7851,14 @@
         "docs/notebook-editor/format-code.md"
       ],
       "ui": {
-        "surface": "Notebook Edit tab > Format cell, Format notebook",
+        "surface": "Notebook: Format button on each code cell; Edit and Home tabs > Format notebook; cell ··· menu > Format cell",
         "preview": false
       },
       "prs": [
         470,
         486,
-        491
+        491,
+        2578
       ],
       "workstream": "Notebook editor",
       "next_action": "Implementation review of PR #470, #486, #491."
@@ -8345,7 +8629,26 @@
         3264,
         3275,
         3305,
-        3317
+        3317,
+        3367,
+        3376,
+        3389,
+        3394,
+        3417,
+        3425,
+        3448,
+        3475,
+        3494,
+        3514,
+        3524,
+        3530,
+        3627,
+        3639,
+        3686,
+        3699,
+        3709,
+        3719,
+        3723
       ],
       "workstream": "Optimize central lakehouse (PB-104)",
       "next_action": "Blocked only by a live tenant run (WR-502, 2026-11-09): Optimize's central lakehouse set up on a tenant.",
@@ -8403,7 +8706,11 @@
         2934,
         2955,
         3229,
-        3277
+        3277,
+        3401,
+        3438,
+        3633,
+        3646
       ],
       "workstream": "Developer profile",
       "next_action": "Proof Forged from Prove, Journey and Achievements tabs (KF-DX-002); implementation review of #598."
@@ -8695,7 +9002,10 @@
         3171,
         3172,
         3188,
+        3215,
+        3219,
         3238,
+        3245,
         3266,
         3285,
         3316,
@@ -8703,7 +9013,145 @@
         3324,
         3331,
         3337,
-        3339
+        3339,
+        3366,
+        3371,
+        3377,
+        3388,
+        3390,
+        3418,
+        3422,
+        3423,
+        3429,
+        3430,
+        3440,
+        3468,
+        3469,
+        3471,
+        3476,
+        3479,
+        3489,
+        3490,
+        3493,
+        3498,
+        3499,
+        3513,
+        3515,
+        3519,
+        3531,
+        3532,
+        3533,
+        3537,
+        3540,
+        3543,
+        3544,
+        3545,
+        3547,
+        3556,
+        3557,
+        3563,
+        3567,
+        3568,
+        3573,
+        3575,
+        3579,
+        3580,
+        3582,
+        3585,
+        3587,
+        3590,
+        3592,
+        3594,
+        3596,
+        3602,
+        3607,
+        3610,
+        3620,
+        3634,
+        3644,
+        3647,
+        3651,
+        3659,
+        3669,
+        3684,
+        3687,
+        3711,
+        3729,
+        3731,
+        3753,
+        3755,
+        3787,
+        3802,
+        3818,
+        3823,
+        3827,
+        3833,
+        3834,
+        3848,
+        3849,
+        3851,
+        3853,
+        3854,
+        3855,
+        3856,
+        3859,
+        3861,
+        3864,
+        3867,
+        3870,
+        3872,
+        3873,
+        3876,
+        3877,
+        3878,
+        3879,
+        3896,
+        3897,
+        3910,
+        3913,
+        3919,
+        3920,
+        3924,
+        3925,
+        3928,
+        3929,
+        3930,
+        3931,
+        3932,
+        3935,
+        3949,
+        3950,
+        3956,
+        3961,
+        3973,
+        3976,
+        3982,
+        3983,
+        3985,
+        3986,
+        3988,
+        3989,
+        3993,
+        3994,
+        3996,
+        3997,
+        3999,
+        4000,
+        4002,
+        4003,
+        4005,
+        4006,
+        4007,
+        4009,
+        4012,
+        4013,
+        4016,
+        4017,
+        4019,
+        4020,
+        4031,
+        4045,
+        4047
       ],
       "workstream": "Fabric and Databricks unified development",
       "next_action": "Screens after a mockup; never install databricks-connect into the engine (ADR-004).",
@@ -8867,7 +9315,14 @@
         3347,
         3349,
         3350,
-        3351
+        3351,
+        3369,
+        3370,
+        3392,
+        3441,
+        3442,
+        3632,
+        3682
       ],
       "workstream": "TMDL and OSI semantic model conversion",
       "limitations": [
@@ -8943,7 +9398,9 @@
         1818,
         2913,
         3210,
-        3218
+        3218,
+        3257,
+        3409
       ],
       "workstream": "Enterprise governance foundation; Best Practice Analyzer (checkers)",
       "limitations": [
@@ -9071,7 +9528,11 @@
         2422,
         2481,
         2531,
-        2923
+        2923,
+        3413,
+        3622,
+        3743,
+        3761
       ],
       "workstream": "Bring VS Code developers to KratosForge",
       "limitations": [
@@ -9243,6 +9704,7 @@
         2229,
         2238,
         2244,
+        2245,
         2247,
         2257,
         2265,
@@ -9277,7 +9739,30 @@
         3239,
         3256,
         3302,
-        3335
+        3335,
+        3355,
+        3360,
+        3404,
+        3428,
+        3436,
+        3505,
+        3507,
+        3612,
+        3613,
+        3614,
+        3617,
+        3625,
+        3648,
+        3666,
+        3667,
+        3671,
+        3727,
+        3752,
+        3788,
+        3804,
+        3805,
+        3822,
+        3830
       ],
       "backlog": [
         "PB-119",
@@ -9315,6 +9800,386 @@
           "note": "Passed at 02118fa4 in the 2026-10-29 23:42 product check"
         }
       ]
+    },
+    {
+      "id": "FEAT-EXT-07",
+      "name": "Mobile companion",
+      "description": "A phone companion that shows what is running and what ran on this PC and can start allowed runs, paired over an encrypted (Noise) channel on the LAN, with a LAN-only relay PoC and no cloud resources.",
+      "pillar": "Local development",
+      "category": "Extensibility, APIs, CLI, and MCP",
+      "status": "Implemented but Not Exposed",
+      "verification": "Unverified",
+      "evidence": [
+        {
+          "kind": "test",
+          "ref": "sidecar/tests/test_companion_feed.py",
+          "note": "MC-001 read-only run feed (#3408) on main at 26c78c04; CI on main runs it"
+        }
+      ],
+      "source": [
+        "sidecar/fabric_desktop/companion/",
+        "sidecar/fabric_desktop/companion_service.py",
+        "app/ui/companion.js",
+        "mobile/"
+      ],
+      "tests": [
+        "sidecar/tests/test_companion_feed.py",
+        "sidecar/tests/test_companion_channel.py",
+        "sidecar/tests/test_companion_listener.py",
+        "sidecar/tests/test_companion_noise.py",
+        "sidecar/tests/test_companion_golden.py",
+        "sidecar/tests/test_companion_netprofile.py",
+        "app/tests/browser/companion-settings.test.cjs"
+      ],
+      "docs": [
+        "docs/product/mobile-companion-plan.md",
+        "docs/product/mobile-companion-backlog.md"
+      ],
+      "ui": {
+        "surface": "Settings > Mobile companion tab, shown only when the engine's developer flag is on; phone screens in Expo Go",
+        "preview": false
+      },
+      "limitations": [
+        "Behind an off-by-default developer flag (#3491): Chris's PC and phone only",
+        "Relay runs on the LAN only; any cloud relay or cost needs the product owner's go",
+        "Not yet tried on Windows with a real phone"
+      ],
+      "workstream": "Mobile companion",
+      "next_action": "Chris's own PoC trial on his PC and phone; then decide on the cloud relay (needs his go).",
+      "backlog": [
+        "PB-141"
+      ],
+      "prs": [
+        3194,
+        3408,
+        3491,
+        3629,
+        3683
+      ]
+    },
+    {
+      "id": "FEAT-DEV-05",
+      "name": "Academy",
+      "description": "Certification packs over Learn: DP-700 and Databricks exercises graded in a sandbox on this PC, practice and simulated exams with review, hints and explanations, and a readiness view per exam domain.",
+      "pillar": "Local development",
+      "category": "Developer Experience and Productivity",
+      "status": "Implemented",
+      "verification": "Partially Verified",
+      "evidence": [
+        {
+          "kind": "test",
+          "ref": "sidecar/tests/test_academy_exercises.py",
+          "note": "Academy engine: 170 passed at 56edebf6 in the 2026-12-11 23:42 product check (test_academy_exercises.py, test_academy_exam_service.py, test_academy_offline.py)"
+        },
+        {
+          "kind": "test",
+          "ref": "app/tests/browser/academy.test.cjs",
+          "note": "8 passed at 56edebf6 in the 2026-12-11 23:42 product check"
+        },
+        {
+          "kind": "doc",
+          "ref": "docs/product/reviews/PB-128-academy.md",
+          "note": "PB-128 accepted with documented limits by Chris, 2026-12-09"
+        }
+      ],
+      "source": [
+        "sidecar/fabric_desktop/academy/",
+        "sidecar/fabric_desktop/academy_service.py",
+        "sidecar/fabric_desktop/academy_exam_service.py",
+        "app/ui/academy.js",
+        "app/ui/academy-assessments.js"
+      ],
+      "tests": [
+        "sidecar/tests/test_academy_exercises.py",
+        "sidecar/tests/test_academy_exam_service.py",
+        "sidecar/tests/test_academy_offline.py",
+        "app/tests/browser/academy.test.cjs",
+        "app/tests/browser/academy-assessments.test.cjs"
+      ],
+      "docs": [
+        "docs/academy/README.md",
+        "docs/academy/dp-700-coverage.md",
+        "docs/academy/fabric-gaps.md"
+      ],
+      "ui": {
+        "surface": "Academy (bottom of the left rail)",
+        "preview": true
+      },
+      "limitations": [
+        "No Fabric-verified checks (ACD-014 in docs/academy/backlog.md)",
+        "No local KQL engine: KQL objectives are covered by questions and simulated exercises only",
+        "Exams are simulations, labelled as such"
+      ],
+      "workstream": "Academy program",
+      "backlog": [
+        "PB-128"
+      ],
+      "next_action": "The DP-600 Academy program extends it; Fabric-verified checks (ACD-014) and a Kusto emulator need Chris's go.",
+      "prs": [
+        3700,
+        4010,
+        4022
+      ]
+    },
+    {
+      "id": "FEAT-FAB-14",
+      "name": "App Studio",
+      "description": "Describe an app or start from a template, edit it visually or with your own AI model as patch operations on one application specification, preview it with sample numbers, keep every version, and publish it to Fabric.",
+      "pillar": "Enterprise services",
+      "category": "Fabric Integration and Deployment",
+      "status": "Implemented",
+      "verification": "Partially Verified",
+      "evidence": [
+        {
+          "kind": "test",
+          "ref": "sidecar/tests/test_appstudio.py",
+          "note": "App Studio engine: 103 passed at 56edebf6 in the 2026-12-11 23:42 product check (test_appstudio.py, test_appstudio_service.py, test_appstudio_publish.py)"
+        },
+        {
+          "kind": "test",
+          "ref": "app/tests/browser/appstudio.test.cjs",
+          "note": "6 passed at 56edebf6 in the 2026-12-11 23:42 product check"
+        }
+      ],
+      "source": [
+        "sidecar/fabric_desktop/appstudio/",
+        "sidecar/fabric_desktop/appstudio_service.py",
+        "sidecar/fabric_desktop/appstudio_ai_service.py",
+        "app/ui/appstudio.js",
+        "app/ui/appstudio-ai.js",
+        "app/ui/appstudio-fabric.js"
+      ],
+      "tests": [
+        "sidecar/tests/test_appstudio.py",
+        "sidecar/tests/test_appstudio_service.py",
+        "sidecar/tests/test_appstudio_publish.py",
+        "app/tests/browser/appstudio.test.cjs",
+        "app/tests/browser/appstudio-publish.test.cjs"
+      ],
+      "docs": [
+        "docs/app-studio.md",
+        "docs/architecture/app-studio.md",
+        "docs/app-studio/program/current-state.md"
+      ],
+      "ui": {
+        "surface": "Create > Applications > App Studio",
+        "preview": true
+      },
+      "limitations": [
+        "A live publish to a Fabric workspace was not observed in this assessment",
+        "AI edits need the person's own model connection"
+      ],
+      "workstream": "App Studio program",
+      "backlog": [
+        "PB-127"
+      ],
+      "next_action": "Live publish on kf_tenant_test, then the acceptance card."
+    },
+    {
+      "id": "FEAT-ADM-12",
+      "name": "Fabric Excellence Assessment",
+      "description": "Scores one workspace against versioned controls in ten dimensions from read-only evidence (items, definitions, job history, roles, capacities, lakehouse properties, Git), with findings, plans, exceptions and trends; a failed critical control caps the rating.",
+      "pillar": "Enterprise services",
+      "category": "Enterprise Administration and FinOps",
+      "status": "Implemented",
+      "verification": "Partially Verified",
+      "evidence": [
+        {
+          "kind": "test",
+          "ref": "sidecar/tests/test_excellence.py",
+          "note": "FEA engine: 82 passed at 56edebf6 in the 2026-12-11 23:42 product check (test_excellence.py, test_excellence_catalog.py)"
+        },
+        {
+          "kind": "test",
+          "ref": "app/tests/browser/optimize-excellence.test.cjs",
+          "note": "4 passed at 56edebf6 in the 2026-12-11 23:42 product check"
+        }
+      ],
+      "source": [
+        "sidecar/fabric_desktop/excellence/",
+        "sidecar/fabric_desktop/excellence_service.py",
+        "app/ui/optimize-excellence.js"
+      ],
+      "tests": [
+        "sidecar/tests/test_excellence.py",
+        "sidecar/tests/test_excellence_catalog.py",
+        "app/tests/browser/optimize-excellence.test.cjs"
+      ],
+      "docs": [
+        "docs/optimize/excellence-assessment.md",
+        "docs/optimize/excellence-api-matrix.md",
+        "docs/product/fabric-excellence-assessment-plan.md"
+      ],
+      "ui": {
+        "surface": "Optimize > Assessment > Excellence",
+        "preview": true
+      },
+      "limitations": [
+        "Reads only; a run against a live workspace was not observed in this assessment"
+      ],
+      "workstream": "Fabric Excellence Assessment",
+      "backlog": [
+        "PB-138"
+      ],
+      "next_action": "Owned by the FEA thread; a live read on kf_tenant_test needs Chris's go."
+    },
+    {
+      "id": "FEAT-ADM-13",
+      "name": "Enterprise Savings Intelligence",
+      "description": "Savings computed only from measured runs: an attribution waterfall of avoided CU, accruals as ledger events, baselines, corrections, headroom, pricing per platform and exports; Compare platforms puts one workload's measured cost side by side.",
+      "pillar": "Enterprise services",
+      "category": "Enterprise Administration and FinOps",
+      "status": "Partially Implemented",
+      "verification": "Partially Verified",
+      "evidence": [
+        {
+          "kind": "test",
+          "ref": "sidecar/tests/test_savings_attribution.py",
+          "note": "Savings engine: 74 passed at 56edebf6 in the 2026-12-11 23:42 product check (test_savings_attribution.py, test_savings_accruals.py, test_compare_service.py)"
+        },
+        {
+          "kind": "test",
+          "ref": "app/tests/browser/platform-compare.test.cjs",
+          "note": "11 passed at 56edebf6 in the 2026-12-11 23:42 product check"
+        },
+        {
+          "kind": "code",
+          "ref": "sidecar/fabric_desktop/savings/",
+          "note": "Only Compare platforms (compare_service.py, compare_store.py) and the Excellence pricing check (excellence/verification.py) use the savings package; the ledger has no screen of its own"
+        }
+      ],
+      "source": [
+        "sidecar/fabric_desktop/savings/",
+        "sidecar/fabric_desktop/compare_service.py",
+        "sidecar/fabric_desktop/compare_store.py",
+        "app/ui/platform-compare.js"
+      ],
+      "tests": [
+        "sidecar/tests/test_savings_attribution.py",
+        "sidecar/tests/test_savings_accruals.py",
+        "sidecar/tests/test_compare_service.py",
+        "app/tests/browser/platform-compare.test.cjs"
+      ],
+      "docs": [
+        "docs/product/enterprise-savings-intelligence-plan.md",
+        "docs/product/savings-reporting-schema.md"
+      ],
+      "ui": {
+        "surface": "Optimize > Cost and savings > Compare platforms",
+        "preview": true
+      },
+      "limitations": [
+        "The savings ledger (attribution, accruals, realized savings) is engine only",
+        "Never shows a saving it did not measure"
+      ],
+      "workstream": "Enterprise Savings Intelligence",
+      "backlog": [
+        "PB-137"
+      ],
+      "next_action": "Owned by the ESI thread; a ledger view needs a mockup and Chris's tap."
+    },
+    {
+      "id": "FEAT-META-20",
+      "name": "Semantic model analysis",
+      "description": "Compares semantic definitions (TMSL, TMDL, Apache Ossie, Semantic View): structural and property parity (L1, L2), measures run on the same generated data (L3), a compatibility matrix per target, and what changed between two versions.",
+      "pillar": "Enterprise services",
+      "category": "Fabric Integration and Deployment",
+      "status": "Implemented but Not Exposed",
+      "verification": "Partially Verified",
+      "evidence": [
+        {
+          "kind": "test",
+          "ref": "sidecar/tests/test_semantic_parity.py",
+          "note": "Semantic analysis engine: 207 passed at 56edebf6 in the 2026-12-11 23:42 product check (test_semantic_parity.py, test_semantic_parity_l3.py, test_semantic_matrix.py, test_ossie_compare.py)"
+        },
+        {
+          "kind": "code",
+          "ref": "sidecar/fabric_desktop/semantic_parity.py",
+          "note": "No engine method or screen calls parity, the matrix or version compare yet"
+        }
+      ],
+      "source": [
+        "sidecar/fabric_desktop/semantic_parity.py",
+        "sidecar/fabric_desktop/semantic_parity_l3.py",
+        "sidecar/fabric_desktop/semantic_matrix.py",
+        "sidecar/fabric_desktop/ossie_compare.py"
+      ],
+      "tests": [
+        "sidecar/tests/test_semantic_parity.py",
+        "sidecar/tests/test_semantic_parity_l3.py",
+        "sidecar/tests/test_semantic_matrix.py",
+        "sidecar/tests/test_ossie_compare.py"
+      ],
+      "docs": [
+        "docs/product/semantic-engineering-plan.md",
+        "docs/semantic-model-ossie.md"
+      ],
+      "ui": {
+        "surface": "None (engine only)",
+        "preview": false
+      },
+      "limitations": [
+        "Engine only: no screen yet",
+        "L3 runs SQL measures only"
+      ],
+      "workstream": "Semantic engineering (TMDL thread)",
+      "backlog": [
+        "PB-110"
+      ],
+      "depends_on": [
+        "FEAT-META-19"
+      ],
+      "next_action": "Owned by the TMDL thread; a screen needs a mockup and Chris's tap."
+    },
+    {
+      "id": "FEAT-DEV-06",
+      "name": "Ranks",
+      "description": "Thirteen ranks earned only from work verified on this PC (Learn exercises and lessons, clean Validate runs, fixes checked with Compare, achievements), shown as tiers with art on Profile; the rank is the profile's title.",
+      "pillar": "Local development",
+      "category": "Developer Experience and Productivity",
+      "status": "Implemented",
+      "verification": "Partially Verified",
+      "evidence": [
+        {
+          "kind": "test",
+          "ref": "sidecar/tests/test_ranks.py",
+          "note": "21 passed at 56edebf6 in the 2026-12-11 23:42 product check"
+        },
+        {
+          "kind": "test",
+          "ref": "app/tests/browser/profile.test.cjs",
+          "note": "10 passed at 56edebf6 in the 2026-12-11 23:42 product check"
+        }
+      ],
+      "source": [
+        "sidecar/fabric_desktop/ranks.py",
+        "sidecar/fabric_desktop/progress_service.py",
+        "app/ui/profile.js"
+      ],
+      "tests": [
+        "sidecar/tests/test_ranks.py",
+        "sidecar/tests/test_ranks_mutation.py",
+        "app/tests/browser/profile.test.cjs"
+      ],
+      "docs": [
+        "docs/profile.md"
+      ],
+      "ui": {
+        "surface": "Profile > Ranks (when progression is on)",
+        "preview": true
+      },
+      "limitations": [
+        "Counts only what this PC's profile records; nothing counts time, runs or lines of code"
+      ],
+      "workstream": "Developer classes and mastery",
+      "backlog": [
+        "PB-125",
+        "PB-134"
+      ],
+      "depends_on": [
+        "FEAT-DEV-01"
+      ],
+      "next_action": "Mastery lane owns further work; rank art comes from Chris."
     }
   ]
 }

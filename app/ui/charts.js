@@ -113,7 +113,7 @@ function renderChartBuilder(o, numeric, cell, i = 0, onRemove = null) {
   box.append(area);
   const draw = (d) => {
     if (d.gone) { area.textContent = "Run the cell again to chart this result: the kernel no longer holds it."; return; }
-    area.replaceChildren(cfg.title ? h("div", { class: "chart-title" }, cfg.title) : null, chartSvg(d, cfg), chartLegend(d), chartNote(d));
+    area.replaceChildren(cfg.title ? h("div", { class: "chart-title" }, cfg.title) : "", chartSvg(d, cfg), chartLegend(d) ?? "", chartNote(d) ?? "");
   };
   if (held.data) draw(held.data);
   else {

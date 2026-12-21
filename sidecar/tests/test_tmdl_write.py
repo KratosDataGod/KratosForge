@@ -415,6 +415,29 @@ def test_a_model_nested_too_deeply_is_refused_not_a_crash():
         tmdl.from_bim({"name": "m", "model": {"tables": [{"name": "T", "refreshPolicy": deep}]}})
 
 
+def test_comparing_models_nested_too_deeply_is_refused_and_the_round_trip_check_says_it_didnt_run():
+    deep: object = "x"
+    for _ in range(3000):
+        deep = {"a": [deep]}
+    bim = {"name": "m", "model": {"annotations": [{"name": "an", "value": deep}], "tables": [
+        {"name": "t", "columns": [{"name": "c", "dataType": "string", "sourceColumn": "c"}]}]}}
+    assert tmdl.differences({"model": {"x": [{"a": 1}]}}, {"model": {"x": [{"a": "1"}]}}) == []
+    assert tmdl.differences({"model": {"x": 1}}, {"model": {"x": 2}}) == ["x"]
+    with pytest.raises(ValueError, match="nested too deeply to compare"):
+        tmdl.differences(bim, bim)
+    # The round trip refuses a model nested past tmdl.MAX_DEPTH before it compares (an annotation value must be
+    # text, so the deep value sits in an extended property here); the check says it didn't run.
+    bim = {"name": "m", "model": {"extendedProperties": [{"name": "e", "value": deep}], "tables": [
+        {"name": "t", "columns": [{"name": "c", "dataType": "string", "sourceColumn": "c"}]}]}}
+    too_deep = (f"This model couldn't be converted to Ossie, because part of it is nested too deeply to read "
+                f"(more than {tmdl.MAX_DEPTH} levels). Flatten that part (often an annotation value), then try again.")
+    check = model_ossie.round_trip_check(bim)
+    assert (check["ran"], check["passed"], check["error"]) == (False, None, f"ValueError: {too_deep}")
+    with pytest.raises(ValueError) as err:
+        model_ossie.export(bim, validate=True)
+    assert str(err.value) == too_deep
+
+
 def test_a_property_name_that_cant_be_written_is_reported_once():
     bim = {"name": "m", "model": {"tables": [{"name": "T", "bad key": 1}]}}
     _, report = tmdl.from_bim(bim)

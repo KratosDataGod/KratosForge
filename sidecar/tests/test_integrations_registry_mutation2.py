@@ -18,6 +18,7 @@ from fabric_desktop.integrations.core import CallContext, Caller, IntegrationErr
 from fabric_desktop.integrations.registry import (MAX_AUDITED_NAME, Capability, Registry, _execution_of,
                                                   _is_execution_record, schema)
 from fabric_desktop.redact import REMOVED
+from tests.module_time import own_time
 
 JWT = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJlc2lnbmF0dXJl"  # pragma: allowlist secret (a made-up token)
 EXECUTION = "ex_" + "a1" * 10
@@ -295,9 +296,9 @@ def test_the_seconds_a_handler_ran_are_rounded_to_milliseconds(monkeypatch):
         return now[0]
     reg = registry()
     c = ctx()
-    monkeypatch.setattr(registry_module.time, "monotonic", clock)
-    reg.invoke(None, "ext_hello", {"who": "a"}, c)
-    monkeypatch.undo()
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(own_time(mp, registry_module), "monotonic", clock)
+        reg.invoke(None, "ext_hello", {"who": "a"}, c)
     assert c.seconds > 0
     assert c.seconds == round(c.seconds, 3)
 

@@ -1,0 +1,26 @@
+{
+  "about": "Shared by the PC's tests (sidecar/tests/test_companion_golden.py) and the phone's (mobile/test/protocol.test.mjs): the same inputs must give the same bytes on both sides.",
+  "handshake_hash": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "pc_public": "6465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f80818283",
+  "request_id": "pr_0123456789",
+  "prologue": "6b66706169723a317c70725f303132333435363738397c6465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f80818283",
+  "code": "090047",
+  "device_statement": "6b662d6465766963657c317c70725f303132333435363738397c6465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f80818283",
+  "command": {
+    "request_id": "req-golden-01",
+    "call": "companion_cancel_run",
+    "target": "sql:ex_1",
+    "preset": "",
+    "statement": "6b666f703a310020000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f000d7265712d676f6c64656e2d30310014636f6d70616e696f6e5f63616e63656c5f72756e000873716c3a65785f310000"
+  },
+  "qr": "kfpair:1?id=pr_0123456789&pc=ZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1-f4CBgoM&k=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&x=1800000000&a=192.168.1.20%3A51515%2C%5Bfd12%3A%3A20%5D%3A51515",
+  "phone": {
+    "monitor_secret": "0101010101010101010101010101010101010101010101010101010101010101",
+    "operational_secret": "0202020202020202020202020202020202020202020202020202020202020202",
+    "noise_secret": "0303030303030303030303030303030303030303030303030303030303030303",
+    "hello": "{\"name\":\"Golden phone\",\"platform\":\"ios\",\"monitor_key\":\"BG_wO5SSQc4drdQ1GeaWDgqFtBppoFwygQOqK84VlMoWPE91OlW_AdxT9sCwx-7ni0DG_30lqW4igrmJzvccFEo\",\"operational_key\":\"BFUPRxAD89-Xw99QaseX9nIfsaH7e49vg9IkSYplyI4kE2CT1wEuUJpzcVy9CwCjzA_0tcAbP_oZarH7MnA2uOY\",\"signature\":\"MEUCIQDkMw-mirk3cVNz2iu7JpZhONQj5Tg1a3jBPlRG5sochgIgV-G3ijzh6vX1bAVFQWbpmeIT8zyNWALQri-l7vXy_Aw\"}",
+    "command_sig": "MEUCIQCzsaL9zzsQ8g4-uRm0jKXLYY2yxgF7ndmJUtUw6jjxhwIgUmWa5M6tVP3QNj9CwQCnymDoayyj3_-k-bnovTLOh7c"
+  },
+  "reconnect_prologue": "6b66636f6d70616e696f6e3a317c63705f30313233343536373839",
+  "first_message": "4b0d63705f30313233343536373839000102"
+}

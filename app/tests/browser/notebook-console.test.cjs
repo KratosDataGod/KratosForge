@@ -6,6 +6,7 @@ const assert = require("node:assert");
 const { playwright, openApp, axeSource, axeFindings } = require("./harness.cjs");
 
 const skip = !playwright && "Playwright is not installed";
+const noAxe = skip || (!axeSource && "axe-core is not installed");  // the cases that run axe
 let app;
 const page = () => app.page;
 const ran = [];
@@ -29,7 +30,7 @@ before(async () => {
 });
 after(async () => { await app?.close(); });
 
-test("Scratch runs in the notebook's session, adds no cell, and keeps what ran for Up", { skip }, async () => {
+test("Scratch runs in the notebook's session, adds no cell, and keeps what ran for Up", { skip: noAxe }, async () => {
   const p = page();
   await p.getByRole("tab", { name: "View" }).click();
   await p.getByRole("button", { name: /^Scratch/ }).click();
@@ -63,7 +64,8 @@ test("Scratch runs in the notebook's session, adds no cell, and keeps what ran f
   if (axeSource) assert.deepStrictEqual(await axeFindings(p, ".consolepane"), []);
 });
 
-test("Copy to a new cell adds the last line that ran at the end, and Clear empties the console", { skip }, async () => {
+// Without axe-core the case above is skipped, and this one carries on from the state it leaves, so it is skipped too.
+test("Copy to a new cell adds the last line that ran at the end, and Clear empties the console", { skip: noAxe }, async () => {
   const p = page();
   const pane = p.getByRole("complementary", { name: "Scratch" });
   await pane.getByLabel("Scratch input").fill("");

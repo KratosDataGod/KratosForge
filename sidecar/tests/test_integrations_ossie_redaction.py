@@ -17,6 +17,7 @@ from fabric_desktop.integrations.core import CallContext, Caller
 from fabric_desktop.integrations.registry import ReadOnlyAuthorizer, Registry
 from fabric_desktop.semantic_parity import _fingerprint
 from test_model_ossie import _bim, svc  # noqa: F401 - svc is a fixture
+from tests.module_time import own_module
 
 FILTER = '[country] = "Ruritania-West-7731"'
 UPN = "ana.secret@contoso.example"
@@ -239,7 +240,7 @@ def test_a_key_made_by_another_process_first_is_the_one_used(tmp_path, monkeypat
     def link_after_them(src, dst):
         path.write_bytes(theirs)  # the other process links its key in between our check and our link
         return real_link(src, dst)
-    monkeypatch.setattr(keyed_fingerprint.os, "link", link_after_them)
+    monkeypatch.setattr(own_module(monkeypatch, keyed_fingerprint, "os"), "link", link_after_them)
     assert keyed_fingerprint._create(path) == theirs and path.read_bytes() == theirs
     assert [p.name for p in tmp_path.iterdir()] == ["fingerprint.key"]
 

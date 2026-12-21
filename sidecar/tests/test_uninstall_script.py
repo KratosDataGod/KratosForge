@@ -23,6 +23,11 @@ def test_it_removes_every_sign_in_and_token_the_app_keeps_outside_backups():
     for name in backup.SKIP_FILES:
         assert f'"{name}"' in text, name
     assert '"fabric-view"' in text and '"engine"' in text and '"bin"' in text
+    from fabric_desktop.appstudio import signin
+    assert '"ai-signin-webview"' in text and "ai-signin-webview" in backup.SKIP_DIRS
+    for tile, info in signin.TILES.items():
+        if info["kind"] == "key":
+            assert f'"{signin.CRED_PREFIX}{tile}"' in text, tile
     assert f'"{deliver.PASSWORD_TARGET}"' in text
     assert f'"\\{local_schedules.TASK_FOLDER}\\"' in text
     assert 'HKCU:\\Software\\Classes\\kratosforge"' in text

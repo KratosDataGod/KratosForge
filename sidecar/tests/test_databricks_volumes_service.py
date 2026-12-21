@@ -204,6 +204,28 @@ def test_upload_copies_a_file_in_and_asks_before_replacing(svc, here, tmp_path):
     assert [p.name for p in (here / "sales" / "landing").iterdir()] == ["orders.csv"]  # no .part left
 
 
+@pytest.mark.parametrize("there", [False, True])
+def test_upload_cut_short_leaves_no_file_and_no_part(svc, here, tmp_path, monkeypatch, there):
+    # A copy that fails midway (a full disk) leaves no half file: no new file, the old one kept, and no .part.
+    folder = here / "sales" / "landing"
+    if there:
+        (folder / "orders.csv").write_bytes(b"old\n")
+    src = tmp_path / "orders.csv"
+    src.write_bytes(b"id\n" * 1000)
+
+    def cut_short(source, target, follow_symlinks=True):
+        with open(source, "rb") as r, open(target, "wb") as w:
+            w.write(r.read(100))
+        raise OSError(28, "No space left on device", str(target))
+
+    monkeypatch.setattr(dvs.shutil, "copyfile", cut_short)
+    with pytest.raises(OSError, match="No space left"):
+        svc.databricks_volume_upload(str(src), V, overwrite=True)
+    assert [p.name for p in folder.iterdir()] == (["orders.csv"] if there else [])
+    if there:
+        assert (folder / "orders.csv").read_bytes() == b"old\n"
+
+
 def test_upload_refuses_what_is_not_a_file_or_not_a_folder_in_a_volume(svc, here, tmp_path):
     src = tmp_path / "orders.csv"
     src.write_text("x", encoding="utf-8")
@@ -386,7 +408,6 @@ def test_delete_refuses_a_folder_holding_a_link_and_a_path_through_one(svc, here
     assert (outside / "secret.txt").exists() and (folder / "day" / "out").exists()
 
 
-
 @pytest.mark.parametrize("order", [("alias", "alias/x.csv"), ("alias/x.csv", "alias")])
 def test_a_link_and_a_file_through_it_are_both_removed_in_either_order(svc, here, order):
     # the link is removed, not the folder it points at; the file picked through it is removed too
@@ -413,6 +434,18 @@ def test_a_path_through_a_link_to_a_picked_folder_or_file_is_removed_once(svc, h
     out = svc.databricks_volume_delete([f"{V}/{p}" for p in order], confirm=True)
     assert out["deleted"] == [f"{V}/{kept}"]
     assert not (folder / "real" / "x.csv").exists() and (folder / "keep").is_dir()
+
+
+@pytest.mark.parametrize("order", [("real", "alias"), ("alias", "real")])
+def test_a_folder_and_a_link_to_it_are_both_removed(svc, here, order):
+    # the link is compared by its own path, not by the folder it points at, so it isn't left dangling
+    folder = here / "sales" / "landing"
+    (folder / "real").mkdir()
+    (folder / "real" / "x.csv").write_text("x", encoding="utf-8")
+    _link(folder / "alias", folder / "real")
+    out = svc.databricks_volume_delete([f"{V}/{p}" for p in order], confirm=True)
+    assert sorted(out["deleted"]) == [f"{V}/alias", f"{V}/real"]
+    assert not os.path.lexists(folder / "alias") and not (folder / "real").exists()
 
 
 def test_a_link_reached_through_another_picked_link_is_removed_first(svc, here):

@@ -1,6 +1,7 @@
 """Mutation batch 263: sql_exec.py, first score (docs/quality/mutation-testing.md)."""
 
 import subprocess
+from pathlib import Path
 import pyarrow as pa
 import pyarrow.ipc as ipc
 import pytest
@@ -85,7 +86,7 @@ def test_an_export_tries_999_names_before_giving_up(tmp_path, monkeypatch):
     tried = []
 
     def taken(path, mode="r", *args, **kwargs):
-        if mode == "x":
+        if mode == "x" and Path(path).is_relative_to(tmp_path):  # not another thread's file: open is process-wide
             tried.append(str(path))
             raise FileExistsError(path)
         return real_open(path, mode, *args, **kwargs)

@@ -13,6 +13,7 @@ import pyarrow as pa
 import pytest
 
 from fabric_desktop import proof_runtime as pr
+from tests.module_time import own_time
 
 PLAIN = pa.table({"a": [1]})
 QUERIED = pa.table({"a": [2]})
@@ -87,6 +88,6 @@ def test_a_file_read_records_its_size(tmp_path):
 def test_the_seconds_are_kept_to_a_thousandth(monkeypatch):
     rt = runtime()
     rt._clock = 100.0
-    monkeypatch.setattr(pr.time, "monotonic", lambda: 101.23456)
+    monkeypatch.setattr(own_time(monkeypatch, pr), "monotonic", lambda: 101.23456)
     monkeypatch.setattr(rt, "environment", lambda modules=None: {})
     assert rt.finish()["seconds"] == 1.235

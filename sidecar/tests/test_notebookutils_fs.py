@@ -12,6 +12,7 @@ import requests
 
 from fabric_desktop import lakehouse, notebookutils_local
 from fabric_desktop.onelake import FileStore
+from tests.module_time import own_module
 
 MUTATIONS = {"upload", "delete", "mkdir"}
 
@@ -293,11 +294,11 @@ def test_local_mv_into_itself_keeps_the_folder(tmp_path, fs):
 
 
 def test_a_windows_file_uri_names_the_drive(monkeypatch):
-    monkeypatch.setattr(notebookutils_local.os, "name", "nt")
+    monkeypatch.setattr(own_module(monkeypatch, notebookutils_local, "os"), "name", "nt")
     assert notebookutils_local._split("file:///C:/data/a.csv") == ("local", "C:/data/a.csv")
     assert notebookutils_local._split("file:/D:\\x") == ("local", "D:\\x")
     assert notebookutils_local._split("file:C:/data") == ("local", "C:/data")
-    monkeypatch.setattr(notebookutils_local.os, "name", "posix")
+    monkeypatch.setattr(own_module(monkeypatch, notebookutils_local, "os"), "name", "posix")
     assert notebookutils_local._split("file:///C:/data") == ("local", "/C:/data")
 
 

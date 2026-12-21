@@ -57,7 +57,7 @@ _FROM_DATABRICKS = {"sql": "%%sql", "scala": "%%spark", "r": "%%sparkr", "sh": "
 _FABRIC_LANGUAGE = {"sql": "sparksql", "spark": "scala", "sparkr": "r", "html": "python"}
 _FABRIC_MAGIC = {"sparksql": "%%sql", "scala": "%%spark", "r": "%%sparkr"}
 
-_CELL_MAGIC = re.compile(r"^%%([A-Za-z_]+)[^\n]*(?:\n|$)")
+_CELL_MAGIC = re.compile(r"^%%([A-Za-z_]+)(?=\s|$)[^\n]*(?:\n|$)")  # %%sql2 is not %%sql
 
 
 def _magic(source: str) -> str | None:
@@ -259,13 +259,15 @@ _HERE_CHECKS = (
      ("A Databricks storage path (dbfs:/, /dbfs/ or /Workspace/), which neither this PC nor Fabric "
      "can reach. Point it at Files/ or Tables/ in a lakehouse, or at a folder on this PC.")),
     # Delta Live Tables (Lakeflow declarative pipelines): Python decorators and SQL statements.
-    (re.compile(r"(?m)^\s*(?:import\s+dlt\b|from\s+dlt\s+import\b|@dlt\.)|(?i:\bCREATE\s+(?:OR\s+REFRESH\s+)?"
+    # A line's own blanks ([^\S\n]) rather than \s, which ran on over every blank line below it, again from
+    # each one: 25,000 blank lines took 3 s. Whether a cell has one is the same either way.
+    (re.compile(r"(?m)^[^\S\n]*(?:import\s+dlt\b|from\s+dlt\s+import\b|@dlt\.)|(?i:\bCREATE\s+(?:OR\s+REFRESH\s+)?"
                 r"(?:STREAMING|LIVE)\s+(?:TABLE|LIVE\s+TABLE|VIEW)\b|\bCREATE\s+OR\s+REFRESH\b|"
                 r"\b(?:APPLY\s+CHANGES|AUTO\s+CDC)\s+INTO\b|\bCONSTRAINT\s+\w+\s+EXPECT\s*\()"),
      ("Delta Live Tables code, which only a Databricks pipeline runs: neither this PC nor Fabric has it. "
      "Rewrite each dataset as a cell that writes its table, check the data in code instead of EXPECT, "
      "and run the cells in order from a pipeline.")),
-    (re.compile(r"(?m)^\s*%run\s+(?:\.{1,2}/|/)"),
+    (re.compile(r"(?m)^[^\S\n]*%run\s+(?:\.{1,2}/|/)"),
      "%run with a workspace path: on this PC it runs the notebook of that name from the notebooks folder, so import it too."),
 )
 
@@ -775,7 +777,8 @@ def parse_dbc(data: bytes) -> list[dict[str, Any]]:
 def notebook_name(name: str) -> str:
     """A notebook name from a file or archive name: characters a file name can't hold become -,
     and an empty result is "Imported notebook"."""
-    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "-", name).strip().rstrip(".").strip()[:120]
+    # Cut first, then trimmed: a dot or space at the end (also one the cut leaves) is a name Windows can't keep.
+    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "-", name).strip()[:120].rstrip(". ")
     if not name:
         return "Imported notebook"
     return check_notebook_name(name)

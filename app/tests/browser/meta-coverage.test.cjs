@@ -690,6 +690,12 @@ test("Table health shows what needs maintenance and Optimize sends one table or 
   await toastSays(/1 of 2 didn't start: The capacity is paused/);
   assert.deepStrictEqual(callsFrom(from, "meta_optimize").at(-1), { env: "test", entities: null, risk_ids: null });
 
+  // WR-957: a table whose maintenance is already running in Fabric is Skipped, beside the job that was queued.
+  db.optimize.push([{ status: "Skipped", busy: true, message: "Table maintenance is already running on silver.customers in Fabric, so nothing was started. Try again once that run has finished." }, { status: "NotStarted" }]);
+  await page().getByRole("button", { name: "Optimize all in Fabric" }).click();
+  await toastSays(/^Queued 1 maintenance job in Fabric, 1 skipped: Table maintenance is already running on silver\.customers/);
+  assert.ok(!(await page().locator("#toast").getAttribute("class")).includes("error"), "skipped isn't an error");
+
   await page().getByLabel(/Optimize every table a Test run writes/).check();
   await toastSays(/Every table a run writes gets optimized in Fabric afterwards/);
   assert.deepStrictEqual(callsFrom(from, "meta_set_maintenance"), [{ env: "test", optimize_after_run: true }]);
@@ -704,6 +710,21 @@ test("Table health on this PC compacts instead and has no V-Order or after-run o
   assert.doesNotMatch(await page().locator(".meta-body table.list thead").textContent(), /V-Order/);
   await page().getByRole("button", { name: "Compact all" }).click();
   await toastSays(/Compacted 2 tables/);
+
+  // WR-957: a table another run holds is Skipped, which doesn't turn the toast into an error.
+  db.optimize.push([{ status: "Completed" }, { status: "Skipped", busy: true, message: "meta.runs is being optimized by another process on this PC, so nothing was changed. Try again once the other run has finished." }]);
+  await page().getByRole("button", { name: "Compact all" }).click();
+  await toastSays(/^Compacted 1 table, 1 skipped: meta\.runs is being optimized by another process on this PC/);
+  assert.ok(!(await page().locator("#toast").getAttribute("class")).includes("error"), "skipped isn't an error");
+  db.optimize.push([{ status: "Skipped", busy: true, message: "Held." }, { status: "Skipped", busy: true, message: "Held." }]);
+  await page().getByRole("button", { name: "Compact all" }).click();
+  await toastSays(/^Skipped 2 tables: Held\.$/);
+  assert.ok(!(await page().locator("#toast").getAttribute("class")).includes("error"));
+  // WR-960: on this PC a failure is said first, even beside a row flagged with a warning (Fourth's #3966 note).
+  db.optimize.push([{ status: "Completed" }, { status: "Skipped", warning: true, message: "Warned." }, { status: "Failed", message: "OSError: disk full" }]);
+  await page().getByRole("button", { name: "Compact all" }).click();
+  await toastSays(/^1 of 3 didn't start: OSError: disk full$/);
+  assert.ok((await page().locator("#toast").getAttribute("class")).includes("error"));
 });
 
 test("Table health counts a table whose Delta log is damaged and shows its row as an error", { skip }, async () => {

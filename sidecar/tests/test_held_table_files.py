@@ -16,6 +16,7 @@ from deltalake import DeltaTable, write_deltalake
 
 from fabric_desktop import jsonfile, lakehouse, maintenance, retrying
 from tests.test_spark_writer import lake  # noqa: F401 - a fixture
+from tests.module_time import own_time
 
 HELD = ("Generic LocalFileSystem error: Unable to delete file D:\\a\\t\\part-00001-6f1c.snappy.parquet: "
         "The process cannot access the file because it is being used by another process. (os error 32)")
@@ -46,7 +47,7 @@ def _held_vacuum(monkeypatch, times):
                 raise OSError(HELD)
         return real(self, *a, **kw)
     monkeypatch.setattr(DeltaTable, "vacuum", vacuum)
-    monkeypatch.setattr(retrying.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, retrying), "sleep", lambda s: None)
     return calls
 
 
@@ -84,7 +85,7 @@ def test_compact_still_held_says_so_and_keeps_the_rows(tmp_path, monkeypatch):
 
 def test_compact_raises_any_other_vacuum_failure_as_it_was(tmp_path, monkeypatch):
     uri = _table(tmp_path)
-    monkeypatch.setattr(retrying.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, retrying), "sleep", lambda s: None)
     real = DeltaTable.vacuum
     full = OSError("No space left on device (os error 28)")
 
@@ -135,7 +136,7 @@ def test_a_local_file_held_for_a_moment_is_read_once_its_free(tmp_path, monkeypa
                 raise exc
         return real_open(p, mode, *a, **kw)
     monkeypatch.setattr("builtins.open", opening)
-    monkeypatch.setattr(jsonfile.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, jsonfile), "sleep", lambda s: None)
     assert jsonfile.read_bytes(path) == b"id\n1\n"
     tries.clear()
     assert jsonfile.read_bytes(path, limit=2) == b"id"
@@ -155,7 +156,7 @@ def test_a_local_file_still_held_names_the_file(tmp_path, monkeypatch):
             raise exc
         return real_open(p, mode, *a, **kw)
     monkeypatch.setattr("builtins.open", opening)
-    monkeypatch.setattr(jsonfile.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, jsonfile), "sleep", lambda s: None)
     monkeypatch.setattr(file_locks, "holders", lambda p: ["Microsoft Excel"])
     with pytest.raises(PermissionError) as caught:
         jsonfile.read_bytes(path)

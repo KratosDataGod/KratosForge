@@ -25,7 +25,7 @@ happens when the table has grown past last year's `upperBound`.
 **Each row once.** The middle partitions use `>= low AND < high`. `BETWEEN low AND high` includes both
 ends, so every boundary row would be read by two partitions and land twice in bronze.
 
-**On this PC.** The source database is a SQLite copy and `query()` stands in for one JDBC connection.
+**On this PC.** The source database is a DuckDB copy and `query()` stands in for one JDBC connection.
 What this doesn't show: the JDBC driver, the connection's secret (read with `dbutils.secrets.get` in
 Databricks), `fetchsize`, the load your queries put on the source, or Spark running the partitions in
 parallel.

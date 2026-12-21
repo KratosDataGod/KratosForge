@@ -16,7 +16,13 @@ end it or page the PC.
 
 from __future__ import annotations
 
+import itertools
+import logging
 import os
+import re
+import shutil
+from pathlib import Path
+from typing import Any
 
 # Of the memory free when a query starts, the share its limit may take. DuckDB's process uses
 # somewhat more than its memory_limit (the limit covers its buffers, not Python or the result
@@ -116,3 +122,67 @@ def budget(share_mb: int, free: int | None) -> dict[str, int | str]:
     cap = max(2 * MIN_MB, cap)
     return {"cap_mb": cap, "duckdb_mb": max(MIN_MB, cap // 2), "bound": bound,
             "free_mb": int(free / (1 << 20)) if free is not None else 0}
+
+
+# DuckDB's own default share of the PC's memory, the share a local connection starts from.
+LOCAL_SHARE_PERCENT = 80
+
+
+def local_duckdb_mb(free: int | None) -> int:
+    """DuckDB's memory_limit, in MB, for a connection the engine opens for a local run (a local data
+    project, the notebook's Spark session, a metadata check): budget's ``duckdb_mb`` for DuckDB's own
+    default share of the PC's memory (8 GB assumed when it can't be read), held to what is ``free``.
+    That is half of the smaller of 80% of the PC's memory and FREE_SHARE of what is free."""
+    from .side_by_side import _memory_gb
+    total = _memory_gb()
+    return int(budget(int((total or 8) * 1024 * LOCAL_SHARE_PERCENT / 100), free)["duckdb_mb"])
+
+
+def bound(con: Any, temp_dir: Path, memory_limit: str = "") -> str:
+    """Hold the DuckDB connection ``con`` to ``memory_limit`` (or, when empty, local_duckdb_mb of what
+    is free now) and have it spill to ``temp_dir`` instead of DuckDB's default, ``.tmp`` in the current
+    folder, which may be in OneDrive. DuckDB makes only the last folder of ``temp_dir``, so its parent is
+    made here. Returns the limit set."""
+    limit = memory_limit or f"{local_duckdb_mb(available())}MB"
+    if not _LIMIT.fullmatch(limit):
+        raise ValueError(f"not a memory limit: {limit!r}")
+    temp_dir.parent.mkdir(parents=True, exist_ok=True)
+    con.execute(f"SET memory_limit = '{limit}'")
+    con.execute("SET temp_directory = '" + str(temp_dir).replace("'", "''") + "'")
+    return limit
+
+
+log = logging.getLogger(__name__)
+_spill_folders = itertools.count()
+_SPILL_NAME = re.compile(r"(\d{1,10})-\d+")
+_MAX_PID = 2**32 - 1
+_LIMIT = re.compile(r"\d+(\.\d+)?\s*(B|KB|MB|GB|TB|KiB|MiB|GiB|TiB|%)", re.I)
+
+
+def new_spill_folder(kind: str) -> Path:
+    """A new DuckDB connection's spill folder, ``<kind>-<pid>-<n>`` under known_folders.spill_folder
+    (outside OneDrive): one per connection, because two DuckDB databases spilling to one folder can
+    name their temp files alike. DuckDB makes the folder and removes it when the connection closes; a
+    process that was killed (by a notebook's memory limit, say) leaves its folder and what it spilled,
+    so the ``kind`` folders of processes no longer running are removed here first."""
+    from . import known_folders
+    from .local_writes_service import pid_running
+    base = known_folders.spill_folder()
+    try:
+        leftovers = [p for p in base.glob(f"{kind}-*-*")
+                     if p.is_dir() and not p.is_symlink() and not p.is_junction()]
+    except OSError:
+        leftovers = []
+    for folder in leftovers:
+        # A name that isn't <kind>-<pid>-<n> with a pid a process can have is left alone, and one folder
+        # that can't be checked or removed never stops the connection that is being opened.
+        m = _SPILL_NAME.fullmatch(folder.name[len(kind) + 1:])
+        if not m or int(m[1]) > _MAX_PID:
+            continue
+        try:
+            if not pid_running(int(m[1])):
+                shutil.rmtree(folder, ignore_errors=True)
+        except Exception as exc:  # noqa: BLE001 - a leftover is only tidied up; the new folder doesn't depend on it
+            # OverflowError too: on Linux a pid at or above 2**31 doesn't fit os.kill's pid_t.
+            log.debug("left spill folder %s as it is: %s", folder, exc)
+    return base / f"{kind}-{os.getpid()}-{next(_spill_folders)}"

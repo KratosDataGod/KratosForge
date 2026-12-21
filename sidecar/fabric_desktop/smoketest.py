@@ -92,6 +92,11 @@ PLATFORM_FLOWS = [
     Flow(16, "Central platform: restrict a central lakehouse family (central_restrict)", ["FEAT-ADM-11"],
          [("Optimize > Access > Who may read it: with a central lakehouse in the test workspace (OneLake security on, "
           "a lakehouse with schemas), pick the readers, confirm, and check the OneLake security role in Fabric.")]),
+    Flow(18, "Central platform: join the platform, as a team would", ["FEAT-MESH-01"],
+         ["On a second PC (or after Platform > Settings > Forget), Join the test workspace's platform: it shows as ready."]),
+    Flow(19, "Central platform: import Fabric's domains", ["FEAT-MESH-04"],
+         [("Only a Fabric administrator: the counts flow 19 reports match the domains and subdomains in "
+           "Fabric's Admin portal > Domains.")]),
 ]
 
 # With --warehouse (WR-218): local T-SQL's answers next to the test warehouse's (warehouse_livecheck.py).
@@ -145,7 +150,7 @@ class SmokeTest:
             "(warehouses) and Kusto (Monitoring) and record the answer."),
             f"Flow 3: list your workspaces, check {self.workspace_id} is among them, and list its items.",
             "Flow 4: check the Fabric client's name check refuses the lakehouse name '1 bad name' (no request is sent).",
-            "Flows 4, 5, 6 and 9: run the live test with every opt-in check"
+            "Flows 4, 5, 6 and 9: run the live test with every opt-in check that --all selects (model.bpa isn't one: it needs a semantic model and runs only when asked)"
             + (" and --run-in-fabric (spends Spark capacity)." if self.run_in_fabric
                else "; without --run-in-fabric the notebook is published and deleted again, but not run."),
             "Flow 10: save a support bundle and check it holds no token, user name, tenant id or workspace id.",

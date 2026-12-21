@@ -96,16 +96,18 @@ def test_an_unknown_best_local_counts_as_local_verified():
     assert exercises.completes({"best_local": "bogus"}, "simulated") is False
 
 
-@pytest.mark.parametrize("eid", ["E99", "X1", "../E36"])
+@pytest.mark.parametrize("eid", ["E998", "X1", "../E36"])
 def test_get_refuses_an_exercise_that_isnt_there(eid):
     with pytest.raises(ValueError, match=f"{PACK} has no exercise"):
         exercises.get(PACK, eid)
 
 
-def test_exercises_lists_drafts_unless_asked_not_to():
-    every = exercises.exercises(PACK)
-    assert any(ex["status"] == "draft" for ex in every)
-    assert all(ex["status"] == "live" for ex in exercises.exercises(PACK, include_drafts=False))
+def test_exercises_lists_drafts_unless_asked_not_to(root):
+    _edit(root, "E01", {"status": "draft"})
+    every = exercises.exercises(PACK, root)
+    assert any(ex["id"] == "E01" and ex["status"] == "draft" for ex in every)
+    live = exercises.exercises(PACK, root, include_drafts=False)
+    assert all(ex["status"] == "live" for ex in live) and "E01" not in {ex["id"] for ex in live}
 
 
 def test_a_learn_lab_exercise_takes_the_labs_starter():
@@ -152,7 +154,7 @@ def test_blank_hints_are_caught(root):
 
 
 def test_a_prerequisite_exercise_must_exist(root):
-    assert _has(_edit(root, "E36", {"prerequisites": ["E99"]}), "unknown prerequisite E99")
+    assert _has(_edit(root, "E36", {"prerequisites": ["E998"]}), "unknown prerequisite E998")
     assert not _has(_edit(root, "E36", {"prerequisites": ["E21", "LAB-04"]}), "unknown prerequisite")
 
 
@@ -217,5 +219,5 @@ def test_a_hidden_data_check_needs_hidden_sql(root):
 
 
 def test_grading_with_no_exercise_is_caught(root):
-    (root / PACK / "grading" / "E99").mkdir()
-    assert f"{PACK} grading/E99: no exercise has this id" in exercises.problems(root)
+    (root / PACK / "grading" / "E998").mkdir()
+    assert f"{PACK} grading/E998: no exercise has this id" in exercises.problems(root)

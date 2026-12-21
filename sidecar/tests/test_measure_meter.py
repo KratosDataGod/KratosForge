@@ -11,6 +11,7 @@ import threading
 import pytest
 
 from fabric_desktop import kernel_proc, measure
+from tests.module_time import own_module
 
 linux_only = pytest.mark.skipif(not os.path.exists("/proc/self/statm"), reason="reads /proc")
 
@@ -203,7 +204,7 @@ def windows(monkeypatch):
     w = Win()
     monkeypatch.setattr(ctypes, "windll", type("windll", (), {"kernel32": w, "psapi": w})(), raising=False)
     monkeypatch.setattr(kernel_proc, "win_kernel32", lambda: w)
-    monkeypatch.setattr(measure.os, "name", "nt")
+    monkeypatch.setattr(own_module(monkeypatch, measure, "os"), "name", "nt")
     return w
 
 

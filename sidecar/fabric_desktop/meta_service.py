@@ -17,9 +17,9 @@ from typing import Any, Callable, Iterator
 
 import polars as pl
 
-from . import audit, delta_profile, duties, lakehouse, risk, sealed_settings
+from . import audit, delta_profile, duties, jsonfile, lakehouse, risk, sealed_settings
 from .meta import keys as keys_mod
-from .meta import change_impact, lineage, openlineage, release
+from .meta import change_impact, lineage, lineage_push, openlineage, release
 from .meta import mesh
 from .meta import Engine, GateError, Layer, LocalStore, OneLakeStore, Project, impact, promote
 from .meta.engine import RunResult
@@ -27,7 +27,7 @@ from .errors import NotSetUp
 from .leases import Backend, Leases, LocalBackend, OneLakeBackend, lease_timeout, onelake_table_lease, table_key
 from .onelake import storage_options
 from .publish import WRITER
-from .meta.project import (DEFAULT_RETENTION_DAYS, ENVIRONMENTS, entity_name_problem, prod_name, prod_typed, validate,
+from .meta.project import (DEFAULT_RETENTION_DAYS, ENVIRONMENTS, entity_name_problem, prod_name, prod_typed, spec_shape_problem, validate,
                            with_delta_choice)
 from .meta import diff as diff_mod
 from .meta import snapshot
@@ -214,7 +214,7 @@ class MetaMixin:
                       "Files On-Demand downloads first, so this can take a while.", path, new)
             shutil.copytree(path, work, symlinks=True)
             write_text(work / _COPIED_FROM, path)
-            work.rename(new)
+            jsonfile.rename(work, new)  # the indexer or a scanner often holds a file just copied
         except OSError as exc:
             _log.warning("Couldn't copy the metadata project out of OneDrive (%s to %s); it stays where it is: %s",
                          path, new, describe_error(exc))
@@ -577,9 +577,14 @@ class MetaMixin:
             spec = tomllib.loads(text)
         except tomllib.TOMLDecodeError as exc:
             raise ValueError(f"Not saved: the file isn't valid TOML ({exc})") from exc
+        except (ValueError, RecursionError):  # tomllib's own limits: a 5,000-digit number, deep nesting
+            raise ValueError("Not saved, because the file holds a number too long or lists or tables nested too "
+                             "deep to read. Fix that line, then save again.") from None
         new_name = spec.get("name")
         if not new_name:
             raise ValueError("Not saved: the file needs a name, like name = \"silver.orders\"")
+        if shape := spec_shape_problem(spec):
+            raise ValueError(f"Not saved, because {shape}. Fix that line, then save again.")
         for n in (name, new_name):
             if problem := entity_name_problem(n):
                 raise ValueError(f"Not saved: {n}: {problem}")
@@ -676,7 +681,7 @@ class MetaMixin:
         downstream = impact(project, name)
         if downstream:
             raise GateError("save", [f"can't delete {name}: {', '.join(downstream)} read it"])
-        project.entities[name].path.unlink()
+        jsonfile.unlink(project.entities[name].path, missing_ok=False)
         return {"deleted": name}
 
     def meta_set_layers(self, layers: list[dict[str, Any]]) -> dict[str, Any]:
@@ -772,6 +777,8 @@ class MetaMixin:
             results = engine.run_many(names, backfill=backfill)
         out = [r.to_dict() for r in results]
         self._after_run(project, env, store, out)  # type: ignore[attr-defined]
+        # Off until the environment sets openlineage_url; recorded in this app's audit trail (WR-450).
+        lineage_push.send(project, env, store, out, audit=getattr(self, "lineage_audit", None) or getattr(self, "audit", None))
         return out
 
     def meta_runs(self, env: str = "dev", limit: int = 100) -> list[dict[str, Any]]:
@@ -875,6 +882,7 @@ class MetaMixin:
         target_store = self._store(project, target, create=True)
         uses_keys = bool(project.key_tables or project.source_systems)
         keys_store = self._keys_store(project, target, create=True) if uses_keys else None  # fails before promoting
+        self._set_up_sign_in()  # so the record names the account, in a new session too
         result = promote(project, src, target_store, dt.date.today(),
                          release=release.record(project, source, target, git, self._signed_in_object_id()))
         if keys_store is not None:
@@ -953,6 +961,11 @@ class MetaMixin:
         write_text(path, "".join(json.dumps(e, separators=(",", ":")) + "\n" for e in out["events"]), newline="\n")
         return {"path": str(path), "events": len(out["events"]), "left_out": out["left_out"]}
 
+    def meta_allow_lineage_host(self, host: str) -> dict[str, Any]:
+        """Let runs on this PC send lineage to ``host`` from now on (WR-695), after the person confirmed it on
+        a run's "Lineage not sent" result. Kept in this PC's settings, not the project's files."""
+        return {"host": str(host).strip().rstrip(".").lower(), "hosts": lineage_push.allow_host(host)}
+
     def meta_lineage(self, name: str, column: str | None = None) -> dict[str, Any]:
         """Column lineage from the project's files: every column of ``name``, or, for one column,
         the steps back to where it starts and every column built from it further on."""
@@ -1004,6 +1017,7 @@ class MetaMixin:
             raise GateError("rollback", errors)
         self._confirm_typed(project, env, confirm_name, "rolling it back", "Nothing was rolled back.")
         store = self._store(project, env)
+        self._set_up_sign_in()  # so the record names the account, in a new session too
         result = rollback(project, store, version, duties.current_user(), self._signed_in_object_id())
         released = result.pop("project")
         if self._compute(project, env) == "fabric":  # type: ignore[attr-defined]
@@ -1051,6 +1065,16 @@ class MetaMixin:
             return errors, []
         return [], [f"The release record can't name a pushed commit that holds these files: {'; '.join(found)}"]
 
+    def _set_up_sign_in(self) -> None:
+        """In a new session nothing may have called Fabric yet, so the sign-in isn't set up and no one
+        reads as signed in. Set it up from its cache: never a window, and never a sign-in."""
+        if getattr(self, "_auth", None) is not None:
+            return
+        try:
+            self.auth  # type: ignore[attr-defined]  # noqa: B018
+        except Exception as exc:  # noqa: BLE001 - then no one reads as signed in
+            _log.info("Couldn't set up the sign-in to read who is signed in: %s", describe_error(exc))
+
     def _signed_in_object_id(self) -> str | None:
         """The signed-in person's Entra object id, for release records; None when not signed in.
         Never starts a sign-in."""
@@ -1080,18 +1104,25 @@ class MetaMixin:
             except Exception:  # noqa: BLE001 - promote_checks already says when the source can't be read
                 rows = []
             last = rows[-1] if rows else {}
-            their_id, my_id = duties.recorded_object_id(last.get("receipt")), self._signed_in_object_id()
-            problem = duties.separation_problem(source, target, project.version, last.get("by"),
-                                                duties.current_user(), their_id, my_id)
-            if problem:
-                errors.append(problem)
-            if last and (note := duties.separation_note(their_id, my_id)):
-                notes.append(note)
+            their_id = duties.recorded_object_id(last.get("receipt"))
+            if their_id:
+                self._set_up_sign_in()
+            my_id = self._signed_in_object_id()
+            if their_id and not my_id:
+                # The record names who promoted to the source by account; comparing PC login names
+                # instead would let the same person through from another PC.
+                errors.append(f"{target.title()} needs someone other than whoever promoted metadata "
+                              f"{project.version} to {source.title()}, and KratosForge couldn't tell who is "
+                              "signed in to check. Sign in again.")
+            else:
+                problem = duties.separation_problem(source, target, project.version, last.get("by"),
+                                                    duties.current_user(), their_id, my_id)
+                if problem:
+                    errors.append(problem)
+                if last and (note := duties.separation_note(their_id, my_id)):
+                    notes.append(note)
         if cfg.get("target", "onelake") == "local":
             return errors, notes  # tables on this PC: no workspace roles to check
-        auth = getattr(self, "_auth", None)  # already signed in by the store; never start a sign-in here
-        me = {v.lower() for v in (getattr(auth, "signed_in_object_id", lambda: None)(),
-                                  getattr(auth, "signed_in_user", lambda: None)()) if v}
         spaces = {cfg.get("workspace_id"): cfg.get("workspace_name")} | {
             (s or {}).get("id"): (s or {}).get("name") for s in (cfg.get("workspaces") or {}).values()}
         for ws, name in spaces.items():
@@ -1102,6 +1133,19 @@ class MetaMixin:
                 assignments, error = self.fabric.list_role_assignments(ws), None  # type: ignore[attr-defined]
             except Exception as exc:  # noqa: BLE001 - reading roles can need more than writing tables
                 assignments, error = None, str(exc)
+            # Who you are is read only now: in a new session the sign-in exists once Fabric has been
+            # called, and reading it before then found no one, so you were never on the list.
+            auth = getattr(self, "_auth", None)  # never start a sign-in here
+            try:
+                me = {v.lower() for v in (getattr(auth, "signed_in_object_id", lambda: None)(),
+                                          getattr(auth, "signed_in_user", lambda: None)()) if v}
+            except Exception as exc:  # noqa: BLE001 - no one read: blocks below
+                _log.info("Couldn't read who is signed in for the role check: %s", describe_error(exc))
+                me = set()
+            if not me:  # with no one to look for, the check can't pass anyone
+                errors.append(f"Couldn't tell who is signed in, so KratosForge can't check your role in {label}. "
+                              "Sign in again.")
+                continue
             e, n = duties.role_problems(label, assignments, me, error)
             errors += e
             notes += n
@@ -1157,7 +1201,13 @@ class MetaMixin:
         try:
             saved = self._catalog().call("enrichment", project=mesh.project_name(project))  # type: ignore[attr-defined]
         except Exception:  # noqa: BLE001 - the catalog is unreachable: judge on the text in Git alone
-            saved = {}
+            # Text checks still run on the files, but a product that shares data can't be checked
+            # against its data's classification without the catalog, so it doesn't move on.
+            shared = [p.name for p in project.products.values()
+                      if p.status == "published" and p.access != "private" and p.ports]
+            return mesh.publish_problems(project, {}) + [
+                f"products/{n}: couldn't read the catalog's classifications, so the product can't be checked. "
+                "Check the catalog is reachable, then try again" for n in shared]
         return mesh.publish_problems(project, saved)
 
     # ---- surrogate keys and source systems
@@ -1272,7 +1322,7 @@ class MetaMixin:
         users = [e.name for e in project.entities.values() if name in [k["table"] for k in keys_mod.entity_keys(e)]]
         if users:
             raise GateError("save", [f"can't delete key table {name}: {', '.join(users)} use it"])
-        project.key_tables[name].path.unlink()
+        jsonfile.unlink(project.key_tables[name].path, missing_ok=False)
         return self.meta_keys(env)
 
     def meta_key_lookup(self, table: str, value: str, env: str = "dev") -> dict[str, Any] | None:

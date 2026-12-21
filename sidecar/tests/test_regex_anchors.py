@@ -17,9 +17,8 @@ NOT_YET: set[str] = set()  # every module now uses fullmatch (WR-611 done)
 
 # Deny lists: a match means "refuse", so match (which also takes a final line break) is the stricter check.
 DENY = {
-    ("academy/gitlab.py", "_SHORT_NAME"), ("environments.py", "_RESERVED"), ("sql_policy.py", "_FILE_FUNCS"),
-    ("sql_templates_service.py", "_RESERVED"), ("warehouse_project_service.py", "_RESERVED"),
-}
+    ("academy/gitlab.py", "_SHORT_NAME"), ("sql_policy.py", "_FILE_FUNCS"),
+}  # The device-name regexes are gone: filenames.is_windows_device refuses a final line break too.
 
 
 # Inline calls that keep match: parsers whose last group must not fail on an odd line, never validators.

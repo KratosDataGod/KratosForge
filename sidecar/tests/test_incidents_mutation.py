@@ -11,6 +11,7 @@ import pytest
 from fabric_desktop.leases import LocalBackend
 from fabric_desktop.workloads import incidents as inc_mod
 from fabric_desktop.workloads.incidents import KEY, Conflict, IncidentLog
+from tests.module_time import own_time
 
 
 class Clock:
@@ -126,7 +127,7 @@ def test_a_lost_race_waits_longer_each_time_and_gives_up_after_eight_tries(backe
     log.sync([sig()], evaluated=True, by="agent")
     waits = []
     monkeypatch.setattr(backend, "replace", lambda key, data, etag: None)
-    monkeypatch.setattr(inc_mod.time, "sleep", waits.append)
+    monkeypatch.setattr(own_time(monkeypatch, inc_mod), "sleep", waits.append)
     with pytest.raises(Conflict):
         log.report("Wrong numbers", "me")
     assert waits == pytest.approx([0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4])

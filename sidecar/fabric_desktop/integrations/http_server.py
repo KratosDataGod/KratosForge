@@ -48,6 +48,12 @@ from .store import IntegrationStore
 
 MAX_BODY_BYTES = 1024 * 1024
 REFUSED_EVERY = 10.0  # seconds between audit lines for the same refused request
+# MCP over HTTP (the 2025-11-25 protocol) keeps a session per tool, at most MCP_SESSIONS at once. One
+# with no request in flight and no open GET stream for MCP_SESSION_IDLE_SECONDS is closed, and the tool
+# starts a new one (its old id answers 404). A tool killed without a DELETE frees its place after that,
+# not after the SDK's 30 minutes, so 20 such tools can't lock the others out for half an hour.
+MCP_SESSIONS = 20
+MCP_SESSION_IDLE_SECONDS = 300.0
 PRUNE_AT = 256        # entries in a per-tool map before what it no longer needs is let go
 MAX_RESULT_BYTES = 1_000_000
 RATE_PER_SECOND = 5.0      # sustained requests per tool
@@ -58,6 +64,7 @@ MAX_CONNECTIONS = 32       # open connections; past this a request gets 503 (uvi
 HEADER_SECONDS = 10.0      # a connection's request line and headers must all arrive within this
 BODY_SECONDS = 10.0        # and then its whole body, within this in total (not per chunk)
 IDLE_SECONDS = 5           # between requests on a kept-alive connection
+LINGER_SECONDS = 2.0       # after a 400 for a bad head, how long what the client still sends is read and dropped
 OPEN_PATHS = {"/api/v1/health", "/api/v1/openapi.json"}
 
 STATUS = {"invalid_input": 400, "not_found": 404, "permission_denied": 403, "approval_denied": 403,
@@ -378,9 +385,16 @@ def build_app(registry: Registry, store: IntegrationStore, port: int, service_fa
         cap = registry.get(cap_id)
         ctx = CallContext(caller_of(request), timeout=cap.timeout if cap else 60.0)
 
+        def sized(value: Any) -> str:
+            text = json.dumps({"ok": True, "capability": cap_id, "seconds": ctx.seconds, "result": value}, default=str)
+            if len(text.encode()) > MAX_RESULT_BYTES:  # refused before the line is written, so it says so
+                raise IntegrationError("too_large", "The result is bigger than the API returns.",
+                                       hint="Ask for a smaller page (limit).")
+            return text
+
         def run() -> Any:
             service = holder.get() if cap is not None and cap.needs_service else None
-            return registry.invoke(service, cap_id, arguments, ctx)
+            return registry.invoke(service, cap_id, arguments, ctx, finish=sized)
 
         with anyio.move_on_after(QUEUE_WAIT_SECONDS) as waiting:
             await slots.acquire()
@@ -412,12 +426,7 @@ def build_app(registry: Registry, store: IntegrationStore, port: int, service_fa
             slots.release()
         if "error" in result:
             return error_response(error_from(result["error"]))
-        payload = {"ok": True, "capability": cap_id, "seconds": ctx.seconds, "result": result.get("value")}
-        text = json.dumps(payload, default=str)
-        if len(text.encode()) > MAX_RESULT_BYTES:
-            return error_response(IntegrationError("too_large", "The result is bigger than the API returns.",
-                                                   hint="Ask for a smaller page (limit)."))
-        return Response(text, media_type="application/json")
+        return Response(result["value"], media_type="application/json")
 
     def mcp_caller(ctx: Any) -> Caller:
         client = ctx.request.scope["state"]["fd_client"]
@@ -425,7 +434,8 @@ def build_app(registry: Registry, store: IntegrationStore, port: int, service_fa
 
     mcp = build_server(registry, service_factory, caller_for=mcp_caller, refresh=refresh)
     manager = StreamableHTTPSessionManager(
-        app=mcp, max_request_body_size=MAX_BODY_BYTES, max_sessions=20,
+        app=mcp, max_request_body_size=MAX_BODY_BYTES, max_sessions=MCP_SESSIONS,
+        session_idle_timeout=MCP_SESSION_IDLE_SECONDS,
         security_settings=TransportSecuritySettings(enable_dns_rebinding_protection=True, allowed_hosts=sorted(Guard(None, store, port).hosts),  # type: ignore[arg-type]
                                                     allowed_origins=[]))
 
@@ -458,6 +468,7 @@ def _protocol() -> type:
 
     class Protocol(H11Protocol):
         _deadline: asyncio.TimerHandle | None = None
+        _lingering = False
 
         def connection_made(self, transport: asyncio.Transport) -> None:  # type: ignore[override]
             super().connection_made(transport)
@@ -472,7 +483,20 @@ def _protocol() -> type:
                 self._deadline.cancel()
             super().connection_lost(exc)
 
+        def data_received(self, data: bytes) -> None:
+            if self._lingering:
+                return  # the rest of a head already answered with a 400: read and dropped
+            super().data_received(data)
+
+        def eof_received(self) -> None:
+            if self._lingering:
+                self.transport.close()
+                return
+            super().eof_received()
+
         def _arm(self) -> None:
+            if self._lingering:
+                return  # closing after a 400: only the LINGER_SECONDS timer may end it
             if self._deadline is not None:
                 self._deadline.cancel()
             self._deadline = self.loop.call_later(HEADER_SECONDS, self._headers_late)
@@ -487,7 +511,16 @@ def _protocol() -> type:
             self.transport.write(self.conn.send(h11.Response(status_code=400, headers=headers, reason=b"Bad Request")))
             self.transport.write(self.conn.send(h11.Data(data=body)))
             self.transport.write(self.conn.send(h11.EndOfMessage()))
-            self.transport.close()
+            # Not close() at once: closing with the rest of the head still unread resets the connection, and
+            # on Windows a reset throws the 400 away before the client reads it. Half-close instead, so the
+            # client reads the answer and then the end, drop what it still sends, and close when it does,
+            # or after LINGER_SECONDS at most.
+            self._lingering = True
+            if self._deadline is not None:
+                self._deadline.cancel()
+            if self.transport.can_write_eof():
+                self.transport.write_eof()
+            self._deadline = self.loop.call_later(LINGER_SECONDS, self.transport.close)
 
         def _headers_late(self) -> None:
             if (self.cycle is None or self.cycle.response_complete) and not self.transport.is_closing():

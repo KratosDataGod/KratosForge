@@ -166,7 +166,11 @@ async function productItemDialog(p, g, done) {
       }
     }, "tool primary")]);
   try {
-    if (!state.workspaces) state.workspaces = await rpc("list_workspaces");
+    if (!state.workspaces) {
+      const who = workspacesWho();  // app.js: a list read for an account that has since changed isn't kept
+      const list = await rpc("list_workspaces");
+      if (workspacesWho() === who) state.workspaces = list;
+    }
   } catch (err) {
     ws.replaceChildren(h("option", {}, "No workspaces"));
     problem.textContent = trustError(err);

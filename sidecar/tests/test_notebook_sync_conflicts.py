@@ -274,6 +274,30 @@ def test_a_merge_refuses_when_the_file_changes_again_before_it_saves(svc, monkey
     assert now[40] == "changed again" and now[30] != "changed in KratosForge"
 
 
+def test_picks_made_about_one_vs_code_save_never_apply_to_a_later_one(svc):
+    nb = big(svc)
+    cid = nb["cells"][500]["cell_id"]
+    vs_code_saves(svc, lambda f: f["cells"][500].__setitem__("source", "theirs, first save"))
+    nb["cells"][500]["source"] = "mine = 1"
+    shown = save(svc, nb, nb["cells"])
+    assert shown["merge"]["conflicts"][0]["theirs"]["source"] == "theirs, first save"
+    vs_code_saves(svc, lambda f: f["cells"][500].__setitem__("source", "theirs, saved again"))  # while the person picks
+
+    out = call(svc, "notebook_sync_merge", name="Big", cells=nb["cells"], disk_stamp=nb["disk_stamp"],
+               choices={cid: "theirs"}, seen_stamp=shown["disk_stamp"])
+    assert out["changed_on_disk"] and not out.get("resolved") and out["disk_stamp"] != shown["disk_stamp"]
+    assert sources(svc)[500] == "theirs, saved again"  # nothing saved
+    [c] = out["merge"]["conflicts"]  # shown again, as the file is now
+    assert c["cell_id"] == cid and c["theirs"]["source"] == "theirs, saved again" and c["mine"]["source"] == "mine = 1"
+    assert out["merge"]["theirs_saved_at"].endswith("+00:00")
+    kinds = [v["kind"] for v in call(svc, "notebook_versions", name="Big")["versions"]]
+    assert kinds.count("changed outside") >= 2  # both VS Code saves are under Versions
+
+    done = call(svc, "notebook_sync_merge", name="Big", cells=nb["cells"], disk_stamp=nb["disk_stamp"],
+                choices={cid: "theirs"}, seen_stamp=out["disk_stamp"])
+    assert done["resolved"] and sources(svc)[500] == "theirs, saved again"
+
+
 # The merge itself, small.
 
 def cell(cid, source, kind="code"):

@@ -257,7 +257,7 @@ def test_pause_doesnt_write_a_finished_exam(svc, monkeypatch):
 def test_finish_and_review_results(svc):
     v = svc.academy_exam_start("dp-700", "practice", timed=False)
     done = svc.academy_exam_finish(v["id"])
-    assert set(done) == {"id", "status", "result"} and done["id"] == v["id"] and done["status"] == "finished"
+    assert set(done) == {"id", "status", "result", "recorded"} and done["id"] == v["id"] and done["status"] == "finished"
     res = done["result"]
     s = svc._exam_load(v["id"])
     assert res["title"] == "DP-700 practice exam" and res["kind"] == "practice" and res["pack"] == "dp-700"

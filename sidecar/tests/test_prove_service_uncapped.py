@@ -17,6 +17,7 @@ from fabric_desktop import depgraph, envprofile, known_folders, prove_service, r
 from fabric_desktop.prove_service import ProveMixin
 
 from test_prove import CELLS, FakeFabric, call, payload, svc, wait  # noqa: F401 - the fixture is used by name
+from tests.module_time import own_time
 
 
 @pytest.fixture(autouse=True)
@@ -246,7 +247,7 @@ def test_a_snapshot_of_a_busy_record_is_tried_20_times(monkeypatch):
         raise RuntimeError("dictionary changed size during iteration")
 
     monkeypatch.setattr(prove_service, "json", types.SimpleNamespace(dumps=busy, loads=json.loads))
-    monkeypatch.setattr(prove_service.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, prove_service), "sleep", lambda s: None)
     with pytest.raises(RuntimeError, match="The proof is busy"):
         prove_service._copy({"id": "p"})
     assert len(tries) == 20

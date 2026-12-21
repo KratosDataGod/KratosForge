@@ -24,6 +24,7 @@ for older callers. The rough scenario's plain numbers are called ``scenario_cu_h
 from __future__ import annotations
 
 import datetime as dt
+import math
 from collections.abc import Callable
 from typing import Any, cast
 
@@ -38,11 +39,30 @@ _SKU_CU |= {"P1": 64, "P2": 128, "P3": 256, "P4": 512, "P5": 1024, "FT1": 64, "F
 
 
 def settings(saved: dict[str, Any] | None) -> dict[str, Any]:
+    """The saved prices over the defaults. A value that isn't one (a hand edit: text, NaN, 0 or less) keeps
+    the default, so one can't stop the cost view or price every run at nothing."""
     out = dict(DEFAULTS)
-    for k, v in (saved or {}).items():
-        if k in DEFAULTS and v not in (None, ""):
-            out[k] = v if k == "currency" else float(v)
+    for k, v in (saved.items() if isinstance(saved, dict) else ()):
+        if k == "currency" and isinstance(v, str) and v.strip():
+            out[k] = v
+        elif k in DEFAULTS and k != "currency":
+            try:
+                out[k] = positive(v, k)
+            except ValueError:
+                continue
     return out
+
+
+def positive(value: Any, key: str) -> float:
+    """``value`` as a price or a CU count: a finite number above 0, or ValueError saying so."""
+    try:
+        number = float(value) if not isinstance(value, bool) else math.nan
+    except (TypeError, ValueError, OverflowError):
+        number = math.nan
+    if not math.isfinite(number) or number <= 0:
+        raise ValueError(f"{key.replace('_', ' ')} wasn't changed, because it must be a number more than 0. "
+                         "Type a number like 0.18, then save again.")
+    return number
 
 
 def sku_cu(sku: str | None) -> int | None:

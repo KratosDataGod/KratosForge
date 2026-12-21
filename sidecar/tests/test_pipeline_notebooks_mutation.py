@@ -9,6 +9,7 @@ import pytest
 from fabric_desktop import pipeline_notebooks as pn
 from fabric_desktop.orchestration.adapters import ActivityFailed
 from fabric_desktop.orchestration.definition import Activity
+from tests.module_time import own_time
 
 A = Activity(name="Clean", type="TridentNotebook", path="$.a[0]", raw={"typeProperties": {"notebookId": "nb-1"}})
 
@@ -59,7 +60,7 @@ def test_an_uncontained_cell_needs_allow_uncontained(monkeypatch):
 
 def test_a_step_reports_its_seconds_to_the_millisecond(monkeypatch):
     ticks = iter([100.0, 101.23456])
-    monkeypatch.setattr(pn.time, "monotonic", lambda: next(ticks))
+    monkeypatch.setattr(own_time(monkeypatch, pn), "monotonic", lambda: next(ticks))
     monkeypatch.setattr(pn.notebook_cells, "wait", lambda k, snap, stop: ({"status": "ok"}, []))
     out = pn.LocalNotebooks(svc(), "r1", {"Clean": "clean"}).run(A, {}, lambda: False, None)
     assert out["seconds"] == 1.235 and out["cells_run"] == 1 and "sandbox" not in out
@@ -107,7 +108,7 @@ def test_notes_count_the_steps_that_ran_without_a_lakehouse():
 def stopper(monkeypatch, now):
     """notebook_cells.wait asks stop() once, as it does while a cell runs, then reports the cell ok."""
     asked = []
-    monkeypatch.setattr(pn.time, "monotonic", lambda: now)
+    monkeypatch.setattr(own_time(monkeypatch, pn), "monotonic", lambda: now)
     monkeypatch.setattr(pn, "awake_monotonic", lambda: now)  # the deadline's clock
 
     def wait(k, snap, stop):

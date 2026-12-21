@@ -604,7 +604,7 @@ function incImpactCard(inc, reload) {
   const box = h("section", { class: "card pad inc-impact" }, head(), h("p", { class: "muted-text" }, "Reading the data mesh..."));
   rpc("incident_impact", { env: inc.env, id: inc.id }).then((out) => {
     if (!box.isConnected) return;
-    box.replaceChildren(head(), ...incImpactBody(inc, out, reload));
+    box.replaceChildren(head(), ...incImpactBody(inc, out, reload).filter((n) => n != null));
   }).catch((err) => box.isConnected && box.replaceChildren(head(),
     h("p", { class: "reason" }, `Couldn't read the data mesh: ${friendlyError(err).text}`)));
   return withHowItWorks(box, howItWorks("incidents.impact", {

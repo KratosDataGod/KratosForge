@@ -28,9 +28,11 @@ rows and never added into one cell. An Unknown figure is an empty cell labelled 
 A price applied to CU avoided is "Capacity value at scenario prices", labelled Scenario, never
 savings. Realized savings come only from ``realized.realize`` results; anything else is refused.
 
-**Who.** No user identity is stored yet: ESI-102 waits on decision D3 (user identity) and the
-leaderboard and names wait on D5. Developer contribution is therefore per installation (device)
-and has no user columns. When one event id reaches the ledger from two devices, the copy written
+**Who.** Decision D3 (2026-11-27) names a person on an optimization record by the sign-in token's
+tenant id and object id (``records``' ``responsible`` pair). Those ids are pseudonymous and stay out
+of every report while contributor recognition is off (D5): each report reads only the named fields
+it shows, so a ``responsible`` pair, ``responsible_tid`` or ``responsible_oid`` in any input never
+reaches a CSV. Developer contribution is therefore per installation (device) and has no user columns. When one event id reaches the ledger from two devices, the copy written
 first (``created_at``, then ``installation_id``) is the one read, so the device is the same
 whatever order rows are read in.
 
@@ -65,7 +67,7 @@ from . import realized as rz
 from . import recurring as rc
 from .attribution import LOCAL, UNATTRIBUTED
 from .baselines import RESULTS, VERIFIED
-from .corrections import CORRECTION, REVERSAL, _chains, _state
+from .corrections import CORRECTION, REVERSAL, _chains, _check, _state
 
 CU = "CU hours"
 CU_AVOIDED = "CU hours avoided"
@@ -79,8 +81,9 @@ _CLASS = {ms.LABELS[c]: i for c, i in _ORDER.items()}  # the same order, by labe
 _SOURCES = {LOCAL: "This PC", UNATTRIBUTED: "Unattributed"}
 _RESULT_LABEL = {"verified": "Verified", "validating": "Validating", "regressed": "Regressed", "failed": "Failed"}
 
-D3_D5 = ("Per-person reporting waits on decisions D3 (user identity, ESI-102) and D5 (leaderboard and "
-         "names). Until then this report is per installation (device) and has no user columns.")
+D3_D5 = ("Per-person reporting waits on contributor recognition (D5, leaderboard and names); until it is on, "
+         "no tenant or object id (D3) is reported. This report is per installation (device) and has no user "
+         "columns.")
 PLANNER = ("Right-sizing recommendations belong to the capacity planner (OE-040, OE-041), which needs peak, "
            "concurrency and throttling evidence. This report shows the evidence that exists and recommends "
            "nothing.")
@@ -116,7 +119,7 @@ def _month(at: Any) -> str | None:
 def _ordered(events: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     """Events in a fixed order, so the copy of an id read first (and its device) never depends on
     the order rows came in: the one written first, then by installation."""
-    return sorted(events, key=lambda e: (str(e.get("ledger_event_id")), _key(_iso(e.get("created_at"))),
+    return sorted((_check(e) for e in events), key=lambda e: (str(e.get("ledger_event_id")), _key(_iso(e.get("created_at"))),
                                          _key(e.get("installation_id"))))
 
 
@@ -183,13 +186,21 @@ def _realized(results: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     out = []
     for i, r in enumerate(results):
         m = r.get("realized_savings") if isinstance(r, dict) else None
-        if not isinstance(m, dict) or "realized" not in r or m.get("metric") != rz.METRIC:
+        if (not isinstance(m, dict) or not isinstance(r.get("realized"), bool) or m.get("metric") != rz.METRIC
+                or "value" not in m):
             raise ValueError(f"Realized result {i + 1} isn't a realized.realize result; realized savings come only "
                              "from a bill and a person's confirmation.")
-        ok = (m["classification"] == ms.MEASURED and m["value"] is not None) if r["realized"] else (
-            m["classification"] == ms.UNKNOWN and m["value"] is None)
+        if not isinstance(r.get("after") or {}, dict) or any(
+                not isinstance(x, (str, type(None))) for x in (r.get("billing_capacity_id"), r.get("capacity_id"),
+                                                                 m.get("capacity_id"), m.get("currency"), r.get("reason"),
+                                                                 m.get("reason"), m.get("method"))) or (
+                isinstance(m["value"], bool) or not isinstance(m["value"], (int, float, type(None)))):
+            raise ValueError(f"Realized result {i + 1} can't be read, because its capacity, period, method or reason "
+                             "isn't text, or its figure isn't a number. Work it out again with realized.realize.")
+        ok = (m.get("classification") == ms.MEASURED and m["value"] is not None) if r["realized"] else (
+            m.get("classification") == ms.UNKNOWN and m["value"] is None)
         if not ok:
-            raise ValueError(f"Realized result {i + 1} says realized is {r['realized']} with a {m['classification']} "
+            raise ValueError(f"Realized result {i + 1} says realized is {r['realized']} with a {m.get('classification')} "
                              "figure; realized savings are Measured, or Unknown with no figure.")
         out.append(r)
     return out
@@ -228,9 +239,12 @@ def _validations(validations: Iterable[dict[str, Any]]) -> dict[str, dict[str, A
     results or ``fdopt_validation`` rows."""
     latest: dict[str, dict[str, Any]] = {}
     for v in validations:
-        row = v.get("row", v)
+        row = v.get("row", v) if isinstance(v, dict) else None
+        if not isinstance(row, dict):
+            raise ValueError("A validation can't be read, because it isn't a baselines.validate result. "
+                             "Validate the optimization again.")
         oid, result = row.get("optimization_id"), row.get("result")
-        if not oid or result not in RESULTS:
+        if not oid or not isinstance(oid, (str, int)) or not isinstance(result, str) or result not in RESULTS:
             raise ValueError(f"Validation {row.get('validation_id')!r} needs an optimization_id and a result of "
                              f"{', '.join(RESULTS)}.")
         key = (_iso(row.get("at")) or "", str(row.get("validation_id") or ""))
@@ -371,8 +385,9 @@ def capacity(events: Iterable[dict[str, Any]], *, realized: Iterable[dict[str, A
 
 def developer_contribution(events: Iterable[dict[str, Any]], *,
                            device_labels: dict[str, str] | None = None) -> dict[str, Any]:
-    """CU avoided per installation (device) and classification. Per-person reporting waits on D3
-    and D5, so there are no user columns. ``device_labels``: optional aliases by installation id."""
+    """CU avoided per installation (device) and classification. Per-person reporting waits on
+    recognition (D5), and no D3 id is reported until then, so there are no user columns.
+    ``device_labels``: optional aliases by installation id."""
     rows_in, problems = layers(events)
     labels = device_labels or {}
     rows = [[k[0] or "", labels.get(k[0] or "", ""), value, _label(cls), runs, n]

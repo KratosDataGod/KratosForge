@@ -12,6 +12,7 @@ import ast
 from pathlib import Path
 
 import fabric_desktop
+from tests.module_time import own_module
 
 PACKAGE = Path(fabric_desktop.__file__).parent
 CALLS = ("run", "call", "check_call", "check_output")
@@ -96,7 +97,7 @@ def test_a_stuck_taskkill_doesnt_hold_the_command_that_ends_a_process(monkeypatc
         seen.update(kwargs)
         proc.kill()  # what taskkill would have done, before it hung
         raise subprocess.TimeoutExpired(args, kwargs["timeout"])
-    monkeypatch.setattr(shell.os, "name", "nt")
+    monkeypatch.setattr(own_module(monkeypatch, shell, "os"), "name", "nt")
     monkeypatch.setattr(shell.subprocess, "run", stuck)
     assert shell.end(proc) is True
     assert seen["timeout"] == shell.TASKKILL_SECONDS and proc.poll() is not None
@@ -112,6 +113,6 @@ def test_when_taskkill_times_out_the_command_itself_is_still_ended(monkeypatch):
 
     def stuck(args, **kwargs):
         raise subprocess.TimeoutExpired(args, kwargs["timeout"])
-    monkeypatch.setattr(shell.os, "name", "nt")
+    monkeypatch.setattr(own_module(monkeypatch, shell, "os"), "name", "nt")
     monkeypatch.setattr(shell.subprocess, "run", stuck)
     assert shell.end(proc) is True and proc.poll() is not None

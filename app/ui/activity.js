@@ -50,6 +50,18 @@ function when(iso) {
   return h("span", { title: dateTimeText(iso, { seconds: true }) }, relTime(iso));
 }
 
+// Fabric's job times (endTimeUtc and the like) often carry no zone; they are UTC, and Date reads
+// a time with no zone as local. Only for Fabric's times: this PC's own times keep their reading.
+const fabricUtc = (iso) => (iso && !/(Z|[+-]\d\d:?\d\d)$/.test(iso) ? `${iso}Z` : iso);
+
+// Seconds a Fabric run started from this app took, or "" while it hasn't ended. Fabric's own start
+// when it gave one (ours is this PC's clock, in whole seconds, after the request), and never below 0.
+function fabricRunSeconds(r) {
+  if (!r.finished_at) return "";
+  const took = (new Date(fabricUtc(r.finished_at)) - new Date(fabricUtc(r.fabric_started_at || r.started_at))) / 1000;
+  return Number.isFinite(took) ? Math.max(0, took) : "";
+}
+
 function took(seconds) {
   if (seconds === null || seconds === undefined || seconds === "") return "";
   const s = Number(seconds);
@@ -119,6 +131,9 @@ function friendlyError(err) {
     [/InsufficientScopes|AADSTS65001|consent_required/i, "Your sign-in doesn't carry the permission this feature needs. docs/permissions.md lists each feature's permission and what IT can change."],
     [/AADSTS50076|AADSTS50079|AADSTS50074|AADSTS50072/, "Your organization needs an extra sign-in step (multi-factor authentication). Sign in again and finish the step in the Microsoft window."],
     [/AADSTS50020|AADSTS50034|AADSTS90072/, "That account doesn't belong to your organization's Fabric tenant. Sign in with your work account."],
+    // WR-791: the engine names the feature when Microsoft's app isn't allowed its service's token
+    [/AADSTS65002: Your organization's own sign-in app is needed for warehouse queries/i, "Warehouse queries need your organization's own sign-in app. Microsoft's Fabric sign-in, which KratosForge uses by default, can't get an Azure SQL token. Everything else keeps working. An admin can register an app with Azure SQL Database user_impersonation, and docs/permissions.md shows how."],
+    [/AADSTS65002: Your organization's own sign-in app is needed for warehouse Monitoring/i, "Warehouse Monitoring needs your organization's own sign-in app. Microsoft's Fabric sign-in, which KratosForge uses by default, can't get an Azure Data Explorer token. Everything else keeps working. An admin can register an app with Azure Data Explorer user_impersonation, and docs/permissions.md shows how."],
     // #1079: Windows sign-in refused a token for one service (seen for Azure SQL and Kusto); the rest still works
     [/IncorrectConfiguration|AADSTS65002/i, "Windows sign-in wouldn't give KratosForge's built-in sign-in a token for this service (warehouse queries or warehouse Monitoring often need one). The rest of the app keeps working. docs/troubleshooting.md says what IT can check."],
     [/AADSTS50058|AADSTS50173|AADSTS700082|AADSTS70043|invalid_grant|\b401\b|Unauthorized|token.*expired/i, "Your sign-in expired. Sign in again and retry."],
@@ -135,13 +150,17 @@ function friendlyError(err) {
   if (/^SignInCancelled: /.test(raw)) return { text: "", details: "", cancelled: true };  // closed the sign-in window: not a failure
   if (!raw) return { text: "Something went wrong and no reason was given. Try again; if it keeps happening, report a problem.", details: "" };
   for (const [re, text] of engine) if (re.test(raw)) return { text, details: raw };
+  // An Academy lab's own words for the learner (academy/errors.py), such as DuckDB's message for SQL that
+  // didn't run: shown as they are, before Fabric's patterns ("does not exist" is a local table here).
+  const lab = /^LabError: ([\s\S]*)$/.exec(raw);
+  if (lab) return { text: lab[1], details: "" };
   const local = localError(raw);
   if (local) return local;
   for (const [re, text] of known) if (re.test(raw)) return { text, details: raw };
   // The sidecar's own errors already explain themselves; only drop the exception name.
   // PlatformError is the platform refusing in words a person can act on (central/core.py), like "Only platform admins can ...".
   // NotInInventory is a LookupError (workload_service.py) whose name ends in neither Error nor Exception.
-  const m = /^(ValueError|LookupError|KeyError|RuntimeError|PermissionError|PlatformError|NotSetUp|NoMetadataProject|KernelGone|FileNotFoundError|GateError|GitError|Conflict|NotInInventory): ([\s\S]*)$/.exec(raw);
+  const m = /^(ValueError|LookupError|KeyError|RuntimeError|PermissionError|PlatformError|NotSetUp|NoMetadataProject|KernelGone|FileNotFoundError|GateError|GitError|Conflict|NotInInventory|Refused): ([\s\S]*)$/.exec(raw);
   if (m) return { text: m[2].replace(/^'(.*)'$/, "$1"), details: m[1] === "GateError" || m[1] === "GitError" ? "" : raw };
   if (/^[A-Z][A-Za-z]*(Error|Exception): /.test(raw)) {
     return { text: "Something went wrong inside the app. The details below help with a bug report.", details: raw };
@@ -179,6 +198,22 @@ function errorPanel(err, { retry = null, label = "", hint = "" } = {}) {
 // Items: {id, status: info|ok|error|failed|running, title, text, details, at, progress, results, url, request}.
 // Kept on this PC so the history survives a restart; nothing in them is needed to work.
 const activity = { items: [], open: false, filter: "all", seenAt: 0, pollTimer: null, platform: null, incidents: null };
+// Jobs started in Fabric (fabric:…) ran as the last account, and the policy exceptions about to end
+// (policy-exception:…, governance.js) were that person's, so they leave the tray and Fabric jobs stop
+// being followed. Runs and problems on this PC stay: they are this PC's history. The platform notices
+// and incidents for you are read again when the tray opens. The first sign-in after the app starts has
+// no last account to compare with, so the tray kept from the last session stays, as it did before.
+onAccountChange((before) => {  // features.js
+  if (!before) return;
+  clearTimeout(activity.pollTimer);
+  const kept = activity.items.filter((i) => !/^(fabric|policy-exception):/.test(String(i.id || "")));
+  Object.assign(activity, { pollTimer: null, platform: null, incidents: null });
+  if (kept.length === activity.items.length) return;
+  activity.items = kept;
+  saveActivity();
+  renderBell();
+  if (activity.open) renderTray();
+});
 
 (function loadActivity() {
   try {
@@ -319,8 +354,9 @@ function runningBar(i) {
 // Jobs the app started in Fabric: follow every unfinished one until it ends, wherever the user is.
 async function trackFabricJobs() {
   clearTimeout(activity.pollTimer);
+  const same = sameAccount();  // features.js: runs read as the last account aren't put back in the tray
   const runs = await rpc("fabric_runs", { limit: 50 }).catch(() => null);
-  if (!runs) return;
+  if (!runs || !same()) return;
   let open = 0;
   for (const r of runs) {
     const id = `fabric:${r.job_id}`;
@@ -336,7 +372,7 @@ async function trackFabricJobs() {
       const ok = r.status === "Completed";
       const cancelled = r.status === "Cancelled";  // someone stopped it: not a problem
       logActivity({ id, status: ok ? "ok" : cancelled ? "cancelled" : "failed",
-        text: ok ? "Finished in Fabric" : `${r.status} in Fabric. ${r.message || ""}`.trim(), at: r.finished_at || new Date().toISOString() });
+        text: ok ? "Finished in Fabric" : `${r.status} in Fabric. ${r.message || ""}`.trim(), at: fabricUtc(r.finished_at) || new Date().toISOString() });
       toast(`${item.title}: ${ok ? "finished" : r.status.toLowerCase()} in Fabric`, !ok && !cancelled, { quiet: true });
     }
   }

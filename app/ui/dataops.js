@@ -341,7 +341,7 @@ async function impactDialog(name, pick = null) {
         h("div", { class: "impact-tile" }, h("b", {}, String(r.counts.table_only)), h("span", {}, "Read the table, not this column"))),
       impactList(r),
       first ? h("div", { class: "impact-chain small" }, `How ${first.name} is reached: `,
-        first.chain.map((c, i) => [i ? " → " : null, h("code", {}, c)])) : null);
+        first.chain.map((c, i) => [i ? " → " : null, h("code", {}, c)])) : "");
   };
   colSel.addEventListener("change", draw);
   changeSel.addEventListener("change", draw);

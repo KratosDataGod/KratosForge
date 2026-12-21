@@ -322,12 +322,13 @@ def test_the_local_api_tells_http_clients_too(env, mode):
 
     _, token = env["store"].add_client("HTTP tool", "other-mcp", transport="http", grants=["READ_METADATA"])
     host = ExtensionHost(env["registry"], env["store"])
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        port = s.getsockname()[1]
+    # Bound here and handed to uvicorn, so another test (another xdist worker) can't take the port first.
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
     app = build_app(env["registry"], env["store"], port, lambda: env["service"], refresh=host.sync)
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
-    thread = threading.Thread(target=server.run, daemon=True)
+    thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
     thread.start()
     deadline = time.monotonic() + 10
     while not server.started and time.monotonic() < deadline:
@@ -357,3 +358,4 @@ def test_the_local_api_tells_http_clients_too(env, mode):
     finally:
         server.should_exit = True
         thread.join(10)
+        sock.close()

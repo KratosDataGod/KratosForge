@@ -2,11 +2,13 @@
 reach. Pure functions on text and Polars types, plus stand-in entities; nothing is read or written."""
 
 import tomllib
+from pathlib import Path
 from types import SimpleNamespace
 
 import polars as pl
 
 from fabric_desktop.meta import drift
+from fabric_desktop.meta.project import SCD2_COLUMNS, Entity
 
 
 def test_type_names_and_kinds_for_times_and_flags():
@@ -16,13 +18,16 @@ def test_type_names_and_kinds_for_times_and_flags():
     assert drift._kind(pl.Datetime("us")) == "date" and drift._kind(pl.String) == "text"
 
 
-def test_an_entity_read_from_another_expects_its_derived_and_mode_columns_too():
-    up = SimpleNamespace(columns={"id": "int64"}, derived=["full_name"], hook_adds=["score"],
-                         mode_columns=lambda: {"_valid_from", "_current"})
-    project = SimpleNamespace(entities={"silver.customers": up})
+def test_an_entity_read_from_another_expects_the_columns_it_writes():
+    # Its contract's, and what its write adds (a Type 2 dimension's history); a derived or hook column the
+    # contract leaves out is dropped by the run, so its table doesn't have it.
+    up = Entity("silver.customers", {"load": {"mode": "scd2"}, "scd": {"surrogate_key": "customer_sk"},
+                                     "contract": {"columns": {"id": "int64"}},
+                                     "derive": [{"column": "full_name", "expr": "id"}], "hooks": {"adds": ["score"]}},
+                Path("silver.customers.toml"))
+    project = SimpleNamespace(entities={"silver.customers": up}, layers=[])
     e = SimpleNamespace(spec={"source": {"entity": "silver.customers"}})
-    assert drift.expected(project, e) == {"id": "int64", "full_name": "", "score": "", "_current": "",
-                                          "_valid_from": ""}
+    assert drift.expected(project, e) == {"id": "int64", "customer_sk": "", **dict.fromkeys(SCD2_COLUMNS, "")}
 
 
 def test_a_section_that_isnt_there_is_none():

@@ -31,7 +31,7 @@ test('every missing, stale, uncertain, or failed signal routes to a human', () =
 });
 
 test('CI requires every expected check and uses the newest rerun', () => {
-  const names = ['sidecar (windows-latest)','sidecar (ubuntu-latest)','agent-image','engine','shell'];
+  const names = ['sidecar (windows-latest 1/2)','sidecar (windows-latest 2/2)','sidecar (ubuntu-latest 1/2)','sidecar (ubuntu-latest 2/2)','agent-image','engine','shell'];
   const checks = names.map((name,id)=>({name,id,status:'completed',conclusion:'success',app:{slug:'github-actions'}}));
   assert.equal(ciState(checks,[],false),'success');
   assert.equal(ciState(checks,[],true),'pending');

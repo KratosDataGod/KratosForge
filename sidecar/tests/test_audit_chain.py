@@ -10,6 +10,7 @@ import pytest
 
 from fabric_desktop import audit_anchor, audit_chain
 from fabric_desktop.audit import AuditLog
+from tests.module_time import own_time
 
 
 def _write(folder, app, count):
@@ -218,7 +219,7 @@ def test_on_windows_the_lock_waits_for_another_writer_then_lets_go(tmp_path, mon
     monkeypatch.setitem(sys.modules, "msvcrt", fake)
     # only audit_chain sees Windows: os.name itself would turn every Path into a WindowsPath
     monkeypatch.setattr(audit_chain, "os", types.SimpleNamespace(name="nt", SEEK_END=os.SEEK_END))
-    monkeypatch.setattr(audit_chain.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, audit_chain), "sleep", lambda s: None)
     with audit_chain.locked(tmp_path / "trail"):
         assert fake.calls == [1, 1, 1]
     assert fake.calls == [1, 1, 1, 0] and (tmp_path / "trail" / ".lock").exists()

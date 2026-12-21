@@ -5,6 +5,7 @@ import pyarrow as pa
 import pytest
 from deltalake import DeltaTable, write_deltalake
 
+from fabric_desktop import delta_history
 from fabric_desktop import lakehouse, onelake
 from fabric_desktop import publish as publish_mod
 from fabric_desktop.fabric_run import compute_check
@@ -51,7 +52,7 @@ def test_merge_updates_deletes_and_inserts_in_one_commit(lake):
     assert rows(lake) == [{"id": 1, "region": "EU", "amount": 10.0}, {"id": 2, "region": "US", "amount": 25.0},
                           {"id": 4, "region": "APAC", "amount": 40.0}]
     table = DeltaTable(str(lake / "dbo" / "sales"))
-    assert table.version() == before + 1 and table.history(1)[0]["operation"] == "MERGE"
+    assert table.version() == before + 1 and delta_history.history(table, 1)[0]["operation"] == "MERGE"
 
 
 def test_merge_star_clauses_and_not_matched_by_source(lake):
@@ -196,12 +197,28 @@ def test_the_delta_table_merge_builder(lake):
     assert "'num_updated_rows': 1, 'num_deleted_rows': 1, 'num_inserted_rows': 1" in text
     assert rows(lake) == [{"id": 1, "region": "EU", "amount": 10.0}, {"id": 2, "region": "US", "amount": 50.0},
                           {"id": 4, "region": "APAC", "amount": 40.0}]
-    # Without aliases the source is "source", and the table goes by its name, as in delta-spark.
+    # Without .alias() the source has no name, as in delta-spark 3.2: `source.id` doesn't resolve, and the
+    # table is left as it was. The table goes by its name, and an unqualified column resolves.
     out, text = run("from delta.tables import DeltaTable\n"
                     "src = spark.createDataFrame([(1, 'EU', 1.0)], ['id', 'region', 'amount'])\n"
                     "DeltaTable.forName(spark, 'sales').merge(src, 'sales.id = source.id').whenMatchedUpdateAll().execute()")
+    assert out["status"] == "error" and "[DELTA_MERGE_UNRESOLVED_EXPRESSION] Cannot resolve source.id" in text, text
+    assert rows(lake)[0]["amount"] == 10.0
+    out, text = run("from delta.tables import DeltaTable\n"
+                    "src = spark.createDataFrame([(1, 1.0)], ['key', 'amount'])\n"
+                    "DeltaTable.forName(spark, 'sales').merge(src, 'sales.id = key')"
+                    ".whenMatchedUpdate(set={'amount': 'sales.amount * 3'}).execute()")
     assert out["status"] == "ok", text
-    assert rows(lake)[0]["amount"] == 1.0
+    assert rows(lake)[0]["amount"] == 30.0
+    # A struct's field, qualified or not, is a column, not a name the merge doesn't know: the merge names
+    # what it can't do with it (a struct field), not an unknown qualifier.
+    out, text = run("from delta.tables import DeltaTable\nfrom pyspark.sql import functions as F\n"
+                    "src = spark.createDataFrame([(1, 4.0)], ['id', 'amount'])"
+                    ".select(F.struct('id', 'amount').alias('info'))\n"
+                    "DeltaTable.forName(spark, 'sales').alias('t').merge(src.alias('s'), 't.id = s.info.id')"
+                    ".whenMatchedUpdate(set={'amount': 'info.amount'}).execute()")
+    assert out["status"] == "error" and "DELTA_MERGE_UNRESOLVED_EXPRESSION" not in text, text
+    assert "There is no column id in info" in text, text
     out, text = run("from delta.tables import DeltaTable\nDeltaTable.forName(spark, 'sales').merge(spark.table('sales'), "
                     "'sales.id = source.id').execute()")
     assert out["status"] == "error" and "no whenMatched or whenNotMatched clause" in text
@@ -311,7 +328,7 @@ def test_update_and_delete_change_the_table_in_one_commit_each(lake):
     assert out["status"] == "ok" and "'num_affected_rows': 1" in text, text
     assert [r["id"] for r in rows(lake)] == [1, 2]
     table = DeltaTable(str(lake / "dbo" / "sales"))
-    assert table.version() == before + 2 and [h["operation"] for h in table.history(2)] == ["DELETE", "UPDATE"]
+    assert table.version() == before + 2 and [h["operation"] for h in delta_history.history(table, 2)] == ["DELETE", "UPDATE"]
 
 
 def test_a_sql_cell_and_the_delta_table_builder_update_and_delete(lake):

@@ -321,6 +321,22 @@ def test_a_cell_that_computes_while_it_uploads_waits_less_than_the_upload(servic
     assert onelake["wait_seconds"] < onelake["upload_seconds"] / 2, onelake
 
 
+def test_the_note_of_a_queued_write_is_not_counted_as_waiting(service, monkeypatch):
+    # The note left on disk for a queued write (pending_writes) is this PC's own work. A disk sync that
+    # took 1.4 s on a busy CI runner was counted as the cell waiting on OneLake, as long as the upload.
+    from fabric_desktop import jsonfile
+    from tests.module_time import own_module
+    fsync = jsonfile.os.fsync
+
+    def slow_fsync(fd):
+        time.sleep(0.8)
+        return fsync(fd)
+    monkeypatch.setattr(own_module(monkeypatch, jsonfile, "os"), "fsync", slow_fsync)
+    out = service.run_cell(WRITE + "assert w._future.exception(30) is None", LH)
+    assert out["status"] == "ok", out
+    assert out["onelake"]["wait_seconds"] < 0.4, out["onelake"]
+
+
 def test_a_direct_write_is_all_wait(service):
     service.notebooks.save("nb", [{"type": "code", "source": "1"}], LH)
     service.notebook_onelake_writes_set("nb", "direct")
@@ -429,3 +445,6 @@ def test_a_connection_that_stays_down_fails_after_its_tries_and_the_table_stays_
     assert out["status"] == "error" and len(tries) == lakehouse.UPLOAD_ATTEMPTS
     table = DeltaTable(str(service.onelake / "sales"))
     assert table.version() == 0 and sorted(table.to_pyarrow_table().column("id").to_pylist()) == [1, 2]
+    said = json.dumps(out)  # in words a person can act on, not object_store's
+    assert "kept dropping" in said and "Nothing was committed, so the table is as it was" in said
+    assert "Error performing PUT" not in said

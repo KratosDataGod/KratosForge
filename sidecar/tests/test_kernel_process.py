@@ -140,6 +140,7 @@ def test_cancel_keeps_variables_and_stop_ends_only_the_process(kernel):
     time.sleep(0.3)
     started = time.monotonic()
     assert kernel.stop() == {"stopped": True}
+    # wall clock: waits on a kernel process
     assert time.monotonic() - started < 10
     snap = kernel.poll(-1, 0)
     assert snap["status"] == "cancelled" and STOPPED_TEXT in text(snap)
@@ -496,14 +497,17 @@ def test_the_run_meter_measures_the_kernel_process_not_the_engine(kernel):
     before = cpu_seconds(kernel.pid)
     engine_before = time.process_time()
     with RunMeter(interval=0.05, process=lambda: kernel.live_pid) as meter:
-        out = kernel.run("import time\nheld = bytearray(300 * 1024 * 1024)\n"
-                         "end = time.process_time() + 1.5\nwhile time.process_time() < end:\n    pass\nprint('ok')")
+        out = kernel.run("import os, time\nheld = bytearray(300 * 1024 * 1024)\n"
+                         "end = time.process_time() + 1.5\nwhile time.process_time() < end:\n    pass\n"
+                         "print('ok', os.getpid())")
     after = cpu_seconds(kernel.pid)
-    assert text(out).strip() == "ok"
+    said, ran_in = text(out).split()
+    assert said == "ok"
+    assert int(ran_in) == kernel.pid != os.getpid()  # the cell ran in the kernel process
     result = meter.result()
     # The kernel's own CPU time, as the process reports it, and none of the engine's.
     assert result["cpu_seconds"] >= 1.4 and abs(result["cpu_seconds"] - (after - before)) < 0.2
-    assert time.process_time() - engine_before < 1.0
+    assert time.process_time() - engine_before < 1.0  # CPU time, not wall-clock: the engine waits, it doesn't spin
     assert result["peak_memory_mb"] >= 300 and result["measured"] == "the notebook's own kernel process on this PC"
 
 
@@ -555,3 +559,27 @@ def test_a_job_with_more_processes_than_the_list_holds_is_read_again_bigger(monk
     monkeypatch.setattr(kernel_proc, "_kernel32", lambda: Kernel32)
     assert kernel_proc._job_pids(1) == pids
     assert calls[0] == kernel_proc.JOB_PIDS and calls[1] >= len(pids)
+
+
+@pytest.mark.parametrize("environment", [False, True], ids=["no-environment", "environment"])
+@pytest.mark.parametrize("end", ["restart", "stop"])
+def test_the_first_cell_after_a_restart_sees_the_attached_lakehouse(tmp_path, environment, end):
+    """WR-827: the new process gets the engine's attached lakehouse before its first cell, not only
+    before the second."""
+    k = ProcessKernel()
+    if environment:
+        libs = tmp_path / "env-libs"
+        libs.mkdir()
+        k.library_paths = [str(libs)]
+    cell = "from fabric_desktop import lakehouse\nlakehouse._attached.name"
+    try:
+        lakehouse.attach(lakehouse.Attached(workspace_id="ws", lakehouse_id="lh", name="LH", storage_token=lambda: "t",
+                                            work_dir=tmp_path))
+        assert k.run(cell)["outputs"][-1] == {"type": "text", "text": "'LH'"}
+        getattr(k, end)()
+        first = k.run(cell)
+        assert first["status"] == "ok", first
+        assert first["outputs"][-1] == {"type": "text", "text": "'LH'"}
+    finally:
+        lakehouse.attach(None)
+        k.close()

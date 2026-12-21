@@ -13,6 +13,7 @@ const { playwright, openApp, startupReads, axeSource, axeFindings } = require(".
 
 let app;
 const skip = !playwright && "Playwright is not installed";
+const noAxe = skip || (!axeSource && "axe-core is not installed");  // the cases that run axe
 const page = () => app.page;
 
 const WS = "11111111-2222-3333-4444-555555555555";
@@ -118,7 +119,7 @@ async function openLakehouse(name) {
 const tableRow = (schema, table) => panel().locator(`.tree-row[title="Preview ${schema}.${table}"]`);
 const bodyText = () => panel().locator(".preview-body").textContent();
 
-test("a table sends its own lakehouse, schema and table and shows the rows and columns returned", { skip }, async () => {
+test("a table sends its own lakehouse, schema and table and shows the rows and columns returned", { skip: noAxe }, async () => {
   await openLakehouse("LH_Silver");
   await openLakehouse("LH_Gold");
   const n = app.calls.length;
@@ -149,7 +150,7 @@ test("a table sends its own lakehouse, schema and table and shows the rows and c
   assert.doesNotMatch(await bodyText(), /LH_Gold/);
 });
 
-test("a file sends its own lakehouse and path and shows its text, rows, or a note it can't be shown", { skip }, async () => {
+test("a file sends its own lakehouse and path and shows its text, rows, or a note it can't be shown", { skip: noAxe }, async () => {
   await openLakehouse("LH_Silver");
   let n = app.calls.length;
   await panel().locator(".tree-row", { hasText: "notes.txt" }).click();
@@ -176,7 +177,7 @@ test("a file sends its own lakehouse and path and shows its text, rows, or a not
   assert.deepStrictEqual(axeSource ? await axeFindings(page(), ".preview-panel.open") : [], []);
 });
 
-test("a notebook sends its own workspace and item and shows its cells", { skip }, async () => {
+test("a notebook sends its own workspace and item and shows its cells", { skip: noAxe }, async () => {
   const n = app.calls.length;
   await pick("nb_orders");
   await panel().locator(".preview-cell").first().waitFor();
@@ -189,7 +190,7 @@ test("a notebook sends its own workspace and item and shows its cells", { skip }
   assert.deepStrictEqual(axeSource ? await axeFindings(page(), ".preview-panel.open") : [], []);
 });
 
-test("another item type shows Fabric's page in the panel and reads nothing on this PC", { skip }, async () => {
+test("another item type shows Fabric's page in the panel and reads nothing on this PC", { skip: noAxe }, async () => {
   const n = app.calls.length;
   await page().evaluate(() => { window.__fdShellCalls.length = 0; });
   await pick("Sales report");
@@ -288,7 +289,7 @@ test("Close and Escape close the panel and return focus to the item that opened 
   assert.strictEqual(await panel().count(), 0);
 });
 
-test("an engine error shows a plain message with Try again", { skip }, async () => {
+test("an engine error shows a plain message with Try again", { skip: noAxe }, async () => {
   await openLakehouse("LH_Silver");
   const n = app.calls.length;
   await tableRow("dbo", "broken").click();
@@ -306,7 +307,8 @@ test("an engine error shows a plain message with Try again", { skip }, async () 
   assert.deepStrictEqual(axeSource ? await axeFindings(page(), ".preview-panel.open") : [], []);
 });
 
-test("the preview is read only: nothing writes", { skip }, async () => {
+// Without axe-core the case above is skipped, and this one carries on from the state it leaves, so it is skipped too.
+test("the preview is read only: nothing writes", { skip: noAxe }, async () => {
   const made = app.calls.slice(first).map((c) => c.method);
   for (const m of READS) assert.ok(made.includes(m), `${m} was read`);
   assert.deepStrictEqual(made.filter((m) => WRITES.includes(m)), []);

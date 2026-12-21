@@ -20,6 +20,7 @@ from fabric_desktop import dataops_service as ds
 from fabric_desktop import jsonfile
 from fabric_desktop.meta import data_health as dh
 from fabric_desktop.service import Service
+from tests.module_time import own_module
 
 UTC = dt.timezone.utc
 NOW = dt.datetime(2026, 11, 17, 12, tzinfo=UTC)
@@ -460,12 +461,12 @@ def test_a_save_the_disk_refuses_says_so_and_leaves_the_last_saved_list(
     def refuse(fd):
         raise refusal
 
-    monkeypatch.setattr(jsonfile.os, "fsync", refuse)
+    monkeypatch.setattr(own_module(monkeypatch, jsonfile, "os"), "fsync", refuse)
     with pytest.raises(OSError):
         app.meta_data_health_quiet(ENTITY, "dev", "volume", 3)
     with pytest.raises(OSError):
         app.meta_data_health_watch(ENTITY, "dev", watch=False)
-    monkeypatch.setattr(jsonfile.os, "fsync", real)
+    monkeypatch.setattr(own_module(monkeypatch, jsonfile, "os"), "fsync", real)
     assert path.read_bytes() == before and not list(
         app.root.glob(".data_health.json.*.tmp")
     )

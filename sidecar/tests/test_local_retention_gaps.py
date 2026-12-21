@@ -13,6 +13,7 @@ import pytest
 
 from fabric_desktop import backup, retention, runlog
 from fabric_desktop.integrations import app_service
+from tests.module_time import own_module
 
 NOW = time.time()
 OLD = NOW - 40 * retention.DAY
@@ -181,7 +182,7 @@ def test_the_sweep_never_goes_into_a_linked_folder(tmp_path, monkeypatch):
     (tmp_path / "data" / "replays").symlink_to(outside, target_is_directory=True)
     # As os.walk sees a junction on Windows: a plain folder, so the check has to be the sweep's own.
     real_walk = os.walk
-    monkeypatch.setattr(retention.os, "walk", lambda top, **kw: real_walk(top, followlinks=True))
+    monkeypatch.setattr(own_module(monkeypatch, retention, "os"), "walk", lambda top, **kw: real_walk(top, followlinks=True))
     result = retention.sweep(tmp_path / "data", 30, now=NOW)
     assert result["removed"] == [] and keep.exists()
 

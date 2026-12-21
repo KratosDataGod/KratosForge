@@ -719,7 +719,6 @@ def test_status_caps_count_and_size_before_reading(svc, monkeypatch):  # noqa: F
 
 
 def test_status_caps_the_read_when_a_file_grows_after_the_size_check(svc, monkeypatch):  # noqa: F811
-    from fabric_desktop import model_ossie_service as mos
     _saved(svc)
     real = os.lstat
 
@@ -730,7 +729,7 @@ def test_status_caps_the_read_when_a_file_grows_after_the_size_check(svc, monkey
         def __getattr__(self, key):
             return 0 if key == "st_size" else getattr(self.st, key)
 
-    monkeypatch.setattr(mos.os, "lstat", lambda p: Small(real(p)))
+    monkeypatch.setattr(os, "lstat", lambda p: Small(real(p)))  # os.path reads it too: the whole process sees it
     monkeypatch.setattr(op, "FABRIC_MAX_YAML_BYTES", 10)
     with pytest.raises(ValueError, match="16 MB"):
         svc.meta_model_semantic_view_status("Sales")

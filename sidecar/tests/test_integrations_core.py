@@ -135,6 +135,7 @@ def test_run_call_times_out_and_tells_the_handler_to_stop():
     with pytest.raises(IntegrationError) as err:
         run_call(slow, c)
     assert err.value.code == "timeout" and err.value.retryable
+    # wall clock: waits on the call's time limit
     assert time.monotonic() - started < 2
     assert stopped.wait(1)
 
@@ -258,7 +259,7 @@ def test_calls_arriving_together_build_one_sign_in_client(tmp_path, monkeypatch)
     class Slow:
         client_id = ""
 
-        def __init__(self, client_id, interactive=True):
+        def __init__(self, client_id, interactive=True, continuous_access=False):
             self.client_id = client_id
             built.append(self)
             time.sleep(0.2)  # the endpoint lookup

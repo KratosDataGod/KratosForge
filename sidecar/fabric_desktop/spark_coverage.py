@@ -60,6 +60,8 @@ UNCHECKED = {
     **SESSION,
     "monotonically_increasing_id": ("Spark's ids depend on how the cluster splits the rows. Checked by behaviour: "
                                     "unique, increasing, bigint."),
+    "aes_encrypt": ("Its example draws a random GCM IV, so no two runs match. Checked with Spark's documented "
+                    "ECB, CBC and GCM values and by round trips in tests/test_spark_aes.py."),
     "raise_error": ("Stops with the message as Spark does, but as DuckDB's Invalid Input Error, not Spark's "
                     "USER_RAISED_EXCEPTION."),
 }

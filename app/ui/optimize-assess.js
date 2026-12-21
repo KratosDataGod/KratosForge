@@ -5,6 +5,9 @@
 
 // share: what happened to the last Share of an assessment on this page ({ id, state, text, at }).
 const optimizeAssess = { scope: "workspace", workspaceId: "", capacityId: "", days: 30, result: null, running: false, error: "", share: null };
+// The last assessment, and the workspace or capacity picked for it, were the last account's. Scope and
+// days are only how the page was set, so they stay.
+onAccountChange(() => Object.assign(optimizeAssess, { workspaceId: "", capacityId: "", result: null, error: "", share: null }));  // features.js
 
 const ASSESS_TYPE = { DataPipeline: "Pipeline", Notebook: "Notebook", Lakehouse: "Lakehouse", SemanticModel: "Semantic model" };
 const ASSESS_CONF = { proven: "pass", high: "info", medium: "wrn", low: "neu" };
@@ -47,10 +50,12 @@ async function optimizeAssessPanel(body) {
   };
   const run = async (params) => {
     a.running = true; a.error = ""; draw(); drawScope();
+    const same = sameAccount();  // features.js: an assessment that lands for the last account isn't kept
     try {
-      a.result = await rpc("optimization_assess", params);
+      const result = await rpc("optimization_assess", params);
+      if (same()) a.result = result;
     } catch (err) {
-      a.error = friendlyError(err).text;
+      if (same()) a.error = friendlyError(err).text;
     } finally {
       a.running = false;
     }

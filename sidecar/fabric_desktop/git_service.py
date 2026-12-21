@@ -79,13 +79,12 @@ class GitMixin:
             lock = self._git_repos_lock = threading.Lock()
         return lock
 
-    def _git_saved(self) -> dict[str, Any]:
-        try:
-            data = jsonfile.read_json(self.git_repos_file, None)
-            if isinstance(data, dict) and isinstance(data.get("repos"), list):
-                return data
-        except (OSError, ValueError):
-            pass
+    def _git_saved(self, for_save: bool = False) -> dict[str, Any]:
+        """The repositories this PC opened. ``for_save``: a list that couldn't be read raises
+        (jsonfile.read_store), so remembering or forgetting one doesn't replace the others."""
+        data = jsonfile.read_store(self.git_repos_file, None, for_save)
+        if isinstance(data, dict) and isinstance(data.get("repos"), list):
+            return data
         return {"repos": [], "current": None}
 
     def _git_save(self, data: dict[str, Any]) -> None:
@@ -93,7 +92,7 @@ class GitMixin:
 
     def _git_remember(self, repo: Repository) -> None:
         with self._git_lock():
-            data = self._git_saved()
+            data = self._git_saved(for_save=True)
             root = str(repo.root)
             now = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
             data["repos"] = [r for r in data["repos"] if not _same(r.get("path"), root)]
@@ -167,7 +166,7 @@ class GitMixin:
     def git_forget(self, repo: str) -> dict[str, Any]:
         """Takes a repository off this list. Its folder and files are left exactly as they are."""
         with self._git_lock():
-            data = self._git_saved()
+            data = self._git_saved(for_save=True)
             data["repos"] = [r for r in data["repos"] if not _same(r.get("path"), repo)]
             if _same(data.get("current"), repo):
                 data["current"] = data["repos"][0]["path"] if data["repos"] else None

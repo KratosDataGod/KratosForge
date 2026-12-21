@@ -241,8 +241,10 @@ def test_foreach_batch_has_no_output_row_count(spark):
 
 
 def test_the_duration_is_in_milliseconds(spark, monkeypatch):
+    # The module's own clock only: patching time.monotonic itself lets other code (DuckDB, pytest, threads on
+    # Windows) take a reading in between, which made this flaky there.
     clock = iter([10.0, 12.5])
-    monkeypatch.setattr(ps.time, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(ps, "time", types.SimpleNamespace(monotonic=lambda: next(clock)))
     q = _to(spark, _read(spark).table("bronze.orders"))
     assert q.lastProgress["durationMs"] == {"triggerExecution": 2500}
 

@@ -16,6 +16,7 @@ const { playwright, openApp, startupReads, axeSource, axeFindings } = require(".
 
 let app;
 const skip = !playwright && "Playwright is not installed";
+const noAxe = skip || (!axeSource && "axe-core is not installed");  // the cases that run axe
 const page = () => app.page;
 const card = "#xray-under-test";
 
@@ -106,7 +107,7 @@ test("Only findings Optimize fixes get a box, and only those the chip shows", { 
   assert.deepStrictEqual(app.errors, []);
 });
 
-test("Optimize all ticks every table shown and opens the list; unticking leaves one out", { skip }, async () => {
+test("Optimize all ticks every table shown and opens the list; unticking leaves one out", { skip: noAxe }, async () => {
   const from = app.calls.length;
   await bar().getByRole("button", { name: "Optimize all 7" }).click();
   assert.strictEqual(await page().locator(`${card} .xray-item input.xray-pick:checked`).count(), 7, "the whole list opens, all ticked");

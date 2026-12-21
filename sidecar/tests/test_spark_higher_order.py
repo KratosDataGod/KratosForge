@@ -153,7 +153,7 @@ def test_columns_keep_spark_names(dialect):
 def test_a_kf_name_inside_a_rewritten_call_is_refused_plainly(query):
     """#1371 follow-up: the rewrites' own lambda arguments start with kf_, so a person's kf_ name could
     hide one of them (a confusing binder error, or a wrong answer); it is refused with a plain message."""
-    with pytest.raises(ValueError, match="names that start with kf_ are reserved"):
+    with pytest.raises(ValueError, match="(?i)names that start with kf_"):
         _databricks(query)
 
 
@@ -185,9 +185,12 @@ def test_rewritten_calls_inside_rewritten_calls_still_run(query, want):
         assert duckdb.connect().execute(sql.duckdb_sql(statements[-1])).fetchone()[0] == want, dialect
 
 
-def test_a_kf_name_in_aggregate_without_finish_is_left_alone():
-    statements = _databricks("SELECT aggregate(kf_a, 0, (acc, x) -> acc + x) FROM (SELECT array(1, 2) AS kf_a)")
-    assert duckdb.connect().execute(sql.duckdb_sql(statements[-1])).fetchone()[0] == 3
+def test_a_kf_name_in_aggregate_without_finish_is_refused_plainly():
+    """WR-350: aggregate without finish is written as the one with finish is (its accumulator may be another type
+    than the elements), so a column of the person's named kf_a would be read for the rewrite's own kf_a.s, and it
+    is refused by name as there (#1371)."""
+    with pytest.raises(ValueError, match="(?i)names that start with kf_"):
+        _databricks("SELECT aggregate(kf_a, 0, (acc, x) -> acc + x) FROM (SELECT array(1, 2) AS kf_a)")
 
 
 @pytest.mark.parametrize("dialect", ["databricks", "spark"])
@@ -230,7 +233,7 @@ def test_array_sort_comparator_returning_null_stops_as_databricks_does():
 
 
 def test_a_kf_name_in_an_array_sort_comparator_is_refused_plainly():
-    with pytest.raises(ValueError, match="names that start with kf_ are reserved"):
+    with pytest.raises(ValueError, match="(?i)names that start with kf_"):
         _databricks("SELECT array_sort(array(3, 1), (kf_l, r) -> kf_l - r)")
 
 
@@ -244,4 +247,4 @@ def test_array_sort_with_a_comparator_refuses_more_than_3000_elements():
 def test_array_sort_with_a_comparator_still_sorts_a_short_array_near_the_limit():
     # The limit is "more than 3,000" (sorting 3,000 itself takes a few seconds, too slow for a test).
     assert answer("SELECT array_sort(sequence(1, 300), (l, r) -> r - l)[0]", "databricks") == 300
-    assert "LENGTH(kf_l) > 3000" in sql.duckdb_sql(_databricks("SELECT array_sort(a, (l, r) -> r - l) FROM t")[-1])
+    assert 'LENGTH("=l") > 3000' in sql.duckdb_sql(_databricks("SELECT array_sort(a, (l, r) -> r - l) FROM t")[-1])

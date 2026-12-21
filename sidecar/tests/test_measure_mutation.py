@@ -9,6 +9,7 @@ import pytest
 
 from fabric_desktop import kernel_proc, measure
 from tests.test_measure_meter import Kernels, Win
+from tests.module_time import own_module
 
 
 @pytest.fixture
@@ -17,7 +18,7 @@ def windows(monkeypatch):
     w = Win()
     monkeypatch.setattr(ctypes, "windll", type("windll", (), {"kernel32": w, "psapi": w})(), raising=False)
     monkeypatch.setattr(kernel_proc, "win_kernel32", lambda: w)
-    monkeypatch.setattr(measure.os, "name", "nt")
+    monkeypatch.setattr(own_module(monkeypatch, measure, "os"), "name", "nt")
     return w
 
 

@@ -81,7 +81,9 @@ def extract(html: str) -> dict[str, Any]:
             continue
         if not inside:
             continue
-        if tag == "h3":
+        # A weighted heading is a domain even at h4: the PL-300 guide publishes "Model the data (25–30%)" one
+        # level down from its other domains. A skill area never carries a weight.
+        if tag == "h3" or (tag == "h4" and _WEIGHT.fullmatch(text)):
             m = _WEIGHT.fullmatch(text)
             domain, skill = None, None
             if m:   # "Audience profile" and "Skills at a glance" have no weight

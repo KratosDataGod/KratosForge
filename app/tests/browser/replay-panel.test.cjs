@@ -22,13 +22,15 @@ const { playwright, openApp, startupReads, axeSource, axeFindings } = require(".
 
 let app;
 const skip = !playwright && "Playwright is not installed";
+const noAxe = skip || (!axeSource && "axe-core is not installed");  // the cases that run axe
 const page = () => app.page;
 const READS = ["replay_check", "replay_bundles_list", "replay_bundle_preview"];
 const WRITES = ["replay_bundle_save", "replay_bundle_open", "replay_start", "replay_result", "replay_delete_outputs",
   "replay_end", "start_cell", "save_notebook"];
 // What opening any notebook reads (notebook.js and the panels beside it), and the app's own polls.
 const NOTEBOOK_READS = ["cached_schemas", "list_tables", "git_notebook_info", "notebook_inputs", "notebook_comments_list",
-  "notebook_syntax", "kernel_variables", "notebook_dependencies", "notebook_debug_get", "integrations_pending", "editor_pending", "git_info"];
+  "notebook_syntax", "kernel_variables", "notebook_dependencies", "notebook_debug_get", "integrations_pending", "editor_pending", "git_info",
+  "governance_practice_settings"];
 
 const WS = "3f6c2a91-7d4e-4b8a-9c15-2e7f80d4a6b3";
 const LH = "a8d51e07-36bc-4f29-8e4a-c19b7f2d05e6";
@@ -166,7 +168,7 @@ async function openFailed() {
   }, { cells: CELLS, lakehouse: LAKEHOUSE, error: ERROR });
 }
 
-test("opening a replay notebook shows the check, sends no write, has no serious axe findings", { skip }, async () => {
+test("opening a replay notebook shows the check, sends no write, has no serious axe findings", { skip: noAxe }, async () => {
   await openReplay();
   const text = await banner().innerText();
   assert.match(text, /Replay of Daily sales, failed at cell 2/);
@@ -185,7 +187,7 @@ test("opening a replay notebook shows the check, sends no write, has no serious 
   assert.deepStrictEqual(app.errors, []);
 });
 
-test("Save replay bundle shows the preview and sends exactly the boxes ticked", { skip }, async () => {
+test("Save replay bundle shows the preview and sends exactly the boxes ticked", { skip: noAxe }, async () => {
   await openFailed();
   await page().locator("[data-cell] .replay-offer").getByRole("button", { name: "Save replay bundle" }).click();
   const d = dialog("Save a replay bundle");
@@ -228,7 +230,7 @@ test("Save replay bundle with the defaults sends IDs on, sample off", { skip }, 
   assert.deepStrictEqual(saves.map((p) => [p.include_ids, p.include_sample]), [[true, false]]);
 });
 
-test("Open replay bundle sends exactly the bundle picked and opens its notebook", { skip }, async () => {
+test("Open replay bundle sends exactly the bundle picked and opens its notebook", { skip: noAxe }, async () => {
   await page().evaluate(() => go("create"));
   await page().getByRole("button", { name: /Open replay bundle/ }).click();
   const d = dialog("Open a replay bundle");

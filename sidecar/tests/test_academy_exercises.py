@@ -22,7 +22,16 @@ def pinned_ids() -> list[str]:
     files = sorted(p for p in PINS.iterdir() if p.name != "README.md")
     for f in files:
         assert f.read_text(encoding="utf-8").strip() == f.name, f"{f.name}: a pin file holds its own id"
-    return [f.name for f in files]
+    return sorted((f.name for f in files), key=exercises.sort_key)
+
+
+def test_exercise_ids_take_two_or_three_digits_and_sort_by_number():
+    assert all(exercises._ID.fullmatch(e) for e in ("E01", "E99", "E100", "E999", "C1"))
+    assert not any(exercises._ID.fullmatch(e) for e in ("E1", "E1000", "C10", "e100", "E10a"))
+    assert registry._EXERCISE.fullmatch("E100") and not registry._EXERCISE.fullmatch("E1000")
+    assert not registry._EXERCISE.fullmatch("E1")
+    assert sorted(["E100", "E99", "C2", "E10", "C1", "E09"], key=exercises.sort_key) == [
+        "C1", "C2", "E09", "E10", "E99", "E100"]
 
 
 def test_bundled_exercises_have_no_problems():
@@ -237,3 +246,27 @@ def test_no_findings_reads_the_answer_without_running_it():
 def test_unchanged_and_no_findings_need_their_fields(broken):
     assert any("check unchanged needs tables" in p for p in broken("E36", {"validation": [{"kind": "unchanged"}]}))
     assert any("check no_findings needs rules" in p for p in broken("E36", {"validation": [{"kind": "no_findings"}]}))
+
+
+# --- the offline audit (2026-11-26): a pack file damaged on disk after install ---------------------------
+
+
+def test_one_unreadable_exercise_leaves_the_others_listed(tmp_path, caplog):   # D12
+    root = tmp_path / "packs"
+    shutil.copytree(registry.ROOT, root)
+    (root / PACK / "exercises" / "E12" / "exercise.json").write_text("{ not json", encoding="utf-8")
+    with caplog.at_level("WARNING"):
+        got = [e["id"] for e in exercises.exercises(PACK, root)]
+    assert "E12" not in got and "E21" in got and len(got) == len(exercises.ids(PACK, root)) - 1
+    assert any("E12" in m for m in caplog.messages)
+    assert any(p.startswith("E12: exercise.json can't be read") for p in exercises.problems(root))   # CI still names it
+
+
+def test_an_unreadable_certification_is_said_plainly(tmp_path):   # D12
+    from fabric_desktop.academy.errors import LabError
+    root = tmp_path / "packs"
+    shutil.copytree(registry.ROOT, root)
+    (root / PACK / registry.pack(PACK, root)["certification"]).write_text("{ not json", encoding="utf-8")
+    with pytest.raises(LabError) as got:
+        registry.certification(PACK, root)
+    assert str(got.value) == "This certification's files are damaged on this PC. Reinstall or update KratosForge to repair them."

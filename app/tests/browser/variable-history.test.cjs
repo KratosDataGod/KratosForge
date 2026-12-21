@@ -162,7 +162,7 @@ test("a name left over from a deleted cell gets the hidden state warning, which 
   assert.deepStrictEqual(app.errors, []);
 });
 
-test("a name left over from a changed cell gets the warning; axe finds nothing serious on it or the pane", { skip }, async () => {
+test("a name left over from a changed cell gets the warning; axe finds nothing serious on it or the pane", { skip: noAxe }, async () => {
   const [setter, user] = await page().evaluate(() => state.notebook.cells.slice(2).map((c) => c.cell_id));
   await page().evaluate((id) => { setSource(state.notebook.cells.find((c) => c.cell_id === id), "renamed = 41"); renderNotebook(); }, setter);
   await run(user);
@@ -185,7 +185,8 @@ test("a name left over from a changed cell gets the warning; axe finds nothing s
   assert.deepStrictEqual(app.errors, []);
 });
 
-test("a kernel restart empties History and clears the warning; History then has this kernel's runs only", { skip }, async () => {
+// Without axe-core the case above is skipped, and this one carries on from the state it leaves, so it is skipped too.
+test("a kernel restart empties History and clears the warning; History then has this kernel's runs only", { skip: noAxe }, async () => {
   const user = await page().evaluate(() => state.notebook.cells[3].cell_id);
   await showTab("History");
   assert.ok((await historyLines()).length > 0);

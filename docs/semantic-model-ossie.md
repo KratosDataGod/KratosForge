@@ -69,6 +69,23 @@ division of those. Anything else (CASE, window functions, filtered aggregates) i
 Ossie has no place for a composite key in Power BI, a many-to-many relationship, or a time
 zone on a date and time column, so those are listed as not converted.
 
+### Deployment record (engine only)
+
+Each confirmed import is recorded on this PC, in `model_deployments.jsonl` in the app's data
+folder (OSSIE-015b). A line saying `started` is written before the model is written in Fabric,
+and a second line with the same id says `ok` or `failed` once Fabric answers. An import that
+failed or stopped halfway still leaves its `started` line. If the first line can't be written,
+nothing is imported. The file only grows by whole lines and keeps the newest 2,000.
+
+A record holds when (UTC), who (the signed-in account, as the audit trail records it), the
+environment, workspace and model names, the mode, the file's Ossie version and profile, the
+change counts, the fidelity report as counts only, how many measures need DAX, and the outcome.
+A failed import has the error's class and a short message. The record never holds a role
+filter, a member, an expression or the file's text. Any of those in the file or the model is replaced in the error message, as the AI tools' preview replaces them.
+
+The preview is the dry run. It writes no record, and neither does an import that isn't confirmed. The engine reads
+the records back with `ossie_deployments(env, name=None, limit=50)`, newest first. A damaged line is skipped. It isn't an RPC method yet, and the screen for it needs a mockup.
+
 ## Ossie file to TMDL (Preview)
 
 **Ossie file to TMDL...** writes a model's TMDL into the project straight from an Ossie file,
@@ -582,6 +599,67 @@ view row's notes count these measures, and they aren't listed as dropped.
 
 `semantic_matrix.redacted(matrix)` gives a copy that's safe outside the local pane. Each parity report goes
 through `semantic_parity.redacted`, and the free text on a dropped or changed role is a length and keyed fingerprint instead.
+
+## Metric registry (engine only)
+
+`metric_registry.metrics(definitions)` (OSSIE-008a; `sidecar/fabric_desktop/metric_registry.py`) lists every
+measure or metric of several definitions, each given as source label -> definition. A definition is a `model.bim`,
+a TMDL folder's files or an Ossie file in any profile, as structural parity reads them. For now this is engine
+only: nothing is written to the platform catalog, and there's no engine method or screen yet. The catalog record
+comes in a later slice.
+
+Each row has the source label, table, name, a normalized expression key, the expression's length and keyed
+fingerprint, the format string, whether there's a description, and the dialects. The key is the expression's L2
+form, so `SUM('orders'[amount])` in DAX and `SUM(orders.amount)` in SQL share one key. When L2 can't read an
+expression, for example one with CALCULATE, the key comes from the text with case and spacing folded, and the
+row's `basis` says **text only**.
+
+`metric_registry.conflicts(rows)` groups the rows by name, trimmed and ignoring case. Two rows agree when their
+keys match or their folded texts match, so the same text is never a conflict just because L2 could read it in one
+model and not the other. Agreement carries over: if A matches B by text and B matches C by L2, all three agree. A
+name with more than one group of agreeing sources is one conflict. It lists the sources and which of them agree, with L2's change lines as evidence,
+or "expressions differ (text only)". The same name with the same key isn't a conflict. Different names with the
+same key are listed apart as possible duplicates, labelled inferred.
+
+A row is governed only when the caller passes its (source, table, name) in `governed`. Every other row is local,
+and nothing is inferred governed. No row or report holds expression text, row-level security filter text or role
+members: an expression is its length and keyed fingerprint, and other text is cut to 80 characters.
+
+## Semantic findings for Optimize (engine only)
+
+`semantic_share.analysis_rows(models, checked_at=...)` (OSSIE-009a; `sidecar/fabric_desktop/semantic_share.py`)
+turns the metric registry's results into the input of the shared Optimize lakehouse's `record_analysis`: one run,
+every model as an item, and one finding and one recommendation for each model a problem touches. Each model is
+given with its workspace id, item id, display name and definition. It reads only what it's given and writes
+nothing. There's no screen yet. Two engine methods share it through the Optimize lakehouse's own consent step:
+
+| Method | What it does | Changes |
+| --- | --- | --- |
+| `model_semantic_share_preview(env, names?)` | Reads the environment's semantic models from Fabric (their definitions as TMSL, read only), or only the ones in `names`, and returns what sharing the check would add, the consent step's sentence, its `confirm`, the lakehouse, the count per rule, and the models that couldn't be read (`unread`) | Nothing |
+| `model_semantic_share(env, names?, approve?, confirm?)` | Adds the check's findings to the central Optimize lakehouse, so they show in **Optimize > Opportunities** | Without `approve` and the matching `confirm`, nothing changes, and it says what it would add. With them, rows in the Optimize lakehouse |
+
+A confirm from the preview shares exactly the rows that preview showed: they're kept in memory on this PC until
+they're shared. With any other confirm, or after the engine restarts, the models are read again and you're asked
+again. A model that can't be read is named and left out, and the run is recorded as partial. One check reads at
+most 200 models; with more, name the ones to check. The consent sentence says that model, table and metric names
+and ids go to the lakehouse, where everyone who can read it sees them.
+
+| Rule | Found when | Severity | Recommendation |
+| --- | --- | --- | --- |
+| `semantic.metric-conflict` | One metric name has expressions that don't agree, as `conflicts` decides | High when a governed definition is among them, else medium | Consolidate on one definition, confidence high |
+| `semantic.duplicate-measure` | One expression is under two or more names, in one model or across models. Inferred | Low | Consolidate if they mean the same thing, confidence medium for an L2 match and low for text only |
+| `semantic.duplicate-table` | One table name has the same column names in two or more models. Inferred from names only | Low | Keep one copy if they load the same data, confidence low |
+
+A finding's fingerprint is the rule, the model and the target (the metric name, the names that share an
+expression, or the table), so a finding someone dismissed stays dismissed when a later check finds it again.
+Recording the same check twice adds nothing, whatever order the models are in and however the time is written.
+Each model keeps its own label even when display names repeat or look like another model's label, and a governed
+metric is named by its workspace id, item id, table and name. No finding claims a saving or an effort: impact is "not estimated",
+as for every finding that hasn't been measured. The evidence holds no expression text. An expression is its length
+and keyed fingerprint, and a conflict's evidence is L2's change lines, which name functions, tables and columns.
+Display names and other free text go through the same secret redaction as the other shared analyses. A check
+takes at most 200 models, needs a finish time with its time zone, and refuses a model with no workspace or item id
+or a model listed twice.
 
 ## Fixture corpus
 

@@ -224,6 +224,7 @@ def test_timeout_stops_a_query(local):
     started = time.monotonic()
     with pytest.raises(TimeoutError, match="longer than 0.5 seconds"):
         e.execute(SLOW, timeout=0.5)
+    # wall clock: waits on a DuckDB query time limit
     assert time.monotonic() - started < 10
     assert e.execute("SELECT 1")["rows"] == [[1]]  # the engine still works
 
@@ -394,17 +395,41 @@ def test_partitioned_delta_tables_keep_their_partition_columns(local, tmp_path):
     assert entry["delta"]["partitions"] == ["year"] and entry["delta"]["version"] == 0
 
 
+def _with_features(table: Path, features: list[str]) -> None:
+    """``table``'s first commit listing ``features`` as its reader and writer features. delta-rs 1.6 listed
+    variantType on a table it made with deletion vectors and 1.7 doesn't (WR-184), so the tests set them."""
+    log = table / "_delta_log" / "00000000000000000000.json"
+    actions = [json.loads(line) for line in log.read_text().splitlines() if line.strip()]
+    for action in actions:
+        if "protocol" in action:
+            action["protocol"].update(readerFeatures=list(features), writerFeatures=list(features))
+    log.write_text("\n".join(json.dumps(a) for a in actions) + "\n")
+
+
 def test_delta_features_a_file_read_would_get_wrong_are_refused(local, tmp_path):
     d = tmp_path / "lake"
-    # delta-rs lists the variant type feature on a table it makes with deletion vectors, and variant columns
-    # can't be read from the files alone.
+    # variant columns can't be read from the files alone
     write_deltalake(str(d / "dv"), pa.table({"a": [1]}), configuration={"delta.enableDeletionVectors": "true"})
+    _with_features(d / "dv", ["deletionVectors", "variantType"])
     pid = local.create("Delta dv")["id"]
     added = local.add_source(pid, str(d))
     entry = added["tables"][0]
     assert entry["status"] == "error" and "variant columns" in entry["error"]
     with pytest.raises(duckdb.CatalogException):
         local.engine(pid).execute("SELECT * FROM dv")
+
+
+def test_a_delta_rs_table_with_deletion_vectors_on_and_none_written_is_read(local, tmp_path):
+    # what delta-rs 1.7 makes with deletion vectors on: the feature listed, no variant, no vector yet (WR-184)
+    d = tmp_path / "lake"
+    from deltalake import DeltaTable
+    write_deltalake(str(d / "dv"), pa.table({"a": [1, 2, 3]}), configuration={"delta.enableDeletionVectors": "true"})
+    _with_features(d / "dv", ["deletionVectors"])
+    DeltaTable(str(d / "dv")).delete("a = 2")
+    pid = local.create("Delta dv on")["id"]
+    entry = local.add_source(pid, str(d))["tables"][0]
+    assert entry["status"] == "ok", entry
+    assert local.engine(pid).execute("SELECT a FROM dv ORDER BY a")["rows"] == [[1], [3]]
 
 
 def test_a_spark_table_with_deletion_vectors_is_read_without_its_deleted_rows(local, tmp_path):
@@ -453,7 +478,7 @@ def test_a_stream_can_be_stopped(local):
 
 
 @pytest.mark.parametrize("stream", [False, True], ids=["whole result", "stream"])
-def test_a_time_limit_that_runs_out_before_the_query_starts_still_stops_it(local, monkeypatch, stream):
+def test_a_time_limit_that_runs_out_before_the_query_starts_still_stops_it(local, stream):
     """DuckDB drops an interrupt that comes before a statement starts. A limit that ran out while
     the query was still being read and checked (a slow PC, a big script) stops it all the same."""
     e = local.engine(local.create("Limit early")["id"])
@@ -465,14 +490,14 @@ def test_a_time_limit_that_runs_out_before_the_query_starts_still_stops_it(local
         time.sleep(0.5)  # the 0.2 s limit runs out here, before DuckDB starts
         return out
 
-    monkeypatch.setattr(type(e), "_statements", slow_read)
-    with pytest.raises(TimeoutError, match="longer than 0.2 seconds"):
-        if stream:
-            for _ in e.execute_reader("SELECT 1 AS n", timeout=0.2):
-                pass
-        else:
-            e.execute("SELECT 1 AS n", timeout=0.2)
-    monkeypatch.undo()
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(type(e), "_statements", slow_read)
+        with pytest.raises(TimeoutError, match="longer than 0.2 seconds"):
+            if stream:
+                for _ in e.execute_reader("SELECT 1 AS n", timeout=0.2):
+                    pass
+            else:
+                e.execute("SELECT 1 AS n", timeout=0.2)
     assert e.execute("SELECT 1")["rows"] == [[1]]
 
 

@@ -135,11 +135,14 @@ def test_the_workflow_runs_linux_and_windows_and_is_advisory():
 def test_a_few_loops_of_the_real_soak_fail_no_step_and_clean_up(tmp_path, restored):
     soak = load()
     before = set(Path(restored).glob("kf-soak-*"))
-    assert soak.main(["--minutes", "0.2", "--warmup", "0", "--sample", "2", "--restart-every", "3", "--fresh-every", "2",
+    # How many loops fit in 12 seconds is the runner's speed (a busy windows-latest fits 2), so the kernel restarts
+    # after every cell: the first loop always runs, and each loop does every step, a restart included.
+    assert soak.main(["--minutes", "0.2", "--warmup", "0", "--sample", "2", "--restart-every", "1", "--fresh-every", "1",
                       "--json", str(tmp_path / "r.json")]) == 0
     result = json.loads((tmp_path / "r.json").read_text())
-    assert result["errors"] == 0 and result["loops"] >= 3, result["last_error"]
-    assert result["counts"]["restarts"] >= 1 and result["counts"]["sql"] == result["loops"]
+    assert result["errors"] == 0 and result["loops"] >= 1, result["last_error"]
+    counts = result["counts"]
+    assert counts["cells"] == counts["restarts"] == counts["sql"] == counts["writes"] == result["loops"], counts
     s = result["samples"][-1]
     assert s["engine_mb"] > 0 and s["py_threads"] >= 1 and s["handles"]
     assert set(Path(restored).glob("kf-soak-*")) == before  # its folder is removed

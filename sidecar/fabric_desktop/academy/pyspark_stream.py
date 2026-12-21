@@ -137,7 +137,7 @@ class _Source:
         if last is None:
             return self._rows(now), {"version": now}, f"version {now} (the table as it is)"
         skip = _flag(self.options.get("skipchangecommits")) or _flag(self.options.get("ignorechanges"))
-        operations = {h.get("version"): str(h.get("operation") or "") for h in dt.history(now - last)}
+        operations = {h.get("version"): str(h.get("operation") or "") for h in list(dt.history(now - last))}
         before = set(deltalake.DeltaTable(str(path), version=last).file_uris())
         pieces: list[pa.Table] = []
         for version in range(last + 1, now + 1):

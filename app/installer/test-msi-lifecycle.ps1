@@ -227,3 +227,6 @@ if (@(Get-Entries).Count) { throw "4-uninstall: KratosForge is still in Installe
 "4-uninstall: program folder, shortcut, HKCU values and Installed apps entry removed"
 Assert-UserData "4-uninstall"
 "The MSI install lifecycle checks passed."
+# Every failure above throws. A native command's exit code is left in $LASTEXITCODE even when it was
+# expected (a Preview download that failed and was skipped), and pwsh would end the step with it.
+exit 0

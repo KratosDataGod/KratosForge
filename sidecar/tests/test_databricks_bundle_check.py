@@ -226,7 +226,7 @@ resources:
 
 
 def test_other_resource_types_are_not_key_checked(tmp_path):
-    write(tmp_path, {"databricks.yml": "bundle:\n  name: x\nresources:\n  schemas:\n    s:\n      anything: 1\n"})
+    write(tmp_path, {"databricks.yml": "bundle:\n  name: x\nresources:\n  instance_pools:\n    s:\n      anything: 1\n"})
     assert validate(tmp_path) == []
 
 
@@ -495,7 +495,10 @@ resources:
         - file: {path: ./dlt/two.py}
         - glob: {include: ./dlt/**}
 """, "dlt/one.sql": ""})
-    assert found(validate(tmp_path)) == {"resources.pipelines.p.libraries[1].file.path"}
+    findings = validate(tmp_path)
+    assert found(findings, ERROR) == {"resources.pipelines.p.libraries[1].file.path",
+                                      "resources.pipelines.p.libraries[2].glob"}  # glob beside notebook and file
+    assert "can't be used together with notebook or file" in one(findings, "resources.pipelines.p.libraries[2].glob").message
 
 
 # ---------------------------------------------------------------- more resource types' keys
@@ -580,6 +583,187 @@ resources:
                 "resources.alerts.a.query": 23, "resources.catalogs.c.permissions": 27}
     assert {f.path: f.line for f in findings} == expected
     assert {f.severity for f in findings} == {WARNING}
+
+
+# The resources page's own examples for clusters and dashboards (resources.md, read 2026-11-28). The first
+# cluster example and the dashboard example are put under one bundle, with the variable warehouse_id
+# declared; the second cluster example is a bundle of its own.
+CLUSTER_AND_DASHBOARD_EXAMPLES = """bundle:
+  name: x
+variables:
+  warehouse_id:
+    default: abc
+resources:
+  clusters:
+    my_cluster:
+      num_workers: 0
+      node_type_id: 'i3.xlarge'
+      driver_node_type_id: 'i3.xlarge'
+      spark_version: '15.4.x-scala2.12'
+      spark_conf:
+        'spark.executor.memory': '2g'
+      autotermination_minutes: 60
+      enable_elastic_disk: true
+      single_user_name: ${workspace.current_user.userName}
+      policy_id: '000128DB309672CA'
+      enable_local_disk_encryption: false
+      data_security_mode: SINGLE_USER
+      runtime_engine: STANDARD
+  dashboards:
+    nyc_taxi_trip_analysis:
+      display_name: 'NYC Taxi Trip Analysis'
+      file_path: ../src/nyc_taxi_trip_analysis.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+"""
+
+CLUSTER_AND_JOB_EXAMPLE = """bundle:
+  name: clusters
+
+resources:
+  clusters:
+    my_cluster:
+      num_workers: 2
+      node_type_id: 'i3.xlarge'
+      autoscale:
+        min_workers: 2
+        max_workers: 7
+      spark_version: '13.3.x-scala2.12'
+      spark_conf:
+        'spark.executor.memory': '2g'
+
+  jobs:
+    my_job:
+      tasks:
+        - task_key: test_task
+          notebook_task:
+            notebook_path: './src/my_notebook.py'
+          existing_cluster_id: ${resources.clusters.my_cluster.id}
+"""
+
+
+def test_cluster_and_dashboard_examples_are_clean(tmp_path):
+    write(tmp_path / "a", {"databricks.yml": CLUSTER_AND_DASHBOARD_EXAMPLES})
+    assert validate(tmp_path / "a") == []
+    write(tmp_path / "b", {"databricks.yml": CLUSTER_AND_JOB_EXAMPLE, "src/my_notebook.py": "# nb\n"})
+    assert validate(tmp_path / "b") == []
+
+
+def test_unknown_keys_in_clusters_and_dashboards(tmp_path):
+    write(tmp_path, {"databricks.yml": """bundle:
+  name: x
+resources:
+  clusters:
+    c:
+      cluster_name: c
+      clone_from: {}
+      permissions: [{level: CAN_RESTART, group_name: users}]
+      lifecycle: {prevent_destroy: true}
+  dashboards:
+    d:
+      display_name: d
+      file_path: ./d.lvdash.json
+      embed_credentials: false
+      grants: []
+"""})
+    findings = validate(tmp_path)
+    assert {f.path: f.line for f in findings} == {"resources.clusters.c.clone_from": 7,
+                                                  "resources.dashboards.d.grants": 15}
+    assert {f.severity for f in findings} == {WARNING}
+
+
+UC_AND_SERVING = """bundle:
+  name: x
+resources:
+  model_serving_endpoints:
+    e:
+      name: e
+      config: {served_entities: []}
+      ai_gateway: {}
+      permissions: [{level: CAN_QUERY, group_name: users}]
+      lifecycle: {prevent_destroy: true}
+  quality_monitors:
+    q:
+      table_name: main.s.t
+      assets_dir: /Workspace/q
+      output_schema_name: main.s
+      snapshot: {}
+  registered_models:
+    r:
+      name: r
+      catalog_name: main
+      schema_name: s
+      grants: [{principal: users, privileges: [EXECUTE]}]
+  schemas:
+    s:
+      name: s
+      catalog_name: main
+      properties: {a: b}
+      grants: [{principal: users, privileges: [USE_SCHEMA]}]
+  secret_scopes:
+    k:
+      name: k
+      backend_type: DATABRICKS
+      permissions: [{level: READ, group_name: users}]
+  volumes:
+    v:
+      name: v
+      catalog_name: main
+      schema_name: s
+      volume_type: MANAGED
+      grants: [{principal: users, privileges: [READ_VOLUME]}]
+"""
+
+
+def test_serving_monitor_and_unity_catalog_keys_databricks_takes_are_clean(tmp_path):
+    write(tmp_path, {"databricks.yml": UC_AND_SERVING})
+    assert validate(tmp_path) == []
+
+
+def test_unknown_keys_in_serving_monitor_and_unity_catalog_types(tmp_path):
+    lines = UC_AND_SERVING.splitlines()
+    extra = {"e": "      served_models: []", "q": "      permissions: []", "r": "      tags: {}",
+             "s": "      storage_location: /x", "k": "      scope: k", "v": "      permissions: []"}
+    out = []
+    for line in lines:
+        out.append(line)
+        name = line.strip().rstrip(":")
+        if line.startswith("    ") and not line.startswith("     ") and name in extra:
+            out.append(extra[name])
+    write(tmp_path, {"databricks.yml": "\n".join(out) + "\n"})
+    findings = validate(tmp_path)
+    assert {f.path: f.line for f in findings} == {
+        "resources.model_serving_endpoints.e.served_models": 6,
+        "resources.quality_monitors.q.permissions": 14,
+        "resources.registered_models.r.tags": 21,
+        "resources.schemas.s.storage_location": 28,
+        "resources.secret_scopes.k.scope": 35,
+        "resources.volumes.v.permissions": 41}
+    assert {f.severity for f in findings} == {WARNING}
+    assert all(f.message == "Unknown key " + repr(f.path.rsplit(".", 1)[1]) + "." for f in findings)
+
+
+def test_newer_keys_databricks_takes_on_checked_types_are_not_warned(tmp_path):
+    write(tmp_path, {"databricks.yml": """bundle:
+  name: x
+resources:
+  alerts:
+    a: {display_name: a, parameters: [], run_as_user_name: me}
+  apps:
+    p: {name: p, forward_user_access_token: true, thumbnail_path: ./t.png}
+  catalogs:
+    c: {name: c, isolation_mode: ISOLATED}
+  dashboards:
+    d: {display_name: d, dashboard_id: x, lifecycle_state: ACTIVE, create_time: t, update_time: t}
+  experiments:
+    x: {name: /x, trace_location: {}}
+  jobs:
+    j: {name: j, duration_target: {}, environment_variables: {}, parent_path: /p, triggers: []}
+  pipelines:
+    l: {name: l, cascade_on_destroy: true, parameters: {}, serverless_compute_id: s, testing: {}}
+  sql_warehouses:
+    w: {name: w, max_dbu: 10, reyden_cluster_size_multiplier: 1}
+"""})
+    assert validate(tmp_path) == []
 
 
 # ---------------------------------------------------------------- duplicate keys
@@ -930,9 +1114,9 @@ def test_a_file_link_outside_the_folder_is_never_followed(tmp_path, monkeypatch)
     def spy(path, *args, **kwargs):
         stats.append(os.path.realpath(path))
         return real_stat(path, *args, **kwargs)
-    monkeypatch.setattr(os, "stat", spy)
-    [finding] = validate(bundle)
-    monkeypatch.undo()
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(os, "stat", spy)
+        [finding] = validate(bundle)
     assert not any(p.startswith(os.path.realpath(tmp_path / "outside")) for p in stats), stats
     assert finding.message == ("The include 'res/*.yml' goes through 1 link, which isn't followed. "
                                "An include must stay inside the bundle folder.")
@@ -1037,9 +1221,9 @@ def test_an_alias_bomb_is_refused_quickly_with_its_line(tmp_path):
     lines += [f"a{i}: &a{i} [{', '.join([f'*a{i - 1}'] * 9)}]\n" for i in range(1, 10)]
     write(tmp_path, {"databricks.yml": "".join(lines)})
     assert len("".join(lines)) < 1000
-    started = time.monotonic()
+    started = time.thread_time()
     findings = validate(tmp_path)
-    assert time.monotonic() - started < 1
+    assert time.thread_time() - started < 1
     assert [(f.severity, f.line, f.column) for f in findings] == [(ERROR, 3, 5)]
     assert findings[0].message == ("YAML anchors and aliases (&name, *name) aren't read here. Write the values out "
                                    "in full.")

@@ -6,6 +6,7 @@ const assert = require("node:assert");
 const { playwright, openApp, sqlRunMocks, axeFindings, axeSource } = require("./harness.cjs");
 
 const LH = { workspace_id: "ws1", lakehouse_id: "lh1", name: "Sales" };
+const WH = { kind: "warehouse", workspace_id: "ws1", item_id: "wh1", name: "WH_Gold" };
 
 let app;
 const skip = !playwright && "Playwright is not installed";
@@ -39,6 +40,11 @@ async function runSql(text) {
   await page().waitForFunction(() => !sqlPage.tabs[sqlPage.active].running && sqlPage.tabs[sqlPage.active].exec);
 }
 
+test("the Explorer views are Explorer, Queries and Query history", { skip }, async () => {
+  const views = aside().getByRole("tablist", { name: "Explorer views" });
+  assert.deepStrictEqual(await views.getByRole("tab").allInnerTexts(), ["Explorer", "Queries", "Query history"]);
+});
+
 test("the Query history tab starts empty and has no query insights", { skip }, async () => {
   await aside().getByRole("tab", { name: "Query history" }).click();
   await aside().getByText("No runs yet").waitFor();
@@ -59,8 +65,9 @@ test("each run on the lakehouse is kept, newest first, and the filter finds one 
   await aside().getByLabel("Filter history").fill("customers");
   assert.deepStrictEqual(await rows.locator(".wh-h-sql").allInnerTexts(), ["SELECT region FROM customers"]);
   await aside().getByLabel("Filter history").fill("");
-  const kept = await page().evaluate(() => JSON.parse(localStorage.getItem("fabric-desktop.sqlhistory.lh1")).length);
+  const kept = await page().evaluate((lh) => JSON.parse(localStorage.getItem(sqlHistoryKey(lh))).length, LH);
   assert.strictEqual(kept, 3, "kept under the lakehouse's own key");
+  assert.strictEqual(await page().evaluate((lh) => sqlHistoryKey(lh) === SQL_HISTORY_PREFIX + sqlRefKey(lh), LH), true, "keyed like every other connection");
 });
 
 test("a run opens in a new tab without running, and the result pane keeps its own History", { skip }, async () => {
@@ -76,15 +83,15 @@ test("a run opens in a new tab without running, and the result pane keeps its ow
 
 // axe covers dialogs: meta.js:confirmDialog
 test("Clear history asks first and removes only this lakehouse's runs", { skip }, async () => {
-  await page().evaluate(() => localStorage.setItem("fabric-desktop.sqlhistory.warehouse.wh1", JSON.stringify([{ at: 1, sql: "SELECT 1", state: "completed" }])));
+  await page().evaluate((wh) => localStorage.setItem(sqlHistoryKey(wh), JSON.stringify([{ at: 1, sql: "SELECT 1", state: "completed" }])), WH);
   await aside().getByRole("button", { name: "Clear history" }).click();
   const dialog = page().getByRole("dialog", { name: "Clear history" });
   await dialog.getByText("Remove the 3 runs kept for Sales on this PC?").waitFor();
   if (axeSource) assert.deepStrictEqual(await axeFindings(page(), "#dialog-root"), []);
   await dialog.getByRole("button", { name: "Clear" }).click();
   await aside().getByText("No runs yet").waitFor();
-  assert.strictEqual(await page().evaluate(() => localStorage.getItem("fabric-desktop.sqlhistory.lh1")), null);
-  assert.notStrictEqual(await page().evaluate(() => localStorage.getItem("fabric-desktop.sqlhistory.warehouse.wh1")), null);
+  assert.strictEqual(await page().evaluate((lh) => localStorage.getItem(sqlHistoryKey(lh)), LH), null);
+  assert.notStrictEqual(await page().evaluate((wh) => localStorage.getItem(sqlHistoryKey(wh)), WH), null);
 });
 
 test("with Preview features hidden, the lakehouse page keeps no query history and has no Query history tab", { skip }, async () => {
@@ -92,7 +99,7 @@ test("with Preview features hidden, the lakehouse page keeps no query history an
   await page().waitForSelector(".sql-page .sql-edit .cm-editor");
   assert.strictEqual(await aside().getByRole("tab", { name: "Query history" }).count(), 0);
   await runSql("SELECT region FROM sales");
-  assert.strictEqual(await page().evaluate(() => localStorage.getItem("fabric-desktop.sqlhistory.lh1")), null);
+  assert.strictEqual(await page().evaluate((lh) => localStorage.getItem(sqlHistoryKey(lh)), LH), null);
   await page().evaluate(() => { state.settings = { ...(state.settings || {}), show_preview: { value: true } }; });
   assert.deepStrictEqual(app.errors, []);
 });

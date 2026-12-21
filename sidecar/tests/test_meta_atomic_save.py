@@ -8,6 +8,7 @@ import pytest
 
 from fabric_desktop import jsonfile
 from fabric_desktop.service import Service
+from tests.module_time import own_module
 
 
 @pytest.fixture
@@ -22,7 +23,7 @@ def failing_replace(monkeypatch):
     """os.replace fails, as when the PC loses power or the disk fills between writing and swapping."""
     def broken(src, dst):
         raise OSError(28, "No space left on device")
-    monkeypatch.setattr(jsonfile.os, "replace", broken)
+    monkeypatch.setattr(own_module(monkeypatch, jsonfile, "os"), "replace", broken)
 
 
 def entity_file(svc, name="silver.orders"):

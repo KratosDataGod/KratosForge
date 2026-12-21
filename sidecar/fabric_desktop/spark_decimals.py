@@ -87,7 +87,9 @@ def _too_nested(targets: list[Any]) -> bool:
 def _targets(statement: exp.Expr) -> list[Any]:
     """The nodes whose result type Spark's rules set, outermost first (as find_all walks)."""
     return [n for n in statement.walk() if isinstance(n, (*_ARITHMETIC, *_AGGREGATES, *_ROUNDING)) or _written(n)
-            or (isinstance(n, exp.Anonymous) and _BROUND in n.meta)]
+            or (isinstance(n, exp.Anonymous) and _BROUND in n.meta)
+            or isinstance(n, exp.Abs) or (isinstance(n, exp.Neg) and not (isinstance(n.this, exp.Literal)
+                                                                          and not n.this.is_string))]
 
 
 def _written(node: exp.Expr) -> str | None:
@@ -445,7 +447,18 @@ def decimal_rules_apply(expressions: list[str], columns: list[tuple[str, str]]) 
     literal or a cast in a frame with no double, or F.median of an interval column (WR-192)."""
     return bool(expressions) and (any(_ROUND_CALL.search(e) for e in expressions)
                                   or any(t.upper().startswith("DECIMAL") for _, t in columns)
+                                  or _text_arithmetic_may_apply(expressions, columns)
                                   or _interval_quantiles_apply(expressions, columns))
+
+
+_ARITHMETIC_TEXT = re.compile(r"[-+*/%]|\babs\s*\(", re.I)
+
+
+def _text_arithmetic_may_apply(expressions: list[str], columns: list[tuple[str, str]]) -> bool:
+    """Whether any of ``expressions`` may do arithmetic on a text column, which Spark casts to a DOUBLE (WR-1069):
+    F.col("s") + 1 of a string column read from a CSV file is 2.5 for '1.5'."""
+    return any(t.upper() in ("VARCHAR", "TEXT", "STRING") for _, t in columns) and any(
+        _ARITHMETIC_TEXT.search(e) for e in expressions)
 
 
 def _interval_quantiles_apply(expressions: list[str], columns: list[tuple[str, str]]) -> bool:
@@ -720,9 +733,47 @@ def _output_names(statement: exp.Expr, conn: Any, targets: list[Any]
     return named
 
 
+_TEXT_TO_DOUBLE = (exp.Add, exp.Sub, exp.Mul, exp.Div, exp.Mod, exp.Neg, exp.Abs)
+
+
+def _text_as_double(node: exp.Expr, typed: dict[int, tuple[int, int] | tuple[str, int]],
+                    annotated: dict[int, exp.Expr]) -> tuple[exp.Expr, exp.Expr, Any] | None:
+    """+, -, *, /, %, unary - and abs of text beside a number (or text), with the text cast to a DOUBLE, as Spark's
+    ImplicitTypeCasts does with ANSI off: '1' + 1 and coalesce(1, 'a') + 1 are 2.0, and text that isn't a number is
+    NULL. DuckDB has no + of a VARCHAR, so the cell stopped with a binder error (WR-1069). A date, timestamp or
+    interval beside the text is left as it was."""
+    if not isinstance(node, _TEXT_TO_DOUBLE):
+        return None
+    slots = ["this"] if isinstance(node, (exp.Neg, exp.Abs)) else ["this", "expression"]
+    values = [node.args.get(k) for k in slots]
+    texts = [v is not None and _is_text(v, annotated) for v in values]
+    if not any(texts):
+        return None
+    for value, text in zip(values, texts, strict=True):
+        if not text and not (isinstance(value, exp.Null) or _is_double(value, annotated)
+                             or _decimal(value, typed, annotated) is not None):
+            return None
+    from .spark_builtins_sql import _with_args as _bound
+    from .spark_complex import TYPED
+    from .sql import spark_double_cast
+    new = node.copy()
+    for slot, text in zip(slots, texts, strict=True):
+        if text:  # read as Spark's CAST(x AS DOUBLE) reads text ('1.5d' and ' 2 ' are numbers), once
+            new.set(slot, exp.paren(_bound(f"(LIST_TRANSFORM([fj_arg0], lambda kf_td: "
+                                           f"{spark_double_cast('kf_td', 'DOUBLE', 'legacy')}))[1]", [new.args[slot]])))
+    new.type = exp.DataType.build("DOUBLE")
+    new.meta[TYPED] = True
+    return new, node, None
+
+
 def _rewrite(node: exp.Expr, typed: dict[int, tuple[int, int] | tuple[str, int]], annotated: dict[int, exp.Expr],
              operands: list[Any], ansi: bool = False, past_max: bool = True
              ) -> tuple[exp.Expr, exp.Expr, tuple[int, int] | tuple[str, int]] | None:
+    as_double = None if ansi else _text_as_double(node, typed, annotated)
+    if as_double is not None:
+        return as_double
+    if isinstance(node, (exp.Neg, exp.Abs)):
+        return None
     if isinstance(node, _AGGREGATES):
         argument = node.this
         bare = argument.expressions[0] if isinstance(argument, exp.Distinct) and len(argument.expressions) == 1 \
@@ -999,13 +1050,16 @@ def _implicit_decimal(node: exp.Expr, typed: dict[int, tuple[int, int] | tuple[s
 
 
 def _is_text(node: exp.Expr, annotated: dict[int, exp.Expr]) -> bool:
-    """``node`` is text: a string literal, or a value sqlglot typed as text."""
-    while isinstance(node, exp.Paren):
+    """``node`` is text: a string literal, a value sqlglot typed as text, or a rewrite typed as text."""
+    from .spark_complex import TYPED
+    while isinstance(node, exp.Paren) and not node.meta.get(TYPED):
         node = node.this
     if isinstance(node, exp.Literal):
         return node.is_string
     copy = annotated.get(id(node))
     kind = copy.type if copy is not None else None
+    if node.meta.get(TYPED):  # a rewrite typed as Spark's, such as CAST(x AS STRING) (sql.spark_casts)
+        kind = node.type
     return isinstance(kind, exp.DataType) and kind.this in (exp.DataType.Type.VARCHAR, exp.DataType.Type.TEXT,
                                                            exp.DataType.Type.CHAR, exp.DataType.Type.NCHAR,
                                                            exp.DataType.Type.NVARCHAR)

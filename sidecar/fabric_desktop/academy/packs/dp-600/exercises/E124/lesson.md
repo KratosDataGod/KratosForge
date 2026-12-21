@@ -23,13 +23,13 @@ Your answer is a change set: a file section for each new or changed file in the 
 
 ## What this run proves
 
-- Your change set describes every table, visible column and measure, puts Total Sales and Average Price in Revenue and Total Units in Volume, and adds a Calendar hierarchy on Date and a Store Managers perspective, read from the model definition on this PC.
+- Your change set describes every table, visible column and measure, puts Total Sales and Average Price in Revenue and Total Units in Volume, adds a Calendar hierarchy on Date with levels Year, Month and Date in that order, and adds a Store Managers perspective that shows Total Sales, Total Units, Store, Region and Calendar, read from the model definition on this PC.
 
 ## What it doesn't prove
 
 - Query results. No DAX ran, no data loaded and no Power BI engine was used, so the lab checks the definition, not the numbers it would give.
 - That Power BI Desktop opens the project. The files were read with KratosForge's own TMDL reader, not Microsoft's libraries.
-- The hierarchy's level order and the perspective's contents. The lab checks that both exist, so compare them with the expected answer yourself.
+- What else the perspective shows. The lab checks that the fields managers need are in it, not that everything else is left out, so compare it with the expected answer yourself.
 - Whether the descriptions are useful. Any text counts.
 
 ## Read on Microsoft Learn

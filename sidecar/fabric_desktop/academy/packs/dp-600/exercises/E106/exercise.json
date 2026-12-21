@@ -43,13 +43,13 @@
   "datasets": [],
   "parity": null,
   "verifies": [
-    "Your change set adds explicit Total Units and Margin % measures and a Sales Metric table with a visible Sales Metric column and hidden Sales Metric Fields and Sales Metric Order columns, read from the model definition on this PC."
+    "Your change set adds explicit Total Units and Margin % measures and a Sales Metric table with a visible Sales Metric column and hidden Sales Metric Fields and Sales Metric Order columns, whose rows name Total Sales, Total Units and Margin % in that order and which Power BI marks as a field parameter (ParameterMetadata), read from the model definition on this PC."
   ],
   "does_not_verify": [
     "Query results. No DAX ran, no data loaded and no Power BI engine was used, so the lab checks the definition, not the numbers it would give.",
     "That Power BI Desktop opens the project. The files were read with KratosForge's own TMDL reader, not Microsoft's libraries.",
-    "The rows of the field parameter table. Its NAMEOF constructor is read as text and not checked, so compare it with the expected answer yourself.",
-    "The slicer and visual on the report page. The ParameterMetadata and groupByColumn lines Power BI Desktop writes are in the reference answer but aren't graded."
+    "The display names and order numbers in the field parameter rows. The lab checks which measures the NAMEOF rows name and in what order, so compare the rest with the expected answer yourself.",
+    "The slicer and visual on the report page. The groupByColumn line Power BI Desktop writes is in the reference answer but isn't graded."
   ],
   "expected": {
     "description": "Sales gains Total Units = SUM ( Sales[Quantity] ) and 'Margin %' = DIVIDE ( [Total Sales] - SUM ( Sales[Cost] ), [Total Sales] ). tables/Sales Metric.tmdl: a calculated partition { (\"Sales\", NAMEOF ( 'Sales'[Total Sales] ), 0), (\"Units\", NAMEOF ( 'Sales'[Total Units] ), 1), (\"Margin %\", NAMEOF ( 'Sales'[Margin %] ), 2) } with columns Sales Metric, Sales Metric Fields (hidden) and Sales Metric Order (hidden)."
@@ -128,12 +128,23 @@
       ],
       "pass": "The fields and order columns are hidden; the name column is visible.",
       "fail": "A field parameter column is visible or hidden when it shouldn't be."
+    },
+    {
+      "kind": "field_parameter",
+      "table": "Sales Metric",
+      "fields": [
+        "Sales.Total Sales",
+        "Sales.Total Units",
+        "Sales.Margin %"
+      ],
+      "pass": "Sales Metric names Total Sales, Total Units and Margin % in that order, and a column carries ParameterMetadata.",
+      "fail": "Sales Metric doesn't name the three measures in order, or no column carries ParameterMetadata."
     }
   ],
   "hints": [
     "A field parameter can't use implicit measures, so every option needs an explicit measure first.",
     "The parameter is a table constructor: one row per option with its display name, NAMEOF ( <measure> ) and an order number.",
-    "In TMDL the table has a partition 'Sales Metric' = calculated whose source is the constructor, and a column for each of its three values."
+    "In TMDL the table has a partition 'Sales Metric' = calculated whose source is the constructor, a column for each of its three values, and an extendedProperty ParameterMetadata on the Fields column, which tells Power BI it's a field parameter."
   ],
   "explanation": "A field parameter is a small table defined by a DAX table constructor: each row holds the display name, a NAMEOF reference to the field and an order number, which Power BI turns into three columns. Readers pick from the name column in a slicer, and the visual shows the referenced measure. Implicit measures aren't allowed, so Total Units and Margin % must exist as explicit measures before the parameter can point at them; DIVIDE keeps Margin % safe when there are no sales. The fields and order columns drive the parameter and aren't for report authors, so they're hidden.",
   "remediation": [
@@ -143,6 +154,7 @@
   "reset": "Reset puts the starter change set back. The project you start from comes from the exercise.",
   "review_notes": [
     "Checked on Microsoft Learn 2026-12-11 (power-bi/create-reports/power-bi-field-parameters, stored copy of 2026-12-07): the DAX definition is a table constructor of (name, NAMEOF(field), order); each field gets a display name, a reference and an order; implicit measures aren't allowed.",
-    "Not confirmed on Learn: that Desktop names the columns <Parameter>, <Parameter> Fields and <Parameter> Order and hides the last two. This matches what Desktop creates; the exercise grades the names and hidden state it asks for."
+    "Not confirmed on Learn: that Desktop names the columns <Parameter>, <Parameter> Fields and <Parameter> Order and hides the last two. This matches what Desktop creates; the exercise grades the names and hidden state it asks for.",
+    "Not confirmed on Learn: the ParameterMetadata extended property (version 3, kind 2) on the Fields column. This matches what Desktop writes; the lab checks only that a column carries it."
   ]
 }

@@ -20,9 +20,6 @@ table 'Sales Agg'
 	column Quantity
 		dataType: int64
 		isHidden
-		alternateOf
-			summarization: sum
-			baseColumn: Sales.Quantity
 		sourceColumn: Quantity
 	partition 'Sales Agg' = m
 		mode: directQuery

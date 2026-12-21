@@ -10,7 +10,9 @@ function scheduleRunPill(last) {
 
 // WR-1011: a schedule on this PC that didn't run at its latest due time (s.missed, local_schedules.py).
 function pcMissedPill(missed) {
-  return h("span", { class: "pill-s warn", title: `Didn't run at ${dateTimeText(missed.due)}. PC schedules run only while this PC is on and you're signed in. Check both, then select Run now if you need this run.` }, "Missed");
+  const why = `Didn't run at ${dateTimeText(missed.due)}. PC schedules run only while this PC is on and you're signed in. Check both, then select Run now if you need this run.`;
+  // The reason is in the accessible name too: a title tooltip alone doesn't reach keyboard or touch users.
+  return h("span", { class: "pill-s warn", title: why, "aria-label": `Missed. ${why}` }, "Missed");
 }
 
 function fabricRunPill(last) {

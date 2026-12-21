@@ -133,6 +133,56 @@ def test_a_schedule_paused_in_the_app_is_not_missed(tmp_path):
     assert rows(pcs.listing(NOW)) == []
 
 
+def _set_resumed(pcs, sid, at):
+    data = json.loads(pcs.file.read_text(encoding="utf-8"))
+    for item in data["schedules"]:
+        if item["id"] == sid:
+            item["resumed"] = at.astimezone(dt.timezone.utc).isoformat(timespec="seconds")
+    pcs.file.write_text(json.dumps(data), encoding="utf-8")
+
+
+def test_a_schedule_resumed_after_a_due_time_that_passed_while_paused_is_not_missed(tmp_path):
+    pcs, sid = made(tmp_path)
+    ran(pcs, sid, NOW.replace(hour=6) - dt.timedelta(days=1))  # ran yesterday 06:00
+    pcs.set_enabled(sid, False)
+    pcs.set_enabled(sid, True)  # resumed now: today's 06:00 fell inside the pause
+    saved = json.loads(pcs.file.read_text(encoding="utf-8"))["schedules"][0]
+    assert saved["enabled"] is True and saved["resumed"]
+    _set_resumed(pcs, sid, NOW)  # resumed at 12:00 today, after the 06:00 due time
+    assert "missed" not in pcs.listing(NOW)[0]
+    assert [r["state"] for r in rows(pcs.listing(NOW))] == ["next"]
+
+
+def test_a_schedule_resumed_before_its_due_time_still_misses_it(tmp_path):
+    pcs, sid = made(tmp_path)
+    ran(pcs, sid, dt.datetime(2026, 12, 15, 6, 0))
+    pcs.set_enabled(sid, False)
+    pcs.set_enabled(sid, True)
+    _set_resumed(pcs, sid, dt.datetime(2026, 12, 18, 12, 0))  # resumed yesterday; today's 06:00 didn't run
+    assert pcs.listing(NOW)[0]["missed"]["due"] == dt.datetime(2026, 12, 19, 6, 0).isoformat()
+
+
+def test_resuming_a_schedule_that_was_never_paused_records_nothing(tmp_path):
+    pcs, sid = made(tmp_path)
+    pcs.set_enabled(sid, True)
+    assert "resumed" not in json.loads(pcs.file.read_text(encoding="utf-8"))["schedules"][0]
+
+
+def test_a_run_that_starts_exactly_at_the_due_time_covers_it(tmp_path):
+    pcs, sid = made(tmp_path)
+    # Started on the second it was due and logged no end (the engine stopped): its start alone covers it.
+    pcs.log_run({"schedule_id": sid, "label": "x", "trigger": "schedule",
+                 "started": dt.datetime(2026, 12, 19, 6, 0).isoformat(), "ended": "", "status": "failed"})
+    assert "missed" not in pcs.listing(NOW)[0]
+
+
+def test_since_is_the_latest_start_before_the_missed_due_time(tmp_path):
+    pcs, sid = made(tmp_path)
+    ran(pcs, sid, dt.datetime(2026, 12, 17, 6, 0))
+    ran(pcs, sid, dt.datetime(2026, 12, 15, 6, 0))  # logged last, but older
+    assert pcs.listing(NOW)[0]["missed"]["since"] == dt.datetime(2026, 12, 17, 6, 0).isoformat()
+
+
 def test_a_schedule_created_after_its_latest_due_time_is_not_missed(tmp_path):
     pcs, _ = made(tmp_path, created=dt.datetime(2026, 12, 19, 9, 0))
     assert "missed" not in pcs.listing(NOW)[0]

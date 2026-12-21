@@ -391,6 +391,8 @@ class LocalSchedules:
         data = self._load()
         for s in data["schedules"]:
             if s["id"] == schedule_id:
+                if enabled and not s.get("enabled", True):  # resumed: due times while it was paused aren't missed
+                    s["resumed"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
                 s["enabled"] = bool(enabled)
                 if s.get("signed_out"):
                     if s["enabled"] and not self.allow_signed_out:
@@ -515,8 +517,9 @@ class LocalSchedules:
             due_at = due.timestamp()
         except (ValueError, OverflowError, OSError, KeyError, TypeError):
             return None
-        made = [m for m in (_moment(s.get("created")), _moment((s.get("config") or {}).get("startDateTime"))) if m is not None]
-        if made and due_at < max(made):  # set up, or its times changed, after that due time
+        made = [m for m in (_moment(s.get("created")), _moment((s.get("config") or {}).get("startDateTime")),
+                            _moment(s.get("resumed"))) if m is not None]
+        if made and due_at < max(made):  # set up, its times changed, or resumed after that due time
             return None
         starts = [(m, r["started"]) for r in runs if (m := _moment(r.get("started"))) is not None]
         if any(m >= due_at for m, _ in starts) or any((m := _moment(r.get("ended"))) is not None and m >= due_at for r in runs):

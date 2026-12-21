@@ -1892,6 +1892,20 @@ def _rewrite_arrays(statement: exp.Expression) -> None:
         insert.replace(once)
 
 
+_JSON_CALL = "sf_json_call"
+
+
+def _json_extract_calls(tree: exp.Expression) -> None:
+    """WR-1075: a GET whose index isn't a literal is written json_extract(v, i), not v -> i. DuckDB binds ->
+    by trying its overloads, binding the index again for each, so nested GET(w, GET(w, ...)) took twice as long
+    to bind at each level (w[...] 20 deep took 9 s); json_extract binds it once. The answers are the same."""
+    for node in reversed(list(tree.find_all(exp.GetExtract))):  # the innermost first
+        if node.meta.get(_JSON_CALL):
+            holder = exp.Null()
+            node.replace(holder)
+            holder.replace(exp.Anonymous(this="json_extract", expressions=[node.this, node.expression]))
+
+
 def _rewrite_variant_reads(statement: exp.Expression) -> None:
     """SFX-023: GET and the : path read a VARIANT made with TO_VARIANT (or a cast to VARIANT), or a column
     (a VARIANT column among them), as JSON, as Snowflake reads any VARIANT; DuckDB reads its own VARIANT as
@@ -1912,6 +1926,7 @@ def _rewrite_variant_reads(statement: exp.Expression) -> None:
                 read="duckdb"))
             _swap(once, "__sf_value", index)
             holder.replace(once)
+            read.meta[_JSON_CALL] = True  # written as json_extract at the end (_json_extract_calls)
         if isinstance(value, (exp.ToVariant, exp.Column)) or (isinstance(value, (exp.Cast, exp.TryCast))
                                                               and value.to.is_type(exp.DataType.Type.VARIANT)):
             value.replace(exp.Cast(this=value.copy(), to=exp.DataType.build("JSON")))
@@ -5406,6 +5421,7 @@ def _statement(n: int, statement: exp.Expression, tables: Tables | None = None) 
         _length_once(tree)
         _repeated_args_once(tree)
         _parenthesize_date_adds(tree)
+        _json_extract_calls(tree)
         _refuse_lambda_clashes(statement, [*before, tree], tables or {})
         last = _overwrite(tree) if isinstance(tree, exp.Insert) and tree.args.get("overwrite") else _duck(tree)
         sql = ";\n".join([_duck(b) for b in before] + [last])

@@ -182,6 +182,8 @@ class PipelineRun:
         # Child pipelines started with waitOnCompletion false, shared with every child run so the
         # top-level run waits for them all before it cleans up and ends.
         self._detached = detached if detached is not None else []
+        # Held for every change to a record in self.records, as to_json reads them under it: a field an activity's
+        # thread added while to_json copied that record was "dictionary changed size during iteration".
         self._lock = threading.RLock()
         self._cond = threading.Condition(self._lock)
         self._slots = threading.BoundedSemaphore(self.max_parallel)
@@ -442,12 +444,13 @@ class PipelineRun:
         try:
             final = self._attempts(a, scope, rec, until)
         except Exception as exc:  # noqa: BLE001 - an adapter bug fails the activity, not the run
-            rec["error"] = {"errorCode": "LocalAdapterError", "message": f"{type(exc).__name__}: {exc}",
-                            "failureType": "SystemError"}
+            with self._lock:
+                rec["error"] = {"errorCode": "LocalAdapterError", "message": f"{type(exc).__name__}: {exc}",
+                                "failureType": "SystemError"}
         finally:
-            if isinstance(rec.get("error"), dict):
-                rec["error"] = {"failureType": "UserError", **rec["error"], "target": a.name, "details": ""}
             with self._cond:
+                if isinstance(rec.get("error"), dict):
+                    rec["error"] = {"failureType": "UserError", **rec["error"], "target": a.name, "details": ""}
                 rec["state"], rec["status"] = final, FABRIC_STATUS[final]
                 rec["ended"] = _now()
                 rec["seconds"] = round(time.monotonic() - rec.pop("_t0"), 3)
@@ -461,12 +464,14 @@ class PipelineRun:
     def _attempts(self, a: Activity, scope: Scope, rec: dict[str, Any], until: float | None = None) -> str:
         if a.inactive:
             mark = str(a.raw.get("onInactiveMarkAs", "Succeeded")).lower()
-            rec["executed_by"] = "inactive"
+            with self._lock:
+                rec["executed_by"] = "inactive"
             return mark if mark in ("succeeded", "failed", "skipped") else "succeeded"
         mock = self.mocks.get(a.name)
         adapter = self.registry.get(a.type).adapter
         leaf = mock is not None or not getattr(adapter, "container", False)
-        rec["executed_by"] = "mock" if mock is not None else "adapter"
+        with self._lock:
+            rec["executed_by"] = "mock" if mock is not None else "adapter"
         got = a.raw.get("policy")
         policy: dict[str, Any] = got if isinstance(got, dict) else {}
         retries = policy.get("retry", 0) if leaf and isinstance(policy.get("retry"), int) else 0
@@ -479,23 +484,27 @@ class PipelineRun:
                     return "cancelled"
         try:
             for attempt in range(retries + 1):
-                rec["attempts"] = attempt + 1
+                with self._lock:
+                    rec["attempts"] = attempt + 1
                 deadline = None if limit is None else awake_monotonic() + limit
                 if until is not None:  # an enclosing Until's timeout stops this activity too
                     deadline = until if deadline is None else min(deadline, until)
                 ctx = _Context(self, a, scope, rec, deadline, until)
                 try:
                     output = _run_mock(mock, ctx) if mock is not None else adapter.execute(a, ctx)
-                    rec["output"] = HIDDEN if policy.get("secureOutput") is True else output
-                    rec.pop("error", None)
+                    with self._lock:
+                        rec["output"] = HIDDEN if policy.get("secureOutput") is True else output
+                        rec.pop("error", None)
                     return "succeeded"
                 except ActivityFailed as exc:
                     if _past(until):  # stopped by the Until's timeout, not by a failure of its own
-                        rec.pop("error", None)
+                        with self._lock:
+                            rec.pop("error", None)
                         return "cancelled"
-                    rec["error"] = exc.error
-                    if exc.output is not None:
-                        rec["output"] = exc.output
+                    with self._lock:
+                        rec["error"] = exc.error
+                        if exc.output is not None:
+                            rec["output"] = exc.output
                     if attempt < retries and not self.cancelled:
                         try:
                             _Context(self, a, scope, rec, until, until).wait(interval)

@@ -283,3 +283,15 @@ def test_best_local_may_be_external_verified() -> None:
     plat = registry.PLATFORMS[registry.DEFAULT_PLATFORM]
     o = {"text": "t", "competency": "c", "best_local": "external_verified", "status": "live", plat["required"]: False}
     assert not any("best_local" in p for p in registry._objective_problems(o, "x", set(), set(), plat))
+
+
+def test_a_linked_dax_lab_folder_is_refused(pack: tuple[Path, Path], tmp_path: Path) -> None:
+    _, grading = pack
+    other = tmp_path / "other"
+    (grading / "dax_lab").rename(other)
+    try:
+        (grading / "dax_lab").symlink_to(other, target_is_directory=True)
+    except OSError:
+        pytest.skip("this PC can't make links")
+    with pytest.raises(ValueError, match="not a link"):
+        daxspec.lab_path(grading / "dax_lab")

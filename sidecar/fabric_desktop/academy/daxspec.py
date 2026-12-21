@@ -134,6 +134,8 @@ def lab_path(dax: Path) -> Path:
     """The lab's ``.pbip``: the one in ``model/``, with nothing in that folder reached through a link.
     Raises ValueError, in words."""
     model = dax / MODEL
+    if dax.is_symlink():
+        raise ValueError(f"{FOLDER}/ is a folder, not a link")
     if model.is_symlink() or not model.is_dir():
         raise ValueError(f"needs the lab's Power BI project at {FOLDER}/{MODEL}/")
     files = []

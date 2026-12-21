@@ -187,8 +187,9 @@ def test_the_dry_run_gives_local_answers_and_connects_nowhere(tmp_path):
                "FMT-01", "FMT-02", "FMT-03"):
         assert w.same(by[id]["local"], by[id]["documented"]), (id, by[id]["local"])
     # where the docs say local differs, it gives the documented local answer or stops by name
-    assert {id: by[id]["local"] for id in ("TXT-06", "TBL-01", "TBL-02", "TBL-03", "VW-01")} == {
-        "TXT-06": "2", "TBL-01": "YES", "TBL-02": "2", "TBL-03": "5", "VW-01": "2"}
+    assert {id: by[id]["local"] for id in ("TXT-06", "TBL-01", "TBL-03", "VW-01")} == {
+        "TXT-06": "2", "TBL-01": "YES", "TBL-03": "5", "VW-01": "2"}
+    assert by["TBL-02"]["local"] == by["TBL-02"]["documented"] == "5"  # WR-1112: CHAR(n) is padded here too
     # TXT-01 runs since WR-276 carries NCHAR: a no-break space isn't a trailing blank, as the docs say
     assert by["SCR-01"]["local"] == "1"  # WR-790: the batch stops at the error, and what ran before it is kept
     for id in ("ORD-02", "CHG-01", "CHG-02", "SET-01"):

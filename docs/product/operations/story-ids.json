@@ -35,7 +35,7 @@
       "thread": "Build full warehouse development experience",
       "workstream": "fabric",
       "blocks": [{"first": "WR-200", "last": "WR-269"}, {"first": "WR-700", "last": "WR-749"}, {"first": "WR-790", "last": "WR-809"}, {"first": "WR-1110", "last": "WR-1119"}],
-      "next": "WR-1112"
+      "next": "WR-1113"
     },
     {
       "key": "warehouse-b",

@@ -91,7 +91,7 @@ class DeltaTable:
 
     def history(self, limit: int | None = None) -> DataFrame:
         rows = [{"version": h.get("version"), "timestamp": h.get("timestamp"), "operation": h.get("operation")}
-                for h in self._table().history(limit)]
+                for h in list(self._table().history(limit))]
         return DataFrame(self._session.conn.from_arrow(pa.Table.from_pylist(rows)), self._session)
 
     def merge(self, source: Any, condition: Any) -> MergeBuilder:

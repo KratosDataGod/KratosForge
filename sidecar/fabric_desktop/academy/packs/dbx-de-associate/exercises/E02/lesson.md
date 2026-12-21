@@ -10,8 +10,10 @@ table from the log, so a half-finished write is never seen. That is what makes D
 version with its operation, time and user. On this PC, delta-rs gives the same list:
 
 ```python
-deltalake.DeltaTable('tables/products').history()   # newest first: version, operation, ...
+list(deltalake.DeltaTable('tables/products').history())   # newest first: version, operation, ...
 ```
+
+Wrap `history()` in `list()` before you count or index it: newer delta-rs versions hand the entries back one at a time.
 
 **Time travel.** An earlier version is still readable as long as its files haven't been vacuumed. In
 Databricks SQL that is `SELECT * FROM products VERSION AS OF 0` (or `TIMESTAMP AS OF`); with delta-rs:

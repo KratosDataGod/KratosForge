@@ -24,9 +24,9 @@ from . import controls as ct
 KIND = "item.inspection"
 MAX_SAFE_RETENTION_DAYS = 7
 
-_NB_DOCS = "https://kratosdatagod.github.io/kratosforge/notebook-best-practices/"
+_NB_DOCS = "https://kratosdatagod.github.io/KratosForge/notebook-best-practices/"
 _FEA_DOC = {"title": "KratosForge Fabric Excellence Assessment",
-            "url": "https://kratosdatagod.github.io/kratosforge/optimize/excellence-assessment/"}
+            "url": "https://kratosdatagod.github.io/KratosForge/optimize/excellence-assessment/"}
 _NOTEBOOKUTILS_DOC = {"title": "NotebookUtils (former MSSparkUtils) for Fabric",
                       "url": "https://learn.microsoft.com/fabric/data-engineering/notebook-utilities"}
 _KEYVAULT_DOC = {"title": "Best practices for using Azure Key Vault",
@@ -362,7 +362,7 @@ CONTROLS = (
                        "fails the run, and the tables it loads stay late until someone reruns it.",
                        "Set a retry (for example 2) and a retry interval (for example 60 seconds) on the activity.",
                        ["Open the activities named in the finding.",
-                        ("Check the step can safely run twice (a stored procedure or Web call that isn't "
+                        ("Check that running the step twice does no harm (a stored procedure or Web call that isn't "
                          "idempotent may need changing first)."),
                         "On General settings, set Retry and Retry interval.", "Run once.", "Assess again."],
                        "Transient failures are retried instead of failing the run.", "low", "medium",

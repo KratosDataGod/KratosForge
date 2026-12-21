@@ -19,6 +19,7 @@ from fabric_desktop.integrations import core
 from fabric_desktop.integrations.core import (MAX_DEPTH, MAX_RESULT_DEPTH, CallContext, Caller, IntegrationError,
                                               error_from, plain_message, redact_result, redacted, run_call, too_deep, validate)
 from fabric_desktop.redact import REMOVED
+from tests.module_time import own_time
 
 JWT = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJlc2lnbmF0dXJl"  # pragma: allowlist secret (a made-up token)
 
@@ -371,6 +372,27 @@ def test_a_timeout_is_retryable_and_bad_input_isnt():
     assert (error_from(TypeError("t")).code, error_from(TypeError("t")).retryable) == ("invalid_input", False)
 
 
+def test_a_damaged_file_is_failed_not_invalid_input_and_keeps_its_message():
+    # The arguments were right; the file on disk (a notebook, a project.json) is what's wrong.
+    from fabric_desktop.jsonfile import damaged
+    err = error_from(damaged("bad.ipynb is damaged or isn't a notebook any more, so it can't be opened."))
+    assert (err.code, err.retryable) == ("failed", False)
+    assert err.message == "bad.ipynb is damaged or isn't a notebook any more, so it can't be opened."
+    assert error_from(ValueError("v")).code == "invalid_input"  # any other ValueError is still the arguments
+
+
+def test_a_damaged_file_is_a_plain_value_error_that_keeps_its_mark():
+    # The app's RPC replies and logs print the type's name ("ValueError: ..."), which the UI strips.
+    import pickle
+
+    from fabric_desktop.jsonfile import damaged
+    from fabric_desktop.redact import describe
+    exc = damaged("x is damaged")
+    assert type(exc) is ValueError and describe(exc) == "ValueError: x is damaged"
+    again = pickle.loads(pickle.dumps(exc))  # noqa: S301 - bytes this test just made
+    assert str(again) == "x is damaged" and error_from(again).code == "failed"
+
+
 # ---- run_call and the context
 
 def test_run_call_returns_none_for_a_handler_that_returns_nothing_and_passes_errors_redacted():
@@ -461,7 +483,7 @@ def test_run_call_gives_up_at_the_deadline_itself(monkeypatch):
     def clock():
         reads.append(1)
         return 105.0 if len(reads) == 1 else 106.0  # exactly the deadline, then past it
-    monkeypatch.setattr(core.time, "monotonic", clock)
+    monkeypatch.setattr(own_time(monkeypatch, core), "monotonic", clock)
     try:
         with pytest.raises(IntegrationError) as err:
             run_call(lambda: release.wait(5), ctx)
@@ -473,9 +495,9 @@ def test_run_call_gives_up_at_the_deadline_itself(monkeypatch):
 
 def test_check_gives_up_at_the_deadline_itself(monkeypatch):
     ctx = CallContext(Caller("c", "test"), timeout=5, started=100.0)
-    monkeypatch.setattr(core.time, "monotonic", lambda: 104.5)
+    monkeypatch.setattr(own_time(monkeypatch, core), "monotonic", lambda: 104.5)
     ctx.check()
-    monkeypatch.setattr(core.time, "monotonic", lambda: 105.0)
+    monkeypatch.setattr(own_time(monkeypatch, core), "monotonic", lambda: 105.0)
     with pytest.raises(IntegrationError) as err:
         ctx.check()
     assert err.value.code == "timeout" and err.value.message == "Gave up after 5 seconds."

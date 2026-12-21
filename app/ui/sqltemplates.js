@@ -400,7 +400,7 @@ function openSqlTemplates(ref, open, opts = {}) {
     });
     refresh();
     detail.replaceChildren(...head,
-      fields.length ? h("div", { class: "sqlt-fields" }, fields) : null, script,
+      fields.length ? h("div", { class: "sqlt-fields" }, fields) : "", script,
       h("div", { class: "sqlt-actions" }, h("span", { class: "muted-text" }, lh ? "Opening a template runs nothing. These templates only read." : "Opening a template runs nothing. A template that changes the warehouse runs only with Allow changes ticked, after you confirm."), h("span", { class: "spacer" }), openBtn));
   }
   // Write a new template, edit one of yours (t), or start one from a copy of any template (copy), in

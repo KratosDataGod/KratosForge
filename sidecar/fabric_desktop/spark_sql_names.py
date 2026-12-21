@@ -144,6 +144,9 @@ def _recover_call(node: exp.Expr, tokens: list[Any], at: dict[int, int], text: s
     first = _position(node)
     if first is None:
         return
+    left = node.this if isinstance(node, exp.Binary) else None
+    if isinstance(left, exp.Func) and _position(left) == first:
+        return  # the word names the call on the left (ceil(m, 1) + 1 is no ceil), named on its own
     found = _call_before(text, first)
     if not found or found[1].lower() in ("cast", "try_cast", "in", "over", "filter", "exists", "when", "then",
                                                 "else", "and", "or", "not", "select", "where", "on", "as", "by"):
@@ -245,12 +248,15 @@ def kept(node: exp.Expr) -> dict[str, Any]:
     return {k: v for k, v in node.meta.items() if k.startswith("fd_spark_")}
 
 
-def column_name(column: exp.Expression, scope: exp.Expression | None = None) -> str | None:
+def column_name(column: exp.Expression, scope: exp.Expression | None = None,
+                qualifiers: set[str] | None = None) -> str | None:
     """Spark's name for ``column``, a selected expression without AS; None for one it names otherwise (a
-    column, a star, a generator that makes more than one column)."""
+    column, a star, a generator that makes more than one column). ``qualifiers`` (``qualifiers_of(scope)``)
+    lets a caller naming every column of a statement find its tables once, not once per column."""
     if isinstance(column, (exp.Alias, exp.Column, exp.Star)):
         return None
-    qualifiers = _qualifiers(scope if scope is not None else column.root())
+    if qualifiers is None:
+        qualifiers = qualifiers_of(scope if scope is not None else column.root())
     if column.meta.get(_NAME) in ("window", "session_window"):  # TimeWindowing names the struct it makes
         return str(column.meta[_NAME])
     if isinstance(column, (exp.Cast, exp.TryCast)) and not _typed_literal(column) and isinstance(column.this, exp.Column):
@@ -274,7 +280,8 @@ class _Unknown(Exception):
     """An expression this module can't name as Spark does."""
 
 
-def _qualifiers(root: exp.Expr) -> set[str]:
+def qualifiers_of(root: exp.Expr) -> set[str]:
+    """The table, alias and subquery names a column under ``root`` may be qualified by."""
     out = set()
     for table in root.find_all(exp.Table):
         out.add(table.name.lower())
@@ -572,7 +579,7 @@ class _Printer:
             if given <= len(shown) < given + len(tail):
                 shown += tail[len(shown) - given:]
         name = _RENAMED.get(name, name)
-        if name in _UPPER:
+        if name in _UPPER and not (name in ("ceil", "floor") and len(shown) == 2):  # RoundCeil names ceil(x, 1)
             name = name.upper()
         return f"{name}({', '.join(shown)})"
 

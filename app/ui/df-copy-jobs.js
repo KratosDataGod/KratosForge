@@ -61,6 +61,8 @@ function dfCopySummary(detail, ws) {
       : check.reasons.join(" ")));
 }
 
+onAccountChange(() => Object.assign(dfCopyPage, { workspace: null, list: null, selected: null, detail: null, runs: null }));  // features.js
+
 async function dfOpenCopyJob(ws, c) {
   dfCopyPage.selected = c;
   dfCopyPage.detail = null;

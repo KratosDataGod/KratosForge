@@ -11,6 +11,10 @@ In a notebook on this PC, `spark` is DuckDB's PySpark-compatible API wired to th
 
 `spark.conf.explain()` prints each setting and whether it applies here. `spark.conf.get` of a key that isn't set and has no default stops with a message, as in Spark; pass a default to avoid it.
 
+## Memory and spilling
+
+When the session starts, its DuckDB connection gets a memory limit from the memory this PC has free. It's half of the smaller of 80% of the PC's memory and three quarters of what is free. A query bigger than that spills to a folder in this PC's temp folder (`kratosforge-local\spark-<process>-<n>`, or `KratosForge\Temp` in your profile when the temp folder is in OneDrive), never to the notebook's folder. DuckDB removes the folder when the session closes; one a killed notebook left is removed when the next session starts. `toPandas()`, `collect()` and pandas UDFs hold their whole result in memory and don't spill.
+
 ## `spark.sparkContext`
 
 `version` and `spark.version` say 3.5.0, the PySpark API this follows. `applicationId`, `defaultParallelism` (this PC's processors), `startTime`, `sparkUser()`, `getConf()`, `setLogLevel`, `setJobDescription`, `setJobGroup` and local properties work; `uiWebUrl` is None because there's no Spark UI. RDDs (`parallelize`, `textFile`, `broadcast`, `accumulator`) run in Fabric.
@@ -88,7 +92,7 @@ isn't read back as written, so such a pattern gives NULL; keep quoted text to wo
 `first(x, true)` in SQL, in a window too) skip NULLs, as in Spark. `slice(arr, start, length)` takes a length and counts a
 negative start from the end, and `add_months` returns a date, as in Spark. `slice` refuses index 0 and a negative
 length with Spark's error, and `add_months` reads text as a date (text that isn't a date gives NULL).
-`element_at` refuses an array's index 0, and `months_between` counts the time of day and rounds to 8 digits
+`element_at` refuses an array's index 0, and `months_between` counts the time of day in whole seconds and rounds to 8 digits
 (unless `roundOff` is false), as in Spark. An empty `struct<>` isn't supported here,
 since DuckDB can't store a struct with no fields; give it at least one. `NOT NULL` on a field inside a struct
 is accepted in SQL but not checked, since DuckDB has no such constraint. In SQL, a selected `add_months`,
@@ -160,7 +164,7 @@ Temp views work as in Spark: `createTempView` refuses a name a view already has 
 `spark.catalog.dropTempView` and `dropGlobalTempView` say whether they dropped one, and a global temp view
 (`createGlobalTempView`) is read as `global_temp.name` in `spark.sql` and `spark.table`. Text functions take numbers,
 booleans and dates as Spark's implicit cast writes them: `upper(14)` is `'14'` and a double reads as Java writes it
-(`1.0E20`), in the DataFrame API and Spark SQL; a binary, array, map or struct argument is refused by name.
+(`1.0E20`), in the DataFrame API and Spark SQL; a binary, array, map, struct or interval argument is refused by name.
 `spark.createDataFrame(["a"], "string")`, or with a type such as `IntegerType()`, makes one column named `value`.
 
 `drop` works as Spark's: a name drops every column called that (`drop("a.b.c")` drops the column named `a.b.c`), and a

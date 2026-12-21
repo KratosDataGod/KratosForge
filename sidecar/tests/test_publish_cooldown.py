@@ -35,9 +35,22 @@ def test_a_publish_inside_the_cooldown_waits_what_fabric_names_and_is_sent_once_
     assert slept[-1] == 49
 
 
-def test_a_second_refusal_after_the_wait_is_raised():
-    c, s, _ = client(Resp(200, FOUND), cooldown(), cooldown())
+def test_a_second_cooldown_after_the_wait_is_waited_out_once_more(): # WR-675: Fabric's clock and ours differ
+    c, s, slept = client(Resp(200, FOUND), cooldown(), cooldown("5"), Resp(200, {}))
+    assert c.save_item("ws1", "UserDataFunction", "fx", {"a.py": "y"})["created"] is False
+    assert len(s.calls) == 4 and slept[-2:] == [49, 6]
+
+
+def test_a_third_refusal_is_raised_so_the_wait_never_goes_on_and_on():
+    c, s, slept = client(Resp(200, FOUND), cooldown(), cooldown(), cooldown())
     with pytest.raises(FabricError, match="DeployCooldownBlock"):
+        c.save_item("ws1", "UserDataFunction", "fx", {"a.py": "y"})
+    assert len(s.calls) == 4 and slept[-2:] == [49, 49]
+
+
+def test_a_refusal_other_than_the_cooldown_after_the_wait_is_raised():
+    c, s, _ = client(Resp(200, FOUND), cooldown(), Resp(400, {"errorCode": "InvalidDefinition", "message": "bad"}))
+    with pytest.raises(FabricError, match="InvalidDefinition"):
         c.save_item("ws1", "UserDataFunction", "fx", {"a.py": "y"})
     assert len(s.calls) == 3
 
@@ -57,6 +70,8 @@ def test_any_other_refusal_is_raised_without_a_wait():
 
 
 @pytest.mark.parametrize("message, wait", [("Please wait 48 second(s) before publishing again", 49.0),
+                                           ("Please wait 108 s before publishing again", 109.0),  # WR-675's wording
+                                           ("Please wait 108 secs before publishing again", 109.0),
                                            ("Publishing is blocked for now", 60.0),
                                            ("Please wait 9999 second(s)", None)])
 def test_the_wait_comes_from_fabrics_message(message, wait):

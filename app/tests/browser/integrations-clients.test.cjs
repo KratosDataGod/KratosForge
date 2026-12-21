@@ -21,6 +21,7 @@ const { playwright, openApp, axeSource, axeFindings } = require("./harness.cjs")
 // axe covers dialogs: integrations.js:addTool
 
 const skip = !playwright && "Playwright is not installed";
+const noAxe = skip || (!axeSource && "axe-core is not installed");  // the cases that run axe
 const READS = ["integrations_status", "integrations_activity", "integrations_pending", "editor_status", "editor_pending", "app_settings"];
 const WRITES = ["integrations_add_client", "integrations_update_client", "integrations_new_token", "integrations_revoke_client",
   "integrations_set_http", "integrations_set_extension", "integrations_test", "integrations_set_enabled", "integrations_decide"];
@@ -113,7 +114,7 @@ before(async () => {
 
 after(async () => { if (app) await app.close(); });
 
-test("Opening the tab sends no write, and axe finds nothing serious on it", { skip }, async () => {
+test("Opening the tab sends no write, and axe finds nothing serious on it", { skip: noAxe }, async () => {
   // The approval polls start 5 s after launch: wait for both, so the reads they make are counted too.
   for (const end = Date.now() + 15000; !(sent("integrations_pending").length && sent("editor_pending").length);
     await new Promise((r) => setTimeout(r, 50))) {
@@ -128,7 +129,7 @@ test("Opening the tab sends no write, and axe finds nothing serious on it", { sk
   assert.deepStrictEqual(app.errors, []);
 });
 
-test("Add a tool sends the name and permissions picked, and its token is shown once and left nowhere", { skip }, async () => {
+test("Add a tool sends the name and permissions picked, and its token is shown once and left nowhere", { skip: noAxe }, async () => {
   await openTab();
   await card("Connected tools").getByRole("button", { name: "Add a tool" }).click();
   const add = dialog("Add a tool");

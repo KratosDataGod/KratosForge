@@ -14,6 +14,7 @@ from fabric_desktop.controlplane import providers as pv
 from fabric_desktop.controlplane import store as st
 from fabric_desktop.optimize.lakehouse import LocalLakehouse
 from fabric_desktop.service import Service
+from tests.module_time import own_time
 
 WS = "11111111-1111-4111-8111-111111111111"
 CENTRAL = "44444444-4444-4444-8444-444444444444"
@@ -147,7 +148,7 @@ def test_a_plan_request_takes_only_its_fields_as_short_text(svc):
 def test_a_preview_left_too_long_expires(svc, monkeypatch):
     plan = svc.cp_plan({"name": "Ours", "capacity_id": "cap"})
     later = cpsvc.time.monotonic() + cpsvc.PREVIEW_SECONDS + 1
-    monkeypatch.setattr(cpsvc.time, "monotonic", lambda: later)
+    monkeypatch.setattr(own_time(monkeypatch, cpsvc), "monotonic", lambda: later)
     with pytest.raises(PermissionError, match="expired"):
         svc.cp_create(plan["token"], confirmed=True)
 

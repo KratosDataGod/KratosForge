@@ -13,15 +13,15 @@ NOW = dt.datetime(2026, 11, 18, 13, tzinfo=UTC)
 
 
 @pytest.fixture
-def away_from_utc(monkeypatch):
+def away_from_utc():
     """Run in a zone that isn't UTC, so reading a time with no zone as local time would show."""
     if not hasattr(time, "tzset"):
         pytest.skip("needs time.tzset to set this process's time zone")
-    monkeypatch.setenv("TZ", "America/Chicago")
-    time.tzset()
-    yield
-    monkeypatch.undo()
-    time.tzset()
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("TZ", "America/Chicago")
+        time.tzset()
+        yield
+    time.tzset()  # back to the process's own TZ, set or not
 
 
 def inc(**kw):

@@ -140,11 +140,11 @@ def test_a_save_that_cannot_be_opened_is_rolled_back(svc, monkeypatch):
 
     def broken(*a, **k):
         raise TypeError("unhashable type: 'list'")
-    monkeypatch.setattr(K, "merge_sql", broken)
-    with pytest.raises(ValueError, match="Not saved"):
-        svc.meta_save_entity("silver.orders", before.replace('owner = "me"', 'owner = "ana"'))
-    assert path.read_text(encoding="utf-8") == before
-    monkeypatch.undo()
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(K, "merge_sql", broken)
+        with pytest.raises(ValueError, match="Not saved"):
+            svc.meta_save_entity("silver.orders", before.replace('owner = "me"', 'owner = "ana"'))
+        assert path.read_text(encoding="utf-8") == before
     assert svc.meta_entity("silver.orders")["name"] == "silver.orders"
 
 

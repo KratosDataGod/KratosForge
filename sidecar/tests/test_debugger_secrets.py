@@ -163,6 +163,7 @@ def test_skipped_names_and_the_reason_never_carry_a_secret(kernel):
     kernel.start("import json\njson.dumps(s)\ndone = 1", step=True)
     assert wait(kernel)["paused"]["line"] == 1
     kernel.debug("next")
+    assert wait(kernel)["paused"]["line"] == 2  # "next" returns once the cell resumes, not once it pauses again
     kernel.debug("step")
     p = clean(wait(kernel))["paused"]
     assert p["line"] == 3 and p["skipped"] == ["json.dumps"] and p["reason"] == "step"

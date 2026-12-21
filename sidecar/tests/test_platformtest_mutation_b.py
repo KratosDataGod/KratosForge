@@ -12,7 +12,8 @@ def test_each_check_belongs_to_its_flow(tmp_path):
     test, *_ = harness(tmp_path)
     flows = {c["id"]: c["flow"] for c in test.run()["checks"]}
     assert flows == {"platform.finish_empty": 11, "platform.repair": 12, "platform.product": 13,
-                     "platform.keys": 14, "platform.exception": 15, "platform.restrict": 16}
+                     "platform.keys": 14, "platform.exception": 15, "platform.restrict": 16,
+                     "platform.join": 18, "platform.domains": 19}
 
 
 def test_the_product_step_says_what_it_registered(tmp_path):

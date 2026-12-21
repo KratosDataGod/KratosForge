@@ -93,18 +93,28 @@ def redact_result(value: Any) -> Any:
     return _redact(value, False)
 
 
-def _redact(value: Any, blank: bool) -> Any:
+class _Seen(dict):
+    """Each text's redaction, worked out once per result: a list of 20,000 rows repeats the same keys
+    and values ("name", "type", "code") on every row, and redact_secrets runs some 30 patterns."""
+
+    def __missing__(self, text: str) -> str:
+        self[text] = out = redact_secrets(text)
+        return out
+
+
+def _redact(value: Any, blank: bool, seen: _Seen | None = None) -> Any:
+    seen = _Seen() if seen is None else seen
     if isinstance(value, str):
-        return REMOVED if blank else redact_secrets(value)
+        return REMOVED if blank else seen[value]
     if isinstance(value, dict):
         # Two keys that redact to the same text keep one value: rare (a key holding a secret) and
         # harmless, since less leaves, not more.
-        return {redact_secrets(k) if isinstance(k, str) else k: _redact(v, blank or secret_key(k)) for k, v in value.items()}
+        return {seen[k] if isinstance(k, str) else k: _redact(v, blank or secret_key(k), seen) for k, v in value.items()}
     if isinstance(value, (list, tuple)):
-        return [_redact(v, blank) for v in value]
+        return [_redact(v, blank, seen) for v in value]
     if value is None or isinstance(value, (bool, int, float)):
         return value
-    return REMOVED if blank else redact_secrets(str(value))
+    return REMOVED if blank else seen[str(value)]
 
 
 def _short_os_message(exc: OSError) -> str:
@@ -211,6 +221,8 @@ def error_from(exc: BaseException) -> IntegrationError:
         return IntegrationError("not_found", message[1:-1] if quoted else message)
     if isinstance(exc, TimeoutError):
         return IntegrationError("timeout", message, retryable=True)
+    if getattr(exc, "damaged_file", False) is True:  # the arguments were right; a file on disk is cut off or isn't what it should be
+        return IntegrationError("failed", message)
     if isinstance(exc, (ValueError, TypeError)):
         return IntegrationError("invalid_input", message)
     if isinstance(exc, RuntimeError):

@@ -1,15 +1,15 @@
 # E15: land the orders table from the shop's database into bronze with partitioned reads. Run it with
-# Run, check with Check my work. On this PC the database is a SQLite copy made from orders_source.csv:
+# Run, check with Check my work. On this PC the database is a DuckDB copy made from orders_source.csv:
 # query() stands in for a JDBC connection and runs one SQL statement against it.
 import csv
 import json
 import os
-import sqlite3
 
+import duckdb
 import polars as pl
 
-_db = sqlite3.connect(":memory:")
-_db.execute("CREATE TABLE orders (order_id INTEGER, customer_id INTEGER, amount REAL, status TEXT, created_at TEXT)")
+_db = duckdb.connect()
+_db.execute("CREATE TABLE orders (order_id BIGINT, customer_id BIGINT, amount DOUBLE, status VARCHAR, created_at VARCHAR)")
 with open("orders_source.csv", encoding="utf-8", newline="") as f:
     _db.executemany("INSERT INTO orders VALUES (?, ?, ?, ?, ?)",
                     [(int(r["order_id"]), int(r["customer_id"]), float(r["amount"]), r["status"], r["created_at"])

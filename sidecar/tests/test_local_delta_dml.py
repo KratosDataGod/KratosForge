@@ -6,7 +6,7 @@ import pyarrow as pa
 import pytest
 from deltalake import DeltaTable, write_deltalake
 
-from fabric_desktop import delta_dml, delta_profile, server
+from fabric_desktop import delta_dml, delta_history, delta_profile, server
 from fabric_desktop.localdata import LocalData
 from fabric_desktop.service import Service
 
@@ -49,7 +49,7 @@ def test_merge_updates_deletes_and_inserts_in_one_commit(engine, dialect):
     assert r["rows"] == [["dbo.customers", "merge", 1, 1, 1, 1]]
     assert rows(engine) == [[1, "Ann", "EU", 10.0], [2, "Bob", "US", 25.0], [4, "Di", "APAC", 40.0]]
     t = table(engine)
-    assert t.version() == 1 and t.history(1)[0]["operation"] == "MERGE"
+    assert t.version() == 1 and delta_history.history(t, 1)[0]["operation"] == "MERGE"
     delta_profile.check_table(t)  # still reader 1, writer 2, no features
 
 
@@ -123,7 +123,7 @@ def test_a_failed_change_commits_nothing_even_when_another_writer_did(engine, mo
     monkeypatch.setattr(delta_dml, "apply", other_writer_then_fail)
     with pytest.raises(ValueError, match="failed, and nothing was committed: commit conflict"):
         engine.change_delta("UPDATE customers SET spend = 0 WHERE id = 1")
-    assert table(engine).version() == 1 and table(engine).history(1)[0]["operation"] == "WRITE"
+    assert table(engine).version() == 1 and delta_history.history(table(engine), 1)[0]["operation"] == "WRITE"
     monkeypatch.setattr(delta_dml, "apply", real)
     assert rows(engine)[0] == [1, "Ann", "EU", 10.0]  # the update didn't happen
 

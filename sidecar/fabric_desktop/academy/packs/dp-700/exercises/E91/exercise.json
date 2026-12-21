@@ -1,7 +1,8 @@
 {
   "schema": "kratosforge/academy-exercise@1",
   "version": 1,
-  "status": "draft",
+  "status": "live",
+  "reviewed": "2026-12-08",
   "class": "simulated",
   "adapter": "config_model",
   "lesson": "lesson.md",
@@ -101,7 +102,8 @@
         },
         {
           "path": "alerts.run_summary.setups.0.to",
-          "equals": "Data team"
+          "equals": "Data team",
+          "why": "The need names the Data team channel, so post there."
         }
       ]
     },

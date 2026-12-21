@@ -34,7 +34,7 @@ import weakref
 from pathlib import Path
 from typing import Any, Callable, Iterator, cast
 
-from . import cpu_cap, lakehouse, notebook
+from . import cpu_cap, lakehouse, notebook, secret_redaction
 from .awake_timer import awake_monotonic
 from .frames import GONE, FrameGone
 
@@ -270,14 +270,23 @@ class ProcessKernel:
     def _read(self, proc: subprocess.Popen[str]) -> None:
         assert proc.stdout is not None
         for line in proc.stdout:
+            if len(line) > secret_redaction.WIRE_LINE and line.lstrip().startswith('{"secret"'):
+                continue  # a value longer than the engine takes: not decoded at all
             try:
                 message = json.loads(line)
             except ValueError:
                 continue
+            if not isinstance(message, dict):
+                continue
+            if "secret" in message:
+                # A value the kernel remembered: masked in the engine too (its log, receipt exports),
+                # here on the reader thread so it is known before any answer that follows it.
+                secret_redaction.remember_wire(message["secret"])
+                continue
             if "call" in message:
                 threading.Thread(target=self._answer_call, args=(proc, message), daemon=True, name="kernel-call").start()
                 continue
-            slot = self._waiting.get(message.get("id"))
+            slot = self._waiting.get(message.get("id", ""))
             if slot is not None:
                 slot.update({k: v for k, v in message.items() if k in ("result", "error")})
                 slot["done"].set()
@@ -458,6 +467,10 @@ class ProcessKernel:
 
     def _sync_lakehouse(self) -> None:
         """Pass the engine's attached lakehouse (and whether tables are guarded) to the kernel."""
+        # A process that has ended (Restart, Stop, a crash) took its attached lakehouse with it: the fresh
+        # one the request below starts has nothing attached, so it is sent again (WR-827).
+        if self._proc is None or self._proc.poll() is not None:
+            self._attached = object()
         a = lakehouse._attached
         guard = lakehouse.write_guard is not None or self.write_check is not None
         context = None if a is None else {

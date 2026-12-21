@@ -48,9 +48,13 @@ def test_backfill_adds_past_proofs_that_matched(plain):  # noqa: F811
 
 def test_a_downloads_folder_with_every_name_taken_says_so(tmp_path, monkeypatch):
     monkeypatch.setattr(progress_service.known_folders, "downloads", lambda: tmp_path / "dl")
-    tried = []
+    tried, real_open = [], Path.open
 
     def taken(self, mode="r", *args, **kwargs):
+        # Only the files saved to Downloads: Path.open is patched for every thread, and another test's thread
+        # (a crash log) may open its own file meanwhile.
+        if self.parent != tmp_path / "dl":
+            return real_open(self, mode, *args, **kwargs)
         tried.append(self.name)
         raise FileExistsError(str(self))
 

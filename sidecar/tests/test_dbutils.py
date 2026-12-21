@@ -4,6 +4,7 @@ import pytest
 
 from fabric_desktop import dbutils_local
 from fabric_desktop.notebook import Kernel, NotebookStore
+from tests.module_time import own_time
 
 
 def _last(out):
@@ -302,7 +303,7 @@ def _kv(monkeypatch, *answers):
         sent.append(url)
         return queue.pop(0) if len(queue) > 1 else queue[0]
     monkeypatch.setattr(http_session, "session", lambda: types.SimpleNamespace(get=get))
-    monkeypatch.setattr(retrying.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, retrying), "sleep", lambda s: None)
     return sent
 
 

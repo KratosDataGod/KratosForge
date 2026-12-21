@@ -4,11 +4,13 @@ import json
 from pathlib import Path
 import random
 import uuid
+import tomllib
 
 import pytest
 
 from fabric_desktop import known_folders
 from fabric_desktop.meta import openlineage
+from fabric_desktop.meta.project import sql_expr
 from fabric_desktop.service import Service
 
 
@@ -177,7 +179,8 @@ def test_no_secrets_connection_strings_or_paths_on_this_pc_leave_in_events(svc, 
     out = json.dumps(events(svc, runs))
     for leak in ("SECRETSIG", "sig=", "sv=", "ana", "hunter2", "token=abc", "Users"):
         assert leak not in out, leak
-    assert "abfss://raw@acct.dfs.core.windows.net/orders" in out
+    # an object store address is named as OpenLineage names it: the container is the namespace, the path the name
+    assert '"namespace": "abfss://raw@acct.dfs.core.windows.net", "name": "orders"' in out
     assert "<this PC>/customers.csv" in out
 
 
@@ -444,6 +447,13 @@ def test_a_double_quoted_path_is_a_column_to_sql_and_is_cleaned_as_one(svc, tmp_
     expr = 'amount + 0 * length(\\"C:\\\\\\\\Users\\\\\\\\ann\\\\\\\\x.csv\\") + 0 * length(\\"https://h/x?k=zqv\\")'
     f.write_text(f.read_text(encoding="utf-8").replace('expr = "amount - coalesce(discount, 0)"', f'expr = "{expr}"'),
                  encoding="utf-8")
+    # bronze.orders writes both: a column the upstream doesn't write has no edge at all.
+    derive = tomllib.loads(f.read_text(encoding="utf-8"))["derive"][0]["expr"]
+    odd = [c for c in sql_expr(derive).meta.root_names() if c != "amount"]
+    up = tmp_path / "crm" / "metadata" / "entities" / "bronze.orders.toml"
+    up.write_text(up.read_text(encoding="utf-8").replace(
+        "[contract.columns]\n", "[contract.columns]\n" + "".join(f'{json.dumps(c)} = "string"\n' for c in odd)),
+        encoding="utf-8")
     runs = [{"run_id": "a", "entity": "silver.orders", "status": "failed", "started_at": "2026-11-14T10:00:00Z"}]
     ev = by_job(events(svc, runs))["silver.orders"]
     fields = {f["field"] for f in ev["outputs"][0]["facets"]["columnLineage"]["fields"]["net_amount"]["inputFields"]}
@@ -620,6 +630,22 @@ def test_secrets_with_a_prefixed_key_or_in_a_driver_query_are_removed(value):
 
 def test_a_long_value_is_cleaned_in_linear_time():
     import time
-    start = time.perf_counter()
+    start = time.thread_time()
     openlineage.safe_origin("a_" * 5000)  # redact.py has slow patterns of its own on longer text
-    assert time.perf_counter() - start < 1.0
+    assert time.thread_time() - start < 1.0
+
+
+def test_own_sources_trace_own_columns_in_order_once_each():
+    cols = {"c": {"inputs": [{"entity": "e", "column": "a"}, {"entity": "x", "column": "k"}, {"entity": "e", "column": "b"}]},
+            "a": {"inputs": [{"entity": "e", "column": "b"}, {"origin": "files", "column": "f"}]},
+            "b": {"inputs": [{"entity": "y", "column": "m"}, {"entity": "e", "column": "c"}, {"entity": "e", "column": "gone"}]}}
+    got = openlineage._own_sources(cols, "e", "c", set())
+    assert got == [{"entity": "y", "column": "m"}, {"origin": "files", "column": "f"}, {"entity": "x", "column": "k"}]
+
+
+def test_own_sources_follow_a_chain_thousands_of_columns_long():
+    """An entity deriving each column from the one before, longer than Python's recursion limit, traces
+    back to where the first starts (it used to raise RecursionError)."""
+    cols = {f"c{i}": {"inputs": [{"entity": "e", "column": f"c{i - 1}"}]} for i in range(1, 5000)}
+    cols["c0"] = {"inputs": [{"entity": "raw", "column": "a"}]}
+    assert openlineage._own_sources(cols, "e", "c4999", set()) == [{"entity": "raw", "column": "a"}]

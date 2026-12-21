@@ -34,4 +34,4 @@ The program is `kratosforge.exe`. Before, it was `fabric-desktop.exe`, and an up
 
 ## The repository's address
 
-The repository is `github.com/KratosDataGod/KratosForge`. Its earlier address, `github.com/KratosDataGod/fabric-desktop`, forwards to it, so saved links, clones and installed copies' updates keep working. The docs site is [kratosdatagod.github.io/kratosforge](https://kratosdatagod.github.io/kratosforge/); the earlier docs address is not forwarded.
+The repository is `github.com/KratosDataGod/KratosForge`. Its earlier address, `github.com/KratosDataGod/fabric-desktop`, forwards to it, so saved links, clones and installed copies' updates keep working. The docs site is [kratosdatagod.github.io/KratosForge](https://kratosdatagod.github.io/KratosForge/); the earlier docs address is not forwarded.

@@ -119,6 +119,7 @@ the work; "this thread" is the mobile companion thread.
 
 ### MC-109 Security hardening pass (P1, M, release-blocking)
 - **User value:** confidence before anyone else installs it. **Scope:** every test in security design section 9; rate limits; idle timeouts; emergency disconnect in the tray menu. **Acceptance:** Security QC CLEAR. **Owner:** this thread; Security QC.
+- **Condition from the PoC (Security QC, 2026-11-30):** the CI `mobile` job's `npm audit signatures` step is advisory while the PoC ships nothing. Before `mobile/` produces anything that ships, or before that job gets a secret or a write token, make the step required again, allow-listing only the named packages whose registry key npm can't find.
 
 ### MC-110 Docs (P1, S)
 - **User value:** people and IT know what it does. **Scope:** `docs/mobile-companion.md`, `docs/security.md` boundary 6, `docs/permissions.md`, `docs/architecture.md`, `docs/ideas.md` scope line. **Owner:** this thread.

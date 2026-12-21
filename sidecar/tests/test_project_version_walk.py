@@ -12,6 +12,7 @@ import os
 from fabric_desktop.meta import project as project_mod
 from fabric_desktop.meta.project import Project
 from fabric_desktop.meta.templates import init_project
+from tests.module_time import own_module
 
 
 def listed_then_dropped(p: Project) -> str:
@@ -55,6 +56,6 @@ def test_the_version_never_walks_the_tables_on_this_pc(tmp_path, monkeypatch):
         for folder, dirs, files in real(top, *a, **kw):
             walked.append(os.path.relpath(folder, p.root))
             yield folder, dirs, files
-    monkeypatch.setattr(project_mod.os, "walk", walk)
+    monkeypatch.setattr(own_module(monkeypatch, project_mod, "os"), "walk", walk)
     assert p.version
     assert walked and not [f for f in walked if set(f.split(os.sep)) & project_mod._IGNORED]

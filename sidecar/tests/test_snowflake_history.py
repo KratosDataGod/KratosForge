@@ -287,7 +287,7 @@ def test_only_the_credential_value_goes_and_what_follows_it_stays():
 def test_a_long_run_of_comments_is_read_quickly(head, run):
     import time
     text = head + run * 2000
-    started = time.perf_counter()
+    started = time.thread_time()
     sh._cut(text, 2000)
     sh._row({"query_text": text, "error_message": text}, 2000)
-    assert time.perf_counter() - started < 1.0
+    assert time.thread_time() - started < 1.0

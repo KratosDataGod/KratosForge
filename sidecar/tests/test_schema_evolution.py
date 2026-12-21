@@ -23,6 +23,7 @@ from fabric_desktop import delta_profile
 from fabric_desktop.meta import Engine, Project, drift, mesh
 from fabric_desktop.meta.engine import polars_type
 from fabric_desktop.meta.project import validate
+from tests.module_time import own_time
 
 
 def qty_entity(s: Setup, qty: str, mode: str = "incremental", extra: str = "") -> None:
@@ -349,7 +350,7 @@ def test_a_schema_history_that_cant_be_saved_leaves_the_run_ok_and_says_so(tmp_p
             raise OSError("the meta lakehouse is read only")
         append(table, rows, metadata=metadata)
     monkeypatch.setattr(s.store, "meta_append", no_history)
-    monkeypatch.setattr("fabric_desktop.meta.engine.time.sleep", lambda _: None, raising=False)
+    monkeypatch.setattr(own_time(monkeypatch, "fabric_desktop.meta.engine"), "sleep", lambda _: None, raising=False)
     res = s.run()
     assert "couldn't save the schema history (OSError: the meta lakehouse is read only)" in res.message
     assert s.table().height == 3
@@ -401,17 +402,17 @@ def counted(s: Setup, monkeypatch) -> dict:
 
 
 @pytest.mark.parametrize("change", [False, True], ids=["same schema", "added column"])
-def test_a_run_reads_the_schema_once_and_only_its_own_history(tmp_path, monkeypatch, change):
+def test_a_run_reads_the_schema_once_and_only_its_own_history(tmp_path, change):
     s = Setup(tmp_path, True)
     s.source(rows(range(3), DAY1))
     s.run()
     new = rows([10], DAY2)
     s.source(new.with_columns(pl.lit("eu").alias("region")) if change else new)
-    seen = counted(s, monkeypatch)
-    res = s.run(day=DAY2)
-    assert seen["versioned scans"] == 0 and seen["whole history"] == 0
-    assert seen["history where"] == ([str(pl.col("entity") == "bronze.events")] if change else [])
-    monkeypatch.undo()
+    with pytest.MonkeyPatch.context() as mp:
+        seen = counted(s, mp)
+        res = s.run(day=DAY2)
+        assert seen["versioned scans"] == 0 and seen["whole history"] == 0
+        assert seen["history where"] == ([str(pl.col("entity") == "bronze.events")] if change else [])
     if change:
         assert history(s)[-1] == {"change": "added", "columns": "region", "detail": "region string", "breaking": False,
                                   "delta_version": res.delta_version, "schema_version": 2}

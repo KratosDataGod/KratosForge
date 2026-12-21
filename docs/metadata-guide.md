@@ -111,7 +111,7 @@ The entity page opens. From there:
 Simplest first. The framework still runs every other step, checks the result and writes it.
 
 1. **An expression:** `[[derive]]` adds a column from a SQL expression; `[[check]]` with `expr` is a row-level rule.
-2. **A hook:** `[hooks] after_clean` or `before_write` names a function `(df, ctx)` that returns rows. Declare the tables it `reads` and the columns it `adds`.
+2. **A hook:** `[hooks] after_clean` or `before_write` names a function `(df, ctx)` that returns rows. Declare the tables it `reads` and the columns it `adds`. A column it adds is written only if `[contract.columns]` lists it, as a `[[derive]]` column is. The save gate refuses one the contract leaves out, unless a later derive or lookup reads it.
 3. **A custom check:** `[[check]] python = "transforms.checks:valid_email"` returns true for each good row.
 4. **A custom step:** `[step] custom = "transforms.sales:build"` replaces this table's transform.
 
@@ -182,7 +182,7 @@ Full loads and rebuilds replace the whole table. A source too big to read at onc
 - The table isn't partitioned by the column: batching is how the run reads, not how the table is stored. Parquet files a stopped load had already written stay in the table's folder: they aren't part of any table version, so nothing reads them, but they take space, and the app's Vacuum doesn't remove them yet.
 
 
-**Before it reads a Delta source** (a table, a link or another entity), a run estimates the read from the table's Delta log alone: the files left after the watermark, their rows, their size on disk, and the memory the columns it reads take (8 bytes a number or timestamp, 4 a date, about 32 a text value). The **read** step shows it, for example *about 2,000 rows in 1 of 20 files (0.4 MB on disk, 0.1 MB in memory)*. If three times that estimate (the read plus the copies the later steps make; a 5-million-row first load peaked at 2.5 times) is more than the machine's free memory, the run stops before reading anything and says what to do instead: load it incrementally, read fewer columns, or run the environment in Fabric. To try anyway, set `memory_guard = false` under `[load]`; that isn't a logic change, so it doesn't ask whether to rebuild. Free memory is read on Windows and Linux; elsewhere there's no guard. File sources (`files`, `landing`) aren't estimated yet.
+**Before it reads a Delta source** (a table, a link or another entity), a run estimates the read from the table's Delta log alone: the files left after the watermark, their rows, their size on disk, and the memory the columns it reads take (8 bytes a number or timestamp, 4 a date, about 32 a text value). The **read** step shows it, for example *about 2,000 rows in 1 of 20 files (0.4 MB on disk, 0.1 MB in memory)*. If three times that estimate (the read plus the copies the later steps make; a 5-million-row first load peaked at 2.5 times) is more than the machine's free memory, the run stops before reading anything and says what to do instead: load it incrementally, read fewer columns, or run the environment in Fabric. To try anyway, set `memory_guard = false` under `[load]`; that isn't a logic change, so it doesn't ask whether to rebuild. Free memory is read on Windows and Linux; elsewhere there's no guard. For file sources (`files`, `landing`), the Parquet files a run would read are estimated from their footers (rows and uncompressed size), and the run stops the same way, before reading any file, when three times that is more than is free, because Polars reads files whole and can't spill to disk. CSV and JSON files aren't estimated, because their size in memory can't be told from their size on disk.
 
 Measured on one Linux machine (4 cores, 16 GB), local Delta tables, one incremental run with 1,000 changed and 1,000 new rows, using [examples/benchmark/large_tables.py](https://github.com/KratosDataGod/KratosForge/blob/main/examples/benchmark/large_tables.py):
 
@@ -351,6 +351,8 @@ Below the cards are **Promote Dev to Test** and **Promote Test to Prod**. Each s
 
 Promote copies **configuration**, never data and never keys. With one keys database, Dev, Test and Prod issue from the same key tables, so a business key has the same surrogate key everywhere; otherwise each environment issues its own: in its `SQL_Platform`, in `LH_Keys` in its Keys workspace, or, for an environment that runs on this PC, in key tables on this PC. Test and Prod load from their own sources. After a promote, run the target to load it.
 
+Promote doesn't copy landing files either. If an entity reads files from landing, the first run in Test or Prod fails and names the missing path. Put the target's own source files at that path, then run again.
+
 ### Release records
 
 *Preview.* Every promote records which Git commit it came from, so you can tell later exactly which files are running in Test or Prod. KratosForge reads Git with the `git` installed on your PC: it never signs in, never fetches and never stores a remote's address. "Not pushed" and "behind" are counted against your upstream branch as of your last fetch.
@@ -466,6 +468,7 @@ lib.CRM_server_host
 - No column sums on its own (`summarizeBy: none`, as Best Practice Analyzer's rules ask). Instead each fact gets a total measure for every visible numeric column that isn't a key, named like its row count measure: `fact_sales total net_amount`. Names don't change as the model grows, so reports keep their measures. Visuals that already sum a column keep their aggregation.
 - Relationships come from the metadata: a fact's `[[lookup]]` names the dimension and key, and any other column named like a dimension's surrogate key joins to it.
 - Surrogate keys, `_run_id` and `_loaded_at` are hidden.
+- A dimension's surrogate key is marked as its key column, which the best practices check asks for. The model's date table keeps its date column as its key instead.
 - **Date table.** A date dimension becomes the model's date table (*Mark as date table* in Power BI, so time intelligence like `TOTALYTD` works) when its entity names the date column:
 
   ```toml
@@ -609,6 +612,7 @@ One section per environment (`[dev]`, `[test]`, `[prod]`):
 | `keys` | `platform` (keys in the platform: `SQL_Keys` when the organization has one keys database, else `SQL_Platform`) or `lakehouse` (`LH_Keys`). Unset, keys come from the platform once the environment has one in Fabric, unless the project already has `LH_Keys` |
 | `workspaces` | A workspace per designation, like `{ ingest = { id = "...", name = "Sales Ingest - Test" } }` |
 | `require_commit` | Whether promote here takes only files a pushed Git commit holds. On by default for an environment in OneLake, off for one on this PC; `false` or `true` overrides it ([Release records](#release-records)) |
+| `openlineage_url` | Your catalog's OpenLineage endpoint, `https://` only. Each run on this PC sends its events there ([Send lineage to a catalog](#send-lineage-to-a-catalog-preview), Preview) |
 | `separate_promoter` | `true`: whoever promoted this version to the environment before can't promote it here ([Who can promote](#who-can-promote)) |
 
 Changing this file doesn't change the metadata version, so it never forces a re-promote.
@@ -629,8 +633,8 @@ KratosForge works out where every column comes from by reading the project's fil
 
 Before you drop, rename or retype a column, **Impact** in an entity's Lineage card shows what the change would touch, worked out from the same files. Nothing runs and nothing changes. Pick a column and a change; each consumer is marked **Breaks** or **Check**, with the reasons:
 
-- **Tables** in the project. One that reads the column by name, matches a `[[lookup]]` on it, uses it as a `[[keys]]` business key or in a `[[derive]]` expression, or looks it up with an `exists_in` check breaks when the column goes. Columns built from those further on are marked Check, with the path. A new type is a Check wherever it lands. The entity's own file breaks too when its key, watermark, `[scd]` lists, `[[clean]]` or `[[check]]` name the column.
-- **Your Python** in `transforms/` (hooks, custom steps, custom checks) for the entity and the tables that read it. Code that names the column breaks when it goes. Code that reads the table without naming it is a Check, because code can still use every column.
+- **Tables** in the project. One that reads the column by name, matches a `[[lookup]]` on it (including a dimension's column that a fact's lookup matches rows on), uses it as a `[[keys]]` business key or in a `[[derive]]` expression, or looks it up with an `exists_in` check breaks when the column goes. Columns built from those further on, and the checks and lookups on them, are marked Check, with the path. A `[[derive]]` expression that can't be read (such as `COLUMNS('^a.*$')`) is a Check in every table that reads the changed one, never left out. A new type is a Check wherever it lands. The entity's own file breaks too when its key, watermark, `[scd]` lists, `[[clean]]`, `[[check]]` (its column or its expression), `[load] batch_by`, `[model] date_column` or `[catalog]` name the column, when a rename picks a name the table already has, and when a `[model] date_column` gets a type that isn't a date. A column the table still reads from its source entity keeps its own expressions, lookups and keys working once the contract drops it, so those are a Check. A rename to the same name, or a new type that is the one it has, changes nothing.
+- **Your Python** in `transforms/` (hooks, custom steps, custom checks) for the entity and the tables that read it. Code that names the column breaks when it goes. Code that reads the table without naming it is a Check, because code can still use every column. Code further on that names a column built from it is a Check.
 - **The semantic model** KratosForge builds over the last layer (`SM_<Layer>`). A relationship on a column that goes, or on a lookup that breaks, loses a side. A visible column that goes or changes type is a Check for the reports that use it.
 
 Tables that read the entity but not this column are counted apart. Notebooks outside a project aren't traced yet. When you save an entity whose contract drops, renames or retypes a column that something reads, KratosForge shows the same list and asks before saving. One column gone and one of the same type added reads as a rename.
@@ -639,7 +643,29 @@ Tables that read the entity but not this column are counted apart. Notebooks out
 
 **Export OpenLineage...** in the Impact view writes the project's lineage as [OpenLineage](https://openlineage.io) run events, the open format DataHub, OpenMetadata and Marquez read. There is one event for each table's last run in the current environment: the job is the entity, the output is its table with its columns and their column lineage, and the inputs are the tables (or files) it reads. A column read as it is shows as a direct identity; a `[[derive]]` shows its expression; the columns a `[[lookup]]` matches on show as a join. A run that finished is COMPLETE and one that failed is FAIL. Tables that haven't run, or whose last run hasn't finished, are left out, and the dialog lists them first.
 
-The file is new in Downloads (`<project>-<env>-openlineage.jsonl`), one event per line, as OpenLineage's own file transport writes it. Send each line to your catalog's OpenLineage endpoint, for example Marquez's `POST /api/v1/lineage`. Tables in an environment in Fabric are named by their OneLake path (`abfss://<workspace id>@onelake.dfs.fabric.microsoft.com`, `LH_Gold.Lakehouse/Tables/<schema>/<table>`), so they line up with what Spark in Fabric reports; tables on this PC are named `kratosforge://<project>/<env>`. Events carry names and how they link: no data rows and no run messages. A source given as a URL keeps only its scheme, host, port and path (no user, password, query string or path parameters such as `;jsessionid=`, where a key, SAS token or session id would sit), a file on this PC keeps only its name, and anything else credential-shaped is removed. Every event is checked against the OpenLineage spec's JSON schema in the tests. Sending events to a catalog's URL after every run isn't built yet.
+The file is new in Downloads (`<project>-<env>-openlineage.jsonl`), one event per line, as OpenLineage's own file transport writes it. Send each line to your catalog's OpenLineage endpoint, for example Marquez's `POST /api/v1/lineage`. Tables in an environment in Fabric are named by their OneLake path (`abfss://<workspace id>@onelake.dfs.fabric.microsoft.com`, `LH_Gold.Lakehouse/Tables/<schema>/<table>`), so they line up with what Spark in Fabric reports; tables on this PC are named `kratosforge://<project>/<env>`. A source given as an object store address (`abfss://`, `wasbs://`, `s3://`, `gs://`, or OneLake's `https://` form) is named as OpenLineage names it, the container as the namespace and the path as the name, so a OneLake table another entity writes is one dataset in both events. Events carry names and how they link: no data rows and no run messages. A source given as a URL keeps only its scheme, host, port and path (no user, password, query string or path parameters such as `;jsessionid=`, where a key, SAS token or session id would sit), a file on this PC keeps only its name, and anything else credential-shaped is removed. Every event is checked against the OpenLineage spec's JSON schema in the tests.
+
+### Send lineage to a catalog (Preview)
+
+To send each run's events to your catalog as it happens, set `openlineage_url` for the environment in `environments.toml`, as the full address of the catalog's OpenLineage endpoint:
+
+```toml
+[dev]
+openlineage_url = "https://lineage.example/api/v1/lineage"
+```
+
+It's off until set, and each environment has its own. Each table the run finished (ok or failed) gets the same event the export writes, in one `POST` to that address. Nothing else is sent: no data rows, file contents, sign-in tokens or email addresses. The run's results say **Lineage sent (Preview)** or **Lineage not sent**, with the reason when you point at it.
+
+The project names the address, but each PC decides whether to send there, because anyone who can change the project's files could otherwise choose where its metadata goes:
+
+- **In the app**, the first run after the address is set says **Lineage not sent** and shows **Allow** with the host's name on the results. Choose it, check the host and choose **Allow**. That PC sends to that host from then on, and the host is kept in its own settings (`lineage_hosts`), not in the project. The run you allowed it from isn't sent again. The next run sends.
+- **An agent** sends only to the hosts listed in `agent.lineage_hosts` in its `agent.toml` ([agent.md](agent.md)), and, when IT's policy sets `lineage_hosts`, only to a host on that list too.
+- **IT** can turn sending off for the app and agents on a PC with the policy `allow_lineage_send = false`, or fix the list of hosts with `lineage_hosts` ([azure-setup.md](azure-setup.md)). With the list fixed, a run to any other host says so and offers no **Allow**: ask IT to add the host. The export to a file still works.
+- **The audit trail** gets one `lineage_send` line per run that had events for a catalog, in the app's trail or the agent's: the catalog's host, how many tables' events were sent and how many weren't, and why not. A run that the policy or the host list stopped is recorded too, so the trail shows every catalog a PC sent run lineage to, or would have.
+
+The address must start with `https://` and can't hold a user name, password, query string (`?...`), `;` part or `#` part, so no key is kept in the project's files. Nor can it be this PC or a private network address (`localhost`, `127.x`, `10.x`, `192.168.x`, `169.254.x` and the like). The save gate refuses one that does. A catalog that needs a key isn't supported yet.
+
+Sending never fails or holds up a run. The tables are written first, and each post gets at most 10 seconds in all, however slowly the catalog answers. A run's posts together get at most 30 seconds. Once the catalog can't be reached or is too slow, the rest of that run's events aren't tried. A run in Fabric (`compute = "fabric"`) doesn't send events.
 
 ### Columns and tables the framework adds
 

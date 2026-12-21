@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated": "2026-11-23",
+  "updated": "2026-12-14",
   "about": "Machine-readable work queues for the six workstreams. GitHub Issues hold each story; this file says which story each workstream is on, what comes next and what blocks it. The orchestrator thread updates it at the weekly review and when a lead reports a story done. Check and render with: python docs/product/operations/tools/queues.py all",
   "rules": {
     "ready_minimum": 2,
@@ -31,14 +31,14 @@
         "Local TPC-H run slowdown"
       ],
       "active": {
-        "story": "WR-140"
+        "story": "WR-929"
       },
       "ready": [
         {
-          "story": "WR-141"
+          "story": "WR-198"
         },
         {
-          "story": "WR-142"
+          "story": "WR-931"
         }
       ],
       "backlog": [
@@ -53,8 +53,8 @@
         "DuckDB for OneLake writes: route decision card with Chris (DuckDB 2 opt-in recommended); the DuckDB 2 pin move and any local test of the extension wait on it",
         "Delta compatibility profile thread: the default-profile decision is with Chris"
       ],
-      "last_completed": "Week of 11-16: WR-122 (#3074), WR-121 (#2972), WR-120 (#2995, #3073), WR-119 (#2980), WR-118 (#2973), WR-117 (#2966), WR-116 (#2933, #3031, #3120), WR-115 (#2900), WR-114 (#2896), WR-112 and WR-113 (#2894), WR-111 (#2886), WR-110 (#2873, #2879), WR-109 (#2864), WR-108 (#2857), WR-107 (#2851), WR-106 (#2846), WR-105 (#2772), WR-104 (#2753), WR-103 (#2754); also Spark follow-ups #3132, #3150, #3151, local files out of OneDrive (#3191). Earlier: WR-101 (#2273, #2277), WR-102 (#2329, #2350)",
-      "next_action": "WR-140, then WR-141 and WR-142. #3190 (pandas_udf numbers) is in review. WR-123 to WR-129 aren't queued: their titles weren't recorded where this review could check them; the orchestrator re-adds them. The DuckDB OneLake route waits on Chris."
+      "last_completed": "Week of 12-07: WR-184 and WR-185 deltalake 1.7 support, WR-180 to WR-197 Spark SQL fixes (Local and Local engine B), WR-920 to WR-926 (#3883, #3909, #3911, #3915, #3918, #3923, #3944), WR-930 a user's coalesce around count_if. Week of 11-30: WR-146 follow-up (#3538), WR-152 bounded memory and spill outside OneDrive (#3521), WR-182 MERGE commits on one version (#3741). Week of 11-23: WR-140 every DataFrame method checked (#3451), WR-141 shift of a shift and sha2 (#3220, #3372), WR-142 join keys first (#3262), pandas_udf numbers (#3190), eqNullSafe (#3387), DDL schemas (#3393), MERGE on deletion-vector tables (#3464). Week of 11-16: WR-122 (#3074), WR-121 (#2972), WR-120 (#2995, #3073), WR-119 (#2980), WR-118 (#2973), WR-117 (#2966), WR-116 (#2933, #3031, #3120), WR-115 (#2900), WR-114 (#2896), WR-112 and WR-113 (#2894), WR-111 (#2886), WR-110 (#2873, #2879), WR-109 (#2864), WR-108 (#2857), WR-107 (#2851), WR-106 (#2846), WR-105 (#2772), WR-104 (#2753), WR-103 (#2754); also Spark follow-ups #3132, #3150, #3151, local files out of OneDrive (#3191). Earlier: WR-101 (#2273, #2277), WR-102 (#2329, #2350)",
+      "next_action": "WR-929 (#3955, in review), WR-198 (#3947, Local engine B, in review). Then WR-931 (a silent NULL in notebooks). Next free ids WR-932 (Local) and WR-199 (Local engine B). The DuckDB OneLake route and the Delta profile default still wait on Chris."
     },
     {
       "key": "fabric",
@@ -71,18 +71,16 @@
         "Clean up leftover dataflow staging lakehouses",
         "Sync pinned workspaces with Fabric"
       ],
-      "active": {
-        "story": "WR-238"
-      },
       "ready": [
         {
-          "story": "WR-241"
+          "story": "WR-795"
         },
         {
-          "story": "WR-247"
+          "story": "WR-797"
         }
       ],
       "backlog": [
+        "WR-796",
         "PB-003",
         "PB-052",
         "PB-040",
@@ -95,10 +93,14 @@
         "PB-002, PB-003, PB-049 and PB-052 live runs wait on Chris's yes (issues closed until approved)",
         "WR-218's live check and Run 11 part 2 wait on Chris's yes (kf_tenant_test only)",
         "The T-SQL variables and control-flow interpreter is a new capability: waits on Chris's go",
-        "#799 staging cleaner held"
+        "#799 staging cleaner held",
+        "WR-796's live check on kf_tenant_test waits on Chris's tap"
       ],
-      "last_completed": "Week of 11-16: WR-248 (#3100) with Prod typed-name follow-ups WR-249 (#3111) and #3114, #3129, #3144 (their titles reuse WR-250 to WR-252), WR-246 (#3179), WR-245 (#3135), WR-244 (#3145), WR-243 (#3075), WR-236 (#3067), WR-235 (#2999), WR-234 (#2996), WR-233 (#2993), WR-232 (#2981), WR-231 (#2965), WR-230 (#2954), WR-229 (#2952), WR-228 (#2932), WR-227 (#2898), WR-226 (#2888), WR-225 (#2887), WR-224 (#2874), WR-223 (#2870), WR-222 (#2865), WR-221 (#2861), WR-220 (#2847), WR-219 (#2841), WR-218 prepared, not run (#2840), WR-208 to WR-217 (#2783 to #2837); SQL translator thread WR-250 to WR-254 (#3101), WR-257 (#3181); PB-110 slices 2 and 3 (#2910, #3039, #3064, #3077, #3107); PB-115 BPA live test (#2913). Earlier: WR-201 to WR-207",
-      "next_action": "WR-238 (in review, #3184), then WR-241 and WR-247. WR-240 was dropped (duplicate of #2921). WR-255 and WR-259 are in review (#3188) in the SQL translator thread. WR-237's status isn't confirmed; check docs/quality/mutation-testing.md before re-queueing it."
+      "last_completed": "Week of 12-07: WR-241 DATETIMEOFFSET and AT TIME ZONE (#3860), WR-711 to WR-722 (#3835), WR-737 to WR-739 (#3850, #3862), WR-742 and WR-743 (#3701, #3746), WR-790 to WR-793 (#3857, #3865, #3871), SQL translator sweeps (#3731, #3753, #3787 to #3834). Week of 11-23: WR-238 refused statements named by place (#3184), WR-247 arithmetic error numbers (#3248), WR-246 (#3227), WR-253, WR-255, WR-257 and WR-259 in the SQL translator thread, WR-270 to WR-274 translator sweeps, WR-700. Week of 11-16: WR-248 (#3100) with Prod typed-name follow-ups WR-249 (#3111) and #3114, #3129, #3144 (their titles reuse WR-250 to WR-252), WR-246 (#3179), WR-245 (#3135), WR-244 (#3145), WR-243 (#3075), WR-236 (#3067), WR-235 (#2999), WR-234 (#2996), WR-233 (#2993), WR-232 (#2981), WR-231 (#2965), WR-230 (#2954), WR-229 (#2952), WR-228 (#2932), WR-227 (#2898), WR-226 (#2888), WR-225 (#2887), WR-224 (#2874), WR-223 (#2870), WR-222 (#2865), WR-221 (#2861), WR-220 (#2847), WR-219 (#2841), WR-218 prepared, not run (#2840), WR-208 to WR-217 (#2783 to #2837); SQL translator thread WR-250 to WR-254 (#3101), WR-257 (#3181); PB-110 slices 2 and 3 (#2910, #3039, #3064, #3077, #3107); PB-115 BPA live test (#2913). Earlier: WR-201 to WR-207",
+      "next_action": "WR-794 (Level 15 severities; lists the other lanes' assertions it changes), then WR-795 AT TIME ZONE shapes and WR-797 refusal next steps (UX checks copy). WR-796 VARCHAR truncation waits on a live check card. Warehouse B was asked for stories from WR-744; if it doesn't answer, DIFFERENCE stays refused. Next free Warehouse id WR-798.",
+      "active": {
+        "story": "WR-794"
+      }
     },
     {
       "key": "dbx-snow",
@@ -110,14 +112,14 @@
         "Snowflake local-first development (to be opened)"
       ],
       "active": {
-        "story": "WR-316"
+        "story": "WR-385"
       },
       "ready": [
         {
-          "story": "WR-318"
+          "story": "WR-386"
         },
         {
-          "story": "WR-319"
+          "story": "WR-387"
         }
       ],
       "backlog": [],
@@ -129,8 +131,8 @@
         "Databricks live runs need a workspace and Chris's yes",
         "Snowflake live runs need an account and Chris's yes"
       ],
-      "last_completed": "Week of 11-16: WR-317 (#3076, #3164), WR-315 (#3106), WR-313 (#3065), WR-312 (#3048), WR-311 (#3047), WR-310 (already on main: databricks-functions.md has 0 Not checked), WR-309 (#2930, #2959, #2994), WR-308 (#2920), WR-307 (#2852, #3015), WR-306 (#2844), WR-305 (#2771), WR-304 (#2760, #2766). Earlier: WR-303 (#2332), WR-301 (#1720, #2561)",
-      "next_action": "WR-316 (in review, #3163), then WR-318 and WR-319. Snowflake SF-001 to SF-005 run in the three-platform parity thread."
+      "last_completed": "Week of 12-07: WR-354 to WR-383 Databricks SQL answers or refusals by name (#3848 to #3950), WR-389 and WR-390 (#3949). Week of 11-30: WR-324 (#3489), WR-325 (#3498), WR-326 (#3531), WR-348 reverse() of arrays (#3659). Week of 11-23: WR-316 Unity Catalog names (#3163), WR-318 and WR-319 Differs sweep (#3266), WR-321 bundle check (#3285), WR-322 (#3422), WR-323 time_from_seconds overflow found by mutation batch 577 (#3469). Week of 11-16: WR-317 (#3076, #3164), WR-315 (#3106), WR-313 (#3065), WR-312 (#3048), WR-311 (#3047), WR-310 (already on main: databricks-functions.md has 0 Not checked), WR-309 (#2930, #2959, #2994), WR-308 (#2920), WR-307 (#2852, #3015), WR-306 (#2844), WR-305 (#2771), WR-304 (#2760, #2766). Earlier: WR-303 (#2332), WR-301 (#1720, #2561)",
+      "next_action": "WR-385 (#3956, in review), then WR-386 and WR-387. WR-388 and WR-391 follow. WR-384 closed as a known difference. Next free id WR-392."
     },
     {
       "key": "enterprise",
@@ -142,22 +144,17 @@
         "Metadata-driven data mesh",
         "Workload management workspace"
       ],
-      "active": {
-        "story": "WR-410"
-      },
       "ready": [
         {
-          "story": "WR-411"
+          "story": "WR-448"
         },
         {
-          "story": "WR-412"
+          "story": "WR-449"
         }
       ],
       "backlog": [
         "PB-060",
-        "PB-092",
-        "WR-413",
-        "WR-414"
+        "PB-092"
       ],
       "dependencies": [
         "PB-057 builds on PB-056 (policy registry, In review)"
@@ -165,10 +162,14 @@
       "blockers": [
         "MSI or MSIX packaging is a new capability: decision card with Chris (MSI recommended)",
         "Email notices for requests: decision card with Chris on how to send without an app registration (Power Automate flow recommended)",
+        "EA-024 rollback check runs on Chris's PC (he chose to check it on 2026-11-29)",
         "Save support bundle (#1679) is merged; Chris's Windows click test isn't recorded"
       ],
-      "last_completed": "Week of 11-16: WR-405 to WR-409 (#3125, #3126, #3158, #3159), WR-404 (PB-110 slice 2, #2910), WR-402 (#2752), #2258 Group Policy templates, audit and notices hardening (#2926, #2927, #3008, #3032, #3068, #3072, #3088). Earlier: WR-401 (#2282), WR-403 (#2336, #2339, #2426, #2427)",
-      "next_action": "WR-410, then WR-411 and WR-412; WR-413 and WR-414 after."
+      "last_completed": "Week of 12-07: WR-435, WR-436, WR-438 to WR-444 (#3773, #3774, #3777, #3778, #3801 and others). Week of 11-30: WR-422 (#3485), WR-426 to WR-430 (#3631), WR-431 (#3678), WR-432 (#3722), WR-433 (#3737). Week of 11-23: WR-410 audit fail-closed coverage (#3224), WR-411 Event Log anchor failures (#3225), WR-412 deletion proof (#3267), WR-413 (#3268), WR-414 (#3319), WR-416 to WR-421, mutation batch 520. Week of 11-16: WR-405 to WR-409 (#3125, #3126, #3158, #3159), WR-404 (PB-110 slice 2, #2910), WR-402 (#2752), #2258 Group Policy templates, audit and notices hardening (#2926, #2927, #3008, #3032, #3068, #3072, #3088). Earlier: WR-401 (#2282), WR-403 (#2336, #2339, #2426, #2427)",
+      "next_action": "WR-446 policy key classes (Security agreed; WR-447's sweep folded in), then WR-448 retention floor and WR-449 temp folder warning (UX checks copy). WR-445 closed: the keys left out of the template are left out on purpose and already guarded by a test. #3888 and #3889 (DP-600) stay draft until Chris taps. Next free Governance id WR-450.",
+      "active": {
+        "story": "WR-446"
+      }
     },
     {
       "key": "devex",
@@ -181,30 +182,28 @@
         "Make every screen action-first",
         "Run continuous product management"
       ],
-      "active": {
-        "story": "WR-130"
-      },
       "ready": [
         {
-          "story": "WR-133"
+          "story": "WR-536"
         },
         {
-          "story": "WR-132"
+          "story": "WR-537"
         }
       ],
       "backlog": [
         "PB-087",
-        "PB-034",
-        "WR-134"
+        "PB-034"
       ],
       "dependencies": [],
       "blockers": [
-        "EA-030 Narrator pass needs a Windows PC",
-        "Profile Ranks (#2245) and Home restyle (#2253) drafts wait on Chris's reaction",
+        "EA-030 Narrator pass runs on Chris's PC (he chose to check it on 2026-11-29)",
         "Embed Studio (#1136) is merged as Preview; Chris's live report test isn't recorded"
       ],
-      "last_completed": "Week of 11-16: WR-131 Prod guard on every cell write path (#3168); WR-504 editor parity (#2908, #2956); WR-502 docs audits 22 to 25 (#2807, #2911, #3014, #3142) and the docs accuracy sweep (#3193); accessibility on every page (#3016, #3055, #3094, #3143, #3197); notebook debugger rounds 3 to 5 (#3011, #3090, #3161, #3196). Earlier: WR-501 (#2319, #2519, #2573), WR-503 (#2325)",
-      "next_action": "WR-130 in Notebook parity, then WR-133 and WR-132 (UX reviews copy). Docs audits continue every 50 merges."
+      "last_completed": "Week of 12-07: WR-518 to WR-529 (PB-034 notebook from a table #3808, WR-527 axe check, PB-041 engine and checks), WR-534 PB-085 picker (#3840). Week of 11-23: WR-130 kernel lifecycle (#3314), WR-132 .ipynb round trip (#3320), WR-133 display and show() (#3315), WR-134 to WR-138 (#3328, #3368, #3373, #3386, #3427), WR-510 VS Code cell statuses (#3413 in review), accessibility audit of every tab (#3439 in review). Week of 11-16: WR-131 Prod guard on every cell write path (#3168); WR-504 editor parity (#2908, #2956); WR-502 docs audits 22 to 25 (#2807, #2911, #3014, #3142) and the docs accuracy sweep (#3193); accessibility on every page (#3016, #3055, #3094, #3143, #3197); notebook debugger rounds 3 to 5 (#3011, #3090, #3161, #3196). Earlier: WR-501 (#2319, #2519, #2573), WR-503 (#2325)",
+      "next_action": "WR-535 ellipsis sweep in small batches, then WR-536 Academy US spelling and WR-537 errors without a next step (list first). PB-041's Deploy tab (#3852) and the Academy and Forge Blocks screens are drafts waiting on Chris. Next DevEx id WR-538 (WR-533 is free).",
+      "active": {
+        "story": "WR-535"
+      }
     },
     {
       "key": "platform",
@@ -219,14 +218,14 @@
         "Enterprise readiness program"
       ],
       "active": {
-        "story": "WR-612"
+        "story": "WR-954"
       },
       "ready": [
         {
-          "story": "WR-615"
+          "story": "WR-956"
         },
         {
-          "story": "WR-616"
+          "story": "WR-957"
         }
       ],
       "backlog": [],
@@ -235,8 +234,8 @@
         "PB-001 / EA-009 code signing waits on Microsoft identity validation (Chris)",
         "#744 HD-030 waits on Chris's fail-closed decision"
       ],
-      "last_completed": "Week of 11-16: WR-611 fullmatch in six slices (#2823, #2827, #2834, #2849, #2853, #2859, #2869); WR-602b SQL page splitting (#2943); mutation batches 60 to 260 and line and branch coverage to 100% for engines and policy packages (#3178); reader and parser fuzzing (#3026, #3030, #3089, #3176); Windows hardening (#2917, #3012, #3086); flaky-test fixes (#3124, #3130, #3148, #3149, #3166). Earlier: WR-601 to WR-610",
-      "next_action": "WR-612, then WR-615 and WR-616. Mutation and coverage lanes keep their ledger ranges; the codebase audit adds the next hardening story."
+      "last_completed": "Week of 12-07: WR-672 to WR-699 and WR-940 to WR-953 hardening, coverage, flakes and Windows file handling (#3884, #3891, #3903, #3904, #3906, #3914, #3916, #3917, #3922, #3933, #3937, #3938, #3942, #3951, #3952, #3954). Week of 11-30: WR-612 (#3487), WR-615 (#3516), WR-618 (#3506), WR-662 (#3733), WR-663 (#3734), WR-667 (#3742), WR-669 serde_json (#3748). Week of 11-23: WR-616 story-id ledger (#3263), tracer reset (#3452), data health bound without a clock (#3461), flake fixes (#3444, #3454, #3455), mutation batches 476 to 538 and coverage 523 to 524. Week of 11-16: WR-611 fullmatch in six slices (#2823, #2827, #2834, #2849, #2853, #2859, #2869); WR-602b SQL page splitting (#2943); mutation batches 60 to 260 and line and branch coverage to 100% for engines and policy packages (#3178); reader and parser fuzzing (#3026, #3030, #3089, #3176); Windows hardening (#2917, #3012, #3086); flaky-test fixes (#3124, #3130, #3148, #3149, #3166). Earlier: WR-601 to WR-610",
+      "next_action": "WR-954 and WR-955 (#3958, in review), then WR-956 (Codebase audit) and WR-957 (Lakehouse optimize, after #3958). Next free id WR-959. WR-688 pre-merge guard design note waits on Release management's agreement on required checks."
     }
   ],
   "new_stories": {
@@ -1127,6 +1126,494 @@
         "Each key does one thing while presenting, debugging or editing Markdown"
       ],
       "agent": "Notebook parity"
+    },
+    "WR-138": {
+      "title": "Notebook find and replace holds up on regular expressions, Unicode, cell edits and 2,000-cell notebooks",
+      "priority": "P3",
+      "problem": "Find and replace across cells shipped with tests on a four-cell notebook and plain ASCII text.",
+      "acceptance": [
+        "A regular expression's ^ and $ match at each line, and whole word finds words with accented letters beside emoji",
+        "Replace moves on to the next match; the count follows cells deleted while the bar is open",
+        "Replace all in a 2,000-cell notebook changes every match, far cells included, and Undo replace all builds no editors"
+      ],
+      "agent": "Notebook parity"
+    },
+    "WR-146": {
+      "title": "Spark decimal overflow and the smallest BIGINT divided by -1 match Spark 3.5 or are refused by name",
+      "priority": "P1",
+      "problem": "test_spark_decimals_mutation_b.py and test_spark_decimals_uncapped.py pin known wrong answers with xfail(strict=True): DECIMAL sums past 38 digits on DuckDB 2, and -9223372036854775808 div -1, where DuckDB stops with its own overflow error while Spark 3.5 has a documented answer. A user's notebook gets a different number than Spark with no note.",
+      "acceptance": [
+        "Decimal overflow cases give Spark 3.5's value on DuckDB 1.5.6 and DuckDB 2, or stop by name with the Spark alternative",
+        "div, / and % of the smallest BIGINT by -1 match Spark 3.5 with ANSI off, and with ANSI on give Spark's answer or its error class",
+        "Each fixed case's strict xfail is removed in the same PR",
+        "docs/spark-dataframe-api.md rows updated"
+      ],
+      "agent": "Local data engine and OneLake publishing"
+    },
+    "WR-149": {
+      "title": "Spark round(): a double and a numeric string round as Spark 3.5 does",
+      "priority": "P1",
+      "problem": "Strict xfails pin round() of a double and round() of a numeric string giving a different value than Spark 3.5.",
+      "acceptance": [
+        "Each pinned round() case gives Spark 3.5's value on DuckDB 1.5.6 and DuckDB 2, or stops by name",
+        "The strict xfails are removed in the same PR"
+      ],
+      "agent": "Local data engine and OneLake publishing"
+    },
+    "WR-152": {
+      "title": "Bounded-memory runs: a local query or DataFrame larger than memory finishes by spilling or stops by name (PB-067)",
+      "priority": "P1",
+      "problem": "Product check listed PB-067 as a no-go item on 11-28. A run over a table larger than the PC's free memory can exhaust memory; an IT team rolling out to many PCs needs it to spill or stop cleanly.",
+      "acceptance": [
+        "DuckDB memory_limit and temp_directory are set from the PC's free memory and a folder outside OneDrive",
+        "A test with a forced small limit shows a large aggregate and join finish by spilling",
+        "A Polars or pandas path that can't spill stops with a named error and the next step",
+        "No change to results; benchmark gate stays green"
+      ],
+      "agent": "Local data engine and OneLake publishing"
+    },
+    "WR-737": {
+      "title": "Local T-SQL loud gaps: each function pinned in test_tsql_loud_gaps.py answers as a Fabric Warehouse or is refused with a next step",
+      "priority": "P2",
+      "problem": "test_tsql_loud_gaps.py pins functions refused on the local engine as strict xfails. Each is a statement a warehouse developer can run in Fabric but not on this PC.",
+      "acceptance": [
+        "Each pinned function is mapped with a documented warehouse value, or its refusal names the function and a warehouse alternative",
+        "The xfail marker goes in the PR that maps or refuses it",
+        "docs/tsql-functions.md rows updated"
+      ],
+      "agent": "Build full warehouse development experience"
+    },
+    "WR-738": {
+      "title": "Local T-SQL errors carry the same error number and state as a Fabric Warehouse for the 20 commonest mistakes",
+      "priority": "P3",
+      "problem": "WR-247 gave arithmetic errors SQL Server's numbers. Other common mistakes (unknown column, ambiguous name, conversion failure, divide by zero inside CASE, NOT NULL violation) still show the local engine's text, so a TRY...CATCH that tests ERROR_NUMBER() behaves differently on this PC.",
+      "acceptance": [
+        "A contract test lists the 20 errors with the warehouse's documented number and state",
+        "Each local error gives that number in ERROR_NUMBER() and the message names the object",
+        "Errors without a match are listed in docs/tsql-functions.md"
+      ],
+      "agent": "Build full warehouse development experience"
+    },
+    "WR-324": {
+      "title": "Snowflake regular expressions: collating elements and equivalence classes in a bracket are refused by name, not run with RE2's reading",
+      "priority": "P1",
+      "problem": "Mutation batch 576 found that snowflake_sql.py passes [[.x.]] and [[=x=]] to DuckDB's RE2, which reads them differently from POSIX ERE, so regexp_like returns the opposite answer with no note. The repro is in the PR.",
+      "acceptance": [
+        "_unsupported_regex refuses [. .] and [= =] inside a bracket with a named note, as a lookahead is refused",
+        "Tests cover both forms in REGEXP_LIKE, RLIKE, REGEXP_SUBSTR and REGEXP_REPLACE",
+        "docs list the refusal"
+      ],
+      "agent": "Fabric and Databricks unified development"
+    },
+    "WR-325": {
+      "title": "SQL translators: no integer multiply before a widening cast, found by a test across the Databricks, Snowflake and T-SQL translators",
+      "priority": "P2",
+      "problem": "Mutation batch 577 found time_from_seconds overflowing INT32 because it multiplied before the BIGINT cast (fixed by WR-323, #3469). The same pattern can hide in other translated time and unit conversions.",
+      "acceptance": [
+        "A test parses each translator's emitted SQL for literal multiplies of an INTEGER argument before a cast and fails on any",
+        "Every hit is fixed with a boundary test at the INT32 edge",
+        "Findings listed in the PR"
+      ],
+      "agent": "Fabric and Databricks unified development"
+    },
+    "WR-326": {
+      "title": "Databricks and Snowflake regular expressions: each construct RE2 reads differently from Java regex or POSIX ERE is refused by name",
+      "priority": "P2",
+      "problem": "Databricks uses Java regex and Snowflake POSIX ERE; the local engine uses RE2. Bug 576 shows constructs that run with a different answer. Backreferences and lookarounds are already refused; possessive quantifiers, \\Q..\\E, embedded flags and POSIX classes need a checked answer.",
+      "acceptance": [
+        "A table of constructs per platform: same answer, refused by name, or translated, each with a test",
+        "No construct runs with a different answer than the platform documents",
+        "docs/databricks-functions.md and the Snowflake list updated"
+      ],
+      "agent": "Fabric and Databricks unified development"
+    },
+    "WR-422": {
+      "title": "Secret redaction: property tests show no secret value survives in any log, export or support bundle field",
+      "priority": "P1",
+      "problem": "Secrets can reach text through many paths (logs, audit exports, support bundles). Example tests cover known paths; a property test over generated secrets catches the next one.",
+      "acceptance": [
+        "Generated secrets never appear in logs, exports or the support bundle",
+        "Each path found is fixed in the same PR or its own story",
+        "Security QC reads the PR"
+      ],
+      "agent": "Finish governance follow-ups"
+    },
+    "WR-427": {
+      "title": "Update rollback check (EA-024) ready for Chris: a script that installs an update whose engine never answers and shows it rolls back",
+      "priority": "P2",
+      "problem": "Chris chose on 2026-11-29 to check EA-024 on his PC rather than accept it as a limitation. The check needs a ready script and a test build so it takes him minutes.",
+      "acceptance": [
+        "A PowerShell script with a dry-run mode installs a test build whose engine never answers, waits, and reports whether the app rolled back",
+        "Steps and expected output are in docs, with how to undo",
+        "No change to Stable or Prod; test workspace only if any"
+      ],
+      "agent": "Finish governance follow-ups"
+    },
+    "WR-428": {
+      "title": "Group Policy: every key in the ADMX template has a test that the app honours it, and missing keys are listed (PB-061)",
+      "priority": "P2",
+      "problem": "The roadmap's weeks 5 to 8 include PB-061 missing policy keys. #2258 shipped the templates; nothing yet proves each key changes the app's behaviour.",
+      "acceptance": [
+        "A test per ADMX key sets it and checks the app's behaviour",
+        "Keys the app reads but the template lacks, and template keys the app ignores, are listed and fixed or filed",
+        "Loosening keys keep their audit entry"
+      ],
+      "agent": "Finish governance follow-ups"
+    },
+    "WR-511": {
+      "title": "Narrator pass ready for Chris (EA-030): a per-page script generated from the accessibility audit so the pass takes under an hour",
+      "priority": "P2",
+      "problem": "Chris chose on 2026-11-29 to keep EA-030 open for a Narrator pass on his PC. The accessibility audit (#3439) opens every tab; a generated script tells him what Narrator should announce on each.",
+      "acceptance": [
+        "A checklist per page and tab with the expected Narrator announcement, generated from the audit's tree",
+        "It fits on one screen per page and records pass or fail",
+        "Docs say how to report a failure"
+      ],
+      "agent": "UX and simplicity oversight"
+    },
+    "WR-512": {
+      "title": "Preview exits: the missing tests named in the 2026-11-28 Preview-exit sweep are added, one PR per feature owner",
+      "priority": "P2",
+      "problem": "The UX sweep kept 14 features in Preview and listed the tests each lacks (for example a failed RPC and one unreadable Delta log on the Direct Lake card). Tests are the cheapest step out of Preview.",
+      "acceptance": [
+        "Each listed test exists and passes",
+        "Features whose only gap was tests are proposed to Chris for leaving Preview, on a card",
+        "Live checks stay with Chris"
+      ],
+      "agent": "UX and simplicity oversight"
+    },
+    "WR-618": {
+      "title": "Tests restore process-wide state: a guard fails any test that leaves the tracer, profiler, working folder, environment or time zone changed",
+      "priority": "P1",
+      "problem": "A debugger test left sys.settrace(None), which silently turned off coverage for later tests (#3452). The tracer guard is in review; the working folder, os.environ and TZ are the same class of leak and caused the 11-26 time-zone red main.",
+      "acceptance": [
+        "An autouse guard compares sys.gettrace(), sys.getprofile(), os.getcwd(), os.environ and the default time zone before and after each test and fails with the test name",
+        "Every test it finds is fixed",
+        "Runs on both DuckDB lanes and Windows"
+      ],
+      "agent": "Codebase audit and hardening"
+    },
+    "WR-139": {
+      "title": "Notebook magics at their edges: indented magics, %time, CRLF Databricks cells, %%sql2, quoted quotes and %%configure errors behave as in Fabric",
+      "priority": "P2",
+      "problem": "Magics written the way real notebooks write them (indented, after CRLF, with quoted quotes) could be read as Python or misparsed.",
+      "acceptance": [
+        "A seeded fuzz over magic lines gives the same cell split and command as Fabric's documented behaviour",
+        "Each edge case named in the PR has a test",
+        "Guides updated (UX reviews copy)"
+      ],
+      "agent": "Build notebook parity items"
+    },
+    "WR-183": {
+      "title": "deltalake 1.7: a missing lakehouse table gives the same message as on 1.6",
+      "priority": "P2",
+      "problem": "deltalake 1.7 words a missing table differently, so the message carried delta-rs text in brackets.",
+      "acceptance": [
+        "The message names the table and folder on 1.6 and 1.7",
+        "Tests run on both versions"
+      ],
+      "agent": "Local data engine and OneLake publishing"
+    },
+    "WR-184": {
+      "title": "deltalake 1.7: the unsupported-feature refusal test passes on 1.6 and 1.7",
+      "priority": "P2",
+      "problem": "The refusal test relied on delta-rs 1.6 listing variantType; it now sets the table features itself.",
+      "acceptance": [
+        "Passes on deltalake 1.6.6 and 1.7",
+        "Test-only"
+      ],
+      "agent": "Local data engine and OneLake publishing"
+    },
+    "WR-185": {
+      "title": "Support deltalake 1.7: the below-1.7 cap is lifted only when the suite passes on 1.6 and 1.7",
+      "priority": "P1",
+      "problem": "#3741 capped deltalake below 1.7 because 1.7 changed history() and error text. Full support builds on the WR-665 history helper.",
+      "acceptance": [
+        "WR-665 merged first",
+        "Engine tests pass on 1.6 and 1.7",
+        "The cap is removed in the same PR that proves both"
+      ],
+      "agent": "Local data engine and OneLake publishing"
+    },
+    "WR-357": {
+      "title": "Databricks SQL: an array index uses the same base as Databricks (WR-357), shipped with WR-354 (to_json(reverse(reverse(a)))) and WR-355 (reverse() in a lambda, bug 752) in one PR",
+      "priority": "P1",
+      "problem": "An array index read with the wrong base returns a neighbouring element: a silent wrong answer.",
+      "acceptance": [
+        "element_at, [] and try_element_at match Databricks for first, last, out-of-range and negative indexes",
+        "Tests fail without the fix"
+      ],
+      "agent": "Fabric and Databricks unified development"
+    },
+    "WR-671": {
+      "title": "Tests: the short memory soak checks each loop's steps, not how many loops fit",
+      "priority": "P2",
+      "problem": "The soak test counted loops that fit in a time window, which flakes on slow runners.",
+      "acceptance": [
+        "Each loop runs every step",
+        "At least one loop runs",
+        "No wall-clock bound where time is not the point"
+      ],
+      "agent": "Codebase audit and hardening"
+    },
+    "WR-672": {
+      "title": "Tests: the Spark percentile one-pass check is not failed by garbage collection on slow runners",
+      "priority": "P2",
+      "problem": "test_the_check_reads_deep_nesting_in_one_pass used 2.1 s of CPU against a 2 s bound on a CI runner, failing unrelated PRs.",
+      "acceptance": [
+        "GC is off around the timed call",
+        "The bound still fails the quadratic walk it guards against (15 s)",
+        "No test skipped"
+      ],
+      "agent": "Codebase audit and hardening"
+    },
+    "WR-435": {
+      "title": "Hardening: docstrings on the hover card and the signature popup are covered by the credential-masking tests",
+      "priority": "P1",
+      "problem": "A follow-up from #3751: extend the editor masking tests to docstring text.",
+      "acceptance": [
+        "intellisense.describe and call_help are covered by the masking tests",
+        "Tests fail without the change"
+      ],
+      "agent": "Finish governance follow-ups"
+    },
+    "WR-436": {
+      "title": "Hardening: every notebook kernel answer is covered by the output-redaction tests",
+      "priority": "P1",
+      "problem": "Extend the output-redaction guard to every kernel RPC answer.",
+      "acceptance": [
+        "A guard test fails any kernel RPC answer that skips redact_output",
+        "Anything the guard finds is fixed"
+      ],
+      "agent": "Finish governance follow-ups"
+    },
+    "WR-437": {
+      "title": "Hardening: runtime-worker engines are covered by the log and support-bundle redaction tests",
+      "priority": "P1",
+      "problem": "Extend the log and support-bundle redaction tests to runtime-worker engines (Databricks Connect).",
+      "acceptance": [
+        "Tests cover sidecar.log and support bundle contents for runtime-worker engines",
+        "Anything the tests find is fixed"
+      ],
+      "agent": "Finish governance follow-ups"
+    },
+    "WR-358": {
+      "title": "Databricks SQL: percentile_cont(), median() and percentile() over a VARIANT stop by name, as Databricks refuses them",
+      "priority": "P2",
+      "problem": "Left over from WR-352 (mode, percentile_disc, approx_percentile): these three return a number where Databricks refuses the query.",
+      "acceptance": [
+        "Each stops with a named reason",
+        "Tests fail without the fix"
+      ],
+      "agent": "Fabric and Databricks unified development"
+    },
+    "WR-359": {
+      "title": "Spark arrays_zip given the same column twice names its fields as Spark does",
+      "priority": "P2",
+      "problem": "arrays_zip(a, a) builds a struct with two fields of the same name; Spark names them 0 and 1.",
+      "acceptance": [
+        "Field names and values match Spark 3.5",
+        "Tests fail without the fix"
+      ],
+      "agent": "Fabric and Databricks unified development"
+    },
+    "WR-929": {
+      "title": "A float written as text reads as Spark writes it",
+      "priority": "P2",
+      "problem": "CAST(float AS STRING) and float columns written as text gave DuckDB's digits, not Spark's.",
+      "acceptance": [
+        "Float and double text matches Spark 3.5 for the corpus cases",
+        "Each new test fails without the fix"
+      ],
+      "agent": "Local data engine and OneLake publishing"
+    },
+    "WR-198": {
+      "title": "median, percentile_cont and percentile_disc over an ordered or framed window are refused, as Spark does",
+      "priority": "P2",
+      "problem": "Spark refuses these aggregates with ORDER BY or a frame in OVER; the local engine answered.",
+      "acceptance": [
+        "Each shape is refused by name with Spark's reason",
+        "Unordered, unframed windows still answer"
+      ],
+      "agent": "Local engine B"
+    },
+    "WR-385": {
+      "title": "Databricks columns named like internal lambda names no longer clash",
+      "priority": "P2",
+      "problem": "A user column named kf_once or kf_e gave a binder error because the rewrite used those names internally.",
+      "acceptance": [
+        "Internal lambda names can't collide with a user column",
+        "A test uses each internal name as a column"
+      ],
+      "agent": "Fabric and Databricks unified development"
+    },
+    "WR-386": {
+      "title": "array_remove with a NULL element and element_at on an empty array stop as Databricks does",
+      "priority": "P2",
+      "problem": "Found by fuzzing: these answer locally where Databricks refuses or returns a different result.",
+      "acceptance": [
+        "Each case answers as Databricks or is refused by name",
+        "Fuzz seeds kept as tests"
+      ],
+      "agent": "Fabric and Databricks unified development"
+    },
+    "WR-387": {
+      "title": "size() of a map inside sequence or flatten, and in nested arguments, no longer gives a binder error",
+      "priority": "P2",
+      "problem": "Found by mutation testing: size(MAP) nested in sequence or flatten fails to bind.",
+      "acceptance": [
+        "Each nesting answers as Databricks",
+        "Each new test fails without the fix"
+      ],
+      "agent": "Fabric and Databricks unified development"
+    },
+    "WR-954": {
+      "title": "The TBLPROPERTIES check reads statements with comments as Spark does",
+      "priority": "P2",
+      "problem": "Hardening: the notebook SQL check should read comments and string escapes the way Spark does.",
+      "acceptance": [
+        "Statements with comments and string escapes are read as Spark reads them",
+        "Everything main refused is still refused",
+        "Each new test fails without the fix"
+      ],
+      "agent": "Lakehouse optimize"
+    },
+    "WR-956": {
+      "title": "Tests: the top unfixed flake in the 12-03 flake census is fixed",
+      "priority": "P2",
+      "problem": "Flakes in the census still fail unrelated PRs.",
+      "acceptance": [
+        "The flake's cause is named and fixed, not retried",
+        "No test skipped or loosened beyond what it guards"
+      ],
+      "agent": "Codebase audit and hardening"
+    },
+    "WR-957": {
+      "title": "A maintenance step that never started says Skipped, not Failed",
+      "priority": "P3",
+      "problem": "A busy table, a Blocked capacity or a capacity warning shows Failed although nothing ran (UX decided Skipped).",
+      "acceptance": [
+        "Those rows say Skipped with the reason",
+        "Real failures still say Failed",
+        "UX checks the copy"
+      ],
+      "agent": "Lakehouse optimize"
+    },
+    "WR-931": {
+      "title": "A double past the float range cast to FLOAT is Infinity, as in Spark",
+      "priority": "P1",
+      "problem": "CAST(4.67936e38 AS FLOAT) gives NULL in a notebook (also inside concat or format_string), and Databricks SQL stops with a raw out-of-range error; Spark 3.5.3 gives Infinity or -Infinity with ANSI on or off.",
+      "acceptance": [
+        "Notebook and Databricks SQL give Infinity or -Infinity as Spark does",
+        "No silent NULL",
+        "Each new test fails without the fix"
+      ],
+      "agent": "Local data engine and OneLake publishing"
+    },
+    "WR-535": {
+      "title": "Visible UI text uses a real ellipsis",
+      "priority": "P3",
+      "problem": "About 245 user-visible strings in app/ui/*.js end in three dots instead of an ellipsis (meta.js, app.js including the default Loading text, shortcuts.js, kf-environment.js, estate.js and others).",
+      "acceptance": [
+        "Visible strings use the ellipsis character; code, syntax placeholders and quoted vendor text stay as they are",
+        "Copy only, no logic change; tests that match the strings change with them",
+        "Shipped in small batches of a few files per PR"
+      ],
+      "agent": "UX and simplicity oversight"
+    },
+    "WR-536": {
+      "title": "Visible Academy copy uses US spelling",
+      "priority": "P3",
+      "problem": "Academy shows Practised and practise, and the DP-600 certification pack shows practise and behaviour.",
+      "acceptance": [
+        "Visible text uses Practiced, practice and behavior",
+        "The stored state key practised and other identifiers stay as they are, so no data migration",
+        "DP-600 pack text changes after the DP-600 drafts (#3844, #3888, #3889) merge, or in step with that lane"
+      ],
+      "agent": "UX and simplicity oversight"
+    },
+    "WR-537": {
+      "title": "Engine errors that reach the UI say what to do next",
+      "priority": "P2",
+      "problem": "Some engine error messages shown in the app give no next step, against the house rule that every error does.",
+      "acceptance": [
+        "A list of engine error strings that reach the UI without a next step comes first",
+        "Each is fixed in batches with one next step",
+        "A guard test keeps new ones out"
+      ],
+      "agent": "UX and simplicity oversight"
+    },
+    "WR-794": {
+      "title": "Local T-SQL prints SQL Server's Level 15 for Msg 4112, 10759, 174 and 189",
+      "priority": "P2",
+      "problem": "These errors print Level 16 locally; a Fabric Warehouse gives Level 15, so the user sees the wrong severity.",
+      "acceptance": [
+        "Each message prints Level 15 as SQL Server does",
+        "Tests in other lanes that assert the old level are listed in the PR and updated with it"
+      ],
+      "agent": "Build full warehouse development experience"
+    },
+    "WR-795": {
+      "title": "AT TIME ZONE reads a column's digits, matches zone names in any case, and handles an inner zone under CAST",
+      "priority": "P2",
+      "problem": "These shapes are refused or fail loudly locally where a Fabric Warehouse answers.",
+      "acceptance": [
+        "Each shape answers as a Fabric Warehouse or is refused by name",
+        "Each new test fails without the fix"
+      ],
+      "agent": "Build full warehouse development experience"
+    },
+    "WR-796": {
+      "title": "Local T-SQL refuses a too-short VARCHAR target instead of cutting text silently",
+      "priority": "P1",
+      "problem": "Inserting text longer than a VARCHAR target is cut silently locally.",
+      "acceptance": [
+        "The local engine stops as a Fabric Warehouse does",
+        "One live check on kf_tenant_test confirms Fabric's behavior (needs Chris's tap)"
+      ],
+      "agent": "Build full warehouse development experience"
+    },
+    "WR-797": {
+      "title": "The SYSDATETIMEOFFSET and FORMAT 38-decimals refusals name a next step",
+      "priority": "P3",
+      "problem": "These refusals say what is refused but not what to do instead.",
+      "acceptance": [
+        "Each refusal names one next step",
+        "UX checks the copy"
+      ],
+      "agent": "Build full warehouse development experience"
+    },
+    "WR-446": {
+      "title": "Confirm the policy class of the lineage_hosts, wh_monitoring_auto and sql_temp_dir keys",
+      "priority": "P2",
+      "problem": "Classification hardening: confirm these two keys have the right policy class, compared with similar keys.",
+      "acceptance": [
+        "The class of each is confirmed or changed, with Security",
+        "Tests pin the decision and keep the IT pages in step with the class list"
+      ],
+      "agent": "Finish governance follow-ups"
+    },
+    "WR-448": {
+      "title": "Retention deletes keep the 30-day floor themselves",
+      "priority": "P2",
+      "problem": "Hardening: the audit and receipt prune functions rely on the settings layer for the minimum day count, and a duplicate minimum constant is unused.",
+      "acceptance": [
+        "Both prune functions refuse a count under the settings minimum",
+        "One minimum constant",
+        "Tests cover each"
+      ],
+      "agent": "Finish governance follow-ups"
+    },
+    "WR-449": {
+      "title": "Warn when the SQL temp folder is not on a fixed local drive",
+      "priority": "P3",
+      "problem": "Spill files and result snapshots can land on a share or removable drive without notice.",
+      "acceptance": [
+        "A warning, not a refusal, when the folder is on a share or removable drive",
+        "UX checks the copy",
+        "Tests cover fixed, share and removable paths"
+      ],
+      "agent": "Finish governance follow-ups"
     }
   },
   "side_programs": [

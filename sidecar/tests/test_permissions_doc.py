@@ -15,6 +15,7 @@ API = {
     "https://database.windows.net": "Azure SQL Database",
     "https://kusto.kusto.windows.net": "Azure Data Explorer",
     "https://vault.azure.net": "Azure Key Vault",
+    "https://management.azure.com": "Azure Service Management",
 }
 # A delegated scope as code writes it: https://<resource>/<Permission>, where the permission is
 # user_impersonation or a dotted name (Item.ReadWrite.All, User.Read, Mail.Send). /.default isn't

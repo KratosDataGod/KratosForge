@@ -8,6 +8,7 @@ import pyarrow as pa
 import pytest
 
 from fabric_desktop import proof_runtime as pr
+from tests.module_time import own_time
 
 
 class Protocol:
@@ -101,7 +102,7 @@ def test_keys_and_shared_paths_default_to_dbo():
 
 def test_seconds_are_rounded_to_milliseconds(monkeypatch):
     clock = iter([100.0, 101.23456])
-    monkeypatch.setattr(pr.time, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(own_time(monkeypatch, pr), "monotonic", lambda: next(clock))
     rt = pr.ProofRuntime({"id": "p1"}, "local")
     assert rt.finish(modules=[])["seconds"] == 1.235
 

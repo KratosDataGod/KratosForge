@@ -27,9 +27,15 @@ def test_a_long_value_is_named_short_and_two_alike_stay_apart():
     assert len(raw) <= conftest.PARAM_ID_LIMIT and raw.isascii() and "...5000chars-" in raw
 
 
+CONFIG = SimpleNamespace(getini=lambda name: False)
+
+
+def _item(nodeid, **more):
+    return SimpleNamespace(nodeid=nodeid, iter_markers=lambda name=None: iter(()), **more)
+
+
 def test_collection_stops_on_an_id_that_is_still_too_long():
-    item = SimpleNamespace(nodeid="tests/test_x.py::test_y[" + "z" * 300 + "]",
-                           callspec=SimpleNamespace(id="z" * 300))
+    item = _item("tests/test_x.py::test_y[" + "z" * 300 + "]", callspec=SimpleNamespace(id="z" * 300))
     with pytest.raises(pytest.UsageError, match="1 test id"):
-        conftest.pytest_collection_modifyitems(None, None, [item, SimpleNamespace(nodeid="ok")])
-    conftest.pytest_collection_modifyitems(None, None, [SimpleNamespace(nodeid="ok", callspec=SimpleNamespace(id="a"))])
+        conftest.pytest_collection_modifyitems(None, CONFIG, [item, _item("ok")])
+    conftest.pytest_collection_modifyitems(None, CONFIG, [_item("ok", callspec=SimpleNamespace(id="a"))])

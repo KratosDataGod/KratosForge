@@ -4,7 +4,7 @@ The orders feed lands in Bronze as text exactly as the shop's system sent it: pa
 
 ## What you'll do
 
-Turn an all-text Bronze table into a typed Silver table with SQL: trim and normalise text, cast safely, drop exact duplicates and rows that can't be repaired, and add a looked-up attribute.
+Turn an all-text Bronze table into a typed Silver table with SQL: trim and normalize text, cast safely, drop exact duplicates and rows that can't be repaired, and add a looked-up attribute.
 
 ## Before you start
 

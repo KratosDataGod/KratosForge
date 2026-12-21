@@ -2,6 +2,8 @@
 accents, and files saved with a byte order mark (Notepad)."""
 
 
+import os
+
 import pytest
 
 from fabric_desktop import history, magics, pip_magic
@@ -18,8 +20,11 @@ def test_a_magic_in_a_crlf_cell_gets_its_argument_without_the_carriage_return():
     assert magics.rewrite("x = 1\r\n%env FD_WIN_TEST=on\r\ny = %sql SELECT 1\r\n") == \
         "x = 1\r\n__fd_magic__('env', 'FD_WIN_TEST=on')\ny = __fd_magic__('sql', 'SELECT 1')\n"
     k = Kernel()
-    k.run("%env FD_WIN_TEST=on\r\n")
-    assert _text(k.run("import os\r\nos.environ['FD_WIN_TEST']")) == "'on'"
+    try:
+        k.run("%env FD_WIN_TEST=on\r\n")
+        assert _text(k.run("import os\r\nos.environ['FD_WIN_TEST']")) == "'on'"
+    finally:
+        os.environ.pop("FD_WIN_TEST", None)  # %env sets it in this process, where the kernel runs
 
 
 def test_a_backslash_continuation_in_a_crlf_cell_isnt_read_as_a_magic():

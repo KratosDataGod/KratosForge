@@ -41,8 +41,9 @@ def test_every_function_marked_as_running_has_a_value_check_that_passes(rows):
 
 def test_a_refusal_a_difference_and_a_failure_are_told_apart(rows):
     status = {r["name"]: r["status"] for r in rows}
-    assert status["abs"] == "runs" and status["rand"] == "runs" and status["version"] == "differs"
+    assert status["abs"] == "runs" and status["rand"] == "runs" and status["current_catalog"] == "differs"
     assert status["hll_sketch_agg"] == "refused" and status["xpath"] == "refused"  # refused by name
+    assert status["version"] == "refused"  # Databricks gives its Spark build; DuckDB would give its own
     assert status["bitmap_count"] == "runs"  # X '1010' reads in Databricks SQL as in Spark SQL
     assert status["named_struct"] == "runs" and status["map_entries"] == "runs"  # a struct isn't a map
     assert status["schema_of_json"] == "runs"  # Databricks' own value, with `col` quoted
@@ -98,11 +99,11 @@ def test_databricks_own_functions_are_listed_once_and_not_spark_ones():
 
 def test_a_databricks_function_with_no_check_is_probed(rows):
     status = {r["name"]: r["status"] for r in rows}
-    assert status["session_user"] == "differs"  # checked from Databricks' reference: DuckDB's user, not the signed-in one
+    assert status["session_user"] == "refused"  # Databricks names the signed-in user; DuckDB would name itself
     assert status["iff"] == "runs"  # Databricks' own example, value checked
     notes = {r["name"]: r["note"] for r in rows}
     assert status["vector_norm"] == "runs" and "FLOAT in Databricks" in notes["vector_norm"]  # its listed note
-    assert status["vector_avg"] == "refused"  # no element-wise aggregate here, said by name
+    assert status["vector_avg"] == "runs"  # element by element over the group (WR-330)
     assert status["from_xml"] == "refused"  # no XML reader here, said by name
     assert [name for name, s in status.items() if s == "fails"] == []  # every function runs, differs, or is refused
 
@@ -187,7 +188,7 @@ def test_a_vector_that_is_null_or_holds_a_null_gives_null():
     ("SELECT vector_norm(array(3.0f), -1.0)", r"INVALID_VECTOR_NORM_DEGREE\), not -1.0\."),
     ("SELECT vector_normalize(array(3.0f), -float('inf'))", "INVALID_VECTOR_NORM_DEGREE"),
     ("SELECT vector_norm(array(3.0f), d) FROM VALUES (2.0) AS t(d)", "isn't a constant"),
-    ("SELECT vector_sum(e) FROM VALUES (array(1.0f)) AS t(e)", "element by element"),
+    ("SELECT vector_sum(e) OVER () FROM VALUES (array(1.0f)) AS t(e)", "not over a window"),
     ("SELECT zeroifnull(1, 2)", "takes 1 argument"),
 ])
 def test_what_databricks_would_stop_on_or_this_pc_cant_match_stops_by_name(code, match):
@@ -290,6 +291,39 @@ def test_a_time_databricks_stops_on_or_this_pc_cant_read_stops(code, match):
     with pytest.raises(Exception, match=match):
         _one(code)
 
+
+
+# A whole-number count multiplied up to microseconds stays in range for the whole day, written as a
+# literal or read from an INT, BIGINT, DECIMAL or DOUBLE column (an INT32 multiply overflowed from 2,148).
+@pytest.mark.parametrize(("code", "want"), [
+    ("SELECT time_from_seconds(2147)", "time:00:35:47"), ("SELECT time_from_seconds(2148)", "time:00:35:48"),
+    ("SELECT time_from_seconds(3600)", "time:01:00:00"), ("SELECT time_from_seconds(86399)", "time:23:59:59"),
+    ("SELECT time_from_seconds(86399.999999)", "time:23:59:59.999999"),
+    ("SELECT time_from_seconds(0.0000009)", "time:00:00:00"),
+    ("SELECT time_from_seconds(n) FROM VALUES (CAST(3600 AS INT)) AS v(n)", "time:01:00:00"),
+    ("SELECT time_from_seconds(n) FROM VALUES (CAST(3600 AS SMALLINT)) AS v(n)", "time:01:00:00"),
+    ("SELECT time_from_seconds(n) FROM VALUES (CAST(3600 AS BIGINT)) AS v(n)", "time:01:00:00"),
+    ("SELECT time_from_seconds(n) FROM VALUES (CAST(3600.25 AS DECIMAL(10, 2))) AS v(n)", "time:01:00:00.250000"),
+    ("SELECT time_from_seconds(n) FROM VALUES (CAST(3600.5 AS DOUBLE)) AS v(n)", "time:01:00:00.500000"),
+    ("SELECT time_from_millis(86399999)", "time:23:59:59.999000"),
+    ("SELECT time_from_millis(n) FROM VALUES (CAST(3600000 AS INT)) AS v(n)", "time:01:00:00"),
+    ("SELECT time_from_micros(86399999999)", "time:23:59:59.999999"),
+    ("SELECT time_from_seconds(NULL)", None),
+    # try_make_interval's seconds go to microseconds the same way (an overflow there was a silent NULL)
+    ("SELECT try_make_interval(0, 0, 0, 0, 0, 0, 3600)", "interval:3600.0"),
+    ("SELECT try_make_interval(0, 0, 0, 0, 0, 0, 2148)", "interval:2148.0"),
+    ("SELECT try_make_interval(0, 0, 0, 0, 0, 0, -3600)", "interval:-3600.0"),
+])
+def test_a_time_from_a_count_across_the_whole_day(code, want):
+    assert _one(code) == [[want]]
+
+
+@pytest.mark.parametrize("code", ["SELECT time_from_seconds(-1)", "SELECT time_from_seconds(-0.5)",
+                                  "SELECT time_from_millis(-1)", "SELECT time_from_micros(-1)",
+                                  "SELECT time_from_millis(86400000)", "SELECT time_from_micros(86400000000)"])
+def test_a_count_outside_the_day_stops(code):
+    with pytest.raises(Exception, match="0 to under"):
+        _one(code)
 
 # Every example in Databricks' reference for its IP address functions, with the value it shows
 @pytest.mark.parametrize(("code", "want"), [
@@ -493,12 +527,10 @@ def test_bad_string_input_stops_with_databricks_error_class(code, error):
 
 
 @pytest.mark.parametrize("code", [
-    "SELECT zstd_compress('Apache Spark')",
-    "SELECT zstd_decompress(x'DEADBEEF')",
-    "SELECT try_zstd_decompress(x'DEADBEEF')",
+    "SELECT zstd_compress('Apache Spark', 3, true)",  # zstd_compress without streaming_mode runs (WR-330)
     "SELECT 'Café' = 'cafe' COLLATE UNICODE_CI",
 ])
-def test_zstd_and_icu_collations_are_refused_by_name(code):
+def test_zstd_streaming_and_icu_collations_are_refused_by_name(code):
     with pytest.raises(ValueError, match="can't run on this PC the way it runs in Databricks"):
         _one(code)
 
@@ -950,7 +982,7 @@ def test_current_database_is_current_schema_as_in_databricks():
 
 
 @pytest.mark.parametrize("code", [
-    "SELECT aes_encrypt('Spark SQL', '0000111122223333', 'ECB', 'PKCS')",
+    "SELECT try_aes_encrypt('Spark SQL', '0000111122223333', 'ECB', 'PKCS')",  # aes_encrypt runs (WR-330)
     "SELECT java_method('java.util.UUID', 'randomUUID')",
     "SELECT reflect('java.util.UUID', 'randomUUID')",
     "SELECT input_file_name()",
@@ -985,4 +1017,4 @@ def test_a_refusal_reached_at_run_time_names_databricks_in_a_databricks_cell():
 def test_a_spark_sql_cell_still_names_fabric():
     from fabric_desktop import sql
     with pytest.raises(ValueError, match="the way it runs in Fabric.*Run the cell in Fabric"):
-        sql.parse("SELECT aes_encrypt('a', '0000111122223333')")
+        sql.parse("SELECT try_aes_encrypt('a', '0000111122223333')")

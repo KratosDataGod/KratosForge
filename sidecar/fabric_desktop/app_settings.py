@@ -87,8 +87,17 @@ Keys:
                      checking a KratosForge Environment (controlplane_service.py) (default true)
     allow_replay_samples  IT only: false removes "A sample of the input data" from replay bundles
                      (replay.py), so a bundle never holds lakehouse data (default true)
+    allow_lineage_send  IT only: false stops the app and the agent sending run lineage to a catalog address
+                     a project sets (meta/lineage_push.py); the export to a file still works (default true)
+    lineage_hosts    the catalog host names this PC sends run lineage to; the person adds one when they
+                     choose Allow on a run's "Lineage not sent" result (default: none)
     allowed_tenants  IT only: Microsoft Entra tenant ids people may sign in to; any other account is
                      signed out again (default: any)
+    sign_in_tenant   the organization sign-in goes to, as a tenant id or a domain like northwind.com:
+                     a guest (B2B) account working in the company that invited it. Empty (default):
+                     the account's own organization. Set by policy, it is fixed and Settings says IT
+                     chose it; it widens where sign-in goes, so only a policy source only administrators
+                     could have written sets it (LOOSENING)
     audit_retention_days  IT only: days the audit trails on this PC (the app's, external AI tools' and
                      an agent's) are kept; whole months older than this are deleted, each cleanup
                      recorded first. 0 (default) keeps them; otherwise at least 30
@@ -220,6 +229,11 @@ USER_KEYS += (*SQL_RANGES, "sql_temp_dir", "sql_warehouse_writes")
 DEFAULTS.update({"wh_monitoring_views": True, "wh_monitoring_auto": []})
 TYPES.update({"wh_monitoring_views": bool, "wh_monitoring_auto": list})
 USER_KEYS += ("wh_monitoring_views", "wh_monitoring_auto")
+# Sending lineage to a catalog (meta/lineage_push.py, WR-695): IT's off switch, and the catalog hosts the person
+# said yes to on this PC. The project only names the address; this PC decides whether it may be reached.
+DEFAULTS.update({"allow_lineage_send": True, "lineage_hosts": []})
+TYPES.update({"allow_lineage_send": bool, "lineage_hosts": list})
+USER_KEYS += ("lineage_hosts",)
 
 # Motion and effects (app/ui/motion.js): the visual intensity level and one switch per family.
 MOTION_LEVELS = (0, 3)
@@ -230,6 +244,14 @@ MOTION_SWITCHES = ("motion_wolf", "motion_sparks", "motion_achievements", "motio
 DEFAULTS.update({"motion_level": 1} | {key: True for key in MOTION_SWITCHES})
 TYPES.update({"motion_level": int} | {key: bool for key in MOTION_SWITCHES})
 USER_KEYS += ("motion_level", *MOTION_SWITCHES)
+
+# The organization sign-in goes to (auth.Authenticator, organizations.py): empty for the account's own.
+# People change it with Switch organization; IT can fix it in the policy file or Group Policy. It widens
+# where sign-in goes, so it is LOOSENING: a policy source the person could have written doesn't set it, and
+# their own choice stands.
+DEFAULTS["sign_in_tenant"] = ""
+TYPES["sign_in_tenant"] = str
+USER_KEYS += ("sign_in_tenant",)
 
 # Schedules on this PC that also run while signed out of Windows (local_schedules, signed_out_tasks).
 # Policy only: the person ticks it per schedule; IT can turn the choice off.
@@ -271,9 +293,10 @@ USER_KEYS += ("ui_skin", "ui_color_mode")
 CHOICES.update({"editor_word_wrap": ("off", "notebooks", "sql", "both"), "editor_keys": ("default", "vim")})
 EDITOR_FONT_SIZES = (10, 24)  # in px; 0 is each editor's own size
 EDITOR_KEY_OVERRIDES_MAX = 100
-_EDITOR_KEY = re.compile(r"^(?:(?:Mod|Ctrl|Alt|Shift|Meta)-)*[A-Za-z0-9\[\]\\;',./`=\-]$|"
-                         r"^(?:(?:Mod|Ctrl|Alt|Shift|Meta)-)*(?:F\d{1,2}|Enter|Space|Backspace|Delete|Home|End|PageUp|"
-                         r"PageDown|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Insert)$")
+# One key, or two one after the other with a space between, as a notebook's command mode has (D D).
+_EDITOR_STROKE = (r"(?:(?:Mod|Ctrl|Alt|Shift|Meta)-)*(?:[A-Za-z0-9\[\]\\;',./`=\-]|F\d{1,2}|Enter|Space|Backspace|Delete|"
+                  r"Home|End|PageUp|PageDown|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Insert)")
+_EDITOR_KEY = re.compile(rf"^{_EDITOR_STROKE}(?: {_EDITOR_STROKE})?$")
 _EDITOR_COMMAND = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
 DEFAULTS.update({"editor_word_wrap": "off", "editor_font_size": 0, "editor_keys": "default", "editor_key_overrides": {}})
 TYPES.update({"editor_word_wrap": str, "editor_font_size": int, "editor_keys": str, "editor_key_overrides": dict})
@@ -313,16 +336,19 @@ SHELL_KEYS = ("fabric_view_sign_in_hosts", "register_link_scheme", "engine_downl
 APPSTUDIO_KEYS = ("appstudio_models", "appstudio_providers", "appstudio_hosts", "appstudio_sample_rows")
 POLICY_KEYS = (*DEFAULTS, *INTEGRATION_KEYS, *APPSTUDIO_KEYS, *SHELL_KEYS)
 # Settings that widen what KratosForge trusts or where it sends or fetches things: sign-in hosts, a
-# package source, the sign-in app, a telemetry or help-desk address, hosts App Studio and integrations
-# may call. Only a source the person using the PC couldn't change may set them (Chris, 2026-11-10):
-# from a policy file or Group Policy key they could change, or the last good copy in their own profile,
-# they are ignored and reported; that source's restrictions still apply, with a warning.
+# package source, the sign-in app, the organization sign-in goes to, a telemetry or help-desk address,
+# the Platform workspaces whose functions run as the person (platform), the catalogs run lineage goes to
+# without asking (lineage_hosts), the workspaces whose warehouses get monitoring views without asking
+# (wh_monitoring_auto) and the folder query results spill to (sql_temp_dir). Only a source the person
+# using the PC couldn't change may set them (Chris, 2026-11-10): from a policy file or Group Policy key
+# they could change, or the last good copy in their own profile, they are ignored and reported; that
+# source's restrictions still apply, with a warning.
 # audit_retention_days and receipt_retention_days: 0 keeps them, otherwise at least this many days.
 RETENTION_MIN_DAYS = 30
 LOOSENING = ("fabric_view_sign_in_hosts", "dbconnect_index_url", "snowpark_index_url", "notebook_package_folder",
-             "client_id",
-             "telemetry_connection_string", "appstudio_hosts", "integrations_http", "support_url",
-             "audit_retention_days", "receipt_retention_days")
+             "client_id", "telemetry_connection_string", "support_url", "audit_retention_days",
+             "receipt_retention_days", "sign_in_tenant", "platform", "lineage_hosts", "wh_monitoring_auto",
+             "sql_temp_dir")
 # No real tenant has the nil GUID, so allowed_tenants of just this lets no account sign in.
 NO_TENANT = "00000000-0000-0000-0000-000000000000"
 # The restrictions among DEFAULTS, and the value each takes when the policy file or that key can't
@@ -335,7 +361,7 @@ RESTRICTED: dict[str, Any] = {"allow_fabric_runs": False, "allowed_tenants": [NO
                               "allow_replay_samples": False, "allow_optimize_lakehouse": False,
                               "allow_notebook_packages": False, "allow_pypi_packages": False,
                               "allow_signed_out_schedules": False, "allow_staging_cleanup": False,
-                              "allow_central_environment": False}
+                              "allow_central_environment": False, "allow_lineage_send": False}
 
 # What each policy setting does when a policy source sets it, so a new setting can't be added without
 # someone deciding (tests/test_policy_classes.py fails until it is listed here):
@@ -347,13 +373,13 @@ RESTRICTED: dict[str, Any] = {"allow_fabric_runs": False, "allowed_tenants": [NO
 #   "neutral"    policy only, but neither widens trust nor takes anything away; the reason is given
 SHELL_LOOSENING = ("engine_download_url", "engine_folder")  # where the engine's code comes from
 POLICY_NEUTRAL: dict[str, str] = {
-    "platform": "where the platform catalog is; the person can choose their own in Settings > Platform",
     "local_retention_days": "how long local copies of tables are kept; they can be fetched again, and the person can delete them",
     "incident_sla": "targets an incident is measured against; changes no access",
 }
 POLICY_RESTRICTS = (*RESTRICTED, "auto_update", "register_link_scheme", "integrations",
-                    "integrations_max_permissions", "integrations_extensions", "integrations_editors",
-                    "receipt_redactions", "appstudio_models", "appstudio_providers", "appstudio_sample_rows")
+                    "integrations_max_permissions", "integrations_http", "integrations_extensions",
+                    "integrations_editors", "receipt_redactions", "appstudio_models", "appstudio_providers",
+                    "appstudio_hosts", "appstudio_sample_rows")
 
 
 def policy_effect(key: str) -> str:
@@ -378,9 +404,12 @@ def user_path() -> Path:
     return Path(base) / "FabricDesktop" / "app-settings.json"
 
 
-def _read(path: Path) -> dict[str, Any]:
+def _read(path: Path, for_save: bool = False) -> dict[str, Any]:
     """The person's own settings. A file that can't be parsed (a write cut short, a bad hand edit) is
-    moved aside as ``<name>.corrupt-<timestamp>`` rather than left for the next save to overwrite (QA-011)."""
+    moved aside as ``<name>.corrupt-<timestamp>`` rather than left for the next save to overwrite (QA-011).
+    One that can't be read (a network folder or drive gone, OneDrive offline, held open) reads as no
+    settings, except ``for_save``: then the error is raised, so the save doesn't replace every setting
+    in it with the one being changed."""
     try:
         data = json.loads(jsonfile.read_text(path).lstrip("\ufeff"))
         if not isinstance(data, dict):
@@ -392,7 +421,9 @@ def _read(path: Path) -> dict[str, Any]:
         except OSError:
             pass
         return {}
-    except OSError:
+    except OSError as exc:
+        if for_save and not jsonfile.missing(exc):
+            raise
         return {}
     return {k: v for k, v in data.items() if k in DEFAULTS}
 
@@ -456,6 +487,8 @@ def _policy_sources(digest: dict[str, str | None] | None = None
         if why:
             ignored["registry"] = (sorted(k for k in registry if k in LOOSENING), why)
             registry = {k: v for k, v in registry.items() if k not in LOOSENING}
+    if digest is not None:  # for the record of policy changes (policy_fingerprint, WR-452): names only
+        digest["ignored"] = {where: keys for where, (keys, _) in sorted(ignored.items())}  # type: ignore[assignment]
     return data, reason, from_copy, registry, ignored
 
 
@@ -482,7 +515,9 @@ def _file_policy(digest: dict[str, str | None] | None = None) -> tuple[dict[str,
             digest["sha256"] = hashlib.sha256(raw).hexdigest()
         text = raw.decode("utf-8-sig")
         data = json.loads(text)
-    except FileNotFoundError:
+    except FileNotFoundError as exc:
+        if not jsonfile.missing(exc):  # out of reach (a network folder gone), not removed: the saved copy stays
+            return _unusable_policy(path, saved, "can't be reached (the network folder or drive it's on isn't answering)")
         try:  # IT removed the policy: an old copy mustn't come back later
             jsonfile.unlink(saved)
             _REMOVED_COPY_KEPT.discard(saved)
@@ -499,6 +534,12 @@ def _file_policy(digest: dict[str, str | None] | None = None) -> tuple[dict[str,
             _save_copy(saved, text)
             return data, None, False
         reason = "must hold one JSON object"
+    return _unusable_policy(path, saved, reason)
+
+
+def _unusable_policy(path: Path, saved: Path, reason: str) -> tuple[dict[str, Any], str | None, bool]:
+    """The policy when its file exists but can't be used (``reason``): the last copy that could be read,
+    or none of it and every restrictable setting at its most restrictive value."""
     try:
         copy = None if saved in _REMOVED_COPY_KEPT else json.loads(saved.read_text(encoding="utf-8"))
     except (OSError, ValueError, RecursionError):
@@ -543,8 +584,9 @@ def policy_fingerprint() -> dict[str, Any]:
     """What the policy file holds now, for the record of its changes (policy_watch.py): the SHA-256 of
     its bytes, the same as PowerShell's Get-FileHash (None with no file, or one that can't be opened);
     which settings apply ("applied", "last_good" when the saved copy stands in for a broken file,
-    "fail_closed" when nothing can, "none" with no file); and whether the account running the app
-    could change or replace it."""
+    "fail_closed" when nothing can, "none" with no file); whether the account running the app
+    could change or replace it; and, as ``ignored``, the LOOSENING settings left out because their source
+    isn't admin-only ({"file" or "registry": [keys]}; absent when none are)."""
     from . import registry_policy
     path = policy_path()
     digest: dict[str, str | None] = {}
@@ -558,6 +600,8 @@ def policy_fingerprint() -> dict[str, Any]:
            "registry_sha256": registry}
     if digest.get("registry_unreadable"):  # recorded with the change: "*" for the whole key, else list names
         out["registry_unreadable"] = digest["registry_unreadable"]
+    if digest.get("ignored"):  # the trust-widening settings left out, by where they were set (WR-452)
+        out["ignored"] = digest["ignored"]
     return out
 
 
@@ -674,6 +718,9 @@ def policy_problems() -> list[str]:
         elif key == "telemetry_connection_string" and value and not _telemetry_target(value):
             problems.append("telemetry_connection_string isn't an Application Insights connection string "
                             "(InstrumentationKey=...;IngestionEndpoint=https://...)")
+        elif key == "sign_in_tenant" and value and not _sign_in_tenant(value):
+            problems.append("sign_in_tenant must be a tenant id like 11111111-2222-3333-4444-555555555555 or a "
+                            "domain like northwind.com, so sign-in goes to the account's own organization")
         elif key == "allowed_tenants" and not all(isinstance(t, str) and valid_client_id(t) for t in value):
             problems.append("allowed_tenants must list tenant ids, like 11111111-2222-3333-4444-555555555555"
                             + ("; with other values in it, no account can sign in"
@@ -845,11 +892,21 @@ def _in_range(key: str, value: Any) -> bool:
         return value in CHOICES[key]
     if key == "ui_skin":
         return _skin_id(value)
+    if key == "sign_in_tenant":
+        return _sign_in_tenant(value)
     if key == "editor_font_size":
         return value == 0 or EDITOR_FONT_SIZES[0] <= value <= EDITOR_FONT_SIZES[1]
     if key == "editor_key_overrides":
         return _editor_keys_problem(value) is None
     return True
+
+
+def _sign_in_tenant(value: Any) -> bool:
+    from .organizations import normalize
+    try:
+        return isinstance(value, str) and bool(normalize(value))
+    except ValueError:
+        return False
 
 
 def _skin_id(value: Any) -> bool:
@@ -942,7 +999,7 @@ def value(key: str) -> Any:
 def save(changes: dict[str, Any]) -> dict[str, Any]:
     """Saves this person's choices. A setting the organization fixed can't be changed here."""
     current = load()
-    user = _read(user_path())
+    user = _read(user_path(), for_save=True)
     unknown = group_policy_unknown()
     for key, new in changes.items():
         if key not in USER_KEYS:
@@ -962,6 +1019,9 @@ def save(changes: dict[str, Any]) -> dict[str, Any]:
             raise ValueError(f"channel must be one of {', '.join(CHANNELS)}")
         if key in CHOICES and new not in (None, "", *CHOICES[key]):
             raise ValueError(f"{key} must be one of {', '.join(CHOICES[key])}")
+        if key == "sign_in_tenant" and new not in (None, ""):
+            from .organizations import normalize
+            new = normalize(new)
         if key == "ui_skin" and new not in (None, "") and not _skin_id(new):
             raise ValueError("ui_skin must be a skin id: lower-case letters, digits or hyphens")
         if key in SQL_RANGES:
@@ -1006,7 +1066,7 @@ def _editor_keys_problem(value: Any) -> str | None:
     for command, key in value.items():
         if not isinstance(command, str) or not _EDITOR_COMMAND.fullmatch(command):
             return f"has a command name that isn't one: {str(command)[:40]!r}"
-        if not isinstance(key, str) or not _EDITOR_KEY.fullmatch(key):
+        if not isinstance(key, str) or len(key) > 64 or not _EDITOR_KEY.fullmatch(key):  # 64: no repeated-modifier walls
             return f"has a key for {command} that isn't one, such as Mod-Shift-f: {str(key)[:40]!r}"
     return None
 

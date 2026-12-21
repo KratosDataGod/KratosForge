@@ -114,7 +114,7 @@ def test_names_after_a_star_and_in_a_table_write(conn):
     assert conn.sql("SELECT * FROM out").columns == ["s", "sum(a)"]
 
 
-@pytest.mark.parametrize("name", ["kf_decv", "KF_DECN"])
+@pytest.mark.parametrize("name", ["kf_decv", "KF_DECN", "kf_decq"])  # kf_decq: division past 38 digits (WR-190)
 def test_a_column_named_like_the_lambdas_leaves_the_statement_as_it_was(name):
     c = duckdb.connect()
     c.execute(f"CREATE TEMP VIEW t AS SELECT CAST(1 AS DECIMAL(10,2)) AS a, CAST(3 AS DECIMAL(10,2)) AS {name}")

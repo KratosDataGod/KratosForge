@@ -172,8 +172,12 @@ class ProofSpark:
     def rewrite(self, query: str) -> str | None:
         """``query`` with every lakehouse table pointed at the proof, or None when there is
         nothing to run (CREATE TABLE IF NOT EXISTS of a table that exists)."""
-        import sqlglot
-        from sqlglot import exp
+        try:
+            import sqlglot
+            from sqlglot import exp
+        except ImportError:  # nothing is installed in Fabric: a proof brings no code from outside
+            raise ProofRefused("A proof reads the notebook's SQL with sqlglot, which this Fabric runtime doesn't have. "
+                               "Add sqlglot to the notebook's environment and prove it again.") from None
         try:
             trees = [t for t in sqlglot.parse(query, read="spark") if t is not None]
         except Exception as exc:  # noqa: BLE001 - sqlglot's own errors, reported plainly
@@ -297,6 +301,12 @@ class ProofSpark:
         """Patch Spark's entry points to tables for the rest of the run."""
         from pyspark.sql import DataFrame
         from pyspark.sql.catalog import Catalog
+        frames = [DataFrame]
+        try:  # Spark 4 (Fabric Runtime 2.0): DataFrame is abstract; its classic subclass has the methods
+            from pyspark.sql.classic.dataframe import DataFrame as ClassicFrame
+            frames.append(ClassicFrame)
+        except ImportError:
+            pass
         from pyspark.sql.readwriter import DataFrameReader, DataFrameWriter
         session = type(self.spark)
         me = self
@@ -414,7 +424,11 @@ class ProofSpark:
             return refused
         DataFrameWriter.insertInto = refuse("insertInto isn't supported in a proof. Use saveAsTable(mode=\"append\") "
                                             "or INSERT INTO.")
-        DataFrame.writeTo = refuse("writeTo isn't supported in a proof. Use saveAsTable.")
+        for frame in frames:
+            frame.writeTo = refuse("writeTo isn't supported in a proof. Use saveAsTable.")
+            if hasattr(frame, "mergeInto"):  # Spark 4: writes the named table through its own writer
+                frame.mergeInto = refuse("DataFrame.mergeInto isn't supported in a proof. Use MERGE INTO in SQL "
+                                         "or DeltaTable.forName(...).merge.")
         Catalog.createTable = refuse("spark.catalog.createTable isn't supported in a proof. Use saveAsTable.")
         Catalog.createExternalTable = refuse("spark.catalog.createExternalTable isn't supported in a proof.")
         from pyspark.sql.streaming import DataStreamWriter
@@ -431,15 +445,17 @@ class ProofSpark:
                 return o["tableExists"](self_, tableName, dbName)
         Catalog.tableExists = table_exists
 
-        for view in ("createOrReplaceTempView", "createTempView", "createGlobalTempView", "createOrReplaceGlobalTempView"):
-            original = getattr(DataFrame, view, None)
-            if original is None:
-                continue
+        for frame in frames:
+            for view in ("createOrReplaceTempView", "createTempView", "createGlobalTempView",
+                         "createOrReplaceGlobalTempView"):
+                original = frame.__dict__.get(view)
+                if original is None:
+                    continue
 
-            def make_view(self_: Any, name: str, _original: Any = original) -> Any:
-                me.views.add(str(name).lower())
-                return _original(self_, name)
-            setattr(DataFrame, view, make_view)
+                def make_view(self_: Any, name: str, _original: Any = original) -> Any:
+                    me.views.add(str(name).lower())
+                    return _original(self_, name)
+                setattr(frame, view, make_view)
 
         try:
             from delta.tables import DeltaTable

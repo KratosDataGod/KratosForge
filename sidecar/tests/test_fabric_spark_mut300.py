@@ -11,6 +11,7 @@ from fabric_desktop.engines import fabric_spark as fs
 from fabric_desktop.engines.contract import CellRequest, SessionConfig
 from tests.test_fabric_spark import LH, TOKEN, WS, FakeLivy, Resp, open_session
 from tests.test_fabric_spark import fabric_runs_allowed  # noqa: F401  (autouse: Fabric runs allowed)
+from tests.module_time import own_time
 
 
 def client(http, **kw):
@@ -161,6 +162,6 @@ def test_the_cell_limit_is_given_in_whole_minutes():
 def test_a_cell_reports_how_long_it_took(monkeypatch):
     s = open_session(FakeLivy())
     ticks = iter([100.0, 102.5])
-    monkeypatch.setattr(fs.time, "perf_counter", lambda: next(ticks))
+    monkeypatch.setattr(own_time(monkeypatch, fs), "perf_counter", lambda: next(ticks))
     r = s.execute(CellRequest("print(1)", "pyspark"))
     assert r.status == "ok" and r.seconds == 2.5

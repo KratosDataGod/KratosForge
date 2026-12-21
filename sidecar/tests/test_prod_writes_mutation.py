@@ -10,6 +10,7 @@ import pytest
 
 from fabric_desktop import prod_writes_service
 from fabric_desktop.prod_writes_service import ProdWritesMixin
+from tests.module_time import own_time
 
 
 class _Project:
@@ -46,7 +47,7 @@ def test_the_limits_are_two_minutes_ten_minutes_and_500_workspaces():
 @pytest.fixture
 def clock(monkeypatch):
     now = [1000.0]
-    monkeypatch.setattr(prod_writes_service.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(own_time(monkeypatch, prod_writes_service), "monotonic", lambda: now[0])
     return now
 
 

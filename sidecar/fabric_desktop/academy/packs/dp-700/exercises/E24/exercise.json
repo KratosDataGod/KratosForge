@@ -2,7 +2,8 @@
   "schema": "kratosforge/academy-exercise@1",
   "id": "E24",
   "version": 2,
-  "status": "draft",
+  "status": "live",
+  "reviewed": "2026-12-03",
   "title": "Type 2 history: close the old row, add the new one",
   "objectives": [
     "2.1.2"
@@ -26,7 +27,7 @@
   ],
   "does_not_verify": [
     "That the statements run in a Fabric Warehouse or Spark SQL unchanged: UPDATE ... FROM is written differently in Spark SQL, where MERGE is the usual way.",
-    "Behaviour under concurrent loads, which needs the target's own transaction rules."
+    "Behavior under concurrent loads, which needs the target's own transaction rules."
   ],
   "datasets": [],
   "expected": {

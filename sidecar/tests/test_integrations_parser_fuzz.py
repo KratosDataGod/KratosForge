@@ -269,6 +269,7 @@ def test_rest_invoke_body(api, seed):
         started = time.monotonic()
         res = http.post(f"/api/v1/capabilities/{quote(cap_id, safe='')}/invoke", content=body,
                         headers={"Content-Type": "application/json"})
+        # wall clock: waits on the HTTP server
         assert time.monotonic() - started < REQUEST_SECONDS, what
         data = check_rest(res, what)
         kinds_seen.add(res.status_code)
@@ -509,6 +510,7 @@ def test_json_rpc_over_http(api, seed):
         before = len(tools.calls)
         started = time.monotonic()
         res = http.post("/mcp", content=body, headers=headers)
+        # wall clock: waits on the HTTP server
         assert time.monotonic() - started < REQUEST_SECONDS, what
         assert res.status_code < 500, (what, res.status_code, res.text[:300])
         assert "Traceback" not in res.text, (what, res.text[:300])

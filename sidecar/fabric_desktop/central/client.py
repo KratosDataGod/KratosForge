@@ -21,6 +21,10 @@ from .. import http_session, redact, sqlitefile
 from ..retrying import send_with_retry
 
 API = "https://api.fabric.microsoft.com/v1"
+# Tries per call: a 429 or (for a call safe to repeat) a 5xx waits 2, 4, 8 then 16 s, about half a minute in
+# all, then the error is said (WR-675: UDF_Platform answered 500 to ensure_schema and issue_keys on live runs,
+# right after a publish).
+CALL_ATTEMPTS = 5
 # Business keys per call. Each call's request stays well under User Data Functions' payload limit.
 KEY_BATCH = 20000
 REPAIR_TO_RETRY = ("Once a platform admin runs Platform > Settings > Finish or repair, the app sends such a "
@@ -146,7 +150,8 @@ class FabricPlatform:
 
     def _send(self, op: str, payload: dict[str, Any], safe: bool) -> requests.Response:
         return send_with_retry(lambda: self._http.post(self.url(op), json=payload, timeout=300, headers={
-            "Authorization": f"Bearer {self._token()}"}), "POST", sleep=self._sleep, attempts=3, safe=safe)
+            "Authorization": f"Bearer {self._token()}"}), "POST", sleep=self._sleep, attempts=CALL_ATTEMPTS,
+            safe=safe, backoff=True)
 
     def _answer(self, op: str, resp: requests.Response) -> Any:
         what = op.replace("_", " ")

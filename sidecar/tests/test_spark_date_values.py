@@ -44,7 +44,7 @@ def test_each_refusal_of_dates_is_still_needed_and_listed(spark):
 def test_a_date_plus_years_months_weeks_or_days_is_a_date_and_plus_hours_a_timestamp(spark):
     got = one(spark, "SELECT DATE'2024-01-31' - INTERVAL 1 MONTH, INTERVAL 1 YEAR + DATE'2024-02-29', "
                      "DATE'2024-01-31' + INTERVAL 1 WEEK, to_date('2024-01-31') + INTERVAL 2 DAYS, "
-                     "DATE'2024-01-31' + INTERVAL 1 MONTH 2 DAY, DATE'2024-01-31' + INTERVAL 3 HOURS")
+                     "DATE'2024-01-31' + INTERVAL 1 MONTH + INTERVAL 2 DAY, DATE'2024-01-31' + INTERVAL 3 HOURS")
     assert got == (dt.date(2023, 12, 31), dt.date(2025, 2, 28), dt.date(2024, 2, 7), dt.date(2024, 2, 2),
                    dt.date(2024, 3, 2), dt.datetime(2024, 1, 31, 3, 0))
 
@@ -78,15 +78,22 @@ def test_hour_minute_and_second_read_text_that_is_a_time_of_day(spark):
 
 def test_nested_hour_minute_and_second_read_their_argument_once():
     # the text branch names its argument several times: bound once, nesting stays linear
-    import time
+    # Counted, not timed: six nested calls name the column t as often as one does, and their SQL grows with
+    # the depth, not by a factor per level (a wall-clock limit failed on busy CI runners with nothing changed).
+    import re
 
     from fabric_desktop import sql
-    query = "t"
-    for fn in ("second", "minute", "hour") * 2:  # six deep: tens of seconds when its SQL multiplied
-        query = f"{fn}({query})"
-    start = time.perf_counter()
+
+    def translated(depth):
+        query = "t"
+        for fn in (("second", "minute", "hour") * 2)[:depth]:  # six deep: tens of seconds when its SQL multiplied
+            query = f"{fn}({query})"
+        text = sql.duckdb_sql(sql.parse(f"SELECT {query} n FROM VALUES ('13:45:12'), ('x') v(t)", "spark")[-1])
+        return len(re.findall(r"(?<!=)\bt\b", text)), len(text), query
+    (one_reads, one_size, _), (six_reads, six_size, query) = translated(1), translated(6)
+    assert six_reads == one_reads, (one_reads, six_reads)
+    assert six_size <= 2 * 6 * one_size, (one_size, six_size)  # about linear: a factor per level is millions
     got = sql.run(f"SELECT {query} n, hour(upper(t)) h FROM VALUES ('13:45:12'), ('x') v(t)").to_pylist()
-    assert time.perf_counter() - start < 10
     assert got == [{"n": None, "h": 13}, {"n": None, "h": None}]
 
 

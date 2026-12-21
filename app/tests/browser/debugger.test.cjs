@@ -32,6 +32,11 @@ before(async () => {
 
 after(async () => { if (app) await app.close(); });
 
+// The Evaluate's own answer has come back. The panel can show the result first, from a poll (the
+// engine answers debug_cell and poll_cell on separate lanes), and a step key pressed before the
+// answer is dropped as a second command (WR-1003): on a slow runner Shift+F11 was lost that way.
+const evalAnswered = (p) => p.waitForFunction(() => !state.notebook.cells[0].dbgSent);
+
 test("a breakpoint from the gutter pauses in the function, and the panel steps and evaluates", { skip }, async () => {
   const p = page();
   await p.locator(".cm-lineNumbers .cm-gutterElement", { hasText: /^3$/ }).click();
@@ -51,6 +56,7 @@ test("a breakpoint from the gutter pauses in the function, and the panel steps a
   await panel.getByRole("textbox", { name: "Expression to evaluate" }).fill("n + 10");
   await panel.getByRole("button", { name: "Evaluate" }).click();
   await panel.locator(".dbg-eval", { hasText: "n + 10" }).getByText("11").waitFor();
+  await evalAnswered(p);
 
   await p.keyboard.press("Shift+F11");
   await panel.getByText("Paused at line 6").waitFor();
@@ -402,6 +408,7 @@ test("keys pressed again while a step runs send one command, and the panel keeps
   await box.fill("a + c");
   await box.press("Enter");
   await panel.locator(".dbg-eval", { hasText: "a + c" }).getByText("4").waitFor();
+  await evalAnswered(p);
   await p.waitForTimeout(300);
   assert.strictEqual(await p.evaluate(() => document.activeElement.getAttribute("aria-label")), "Expression to evaluate");
   assert.strictEqual(await box.inputValue(), "");
@@ -603,5 +610,74 @@ test("names and values with HTML in a pause show as text", { skip }, async () =>
   assert.match(out.text, /\btrue\b/);
   await p.waitForTimeout(100);
   assert.strictEqual(await p.evaluate(() => window.__pwned), undefined);
+  assert.deepStrictEqual(app.errors, []);
+});
+
+test("a pause that comes before the step's answer is said once, and the answer doesn't say it again", { skip }, async () => {
+  const p = page();
+  await p.evaluate(() => {
+    loadIntoState({ name: "Late answer", cells: [{ type: "code", cell_id: "l1", source: "a = 1\nb = 2", meta: {} }] });
+    go("notebook");
+  });
+  const out = await p.evaluate(() => {
+    const said = [];
+    const was = announce;
+    announce = (text) => said.push(text);
+    const cell = state.notebook.cells[0];
+    const pause = (line) => ({ status: "running", paused: { line, reason: "step", stack: [], variables: [], watches: [], evals: [] } });
+    cell.status = "running";
+    dbgSnapshot(cell, pause(1));
+    // A step is on its way (dbgCommand), and the engine leaves the pause and reaches the next one
+    // before its answer comes back.
+    cell.dbgSent = "waiting";
+    cell.dbgGap = false;
+    dbgSnapshot(cell, { status: "running", paused: null });
+    dbgSnapshot(cell, pause(2));
+    const sentAtPause = cell.dbgSent;
+    // The answer, as dbgCommand takes it: only a command still waiting becomes "sent".
+    if (cell.dbgSent === "waiting") cell.dbgSent = "sent";
+    dbgSnapshot(cell, pause(2));  // the next poll, the same pause
+    announce = was;
+    dbgSnapshot(cell, null);
+    cell.status = null;
+    updateResults(cell);
+    return { said, sentAtPause };
+  });
+  assert.strictEqual(out.sentAtPause, null);
+  assert.deepStrictEqual(out.said, ["Cell 1 paused at line 1", "Cell 1 paused at line 2"]);
+  assert.deepStrictEqual(app.errors, []);
+});
+
+test("a step key pressed after an Evaluate's result shows, before its answer comes, still steps (WR-538)", { skip }, async () => {
+  const p = page();
+  await p.evaluate(() => {
+    loadIntoState({ name: "Slow answer", cells: [{ type: "code", cell_id: "s1", source: "def f(n):\n    m = n + 1\n    return m\nk = f(1)\nk", meta: { breakpoints: [2] } }] });
+    go("notebook");
+    // The Evaluate's own answer comes 1.5 s late, so a poll shows its result first (harness.cjs:
+    // every engine call goes through __fdCall).
+    window.__fdCallOnTime = window.__fdCall;
+    window.__fdCall = async (method, params) => {
+      const out = await window.__fdCallOnTime(method, params);
+      if (method === "debug_cell" && params?.action === "eval") await new Promise((r) => setTimeout(r, 1500));
+      return out;
+    };
+  });
+  try {
+    const panel = p.locator(".dbg-paused");
+    await p.evaluate(() => { runCell(state.notebook.cells[0]); });
+    await panel.getByText("Paused at line 2 (breakpoint)").waitFor({ timeout: 30000 });
+    const from = app.calls.length;
+    await panel.getByRole("textbox", { name: "Expression to evaluate" }).fill("n + 10");
+    await panel.getByRole("button", { name: "Evaluate" }).click();
+    await panel.locator(".dbg-eval", { hasText: "n + 10" }).getByText("11").waitFor();
+    assert.strictEqual(await p.evaluate(() => state.notebook.cells[0].dbgSent), "waiting");
+    await p.keyboard.press("Shift+F11");  // in the gap: waits for the answer, then steps out
+    await panel.getByText("Paused at line 5").waitFor({ timeout: 30000 });
+    assert.deepStrictEqual(sentSince(from), ["eval", "out"]);
+    await p.keyboard.press("F5");
+    await p.locator(".cell-status", { hasText: "Succeeded" }).waitFor({ timeout: 30000 });
+  } finally {
+    await p.evaluate(() => { window.__fdCall = window.__fdCallOnTime; });
+  }
   assert.deepStrictEqual(app.errors, []);
 });

@@ -51,6 +51,7 @@ _TEXT: dict[str, tuple[str, str]] = {
     "channel": ("signin", "Which release the app updates to: stable or preview."),
     "auto_update": ("signin", "False stops the app updating itself; IT then rolls out new builds."),
     "allowed_tenants": ("signin", "Microsoft Entra tenant IDs people may sign in to. Any other account is signed out again."),
+    "sign_in_tenant": ("signin", "The organization sign-in goes to, as a tenant ID or a domain like northwind.com, for guest (B2B) accounts working in the company that invited them. Trusted only from an admin-only source."),
     "support_url": ("signin", "Where Report a problem goes: an https link or a mailto: address."),
     "engine_download_url": ("signin", "An https folder the app downloads its engine from instead of GitHub, with auto_update false. Read by the app itself; trusted only when the policy file is admin-only."),
     "register_link_scheme": ("signin", "False stops the app registering kratosforge:// links for the Windows user, and removes a registration it made."),
@@ -63,6 +64,8 @@ _TEXT: dict[str, tuple[str, str]] = {
     "allow_optimize_lakehouse": ("fabric", "False stops Optimize creating, connecting to or writing to a shared optimization lakehouse."),
     "allow_central_environment": ("fabric", "False stops the app creating, adopting, connecting to or checking a KratosForge Environment."),
     "allow_replay_samples": ("fabric", "False removes the sample of input data from replay bundles, so a bundle never holds lakehouse data."),
+    "allow_lineage_send": ("fabric", "False stops the app sending run lineage to a catalog address a project sets; the export to a file still works."),
+    "lineage_hosts": ("fabric", "Catalog host names this PC sends run lineage to without asking. Set here, people can't add others."),
     "allow_signed_out_schedules": ("fabric", "False stops people setting schedules on this PC to run while they're signed out of Windows."),
     "platform_presence": ("fabric", "True records owners' last-used dates in the platform catalog, which everyone who reads the catalog sees."),
     "platform": ("fabric", "The organization's Platform workspaces, so every PC joins the same platform."),
@@ -265,7 +268,7 @@ def adml() -> str:
     for st in settings():
         if st.kind == "json":
             continue
-        help_text = st.text + (" People can also change it in Settings; this policy fixes it." if st.user else "")
+        help_text = st.text + (" People can change it in Settings unless this policy sets it." if st.user else "")
         if st.kind == "list":
             help_text += " Add one item per line."
         help_text += f" Policy file key: {st.key}."

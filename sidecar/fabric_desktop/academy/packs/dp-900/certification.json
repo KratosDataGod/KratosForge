@@ -1,0 +1,687 @@
+{
+  "schema": "kratosforge/academy-certification@1",
+  "id": "dp-900",
+  "title": "Microsoft Azure Data Fundamentals",
+  "vendor": "Microsoft",
+  "version": "2026-07-21",
+  "credential": "Microsoft Certified: Azure Data Fundamentals",
+  "credential_type": "fundamentals",
+  "lifecycle": {
+    "state": "active"
+  },
+  "renewal": "none",
+  "verified_on": "2026-12-03",
+  "hours_estimate": {
+    "low": 15,
+    "high": 30,
+    "note": "KratosForge's own planning estimate for someone with the prerequisites; Microsoft publishes no study hours."
+  },
+  "source": {
+    "url": "https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/dp-900",
+    "read": "2026-12-03",
+    "effective": "2026-07-21",
+    "snapshot_sha256": "a53b86a35f9c76e0fc96f17ea48c091f41c13a66916fd1e9b8d4f98074422803"
+  },
+  "reviewed": "2026-12-03",
+  "notes": [
+    "Planned: the objectives are listed word for word so Academy can plan the path; there is nothing to practise yet, and learners don't see this pack.",
+    "The bullets illustrate how each skill is assessed; related topics may also be tested.",
+    "KratosForge readiness is an estimate from evidence on this PC, never Microsoft's score or a promise of passing."
+  ],
+  "domains": [
+    {
+      "id": "1",
+      "title": "Describe core data concepts",
+      "weight": {
+        "min": 25,
+        "max": 30
+      },
+      "skills": [
+        {
+          "id": "1.1",
+          "title": "Describe ways to represent data",
+          "objectives": [
+            {
+              "id": "1.1.1",
+              "text": "Describe the features of structured data",
+              "competency": "Explain what structured data is and where it fits.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/azure/architecture/data-guide/technology-choices/understand-data-store-models"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "1.1.2",
+              "text": "Describe the features of semi-structured data",
+              "competency": "Explain JSON-like data and how it's queried.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/azure/architecture/data-guide/technology-choices/understand-data-store-models"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "1.1.3",
+              "text": "Describe the features of unstructured data",
+              "competency": "Explain unstructured data and how it's stored.",
+              "fabric_required": false,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/azure/architecture/data-guide/technology-choices/understand-data-store-models"
+              ],
+              "gaps": [],
+              "status": "planned"
+            }
+          ]
+        },
+        {
+          "id": "1.2",
+          "title": "Identify options for data storage",
+          "objectives": [
+            {
+              "id": "1.2.1",
+              "text": "Describe common formats for data files",
+              "competency": "Tell CSV, JSON, Parquet and similar formats apart and when to use each.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/fabric/data-warehouse/query-external-data-lake-files"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "1.2.2",
+              "text": "Describe features of common data stores including databases",
+              "competency": "Compare files, relational and non-relational stores.",
+              "fabric_required": false,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/fabric/data-warehouse/query-external-data-lake-files"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "1.2.3",
+              "text": "Identify Azure datastores for common use cases",
+              "competency": "Match a use case to an Azure data store.",
+              "fabric_required": true,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/azure/azure-sql/azure-sql-iaas-vs-paas-what-is-overview?view=azuresql",
+                "https://learn.microsoft.com/azure/cosmos-db/overview"
+              ],
+              "gaps": [
+                "G-01"
+              ],
+              "status": "planned"
+            }
+          ]
+        },
+        {
+          "id": "1.3",
+          "title": "Describe common data workloads",
+          "objectives": [
+            {
+              "id": "1.3.1",
+              "text": "Describe features of transactional workloads",
+              "competency": "Explain OLTP workloads and their needs.",
+              "fabric_required": false,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/azure/architecture/data-guide/relational-data/online-analytical-processing",
+                "https://learn.microsoft.com/azure/architecture/data-guide/relational-data/online-transaction-processing"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "1.3.2",
+              "text": "Describe features of analytical workloads",
+              "competency": "Explain analytical workloads and their needs.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/azure/architecture/data-guide/relational-data/online-analytical-processing",
+                "https://learn.microsoft.com/azure/architecture/data-guide/relational-data/online-transaction-processing"
+              ],
+              "gaps": [],
+              "status": "planned"
+            }
+          ]
+        },
+        {
+          "id": "1.4",
+          "title": "Identify roles and responsibilities for data workloads",
+          "objectives": [
+            {
+              "id": "1.4.1",
+              "text": "Describe responsibilities for database administrators",
+              "competency": "Say what a database administrator does.",
+              "fabric_required": false,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/training/modules/explore-roles-responsibilities-world-of-data/"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "1.4.2",
+              "text": "Describe responsibilities for data engineers",
+              "competency": "Say what a data engineer does.",
+              "fabric_required": false,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/training/modules/explore-roles-responsibilities-world-of-data/"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "1.4.3",
+              "text": "Describe responsibilities for data analysts",
+              "competency": "Say what a data analyst does.",
+              "fabric_required": false,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/training/modules/explore-roles-responsibilities-world-of-data/"
+              ],
+              "gaps": [],
+              "status": "planned"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "2",
+      "title": "Identify considerations for relational data on Azure",
+      "weight": {
+        "min": 20,
+        "max": 25
+      },
+      "skills": [
+        {
+          "id": "2.1",
+          "title": "Describe relational concepts",
+          "objectives": [
+            {
+              "id": "2.1.1",
+              "text": "Identify features of relational data",
+              "competency": "Explain tables, keys and relationships.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/training/modules/explore-relational-data-offerings/"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "2.1.2",
+              "text": "Describe normalization and why it is used",
+              "competency": "Normalise a table and say what it prevents.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/training/modules/explore-relational-data-offerings/"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "2.1.3",
+              "text": "Identify common structured query language (SQL) statements",
+              "competency": "Read and write SELECT, INSERT, UPDATE, DELETE and DDL.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/training/modules/explore-relational-data-offerings/"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "2.1.4",
+              "text": "Identify common database objects",
+              "competency": "Tell tables, views, indexes and procedures apart.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/training/modules/explore-relational-data-offerings/"
+              ],
+              "gaps": [],
+              "status": "planned"
+            }
+          ]
+        },
+        {
+          "id": "2.2",
+          "title": "Describe relational Azure data services",
+          "objectives": [
+            {
+              "id": "2.2.1",
+              "text": "Describe the Azure SQL family of products, including Azure SQL Database, Azure SQL Managed Instance, and SQL Server on Azure Virtual Machines",
+              "competency": "Pick the Azure SQL option for a scenario.",
+              "fabric_required": true,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/azure/azure-sql/azure-sql-iaas-vs-paas-what-is-overview?view=azuresql"
+              ],
+              "gaps": [
+                "G-01"
+              ],
+              "status": "planned"
+            },
+            {
+              "id": "2.2.2",
+              "text": "Identify Azure database services for open-source database systems",
+              "competency": "Name the Azure services for PostgreSQL and MySQL.",
+              "fabric_required": true,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/azure/architecture/aws-professional/databases"
+              ],
+              "gaps": [
+                "G-01"
+              ],
+              "status": "planned"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "3",
+      "title": "Describe considerations for working with non-relational data on Azure",
+      "weight": {
+        "min": 15,
+        "max": 20
+      },
+      "skills": [
+        {
+          "id": "3.1",
+          "title": "Describe the capabilities of Azure storage",
+          "objectives": [
+            {
+              "id": "3.1.1",
+              "text": "Describe features of Azure Blob storage",
+              "competency": "Explain Blob storage and its tiers.",
+              "fabric_required": true,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/azure/storage/blobs/storage-blobs-introduction"
+              ],
+              "gaps": [
+                "G-01"
+              ],
+              "status": "planned"
+            },
+            {
+              "id": "3.1.2",
+              "text": "Describe features of Azure Files",
+              "competency": "Explain Azure Files and when to use it.",
+              "fabric_required": true,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/azure/storage/files/storage-files-introduction"
+              ],
+              "gaps": [
+                "G-01"
+              ],
+              "status": "planned"
+            },
+            {
+              "id": "3.1.3",
+              "text": "Describe features of Azure Table storage",
+              "competency": "Explain Table storage and its key design.",
+              "fabric_required": true,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/azure/storage/tables/table-storage-overview"
+              ],
+              "gaps": [
+                "G-01"
+              ],
+              "status": "planned"
+            }
+          ]
+        },
+        {
+          "id": "3.2",
+          "title": "Describe the capabilities and features of Azure Cosmos DB",
+          "objectives": [
+            {
+              "id": "3.2.1",
+              "text": "Identify use cases for Azure Cosmos DB",
+              "competency": "Know when Cosmos DB fits.",
+              "fabric_required": true,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/azure/cosmos-db/overview"
+              ],
+              "gaps": [
+                "G-01"
+              ],
+              "status": "planned"
+            },
+            {
+              "id": "3.2.2",
+              "text": "Describe Azure Cosmos DB APIs",
+              "competency": "Tell the Cosmos DB APIs apart.",
+              "fabric_required": true,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/dotnet/architecture/cloud-native/relational-vs-nosql-data"
+              ],
+              "gaps": [
+                "G-01"
+              ],
+              "status": "planned"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "4",
+      "title": "Describe an analytics workload",
+      "weight": {
+        "min": 25,
+        "max": 30
+      },
+      "skills": [
+        {
+          "id": "4.1",
+          "title": "Describe common elements of large-scale analytics",
+          "objectives": [
+            {
+              "id": "4.1.1",
+              "text": "Describe considerations for data ingestion and processing",
+              "competency": "Explain batch ingestion, ELT and ETL choices.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/azure/architecture/data-guide/technology-choices/analytical-data-stores"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "4.1.2",
+              "text": "Describe options for analytical data stores",
+              "competency": "Compare data warehouses, lakes and lakehouses.",
+              "fabric_required": false,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/azure/architecture/data-guide/technology-choices/analytical-data-stores"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "4.1.3",
+              "text": "Describe Microsoft cloud services for large-scale analytics, including Azure Databricks and Microsoft Fabric",
+              "competency": "Say what Fabric and Azure Databricks are for.",
+              "fabric_required": false,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/fabric/fundamentals/microsoft-fabric-overview",
+                "https://learn.microsoft.com/azure/databricks/introduction/"
+              ],
+              "gaps": [],
+              "status": "planned"
+            }
+          ]
+        },
+        {
+          "id": "4.2",
+          "title": "Describe considerations for real-time data analytics",
+          "objectives": [
+            {
+              "id": "4.2.1",
+              "text": "Describe the difference between batch and streaming data",
+              "competency": "Explain batch and streaming and when each fits.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/azure/architecture/data-guide/technology-choices/stream-processing"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "4.2.2",
+              "text": "Identify Microsoft cloud services for real-time analytics",
+              "competency": "Name the services for real-time analytics.",
+              "fabric_required": false,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/azure/architecture/data-guide/technology-choices/stream-processing"
+              ],
+              "gaps": [],
+              "status": "planned"
+            }
+          ]
+        },
+        {
+          "id": "4.3",
+          "title": "Describe data visualization in Microsoft Power BI",
+          "objectives": [
+            {
+              "id": "4.3.1",
+              "text": "Identify the capabilities of Power BI",
+              "competency": "Say what Power BI does.",
+              "fabric_required": false,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/fundamentals/power-bi-overview"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "4.3.2",
+              "text": "Describe features of data models in Power BI",
+              "competency": "Explain tables, relationships and measures in a model.",
+              "fabric_required": false,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/transform-model/desktop-relationships-understand"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "4.3.3",
+              "text": "Identify appropriate visualizations for data",
+              "competency": "Pick a visual for a question.",
+              "fabric_required": false,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/visuals/power-bi-visualizations-overview"
+              ],
+              "gaps": [],
+              "status": "planned"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "gaps": [
+    {
+      "id": "G-01",
+      "title": "Azure services aren't local",
+      "why": "Azure SQL, Storage and Cosmos DB are cloud services; Academy never needs an Azure subscription",
+      "closes_with": "Knowledge questions, with SQL concepts practised on the local DuckDB runner",
+      "objectives": [
+        "1.2.3",
+        "2.2.1",
+        "2.2.2",
+        "3.1.1",
+        "3.1.2",
+        "3.1.3",
+        "3.2.1",
+        "3.2.2"
+      ]
+    }
+  ]
+}

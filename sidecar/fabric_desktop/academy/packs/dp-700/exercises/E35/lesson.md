@@ -1,6 +1,6 @@
 # Denormalize a star into a wide reporting table
 
-A data science team wants the sales star as one flat table they can load into a notebook without joins. The fact has a sale whose product key was never matched, and the team must still see it, labelled Unknown, or their totals won't match finance's.
+A data science team wants the sales star as one flat table they can load into a notebook without joins. The fact has a sale whose product key was never matched, and the team must still see it, labeled Unknown, or their totals won't match finance's.
 
 ## What you'll do
 

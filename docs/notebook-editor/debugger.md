@@ -89,9 +89,10 @@ cell shows:
 After **Stop**, nothing of the debugger is left behind: the next cell runs at full speed with the
 variables the stopped cell left.
 
-- **One command at a time.** A key pressed again, or held, while a step, **Continue** or
-  **Evaluate** is on its way does nothing until the next pause shows, so you never step past
-  lines you haven't seen.
+- **One command at a time.** A key pressed again, or held, while a step or **Continue** is on
+  its way does nothing until the next pause shows, so you never step past lines you haven't
+  seen. A step key or **Continue** pressed while an **Evaluate** is on its way runs once the
+  Evaluate finishes, if the cell is still paused at the same line.
 - **From the keyboard**, Tab moves through the panel's buttons and Enter or Space presses one.
   Focus stays on the button, or in the **Evaluate** box, as the panel updates. When the cell
   finishes, focus goes to the cell.
@@ -120,8 +121,7 @@ variables the stopped cell left.
   nothing stays paused, and the next run starts a fresh process.
 - **No time limit while debugging.** Time spent paused counts as running, so the cell time limit is
   off for a cell under the debugger. The memory limit still applies.
-- **Evaluate waits up to 10 seconds** for an answer, then shows it when it finishes. **Stop** ends
-  an expression that never finishes. A watch that never finishes holds up the pause the same way,
+- **Evaluate waits up to 10 seconds** for an answer, then shows it when it finishes. An expression typed while another is still running doesn't wait, and its answer shows when its turn comes. **Stop** doesn't wait behind Evaluate, and it ends an expression that never finishes. A watch that never finishes holds up the pause the same way,
   and **Stop** ends it too. Stop lands between Python steps, so an expression waiting in a single long
   call, such as `time.sleep(30)`, ends when that call returns.
 - **Comprehensions run as one step.** **Step over** and **Step into** on a line with a list, dict or

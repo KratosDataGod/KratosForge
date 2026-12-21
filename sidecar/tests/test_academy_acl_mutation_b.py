@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 
 from fabric_desktop.academy import acl
+from tests.module_time import own_module
 
 RX = 0x1200A9   # FILE_GENERIC_READ | FILE_GENERIC_EXECUTE, as icacls writes (RX)
 
@@ -190,12 +191,12 @@ def test_the_cached_api_is_returned_without_loading_windows(monkeypatch) -> None
     ("\\\\server\\share\\x", "\\\\?\\UNC\\server\\share\\x"),
 ])
 def test_long_paths_keep_their_prefix_or_gain_one(monkeypatch, raw, want) -> None:
-    monkeypatch.setattr(acl.os.path, "abspath", lambda p: p)
+    monkeypatch.setattr(own_module(monkeypatch, acl, "os.path"), "abspath", lambda p: p)
     assert acl._long(raw) == want   # type: ignore[arg-type]
 
 
 def test_a_plain_path_gains_the_long_prefix(monkeypatch) -> None:
-    monkeypatch.setattr(acl.os.path, "abspath", lambda p: "C:\\Python\\Lib")
+    monkeypatch.setattr(own_module(monkeypatch, acl, "os.path"), "abspath", lambda p: "C:\\Python\\Lib")
     assert acl._long(Path("x")) == "\\\\?\\C:\\Python\\Lib"
 
 

@@ -21,6 +21,7 @@ def interrupted(k: Kernel, code: str) -> dict:
     t0 = time.monotonic()
     k.interrupt()
     th.join(15)
+    # wall clock: waits on a kernel thread and DuckDB
     assert not th.is_alive() and time.monotonic() - t0 < 10
     return res["out"]
 

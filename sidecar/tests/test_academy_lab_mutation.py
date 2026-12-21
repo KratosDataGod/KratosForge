@@ -40,8 +40,9 @@ def test_names_and_limits():
         "lab.duckdb", "answer.sql", "state.json", "run", "check")
     assert lab.MAX_ANSWER_BYTES == MB
     assert lab.LAB_ADAPTERS == ("duckdb_lab", "dbsql_lab", "python_lab", "delta_lab", "config_model", "quiz",
-                                "git_lab", "sqlproj_lab")
-    assert lab.STARTER_ADAPTERS == ("python_lab", "delta_lab", "config_model", "git_lab", "sqlproj_lab")
+                                "git_lab", "sqlproj_lab", "pyspark_lab", "pipeline_lab")
+    assert lab.STARTER_ADAPTERS == ("python_lab", "delta_lab", "config_model", "git_lab", "sqlproj_lab",
+                                    "pyspark_lab", "pipeline_lab")
 
 
 def test_answer_file_by_adapter():
@@ -52,11 +53,14 @@ def test_answer_file_by_adapter():
         assert lab._answer_file({"adapter": a, "starter": "s.x"}) == "s.x"
 
 
-def test_exercise_kinds_are_refused_in_words():
+def test_exercise_kinds_are_refused_in_words(monkeypatch):
     with pytest.raises(ValueError) as err:
         lab._duckdb_exercise(FAB, CFG)
     assert str(err.value) == f"{CFG} doesn't run in a SQL lab"
     assert lab._duckdb_exercise(FAB, SQL)["id"] == SQL and lab._duckdb_exercise(DBX, DBSQL)["id"] == DBSQL
+    # A pipeline exercise has a workspace now; only a platform exercise has none on this PC.
+    assert lab._lab_exercise(FAB, OTHER)["adapter"] == "pipeline_lab"
+    monkeypatch.setattr(lab.exercises, "get", lambda pack, eid: {"id": eid, "adapter": "fabric"})
     with pytest.raises(ValueError) as err:
         lab._lab_exercise(FAB, OTHER)
     assert str(err.value) == f"{OTHER} doesn't have a workspace on this PC"
@@ -318,12 +322,14 @@ def test_run_a_quiz_says_there_is_nothing_to_run(root):
 def test_run_a_settings_document_clamps_the_limit(root, monkeypatch):
     lab.start(root, FAB, CFG)
     seen = []
-    monkeypatch.setattr(lab.configlab, "outline", lambda text, limit: seen.append((text, limit)) or {"rows": []})
+    monkeypatch.setattr(lab.configlab, "outline",
+                        lambda text, limit, name: seen.append((text, limit, name)) or {"rows": []})
     for given in (0, -5, 7, 1000, 1001, "3"):
         got = lab.run(root, FAB, CFG, "{}", given)
         assert set(got) == {"rows", "ms"} and isinstance(got["ms"], int)
-    assert [lim for _, lim in seen] == [1, 1, 7, 1000, 1000, 3]
-    assert lab.run(root, FAB, CFG, "{}") is not None and seen[-1] == ("{}", 200)
+    assert [lim for _, lim, _ in seen] == [1, 1, 7, 1000, 1000, 3]
+    assert {name for _, _, name in seen} == {"settings.json"}
+    assert lab.run(root, FAB, CFG, "{}") is not None and seen[-1] == ("{}", 200, "settings.json")
 
 
 def test_run_a_settings_document_needs_a_start(root):
@@ -452,7 +458,8 @@ def test_run_python_limits(root, monkeypatch):
     lab.run(root, DBX, PY, "#" * MB)
     with pytest.raises(ValueError) as err:
         lab.run(root, DBX, PY, "é" * (MB // 2 + 1))
-    assert str(err.value) == "That script is over 1 MB; an exercise answer is much smaller."
+    assert str(err.value) == ("That script is over 1 MB, and an exercise answer is much smaller. "
+                              "Cut it down and run it again.")
     assert len(calls) == 1
 
 
@@ -630,9 +637,15 @@ def test_validate_sql_messages_and_the_time_limit(root, monkeypatch):
     def fired(con):
         yield Fired()
     monkeypatch.setattr(lab.learn_labs, "_time_limit", fired)
+    ran = []
+    monkeypatch.setattr(lab.exercises, "run_check",
+                        lambda con, c, answer, solution: ran.append(c["kind"]) or {"kind": c["kind"], "passed": True})
     got = lab._check_duckdb(ex, {"setup": None, "solution": "S"}, "A")
-    assert got == [{"kind": "a", "passed": False, "detail": lab.learn_labs._stopped(), "message": "F"},
-                   {"kind": "b", "passed": False, "detail": lab.learn_labs._stopped()}]
+    # One time limit per Check: the answer runs once, every check is ungraded with the engine's reason and
+    # no fail sentence.
+    assert ran == ["a"]
+    assert got == [{"kind": "a", "passed": False, "detail": lab.learn_labs._stopped(), "ungraded": True},
+                   {"kind": "b", "passed": False, "detail": lab.learn_labs._stopped(), "ungraded": True}]
 
 
 def test_validate_sql_runs_each_check_with_answer_and_solution(root, monkeypatch):

@@ -243,6 +243,7 @@ def test_random_nuls_never_change_what_runs(seed):
         assert keys in allowed, (text, ran, keys)
         if not ran:
             assert keys == [1, 2], (text, keys)
+    # wall clock: DuckDB runs on its own threads
     assert time.monotonic() - start < 10
 
 

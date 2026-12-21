@@ -16,6 +16,7 @@ from fabric_desktop.meta.store import Store
 from fabric_desktop import retrying
 from fabric_desktop.optimize.lakehouse import LocalLakehouse
 from fabric_desktop.optimize.registry import Registry
+from tests.module_time import own_time
 
 
 @pytest.fixture
@@ -106,7 +107,7 @@ def test_windows_delta_log_race_is_retried(lake, monkeypatch):
         return real(self, *args, **kwargs)
 
     monkeypatch.setattr(Store, "create_if_absent", flaky)
-    monkeypatch.setattr(retrying.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, retrying), "sleep", lambda s: None)
     assert lake.create("fdopt_config", {schema.KEY: pl.String}) is True
     assert len(calls) == 2 and lake.has("fdopt_config")
 
@@ -136,7 +137,7 @@ def test_race_retries_are_bounded(lake, monkeypatch):
 
     monkeypatch.setattr(Store, "create_if_absent", race("create"))
     monkeypatch.setattr(Store, "exists", race("exists"))
-    monkeypatch.setattr(retrying.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, retrying), "sleep", lambda s: None)
     with pytest.raises(OSError):
         lake.create("fdopt_config", {schema.KEY: pl.String})
     with pytest.raises(OSError):
@@ -297,7 +298,7 @@ def test_lost_commit_race_is_retried(tmp_path, lake, monkeypatch):
         return real(self, *a, **k)
 
     monkeypatch.setattr(LocalLakehouse, "merge_insert", racing)
-    monkeypatch.setattr(setup.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(own_time(monkeypatch, setup), "sleep", lambda _s: None)
     setup.write(lake, pc(tmp_path), "findings", [{"record_id": "f1"}])
     assert lake.rows("fdopt_findings")["record_id"].to_list() == ["f1"]
 

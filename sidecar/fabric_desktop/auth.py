@@ -57,6 +57,14 @@ SIGN_IN_CONNECT_SECONDS = 5
 SIGN_IN_TIMEOUT = (SIGN_IN_CONNECT_SECONDS, http_session.DEFAULT_TIMEOUT)
 # Microsoft's Fabric sign-in app (Fabric CLI's AUTH_DEFAULT_CLIENT_ID): no app registration needed.
 MICROSOFT_CLIENT_ID = "5814bfb4-2705-4994-b8d6-39aabeb5eaeb"
+# Microsoft's Azure CLI sign-in app (``az login``): also Microsoft's own public app, no app registration. Microsoft
+# pre-authorized it for Azure SQL and Azure Data Explorer, which the Fabric CLI app isn't (AADSTS65002, live runs
+# 2026-10-30 and 2026-12-07), so with the default sign-in, warehouse queries and Monitoring get their tokens from it,
+# for the same account. Fabric's own docs use this app's tokens for both (dbt-fabric, query telemetry), and a tenant
+# warehouse run accepted one (docs/warehouse.md). It signs in through Windows (WAM) too: Microsoft registered its
+# broker redirect.
+AZURE_CLI_CLIENT_ID = "04b07795-8ddb-461a-bbee-02f9e1bf7b46"
+MICROSOFT_APPS = frozenset({MICROSOFT_CLIENT_ID, AZURE_CLI_CLIENT_ID})
 
 # How long a browser sign-in may stay open before the call gives up (the person can sign in again).
 # Windows sign-in (WAM) takes no limit; it returns when its window is closed.
@@ -129,6 +137,19 @@ def resource_of(scope: str) -> str:
     head, _, last = path.rpartition("/")
     path = head if last else path
     return f"{parts.scheme}://{parts.netloc}{path}"
+
+
+def _token_claims(token: str) -> dict[str, Any]:
+    """The claims of a JWT access token, unverified: only to tell which account Entra issued it for. {} when it
+    isn't a JWT."""
+    import base64
+    import json
+    try:
+        body = token.split(".")[1]
+        claims = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
+    except (IndexError, ValueError):
+        return {}
+    return claims if isinstance(claims, dict) else {}
 
 
 def default_scope(scopes: list[str]) -> str:
@@ -527,7 +548,12 @@ class Authenticator:
         # its sessions revoked, and Entra may issue longer-lived tokens that can be ended that way.
         self.continuous_access = continuous_access
         capabilities = {"client_capabilities": ["CP1"]} if continuous_access else {}
-        self.microsoft = self.client_id == MICROSOFT_CLIENT_ID  # no app registration
+        self.microsoft = self.client_id in MICROSOFT_APPS  # no app registration
+        # With the default sign-in: the Azure CLI app's sign-in for Azure SQL and Kusto, made on first use (_companion).
+        self._service_auth: Authenticator | None = None
+        self._service_auth_lock = threading.Lock()
+        self.login_hint = ""  # the account a sign-in window starts with; only the companion sets it
+        self.account_home = ""  # the companion's: only this saved account's tokens (home_account_id), never another's
         self.cache_path = cache_path or default_cache_path()
         self.interactive = interactive  # False for scheduled runs: nobody is there to sign in
         self._short_lived = False  # the tenant issues tokens with less than STORAGE_MIN_SECONDS to live
@@ -569,6 +595,13 @@ class Authenticator:
         """What to ask for: the narrow scopes for an organization's own app; for Microsoft's app,
         whose access Microsoft sets, the resource's /.default."""
         return [default_scope(scopes)] if self.microsoft else scopes
+
+    def _accounts(self) -> list[dict[str, Any]]:
+        """The saved accounts to take tokens for: all of them, or with ``account_home`` set, only that one."""
+        accounts = self.app.get_accounts()
+        if self.account_home:
+            return [a for a in accounts if a.get("home_account_id") == self.account_home]
+        return accounts
 
     def _save(self, force: bool = False) -> None:
         """Each change is written as it's made (SharedTokenCache). This writes what is left: a plain
@@ -639,7 +672,7 @@ class Authenticator:
         scopes = self.scopes_for(scopes)
         result = None
         why: dict = {}
-        accounts = self.app.get_accounts()
+        accounts = self._accounts()
         if accounts:
             result = self._silent(scopes, accounts[0], refusal=why)
             if (result and "access_token" in result and not self._short_lived
@@ -681,7 +714,7 @@ class Authenticator:
         A refusal in BLOCKED_CODES is answered again without a window."""
         with self._sign_in_lock:
             why: dict = {}
-            accounts = self.app.get_accounts()
+            accounts = self._accounts()
             if accounts and not self._ended():
                 done = self._silent(scopes, accounts[0], refusal=why)
                 if done and "access_token" in done and done["access_token"] != refused:
@@ -694,6 +727,8 @@ class Authenticator:
             more = {"claims_challenge": asked} if isinstance(asked, str) and asked else {}
             with self._end_lock:
                 self._windows += 1
+            if self.login_hint:
+                more["login_hint"] = self.login_hint
             if self.broker:  # Windows sign-in returns when its window is closed
                 result = self.app.acquire_token_interactive(scopes, parent_window_handle=_window_handle(), **more)
             else:
@@ -745,7 +780,7 @@ class Authenticator:
         when no new one can be had silently, the person signs in again (the app), or SignInRequired
         says to (headless). ``claims``: the API's claims challenge (claims.py), sent to Entra with the
         refresh and, if a person must step in, to the sign-in window."""
-        accounts = self.app.get_accounts()
+        accounts = self._accounts()
         why: dict = {}
         fresh = (self._silent(self.scopes_for(scopes), accounts[0], force_refresh=True, refusal=why, claims=claims)
                  if accounts else None)
@@ -781,7 +816,7 @@ class Authenticator:
 
     def silent_token(self, scopes: list[str]) -> str | None:
         """A token for scopes the user has already consented to, without any prompt; None otherwise."""
-        accounts = self.app.get_accounts()
+        accounts = self._accounts()
         result = self._silent(self.scopes_for(scopes), accounts[0]) if accounts else None
         self._save()
         if result and "access_token" in result:
@@ -804,18 +839,84 @@ class Authenticator:
         return self._service_token(KUSTO_SCOPES, "warehouse Monitoring", "Azure Data Explorer")
 
     def _service_token(self, scopes: list[str], feature: str, api: str) -> str:
-        """WR-791: a token for a service Microsoft's Fabric sign-in app isn't pre-authorized for. Entra refuses it
-        with AADSTS65002, which Windows sign-in reports as Status_IncorrectConfiguration (live runs 2026-10-30 and
-        2026-12-07), so the refusal names the feature and the one fix: the organization's own app registration."""
-        try:
+        """A token for Azure SQL or Kusto. With the default sign-in, Microsoft's Fabric CLI app isn't pre-authorized
+        for either: Entra refuses it with AADSTS65002, which Windows sign-in reports as Status_IncorrectConfiguration
+        (WR-791, live runs 2026-10-30 and 2026-12-07). So the token comes from Microsoft's Azure CLI app instead,
+        for the account signed in, with no app registration. An organization's own app asks for itself, as before.
+        If the Azure CLI app is refused too (a policy blocking Microsoft's developer tools), the refusal names the
+        feature and the remaining fix: the organization's own app registration."""
+        if self.client_id != MICROSOFT_CLIENT_ID:
             return self._token(scopes)
+        try:
+            return self._companion()._same_account_token(scopes, self)
         except SignInError as exc:
-            if not self.microsoft or not _NOT_PREAUTHORIZED.search(str(exc)):
+            if not _NOT_PREAUTHORIZED.search(str(exc)) and exc.code not in BLOCKED_CODES:
                 raise
-            raise SignInError("AADSTS65002", f"Your organization's own sign-in app is needed for {feature}. Microsoft's "
-                              f"Fabric sign-in, which KratosForge uses by default, isn't allowed a token for {api}. "
+            raise SignInError(exc.code if exc.code in BLOCKED_CODES else "AADSTS65002",
+                              f"Your organization's own sign-in app is needed for {feature}. Microsoft's sign-in "
+                              f"apps, which KratosForge uses by default, weren't allowed a token for {api}. "
                               f"An admin can register one with {api} user_impersonation (docs/permissions.md).",
                               exc.error) from exc
+
+    def _companion(self) -> Authenticator:
+        """The Azure CLI app's sign-in, sharing this one's saved-sign-in file, organization and settings, and
+        limited to the account signed in here."""
+        with self._service_auth_lock:
+            if self._service_auth is None:
+                more: dict[str, Any] = {"tenant": self.tenant} if self.tenant else {}
+                self._service_auth = Authenticator(AZURE_CLI_CLIENT_ID, cache_path=self.cache_path,
+                                                   interactive=self.interactive,
+                                                   continuous_access=self.continuous_access, **more)
+            accounts = self.app.get_accounts()
+            self._service_auth.account_home = (accounts[0].get("home_account_id") or "") if accounts else ""
+            self._service_auth.login_hint = self.signed_in_user() or ""
+            return self._service_auth
+
+    def _same_account_token(self, scopes: list[str], main: Authenticator) -> str:
+        """A token from this (companion) sign-in, refused unless Entra issued it to the same user in the same
+        organization as ``main``'s Fabric token (a guest has its host organization's id in both): a Windows sign-in
+        window could otherwise hand back another work account on the PC. Fails closed: with no Fabric sign-in the
+        person signs in to Fabric first, and a token whose user can't be read is refused."""
+        fabric = main.silent_token(FABRIC_SCOPES) or main.fabric_token()
+        want = _token_claims(fabric)
+        if not want.get("oid"):
+            raise SignInError("wrong_account", "Sign in to Fabric first, then try again.")
+        accounts = main.app.get_accounts()
+        self.account_home = (accounts[0].get("home_account_id") or "") if accounts else self.account_home
+        self.login_hint = main.signed_in_user() or self.login_hint
+        before = {a.get("home_account_id") for a in self.app.get_accounts()}
+        token = self._token(scopes)
+        got = _token_claims(token)
+        if not (isinstance(got.get("oid"), str) and isinstance(got.get("tid"), str)
+                and got["oid"].lower() == str(want["oid"]).lower()
+                and got["tid"].lower() == str(want.get("tid") or "").lower()):
+            self._drop_other_accounts(before)
+            raise SignInError("wrong_account", "Sign in to the warehouse with the same account KratosForge is "
+                              f"signed in with ({main.signed_in_user() or 'your work account'}).")
+        return token
+
+    def _drop_other_accounts(self, before: set[Any]) -> None:
+        """After a token for the wrong account: drop what this sign-in saved for any account but ``account_home``,
+        so the saved file holds no tokens of it: an account it brought is removed whole, and of one already
+        there (signed in some other way) only this app's tokens."""
+        try:
+            with self.cache.locked() as outer:
+                for account in list(self.app.get_accounts()):
+                    home = account.get("home_account_id") or ""
+                    if not home or home == self.account_home:
+                        continue
+                    if home not in before:
+                        self.cache.forget(home)
+                        continue
+                    for kind in (self.cache.CredentialType.ACCESS_TOKEN, self.cache.CredentialType.REFRESH_TOKEN):
+                        query = {"home_account_id": home, "client_id": self.client_id}
+                        for entry in list(msal.TokenCache.search(self.cache, kind, query=query)):
+                            msal.TokenCache.modify(self.cache, kind, entry)
+                if outer:
+                    self.cache.write()
+        except OSError as exc:  # still refused: the token isn't handed out
+            self.cache.forget_changes()
+            _log.warning("Couldn't drop the other account's sign-in from the saved file: %s", describe(exc))
 
     def sign_out(self) -> None:
         """Every account and its tokens, removed in one change under the cache's lock, so a token

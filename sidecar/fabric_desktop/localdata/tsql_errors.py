@@ -166,17 +166,17 @@ _TWICE = re.compile(r'^Binder Error: Ambiguous reference to table "(?P<alias>[^"
 # WR-809: DuckDB's text when a check the translator gave a column fails: a VARCHAR(n)'s length (WR-717) or a
 # datetime2(n)'s or time(n)'s digits (WR-800). The words are the error() message inside it, which DuckDB repeats at
 # the end; only those two kinds are shown alone.
-_CHECKED = re.compile(r"^Constraint Error: CHECK constraint failed on table .*? with expression CHECK\(.*\) "
-                      r"\(Error: (?P<words>[^\n]+)\)\s*$")
-_OWN_CHECK = re.compile(r"^(String or binary data would be truncated in table '.*', column '.*'\.|The column '.*' is "
-                        r"(datetime2|time)\([0-9]\), which keeps (?:[0-9] digits?|no digits) of a second, .*)$")
+_CHECKED = re.compile(r"Constraint Error: CHECK constraint failed on table .*? with expression CHECK\(.*\) "
+                      r"\(Error: (?P<words>[^\n]+)\)\s*")
+_OWN_CHECK = re.compile(r"(String or binary data would be truncated in table '.*', column '.*'\.|The column '.*' is "
+                        r"(datetime2|time)\([0-9]\), which keeps (?:[0-9] digits?|no digits) of a second, .*)")
 
 
 def warehouse(message: str, sql: str, kind: str) -> str | None:
     """SQL Server's message for DuckDB's ``message`` from statement ``sql`` of ``kind``, or None when there isn't
     one that's certain."""
     first = message.strip().split("\n", 1)[0]
-    if (checked := _CHECKED.match(first)) and _OWN_CHECK.match(checked["words"]):
+    if (checked := _CHECKED.fullmatch(first)) and _OWN_CHECK.fullmatch(checked["words"]):
         return checked["words"]  # WR-809: a check CREATE TABLE added, in its own words, not DuckDB's CHECK text
     if first.startswith(_RAISED) and (numbered(own := message.strip()[len(_RAISED):]) != own
                                       or own.startswith(_REFUSED)):

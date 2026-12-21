@@ -112,7 +112,8 @@ def code_checks(folder: str | Path, seconds: float = CODE_SECONDS) -> list[dict[
                                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             except subprocess.TimeoutExpired:
                 return [_check("code", "refused", [{"level": "error", "text": (
-                    f"The save gate and the project's tests ran past {seconds:g} seconds and were stopped.")}],
+                    f"The save gate and the project's tests ran past {seconds:g} seconds and were stopped. Find the slow "
+                    "test in the run's log, or split the tests, then push again.")}],
                     "couldn't check", started)]
         got = _child_result(out) if done.returncode == 0 else None
         if got is None:

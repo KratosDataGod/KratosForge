@@ -7,11 +7,13 @@ dict that notes any change made without the lock held; a full run must note none
 
 from __future__ import annotations
 
+import time
 from typing import Any
 
 from fabric_desktop.orchestration import loads
 from fabric_desktop.orchestration import runner as R
-from fabric_desktop.orchestration.runner import PipelineRun
+from fabric_desktop.orchestration.activities import default_registry
+from fabric_desktop.orchestration.runner import ActivityFailed, PipelineRun
 
 from test_pipeline_runs import act, fail, pipeline, wait
 
@@ -80,3 +82,24 @@ def test_the_watch_sees_a_change_made_without_the_lock(monkeypatch):
     rec = r._record(r.pipeline.activities[0], "", None, "succeeded")
     rec["output"] = 1
     assert unlocked == ["W: set output"]
+
+
+def test_an_until_timeout_and_an_adapter_crash_change_records_under_the_lock(monkeypatch):
+    unlocked = _watched_records(monkeypatch)
+    adapter = default_registry().get("Wait").adapter
+
+    def fails_after_the_until_s_timeout(activity, ctx):
+        time.sleep(1.5)
+        raise ActivityFailed("no", "E")
+    monkeypatch.setattr(adapter, "execute", fails_after_the_until_s_timeout)
+    # stopped by the Until's timeout, not by a failure of its own: the error is dropped and it ends cancelled
+    text = pipeline(act("U", "Until", expression="@false", timeout="0.00:00:01", activities=[wait("Late")]))
+    rows = {a["name"]: a for a in PipelineRun(loads(text), wait_scale=0).run().to_json()["activities"]}
+    assert rows["Late"]["state"] == "cancelled" and "error" not in rows["Late"]
+
+    def crash(activity, ctx):
+        raise RuntimeError("bug")
+    monkeypatch.setattr(adapter, "execute", crash)
+    r = PipelineRun(loads(pipeline(wait("W"))), wait_scale=0).run()
+    assert r.to_json()["activities"][0]["error"]["errorCode"] == "LocalAdapterError"
+    assert unlocked == []

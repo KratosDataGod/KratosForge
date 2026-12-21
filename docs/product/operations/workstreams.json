@@ -44,7 +44,8 @@
       ],
       "backlog": [
         "PB-073",
-        "PB-085"
+        "PB-085",
+        "PB-147"
       ],
       "dependencies": [
         "PB-015 needs PB-012 accepted (Spark API matrix, In review)"
@@ -52,11 +53,10 @@
       "blockers": [
         "PB-015 live Prove run waits on Chris's yes (state kept in the backlog; its issue is closed until approved)",
         "DuckDB for OneLake writes: route decision card with Chris (DuckDB 2 opt-in recommended); the DuckDB 2 pin move and any local test of the extension wait on it",
-        "Delta compatibility profile thread: the default-profile decision is with Chris",
-        "PB-147 stateful streaming on this PC (WR-1104) is reserved until Chris taps it"
+        "Delta compatibility profile thread: the default-profile decision is with Chris"
       ],
       "last_completed": "Week of 12-14: WR-929 (#3955), WR-198 (#3947), WR-931 (#3967), WR-932 (#3977), WR-199 (#4035), WR-933 (#4039), WR-934 (#4044), WR-937 to WR-939 (#4060), WR-1050 (#4041), WR-1060 (#4067), WR-1004 tests (#4033). Week of 12-07: WR-184 and WR-185 deltalake 1.7 support, WR-180 to WR-197 Spark SQL fixes (Local and Local engine B), WR-920 to WR-926 (#3883, #3909, #3911, #3915, #3918, #3923, #3944), WR-930 a user's coalesce around count_if. Week of 11-30: WR-146 follow-up (#3538), WR-152 bounded memory and spill outside OneDrive (#3521), WR-182 MERGE commits on one version (#3741). Week of 11-23: WR-140 every DataFrame method checked (#3451), WR-141 shift of a shift and sha2 (#3220, #3372), WR-142 join keys first (#3262), pandas_udf numbers (#3190), eqNullSafe (#3387), DDL schemas (#3393), MERGE on deletion-vector tables (#3464). Week of 11-16: WR-122 (#3074), WR-121 (#2972), WR-120 (#2995, #3073), WR-119 (#2980), WR-118 (#2973), WR-117 (#2966), WR-116 (#2933, #3031, #3120), WR-115 (#2900), WR-114 (#2896), WR-112 and WR-113 (#2894), WR-111 (#2886), WR-110 (#2873, #2879), WR-109 (#2864), WR-108 (#2857), WR-107 (#2851), WR-106 (#2846), WR-105 (#2772), WR-104 (#2753), WR-103 (#2754); also Spark follow-ups #3132, #3150, #3151, local files out of OneDrive (#3191). Earlier: WR-101 (#2273, #2277), WR-102 (#2329, #2350)",
-      "next_action": "WR-1150 and WR-1151 (#4109, DuckDB 1.x parity, the shipping engine) and WR-833/834 (#4110) are in review. #4084 (WR-1061, WR-1062) merges next, then WR-1069, WR-1065 and WR-1152 open in that order (they stack on it). Local engine B: fix #4077 (WR-1051) for Security's hold and Parallel's 8.2, then #4081 (WR-1052), WR-1053, WR-1054. Next free ids WR-1153 (Local) and WR-1055 (Local engine B)."
+      "next_action": "WR-1150 and WR-1151 (#4109, DuckDB 1.x parity, the shipping engine) and WR-833/834 (#4110) are in review. #4084 (WR-1061, WR-1062) merges next, then WR-1069, WR-1065 and WR-1152 open in that order (they stack on it). Local engine B: fix #4077 (WR-1051) for Security's hold and Parallel's 8.2, then #4081 (WR-1052), WR-1053, WR-1054. PB-147 stateful streaming on this PC (WR-1104) is approved to plan and build after the wrong-answer fixes; a new screen needs its own mockup and card. Next free ids WR-1153 (Local) and WR-1055 (Local engine B)."
     },
     {
       "key": "fabric",

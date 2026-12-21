@@ -1352,17 +1352,19 @@ function renderQuery() {
   const monitor = wh && p.whMonitor?.key === sqlRefKey(ref) ? p.whMonitor : null;
   const monitorOn = !!(monitor && p.whMonitorShown);
   // A tablist holds only tabs (#905): each wrapper is presentational, and its × is for the mouse; with the
-  // keyboard, Delete on the tab closes it. New query sits beside the list, not in it.
+  // keyboard, Delete on the tab closes it and F2 renames it (as double-click). New query sits beside the list, not in it.
   // Delete and × ask first when the query has SQL of its own (keyClose); after Delete, focus goes to the tab now selected.
   const sqlTab = (cls, on, label, iconName, select, close, extra = {}, keyClose = close, mark = null) => h("div", { class: `sql-tab${cls}${on ? " on" : ""}`, role: "none" },
     h("button", { class: "name", role: "tab", "aria-selected": String(on), onclick: select,
-      ...(close ? { "aria-keyshortcuts": "Delete", onkeydown: async (e) => {
-        if (e.key !== "Delete") return;
+      ...(close || extra.rename ? { "aria-keyshortcuts": [close ? "Delete" : null, extra.rename ? "F2" : null].filter(Boolean).join(" "), onkeydown: async (e) => {
+        // F2 renames the query, as double-click does, for the keyboard.
+        if (e.key === "F2" && extra.rename && !e.shiftKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); extra.rename(); return; }
+        if (e.key !== "Delete" || !close) return;
         e.preventDefault();
         if (await keyClose() === false) return;
         document.querySelector(".sql-tabs [aria-selected=true]")?.focus();
       } } : {}),
-      ...extra }, icon(iconName, 14), label, mark),
+      ...(extra.rename ? { ondblclick: extra.rename } : {}), ...(({ rename, ...rest }) => rest)(extra) }, icon(iconName, 14), label, mark),
     close ? h("button", { class: "close", "aria-hidden": "true", tabindex: "-1", title: `Close ${label} (Delete)`, onclick: () => keyClose() }, "×") : null);
   p.dirtyDots = p.tabs.filter((t) => t.disk).map((t) => [t, h("span", { class: "sql-dirty", title: "Not saved to the file", "aria-label": "not saved", hidden: !sqlDiskDirty(t) })]);
   const dotFor = (t) => p.dirtyDots.find(([x]) => x === t)?.[1] || null;
@@ -1371,9 +1373,10 @@ function renderQuery() {
       p.tabs.map((t, i) => sqlTab("", i === p.active && !compareOn && !monitorOn, t.name, "code",
         () => { p.active = i; p.whCompareShown = p.whMonitorShown = false; renderQuery(); },
         p.tabs.length > 1 ? () => closeTab(i) : null,
-        { ondblclick: async () => {
+        { rename: async () => {
           const name = await askText("Rename query", "Name", t.name, "Rename");
           if (name) { t.name = name; saveQueryTabs(); renderQuery(); }
+          document.querySelector(".sql-tabs [aria-selected=true]")?.focus();
         } },
         async () => {
           if (t.disk) {
@@ -1866,7 +1869,13 @@ function renderQuery() {
   const asideView = wh ? (["queries", "history", ...(whProj ? ["project"] : [])].includes(p.whAside) ? p.whAside : "explorer")
     : lhViews.includes(p.whAside) ? p.whAside : "explorer";
   const asideTab = (id, label) => h("button", { role: "tab", class: `sql-view${asideView === id ? " on" : ""}`, "aria-selected": String(asideView === id),
-    onclick: () => { p.whAside = id; renderQuery(); } }, label);
+    onclick: (e) => {
+      // Drawn afresh, the page puts focus in the editor: a tab chosen from the keyboard keeps it.
+      const kb = !!e.currentTarget.closest("[role=tablist]")?.contains(document.activeElement);  // Enter, or an arrow from a sibling tab
+      p.whAside = id;
+      renderQuery();
+      if (kb) document.querySelector(`.sql-explorer [role=tablist] [data-aside="${id}"]`)?.focus();
+    }, "data-aside": id }, label);
   p.whRedraw = wh ? () => { whTree.draw(); whSaved.draw(); whRuns.draw(); whProj?.draw(); if (here()) editor.refresh(); }
     : savedOn ? () => { whSaved.draw(); if (here()) editor.refresh(); } : null;
   const lhSaveButtons = () => savedOn ? [
@@ -1968,6 +1977,7 @@ registerShortcuts("SQL query", [
   { keys: ["F2", "Shift+F2"], label: "In the editor: go to the next or previous bookmark", when: () => state.view === "query" },
   { keys: ["Ctrl+Shift+F2"], label: "In the editor: remove every bookmark", when: () => state.view === "query" },
   { keys: ["Delete"], label: "On a query tab: close it (asks first when it has SQL of its own)", when: () => !!document.querySelector(".sql-tabs") },
+  { keys: ["F2"], label: "On a query tab: rename it", when: () => !!document.querySelector(".sql-tabs") },
 ]);
 
 // Ctrl+R on the SQL page hides or shows the results pane wherever focus is (the editor handles it itself

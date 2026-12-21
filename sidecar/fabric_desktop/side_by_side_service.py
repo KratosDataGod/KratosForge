@@ -149,19 +149,32 @@ class SideBySideMixin:
     # ---- what the app calls
 
     def side_by_side_writes(self, cells: list[dict[str, Any]], name: str = "",
-                            lakehouse_ref: dict[str, str] | None = None) -> dict[str, Any]:
+                            lakehouse_ref: dict[str, str] | None = None, location_ref: dict[str, str] | None = None,
+                            workspace: dict[str, str] | None = None) -> dict[str, Any]:
         """The tables a side-by-side run writes for real, twice (once per side), read from the code.
         ``unknown`` is True when a cell does something reading can't follow (exec, %run, import *) or
         writes a table whose name is worked out when it runs. For a TPC-H benchmark notebook ``name``, the
         tables its parameters (with the Parameters bar's values) name are listed instead of its computed
-        names, so the list is complete; when they can't be read it stays unknown (WR-831). With
-        ``lakehouse_ref``, ``prod`` names its workspace when that is marked Prod: side_by_side_start then
-        needs that name typed, for both sides (WR-832)."""
+        names, so the list is complete; when they can't be read it stays unknown (WR-831). Takes what
+        side_by_side_start takes for where it runs: ``prod`` names the workspace side_by_side_start will
+        ask a typed name for, the lakehouse's or the one it publishes to, when one is marked Prod, so the
+        app asks for it before starting (WR-832)."""
         writes = self._sbs_listed_writes(cells, name)
-        ws = (lakehouse_ref or {}).get("workspace_id") or ""
-        if ws and self._prod_marked(ws):  # type: ignore[attr-defined]
-            writes["prod"] = {"workspace_id": ws, "workspace_name": self._sbs_workspace_name(ws)}
+        ref = lakehouse_ref or location_ref
+        try:
+            ws = self._publish_workspace(name, ref, workspace) if name else {}  # type: ignore[attr-defined]
+        except ValueError:  # no workspace to publish to yet: start says so
+            ws = {}
+        marked = self._sbs_prod_marked(ref, ws)
+        if len(marked) == 1:
+            (given,) = marked.values()
+            writes["prod"] = {"workspace_id": given, "workspace_name": self._sbs_workspace_name(given)}
         return writes
+
+    def _sbs_prod_marked(self, lakehouse_ref: dict[str, str] | None, ws: dict[str, str] | None) -> dict[str, str]:
+        """The Prod-marked workspaces among the lakehouse's and the publish workspace, by lowercase id."""
+        ids = {(r.get("workspace_id") or "") for r in (lakehouse_ref or {}, ws or {})}
+        return {i.lower(): i for i in ids if i and self._prod_marked(i)}  # type: ignore[attr-defined]
 
     def _sbs_workspace_name(self, workspace_id: str) -> str:
         """The name to type for a Prod workspace, as Fabric lists it (never the caller's copy), else its id."""
@@ -304,8 +317,7 @@ class SideBySideMixin:
         the lakehouse's workspace nor the publish workspace is marked Prod. PermissionError (nothing ran)
         when one is and the name typed isn't its name exactly."""
         from .lakehouse import ProdConfirmNeeded
-        ids = {(ref.get("workspace_id") or "") for ref in (lakehouse_ref or {}, ws or {})}
-        marked = {i.lower(): i for i in ids if i and self._prod_marked(i)}  # type: ignore[attr-defined]
+        marked = self._sbs_prod_marked(lakehouse_ref, ws)
         if not marked:
             return frozenset()
         if len(marked) > 1:
@@ -316,8 +328,8 @@ class SideBySideMixin:
         shown = self._sbs_workspace_name(given)  # resolved here, so a caller can't supply both halves
         if confirm_name != shown:
             what = f"writes {len(tables)} table{'s' if len(tables) != 1 else ''}" if tables else "runs"
-            raise ProdConfirmNeeded(f"Side by side {what} in {shown}, a Prod workspace, on this PC and then in Fabric, "
-                                    f"so nothing ran without its name. Start it again and type {shown} when it asks.")
+            raise ProdConfirmNeeded(f"Side by side {what} in {shown}, a Prod workspace, on this PC and then in Fabric. "
+                                    f"Nothing ran because its name wasn't typed. Start it again and type {shown} when it asks.")
         return frozenset({workspace_id})
 
     def side_by_side_status(self, id: str) -> dict[str, Any]:

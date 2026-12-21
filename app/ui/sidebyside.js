@@ -136,8 +136,9 @@ async function addBenchmarkNotebooks() {
 // A notebook that writes no tables still asks, as the Fabric run uses capacity.
 // Resolves to the confirmation the engine needs, or null when they cancel.
 async function confirmSbsWrites(nb) {
-  const p = notebookPayload();
-  const writes = await attempt(() => rpc("side_by_side_writes", { cells: p.cells, name: p.name, lakehouse_ref: p.lakehouse_ref }),
+  const p = publishPayload();
+  const writes = await attempt(() => rpc("side_by_side_writes", { cells: p.cells, name: p.name, lakehouse_ref: p.lakehouse_ref,
+    location_ref: p.location_ref, workspace: p.workspace }),
     "Could not check the notebook");
   if (!writes) return null;
   const confirm = { confirm_writes: writes.tables, confirm_unknown: writes.unknown };

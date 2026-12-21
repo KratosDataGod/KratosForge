@@ -47,6 +47,14 @@ class Host(Starter):
     def _prod_marked(self, workspace_id):
         return str(workspace_id).lower() in self.prod
 
+    def _publish_workspace(self, name, ref, workspace=None):
+        # cloud_service._publish_workspace for an unsaved notebook: the workspace picked, else the lakehouse's.
+        if workspace and workspace.get("workspace_id"):
+            return {"workspace_id": workspace["workspace_id"], "workspace_name": workspace.get("workspace_name", "")}
+        if ref and ref.get("workspace_id"):
+            return {"workspace_id": ref["workspace_id"], "workspace_name": ref.get("workspace_name", "")}
+        raise ValueError(f"Pick a workspace to publish {name} to.")
+
     def _bar_parameters(self, name, cs):
         if isinstance(self.bar, Exception):
             raise self.bar
@@ -144,7 +152,7 @@ def test_a_prod_lakehouse_waits_for_its_name_exactly(tmp_path, typed):
     ref = LAKEHOUSE | {"workspace_name": "Sales Prod"}
     names = {"w": "Sales Prod"}
     with pytest.raises(ProdConfirmNeeded, match="writes 22 tables in Sales Prod, a Prod workspace, on this PC and then "
-                                                "in Fabric, so nothing ran without its name. Start it again and type Sales Prod when it asks."):
+                                                "in Fabric. Nothing ran because its name wasn't typed. Start it again and type Sales Prod when it asks."):
         Host(tmp_path / "app", prod=["w"], names=names)._sbs_prod_allowance(ref, {"workspace_id": "w"}, ["t"] * 22, typed)
 
 
@@ -175,6 +183,22 @@ def test_publishing_into_a_prod_workspace_asks_for_that_workspaces_name(tmp_path
     with pytest.raises(ProdConfirmNeeded, match="type Publish Prod when it asks"):
         h._sbs_prod_allowance(LAKEHOUSE, ws, [], "")
     assert h._sbs_prod_allowance(LAKEHOUSE, ws, [], "Publish Prod") == frozenset({"pub"})
+
+
+def test_writes_ask_for_the_publish_workspace_name_when_only_it_is_prod(tmp_path):
+    # UX on #4113: start checks the publish workspace too, so the app must be told to ask for its name,
+    # from where start reads it: the workspace passed, or the lakehouse from the repository's locations.
+    h = Host(tmp_path / "app", prod=["pub"], names={"pub": "Publish Prod"})
+    cs = cells(BENCHMARK_NOTEBOOK)
+    ws = {"workspace_id": "pub", "workspace_name": "what the caller says"}
+    assert h.side_by_side_writes(cs, BENCHMARK_NOTEBOOK, LAKEHOUSE, workspace=ws)["prod"] == {
+        "workspace_id": "pub", "workspace_name": "Publish Prod"}
+    assert "prod" not in h.side_by_side_writes(cs, BENCHMARK_NOTEBOOK, LAKEHOUSE)
+    located = LAKEHOUSE | {"workspace_id": "pub"}
+    assert h.side_by_side_writes(cs, BENCHMARK_NOTEBOOK, None, location_ref=located)["prod"]["workspace_id"] == "pub"
+    # Two Prod workspaces: no prompt can allow both; start refuses with why.
+    both = Host(tmp_path / "b", prod=["w", "pub"])
+    assert "prod" not in both.side_by_side_writes(cs, BENCHMARK_NOTEBOOK, LAKEHOUSE, workspace=ws)
 
 
 def test_two_different_prod_workspaces_cant_be_allowed_by_one_name(tmp_path):

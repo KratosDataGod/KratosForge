@@ -1,0 +1,23 @@
+from pyspark.sql import functions as F
+
+existing = {{source|py_ident}}.columns
+columns = {{columns|py}}
+new_column = {{new_column|py}}
+if not new_column:
+    raise ValueError("The new column needs a name. Type one in New column name.")
+# Spark and DuckDB match column names without regard to case, so "A" would replace "a".
+if new_column.lower() in {c.lower() for c in existing}:
+    raise ValueError(f"There's already a column named {new_column!r}, since names here ignore case. Pick another name for the new column.")
+kinds = dict({{source|py_ident}}.dtypes)
+for name in columns:
+    kind = kinds[name]
+    if kind not in {"string", "tinyint", "smallint", "int", "bigint"}:
+        raise TypeError(f"Column {name!r} is {kind}, which isn't text or whole numbers. Convert it to text first.")
+
+parts = [F.col("`" + c.replace("`", "``") + "`").cast("string") for c in columns]
+joined = F.concat_ws({{separator|py}}, *parts)
+{% if all_missing == "missing" %}any_part = parts[0].isNotNull()
+for part in parts[1:]:
+    any_part = any_part | part.isNotNull()
+joined = F.when(any_part, joined)
+{% endif %}{{output_name|py_ident}} = {{source|py_ident}}.withColumn(new_column, joined)

@@ -1,0 +1,16 @@
+import polars as pl
+
+target = {{target|py}}
+repeated = sorted({n for n in target if target.count(n) > 1})
+if repeated:
+    raise ValueError(f"These target columns are listed more than once: {repeated}")
+existing = {{source|py_ident}}.columns
+missing = [c for c in target if c not in existing]
+extra = [c for c in existing if c not in target]
+{{metrics_name|py_ident}} = {"missing": missing, "extra": extra}
+print({{metrics_name|py_ident}})
+{% if missing == "error" %}if missing:
+    raise ValueError(f"The data doesn't have these target columns: {missing}")
+{% endif %}{% if extra == "error" %}if extra:
+    raise ValueError(f"The data has columns the target doesn't: {extra}")
+{% endif %}{{output_name|py_ident}} = {{source|py_ident}}.select([pl.col(c) if c in existing else pl.lit(None, dtype=pl.String).alias(c) for c in target])

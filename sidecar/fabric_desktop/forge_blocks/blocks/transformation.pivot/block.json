@@ -1,0 +1,167 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "transformation.pivot",
+  "version": "1.0.0",
+  "name": "Pivot values into columns",
+  "description": "Turns the values you list from one column into columns of their own, such as one column per month, summarizing a measure for each, with the same columns in the same order on every engine.",
+  "category": "transformation",
+  "tags": [
+    "pivot",
+    "crosstab",
+    "wide",
+    "columns from values",
+    "matrix",
+    "transformation"
+  ],
+  "purpose": "Reports want months across and products down. Listing the values to turn into columns, instead of taking whatever the data has, keeps the output's columns stable from one run to the next.",
+  "learning_objectives": [
+    "Reshape long data into a wide table.",
+    "Fix the output columns by listing the values, so new data can't add surprise columns.",
+    "Count rows whose value wasn't listed."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "The long data."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output_name",
+      "kind": "dataframe",
+      "description": "One row per combination of the row columns, then one column per listed value."
+    },
+    {
+      "name": "metrics_name",
+      "kind": "dict",
+      "description": "rows, and unlisted_rows (rows whose value wasn't one of the listed values)."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "source",
+      "label": "Data",
+      "type": "dataframe",
+      "default": "df",
+      "help": "The DataFrame variable to pivot."
+    },
+    {
+      "name": "index",
+      "label": "Row columns",
+      "type": "columns",
+      "help": "One output row per combination of these."
+    },
+    {
+      "name": "pivot_column",
+      "label": "Values become columns from",
+      "type": "column",
+      "help": "The column whose values become column names, compared as text."
+    },
+    {
+      "name": "values",
+      "label": "Values to turn into columns",
+      "type": "texts",
+      "help": "Each becomes one column, in this order."
+    },
+    {
+      "name": "measure",
+      "label": "Measure",
+      "type": "column",
+      "help": "The column summarized in each cell."
+    },
+    {
+      "name": "summary",
+      "label": "Summary",
+      "type": "option",
+      "options": [
+        "sum",
+        "count",
+        "min",
+        "max"
+      ],
+      "default": "sum",
+      "help": "count gives 0 for an empty cell, and the others give missing."
+    },
+    {
+      "name": "output_name",
+      "label": "Result variable",
+      "type": "variable",
+      "default": "pivoted_df",
+      "help": "Name for the wide table."
+    },
+    {
+      "name": "metrics_name",
+      "label": "Metrics variable",
+      "type": "variable",
+      "default": "pivot_metrics",
+      "help": "Name for the counts."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "source": "sales",
+      "index": [
+        "product"
+      ],
+      "pivot_column": "quarter",
+      "values": [
+        "Q1",
+        "Q2",
+        "Q3",
+        "Q4"
+      ],
+      "measure": "revenue"
+    }
+  },
+  "expected_results": "pivoted_df has one row per product with Q1, Q2, Q3 and Q4 revenue columns.",
+  "error_handling": "Stops with ValueError when a listed value repeats or is already a row column's name, and TypeError when sum is asked of a measure that isn't a number.",
+  "limitations": [
+    "Values are compared as text after casting, so 1.0 and 1 differ for decimal columns.",
+    "Row order isn't guaranteed."
+  ],
+  "performance": "One grouped pass with one conditional summary per listed value; keep the list to dozens of values.",
+  "security": "Column names and values reach the code as quoted literals.",
+  "owner": "Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "transformation-pivot"
+  ],
+  "tests": [
+    {"name": "sum per quarter, empty cells and unlisted values", "config": {"source": "df", "index": ["p"], "pivot_column": "q", "values": ["Q2", "Q1"], "measure": "v"}, "inputs": {"df": {"columns": {"p": "string", "q": "string", "v": "int"}, "rows": [["a", "Q1", 1], ["a", "Q1", 2], ["a", "Q2", 5], ["b", "Q1", 7], ["b", "Q3", 9], ["c", "Q2", null]]}}, "expect": {"tables": {"pivoted_df": {"columns": ["p", "Q2", "Q1"], "rows": [["a", 5, 3], ["b", null, 7], ["c", null, null]]}}, "values": {"pivot_metrics": {"rows": 6, "unlisted_rows": 1}}}},
+    {"name": "count gives zero for empty cells", "config": {"source": "df", "index": ["p"], "pivot_column": "n", "values": ["1", "2"], "measure": "v", "summary": "count"}, "inputs": {"df": {"columns": {"p": "string", "n": "int", "v": "string"}, "rows": [["a", 1, "x"], ["a", 1, "y"], ["b", 2, "z"]]}}, "expect": {"tables": {"pivoted_df": {"columns": ["p", "1", "2"], "rows": [["a", 2, 0], ["b", 0, 1]]}}}},
+    {"name": "a repeated value is refused", "config": {"source": "df", "index": ["p"], "pivot_column": "q", "values": ["x", "x"], "measure": "v"}, "inputs": {"df": {"columns": {"p": "string", "q": "string", "v": "int"}, "rows": [["a", "x", 1]]}}, "expect": {"raises": "more than once"}},
+    {"name": "a value can't take a row column's name", "config": {"source": "df", "index": ["p"], "pivot_column": "q", "values": ["p"], "measure": "v"}, "inputs": {"df": {"columns": {"p": "string", "q": "string", "v": "int"}, "rows": [["a", "x", 1]]}}, "expect": {"raises": "already"}},
+    {"name": "sum of text is refused", "config": {"source": "df", "index": ["p"], "pivot_column": "q", "values": ["x"], "measure": "v"}, "inputs": {"df": {"columns": {"p": "string", "q": "string", "v": "string"}, "rows": [["a", "x", "1"]]}}, "expect": {"raises": "isn't a number"}}
+  ]
+}

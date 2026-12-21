@@ -1,0 +1,23 @@
+import polars as pl
+
+existing = {{source|py_ident}}.columns
+column = {{column|py}}
+flag_column = {{flag_column|py}}
+threshold = {{threshold|num}}
+if not flag_column:
+    raise ValueError("The flag column needs a name. Type one in Flag column name.")
+# Spark and DuckDB match column names without regard to case.
+if flag_column.lower() in {c.lower() for c in existing}:
+    raise ValueError(f"There's already a column named {flag_column!r}, since names here ignore case. Pick another name for the flag column.")
+kind = {{source|py_ident}}.schema[column]
+if not kind.is_numeric():
+    raise TypeError(f"Column {column!r} is {kind}, which isn't a number. Pick a number column, or convert it first.")
+values = {{source|py_ident}}[column].cast(pl.Float64)
+mean, std = values.mean(), values.std()
+spread = std if std is not None and std > 0 else None
+flag = (pl.col(column).cast(pl.Float64) - mean).abs() > threshold * spread if spread else pl.lit(False)
+{{output_name|py_ident}} = {{source|py_ident}}.with_columns(pl.when(pl.col(column).is_not_null()).then(flag).alias(flag_column))
+rows, checked = {{source|py_ident}}.height, values.count()
+outliers = int({{output_name|py_ident}}[flag_column].sum() or 0)
+{{metrics_name|py_ident}} = {"rows": rows, "checked": checked, "outliers": outliers, "mean": mean, "std": std}
+print({{metrics_name|py_ident}})

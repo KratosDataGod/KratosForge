@@ -1,0 +1,38 @@
+import duckdb
+
+column = {{column|py}}
+from_values = {{from_values|py}}
+to_values = {{to_values|py}}
+if len(from_values) != len(to_values):
+    raise ValueError(f"Codes and replacements must have the same length: {len(from_values)} codes, {len(to_values)} replacements.")
+repeated = sorted({v for v in from_values if from_values.count(v) > 1})
+if repeated:
+    raise ValueError(f"These codes are listed more than once: {repeated}")
+source = duckdb.sql({% pystr %}SELECT * FROM {{source|sql_ident}}{% endpystr %})
+column_type = str(dict(zip(source.columns, source.types))[column])
+if column_type != "VARCHAR":
+    raise TypeError(f"Column {column!r} is {column_type}, which isn't text.")
+
+# The codes and their replacements as two lists; list_position finds a code's place (1-based).
+checked = duckdb.sql({% pystr %}
+    SELECT *, list_position([{% for v in from_values sep ", " %}{{v|sql_str}}{% endfor %}], {{column|sql_ident}}) AS _pos
+    FROM source
+{% endpystr %})
+unmapped_codes = [r[0] for r in duckdb.sql({% pystr %}
+    SELECT DISTINCT {{column|sql_ident}} FROM checked WHERE {{column|sql_ident}} IS NOT NULL AND _pos IS NULL ORDER BY 1
+{% endpystr %}).fetchall()]
+rows, mapped_rows, missing = duckdb.sql({% pystr %}
+    SELECT count(*), count(_pos), count(*) FILTER (WHERE {{column|sql_ident}} IS NULL) FROM checked
+{% endpystr %}).fetchall()[0]
+{{metrics_name|py_ident}} = {"rows": rows, "mapped": mapped_rows, "missing": missing,
+    "unmapped": rows - mapped_rows - missing, "unmapped_codes": unmapped_codes[:20]}
+print({{metrics_name|py_ident}})
+{% if unmapped == "error" %}if unmapped_codes:
+    raise ValueError(f"{len(unmapped_codes)} codes in {column!r} aren't mapped: {unmapped_codes[:20]}")
+{% endif %}
+{{output_name|py_ident}} = duckdb.sql({% pystr %}
+    SELECT * EXCLUDE (_pos) REPLACE (
+        CASE WHEN _pos IS NOT NULL THEN [{% for v in to_values sep ", " %}{{v|sql_str}}{% endfor %}][_pos]{% if unmapped == "keep" %} ELSE {{column|sql_ident}}{% endif %} END AS {{column|sql_ident}}
+    )
+    FROM checked
+{% endpystr %})

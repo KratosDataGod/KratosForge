@@ -1,0 +1,173 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "transformation.join",
+  "version": "1.0.0",
+  "name": "Join two tables",
+  "description": "Joins two tables on key columns with the same names, keeps the left table's column order, refuses clashing column names, and stops by default when the right table repeats a key and would multiply rows.",
+  "category": "transformation",
+  "tags": [
+    "join",
+    "merge",
+    "lookup",
+    "left join",
+    "inner join",
+    "semi join",
+    "anti join",
+    "fan-out",
+    "transformation"
+  ],
+  "purpose": "A lookup table with one duplicate key silently doubles revenue. A join that checks the right side's keys first, counts what didn't match and never invents column names makes that mistake loud instead of expensive.",
+  "learning_objectives": [
+    "Choose inner, left, semi or anti join for the question being asked.",
+    "Check for duplicate keys before a join multiplies rows.",
+    "Know that missing keys never match."
+  ],
+  "inputs": [
+    {
+      "name": "left",
+      "kind": "dataframe",
+      "description": "The main table."
+    },
+    {
+      "name": "right",
+      "kind": "dataframe",
+      "description": "The table to join to it."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output_name",
+      "kind": "dataframe",
+      "description": "The joined rows: the left columns, then the right table's other columns (none for semi and anti)."
+    },
+    {
+      "name": "metrics_name",
+      "kind": "dict",
+      "description": "left_rows, right_rows, output_rows, left_unmatched and right_duplicate_keys."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "left",
+      "label": "Left table",
+      "type": "dataframe",
+      "default": "df",
+      "help": "The main DataFrame variable."
+    },
+    {
+      "name": "right",
+      "label": "Right table",
+      "type": "dataframe",
+      "default": "lookup_df",
+      "help": "The DataFrame variable to join."
+    },
+    {
+      "name": "keys",
+      "label": "Key columns",
+      "type": "columns",
+      "help": "Columns with the same name in both tables. Missing values never match."
+    },
+    {
+      "name": "how",
+      "label": "Join type",
+      "type": "option",
+      "options": [
+        "inner",
+        "left",
+        "semi",
+        "anti"
+      ],
+      "default": "left",
+      "help": "inner keeps matches, left keeps every left row, semi keeps left rows that match and anti keeps left rows that don't."
+    },
+    {
+      "name": "on_duplicate_keys",
+      "label": "When the right table repeats a key",
+      "type": "option",
+      "options": [
+        "error",
+        "allow"
+      ],
+      "default": "error",
+      "help": "error stops before rows are multiplied, and allow multiplies them (semi and anti never do)."
+    },
+    {
+      "name": "output_name",
+      "label": "Result variable",
+      "type": "variable",
+      "default": "joined_df",
+      "help": "Name for the joined data."
+    },
+    {
+      "name": "metrics_name",
+      "label": "Metrics variable",
+      "type": "variable",
+      "default": "join_metrics",
+      "help": "Name for the counts."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "left": "orders",
+      "right": "customers",
+      "keys": [
+        "customer_id"
+      ],
+      "how": "left"
+    }
+  },
+  "expected_results": "joined_df has every order with its customer's columns, missing where there's no customer; join_metrics counts orders without one.",
+  "error_handling": "Stops with ValueError when the tables share a column that isn't a key (rename one first), or when the right table repeats a key and on_duplicate_keys is error.",
+  "limitations": [
+    "Keys must have the same names in both tables. Rename first otherwise.",
+    "Key types should match, because engines differ on joining text to numbers.",
+    "Row order isn't guaranteed."
+  ],
+  "performance": "One join plus a duplicate check on the right keys and one count each; on Spark the join shuffles both tables unless the right one is small.",
+  "security": "Column names reach the code as quoted literals.",
+  "owner": "Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "transformation-join"
+  ],
+  "tests": [
+    {"name": "left join keeps every left row and counts the unmatched", "config": {"left": "a", "right": "b", "keys": ["k"]}, "inputs": {"a": {"columns": {"k": "int", "x": "string"}, "rows": [[1, "one"], [2, "two"], [null, "none"]]}, "b": {"columns": {"k": "int", "y": "string"}, "rows": [[1, "uno"], [null, "nada"], [3, "tres"]]}}, "expect": {"tables": {"joined_df": {"columns": ["k", "x", "y"], "rows": [[1, "one", "uno"], [2, "two", null], [null, "none", null]]}}, "values": {"join_metrics": {"left_rows": 3, "right_rows": 3, "output_rows": 3, "left_unmatched": 2, "right_duplicate_keys": 0}}}},
+    {"name": "inner join on two keys", "config": {"left": "a", "right": "b", "keys": ["k1", "k2"], "how": "inner"}, "inputs": {"a": {"columns": {"x": "int", "k1": "string", "k2": "int"}, "rows": [[10, "a", 1], [20, "a", 2]]}, "b": {"columns": {"k2": "int", "k1": "string", "y": "float"}, "rows": [[1, "a", 0.5]]}}, "expect": {"tables": {"joined_df": {"columns": ["x", "k1", "k2", "y"], "rows": [[10, "a", 1, 0.5]]}}}},
+    {"name": "semi and anti keep only left columns", "config": {"left": "a", "right": "b", "keys": ["k"], "how": "anti"}, "inputs": {"a": {"columns": {"k": "int"}, "rows": [[1], [2], [null]]}, "b": {"columns": {"k": "int", "y": "int"}, "rows": [[1, 0], [1, 1]]}}, "expect": {"tables": {"joined_df": {"columns": ["k"], "rows": [[2], [null]]}}}},
+    {"name": "semi join with repeated right keys doesn't multiply", "config": {"left": "a", "right": "b", "keys": ["k"], "how": "semi"}, "inputs": {"a": {"columns": {"k": "int"}, "rows": [[1], [2]]}, "b": {"columns": {"k": "int"}, "rows": [[1], [1]]}}, "expect": {"tables": {"joined_df": {"columns": ["k"], "rows": [[1]]}}}},
+    {"name": "repeated right keys stop a left join", "config": {"left": "a", "right": "b", "keys": ["k"]}, "inputs": {"a": {"columns": {"k": "int"}, "rows": [[1]]}, "b": {"columns": {"k": "int", "y": "int"}, "rows": [[1, 1], [1, 2]]}}, "expect": {"raises": "1 key"}},
+    {"name": "repeated keys multiply when allowed", "config": {"left": "a", "right": "b", "keys": ["k"], "on_duplicate_keys": "allow"}, "inputs": {"a": {"columns": {"k": "int"}, "rows": [[1]]}, "b": {"columns": {"k": "int", "y": "int"}, "rows": [[1, 1], [1, 2]]}}, "expect": {"tables": {"joined_df": {"columns": ["k", "y"], "rows": [[1, 1], [1, 2]]}}, "values": {"join_metrics": {"output_rows": 2, "right_duplicate_keys": 1}}}},
+    {"name": "a key with a dot in its name stays one name", "config": {"left": "a", "right": "b", "keys": ["k.id"], "how": "inner"}, "inputs": {"a": {"columns": {"k.id": "int", "x": "string"}, "rows": [[1, "one"], [2, "two"], [null, "none"]]}, "b": {"columns": {"k.id": "int", "y": "string"}, "rows": [[1, "uno"], [null, "nada"]]}}, "expect": {"tables": {"joined_df": {"columns": ["k.id", "x", "y"], "rows": [[1, "one", "uno"]]}}, "values": {"join_metrics": {"left_unmatched": 2}}}},
+    {"name": "a shared column that isn't a key is refused", "config": {"left": "a", "right": "b", "keys": ["k"]}, "inputs": {"a": {"columns": {"k": "int", "name": "string"}, "rows": [[1, "x"]]}, "b": {"columns": {"k": "int", "name": "string"}, "rows": [[1, "y"]]}}, "expect": {"raises": "['name']"}}
+  ]
+}

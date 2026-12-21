@@ -1,0 +1,167 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "transformation.date_parts",
+  "version": "1.0.0",
+  "name": "Date parts",
+  "description": "Adds the year, quarter, month, day, day of week, day of year or ISO week of a date or timestamp column, as whole-number columns.",
+  "category": "transformation",
+  "tags": [
+    "date parts",
+    "year",
+    "month",
+    "quarter",
+    "week",
+    "day of week",
+    "calendar",
+    "transformation"
+  ],
+  "purpose": "Reports group by month or quarter and schedules care about weekdays. Week numbers and weekday numbering differ between tools, so this block fixes them to ISO 8601 on every engine.",
+  "learning_objectives": [
+    "Take parts out of a date.",
+    "See how ISO weeks and weekdays are numbered.",
+    "Know why a timestamp's date depends on its time zone."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "The data with a date or timestamp column."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output_name",
+      "kind": "dataframe",
+      "description": "The same rows with one new column per part, named after the column, like order_date_year."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "source",
+      "label": "Data",
+      "type": "dataframe",
+      "default": "df",
+      "help": "The DataFrame variable to read."
+    },
+    {
+      "name": "column",
+      "label": "Date column",
+      "type": "column",
+      "help": "A date or timestamp column."
+    },
+    {
+      "name": "year",
+      "label": "Year",
+      "type": "bool",
+      "default": true,
+      "help": "The calendar year, like 2026."
+    },
+    {
+      "name": "quarter",
+      "label": "Quarter",
+      "type": "bool",
+      "default": false,
+      "help": "1 to 4."
+    },
+    {
+      "name": "month",
+      "label": "Month",
+      "type": "bool",
+      "default": true,
+      "help": "1 to 12."
+    },
+    {
+      "name": "day",
+      "label": "Day of month",
+      "type": "bool",
+      "default": true,
+      "help": "1 to 31."
+    },
+    {
+      "name": "day_of_week",
+      "label": "Day of week",
+      "type": "bool",
+      "default": false,
+      "help": "1 for Monday to 7 for Sunday (ISO 8601)."
+    },
+    {
+      "name": "day_of_year",
+      "label": "Day of year",
+      "type": "bool",
+      "default": false,
+      "help": "1 to 366."
+    },
+    {
+      "name": "iso_week",
+      "label": "ISO week",
+      "type": "bool",
+      "default": false,
+      "help": "1 to 53. The first week of a year is the one with its first Thursday, so early January can be week 52 or 53 and late December can be week 1."
+    },
+    {
+      "name": "output_name",
+      "label": "Result variable",
+      "type": "variable",
+      "default": "dated_df",
+      "help": "Name for the result."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "source": "orders",
+      "column": "order_date",
+      "quarter": true
+    }
+  },
+  "expected_results": "dated_df has order_date_year, order_date_quarter, order_date_month and order_date_day.",
+  "error_handling": "Stops with TypeError when the column isn't a date or timestamp, with ValueError when a new column name is already a column, and when no part is picked.",
+  "limitations": [
+    "A timestamp's parts are read as stored. On Spark that means the session time zone, so set spark.sql.session.timeZone when timestamps carry a zone.",
+    "For a timestamp with a time zone, DuckDB reads parts in the session time zone while Polars uses the column's own zone, so convert to one zone first.",
+    "Missing dates give missing parts."
+  ],
+  "performance": "Column expressions only, no shuffle.",
+  "security": "Column names reach the code as quoted literals.",
+  "owner": "Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "transformation-date-parts"
+  ],
+  "tests": [
+    {"name": "every part of dates, ISO weeks at year ends", "config": {"source": "df", "column": "d", "year": true, "quarter": true, "month": true, "day": true, "day_of_week": true, "day_of_year": true, "iso_week": true}, "inputs": {"df": {"columns": {"d": "date"}, "rows": [["2021-01-03"], ["2024-12-30"], ["2026-04-15"], ["2024-02-29"], [null]]}}, "expect": {"tables": {"dated_df": {"columns": ["d", "d_year", "d_quarter", "d_month", "d_day", "d_day_of_week", "d_day_of_year", "d_iso_week"], "rows": [["2021-01-03", 2021, 1, 1, 3, 7, 3, 53], ["2024-12-30", 2024, 4, 12, 30, 1, 365, 1], ["2026-04-15", 2026, 2, 4, 15, 3, 105, 16], ["2024-02-29", 2024, 1, 2, 29, 4, 60, 9], [null, null, null, null, null, null, null, null]]}}}},
+    {"name": "default parts of a timestamp", "config": {"source": "df", "column": "t", "output_name": "out"}, "inputs": {"df": {"columns": {"id": "int", "t": "timestamp"}, "rows": [[1, "2025-12-31T23:59:59"], [2, "2026-01-01T00:00:00"]]}}, "expect": {"tables": {"out": {"columns": ["id", "t", "t_year", "t_month", "t_day"], "rows": [[1, "2025-12-31 23:59:59", 2025, 12, 31], [2, "2026-01-01 00:00:00", 2026, 1, 1]]}}}},
+    {"name": "text is refused", "config": {"source": "df", "column": "s"}, "inputs": {"df": {"columns": {"s": "string"}, "rows": [["2026-01-01"]]}}, "expect": {"raises": "isn't a date"}},
+    {"name": "a part can't replace a column", "config": {"source": "df", "column": "d"}, "inputs": {"df": {"columns": {"d": "date", "d_year": "int"}, "rows": [["2026-01-01", 1]]}}, "expect": {"raises": "already"}},
+    {"name": "at least one part", "config": {"source": "df", "column": "d", "year": false, "month": false, "day": false}, "inputs": {"df": {"columns": {"d": "date"}, "rows": [["2026-01-01"]]}}, "expect": {"raises": "Pick at least one"}}
+  ]
+}

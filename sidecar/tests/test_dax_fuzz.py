@@ -136,15 +136,22 @@ def test_a_translated_measure_computes_on_small_data_what_the_dax_does(seed):
 
 # ---- the parity readers
 
+# A sample long enough for the clock: thread_time() moves in ticks of about 15.6 ms on Windows, so a 30 ms
+# sample there could be off by half; with a fine clock (Linux) 30 ms is plenty.
+_SAMPLE = 0.03 if time.get_clock_info("thread_time").resolution < 1e-3 else 0.25
+
+
 def _best_time(read, text: str) -> float:
-    """CPU time for one read, the best of three samples with the garbage collector off (as test_spark_sql_fuzz)."""
+    """CPU time for one read on this thread, the best of three samples with the garbage collector off (as
+    test_spark_sql_fuzz). This thread's time, not the process's: other threads in the same test worker (a
+    left-over engine or timer thread) would otherwise count toward the read."""
     best = float("inf")
     collecting = gc.isenabled()
     gc.disable()
     try:
         for _ in range(3):
-            reads, start = 0, time.process_time()
-            while (spent := time.process_time() - start) < 0.03 or not reads:
+            reads, start = 0, time.thread_time()
+            while (spent := time.thread_time() - start) < _SAMPLE or not reads:
                 read(text)
                 reads += 1
             best = min(best, spent / reads)

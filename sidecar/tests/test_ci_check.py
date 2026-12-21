@@ -236,7 +236,7 @@ def test_tests_that_run_too_long_or_write_a_broken_result_are_refused(project, m
     started = time.monotonic()
     [slow] = ci.code_checks(project, seconds=2)
     assert slow["status"] == "refused" and "ran past 2 seconds" in slow["findings"][0]["text"]
-    assert time.monotonic() - started < 20
+    assert time.monotonic() - started < 20  # wall clock: the child is stopped at its time limit, not left waiting
     (project / "tests" / "test_slow.py").write_text(
         "import os, sys\nopen(sys.argv[2], 'w').write('{\"tests\": \"lies\"}')\nos._exit(0)\n", encoding="utf-8")
     [broken] = ci.code_checks(project)

@@ -129,14 +129,19 @@ def pc_rows(pc: list[dict[str, Any]], now: dt.datetime, until: dt.datetime) -> l
     rows = []
     for s in pc:
         at = _when(s.get("next_run"))
-        if not s.get("enabled", True) or at is None or at > until:
+        if not s.get("enabled", True) or at is None:
             continue
         target = s.get("target") or {}
-        rows.append({"state": "next", "what": target.get("name") if target.get("kind") in ("notebook", "pipeline")
-                     else _what(target.get("entities"), "Every table"),
-                     "env": target.get("env"), "where": {"kind": "pc", "name": "This PC"},
-                     "owner": "Windows Task Scheduler", "at": _iso(at), "text": s.get("text") or "",
-                     "started_by": "", "note": "Runs only while you are signed in to Windows"})
+        what = target.get("name") if target.get("kind") in ("notebook", "pipeline") else _what(target.get("entities"), "Every table")
+        row = {"what": what, "env": target.get("env"), "where": {"kind": "pc", "name": "This PC"},
+               "owner": "Windows Task Scheduler", "text": s.get("text") or "", "started_by": ""}
+        missed = s.get("missed")
+        due = _when(missed.get("due")) if isinstance(missed, dict) else None
+        if due is not None and due <= now:  # its latest due time passed with no run (local_schedules.LocalSchedules._missed)
+            rows.append({"state": "missed", **row, "at": _iso(due),
+                         "note": "PC schedules run only while this PC is on and you're signed in."})
+        if at <= until:
+            rows.append({"state": "next", **row, "at": _iso(at), "note": "Runs only while you are signed in to Windows"})
     return rows
 
 

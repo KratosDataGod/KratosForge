@@ -92,6 +92,52 @@ test("Where it ran and Connection narrow the list to one Databricks connection",
   assert.strictEqual(await page().locator(".dbx-run-note", { hasText: "prod" }).count(), 0);
 });
 
+test("arrow keys move through connections without losing focus, and each one filters the list", { skip }, async () => {
+  const select = page().locator(".dbx-conn-slot select");
+  const focused = () => page().evaluate(() => document.activeElement?.matches('.page.monitor .dbx-conn-slot select[aria-label="Connection"]') || false);
+  await select.focus();
+  assert.strictEqual(await select.inputValue(), "cli:dev");
+  await page().keyboard.press("ArrowDown");
+  await page().locator(".monitor-empty", { hasText: "Nothing matches these filters." }).waitFor();
+  await page().locator(".dbx-run-note", { hasText: "prod" }).waitFor();
+  await page().waitForFunction(() => document.activeElement?.matches(".page.monitor .dbx-conn-slot select"));
+  assert.ok(await focused(), "focus stays on the Connection menu after the redraw");
+  assert.strictEqual(await select.inputValue(), "cli:prod");
+  await page().keyboard.press("ArrowUp");
+  await page().locator(".page.monitor tr", { hasText: "nightly_sales" }).waitFor();
+  await page().waitForFunction(() => document.activeElement?.matches(".page.monitor .dbx-conn-slot select"));
+  assert.ok(await focused());
+  assert.strictEqual(await select.inputValue(), "cli:dev");
+  assert.strictEqual(await page().locator(".dbx-run-note", { hasText: "prod" }).count(), 0);
+});
+
+test("filters redraw from the last read; only Refresh and opening Monitor again read Databricks", { skip }, async () => {
+  const reads = () => ({ conns: app.calls.filter((c) => c.method === "engine_connections").length,
+    runs: app.calls.filter((c) => c.method === "databricks_runs").length });
+  const before = reads();
+  for (const label of ["Fabric", "Anywhere", "Databricks", "This PC", "Anywhere"]) {
+    await page().locator('.seg[aria-label="Where it ran"] button', { hasText: new RegExp(`^${label}$`) }).click();
+    await page().locator('.seg[aria-label="Where it ran"] button[aria-pressed="true"]', { hasText: new RegExp(`^${label}$`) }).waitFor();
+  }
+  await page().locator(".dbx-conn-slot select").selectOption("all");
+  await page().locator(".page.monitor tr", { hasText: "nightly_sales" }).waitFor();
+  await page().locator("label.check", { hasText: "Problems first" }).click();
+  await page().locator("label.check", { hasText: "Problems first" }).click();
+  await page().locator(".page.monitor tr", { hasText: "nightly_sales" }).waitFor();
+  await page().waitForTimeout(300);
+  assert.deepStrictEqual(reads(), before, "no Databricks read on a filter change");
+  await page().locator(".page.monitor button", { hasText: "Refresh" }).click();
+  for (let i = 0; i < 60 && reads().runs < before.runs + 2; i++) await page().waitForTimeout(50);
+  await page().locator(".page.monitor tr", { hasText: "nightly_sales" }).waitFor();
+  await page().waitForTimeout(300);
+  assert.deepStrictEqual(reads(), { conns: before.conns + 1, runs: before.runs + 2 }, "Refresh reads each connection once");
+  await page().evaluate(() => go("home"));
+  await page().evaluate(() => go("monitor"));
+  await page().locator(".page.monitor tr", { hasText: "nightly_sales" }).waitFor();
+  await page().waitForTimeout(300);
+  assert.deepStrictEqual(reads(), { conns: before.conns + 2, runs: before.runs + 4 }, "opening Monitor again reads once more");
+});
+
 test("Monitor > Runs with Databricks rows has no serious axe findings", { skip: noAxe }, async () => {
   assert.deepStrictEqual(await axeFindings(page(), "#view .page.monitor"), []);
 });

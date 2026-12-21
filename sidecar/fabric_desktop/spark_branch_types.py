@@ -272,8 +272,8 @@ def _call_types(node: exp.Expr, copies: dict[int, exp.Expr], ansi: bool = False)
         return
     known = cast(list[Kind], kinds)
     mix = _complex_mix(known)
-    if mix is None:
-        return
+    if mix is None or (mix and all(k[1].upper().startswith(("ARRAY", "MAP")) for k in known if k[0] == "complex")):
+        return  # spark_coercion refuses an array or map beside another kind with Spark's DATA_DIFF_TYPES wording
     want = None if mix else _wider_all(known, ansi)
     if isinstance(node, (exp.Greatest, exp.Least)) and any(k[0] == "text" for k in known) and any(
             k[0] not in ("text", "null") for k in known):
@@ -282,7 +282,7 @@ def _call_types(node: exp.Expr, copies: dict[int, exp.Expr], ansi: bool = False)
         if ansi and not mix:  # spark_coercion refuses it with Databricks' own error code (WR-979); an array, map
             # or struct beside another kind is refused here: spark_coercion leaves a struct untyped
             return
-        raise _refuse(_CALL_NAMES[type(node)], known)
+        raise _refuse(_CALL_NAMES[type(node)], known, "DATATYPE_MISMATCH.DATA_DIFF_TYPES")
     for value, have in zip(_values(node), known, strict=True):
         if _needs(have, want):
             value.replace(_converted(value.copy(), have, want))

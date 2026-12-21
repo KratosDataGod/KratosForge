@@ -318,39 +318,117 @@ function impactList(res) {
     : h("p", { class: "muted-text small" }, `Nothing in this project reads ${res.entity}.${res.column} in a way this change touches.`));
 }
 
+// Rename and fix them (WR-1167): the entity files KratosForge can fix, each with its changed lines and a box
+// to leave it out, then what's left for the person. Returns the view and the ticked files' fingerprints.
+function renameFixes(p, picked, onPick) {
+  const fileRow = (f) => {
+    const box = h("input", { type: "checkbox", checked: true, disabled: f.entity === p.entity ? true : null,
+      "aria-label": `Fix ${f.path}`, onchange: (ev) => { if (ev.target.checked) picked[f.entity] = f.fingerprint; else delete picked[f.entity]; onPick(); } });
+    picked[f.entity] = f.fingerprint;
+    return h("div", { class: "rename-file" },
+      h("label", { class: "rename-head" }, box, h("span", { class: "pill-s fail" }, "Breaks"), h("b", {}, f.entity),
+        h("span", { class: "mono muted-text small" }, f.path), h("span", { class: "muted-text small" }, `· ${f.why}`)),
+      h("div", { class: "rename-diff mono small" }, f.lines.map((l) => [
+        l.old !== null ? h("div", { class: "del" }, `− ${l.line} ${l.old}`) : null,
+        l.new !== null ? h("div", { class: "add" }, `+ ${l.line} ${l.new}`) : null])));
+  };
+  const leftRow = (it) => h("div", { class: "impact-row" },
+    h("span", { class: `pill-s ${it.severity === "breaks" ? "fail" : "wrn"}` }, it.severity === "breaks" ? "Breaks" : "Check"),
+    h("span", { class: "impact-name" }, h("b", { class: it.kind === "python" ? "mono" : null }, it.kind === "table" ? entityName(it.name) : it.name), " ",
+      h("span", { class: "muted-text small" }, it.kind === "python"
+        ? `Your Python reads ${p.entity}, and KratosForge can't tell which columns it uses, so it isn't changed. Look for ${p.column} in it.`
+        : it.why.join("; "))),
+    h("span", {}));
+  const left = [...p.left, ...p.skipped.map((s) => ({ kind: "table", name: s.entity, severity: "breaks", why: [s.why] }))];
+  return h("div", { class: "impact-list" },
+    h("div", { class: "row wrap" }, h("h3", { class: "impact-group" }, `Fixes KratosForge can make (${p.files.length} file${p.files.length === 1 ? "" : "s"})`),
+      p.files.length > 1 ? h("span", { class: "muted-text small" }, "Clear any you'd rather fix yourself.") : null),
+    p.files.map(fileRow),
+    left.length ? [h("h3", { class: "impact-group" }, `Left for you (${left.length})`), ...left.map(leftRow)] : null,
+    p.gate.length ? h("div", {}, h("b", { class: "small" }, `The save gate would still report ${p.gate.length} problem${p.gate.length === 1 ? "" : "s"}`),
+      h("ul", { class: "gate-list small" }, p.gate.map((g) => h("li", {}, g)))) : null,
+    h("p", { class: "muted-text small" }, `Writes the ticked entity files in this project, and nothing else. Nothing runs and no workspace changes. The next run of ${p.entity} writes ${p.new_name}. If a file changed since this preview, nothing is written and the preview is worked out again. The save gate checks every file afterward.`));
+}
+
 // Pick a column of the entity and a change; the list shows what Breaks and what to Check, each with
-// the reason, worked out from the project's files. Nothing runs and nothing changes.
-async function impactDialog(name, pick = null) {
+// the reason, worked out from the project's files. Nothing runs and nothing changes. A rename with a
+// new name shows the fixes KratosForge can make, and "Rename and fix" writes them.
+async function impactDialog(name, pick = null, done = null) {
   const res = await metaCall("meta_lineage", { name }, "Lineage not available");
   if (!res) return;
   const columns = Object.keys(res.columns);
   const colSel = h("select", { "aria-label": "Column" }, columns.map((c) => h("option", { value: c, selected: c === pick ? true : null }, c)));
   const changeSel = h("select", { "aria-label": "Change" }, Object.entries(IMPACT_CHANGE).map(([v, label]) => h("option", { value: v }, label)));
+  const newName = h("input", { class: "mono", "aria-label": "New name", spellcheck: "false", autocomplete: "off" });
+  const newLabel = h("label", { class: "inline", hidden: true }, "New name ", newName);
   const out = h("div", { class: "impact-out", "aria-live": "polite" });
+  let picked = {}, plan = null;
+  const fixBtn = btn("Rename and fix", null, () => fix(), "tool primary", { hidden: true, disabled: true });
+  const syncFix = () => {
+    const n = Object.keys(picked).length;
+    fixBtn.textContent = `Rename and fix ${n} file${n === 1 ? "" : "s"}`;
+    fixBtn.disabled = !plan || !n;
+  };
   let asked = 0;
   const draw = async () => {
     const mine = ++asked;
+    const renaming = changeSel.value === "rename";
+    newLabel.hidden = !renaming;
+    fixBtn.hidden = !renaming;
+    plan = null; picked = {}; syncFix();
+    const wanted = renaming ? newName.value.trim() : "";
     out.replaceChildren(h("p", { class: "muted-text small" }, "Working it out..."));
-    const r = await metaCall("meta_impact", { name, column: colSel.value, change: changeSel.value }, "Impact not available");
+    const r = await metaCall("meta_impact", { name, column: colSel.value, change: changeSel.value, ...(wanted ? { new_name: wanted } : {}) }, "Impact not available");
     if (!r || mine !== asked) return;
+    let fixes = null;
+    if (wanted && wanted !== colSel.value) {
+      try {
+        const p = await rpc("meta_rename_preview", { name, column: colSel.value, new_name: wanted });
+        if (mine !== asked) return;
+        plan = p;
+        fixes = renameFixes(p, picked, syncFix);
+        syncFix();
+      } catch (err) {
+        if (mine !== asked) return;
+        fixes = h("p", { class: "muted-text small" }, `Can't rename and fix here: ${friendlyError(err).text}`);
+      }
+    }
     const first = r.items.find((i) => i.chain?.length > 1);
     out.replaceChildren(
+      done ? h("div", { class: "rename-done" }, h("b", {}, done.lead), ` ${done.rest}`) : "",
       h("div", { class: "impact-tiles" },
         h("div", { class: "impact-tile" }, h("b", { class: r.counts.breaks ? "bad" : null }, String(r.counts.breaks)), h("span", {}, "Will break")),
         h("div", { class: "impact-tile" }, h("b", { class: r.counts.check ? "wrn" : null }, String(r.counts.check)), h("span", {}, "To check")),
         h("div", { class: "impact-tile" }, h("b", {}, String(r.counts.table_only)), h("span", {}, "Read the table, not this column"))),
-      impactList(r),
-      first ? h("div", { class: "impact-chain small" }, `How ${first.name} is reached: `,
+      fixes || impactList(r),
+      !fixes && first ? h("div", { class: "impact-chain small" }, `How ${first.name} is reached: `,
         first.chain.map((c, i) => [i ? " → " : null, h("code", {}, c)])) : "");
+    done = null;
   };
+  const fix = async () => {
+    if (!plan) return;
+    const fingerprints = { ...picked };
+    fixBtn.disabled = true;
+    const res = await metaCall("meta_rename_apply", { name, column: plan.column, new_name: plan.new_name, fingerprints }, "Not renamed");
+    if (!res) { draw(); return; }
+    const n = res.written.length, left = plan.left.length + plan.skipped.length;
+    const files = `${n} file${n === 1 ? "" : "s"}`;
+    const leftText = left ? ` ${left} file${left === 1 ? " is" : "s are"} left for you to check.` : "";
+    toast(`Renamed ${plan.column} and fixed ${files}.${left ? ` ${left} file${left === 1 ? "" : "s"} to check.` : ""}`);
+    closeDialog();
+    impactDialog(name, plan.new_name, { lead: `Renamed ${plan.column} to ${plan.new_name} and fixed ${files}.`,
+      rest: (res.errors.length ? `The save gate found ${res.errors.length} problem${res.errors.length === 1 ? "" : "s"} to fix.` : "The save gate found no problems.") + leftText });
+  };
+  let typing;
+  newName.addEventListener("input", () => { clearTimeout(typing); typing = setTimeout(draw, 300); });
   colSel.addEventListener("change", draw);
   changeSel.addEventListener("change", draw);
   const overlay = showDialog(`Impact of a change: ${name}`, h("div", { class: "impact-view" },
-    h("div", { class: "row wrap" }, h("label", { class: "inline" }, "Column ", colSel), h("label", { class: "inline" }, "Change ", changeSel),
-      h("span", { class: "muted-text small" }, "From this project's lineage. Nothing runs and nothing changes.")),
+    h("div", { class: "row wrap" }, h("label", { class: "inline" }, "Column ", colSel), h("label", { class: "inline" }, "Change ", changeSel), newLabel,
+      h("span", { class: "muted-text small" }, "From this project's lineage. Nothing runs.")),
     out,
     h("p", { class: "muted-text small" }, "Covers this project's tables, your Python, and the semantic model on its last layer. Notebooks outside a project aren't traced yet.")),
-    [btn("Export OpenLineage...", null, () => { closeDialog(); openLineageDialog(); }, "tool outline"), btn("Close", null, closeDialog, "tool outline")]);
+    [btn("Export OpenLineage…", null, () => { closeDialog(); openLineageDialog(); }, "tool outline"), btn("Close", null, closeDialog, "tool outline"), fixBtn]);
   overlay.querySelector(".dialog").classList.add("wide");
   draw();
 }

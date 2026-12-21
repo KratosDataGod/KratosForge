@@ -1215,6 +1215,7 @@ function renderOutput(o, cell) {
   if (o.type === "widget") return renderWidgetOutput(o, cell);  // ipywidgets.js
   if (o.type === "fabric_step") return fabricStepOutput(o, cell);  // fabricstep.js
   if (o.type === "error" && cell && limitStop(o)) return limitOutput(o, cell);
+  if (o.type === "error" && noLakehouseError(o)) return noLakehouseOutput(o);
   if (o.type === "error") {
     return h("div", { class: "output error" }, h("div", { class: "ename" }, `${o.ename}: ${o.evalue}`),
       o.traceback ? h("details", {}, h("summary", {}, "Traceback"), h("pre", {}, o.traceback)) : null);
@@ -1267,6 +1268,22 @@ function limitOutput(o, cell) {
       kind === "time" ? btn("Run again without the limit", "play", () => runCell(cell, { timeLimit: false }), "tool outline small") : null,
       kind === "memory" && typeof depsOn === "function" && depsOn() ? btn("Run stale cells", "restart", () => runStale(state.notebook), "tool outline small") : null,
       btn("Open Settings", "settings", () => go("settings"), "tool outline small")));
+}
+
+// A cell that read or wrote a table with no lakehouse attached (lakehouse.py _current, kernel_proc.py):
+// the first error a new notebook usually meets (WR-1181), so it says why and offers Add data items,
+// which asks for sign-in first when signed out. The output keeps its ename and evalue for find and export.
+function noLakehouseError(o) {
+  return /^No lakehouse is attached\b/.test(o.evalue || "");
+}
+
+function noLakehouseOutput(o) {
+  return h("div", { class: "output error no-lakehouse" },
+    h("b", {}, "This cell reads or writes a table, and no lakehouse is attached."),
+    h("div", {}, "Tables are written to a lakehouse in OneLake. Attach one and run the cell again. Code that doesn't read or write tables runs without one."),
+    h("div", { class: "row wrap" }, btn("Add data items", "lakehouse", openDataItems, "tool primary small"),
+      state.user ? null : h("span", { class: "muted-text small" }, "Signed out? It asks you to sign in first.")),
+    o.traceback ? h("details", {}, h("summary", {}, "Traceback"), h("pre", {}, o.traceback)) : null);
 }
 
 // HTML output is untrusted (anyone can write a notebook), so it never runs in the app's origin.

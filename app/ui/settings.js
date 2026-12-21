@@ -1655,12 +1655,19 @@ function gettingStarted() {
     tiles.set(key, tile);
     return tile;
   }));
+  // Until this PC has opened a lakehouse, Fabric comes first: a notebook writes no table without one
+  // (WR-1181). Picking one signs in first when needed; Home's status strip is the one Sign in button.
+  const connect = done("lakehouse") ? null : h("div", { class: "row wrap gs-connect" },
+    h("div", { class: "grow" }, h("b", {}, "Connect to Fabric to write tables"),
+      h("div", { class: "muted-text small" },
+        "Pick a lakehouse with your work account and notebooks write Delta tables straight to OneLake. Code runs on this PC either way.")),
+    btn("Pick a lakehouse", "onelake", async () => { if (await ensureSignedIn()) go("onelake"); }, "tool primary small"));
   const learn = PREVIEW_FEATURES.academy && previewShown()
     ? btn("New to SQL or data work? Try the lessons in Academy", "beaker", () => { if (typeof academyPage === "object") academyPage.open = null; go("academy"); }, "tool link small") : null;
   const el = foldable("home.getstarted",
     h("span", { class: "row gs-head" }, h("h2", {}, "Getting started with KratosForge"),
       h("span", { class: "muted-text small gs-again" }, "Open it again any time.")),
-    h("div", { class: "gs-body" }, grid,
+    h("div", { class: "gs-body" }, connect, grid,
       h("div", { class: "row wrap gs-foot" }, learn, learnMore("get-started", "Read the user guide"))),
     { cls: "card pad get-started", start: hidden || !first });
   const mark = (project, notebookCount) => {

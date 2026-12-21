@@ -1,0 +1,77 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E52",
+  "version": 1,
+  "status": "draft",
+  "title": "Periodic snapshot fact for inventory",
+  "objectives": [
+    "2.2.3"
+  ],
+  "objective_text": "Build a daily inventory snapshot with one row per product per day, carrying the balance forward on days without movements and starting from the opening balance.",
+  "scenario": "The warehouse system records stock movements. Planners want stock on hand per product for every day of the first week of May, including days nothing moved.",
+  "prerequisites": [],
+  "minutes": 30,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "duckdb_lab",
+  "engine_label": "DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "starter.sql",
+  "verifies": [
+    "Your SQL ran on this PC with DuckDB; the snapshot has every product on every day with the right end-of-day stock."
+  ],
+  "does_not_verify": [
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names.",
+    "Snapshot retention, such as keeping daily rows for a year and monthly ones after that."
+  ],
+  "datasets": [],
+  "expected": {
+    "tables": {
+      "fact_inventory_snapshot": {
+        "unique": [
+          "date_key",
+          "product_id"
+        ]
+      }
+    },
+    "result": "Stock at the end of each day for each product."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "ordered": true,
+      "pass": "Stock on hand is right for every product and day.",
+      "fail": "Check 2 and 4 May for product 1 (no movements) and product 2 on 1 May (nothing yet)."
+    },
+    {
+      "kind": "table_shape",
+      "table": "fact_inventory_snapshot",
+      "columns": {
+        "date_key": "INTEGER",
+        "product_id": "INTEGER"
+      },
+      "unique": [
+        "date_key",
+        "product_id"
+      ],
+      "not_null": [
+        "on_hand"
+      ],
+      "pass": "One row per product per day.",
+      "fail": "A product is missing a day, has it twice, or has an empty balance."
+    }
+  ],
+  "hints": [
+    "CROSS JOIN the five days with the products in opening, so every day exists even without movements.",
+    "LEFT JOIN each day's summed movements and treat a missing day as 0.",
+    "A running sum, sum(...) OVER (PARTITION BY product_id ORDER BY day), plus the opening balance gives on_hand."
+  ],
+  "explanation": "The grid of days times products guarantees a row for every product on every day, so 2 and 4 May exist for product 1. The running sum carries the balance forward: product 1 goes 7, 7, 12, 12, 10. Starting from the opening balance matters (product 1 began with 10), and using each day's change instead of the running total would say product 1 had 10 on 2 May.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/guidance/star-schema",
+    "https://learn.microsoft.com/sql/t-sql/queries/select-over-clause-transact-sql"
+  ],
+  "reset": "Reset drops fact_inventory_snapshot and restores opening and movements.",
+  "parity": null
+}

@@ -1,0 +1,1 @@
+-- Write the SQL for the visual query in the lesson. Columns: region, total, orders.

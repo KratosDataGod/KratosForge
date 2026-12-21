@@ -1,0 +1,60 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E73",
+  "version": 1,
+  "status": "draft",
+  "title": "Rewrite a slow correlated subquery",
+  "objectives": [
+    "2.3.2"
+  ],
+  "objective_text": "Rewrite a query that runs a correlated subquery per customer in its SELECT list as one join and aggregation that returns the same result, including customers with no orders.",
+  "scenario": "The customer activity query runs two subqueries for every customer. It's fine on a sample and slow on the full table. It must keep returning every customer, with 0 orders and no last order date where they've never ordered.",
+  "prerequisites": [],
+  "minutes": 20,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "duckdb_lab",
+  "engine_label": "DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "starter.sql",
+  "verifies": [
+    "Your SQL ran on this PC with DuckDB; the rewrite returns the same rows as the original without a correlated subquery in the SELECT list."
+  ],
+  "does_not_verify": [
+    "That the rewrite is faster; on this small sample both are instant, and this check doesn't time them.",
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ."
+  ],
+  "datasets": [],
+  "expected": {
+    "result": "Every customer with their order count and last order date."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "ordered": true,
+      "pass": "The same rows as the original query.",
+      "fail": "Cedar must be there with 0 orders and no last order date."
+    },
+    {
+      "kind": "no_findings",
+      "rules": [
+        "SQ015"
+      ],
+      "pass": "No correlated subquery in the SELECT list.",
+      "fail": "The SELECT list still has a subquery that runs per customer."
+    }
+  ],
+  "hints": [
+    "Aggregate orders by customer_id in a subquery in FROM, not in SELECT.",
+    "LEFT JOIN keeps Cedar, who has no orders.",
+    "COALESCE(orders, 0) gives Cedar 0; count(*) after a LEFT JOIN would say 1."
+  ],
+  "explanation": "Aggregating orders once per customer and joining replaces two per-row subqueries with one scan and one join, which scales with the table instead of with the number of customers. The LEFT JOIN keeps Cedar, and COALESCE turns the missing count into 0, matching what the subquery returned. count(*) after a LEFT JOIN counts Cedar's empty row as one order.",
+  "remediation": [
+    "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
+    "https://learn.microsoft.com/fabric/data-warehouse/statistics"
+  ],
+  "reset": "Reset restores customers and orders.",
+  "parity": null
+}

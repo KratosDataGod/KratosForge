@@ -1,0 +1,2 @@
+-- Count events per month in month_ranges. Compare event_ts itself with the bounds.
+-- Columns: month_start, events. One row per month in month_ranges, ordered by month_start.

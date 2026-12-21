@@ -184,3 +184,44 @@ def test_databricks_distinct_sets_read_a_call_inside_a_variant_stop_as_its_own_t
     # Fuzz round 7 re-run: reading the VARIANT stop's ELSE took nvl's first argument (a decimal), where Spark types
     # nvl(decimal, double) as a double
     assert sorted(_query(session, sql, "databricks")) == want
+
+
+@pytest.mark.parametrize("dialect", ["spark", "databricks"])
+@pytest.mark.parametrize("sql", [
+    "SELECT r FROM (SELECT map('k', i) AS r FROM t UNION ALL SELECT struct(i AS x) FROM t)",
+    "SELECT r FROM (SELECT map('k', i) AS r FROM t UNION SELECT struct(i AS x) FROM t)",
+    "SELECT r FROM (SELECT array(i) AS r FROM t UNION ALL SELECT map('k', i) FROM t)",
+])
+def test_an_array_a_map_and_a_struct_beside_each_other_stop(session, sql, dialect):
+    # Fuzz round 7 re-run: two different containers answered; Spark has no one type for them
+    _stops(_query(session, sql, dialect), "INCOMPATIBLE_COLUMN_TYPE")
+
+
+@pytest.mark.parametrize("dialect", ["spark", "databricks"])
+def test_a_map_beside_a_struct_in_a_call_stops(session, dialect):
+    _stops(_query(session, "SELECT coalesce(map('k', i), struct(i AS x)) FROM t", dialect), "DATA_DIFF_TYPES")
+
+
+@pytest.mark.parametrize("dialect", ["spark", "databricks"])
+@pytest.mark.parametrize("sql, want", [
+    ("SELECT string(r) FROM (SELECT array(i) AS r FROM t UNION ALL SELECT array(2) FROM t)", [["[7]"], ["[2]"]]),
+    ("SELECT string(r) FROM (SELECT map('k', i) AS r FROM t UNION ALL SELECT map('j', 2) FROM t)",
+     [["{k -> 7}"], ["{j -> 2}"]]),
+])
+def test_one_kind_of_container_on_each_side_still_answers(session, sql, want, dialect):
+    assert _query(session, sql, dialect) == want
+
+
+@pytest.mark.parametrize("dialect", ["spark", "databricks"])
+@pytest.mark.parametrize("sql, want", [
+    ("SELECT typeof(r) FROM (SELECT CAST(1 AS DECIMAL(38,0)) AS r UNION ALL SELECT i + 0.5 FROM t)",
+     [["decimal(38,1)"], ["decimal(38,1)"]]),
+    ("SELECT string(r) FROM (SELECT CAST(1 AS DECIMAL(38,0)) AS r UNION ALL SELECT i + 0.5 FROM t)", [["1.0"], ["7.5"]]),
+    ("SELECT typeof(r) FROM (SELECT m * 1.5 AS r FROM t UNION ALL SELECT 1)", [["decimal(13,3)"], ["decimal(13,3)"]]),
+    ("SELECT string(r) FROM (SELECT m * 1.5 AS r FROM t UNION ALL SELECT 1)", [["3.750"], ["1.000"]]),
+    ("SELECT typeof(coalesce(i + 0.5, CAST(1 AS DECIMAL(38,0)))) FROM t", [["decimal(38,1)"]]),
+])
+def test_decimal_arithmetic_beside_another_value_has_sparks_decimal_type(session, sql, want, dialect):
+    # Fuzz round 7 re-run: i + 0.5 was typed a DOUBLE (sqlglot) and m * 1.5 decimal(12,2); Spark's DecimalPrecision
+    # gives decimal(12,1) and decimal(13,3)
+    assert _query(session, sql, dialect) == want

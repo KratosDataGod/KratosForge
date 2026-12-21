@@ -135,6 +135,10 @@ def _kind(node: exp.Expr, copies: dict[int, exp.Expr]) -> Kind | None:
             return ("decimal", *found)
         return ("int", 10 if abs(int(text)) < 2 ** 31 else 20)
     copy = copies.get(id(node), copies.get(id(outer)))
+    if isinstance(copy, (exp.Add, exp.Sub, exp.Mul)):
+        found = _decimal_arithmetic(copy)
+        if found is not None:
+            return found
     while copy is not None and _variant_stop(copy):  # Databricks' VARIANT stop: its value's type (WR-1146)
         copy = copy.args.get("default")
         while isinstance(copy, exp.Paren):
@@ -160,6 +164,26 @@ def _kind(node: exp.Expr, copies: dict[int, exp.Expr]) -> Kind | None:
     if kind.this in (_T.ARRAY, _T.MAP, _T.STRUCT):
         return ("complex", kind.sql(dialect="spark"))
     return (simple[kind.this],) if kind.this in simple else None
+
+
+def _decimal_arithmetic(copy: exp.Add | exp.Sub | exp.Mul) -> Kind | None:
+    """A whole number or decimal plus, minus or times a decimal (in the typed copy): Spark's decimal type for it
+    (DecimalPrecision), where sqlglot typed i + 0.5 a DOUBLE (fuzz round 7). None for anything else, which is
+    typed as before."""
+    sides = [_kind(o, {id(o): o}) for o in (copy.this, copy.expression)]
+    if not all(k is not None and k[0] in ("int", "decimal") for k in sides) or not any(
+            k is not None and k[0] == "decimal" for k in sides):
+        return None
+    (p1, s1), (p2, s2) = [(k[1], 0) if k[0] == "int" else (k[1], k[2]) for k in cast(list[Kind], sides)]
+    if isinstance(copy, exp.Mul):
+        precision, scale = p1 + p2 + 1, s1 + s2
+    else:
+        scale = max(s1, s2)
+        precision = max(p1 - s1, p2 - s2) + scale + 1
+    if precision > 38:  # Spark keeps the whole digits and gives up scale, down to 6 (adjustPrecisionScale)
+        scale = max(38 - (precision - scale), min(scale, 6))
+        precision = 38
+    return ("decimal", precision, scale)
 
 
 def _values(node: exp.Expr) -> list[exp.Expr]:
@@ -234,11 +258,15 @@ def _days_beside_text(kinds: list[Kind]) -> bool:
 
 def _complex_mix(kinds: list[Kind]) -> bool | None:
     """True for an array, map or struct beside a value of another kind, which Spark has no common type for (an
-    error); None for arrays, maps and structs only (their element types aren't widened here, so the call is
-    left as it was); False for no array, map or struct."""
+    error), and for an array beside a map or a struct, and so on; None for arrays only, maps only or structs only
+    (their element types aren't widened here, so the call is left as it was); False for no array, map or
+    struct."""
     if not any(k[0] == "complex" for k in kinds):
         return False
-    return True if any(k[0] not in ("complex", "null") for k in kinds) else None
+    if any(k[0] not in ("complex", "null") for k in kinds):
+        return True
+    containers = {str(k[1]).split("<", 1)[0].strip().upper() for k in kinds if k[0] == "complex"}
+    return True if len(containers) > 1 else None
 
 
 def _refuse(what: str, kinds: list[Kind], code: str = "DATATYPE_MISMATCH") -> Refused:

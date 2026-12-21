@@ -114,7 +114,7 @@ test("with Preview hidden, no platform warehouse is offered", { skip }, async ()
 
 test("only lakehouses are kept, five at most, each once, and nothing unreadable", { skip }, async () => {
   const kept = await page().evaluate(([a]) => {
-    localStorage.setItem("kf.sql.recent", JSON.stringify([{ ref: { lakehouse_id: 5 } }, "junk", { ref: a, at: 1 }]));
+    localStorage.setItem("kf.sql.recent", JSON.stringify([{ ref: { lakehouse_id: 5 } }, "junk", { ref: a }, { ref: a, at: 1, tenant: String(state.tenant || "") }]));
     const before = sqlRecentList().length;
     openSqlQuery({ kind: "warehouse", item_id: "w1", name: "WH" });
     openSqlQuery({ kind: "snowflake", connection: "profile:team:sf", name: "ANALYST_WH" });
@@ -125,6 +125,24 @@ test("only lakehouses are kept, five at most, each once, and nothing unreadable"
   assert.strictEqual(kept.before, 1, "a bad entry is dropped, a good one kept");
   assert.deepStrictEqual(kept.list.map((r) => r.ref.name), ["L6", "L5", "L4", "L3", "L2"]);
   assert.ok(kept.list.every((r) => !("secret" in r.ref) && !("kind" in r.ref)), "only the names and ids are kept");
+});
+
+test("after a switch of organization, the other organization's lakehouses aren't listed", { skip }, async () => {
+  const seen = await page().evaluate(([a]) => {
+    localStorage.removeItem("kf.sql.recent");
+    state.tenant = "t-contoso";
+    openSqlQuery(a);
+    const contoso = sqlRecentList().map((r) => r.ref.name);
+    state.tenant = "t-fabrikam";
+    const fabrikam = sqlRecentList().map((r) => r.ref.name);
+    openSqlQuery({ ...a, lakehouse_id: "f1", name: "Fab_LH" });
+    const fabrikam2 = sqlRecentList().map((r) => r.ref.name);
+    state.tenant = null;
+    const signedOut = sqlRecentList().length;
+    state.tenant = "t-contoso";
+    return { contoso, fabrikam, fabrikam2, signedOut, back: sqlRecentList().map((r) => r.ref.name) };
+  }, [LH]);
+  assert.deepStrictEqual(seen, { contoso: ["Sales_LH"], fabrikam: [], fabrikam2: ["Fab_LH"], signedOut: 0, back: ["Sales_LH"] });
 });
 
 test("no page errors", { skip }, async () => {

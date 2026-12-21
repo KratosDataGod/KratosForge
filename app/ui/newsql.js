@@ -13,20 +13,35 @@ function sqlRecentClean(ref) {
   return Object.fromEntries(keep.filter((k) => typeof ref[k] === "string").map((k) => [k, ref[k]]));
 }
 
-function sqlRecentList() {
+// Each entry keeps the organization (tenant) it was opened in, so after a sign-out or a switch of organization
+// on a shared PC the dialog lists only the signed-in organization's lakehouses. A row without a time is dropped.
+const sqlRecentTenant = () => String(state.tenant || "");
+
+function sqlRecentAll() {
   try {
     const kept = JSON.parse(localStorage.getItem(SQL_RECENT) || "[]");
-    return Array.isArray(kept) ? kept.map((r) => (sqlRecentClean(r?.ref) ? { ref: sqlRecentClean(r.ref), at: Number(r.at) || 0 } : null))
-      .filter(Boolean).slice(0, SQL_RECENT_MAX) : [];
+    return Array.isArray(kept) ? kept.map((r) => {
+      const ref = sqlRecentClean(r?.ref);
+      const at = Number(r?.at);
+      return ref && at > 0 ? { ref, at, tenant: typeof r.tenant === "string" ? r.tenant : "" } : null;
+    }).filter(Boolean) : [];
   } catch { return []; /* unreadable storage: no recent lakehouses */ }
+}
+
+function sqlRecentList() {
+  const tenant = sqlRecentTenant();
+  return sqlRecentAll().filter((r) => r.tenant === tenant).slice(0, SQL_RECENT_MAX);
 }
 
 // Called by openSqlQuery for a lakehouse (not a warehouse or a platform connection): newest first, no repeats.
 function sqlRecentAdd(ref) {
   const clean = sqlRecentClean(ref);
   if (!clean) return;
-  const list = [{ ref: clean, at: Date.now() }, ...sqlRecentList().filter((r) => r.ref.lakehouse_id !== clean.lakehouse_id)];
-  try { localStorage.setItem(SQL_RECENT, JSON.stringify(list.slice(0, SQL_RECENT_MAX))); } catch { /* storage unavailable */ }
+  const tenant = sqlRecentTenant();
+  const all = sqlRecentAll();
+  const mine = all.filter((r) => r.tenant === tenant && r.ref.lakehouse_id !== clean.lakehouse_id);
+  const list = [{ ref: clean, at: Date.now(), tenant }, ...mine.slice(0, SQL_RECENT_MAX - 1), ...all.filter((r) => r.tenant !== tenant)];
+  try { localStorage.setItem(SQL_RECENT, JSON.stringify(list.slice(0, SQL_RECENT_MAX * 4))); } catch { /* storage unavailable */ }
 }
 
 async function newSqlQueryDialog() {
@@ -39,8 +54,8 @@ async function newSqlQueryDialog() {
     choices.push({ input, ref });
     return h("label", { class: "new-sql-choice" }, input, h("b", {}, label), " ", h("span", { class: "muted-text small" }, detail));
   };
-  const group = (title, tag, rows) => h("div", { class: "new-sql-group", role: "group", "aria-label": title.trim() },
-    h("div", { class: "new-sql-group-head" }, title, tag), rows);
+  const group = (title, tag, rows) => h("div", { class: "new-sql-group", role: "group", "aria-label": title },
+    h("div", { class: "new-sql-group-head" }, title, tag ? [h("span", { class: "sep" }, " "), tag] : null), rows);
   const lakes = recent.map((r) => radio(r.ref, r.ref.name, `${r.ref.workspace_name || "Fabric"} · opened ${relTime(r.at)}`));
   const pickOther = btn("Pick another lakehouse…", null, () => { closeDialog(); go("onelake"); }, "tool small link new-sql-other");
   const whs = conns.map((c) => radio(c, c.name, `${SQL_PLATFORMS[c.kind].name} · ${c.where} · read only`));
@@ -54,7 +69,7 @@ async function newSqlQueryDialog() {
     h("p", { class: "text" }, "Where should it run?"),
     group("Lakehouses · runs on this PC", null, lakes),
     pickOther,
-    whs.length ? group("Warehouses · runs on the platform ", previewTag(), whs) : null,
+    whs.length ? group("Warehouses · runs on the platform", previewTag(), whs) : null,
     h("p", { class: "muted-text small" }, "You can change it later with Runs on at the top of the SQL page.")),
   [btn("Cancel", null, closeDialog, "tool outline"), btn("Open SQL editor", null, open, "tool primary")]);
 }

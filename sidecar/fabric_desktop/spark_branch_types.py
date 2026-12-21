@@ -26,7 +26,7 @@ from sqlglot.optimizer.annotate_types import annotate_types
 from sqlglot.optimizer.qualify import qualify
 from sqlglot.schema import MappingSchema
 
-from .spark_decimals import MAX, Refused, _literal_type
+from .spark_decimals import MAX, Refused, _literal_type, lateral_view_types
 
 log = logging.getLogger(__name__)
 
@@ -490,6 +490,7 @@ def spark_branch_types(statement: exp.Expr, conn: Any, schema: MappingSchema | N
                        quote_identifiers=False, identify=False, expand_stars=False)
         _keep_written_types(copy)
         annotate_types(copy, schema=schema, dialect="spark")
+        lateral_view_types(copy, schema)  # WR-1087
         by_mark = {n.meta[_KEY]: n for n in copy.walk() if _KEY in n.meta}
         copies = {id(v): by_mark[i] for i, v in enumerate(values) if i in by_mark}
     except Exception as exc:  # noqa: BLE001 - a type fix only: an untyped statement runs as it was; logged

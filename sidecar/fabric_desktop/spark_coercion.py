@@ -34,7 +34,7 @@ from sqlglot.optimizer.annotate_types import annotate_types
 from sqlglot.optimizer.qualify import qualify
 from sqlglot.schema import MappingSchema
 
-from .spark_decimals import Refused
+from .spark_decimals import Refused, lateral_view_types
 
 log = logging.getLogger(__name__)
 
@@ -216,6 +216,7 @@ def _star_set_types(statement: exp.Expr, conn: Any, schema: MappingSchema | None
         copy = qualify(statement.copy(), schema=schema, dialect="spark", validate_qualify_columns=False,
                        quote_identifiers=False, identify=False, expand_stars=True)
         annotate_types(copy, schema=schema, dialect="spark")
+        lateral_view_types(copy, schema)  # WR-1087
         given: dict[tuple[int, int], list[Type | None]] = {}
         for side in (n for n in copy.walk() if _STAR_SIDE in n.meta):
             for number in side.meta[_STAR_SIDE]:
@@ -834,6 +835,7 @@ def _type_columns(statement: exp.Expr, conn: Any, schema: MappingSchema | None,
         copy = qualify(copy, schema=schema, dialect="spark", validate_qualify_columns=False,
                        quote_identifiers=False, identify=False)
         annotate_types(copy, schema=schema, dialect="spark")
+        lateral_view_types(copy, schema)  # WR-1087
     except Exception as exc:  # noqa: BLE001 - columns go untyped; literals and casts are still typed; logged
         log.info("Spark coercions: columns not typed: %s: %s", type(exc).__name__, exc)
         return

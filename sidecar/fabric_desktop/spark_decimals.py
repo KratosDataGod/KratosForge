@@ -136,6 +136,52 @@ def _adjust(precision: int, scale: int) -> tuple[int, int]:
     return MAX, max(MAX - whole, min(scale, 6))
 
 
+def lateral_view_types(copy: exp.Expr, schema: MappingSchema | dict[str, Any] | None) -> None:
+    """The columns a LATERAL VIEW makes, typed in the typed ``copy`` as Spark types them: explode's column of an
+    array is one element, posexplode's are an INT and an element, explode's of a map a key and a value; any other
+    generator's are left unknown. sqlglot gave the column the whole array's type, so a UNION of 1 and an exploded
+    column stopped with (INT, ARRAY<INT>) where Spark answers (WR-1087). The rest of ``copy`` is typed again."""
+    fixed: list[exp.Expr] = []
+    for lateral in list(copy.find_all(exp.Lateral)):
+        alias = lateral.args.get("alias")
+        if not lateral.args.get("view") or not isinstance(alias, exp.TableAlias):
+            continue
+        names = [c.name for c in alias.columns]
+        function = lateral.this
+        given = function.this.type if isinstance(function, exp.Func) and isinstance(function.this, exp.Expr) else None
+        parts = list(given.expressions) if isinstance(given, exp.DataType) else []
+        types: list[exp.DataType | None] = [None] * len(names)
+        if isinstance(function, (exp.Posexplode, exp.PosexplodeOuter)):  # a kind of Explode to sqlglot: first
+            if given is not None and given.this == exp.DataType.Type.ARRAY and len(parts) == 1 and len(names) == 2:
+                types = [exp.DataType.build("INT"), parts[0]]
+        elif isinstance(function, (exp.Explode, exp.ExplodeOuter)):
+            if given is not None and given.this == exp.DataType.Type.ARRAY and len(parts) == 1 == len(names):
+                types = [parts[0]]
+            elif given is not None and given.this == exp.DataType.Type.MAP and len(parts) == 2 == len(names):
+                types = [parts[0], parts[1]]
+        # sqlglot types an array of decimals ARRAY<DOUBLE>, where Spark keeps the decimal: left unknown
+        types = [None if t is not None and t.this == exp.DataType.Type.DOUBLE else t for t in types]
+        for column in copy.find_all(exp.Column):
+            if column.table == alias.name and column.name in names:
+                found = types[names.index(column.name)]
+                # an unknown column keeps a placeholder through the typing below, which retypes UNKNOWN ones
+                column.type = found.copy() if found is not None else exp.DataType.build(_LATERAL_UNKNOWN, udt=True)
+                fixed.append(column)
+    if not fixed:
+        return
+    keep = {id(c) for c in fixed}
+    for node in copy.walk():
+        if id(node) not in keep and not isinstance(node, exp.DataType):
+            node.type = None
+    annotate_types(copy, schema=schema, dialect="spark", overwrite_types=False)
+    for node in copy.walk():
+        if isinstance(node.type, exp.DataType) and node.type.args.get("kind") == _LATERAL_UNKNOWN:
+            node.type = exp.DataType.build("UNKNOWN")
+
+
+_LATERAL_UNKNOWN = "kf_lateral_unknown"
+
+
 def _literal_type(node: exp.Literal) -> tuple[int, int] | None:
     if node.is_string:
         return None

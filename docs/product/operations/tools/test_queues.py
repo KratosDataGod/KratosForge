@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import copy
+import datetime as dt
 import json
 import sys
 import tempfile
@@ -327,6 +328,21 @@ class LedgerTest(_Base):
         data, _ = queues.load()
         self.assertEqual(queues.check_ids(data, queues.load_ledger()), [])
         self.assertEqual(queues.duplicate_keys(queues.QUEUES.read_text(encoding="utf-8")), [])
+
+
+
+class WeekTest(unittest.TestCase):
+    def test_every_day_of_a_week_names_its_monday(self) -> None:
+        monday = dt.date(2026, 12, 21)
+        for offset in range(7):
+            self.assertEqual(queues.week_of(monday + dt.timedelta(days=offset)), monday)
+        self.assertEqual(queues.week_of(dt.date(2026, 12, 20)), dt.date(2026, 12, 14))
+
+    def test_a_late_run_s_report_is_titled_by_the_monday(self) -> None:
+        gh = {"since": "2026-12-15", "merged": {"total": 0, "titles": []}, "opened": 0, "open_prs": [],
+              "stories": [], "ci": []}
+        text = queues.report(gh, dt.date(2026, 12, 22))
+        self.assertTrue(text.startswith("# Weekly review: week ending 2026-12-21\n"), text[:60])
 
 
 if __name__ == "__main__":

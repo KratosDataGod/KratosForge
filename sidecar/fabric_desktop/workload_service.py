@@ -445,7 +445,7 @@ class WorkloadMixin:
         declared = [r for r, o in (w.get("owners") or {}).items() if o.get("source") == "declared" and r in changes]
         if declared:
             o = w["owners"][declared[0]]
-            raise ValueError(f"{model.ROLE_LABELS[declared[0]]} is set in the {o['where']}, so change it there. "
+            raise ValueError(f"{model.ROLE_LABELS[declared[0]]} is set in {o['where']}, so change it there. "
                              "What's in the project's files wins over this PC.")
         store, user = self.workload_store, self._wl_user()
         before = store.assignments([id]).get(id, {})
@@ -456,6 +456,41 @@ class WorkloadMixin:
             if old != new:
                 self._wl_audit(id, "assign", "changed", {"name": w["name"], "target": field,
                                "before": _audit_text(old), "after": _audit_text(new), "identity": user})
+        self._wl_records = None
+        return self.workload_detail(id)
+
+    def workload_declare_criticality(self, id: str, criticality: str, remove_local: bool = True) -> dict[str, Any]:
+        """Declare a table's criticality in the project (WR-455): set ``criticality`` under [objectives] in its
+        entity file, through the same checks as saving the file, so the app and agents use one value. Nothing is
+        sent anywhere; the person commits and pushes it as usual. With ``remove_local``, the criticality kept on
+        this PC is cleared too, only once the file is written."""
+        w = self._wl_record(id)
+        if w.get("kind") != "meta_entity":
+            raise ValueError("Only a table in a metadata project can have its criticality declared in the project.")
+        if criticality not in model.CRITICALITY:
+            raise ValueError(f"criticality is one of {', '.join(model.CRITICALITY)}")
+        project = self._project()  # type: ignore[attr-defined]
+        entity = (w.get("definition") or {}).get("entity") or ""
+        if model.meta_id(mesh_mod.project_name(project), entity) != id or entity not in project.entities:
+            raise ValueError(f"{w['name']} isn't in the metadata project that's open, so nothing was changed. "
+                             "Open its project, then declare it again.")
+        from .meta.objectives import with_criticality
+        e = project.entities[entity]
+        if e.path.resolve() != (project.entities_dir / f"{entity}.toml").resolve():
+            raise ValueError(f"{w['name']} is in {e.path.name}, a file named differently from the table, so nothing "
+                             f"was changed. Rename the file to {entity}.toml, then declare it again.")
+        before = (w.get("criticality") or {}).get("value")
+        text = e.path.read_bytes().decode("utf-8")  # as written: its own line endings, kept by the save below
+        self.meta_save_entity(entity, with_criticality(text, criticality), keep_line_endings=True)  # type: ignore[attr-defined]
+        user = self._wl_user()
+        self._wl_audit(id, "declare_criticality", "changed", {"name": w["name"], "target": "criticality",
+                       "before": _audit_text(before), "after": criticality, "identity": user,
+                       "where": inventory._project_path(str(e.path), str(project.root))})
+        local = (self.workload_store.assignments([id]).get(id, {}).get("criticality") or {}).get("value")
+        if remove_local and local:
+            self.workload_store.assign(id, {"criticality": ""}, by=user)
+            self._wl_audit(id, "assign", "changed", {"name": w["name"], "target": "criticality",
+                           "before": _audit_text(local), "after": _audit_text(""), "identity": user})
         self._wl_records = None
         return self.workload_detail(id)
 

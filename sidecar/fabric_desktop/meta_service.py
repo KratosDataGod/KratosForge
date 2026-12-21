@@ -568,10 +568,13 @@ class MetaMixin:
                               "runs": runs, "preview": preview, "errors": errors, "keys_sql": keys_sql,
                               "keys_from": keys_from}
 
-    def meta_save_entity(self, name: str, text: str, confirm_name: str | None = None) -> dict[str, Any]:
+    def meta_save_entity(self, name: str, text: str, confirm_name: str | None = None,
+                         keep_line_endings: bool = False) -> dict[str, Any]:
         """Save an entity file. TOML that doesn't parse is refused; other problems are listed. A Delta
         table features setting that is wrong, or that breaks one of the table's readers without
-        ``confirm_name`` (the table's full name, typed), is refused too (delta_profile.confirm_choice)."""
+        ``confirm_name`` (the table's full name, typed), is refused too (delta_profile.confirm_choice).
+        ``keep_line_endings`` writes ``text`` with the line endings it already has, not this OS's (WR-455 keeps
+        the entity file's own, so Git shows only the changed line)."""
         project = self._project()
         try:
             spec = tomllib.loads(text)
@@ -601,7 +604,7 @@ class MetaMixin:
                 raise GateError("save", [f"can't rename {name}: {', '.join(downstream)} read it"])
         old_path = project.entities_dir / f"{name}.toml"
         before = {p: p.read_bytes() if p.exists() else None for p in (path, old_path)}
-        write_text(path, text)
+        write_text(path, text, newline="" if keep_line_endings else None)
         if new_name != name:  # only once the new file is in place, so a failed save loses neither
             old_path.unlink(missing_ok=True)
         try:

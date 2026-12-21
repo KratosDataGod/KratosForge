@@ -126,6 +126,27 @@ def _extras(assigned: dict[str, dict[str, Any]]) -> tuple[dict[str, Any] | None,
 # --------------------------------------------------------------------------- metadata entities
 
 
+def _declared_criticality(e: dict[str, Any], assigned: dict[str, Any] | None, root: str) -> dict[str, Any] | None:
+    """An entity's criticality as the workload shows it (WR-455): the one its entity file declares under
+    [objectives] wins, with ``local`` the value still kept on this PC (if any); otherwise the assigned one.
+    ``file`` is the entity file's path in the project, as the Git page shows it, for "Declare in the project"."""
+    file = _project_path(e.get("path") or "", root)
+    declared = e.get("criticality")
+    if declared:
+        local = (assigned or {}).get("value")
+        return {"value": declared, "source": "declared", "where": file, "file": file,
+                **({"local": local} if local else {})}
+    return assigned | {"file": file} if assigned else None
+
+
+def _project_path(path: str, root: str) -> str:
+    """``path`` relative to the project's folder, with / separators; its file name alone when it's elsewhere."""
+    try:
+        return Path(path).relative_to(Path(root)).as_posix() if root else Path(path).name
+    except ValueError:
+        return Path(path).name
+
+
 def meta_workloads(project: dict[str, Any], *, version: str, impacts: dict[str, list[str]],
                    env_data: dict[str, dict[str, Any]], freshness: list[dict[str, Any]],
                    pc_schedules: list[dict[str, Any]], fabric_schedules: dict[str, list[dict[str, Any]]],
@@ -154,9 +175,11 @@ def meta_workloads(project: dict[str, Any], *, version: str, impacts: dict[str, 
         name = e["name"]
         wid = model.meta_id(pname, name)
         assigned = assignments.get(wid, {})
-        declared = {"team": (team, "project.toml"), "technical_owner": (e.get("owner", ""), "entity file"),
+        declared = {"team": (team, "project.toml"),
+                    "technical_owner": (e.get("owner", ""), _project_path(e.get("path") or "", project.get("path") or "")),
                     "business_contact": (contacts[0] if contacts else "", "project.toml")}
         crit, tags = _extras(assigned)
+        crit = _declared_criticality(e, crit, project.get("path") or "")
         deployments, runs = [], []
         for env in ENV_LABELS:
             data = env_data.get(env) or {}

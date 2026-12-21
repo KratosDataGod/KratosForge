@@ -10,7 +10,9 @@ by whether ``sys.dm_exec_connections`` answers, which Fabric lets only an Admin 
 Before it runs, the session is read again: it must still be there and still be the person the confirm named, and
 it must not be one of this app's own sessions (those are cancelled in the Query tab). In a workspace marked Prod,
 the warehouse's name must be typed exactly. Every stop is audited fail-closed (audit.FAIL_CLOSED): if its line
-can't be written, nothing is stopped. See docs/warehouse.md, "Running now".
+can't be written, nothing is stopped. While warehouse changes are off (``sql_warehouse_writes``, which policy
+can hold), a stop is refused before it connects. Each connection gets one login try and a statement timeout, so
+a stuck warehouse can't hold the engine's call. See docs/warehouse.md, "Running now".
 """
 
 from __future__ import annotations
@@ -18,11 +20,13 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any, Callable
 
-from . import warehouse
+from . import app_settings, warehouse
 
 METHODS = {"wh_running", "wh_running_stop"}
 
 MAX_ROWS = 500
+LOGIN_TIMEOUT_S = 15  # one try: a list read every 15 seconds doesn't wait out a resuming warehouse
+QUERY_TIMEOUT_S = 30  # a stuck DMV read or KILL frees the engine's call after this
 QUERY_SHOWN = 4000  # characters of a request's command shown
 EDITOR = "DMS_user"  # Fabric's program_name for the portal's query editor (Learn, troubleshoot query blocking)
 
@@ -47,8 +51,16 @@ GONE = "Session {session} has already ended, so there was nothing to stop."
 SOMEONE_ELSE = ("Session {session} now belongs to {now}, not {named}, so it wasn't stopped. Refresh the list and "
                 "check it again.")
 OWN = ("Session {session} is this app's own query. Cancel it in the Query tab instead.")
+WRITES_OFF = "Stopping a session changes the warehouse, and warehouse changes are turned off in Settings › SQL{by}."
 PROD = ("{workspace} is a Prod workspace, so a session is stopped only after you type the warehouse's name, "
         "{name}, exactly to confirm. Nothing was stopped.")
+
+
+def _writes() -> tuple[bool, str]:
+    """Whether warehouse changes are allowed (the sql_warehouse_writes setting, which policy can hold off), and
+    " by your organization" when policy is what turned them off."""
+    setting = app_settings.load()["sql_warehouse_writes"]
+    return bool(setting["value"]), " by your organization" if setting["source"] == "policy" else ""
 
 
 def _session(value: Any) -> int:
@@ -110,22 +122,29 @@ def shaped(raw: list[Any], me: tuple[str, str], now: datetime) -> list[dict[str,
 class WarehouseRunningMixin:
     # The connection maker: tests replace it with a fake, so nothing here reaches Fabric in them.
     def _wh_running_connect(self, workspace_id: str, item_id: str, kind: str) -> tuple[Any, str]:
+        """One connection, tried once, in the engine's process: unlike the query worker's, it doesn't wait out a
+        warehouse that is resuming (the next read, or Stop again, tries again)."""
         end = warehouse.resolve(self.fabric, {"workspace_id": workspace_id, "item_id": item_id, "kind": kind})  # type: ignore[attr-defined]
-        return warehouse.open_connection(end.server, end.database, self.auth.warehouse_token), end.database  # type: ignore[attr-defined]
+        con = warehouse.connect(end.server, end.database, self.auth.warehouse_token(), login_timeout=LOGIN_TIMEOUT_S)  # type: ignore[attr-defined]
+        return con, end.database
 
     def _wh_running_use(self, workspace_id: str, item_id: str, kind: str,
                         work: Callable[[Any, str], dict[str, Any]]) -> dict[str, Any]:
         con, name = self._wh_running_connect(workspace_id, item_id, kind)
         try:
+            con.timeout = QUERY_TIMEOUT_S
             con.autocommit = True  # a read holds no transaction open, and KILL can't run inside one
             return work(con, name)
         finally:
             con.close()
 
     def wh_running(self, workspace_id: str, item_id: str, kind: str = "warehouse") -> dict[str, Any]:
-        """``{warehouse, everyone, prod, rows, updated}``: what runs on the warehouse now, read-only. ``prod`` says
-        the workspace is marked Prod on this PC, so a stop there asks for the warehouse's name."""
+        """``{warehouse, everyone, prod, stop_allowed, stop_off, rows, updated}``: what runs on the warehouse now, read-only. ``prod`` says
+        the workspace is marked Prod on this PC, so a stop there asks for the warehouse's name.
+        ``stop_allowed`` is False while warehouse changes are off (``stop_off`` says so)."""
         prod = self._prod_marked(workspace_id)  # type: ignore[attr-defined]
+        allowed, by = _writes()
+
         def read(con: Any, name: str) -> dict[str, Any]:
             cur = con.cursor()
             me = cur.execute(ME_SQL).fetchone() or ("", "")
@@ -136,7 +155,8 @@ class WarehouseRunningMixin:
                 everyone = False
             raw = cur.execute(READ_SQL).fetchall()
             now = datetime.now(timezone.utc)
-            return {"warehouse": name, "everyone": everyone, "prod": prod, "updated": now.isoformat(),
+            return {"warehouse": name, "everyone": everyone, "prod": prod, "stop_allowed": allowed,
+                    "stop_off": "" if allowed else WRITES_OFF.format(by=by), "updated": now.isoformat(),
                     "rows": shaped(raw, (_text(me[0]), _text(me[1])), now)}
         return self._wh_running_use(workspace_id, item_id, kind, read)
 
@@ -146,6 +166,9 @@ class WarehouseRunningMixin:
         number = _session(session)
         if confirm is not True:
             raise PermissionError("Stopping a session rolls back its work, so it needs your confirm.")
+        allowed, by = _writes()
+        if not allowed:  # checked before any connection: a read-only warehouse page stops nothing
+            raise PermissionError(WRITES_OFF.format(by=by) + " Nothing was stopped.")
         prod = self._prod_marked(workspace_id)  # type: ignore[attr-defined]
 
         def stop(con: Any, name: str) -> dict[str, Any]:

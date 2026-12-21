@@ -111,3 +111,12 @@ test("in Prod the warehouse's name must be typed before Stop is enabled", { skip
   await toastSays("Session 71 was stopped. Its uncommitted changes are being rolled back.");
   assert.strictEqual(calls("wh_running_stop").at(-1).confirm_name, "SalesWH");
 });
+
+test("with warehouse changes turned off, the list still shows and says why there's no Stop", { skip }, async () => {
+  const off = "Stopping a session changes the warehouse, and warehouse changes are turned off in Settings › SQL by your organization.";
+  running = () => ({ warehouse: "SalesWH", everyone: true, prod: false, stop_allowed: false, stop_off: off, updated: "", rows: ROWS });
+  await openRunning();
+  await mon().getByText(off).waitFor();
+  await mon().getByText("4 queries running").waitFor();
+  assert.strictEqual(await mon().getByRole("button", { name: /^Stop session/ }).count(), 0);
+});

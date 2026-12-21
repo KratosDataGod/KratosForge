@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from fabric_desktop import audit, server
+from fabric_desktop import app_settings, audit, server
 from fabric_desktop import warehouse_running_service as wrs
 from fabric_desktop.service import Service
 
@@ -53,7 +53,7 @@ class FakeCursor:
 class FakeCon:
     def __init__(self, rows=(), admin=True, sessions=None, kill_error=""):
         self.rows, self.admin, self.sessions, self.kill_error = rows, admin, sessions or {}, kill_error
-        self.sent, self.closed, self.autocommit = [], False, False
+        self.sent, self.closed, self.autocommit, self.timeout = [], False, False, 0
 
     def cursor(self):
         return FakeCursor(self)
@@ -70,6 +70,9 @@ def svc(tmp_path, monkeypatch):
     monkeypatch.setattr(Service, "_wh_running_connect", lambda self, ws, item, kind: (self.con, "SalesWH"))
     monkeypatch.setattr(Service, "_prod_marked", lambda self, ws: self.prod)
     monkeypatch.setattr(Service, "_wh_running_workspace", lambda self, ws: "Finance Prod")
+    real = app_settings.load()
+    s.writes = {"value": True, "source": "default"}
+    monkeypatch.setattr(app_settings, "load", lambda: real | {"sql_warehouse_writes": s.writes})
     return s
 
 
@@ -99,7 +102,8 @@ def test_an_admin_sees_everyone_longest_first_without_the_reads_own_request(svc)
     assert out["rows"][1]["status"] == "blocked" and out["rows"][1]["blocked_by"] == 71
     mine = out["rows"][3]
     assert mine["mine"] and mine["this_app"] and mine["from"] == "KratosForge"
-    assert svc.con.closed and svc.con.autocommit is True
+    assert svc.con.closed and svc.con.autocommit is True and svc.con.timeout == wrs.QUERY_TIMEOUT_S
+    assert out["stop_allowed"] is True and out["stop_off"] == ""
     assert not kills(svc.con)
 
 
@@ -195,3 +199,34 @@ def test_any_other_kill_error_is_raised_as_it_is(svc):
     with pytest.raises(RuntimeError, match="6106"):
         svc.wh_running_stop(WS, WH, 71, "dana@contoso.com", confirm=True)
     assert svc.con.closed
+
+
+@pytest.mark.parametrize("source, by", [("policy", " by your organization"), ("user", "")])
+def test_with_warehouse_changes_off_nothing_is_stopped_and_nothing_connects(svc, monkeypatch, source, by):
+    svc.writes = {"value": False, "source": source}
+    monkeypatch.setattr(Service, "_wh_running_connect", lambda self, ws, item, kind: pytest.fail("connected"))
+    with pytest.raises(PermissionError) as err:
+        svc.wh_running_stop(WS, WH, 71, "dana@contoso.com", confirm=True)
+    assert str(err.value) == ("Stopping a session changes the warehouse, and warehouse changes are turned off in "
+                              f"Settings › SQL{by}. Nothing was stopped.")
+
+
+def test_with_warehouse_changes_off_the_list_still_reads_and_says_stop_is_off(svc):
+    svc.writes = {"value": False, "source": "policy"}
+    svc.con = FakeCon([row(71, "dana@contoso.com", "x")])
+    out = svc.wh_running(WS, WH)
+    assert len(out["rows"]) == 1 and out["stop_allowed"] is False
+    assert out["stop_off"].endswith("turned off in Settings › SQL by your organization.")
+
+
+def test_the_connection_is_tried_once_with_a_short_login(svc, monkeypatch):
+    from fabric_desktop import warehouse
+    seen = {}
+    monkeypatch.undo()  # the real connection maker, with Fabric and the driver faked
+    monkeypatch.setattr(warehouse, "resolve", lambda fabric, ref: warehouse.Endpoint("x.datawarehouse.fabric.microsoft.com", "SalesWH"))
+    monkeypatch.setattr(warehouse, "connect", lambda server, db, token, login_timeout: seen.update(t=login_timeout) or FakeCon())
+    monkeypatch.setattr(warehouse, "open_connection", lambda *a, **k: pytest.fail("retried open_connection"))
+    monkeypatch.setattr(Service, "auth", property(lambda self: type("A", (), {"warehouse_token": staticmethod(lambda: "tok")})()))
+    monkeypatch.setattr(Service, "fabric", property(lambda self: None))
+    con, name = svc._wh_running_connect(WS, WH, "warehouse")
+    assert name == "SalesWH" and seen == {"t": wrs.LOGIN_TIMEOUT_S}

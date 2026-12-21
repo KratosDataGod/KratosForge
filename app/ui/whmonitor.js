@@ -319,16 +319,17 @@ function whRunPanel(ref, actions) {
     btn("Refresh", "sync", () => whRunLoad(ref), "tool outline small", { disabled: run.loading || null }));
   const own = run.rows && !run.everyone ? h("p", { class: "wh-mon-on", role: "status" },
     "You see only your own queries here. A workspace Admin sees everyone's and can stop them.") : null;
+  const off = run.rows && run.everyone && run.stop_allowed === false ? h("p", { class: "muted-text small", role: "status" }, run.stop_off) : null;
   const error = run.error ? h("p", { class: "error-text", role: "alert" }, `Could not read what's running: ${run.error}`) : null;
   if (!run.rows) return h("div", {}, bar, error);
-  if (!n) return h("div", {}, bar, own, error, h("p", { class: "muted-text wh-note" },
+  if (!n) return h("div", {}, bar, own, off, error, h("p", { class: "muted-text wh-note" },
     `No queries are running on ${ref.name} right now. Slowest queries and Failures show what ran before.`));
   const action = (r) => {
     if (r.this_app) {
       return btn("Cancel in editor", null, () => whRunCancelInEditor(), "tool outline small",
         { title: "This is the query this app is running. Cancel it in the Query tab." });
     }
-    if (!run.everyone || run.stopping[r.session]) return null;
+    if (!run.everyone || run.stop_allowed === false || run.stopping[r.session]) return null;
     return btn("Stop", null, () => whRunStop(ref, r), "tool danger small", { "aria-label": `Stop session ${r.session}` });
   };
   const table = h("div", { class: "wh-mon-scroll" }, h("table", { class: "wh-mon-table" },
@@ -341,7 +342,7 @@ function whRunPanel(ref, actions) {
       h("td", {}, h("code", { class: "wh-run-q", title: r.query + (r.wait_type ? `\nWait: ${r.wait_type}` : "") + (r.started ? `\nStarted ${dateTimeText(r.started, { seconds: true })}` : "") }, r.query || "–")),
       h("td", {}, r.this_app ? "This app" : r.from),
       h("td", {}, action(r)))))));
-  return h("div", {}, bar, own, error, table,
+  return h("div", {}, bar, own, off, error, table,
     h("p", { class: "muted-text small" }, "Hover on a query to see its start time and wait type. Times are this PC's local time."));
 }
 

@@ -22,6 +22,10 @@ CREATE TABLE u (k INT, a ARRAY, w VARIANT, n INT);
 INSERT INTO u SELECT 1, ARRAY_CONSTRUCT(10, 20, 30), PARSE_JSON('[10,20,30]'), 0;
 INSERT INTO u SELECT 2, ARRAY_CONSTRUCT(10, 20, 30), PARSE_JSON('[10,20,30]'), 1;
 INSERT INTO u SELECT 3, ARRAY_CONSTRUCT(10, 20, 30), PARSE_JSON('[10,20,30]'), -1;
+CREATE TABLE o (k INT, w VARIANT, n INT, key VARCHAR);
+INSERT INTO o SELECT 1, PARSE_JSON('{"a": [10, 20, 30], "b.c": 1}'), 1, 'a';
+INSERT INTO o SELECT 2, PARSE_JSON('{"a": [10, 20, 30], "b.c": 1}'), 0, 'b.c';
+INSERT INTO o SELECT 3, PARSE_JSON('[0, 1, 2]'), -1, 'zz';
 """
 
 
@@ -211,3 +215,16 @@ def test_a_split_column_is_named_by_its_call(session) -> None:
 
 def test_an_index_at_the_top_of_bigint_reads_null(session) -> None:
     assert _answers(session, "SELECT a[n + 9223372036854775806] FROM u ORDER BY k") == [None, None, None]
+
+
+@pytest.mark.parametrize("expression, want", [
+    # Second on #4098: the negative-index guard stopped DuckDB's binder on a VARCHAR key column
+    ("GET(w, key)", ["[10,20,30]", "1", None]),
+    ("w[key]", ["[10,20,30]", "1", None]),
+    ("GET(GET(w, key), n)", ["20", None, None]),
+    ("w[key][n]", ["20", None, None]),
+    ("GET(w, n)", [None, None, None]),  # an object read by number, and a negative index
+])
+def test_a_text_key_column_reads_an_object(session, expression: str, want: list[object]) -> None:
+    got = _answers(session, f"SELECT {expression} FROM o ORDER BY k")
+    assert [None if g is None else str(g) for g in got] == want

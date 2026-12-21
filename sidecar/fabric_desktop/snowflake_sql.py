@@ -1919,10 +1919,12 @@ def _rewrite_variant_reads(statement: exp.Expression) -> None:
             holder = exp.Null()
             index.replace(holder)
             # The index is worked out once and read by name: NULLIF holds it twice, so nested reads doubled
-            # DuckDB's work at each level. The index may be text (an object key) or JSON (a nested GET), which
-            # GREATEST compares as text, as before.
+            # DuckDB's work at each level. The index may be a number, text (an object key, from a VARCHAR column
+            # too) or JSON (a nested GET): only one that reads as a negative whole number becomes NULL, and any
+            # other is kept as it is (GREATEST(key, -1) stopped DuckDB's binder on a VARCHAR column).
             once = cast(exp.Expression, sqlglot.parse_one(
-                "(LIST_TRANSFORM([__sf_value], __sf_index -> NULLIF(GREATEST(__sf_index, -1), -1)))[1]",
+                "(LIST_TRANSFORM([__sf_value], __sf_index -> CASE WHEN TRY_CAST(__sf_index AS BIGINT) < 0 THEN NULL "
+                "ELSE __sf_index END))[1]",
                 read="duckdb"))
             _swap(once, "__sf_value", index)
             holder.replace(once)

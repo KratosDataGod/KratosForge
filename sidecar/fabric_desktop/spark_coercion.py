@@ -742,8 +742,12 @@ def _ansi_set_plan(what: str, code: str, types: list[Type], shape: Any = None) -
     if any(t[0] in ("other", "array", "map") for t in types):
         _ansi_check(_WIDER, what, code, types)  # arrays and maps: refused where ANSI has no type, else left (WR-979)
         return {}
-    if not any(t[0] == "string" for t in types) or all(t[0] in ("string", "null") for t in types):
-        return {}  # no text, or all text: DuckDB gives the column the same type
+    if not any(t[0] == "string" for t in types):
+        if _common(types, _ansi_wider) is None:  # a day interval beside a year interval, a number or a date
+            raise _refuse(what, code, types)  # stops in Databricks as in Spark (WR-1083)
+        return {}  # no text: DuckDB gives the column the same type
+    if all(t[0] in ("string", "null") for t in types):
+        return {}  # all text: DuckDB gives the column the same type
     return _set_steps(what, code, types, shape, ansi=True)[1]
 
 

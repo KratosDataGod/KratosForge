@@ -1919,13 +1919,14 @@ def _rewrite_variant_reads(statement: exp.Expression) -> None:
             holder = exp.Null()
             index.replace(holder)
             # The index is worked out once and read by name: NULLIF holds it twice, so nested reads doubled
-            # DuckDB's work at each level. The index may be a number, text (an object key, from a VARCHAR column
-            # too) or JSON (a nested GET): only one that reads as a negative whole number becomes NULL, and any
-            # other is kept as it is (GREATEST(key, -1) stopped DuckDB's binder on a VARCHAR column).
-            once = cast(exp.Expression, sqlglot.parse_one(
-                "(LIST_TRANSFORM([__sf_value], __sf_index -> CASE WHEN TRY_CAST(__sf_index AS BIGINT) < 0 THEN NULL "
-                "ELSE __sf_index END))[1]",
-                read="duckdb"))
+            # DuckDB's work at each level. The index may be a number, JSON (a nested GET) or text (an object
+            # key, from a VARCHAR column too): a number or JSON number below 0 becomes NULL, and text is always a
+            # key, '-1' too, as in Snowflake. Both tests bind for any type (GREATEST(key, -1) and key < 0 stop
+            # DuckDB's binder on a VARCHAR column); typeof is DuckDB's own (_duckdb_typeof).
+            once = _duckdb_typeof(cast(exp.Expression, sqlglot.parse_one(
+                "(LIST_TRANSFORM([__sf_value], __sf_index -> CASE WHEN typeof(__sf_index) <> 'VARCHAR' "
+                "AND TRY_CAST(__sf_index AS BIGINT) < 0 THEN NULL ELSE __sf_index END))[1]",
+                read="duckdb")))
             _swap(once, "__sf_value", index)
             holder.replace(once)
             read.meta[_JSON_CALL] = True  # written as json_extract at the end (_json_extract_calls)

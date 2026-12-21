@@ -329,3 +329,46 @@ def test_arrays_spark_widens_still_answer(session, dialect):
     assert _query(session, sql, dialect) == [["[1.0]"], ["[2.5]"]]
     assert _query(session, "SELECT x[0] FROM (SELECT array(1) AS x UNION ALL SELECT array('a'))", "spark") == [
         ["1"], ["a"]]
+
+
+@pytest.mark.parametrize("dialect", ["spark", "databricks"])
+@pytest.mark.parametrize("sql, want", [
+    ("SELECT typeof(coalesce((i + 0.5) + 0.5, 1)) FROM t", [["decimal(13,1)"]]),
+    ("SELECT typeof(r) FROM (SELECT (i + 0.5) * 2 AS r FROM t UNION ALL SELECT 1)", [["decimal(14,1)"]] * 2),
+    ("SELECT string(r) FROM (SELECT (i + 0.5) * 2 AS r FROM t UNION ALL SELECT 1)", [["15.0"], ["1.0"]]),
+    ("SELECT typeof(r) FROM (SELECT m + 0.125 AS r FROM t UNION ALL SELECT 1)", [["decimal(13,3)"]] * 2),
+    ("SELECT typeof(r) FROM (SELECT m * m AS r FROM t UNION ALL SELECT 1)", [["decimal(21,4)"]] * 2),
+    ("SELECT typeof(r) FROM (SELECT CAST(m AS DECIMAL(38,10)) * 1.5 AS r FROM t UNION ALL SELECT 1)",
+     [["decimal(38,8)"]] * 2),
+    ("SELECT typeof(r) FROM (SELECT CAST(m AS DECIMAL(38,2)) + 0.5 AS r FROM t UNION ALL SELECT 1)",
+     [["decimal(38,2)"]] * 2),
+    ("SELECT typeof(r) FROM (SELECT CAST(i AS BIGINT) - 0.5 AS r FROM t UNION ALL SELECT 1)", [["decimal(22,1)"]] * 2),
+    ("SELECT typeof(r) FROM (SELECT ((i + 0.5)) - (m * 2) AS r FROM t UNION ALL SELECT 1)", [["decimal(14,2)"]] * 2),
+    ("SELECT typeof(r) FROM (SELECT (i + d) + 0.5 AS r FROM t UNION ALL SELECT 1)", [["double"]] * 2),
+])
+def test_decimal_arithmetic_has_sparks_exact_precision_and_scale(session, sql, want, dialect):
+    # Fifth on #4119: nested sums read sqlglot's DOUBLE, and a whole-number literal is a decimal of its own digits
+    # (2 is decimal(1,0)); past 38 digits Spark keeps the whole digits and gives up scale down to 6
+    assert _query(session, sql, dialect) == want
+
+
+@pytest.mark.parametrize("sql, want", [
+    ("SELECT typeof(r) FROM (SELECT array('2024-01-05') AS r UNION ALL SELECT array(dt) FROM t)",
+     [["array<date>"]] * 2),
+    ("SELECT typeof(r) FROM (SELECT array('true') AS r UNION ALL SELECT array(true))", [["array<boolean>"]] * 2),
+    ("SELECT string(r) FROM (SELECT array('true') AS r UNION ALL SELECT array(true))", [["[true]"]] * 2),
+    (("SELECT typeof(r) FROM (SELECT array('2024-01-05 10:00:00') AS r UNION ALL SELECT array(CAST(dt AS TIMESTAMP)) "
+     "FROM t)"), [["array<timestamp>"]] * 2),
+    (("SELECT string(r) FROM (SELECT array('2024-01-05 10:00:00') AS r UNION ALL SELECT array(CAST(dt AS TIMESTAMP)) "
+     "FROM t)"), [["[2024-01-05 10:00:00]"], ["[2024-01-02 00:00:00]"]]),
+])
+def test_databricks_an_array_of_text_takes_a_date_timestamp_or_boolean_element_type(session, sql, want):
+    assert _query(session, sql, "databricks") == want
+
+
+@pytest.mark.parametrize("sql", [
+    "SELECT r FROM (SELECT array('x') AS r UNION ALL SELECT array(true))",
+    "SELECT r FROM (SELECT array('x') AS r UNION ALL SELECT array(dt) FROM t)",
+])
+def test_databricks_text_that_is_no_date_or_boolean_stops_in_an_array(session, sql):
+    _stops(_query(session, sql, "databricks"), "CAST_INVALID_INPUT")

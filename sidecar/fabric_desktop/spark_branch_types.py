@@ -204,11 +204,22 @@ def _decimal_arithmetic(copy: exp.Add | exp.Sub | exp.Mul) -> Kind | None:
     """A whole number or decimal plus, minus or times a decimal (in the typed copy): Spark's decimal type for it
     (DecimalPrecision), where sqlglot typed i + 0.5 a DOUBLE (fuzz round 7). None for anything else, which is
     typed as before."""
-    sides = [_kind(o, {id(o): o}) for o in (copy.this, copy.expression)]
+    operands = [copy.this, copy.expression]
+    for index, operand in enumerate(operands):
+        while isinstance(operand, exp.Paren):  # (i + 0.5) + 0.5: the inner sum's own decimal type, not sqlglot's
+            operand = operand.this
+        operands[index] = operand
+    sides = [_kind(o, {id(o): o}) for o in operands]
     if not all(k is not None and k[0] in ("int", "decimal") for k in sides) or not any(
             k is not None and k[0] == "decimal" for k in sides):
         return None
-    (p1, s1), (p2, s2) = [(k[1], 0) if k[0] == "int" else (k[1], k[2]) for k in cast(list[Kind], sides)]
+    digits = []
+    for operand, kind in zip(operands, cast(list[Kind], sides), strict=True):
+        literal = _literal_type(operand) if isinstance(operand, exp.Literal) and not operand.is_string else None
+        # a whole-number literal is a decimal of its own digits to Spark (2 is decimal(1,0)), a column its type's
+        digits.append(literal if kind[0] == "int" and literal is not None else (kind[1], 0) if kind[0] == "int"
+                      else (kind[1], kind[2]))
+    (p1, s1), (p2, s2) = digits
     if isinstance(copy, exp.Mul):
         precision, scale = p1 + p2 + 1, s1 + s2
     else:

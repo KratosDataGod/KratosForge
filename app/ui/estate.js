@@ -664,7 +664,7 @@ async function drawPlatformGrants(slot) {
     if (out) {
       slot.querySelector(".grant-results")?.focus();
       const flags = grantFlagCount(out);
-      announce(`Read grants for ${out.people.length} ${out.people.length === 1 ? "person, group or role" : "people, groups or roles"}, `
+      announce(`Grants read for ${out.people.length} ${out.people.length === 1 ? "person, group or role" : "people, groups or roles"}. `
         + `${flags} ${flags === 1 ? "grant" : "grants"} to look at.`);
     } else slot.querySelector(".grant-read")?.focus();
   };
@@ -676,7 +676,7 @@ async function drawPlatformGrants(slot) {
       h("label", { class: "field" }, "Snowflake objects, one per line", area("Snowflake objects", "sfObjects", "sales.raw.orders\nview sales.raw.daily"))),
     h("div", { class: "row" }, h("span", { class: "muted-text small grow" }, "A line is a table unless it starts with its kind: "
       + "catalog, schema or volume for Databricks; database, schema or view for Snowflake."),
-    btn(g.reading ? "Reading grants..." : "Read grants", null, read, "tool primary grant-read", { disabled: g.reading ? true : null })),
+    btn(g.reading ? "Reading grants…" : "Read grants", null, read, "tool primary grant-read", { disabled: g.reading ? true : null })),
     g.read ? platformGrantsBody(g.read) : null);
 }
 

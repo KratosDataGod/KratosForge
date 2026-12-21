@@ -75,7 +75,7 @@ test("Read grants sends exactly the connections and objects entered, and shows w
   const from = app.calls.length;
   await page().getByRole("button", { name: "Read grants" }).click();
   await page().getByText("2 grants to look at.").waitFor();
-  await page().waitForFunction(() => /^Read grants for 3 people, groups or roles, 2 grants to look at\.$/
+  await page().waitForFunction(() => /^Grants read for 3 people, groups or roles\. 2 grants to look at\.$/
     .test(document.getElementById("announce")?.textContent || ""));
   assert.ok(await page().evaluate(() => document.activeElement?.classList.contains("grant-results")),
     "focus moves to the results the redraw put in place of the button");

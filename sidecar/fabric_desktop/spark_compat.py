@@ -2883,8 +2883,9 @@ def _install_java_regex() -> None:
 # F functions whose DuckDB 1.x versions answer differently from Spark (WR-1151): negative() of a negative gives a
 # negative, sqrt of a negative stops, array_agg keeps NULLs, char of a negative or a double stops, skewness of two
 # rows is NULL, sign and the date parts have the wrong type, try_to_timestamp of a DATE doesn't bind. DuckDB 2.0's
-# own are right. On 1.x the first group runs as the Spark SQL call, which gets each one right.
-_DUCKDB1_CALLS = ("negative", "sqrt", "sign", "signum", "array_agg", "skewness", "try_to_timestamp", "to_timestamp_ltz")
+# own are right. On 1.x the first group runs as the Spark SQL call, which gets each one right. array_agg and
+# skewness are this module's own (WR-1060), which also run over a window, on every DuckDB.
+_DUCKDB1_CALLS = ("negative", "sqrt", "sign", "signum", "try_to_timestamp", "to_timestamp_ltz")
 _DUCKDB1_INTS = ("year", "quarter", "month", "day", "dayofmonth", "dayofweek", "dayofyear", "weekday", "weekofyear",
                  "hour", "minute", "second", "unix_date")
 

@@ -33,20 +33,20 @@ This page is that plan. It was read against main `e9e8e3e8b` (2026-11-13), and r
 | Group | Counted rows | Have | Partial | Gap | Score |
 | --- | --- | --- | --- | --- | --- |
 | Notebook | 54 | 54 | 0 | 0 | 100% |
-| SQL editor | 45 | 39 | 4 | 2 | 91% |
-| **Both** | **99** | **93** | **4** | **2** | **96%** |
+| SQL editor | 45 | 40 | 3 | 2 | 92% |
+| **Both** | **99** | **94** | **3** | **2** | **96%** |
 
 On 2026-11-28 every row marked Have was checked against the code on main. Ten didn't hold as written
 and moved back: N09, N12, N19, N22 and N45 to Partial; S10, S36 and S37 to Partial (on the warehouse
 and SQL endpoint pages, not the lakehouse page); and S41 to Gap. Before the audit this table read 98%.
-Since then N12 (#3432), N45 (#3433), N22 (#3462), N09 (#3463) and N19 (#3511) are back to Have, and S37 is
-Have again now that the lakehouse SQL page has saved queries too.
+Since then N12 (#3432), N45 (#3433), N22 (#3462), N09 (#3463) and N19 (#3511) are back to Have, and S37 and
+S10 are Have again now that the lakehouse SQL page has saved queries and templates too.
 
 Every notebook row is Have again. The SQL editor's editing is strong (dialects, schema-aware suggestions, hover and
 signature help, Format SQL and a compatibility check that none of the others have), and its results
 grid now sorts, filters, resizes, opens and copies over every row, with several statements and
 result sets per run. Compare data (S34) now compares the rows of two tables or queries on this PC, on the lakehouse and
-warehouse SQL pages, in Preview. Its open rows are templates and history on the lakehouse page (S10, S36), running
+warehouse SQL pages, in Preview. Its open rows are history on the lakehouse page (S36), running
 queries (S41, needs a mockup), and three rows that need Chris's decision: open transactions across runs
 (S18), editing rows in the grid (S35) and other engines (S42).
 
@@ -132,7 +132,7 @@ Products: SSMS, ADS = Azure Data Studio / VS Code MSSQL, DG = DataGrip, DBv = DB
 | S07 | Hover a table, column or function for its details | P | Y | Y | Y | Y | Have | hover cards for tables, columns and functions in Spark SQL, T-SQL and DuckDB (#2598) |
 | S08 | Go to (peek) definition of a table, view or procedure | Y | Y | Y | Y | N | Have | F12 opens a table, view, procedure or function in the Explorer (#2610, #2915); Alt+F12 peeks at its definition and opens it as a script (#2915) |
 | S09 | Rename an alias everywhere | N | N | Y | N | N | Not counted | one product |
-| S10 | Snippets and templates | Y | Y | Y | Y | P | Partial | templates (`sqltemplates.js`) on the warehouse and SQL endpoint pages only; none on the lakehouse page, and no editor snippets |
+| S10 | Snippets and templates | Y | Y | Y | Y | P | Have | templates (`sqltemplates.js`) on the warehouse, SQL endpoint and lakehouse SQL pages; on a lakehouse, read-only Spark SQL and DuckDB templates and no T-SQL (Preview); no editor snippets apart from templates |
 | S11 | Signature help for functions | P | Y | Y | P | P | Have | signature help for functions (#2598) |
 | S12 | Run all or the selection; F5 and Ctrl+Enter | Y | Y | Y | Y | Y | Have | #2406 |
 | S13 | Run the statement under the cursor | N | P | Y | Y | Y | Have | Ctrl+Shift+Enter runs the statement at the cursor (#2582) |

@@ -487,6 +487,8 @@ def _policy_sources(digest: dict[str, str | None] | None = None
         if why:
             ignored["registry"] = (sorted(k for k in registry if k in LOOSENING), why)
             registry = {k: v for k, v in registry.items() if k not in LOOSENING}
+    if digest is not None:  # for the record of policy changes (policy_fingerprint, WR-452): names only
+        digest["ignored"] = {where: keys for where, (keys, _) in sorted(ignored.items())}  # type: ignore[assignment]
     return data, reason, from_copy, registry, ignored
 
 
@@ -582,8 +584,9 @@ def policy_fingerprint() -> dict[str, Any]:
     """What the policy file holds now, for the record of its changes (policy_watch.py): the SHA-256 of
     its bytes, the same as PowerShell's Get-FileHash (None with no file, or one that can't be opened);
     which settings apply ("applied", "last_good" when the saved copy stands in for a broken file,
-    "fail_closed" when nothing can, "none" with no file); and whether the account running the app
-    could change or replace it."""
+    "fail_closed" when nothing can, "none" with no file); whether the account running the app
+    could change or replace it; and, as ``ignored``, the LOOSENING settings left out because their source
+    isn't admin-only ({"file" or "registry": [keys]}; absent when none are)."""
     from . import registry_policy
     path = policy_path()
     digest: dict[str, str | None] = {}
@@ -597,6 +600,8 @@ def policy_fingerprint() -> dict[str, Any]:
            "registry_sha256": registry}
     if digest.get("registry_unreadable"):  # recorded with the change: "*" for the whole key, else list names
         out["registry_unreadable"] = digest["registry_unreadable"]
+    if digest.get("ignored"):  # the trust-widening settings left out, by where they were set (WR-452)
+        out["ignored"] = digest["ignored"]
     return out
 
 

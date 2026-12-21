@@ -85,7 +85,12 @@ _BY_ID = {r.id: r for r in RULES}
 
 _GUID = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
 _ONELAKE_ID_PATH = re.compile(rf"(?i)(abfss://{_GUID}@|onelake\.(?:dfs|blob)\.fabric\.microsoft\.com/{_GUID})")
-_SELECT_STAR = re.compile(r"(?is)\bselect\s+(?:distinct\s+|top\s+\d+\s+)?\*")
+# SELECT *, or SELECT t.* as the whole select list (SELECT t.*, extra FROM ... is left alone, as in a staging view).
+_SELECT_STAR = re.compile(r"(?is)\bselect\s+(?:distinct\s+|top\s+\d+\s+)?(?:\*|\w+\.\*\s+from\b)")
+# EXISTS (SELECT * ...) reads no columns: the * there only asks whether a row exists.
+_IN_EXISTS = re.compile(r"(?is)\bexists\s*\(\s*$")
+# LIMIT n (Spark SQL) or TOP n on the query's top level: the same as .limit(n).
+_SQL_LIMIT = re.compile(r"(?is)\blimit\s+\d+|^\s*select\s+(?:distinct\s+)?top\s*\x01?\s*\d*")
 _PIP = re.compile(r"^\s*[%!]\s*pip\s+install\b(.*)$", re.MULTILINE)
 # pip options that take a value, so the value isn't read as a package.
 _PIP_VALUE_OPTS = {"-r", "--requirement", "-c", "--constraint", "-i", "--index-url", "--extra-index-url",
@@ -93,6 +98,11 @@ _PIP_VALUE_OPTS = {"-r", "--requirement", "-c", "--constraint", "-i", "--index-u
 _WRITES = {"saveAsTable", "insertInto", "save", "write_deltalake"}
 _VACUUM = re.compile(r"(?is)\bvacuum\b[^;]*?\bretain\s+(\d+(?:\.\d+)?)\s+hours?\b")
 _SAFE_HOURS = 168
+
+
+def _select_star(sql: str) -> re.Match[str] | None:
+    """The first SELECT * (or t.*) that reads columns: one inside EXISTS (...) doesn't."""
+    return next((m for m in _SELECT_STAR.finditer(sql) if not _IN_EXISTS.search(sql[:m.start()])), None)
 
 
 def rules() -> list[dict[str, Any]]:
@@ -195,7 +205,7 @@ def _cell(source: str, scheduled: bool, counts: dict[str, list[tuple[int, int]]]
             yield "NB009", m.span()
     first = source.lstrip().split("\n", 1)[0].strip().lower()
     if first.startswith("%%") and first.split()[0] not in {"%%pyspark", "%%python"}:  # those cells are Python
-        star = _SELECT_STAR.search(source) if first.startswith("%%sql") else None
+        star = _select_star(source) if first.startswith("%%sql") else None
         if star:
             yield "NB006", star.span()
         if first.startswith("%%sql"):
@@ -259,7 +269,9 @@ def _python(tree: ast.AST, source: str, scheduled: bool, counts: dict[str, list[
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and any(_is_udf(d) for d in node.decorator_list):
             decorators.update(id(d) for d in node.decorator_list)
             yield "NB018", node
-        if isinstance(node, ast.ExceptHandler) and all(isinstance(s, ast.Pass) for s in node.body):
+        if isinstance(node, ast.ExceptHandler) and all(isinstance(s, ast.Pass) or (isinstance(s, ast.Expr) and
+                                                                                  isinstance(s.value, ast.Constant) and s.value.value is Ellipsis)
+                                                        for s in node.body):
             yield "NB012", node
         if isinstance(node, (ast.For, ast.AsyncFor, ast.While)):
             for inner in ast.walk(node):
@@ -280,18 +292,20 @@ def _python(tree: ast.AST, source: str, scheduled: bool, counts: dict[str, list[
             yield "NB019", node
         if name in {"collect", "toPandas"} and not chain & {"limit", "head", "take", "sample", "tail"} \
                 and not (name == "collect" and (chain & _POLARS_LAZY or chain & lazy)) \
-                and not _aggregated(node, summed):  # a Polars lazy query's collect() runs it; few rows once aggregated
+                and not _aggregated(node, summed) and not _sql_limited(node):  # a Polars lazy query's collect() runs it; few rows once aggregated
             yield "NB003", node
-        elif name == "display" and scheduled and node.args and not (_chain(node.args[0]) & {"limit", "head", "sample"}):
+        elif name == "display" and scheduled and node.args and not (_chain(node.args[0]) & {"limit", "head", "sample"}) \
+                and not _sql_limited(node.args[0]):
             yield "NB004", node
         elif name in {"csv", "json", "load"} and chain & {"read", "readStream"}:
             fmt = name if name != "load" else _format(node)
-            if fmt in {"csv", "json"} and "schema" not in chain:
+            if fmt in {"csv", "json"} and "schema" not in chain \
+                    and not any(k.arg == "schema" for c in _chain_calls(node) for k in c.keywords):
                 yield "NB005", node
-        elif name == "sql" and node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
-            if _SELECT_STAR.search(node.args[0].value):
+        elif name == "sql" and node.args and _sql_text(node.args[0]) is not None:
+            if _select_star(_sql_text(node.args[0]) or ""):
                 yield "NB006", node
-            if any(True for _ in _short_vacuums(node.args[0].value)):
+            if any(True for _ in _short_vacuums(_sql_text(node.args[0]) or "")):
                 yield "NB020", node
         elif (_is_udf(node) and id(node) not in decorators) or (name == "register" and "udf" in _chain(node) and len(node.args) >= 2):
             yield "NB018", node
@@ -397,6 +411,21 @@ def _str_args(call: ast.Call) -> list[str]:
     return [a.value for a in [*call.args, *(k.value for k in call.keywords)] if isinstance(a, ast.Constant) and isinstance(a.value, str)]
 
 
+def _sql_text(arg: ast.AST) -> str | None:
+    """A spark.sql argument's text: a string, or an f-string with each {...} read as a name."""
+    if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+        return arg.value
+    if isinstance(arg, ast.JoinedStr):
+        return "".join(v.value if isinstance(v, ast.Constant) and isinstance(v.value, str) else "x" for v in arg.values)
+    return None
+
+
+def _sql_limited(node: ast.AST) -> bool:
+    """spark.sql("... LIMIT n") along the chain: the query already brings back at most n rows."""
+    return any(_called(c) == "sql" and c.args and _SQL_LIMIT.search(_top_level(_sql_text(c.args[0]) or ""))
+               for c in _chain_calls(node))
+
+
 def _format(call: ast.Call) -> str:
     for c in _chain_calls(call):
         if _called(c) == "format":
@@ -420,9 +449,12 @@ def _overwrites(call: ast.Call) -> bool:
 
 def _filtered(call: ast.Call) -> bool:
     for c in _chain_calls(call):
-        if _called(c) == "option" and any(s in {"replaceWhere", "partitionOverwriteMode"} for s in _str_args(c)):
+        # partitionOverwriteMode counts only as dynamic: a static overwrite still rewrites the whole table.
+        args = [a.lower() for a in _str_args(c)]
+        if _called(c) == "option" and ("replacewhere" in args or args[:2] == ["partitionoverwritemode", "dynamic"]):
             return True
-        if _called(c) == "options" and any(k.arg in {"replaceWhere", "partitionOverwriteMode"} for k in c.keywords):
+        if _called(c) == "options" and any(k.arg == "replaceWhere" or (k.arg == "partitionOverwriteMode" and isinstance(k.value, ast.Constant)
+                                                                       and str(k.value.value).lower() == "dynamic") for k in c.keywords):
             return True
         if _called(c) == "partitionBy":
             return True
@@ -461,8 +493,9 @@ def _row_by_row(call: ast.Call, name: str) -> bool:
         return False
     if name in {"iterrows", "itertuples"} and not call.args:
         return True
-    return name == "apply" and any(k.arg == "axis" and isinstance(k.value, ast.Constant) and k.value.value in {1, "columns"}
-                                   for k in call.keywords)
+    axis = [k.value for k in call.keywords if k.arg == "axis"] + call.args[1:2]  # DataFrame.apply(func, axis, ...)
+    return name == "apply" and any(isinstance(v, ast.Constant) and v.value in {1, "columns"} and not isinstance(v.value, bool)
+                                   for v in axis)
 
 
 _POLARS_LAZY = {"scan_csv", "scan_parquet", "scan_ndjson", "scan_ipc", "scan_delta", "lazy"}

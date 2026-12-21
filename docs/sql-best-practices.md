@@ -30,12 +30,12 @@ and the panel says so. Like the other Preview features, the chip is hidden when 
 
 | Id | Severity | Rule | What to do |
 | --- | --- | --- | --- |
-| SQ001 | Warning | `SELECT *` in a view, procedure or function | Name the columns |
+| SQ001 | Warning | `SELECT *` or `SELECT t.*` in a view, procedure or function (not inside `EXISTS`) | Name the columns |
 | SQ002 | Warning | Function on a column in `WHERE` (`YEAR(order_date) = 2026`) | Compare the column to a range |
 | SQ003 | Warning | `varchar(max)` or `varbinary(max)` column in `CREATE TABLE` | Give the column the length it needs |
 | SQ004 | Info | `SELECT ... INTO` a table (not a `#temp` table) | `CREATE TABLE` with explicit types, then `INSERT` |
 | SQ005 | Info | Table named without its schema | Write `dbo.sales`, not `sales` |
-| SQ006 | Warning | `CROSS JOIN`, or a `JOIN` with no `ON` | Join on the key columns |
+| SQ006 | Warning | `CROSS JOIN`, a `JOIN` with no `ON`, or `FROM a, b` with no `WHERE` | Join on the key columns |
 | SQ007 | Warning | Cursor or `WHILE` loop | Write one set-based statement |
 | SQ008 | Info | `ORDER BY` in a view, or `TOP` without `ORDER BY` | Order in the final query |
 | SQ009 | Info | `DISTINCT` with `GROUP BY` | Drop the `DISTINCT` |
@@ -43,7 +43,7 @@ and the panel says so. Like the other Preview features, the chip is hidden when 
 | SQ012 | Warning | `NOT IN (SELECT ...)` | `NOT EXISTS`, or filter the `NULL`s out in the subquery |
 | SQ015 | Info | Correlated subquery in the `SELECT` list | A `JOIN` or a window function may read the table once |
 | SQ016 | Info | `LIKE '%text'` in `WHERE` | Match the start of the value when you can |
-| DM002 | Warning | `ROW_NUMBER()` stored in a `_key` or `_sk` column | Keep keys in a key table; number only new business keys |
+| DM002 | Warning | `ROW_NUMBER()` stored in a key column (`_key`, `_sk`, `CustomerKey`) | Keep keys in a key table; number only new business keys |
 | WH001 | Info | `TRUNCATE TABLE t` and a reload of `t` in one script | Load only the rows after the last one loaded, when the source allows |
 | SE001 | Error | Password or connection string in the script | Microsoft Entra sign-in, or Key Vault |
 
@@ -366,7 +366,8 @@ CROSS JOIN (SELECT COALESCE(MAX(customer_key), 0) AS max_key FROM dbo.dim_custom
 WHERE NOT EXISTS (SELECT 1 FROM dbo.dim_customer AS d WHERE d.customer_id = s.customer_id);
 ```
 
-The check looks for `ROW_NUMBER()` named `..._key` or `..._sk` in a statement that stores its rows
+The check looks for `ROW_NUMBER()` named like a surrogate key (`..._key`, `..._sk`, a bare `sk`, or PascalCase
+`...Key` and `...SK` such as `CustomerKey`) in a statement that stores its rows
 (`INSERT`, `MERGE`, `SELECT ... INTO` or `CREATE TABLE ... AS`). Only a `ROW_NUMBER()` that is the
 whole item, or the whole item inside a `CAST`, `TRY_CAST`, `CONVERT` or `TRY_CONVERT`, is reported. An offset added to it, as in the fix above,
 isn't. In KratosForge, the keys database

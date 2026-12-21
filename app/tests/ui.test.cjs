@@ -1382,7 +1382,7 @@ function replayHelpers() {
   const src = fs.readFileSync(path.join(ui, "replay.js"), "utf8");
   const code = src.slice(0, src.indexOf("// ---------- the button and the dialog ----------"));
   const ctx = {};
-  vm.runInNewContext(`${code}; Object.assign(this, { replayCells, replayInputLines, replayEnvironmentLine });`, ctx);
+  vm.runInNewContext(`${code}; Object.assign(this, { replayCells, replayInputLines, replayEnvironmentLine, replaySetupError });`, ctx);
   return ctx;
 }
 
@@ -1409,6 +1409,32 @@ test("the replay dialog lists inputs and the environment plainly", () => {
   assert.strictEqual(replayEnvironmentLine({ python: "3.11.9", packages: { polars: "1.9.0" },
     kernel: { process: true, limits: { cell_seconds: 3600, memory_bytes: null } } }),
   "Python 3.11.9, polars 1.9.0, kernel in its own process, 60 min cell limit");
+});
+
+test("signed out, Home's summary line doesn't ask to sign in again under the status strip (WR-1184)", () => {
+  const app = fs.readFileSync(path.join(ui, "app.js"), "utf8");
+  const fn = app.match(/state\.homeSummary = \(\) => \{[\s\S]*?\n    \};/)[0];
+  assert.match(fn, /!state\.user \? \(ready \? "Notebooks run on this PC either way" : "Fabric isn't checked until you sign in"\)/);
+  assert.doesNotMatch(fn, /Sign in so/);
+  assert.match(fn, /\.filter\(Boolean\)\.join\(" · "\) \+ "\."/);
+  assert.match(app, /ready \? null : signInCallout\(\)/);
+});
+
+test("Save replay bundle isn't offered when a cell couldn't run for a setup reason (WR-1185)", () => {
+  const { replaySetupError } = replayHelpers();
+  const err = (ename, evalue = "") => ({ outputs: [{ type: "text", text: "partial" }, { type: "error", ename, evalue }] });
+  for (const cell of [err("RuntimeError", "No lakehouse is attached. Use Add data items to attach one."),
+    err("Kernel error", "The engine stopped answering"), err("KernelStopped", "Stopped. The engine was ended."),
+    err("SignInRequired", "expired"), err("RuntimeError", "Sign in first: tokens come from your Fabric sign-in."),
+    err("RuntimeError", "KratosForge isn't signed in to Fabric, or the sign-in has expired."), err("RunsInFabric", "x")]) {
+    assert.strictEqual(replaySetupError(cell), true, cell.outputs[1].evalue || cell.outputs[1].ename);
+  }
+  // The cell's own code failing, or hitting a Settings limit, still offers it.
+  for (const cell of [err("ZeroDivisionError", "division by zero"), err("AnalysisException", "Table not found: dbo.x"),
+    err("KernelStopped", "Stopped: this cell used more than the memory limit set in Settings."), err("TimeLimit", "Stopped"), { outputs: [] }, {}]) {
+    assert.strictEqual(replaySetupError(cell), false, JSON.stringify(cell));
+  }
+  assert.match(fs.readFileSync(path.join(ui, "replay.js"), "utf8"), /nbWhere\(nb\)\.fabric \|\| replaySetupError\(cell\)\) return null/);
 });
 
 test("Save replay bundle is a Preview feature, offered only under a cell that failed on this PC", () => {

@@ -32,16 +32,25 @@ function replayEnvironmentLine(env) {
   return [`Python ${env?.python || "?"}`, ...pkgs, where, ...limits].filter(Boolean).join(", ");
 }
 
+// Whether the cell failed for a setup reason, not its own code: no lakehouse attached, signed out,
+// no engine or kernel to start it, or the engine stopped (a Settings limit stop still counts as the code's).
+function replaySetupError(cell) {
+  return (cell.outputs || []).some((o) => o.type === "error" && (
+    ["Kernel error", "RunsInFabric", "ProdConfirmNeeded"].includes(o.ename) || /^SignIn/.test(o.ename || "")
+    || (o.ename === "KernelStopped" && !/limit set in Settings/.test(o.evalue || ""))
+    || /^(No lakehouse is attached|Sign in first|KratosForge isn't signed in)/.test(o.evalue || "")));
+}
+
 // ---------- the button and the dialog ----------
 
 function replayOn() {
   return previewShown() && !!PREVIEW_FEATURES.replay;
 }
 
-// Under a cell that failed on this PC (not on Fabric, where the kernel's reads aren't known).
+// Under a cell whose own code failed on this PC (not on Fabric, where the kernel's reads aren't known).
 function replayOffer(cell) {
   const nb = state.notebook;
-  if (!replayOn() || !nb || cell.type !== "code" || cell.status !== "error" || nbWhere(nb).fabric) return null;
+  if (!replayOn() || !nb || cell.type !== "code" || cell.status !== "error" || nbWhere(nb).fabric || replaySetupError(cell)) return null;
   return h("div", { class: "replay-offer" },
     btn("Save replay bundle", "arrowDownload", () => replayDialog(nb, cell), "tool outline small"), previewTag());
 }

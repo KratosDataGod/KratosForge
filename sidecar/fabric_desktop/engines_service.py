@@ -82,7 +82,8 @@ METHODS = {"engine_catalog", "engine_connections", "engine_prepare", "engine_sel
            "databricks_bundle_targets", "databricks_bundle_validate", "databricks_bundle_plan", "databricks_bundle_deploy",
             "snowflake_check", "connection_check", "databricks_catalog", "databricks_catalog_item", "databricks_compute",
            "snowflake_query_credits", "snowpark_api_check",
-           "snowflake_objects", "snowflake_object", "snowflake_history", "snowflake_credits"}
+           "snowflake_objects", "snowflake_object", "snowflake_history", "snowflake_credits",
+           "snowflake_deploy_plan", "snowflake_deploy"}
 # Answered at once even while a cell or a session start runs (server.QUICK).
 QUICK = {"engine_state", "engine_poll_cell", "engine_cancel"}
 
@@ -418,6 +419,55 @@ class EnginesMixin:
             return {"ok": False, "error": redact.secrets(str(exc))}
         row: dict[str, Any] = next((r for r in listed["items"] if r.get("name") == columns["table"]), {})
         return redact.walk({"ok": True, "kind": "view" if view else "table", "object": row, "columns": columns})
+
+    # ---- Source control > Snowflake objects: plan and deploy (Preview, PB-143)
+
+    def _connection_environment(self, connection: str) -> str:
+        """The environment a profile's connection is mapped to (its environments or deploy sections): prod
+        if any maps it there, so a deploy to it always needs the typed target and a record first."""
+        parts = connection.split(":", 2)
+        if len(parts) != 3 or parts[0] != "profile":
+            return ""
+        profile = self._profiles().load(parts[1])
+        found = [env for section in ("environments", "deploy")
+                 for env, mapping in (profile.get(section) or {}).items() if parts[2] in (mapping or {})]
+        return "prod" if "prod" in found else (found[0] if found else "")
+
+    def snowflake_deploy_plan(self, connection: str, folder: str, database: str, schema: str,
+                              drop_missing: bool = False) -> dict[str, Any]:
+        """What deploying the project's Snowflake definitions in ``folder`` to ``database``.``schema`` would do.
+        Reads only (SHOW and GET_DDL as the connection's role, no warehouse)."""
+        from .engines import snowflake_auth, snowflake_deploy, snowflake_remote
+        conn, _, _ = self._snowflake_connection(connection)
+        try:
+            out = snowflake_deploy.plan(folder, conn, database, schema, self._connection_environment(connection),
+                                        drop_missing=bool(drop_missing), client=self._snowflake_client(conn))
+        except (snowflake_auth.SnowflakeAuthError, snowflake_remote.SnowflakeError,
+                snowflake_deploy.DeployError) as exc:
+            return {"ok": False, "error": redact.secrets(str(exc))}
+        return redact.walk(out | {"ok": True})
+
+    def snowflake_deploy(self, connection: str, folder: str, database: str, schema: str, digest: str,
+                         typed: str = "", drop_missing: bool = False) -> dict[str, Any]:
+        """Deploy, if a fresh plan is still the one with ``digest``. A drop, a rebuild or any deploy to a prod
+        connection needs ``typed`` == the target; a prod deploy is recorded in the audit trail first, and nothing
+        is sent when that line can't be written."""
+        from .engines import snowflake_auth, snowflake_deploy, snowflake_remote
+        conn, _, _ = self._snowflake_connection(connection)
+        audit = getattr(self, "audit", None)
+
+        def record(entry: dict[str, Any]) -> None:
+            if audit is None:
+                raise RuntimeError("no audit trail")
+            audit.record("snowflake_deploy", "started", 0.0, entry)
+        try:
+            out = snowflake_deploy.deploy(folder, conn, database, schema, self._connection_environment(connection),
+                                          str(digest or ""), str(typed or ""), drop_missing=bool(drop_missing),
+                                          record=record, client=self._snowflake_client(conn))
+        except (snowflake_auth.SnowflakeAuthError, snowflake_remote.SnowflakeError,
+                snowflake_deploy.DeployError) as exc:
+            return {"ok": False, "error": redact.secrets(str(exc))}
+        return redact.walk(out)
 
     def _snowflake_warehouse(self, conn: dict[str, Any], warehouse: str) -> dict[str, Any]:
         """The warehouse a read would run on, from SHOW WAREHOUSES (no warehouse used, nothing resumes):

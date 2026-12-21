@@ -179,12 +179,13 @@ def _plan(project: Project, name: str, column: str, new: str) -> dict[str, Any]:
         raise LookupError(f"{name} doesn't write {column}")
     rec = cols[column]
     if new == column:
-        raise RenameFixError(f"{column} already has that name")
+        raise RenameFixError(f"{column} already has that name. Type a different new name.")
     if new in cols:
-        raise RenameFixError(f"{name} already has a column {new}")
+        raise RenameFixError(f"{name} already has a column {new}. Pick another name.")
     if rec["how"] not in _FIXABLE_HOW:
         raise RenameFixError(f"{column} is made by {'your Python' if rec['how'] == 'custom' else 'the framework'}"
-                             f"{'' if rec['how'] == 'custom' else ' or a key table'}, so it can't be renamed here")
+                             f"{'' if rec['how'] == 'custom' else ' or a key table'}, so it can't be renamed here. "
+                             "Rename it where it's made, then fix the tables that read it by hand.")
     impact = change_impact.column_impact(project, name, column, "rename", new)
     files: list[dict[str, Any]] = []
     skipped: list[dict[str, str]] = []
@@ -292,7 +293,7 @@ def apply(project: Project, name: str, column: str, new: str, fingerprints: dict
     only when each is still byte for byte what the preview read. If any changed, or one isn't on offer any
     more, nothing is written. Returns the files written."""
     if not isinstance(fingerprints, dict) or not fingerprints:
-        raise RenameFixError("Pick at least one file to fix")
+        raise RenameFixError("Pick at least one file to fix.")
     plan = _plan(project, name, column, new)
     on_offer = {f["entity"]: f for f in plan["files"]}
     chosen = []
@@ -302,14 +303,15 @@ def apply(project: Project, name: str, column: str, new: str, fingerprints: dict
                                  "preview again, then choose again.")
         chosen.append(on_offer[ent])
     if name not in fingerprints:
-        raise RenameFixError(f"The rename itself is the change to {name}, so its file can't be left out")
+        raise RenameFixError(f"The rename itself is the change to {name}, so its file can't be left out.")
     written: list[tuple[Path, bytes]] = []
     try:
         for f in chosen:
             path = Path(project.entities[f["entity"]].path)
             was = path.read_bytes()
             if _fingerprint(was) != f["fingerprint"]:  # changed between the check above and now
-                raise RenameFixError(f"{f['entity']} changed since the preview, so nothing was written.")
+                raise RenameFixError(f"{f['entity']} changed since the preview, so nothing was written. "
+                                     "Look at the preview again, then choose again.")
             write_bytes(path, f["text"].encode("utf-8"))
             written.append((path, was))
     except BaseException:

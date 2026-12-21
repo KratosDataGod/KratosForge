@@ -347,7 +347,7 @@ function renameFixes(p, picked, onPick) {
     left.length ? [h("h3", { class: "impact-group" }, `Left for you (${left.length})`), ...left.map(leftRow)] : null,
     p.gate.length ? h("div", {}, h("b", { class: "small" }, `The save gate would still report ${p.gate.length} problem${p.gate.length === 1 ? "" : "s"}`),
       h("ul", { class: "gate-list small" }, p.gate.map((g) => h("li", {}, g)))) : null,
-    h("p", { class: "muted-text small" }, `Writes the ticked entity files in this project, and nothing else. Nothing runs and no workspace changes. The next run of ${p.entity} writes ${p.new_name}. If a file changed since this preview, nothing is written and the preview is worked out again. The save gate checks every file afterward.`));
+    h("p", { class: "muted-text small" }, `Writes the checked entity files in this project, and nothing else. Nothing runs and no workspace changes. The next run of ${p.entity} writes ${p.new_name}. If a file changed since this preview, nothing is written and the preview is worked out again. The save gate checks every file afterward.`));
 }
 
 // Pick a column of the entity and a change; the list shows what Breaks and what to Check, each with
@@ -390,7 +390,7 @@ async function impactDialog(name, pick = null, done = null) {
         syncFix();
       } catch (err) {
         if (mine !== asked) return;
-        fixes = h("p", { class: "muted-text small" }, `Can't rename and fix here: ${friendlyError(err).text}`);
+        fixes = h("p", { class: "muted-text small" }, `Can't rename and fix here. ${friendlyError(err).text}`);
       }
     }
     const first = r.items.find((i) => i.chain?.length > 1);

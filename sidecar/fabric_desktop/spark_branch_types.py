@@ -44,9 +44,11 @@ _SPARK_NAMES = {"days": "INTERVAL DAY", "text": "STRING", "bool": "BOOLEAN", "bi
 
 # A value's kind: ("null",), ("int", digits), ("decimal", p, s), ("double",), ("float",), ("text",), ("bool",),
 # ("binary",), ("date",), ("timestamp",), ("days",) for a date minus a date, ("complex", name) for an array, map or
-# struct. None: one this module
+# struct; ("decimal", None, None) for a decimal whose digits aren't known here (sqlglot typed it DOUBLE): beside
+# text, a boolean or an interval it is typed as a decimal, beside another number left as written. None: one this module
 # can't tell, which leaves the call as it was.
 Kind = tuple[Any, ...]
+_UNSIZED: Kind = ("decimal", None, None)
 
 
 def mark(statement: exp.Expression) -> exp.Expression:
@@ -61,7 +63,7 @@ def _spark_name(kind: Kind) -> str:
     if kind[0] == "int":
         return {3: "TINYINT", 5: "SMALLINT", 10: "INT", 20: "BIGINT"}[kind[1]]
     if kind[0] == "decimal":
-        return f"DECIMAL({kind[1]},{kind[2]})"
+        return "DECIMAL" if kind[1] is None else f"DECIMAL({kind[1]},{kind[2]})"
     if kind[0] == "complex":
         return cast(str, kind[1])
     return _SPARK_NAMES[kind[0]]
@@ -88,6 +90,8 @@ def wider(a: Kind, b: Kind, ansi: bool = False) -> Kind | None:
         if "float" in (a[0], b[0]):
             # a whole number beside a FLOAT is a DOUBLE with ANSI on (AnsiTypeCoercion), a FLOAT with it off
             return ("double",) if ansi and "int" in (a[0], b[0]) else ("float",)
+        if _UNSIZED in (a, b):  # a decimal of unknown digits beside a whole number or a decimal: left as written
+            return _UNSIZED
         (p1, s1), (p2, s2) = _as_decimal(a), _as_decimal(b)
         scale = max(s1, s2)
         return ("decimal", min(max(p1 - s1, p2 - s2) + scale, MAX), min(scale, MAX))  # DecimalType.bounded
@@ -154,7 +158,7 @@ def _kind(node: exp.Expr, copies: dict[int, exp.Expr]) -> Kind | None:
     if not isinstance(kind, exp.DataType):
         return None
     if kind.this == _T.DOUBLE and not _double_source(cast(exp.Expr, copy)):
-        return None  # sqlglot's DOUBLE for i / 2.0 or abs(i + 0.5), which Spark keeps decimal: left as written
+        return _UNSIZED  # sqlglot's DOUBLE for i / 2.0 or abs(i + 0.5), which Spark keeps a decimal
     if kind.this in _WHOLE:
         return ("int", _WHOLE[kind.this])
     if kind.this == _T.DECIMAL:
@@ -249,6 +253,8 @@ def _decimal_arithmetic(copy: exp.Add | exp.Sub | exp.Mul) -> Kind | None:
     if any(k is not None and k[0] in ("double", "float") for k in sides) and all(
             k is not None and k[0] in ("int", "decimal", "double", "float") for k in sides):
         return ("double",)  # m * 1e0: a decimal beside a double is a double to Spark
+    if _UNSIZED in sides:
+        return _UNSIZED if all(k is not None and k[0] in ("int", "decimal") for k in sides) else None
     if not all(k is not None and k[0] in ("int", "decimal") for k in sides) or not any(
             k is not None and k[0] == "decimal" for k in sides):
         return None
@@ -456,6 +462,8 @@ def _call_types(node: exp.Expr, copies: dict[int, exp.Expr], ansi: bool = False)
     if mix:  # in spark_coercion's words, which some calls reach first (nvl, CASE with a map: not all of them)
         raise _no_one_type(_CALL_WORDS[type(node)], known)
     want = None if mix else _wider_all(known, ansi)
+    if want == _UNSIZED:  # numbers whose decimal type isn't known here: left as written
+        return
     if isinstance(node, (exp.Greatest, exp.Least)) and any(k[0] == "text" for k in known) and any(
             k[0] not in ("text", "null") for k in known):
         want = None  # greatest and least widen without turning text into another type or the other way round
@@ -527,6 +535,9 @@ def _set_types(node: exp.SetOperation, copies: dict[int, exp.Expr], nested: bool
         if want is None and ansi and not mix and "text" in (a[0], b[0]) and "days" not in (a[0], b[0]):
             # text beside another type: spark_coercion gives it ANSI's type (WR-987); other mixes Spark has no
             # type for stop here as in Spark SQL, as Databricks stops on them (true UNION 1, WR-1083)
+            widened.append(None)
+            continue
+        if want == _UNSIZED:  # numbers whose decimal type isn't known here: left as written
             widened.append(None)
             continue
         if want is None:

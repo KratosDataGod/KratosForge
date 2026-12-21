@@ -371,6 +371,39 @@ def test_decimal_arithmetic_has_sparks_exact_precision_and_scale(session, sql, w
     assert _query(session, sql, dialect) == want
 
 
+_TEXT_BESIDE = [  # Fifth and Fourth on #4119: a decimal sqlglot typed DOUBLE, beside text, a boolean or a decimal
+    ("i / 2.0", "3.500000", "3.5"), ("-(i + 0.5)", "-7.5", "-7.5"), ("abs(i + 0.5)", "7.5", "7.5"),
+    ("(i + 0.5) % 2", "1.5", "1.5"), ("round(i + 0.5, 0)", "8", "8.0"), ("(i + 0.5) / 2", "3.750000", "3.75"),
+]
+
+
+@pytest.mark.parametrize("value, spark, databricks", _TEXT_BESIDE)
+def test_a_decimal_sqlglot_typed_double_beside_text_is_typed_as_spark(session, value, spark, databricks):
+    sql = f"SELECT typeof(r), string(r) FROM (SELECT {value} AS r FROM t UNION ALL SELECT '1')"
+    assert _query(session, sql, "spark") == [["string", spark], ["string", "1"]]
+    assert _query(session, sql, "databricks") == [["double", databricks], ["double", "1.0"]]
+
+
+@pytest.mark.parametrize("sql, spark, databricks", [
+    ("SELECT r FROM (SELECT i / 2.0 AS r FROM t UNION ALL SELECT 'a')", [["3.500000"], ["a"]], "CAST_INVALID_INPUT"),
+    ("SELECT typeof(coalesce(i / 2.0, 'x')), string(coalesce(i / 2.0, 'x')) FROM t", [["string", "3.500000"]],
+     [["double", "3.5"]]),
+    ("SELECT r FROM (SELECT abs(i + 0.5) AS r FROM t UNION ALL SELECT true)", "INCOMPATIBLE_COLUMN_TYPE",
+     "INCOMPATIBLE_COLUMN_TYPE"),
+    ("SELECT typeof(CASE WHEN i > 0 THEN i / 2.0 ELSE m END) FROM t", [["decimal(17,6)"]], [["decimal(17,6)"]]),
+    ("SELECT typeof(CASE WHEN i > 0 THEN i / 2.0 ELSE 1 END) FROM t", [["decimal(17,6)"]], [["decimal(17,6)"]]),
+    ("SELECT typeof(CASE WHEN i > 0 THEN i / 2.0 ELSE d END) FROM t", [["double"]], [["double"]]),
+    ("SELECT typeof(coalesce(((i / 2.0) + 0.5) + 0.5, 1)) FROM t", [["decimal(19,6)"]], [["decimal(19,6)"]]),
+])
+def test_a_decimal_of_unknown_digits_keeps_the_text_and_boolean_rules(session, sql, spark, databricks):
+    for dialect, want in (("spark", spark), ("databricks", databricks)):
+        got = _query(session, sql, dialect)
+        if isinstance(want, str):
+            assert isinstance(got, str) and want in got, (dialect, got)
+        else:
+            assert got == want, dialect
+
+
 @pytest.mark.parametrize("dialect, want", [("spark", [["2.6457513110645907"], ["1"]]),
                                            ("databricks", [["2.6457513110645907"], ["1.0"]])])
 def test_a_double_function_beside_text_keeps_sparks_types(session, dialect, want):

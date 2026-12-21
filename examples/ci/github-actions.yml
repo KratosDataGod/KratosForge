@@ -7,7 +7,8 @@
 #
 # Exit codes: 0 every check passed, 1 a check failed, 2 a check couldn't run (a missing pin, an unreadable
 # folder). Both 1 and 2 fail the job, so a broken setup never shows green. Make the job a required check in
-# the branch protection rule to gate merges on it.
+# the branch protection rule to gate merges on it, and put this file and policies.json under CODEOWNERS with
+# required code-owner review, since a pull request runs its own copy of this file. Keep GitHub-hosted runners.
 name: KratosForge checks
 
 on:

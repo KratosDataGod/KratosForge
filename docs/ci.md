@@ -44,10 +44,12 @@ fabric-desktop ci check --project project --package policies.json --require-pin 
 
 - **It runs the pull request's code.** The project's tests are Python from the pull request, so the job gets no secrets, no service connection and read-only access to the repository, as the examples set it up. Don't add a sign-in step to this job.
 - **Pin what the pull request can't change.** The policy package's hash comes from a protected variable, and `--require-pin` refuses the check when that variable is missing. Editing `policies.json` and recomputing its hashes doesn't get past it.
+- **Protect the pipeline file.** A pull request runs its own copy of the workflow file, so it could drop `--require-pin`, or the whole step, and still report the check green. Put `.github/workflows/kratosforge.yml` or `azure-pipelines.yml` under `CODEOWNERS` with `policies.json`, and require a code owner's review on the target branch.
+- **Use hosted runners.** The examples run on GitHub-hosted and Microsoft-hosted Windows runners, which start clean for each job. A self-hosted runner would run a fork's test code on your own machine.
 - **Pin the engine.** Install KratosForge from a reviewed commit, so an update reaches your pipeline only when you change the commit.
 - **What it doesn't do.** It doesn't run the project's transforms, read data, check data quality or compare with the workspace. Those need the platform, Fabric or OneLake, and this command uses none of them. `fabric-desktop parity-check` checks KratosForge's own translations, not your project, so it isn't part of this check.
 
-## Plan: what comes next
+## What comes next
 
 This is stage 1 of PB-145. Each later stage builds on the one before, and none starts without its own review.
 
@@ -55,4 +57,4 @@ This is stage 1 of PB-145. Each later stage builds on the one before, and none s
 | --- | --- | --- |
 | **1. Checks and a plan from files** (this page) | `ci check` with the save gate, tests, governance and a deploy plan from the files, a JSON report, exit codes, and example pipelines tested against fakes on a Windows runner. | Nothing signs in, nothing is stored, nothing is written. |
 | **2. Plan against the workspace** | `ci plan --workspace-id`: the deployment preview's compare (New, Changed, Same, only in the workspace), read with the pipeline's own identity. That is a GitHub OpenID Connect federated credential or an Azure DevOps workload identity service connection, set up by the team, never by KratosForge. It runs in a separate job, only for branches and pull requests the team trusts. | Read-only Fabric calls. KratosForge registers no app, keeps no token on disk and never sees a client secret. Untested on a live tenant until a test-workspace run, so it stays Preview. |
-| **3. Apply** | `ci plan --apply`, which deploys the plan only when the pipeline passes `--apply`, the plan has no errors, the fingerprint matches the plan the pull request showed, and the target environment's policy allows a CI deploy. A Prod target also needs its name typed in the pipeline (`--confirm-name`), as a Prod write does in the app. | Without `--apply` it stays a plan. An item that is only in the workspace is never removed. A live run on the test workspace comes first and needs the product owner's go. |
+| **3. Apply** | `ci plan --apply`, which deploys the plan only when the pipeline passes `--apply`, the plan has no errors, the fingerprint matches the plan the pull request showed, and the target environment's policy allows a CI deploy. A Prod target also needs its name typed in the pipeline (`--confirm-name`), as a Prod write does in the app. | Without `--apply` it stays a plan. An item that is only in the workspace is never removed. A live run on the test workspace comes first and needs the product owner's approval. |

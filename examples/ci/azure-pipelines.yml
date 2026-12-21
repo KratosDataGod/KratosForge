@@ -7,7 +7,8 @@
 # so this job uses no service connection and no secret.
 #
 # Exit codes: 0 every check passed, 1 a check failed, 2 a check couldn't run (a missing pin, an unreadable
-# folder). Both 1 and 2 fail the job, so a broken setup never shows green.
+# folder). Both 1 and 2 fail the job, so a broken setup never shows green. Put this file and policies.json
+# under CODEOWNERS with required review, and keep Microsoft-hosted agents.
 trigger: none
 
 pr:

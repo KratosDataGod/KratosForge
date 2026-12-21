@@ -236,12 +236,25 @@ def _mixed_array(node: object) -> bool:
     kinds = {"boolean" if isinstance(v, exp.Boolean) else _scalar_kind(v) for v in values} - {"null"}
     if len(kinds - {"other"}) > 1:  # WR-1078: booleans too, ARRAY_CONSTRUCT(1, 2.5, TRUE) ([1, TRUE] gave [1, 1])
         return True
+    # WR-1079: whole and fractional numbers written side by side (ARRAY_CONSTRUCT(1, 2.5)): a DuckDB list makes
+    # them all DECIMAL, so 1 read back as 1.0 (ARRAY_TO_STRING gave '1.0,2.5'; Snowflake keeps each as written)
+    if len({_number_shape(v) for v in values} - {None}) > 1:
+        return True
     if any(_is_variant_list(v) for v in values) and not all(_is_variant_list(v) or _scalar_kind(v) == "null"
                                                          for v in values):
         return True
     # an array written beside text or a number (ARRAY_CONSTRUCT(ARRAY_CONSTRUCT(1), 7)): a DuckDB list can't
     # hold both, and Snowflake's array holds each as it is
     return any(_is_written_list(v) for v in values) and any(_scalar_kind(v) in ("text", "number") for v in values)
+
+
+def _number_shape(node: object) -> str | None:
+    """'whole' or 'fraction' for a number literal written in the query (a minus sign allowed), else None."""
+    if isinstance(node, exp.Neg):
+        node = node.this
+    if not isinstance(node, exp.Literal) or node.is_string:
+        return None
+    return "fraction" if any(c in node.this for c in ".eE") else "whole"
 
 
 def _is_written_list(node: object) -> bool:
@@ -5347,7 +5360,8 @@ CATALOG = (
     ("SFX-075", "Rewritten", ("An array written with two of text, numbers and booleans in it (ARRAY_CONSTRUCT, "
                 "ARRAY_CONSTRUCT_COMPACT, and ARRAY_INSERT, ARRAY_PREPEND or ARRAY_APPEND of the other kind to one) "
                 "is a list of VARIANT values, as an ARRAY column is (SFX-024), so each element keeps its own type. "
-                "SFN-025, which refused it, is retired.")),
+                "So is one with whole and fractional numbers written side by side (ARRAY_CONSTRUCT(1, 2.5)), so 1 "
+                "stays 1 and isn't read back as 1.0. SFN-025, which refused it, is retired.")),
     ("SFX-076", "Rewritten", ("CURRENT_TIME(p) and LOCALTIME(p), with p a whole number from 0 to 9, give the time "
                 "cut to p digits after the second; DuckDB keeps 6, so 6 to 9 keep them all.")),
     ("SFX-077", "Rewritten", ("::BOOLEAN, CAST, TRY_CAST, TO_BOOLEAN and TRY_TO_BOOLEAN of text read it as "

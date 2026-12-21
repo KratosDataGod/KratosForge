@@ -190,6 +190,12 @@ def upstream(project: Project, name: str, column: str) -> list[dict[str, Any]]:
                           "note": _not_written(project.entities[ent], col)})
             continue
         steps.append({"entity": ent, "column": col, **rec})
+        if rec["how"] == "source" and "mirrors" in (project.entities[ent].spec.get("source") or {}):
+            from .external_lineage import platform_steps  # only for an entity that names a platform table (WR-1140)
+
+            for i in rec["inputs"]:
+                if "origin" in i:
+                    steps += platform_steps(project, project.entities[ent].spec, i["column"])
         todo += [(i["entity"], i["column"]) for i in reversed(rec["inputs"]) if not i.get("missing") and "entity" in i]
     return steps
 

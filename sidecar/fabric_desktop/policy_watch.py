@@ -10,6 +10,9 @@ engine starts, and each time Settings is opened, it compares the file's SHA-256 
 - any change writes ``policy_file_changed``, with the hash before and after, which copy applies, and
   ``managed``: false when the account running the app could change or replace the file at the time,
   which is not how IT pushes it (as SYSTEM, so only administrators can change it);
+- a change in which trust-widening settings are ignored (``ignored``: their names, by the file or Group
+  Policy's key that set them, left out because that source isn't one only administrators could have
+  written) writes ``policy_file_changed`` too, even when the file's bytes didn't change (WR-452);
 - an unchanged file writes nothing.
 
 Settings > Help and about shows the hash, when it last changed and whether that change was managed,
@@ -61,17 +64,20 @@ def _check(root: Path, audit: AuditLog) -> dict[str, Any]:
     path = root / SEEN
     seen = _seen(path)
     registry = now.get("registry_sha256")
+    ignored = now.get("ignored") or {}
     if (seen is not None and seen.get("sha256") == now["sha256"] and seen.get("state") == now["state"]
-            and seen.get("registry_sha256") == registry):
+            and seen.get("registry_sha256") == registry and (seen.get("ignored") or {}) == ignored):
         return seen
     record = {"sha256": now["sha256"], "state": now["state"], "managed": not now["user_can_change"],
               "changed_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
               "previous": seen.get("sha256") if seen else None, "first": seen is None,
-              "registry_sha256": registry, "registry_previous": seen.get("registry_sha256") if seen else None}
+              "registry_sha256": registry, "registry_previous": seen.get("registry_sha256") if seen else None,
+              "ignored": ignored}
     audit.record("policy_file_seen" if seen is None else "policy_file_changed", "ok", 0.0,
                  {"sha256": now["sha256"], "previous": record["previous"], "state": now["state"],
                   "managed": record["managed"], "file": str(app_settings.policy_path()),
                   "registry_sha256": registry, "registry_previous": record["registry_previous"],
+                  **({"ignored": ignored} if ignored else {}),
                   **({"registry_unreadable": now["registry_unreadable"]} if now.get("registry_unreadable") else {})})
     try:
         jsonfile.write_text(path, json.dumps(record, indent=2))

@@ -136,8 +136,11 @@ def _kind(node: exp.Expr, copies: dict[int, exp.Expr]) -> Kind | None:
             return ("decimal", *found)
         return ("int", 10 if abs(int(text)) < 2 ** 31 else 20)
     copy = copies.get(id(node), copies.get(id(outer)))
-    if isinstance(copy, (exp.Add, exp.Sub, exp.Mul)):
-        found = _decimal_arithmetic(copy)
+    arithmetic = copy
+    while isinstance(arithmetic, exp.Paren):  # ((i + 0.5)): the sum inside the outer parenthesis's copy
+        arithmetic = arithmetic.this
+    if isinstance(arithmetic, (exp.Add, exp.Sub, exp.Mul)):
+        found = _decimal_arithmetic(arithmetic)
         if found is not None:
             return found
     while copy is not None and _variant_stop(copy):  # Databricks' VARIANT stop: its value's type (WR-1146)
@@ -215,7 +218,8 @@ def _decimal_arithmetic(copy: exp.Add | exp.Sub | exp.Mul) -> Kind | None:
         return None
     digits = []
     for operand, kind in zip(operands, cast(list[Kind], sides), strict=True):
-        literal = _literal_type(operand) if isinstance(operand, exp.Literal) and not operand.is_string else None
+        written = operand.this if isinstance(operand, exp.Neg) else operand  # -2 is 2's digits too
+        literal = _literal_type(written) if isinstance(written, exp.Literal) and not written.is_string else None
         # a whole-number literal is a decimal of its own digits to Spark (2 is decimal(1,0)), a column its type's
         digits.append(literal if kind[0] == "int" and literal is not None else (kind[1], 0) if kind[0] == "int"
                       else (kind[1], kind[2]))

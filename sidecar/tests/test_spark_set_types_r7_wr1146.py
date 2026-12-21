@@ -345,6 +345,14 @@ def test_arrays_spark_widens_still_answer(session, dialect):
     ("SELECT typeof(r) FROM (SELECT CAST(i AS BIGINT) - 0.5 AS r FROM t UNION ALL SELECT 1)", [["decimal(22,1)"]] * 2),
     ("SELECT typeof(r) FROM (SELECT ((i + 0.5)) - (m * 2) AS r FROM t UNION ALL SELECT 1)", [["decimal(14,2)"]] * 2),
     ("SELECT typeof(r) FROM (SELECT (i + d) + 0.5 AS r FROM t UNION ALL SELECT 1)", [["double"]] * 2),
+    # Fifth re-check: arithmetic inside its own parentheses, and a negative whole-number literal
+    ("SELECT typeof(coalesce((i + 0.5), 1)) FROM t", [["decimal(12,1)"]]),
+    ("SELECT typeof(r) FROM (SELECT ((i + 0.5) * 2) AS r FROM t UNION ALL SELECT 1)", [["decimal(14,1)"]] * 2),
+    ("SELECT typeof(if(true, ((i + 0.5) + 0.5), 1)) FROM t", [["decimal(13,1)"]]),
+    ("SELECT typeof(coalesce(((((i + 0.5)) + 0.5)), 1)) FROM t", [["decimal(13,1)"]]),
+    ("SELECT typeof(coalesce((i + 0.5) * -2, 1)) FROM t", [["decimal(14,1)"]]),
+    ("SELECT typeof(r) FROM (SELECT ((i + 0.5) * -2) AS r FROM t UNION ALL SELECT 1)", [["decimal(14,1)"]] * 2),
+    ("SELECT typeof(coalesce((i + 0.5) * -2.5, 1)) FROM t", [["decimal(15,2)"]]),
 ])
 def test_decimal_arithmetic_has_sparks_exact_precision_and_scale(session, sql, want, dialect):
     # Fifth on #4119: nested sums read sqlglot's DOUBLE, and a whole-number literal is a decimal of its own digits

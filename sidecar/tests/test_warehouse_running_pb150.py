@@ -201,14 +201,15 @@ def test_any_other_kill_error_is_raised_as_it_is(svc):
     assert svc.con.closed
 
 
-@pytest.mark.parametrize("source, by", [("policy", " by your organization"), ("user", "")])
+@pytest.mark.parametrize("source, by", [("policy", " by your organization. Ask IT if you need to stop sessions"),
+                                        ("user", ". Turn them on there to stop a session")])
 def test_with_warehouse_changes_off_nothing_is_stopped_and_nothing_connects(svc, monkeypatch, source, by):
     svc.writes = {"value": False, "source": source}
     monkeypatch.setattr(Service, "_wh_running_connect", lambda self, ws, item, kind: pytest.fail("connected"))
     with pytest.raises(PermissionError) as err:
         svc.wh_running_stop(WS, WH, 71, "dana@contoso.com", confirm=True)
     assert str(err.value) == ("Stopping a session changes the warehouse, and warehouse changes are turned off in "
-                              f"Settings › SQL{by}. Nothing was stopped.")
+                              f"Settings > SQL{by}. Nothing was stopped.")
 
 
 def test_with_warehouse_changes_off_the_list_still_reads_and_says_stop_is_off(svc):
@@ -216,7 +217,7 @@ def test_with_warehouse_changes_off_the_list_still_reads_and_says_stop_is_off(sv
     svc.con = FakeCon([row(71, "dana@contoso.com", "x")])
     out = svc.wh_running(WS, WH)
     assert len(out["rows"]) == 1 and out["stop_allowed"] is False
-    assert out["stop_off"].endswith("turned off in Settings › SQL by your organization.")
+    assert out["stop_off"].endswith("turned off in Settings > SQL by your organization. Ask IT if you need to stop sessions.")
 
 
 def test_the_connection_is_tried_once_with_a_short_login(svc, monkeypatch):

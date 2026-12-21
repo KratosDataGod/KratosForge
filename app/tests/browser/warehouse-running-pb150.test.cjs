@@ -113,7 +113,7 @@ test("in Prod the warehouse's name must be typed before Stop is enabled", { skip
 });
 
 test("with warehouse changes turned off, the list still shows and says why there's no Stop", { skip }, async () => {
-  const off = "Stopping a session changes the warehouse, and warehouse changes are turned off in Settings › SQL by your organization.";
+  const off = "Stopping a session changes the warehouse, and warehouse changes are turned off in Settings > SQL by your organization. Ask IT if you need to stop sessions.";
   running = () => ({ warehouse: "SalesWH", everyone: true, prod: false, stop_allowed: false, stop_off: off, updated: "", rows: ROWS });
   await openRunning();
   await mon().getByText(off).waitFor();

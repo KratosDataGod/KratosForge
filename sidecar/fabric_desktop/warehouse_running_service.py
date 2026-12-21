@@ -51,7 +51,8 @@ GONE = "Session {session} has already ended, so there was nothing to stop."
 SOMEONE_ELSE = ("Session {session} now belongs to {now}, not {named}, so it wasn't stopped. Refresh the list and "
                 "check it again.")
 OWN = ("Session {session} is this app's own query. Cancel it in the Query tab instead.")
-WRITES_OFF = "Stopping a session changes the warehouse, and warehouse changes are turned off in Settings › SQL{by}."
+WRITES_OFF = "Stopping a session changes the warehouse, and warehouse changes are turned off in Settings > SQL{by}."
+WRITES_OFF_NEXT = {"": " Turn them on there to stop a session.", " by your organization": " Ask IT if you need to stop sessions."}
 PROD = ("{workspace} is a Prod workspace, so a session is stopped only after you type the warehouse's name, "
         "{name}, exactly to confirm. Nothing was stopped.")
 
@@ -156,7 +157,7 @@ class WarehouseRunningMixin:
             raw = cur.execute(READ_SQL).fetchall()
             now = datetime.now(timezone.utc)
             return {"warehouse": name, "everyone": everyone, "prod": prod, "stop_allowed": allowed,
-                    "stop_off": "" if allowed else WRITES_OFF.format(by=by), "updated": now.isoformat(),
+                    "stop_off": "" if allowed else WRITES_OFF.format(by=by) + WRITES_OFF_NEXT[by], "updated": now.isoformat(),
                     "rows": shaped(raw, (_text(me[0]), _text(me[1])), now)}
         return self._wh_running_use(workspace_id, item_id, kind, read)
 
@@ -168,7 +169,7 @@ class WarehouseRunningMixin:
             raise PermissionError("Stopping a session rolls back its work, so it needs your confirm.")
         allowed, by = _writes()
         if not allowed:  # checked before any connection: a read-only warehouse page stops nothing
-            raise PermissionError(WRITES_OFF.format(by=by) + " Nothing was stopped.")
+            raise PermissionError(WRITES_OFF.format(by=by) + WRITES_OFF_NEXT[by] + " Nothing was stopped.")
         prod = self._prod_marked(workspace_id)  # type: ignore[attr-defined]
 
         def stop(con: Any, name: str) -> dict[str, Any]:

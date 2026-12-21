@@ -1,0 +1,39 @@
+from pyspark.sql import functions as F
+
+required = {{columns|py}}
+max_failure_pct = {{max_failure_pct|num}}
+
+
+def col(name):
+    """A column by its exact name, even with dots or spaces in it."""
+    return F.col("`" + name.replace("`", "``") + "`")
+
+
+def is_missing(name):
+    """True where the column has no value."""
+    value = col(name)
+{% if blank_is_missing %}    if dict({{source|py_ident}}.dtypes)[name] == "string":
+        return value.isNull() | (F.regexp_replace(value, r"^[ \t\r\n]+|[ \t\r\n]+$", "") == "")
+{% endif %}    return value.isNull()
+
+
+# One text column listing the required columns each row is missing ("" when none).
+checked = {{source|py_ident}}.withColumn(
+    "_missing", F.concat_ws(", ", *[F.when(is_missing(c), F.lit(c)) for c in required])
+)
+{{valid_name|py_ident}} = checked.filter(F.col("_missing") == "").drop("_missing")
+{{rejected_name|py_ident}} = (checked.filter(F.col("_missing") != "")
+    .withColumn("_reject_reason", F.concat(F.lit("missing: "), F.col("_missing"))).drop("_missing"))
+
+rows = checked.count()
+failed = {{rejected_name|py_ident}}.count()
+failed_pct = round(100 * failed / rows, 4) if rows else 0.0
+{{metrics_name|py_ident}} = {"check": "required_fields", "rows": rows, "failed": failed, "failed_pct": failed_pct,
+    "max_failure_pct": max_failure_pct, "passed": failed_pct <= max_failure_pct}
+print({{metrics_name|py_ident}})
+if not {{metrics_name|py_ident}}["passed"]:
+    message = (f"Required fields check failed: {failed} of {rows} rows ({failed_pct}%) are missing a value "
+               f"in {required}; {max_failure_pct}% allowed.")
+{% if severity == "error" %}    raise ValueError(message)
+{% else %}    print("Warning:", message)
+{% endif %}

@@ -1,0 +1,30 @@
+from pyspark.sql import functions as F
+
+column = {{column|py}}
+accepted = {{accepted|py}}
+max_failure_pct = {{max_failure_pct|num}}
+
+source_column = F.col("`" + column.replace("`", "``") + "`")
+value = source_column.cast("string")
+{% if ignore_case %}value = F.lower(value)
+accepted_set = [v.lower() for v in accepted]
+{% else %}accepted_set = accepted
+{% endif %}reason = (
+    F.when(source_column.isNull(), {% if allow_missing %}F.lit(None).cast("string"){% else %}F.lit(f"{column} is missing"){% endif %})
+    .when(~value.isin(accepted_set), F.concat(F.lit(f"{column} '"), source_column.cast("string"), F.lit("' isn't accepted")))
+)
+checked = {{source|py_ident}}.withColumn("_reject_reason", reason)
+{{valid_name|py_ident}} = checked.filter(F.col("_reject_reason").isNull()).drop("_reject_reason")
+{{rejected_name|py_ident}} = checked.filter(F.col("_reject_reason").isNotNull())
+
+rows = checked.count()
+failed = {{rejected_name|py_ident}}.count()
+failed_pct = round(100 * failed / rows, 4) if rows else 0.0
+{{metrics_name|py_ident}} = {"check": "accepted_values", "rows": rows, "failed": failed, "failed_pct": failed_pct,
+    "max_failure_pct": max_failure_pct, "passed": failed_pct <= max_failure_pct}
+print({{metrics_name|py_ident}})
+if not {{metrics_name|py_ident}}["passed"]:
+    message = f"Accepted values check failed: {failed} of {rows} rows ({failed_pct}%) in {column!r}; {max_failure_pct}% allowed."
+{% if severity == "error" %}    raise ValueError(message)
+{% else %}    print("Warning:", message)
+{% endif %}

@@ -1,0 +1,24 @@
+from pyspark.sql import Window, functions as F
+
+keys = {{keys|py}}
+max_failure_pct = {{max_failure_pct|num}}
+key_columns = [F.col("`" + k.replace("`", "``") + "`") for k in keys]
+
+counted = {{source|py_ident}}.withColumn("_key_rows", F.count(F.lit(1)).over(Window.partitionBy(*key_columns)))
+{{valid_name|py_ident}} = counted.filter(F.col("_key_rows") == 1).drop("_key_rows")
+{{rejected_name|py_ident}} = (counted.filter(F.col("_key_rows") > 1)
+    .withColumn("_reject_reason", F.concat(F.lit("key appears "), F.col("_key_rows").cast("string"), F.lit(" times")))
+    .drop("_key_rows"))
+
+rows = counted.count()
+failed = {{rejected_name|py_ident}}.count()
+duplicate_keys = {{rejected_name|py_ident}}.select(*key_columns).distinct().count()
+failed_pct = round(100 * failed / rows, 4) if rows else 0.0
+{{metrics_name|py_ident}} = {"check": "unique_key", "rows": rows, "failed": failed, "failed_pct": failed_pct,
+    "duplicate_keys": duplicate_keys, "max_failure_pct": max_failure_pct, "passed": failed_pct <= max_failure_pct}
+print({{metrics_name|py_ident}})
+if not {{metrics_name|py_ident}}["passed"]:
+    message = f"Unique key check failed: {duplicate_keys} keys in {keys} repeat, {failed} of {rows} rows ({failed_pct}%); {max_failure_pct}% allowed."
+{% if severity == "error" %}    raise ValueError(message)
+{% else %}    print("Warning:", message)
+{% endif %}

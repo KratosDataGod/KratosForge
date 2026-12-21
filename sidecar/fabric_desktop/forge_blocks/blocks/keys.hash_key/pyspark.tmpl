@@ -1,0 +1,41 @@
+from pyspark.sql import functions as F
+
+key_columns = {{columns|py}}
+key_column = {{key_column|py}}
+
+
+def col(name):
+    """A column by its exact name, even with dots or spaces in it."""
+    return F.col("`" + name.replace("`", "``") + "`")
+
+
+# Engines write floats, decimals and timestamps as different text, so they would hash differently.
+column_types = dict({{source|py_ident}}.dtypes)
+for name in key_columns:
+    if not (column_types[name] in ("string", "date", "tinyint", "smallint", "int", "bigint")):
+        raise TypeError(f"Column {name!r} is {column_types[name]}, which can't be part of a hash key; format it as text first.")
+
+
+def key_part(name):
+    """The part as text, trimmed; null when missing or blank."""
+    text = F.regexp_replace(col(name).cast("string"), r"^[ \t\r\n]+|[ \t\r\n]+$", "")
+    return F.when(text != "", text)
+
+
+if len(key_columns) == 1:
+    key_text = key_part(key_columns[0])
+else:
+    # Each | inside a part is written \| so that different keys never give the same text.
+    # concat (not concat_ws) so that the key is null when any part is null.
+    parts = [F.regexp_replace(key_part(c), r"\|", r"\\|") for c in key_columns]
+    key_text = F.concat(*[p for i, part in enumerate(parts) for p in ([F.lit("||")] if i else []) + [part]])
+
+{{output_name|py_ident}} = {{source|py_ident}}.withColumn(key_column + "_text", key_text)
+{% if on_missing == "error" %}missing = {{output_name|py_ident}}.filter(col(key_column + "_text").isNull()).count()
+if missing:
+    raise ValueError(f"{missing} rows are missing a business key part in {key_columns}.")
+{% endif %}{{output_name|py_ident}} = {{output_name|py_ident}}.withColumn(key_column, F.sha2(col(key_column + "_text"), 256))
+{% if keep_text %}{{output_name|py_ident}} = {{output_name|py_ident}}.select(
+    *[col(c) for c in {{output_name|py_ident}}.columns if c != key_column + "_text"], col(key_column + "_text"))
+{% else %}{{output_name|py_ident}} = {{output_name|py_ident}}.drop(key_column + "_text")
+{% endif %}

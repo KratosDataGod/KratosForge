@@ -1,0 +1,85 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "cleansing.deduplicate",
+  "version": "1.0.0",
+  "name": "Remove duplicate records",
+  "description": "Keeps one row per business key: the latest (or earliest) by an ordering column. Puts the rows it drops in their own table and stops when it can't tell which row is the latest.",
+  "category": "cleansing",
+  "tags": ["duplicates", "dedupe", "latest record", "row_number", "window", "cleansing"],
+  "purpose": "Sources resend rows and CDC feeds carry several versions of a record. Loading them all double counts; keeping an arbitrary one makes runs disagree. Keeping the latest by a known column, and refusing ties, makes the result repeatable.",
+  "learning_objectives": [
+    "Pick a business key and an ordering column for deduplication.",
+    "Recognize that ties in the ordering column make the result non-deterministic.",
+    "Keep the dropped rows for auditing instead of discarding them."
+  ],
+  "inputs": [{"name": "source", "kind": "dataframe", "description": "The data with possible duplicates."}],
+  "outputs": [
+    {"name": "output_name", "kind": "dataframe", "description": "One row per key."},
+    {"name": "removed_name", "kind": "dataframe", "description": "The rows that were dropped."},
+    {"name": "metrics_name", "kind": "dict", "description": "rows, kept, removed, keys_with_ties."}
+  ],
+  "parameters": [
+    {"name": "source", "label": "Data", "type": "dataframe", "default": "df", "help": "The DataFrame variable to deduplicate."},
+    {"name": "keys", "label": "Key columns", "type": "columns", "help": "Rows with the same values here are duplicates. Missing values count as equal to each other."},
+    {"name": "order_column", "label": "Order by", "type": "column", "help": "Which version wins, for example updated_at. Rows with no value here never win over rows with one."},
+    {"name": "keep", "label": "Keep", "type": "option", "options": ["latest", "earliest"], "default": "latest", "help": "Keep the row with the highest or lowest value."},
+    {"name": "on_tie", "label": "When the winner is tied", "type": "option", "options": ["error", "keep_any"], "default": "error", "help": "error stops the run; keep_any keeps one of the tied rows, which can differ between runs and engines."},
+    {"name": "output_name", "label": "Result variable", "type": "variable", "default": "deduped_df", "help": "Name for the deduplicated data."},
+    {"name": "removed_name", "label": "Removed rows variable", "type": "variable", "default": "removed_df", "help": "Name for the dropped rows."},
+    {"name": "metrics_name", "label": "Metrics variable", "type": "variable", "default": "dedupe_metrics", "help": "Name for the counts."}
+  ],
+  "implementations": {
+    "polars": {"dependencies": ["polars>=1.20"], "runtimes": ["local_polars", "fabric_python"]},
+    "duckdb": {"dependencies": ["duckdb>=1.1"], "runtimes": ["local_duckdb", "fabric_python"]},
+    "pyspark": {"dependencies": ["pyspark>=3.5"], "runtimes": ["local_spark", "fabric_spark", "databricks_spark"]}
+  },
+  "example": {"config": {"source": "orders", "keys": ["order_id"], "order_column": "updated_at"}},
+  "expected_results": "deduped_df has one row per order_id, the one with the latest updated_at; removed_df has the rest.",
+  "error_handling": "Raises ValueError naming how many keys are tied when on_tie is error.",
+  "limitations": [
+    "Exact duplicates (every column equal) are ties too; deduplicate them first with keep_any or check why the source repeats them.",
+    "Output row order isn't kept."
+  ],
+  "performance": "One window (Spark, DuckDB) or one sort (Polars) over the data. On Spark this shuffles by the key columns.",
+  "security": "Column names reach the code as quoted literals. The removed rows keep their values.",
+  "owner": "Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": ["cleansing-deduplicate"],
+  "tests": [
+    {
+      "name": "keeps the latest per key",
+      "config": {"source": "df", "keys": ["id"], "order_column": "ts"},
+      "inputs": {"df": {"columns": {"id": "int", "ts": "timestamp", "v": "string"}, "rows": [
+        [1, "2026-01-01T00:00:00", "old"], [1, "2026-01-02T00:00:00", "new"], [2, "2026-01-01T00:00:00", "only"], [2, null, "no time"]]}},
+      "expect": {
+        "tables": {
+          "deduped_df": {"columns": ["id", "ts", "v"], "rows": [[1, "2026-01-02 00:00:00", "new"], [2, "2026-01-01 00:00:00", "only"]]},
+          "removed_df": {"columns": ["id", "ts", "v"], "rows": [[1, "2026-01-01 00:00:00", "old"], [2, null, "no time"]]}
+        },
+        "values": {"dedupe_metrics": {"rows": 4, "kept": 2, "removed": 2, "keys_with_ties": 0}}
+      }
+    },
+    {
+      "name": "earliest with a composite key and null key part",
+      "config": {"source": "df", "keys": ["a", "b"], "order_column": "n", "keep": "earliest"},
+      "inputs": {"df": {"columns": {"a": "string", "b": "string", "n": "int"}, "rows": [
+        ["x", null, 3], ["x", null, 1], ["x", "y", 2]]}},
+      "expect": {"tables": {"deduped_df": {"columns": ["a", "b", "n"], "rows": [["x", null, 1], ["x", "y", 2]]}}}
+    },
+    {
+      "name": "ties stop the run",
+      "config": {"source": "df", "keys": ["id"], "order_column": "n"},
+      "inputs": {"df": {"columns": {"id": "int", "n": "int"}, "rows": [[1, 5], [1, 5], [2, 1]]}},
+      "expect": {"raises": "1 keys have more than one"}
+    },
+    {
+      "name": "keep_any reports ties",
+      "config": {"source": "df", "keys": ["id"], "order_column": "n", "on_tie": "keep_any"},
+      "inputs": {"df": {"columns": {"id": "int", "n": "int"}, "rows": [[1, 5], [1, 5], [2, 1]]}},
+      "expect": {
+        "tables": {"deduped_df": {"columns": ["id", "n"], "rows": [[1, 5], [2, 1]]}},
+        "values": {"dedupe_metrics": {"kept": 2, "removed": 1, "keys_with_ties": 1}}
+      }
+    }
+  ]
+}

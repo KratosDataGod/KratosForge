@@ -1,0 +1,91 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "quality.accepted_values",
+  "version": "1.0.0",
+  "name": "Check accepted values",
+  "description": "Checks that a column only holds values from a list you give, quarantines the rows that don't with the value they had, and stops the run when more fail than you allow.",
+  "category": "quality",
+  "tags": ["accepted values", "domain", "allowed values", "enum", "valid codes", "quarantine", "data quality"],
+  "purpose": "A status, country or currency code outside the agreed list breaks filters, mappings and reports without an error. Catching it at load time keeps the bad code out and tells the source which value it sent.",
+  "learning_objectives": [
+    "Express a business rule as an accepted-values check.",
+    "Decide whether a missing value is acceptable.",
+    "Report the failing value so the source can fix it."
+  ],
+  "inputs": [{"name": "source", "kind": "dataframe", "description": "The data to check."}],
+  "outputs": [
+    {"name": "valid_name", "kind": "dataframe", "description": "Rows whose value is accepted."},
+    {"name": "rejected_name", "kind": "dataframe", "description": "Other rows, with _reject_reason."},
+    {"name": "metrics_name", "kind": "dict", "description": "check, rows, failed, failed_pct, max_failure_pct, passed."}
+  ],
+  "parameters": [
+    {"name": "source", "label": "Data", "type": "dataframe", "default": "df", "help": "The DataFrame variable to check."},
+    {"name": "column", "label": "Column", "type": "column", "help": "The column to check."},
+    {"name": "accepted", "label": "Accepted values", "type": "texts", "help": "Compared as text: a number 1 matches \"1\", a date matches \"2026-01-31\"."},
+    {"name": "ignore_case", "label": "Ignore case", "type": "bool", "default": false, "help": "Treat \"eur\" and \"EUR\" as the same value."},
+    {"name": "allow_missing", "label": "Missing values pass", "type": "bool", "default": true, "help": "Whether a null passes this check (use Check required fields to require a value)."},
+    {"name": "max_failure_pct", "label": "Failures allowed (%)", "type": "number", "default": 0, "min": 0, "max": 100, "help": "The share of rows that may fail before the check fails."},
+    {"name": "severity", "label": "When the check fails", "type": "option", "options": ["error", "warning"], "default": "error", "help": "error stops the run with a message; warning prints it and carries on."},
+    {"name": "valid_name", "label": "Valid rows variable", "type": "variable", "default": "valid_df", "help": "Name for the rows that pass."},
+    {"name": "rejected_name", "label": "Rejected rows variable", "type": "variable", "default": "rejected_df", "help": "Name for the rows that fail."},
+    {"name": "metrics_name", "label": "Metrics variable", "type": "variable", "default": "dq_metrics", "help": "Name for the check's counts."}
+  ],
+  "implementations": {
+    "polars": {"dependencies": ["polars>=1.20"], "runtimes": ["local_polars", "fabric_python"]},
+    "duckdb": {"dependencies": ["duckdb>=1.1"], "runtimes": ["local_duckdb", "fabric_python"]},
+    "pyspark": {"dependencies": ["pyspark>=3.5"], "runtimes": ["local_spark", "fabric_spark", "databricks_spark"]}
+  },
+  "example": {"config": {"source": "orders", "column": "status", "accepted": ["open", "shipped", "cancelled"]}},
+  "expected_results": "valid_df has rows whose status is in the list; rejected_df the rest with _reject_reason like \"status 'lost' isn't accepted\".",
+  "error_handling": "Raises ValueError with the counts when the check fails with severity error.",
+  "limitations": [
+    "Values are compared as text after casting; floating-point columns may not match the text you expect (1.0 vs 1).",
+    "Ignore case uses each engine's lower(); letters outside ASCII may differ between engines."
+  ],
+  "performance": "One pass plus one count per output. The list is inlined into the code, so keep it to hundreds of values; join to a reference table for more.",
+  "security": "Values reach the code as quoted literals. Rejected rows keep their values.",
+  "owner": "Data Governance agent (quality standards) with the Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": ["dq-accepted-values"],
+  "tests": [
+    {
+      "name": "rejects other values, nulls pass",
+      "config": {"source": "df", "column": "status", "accepted": ["open", "shipped"], "max_failure_pct": 100},
+      "inputs": {"df": {"columns": {"id": "int", "status": "string"}, "rows": [[1, "open"], [2, "lost"], [3, null], [4, "Open"]]}},
+      "expect": {
+        "tables": {
+          "valid_df": {"columns": ["id", "status"], "rows": [[1, "open"], [3, null]]},
+          "rejected_df": {"columns": ["id", "status", "_reject_reason"], "rows": [[2, "lost", "status 'lost' isn't accepted"], [4, "Open", "status 'Open' isn't accepted"]]}
+        },
+        "values": {"dq_metrics": {"rows": 4, "failed": 2, "passed": true}}
+      }
+    },
+    {
+      "name": "ignore case and missing not allowed",
+      "config": {"source": "df", "column": "code", "accepted": ["EUR", "USD"], "ignore_case": true, "allow_missing": false, "max_failure_pct": 100},
+      "inputs": {"df": {"columns": {"code": "string"}, "rows": [["eur"], [null], ["GBP"]]}},
+      "expect": {
+        "tables": {"rejected_df": {"columns": ["code", "_reject_reason"], "rows": [[null, "code is missing"], ["GBP", "code 'GBP' isn't accepted"]]}},
+        "values": {"dq_metrics": {"failed": 2}}
+      }
+    },
+    {
+      "name": "numbers compare as text",
+      "config": {"source": "df", "column": "n", "accepted": ["1", "2"], "max_failure_pct": 100},
+      "inputs": {"df": {"columns": {"n": "int"}, "rows": [[1], [3]]}},
+      "expect": {"values": {"dq_metrics": {"failed": 1}}}
+    },
+    {
+      "name": "quotes in values are safe",
+      "config": {"source": "df", "column": "v", "accepted": ["it's", "say \"hi\"", "back\\slash"], "max_failure_pct": 100},
+      "inputs": {"df": {"columns": {"v": "string"}, "rows": [["it's"], ["say \"hi\""], ["back\\slash"], ["x"]]}},
+      "expect": {"values": {"dq_metrics": {"failed": 1}}}
+    },
+    {
+      "name": "error severity stops over threshold",
+      "config": {"source": "df", "column": "v", "accepted": ["a"]},
+      "inputs": {"df": {"columns": {"v": "string"}, "rows": [["b"]]}},
+      "expect": {"raises": "Accepted values check failed"}
+    }
+  ]
+}

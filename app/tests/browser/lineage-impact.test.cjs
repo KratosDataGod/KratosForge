@@ -28,6 +28,21 @@ const IMPACT = {
   counts: { breaks: 2, check: 1, table_only: 4 }, table_only: ["a", "b", "c", "d"], model_layer: "gold",
 };
 
+// What Rename and fix offers for customer_id: its own file, a reader, and Python left for the person.
+const PLAN = {
+  entity: "silver.orders", column: "customer_id", new_name: "cust_id", counts: IMPACT.counts, skipped: [], gate: [],
+  files: [
+    { entity: "silver.orders", path: "metadata/entities/silver.orders.toml", fingerprint: "aaa",
+      why: "the column itself, and what its own file names it in",
+      lines: [{ line: 4, old: null, new: 'rename = { "customer_id" = "cust_id" }' },
+        { line: 8, old: 'customer_id = "int64"', new: 'cust_id = "int64"' }] },
+    { entity: "gold.fact_sales", path: "metadata/entities/gold.fact_sales.toml", fingerprint: "bbb",
+      why: "reads customer_id from silver.orders; it gets a [source] rename back to the old name",
+      lines: [{ line: 5, old: null, new: 'rename = { "cust_id" = "customer_id" }' }] },
+  ],
+  left: [IMPACT.items[2]],
+};
+
 let app;
 const page = () => app.page;
 const calls = [];
@@ -54,6 +69,9 @@ before(async () => {
       meta_openlineage_export: (p) => { calls.push(["meta_openlineage_export", p]);
         return { path: "C:/Users/ana/Downloads/crm-dev-openlineage.jsonl", events: 2, left_out: [] }; },
       meta_save_entity: (p) => { calls.push(["meta_save_entity", p]); return { ...structuredClone(ENTITY), text: p.text }; },
+      meta_rename_preview: (p) => { calls.push(["meta_rename_preview", p]); return structuredClone({ ...PLAN, new_name: p.new_name }); },
+      meta_rename_apply: (p) => { calls.push(["meta_rename_apply", p]);
+        return { written: Object.keys(p.fingerprints).map((e) => `metadata/entities/${e}.toml`), errors: [] }; },
     },
   });
   await page().evaluate(() => openEntity("silver.orders"));
@@ -85,6 +103,36 @@ test("changing the column or the change asks again", { skip }, async () => {
   await page().getByRole("button", { name: "Close" }).last().click();
 });
 
+test("Rename and fix shows each file's changed lines and what's left, then writes the ticked files", { skip }, async () => {
+  await page().getByRole("button", { name: /^Impact/ }).click();
+  await page().waitForSelector(".impact-row");
+  await page().getByRole("combobox", { name: "Column" }).selectOption("customer_id");
+  await page().getByRole("combobox", { name: "Change" }).selectOption("rename");
+  await page().getByRole("textbox", { name: "New name" }).fill("cust_id");
+  await page().waitForSelector(".rename-file");
+  const text = await page().locator("#dialog-root .dialog").innerText();
+  assert.match(text, /Fixes KratosForge can make \(2 files\)/);
+  assert.match(text, /Clear any you'd rather fix yourself\./);
+  assert.match(text, /\+ 8 cust_id = "int64"/);
+  assert.match(text, /− 8 customer_id = "int64"/);
+  assert.match(text, /Left for you \(1\)/);
+  assert.match(text, /Your Python reads silver\.orders, and KratosForge can't tell which columns it uses, so it isn't changed\. Look for customer_id in it\./);
+  assert.match(text, /If a file changed since this preview, nothing is written/);
+  assert.deepStrictEqual(calls.filter((c) => c[0] === "meta_rename_preview").at(-1),
+    ["meta_rename_preview", { name: "silver.orders", column: "customer_id", new_name: "cust_id" }]);
+  assert.ok(await page().getByRole("checkbox", { name: "Fix metadata/entities/silver.orders.toml" }).isDisabled(), "the renamed table's own file stays in");
+  assert.deepStrictEqual(await axeFindings(page(), ".dialog"), []);
+  await page().getByRole("checkbox", { name: "Fix metadata/entities/gold.fact_sales.toml" }).uncheck();
+  await page().getByRole("button", { name: "Rename and fix 1 file" }).click();
+  await page().waitForSelector(".rename-done");
+  assert.deepStrictEqual(calls.filter((c) => c[0] === "meta_rename_apply").at(-1), ["meta_rename_apply",
+    { name: "silver.orders", column: "customer_id", new_name: "cust_id", fingerprints: { "silver.orders": "aaa" } }]);
+  const done = await page().locator("#dialog-root .dialog").innerText();
+  assert.match(done, /Renamed customer_id to cust_id and fixed 1 file\. The save gate found no problems\. 1 file is left for you to check\./);
+  assert.match(await page().locator("#toast").innerText(), /Renamed customer_id and fixed 1 file\. 1 file to check\./);
+  await page().getByRole("button", { name: "Close" }).last().click();
+});
+
 test("a save that breaks something asks first; Cancel saves nothing", { skip }, async () => {
   const box = page().locator("#entity-toml");
   await box.fill(TEXT.replace("customer_id", "cust_id"));
@@ -109,7 +157,7 @@ test("Save anyway saves", { skip }, async () => {
 test("Export OpenLineage says what it writes and leaves out, then writes it", { skip }, async () => {
   await page().getByRole("button", { name: /^Impact/ }).click();
   await page().waitForSelector(".impact-row");
-  await page().getByRole("button", { name: "Export OpenLineage..." }).click();
+  await page().getByRole("button", { name: "Export OpenLineage…" }).click();
   await page().waitForSelector("#dialog-root .dialog .gate-list");
   const text = await page().locator("#dialog-root .dialog").innerText();
   assert.match(text, /Export lineage as OpenLineage/);

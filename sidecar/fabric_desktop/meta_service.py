@@ -19,7 +19,7 @@ import polars as pl
 
 from . import audit, delta_profile, duties, jsonfile, lakehouse, risk, sealed_settings
 from .meta import keys as keys_mod
-from .meta import change_impact, lineage, lineage_push, openlineage, release
+from .meta import change_impact, lineage, lineage_push, openlineage, release, rename_fix
 from .meta import mesh
 from .meta import Engine, GateError, Layer, LocalStore, OneLakeStore, Project, impact, promote
 from .meta.engine import RunResult
@@ -941,6 +941,18 @@ class MetaMixin:
         """What dropping, renaming or retyping ``name.column`` would break or should be checked, from the
         project's files. Nothing runs and nothing changes."""
         return change_impact.column_impact(self._project(), name, column, change, new_name, new_type)
+
+    def meta_rename_preview(self, name: str, column: str, new_name: str) -> dict[str, Any]:
+        """Rename and fix them (WR-1167): the lines renaming ``name.column`` would change in each entity file
+        that can be fixed, and what's left for the person. Writes nothing."""
+        return rename_fix.preview(self._project(), name, column, new_name)
+
+    def meta_rename_apply(self, name: str, column: str, new_name: str, fingerprints: dict[str, str]) -> dict[str, Any]:
+        """Write the files a rename preview showed, for the entities picked, only if none changed since the
+        preview; then the save gate's problems, as a save lists them. Python is never written."""
+        project = self._project()
+        out = rename_fix.apply(project, name, column, new_name, fingerprints)
+        return {**out, "errors": validate(self._project())}
 
     def meta_edit_impact(self, name: str, text: str) -> dict[str, Any]:
         """Before a save: what the contract changes in ``text`` would break. TOML that doesn't parse has

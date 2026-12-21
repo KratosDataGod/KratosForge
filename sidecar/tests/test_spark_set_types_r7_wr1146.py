@@ -139,3 +139,37 @@ def test_a_whole_number_beside_a_float_is_a_double_with_ansi_on(session, sql, sp
     # widens them to DOUBLE; Spark SQL keeps FLOAT)
     assert _query(session, sql, "spark") == spark
     assert _query(session, sql, "databricks") == databricks
+
+
+@pytest.fixture(scope="module")
+def quarter():
+    session = local_sql.DuckDBSession(SessionConfig("nb"))
+    setup = SETUP.replace("CAST(2.50 AS DECIMAL(10,2))", "CAST(1.25 AS DECIMAL(10,2))")
+    for dialect in ("spark", "databricks"):
+        assert session.execute(CellRequest(setup, "sql", dialect)).status == "ok"
+    yield session
+    session.close()
+
+
+@pytest.mark.parametrize("dialect", ["spark", "databricks"])
+@pytest.mark.parametrize("sql, want", [
+    ("SELECT CAST(m AS DECIMAL(20,5)) AS r FROM t INTERSECT SELECT CAST(1 AS DECIMAL(38,0))", []),
+    ("SELECT r FROM (SELECT CAST(m AS DECIMAL(20,5)) AS r FROM t UNION SELECT CAST(1 AS DECIMAL(38,0))) ORDER BY r",
+     [["1.00000"], ["1.25000"]]),
+    ("SELECT DISTINCT typeof(r) FROM (SELECT CAST(m AS DECIMAL(20,5)) AS r FROM t UNION SELECT CAST(1 AS DECIMAL(38,0)))",
+     [["decimal(38,5)"]]),
+])
+def test_a_distinct_set_keeps_the_decimal_scale_spark_gives(quarter, sql, want, dialect):
+    # Databricks SQL's VARIANT stop around a cast went untyped, so INTERSECT and UNION (distinct) took DuckDB's
+    # decimal(38,0) and 1.25 matched 1 (fuzz round 7 re-run)
+    assert _query(quarter, sql, dialect) == want
+
+
+@pytest.mark.parametrize("sql, code", [
+    ("SELECT r FROM (SELECT CAST(d AS FLOAT) AS r FROM t UNION SELECT s FROM t)", "CAST_INVALID_INPUT"),
+    ("SELECT r FROM (SELECT 1 AS r INTERSECT SELECT concat(s, 'x') FROM t)", "CAST_INVALID_INPUT"),
+    ("SELECT r FROM (SELECT 1 AS r EXCEPT ALL SELECT concat(s, 'x') FROM t)", "CAST_INVALID_INPUT"),
+    ("SELECT r FROM (SELECT array(i) AS r FROM t UNION SELECT CAST(NULL AS INT))", "INCOMPATIBLE_COLUMN_TYPE"),
+])
+def test_databricks_distinct_sets_check_as_union_all_does(session, sql, code):
+    _stops(_query(session, sql, "databricks"), code)

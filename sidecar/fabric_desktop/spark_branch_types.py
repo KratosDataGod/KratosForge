@@ -135,6 +135,10 @@ def _kind(node: exp.Expr, copies: dict[int, exp.Expr]) -> Kind | None:
             return ("decimal", *found)
         return ("int", 10 if abs(int(text)) < 2 ** 31 else 20)
     copy = copies.get(id(node), copies.get(id(outer)))
+    while copy is not None and _variant_stop(copy):  # Databricks' VARIANT stop: its value's type (WR-1146)
+        copy = copy.args.get("default")
+        while isinstance(copy, exp.Paren):
+            copy = copy.this
     if isinstance(copy, exp.Sub) and all(isinstance(o.type, exp.DataType) and o.type.this == _T.DATE
                                          for o in (copy.this, copy.expression)):
         return ("days",)  # a date minus a date: Spark's INTERVAL DAY, where sqlglot typed it a DATE (WR-1146)
@@ -212,6 +216,14 @@ def _needs(have: Kind, want: Kind) -> bool:
     if want[0] == "decimal":
         return have[0] in ("int", "decimal")
     return want[0] == "double" and have[0] in ("decimal", "float", "int")
+
+
+def _variant_stop(node: exp.Expr) -> bool:
+    """Databricks SQL's stop on a VARIANT value (CASE WHEN regexp_matches(regexp_replace(typeof(x), ...)) THEN
+    error(...) ELSE x END): the value is the ELSE's, whose type sqlglot knows where the CASE's it doesn't."""
+    ifs = node.args.get("ifs") or [] if isinstance(node, exp.Case) else []
+    stop = ifs[0].args.get("true") if len(ifs) == 1 else None
+    return isinstance(stop, exp.Anonymous) and stop.name.lower() == "error" and node.args.get("default") is not None
 
 
 def _days_beside_text(kinds: list[Kind]) -> bool:

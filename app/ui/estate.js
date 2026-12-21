@@ -561,36 +561,45 @@ function lakehouseRows(data) {
 
 // ---------- OneLake page: Access tab ----------
 
-const accessPage = { extra: [], data: null, lakehouse: null, lh: null, view: "all" };
-// All workspaces reads the access cache (access-cache.js); the other two ask Fabric directly.
+const accessPage = { extra: [], data: null, lakehouse: null, lh: null, view: "all",
+  // PB-146: grants on Databricks and Snowflake objects, read with a connection of each (Preview, read only).
+  grants: { dbx: "", sf: "", dbxObjects: "", sfObjects: "", read: null, reading: false, conns: null } };
+// All workspaces reads the access cache (access-cache.js); Environments and Table access ask Fabric directly;
+// Databricks and Snowflake (Preview) reads grants with your connections there.
 const ACCESS_VIEWS = [["all", "All workspaces"], ["roles", "Environments"], ["tables", "Table access"]];
+const accessViews = () => previewShown() ? [...ACCESS_VIEWS, ["platforms", "Databricks and Snowflake"]] : ACCESS_VIEWS;
 
 async function renderAccess() {
   const ap = accessPage;
-  const view = ACCESS_VIEWS.some(([id]) => id === ap.view) ? ap.view : "all";
+  const view = accessViews().some(([id]) => id === ap.view) ? ap.view : "all";
   const people = h("div", { class: "estate" }, h("p", { class: "muted-text" }, state.user ? "Reading workspace roles..." : ""));
   const lhSlot = h("div", { class: "estate" });
   const allSlot = h("div", { class: "estate" }, h("p", { class: "muted-text" }, state.user ? "Reading the access cache..." : ""));
-  const seg = h("div", { class: "seg", role: "group", "aria-label": "Show" }, ACCESS_VIEWS.map(([id, label]) =>
-    h("button", { class: view === id ? "on" : null, onclick: () => { ap.view = id; render(); } }, label)));
-  const body = view === "all" ? allSlot
+  const seg = h("div", { class: "seg", role: "group", "aria-label": "Show" }, accessViews().map(([id, label]) =>
+    h("button", { class: view === id ? "on" : null, onclick: () => { ap.view = id; render(); } }, label,
+      id === "platforms" ? previewTag() : null)));
+  const grantsSlot = h("div", { class: "estate" });
+  const body = view === "platforms" ? h("div", { class: "card pad" }, grantsSlot) : view === "all" ? allSlot
     : view === "roles" ? h("div", { class: "card pad" }, h("h2", { class: "flush" }, "Workspace roles"), people)
       : h("div", { class: "card pad" }, h("h2", { class: "flush" }, "Table access in a lakehouse"), lhSlot);
   setView(h("div", { class: "page" }, signInCallout(), onelakeTabs(true),
     h("div", { class: "page-head" },
       h("div", {}, h("h1", {}, "Access"),
-        h("p", { class: "sub" }, view === "all" ? "Who can reach every workspace you can open, from the access cache, with what's worth a look."
+        h("p", { class: "sub" }, view === "platforms" ? "Who holds grants on your Databricks and Snowflake objects, read with each connection. "
+          + "It's read only, so change grants in Catalog Explorer or in Snowflake."
+          : view === "all" ? "Who can reach every workspace you can open, from the access cache, with what's worth a look."
           : "Who can reach each environment's workspace, and who can read which tables. Changes apply in Fabric right away.")),
       h("div", { class: "head-actions" }, seg,
         view === "roles" ? btn("Add a workspace", "add", addReviewWorkspace, "tool outline") : null,
         view === "roles" ? btn("Give access", "person", () => grantDialog(), "tool outline") : null,
-        view !== "all" ? btn("Refresh", "sync", () => { ap.data = null; ap.lh = null; render(); }, "tool outline") : null)),
+        view !== "all" && view !== "platforms" ? btn("Refresh", "sync", () => { ap.data = null; ap.lh = null; render(); }, "tool outline") : null)),
     view === "all" ? withHowItWorks(body, howItWorks("onelake.access-all", {
       reads: "Each workspace's roles and each lakehouse's OneLake data access roles, as you, from Fabric, when you refresh. You only see workspaces you can open in Fabric.",
       changes: "Refresh changes adds rows to the access cache in the central lakehouse, only for what changed since the last refresh. Nothing in the workspaces it reads changes. The first refresh asks before adding the cache's tables. Who may read it asks before it changes the central lakehouse's OneLake security roles.",
       results: "One row per workspace with its people, groups, apps and guests, and what's worth a look. A workspace whose roles couldn't be read keeps its last known list, marked out of date. Fixes open Environments or Table access, which ask before changing anything in Fabric.",
       anchor: "access-preview",
     })) : body));
+  if (view === "platforms") { drawPlatformGrants(grantsSlot); return; }
   if (!state.user) return;
   if (view === "all") { renderAccessAll(allSlot); return; }
   if (view === "tables") { drawLakehouseAccess(lhSlot); return; }
@@ -604,6 +613,100 @@ async function renderAccess() {
   if (!ap.data) { fill(people, h("p", { class: "muted-text" }, "Couldn't read the workspace roles. Details are in Activity (the bell).")); return; }
   fill(people, ...accessTable(ap.data));
 }
+
+// ---------- OneLake page: Access > Databricks and Snowflake (PB-146, Preview) ----------
+
+const GRANT_KINDS = { databricks: ["catalog", "schema", "table", "volume"], snowflake: ["database", "schema", "table", "view"] };
+
+// One object per line: "main.sales.orders" is a table; "schema main.sales" names the kind first.
+function grantObjects(text, platform) {
+  return text.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {
+    const [first, ...rest] = l.split(/\s+/);
+    return GRANT_KINDS[platform].includes(first.toLowerCase()) && rest.length
+      ? { kind: first.toLowerCase(), name: rest.join(" ") } : { kind: "table", name: l };
+  });
+}
+
+async function grantConnections() {
+  const g = accessPage.grants;
+  if (g.conns) return g.conns;
+  const [dbx, sf] = await Promise.all([rpc("engine_connections").catch(() => ({ connections: [] })), sfConnections(true).catch(() => [])]);
+  g.conns = { dbx: (dbx.connections || []).filter((c) => c.host).map((c) => ({ key: c.key, label: `${c.name || c.key} · ${c.host}` })),
+    sf: (sf || []).map((c) => ({ key: c.key, label: `${c.name} · ${c.role ? `role ${c.role}` : "default role"}` })) };
+  if (!g.conns.dbx.some((c) => c.key === g.dbx)) g.dbx = g.conns.dbx[0]?.key || "";
+  if (!g.conns.sf.some((c) => c.key === g.sf)) g.sf = g.conns.sf[0]?.key || "";
+  return g.conns;
+}
+
+async function drawPlatformGrants(slot) {
+  const g = accessPage.grants;
+  fill(slot, h("p", { class: "muted-text" }, "Reading your Databricks and Snowflake connections..."));
+  const conns = await grantConnections();
+  if (!slot.isConnected) return;
+  const connSelect = (label, list, key) => list.length
+    ? h("select", { "aria-label": label, onchange: (e) => { g[key] = e.target.value; } },
+      list.map((c) => h("option", { value: c.key, selected: c.key === g[key] ? true : null }, c.label)))
+    : h("p", { class: "muted-text small" }, "None yet. Add one in Settings > Connections.");
+  const area = (label, key, hint) => h("textarea", { "aria-label": label, rows: 3, spellcheck: "false", placeholder: hint,
+    oninput: (e) => { g[key] = e.target.value; } }, g[key]);
+  const read = async () => {
+    const args = { databricks: g.dbx, databricks_objects: g.dbx ? grantObjects(g.dbxObjects, "databricks") : [],
+      snowflake: g.sf, snowflake_objects: g.sf ? grantObjects(g.sfObjects, "snowflake") : [] };
+    if (!args.databricks_objects.length) args.databricks = "";
+    if (!args.snowflake_objects.length) args.snowflake = "";
+    g.reading = true; drawPlatformGrants(slot);
+    const out = await attempt(() => rpc("access_platform_grants", args), "Grants not read");
+    g.reading = false;
+    if (out) g.read = out;
+    if (!slot.isConnected) return;
+    await drawPlatformGrants(slot);
+    // The redraw replaces the button: keep keyboard focus on the results, and say what came back.
+    if (out) {
+      slot.querySelector(".grant-results")?.focus();
+      const flags = grantFlagCount(out);
+      announce(`Grants read for ${out.people.length} ${out.people.length === 1 ? "person, group or role" : "people, groups or roles"}. `
+        + `${flags} ${flags === 1 ? "grant" : "grants"} to look at.`);
+    } else slot.querySelector(".grant-read")?.focus();
+  };
+  fill(slot,
+    h("div", { class: "form-grid" },
+      h("label", { class: "field" }, "Databricks connection", connSelect("Databricks connection", conns.dbx, "dbx")),
+      h("label", { class: "field" }, "Unity Catalog objects, one per line", area("Unity Catalog objects", "dbxObjects", "main.sales.orders\nschema main.sales")),
+      h("label", { class: "field" }, "Snowflake connection", connSelect("Snowflake connection", conns.sf, "sf")),
+      h("label", { class: "field" }, "Snowflake objects, one per line", area("Snowflake objects", "sfObjects", "sales.raw.orders\nview sales.raw.daily"))),
+    h("div", { class: "row" }, h("span", { class: "muted-text small grow" }, "A line is a table unless it starts with its kind: "
+      + "catalog, schema or volume for Databricks; database, schema or view for Snowflake."),
+    btn(g.reading ? "Reading grants…" : "Read grants", null, read, "tool primary grant-read", { disabled: g.reading ? true : null })),
+    g.read ? platformGrantsBody(g.read) : null);
+}
+
+function platformGrantsBody(d) {
+  const readAs = d.platforms.map((p) => `${p.platform === "databricks" ? "Databricks" : "Snowflake"} ${p.connection}: ${p.read_as}`);
+  const n = grantFlagCount(d);
+  return h("div", { class: "estate grant-results", tabindex: "-1", "aria-label": "Grants read" },
+    h("p", { class: "muted-text small" }, readAs.length ? `Read as ${readAs.join("; ")}. A grant those can't see isn't listed. ` : "",
+      "Nothing is granted, revoked or changed, and no warehouse or cluster starts."),
+    (d.not_signed_in || []).map((x) => h("div", { class: "callout small", role: "note" }, h("b", {}, `${x.connection}: `), x.error)),
+    n ? h("div", { class: "problems" }, h("b", {}, `${n} ${n === 1 ? "grant" : "grants"} to look at.`),
+      h("span", { class: "muted-text" }, " Each one is flagged next to its person, group or role.")) : null,
+    d.people.length ? h("div", { class: "monitor-scroll" }, h("table", { class: "list" },
+      h("thead", {}, h("tr", {}, h("th", {}, "Person, group or role"), h("th", {}, "Platform · connection"),
+        h("th", {}, "Objects and privileges"), h("th", {}, "Worth a look"))),
+      h("tbody", {}, d.people.map((r) => h("tr", {},
+        h("td", {}, h("b", {}, r.principal), h("div", { class: "muted-text small" }, GRANT_KIND_LABEL[r.kind] || r.kind)),
+        h("td", {}, `${r.platform === "databricks" ? "Databricks" : "Snowflake"} · ${r.connection}`),
+        h("td", {}, r.grants.map((x) => h("div", {}, `${x.object}: ${x.privileges.join(", ")}`,
+          x.grant_option?.length ? ` (with grant option: ${x.grant_option.join(", ")})` : ""))),
+        h("td", {}, r.flags.map((f) => h("div", { class: "grant-flag small" }, f)))))))) : (d.platforms.length ? h("p", { class: "muted-text" }, "No grants were listed for these objects.") : null),
+    d.unread.length ? h("div", { class: "callout small", role: "note" },
+      h("b", {}, `${d.unread.length} ${d.unread.length === 1 ? "object" : "objects"} couldn't be read in full.`),
+      d.unread.map((u) => h("div", {}, `${u.name}: ${u.error}`))) : null);
+}
+
+// Each flag is one grant worth a look; a row can have several.
+const grantFlagCount = (d) => d.people.reduce((n, r) => n + r.flags.length, 0);
+
+const GRANT_KIND_LABEL = { user: "User", group: "Group", role: "Role", app: "App", share: "Share", everyone: "Everyone in the account" };
 
 async function addReviewWorkspace() {
   const workspaces = await loadWorkspaces();

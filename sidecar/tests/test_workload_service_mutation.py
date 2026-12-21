@@ -108,11 +108,11 @@ class Frame:
 def _env_service(svc, monkeypatch, envs):
     asked = []
 
-    def runs(env, limit=100):
+    def runs(env, limit=100, **kw):
         asked.append((env, limit))
         return [{"run_id": f"{env}-1"}]
 
-    monkeypatch.setattr(svc, "meta_runs", runs)
+    monkeypatch.setattr(svc, "meta_runs_by_entity", runs)
     monkeypatch.setattr(
         svc,
         "_store",
@@ -146,7 +146,7 @@ def test_dev_without_a_target_is_read_on_this_pc_and_other_environments_on_onela
         dev["observation"]["state"] == "live"
         and dev["observation"]["source"] == "meta.run_log in Dev"
     )
-    assert asked == [("dev", 2000)]  # up to 2000 runs
+    assert asked == [("dev", 50)]  # each table's newest 50 runs
     assert (
         svc.workload_store.cache_get("meta:proj:dev") is None
     )  # a local read isn't cached
@@ -155,7 +155,7 @@ def test_dev_without_a_target_is_read_on_this_pc_and_other_environments_on_onela
     )  # signed out: OneLake can't be read
     assert test["observation"]["state"] == "signed_out" and test["runs"] == []
     assert test["observation"]["source"] == "meta.run_log in Test (Sales Test)"
-    assert asked == [("dev", 2000)]
+    assert asked == [("dev", 50)]
 
 
 def test_onelake_needs_both_a_storage_and_a_fabric_token(svc, monkeypatch):  # noqa: F811
@@ -175,7 +175,7 @@ def test_onelake_needs_both_a_storage_and_a_fabric_token(svc, monkeypatch):  # n
     assert asked == []
     signed_in(svc)
     out = svc._wl_meta_env(project, "proj", "test", True)
-    assert out["observation"]["state"] == "live" and asked == [("test", 2000)]
+    assert out["observation"]["state"] == "live" and asked == [("test", 50)]
     assert out["deployments"] == [{"env": "test", "at": "2026-11-01T09:00:00"}]
     assert svc.workload_store.cache_get("meta:proj:test")["payload"]["runs"] == [
         {"run_id": "test-1"}
@@ -237,8 +237,8 @@ def test_freshness_reads_the_newest_run_first_in_every_readable_environment(
     ]  # oldest first: the service puts the newest first
     monkeypatch.setattr(
         svc,
-        "meta_runs",
-        lambda env, limit=100: [dict(r) for r in rows] if env == "dev" else [],
+        "meta_runs_by_entity",
+        lambda env, limit=100, **kw: [dict(r) for r in rows] if env == "dev" else [],
     )
     records, _ = svc._wl_meta(False, {}, [], "")
     dev = next(
@@ -809,8 +809,8 @@ def test_a_workloads_page_shows_its_newest_50_runs(svc, project, monkeypatch):  
     ]
     monkeypatch.setattr(
         svc,
-        "meta_runs",
-        lambda env, limit=100: [dict(r) for r in rows] if env == "dev" else [],
+        "meta_runs_by_entity",
+        lambda env, limit=100, **kw: [dict(r) for r in rows] if env == "dev" else [],
     )
     runs = svc.workload_detail(model.meta_id("proj", name))["runs"]
     assert len(runs) == 50 and runs[0]["started_at"] == "2026-11-01T00:50:00+00:00"

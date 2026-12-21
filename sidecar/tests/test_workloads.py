@@ -126,11 +126,11 @@ def test_downstream_and_products_are_shown_as_declared(svc, project):
 
 def _inject(svc, monkeypatch, env, rows=None, error=None, deployments=None):
     """Make one environment's run log answer with these rows, or fail with this error."""
-    real_runs, real_store = svc.meta_runs, svc._store
+    real_runs, real_store = svc.meta_runs_by_entity, svc._store
 
-    def runs(e, limit=100):
+    def runs(e, limit=100, **kw):
         if e != env:
-            return real_runs(e, limit)
+            return real_runs(e, limit, **kw)
         if error:
             raise error
         return [dict(r) for r in rows or []]
@@ -143,7 +143,7 @@ def _inject(svc, monkeypatch, env, rows=None, error=None, deployments=None):
                                                        "source_env": pl.String, "at": pl.String})
         return types.SimpleNamespace(meta=lambda table: frame)
 
-    monkeypatch.setattr(svc, "meta_runs", runs)
+    monkeypatch.setattr(svc, "meta_runs_by_entity", runs)
     monkeypatch.setattr(svc, "_store", store)
 
 

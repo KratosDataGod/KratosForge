@@ -23,7 +23,7 @@ import hashlib
 from sqlglot import exp
 from sqlglot.dialects.tsql import TSQL
 
-from . import tsql_types
+from . import tsql_format, tsql_types
 
 _NOT_YET = "This T-SQL can't be run on the local engine: "
 _DUCKDB = {"MD5": "md5", "SHA1": "sha1", "SHA2_256": "sha256"}
@@ -34,15 +34,17 @@ _TSQL_NAMES = {exp.DataType.Type.DOUBLE: "float", exp.DataType.Type.FLOAT: "real
 _OTHER_ALGORITHM = ("HASHBYTES runs here with 'MD5', 'SHA', 'SHA1' or 'SHA2_256' written in the query. SHA2_512, MD2 "
                     "and MD4 have no function on the local engine, and an algorithm worked out as the query runs isn't "
                     "read. Nothing ran. Run it in a Fabric Warehouse.")
-_NATIONAL_IN_QUERY = ("HASHBYTES of a column isn't mapped yet in a query that also has N'' text. If the column comes "
-                      "from that text (VALUES, a CTE or a subquery), T-SQL hashes its UTF-16 bytes, and the local "
-                      "engine's text is UTF-8. Nothing ran. CAST the value to VARCHAR first, or write the text without N.")
+_NATIONAL_IN_QUERY = ("HASHBYTES of a column isn't mapped yet in a query that also has nvarchar text, such as N'' text "
+                      "or FORMAT. If the column comes from that text (VALUES, a CTE or a subquery), T-SQL hashes its "
+                      "UTF-16 bytes, and the local engine's text is UTF-8. Nothing ran. CAST the value to VARCHAR first, "
+                      "or write the text without N.")
 _DATES = {exp.DataType.Type.DATE: "date", exp.DataType.Type.DATETIME2: "datetime2", exp.DataType.Type.DATETIME: "datetime",
           exp.DataType.Type.TIME: "time", exp.DataType.Type.SMALLDATETIME: "smalldatetime",
           exp.DataType.Type.TIMESTAMPTZ: "datetimeoffset", exp.DataType.Type.UUID: "uniqueidentifier"}
-_NATIONAL_AT_RUN = ("HASHBYTES of N'' text worked out as the query runs isn't mapped yet, because T-SQL hashes its "
-                    "UTF-16 bytes and the local engine's text is UTF-8. Nothing ran. CAST the value to VARCHAR first, "
-                    "as a warehouse table's text column is, or write the N'' text in the query.")
+_NATIONAL_AT_RUN = ("HASHBYTES of nvarchar text worked out as the query runs isn't mapped yet. That's N'' text, a CAST "
+                    "to NVARCHAR, or a function T-SQL gives nvarchar, such as FORMAT, DATENAME, QUOTENAME or JSON_VALUE. "
+                    "T-SQL hashes its UTF-16 bytes, and the local engine's text is UTF-8. Nothing ran. CAST the value to "
+                    "VARCHAR first, as a warehouse table's text column is, or write the N'' text in the query.")
 
 
 def _algorithm(node: exp.Expr) -> str | None:
@@ -108,14 +110,23 @@ def _unparen(value: exp.Expression) -> exp.Expression:
     return value
 
 
+NVARCHAR = "kf_nvarchar"  # meta on a node T-SQL types nvarchar that sqlglot builds as another kind (DATENAME)
+# Functions Learn types nvarchar: NCHAR, QUOTENAME (nvarchar(258)), STRING_ESCAPE, JSON_ARRAY and JSON_OBJECT
+# (nvarchar(max)); FORMAT, JSON_VALUE and JSON_QUERY are their own nodes.
+_NVARCHAR_CALLS = {"NCHAR", "QUOTENAME", "STRING_ESCAPE", "JSON_ARRAY", "JSON_OBJECT"}
+_NVARCHAR_NODES = (exp.National, exp.JSONExtractScalar, exp.JSONExtract, exp.JSONObject)
+
+
 def _national_sources(tree: exp.Expression) -> list[exp.Expr]:
-    """What makes nvarchar text in ``tree``: N'' text, a CAST or CONVERT to NVARCHAR or NCHAR, and NCHAR()."""
-    found: list[exp.Expr] = list(tree.find_all(exp.National))
+    """What makes nvarchar text in ``tree``: N'' text, a CAST or CONVERT to NVARCHAR or NCHAR, and the functions T-SQL
+    types nvarchar (NCHAR, QUOTENAME, STRING_ESCAPE, FORMAT, DATENAME, JSON_VALUE, JSON_QUERY, JSON_OBJECT, JSON_ARRAY)."""
+    found: list[exp.Expr] = list(tree.find_all(*_NVARCHAR_NODES, tsql_format.TsqlFormat))
+    found += [n for n in tree.walk() if n._meta and n._meta.get(NVARCHAR)]  # _meta: walking doesn't make one
     for node in tree.find_all(exp.Cast, exp.TryCast, exp.Convert):
         kind = node.this if isinstance(node, exp.Convert) else node.args.get("to")
         if isinstance(kind, exp.DataType) and kind.this in _NATIONAL:
             found.append(node)
-    found += [n for n in tree.find_all(exp.Anonymous) if n.name.upper() == "NCHAR"]
+    found += [n for n in tree.find_all(exp.Anonymous) if n.name.upper() in _NVARCHAR_CALLS]
     return found
 
 
@@ -152,7 +163,8 @@ def _hashed(algorithm: str, value: exp.Expression, national_elsewhere: bool) -> 
             else "int"  # 3000000000 is a numeric in T-SQL
         raise ValueError(f"Argument data type {kind} is invalid for argument 2 of hashbytes function.")
     written = tsql_types.written_type(bare)
-    plain_text = written is not None and written.this in exp.DataType.TEXT_TYPES - _NATIONAL
+    plain_text = written is not None and written.this in exp.DataType.TEXT_TYPES - _NATIONAL \
+        and not bare.meta.get(NVARCHAR)  # DATENAME(day, d) is built as a CAST to TEXT
     if not plain_text:  # a CAST to VARCHAR or CHAR is a warehouse's UTF-8 text, whatever it was made from
         if written is not None and written.this in _NATIONAL or _national_sources(bare):
             raise ValueError(_NOT_YET + _NATIONAL_AT_RUN)

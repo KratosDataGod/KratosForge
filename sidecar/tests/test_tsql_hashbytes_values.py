@@ -103,6 +103,8 @@ def test_a_hash_compared_in_a_where_finds_the_row(engine):
     ("SELECT HASHBYTES('SHA2_256', 1.5)", "numeric"),
     ("SELECT HASHBYTES('SHA2_256', -1)", "int"),
     ("SELECT HASHBYTES('SHA2_256', 3000000000)", "numeric"),
+    ("SELECT HASHBYTES('SHA2_256', 2147483648)", "numeric"),
+    ("SELECT HASHBYTES('SHA2_256', 2147483647)", "int"),
     ("SELECT HASHBYTES('SHA2_256', 1.5E0)", "float"),
     ("SELECT HASHBYTES('MD5', CAST(s AS INT)) FROM (VALUES ('1')) v(s)", "int"),
     ("SELECT HASHBYTES('MD5', CAST(1.5 AS DECIMAL(3, 1)))", "decimal"),
@@ -129,10 +131,21 @@ def test_a_number_is_refused_in_tsqls_words(engine, sql, kind):
     "SELECT HASHBYTES('MD5', REPLICATE(N'x', 2))",
     "SELECT HASHBYTES('MD5', (SELECT N'x'))",
     "SELECT HASHBYTES('MD5', NCHAR(65))",
+    "SELECT HASHBYTES('MD5', UPPER(CONVERT(NVARCHAR(5), s))) FROM (VALUES ('a')) v(s)",
+    # functions Learn types nvarchar, with no N'' in sight (Second)
+    "SELECT HASHBYTES('MD5', FORMAT(1, 'N'))",
+    "SELECT HASHBYTES('MD5', DATENAME(month, '2020-01-01'))",
+    "SELECT HASHBYTES('MD5', DATENAME(day, '2020-01-01'))",
+    "SELECT HASHBYTES('MD5', QUOTENAME('a'))",
+    """SELECT HASHBYTES('MD5', JSON_VALUE('{"a":"x"}', '$.a'))""",
+    """SELECT HASHBYTES('MD5', JSON_QUERY('{"a":[1]}', '$.a'))""",
+    "SELECT HASHBYTES('MD5', STRING_ESCAPE('a', 'json'))",
+    "SELECT HASHBYTES('MD5', JSON_OBJECT('a':1))",
+    "SELECT HASHBYTES('MD5', STRING_AGG(s, N',')) FROM (VALUES ('a')) v(s)",
 ])
 def test_national_text_worked_out_as_the_query_runs_is_refused(engine, sql):
     """T-SQL hashes its UTF-16 bytes; the local engine's text is UTF-8, so it would be another hash."""
-    with pytest.raises(Exception, match="HASHBYTES of N'' text worked out as the query runs isn't mapped yet"):
+    with pytest.raises(Exception, match="HASHBYTES of nvarchar text worked out as the query runs isn't mapped yet"):
         engine.execute(sql, dialect="tsql")
 
 
@@ -144,7 +157,7 @@ def test_national_text_worked_out_as_the_query_runs_is_refused(engine, sql):
 ])
 def test_a_column_in_a_query_with_national_text_is_refused(engine, sql):
     """The column may come from the N'' text through VALUES, a CTE or a subquery, which isn't followed here."""
-    with pytest.raises(Exception, match="HASHBYTES of a column isn't mapped yet in a query that also has N'' text"):
+    with pytest.raises(Exception, match="HASHBYTES of a column isn't mapped yet in a query that also has nvarchar text"):
         engine.execute(sql, dialect="tsql")
 
 
@@ -167,6 +180,15 @@ def test_national_text_cast_to_varchar_or_written_alone_is_hashed(engine, sql):
 def test_a_date_or_guid_is_refused_in_tsqls_words(engine, sql, kind):
     with pytest.raises(Exception, match=f"Argument data type {kind} is invalid for argument 2 of hashbytes function"):
         engine.execute(sql, dialect="tsql")
+
+
+def test_a_null_hash_joined_with_bytes_is_null(engine):
+    assert first(engine, "SELECT HASHBYTES('MD5', CAST(NULL AS VARCHAR(5))) + 0x00") is None
+
+
+def test_nvarchar_text_cast_to_varchar_hashes_as_utf8(engine):
+    assert first(engine, "SELECT HASHBYTES('MD5', CAST(DATENAME(month, '2020-01-01') AS VARCHAR(20)))") == str(
+        hashlib.md5(b"January", usedforsecurity=False).digest())
 
 
 def test_plus_joins_a_hash_with_bytes(engine):

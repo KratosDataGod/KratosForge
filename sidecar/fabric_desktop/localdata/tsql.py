@@ -218,6 +218,12 @@ _DATENAME_WORDS = {"MONTH", "MM", "M", "WEEKDAY", "DW", "W"}
 
 
 def _datename(args: list[exp.Expression]) -> exp.Expression:
+    named = _datename_of(args)
+    named.meta[tsql_hashbytes.NVARCHAR] = True  # DATENAME is nvarchar (WR-1032: HASHBYTES of it is refused)
+    return named
+
+
+def _datename_of(args: list[exp.Expression]) -> exp.Expression:
     """``DATENAME(part, d)``: the month's and the weekday's names, and every other part as DATEPART's number written
     as text (functions/datename-transact-sql: ``DATENAME(day, ...)`` is ``'2'``, ``DATENAME(millisecond, ...)``
     ``'123'``). sqlglot read the other parts as strftime patterns, so ``DATENAME(hour, d)`` was the month's short

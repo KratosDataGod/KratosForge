@@ -5913,7 +5913,7 @@ test("the Spark on this PC page says slice refuses index 0 and add_months reads 
 // Spark on this PC: element_at index 0 and months_between rounding.
 test("the Spark on this PC page says element_at refuses index 0 and months_between rounds to 8 digits", () => {
   const doc = fs.readFileSync(path.join(__dirname, "..", "..", "docs", "notebook-spark-on-this-pc.md"), "utf8");
-  assert.match(doc, /`element_at` refuses an array's index 0, and `months_between` counts the time of day and rounds to 8 digits/);
+  assert.match(doc, /`element_at` refuses an array's index 0, and `months_between` counts the time of day in whole seconds and rounds to 8 digits/);
 });
 
 // Pop-out windows (Preview): the shell opens only these sections, and the app's own page in their

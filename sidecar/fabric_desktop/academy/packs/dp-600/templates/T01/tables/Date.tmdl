@@ -1,4 +1,4 @@
-/// One row per day for 2025 and 2026. Mark it as the date table in Power BI Desktop after you paste it.
+/// One row per day for 2025 and 2026. Mark it as the date table in Power BI Desktop after you copy it in.
 table Date
 	lineageTag: 9a1c4e20-7b3d-4f61-8c2a-000000000001
 

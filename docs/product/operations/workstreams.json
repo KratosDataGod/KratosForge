@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-14",
+  "updated": "2026-12-21",
   "about": "Machine-readable work queues for the six workstreams. GitHub Issues hold each story; this file says which story each workstream is on, what comes next and what blocks it. The orchestrator thread updates it at the weekly review and when a lead reports a story done. Check and render with: python docs/product/operations/tools/queues.py all",
   "rules": {
     "ready_minimum": 2,
@@ -28,17 +28,18 @@
       "scope": "DuckDB, Polars, Python, Spark API, Delta Lake, execution engines, hardware use, local processing and performance.",
       "lead": "Local data engine and OneLake publishing",
       "members": [
-        "Local TPC-H run slowdown"
+        "Local TPC-H run slowdown",
+        "Local engine B"
       ],
       "active": {
-        "story": "WR-929"
+        "story": "WR-1150"
       },
       "ready": [
         {
-          "story": "WR-198"
+          "story": "WR-1069"
         },
         {
-          "story": "WR-931"
+          "story": "WR-1053"
         }
       ],
       "backlog": [
@@ -51,10 +52,11 @@
       "blockers": [
         "PB-015 live Prove run waits on Chris's yes (state kept in the backlog; its issue is closed until approved)",
         "DuckDB for OneLake writes: route decision card with Chris (DuckDB 2 opt-in recommended); the DuckDB 2 pin move and any local test of the extension wait on it",
-        "Delta compatibility profile thread: the default-profile decision is with Chris"
+        "Delta compatibility profile thread: the default-profile decision is with Chris",
+        "PB-147 stateful streaming on this PC (WR-1104) is reserved until Chris taps it"
       ],
-      "last_completed": "Week of 12-07: WR-184 and WR-185 deltalake 1.7 support, WR-180 to WR-197 Spark SQL fixes (Local and Local engine B), WR-920 to WR-926 (#3883, #3909, #3911, #3915, #3918, #3923, #3944), WR-930 a user's coalesce around count_if. Week of 11-30: WR-146 follow-up (#3538), WR-152 bounded memory and spill outside OneDrive (#3521), WR-182 MERGE commits on one version (#3741). Week of 11-23: WR-140 every DataFrame method checked (#3451), WR-141 shift of a shift and sha2 (#3220, #3372), WR-142 join keys first (#3262), pandas_udf numbers (#3190), eqNullSafe (#3387), DDL schemas (#3393), MERGE on deletion-vector tables (#3464). Week of 11-16: WR-122 (#3074), WR-121 (#2972), WR-120 (#2995, #3073), WR-119 (#2980), WR-118 (#2973), WR-117 (#2966), WR-116 (#2933, #3031, #3120), WR-115 (#2900), WR-114 (#2896), WR-112 and WR-113 (#2894), WR-111 (#2886), WR-110 (#2873, #2879), WR-109 (#2864), WR-108 (#2857), WR-107 (#2851), WR-106 (#2846), WR-105 (#2772), WR-104 (#2753), WR-103 (#2754); also Spark follow-ups #3132, #3150, #3151, local files out of OneDrive (#3191). Earlier: WR-101 (#2273, #2277), WR-102 (#2329, #2350)",
-      "next_action": "WR-929 (#3955, in review), WR-198 (#3947, Local engine B, in review). Then WR-931 (a silent NULL in notebooks). Next free ids WR-932 (Local) and WR-199 (Local engine B). The DuckDB OneLake route and the Delta profile default still wait on Chris."
+      "last_completed": "Week of 12-14: WR-929 (#3955), WR-198 (#3947), WR-931 (#3967), WR-932 (#3977), WR-199 (#4035), WR-933 (#4039), WR-934 (#4044), WR-937 to WR-939 (#4060), WR-1050 (#4041), WR-1060 (#4067), WR-1004 tests (#4033). Week of 12-07: WR-184 and WR-185 deltalake 1.7 support, WR-180 to WR-197 Spark SQL fixes (Local and Local engine B), WR-920 to WR-926 (#3883, #3909, #3911, #3915, #3918, #3923, #3944), WR-930 a user's coalesce around count_if. Week of 11-30: WR-146 follow-up (#3538), WR-152 bounded memory and spill outside OneDrive (#3521), WR-182 MERGE commits on one version (#3741). Week of 11-23: WR-140 every DataFrame method checked (#3451), WR-141 shift of a shift and sha2 (#3220, #3372), WR-142 join keys first (#3262), pandas_udf numbers (#3190), eqNullSafe (#3387), DDL schemas (#3393), MERGE on deletion-vector tables (#3464). Week of 11-16: WR-122 (#3074), WR-121 (#2972), WR-120 (#2995, #3073), WR-119 (#2980), WR-118 (#2973), WR-117 (#2966), WR-116 (#2933, #3031, #3120), WR-115 (#2900), WR-114 (#2896), WR-112 and WR-113 (#2894), WR-111 (#2886), WR-110 (#2873, #2879), WR-109 (#2864), WR-108 (#2857), WR-107 (#2851), WR-106 (#2846), WR-105 (#2772), WR-104 (#2753), WR-103 (#2754); also Spark follow-ups #3132, #3150, #3151, local files out of OneDrive (#3191). Earlier: WR-101 (#2273, #2277), WR-102 (#2329, #2350)",
+      "next_action": "WR-1150 and WR-1151 (#4109, DuckDB 1.x parity, the shipping engine) and WR-833/834 (#4110) are in review. #4084 (WR-1061, WR-1062) merges next, then WR-1069, WR-1065 and WR-1152 open in that order (they stack on it). Local engine B: fix #4077 (WR-1051) for Security's hold and Parallel's 8.2, then #4081 (WR-1052), WR-1053, WR-1054. Next free ids WR-1153 (Local) and WR-1055 (Local engine B)."
     },
     {
       "key": "fabric",
@@ -69,17 +71,21 @@
         "Best Practice Analyzer for semantic models",
         "TMDL and OSI semantic model conversion",
         "Clean up leftover dataflow staging lakehouses",
-        "Sync pinned workspaces with Fabric"
+        "Sync pinned workspaces with Fabric",
+        "Speed up warehouse development",
+        "Optimize the central lakehouse",
+        "Lakehouse SQL page parity"
       ],
       "ready": [
         {
-          "story": "WR-795"
+          "story": "WR-1113"
         },
         {
-          "story": "WR-797"
+          "story": "WR-1033"
         }
       ],
       "backlog": [
+        "WR-797",
         "WR-796",
         "PB-003",
         "PB-052",
@@ -94,12 +100,13 @@
         "WR-218's live check and Run 11 part 2 wait on Chris's yes (kf_tenant_test only)",
         "The T-SQL variables and control-flow interpreter is a new capability: waits on Chris's go",
         "#799 staging cleaner held",
-        "WR-796's live check on kf_tenant_test waits on Chris's tap"
+        "WR-796's live check on kf_tenant_test waits on Chris's tap",
+        "PB-150 warehouse query monitor (WR-1142) is mockup only until Chris taps a build"
       ],
-      "last_completed": "Week of 12-07: WR-241 DATETIMEOFFSET and AT TIME ZONE (#3860), WR-711 to WR-722 (#3835), WR-737 to WR-739 (#3850, #3862), WR-742 and WR-743 (#3701, #3746), WR-790 to WR-793 (#3857, #3865, #3871), SQL translator sweeps (#3731, #3753, #3787 to #3834). Week of 11-23: WR-238 refused statements named by place (#3184), WR-247 arithmetic error numbers (#3248), WR-246 (#3227), WR-253, WR-255, WR-257 and WR-259 in the SQL translator thread, WR-270 to WR-274 translator sweeps, WR-700. Week of 11-16: WR-248 (#3100) with Prod typed-name follow-ups WR-249 (#3111) and #3114, #3129, #3144 (their titles reuse WR-250 to WR-252), WR-246 (#3179), WR-245 (#3135), WR-244 (#3145), WR-243 (#3075), WR-236 (#3067), WR-235 (#2999), WR-234 (#2996), WR-233 (#2993), WR-232 (#2981), WR-231 (#2965), WR-230 (#2954), WR-229 (#2952), WR-228 (#2932), WR-227 (#2898), WR-226 (#2888), WR-225 (#2887), WR-224 (#2874), WR-223 (#2870), WR-222 (#2865), WR-221 (#2861), WR-220 (#2847), WR-219 (#2841), WR-218 prepared, not run (#2840), WR-208 to WR-217 (#2783 to #2837); SQL translator thread WR-250 to WR-254 (#3101), WR-257 (#3181); PB-110 slices 2 and 3 (#2910, #3039, #3064, #3077, #3107); PB-115 BPA live test (#2913). Earlier: WR-201 to WR-207",
-      "next_action": "WR-794 (Level 15 severities; lists the other lanes' assertions it changes), then WR-795 AT TIME ZONE shapes and WR-797 refusal next steps (UX checks copy). WR-796 VARCHAR truncation waits on a live check card. Warehouse B was asked for stories from WR-744; if it doesn't answer, DIFFERENCE stays refused. Next free Warehouse id WR-798.",
+      "last_completed": "Week of 12-14: WR-794 (#4030), WR-798 (#3968), WR-799 (#4032), WR-801, WR-802, WR-804 (#4074); Warehouse B WR-744 to WR-749 (#3964, #3965, #3974, #4034, #4038, #4057) and WR-1031 (#4066); semantic model surrogate key (#3969). Week of 12-07: WR-241 DATETIMEOFFSET and AT TIME ZONE (#3860), WR-711 to WR-722 (#3835), WR-737 to WR-739 (#3850, #3862), WR-742 and WR-743 (#3701, #3746), WR-790 to WR-793 (#3857, #3865, #3871), SQL translator sweeps (#3731, #3753, #3787 to #3834). Week of 11-23: WR-238 refused statements named by place (#3184), WR-247 arithmetic error numbers (#3248), WR-246 (#3227), WR-253, WR-255, WR-257 and WR-259 in the SQL translator thread, WR-270 to WR-274 translator sweeps, WR-700. Week of 11-16: WR-248 (#3100) with Prod typed-name follow-ups WR-249 (#3111) and #3114, #3129, #3144 (their titles reuse WR-250 to WR-252), WR-246 (#3179), WR-245 (#3135), WR-244 (#3145), WR-243 (#3075), WR-236 (#3067), WR-235 (#2999), WR-234 (#2996), WR-233 (#2993), WR-232 (#2981), WR-231 (#2965), WR-230 (#2954), WR-229 (#2952), WR-228 (#2932), WR-227 (#2898), WR-226 (#2888), WR-225 (#2887), WR-224 (#2874), WR-223 (#2870), WR-222 (#2865), WR-221 (#2861), WR-220 (#2847), WR-219 (#2841), WR-218 prepared, not run (#2840), WR-208 to WR-217 (#2783 to #2837); SQL translator thread WR-250 to WR-254 (#3101), WR-257 (#3181); PB-110 slices 2 and 3 (#2910, #3039, #3064, #3077, #3107); PB-115 BPA live test (#2913). Earlier: WR-201 to WR-207",
+      "next_action": "#4120 (WR-1111, WR-1112) is with Second and Security; #4075 (WR-800), then WR-809 on it. Warehouse B: #4083 (WR-1030), #4116 (WR-1032 HASHBYTES, after #4120), WR-1163 after #4083, then WR-1033. Warehouse brings back the lost WR-725 to WR-731 work as WR-1113 on, after checking Warehouse B's WR-744 to WR-746 and WR-1030. BPA #4094 (WR-1120 to WR-1128), then WR-1129. TMDL #4091 (WR-1130 to WR-1132), WR-1133 waits on a card. Lakehouse optimize: #4113 (WR-831, WR-832), then WR-1022 to WR-1025 one at a time. SQL parity #4095, #4096. Next free ids WR-1113 (Warehouse), WR-1033 (Warehouse B), WR-1129 (BPA), WR-1134 (TMDL).",
       "active": {
-        "story": "WR-794"
+        "story": "WR-1111"
       }
     },
     {
@@ -109,17 +116,19 @@
       "scope": "Platform adapters, notebook compatibility, SQL, Snowpark, Spark, deployment and platform-specific execution.",
       "lead": "Fabric and Databricks unified development",
       "members": [
-        "Snowflake local-first development (to be opened)"
+        "Snowflake local-first development (to be opened)",
+        "Make Snowflake SQL run well locally",
+        "Three-platform parity"
       ],
       "active": {
-        "story": "WR-385"
+        "story": "WR-1146"
       },
       "ready": [
         {
-          "story": "WR-386"
+          "story": "PB-143"
         },
         {
-          "story": "WR-387"
+          "story": "WR-1044"
         }
       ],
       "backlog": [],
@@ -129,10 +138,11 @@
       ],
       "blockers": [
         "Databricks live runs need a workspace and Chris's yes",
-        "Snowflake live runs need an account and Chris's yes"
+        "Snowflake live runs need an account and Chris's yes",
+        "PB-149 (WR-1141) is mockup only until Chris taps a build"
       ],
-      "last_completed": "Week of 12-07: WR-354 to WR-383 Databricks SQL answers or refusals by name (#3848 to #3950), WR-389 and WR-390 (#3949). Week of 11-30: WR-324 (#3489), WR-325 (#3498), WR-326 (#3531), WR-348 reverse() of arrays (#3659). Week of 11-23: WR-316 Unity Catalog names (#3163), WR-318 and WR-319 Differs sweep (#3266), WR-321 bundle check (#3285), WR-322 (#3422), WR-323 time_from_seconds overflow found by mutation batch 577 (#3469). Week of 11-16: WR-317 (#3076, #3164), WR-315 (#3106), WR-313 (#3065), WR-312 (#3048), WR-311 (#3047), WR-310 (already on main: databricks-functions.md has 0 Not checked), WR-309 (#2930, #2959, #2994), WR-308 (#2920), WR-307 (#2852, #3015), WR-306 (#2844), WR-305 (#2771), WR-304 (#2760, #2766). Earlier: WR-303 (#2332), WR-301 (#1720, #2561)",
-      "next_action": "WR-385 (#3956, in review), then WR-386 and WR-387. WR-388 and WR-391 follow. WR-384 closed as a known difference. Next free id WR-392."
+      "last_completed": "Week of 12-14: WR-385 to WR-399 (#3956, #3961, #3973, #3976, #3982, #3983, #3985, #3986, #3988, #3989, #3994, #4000), WR-970 to WR-989 (#3993 to #4045), WR-995 (#4085), WR-996 (#4061), WR-1020 (#4089), WR-1081 (#4086), WR-697 differential (#3970); SQL translator WR-1040 to WR-1043 (#4047); WR-1090 read-only Databricks SQL sessions (#4051). Week of 12-07: WR-354 to WR-383 Databricks SQL answers or refusals by name (#3848 to #3950), WR-389 and WR-390 (#3949). Week of 11-30: WR-324 (#3489), WR-325 (#3498), WR-326 (#3531), WR-348 reverse() of arrays (#3659). Week of 11-23: WR-316 Unity Catalog names (#3163), WR-318 and WR-319 Differs sweep (#3266), WR-321 bundle check (#3285), WR-322 (#3422), WR-323 time_from_seconds overflow found by mutation batch 577 (#3469). Week of 11-16: WR-317 (#3076, #3164), WR-315 (#3106), WR-313 (#3065), WR-312 (#3048), WR-311 (#3047), WR-310 (already on main: databricks-functions.md has 0 Not checked), WR-309 (#2930, #2959, #2994), WR-308 (#2920), WR-307 (#2852, #3015), WR-306 (#2844), WR-305 (#2771), WR-304 (#2760, #2766). Earlier: WR-303 (#2332), WR-301 (#1720, #2561)",
+      "next_action": "#4119 (fuzz round 7) is with Fourth and Security; #4101 (WR-1084) waits on Security. PB-143 (WR-1100) Snowflake plan and deploy is tapped: build it against fakes. SQL translator: #4098 (WR-1072 to WR-1077), then its second PR (WR-1044 to WR-1049, WR-1078, WR-1162) and WR-1079. PB-144 Monitor (#4105) and PB-146 access review (#4092) are fully reviewed. Next free ids WR-1087 (Databricks parity, then its new block WR-1210 to WR-1229) and WR-1170 (SQL translator)."
     },
     {
       "key": "enterprise",
@@ -142,14 +152,15 @@
       "lead": "Finish governance follow-ups",
       "members": [
         "Metadata-driven data mesh",
-        "Workload management workspace"
+        "Workload management workspace",
+        "Lineage and the save gate"
       ],
       "ready": [
         {
-          "story": "WR-448"
+          "story": "WR-1167"
         },
         {
-          "story": "WR-449"
+          "story": "WR-1008"
         }
       ],
       "backlog": [
@@ -165,10 +176,10 @@
         "EA-024 rollback check runs on Chris's PC (he chose to check it on 2026-11-29)",
         "Save support bundle (#1679) is merged; Chris's Windows click test isn't recorded"
       ],
-      "last_completed": "Week of 12-07: WR-435, WR-436, WR-438 to WR-444 (#3773, #3774, #3777, #3778, #3801 and others). Week of 11-30: WR-422 (#3485), WR-426 to WR-430 (#3631), WR-431 (#3678), WR-432 (#3722), WR-433 (#3737). Week of 11-23: WR-410 audit fail-closed coverage (#3224), WR-411 Event Log anchor failures (#3225), WR-412 deletion proof (#3267), WR-413 (#3268), WR-414 (#3319), WR-416 to WR-421, mutation batch 520. Week of 11-16: WR-405 to WR-409 (#3125, #3126, #3158, #3159), WR-404 (PB-110 slice 2, #2910), WR-402 (#2752), #2258 Group Policy templates, audit and notices hardening (#2926, #2927, #3008, #3032, #3068, #3072, #3088). Earlier: WR-401 (#2282), WR-403 (#2336, #2339, #2426, #2427)",
-      "next_action": "WR-446 policy key classes (Security agreed; WR-447's sweep folded in), then WR-448 retention floor and WR-449 temp folder warning (UX checks copy). WR-445 closed: the keys left out of the template are left out on purpose and already guarded by a test. #3888 and #3889 (DP-600) stay draft until Chris taps. Next free Governance id WR-450.",
+      "last_completed": "Week of 12-14: Governance WR-446 (#3962), WR-448 (#3963), WR-449 (#3971), WR-450 (#4028), WR-451 (#4029), WR-452 (#4063), WR-453 (#4069), WR-454 (#4071); Lineage WR-1006 (#4026); Workload management WR-1007 (#4064), WR-1009 (#4073); WR-1019 (#4088); docs and product data present KratosForge as working alongside Fabric, Databricks and Snowflake (#4025, #4027, #4043). Week of 12-07: WR-435, WR-436, WR-438 to WR-444 (#3773, #3774, #3777, #3778, #3801 and others). Week of 11-30: WR-422 (#3485), WR-426 to WR-430 (#3631), WR-431 (#3678), WR-432 (#3722), WR-433 (#3737). Week of 11-23: WR-410 audit fail-closed coverage (#3224), WR-411 Event Log anchor failures (#3225), WR-412 deletion proof (#3267), WR-413 (#3268), WR-414 (#3319), WR-416 to WR-421, mutation batch 520. Week of 11-16: WR-405 to WR-409 (#3125, #3126, #3158, #3159), WR-404 (PB-110 slice 2, #2910), WR-402 (#2752), #2258 Group Policy templates, audit and notices hardening (#2926, #2927, #3008, #3032, #3068, #3072, #3088). Earlier: WR-401 (#2282), WR-403 (#2336, #2339, #2426, #2427)",
+      "next_action": "WR-456 (#4102) and WR-455 (#4052) are fully reviewed and wait for Release management; PB-146 (#4092) too. Lineage: #4072 (WR-1012) merges, then WR-1140 (PB-148) opens on its branch; WR-1167 is draft #4122 (Parallel and Security). Workload management: #4115 (WR-1008), #4114 (WR-1027), #4118 (WR-1028), #4082 (WR-1010), #4103 (WR-1011), #4105 (PB-144). Next free Governance id WR-457.",
       "active": {
-        "story": "WR-446"
+        "story": "WR-1140"
       }
     },
     {
@@ -180,17 +191,23 @@
       "members": [
         "Bring VS Code developers to KratosForge",
         "Make every screen action-first",
-        "Run continuous product management"
+        "Run continuous product management",
+        "New-user walkthrough",
+        "Review UI parity with Fabric, Databricks and Snowflake",
+        "Debugger lane",
+        "Accessibility B"
       ],
       "ready": [
         {
-          "story": "WR-536"
+          "story": "WR-1181"
         },
         {
-          "story": "WR-537"
+          "story": "WR-543"
         }
       ],
       "backlog": [
+        "WR-536",
+        "WR-535",
         "PB-087",
         "PB-034"
       ],
@@ -199,10 +216,10 @@
         "EA-030 Narrator pass runs on Chris's PC (he chose to check it on 2026-11-29)",
         "Embed Studio (#1136) is merged as Preview; Chris's live report test isn't recorded"
       ],
-      "last_completed": "Week of 12-07: WR-518 to WR-529 (PB-034 notebook from a table #3808, WR-527 axe check, PB-041 engine and checks), WR-534 PB-085 picker (#3840). Week of 11-23: WR-130 kernel lifecycle (#3314), WR-132 .ipynb round trip (#3320), WR-133 display and show() (#3315), WR-134 to WR-138 (#3328, #3368, #3373, #3386, #3427), WR-510 VS Code cell statuses (#3413 in review), accessibility audit of every tab (#3439 in review). Week of 11-16: WR-131 Prod guard on every cell write path (#3168); WR-504 editor parity (#2908, #2956); WR-502 docs audits 22 to 25 (#2807, #2911, #3014, #3142) and the docs accuracy sweep (#3193); accessibility on every page (#3016, #3055, #3094, #3143, #3197); notebook debugger rounds 3 to 5 (#3011, #3090, #3161, #3196). Earlier: WR-501 (#2319, #2519, #2573), WR-503 (#2325)",
-      "next_action": "WR-535 ellipsis sweep in small batches, then WR-536 Academy US spelling and WR-537 errors without a next step (list first). PB-041's Deploy tab (#3852) and the Academy and Forge Blocks screens are drafts waiting on Chris. Next DevEx id WR-538 (WR-533 is free).",
+      "last_completed": "Week of 12-14: WR-537 errors keep \"check first\" and show the engine's message (#4076), WR-538 (#4015), WR-1003 (#4014), WR-1005 browser tests (#4040), Academy WR-882 (#4022) and WR-884 (#3841). Week of 12-07: WR-518 to WR-529 (PB-034 notebook from a table #3808, WR-527 axe check, PB-041 engine and checks), WR-534 PB-085 picker (#3840). Week of 11-23: WR-130 kernel lifecycle (#3314), WR-132 .ipynb round trip (#3320), WR-133 display and show() (#3315), WR-134 to WR-138 (#3328, #3368, #3373, #3386, #3427), WR-510 VS Code cell statuses (#3413 in review), accessibility audit of every tab (#3439 in review). Week of 11-16: WR-131 Prod guard on every cell write path (#3168); WR-504 editor parity (#2908, #2956); WR-502 docs audits 22 to 25 (#2807, #2911, #3014, #3142) and the docs accuracy sweep (#3193); accessibility on every page (#3016, #3055, #3094, #3143, #3197); notebook debugger rounds 3 to 5 (#3011, #3090, #3161, #3196). Earlier: WR-501 (#2319, #2519, #2573), WR-503 (#2325)",
+      "next_action": "New-user walkthrough: #4099 (WR-1180), draft #4121 (WR-1181), then WR-1182 (UI parity) and WR-1183 to WR-1185 (UX). Keyboard sweeps: #4070 (WR-539 to WR-542) after #4072, #4106 (WR-543 to WR-546). UI parity: #4054 (WR-1091), then WR-1092. UX: #4111, then WR-535 ellipsis and WR-536 US spelling. Next free ids WR-547 (DevEx), WR-1092 (UI parity), WR-1187 (walkthrough).",
       "active": {
-        "story": "WR-535"
+        "story": "WR-1180"
       }
     },
     {
@@ -215,27 +232,34 @@
         "Release management",
         "Engineering quality review",
         "Run bug fix and security quality control",
-        "Enterprise readiness program"
+        "Enterprise readiness program",
+        "Central platform",
+        "Raise engine test coverage",
+        "Run mutation testing and savings proofs",
+        "Run mutation testing lane A",
+        "Fuzz test file readers and parsers"
       ],
       "active": {
-        "story": "WR-954"
+        "story": "WR-1165"
       },
       "ready": [
         {
-          "story": "WR-956"
+          "story": "WR-1166"
         },
         {
-          "story": "WR-957"
+          "story": "PB-145"
         }
       ],
-      "backlog": [],
+      "backlog": [
+        "WR-956"
+      ],
       "dependencies": [],
       "blockers": [
         "PB-001 / EA-009 code signing waits on Microsoft identity validation (Chris)",
         "#744 HD-030 waits on Chris's fail-closed decision"
       ],
-      "last_completed": "Week of 12-07: WR-672 to WR-699 and WR-940 to WR-953 hardening, coverage, flakes and Windows file handling (#3884, #3891, #3903, #3904, #3906, #3914, #3916, #3917, #3922, #3933, #3937, #3938, #3942, #3951, #3952, #3954). Week of 11-30: WR-612 (#3487), WR-615 (#3516), WR-618 (#3506), WR-662 (#3733), WR-663 (#3734), WR-667 (#3742), WR-669 serde_json (#3748). Week of 11-23: WR-616 story-id ledger (#3263), tracer reset (#3452), data health bound without a clock (#3461), flake fixes (#3444, #3454, #3455), mutation batches 476 to 538 and coverage 523 to 524. Week of 11-16: WR-611 fullmatch in six slices (#2823, #2827, #2834, #2849, #2853, #2859, #2869); WR-602b SQL page splitting (#2943); mutation batches 60 to 260 and line and branch coverage to 100% for engines and policy packages (#3178); reader and parser fuzzing (#3026, #3030, #3089, #3176); Windows hardening (#2917, #3012, #3086); flaky-test fixes (#3124, #3130, #3148, #3149, #3166). Earlier: WR-601 to WR-610",
-      "next_action": "WR-954 and WR-955 (#3958, in review), then WR-956 (Codebase audit) and WR-957 (Lakehouse optimize, after #3958). Next free id WR-959. WR-688 pre-merge guard design note waits on Release management's agreement on required checks."
+      "last_completed": "Week of 12-14: WR-954 and WR-955 (#3958), WR-957 (#3966), WR-959 to WR-965 (#3972, #3975, #3979, #3980, #3981, #3984, #3987), WR-967 (#3992), WR-968 (#3995), WR-1000 to WR-1002 (#3998, #4008, #4010), WR-1017 (#4079), WR-1018 (#4104), WR-1019 and WR-1029 (#4088), test fixes (#4046, #4053, #4056, #4059), the picomatch exception renewed to 2027-01-17 (#4024), mutation batches 799 to 858. Week of 12-07: WR-672 to WR-699 and WR-940 to WR-953 hardening, coverage, flakes and Windows file handling (#3884, #3891, #3903, #3904, #3906, #3914, #3916, #3917, #3922, #3933, #3937, #3938, #3942, #3951, #3952, #3954). Week of 11-30: WR-612 (#3487), WR-615 (#3516), WR-618 (#3506), WR-662 (#3733), WR-663 (#3734), WR-667 (#3742), WR-669 serde_json (#3748). Week of 11-23: WR-616 story-id ledger (#3263), tracer reset (#3452), data health bound without a clock (#3461), flake fixes (#3444, #3454, #3455), mutation batches 476 to 538 and coverage 523 to 524. Week of 11-16: WR-611 fullmatch in six slices (#2823, #2827, #2834, #2849, #2853, #2859, #2869); WR-602b SQL page splitting (#2943); mutation batches 60 to 260 and line and branch coverage to 100% for engines and policy packages (#3178); reader and parser fuzzing (#3026, #3030, #3089, #3176); Windows hardening (#2917, #3012, #3086); flaky-test fixes (#3124, #3130, #3148, #3149, #3166). Earlier: WR-601 to WR-610",
+      "next_action": "#4117 (WR-1165) has Fifth and Security; WR-1166 is opening. #4107 (WR-1164), #4108 (WR-1016) and #4112 (WR-1021) are in review. PB-145 stage 1 is #4093; stages 2 and 3 follow. Coverage WR-1026 opens in its next free slot. Next free ids WR-1190 (block WR-1190 to WR-1209)."
     }
   ],
   "new_stories": {
@@ -1586,7 +1610,7 @@
     "WR-446": {
       "title": "Confirm the policy class of the lineage_hosts, wh_monitoring_auto and sql_temp_dir keys",
       "priority": "P2",
-      "problem": "Classification hardening: confirm these two keys have the right policy class, compared with similar keys.",
+      "problem": "Classification hardening: confirm these three keys have the right policy class, compared with similar keys.",
       "acceptance": [
         "The class of each is confirmed or changed, with Security",
         "Tests pin the decision and keep the IT pages in step with the class list"
@@ -1614,6 +1638,182 @@
         "Tests cover fixed, share and removable paths"
       ],
       "agent": "Finish governance follow-ups"
+    },
+    "WR-1150": {
+      "title": "createDataFrame with a timestamp schema and the F functions answer as Spark on DuckDB 1.x, the engine the app ships (with WR-1151)",
+      "priority": "P1",
+      "problem": "The app ships DuckDB 1.5.6, where createDataFrame with a timestamp schema fails and negative, sqrt, char, array_agg, sign and date parts answer differently from Spark.",
+      "acceptance": [
+        "createDataFrame with a timestamp schema works on DuckDB 1.x",
+        "Those F functions answer as Spark on DuckDB 1.5.6 and 2.0",
+        "Tests pass on both DuckDB versions and both sqlglot versions"
+      ],
+      "agent": "Local data engine and OneLake publishing"
+    },
+    "WR-1069": {
+      "title": "Text in arithmetic is read as Spark's double, including Databricks parity's WR-1086 cases",
+      "priority": "P2",
+      "problem": "Text beside a number in +, -, *, /, %, unary minus and abs answers as text or stops where Spark reads a double.",
+      "acceptance": [
+        "Each operator reads text as a double, as Spark does",
+        "Nested text + 1 keeps Spark's type",
+        "The rewrite grows linearly with nesting"
+      ],
+      "agent": "Local data engine and OneLake publishing"
+    },
+    "WR-1053": {
+      "title": "Higher-order F functions take Python lambdas (transform, filter, exists, forall, aggregate, zip_with), as PySpark does",
+      "priority": "P2",
+      "problem": "Notebook F lacks the higher-order functions that take a Python lambda, so PySpark code using them stops locally.",
+      "acceptance": [
+        "Each function takes a Python lambda and answers as PySpark",
+        "Unsupported lambdas are refused by name",
+        "Tests on both DuckDB versions"
+      ],
+      "agent": "Local engine B"
+    },
+    "WR-1111": {
+      "title": "Binary CAST/CONVERT and padded CHAR(n) columns give a warehouse's answers in local T-SQL (with WR-1112)",
+      "priority": "P1",
+      "problem": "VARBINARY and BINARY casts, hex styles 1 and 2, and CHAR(n) padding read as bytes or a length differ from a Fabric Warehouse.",
+      "acceptance": [
+        "Text to binary(n) cuts to n, and BINARY pads",
+        "Hex styles 1 and 2 work both ways",
+        "Number to or from binary is refused by name",
+        "DATALENGTH and HASHBYTES of a CHAR(n) column count its padding, while comparisons keep the trailing-space rules"
+      ],
+      "agent": "Build full warehouse development experience"
+    },
+    "WR-1113": {
+      "title": "T-SQL work finished on 11-28 that never reached main (WR-725 to WR-731) is checked against main and brought back",
+      "priority": "P2",
+      "problem": "CHAR padding in UPDATE, DELETE and MERGE, date text formats, DATEADD of text, DATETRUNC on time, TIMEFROMPARTS and the full CONVERT style table were built on branches that never merged.",
+      "acceptance": [
+        "Each item is checked against main and Warehouse B's WR-744 to WR-746 and WR-1030 first",
+        "What is still missing gets its own id from WR-1113 on",
+        "Each comes with Learn-cited tests"
+      ],
+      "agent": "Build full warehouse development experience"
+    },
+    "WR-1033": {
+      "title": "JSON_MODIFY gives T-SQL's answer locally",
+      "priority": "P2",
+      "problem": "JSON_MODIFY is not run locally the way a Fabric Warehouse runs it.",
+      "acceptance": [
+        "JSON_MODIFY's documented paths and modes answer as Learn says",
+        "Unsupported forms are refused by name",
+        "Tests cite Learn"
+      ],
+      "agent": "Speed up warehouse development"
+    },
+    "WR-1146": {
+      "title": "Set operations and calls type their columns as Spark does (fuzz round 7: WR-1146 to WR-1149, WR-1160, WR-1161, WR-1083, WR-1085)",
+      "priority": "P1",
+      "problem": "In both dialects, UNION, INTERSECT, EXCEPT and calls like CASE, if, coalesce, nvl and greatest answer where Spark stops, or with another type.",
+      "acceptance": [
+        "Each case answers or stops as PySpark 3.5.5 does",
+        "The rewrite grows linearly with nesting",
+        "Tests pass on both DuckDB and sqlglot versions"
+      ],
+      "agent": "Fabric and Databricks unified development"
+    },
+    "WR-1044": {
+      "title": "Snowflake CTAS with a typed column list, SECURE VIEW, sequences, FLATTEN RECURSIVE and PIVOT ANY run locally (WR-1044 to WR-1049, WR-1078)",
+      "priority": "P2",
+      "problem": "These Snowflake forms stop or answer differently on the local engine.",
+      "acceptance": [
+        "Each form runs locally with Snowflake's answer",
+        "Forms with no local meaning are refused by name",
+        "Growth stays linear with nesting"
+      ],
+      "agent": "Make Snowflake SQL run well locally"
+    },
+    "WR-1140": {
+      "title": "Lineage across Unity Catalog and Snowflake access history (PB-148), built and tested against fakes",
+      "priority": "P2",
+      "problem": "Lineage covers Fabric only; Unity Catalog lineage and Snowflake access history are not read.",
+      "acceptance": [
+        "Lineage reads both sources through fakes in tests",
+        "No live read until Chris says go; a Snowflake ACCESS_HISTORY query needs its own ask",
+        "Security reviews the inbound data"
+      ],
+      "agent": "Lineage and the save gate"
+    },
+    "WR-1167": {
+      "title": "Rename and fix them in Impact: renaming a column rewrites the entity files that read it, after a preview (Preview)",
+      "priority": "P2",
+      "problem": "Renaming a column leaves the entity files that read it broken until each is fixed by hand.",
+      "acceptance": [
+        "The preview equals what is written",
+        "A file changed since the preview stops every write; a failed write rolls back",
+        "Only the ticked entity files change, keeping line endings and comments; Python is never edited"
+      ],
+      "agent": "Lineage and the save gate"
+    },
+    "WR-1008": {
+      "title": "A never-loaded freshness promise on a declared-critical table opens an incident",
+      "priority": "P2",
+      "problem": "A table promised fresh that never loaded raises no incident, even when it is declared critical.",
+      "acceptance": [
+        "A never-loaded promise opens an incident with its criticality and where that came from",
+        "Tests cover declared and undeclared tables"
+      ],
+      "agent": "Workload management workspace"
+    },
+    "WR-1180": {
+      "title": "New installs skip the KratosForge rename splash and What's new",
+      "priority": "P2",
+      "problem": "A first-time user sees a rename splash and a What's new meant for upgraders.",
+      "acceptance": [
+        "A new install shows neither",
+        "An upgrade still shows both once",
+        "Browser tests cover both"
+      ],
+      "agent": "New-user walkthrough"
+    },
+    "WR-1181": {
+      "title": "Getting started asks for sign-in only once, on Home",
+      "priority": "P2",
+      "problem": "New users meet more than one sign-in ask before they reach work.",
+      "acceptance": [
+        "Getting started has no second Sign in button",
+        "Home's one sign-in ask stays",
+        "UX checks the copy"
+      ],
+      "agent": "New-user walkthrough"
+    },
+    "WR-543": {
+      "title": "Keyboard, focus and screen-reader fixes on the SQL page and Academy (WR-543 to WR-546)",
+      "priority": "P2",
+      "problem": "The grid resize separator lacks a value, a query tab can't be renamed from the keyboard, and Academy hints and view tabs lose focus.",
+      "acceptance": [
+        "Each fix has a browser test",
+        "Accessibility B passes it",
+        "UX checks the F2 copy"
+      ],
+      "agent": "Debugger lane"
+    },
+    "WR-1165": {
+      "title": "Run records change only under the run's lock",
+      "priority": "P1",
+      "problem": "Activity threads changed run records without the lock that to_json reads them under, which flaked test_workload_pipelines on Windows (dictionary changed size during iteration).",
+      "acceptance": [
+        "Every record change in runner.py holds the run's lock",
+        "A test flags any change made without the lock",
+        "No change in behaviour"
+      ],
+      "agent": "Codebase audit and hardening"
+    },
+    "WR-1166": {
+      "title": "The Snowflake nesting time test interleaves its depths, so a busy spell can't fail it",
+      "priority": "P2",
+      "problem": "The time-growth test sampled depth 4 then depth 16 back to back, so load during the second pair failed it on CI.",
+      "acceptance": [
+        "Three alternating rounds, comparing each depth's minimum",
+        "The 8x + 0.1 bound is unchanged",
+        "Passes on both DuckDB versions"
+      ],
+      "agent": "Codebase audit and hardening"
     }
   },
   "side_programs": [
@@ -1654,12 +1854,6 @@
       "review_cap": 2,
       "stories": [
         {
-          "issue": 3282,
-          "title": "CP-015 Service registry and inventory engine",
-          "status": "review",
-          "note": "PR #3214"
-        },
-        {
           "issue": 3283,
           "title": "CP-012 First live Create of a KratosForge Environment",
           "status": "blocked"
@@ -1678,12 +1872,6 @@
       "thread": "KratosForge Academy",
       "review_cap": 2,
       "stories": [
-        {
-          "issue": 3286,
-          "title": "ACD-013 Practice exam question types with partial credit",
-          "status": "review",
-          "note": "PR #3239"
-        },
         {
           "issue": 3287,
           "title": "E54 Eventstream loses events after a source schema change",
@@ -1708,18 +1896,6 @@
       "thread": "Fabric Excellence Assessment",
       "review_cap": 2,
       "stories": [
-        {
-          "issue": 3290,
-          "title": "FEA-303 Lakehouse and Warehouse excellence controls",
-          "status": "review",
-          "note": "PR #3275"
-        },
-        {
-          "issue": 3291,
-          "title": "FEA-404 Accepted risk and exceptions",
-          "status": "review",
-          "note": "PR #3264"
-        },
         {
           "issue": 3292,
           "title": "FEA-106 Fabric API capability matrix for the assessment",
@@ -1768,18 +1944,6 @@
       "thread": "Three-platform parity",
       "review_cap": 2,
       "stories": [
-        {
-          "issue": 3298,
-          "title": "SF-005 Snowflake object listing and query history",
-          "status": "review",
-          "note": "PR #3215"
-        },
-        {
-          "issue": 3299,
-          "title": "PAR-002 More parity cases, including cases that expect an error",
-          "status": "review",
-          "note": "PR #3245"
-        },
         {
           "issue": 3300,
           "title": "PAR-003 Unified connection check across the three platforms",

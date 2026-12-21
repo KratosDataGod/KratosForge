@@ -2253,6 +2253,61 @@ def _java_narrowed(number: str, duck_type: str, from_double: bool = False) -> st
     return f"CAST(((CAST({number} AS HUGEINT) + {half}) % {size} + {size}) % {size} - {half} AS {duck_type})"
 
 
+# Text Spark reads as a timestamp that DuckDB's cast doesn't (DateTimeUtils.stringToTimestamp, WR-939): a year or a
+# year and month alone ('2024', '2024-02' is its first day), an hour with no minutes ('2024-02-01 10'), a leading
+# '+' on the year, and spaces or control characters around it
+_TEXT_YEAR_MONTH = re.compile(r"\+?([0-9]{4})(?:-([0-9]{1,2}))?")
+_TEXT_HOUR = re.compile(r"\+?([0-9]{4}-[0-9]{1,2}-[0-9]{1,2})[ T]([0-9]{1,2})")
+_TEXT_EDGES = r"^[\x00-\x20]+|[\x00-\x20]+$"
+
+
+def spark_stamp_text(text: str) -> str | None:
+    """``text`` written the way DuckDB's cast reads the timestamp Spark reads in it, or None when DuckDB already
+    reads it as Spark does (or neither reads it)."""
+    trimmed = re.sub(_TEXT_EDGES, "", text)
+    if m := _TEXT_YEAR_MONTH.fullmatch(trimmed):
+        return f"{m[1]}-{int(m[2] or 1):02d}-01"
+    if m := _TEXT_HOUR.fullmatch(trimmed):
+        return f"{m[1]} {m[2]}:00"
+    trimmed = trimmed[1:] if re.match(r"\+[0-9]{4}-", trimmed) else trimmed
+    return trimmed if trimmed != text else None
+
+
+def spark_date_text(text: str) -> str | None:
+    """``text`` written the way DuckDB's cast reads the date Spark reads in it (a year or a year and month alone,
+    spaces around it, a '+' before the year), or None when it needs no change."""
+    trimmed = re.sub(_TEXT_EDGES, "", text)
+    if m := _TEXT_YEAR_MONTH.fullmatch(trimmed):
+        return f"{m[1]}-{int(m[2] or 1):02d}-01"
+    trimmed = trimmed[1:] if re.match(r"\+[0-9]{4}-", trimmed) else trimmed
+    return trimmed if trimmed != text else None
+
+
+def spark_stamp_text_sql(value: str) -> str:
+    """spark_stamp_text in DuckDB SQL, for text that is only known as the query runs."""
+    trimmed = f"regexp_replace(CAST({value} AS VARCHAR), '{_TEXT_EDGES}', '', 'g')"
+    year_month = _TEXT_YEAR_MONTH.pattern
+    hour = _TEXT_HOUR.pattern
+    return (f"(LIST_TRANSFORM([{trimmed}], lambda kf_tt: CASE "
+            f"WHEN regexp_full_match(kf_tt, '{year_month}') THEN regexp_extract(kf_tt, '{year_month}', 1) || '-' || "
+            f"lpad(COALESCE(NULLIF(regexp_extract(kf_tt, '{year_month}', 2), ''), '1'), 2, '0') || '-01' "
+            f"WHEN regexp_full_match(kf_tt, '{hour}') THEN regexp_extract(kf_tt, '{hour}', 1) || ' ' || "
+            f"regexp_extract(kf_tt, '{hour}', 2) || ':00' "
+            f"WHEN regexp_matches(kf_tt, '^\\+[0-9]{{4}}-') THEN substr(kf_tt, 2) ELSE kf_tt END))[1]")
+
+
+def spark_ansi_date_cast(value: str, stop: bool = True) -> str:
+    """Databricks SQL's CAST(value AS DATE): text read as Spark reads a date (spark_builtins_sql.spark_text_date), and
+    text that isn't one stops with Spark's CAST_INVALID_INPUT; any other type keeps DuckDB's cast. Without ``stop``
+    (inside try(), whose DuckDB TRY refuses ERROR() as volatile) such text is NULL, as try() gives."""
+    read = spark_builtins_sql.spark_text_date(value)
+    if not stop:
+        return f"CASE WHEN typeof({value}) = 'VARCHAR' THEN {read} ELSE TRY_CAST({value} AS DATE) END"
+    return (f"CASE WHEN typeof({value}) = 'VARCHAR' THEN (LIST_TRANSFORM([{{'t': {value}, 'd': {read}}}], kf_a -> "
+            f"CASE WHEN kf_a.t IS NOT NULL AND kf_a.d IS NULL THEN CAST(ERROR({spark_builtins_sql._DATE_MALFORMED}) "
+            f"AS DATE) ELSE kf_a.d END))[1] ELSE CAST({value} AS DATE) END")
+
+
 def spark_timestamp_cast(value: str, duck_type: str, mode: str) -> str:
     """DuckDB SQL casting ``value`` to a timestamp as Spark does (EA-014): a number is seconds since 1970
     (UTC), fractions kept; anything else is DuckDB's own cast. DuckDB can't cast a number to a timestamp,
@@ -2276,7 +2331,9 @@ def spark_timestamp_cast(value: str, duck_type: str, mode: str) -> str:
     else:  # out of range, NaN or infinite is NULL
         number = f"CASE WHEN {inside} THEN {stamp} END"
     return (f"CASE WHEN typeof({value}) IN ({_WHOLE_TYPES}, 'DOUBLE', 'FLOAT') OR typeof({value}) LIKE 'DECIMAL%' "
-            f"THEN CAST({number} AS {duck_type}) ELSE {cast_}({value} AS {duck_type}) END")
+            f"THEN CAST({number} AS {duck_type}) "
+            f"WHEN typeof({value}) = 'VARCHAR' THEN {cast_}({spark_stamp_text_sql(value)} AS {duck_type}) "
+            f"ELSE {cast_}({value} AS {duck_type}) END")
 
 
 def _whole_number(node: exp.Expression) -> bool:
@@ -2719,7 +2776,11 @@ def spark_integer_casts(statement: exp.Expression) -> exp.Expression:
                                       spark_type=_INT_CASTS[kind][1], mode=mode)
         elif kind == exp.DataType.Type.DECIMAL and (target := _decimal_target(node.to)) and _may_be_text(source):
             write = functools.partial(spark_decimal_cast, precision=target[0], scale=target[1], mode=mode)
-        elif kind in _TIMESTAMP_CASTS and not (isinstance(source, exp.Literal) and source.is_string):
+        elif kind in _TIMESTAMP_CASTS and isinstance(source, exp.Literal) and source.is_string:
+            if (written := spark_stamp_text(source.this)) is not None:  # CAST('2024-02' AS TIMESTAMP) (WR-939)
+                node.set("this", exp.Literal.string(written))
+            continue
+        elif kind in _TIMESTAMP_CASTS:
             to = "TIMESTAMPTZ" if _to_timestamp_call(node) else duckdb_sql(node.to)
             write = functools.partial(spark_timestamp_cast, duck_type=to, mode=mode)
         elif kind in _FLOAT_CASTS and _may_be_a_timestamp(source):
@@ -2754,6 +2815,16 @@ def spark_integer_casts(statement: exp.Expression) -> exp.Expression:
             write = (functools.partial(spark_intervals.text_sql, kind=interval) if interval else
                      functools.partial(spark_text_cast, difference=isinstance(source.unnest(), exp.Sub), plain=plain,
                                        in_concat=bool(node.meta.get(_IN_CONCAT))))
+        elif kind == exp.DataType.Type.DATE and mode == "ansi" and isinstance(source, exp.Literal) and source.is_string:
+            # text written in the query, DATE '2024' and Databricks SQL's CAST('2024-02' AS DATE), is read as Spark
+            # reads it here once (WR-939); the cast stays, so DATE '...' + INTERVAL 1 MONTH is still a date
+            if (written := spark_date_text(source.this)) is not None:
+                node.set("this", exp.Literal.string(written))
+            continue
+        elif kind == exp.DataType.Type.DATE and mode == "ansi" and spark_builtins_sql._ANSI.get() and _may_be_text(source):
+            # Databricks SQL reads a column's text as a date by Spark's rules too (WR-939), and text that isn't one
+            # stops with CAST_INVALID_INPUT; DuckDB's cast stopped with its own message
+            write = functools.partial(spark_ansi_date_cast, stop=not _inside_try(node))
         elif kind in _BINARY_CASTS and not (isinstance(source, exp.Literal) and source.is_string):
             write = functools.partial(spark_binary_cast)
         elif kind in _DOUBLE_CASTS and not (isinstance(source, exp.Literal) and not source.is_string):
@@ -3312,7 +3383,7 @@ def spark_substring(node: exp.Expression) -> exp.Expression:
 
     slice refuses index 0 and a negative length, and element_at an array's index 0, as in Spark.
 
-    months_between counts the time of day and rounds to 8 digits, as in Spark.
+    months_between counts the time of day in whole seconds and rounds to 8 digits, as in Spark.
 
     first(x, true) and last(x, true) skip NULLs as aggregates too (DuckDB takes IGNORE NULLS only
     in a window).
@@ -3396,7 +3467,9 @@ def spark_substring(node: exp.Expression) -> exp.Expression:
         month_count = (f"((year({later}) * 12 + month({later})) - (year({earlier}) * 12 + month({earlier})))")
         same = (f"day({later}) = day({earlier}) OR (day({later}) = day(last_day({later})) "
                 f"AND day({earlier}) = day(last_day({earlier})))")
-        seconds = f"(epoch({later}) - epoch(date_trunc('day', {later})) - epoch({earlier}) + epoch(date_trunc('day', {earlier})))"
+        # each time of day in whole seconds, as Spark's MICROSECONDS.toSeconds cuts it (WR-937: .9 s counted)
+        seconds = (f"((epoch_us({later}) - epoch_us(date_trunc('day', {later}))) // 1000000 "
+                   f"- (epoch_us({earlier}) - epoch_us(date_trunc('day', {earlier}))) // 1000000)")
         value = (f"CASE WHEN {same} THEN CAST({month_count} AS DOUBLE) ELSE {month_count} + "
                  f"((day({later}) - day({earlier})) * 86400 + {seconds}) / 2678400.0 END")
         roundoff = between.args.get("roundoff")

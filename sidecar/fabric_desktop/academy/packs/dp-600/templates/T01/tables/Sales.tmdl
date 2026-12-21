@@ -87,7 +87,7 @@ table Sales
 		mode: import
 		source =
 				#table(type table [OrderNumber = text, OrderDate = date, ProductKey = Int64.Type, CustomerKey = Int64.Type,
-				                   StoreKey = Int64.Type, Quantity = Int64.Type, SalesAmount = number, TotalCost = number],
+				                   StoreKey = Int64.Type, Quantity = Int64.Type, SalesAmount = Currency.Type, TotalCost = Currency.Type],
 				    {{"SO-1001", #date(2025, 1, 15), 1, 1, 1, 2, 240, 150},
 				     {"SO-1001", #date(2025, 1, 15), 2, 1, 1, 1, 180, 110},
 				     {"SO-1002", #date(2025, 2, 3), 3, 2, 2, 5, 200, 120},

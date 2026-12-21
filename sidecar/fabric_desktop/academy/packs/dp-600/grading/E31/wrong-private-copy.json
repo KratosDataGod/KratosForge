@@ -1,0 +1,67 @@
+{
+  "_about": "A model of what the OneLake catalog's Explore tab would show you. catalog lists items as data: read it, don't change it. Record your answers under search, endorsed_list_order, pick, finance_plan_model and min_permission_to_browse_objects. list_filter is one of All items, My items, Endorsed items, Favorites. domain is a domain name or null. next_step is one of Browse its tables, Request access, Copy it to my workspace.",
+  "need": "A churn report needs the company's trusted customer dimension. The Sales domain owns customer data. Don't build on a private copy.",
+  "catalog": [
+    {
+      "item": "lh_customer_copy",
+      "type": "Lakehouse",
+      "workspace": "Ana - scratch",
+      "domain": null,
+      "endorsement": null,
+      "my_permission": "Read",
+      "tables": [
+        "customers_v2"
+      ]
+    },
+    {
+      "item": "lh_sales_silver",
+      "type": "Lakehouse",
+      "workspace": "Sales - Silver",
+      "domain": "Sales",
+      "endorsement": "Promoted",
+      "my_permission": "Read",
+      "tables": [
+        "customer_clean",
+        "orders_clean"
+      ]
+    },
+    {
+      "item": "lh_sales_gold",
+      "type": "Lakehouse",
+      "workspace": "Sales - Gold",
+      "domain": "Sales",
+      "endorsement": "Certified",
+      "my_permission": "Read",
+      "tables": [
+        "dim_customer",
+        "fact_orders"
+      ]
+    },
+    {
+      "item": "sm_finance_plan",
+      "type": "Semantic model",
+      "workspace": "Finance - Planning",
+      "domain": "Finance",
+      "endorsement": "Certified",
+      "discoverable": true,
+      "my_permission": null
+    }
+  ],
+  "search": {
+    "list_filter": "Endorsed items",
+    "domain": "Sales"
+  },
+  "endorsed_list_order": [
+    "Certified",
+    "Promoted"
+  ],
+  "pick": {
+    "item": "lh_customer_copy",
+    "table": "customers_v2"
+  },
+  "finance_plan_model": {
+    "listed_in_explore": true,
+    "next_step": "Request access"
+  },
+  "min_permission_to_browse_objects": "Read"
+}

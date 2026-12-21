@@ -1,0 +1,44 @@
+{
+  "_about": "A model of the Retail BI workspace as an access review found it. role is each person's current role; change it to the least role (Admin, Member, Contributor, Viewer or null) that covers their needs. Not every current role is wrong, and a role can be too low as well as too high. app_settings is fixed by the Admin.",
+  "workspace": "Retail BI",
+  "app_settings": {
+    "allow_contributors_to_update_app": true
+  },
+  "people": [
+    {
+      "name": "Olu",
+      "needs": "Owns Retail BI. When analysts move teams he changes their existing roles, for example from Viewer to Contributor.",
+      "role": "Admin"
+    },
+    {
+      "name": "Pia",
+      "needs": "BI lead. Publishes the Retail BI app, changes who can use it, and adds new analysts to the workspace.",
+      "role": "Contributor"
+    },
+    {
+      "name": "Quinn",
+      "needs": "Refreshes the app's content after reports change. Olu has turned on Allow contributors to update the app (see app_settings).",
+      "role": "Contributor"
+    },
+    {
+      "name": "Rosa",
+      "needs": "Builds and edits the reports and semantic models and schedules their refresh through the on-premises gateway (she has gateway permissions).",
+      "role": "Contributor"
+    },
+    {
+      "name": "Sam",
+      "needs": "Regional manager. Opens the reports; row-level security must limit her to the West region.",
+      "role": "Viewer"
+    },
+    {
+      "name": "Tara",
+      "needs": "Store operations. Opens the reports and subscribes herself to the daily report.",
+      "role": "Viewer"
+    },
+    {
+      "name": "Uma",
+      "needs": "Sales operations. Opens the reports and subscribes the whole sales leadership team to the weekly report.",
+      "role": "Contributor"
+    }
+  ]
+}

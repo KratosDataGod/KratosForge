@@ -1,0 +1,127 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "settings.json",
+  "reset": "Reset puts the original settings.json back.",
+  "id": "E04",
+  "title": "Report readers can't see the visuals: find the missing permission",
+  "objectives": [
+    "1.1.2"
+  ],
+  "mode": "troubleshoot",
+  "minutes": 20,
+  "prerequisites": [
+    "E03"
+  ],
+  "objective_text": "Diagnose why app users can't open a report whose semantic model is in another workspace, and fix it with the least item permission on the model, keeping row-level security in force.",
+  "scenario": "Ivy built the Weekly Field Sales report in the Field Reports workspace on the Sales Core semantic model, which the model team keeps in Sales Models. She published the Field Sales App to the field reps and shared a report link with them too. Monday morning the reps say the app won't open the report and the dashboard tiles are locked. Ivy can see everything.",
+  "fault": {
+    "summary": "The report's semantic model is in another workspace, and the field reps have no permission on it: the app audience and Ivy's report link don't bring model access, because Ivy has no Reshare on Sales Core.",
+    "symptom": "The reps can't open the report in the app and tiles show as locked; Ivy, who has Read and Build on the model, sees everything.",
+    "planted": [
+      {
+        "where": "sales_core.permissions, SG-Field-Sales",
+        "what": "an empty list: no Read on Sales Core"
+      },
+      {
+        "where": "sales_core.permissions, Ivy",
+        "what": "Read and Build without Reshare, so her report link carries no model access"
+      }
+    ]
+  },
+  "engine_label": "Simulation of service behaviour: a model of a report, an app and a semantic model in another workspace, checked on this PC",
+  "verifies": [
+    "Simulation of service behaviour: your diagnosis names the missing model access, and your fix gives the readers Read on the semantic model and nothing more (no Build, Reshare, Write or role in the model's workspace) while they stay in the RLS role, as the cross-workspace semantic model, report sharing, Build and row-level security pages describe it, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That anything is shared or opens in the service: nothing runs here and no error is reproduced.",
+    "The exact message or rendering a reader sees; the pages describe reports that won't open and locked tiles.",
+    "Licences and capacity for the readers, and the RLS rule's DAX filter itself."
+  ],
+  "expected": {
+    "description": "diagnosis.cause missing_model_read; SG-Field-Sales gets [\"Read\"] on Sales Core, no role in Sales Models, stays in the Region role. Whether Ivy gets Reshare isn't graded."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "fail": "The reps still can't open the report, or the cause is wrong.",
+      "pass": "The reps can open the report: they have Read on its semantic model.",
+      "rules": [
+        {
+          "path": "sales_core.permissions.SG-Field-Sales",
+          "contains": "Read",
+          "why": "Reports won't open without access to their semantic model; an app audience or a report link from someone without Reshare on the model doesn't bring it."
+        },
+        {
+          "path": "diagnosis.cause",
+          "equals": "missing_model_read",
+          "why": "The report and app are fine; the readers have nothing on Sales Core, which is in another workspace."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "fail": "The fix gives the reps more than they need, or switches off their row filter.",
+      "pass": "Least privilege, and RLS still applies to the reps.",
+      "rules": [
+        {
+          "path": "sales_core.permissions.SG-Field-Sales",
+          "not_contains": "Build",
+          "why": "Field reps only read; Build would let them export underlying data and build on the model."
+        },
+        {
+          "path": "sales_core.permissions.SG-Field-Sales",
+          "not_contains": "Reshare",
+          "why": "Field reps don't share the model on."
+        },
+        {
+          "path": "sales_core.permissions.SG-Field-Sales",
+          "not_contains": "Write",
+          "why": "Field reps never change the model."
+        },
+        {
+          "path": "workspaces.Sales Models.roles.SG-Field-Sales",
+          "equals": null,
+          "why": "A role in Sales Models opens every item there, and Contributor or above would turn off RLS for the reps."
+        },
+        {
+          "path": "workspaces.Field Reports.roles.SG-Field-Sales",
+          "one_of": [
+            null,
+            "Viewer"
+          ],
+          "why": "The app is how the reps reach the report; a workspace role in Field Reports isn't needed and Contributor or above would bypass RLS."
+        },
+        {
+          "path": "sales_core.rls_roles.Region.members",
+          "contains": "SG-Field-Sales",
+          "why": "The reps must stay in the Region role, or RLS shows them no data."
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "Ivy sees everything and the reps see nothing. What does Ivy have on Sales Core that the reps don't?",
+    "The report is in one workspace and its semantic model in another. What does the cross-workspace page say an app publisher must make sure of?",
+    "Fix it with an item permission on the model, not a workspace role: which role would also switch off row-level security for the reps?"
+  ],
+  "explanation": "A thin report shows data from its semantic model, and here the model is in another workspace. The cross-workspace page says reports won't open without semantic model access and dashboard tiles show as locked, and that an app publisher has to make sure the audience can reach models outside the workspace. Ivy's report link didn't help either: the sharing page says a sharer without Reshare on the underlying semantic model gives links without access to the data. Granting the reps' security group Read on Sales Core (on Manage permissions) fixes it. Build would add exporting underlying data and building content, which they don't do, and a Contributor role in Sales Models would open every item there and switch off row-level security, so they'd see every region. Giving Ivy Reshare would let future shares carry model access, but the reps would still need it shared again.",
+  "remediation": [
+    "https://learn.microsoft.com/en-us/power-bi/connect-data/service-datasets-across-workspaces",
+    "https://learn.microsoft.com/en-us/power-bi/collaborate-share/service-share-dashboards",
+    "https://learn.microsoft.com/en-us/power-bi/connect-data/service-datasets-build-permissions",
+    "https://learn.microsoft.com/en-us/fabric/security/service-admin-row-level-security"
+  ],
+  "review_notes": [
+    "Checked on Learn 2026-12-11 (service-datasets-across-workspaces, last updated 2026-09-24): only people with at least Read on the semantic model can see it; an app publisher must make sure the audience has access to semantic models outside the workspace, otherwise reports won't open and dashboard tiles show as locked.",
+    "Checked on Learn 2026-12-11 (service-share-dashboards, last updated 2026-04-22): with reshare on the report but not on the underlying data, shareable links don't give access to the underlying data; sharing a report shares its semantic model only when the sharer has reshare on it.",
+    "Checked on Learn 2026-12-11 (service-admin-row-level-security, service-datasets-build-permissions): RLS doesn't apply to Admin, Member or Contributor; users in no RLS role see no data; Read without Build can't export underlying data.",
+    "Title adjusted from the curriculum's 'see blank visuals' to 'can't see the visuals' because Learn describes reports that won't open and locked tiles, not blank visuals."
+  ]
+}

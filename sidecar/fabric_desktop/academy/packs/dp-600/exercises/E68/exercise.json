@@ -1,0 +1,138 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "settings.json",
+  "reset": "Reset puts the original settings.json back.",
+  "id": "E68",
+  "title": "Read a visual query's steps and predict its result",
+  "objectives": [
+    "2.3.1"
+  ],
+  "mode": "guided",
+  "minutes": 15,
+  "prerequisites": [],
+  "objective_text": "Read the filter, merge and group-by steps of a visual query and predict the rows each one keeps and the result it returns.",
+  "scenario": "At Saltmarsh Gardens, a merchandiser built a visual query on the warehouse to total shipped sales by region and says the 300 order from the new pop-up store is missing from the totals. Before anyone changes the query, you trace what each step does with the eight sample orders.",
+  "engine_label": "Simulation of service behaviour: a model of a visual query's applied steps over eight sample rows, checked on this PC",
+  "verifies": [
+    "Your row counts, dropped rows and grouped result follow the filter, inner merge and group-by steps the way the visual query editor, merge queries and group by pages describe them, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That you can build the query in the visual query editor: nothing runs here, and no warehouse is queried.",
+    "How null keys, data types or query folding change a merge.",
+    "Sorting, Keep top rows and the other Power Query steps."
+  ],
+  "expected": {
+    "description": "6 rows after the filter, 5 after the inner merge (o7 dropped), result North 200/2, South 200/1, West 150/2; 6 rows with a left outer merge; the query can't update rows; View SQL shows its T-SQL."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "fail": "The row counts after the filter or the merge aren't right.",
+      "pass": "You followed the rows through the filter and the inner merge.",
+      "rules": [
+        {
+          "path": "predict.rows_after_filter",
+          "equals": 6,
+          "why": "Six orders are Shipped; the Cancelled and Pending ones are filtered out."
+        },
+        {
+          "path": "predict.rows_after_merge",
+          "equals": 5,
+          "why": "An inner join keeps only matching rows from both tables."
+        },
+        {
+          "path": "predict.order_ids_dropped_by_merge",
+          "contains": "o7",
+          "why": "Store S9 isn't in Stores, so its order has no match."
+        },
+        {
+          "path": "predict.order_ids_dropped_by_merge",
+          "count": 1
+        },
+        {
+          "path": "predict.rows_after_merge_if_left_outer",
+          "equals": 6,
+          "why": "A left outer join keeps all rows from the left table and matching rows from the right."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "fail": "The grouped result isn't what the query returns.",
+      "pass": "Your result has the three regions with the right totals and counts.",
+      "rules": [
+        {
+          "path": "predict.result",
+          "count": 3,
+          "why": "Only regions with matching shipped orders reach the Group by; East has no orders, so the inner merge never produces it."
+        },
+        {
+          "path": "predict.result",
+          "count": 1,
+          "where": {
+            "region": "North",
+            "total_amount": 200,
+            "order_count": 2
+          }
+        },
+        {
+          "path": "predict.result",
+          "count": 1,
+          "where": {
+            "region": "South",
+            "total_amount": 200,
+            "order_count": 1
+          }
+        },
+        {
+          "path": "predict.result",
+          "count": 1,
+          "where": {
+            "region": "West",
+            "total_amount": 150,
+            "order_count": 2
+          },
+          "why": "Count rows counts every row in the group; the two West orders have the same amount and are still two rows."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "fail": "What the visual query editor lets you do with this query isn't right.",
+      "pass": "The query only reads, and View SQL shows its T-SQL.",
+      "rules": [
+        {
+          "path": "statements.query_can_update_rows",
+          "equals": false,
+          "why": "The visual query editor runs only read-only SELECT statements; DDL and DML aren't supported."
+        },
+        {
+          "path": "statements.see_the_t_sql_with",
+          "equals": "View SQL",
+          "why": "View SQL shows the SQL query built from the visual query's applied steps."
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "Go one step at a time. After the filter, which order_ids are left?",
+    "An inner merge needs a match on both sides. Which shipped order's store isn't in Stores, and which store has no shipped orders?",
+    "Count rows counts rows, not distinct amounts. Add up each region's remaining orders."
+  ],
+  "explanation": "The filter keeps the six Shipped orders. The inner merge keeps only orders whose store_id is in Stores, so o7 (store S9) drops out and the store with no orders, East, never appears, leaving five rows. Grouping by region sums the amounts and counts the rows: North 120 + 80 = 200 from two orders, South 200 from one, West 75 + 75 = 150 from two. A left outer merge would have kept all six orders. The editor only runs read-only SELECTs, and View SQL shows the T-SQL it built.",
+  "remediation": [
+    "https://learn.microsoft.com/en-us/fabric/data-warehouse/visual-query-editor",
+    "https://learn.microsoft.com/en-us/power-query/merge-queries-overview",
+    "https://learn.microsoft.com/en-us/power-query/group-by"
+  ],
+  "review_notes": [
+    "Re-read on Learn 2026-12-11 with WebFetch: visual-query-editor (no-code queries with Power Query diagram view; Merge queries as new with Join kind; only read-only SELECT, no DDL or DML; View SQL; Save as view and Save as table), merge-queries-overview (inner: only matching rows; left outer: all left rows, matching right rows), group-by (Sum, Count rows, Count distinct rows)."
+  ]
+}

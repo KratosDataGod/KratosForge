@@ -1,0 +1,133 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "settings.json",
+  "reset": "Reset puts the original settings.json back.",
+  "id": "E28",
+  "title": "Authentication and privacy levels for three sources",
+  "objectives": [
+    "2.1.1"
+  ],
+  "mode": "guided",
+  "minutes": 20,
+  "prerequisites": [],
+  "objective_text": "Set the authentication method and privacy level for three data sources, keep privacy levels enforced, and predict which sources may fold into which.",
+  "scenario": "Harbourline Logistics combines driver pay rates, depot targets and a public bank-holiday file in one dataflow to plan holiday cover. To stop a privacy error, the first draft set every source to None, turned on Fast Combine and signed in to everything with OAuth or a work account, and the two-hour nightly load now fails part way through.",
+  "engine_label": "Simulation of service behaviour: a model of three data connections' authentication and privacy settings, checked on this PC",
+  "verifies": [
+    "Your privacy level for each source matches what it holds, Fast Combine stays off, and each authentication method fits its source, as the privacy levels, connector authentication and data source management pages describe, checked against a model on this PC.",
+    "You can predict which privacy levels may fold into which."
+  ],
+  "does_not_verify": [
+    "That any connection is created, signed in or refreshed: nothing connects here.",
+    "Gateway and personal gateway behaviour, and how a published semantic model treats these settings.",
+    "Which authentication methods a particular connector offers beyond the ones named here."
+  ],
+  "expected": {
+    "description": "driver_pay Private with Basic or Service Principal; depot_targets Organizational; public_holidays Public with Anonymous; Fast Combine off; folding: Organizational into Private yes, Private into Organizational no, Public into Private yes, Organizational into Public no."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "fail": "At least one source has the wrong privacy level for the data it holds.",
+      "pass": "Pay data is Private, depot targets Organizational and the holiday file Public.",
+      "rules": [
+        {
+          "path": "sources.driver_pay.privacy_level",
+          "equals": "Private",
+          "why": "A source with highly sensitive or confidential data is set to Private; Private data can't fold into any other source."
+        },
+        {
+          "path": "sources.depot_targets.privacy_level",
+          "equals": "Organizational",
+          "why": "Organizational is for data whose visibility is set to a trusted group, such as everyone in the company."
+        },
+        {
+          "path": "sources.public_holidays.privacy_level",
+          "equals": "Public",
+          "why": "Files and internet data sources that everyone can see can be set to Public."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "fail": "Privacy levels are being ignored, so Power Query can't protect the pay data when sources are combined.",
+      "pass": "Privacy levels are enforced when the sources are combined.",
+      "rules": [
+        {
+          "path": "combine.ignore_privacy_levels",
+          "equals": false,
+          "why": "Fast Combine could expose sensitive or confidential data; don't turn it on unless no source holds such data, and here the pay table does."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "fail": "An authentication method doesn't fit its source.",
+      "pass": "The open-data file is read anonymously and the long nightly load doesn't depend on an OAuth token.",
+      "rules": [
+        {
+          "path": "sources.public_holidays.authentication",
+          "equals": "Anonymous",
+          "why": "A service that isn't authenticated is normally connected to with Anonymous."
+        },
+        {
+          "path": "sources.driver_pay.authentication",
+          "one_of": [
+            "Basic",
+            "Service Principal"
+          ],
+          "why": "A cloud connection offers Basic, OAuth2 and Service Principal, and long-running queries might fail if they exceed the OAuth token's expiration."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "fail": "At least one folding prediction is wrong.",
+      "pass": "You predicted which way data may flow between the three levels.",
+      "rules": [
+        {
+          "path": "can_fold.depot_targets_into_driver_pay",
+          "equals": true,
+          "why": "Organizational sources can fold into Private and other Organizational sources."
+        },
+        {
+          "path": "can_fold.driver_pay_into_depot_targets",
+          "equals": false,
+          "why": "Data from a Private source can't fold into other sources, including other Private ones."
+        },
+        {
+          "path": "can_fold.public_holidays_into_driver_pay",
+          "equals": true,
+          "why": "Public data can fold into other data sources."
+        },
+        {
+          "path": "can_fold.depot_targets_into_public_holidays",
+          "equals": false,
+          "why": "Organizational sources can't fold into Public sources."
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "Start from who may see each source: only payroll, every employee, or anyone on the internet.",
+    "Which privacy level is the only one whose data can't fold into any other source, and which one may fold everywhere?",
+    "The holiday file needs no sign-in at all, and the pay load runs for two hours: which method doesn't hang on a token that expires?"
+  ],
+  "explanation": "Privacy levels decide where Power Query may send one source's data while combining: Private data (the pay table) never leaves its source, Organizational data (depot targets) may go into Private or Organizational sources but not Public ones, and Public data may go anywhere. Fast Combine switches that protection off, so it stays off while a confidential source is involved. Authentication is a separate setting: an open-data file needs only Anonymous, and a long-running cloud connection avoids OAuth2 because the token can expire before the query finishes.",
+  "remediation": [
+    "https://learn.microsoft.com/en-us/power-query/privacy-levels",
+    "https://learn.microsoft.com/en-us/power-query/connector-authentication",
+    "https://learn.microsoft.com/en-us/fabric/data-factory/data-source-management"
+  ],
+  "review_notes": [
+    "Re-read on Learn 2026-12-11 with WebFetch: privacy-levels (level definitions and folding rules; Fast Combine off by default and could expose confidential data), connector-authentication (Anonymous for an unauthenticated service; authentication applies to an address and its sub-addresses), data-source-management (cloud connection methods Basic, OAuth2, Service Principal; long-running queries might fail past the OAuth token expiration; privacy level set under General).",
+    "Left out on purpose: which method a given connector offers (no cited page lists it), and the depot_targets method is not graded for the same reason."
+  ]
+}

@@ -1,0 +1,120 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "settings.json",
+  "reset": "Reset puts the original settings.json back.",
+  "id": "E36",
+  "title": "Lakehouse, warehouse, eventhouse or semantic model for six workloads",
+  "objectives": [
+    "2.1.4"
+  ],
+  "mode": "guided",
+  "minutes": 20,
+  "prerequisites": [],
+  "objective_text": "Choose a lakehouse, warehouse, eventhouse or semantic model for each of six workloads, and say which store keeps its data out of OneLake until you opt in.",
+  "scenario": "Cobalt Kitchenware's analytics engineer is reviewing an architecture draft that put files in a warehouse, finance's transactional loads in a lakehouse and the sales reporting model in a warehouse. The review board wants each of six workloads placed where its work fits, and to know which store needs an extra switch before other engines can read it.",
+  "engine_label": "Simulation of service behaviour: a model of an architecture review of six workloads, checked on this PC",
+  "verifies": [
+    "Your store for each workload matches the data store decision guide and the semantic model overview: eventhouse for streaming interactive analytics, warehouse for transactional T-SQL warehousing, lakehouse for Spark, files and read-only SQL consumers, semantic model for the report-ready layer, checked against a model on this PC.",
+    "You know which store's data reaches OneLake only after you opt in."
+  ],
+  "does_not_verify": [
+    "That any store is created, loaded or queried: nothing runs here.",
+    "SQL database and Cosmos DB in Fabric, which this exercise leaves out.",
+    "Storage modes for the semantic model, and costs or capacity sizes for any store."
+  ],
+  "expected": {
+    "description": "w1 eventhouse, w2 warehouse, w3 lakehouse, w4 semantic model, w5 lakehouse, w6 warehouse; onelake_opt_in is just w1."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "fail": "A workload that needs SQL transactions or streaming analytics is in the wrong store.",
+      "pass": "Streaming events go to an eventhouse and transactional T-SQL work to a warehouse.",
+      "rules": [
+        {
+          "path": "workloads.w1.store",
+          "equals": "eventhouse",
+          "why": "Streaming event data with high-granularity interactive analytics is the eventhouse's use case."
+        },
+        {
+          "path": "workloads.w2.store",
+          "equals": "warehouse",
+          "why": "Multi-table transactions are a deciding point between a warehouse and a lakehouse, and the warehouse gives full SQL transaction support."
+        },
+        {
+          "path": "workloads.w6.store",
+          "equals": "warehouse",
+          "why": "Enterprise data warehousing with full SQL transaction support is the warehouse's use case, and most existing SQL Server T-SQL code works there."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "fail": "A Spark or file workload is in the wrong store.",
+      "pass": "Files, machine learning and read-only SQL consumers stay on the lakehouse.",
+      "rules": [
+        {
+          "path": "workloads.w3.store",
+          "equals": "lakehouse",
+          "why": "Big data and machine learning over unstructured, semi-structured or structured data is the lakehouse's use case."
+        },
+        {
+          "path": "workloads.w5.store",
+          "equals": "lakehouse",
+          "why": "Engineers working in notebooks and SQL users who only read, with no INSERT, UPDATE or DELETE, fit a lakehouse; T-SQL alone doesn't mean a warehouse."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "fail": "The report-ready model isn't a semantic model.",
+      "pass": "The shared reporting model is a semantic model.",
+      "rules": [
+        {
+          "path": "workloads.w4.store",
+          "equals": "semantic_model",
+          "why": "A semantic model is a source of data ready for reporting and visualization, and holds the model's relationships and calculations."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "fail": "The list of stores that need OneLake availability turned on isn't right.",
+      "pass": "Only the eventhouse workload needs OneLake availability turned on.",
+      "rules": [
+        {
+          "path": "onelake_opt_in",
+          "contains": "w1",
+          "why": "A KQL database in an eventhouse is the exception: its OneLake availability is opt-in."
+        },
+        {
+          "path": "onelake_opt_in",
+          "count": 1,
+          "why": "The other Fabric data stores are available in OneLake in open table format by default."
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "Underline the deciding words in each need: streaming and interactive, one transaction, PySpark and files, report-ready, only read.",
+    "Who writes the data, and do loads have to change several tables in one transaction? That splits warehouse from lakehouse.",
+    "Which of these is a reporting layer rather than a store you load files or rows into, and which store's data stays out of OneLake by default?"
+  ],
+  "explanation": "The decision guide places streaming events with interactive analytics in an eventhouse, transactional T-SQL warehousing (including migrated SQL Server code) in a warehouse, and Spark work over files, plus SQL users who only read, in a lakehouse. A semantic model is the report-ready layer with relationships and calculations that reports share. Every store is in OneLake by default except the eventhouse's KQL database, whose OneLake availability you turn on.",
+  "remediation": [
+    "https://learn.microsoft.com/en-us/fabric/fundamentals/decision-guide-data-store",
+    "https://learn.microsoft.com/en-us/power-bi/connect-data/service-datasets-understand",
+    "https://learn.microsoft.com/en-us/fabric/real-time-intelligence/event-house-onelake-availability"
+  ],
+  "review_notes": [
+    "Re-read on Learn 2026-12-11 with WebFetch: decision-guide-data-store (use-case list; warehouse vs lakehouse decided by skills and multi-table transactions; read-only T-SQL consumers on a lakehouse; SQL Server T-SQL works in a warehouse; KQL database OneLake availability opt-in, other stores by default), service-datasets-understand (semantic model is a source ready for reporting and visualization, with relationships and calculations), event-house-onelake-availability (turn on at database or table level).",
+    "Distinct from DP-700 E27/E74, which choose among lakehouse, warehouse, eventhouse and SQL database: this one adds the semantic model and the OneLake opt-in question, and leaves SQL database out."
+  ]
+}

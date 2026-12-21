@@ -1,0 +1,130 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "settings.json",
+  "reset": "Reset puts the original settings.json back.",
+  "id": "E33",
+  "title": "Shortcut, copy or mirror: decide for five sources",
+  "objectives": [
+    "2.1.3"
+  ],
+  "mode": "guided",
+  "minutes": 25,
+  "prerequisites": [],
+  "objective_text": "Decide whether each source is reached through a shortcut, mirrored, or copied with a copy job or pipeline, and set the details that decision depends on.",
+  "scenario": "Meridian Freight is assembling its analytics lakehouse from five sources: a partner's Delta tables, an operational orders database, carrier CSV exports on Amazon S3, finance's certified tables in another workspace, and weather history on Google Cloud Storage. The first draft copies everything with jobs and pipelines, and reviewers asked why five copies need maintaining.",
+  "engine_label": "Simulation of service behaviour: a model of how each source reaches a lakehouse, checked on this PC",
+  "verifies": [
+    "Your method for each source and the settings it depends on (where a table shortcut lives, who is authorized, whether the destination is writable, caching) match the OneLake shortcuts page and the data movement decision guide, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That any shortcut, mirrored database or copy job is created or runs: nothing connects here.",
+    "Connections, credentials, gateways and the exact list of sources each method supports.",
+    "Costs beyond what the notes say, and performance."
+  ],
+  "expected": {
+    "description": "partner_rates shortcut in Tables; orders_db mirror, read-only; carrier_exports copy job; finance_gold shortcut, permission checked at the target; weather_history shortcut with caching for 1 to 28 days."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "fail": "Data that should be read where it lives is being copied, or the shortcut is in the wrong place.",
+      "pass": "The partner's and finance's Delta tables are reached by shortcuts, not copies.",
+      "rules": [
+        {
+          "path": "sources.partner_rates.method",
+          "equals": "shortcut",
+          "why": "A shortcut points to the data where it is, so there's no edge copy to keep in sync."
+        },
+        {
+          "path": "sources.partner_rates.lands_in",
+          "equals": "Tables",
+          "why": "When a shortcut's target holds Delta tables, the lakehouse recognizes it as a table; table shortcuts go at the top level of Tables."
+        },
+        {
+          "path": "sources.finance_gold.method",
+          "equals": "shortcut",
+          "why": "Shortcuts can point to other OneLake locations, such as a lakehouse in another workspace."
+        },
+        {
+          "path": "sources.finance_gold.reader_permission_checked_at",
+          "equals": "target",
+          "why": "Through an internal shortcut, OneLake authorizes the calling user, who needs permission to read the target."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "fail": "The operational database isn't brought in the simple, read-only way the team asked for.",
+      "pass": "The orders database is mirrored into a read-only destination.",
+      "rules": [
+        {
+          "path": "sources.orders_db.method",
+          "equals": "mirror",
+          "why": "Mirroring replicates a database continuously with CDC, needs no scheduling or table setup and is low-cost: replication compute is free and storage is free up to a limit, but querying is charged."
+        },
+        {
+          "path": "sources.orders_db.destination_writable",
+          "equals": false,
+          "why": "Mirroring writes to a single, read-only destination in OneLake."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "fail": "The carrier exports need column mapping and scheduled upserts that your method doesn't give.",
+      "pass": "A copy job maps, upserts and loads the carrier files incrementally on a schedule.",
+      "rules": [
+        {
+          "path": "sources.carrier_exports.method",
+          "equals": "copy_job",
+          "why": "A shortcut reads files as they are; a copy job adds column management, upsert, custom scheduling and native watermark-based incremental copy without building a pipeline."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "fail": "The weather files are read across clouds every day without a cache, or with a retention period that isn't allowed.",
+      "pass": "The weather shortcut caches files to cut egress, within the allowed retention.",
+      "rules": [
+        {
+          "path": "sources.weather_history.method",
+          "equals": "shortcut"
+        },
+        {
+          "path": "sources.weather_history.cache_enabled",
+          "equals": true,
+          "why": "Shortcut caching reduces egress costs for cross-cloud reads and supports Google Cloud Storage; files over 1 GB aren't cached, and these are smaller."
+        },
+        {
+          "path": "sources.weather_history.cache_retention_days",
+          "min": 1,
+          "max": 28,
+          "why": "The retention period for cached files is between 1 and 28 days."
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "For each source ask: read as it is, replicate a database, or reshape and load on a schedule?",
+    "Which method writes to a read-only destination with no schedule to manage, and which one natively does watermark-based incremental copy with upsert?",
+    "Two sources are shortcuts with an extra setting each: whose identity reads finance's tables, and what cuts the cross-cloud egress on the weather files?"
+  ],
+  "explanation": "Data you only read, in Delta or Parquet, is best reached with a shortcut: no copy to keep in sync, Delta targets show up as tables, OneLake checks the reader's own permission at an internal target, and caching cuts egress from Google Cloud Storage for 1 to 28 days. A database replicated for reporting is mirrored: continuous, low-cost and read-only, with nothing to schedule. Files that need renaming, upserts and a watermark on a schedule need a copy job, which does that without building a pipeline.",
+  "remediation": [
+    "https://learn.microsoft.com/en-us/fabric/onelake/onelake-shortcuts",
+    "https://learn.microsoft.com/en-us/fabric/data-factory/decision-guide-data-movement",
+    "https://learn.microsoft.com/en-us/fabric/mirroring/overview"
+  ],
+  "review_notes": [
+    "Re-read on Learn 2026-12-11 with WebFetch: onelake-shortcuts (pointer like a symbolic link; removes edge copies; external and internal targets; Delta target recognized as a table; Tables top level only; calling user's identity for internal shortcuts; caching for GCS/S3/S3-compatible/gateway, 1-28 days, files over 1 GB not cached), decision-guide-data-movement (mirroring simple, free, CDC, read-only destination; copy job scheduling, table and column management, upsert, native watermark incremental, no pipeline; pipeline copy activity fully customizable).",
+    "Distinct from DP-700 E29/E84 (shortcut types) and E30/E94 (mirroring detail): this one is the choice between the three.",
+    "Quality 12-11 (Fourth): mirroring is low-cost, not free (Mirroring overview: free replication compute, storage free up to 1 TB per CU, queries charged)."
+  ]
+}

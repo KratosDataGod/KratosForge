@@ -1,0 +1,48 @@
+{
+  "_about": "A model of sensitivity labels in a tenant with published sensitivity labels (Public < General < Confidential < Highly Confidential). Downstream inheritance runs in its default user consent mode. Priya, a Contributor in Sales with a Pro licence and the labels published to her, applies Confidential to the Store Sales semantic model and ticks the box to apply it downstream. For each case set allowed (true/false) or label (a label name, or none).",
+  "tenant": {
+    "downstream_inheritance_mode": "user_consent"
+  },
+  "cases": {
+    "viktor_viewer_labels_model": {
+      "situation": "Viktor, a Viewer in Sales with a Pro licence and the labels published to him, tries to label Store Sales.",
+      "allowed": false
+    },
+    "lars_free_licence_labels_report": {
+      "situation": "Lars, a Contributor in Sales with a free licence and the labels published to him, tries to label a report there. Sales is on a capacity.",
+      "allowed": false
+    },
+    "report_same_workspace_unlabelled": {
+      "situation": "Store KPIs report in Sales, built on Store Sales, no label before.",
+      "label": "Confidential"
+    },
+    "dashboard_exec_workspace": {
+      "situation": "Exec Board dashboard in the Exec workspace, pinned from Store KPIs, no label. Priya is a Viewer in Exec.",
+      "label": "none"
+    },
+    "report_manual_general": {
+      "situation": "Store Staffing report in Sales on Store Sales, labelled General by hand last month.",
+      "label": "General"
+    },
+    "report_highly_confidential": {
+      "situation": "Store Margins report in Sales on Store Sales, already Highly Confidential.",
+      "label": "Highly Confidential"
+    },
+    "notebook_reads_model": {
+      "situation": "A Fabric notebook in Sales that reads Store Sales with semantic link, no label.",
+      "label": "Confidential"
+    },
+    "export_pdf": {
+      "situation": "A reader exports Store KPIs to PDF after the change.",
+      "label": "Confidential"
+    },
+    "download_pbix": {
+      "situation": "Priya downloads Store Sales to a .pbix file.",
+      "label": "Confidential"
+    },
+    "export_csv": {
+      "situation": "A reader exports a visual's data from Store KPIs to .csv.",
+      "label": "none"
+    }
+  }
+}

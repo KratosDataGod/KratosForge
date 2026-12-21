@@ -37,6 +37,15 @@ def test_nb005_a_schema_keyword_is_a_schema(source, expected):
     ('pdf = spark.sql("SELECT a FROM t WHERE b IN (SELECT b FROM u LIMIT 5)").toPandas()', False, ["NB003"]),
     ('display(spark.sql("SELECT a FROM t"))', True, ["NB004"]),
     ('rows = spark.sql("SELECT a FROM t").collect()', False, ["NB003"]),
+    # a column that starts with "top" isn't TOP n
+    ('rows = spark.sql("SELECT top_score FROM t").collect()', False, ["NB003"]),
+    ('rows = spark.sql("SELECT topic FROM t").collect()', False, ["NB003"]),
+    ('rows = spark.sql("SELECT TOP 10 a FROM t").collect()', False, []),
+    ('rows = spark.sql("SELECT TOP (10) a FROM t").collect()', False, []),
+    # a LIMIT in a comment or a quoted string limits nothing
+    ('rows = spark.sql("SELECT a FROM t -- LIMIT 10").collect()', False, ["NB003"]),
+    ('rows = spark.sql("SELECT a FROM t /* LIMIT 10 */").collect()', False, ["NB003"]),
+    ("rows = spark.sql(\"SELECT a FROM t WHERE note = 'limit 5'\").collect()", False, ["NB003"]),
 ])
 def test_nb003_nb004_a_sql_limit_is_a_limit(source, scheduled, expected):
     assert nb(source, scheduled) == expected
@@ -127,6 +136,9 @@ def test_sq003_alter_table_columns(query, expected):
     ("SELECT SUBSTRING(a FROM 1 FOR 2), b FROM dbo.t", []),
     ("WITH a AS (SELECT x FROM dbo.t), b AS (SELECT y FROM dbo.u) SELECT x FROM a JOIN b ON a.x = b.y", []),
     ("DELETE FROM dbo.t; SELECT a, b FROM dbo.u", []),
+    # a JOIN after the comma doesn't hide the WHERE that joins the comma's tables
+    ("SELECT a FROM dbo.t1, dbo.t2 JOIN dbo.t3 ON t2.k = t3.k WHERE t1.id = t2.id", []),
+    ("SELECT a FROM dbo.t1, dbo.t2 JOIN dbo.t3 ON t2.k = t3.k", ["SQ006"]),
 ])
 def test_sq006_comma_join_with_no_where(query, expected):
     assert sql(query) == expected

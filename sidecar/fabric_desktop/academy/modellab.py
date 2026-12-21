@@ -47,6 +47,15 @@ Checks (``validation``), every name compared without regard to case, as Power BI
                        SM002, SM003, SM004, SM005, SM007) must find nothing
     pbids              ``file`` (optional when there is one) with ``protocol``, ``address`` ({key:
                        value}) and optional ``mode``: version 0.1 and exactly one connection
+    hierarchy          ``table`` and ``name`` with ``levels``: the columns of its levels, in order
+    perspective        ``name`` with ``includes`` (and optional ``excludes``): ``Table`` or ``Table.Object``
+                       that must (or mustn't) be in it
+    synonyms           ``terms``: {"Table" or "Table.Column": [terms]} that the culture's linguistic
+                       metadata (cultures/*.tmdl) must list for it; optional ``culture`` (en-US)
+    field_parameter    ``table`` with ``fields``: the ``Table.Field`` refs its NAMEOF rows name, in order,
+                       and a column carrying ParameterMetadata
+    aggregation        ``table`` with ``columns``: {column: {base: "Table.Column", summarization: sum,
+                       count, min, max or groupBy}} as its columns' alternateOf
     pbip_opens         every ``.pbip`` artifact names a folder in the project, every report's
                        ``definition.pbir`` points at a semantic model folder that is there, and every
                        ``.SemanticModel`` folder has a ``definition.pbism`` with a version and a definition
@@ -69,7 +78,8 @@ from .. import model_practices, tmdl
 
 ADAPTER = "model_lab"
 CHECKS = ("definition_reads", "objects_present", "relationship", "hidden", "measure", "role", "storage_mode",
-          "refresh_policy", "calculation_group", "documented", "no_findings", "pbids", "pbip_opens")
+          "refresh_policy", "calculation_group", "documented", "no_findings", "pbids", "pbip_opens",
+          "hierarchy", "perspective", "synonyms", "field_parameter", "aggregation")
 SOLUTION_FILE = "solution.tmdl"
 WRONG_GLOB = "wrong-*.tmdl"
 MAX_BYTES = 2 * 1024 * 1024        # a change set is a few KB
@@ -80,6 +90,10 @@ MAX_JSON_BYTES = 1024 * 1024
 RULES = ("SM001", "SM002", "SM003", "SM004", "SM005", "SM007")   # need only the definition
 KINDS = ("table", "column", "measure", "hierarchy", "role", "perspective", "calculation_item", "expression")
 MODES = ("import", "directQuery", "dual", "directLake")
+SUMMARIZATIONS = ("groupBy", "sum", "count", "min", "max")
+MAX_TERMS = 50
+# NAMEOF('Table'[Column]) or NAMEOF(Table[Column]) in a field parameter's table: each piece is a bounded run, so linear.
+_NAMEOF = re.compile(r"NAMEOF\s*\(\s*('(?:[^']|'')*'|[A-Za-z0-9_ ]{1,120}?)\s*\[([^\]\n]{1,120})\]\s*\)", re.IGNORECASE)
 CARDINALITIES = ("many_to_one", "one_to_one", "one_to_many", "many_to_many")
 _EXTENSIONS = (".tmdl", ".pbism", ".pbir", ".pbip", ".pbids", ".json")
 _MARKER = re.compile(r"//[ \t]*(file|delete)[ \t]*:(.*)", re.IGNORECASE)   # the path is stripped in code: linear
@@ -461,6 +475,31 @@ def check_problems(c: dict[str, Any]) -> list[str]:
     elif kind == "no_findings":
         if not _strings(c.get("rules")) or [r for r in c["rules"] if r not in RULES]:
             out.append(f"check no_findings needs rules, from {', '.join(RULES)}")
+    elif kind == "hierarchy":
+        if not all(isinstance(c.get(k), str) and c[k].strip() for k in ("table", "name")) or not _strings(c.get("levels")):
+            out.append("check hierarchy needs table, name and levels (its columns, in order)")
+    elif kind == "perspective":
+        if not isinstance(c.get("name"), str) or not c["name"].strip() or not _strings(c.get("includes")):
+            out.append("check perspective needs name and includes (Table or Table.Object)")
+        if "excludes" in c and not _strings(c["excludes"]):
+            out.append("check perspective: excludes is a list of Table or Table.Object")
+    elif kind == "synonyms":
+        terms = c.get("terms")
+        if not _string_map(terms, lists=True) or sum(len(v) for v in _dict(terms).values()) > MAX_TERMS:
+            out.append(f"check synonyms needs terms: {{\"Table\" or \"Table.Column\": [terms]}}, at most {MAX_TERMS}")
+        if "culture" in c and not (isinstance(c["culture"], str) and c["culture"].strip()):
+            out.append("check synonyms: culture is a name such as en-US")
+    elif kind == "field_parameter":
+        if not isinstance(c.get("table"), str) or not c["table"].strip() or not _strings(c.get("fields")) \
+                or not all(split_ref(f)[1] for f in c["fields"]):
+            out.append("check field_parameter needs table and fields (Table.Field, in order)")
+    elif kind == "aggregation":
+        cols = c.get("columns")
+        if not isinstance(c.get("table"), str) or not c["table"].strip() or not isinstance(cols, dict) or not cols \
+                or not all(isinstance(v, dict) and isinstance(v.get("base"), str) and split_ref(v["base"])[1]
+                           and v.get("summarization") in SUMMARIZATIONS for v in cols.values()):
+            out.append(f"check aggregation needs table and columns: {{column: {{base: Table.Column, summarization: "
+                       f"{', '.join(SUMMARIZATIONS)}}}}}")
     elif kind == "pbids":
         if not isinstance(c.get("protocol"), str) or not c["protocol"].strip() or not _string_map(c.get("address")):
             out.append("check pbids needs protocol and address")
@@ -560,6 +599,8 @@ def _check(c: dict[str, Any], got: dict[str, Any], files: dict[str, str]) -> dic
                 return _no(kind, f"{ref} is in display folder {have!r}; it should be in {folder!r}." if have
                            else f"{ref} isn't in a display folder; it should be in {folder!r}.")
         return _ok(kind, "Every listed object is documented as it should be.")
+    if kind in _MODEL_CHECKS:
+        return _MODEL_CHECKS[kind](c, model)
     if kind == "no_findings":
         settings = {r.id: {"enabled": r.id in c["rules"]} for r in model_practices.RULES}
         found = model_practices.check(practices_item(model), settings)["findings"]
@@ -569,6 +610,143 @@ def _check(c: dict[str, Any], got: dict[str, Any], files: dict[str, str]) -> dic
             return _no(kind, f"{f['rule_id']} {f['rule']}: {f['object']}{more}.")
         return _ok(kind, f"Rules {', '.join(c['rules'])} find nothing.")
     return _no(kind, f"A model definition exercise can't check {kind}.")
+
+
+def _ref_same(a: Any, b: str) -> bool:
+    """Two ``Table.Column`` refs name the same column (quotes, case and spaces around the dot aside)."""
+    ta, ca = split_ref(str(a))
+    tb, cb = split_ref(b)
+    return _fold(ta.strip()) == _fold(tb.strip()) and _fold((ca or "").strip()) == _fold((cb or "").strip())
+
+
+def _ordinal(level: dict[str, Any]) -> int:
+    n = level.get("ordinal")
+    return n if isinstance(n, int) and not isinstance(n, bool) else 0
+
+
+def _ref_key(ref: str) -> tuple[str, str]:
+    table, col = split_ref(ref)
+    return _fold(table.strip()), _fold((col or "").strip())
+
+
+def _hierarchy(c: dict[str, Any], model: dict[str, Any]) -> dict[str, Any]:
+    kind = "hierarchy"
+    t = _table(model, c["table"])
+    h = _named(_items(t, "hierarchies"), c["name"]) if t else None
+    if h is None:
+        return _no(kind, f"The model has no hierarchy {c['table']}[{c['name']}].")
+    levels = sorted(_items(h, "levels"), key=_ordinal)
+    have = [str(lv.get("column") or "") for lv in levels]
+    want = list(c["levels"])
+    if [_fold(x) for x in have] != [_fold(x) for x in want]:
+        if sorted(map(_fold, have)) == sorted(map(_fold, want)):
+            return _no(kind, f"{c['name']}'s levels are in the wrong order: {' > '.join(have)}.")
+        return _no(kind, f"{c['name']} has levels {' > '.join(have) or 'none'}; it needs {len(want)} levels over other columns.")
+    return _ok(kind, f"{c['name']} has its {len(want)} levels in order.")
+
+
+def _perspective(c: dict[str, Any], model: dict[str, Any]) -> dict[str, Any]:
+    kind = "perspective"
+    p = _named(_items(model, "perspectives"), c["name"])
+    if p is None:
+        return _no(kind, f"The model has no perspective {c['name']}.")
+
+    def holds(ref: str) -> bool:
+        table_name, obj = split_ref(ref)
+        pt = _named(_items(p, "tables"), table_name)
+        if pt is None:
+            return False
+        if obj is None:
+            return True
+        return any(_named(_items(pt, key), obj) is not None for key in ("columns", "measures", "hierarchies"))
+
+    for ref in c["includes"]:
+        if not holds(ref):
+            return _no(kind, f"Perspective {c['name']} doesn't include {ref}.")
+    for ref in c.get("excludes") or []:
+        if holds(ref):
+            return _no(kind, f"Perspective {c['name']} still includes {ref}.")
+    return _ok(kind, f"Perspective {c['name']} shows what it should.")
+
+
+def _culture_entities(model: dict[str, Any], culture: str | None) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for cu in _items(model, "cultures"):
+        if culture and _fold(cu.get("name")) != _fold(culture):
+            continue
+        content = _dict(_dict(cu.get("linguisticMetadata")).get("content"))
+        out += [e for e in _dict(content.get("Entities")).values() if isinstance(e, dict)]
+    return out
+
+
+def _terms(entity: dict[str, Any]) -> set[str]:
+    out: set[str] = set()
+    for t in entity.get("Terms") or []:
+        if isinstance(t, dict):
+            out |= {_fold(k) for k in t}
+        elif isinstance(t, str):
+            out.add(_fold(t))
+    return out
+
+
+def _synonyms(c: dict[str, Any], model: dict[str, Any]) -> dict[str, Any]:
+    kind = "synonyms"
+    culture = c.get("culture")
+    entities = _culture_entities(model, culture)
+    if not entities:
+        return _no(kind, f"The model has no linguistic metadata{f' for {culture}' if culture else ''} (cultures/*.tmdl).")
+    for ref, words in c["terms"].items():
+        table_name, col = split_ref(ref)
+        bound = [e for e in entities
+                 if _fold(_dict(_dict(e.get("Definition")).get("Binding")).get("ConceptualEntity")) == _fold(table_name)
+                 and _fold(_dict(_dict(e.get("Definition")).get("Binding")).get("ConceptualProperty")) == _fold(col)]
+        have = set().union(*(_terms(e) for e in bound)) if bound else set()
+        missing = [w for w in words if _fold(w) not in have]
+        if missing:
+            return _no(kind, f"{ref} has no synonym {missing[0]!r}" + (f" ({len(missing) - 1} more missing)." if len(missing) > 1 else "."))
+    return _ok(kind, f"Every listed synonym is there for {len(c['terms'])} objects.")
+
+
+def _field_parameter(c: dict[str, Any], model: dict[str, Any]) -> dict[str, Any]:
+    kind = "field_parameter"
+    t = _table(model, c["table"])
+    if t is None:
+        return _no(kind, f"The model has no table {c['table']}.")
+    source = "\n".join(_expression(_dict(p.get("source")).get("expression")) for p in _items(t, "partitions"))
+    have = [(_fold(tmdl.unquote(m.group(1).strip()).strip()), _fold(m.group(2).strip())) for m in _NAMEOF.finditer(source)]
+    if not have:
+        return _no(kind, f"{c['table']} has no NAMEOF rows, so it isn't a field parameter.")
+    if not any(_named(_items(col, "extendedProperties"), "ParameterMetadata") for col in _items(t, "columns")):
+        return _no(kind, f"{c['table']} has no column with ParameterMetadata, so Power BI won't treat it as a field parameter.")
+    want = [_ref_key(w) for w in c["fields"]]
+    if have != want:
+        if sorted(have) == sorted(want):
+            return _no(kind, f"{c['table']}'s fields are in another order than asked.")
+        return _no(kind, f"{c['table']} names {len(have)} fields; it should name {len(want)}, not the same set.")
+    return _ok(kind, f"{c['table']} names its {len(want)} fields in order.")
+
+
+def _aggregation(c: dict[str, Any], model: dict[str, Any]) -> dict[str, Any]:
+    kind = "aggregation"
+    t = _table(model, c["table"])
+    if t is None:
+        return _no(kind, f"The model has no table {c['table']}.")
+    for name, want in c["columns"].items():
+        col = _named(_items(t, "columns"), name)
+        if col is None:
+            return _no(kind, f"{c['table']} has no column {name}.")
+        alt = _dict(col.get("alternateOf"))
+        if not alt:
+            return _no(kind, f"{c['table']}[{name}] isn't an aggregation of another column (no alternateOf).")
+        base = alt.get("baseColumn")
+        if isinstance(base, str) and "." not in base and alt.get("baseTable"):
+            base = f"{alt['baseTable']}.{base}"
+        if not _ref_same(base, want["base"]):
+            return _no(kind, f"{c['table']}[{name}] stands for {base or 'no column'}; it should stand for {want['base']}.")
+        if str(alt.get("summarization") or "").casefold() != want["summarization"].casefold():
+            return _no(kind, f"{c['table']}[{name}] summarizes by {alt.get('summarization') or 'nothing'}; "
+                             f"it should be {want['summarization']}.")
+    return _ok(kind, f"{c['table']}'s {len(c['columns'])} aggregation columns map as they should.")
 
 
 def _relationship(c: dict[str, Any], model: dict[str, Any]) -> dict[str, Any]:
@@ -864,3 +1042,7 @@ def self_test(exercise_folder: Path, grading: Path, ex: dict[str, Any]) -> dict[
     return {"solution": grade((grading / SOLUTION_FILE).read_text(encoding="utf-8"), exercise_folder, ex),
             "wrong": {p.name: grade(p.read_text(encoding="utf-8"), exercise_folder, ex)
                       for p in sorted(grading.glob(WRONG_GLOB))}}
+
+
+_MODEL_CHECKS = {"hierarchy": _hierarchy, "perspective": _perspective, "synonyms": _synonyms,
+                 "field_parameter": _field_parameter, "aggregation": _aggregation}

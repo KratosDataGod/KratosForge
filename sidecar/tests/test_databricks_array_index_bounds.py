@@ -11,6 +11,7 @@ import pytest
 
 from fabric_desktop.engines import local_sql
 from fabric_desktop.engines.contract import CellRequest, SessionConfig
+from tests.cpu_time import gc_paused
 
 TABLE = ("CREATE TABLE q (a ARRAY<INT>, n INT, z INT, aa ARRAY<ARRAY<INT>>, am ARRAY<MAP<INT, STRING>>, "
          "m MAP<INT, STRING>); INSERT INTO q VALUES (array(7, 8), -1, 0, array(array(1, 2), array(3, 4)), "
@@ -107,10 +108,11 @@ def test_a_deep_index_chain_stays_linear(databricks):
         value = "aa"
         for _ in range(depth):
             value = f"array({value})"
-        start = time.thread_time()
-        got = databricks(f"SELECT {value}{'[z]' * depth}[z][z + 1] FROM q")
-        assert got == [[2]], got
-        return time.thread_time() - start
+        with gc_paused():  # tests/cpu_time.py: a collection isn't this work's time
+            start = time.thread_time()
+            got = databricks(f"SELECT {value}{'[z]' * depth}[z][z + 1] FROM q")
+            assert got == [[2]], got
+            return time.thread_time() - start
     took(2)
     # the best of three each: one slow read on a loaded CI runner failed a single run (RM, #3865's compat job: 1.79 s
     # against 6 x 0.06 s). The 0.05 s floor stays, so a quadratic read (9 times) still fails

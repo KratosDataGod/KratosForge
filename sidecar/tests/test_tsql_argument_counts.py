@@ -18,6 +18,7 @@ from sqlglot.dialects.tsql import TSQL
 
 from fabric_desktop.localdata import LocalData, tsql
 from fabric_desktop.localdata import tsql_arity, tsql_errors
+from tests.cpu_time import gc_paused
 
 DOCS = "https://learn.microsoft.com/en-us/sql/t-sql/functions/"
 
@@ -180,9 +181,10 @@ def test_the_count_check_stays_linear_with_nested_calls() -> None:
         tokens = nested(depth)
         times = []
         for _ in range(3):
-            start = time.thread_time()
-            tsql_arity.check(tokens)
-            times.append(time.thread_time() - start)
+            with gc_paused():  # tests/cpu_time.py: a collection isn't this work's time
+                start = time.thread_time()
+                tsql_arity.check(tokens)
+                times.append(time.thread_time() - start)
         return min(times)
 
     # 4x the depth takes about 4x the time when linear and 16x when quadratic. A ratio, not a time limit: a

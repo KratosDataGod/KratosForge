@@ -13,6 +13,7 @@ import pytest
 from fabric_desktop import sql
 from fabric_desktop.engines import local_sql
 from fabric_desktop.engines.contract import CellRequest, SessionConfig
+from tests.cpu_time import gc_paused
 
 TABLE = "CREATE TABLE t (a ARRAY<INT>, k INT); INSERT INTO t VALUES (array(1, 2, 3), 2)"
 
@@ -62,8 +63,9 @@ def test_nesting_grows_the_sql_linearly(call):
         # Thread CPU time, so other suites sharing the runner's CPU don't count (WR-949).
         times = []
         for _ in range(3):
-            start = time.thread_time()
-            written(depth)
-            times.append(time.thread_time() - start)
+            with gc_paused():  # tests/cpu_time.py: a collection isn't this work's time
+                start = time.thread_time()
+                written(depth)
+                times.append(time.thread_time() - start)
         return min(times)
     assert fastest(20) < max(fastest(5), 0.05) * 9

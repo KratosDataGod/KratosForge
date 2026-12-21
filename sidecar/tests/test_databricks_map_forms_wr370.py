@@ -18,6 +18,7 @@ import pytest
 
 from fabric_desktop.engines import local_sql
 from fabric_desktop.engines.contract import CellRequest, SessionConfig
+from tests.cpu_time import gc_paused
 
 TABLE = ("CREATE TABLE t (id INT, m MAP<STRING, INT>); INSERT INTO t VALUES "
          "(1, map('a', 1, 'b', 2)), (2, map()), (3, NULL)")
@@ -88,9 +89,10 @@ def test_nested_sizes_grow_linearly(run, kind):
     def fastest(depth: int) -> float:  # the rewrite's own (Python) time, best of three: a slow runner adds time
         times = []
         for _ in range(3):
-            start = time.thread_time()
-            assert run(_nested(kind, depth)) == [[1]]
-            times.append(time.thread_time() - start)
+            with gc_paused():  # tests/cpu_time.py: a collection isn't this work's time
+                start = time.thread_time()
+                assert run(_nested(kind, depth)) == [[1]]
+                times.append(time.thread_time() - start)
         return min(times)
     # 4x the depth: about 4x the time when linear, 16x when quadratic, and far more when it doubles per level
     assert fastest(8) < max(fastest(2), 0.05) * 9

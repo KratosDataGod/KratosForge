@@ -38,11 +38,12 @@ _CALLS = (exp.Case, exp.If, exp.Coalesce, exp.Nvl2, exp.Greatest, exp.Least)
 _SETS = (exp.Union, exp.Intersect, exp.Except)
 _WHOLE = {_T.TINYINT: 3, _T.SMALLINT: 5, _T.INT: 10, _T.BIGINT: 20}
 _TEXT = {_T.VARCHAR, _T.TEXT, _T.CHAR, _T.NCHAR, _T.NVARCHAR}
-_SPARK_NAMES = {"text": "STRING", "bool": "BOOLEAN", "binary": "BINARY", "date": "DATE", "timestamp": "TIMESTAMP",
+_SPARK_NAMES = {"days": "INTERVAL DAY", "text": "STRING", "bool": "BOOLEAN", "binary": "BINARY", "date": "DATE", "timestamp": "TIMESTAMP",
                 "double": "DOUBLE", "float": "FLOAT"}
 
 # A value's kind: ("null",), ("int", digits), ("decimal", p, s), ("double",), ("float",), ("text",), ("bool",),
-# ("binary",), ("date",), ("timestamp",), ("complex", name) for an array, map or struct. None: one this module
+# ("binary",), ("date",), ("timestamp",), ("days",) for a date minus a date, ("complex", name) for an array, map or
+# struct. None: one this module
 # can't tell, which leaves the call as it was.
 Kind = tuple[Any, ...]
 
@@ -92,6 +93,8 @@ def wider(a: Kind, b: Kind, ansi: bool = False) -> Kind | None:
         return ("timestamp",)
     if "text" in (a[0], b[0]):
         other = b if a[0] == "text" else a
+        if other[0] == "days":
+            return None  # an interval and text: Databricks SQL stops (Spark SQL's is left, _days_beside_text)
         if ansi:
             return _ANSI_FROM_TEXT.get(other[0], other)
         return None if other[0] in ("bool", "binary") else ("text",)
@@ -112,6 +115,7 @@ def _wider_all(kinds: list[Kind], ansi: bool = False) -> Kind | None:
 
 
 def _kind(node: exp.Expr, copies: dict[int, exp.Expr]) -> Kind | None:
+    outer = node  # a rewrite typed by itself is a parenthesis whose copy holds its type (_keep_written_types)
     while isinstance(node, exp.Paren):
         node = node.this
     if _KEY in node.meta:  # a call typed here already: its Spark type, not the one sqlglot gave it
@@ -129,7 +133,10 @@ def _kind(node: exp.Expr, copies: dict[int, exp.Expr]) -> Kind | None:
         if "." in text:
             return ("decimal", *found)
         return ("int", 10 if abs(int(text)) < 2 ** 31 else 20)
-    copy = copies.get(id(node))
+    copy = copies.get(id(node), copies.get(id(outer)))
+    if isinstance(copy, exp.Sub) and all(isinstance(o.type, exp.DataType) and o.type.this == _T.DATE
+                                         for o in (copy.this, copy.expression)):
+        return ("days",)  # a date minus a date: Spark's INTERVAL DAY, where sqlglot typed it a DATE (WR-1146)
     kind = copy.type if copy is not None else None
     if not isinstance(kind, exp.DataType):
         return None
@@ -164,7 +171,15 @@ def _values(node: exp.Expr) -> list[exp.Expr]:
 
 def _converted(value: exp.Expr, have: Kind, want: Kind) -> exp.Expr:
     """``value`` (of kind ``have``) as Spark casts it to ``want``."""
-    from .sql import _with_args, spark_decimal_cast, spark_double_cast, spark_integer_cast, spark_text_cast
+    from .sql import (_with_args, spark_ansi_date_cast, spark_boolean_cast, spark_decimal_cast, spark_double_cast,
+                      spark_integer_cast, spark_text_cast, spark_timestamp_cast)
+    if have[0] == "text" and want[0] in ("date", "timestamp", "bool"):
+        # Databricks SQL (ANSI): a STRING column beside a date, timestamp or boolean takes its type, cast as Spark
+        # casts text, so text that isn't one stops (CAST_INVALID_INPUT) where DuckDB answered with text (WR-1147)
+        to = (spark_ansi_date_cast(_LAMBDA) if want[0] == "date"
+              else spark_timestamp_cast(_LAMBDA, "TIMESTAMP", "ansi") if want[0] == "timestamp"
+              else spark_boolean_cast(_LAMBDA, "ansi"))
+        return exp.paren(_with_args(f"(LIST_TRANSFORM([fj_arg0], {_LAMBDA} -> {to}))[1]", [cast(Any, value)]))
     if have[0] == "text" and want[0] in ("int", "double", "decimal"):
         # Databricks SQL (ANSI): Spark's CAST of the text, which stops on '2.5' as a BIGINT and on 'x', where
         # DuckDB's rounded 2.5 to 3; read once, through a lambda (WR-933)
@@ -190,11 +205,18 @@ def _needs(have: Kind, want: Kind) -> bool:
     """Whether DuckDB's own type for a value of kind ``have`` among ``want`` differs from Spark's."""
     if have[0] == "null" or have == want:
         return False
-    if want[0] == "text" or (have[0] == "text" and want[0] in ("int", "double", "decimal")):
-        return True
+    if want[0] == "text" or (have[0] == "text" and want[0] in ("int", "double", "decimal", "date", "timestamp",
+                                                                "bool")):
+        return True  # text takes a date's, a timestamp's or a boolean's type only with ANSI on (wider)
     if want[0] == "decimal":
         return have[0] in ("int", "decimal")
     return want[0] == "double" and have[0] in ("decimal", "float")
+
+
+def _days_beside_text(kinds: list[Kind]) -> bool:
+    """A date minus a date (an INTERVAL DAY in Spark) beside text: Spark SQL writes it as Spark's interval text,
+    which isn't written here, so it's left as it was (known limitation)."""
+    return any(k[0] == "days" for k in kinds) and any(k[0] == "text" for k in kinds)
 
 
 def _complex_mix(kinds: list[Kind]) -> bool | None:
@@ -223,6 +245,21 @@ def _no_one_type(what: str, kinds: list[Kind]) -> Refused:
                    "one type first, such as CAST(value AS STRING).")
 
 
+def _keep_written_types(copy: exp.Expr) -> None:
+    """A value an earlier rewrite typed itself (CAST(i AS SMALLINT) written out as Spark casts, a TYPEOF CASE
+    sqlglot can't type) keeps that type, as a CAST around it in the typed copy; innermost first. Its mark moves
+    to the CAST, so its kind is the cast's (WR-1148: SMALLINT beside true answered)."""
+    from .spark_complex import TYPED
+    for node in reversed(list(copy.walk())):
+        if node.meta.get(TYPED) and isinstance(node.type, exp.DataType) and node.parent is not None:
+            inner = node.copy()
+            key = inner.meta.pop(_KEY, None)
+            typed = exp.Cast(this=inner, to=node.type.copy())
+            if key is not None:
+                typed.meta[_KEY] = key
+            node.replace(typed)
+
+
 def spark_branch_types(statement: exp.Expr, conn: Any, schema: MappingSchema | None = None,
                        ansi: bool = False) -> exp.Expr:
     """``statement`` with Spark's result types for the query's own CASE, if, coalesce, nvl2, UNION, INTERSECT
@@ -245,6 +282,7 @@ def spark_branch_types(statement: exp.Expr, conn: Any, schema: MappingSchema | N
             value.meta[_KEY] = i
         copy = qualify(statement.copy(), schema=schema, dialect="spark", validate_qualify_columns=False,
                        quote_identifiers=False, identify=False, expand_stars=False)
+        _keep_written_types(copy)
         annotate_types(copy, schema=schema, dialect="spark")
         by_mark = {n.meta[_KEY]: n for n in copy.walk() if _KEY in n.meta}
         copies = {id(v): by_mark[i] for i, v in enumerate(values) if i in by_mark}
@@ -284,7 +322,7 @@ def _call_types(node: exp.Expr, copies: dict[int, exp.Expr], ansi: bool = False)
         return
     known = cast(list[Kind], kinds)
     mix = _complex_mix(known)
-    if mix is None:
+    if mix is None or (not ansi and _days_beside_text(known)):
         return
     if mix:  # in spark_coercion's words, which some calls reach first (nvl, CASE with a map: not all of them)
         raise _no_one_type(_CALL_WORDS[type(node)], known)
@@ -293,7 +331,8 @@ def _call_types(node: exp.Expr, copies: dict[int, exp.Expr], ansi: bool = False)
             k[0] not in ("text", "null") for k in known):
         want = None  # greatest and least widen without turning text into another type or the other way round
     if want is None:
-        if ansi:  # spark_coercion refuses it with Databricks' own error code (WR-979)
+        if ansi and not any(k[0] == "days" for k in known):  # spark_coercion refuses it with Databricks' own
+            # error code (WR-979); it doesn't type a date minus a date, refused here
             return
         raise _refuse(_CALL_NAMES[type(node)], known)
     for value, have in zip(_values(node), known, strict=True):
@@ -343,11 +382,11 @@ def _set_types(node: exp.SetOperation, copies: dict[int, exp.Expr], nested: bool
             widened.append(None)
             continue
         mix = _complex_mix([a, b])
-        if mix is None:
+        if mix is None or (not ansi and _days_beside_text([a, b])):
             widened.append(None)
             continue
         want = None if mix else wider(a, b, ansi)
-        if want is None and ansi and not mix and "text" in (a[0], b[0]):
+        if want is None and ansi and not mix and "text" in (a[0], b[0]) and "days" not in (a[0], b[0]):
             # text beside another type: spark_coercion gives it ANSI's type (WR-987); other mixes Spark has no
             # type for stop here as in Spark SQL, as Databricks stops on them (true UNION 1, WR-1083)
             widened.append(None)

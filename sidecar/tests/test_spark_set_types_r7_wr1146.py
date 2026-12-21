@@ -1,0 +1,126 @@
+"""Fuzz round 7, set operation and call types (WR-1146..1149, WR-1160). Answers are PySpark 3.5.5's (ANSI off for
+Spark SQL, on for Databricks SQL), over t (id INT, i INT, m DECIMAL(10,2), d DOUBLE, s STRING, dt DATE).
+
+- WR-1146: Databricks answered m UNION true and m UNION dt - dt (sqlglot typed a date minus a date as a DATE; it is
+  Spark's INTERVAL DAY), and coalesce(dt - dt, 'x'), where Spark stops.
+- WR-1147: Databricks gave a STRING column beside a date, a timestamp or a boolean as text; ANSI casts the text to
+  that type, so 'é1' stops (CAST_INVALID_INPUT).
+- WR-1148: CAST(i AS SMALLINT) UNION true answered: a cast written out as Spark casts (a TYPEOF CASE) went untyped.
+- WR-1149: Spark SQL wrote an interval beside concat(s, 'x') or upper(s) as DuckDB's '2 months', not Spark's text.
+- WR-1160: CAST(d AS FLOAT) UNION 1.5 stayed a FLOAT; Spark widens a FLOAT beside a decimal to a DOUBLE.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from fabric_desktop.engines import local_sql
+from fabric_desktop.engines.contract import CellRequest, SessionConfig
+
+SETUP = ("CREATE OR REPLACE TEMP VIEW t AS SELECT * FROM VALUES (1, 7, CAST(2.50 AS DECIMAL(10,2)), 0.1D, 'é1', "
+         "DATE'2024-01-02') AS v(id, i, m, d, s, dt)")
+
+
+@pytest.fixture(scope="module")
+def session():
+    session = local_sql.DuckDBSession(SessionConfig("nb"))
+    for dialect in ("spark", "databricks"):
+        assert session.execute(CellRequest(SETUP, "sql", dialect)).status == "ok"
+    yield session
+    session.close()
+
+
+def _query(session, sql, dialect):
+    result = session.execute(CellRequest(sql, "sql", dialect))
+    output = result.outputs[-1] if result.outputs else {}
+    if result.status != "ok":
+        return "error: " + str(output.get("evalue") or output.get("text"))
+    return [[None if v is None else str(v) for v in row] for row in output["rows"]]
+
+
+def _stops(got, code):
+    assert isinstance(got, str) and got.startswith("error") and code in got, got
+    assert "Conversion Error" not in got and "Binder Error" not in got, got
+
+
+@pytest.mark.parametrize("dialect", ["spark", "databricks"])
+@pytest.mark.parametrize("sql", [
+    "SELECT CAST(i AS SMALLINT) AS r FROM t UNION ALL SELECT true",
+    "SELECT CAST(i AS BIGINT) AS r FROM t UNION ALL SELECT true",
+    "SELECT CAST(i AS TINYINT) AS r FROM t UNION ALL SELECT true",
+    "SELECT m AS r FROM t UNION ALL SELECT dt - dt FROM t",
+    "SELECT 1 AS r UNION ALL SELECT dt - dt FROM t",
+])
+def test_a_number_beside_a_boolean_or_a_date_difference_stops(session, sql, dialect):
+    _stops(_query(session, sql, dialect), "INCOMPATIBLE_COLUMN_TYPE")
+
+
+def test_the_refusal_names_a_date_difference_as_an_interval(session):
+    got = _query(session, "SELECT m AS r FROM t UNION ALL SELECT dt - dt FROM t", "databricks")
+    assert "INTERVAL DAY" in got and "DATE)" not in got, got
+
+
+@pytest.mark.parametrize("sql, code", [
+    ("SELECT dt AS r FROM t UNION ALL SELECT s FROM t", "CAST_INVALID_INPUT"),
+    ("SELECT s AS r FROM t UNION ALL SELECT dt FROM t", "CAST_INVALID_INPUT"),
+    ("SELECT CAST(dt AS TIMESTAMP) AS r FROM t UNION ALL SELECT s FROM t", "CAST_INVALID_INPUT"),
+    ("SELECT true AS r UNION ALL SELECT s FROM t", "CAST_INVALID_INPUT"),
+    ("SELECT coalesce(s, true) FROM t", "CAST_INVALID_INPUT"),
+    ("SELECT INTERVAL '2' MONTH AS r UNION ALL SELECT concat(s, 'x') FROM t", "INCOMPATIBLE_COLUMN_TYPE"),
+    ("SELECT INTERVAL '2' MONTH AS r UNION ALL SELECT upper(s) FROM t", "INCOMPATIBLE_COLUMN_TYPE"),
+    ("SELECT dt - dt AS r FROM t UNION ALL SELECT 'x'", "INCOMPATIBLE_COLUMN_TYPE"),
+    ("SELECT coalesce(dt - dt, 'x') FROM t", "DATATYPE_MISMATCH"),
+])
+def test_databricks_text_beside_another_type_takes_it_or_stops(session, sql, code):
+    _stops(_query(session, sql, "databricks"), code)
+
+
+@pytest.mark.parametrize("sql, want", [
+    ("SELECT dt AS r FROM t UNION ALL SELECT '2024-05-06'", [["2024-01-02"], ["2024-05-06"]]),
+    ("SELECT CAST(r AS STRING) FROM (SELECT dt AS r FROM t UNION ALL SELECT '2024-05-06')",
+     [["2024-01-02"], ["2024-05-06"]]),
+    ("SELECT typeof(r) FROM (SELECT dt AS r FROM t UNION ALL SELECT concat('2024-05-0', '6')) LIMIT 1", [["date"]]),
+    ("SELECT coalesce(dt, s) FROM t", [["2024-01-02"]]),
+])
+def test_databricks_text_that_is_the_type_answers_as_it(session, sql, want):
+    assert _query(session, sql, "databricks") == want
+
+
+@pytest.mark.parametrize("sql, want", [
+    ("SELECT dt AS r FROM t UNION ALL SELECT s FROM t", [["2024-01-02"], ["é1"]]),
+    ("SELECT INTERVAL '2' MONTH AS r UNION ALL SELECT concat(s, 'x') FROM t", [["INTERVAL '2' MONTH"], ["é1x"]]),
+    ("SELECT INTERVAL '2' MONTH AS r UNION ALL SELECT upper(s) FROM t", [["INTERVAL '2' MONTH"], ["É1"]]),
+    ("SELECT INTERVAL '2' MONTH AS r UNION ALL SELECT s FROM t", [["INTERVAL '2' MONTH"], ["é1"]]),
+])
+def test_spark_sql_text_beside_another_type_is_text_as_spark_writes_it(session, sql, want):
+    assert _query(session, sql, "spark") == want
+
+
+@pytest.mark.parametrize("dialect", ["spark", "databricks"])
+@pytest.mark.parametrize("sql", [
+    "SELECT typeof(r) FROM (SELECT CAST(d AS FLOAT) AS r FROM t UNION ALL SELECT 1.5)",
+    "SELECT typeof(r) FROM (SELECT CAST(d AS FLOAT) AS r FROM t UNION ALL SELECT m FROM t)",
+])
+def test_a_float_beside_a_decimal_is_a_double(session, sql, dialect):
+    assert _query(session, sql, dialect) == [["double"], ["double"]]
+
+
+@pytest.mark.parametrize("dialect", ["spark", "databricks"])
+def test_intersect_and_except_name_themselves(session, dialect):
+    got = _query(session, "SELECT INTERVAL '1' DAY AS r EXCEPT SELECT 1", dialect)
+    assert got.startswith("error: EXCEPT can't take"), got
+
+
+def test_databricks_intersect_with_text_names_intersect(session):
+    got = _query(session, "SELECT INTERVAL '1' DAY AS r INTERSECT SELECT 'x'", "databricks")
+    assert got.startswith("error: INTERSECT can't take"), got
+
+
+@pytest.mark.parametrize("dialect", ["spark", "databricks"])
+@pytest.mark.parametrize("sql, want", [
+    ("SELECT CAST(i AS SMALLINT) AS r FROM t UNION ALL SELECT CAST(2 AS SMALLINT)", [["7"], ["2"]]),
+    ("SELECT dt - dt AS r FROM t UNION ALL SELECT NULL", [["0"], [None]]),
+    ("SELECT CAST(dt - dt AS STRING) FROM t", [["INTERVAL '0' DAY"]]),
+])
+def test_values_with_one_type_still_answer(session, sql, want, dialect):
+    assert _query(session, sql, dialect) == want

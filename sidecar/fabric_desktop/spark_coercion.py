@@ -155,7 +155,8 @@ def _set_groups(node: exp.SetOperation) -> list[tuple[list[exp.Expr], str, str, 
     for i in range(width):
         values = [s.expressions[i].unalias() for s in selects]
         if _written_interval(values) or _written_text_mix(values):
-            found.append((values, _SET, "UNION", "INCOMPATIBLE_COLUMN_TYPE", False))
+            word = "INTERSECT" if isinstance(node, exp.Intersect) else "EXCEPT" if isinstance(node, exp.Except) else "UNION"
+            found.append((values, _SET, word, "INCOMPATIBLE_COLUMN_TYPE", False))  # Spark names the operation
     return found
 
 
@@ -843,8 +844,24 @@ def _type_columns(statement: exp.Expr, conn: Any, schema: MappingSchema | None,
         gid, index = node.meta[_KEY][:2]
         if gid in groups and groups[gid].get(index) is None:  # a call ``codes`` left out isn't typed (WR-396)
             groups[gid][index] = _spark_type(node)
+            if groups[gid][index] is None and _typed_text(node):
+                groups[gid][index] = ("string",)  # concat(s, 'x'), upper(s): text however it's written (WR-1149)
             if groups[gid][index] is None and node.find_ancestor(exp.Lambda) is not None:
                 groups[gid][index] = _lambda_value_type(node, seen)
+
+
+def _typed_text(node: exp.Expr) -> bool:
+    """sqlglot typed ``node`` (in the typed copy) as text: a call such as concat or upper, which _spark_type leaves
+    untyped, or a rewrite that marked its SQL as text (upper's, initcap's). Only text is read this way: sqlglot's
+    other types for calls aren't always Spark's."""
+    from .spark_builtins_sql import _TEXT_KEY
+    if node.unnest().meta.get(_TEXT_KEY):
+        return True
+    if node.find_ancestor(exp.Lambda) is not None:
+        return False  # a lambda's variable is untyped, so sqlglot's text for reverse(x) there may be an array's
+    return isinstance(node.type, exp.DataType) and node.type.this in (
+        exp.DataType.Type.VARCHAR, exp.DataType.Type.TEXT, exp.DataType.Type.CHAR, exp.DataType.Type.NVARCHAR,
+        exp.DataType.Type.NCHAR)
 
 
 def _lambda_value_type(node: exp.Expr, seen: dict[int, Any]) -> Type | None:

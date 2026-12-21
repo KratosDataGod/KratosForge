@@ -780,13 +780,32 @@ class MetaMixin:
             results = engine.run_many(names, backfill=backfill)
         out = [r.to_dict() for r in results]
         self._after_run(project, env, store, out)  # type: ignore[attr-defined]
-        lineage_push.send(project, env, store, out)  # off until the environment sets openlineage_url
+        # Off until the environment sets openlineage_url; recorded in this app's audit trail (WR-450).
+        lineage_push.send(project, env, store, out, audit=getattr(self, "lineage_audit", None) or getattr(self, "audit", None))
         return out
 
     def meta_runs(self, env: str = "dev", limit: int = 100) -> list[dict[str, Any]]:
         project = self._project()
         log = self._store(project, env).meta("run_log").reverse()
         return [r | {"ran_on": ran_on(r)} for r in _json_rows(log, limit)]
+
+    def meta_runs_by_entity(self, env: str = "dev", per_entity: int = 20) -> list[dict[str, Any]]:
+        """Each entity's runs an evaluation needs (workloads/evaluate.py), newest first: its newest
+        ``per_entity`` runs that ended with a verdict, its newest run, and its newest ok and
+        needs_decision runs wherever they are. Other entities' runs, however many, crowd none out."""
+        project = self._project()
+        log = self._store(project, env).meta("run_log").reverse()
+        status = pl.col("status")
+        verdict = status.is_in(["ok", "failed", "needs_decision"]).fill_null(False)
+
+        def first(when: pl.Expr) -> pl.Expr:
+            when = when.fill_null(False)
+            return when & (when.cast(pl.Int64).cum_sum().over("entity") == 1)
+
+        keep = ((verdict & (verdict.cast(pl.Int64).cum_sum().over("entity") <= per_entity))
+                | (pl.int_range(pl.len()).over("entity") == 0)
+                | first(status == "ok") | first(status == "needs_decision"))
+        return [r | {"ran_on": ran_on(r)} for r in _json_rows(log.filter(keep), log.height)]
 
     def meta_run_detail(self, run_id: str, env: str = "dev") -> dict[str, Any]:
         project = self._project()

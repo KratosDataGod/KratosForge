@@ -377,6 +377,24 @@ jobs:
       # sidecar/mypy-baseline/ records, one JSON file per source file (hundreds predate the check).
       - run: python ../.github/scripts/mypy_ratchet.py
 
+  docs-preflight:
+    # A preflight batch also runs the Docs workflow's build checks. docs.yml runs only on main and on pull
+    # requests that touch docs/, so PRs that each pass could still turn main's Docs build red together
+    # (a story-ids.json one PR changes and docs/ checks read). Same steps as docs.yml's build job, kept in
+    # step by test_preflight_docs.py; nothing is uploaded or published. Pull requests and main skip it.
+    if: github.event_name == 'push' && github.ref != 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - run: "pip install --only-binary=:all: --require-hashes -r .github/requirements/zensical.txt"
+      - run: zensical build --clean
+      - run: python docs/product/tools/product_data.py check
+      - run: python docs/product/operations/tools/queues.py check
+      - run: python -m unittest discover -s docs/product/operations/tools -p "test_*.py"
+
   secrets:
     # Something that looks like a secret (a token, a key, a password in a connection string) fails the
     # build unless .secrets.baseline lists it as reviewed (.github/scripts/secret_scan.py, detect-secrets).

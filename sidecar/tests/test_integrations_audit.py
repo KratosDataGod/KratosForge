@@ -384,7 +384,7 @@ def test_an_approved_call_with_arguments_nested_thousands_deep_is_recorded_befor
                             lambda s, c, **a: seen.append([x["outcome"] for x in lines(store)]) or {"ok": True},
                             read_only=False, approval="always", needs_service=False))
     client, _ = store.add_client("Codex", grants=["EXECUTE_LOCAL_CODE"])
-    approve_first(store)
+    # No approver: the call is refused before it asks, and an approver left polling would outlive this test.
     # Nested past core.MAX_DEPTH, the call is refused before it is approved or run, and the refusal is recorded.
     with pytest.raises(IntegrationError) as exc:
         reg.invoke(None, "ext_deep", {"code": "x", "options": deep}, ctx(client["id"]))
@@ -395,8 +395,7 @@ def test_an_approved_call_with_arguments_nested_thousands_deep_is_recorded_befor
         def broken(*a, err=error, **k):
             raise err
         reg.audit = broken
-        approve_first(store)
         with pytest.raises(IntegrationError) as exc:
             reg.invoke(None, "ext_deep", {"code": "x", "options": deep}, ctx(client["id"]))
         assert exc.value.code == "invalid_input"
-    assert seen == []  # the handler never ran
+    assert seen == [] and store.approvals("pending") == []  # the handler never ran, and no one was asked

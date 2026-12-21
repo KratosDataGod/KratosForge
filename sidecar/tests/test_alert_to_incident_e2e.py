@@ -75,7 +75,7 @@ def app(svc, monkeypatch):  # noqa: F811 - the fixture imported above
     logs = {uri(STALE): Log([(31, 500)] * 3 + [(30, 500)]), uri(OTHER): Log([(1, 500)] * 3)}
     monkeypatch.setattr(dataops_service, "DeltaTable", lambda u, version=None, storage_options=None: logs[u].open(version))
     loaded = (dt.datetime.now().astimezone() - dt.timedelta(hours=30)).isoformat()
-    monkeypatch.setattr(svc, "meta_runs", lambda env, limit: [
+    monkeypatch.setattr(svc, "meta_runs_by_entity", lambda env, limit: [
         {"entity": STALE, "status": "ok", "run_id": "r1", "started_at": loaded, "message": ""}])
     teams = Teams()
     monkeypatch.setattr("fabric_desktop.platform_notify_service.post_teams", teams)

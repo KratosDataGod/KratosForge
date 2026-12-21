@@ -486,16 +486,29 @@ class DuckDBSession(_SqlSession):
             from ..databricks_builtins_sql import ansi_float_widening
             # WR-983: a FLOAT / 2, + 1.5 or = 0.1 is a DOUBLE in Spark SQL too
             statements = [ansi_float_widening(s, self._con, ansi=False) for s in statements]
+            from ..spark_branch_types import spark_branch_types
+            # WR-995: CASE, if, coalesce and nvl take Spark's one type for their values, as a notebook's spark.sql
+            # does (sql._decimal_types): a number and a STRING column are text, where DuckDB stopped
+            statements = [spark_branch_types(s, self._con) for s in statements]
         try:
             # Spark's (and Databricks') decimal result types, from the session's tables as they are now: a
             # table the same cell creates isn't there yet, so a statement reading it keeps DuckDB's types
             return ";\n".join(sql.duckdb_sql(self._spark_types(spark_decimal_types(
-                spark_coercions(s, self._con, codes=None if dialect == "spark" else ANSI_ALIKE,
+                spark_coercions(self._branch_types(s, dialect), self._con, codes=None if dialect == "spark" else ANSI_ALIKE,
                                 ansi=dialect == "databricks"), self._con,
                 ansi=dialect == "databricks"),
                 dialect)) for s in statements)
         except ValueError as exc:
             raise Unsupported(_databricks_wording(str(exc)) if dialect == "databricks" else str(exc)) from None
+
+    def _branch_types(self, statement: Any, dialect: str) -> Any:
+        """Databricks SQL's (ANSI) result types for CASE, if, coalesce and nvl2 with text among numbers: a BIGINT
+        or a DOUBLE, the text cast as Spark casts it, where DuckDB kept the number's own type and rounded '2.5'
+        to 3 (WR-933). Spark SQL here keeps DuckDB's, as before."""
+        if dialect != "databricks":
+            return statement
+        from ..spark_branch_types import spark_branch_types
+        return spark_branch_types(statement, self._con, ansi=True)
 
     def _read_volumes(self, statements: list[Any]) -> list[Any]:
         """read_files('/Volumes/...') and csv.`/Volumes/...` read now, each as a table of this cell's own; the

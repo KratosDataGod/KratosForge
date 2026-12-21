@@ -43,7 +43,8 @@ _LOCAL = "local engine"
 # Test modules whose GAPS list (case, T-SQL, SQL Server's documented first cell) counts as value checks
 _GAP_MODULES = ("test_tsql_loud_gaps", "test_tsql_from_parts", "test_tsql_isdate", "test_tsql_soundex",
                 "test_tsql_date_bucket", "test_tsql_clock", "test_tsql_window_values",
-                "test_tsql_grouping_values")
+                "test_tsql_grouping_values", "test_tsql_math_values", "test_tsql_statement_values",
+                "test_tsql_unique_values")
 _RESET = ("DROP VIEW IF EXISTS dbo.v; DROP TABLE IF EXISTS dbo.t; DROP TABLE IF EXISTS dbo.t2; "
           "DROP TABLE IF EXISTS dbo.t3; DROP TABLE IF EXISTS dbo.t_copy; "
           "CREATE TABLE dbo.t AS SELECT * FROM (VALUES (1, 2, 'x'), (2, 3, 'y')) v(a, b, s)")

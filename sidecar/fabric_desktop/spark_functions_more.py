@@ -168,9 +168,10 @@ _NOT_CSV_SCHEMA = ("from_csv()'s schema takes DDL text such as 'a INT, b STRING'
                    "{value!r}, so nothing ran. PySpark stops on it too ([NOT_COLUMN_OR_STR]). Write the schema as "
                    "DDL text.")
 _NOT_SCHEMA = ("{fn}()'s schema takes a DataType (such as StructType), DDL text such as 'a INT, b STRING' or a "
-               "Column, and this call gives it {value!r}, so nothing ran. Spark stops on it too.")
+               "Column, and this call gives it {value!r}, so nothing ran. Spark stops on it too. Pass a StructType "
+               "or DDL text.")
 _NOT_OPTIONS = ("{fn}()'s options takes a dict of option names and values, and this call gives it {value!r}, so "
-                "nothing ran. Spark stops on it too.")
+                "nothing ran. Spark stops on it too. Pass a dict, such as {{'sep': ';'}}.")
 
 
 def _ddl(fn_name: str, data_type: Any) -> str:
@@ -415,7 +416,8 @@ _HOF_PARAMS = {
 }
 _LAMBDA_ARGS = ("{fn}()'s {arg} takes a function of {allowed} argument(s), and this one takes {given}, so nothing "
                 "ran. Spark stops on it too.")
-_NOT_A_FUNCTION = "{fn}()'s {arg} takes a Python function, such as lambda x: x + 1, and this call gives it {value!r}."
+_NOT_A_FUNCTION = ("{fn}()'s {arg} takes a Python function, such as lambda x: x + 1, and this call gives it "
+                   "{value!r}, so nothing ran.")
 _NOT_A_COLUMN_BODY = ("{fn}()'s {arg} must give a Column, built from its arguments with Column methods and F "
                       "functions, and it gave {value!r}, so nothing ran. Spark stops on it too.")
 _lambda_names = iter(range(1 << 62))

@@ -113,7 +113,7 @@ ACTIONS: dict[str, str] = {
     "meta_model_ossie_import": "confirmed env",
     "meta_model_ossie_to_tmdl": "confirmed",
     "meta_model_semantic_view_save": "confirmed",
-    "side_by_side_start": "confirm_unknown confirm_writes",
+    "side_by_side_start": "confirm_name confirm_unknown confirm_writes",
     "wh_monitoring_build": "confirm",
     # Risk acknowledgements and overrides.
     "git_commit": "allow_secrets",

@@ -948,6 +948,43 @@ def is_benchmark(name: str, cells: list[dict[str, Any]]) -> bool:
     return True
 
 
+def writes(name: str, values: dict[str, Any]) -> list[str] | None:
+    """The tables benchmark notebook ``name`` writes with these parameter values, as ``schema.table`` (in a
+    lakehouse without schemas, ``schema_table``): TPC-H data writes each of TABLES into ``schema``, TPC-H benchmark
+    each chosen query's answer into ``output_schema``. None when the values don't say (side by side then asks
+    as for code it can't read)."""
+    if not parameters_ok(values):
+        return None
+    if name == DATA_NOTEBOOK:
+        schema, tables = values.get("schema"), values.get("TABLES")
+        if not isinstance(schema, str) or not isinstance(tables, list):
+            return None
+        return sorted(f"{schema}.{t}" for t in set(tables))
+    if name == BENCHMARK_NOTEBOOK:
+        schema, queries = values.get("output_schema"), values.get("queries")
+        if not isinstance(schema, str) or not isinstance(queries, list):
+            return None
+        return sorted(f"{schema}.q{n:02d}" for n in set(queries))
+    return None
+
+
+def schemaless_note(tables: list[str]) -> str:
+    """How the tables are named in a lakehouse created without schemas, where schema.table is schema_table."""
+    first = tables[0].replace(".", "_", 1) if tables else ""
+    return f"In a lakehouse without schemas they're named {first} and so on." if first else ""
+
+
+def parameter_values(name: str, cells: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The values benchmark notebook ``name``'s parameter cell assigns in ``cells`` (the code cell at the place
+    the benchmark has its parameter cell, as is_benchmark pairs them), or None when it can't be read."""
+    want = [c for c in notebooks().get(name, []) if c["type"] == "code"]
+    have = [c for c in cells if isinstance(c, dict) and c.get("type") != "markdown"]
+    at = next((i for i, w in enumerate(want) if "parameters" in ((w.get("meta") or {}).get("tags") or [])), None)
+    if at is None or at >= len(have):
+        return None
+    return _parameters(str(have[at].get("source") or ""))
+
+
 # Where a benchmark's tables go: a schema (or, in a lakehouse without schemas, a table-name prefix) whose name
 # starts with tpch for the data and bench for the answers, so a run never writes over tables like dbo.orders.
 _SCHEMA_PREFIX = {"schema": "tpch", "output_schema": "bench"}

@@ -848,6 +848,7 @@ class Service(NotebookBatchMixin, TrustMixin, AccessCacheMixin, LocalWritesMixin
         self._attach(lakehouse_ref)
         kernel = self.sessions.kernel(notebook)
         kernel.onelake_writes = self._onelake_writes(notebook)
+        kernel.prod_allowed = frozenset()  # no typed-name allowance reaches a cell run this way
         return kernel.run(code)
 
     # The app runs cells with start_cell, then polls: output shows while the cell runs, and

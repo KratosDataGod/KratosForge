@@ -195,10 +195,17 @@ class _Cell(ast.NodeVisitor):
         first = _const(node.args[0]) if node.args else None
         if isinstance(f, ast.Name) and f.id in ("exec", "eval", "globals", "locals", "vars"):
             self.out["dynamic"].append({"line": line, "text": f"{f.id}() can read or define any name"})
-        if attr == "write_table" and len(node.args) > 1 and _const(node.args[1]):
-            self.out["writes"].append({"kind": "table", "name": _table(_const(node.args[1]) or ""), "line": line})
-        elif attr == "saveAsTable" and first:
-            self.out["writes"].append({"kind": "table", "name": _table(first), "line": line})
+        if attr in ("write_table", "saveAsTable"):
+            # The table argument: write_table(data, table) or saveAsTable(table), or given by keyword.
+            at = 1 if attr == "write_table" else 0
+            arg = node.args[at] if len(node.args) > at else next(
+                (k.value for k in node.keywords if k.arg in ("table", "name")), None)
+            name = _const(arg) if arg is not None else None
+            if name:
+                self.out["writes"].append({"kind": "table", "name": _table(name), "line": line})
+            elif arg is not None:  # a name the code works out when it runs: a write reading can't name
+                self.out["computed_writes"].append({"line": line, "text": f"{attr}() writes a table whose name "
+                                                                          "is worked out when it runs"})
         elif attr in _READ_TABLE and first and (owner.endswith("lakehouse") or owner.endswith("read") or owner == "spark"):
             self.out["reads"].append({"kind": "table", "name": _table(first), "line": line})
         elif attr in _READ_FILE and first and first.startswith("Files"):
@@ -256,7 +263,7 @@ def _python(source: str) -> tuple[str | None, list[int]]:
 def analyze(source: str) -> dict[str, Any]:
     """What one cell defines, uses, reads, writes and changes, read from its code."""
     out: dict[str, Any] = {"parsed": True, "defines": [], "uses": [], "deferred": [], "reads": [], "writes": [],
-                           "effects": [], "dynamic": []}
+                           "effects": [], "dynamic": [], "computed_writes": []}
     code, lines = _python(source)
     cell = magics.cell(source)
     if cell.language == "sql":

@@ -70,6 +70,7 @@ function sqlRefKey(ref) {
 function openSqlQuery(ref) {
   sqlPracticePolicies = null;  // policies may have changed since the last visit
   if (!isPlatformRef(ref)) sqlPage.fabricRef = ref;  // what "Runs on" offers to go back to
+  if (!isPlatformRef(ref) && !isWarehouseRef(ref)) sqlRecentAdd(ref);  // Create > SQL query lists it (newsql.js)
   if (sqlRefKey(sqlPage.ref) !== sqlRefKey(ref)) {
     Object.assign(sqlPage, { ref, tabs: loadQueryTabs(ref), active: 0, tables: null, cols: {}, open: {}, pending: {},
       catalog: null, whOpen: null, whFocus: null, whFilter: "" });

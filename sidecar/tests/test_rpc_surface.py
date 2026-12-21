@@ -36,7 +36,6 @@ _FABRIC_GIT = "Fabric workspace Git (Git-native Phase 2): engine first, the item
 
 NO_UI_CALLER: dict[str, str] = {
     # PB-041: the deployment preview engine; Source control > Deploy calls it in the next PR (WR-530).
-    "deploy_preview": "PB-041 engine call; its Deploy tab (WR-530) comes in the next PR",
     # CP-011: the environment's cost, apart from savings. The approved Settings > Environment mockup has no cost panel.
     "cp_cost": "CP-011 engine call; its panel waits on a mockup (the CP-010 screen shows no cost)",
     # CP-015: the service registry and inventory. Its panel isn't in an approved mockup yet.
@@ -81,7 +80,6 @@ NO_UI_CALLER: dict[str, str] = {
     "optimize_share_local_runs": _LOCAL_RUNS,
     "meta_preflight": _NO_SCREEN,  # the PB-067 run dialog (#915, after a mockup) shows its estimate
     "fabric_item_support": _FABRIC_GIT,
-    "fabric_git_links": _FABRIC_GIT,  # the tab reads links through fabric_git_overview
     # Listed by QA-017 as having no screen.
     "platform_sources": _QA017,
 }

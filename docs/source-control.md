@@ -178,12 +178,26 @@ Linking and checking status change nothing in Fabric.
 - **Update from Git…** brings the workspace up to the commit in Git. It is the only action on this tab that changes Fabric. It shows a preview first: what changes in the workspace, what isn't touched, and workspace changes that weren't committed and may be lost. When items changed on both sides, you pick one choice for all of them: **Keep the workspace version** (Git's change isn't applied) or **Take the Git version** (the workspace's change is lost). Then tick **Let Fabric replace the workspace items listed above with the Git versions** and type the workspace's name. Before it starts, KratosForge checks the status again. If anything changed since the preview, it stops and shows the new list.
 - **Commit in Fabric** opens the workspace in Fabric. Committing the workspace's changes to Git happens in Fabric's own Source control panel.
 
+## Deploy (Preview)
+
+The **Deploy** tab shows exactly what a linked workspace would gain, change or lose if you deployed a folder of this repository to it, before anything moves. It only reads from Fabric. It never creates, changes or removes an item, writes no file on this PC and runs nothing from the repository. Deploy itself comes later, with its own confirm.
+
+- **The source** is a folder in the repository in the layout Fabric Git writes: one `Name.ItemType` folder per item, each with its `.platform` file. It is the same layout Microsoft's fabric-cicd deployer reads. The folder starts as the one the environment's link follows. Leave it empty for the whole repository. Uncommitted changes are read as they are on this PC, and the tab says so.
+- **To environment** lists the workspaces this repository is linked to on the **Fabric workspace** tab (Dev, Test or Prod). Link one there first.
+- **Parameters**: a `parameter.yml` at the folder's root, in fabric-cicd's format, changes values per environment before the compare. KratosForge applies `find_replace` (plain or regex, scoped by item type, item name or file path), `key_value_replace` (JSONPath, in JSON files) and `extend`, with the `$workspace.$id`, `$workspace.$name` and `$items.<Type>.<Name>.$id` values. `spark_pool`, `semantic_model_binding` and `$ENV:` values aren't applied yet, and the Checks list says so for each. Each regex rule has 20 seconds, and the preview 60 seconds for all of them.
+- **Preview** lists every item with what would happen to it: **New** (created), **Changed** (with each file's changes after parameters, under **See changes**), **The same**, **Only in the workspace** (it stays as it is, because deploying never removes an item), **Not supported** (Fabric's definition API doesn't carry the type) and **Not compared** (reading the workspace took too long).
+- **Checks** lists errors, warnings and notes, each with where and how to fix it: parameter.yml problems and rules that matched nothing, JSON and notebook files that don't parse, secrets left in the files after parameters, `$items` values that name an item that won't exist, and dependencies that point at another workspace or at nothing. An error means a deploy would refuse.
+- **Parameters for** the environment lists each rule that changed something, and **Every replacement, file by file** shows each one.
+- **Depends on** lists what each item needs, from the items' own files: a notebook's default lakehouse, a pipeline's notebooks and a report's semantic model, and whether that is already in the workspace or deployed first.
+
+The preview reads the workspace's items and the definitions of the items the folder also has. It counts as a read of Fabric only.
+
 ## What it doesn't do yet
 
 - Stage single lines of a file (whole files or blocks of changed lines only).
 - Create a pull request inside the app (it opens the service's page).
 - Rebase, cherry-pick, tags or submodules.
-- Connect a Fabric workspace to Git, or deploy between environments. Those are the next phases in the [Git integration plan](git-integration-plan.md).
+- Connect a Fabric workspace to Git, or deploy between environments (the **Deploy** tab previews a deploy only). Those are the next phases in the [Git integration plan](git-integration-plan.md).
 - It hasn't been tried with many Git servers and sign-in setups yet, which is why it is tagged **Preview**.
 
 Something went wrong? See [Troubleshooting: Source control](troubleshooting.md#source-control).

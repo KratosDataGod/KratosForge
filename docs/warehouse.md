@@ -247,7 +247,7 @@ Fabric shows a workspace Admin everyone's requests, and anyone else only their o
 
 **Stop** (Admins only, as Fabric allows only them to run `KILL`) ends the whole session and rolls back the work it hasn't committed. The confirm names the person, how long the session ran, and the queries waiting on it. Before `KILL` runs, the app reads the session again on a connection of its own, never the editor's. If the session has ended, nothing is stopped. If it now belongs to someone else, it isn't stopped. In a workspace marked Prod on this PC, you type the warehouse's name to confirm. While warehouse changes are turned off (Settings › SQL, or your organization's `sql_warehouse_writes` policy), the list still shows but has no **Stop**, and the engine refuses a stop before it connects. Every stop is written to this PC's audit log first, and if that line can't be written, nothing is stopped. This app's own query shows **Cancel in editor**, which opens the Query tab, because `KILL` can't stop the session that runs it.
 
-The view shows each request's `command` as Fabric gives it. Not yet checked on a tenant: whether that is the full statement text on a Fabric warehouse.
+The view shows each request's `command` as Fabric gives it. Whether that's the full statement text on a Fabric warehouse isn't checked on a tenant yet.
 
 ## Open in SSMS
 

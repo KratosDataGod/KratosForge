@@ -343,7 +343,7 @@ function whRunPanel(ref, actions) {
       h("td", {}, r.this_app ? "This app" : r.from),
       h("td", {}, action(r)))))));
   return h("div", {}, bar, own, off, error, table,
-    h("p", { class: "muted-text small" }, "Hover on a query to see its start time and wait type. Times are this PC's local time."));
+    h("p", { class: "muted-text small" }, "Hover over a query to see its start time and wait type. Times are this PC's local time."));
 }
 
 function whRunCancelInEditor() {

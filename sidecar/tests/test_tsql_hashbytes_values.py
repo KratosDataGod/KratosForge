@@ -118,11 +118,63 @@ def test_a_number_is_refused_in_tsqls_words(engine, sql, kind):
     "SELECT HASHBYTES('SHA2_256', CAST(s AS NVARCHAR(10))) FROM (VALUES ('a')) v(s)",
     "SELECT HASHBYTES('SHA1', CONVERT(NCHAR(5), s)) FROM (VALUES ('a')) v(s)",
     "SELECT HASHBYTES('MD5', (CAST(s AS NVARCHAR(MAX)))) FROM (VALUES ('a')) v(s)",
+    # nvarchar worked out from N'' text: T-SQL hashes UTF-16 even for ASCII, so each would be another hash (Second)
+    "SELECT HASHBYTES('MD5', N'a' + N'b')",
+    "SELECT HASHBYTES('MD5', 'a' + N'b')",
+    "SELECT HASHBYTES('MD5', CONCAT(N'a', N'b'))",
+    "SELECT HASHBYTES('MD5', UPPER(N'a'))",
+    "SELECT HASHBYTES('MD5', COALESCE(N'x', s)) FROM (VALUES ('a')) v(s)",
+    "SELECT HASHBYTES('MD5', CASE WHEN 1 = 1 THEN N'x' END)",
+    "SELECT HASHBYTES('MD5', ISNULL(NULL, N'x'))",
+    "SELECT HASHBYTES('MD5', REPLICATE(N'x', 2))",
+    "SELECT HASHBYTES('MD5', (SELECT N'x'))",
+    "SELECT HASHBYTES('MD5', NCHAR(65))",
 ])
 def test_national_text_worked_out_as_the_query_runs_is_refused(engine, sql):
     """T-SQL hashes its UTF-16 bytes; the local engine's text is UTF-8, so it would be another hash."""
     with pytest.raises(Exception, match="HASHBYTES of N'' text worked out as the query runs isn't mapped yet"):
         engine.execute(sql, dialect="tsql")
+
+
+@pytest.mark.parametrize("sql", [
+    "SELECT HASHBYTES('MD5', s) FROM (VALUES (N'x')) v(s)",
+    "WITH c AS (SELECT N'x' AS s) SELECT HASHBYTES('MD5', s) FROM c",
+    "SELECT HASHBYTES('MD5', q.s) FROM (SELECT N'x' AS s) q",
+    "SELECT HASHBYTES('MD5', s) FROM (SELECT CAST('x' AS NVARCHAR(5)) AS s) q",
+])
+def test_a_column_in_a_query_with_national_text_is_refused(engine, sql):
+    """The column may come from the N'' text through VALUES, a CTE or a subquery, which isn't followed here."""
+    with pytest.raises(Exception, match="HASHBYTES of a column, in a query that also has N'' text, isn't mapped yet"):
+        engine.execute(sql, dialect="tsql")
+
+
+@pytest.mark.parametrize("sql", [
+    "SELECT HASHBYTES('MD5', CAST(s AS VARCHAR(5))) FROM (VALUES (N'a')) v(s)",
+    "SELECT HASHBYTES('MD5', CAST(N'a' + N'' AS VARCHAR(5)))",
+    "SELECT HASHBYTES('MD5', N'a') + 0x00, HASHBYTES('MD5', s) FROM (VALUES ('a')) v(s)",
+])
+def test_national_text_cast_to_varchar_or_written_alone_is_hashed(engine, sql):
+    """A CAST to VARCHAR is a warehouse's UTF-8 text; N'' text written alone in another HASHBYTES is hashed here."""
+    assert str(bytes.fromhex(_MD5_A[2:])) in [str(v) for v in engine.execute(sql, dialect="tsql")["rows"][0]]
+
+
+@pytest.mark.parametrize("sql, kind", [
+    ("SELECT HASHBYTES('MD5', CAST('2024-01-01' AS DATE))", "date"),
+    ("SELECT HASHBYTES('MD5', CONVERT(DATETIME2, '2024-01-01'))", "datetime2"),
+    ("SELECT HASHBYTES('MD5', CAST('12:00' AS TIME))", "time"),
+    ("SELECT HASHBYTES('MD5', CAST(NEWID() AS UNIQUEIDENTIFIER))", "uniqueidentifier"),
+])
+def test_a_date_or_guid_is_refused_in_tsqls_words(engine, sql, kind):
+    with pytest.raises(Exception, match=f"Argument data type {kind} is invalid for argument 2 of hashbytes function"):
+        engine.execute(sql, dialect="tsql")
+
+
+def test_plus_joins_a_hash_with_bytes(engine):
+    """T-SQL's + joins two varbinary values."""
+    sql = "SELECT HASHBYTES('MD5', 'a') + 0x00 + HASHBYTES('MD5', 'a'), DATALENGTH(HASHBYTES('MD5', 'a') + 0x00)"
+    row = engine.execute(sql, dialect="tsql")["rows"][0]
+    md5 = bytes.fromhex(_MD5_A[2:])
+    assert row == [str(md5 + b"\x00" + md5), 17]
 
 
 @pytest.mark.parametrize("sql", [

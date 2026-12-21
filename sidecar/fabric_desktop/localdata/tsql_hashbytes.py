@@ -7,8 +7,11 @@ UTF-16 (the page's example hashes an ``nvarchar`` 'This is a test.' to 0x741238C
 give hex text of the UTF-8 bytes, so the hex is turned back into bytes with unhex.
 
 - ``N''`` text written in the query is hashed here, as UTF-16, and written as its bytes.
-- ``N''`` text worked out as the query runs (a CAST or CONVERT to NVARCHAR) is refused by name: DuckDB's text is UTF-8.
-- A number is refused with T-SQL's words, as T-SQL refuses it.
+- ``N''`` text worked out as the query runs is refused by name, because DuckDB's text is UTF-8: an input that holds
+  N'' text, NCHAR() or a CAST or CONVERT to NVARCHAR or NCHAR, and a column in a query that has any of them (the column
+  may come from it through VALUES, a CTE or a subquery). An input cast to VARCHAR or CHAR is a warehouse's UTF-8 text.
+- A number, date, time or uniqueidentifier is refused with T-SQL's words, as T-SQL refuses it.
+- ``HASHBYTES(...) + 0x00`` joins the bytes, as T-SQL's + joins varbinary.
 - SHA2_512, MD2 and MD4, which DuckDB has no function for, and an algorithm that isn't written in the query, are
   refused by name.
 """
@@ -31,9 +34,15 @@ _TSQL_NAMES = {exp.DataType.Type.DOUBLE: "float", exp.DataType.Type.FLOAT: "real
 _OTHER_ALGORITHM = ("HASHBYTES runs here with 'MD5', 'SHA', 'SHA1' or 'SHA2_256' written in the query. SHA2_512, MD2 "
                     "and MD4 have no function on the local engine, and an algorithm worked out as the query runs isn't "
                     "read. Nothing ran. Run it in a Fabric Warehouse.")
+_NATIONAL_IN_QUERY = ("HASHBYTES of a column, in a query that also has N'' text, isn't mapped yet: if the column "
+                      "comes from that text (VALUES, a CTE or a subquery), T-SQL hashes its UTF-16 bytes, and the local "
+                      "engine's text is UTF-8. Nothing ran. CAST the value to VARCHAR first, or write the text without N.")
+_DATES = {exp.DataType.Type.DATE: "date", exp.DataType.Type.DATETIME2: "datetime2", exp.DataType.Type.DATETIME: "datetime",
+          exp.DataType.Type.TIME: "time", exp.DataType.Type.SMALLDATETIME: "smalldatetime",
+          exp.DataType.Type.TIMESTAMPTZ: "datetimeoffset", exp.DataType.Type.UUID: "uniqueidentifier"}
 _NATIONAL_AT_RUN = ("HASHBYTES of N'' text worked out as the query runs isn't mapped yet, because T-SQL hashes its "
-                    "UTF-16 bytes and the local engine's text is UTF-8. Nothing ran. Hash a VARCHAR, as a warehouse "
-                    "table's text column is, or write the N'' text in the query.")
+                    "UTF-16 bytes and the local engine's text is UTF-8. Nothing ran. CAST the value to VARCHAR first, "
+                    "as a warehouse table's text column is, or write the N'' text in the query.")
 
 
 def _algorithm(node: exp.Expr) -> str | None:
@@ -78,15 +87,47 @@ def rewrite(tree: exp.Expression) -> None:
     column) as a call by name."""
     if any(isinstance(n, exp.Anonymous) and n.name.upper() == "HASHBYTES" for n in tree.find_all(exp.Anonymous)):
         raise ValueError(_NOT_YET + _OTHER_ALGORITHM)
-    for node in reversed(list(tree.find_all(exp.MD5, exp.SHA, exp.SHA2))):  # deepest first
+    calls = list(tree.find_all(exp.MD5, exp.SHA, exp.SHA2))
+    folded = {id(_unparen(c.this)) for c in calls if isinstance(_unparen(c.this), exp.National)}
+    national_elsewhere = any(id(n) not in folded for n in _national_sources(tree))
+    for node in reversed(calls):  # deepest first
         if not node.meta.get(_CALLED):
             raise ValueError(_NOT_YET + _NOT_TSQL.format(name=_name(node)))
         algorithm = _algorithm(node)
         if algorithm is None:
             raise ValueError(_NOT_YET + _OTHER_ALGORITHM)
-        hashed = _hashed(algorithm, node.this)
+        hashed = _hashed(algorithm, node.this, national_elsewhere)
         hashed.meta[_MARK] = True
         node.replace(hashed)
+    _joined_bytes(tree)
+
+
+def _unparen(value: exp.Expression) -> exp.Expression:
+    while isinstance(value, exp.Paren):
+        value = value.this
+    return value
+
+
+def _national_sources(tree: exp.Expression) -> list[exp.Expr]:
+    """What makes nvarchar text in ``tree``: N'' text, a CAST or CONVERT to NVARCHAR or NCHAR, and NCHAR()."""
+    found: list[exp.Expr] = list(tree.find_all(exp.National))
+    for node in tree.find_all(exp.Cast, exp.TryCast, exp.Convert):
+        kind = node.this if isinstance(node, exp.Convert) else node.args.get("to")
+        if isinstance(kind, exp.DataType) and kind.this in _NATIONAL:
+            found.append(node)
+    found += [n for n in tree.find_all(exp.Anonymous) if n.name.upper() == "NCHAR"]
+    return found
+
+
+def _joined_bytes(tree: exp.Expression) -> None:
+    """``HASHBYTES(...) + 0x00``: T-SQL joins two varbinary values with +; DuckDB joins bytes with ||."""
+    for add in reversed(list(tree.find_all(exp.Add))):
+        sides = [_unparen(add.this), _unparen(add.expression)]
+        if any(is_hash(side) for side in sides) and all(is_hash(side) or isinstance(side, exp.HexString)
+                                                         for side in sides):
+            joined = exp.DPipe(this=add.this, expression=add.expression, safe=False)
+            joined.meta[_MARK] = True
+            add.replace(joined)
 
 
 def _name(node: exp.Expr) -> str:
@@ -95,7 +136,7 @@ def _name(node: exp.Expr) -> str:
     return "SHA2" if isinstance(node, exp.SHA2) else "SHA1"
 
 
-def _hashed(algorithm: str, value: exp.Expression) -> exp.Expression:
+def _hashed(algorithm: str, value: exp.Expression, national_elsewhere: bool) -> exp.Expression:
     bare = value
     while isinstance(bare, exp.Paren):
         bare = bare.this
@@ -111,8 +152,14 @@ def _hashed(algorithm: str, value: exp.Expression) -> exp.Expression:
             else "int"  # 3000000000 is a numeric in T-SQL
         raise ValueError(f"Argument data type {kind} is invalid for argument 2 of hashbytes function.")
     written = tsql_types.written_type(bare)
-    if written is not None and written.this in _NATIONAL:
-        raise ValueError(_NOT_YET + _NATIONAL_AT_RUN)
+    plain_text = written is not None and written.this in exp.DataType.TEXT_TYPES - _NATIONAL
+    if not plain_text:  # a CAST to VARCHAR or CHAR is a warehouse's UTF-8 text, whatever it was made from
+        if written is not None and written.this in _NATIONAL or _national_sources(bare):
+            raise ValueError(_NOT_YET + _NATIONAL_AT_RUN)
+        if national_elsewhere and any(True for _ in bare.find_all(exp.Column)):
+            raise ValueError(_NOT_YET + _NATIONAL_IN_QUERY)
+    if written is not None and written.this in _DATES:
+        raise ValueError(f"Argument data type {_DATES[written.this]} is invalid for argument 2 of hashbytes function.")
     if written is not None and written.this in _NUMBERS:
         name = _TSQL_NAMES.get(written.this, written.this.value.lower())  # T-SQL names the type without its size
         raise ValueError(f"Argument data type {name} is invalid for argument 2 of hashbytes function.")

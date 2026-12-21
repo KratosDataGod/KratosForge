@@ -115,7 +115,7 @@ test("1. a project opens in the Fabric skin", { skip }, async () => {
 });
 
 test("2. the SQL runs on this PC", { skip }, async () => {
-  await page().getByRole("button", { name: "Run" }).click();
+  await page().getByRole("button", { name: "Run", exact: true }).click();
   await page().waitForFunction(() => document.querySelector(".sql-pill")?.textContent === "Succeeded"
     && !sqlPage.tabs[sqlPage.active].running, null, { timeout: 60000 });
   assert.match(await page().locator(".sql-band").textContent(), /4 rows · [\d.]+ s on this PC/);

@@ -1,0 +1,10 @@
+relationship 7f3c-1
+	fromColumn: Sales.DateKey
+	toColumn: Date.DateKey
+
+relationship 7f3c-2
+	isActive: false
+	crossFilteringBehavior: bothDirections
+	fromColumn: Sales.ShipDate
+	toColumn: Date.Date
+

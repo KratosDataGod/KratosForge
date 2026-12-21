@@ -1,0 +1,13 @@
+role Readers
+	modelPermission: read
+
+	tablePermission Sales = [Amount] > 0
+
+		columnPermission Cost = none
+
+	tablePermission Date =
+			VAR y = YEAR(TODAY())
+			RETURN 'Date'[Year] >= y - 2
+
+	annotation PBI_Id = abc
+

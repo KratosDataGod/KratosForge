@@ -914,6 +914,15 @@ members and permissions, and no expression or format text.
   the object is named. Line breaks also include the characters other editors break lines on
   (U+2028, U+2029, U+0085, vertical tab, form feed and the file, group and record separators),
   and values holding them are written fenced (in JSON linguistic metadata, as `\u` escapes).
+- The writer follows Microsoft's TMDL reference for delimiters: every expression goes after `=`,
+  even on one line (a partition's `source`, a KPI's `targetExpression`, `statusExpression` and
+  `trendExpression`, a refresh policy's `sourceExpression` and `pollingExpression`), and `:` is
+  only for other values. A calculation group's `noSelectionExpression` and
+  `multipleOrEmptySelectionExpression`, and a partition's `dataCoverageDefinition`, are read and
+  written as objects, with their `formatStringDefinition` one level deeper. `model.tmdl` keeps the
+  order of tables, cultures, roles and perspectives with `ref` lines (roles and perspectives only
+  when there are two or more, as Power BI Desktop writes them). Saving a model a second time gives
+  the same bytes as the first.
 - Writing an Ossie file as TMDL into the project never follows a link or junction. Each file is
   written whole and swapped in. Only `.tmdl` files under `definition/` that the model no longer
   has are removed, and the preview lists them first. Table, role, perspective and culture names never become file names as they are:

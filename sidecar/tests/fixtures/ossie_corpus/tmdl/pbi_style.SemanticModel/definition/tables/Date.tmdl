@@ -1,0 +1,39 @@
+table Date
+	dataCategory: Time
+	lineageTag: t-date
+
+	column Date
+		dataType: dateTime
+		isKey
+		formatString: Short Date
+		lineageTag: c-date
+		summarizeBy: none
+		sourceColumn: [Date]
+
+	column DateKey
+		dataType: int64
+		lineageTag: c-dk
+		summarizeBy: none
+		sourceColumn: [DateKey]
+
+	column Year
+		dataType: int64
+		lineageTag: c-year
+		summarizeBy: none
+		sourceColumn: [Year]
+
+	hierarchy 'Date Hierarchy'
+		lineageTag: h-date
+
+		level Year
+			lineageTag: l-year
+			column: Year
+
+		level Date
+			lineageTag: l-date
+			column: Date
+
+	partition Date = calculated
+		mode: import
+		source = CALENDARAUTO()
+

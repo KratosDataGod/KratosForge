@@ -196,7 +196,7 @@ async function renderWorkload() {
       h("section", { class: "card pad" }, h("h2", {}, "Health and readiness"), findingsList(w),
         h("div", { class: "muted-text small wl-ready" }, `Readiness: ${w.readiness.label}`)),
       h("section", { class: "card pad" }, h("div", { class: "row" }, h("h2", { class: "grow" }, "Ownership"),
-        btn("Edit", "person", () => ownershipDialog(w), "tool link small")), ownershipTable(w))),
+        btn("Edit", "person", () => ownershipDialog(w), "tool link small wl-own-edit")), ownershipTable(w))),
     workloadIncidentsCard(w),
     workloadCapacityCard(w),
     h("section", { class: "card pad" }, h("h2", {}, "Deployments"), deploymentsTable(w)),
@@ -353,7 +353,7 @@ function ownershipTable(w) {
   const declared = c?.source === "declared";
   const unused = declared && c.local && c.local !== c.value ? c.local : "";  // WR-455: the project's value wins
   rows.push(h("tr", {}, h("td", { class: "muted-text" }, "Criticality"),
-    h("td", {}, c?.value ? [c.value, unused ? " " : null, unused ? h("span", { class: "pill-s neu" }, `${wlCap(unused)} on this PC isn't used`) : null]
+    h("td", {}, c?.value ? [c.value, unused ? " " : null, unused ? h("span", { class: "pill-s neu" }, `(${wlCap(unused)} on this PC isn't used)`) : null]
       : h("span", { class: "muted-text" }, "Not set")),
     h("td", { class: "muted-text small" }, c ? (declared ? c.where : "on this PC") : "")));
   if ((w.tags || []).length) rows.push(h("tr", {}, h("td", { class: "muted-text" }, "Tags"), h("td", {}, w.tags.join(", ")), h("td", {})));
@@ -380,7 +380,12 @@ function declareCriticalityDialog(w) {
   const declare = async () => {
     const next = await attempt(() => rpc("workload_declare_criticality", { id: w.id, criticality: value, remove_local: remove.checked }),
       "Not declared");
-    if (next) { closeDialog(); wlPage.detail = next; render(); toast(`Declared in ${file}. Commit and push it on the Git page.`); }
+    if (next) {
+      closeDialog(); wlPage.detail = next; render();
+      // The callout and its button are gone after the redraw: keep keyboard focus in the Ownership card.
+      document.querySelector(".wl-own-edit")?.focus();
+      toast(`Declared in ${file}. Commit and push it on the Git page.`);
+    }
   };
   showDialog("Declare criticality in the project?", h("div", { class: "wl-form" },
     h("p", { class: "text" }, "This adds one line to the table's entity file. Nothing is sent anywhere. Commit and push it on the "

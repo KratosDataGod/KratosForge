@@ -379,6 +379,8 @@ test("Declare shows the file and the one line, sends that value and the copy's r
   const shown = await pageNow(ENTITY, null, "Agents can't see");
   assert.deepStrictEqual(shown.ownership.find((r) => r[0] === "Criticality"), ["Criticality", "high", ENTITY_FILE]);
   assert.match(await toastText(), /^Declared in entities\/silver\.orders\.toml\. Commit and push it on the Git page\./);
+  assert.ok(await page().evaluate(() => document.activeElement?.classList.contains("wl-own-edit")),
+    "focus stays in the Ownership card (its Edit button), not the page's top (2.4.3)");
   const edit = await editOwnership("silver.orders");
   assert.ok(await edit.getByRole("combobox", { name: "Criticality" }).isDisabled());
   assert.match(await edit.innerText(), /Set in entities\/silver\.orders\.toml\. Change it there\./);
@@ -403,7 +405,7 @@ test("a declared value that differs from this PC's wins; Edit clears the copy on
   db.declaredCriticality = "critical";
   const shown = await openPage(ENTITY, "isn't used");
   assert.deepStrictEqual(shown.ownership.find((r) => r[0] === "Criticality"),
-    ["Criticality", "critical High on this PC isn't used", ENTITY_FILE]);
+    ["Criticality", "critical (High on this PC isn't used)", ENTITY_FILE]);
   assert.match(shown.text, /The declared value wins in the app and in agents\. To clear High on this PC, use Edit\./);
   assert.ok(!shown.text.includes("Agents can't see"));
   const from = app.calls.length;

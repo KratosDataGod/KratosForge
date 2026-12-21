@@ -1,6 +1,6 @@
 # Project checks in your CI pipeline (Preview)
 
-`fabric-desktop ci check` runs a project's checks on a pull request, in your own GitHub Actions or Azure DevOps pipeline, so a team can make them a merge gate. The checks are the same ones KratosForge runs before a promote. It prints one report and exits with a code your pipeline gates on.
+`fabric-desktop ci check` runs a project's checks on a pull request, in your own GitHub Actions or Azure DevOps pipeline, so a team can make them a merge gate. The checks are the same ones KratosForge runs before a promote. It prints one report and exits with a code your pipeline gates on. It is a command for your pipeline, with no screen in the app.
 
 It reads files on the runner only. It signs in to nothing and calls no platform, Fabric or OneLake. KratosForge stores no secret, and the example pipelines give their jobs none.
 

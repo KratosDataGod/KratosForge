@@ -552,7 +552,8 @@ class Authenticator:
         # With the default sign-in: the Azure CLI app's sign-in for Azure SQL and Kusto, made on first use (_companion).
         self._service_auth: Authenticator | None = None
         self._service_auth_lock = threading.Lock()
-        self.login_hint = ""  # the account a sign-in window starts with (the companion's: the account signed in)
+        self.login_hint = ""  # the account a sign-in window starts with; only the companion sets it
+        self.account_home = ""  # the companion's: only this saved account's tokens (home_account_id), never another's
         self.cache_path = cache_path or default_cache_path()
         self.interactive = interactive  # False for scheduled runs: nobody is there to sign in
         self._short_lived = False  # the tenant issues tokens with less than STORAGE_MIN_SECONDS to live
@@ -594,6 +595,13 @@ class Authenticator:
         """What to ask for: the narrow scopes for an organization's own app; for Microsoft's app,
         whose access Microsoft sets, the resource's /.default."""
         return [default_scope(scopes)] if self.microsoft else scopes
+
+    def _accounts(self) -> list[dict[str, Any]]:
+        """The saved accounts to take tokens for: all of them, or with ``account_home`` set, only that one."""
+        accounts = self.app.get_accounts()
+        if self.account_home:
+            return [a for a in accounts if a.get("home_account_id") == self.account_home]
+        return accounts
 
     def _save(self, force: bool = False) -> None:
         """Each change is written as it's made (SharedTokenCache). This writes what is left: a plain
@@ -664,7 +672,7 @@ class Authenticator:
         scopes = self.scopes_for(scopes)
         result = None
         why: dict = {}
-        accounts = self.app.get_accounts()
+        accounts = self._accounts()
         if accounts:
             result = self._silent(scopes, accounts[0], refusal=why)
             if (result and "access_token" in result and not self._short_lived
@@ -706,7 +714,7 @@ class Authenticator:
         A refusal in BLOCKED_CODES is answered again without a window."""
         with self._sign_in_lock:
             why: dict = {}
-            accounts = self.app.get_accounts()
+            accounts = self._accounts()
             if accounts and not self._ended():
                 done = self._silent(scopes, accounts[0], refusal=why)
                 if done and "access_token" in done and done["access_token"] != refused:
@@ -772,7 +780,7 @@ class Authenticator:
         when no new one can be had silently, the person signs in again (the app), or SignInRequired
         says to (headless). ``claims``: the API's claims challenge (claims.py), sent to Entra with the
         refresh and, if a person must step in, to the sign-in window."""
-        accounts = self.app.get_accounts()
+        accounts = self._accounts()
         why: dict = {}
         fresh = (self._silent(self.scopes_for(scopes), accounts[0], force_refresh=True, refusal=why, claims=claims)
                  if accounts else None)
@@ -808,7 +816,7 @@ class Authenticator:
 
     def silent_token(self, scopes: list[str]) -> str | None:
         """A token for scopes the user has already consented to, without any prompt; None otherwise."""
-        accounts = self.app.get_accounts()
+        accounts = self._accounts()
         result = self._silent(self.scopes_for(scopes), accounts[0]) if accounts else None
         self._save()
         if result and "access_token" in result:
@@ -851,26 +859,64 @@ class Authenticator:
                               exc.error) from exc
 
     def _companion(self) -> Authenticator:
-        """The Azure CLI app's sign-in, sharing this one's saved-sign-in file, organization and settings."""
+        """The Azure CLI app's sign-in, sharing this one's saved-sign-in file, organization and settings, and
+        limited to the account signed in here."""
         with self._service_auth_lock:
             if self._service_auth is None:
                 more: dict[str, Any] = {"tenant": self.tenant} if self.tenant else {}
                 self._service_auth = Authenticator(AZURE_CLI_CLIENT_ID, cache_path=self.cache_path,
                                                    interactive=self.interactive,
                                                    continuous_access=self.continuous_access, **more)
+            accounts = self.app.get_accounts()
+            self._service_auth.account_home = (accounts[0].get("home_account_id") or "") if accounts else ""
             self._service_auth.login_hint = self.signed_in_user() or ""
             return self._service_auth
 
     def _same_account_token(self, scopes: list[str], main: Authenticator) -> str:
-        """A token from this (companion) sign-in, refused unless it is for the account ``main`` signed in: a
-        Windows sign-in window could otherwise hand back another work account on the PC."""
+        """A token from this (companion) sign-in, refused unless Entra issued it to the same user in the same
+        organization as ``main``'s Fabric token (a guest has its host organization's id in both): a Windows sign-in
+        window could otherwise hand back another work account on the PC. Fails closed: with no Fabric sign-in the
+        person signs in to Fabric first, and a token whose user can't be read is refused."""
+        fabric = main.silent_token(FABRIC_SCOPES) or main.fabric_token()
+        want = _token_claims(fabric)
+        if not want.get("oid"):
+            raise SignInError("wrong_account", "Sign in to Fabric first, then try again.")
+        accounts = main.app.get_accounts()
+        self.account_home = (accounts[0].get("home_account_id") or "") if accounts else self.account_home
+        self.login_hint = main.signed_in_user() or self.login_hint
+        before = {a.get("home_account_id") for a in self.app.get_accounts()}
         token = self._token(scopes)
-        expected = main.signed_in_object_id()
-        got = _token_claims(token).get("oid")
-        if expected and isinstance(got, str) and got.lower() != expected.lower():
+        got = _token_claims(token)
+        if not (isinstance(got.get("oid"), str) and isinstance(got.get("tid"), str)
+                and got["oid"].lower() == str(want["oid"]).lower()
+                and got["tid"].lower() == str(want.get("tid") or "").lower()):
+            self._drop_other_accounts(before)
             raise SignInError("wrong_account", "Sign in to the warehouse with the same account KratosForge is "
                               f"signed in with ({main.signed_in_user() or 'your work account'}).")
         return token
+
+    def _drop_other_accounts(self, before: set[Any]) -> None:
+        """After a token for the wrong account: drop what this sign-in saved for any account but ``account_home``,
+        so the saved file holds no tokens of it: an account it brought is removed whole, and of one already
+        there (signed in some other way) only this app's tokens."""
+        try:
+            with self.cache.locked() as outer:
+                for account in list(self.app.get_accounts()):
+                    home = account.get("home_account_id") or ""
+                    if not home or home == self.account_home:
+                        continue
+                    if home not in before:
+                        self.cache.forget(home)
+                        continue
+                    for kind in (self.cache.CredentialType.ACCESS_TOKEN, self.cache.CredentialType.REFRESH_TOKEN):
+                        query = {"home_account_id": home, "client_id": self.client_id}
+                        for entry in list(msal.TokenCache.search(self.cache, kind, query=query)):
+                            msal.TokenCache.modify(self.cache, kind, entry)
+                if outer:
+                    self.cache.write()
+        except OSError as exc:  # still refused: the token isn't handed out
+            self.cache.forget_changes()
+            _log.warning("Couldn't drop the other account's sign-in from the saved file: %s", describe(exc))
 
     def sign_out(self) -> None:
         """Every account and its tokens, removed in one change under the cache's lock, so a token

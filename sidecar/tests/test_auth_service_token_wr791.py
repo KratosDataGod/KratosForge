@@ -17,6 +17,7 @@ from tests.fabric_refusals import WAM_REFUSED
 BROKER = "broker_error: Status_IncorrectConfiguration, error code 3399614466"
 OWN_APP = "11111111-2222-3333-4444-555555555555"
 OID = "aaaaaaaa-0000-0000-0000-000000000001"
+TID = "cccccccc-0000-0000-0000-000000000003"
 
 
 def _jwt(**claims) -> str:
@@ -24,7 +25,8 @@ def _jwt(**claims) -> str:
     return f"e30.{body}.sig"
 
 
-def _sign_in(monkeypatch, refusal: str = "", oid: str = OID, asked: list | None = None):
+def _sign_in(monkeypatch, refusal: str = "", oid: str | None = OID, asked: list | None = None, tid: str | None = TID,
+             fabric: str | None = None):
     """Every Authenticator's _token stands in for Entra: the Fabric CLI app is refused Azure SQL and Kusto (as live);
     the Azure CLI app is refused them only when ``refusal`` is given."""
     def token(self, scopes, min_seconds=0):
@@ -36,11 +38,16 @@ def _sign_in(monkeypatch, refusal: str = "", oid: str = OID, asked: list | None 
         if service and refusal:
             raise auth.sign_in_error({"error": "broker_error", "error_description": refusal}) \
                 if refusal.startswith("AADSTS") else auth.SignInError("broker_error", refusal)
-        return _jwt(oid=oid) if service else "fabric-token"
+        if service:
+            return _jwt(**{k: v for k, v in {"oid": oid, "tid": tid}.items() if v is not None})
+        return FABRIC if fabric is None else fabric
 
     monkeypatch.setattr(auth.Authenticator, "_token", token)
-    monkeypatch.setattr(auth.Authenticator, "signed_in_object_id", lambda self: OID)
     monkeypatch.setattr(auth.Authenticator, "signed_in_user", lambda self: "chris@contoso.com")
+
+
+FABRIC = _jwt(oid=OID, tid=TID)
+SQL = _jwt(oid=OID, tid=TID)
 
 
 def _authenticator(tmp_path, client_id="", **kw):
@@ -53,9 +60,10 @@ def test_the_default_sign_in_gets_sql_and_kusto_tokens_from_the_azure_cli_app(tm
     asked: list = []
     _sign_in(monkeypatch, asked=asked)
     a = _authenticator(tmp_path)
-    assert getattr(a, method)() == _jwt(oid=OID)
-    assert asked == [(auth.AZURE_CLI_CLIENT_ID, (resource + "user_impersonation",))]  # never the refused app first
-    assert a.fabric_token() == "fabric-token" and asked[-1][0] == auth.MICROSOFT_CLIENT_ID
+    assert getattr(a, method)() == SQL
+    assert asked[0] == (auth.MICROSOFT_CLIENT_ID, tuple(auth.FABRIC_SCOPES))  # the Fabric sign-in, to compare with
+    assert asked[1] == (auth.AZURE_CLI_CLIENT_ID, (resource + "user_impersonation",))  # never the refused app
+    assert len(asked) == 2
 
 
 def test_the_azure_cli_sign_in_shares_the_saved_sign_in_and_starts_with_the_signed_in_account(tmp_path, monkeypatch):
@@ -79,18 +87,50 @@ def test_the_azure_cli_sign_in_goes_to_the_same_organization(tmp_path, monkeypat
     assert a._service_auth.tenant == a.tenant == "fabrikam.com"
 
 
-def test_a_token_for_another_account_is_refused(tmp_path, monkeypatch):
-    _sign_in(monkeypatch, oid="bbbbbbbb-0000-0000-0000-000000000002")
+@pytest.mark.parametrize("claims", [{"oid": "bbbbbbbb-0000-0000-0000-000000000002"},  # another person
+                                    {"tid": "dddddddd-0000-0000-0000-000000000004"},  # another organization
+                                    {"oid": None}, {"tid": None}, {"oid": None, "tid": None}])  # can't tell: refused
+def test_a_token_that_isnt_for_the_signed_in_account_is_refused(tmp_path, monkeypatch, claims):
+    _sign_in(monkeypatch, **claims)
     with pytest.raises(auth.SignInError) as said:
         _authenticator(tmp_path).warehouse_token()
     assert said.value.code == "wrong_account" and "chris@contoso.com" in str(said.value)
+
+
+@pytest.mark.parametrize("fabric", ["opaque", _jwt(tid=TID)])
+def test_with_no_readable_fabric_sign_in_nothing_is_handed_out(tmp_path, monkeypatch, fabric):
+    asked: list = []
+    _sign_in(monkeypatch, fabric=fabric, asked=asked)
+    with pytest.raises(auth.SignInError, match="Sign in to Fabric first"):
+        _authenticator(tmp_path).warehouse_token()
+    assert [c[0] for c in asked] == [auth.MICROSOFT_CLIENT_ID]  # the Azure CLI app is never asked
+
+
+def test_a_guest_compares_the_host_organizations_ids(tmp_path, monkeypatch):
+    host = {"oid": "eeeeeeee-0000-0000-0000-000000000005", "tid": "ffffffff-0000-0000-0000-000000000006"}
+    _sign_in(monkeypatch, fabric=_jwt(**host), **host)
+    assert _authenticator(tmp_path).warehouse_token() == _jwt(**host)
+
+
+def test_the_azure_cli_sign_in_uses_only_the_signed_in_account(tmp_path, monkeypatch):
+    _sign_in(monkeypatch)
+    a = _authenticator(tmp_path)
+    monkeypatch.setattr(a.app, "get_accounts", lambda: [{"home_account_id": "me.t"}, {"home_account_id": "stale.t"}])
+    a.warehouse_token()
+    companion = a._service_auth
+    assert companion.account_home == "me.t"
+    monkeypatch.setattr(companion.app, "get_accounts", lambda: [{"home_account_id": "stale.t"},
+                                                               {"home_account_id": "me.t"}])
+    assert companion._accounts() == [{"home_account_id": "me.t"}]
+    companion.account_home = ""
+    assert len(companion._accounts()) == 2
 
 
 def test_an_own_app_registration_asks_for_itself(tmp_path, monkeypatch):
     asked: list = []
     _sign_in(monkeypatch, asked=asked)
     a = _authenticator(tmp_path, OWN_APP)
-    assert a.warehouse_token() == _jwt(oid=OID)
+    assert a.warehouse_token() == SQL
     assert asked == [(OWN_APP, tuple(auth.WAREHOUSE_SCOPES))] and a._service_auth is None
 
 
@@ -156,3 +196,47 @@ def test_a_sign_in_window_starts_with_the_hinted_account(tmp_path):
 @pytest.mark.parametrize("token", ["", "opaque", "a.!!!.c", "a.bnVsbA.c"])
 def test_a_token_that_isnt_a_jwt_has_no_claims(token):
     assert auth._token_claims(token) == {}
+
+
+def _b64(data: dict) -> str:
+    return base64.urlsafe_b64encode(json.dumps(data).encode()).decode().rstrip("=")
+
+
+def _save_tokens(cache, client_id: str, uid: str, scope: str) -> None:
+    """A real MSAL cache entry set for user ``uid`` in TID, as a sign-in by ``client_id`` leaves it."""
+    id_token = f"e30.{_b64({'oid': uid, 'tid': TID, 'sub': uid, 'iss': f'https://login.microsoftonline.com/{TID}/v2.0', 'aud': client_id, 'preferred_username': uid + '@contoso.com'})}.sig"
+    cache.add({"client_id": client_id, "scope": [scope],
+               "token_endpoint": f"https://login.microsoftonline.com/{TID}/oauth2/v2.0/token",
+               "response": {"access_token": _jwt(oid=uid, tid=TID), "refresh_token": f"rt-{client_id[:4]}-{uid[:4]}",
+                            "id_token": id_token, "client_info": _b64({"uid": uid, "utid": TID}),
+                            "expires_in": 3600, "token_type": "Bearer"}, "data": {}})
+
+
+@pytest.mark.parametrize("b_was_there", [False, True])
+def test_a_wrong_account_leaves_no_token_of_it_in_the_saved_sign_in(tmp_path, monkeypatch, b_was_there):
+    A, B = OID, "bbbbbbbb-0000-0000-0000-000000000002"
+    a = _authenticator(tmp_path)
+    a._check_tenant = lambda result: None
+    _save_tokens(a.cache, auth.MICROSOFT_CLIENT_ID, A, "https://api.fabric.microsoft.com/.default")
+    if b_was_there:
+        _save_tokens(a.cache, auth.MICROSOFT_CLIENT_ID, B, "https://api.fabric.microsoft.com/.default")
+    monkeypatch.setattr(auth.Authenticator, "silent_token", lambda self, scopes: _jwt(oid=A, tid=TID))
+    accounts = a.app.get_accounts
+    monkeypatch.setattr(a.app, "get_accounts", lambda: sorted(accounts(), key=lambda x: x["home_account_id"] != f"{A}.{TID}"))
+
+    def window(self, scopes, min_seconds=0):  # Windows sign-in hands back the other account
+        _save_tokens(self.cache, auth.AZURE_CLI_CLIENT_ID, B, "https://database.windows.net/.default")
+        return _jwt(oid=B, tid=TID)
+
+    monkeypatch.setattr(auth.Authenticator, "_token", window)
+    with pytest.raises(auth.SignInError, match="same account"):
+        a.warehouse_token()
+    homes = {x["home_account_id"] for x in a.app.get_accounts()}
+    assert f"{A}.{TID}" in homes and (f"{B}.{TID}" in homes) == b_was_there
+    rts = list(auth.msal.TokenCache.search(a.cache, a.cache.CredentialType.REFRESH_TOKEN))
+    assert not [rt for rt in rts if rt["client_id"] == auth.AZURE_CLI_CLIENT_ID]  # none of B's from this app
+    assert any(rt["home_account_id"] == f"{A}.{TID}" for rt in rts)  # A's sign-in untouched
+    fresh = _authenticator(tmp_path)  # and on disk
+    assert f"{A}.{TID}" in {x["home_account_id"] for x in fresh.app.get_accounts()}
+    on_disk = list(auth.msal.TokenCache.search(fresh.cache, fresh.cache.CredentialType.REFRESH_TOKEN))
+    assert not [rt for rt in on_disk if rt["client_id"] == auth.AZURE_CLI_CLIENT_ID]

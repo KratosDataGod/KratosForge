@@ -1,10 +1,10 @@
-"""The child process that runs a project's tests for ``ci check`` (PB-145): ``python -m fabric_desktop.ci_tests
-<project folder> <result file>``.
+"""The child process that runs a project's save gate and tests for ``ci check`` (PB-145):
+``python -m fabric_desktop.ci_tests <project folder> <result file>``.
 
-The tests are the pull request's own Python. Run in the CLI's process they could end it early with exit 0, or
-change the other checks, before governance ran. Here they can only end or misreport this process: the parent
-runs every other check itself, refuses the tests check when no well-formed result comes back, and picks the
-exit code.
+Both import the project's own Python, which is the pull request's code (the save gate checks that each hook and
+custom step imports; the tests are code). Run in the CLI's process it could end it early with exit 0, or change
+the policy checks. Here it can only end or misreport this process: the parent runs the policy checks itself,
+refuses the code check when no well-formed result comes back, and picks the exit code.
 """
 
 from __future__ import annotations
@@ -16,9 +16,12 @@ from pathlib import Path
 
 def main(argv: list[str]) -> int:
     from .meta import Project, testing
+    from .meta.project import validate
 
     folder, out = argv
-    result = testing.run(Project(folder))
+    project = Project(folder)
+    gate = {"errors": validate(project), "entities": len(project.entities)}
+    result = {"save_gate": gate, "tests": testing.run(project)}
     Path(out).write_text(json.dumps(result, default=str), encoding="utf-8")
     return 0
 

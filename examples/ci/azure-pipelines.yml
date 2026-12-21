@@ -2,9 +2,14 @@
 # change the paths under variables: to your layout, and add the pipeline as a build validation policy on the
 # target branch to gate merges on it. See docs/ci.md.
 #
-# What it runs: `fabric-desktop ci check` reads files on the agent only. It signs in to nothing and calls no
-# platform, Fabric or OneLake. It runs your project's tests/test_*.py, which is the pull request's own code,
-# so this job uses no service connection and no secret.
+# Two jobs, and the pipeline passes only when both do:
+# - policy: governance from the pinned policy package, and the deploy plan. It imports none of the project's
+#   Python, so the pull request's code can't change its result.
+# - code: the save gate and the project's tests. Both import the pull request's own Python, in a child process.
+#   It is a separate job because code running on an agent can end the process that would report on it.
+#
+# `fabric-desktop ci check` reads files on the agent only. It signs in to nothing and calls no platform, Fabric or
+# OneLake, so neither job uses a service connection or a secret.
 #
 # Exit codes: 0 every check passed, 1 a check failed, 2 a check couldn't run (a missing pin, an unreadable
 # folder). Both 1 and 2 fail the job, so a broken setup never shows green. Put this file and policies.json
@@ -31,26 +36,49 @@ variables:
   #   KRATOSFORGE_TEST_WORKSPACE_ID      the target workspace's id
   # - group: kratosforge-ci
 
-steps:
-  - checkout: self
-    persistCredentials: false
-  - task: UsePythonVersion@0
-    inputs:
-      versionSpec: "3.12"
-  - pwsh: python -m pip install "fabric-desktop @ git+https://github.com/KratosDataGod/KratosForge@$env:KRATOSFORGE_REF#subdirectory=sidecar"
-    displayName: Install the KratosForge engine
-  - pwsh: >-
-      fabric-desktop ci check
-      --project $env:PROJECT
-      --package $env:POLICY_PACKAGE --require-pin --max-age 30
-      --deploy-env $env:DEPLOY_ENV --repo . --deploy-folder $env:FABRIC_FOLDER
-      --workspace-id "$env:TARGET_WORKSPACE_ID"
-      --report kratosforge-ci.json
-    displayName: Project checks and deploy plan
-    env:
-      KRATOSFORGE_POLICY_PACKAGE_SHA256: $(KRATOSFORGE_POLICY_PACKAGE_SHA256)
-      TARGET_WORKSPACE_ID: $(KRATOSFORGE_TEST_WORKSPACE_ID)
-  - publish: kratosforge-ci.json
-    artifact: kratosforge-ci
-    condition: always()
-    displayName: Keep the report
+jobs:
+  - job: policy
+    timeoutInMinutes: 15
+    steps:
+      - checkout: self
+        persistCredentials: false
+      - task: UsePythonVersion@0
+        inputs:
+          versionSpec: "3.12"
+      - pwsh: python -m pip install "fabric-desktop @ git+https://github.com/KratosDataGod/KratosForge@$env:KRATOSFORGE_REF#subdirectory=sidecar"
+        displayName: Install the KratosForge engine
+      - pwsh: >-
+          fabric-desktop ci check --part policy
+          --project $env:PROJECT
+          --package $env:POLICY_PACKAGE --require-pin --max-age 30
+          --deploy-env $env:DEPLOY_ENV --repo . --deploy-folder $env:FABRIC_FOLDER
+          --workspace-id "$env:TARGET_WORKSPACE_ID"
+          --report kratosforge-policy.json
+        displayName: Governance and deploy plan
+        env:
+          KRATOSFORGE_POLICY_PACKAGE_SHA256: $(KRATOSFORGE_POLICY_PACKAGE_SHA256)
+          TARGET_WORKSPACE_ID: $(KRATOSFORGE_TEST_WORKSPACE_ID)
+      - publish: kratosforge-policy.json
+        artifact: kratosforge-policy
+        condition: always()
+        displayName: Keep the report
+
+  - job: code
+    timeoutInMinutes: 75
+    steps:
+      - checkout: self
+        persistCredentials: false
+      - task: UsePythonVersion@0
+        inputs:
+          versionSpec: "3.12"
+      - pwsh: python -m pip install "fabric-desktop @ git+https://github.com/KratosDataGod/KratosForge@$env:KRATOSFORGE_REF#subdirectory=sidecar"
+        displayName: Install the KratosForge engine
+      - pwsh: >-
+          fabric-desktop ci check --part code
+          --project $env:PROJECT
+          --report kratosforge-code.json
+        displayName: Save gate and project tests
+      - publish: kratosforge-code.json
+        artifact: kratosforge-code
+        condition: always()
+        displayName: Keep the report

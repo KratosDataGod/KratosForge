@@ -307,6 +307,10 @@ def main(argv: list[str] | None = None) -> None:
                    help="with --deploy-env: the target workspace's id, for $workspace.$id and the other-workspace check "
                         "(a pipeline variable; nothing reads Fabric)")
     p.add_argument("--workspace-name", default="", metavar="NAME", help="with --deploy-env: for $workspace.$name")
+    p.add_argument("--part", choices=("all", "policy", "code"), default="all",
+                   help="policy: governance and the deploy plan, importing none of the project's Python; code: the "
+                        "save gate and tests, which import it, in a child process. Run each in its own required job "
+                        "(default: both, in that order)")
     p.add_argument("--report", metavar="FILE", help="also write the JSON report to this file")
     p.add_argument("--json", action="store_true", help="print the JSON report instead of lines")
     nb = sub.add_parser("nb", help="notebooks: check an .ipynb file on this PC (nothing runs)")
@@ -1458,33 +1462,35 @@ def _ci_check(args: argparse.Namespace) -> int:
     if run_governance and not args.project:
         print("Governance checks a metadata project: give --project too.")
         return 2
+    policy, code = args.part in ("all", "policy"), args.part in ("all", "code")
+    if args.part == "code" and not args.project:
+        print("--part code runs the project's save gate and tests: give --project.")
+        return 2
     checks: list[dict[str, Any]] = []
     folder = ""
-    opened = False
     if args.project:
-        from .meta import Project
-
         folder = str(Path(args.project).resolve())
         if not (Path(folder) / "layers.toml").exists():
             print(f"{folder} isn't a metadata project folder (it has no layers.toml).")
             return 2
-        try:
-            project = Project(folder)
-        except Exception as exc:  # noqa: BLE001  # silent-ok: reported as the run's refused check, with the error named
-            checks.append(ci.refused("project", exc))
-        else:
-            opened = True
-            checks.append(ci.guarded("save_gate", lambda: ci.save_gate(project)))
-            if run_governance:
+    if policy:
+        # The policy part imports none of the project's Python: the pull request's code can't reach it.
+        ci.drop_working_folder()
+        if run_governance:
+            try:
+                project = ci.open_project_without_its_code(folder)
+            except Exception as exc:  # noqa: BLE001  # silent-ok: reported as the run's refused check, with the error named
+                checks.append(ci.refused("project", exc))
+            else:
                 checks.append(ci.guarded("governance", lambda: ci.governance(
                     lambda: _ci_governance(project, args, expect), unexcepted_errors)))
-    if args.deploy_env:
-        checks.append(ci.guarded("deploy_plan", lambda: ci.deploy_plan(
-            Path(args.repo).resolve(), args.deploy_folder, args.deploy_env, args.workspace_id.strip(),
-            args.workspace_name.strip())))
-    if opened:
-        # Last, and in a child process: the tests are the pull request's code (Security, #4093).
-        checks.append(ci.guarded("tests", lambda: ci.tests(folder)))
+        if args.deploy_env:
+            checks.append(ci.guarded("deploy_plan", lambda: ci.deploy_plan(
+                Path(args.repo).resolve(), args.deploy_folder, args.deploy_env, args.workspace_id.strip(),
+                args.workspace_name.strip())))
+    if code and folder:
+        # Last, and in a child process: the save gate and the tests import the pull request's code.
+        checks += ci.code_checks(folder)
     rep = ci.report(checks, folder)
     print(json.dumps(rep, indent=2, default=str) if args.json else "\n".join(ci.text(rep)))
     if args.report:

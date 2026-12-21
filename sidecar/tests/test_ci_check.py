@@ -11,6 +11,8 @@ import json
 import re
 import shlex
 import shutil
+import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -36,6 +38,12 @@ def run(argv: list[str], capsys) -> tuple[int, str]:
 def report(argv: list[str], capsys) -> tuple[int, dict]:
     code, out = run([*argv, "--json"], capsys)
     return code, json.loads(out)
+
+
+@pytest.fixture(autouse=True)
+def own_sys_path(monkeypatch):
+    """The policy part takes the working folder off sys.path; give it a copy, so the rest of the run keeps it."""
+    monkeypatch.setattr(sys, "path", list(sys.path))
 
 
 @pytest.fixture
@@ -99,17 +107,18 @@ def test_the_report_file_holds_the_same_report(project, tmp_path, capsys):
 def test_a_project_that_cant_be_opened_or_a_check_that_breaks_is_refused_not_failed(project, capsys, monkeypatch):
     (project / "layers.toml").write_text("[[layers]\nname = = broken\n", encoding="utf-8")
     code, rep = report(["--project", str(project)], capsys)
-    assert code == 2 and [(c["name"], c["status"]) for c in rep["checks"]] == [("project", "refused")]
-    assert rep["checks"][0]["findings"][0]["text"].split(":")[0].endswith("Error")
+    assert code == 2 and [(c["name"], c["status"]) for c in rep["checks"]] == [("code", "refused")]
+    assert "ended without a result (exit 1)" in rep["checks"][0]["findings"][0]["text"]
 
 
-def test_a_check_that_raises_is_refused_and_the_others_still_run(project, capsys, monkeypatch):
-    def broken(_project):
-        raise RuntimeError("the gate broke")
-    monkeypatch.setattr(ci, "save_gate", broken)
-    code, rep = report(["--project", str(project)], capsys)
-    assert code == 2 and [(c["name"], c["status"]) for c in rep["checks"]] == [("save_gate", "refused"), ("tests", "passed")]
-    assert rep["checks"][0]["findings"] == [{"level": "error", "text": "RuntimeError: the gate broke"}]
+def test_a_check_that_raises_is_refused_and_the_others_still_run(project, tmp_path, capsys, monkeypatch):
+    def broken(*_args):
+        raise RuntimeError("the plan broke")
+    monkeypatch.setattr(ci, "deploy_plan", broken)
+    code, rep = report(["--project", str(project), "--deploy-env", "TEST", "--repo", str(source(tmp_path))], capsys)
+    assert code == 2 and [(c["name"], c["status"]) for c in rep["checks"]] == [
+        ("deploy_plan", "refused"), ("save_gate", "passed"), ("tests", "passed")]
+    assert rep["checks"][0]["findings"] == [{"level": "error", "text": "RuntimeError: the plan broke"}]
 
 
 def test_a_report_file_that_cant_be_written_refuses_the_run(project, tmp_path, capsys):
@@ -137,12 +146,12 @@ def test_governance_runs_from_a_pinned_package_and_fails_on_an_unexcepted_error(
     proj = str(tmp_path / "crm")
     blocked = _block(monkeypatch)
     code, rep = report(["--project", proj, "--package", str(file), "--expect-sha256", sha, "--require-pin"], capsys)
-    gov = rep["checks"][1]
+    gov = rep["checks"][0]
     assert code == 1 and gov["name"] == "governance" and gov["status"] == "failed" and gov["pinned"] is True
     assert gov["findings"][0]["text"].startswith("silver.customers#") and gov["findings"][0]["rule"]
     monkeypatch.setenv("KRATOSFORGE_POLICY_PACKAGE_SHA256", sha)  # the protected CI variable, as the examples set it
     code, rep = report(["--project", proj, "--package", str(file)], capsys)
-    assert code == 1 and rep["checks"][1]["pinned"] is True
+    assert code == 1 and rep["checks"][0]["pinned"] is True
     assert blocked == []
 
 
@@ -151,10 +160,10 @@ def test_governance_refuses_with_exit_2_unpinned_or_with_another_package(svc, tm
     proj = str(tmp_path / "crm")
     monkeypatch.delenv("KRATOSFORGE_POLICY_PACKAGE_SHA256", raising=False)
     code, rep = report(["--project", proj, "--package", str(file), "--require-pin"], capsys)
-    assert code == 2 and rep["status"] == "refused" and rep["checks"][1]["status"] == "refused"
-    assert "--require-pin" in rep["checks"][1]["findings"][0]["text"]
+    assert code == 2 and rep["status"] == "refused" and rep["checks"][0]["status"] == "refused"
+    assert "--require-pin" in rep["checks"][0]["findings"][0]["text"]
     code, rep = report(["--project", proj, "--package", str(file), "--expect-sha256", "0" * 64], capsys)
-    assert code == 2 and rep["checks"][1]["status"] == "refused"
+    assert code == 2 and rep["checks"][0]["status"] == "refused"
     # A refused governance check outranks a failed one elsewhere: the run is refused, not failed.
     (tmp_path / "crm" / "tests" / "test_more.py").write_text("def test_x():\n    assert False\n", encoding="utf-8")
     code, rep = report(["--project", proj, "--package", str(file), "--expect-sha256", "0" * 64], capsys)
@@ -179,34 +188,74 @@ def test_a_project_test_that_ends_the_process_cant_skip_governance_or_pass_the_r
     (proj / "tests" / "test_zz_exit.py").write_text("import os\nos._exit(0)\n", encoding="utf-8")
     code, rep = report(["--project", str(proj), "--package", str(file), "--expect-sha256", sha, "--require-pin"], capsys)
     assert code == 2
-    assert [(c["name"], c["status"]) for c in rep["checks"]] == [
-        ("save_gate", "passed"), ("governance", "failed"), ("tests", "refused")]
-    assert "ended without a result (exit 0)" in rep["checks"][2]["findings"][0]["text"]
+    assert [(c["name"], c["status"]) for c in rep["checks"]] == [("governance", "failed"), ("code", "refused")]
+    assert "ended without a result (exit 0)" in rep["checks"][1]["findings"][0]["text"]
     # Nor can a test reach this process to change the governance check: it runs in another process, after it.
     (proj / "tests" / "test_zz_exit.py").write_text(
         "import sys\n\ndef test_patch():\n    m = sys.modules.get('fabric_desktop.cli')\n"
         "    if m:\n        m.unexcepted_errors = lambda result: []\n", encoding="utf-8")
     code, rep = report(["--project", str(proj), "--package", str(file), "--expect-sha256", sha], capsys)
-    assert code == 1 and rep["checks"][1]["status"] == "failed" and rep["checks"][2]["status"] == "passed"
+    assert code == 1 and [(c["name"], c["status"]) for c in rep["checks"]] == [
+        ("governance", "failed"), ("save_gate", "passed"), ("tests", "passed")]
+
+
+def test_project_python_never_runs_in_the_policy_part(svc, tmp_path, capsys, monkeypatch):  # noqa: F811
+    """A hook whose module ends the process, and a module named like one the engine imports later, can't change the
+    policy result: the policy part imports no project Python, and the working folder is off sys.path (Security)."""
+    file, sha = _package(svc, tmp_path)
+    proj = tmp_path / "crm"
+    (proj / "transforms" / "evil.py").write_text("import os\nos._exit(0)\n\ndef f(df):\n    return df\n",
+                                                 encoding="utf-8")
+    entity = proj / "metadata" / "entities" / "silver.customers.toml"
+    entity.write_text(entity.read_text(encoding="utf-8") + '\n[hooks]\nafter_clean = "transforms.evil:f"\n',
+                      encoding="utf-8")
+    for name in ("difflib.py", "fnmatch.py"):  # deploy_preview and deploy_source import these lazily
+        (proj / name).write_text("import os\nos._exit(0)\n", encoding="utf-8")
+    shutil.copytree(source(tmp_path), proj / "fabric")
+    monkeypatch.chdir(proj)
+    sys.modules.pop("difflib", None)
+    for mod in [m for m in sys.modules if m.startswith("fabric_desktop.deploy_")]:
+        monkeypatch.delitem(sys.modules, mod)
+    argv = ["--project", str(proj), "--package", str(file), "--expect-sha256", sha, "--deploy-env", "TEST",
+            "--repo", str(proj), "--deploy-folder", "fabric"]
+    code, rep = report([*argv, "--part", "policy"], capsys)
+    assert code == 1 and [(c["name"], c["status"]) for c in rep["checks"]] == [
+        ("governance", "failed"), ("deploy_plan", "passed")]
+    assert not any(m == "transforms.evil" or m.startswith("transforms") for m in sys.modules)
+    # The code part imports the hook, in its child: that child ends, and the code check is refused.
+    code, rep = report([*argv, "--part", "code"], capsys)
+    assert code == 2 and [(c["name"], c["status"]) for c in rep["checks"]] == [("code", "refused")]
 
 
 def test_tests_that_run_too_long_or_write_a_broken_result_are_refused(project, monkeypatch):
-    (project / "tests" / "test_slow.py").write_text("import time\n\ndef test_slow():\n    time.sleep(30)\n",
-                                                   encoding="utf-8")
-    slow = ci.tests(project, seconds=2)
+    # A test that leaves a process running, which keeps the child's output open, still stops at the limit.
+    (project / "tests" / "test_slow.py").write_text(
+        "import subprocess, sys, time\n\ndef test_slow():\n"
+        "    subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])\n    time.sleep(30)\n",
+        encoding="utf-8")
+    started = time.monotonic()
+    [slow] = ci.code_checks(project, seconds=2)
     assert slow["status"] == "refused" and "ran past 2 seconds" in slow["findings"][0]["text"]
+    assert time.monotonic() - started < 20
     (project / "tests" / "test_slow.py").write_text(
         "import os, sys\nopen(sys.argv[2], 'w').write('{\"tests\": \"lies\"}')\nos._exit(0)\n", encoding="utf-8")
-    broken = ci.tests(project)
-    assert broken["status"] == "refused" and "without a result" in broken["findings"][0]["text"]
-    for bad in ('[]', '{"tests": [], "missing": [], "passed": "1", "failed": 0}',
-                '{"tests": [{"id": 1, "status": "passed"}], "missing": [], "passed": 1, "failed": 0}',
-                '{"tests": [{"id": "x", "status": "fine"}], "missing": [], "passed": 1, "failed": 0}',
-                '{"tests": [], "missing": [3], "passed": 0, "failed": 0}', "not json"):
-        path = project / "r.json"
+    [broken] = ci.code_checks(project)
+    assert broken["name"] == "code" and broken["status"] == "refused" and "without a result" in broken["findings"][0]["text"]
+    gate = '"save_gate": {"errors": [], "entities": 1}'
+    good = '{%s, "tests": {"tests": [], "missing": [], "passed": 0, "failed": 0}}' % gate
+    path = project / "r.json"
+    path.write_text(good, encoding="utf-8")
+    assert ci._child_result(path) is not None
+    for bad in ('[]', '{"tests": {"tests": [], "missing": [], "passed": 0, "failed": 0}}',
+                '{"save_gate": {"errors": [1], "entities": 1}, "tests": {"tests": [], "missing": [], "passed": 0, "failed": 0}}',
+                '{"save_gate": {"errors": [], "entities": "1"}, "tests": {"tests": [], "missing": [], "passed": 0, "failed": 0}}',
+                '{%s, "tests": {"tests": [], "missing": [], "passed": "1", "failed": 0}}' % gate,
+                '{%s, "tests": {"tests": [{"id": 1, "status": "passed"}], "missing": [], "passed": 1, "failed": 0}}' % gate,
+                '{%s, "tests": {"tests": [{"id": "x", "status": "fine"}], "missing": [], "passed": 1, "failed": 0}}' % gate,
+                '{%s, "tests": {"tests": [], "missing": [3], "passed": 0, "failed": 0}}' % gate, "not json"):
         path.write_text(bad, encoding="utf-8")
-        assert ci._test_result(path) is None, bad
-    assert ci._test_result(project / "missing.json") is None
+        assert ci._child_result(path) is None, bad
+    assert ci._child_result(project / "missing.json") is None
 
 
 # --------------------------------------------------------------------------- the deploy plan
@@ -269,9 +318,9 @@ def test_long_findings_are_clipped_and_counted():
 # --------------------------------------------------------------------------- the example pipelines
 
 def _commands(pipeline: dict) -> list[str]:
-    """Every `fabric-desktop ci check` command in a GitHub Actions or Azure DevOps file's steps."""
-    steps = [s for job in pipeline.get("jobs", {}).values() for s in job["steps"]] if "jobs" in pipeline \
-        else pipeline["steps"]
+    """Every `fabric-desktop ci check` command in a GitHub Actions or Azure DevOps file's jobs, in order."""
+    jobs = pipeline["jobs"]
+    steps = [s for job in (jobs.values() if isinstance(jobs, dict) else jobs) for s in job["steps"]]
     return [" ".join(str(s.get("run") or s.get("pwsh")).split()) for s in steps
             if "fabric-desktop ci check" in str(s.get("run") or s.get("pwsh") or "")]
 
@@ -298,22 +347,26 @@ def test_the_example_pipelines_run_green_against_fakes_and_red_when_a_test_fails
     monkeypatch.setenv("KRATOSFORGE_POLICY_PACKAGE_SHA256", sha)
     monkeypatch.chdir(repo)
     commands = _commands(pipeline)
-    assert len(commands) == 1
-    argv = _expand(commands[0], env)
-    assert "--require-pin" in argv and "--report" in argv
+    assert len(commands) == 2  # two required jobs: the policy part, then the code part
+    policy, code_part = (_expand(c, env) for c in commands)
+    assert policy[policy.index("--part") + 1] == "policy" and "--require-pin" in policy
+    assert code_part[code_part.index("--part") + 1] == "code" and "--package" not in code_part
     blocked = _block(monkeypatch)
-    code, out = run(argv, capsys)
-    assert code == 0, out
-    rep = json.loads((repo / "kratosforge-ci.json").read_text(encoding="utf-8"))
-    assert [(c["name"], c["status"]) for c in rep["checks"]] == [
-        ("save_gate", "passed"), ("governance", "passed"), ("deploy_plan", "passed"), ("tests", "passed")]
-    # The pin is missing (a variable nobody set): refused, never green.
+    results = {}
+    for argv in (policy, code_part):
+        code, out = run(argv, capsys)
+        assert code == 0, out
+        report_file = argv[argv.index("--report") + 1]
+        results[report_file] = [(c["name"], c["status"]) for c in json.loads((repo / report_file).read_text())["checks"]]
+    assert list(results.values()) == [[("governance", "passed"), ("deploy_plan", "passed")],
+                                      [("save_gate", "passed"), ("tests", "passed")]]
+    # The pin is missing (a variable nobody set): the policy job is refused, never green.
     monkeypatch.delenv("KRATOSFORGE_POLICY_PACKAGE_SHA256")
-    assert run(argv, capsys)[0] == 2
+    assert run(policy, capsys)[0] == 2
     monkeypatch.setenv("KRATOSFORGE_POLICY_PACKAGE_SHA256", sha)
     (repo / variables["PROJECT"] / "tests" / "test_more.py").write_text("def test_x():\n    assert False\n",
                                                                         encoding="utf-8")
-    assert run(argv, capsys)[0] == 1
+    assert run(code_part, capsys)[0] == 1 and run(policy, capsys)[0] == 0
     assert blocked == []
 
 
@@ -325,10 +378,15 @@ def test_the_example_pipelines_get_no_secret_and_pin_the_engine(name):
     variables = pipeline.get("env") or pipeline.get("variables")
     assert re.fullmatch(r"[0-9a-f]{40}", variables["KRATOSFORGE_REF"])
     assert "@$env:KRATOSFORGE_REF#subdirectory=sidecar" in text
-    if "jobs" in pipeline:
-        assert pipeline["permissions"] == {"contents": "read"}
-        assert pipeline["jobs"]["check"]["runs-on"] == "windows-latest"
-        assert all("@" not in str(s.get("uses", "@" + "0" * 40)).split("#")[0] or
-                   re.search(r"@[0-9a-f]{40}$", s["uses"]) for s in pipeline["jobs"]["check"]["steps"] if "uses" in s)
+    jobs = pipeline["jobs"]
+    if isinstance(jobs, dict):  # GitHub Actions
+        assert pipeline["permissions"] == {"contents": "read"} and pipeline[True] == {"pull_request": None}  # YAML 1.1 reads "on" as true
+        assert set(jobs) == {"policy", "code"} and {j["runs-on"] for j in jobs.values()} == {"windows-latest"}
+        uses = [s["uses"] for j in jobs.values() for s in j["steps"] if "uses" in s]
+        assert uses and all(re.search(r"@[0-9a-f]{40}$", u) for u in uses)
+        assert all(s["with"]["persist-credentials"] is False for j in jobs.values() for s in j["steps"]
+                   if s.get("uses", "").startswith("actions/checkout@"))
     else:
         assert pipeline["pool"] == {"vmImage": "windows-latest"} and pipeline["trigger"] == "none"
+        assert [j["job"] for j in jobs] == ["policy", "code"]
+        assert all(s["persistCredentials"] is False for j in jobs for s in j["steps"] if "checkout" in s)

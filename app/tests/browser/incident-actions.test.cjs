@@ -554,4 +554,27 @@ test("axe finds nothing serious on the list, the incident page and an action dia
   await check("report dialog", "#dialog-root .dialog");
 });
 
+// WR-453: an agent sees only criticality declared in the project, so an incident an agent opened with none
+// says why the Criticality row reads Not set and how to declare it; one the app opened says only Not set.
+test("an agent's incident with no declared criticality says why it has none", { skip }, async () => {
+  const crit = () => page().waitForFunction(() => {
+    const row = [...document.querySelectorAll(".page tr")].find((tr) => tr.firstChild?.textContent === "Criticality");
+    return row?.lastChild?.textContent || false;
+  });
+  Object.assign(db.prod.find((i) => i.id === A), { criticality: "" });  // opened by agent etl-01
+  await openPage("prod", A);
+  assert.strictEqual(await (await crit()).jsonValue(),
+    "Not set. An agent opened this incident. Agents see only criticality declared in the project, so criticality set on this PC "
+    + "isn't used here. To use it here, set criticality under [objectives] in the table's entity file.");
+  await page().evaluate(() => go("home"));
+  Object.assign(db.dev.find((i) => i.id === D), { criticality: "", opened_by: "KratosForge (chris@contoso.com)" });
+  await openPage("dev", D);
+  assert.strictEqual(await (await crit()).jsonValue(), "Not set");
+  await page().evaluate(() => go("home"));
+  // A person's report, even from someone named "agent …", is not an agent's detection.
+  Object.assign(db.dev.find((i) => i.id === D), { opened_by: "agent smith@contoso.com", source: "reported" });
+  await openPage("dev", D);
+  assert.strictEqual(await (await crit()).jsonValue(), "Not set");
+});
+
 test("no page errors", { skip }, () => assert.deepStrictEqual(app.errors, []));

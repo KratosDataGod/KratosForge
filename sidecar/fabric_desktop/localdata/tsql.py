@@ -250,6 +250,7 @@ def _one(batch: str, tree: exp.Expression, columns: dict[str, dict[str, dict[str
     _national_text(tree)
     _text_calls(tree)
     notes += tsql_ctes.check(tree)  # WR-230: no recursive CTE, no change through a CTE
+    _delete_from_a_join(tree)  # WR-1031: after a change through a CTE is named, before _joined_changes
     notes += tsql_hints.check(tree)  # WR-231: labels and hints that change no rows, with a note
     tsql_format.parses(tree)  # WR-229: before the types are read, so a PARSE is its number type
     _temp_tables(tree)
@@ -358,12 +359,39 @@ def _refuse_output(batch: str) -> None:
                          "the rows it changed.")
 
 
+# WR-1031: statements/delete-transact-sql (read 2026-12-19): "Currently, the FROM clause cannot be specified in a
+# DELETE statement on Warehouse in Microsoft Fabric."
+_DELETE_FROM = ("DELETE with a second FROM, such as DELETE t FROM dbo.t AS t JOIN dbo.s AS s ON ..., because a Fabric "
+                "Warehouse doesn't take a FROM clause in DELETE. Nothing ran. Name the rows in the WHERE instead: "
+                "DELETE FROM dbo.t WHERE EXISTS (SELECT 1 FROM dbo.s WHERE s.id = dbo.t.id), or WHERE id IN "
+                "(SELECT id FROM dbo.s).")
+
+
+def _delete_from_a_join(tree: exp.Expression) -> None:
+    """WR-1031: ``DELETE t FROM dbo.t AS t JOIN ...`` (a FROM after the table DELETE names) is refused by name, as a
+    Fabric Warehouse refuses it. ``DELETE FROM dbo.t WHERE ...`` names the table in its only FROM and runs, and so does
+    ``DELETE dbo.t WHERE ...``: T-SQL's first FROM is optional (``DELETE [ FROM ] table_or_view``), so it is run as
+    ``DELETE FROM dbo.t``. A ``DELETE TOP`` is left to _top_in_a_change."""
+    if not isinstance(tree, exp.Delete):
+        return
+    tables = tree.args.get("tables") or []
+    if (not tree.this and len(tables) == 1 and isinstance(tables[0], exp.Table) and not tables[0].args.get("joins")
+            and (tables[0].name.upper() != "TOP" or tables[0].this.args.get("quoted"))):
+        tree.set("this", tables[0].pop())
+        tree.set("tables", None)
+        return
+    if any(isinstance(t, exp.Table) and t.name.upper() != "TOP"
+                                            for t in tree.args.get("tables") or []):
+        raise ValueError(_NOT_YET + _DELETE_FROM)
+
+
 def _joined_changes(tree: exp.Expression) -> None:
     """T-SQL names the table an UPDATE or DELETE changes in its FROM: ``UPDATE t SET ... FROM dbo.a AS t JOIN dbo.b
     AS s ON ...``, ``DELETE t FROM dbo.a AS t JOIN ...``. DuckDB names it once, after UPDATE or DELETE FROM, with
     the other tables in FROM (UPDATE) or USING (DELETE): ``UPDATE dbo.a AS t SET ... FROM dbo.b AS s WHERE ...``.
     Each JOIN becomes a filter in WHERE, which gives the same rows for an inner join. Read as written, DuckDB
-    stopped (alias not found), or joined the table to itself and changed every row."""
+    stopped (alias not found), or joined the table to itself and changed every row. A DELETE with a second FROM is
+    refused before this (WR-1031), so only a ``DELETE TOP`` reaches the DELETE branch."""
     if isinstance(tree, exp.Update):
         what, named, source = "UPDATE", tree.this, tree.args.get("from_")
     elif isinstance(tree, exp.Delete) and tree.args.get("tables"):
@@ -1195,7 +1223,10 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
                 "integers, cuts a decimal cast to an integer toward zero, ignores trailing spaces when it compares "
                 "text, and writes a float in CONCAT with at most 6 significant digits).")]
     collated = _in_order(tree, _COLLATED)
-    notes = _padded(compared, _in_order(typed, _COMPARISONS)) + _grouped_text(typed, tree, schema)
+    # WR-804: the comparisons' padding is written last, so a LIKE's copies of its value copy it with + on text
+    # already joined (DuckDB has no + for text)
+    compared_types = _in_order(typed, _COMPARISONS)
+    notes = _grouped_text(typed, tree, schema)
     typed_ints = _sized_ints(typed)
     if len(typed_ints) == len(sized_ints):
         # Before the rest: each keeps its node in the tree, so a rewrite around it that copies it copies this too.
@@ -1345,7 +1376,8 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
             _date_from_parts(node)
         elif isinstance(node, exp.Add):
             a, b = info.this.type, info.expression.type
-            if _is(a, _TEXT) and (_is(b, _TEXT) or _null(info.expression)) or _null(info.this) and _is(b, _TEXT):
+            if _texty(info.this) and (_texty(info.expression) or _null(info.expression)) or _null(info.this) \
+                    and _texty(info.expression):
                 # string-concatenation-transact-sql: with CONCAT_NULL_YIELDS_NULL ON, a warehouse's setting, text +
                 # NULL is NULL, of the text's type; DuckDB has no + for text and NULL (WR-276).
                 for side in ("this", "expression"):
@@ -1379,7 +1411,7 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
     _set_operation_types(tree, typed)
     for again in later:
         again()
-    return notes
+    return _padded(compared, compared_types) + notes
 
 
 # WR-278: the arguments T-SQL converts to text, to an int or to a float on the way in (functions/<name>-transact-sql;
@@ -1799,6 +1831,51 @@ _NEGATED_IN = {exp.DataType.Type.SMALLINT: ("SMALLINT", "INT", "smallint"), exp.
 _TINY = {exp.DataType.Type.UTINYINT, exp.DataType.Type.TINYINT}
 
 
+def _texty(typed: exp.Expression) -> bool:
+    """WR-804: ``typed`` is text in T-SQL, where sqlglot leaves it untyped: a + of text (sqlglot types + as a
+    number), and a COALESCE, ISNULL or CASE whose values are all text or NULL."""
+    while isinstance(typed, exp.Paren):
+        typed = typed.this
+    if _is(typed.type, _TEXT):
+        return True
+    if not _unknown(typed.type):
+        return False
+    if isinstance(typed, exp.Add):
+        sides = [typed.this, typed.expression]
+    elif isinstance(typed, exp.Coalesce):
+        sides = [typed.this, *typed.expressions]
+    elif isinstance(typed, exp.Case):
+        sides = [i.args["true"] for i in typed.args.get("ifs") or []] + \
+            ([typed.args["default"]] if typed.args.get("default") is not None else [])
+    else:
+        return False
+    values = [v for v in sides if not _null(v)]
+    return bool(values) and all(_texty(v) for v in values)
+
+
+def _len_is_an_int(value: exp.Expression) -> bool:
+    """LEN of ``value`` is an int: functions/len-transact-sql gives bigint only for varchar(max) and nvarchar(max).
+    sqlglot reads LEN(x) as LENGTH(CAST(x AS TEXT)), so the type is read under that cast. A value written as
+    CAST(x AS VARCHAR(MAX)), or typed as text of no stated length, stays a bigint."""
+    while isinstance(value, exp.Paren):
+        value = value.this
+    if isinstance(value, exp.Cast) and _is_max_text(value.to):
+        value = value.this
+        while isinstance(value, exp.Paren):
+            value = value.this
+        if isinstance(value, exp.Cast):
+            return not _is_max_text(value.to)
+    if isinstance(value, exp.Literal):
+        return True
+    kind = value.type
+    return kind is None or _unknown(kind) or not _is_max_text(kind)
+
+
+def _is_max_text(kind: exp.DataType | None) -> bool:
+    return kind is not None and _is(kind, _TEXT) and (not kind.expressions or any(
+        isinstance(e, exp.DataTypeParam) and e.name.upper() == "MAX" for e in kind.expressions))
+
+
 def _null(typed: exp.Expression) -> bool:
     """``typed`` is NULL as written, maybe in brackets."""
     while isinstance(typed, exp.Paren):
@@ -1822,6 +1899,23 @@ def _tsql_int(typed: exp.Expression) -> Any:
     if isinstance(typed, _INT_OPS):
         a, b = _tsql_int(typed.this), _tsql_int(typed.expression)
         return None if a is None or b is None else max(a, b, key=_INT_RANK.index)
+    # WR-802: sqlglot types these as DuckDB computes them (LENGTH is a BIGINT, and a CASE takes a branch's widened
+    # type), where T-SQL's LEN is an int and a CASE, COALESCE or NULLIF has its values' type
+    if isinstance(typed, exp.Length) and _len_is_an_int(typed.this):
+        return exp.DataType.Type.INT
+    if isinstance(typed, exp.Nullif):
+        return _tsql_int(typed.this)
+    if isinstance(typed, (exp.Case, exp.If, exp.Coalesce)):
+        if isinstance(typed, exp.Coalesce):
+            values = [typed.this, *typed.expressions]
+        elif isinstance(typed, exp.If):
+            values = [typed.args["true"], typed.args.get("false")]
+        else:
+            values = [i.args["true"] for i in typed.args.get("ifs") or []] + [typed.args.get("default")]
+        kinds = [_tsql_int(v) for v in values if v is not None and not _null(v)]
+        if kinds and all(k is not None for k in kinds):
+            return max(kinds, key=_INT_RANK.index)
+        return None
     kind = _int_kind(typed)
     if kind is None or kind.this not in _INT_RANK:
         return None
@@ -1835,10 +1929,16 @@ def _int_operands(node: exp.Expression, info: exp.Expression) -> None:
     the literal at the column's size and overflowed a SMALLINT. Two of the same type keep it, as in T-SQL, and
     overflow with error 8115 in that type's name (tsql_errors)."""
     a, b = _tsql_int(info.this), _tsql_int(info.expression)
-    if a is None or b is None or a == b:
+    if a is None or b is None:
         return
-    side = "this" if _INT_RANK.index(a) < _INT_RANK.index(b) else "expression"
-    node.set(side, exp.Cast(this=node.args[side], to=exp.DataType.build(max(a, b, key=_INT_RANK.index))))
+    to = max(a, b, key=_INT_RANK.index)
+    for side, kind in (("this", a), ("expression", b)):
+        held = _int_kind(info.args[side])
+        # the smaller side converts up; a side DuckDB holds wider than T-SQL's type (WR-802: LEN, a CASE) comes back
+        # to it, so the sum overflows where T-SQL's does
+        if kind != to or held is not None and held.this in _INT_RANK and held.this != to and \
+                _INT_RANK.index(held.this) > _INT_RANK.index(to):
+            node.set(side, exp.Cast(this=node.args[side], to=exp.DataType.build(to)))
 
 
 def _negated(node: exp.Neg, kind: exp.DataType | None) -> None:

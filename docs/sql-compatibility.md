@@ -224,7 +224,7 @@ These cases can still differ. LOC-003 warns wherever a pattern is used:
 
 A date past the year 9999 written as text, by a cast to `string` or `show()`, starts with `+` in Spark (`+10000-01-01`) and has no `+` here; a date before the year 1 is written `-0005-01-01` in Spark and `0006-01-01 (BC)` here. No rule warns about it yet.
 
-A cast of text that is only a year or a year and month, such as `CAST('2024-02' AS DATE)` or `to_timestamp('2024')`, also still differs. Spark reads it as the month's or the year's first day; here it is NULL. No rule warns about it yet.
+Text that is only a year or a year and month, such as `CAST('2024-02' AS DATE)` or `to_timestamp('2024')`, is the month's or the year's first day, as in Spark, and so is it with spaces around it or a `+` before the year. An hour with no minutes, `CAST('2024-02-01 10' AS TIMESTAMP)`, is 10:00. In Databricks SQL, text that isn't a date stops with `[CAST_INVALID_INPUT]` (WR-939). Before, these were NULL, or stopped with DuckDB's own message in Databricks SQL. A time of day with no date (`'10:00:00'`), the hour 24, and a zone after a space (`'2024-02-01 10:00:00 +01:00'`) still differ: Spark reads them, or for the hour 24 gives NULL.
 
 ## Times below a second on this PC (WR-258)
 
@@ -533,7 +533,8 @@ When a project runs T-SQL on this PC, `MERGE`, `UPDATE`, `DELETE` and `INSERT` o
 | --- | --- |
 | `MERGE` with `WHEN MATCHED`, `WHEN NOT MATCHED [BY TARGET]` and `WHEN NOT MATCHED BY SOURCE` | The same rows. The result is the number of rows inserted, updated and deleted, as `@@ROWCOUNT` would be |
 | A `MERGE` in which more than one source row would update or delete the same row | Refused with T-SQL's words, "The MERGE statement attempted to UPDATE or DELETE the same row more than once", and nothing changes. A source row that a `WHEN MATCHED ... AND` condition leaves out doesn't count, and source rows that are inserted can repeat. See [Local T-SQL MERGE](#local-t-sql-merge) |
-| `UPDATE t SET ... FROM dbo.a AS t JOIN dbo.b AS s ON ...` and `DELETE t FROM dbo.a AS t JOIN ...` | The table named in `FROM` is the one changed, and each inner join is a filter on it, so only the rows that join change |
+| `UPDATE t SET ... FROM dbo.a AS t JOIN dbo.b AS s ON ...` | The table named in `FROM` is the one changed, and each inner join is a filter on it, so only the rows that join change |
+| `DELETE t FROM dbo.a AS t JOIN ...`, or any `DELETE` with a second `FROM` | Refused by name, as a Fabric Warehouse doesn't take a `FROM` clause in `DELETE` ([DELETE (Transact-SQL)](https://learn.microsoft.com/sql/t-sql/statements/delete-transact-sql), read 2026-12-19), and nothing changes. Name the rows in the `WHERE` instead: `DELETE FROM dbo.a WHERE EXISTS (SELECT 1 FROM dbo.b WHERE b.id = dbo.a.id)` or `WHERE id IN (SELECT id FROM dbo.b)`. It ran here before (WR-1031) |
 | `UPDATE dbo.a SET ... FROM dbo.a JOIN dbo.b ON ...` | The `dbo.a` in `FROM` is the table being changed, not a second copy of it, so rows that don't join stay as they are |
 | `INSERT`, `UPDATE`, `DELETE` | The result is the number of rows changed |
 

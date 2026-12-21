@@ -85,7 +85,8 @@ def wider(a: Kind, b: Kind, ansi: bool = False) -> Kind | None:
         if "double" in (a[0], b[0]) or ("float" in (a[0], b[0]) and "decimal" in (a[0], b[0])):
             return ("double",)
         if "float" in (a[0], b[0]):
-            return ("float",)
+            # a whole number beside a FLOAT is a DOUBLE with ANSI on (AnsiTypeCoercion), a FLOAT with it off
+            return ("double",) if ansi and "int" in (a[0], b[0]) else ("float",)
         (p1, s1), (p2, s2) = _as_decimal(a), _as_decimal(b)
         scale = max(s1, s2)
         return ("decimal", min(max(p1 - s1, p2 - s2) + scale, MAX), min(scale, MAX))  # DecimalType.bounded
@@ -210,7 +211,7 @@ def _needs(have: Kind, want: Kind) -> bool:
         return True  # text takes a date's, a timestamp's or a boolean's type only with ANSI on (wider)
     if want[0] == "decimal":
         return have[0] in ("int", "decimal")
-    return want[0] == "double" and have[0] in ("decimal", "float")
+    return want[0] == "double" and have[0] in ("decimal", "float", "int")
 
 
 def _days_beside_text(kinds: list[Kind]) -> bool:

@@ -124,3 +124,18 @@ def test_databricks_intersect_with_text_names_intersect(session):
 ])
 def test_values_with_one_type_still_answer(session, sql, want, dialect):
     assert _query(session, sql, dialect) == want
+
+
+@pytest.mark.parametrize("sql, spark, databricks", [
+    ("SELECT string(r) FROM (SELECT CAST(4611686018427387904 AS BIGINT) AS r UNION ALL SELECT CAST(1 AS FLOAT))",
+     [["4.611686E18"], ["1.0"]], [["4.611686018427388E18"], ["1.0"]]),
+    ("SELECT typeof(r) FROM (SELECT i AS r FROM t UNION ALL SELECT CAST(1 AS FLOAT))",
+     [["float"], ["float"]], [["double"], ["double"]]),
+    ("SELECT typeof(coalesce(CAST(i AS SMALLINT), CAST(1 AS FLOAT))) FROM t", [["float"]], [["double"]]),
+    ("SELECT typeof(greatest(i, CAST(1 AS FLOAT))) FROM t", [["float"]], [["double"]]),
+])
+def test_a_whole_number_beside_a_float_is_a_double_with_ansi_on(session, sql, spark, databricks):
+    # Fuzz round 7 re-run: Databricks wrote a BIGINT beside a FLOAT as a FLOAT, losing digits (AnsiTypeCoercion
+    # widens them to DOUBLE; Spark SQL keeps FLOAT)
+    assert _query(session, sql, "spark") == spark
+    assert _query(session, sql, "databricks") == databricks

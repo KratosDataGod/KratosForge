@@ -2555,6 +2555,11 @@ def _date_style(text: exp.TimeToStr, kind: exp.DataType | None, style: str) -> N
     if isinstance(fmt, exp.Literal) and fmt.name == _STYLE_0:
         text.replace(_style_0_text(text.this))
         return
+    if isinstance(fmt, exp.Literal) and fmt.name == _STYLE_9:
+        # WR-1115: styles 9/109 (mon dd yyyy hh:mi:ss:mmmAM) pad the day and hour as style 0 does, and write
+        # milliseconds, 3 digits, as 13/113 do (functions/cast-and-convert-transact-sql); sqlglot wrote "Jan 02" and 6.
+        text.replace(_style_0_text(text.this, ":%M:%S:%g%p"))
+        return
     if not isinstance(fmt, exp.Literal) or not fmt.name.startswith("%Y-%m-%d"):
         return
     if _is(kind, {exp.DataType.Type.DATE}):
@@ -2578,12 +2583,13 @@ def _date_style(text: exp.TimeToStr, kind: exp.DataType | None, style: str) -> N
 
 # sqlglot's pattern for CONVERT style 0 and 100, and CAST's for a datetime: mon dd yyyy hh:miAM.
 _STYLE_0 = "%b %d %Y %-I:%M%p"
+_STYLE_9 = "%b %d %Y %-I:%M:%S:%f%p"
 
 
-def _style_0_text(value: exp.Expression) -> exp.Expr:
+def _style_0_text(value: exp.Expression, tail: str = ":%M%p") -> exp.Expr:
     """T-SQL's style 0 (and 100), its default for datetime and smalldatetime: the day and the hour take two places,
     a space in front of one digit (``Jan  2 2024  3:04AM``), where sqlglot's pattern wrote ``Jan 02 2024 3:04AM``
-    (WR-258). The value is read once."""
+    (WR-258). ``tail`` is what follows the hour: style 9 and 109 add seconds and milliseconds. The value is read once."""
     def build(v: exp.Expression) -> exp.Expression:
         stamp: exp.Expression = exp.Cast(this=v, to=exp.DataType.build("TIMESTAMP"))
 
@@ -2592,7 +2598,7 @@ def _style_0_text(value: exp.Expression) -> exp.Expr:
 
         def padded(fmt: str) -> exp.Expr:
             return exp.func("LPAD", part(fmt), exp.Literal.number(2), exp.Literal.string(" "))
-        pieces: list[exp.Expr] = [part("%b "), padded("%-d"), part(" %Y "), padded("%-I"), part(":%M%p")]
+        pieces: list[exp.Expr] = [part("%b "), padded("%-d"), part(" %Y "), padded("%-I"), part(tail)]
         out: exp.Expression = exp.DPipe(this=pieces[0], expression=pieces[1], safe=False)
         for piece in pieces[2:]:
             out = exp.DPipe(this=out, expression=piece, safe=False)

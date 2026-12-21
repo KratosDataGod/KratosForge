@@ -250,15 +250,13 @@
           "story": "PB-145"
         }
       ],
-      "backlog": [
-        "WR-956"
-      ],
+      "backlog": [],
       "dependencies": [],
       "blockers": [
         "PB-001 / EA-009 code signing waits on Microsoft identity validation (Chris)",
         "#744 HD-030 waits on Chris's fail-closed decision"
       ],
-      "last_completed": "Week of 12-14: WR-954 and WR-955 (#3958), WR-957 (#3966), WR-959 to WR-965 (#3972, #3975, #3979, #3980, #3981, #3984, #3987), WR-967 (#3992), WR-968 (#3995), WR-1000 to WR-1002 (#3998, #4008, #4010), WR-1017 (#4079), WR-1018 (#4104), WR-1019 and WR-1029 (#4088), test fixes (#4046, #4053, #4056, #4059), the picomatch exception renewed to 2027-01-17 (#4024), mutation batches 799 to 858. Week of 12-07: WR-672 to WR-699 and WR-940 to WR-953 hardening, coverage, flakes and Windows file handling (#3884, #3891, #3903, #3904, #3906, #3914, #3916, #3917, #3922, #3933, #3937, #3938, #3942, #3951, #3952, #3954). Week of 11-30: WR-612 (#3487), WR-615 (#3516), WR-618 (#3506), WR-662 (#3733), WR-663 (#3734), WR-667 (#3742), WR-669 serde_json (#3748). Week of 11-23: WR-616 story-id ledger (#3263), tracer reset (#3452), data health bound without a clock (#3461), flake fixes (#3444, #3454, #3455), mutation batches 476 to 538 and coverage 523 to 524. Week of 11-16: WR-611 fullmatch in six slices (#2823, #2827, #2834, #2849, #2853, #2859, #2869); WR-602b SQL page splitting (#2943); mutation batches 60 to 260 and line and branch coverage to 100% for engines and policy packages (#3178); reader and parser fuzzing (#3026, #3030, #3089, #3176); Windows hardening (#2917, #3012, #3086); flaky-test fixes (#3124, #3130, #3148, #3149, #3166). Earlier: WR-601 to WR-610",
+      "last_completed": "Week of 12-14: WR-954 and WR-955 (#3958), WR-956 (#3957, the 12-03 census's top flake; no other repeat flake found), WR-957 (#3966), WR-959 to WR-965 (#3972, #3975, #3979, #3980, #3981, #3984, #3987), WR-967 (#3992), WR-968 (#3995), WR-1000 to WR-1002 (#3998, #4008, #4010), WR-1017 (#4079), WR-1018 (#4104), WR-1019 and WR-1029 (#4088), test fixes (#4046, #4053, #4056, #4059), the picomatch exception renewed to 2027-01-17 (#4024), mutation batches 799 to 858. Week of 12-07: WR-672 to WR-699 and WR-940 to WR-953 hardening, coverage, flakes and Windows file handling (#3884, #3891, #3903, #3904, #3906, #3914, #3916, #3917, #3922, #3933, #3937, #3938, #3942, #3951, #3952, #3954). Week of 11-30: WR-612 (#3487), WR-615 (#3516), WR-618 (#3506), WR-662 (#3733), WR-663 (#3734), WR-667 (#3742), WR-669 serde_json (#3748). Week of 11-23: WR-616 story-id ledger (#3263), tracer reset (#3452), data health bound without a clock (#3461), flake fixes (#3444, #3454, #3455), mutation batches 476 to 538 and coverage 523 to 524. Week of 11-16: WR-611 fullmatch in six slices (#2823, #2827, #2834, #2849, #2853, #2859, #2869); WR-602b SQL page splitting (#2943); mutation batches 60 to 260 and line and branch coverage to 100% for engines and policy packages (#3178); reader and parser fuzzing (#3026, #3030, #3089, #3176); Windows hardening (#2917, #3012, #3086); flaky-test fixes (#3124, #3130, #3148, #3149, #3166). Earlier: WR-601 to WR-610",
       "next_action": "#4117 (WR-1165) has Fifth and Security; WR-1166 is opening. #4107 (WR-1164), #4108 (WR-1016) and #4112 (WR-1021) are in review. PB-145 stage 1 is #4093; stages 2 and 3 follow. Coverage WR-1026 opens in its next free slot. Next free ids WR-1190 (block WR-1190 to WR-1209)."
     }
   ],

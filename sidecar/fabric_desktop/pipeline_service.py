@@ -298,7 +298,7 @@ class PipelineRunMixin:
                 for rid in [k for k, r in live.items() if r.state not in ("pending", "running")][:-MAX_RUNS]:
                     live.pop(rid, None)
 
-        threading.Thread(target=go, name=f"pipeline-run-{run.id[:8]}", daemon=True).start()
+        threading.Thread(target=go, name=f"pipeline-run-{run.id}", daemon=True).start()  # full id: schedule_service finds it
         return {"ok": True, "run_id": run.id, "state": "running", "pipeline": run.pipeline.name}
 
     def pipeline_run_status(self, run_id: str, values: bool = True) -> dict[str, Any]:

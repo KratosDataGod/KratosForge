@@ -404,6 +404,39 @@ def test_a_decimal_of_unknown_digits_keeps_the_text_and_boolean_rules(session, s
             assert got == want, dialect
 
 
+@pytest.mark.parametrize("dialect", ["spark", "databricks"])
+@pytest.mark.parametrize("sql, want", [
+    # Fifth on #4119: a CASE, if or coalesce left as written, read by an outer call, keeps its own decimal type
+    (("SELECT typeof(coalesce(CASE WHEN i > 0 THEN i / 7.0 ELSE m END, 1)), "
+     "string(coalesce(CASE WHEN i > 0 THEN i / 7.0 ELSE m END, 1)) FROM t"), [["decimal(17,6)", "1.000000"]]),
+    ("SELECT typeof(coalesce(if(i > 0, i / 7.0, m), 1)), string(coalesce(if(i > 0, i / 7.0, m), 1)) FROM t",
+     [["decimal(17,6)", "1.000000"]]),
+    ("SELECT typeof(coalesce(coalesce(i / 7.0, m), 1)), string(coalesce(coalesce(i / 7.0, m), 1)) FROM t",
+     [["decimal(17,6)", "1.000000"]]),
+    (("SELECT typeof(coalesce(CASE WHEN i > 0 THEN i / 7.0 ELSE d END, 1)), "
+     "string(coalesce(CASE WHEN i > 0 THEN i / 7.0 ELSE d END, 1)) FROM t"), [["double", "1.0"]]),
+    ("SELECT typeof(coalesce(greatest(i / 7.0, m), 1)) FROM t", [["decimal(17,6)"]]),
+    # division, remainder, round, floor and ceil of decimals: Spark's DecimalPrecision and RoundBase
+    ("SELECT typeof(coalesce(m / 3, 1)), typeof(coalesce(m / m, 1)), typeof(coalesce(m / 0.25, 1)) FROM t",
+     [["decimal(16,6)", "decimal(23,13)", "decimal(16,6)"]]),
+    ("SELECT typeof(coalesce(CAST(m AS DECIMAL(38,10)) / 3, 1)), typeof(coalesce(m / CAST(i AS BIGINT), 1)) FROM t",
+     [["decimal(38,10)", "decimal(33,23)"]]),
+    ("SELECT typeof(coalesce(m % 3, 1)), typeof(coalesce(-(m / 3), 1)), typeof(coalesce(abs(m / 3), 1)) FROM t",
+     [["decimal(12,2)", "decimal(16,6)", "decimal(16,6)"]]),
+    (("SELECT typeof(coalesce(round(m, 1), 1)), typeof(coalesce(round(m / 3, 2), 1)), "
+     "typeof(coalesce(floor(m), 1)), typeof(coalesce(ceil(m / 3), 1)) FROM t"),
+     [["decimal(11,1)", "decimal(12,2)", "decimal(10,0)", "decimal(10,0)"]]),
+    # a call's values inside -x, abs or a division (the typed copy marks them with whole numbers, not kinds)
+    ("SELECT typeof(coalesce(abs(coalesce(m, 1)), 2)) FROM t", [["decimal(12,2)"]]),
+    ("SELECT typeof(coalesce(CASE WHEN i > 0 THEN m ELSE 1 END / 2, 1)) FROM t", [["decimal(16,6)"]]),
+    ("SELECT typeof(coalesce(-(if(i > 0, m, 1)), 2)) FROM t", [["decimal(12,2)"]]),
+    # sqlglot gives sum(m) m's own type, where Spark adds 10 digits: left as written
+    ("SELECT typeof(coalesce(sum(m) / 2, 1)) FROM t", [["decimal(24,6)"]]),
+])
+def test_decimal_division_and_rounding_have_sparks_types(session, sql, want, dialect):
+    assert _query(session, sql, dialect) == want
+
+
 @pytest.mark.parametrize("dialect, want", [("spark", [["2.6457513110645907"], ["1"]]),
                                            ("databricks", [["2.6457513110645907"], ["1.0"]])])
 def test_a_double_function_beside_text_keeps_sparks_types(session, dialect, want):

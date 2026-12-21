@@ -124,8 +124,8 @@ def _kind(node: exp.Expr, copies: dict[int, exp.Expr]) -> Kind | None:
     outer = node  # a rewrite typed by itself is a parenthesis whose copy holds its type (_keep_written_types)
     while isinstance(node, exp.Paren) or _variant_stop(node):  # a VARIANT stop gives its ELSE value's kind
         node = node.args["default"] if isinstance(node, exp.Case) else node.this
-    if _KEY in node.meta:  # a call typed here already: its Spark type, not the one sqlglot gave it
-        return cast(Kind, node.meta[_KEY])
+    if isinstance(node.meta.get(_KEY), tuple):  # a call typed here already: its Spark type, not sqlglot's (a
+        return cast(Kind, node.meta[_KEY])  # typed copy's nodes carry the value marks, whole numbers, instead)
     if isinstance(node, exp.Null):
         return ("null",)
     literal = node.this if isinstance(node, exp.Neg) else node
@@ -143,8 +143,12 @@ def _kind(node: exp.Expr, copies: dict[int, exp.Expr]) -> Kind | None:
     arithmetic = copy
     while isinstance(arithmetic, exp.Paren):  # ((i + 0.5)): the sum inside the outer parenthesis's copy
         arithmetic = arithmetic.this
-    if isinstance(arithmetic, (exp.Add, exp.Sub, exp.Mul)):
+    if isinstance(arithmetic, (exp.Add, exp.Sub, exp.Mul, exp.Div, exp.Mod)):
         found = _decimal_arithmetic(arithmetic)
+        if found is not None:
+            return found
+    if isinstance(arithmetic, (exp.Neg, exp.Abs, exp.Round, exp.Floor, exp.Ceil, *_CALLS)):
+        found = _decimal_of(arithmetic)
         if found is not None:
             return found
     while copy is not None and _variant_stop(copy):  # Databricks' VARIANT stop: its value's type (WR-1146)
@@ -162,6 +166,11 @@ def _kind(node: exp.Expr, copies: dict[int, exp.Expr]) -> Kind | None:
     if kind.this in _WHOLE:
         return ("int", _WHOLE[kind.this])
     if kind.this == _T.DECIMAL:
+        written = copy
+        while isinstance(written, exp.Paren):
+            written = written.this
+        if not isinstance(written, (exp.Column, exp.Cast, exp.TryCast, exp.Literal)):
+            return _UNSIZED  # sqlglot's decimal for sum(m) is m's own, where Spark's has 10 more digits
         params = [str(p.this.this) for p in kind.expressions if isinstance(p.this, exp.Literal)]
         if len(params) == 2 == len(kind.expressions) and all(p.isdigit() for p in params):
             return ("decimal", int(params[0]), int(params[1]))
@@ -240,8 +249,44 @@ def _double_source(node: exp.Expr) -> bool:
     return True
 
 
-def _decimal_arithmetic(copy: exp.Add | exp.Sub | exp.Mul) -> Kind | None:
-    """A whole number or decimal plus, minus or times a decimal (in the typed copy): Spark's decimal type for it
+def _decimal_of(copy: exp.Expr) -> Kind | None:
+    """Spark's decimal type for -x, abs(x), round(x, n), floor(x) and ceil(x) of a decimal, and for a CASE, if or
+    coalesce no call here typed (a rewrite's own, such as Databricks' divisor check), the wider of its numbers
+    (in the typed copy, where sqlglot typed them DOUBLE or by one value). None for anything else."""
+    if isinstance(copy, _CALLS) and not isinstance(copy, exp.Nvl2) and not _variant_stop(copy):
+        kinds = [_kind(v, {id(v): v}) for v in _values(copy)]
+        if not all(k is not None and k[0] in ("null", "int", "decimal") for k in kinds) or not any(
+                k is not None and k[0] == "decimal" for k in kinds):
+            return None
+        return _wider_all(cast(list[Kind], kinds))
+    if not isinstance(copy, (exp.Neg, exp.Abs, exp.Round, exp.Floor, exp.Ceil)):
+        return None
+    inner = copy.this
+    while isinstance(inner, exp.Paren):
+        inner = inner.this
+    kind = _kind(inner, {id(inner): inner})
+    if kind is None or kind[0] != "decimal":
+        return None
+    if isinstance(copy, (exp.Neg, exp.Abs)) or kind == _UNSIZED:
+        return kind
+    precision, scale = kind[1], kind[2]
+    if isinstance(copy, (exp.Floor, exp.Ceil)):
+        return None if copy.args.get("decimals") is not None else ("decimal", min(precision - scale + 1, MAX), 0)
+    digits = copy.args.get("decimals")
+    if digits is None:
+        wanted = 0
+    elif isinstance(digits, exp.Literal) and not digits.is_string and digits.this.isdigit():
+        wanted = int(digits.this)
+    else:
+        return _UNSIZED
+    if wanted >= scale:
+        return kind
+    return ("decimal", min(precision - scale + wanted + 1, MAX), wanted)  # Spark's RoundBase
+
+
+def _decimal_arithmetic(copy: exp.Add | exp.Sub | exp.Mul | exp.Div | exp.Mod) -> Kind | None:
+    """A whole number or decimal plus, minus, times, divided by or modulo a decimal (in the typed copy): Spark's
+    decimal type for it
     (DecimalPrecision), where sqlglot typed i + 0.5 a DOUBLE (fuzz round 7). None for anything else, which is
     typed as before."""
     operands = [copy.this, copy.expression]
@@ -268,6 +313,12 @@ def _decimal_arithmetic(copy: exp.Add | exp.Sub | exp.Mul) -> Kind | None:
     (p1, s1), (p2, s2) = digits
     if isinstance(copy, exp.Mul):
         precision, scale = p1 + p2 + 1, s1 + s2
+    elif isinstance(copy, exp.Div):  # DecimalPrecision's division
+        scale = max(6, s1 + p2 + 1)
+        precision = p1 - s1 + s2 + scale
+    elif isinstance(copy, exp.Mod):
+        scale = max(s1, s2)
+        precision = min(p1 - s1, p2 - s2) + scale
     else:
         scale = max(s1, s2)
         precision = max(p1 - s1, p2 - s2) + scale + 1
@@ -462,7 +513,8 @@ def _call_types(node: exp.Expr, copies: dict[int, exp.Expr], ansi: bool = False)
     if mix:  # in spark_coercion's words, which some calls reach first (nvl, CASE with a map: not all of them)
         raise _no_one_type(_CALL_WORDS[type(node)], known)
     want = None if mix else _wider_all(known, ansi)
-    if want == _UNSIZED:  # numbers whose decimal type isn't known here: left as written
+    if want == _UNSIZED:  # numbers whose decimal type isn't known here: left as written, and so read by outer calls
+        node.meta[_KEY] = want
         return
     if isinstance(node, (exp.Greatest, exp.Least)) and any(k[0] == "text" for k in known) and any(
             k[0] not in ("text", "null") for k in known):

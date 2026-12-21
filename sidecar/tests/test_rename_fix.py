@@ -1,7 +1,9 @@
 """Rename and fix them (WR-1167): the preview is what's written, nothing else is touched, and a file that
 changed since the preview stops the whole write."""
 
+import sys
 import tomllib
+import types
 
 import pytest
 
@@ -149,3 +151,17 @@ def test_a_file_a_line_change_can_t_follow_is_left_out_and_said(svc):
     plan = svc.meta_rename_preview("silver.orders", "customer_id", "cust_id")
     assert [f["entity"] for f in plan["files"]] == ["silver.orders"]
     assert plan["skipped"] and plan["skipped"][0]["entity"] == "gold.fact_sales"
+
+
+def test_a_preview_leaves_the_import_path_and_the_loaded_transforms_as_they_were(svc):
+    project = svc._project()  # the open project's folder is on the path, as in the app
+    path_was = list(sys.path)
+    live = types.ModuleType("transforms.live_hook")
+    sys.modules["transforms.live_hook"] = live
+    try:
+        for _ in range(3):
+            assert rf.preview(project, "silver.orders", "customer_id", "cust_id")["files"]
+        assert sys.path == path_was
+        assert sys.modules.get("transforms.live_hook") is live, "a run's loaded module isn't dropped"
+    finally:
+        sys.modules.pop("transforms.live_hook", None)

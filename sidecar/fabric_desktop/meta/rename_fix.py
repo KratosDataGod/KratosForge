@@ -28,8 +28,10 @@ from __future__ import annotations
 
 import difflib
 import hashlib
+import importlib
 import re
 import shutil
+import sys
 import tempfile
 import tomllib
 from collections.abc import Callable
@@ -270,12 +272,24 @@ def _gate_after(project: Project, files: list[dict[str, Any]]) -> list[str]:
         return []
     root = Path(project.root)
     before = set(validate(project))
-    with tempfile.TemporaryDirectory(prefix="kf-rename-") as tmp:
-        copy = Path(tmp) / "p"
-        shutil.copytree(root, copy, ignore=shutil.ignore_patterns(".local", ".git", "__pycache__", "*.delta"))
-        for f in files:
-            (copy / f["path"]).write_bytes(f["text"].encode("utf-8"))
-        after = validate(Project(copy))
+    # Loading a project puts its folder first on the import path and forgets the transforms modules
+    # (Project.purge_code), so the copy's would win from then on and a run's would be dropped mid-run.
+    # Both are put back as they were, whatever happens.
+    path_was = list(sys.path)
+    mods_was = {m: mod for m, mod in sys.modules.items() if m == "transforms" or m.startswith("transforms.")}
+    try:
+        with tempfile.TemporaryDirectory(prefix="kf-rename-") as tmp:
+            copy = Path(tmp) / "p"
+            shutil.copytree(root, copy, ignore=shutil.ignore_patterns(".local", ".git", "__pycache__", "*.delta"))
+            for f in files:
+                (copy / f["path"]).write_bytes(f["text"].encode("utf-8"))
+            after = validate(Project(copy))
+    finally:
+        sys.path[:] = path_was
+        for m in [m for m in sys.modules if m == "transforms" or m.startswith("transforms.")]:
+            del sys.modules[m]
+        sys.modules.update(mods_was)
+        importlib.invalidate_caches()
     return [p for p in after if p not in before]
 
 

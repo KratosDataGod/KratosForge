@@ -1,0 +1,17 @@
+import hashlib
+
+import polars as pl
+
+entity = {{entity_column|py}}
+member = {{member_column|py}}
+dtype = {{source|py_ident}}.schema[member]
+if not (dtype.is_integer() or dtype == pl.String):
+    raise TypeError(f"Column {member!r} is {dtype}. Members must be whole numbers or text.")
+
+links = {{source|py_ident}}.select(entity, member).drop_nulls().unique()
+{{groups_name|py_ident}} = (links.group_by(entity)
+    .agg(pl.col(member).cast(pl.String).sort().str.join("\x1f").alias("_members"), pl.len().cast(pl.Int64).alias("members"))
+    .with_columns(pl.col("_members").map_elements(lambda s: hashlib.sha256(s.encode("utf-8")).hexdigest(), return_dtype=pl.String).alias("group_key"))
+    .select(entity, "group_key", "members"))
+{{bridge_name|py_ident}} = (links.join({{groups_name|py_ident}}, on=entity)
+    .select("group_key", member, (1.0 / pl.col("members")).alias("weight")).unique())

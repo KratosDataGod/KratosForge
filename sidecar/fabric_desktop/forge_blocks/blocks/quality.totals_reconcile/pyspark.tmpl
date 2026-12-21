@@ -1,0 +1,59 @@
+from pyspark.sql import functions as F
+
+source_columns = {{source|py_ident}}.columns
+target_columns = {{target|py_ident}}.columns
+measures = {{measures|py}}
+group_by = {{group_by|py}} or []
+tolerance = {{tolerance|num}}
+for name in group_by + measures:
+    if name not in source_columns:
+        raise ValueError(f"Column {name!r} isn't in the source. Pick columns both tables have.")
+    if name not in target_columns:
+        raise ValueError(f"Column {name!r} isn't in the target. Pick columns both tables have.")
+outputs = {f"{m}_{side}" for m in measures for side in ("source", "target", "difference")} | {"matches"}
+for name in group_by:
+    if name in outputs:
+        raise ValueError(f"Group column {name!r} has the same name as a column the comparison adds. Rename it first.")
+NUMBERS = {"tinyint", "smallint", "int", "bigint", "float", "double"}
+for side, frame in (("source", {{source|py_ident}}), ("target", {{target|py_ident}})):
+    kinds = dict(frame.dtypes)
+    for name in measures:
+        if kinds[name] not in NUMBERS and not kinds[name].startswith("decimal"):
+            raise TypeError(f"Column {name!r} in the {side} is {kinds[name]}, which isn't a number. Pick number columns, or convert it first.")
+
+
+def col(name, frame=None):
+    """A column by its exact name, even with dots or spaces in it."""
+    quoted = "`" + name.replace("`", "``") + "`"
+    return frame[quoted] if frame is not None else F.col(quoted)
+
+
+def totals(frame, side):
+    sums = [F.coalesce(F.sum(col(m)), F.lit(0)).alias(f"{m}_{side}") for m in measures]
+    return frame.groupBy(*[col(c) for c in group_by]).agg(*sums) if group_by else frame.agg(*sums)
+
+
+s = totals({{source|py_ident}}, "source")
+t = totals({{target|py_ident}}, "target")
+if group_by:
+    on = col(group_by[0], s).eqNullSafe(col(group_by[0], t))
+    for c in group_by[1:]:
+        on = on & col(c, s).eqNullSafe(col(c, t))
+    joined = s.join(t, on, "full")
+    keys = [F.coalesce(col(c, s), col(c, t)).alias(c) for c in group_by]
+else:
+    joined, keys = s.crossJoin(t), []
+parts = []
+for m in measures:
+    src = F.coalesce(col(f"{m}_source"), F.lit(0))
+    tgt = F.coalesce(col(f"{m}_target"), F.lit(0))
+    parts += [src.alias(f"{m}_source"), tgt.alias(f"{m}_target"), (tgt - src).alias(f"{m}_difference")]
+matches = F.lit(True)
+for m in measures:
+    matches = matches & (F.abs(F.coalesce(col(f"{m}_target"), F.lit(0)) - F.coalesce(col(f"{m}_source"), F.lit(0))) <= F.lit(tolerance))
+{{output_name|py_ident}} = joined.select(*keys, *parts, matches.alias("matches"))
+bad = {{output_name|py_ident}}.filter(~F.col("matches")).count()
+{% if on_mismatch == "stop" %}
+if bad:
+    raise ValueError(f"Totals differ by more than {tolerance} in {bad} {'group' if bad == 1 else 'groups'}. See {{output_name|py}} for the differences.")
+{% endif %}

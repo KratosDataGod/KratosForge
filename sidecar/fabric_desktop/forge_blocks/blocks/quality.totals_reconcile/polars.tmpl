@@ -1,0 +1,40 @@
+import polars as pl
+
+source_columns = {{source|py_ident}}.columns
+target_columns = {{target|py_ident}}.columns
+measures = {{measures|py}}
+group_by = {{group_by|py}} or []
+tolerance = {{tolerance|num}}
+for name in group_by + measures:
+    if name not in source_columns:
+        raise ValueError(f"Column {name!r} isn't in the source. Pick columns both tables have.")
+    if name not in target_columns:
+        raise ValueError(f"Column {name!r} isn't in the target. Pick columns both tables have.")
+outputs = {f"{m}_{side}" for m in measures for side in ("source", "target", "difference")} | {"matches"}
+for name in group_by:
+    if name in outputs:
+        raise ValueError(f"Group column {name!r} has the same name as a column the comparison adds. Rename it first.")
+for side, frame in (("source", {{source|py_ident}}), ("target", {{target|py_ident}})):
+    for name in measures:
+        if not frame.schema[name].is_numeric():
+            raise TypeError(f"Column {name!r} in the {side} is {frame.schema[name]}, which isn't a number. Pick number columns, or convert it first.")
+
+
+def totals(frame, side):
+    sums = [pl.col(m).sum().alias(f"{m}_{side}") for m in measures]
+    return frame.group_by(group_by).agg(sums) if group_by else frame.select(sums)
+
+
+both = (totals({{source|py_ident}}, "source").join(totals({{target|py_ident}}, "target"), on=group_by, how="full", coalesce=True, nulls_equal=True)
+        if group_by else pl.concat([totals({{source|py_ident}}, "source"), totals({{target|py_ident}}, "target")], how="horizontal"))
+both = both.with_columns([pl.col(f"{m}_{side}").fill_null(0) for m in measures for side in ("source", "target")])
+columns = list(group_by)
+for m in measures:
+    both = both.with_columns((pl.col(f"{m}_target") - pl.col(f"{m}_source")).alias(f"{m}_difference"))
+    columns += [f"{m}_source", f"{m}_target", f"{m}_difference"]
+{{output_name|py_ident}} = both.select(*columns, pl.all_horizontal([pl.col(f"{m}_difference").abs() <= tolerance for m in measures]).alias("matches"))
+bad = {{output_name|py_ident}}.filter(~pl.col("matches")).height
+{% if on_mismatch == "stop" %}
+if bad:
+    raise ValueError(f"Totals differ by more than {tolerance} in {bad} {'group' if bad == 1 else 'groups'}. See {{output_name|py}} for the differences.")
+{% endif %}

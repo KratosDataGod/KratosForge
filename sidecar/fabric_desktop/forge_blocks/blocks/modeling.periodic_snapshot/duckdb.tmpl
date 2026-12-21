@@ -1,0 +1,35 @@
+import duckdb
+
+source = duckdb.sql({% pystr %}SELECT * FROM {{source|sql_ident}}{% endpystr %})
+entity = {{entity_column|py}}
+date_column = {{date_column|py}}
+value_column = {{value_column|py}}
+kinds = {n: str(k) for n, k in zip(source.columns, source.types)}
+if kinds[date_column] != "DATE":
+    raise TypeError(f"Column {date_column!r} is {kinds[date_column]}, which isn't a date. Convert it to a date first.")
+NUMBERS = {"TINYINT", "SMALLINT", "INTEGER", "BIGINT", "HUGEINT", "UTINYINT", "USMALLINT", "UINTEGER", "UBIGINT", "FLOAT", "DOUBLE"}
+if kinds[value_column] not in NUMBERS and not kinds[value_column].startswith("DECIMAL"):
+    raise TypeError(f"Column {value_column!r} is {kinds[value_column]}, which isn't a number. Pick a number column, or convert it first.")
+missing = duckdb.sql({% pystr %}
+    SELECT count(*) FROM source WHERE {{entity_column|sql_ident}} IS NULL OR {{date_column|sql_ident}} IS NULL
+{% endpystr %}).fetchall()[0][0] > 0
+if missing:
+    raise ValueError(f"Columns {entity!r} and {date_column!r} must have a value in every row. Fill or filter the missing ones first.")
+
+{{output_name|py_ident}} = duckdb.sql({% pystr %}
+    WITH changes AS (
+        SELECT {{entity_column|sql_ident}} AS _fb_entity,
+            {% if period == "month" %}CAST(date_trunc('month', {{date_column|sql_ident}}) AS DATE){% else %}{{date_column|sql_ident}}{% endif %} AS _fb_period,
+            coalesce(sum({{value_column|sql_ident}}), 0) AS change
+        FROM source GROUP BY ALL
+    ), spine AS (
+        SELECT _fb_entity, CAST(unnest(generate_series(min(_fb_period), (SELECT max(_fb_period) FROM changes),
+            INTERVAL 1 {% if period == "month" %}MONTH{% else %}DAY{% endif %})) AS DATE) AS _fb_period
+        FROM changes GROUP BY _fb_entity
+    )
+    SELECT s._fb_entity AS {{entity_column|sql_ident}},
+        {% if period == "month" %}last_day(s._fb_period){% else %}s._fb_period{% endif %} AS period_end,
+        coalesce(c.change, 0) AS change,
+        sum(coalesce(c.change, 0)) OVER (PARTITION BY s._fb_entity ORDER BY s._fb_period) AS balance
+    FROM spine AS s LEFT JOIN changes AS c ON s._fb_entity = c._fb_entity AND s._fb_period = c._fb_period
+{% endpystr %})

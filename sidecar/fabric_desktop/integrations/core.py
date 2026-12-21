@@ -406,7 +406,8 @@ class CallContext:
         return self.started + self.timeout
 
     def remaining(self) -> float:
-        return max(0.0, self.deadline - time.monotonic())
+        # min: started + timeout - now rounds above timeout when now == started (a coarse Windows tick)
+        return max(0.0, min(self.timeout, self.deadline - time.monotonic()))
 
     @property
     def cancelled(self) -> bool:

@@ -208,6 +208,10 @@ def _send(project: Any, env: str, store: Any, results: list[dict[str, Any]], htt
     if not _policy_allows():
         return _refuse(finished, OFF_BY_POLICY)
     if agent_hosts is not None:
+        if _hosts_unknown():  # IT's list may be fixed but can't be read: an agent sends nowhere (WR-454)
+            return _refuse(finished, f"Group Policy's lineage hosts couldn't be read just now, so nothing was sent to "
+                                     f"{host}. The next run tries again. If this keeps happening, ask IT to check "
+                                     "the KratosForge policy on this PC.")
         if _hosts_set_by_it() and host not in pc_hosts():  # IT's list binds agents too (WR-451)
             from .. import app_settings
             return _refuse(finished, f"{host} isn't one of the catalogs your organization lets this PC send lineage to, "

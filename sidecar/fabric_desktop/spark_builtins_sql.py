@@ -2319,6 +2319,11 @@ def _rewrite(statement: exp.Expression) -> exp.Expression:
         if replacement is not None:
             if node.meta.get("kf_complex_arg"):  # spark_complex._ARG: still a text cast's argument (WR-392)
                 replacement.meta["kf_complex_arg"] = True
+            if _gives_double(node) and not replacement.meta.get("kf_complex_typed"):
+                # a DOUBLE in Spark, which sqlglot can't type once written out: ceil(rint(x)) is then Spark's
+                # BIGINT ceil of a double (spark_decimals), not DuckDB's DOUBLE one (WR-938)
+                replacement.type = exp.DataType.build("DOUBLE")
+                replacement.meta["kf_complex_typed"] = True  # spark_complex.TYPED
             if node is statement:
                 return replacement
             if isinstance(node, exp.ExplodeOuter) and isinstance(node.parent, exp.Select):
@@ -2327,6 +2332,16 @@ def _rewrite(statement: exp.Expression) -> exp.Expression:
     _lateral_rows(statement)
     _no_duckdb_hash(statement)
     return statement
+
+
+# Spark functions whose result is always a DOUBLE, among those rewritten above
+_DOUBLE_CLASSES = tuple(cls for name in ("Rint", "Csc", "Sec", "Cot", "Sqrt", "Ln", "Log", "Pow", "Atan2", "Acos", "Asin")
+                        if (cls := getattr(exp, name, None)) is not None)
+_DOUBLE_NAMES = frozenset({"EXPM1", "LOG1P", "HYPOT", "E"})
+
+
+def _gives_double(node: exp.Expression) -> bool:
+    return isinstance(node, _DOUBLE_CLASSES) or (isinstance(node, exp.Anonymous) and node.name.upper() in _DOUBLE_NAMES)
 
 
 def _lateral_rows(statement: exp.Expression) -> None:

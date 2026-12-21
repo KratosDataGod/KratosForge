@@ -104,9 +104,9 @@ def _zero_guard(node: Any) -> bool:
 
 
 ZERO_GUARD = "kf_zero_guard"
-# sql._read_once_forms' marks on a division's operands and on pmod's divisor: an operand rewritten here keeps them,
+# sql._read_once_forms' marks on a division's operands and on pmod's: an operand rewritten here keeps them,
 # so the form can still find it.
-READ_ONCE_MARKS = ("kf_dividend", "kf_divisor", "kf_pmod_n")
+READ_ONCE_MARKS = ("kf_dividend", "kf_divisor", "kf_pmod_n", "kf_pmod_a")
 
 
 def _operands(node: exp.Expr) -> list[Any]:

@@ -42,7 +42,8 @@ _SPARK_NAMES = {"text": "STRING", "bool": "BOOLEAN", "binary": "BINARY", "date":
                 "double": "DOUBLE", "float": "FLOAT"}
 
 # A value's kind: ("null",), ("int", digits), ("decimal", p, s), ("double",), ("float",), ("text",), ("bool",),
-# ("binary",), ("date",), ("timestamp",). None: one this module can't tell, which leaves the call as it was.
+# ("binary",), ("date",), ("timestamp",), ("complex", name) for an array, map or struct. None: one this module
+# can't tell, which leaves the call as it was.
 Kind = tuple[Any, ...]
 
 
@@ -59,6 +60,8 @@ def _spark_name(kind: Kind) -> str:
         return {3: "TINYINT", 5: "SMALLINT", 10: "INT", 20: "BIGINT"}[kind[1]]
     if kind[0] == "decimal":
         return f"DECIMAL({kind[1]},{kind[2]})"
+    if kind[0] == "complex":
+        return cast(str, kind[1])
     return _SPARK_NAMES[kind[0]]
 
 
@@ -142,6 +145,8 @@ def _kind(node: exp.Expr, copies: dict[int, exp.Expr]) -> Kind | None:
               _T.VARBINARY: "binary", _T.BLOB: "binary", _T.NULL: "null"}
     if kind.this in _TEXT:
         return ("text",)
+    if kind.this in (_T.ARRAY, _T.MAP, _T.STRUCT):
+        return ("complex", kind.sql(dialect="spark"))
     return (simple[kind.this],) if kind.this in simple else None
 
 
@@ -192,12 +197,30 @@ def _needs(have: Kind, want: Kind) -> bool:
     return want[0] == "double" and have[0] in ("decimal", "float")
 
 
+def _complex_mix(kinds: list[Kind]) -> bool | None:
+    """True for an array, map or struct beside a value of another kind, which Spark has no common type for (an
+    error); None for arrays, maps and structs only (their element types aren't widened here, so the call is
+    left as it was); False for no array, map or struct."""
+    if not any(k[0] == "complex" for k in kinds):
+        return False
+    return True if any(k[0] not in ("complex", "null") for k in kinds) else None
+
+
 def _refuse(what: str, kinds: list[Kind], code: str = "DATATYPE_MISMATCH") -> Refused:
-    """``code``: Spark's error class, INCOMPATIBLE_COLUMN_TYPE for a set operation's column (as PySpark 3.5 gives it)."""
     names = ", ".join(dict.fromkeys(_spark_name(k) for k in kinds if k[0] != "null"))
     return Refused(f"{what} mixes values of types Spark has no common type for ({names}), so nothing ran. Spark stops "
                    f"on it too ([{code}]). Cast the values to one type, for example CAST(x AS STRING) "
                    "or CAST(flag AS INT).")
+
+
+def _no_one_type(what: str, kinds: list[Kind]) -> Refused:
+    """An array, map or struct beside a value of another kind, refused as spark_coercion words it (Spark's
+    DATATYPE_MISMATCH.DATA_DIFF_TYPES), whichever of the two reaches the call first."""
+    names = list(dict.fromkeys(_spark_name(k).lower().replace(": ", ":").replace(", ", ",") for k in kinds if k[0] != "null"))
+    listed = ", ".join(names[:-1]) + " and " + names[-1]
+    return Refused(f"{what} can't take {listed} values together, because Spark finds no one type for them, so "
+                   "nothing ran. Spark stops on it too ([DATATYPE_MISMATCH.DATA_DIFF_TYPES]). Cast the values to "
+                   "one type first, such as CAST(value AS STRING).")
 
 
 def spark_branch_types(statement: exp.Expr, conn: Any, schema: MappingSchema | None = None,
@@ -249,6 +272,8 @@ def spark_branch_types(statement: exp.Expr, conn: Any, schema: MappingSchema | N
 
 _CALL_NAMES: dict[type, str] = {exp.Case: "A CASE", exp.If: "An if()", exp.Coalesce: "A coalesce()",
                                 exp.Nvl2: "An nvl2()", exp.Greatest: "A greatest()", exp.Least: "A least()"}
+_CALL_WORDS: dict[type, str] = {exp.Case: "CASE", exp.If: "if()", exp.Coalesce: "coalesce()", exp.Nvl2: "nvl2()",
+                                exp.Greatest: "greatest()", exp.Least: "least()"}  # spark_coercion's names
 _SET_NAMES: dict[type, str] = {exp.Union: "A UNION", exp.Intersect: "An INTERSECT", exp.Except: "An EXCEPT"}
 
 
@@ -258,7 +283,12 @@ def _call_types(node: exp.Expr, copies: dict[int, exp.Expr], ansi: bool = False)
     if any(k is None for k in kinds):
         return
     known = cast(list[Kind], kinds)
-    want = _wider_all(known, ansi)
+    mix = _complex_mix(known)
+    if mix is None:
+        return
+    if mix:  # in spark_coercion's words, which some calls reach first (nvl, CASE with a map: not all of them)
+        raise _no_one_type(_CALL_WORDS[type(node)], known)
+    want = None if mix else _wider_all(known, ansi)
     if isinstance(node, (exp.Greatest, exp.Least)) and any(k[0] == "text" for k in known) and any(
             k[0] not in ("text", "null") for k in known):
         want = None  # greatest and least widen without turning text into another type or the other way round
@@ -312,12 +342,16 @@ def _set_types(node: exp.SetOperation, copies: dict[int, exp.Expr], nested: bool
         if a is None or b is None:
             widened.append(None)
             continue
-        want = wider(a, b, ansi)
-        if want is None and ansi:  # left as it was before WR-933: DuckDB's own widening or stop
+        mix = _complex_mix([a, b])
+        if mix is None:
+            widened.append(None)
+            continue
+        want = None if mix else wider(a, b, ansi)
+        if want is None and ansi and not mix:  # left as it was before WR-933: DuckDB's own widening or stop
             widened.append(None)
             continue
         if want is None:
-            raise _refuse(f"{word}'s column {i + 1}", [a, b], "INCOMPATIBLE_COLUMN_TYPE")
+            raise _refuse(f"{word}'s column {i + 1}", [a, b], "INCOMPATIBLE_COLUMN_TYPE")  # Spark's class (WR-995)
         widened.append(want)
         for side, have in ((node.left, a), (node.right, b)):
             if _needs(have, want) or (nested and have != want and have[0] != "null"

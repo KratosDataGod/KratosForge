@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-14",
+  "updated": "2026-12-21",
   "about": "Ledger of WR story ids: each lane (a lead thread or a long-running member thread) owns blocks of ids, so two lanes never give two stories the same id. A lane takes its next id from its own block; where a lane lists next, that is the next id to use. A smaller block inside a larger one belongs to its own lane. queues.py check fails when a queued story's id is outside its workstream's lanes, or when one id names two stories. Exceptions record past collisions, which keep their ids: never rename a merged story's id.",
   "lanes": [
     {
@@ -8,9 +8,9 @@
       "name": "Local engine",
       "thread": "Local data engine and OneLake publishing",
       "workstream": "local-exec",
-      "blocks": [{"first": "WR-100", "last": "WR-199"}, {"first": "WR-920", "last": "WR-939"}, {"first": "WR-1060", "last": "WR-1069"}],
-      "next": "WR-1060",
-      "note": "WR-123 to WR-129 were never used and stay free. WR-100 to WR-189 are used up; WR-920 to WR-939 granted 12-11 (WR-921 = DeltaTable.history() test sweep, WR-922 = WR-171 corpus regression test, WR-923 to WR-925 = its gaps, WR-926 to WR-928 = DataFrame window fixes, WR-929 = float text, WR-930 = a user's coalesce around count_if, WR-931 = a double past FLOAT's range cast to FLOAT, WR-932 = a part-read spark.conn result, WR-933 = Databricks SQL text among numbers in CASE/coalesce, WR-934 = F.expr median over a window, WR-935 = review nits, WR-936 to WR-939 = fuzz round 5 date, time and rounding findings). WR-1060 to WR-1069 granted 12-19."
+      "blocks": [{"first": "WR-100", "last": "WR-199"}, {"first": "WR-920", "last": "WR-939"}, {"first": "WR-1060", "last": "WR-1069"}, {"first": "WR-833", "last": "WR-834"}, {"first": "WR-1104", "last": "WR-1104"}, {"first": "WR-1150", "last": "WR-1159"}],
+      "next": "WR-1153",
+      "note": "WR-123 to WR-129 were never used and stay free. WR-100 to WR-189 are used up; WR-920 to WR-939 granted 12-11 (WR-921 = DeltaTable.history() test sweep, WR-922 = WR-171 corpus regression test, WR-923 to WR-925 = its gaps, WR-926 to WR-928 = DataFrame window fixes, WR-929 = float text, WR-930 = a user's coalesce around count_if, WR-931 = a double past FLOAT's range cast to FLOAT, WR-932 = a part-read spark.conn result, WR-933 = Databricks SQL text among numbers in CASE/coalesce, WR-934 = F.expr median over a window, WR-935 = review nits, WR-936 to WR-939 = fuzz round 5 date, time and rounding findings). WR-1060 to WR-1069 granted 12-19. WR-1060 to WR-1069 used: WR-1060 = #4067, WR-1061 and WR-1062 = #4084, WR-1069 = text in arithmetic read as Spark's double (it takes Databricks parity's WR-1086 cases). WR-1150 to WR-1159 granted 12-21 for DuckDB 1.x parity (the app ships 1.5.6): WR-1150 and WR-1151 = #4109, WR-1152 = text in math functions and numeric aggregates. WR-833 and WR-834 sit inside the PC live test block: the TPC-H write keeps its data while Prod waits for its typed name, and a timed-out lease renewal keeps the lease (#4110). WR-1104 = PB-147 stateful streaming on this PC (Chris approved planning and building it on 12-21)."
     },
     {
       "key": "local-engine-b",
@@ -18,8 +18,8 @@
       "thread": "Local engine B",
       "workstream": "local-exec",
       "blocks": [{"first": "WR-190", "last": "WR-199"}, {"first": "WR-1050", "last": "WR-1059"}],
-      "next": "WR-1052",
-      "note": "WR-190 to WR-199 inside Local engine's WR-100 to WR-199 block, all used (WR-199 = #4035). WR-1050 to WR-1059 granted by the Orchestrator 12-19; WR-1050 = window aggregate with FILTER refused; WR-1051 = PySpark functions DuckDB's Spark API lacks."
+      "next": "WR-1055",
+      "note": "WR-190 to WR-199 inside Local engine's WR-100 to WR-199 block, all used (WR-199 = #4035). WR-1050 to WR-1059 granted by the Orchestrator 12-19; WR-1050 = window aggregate with FILTER refused. WR-1051 = PySpark functions DuckDB's Spark API lacks (#4077), WR-1052 = #4081, WR-1053 = higher-order F functions with Python lambdas, WR-1054 = more F wrappers and SQL-path value fixes."
     },
     {
       "key": "notebook-parity",
@@ -34,17 +34,18 @@
       "name": "Warehouse",
       "thread": "Build full warehouse development experience",
       "workstream": "fabric",
-      "blocks": [{"first": "WR-200", "last": "WR-269"}, {"first": "WR-700", "last": "WR-749"}, {"first": "WR-790", "last": "WR-809"}],
-      "next": "WR-798"
+      "blocks": [{"first": "WR-200", "last": "WR-269"}, {"first": "WR-700", "last": "WR-749"}, {"first": "WR-790", "last": "WR-809"}, {"first": "WR-1110", "last": "WR-1119"}, {"first": "WR-1142", "last": "WR-1142"}],
+      "next": "WR-1114",
+      "note": "WR-1110 to WR-1119 granted 12-20: WR-1110 = refuse a column DEFAULT by name, WR-1111 and WR-1112 = binary CAST/CONVERT and padded CHAR(n) columns (#4120). WR-723 to WR-736 were finished on 11-28 but never reached main; WR-1112 restores WR-723 and WR-724, WR-1113 = a date part on a time gives Msg 9810, and the other gaps still on main (CONVERT styles 9 and 109, RANK with a frame, a frame with no ORDER BY) take ids from WR-1114. WR-1142 = PB-150, seeing and stopping running warehouse queries, built against fakes (Chris approved the build on 12-21)."
     },
     {
       "key": "warehouse-b",
       "name": "Warehouse B",
       "thread": "Speed up warehouse development",
       "workstream": "fabric",
-      "blocks": [{"first": "WR-740", "last": "WR-749"}, {"first": "WR-1030", "last": "WR-1039"}],
-      "next": "WR-1032",
-      "note": "An extra Warehouse lane (Chris's card 2026-12-03 23:45Z), inside Warehouse's WR-700 to WR-749 block. WR-740 DATETIME2FROMPARTS and SMALLDATETIMEFROMPARTS, WR-741 ISDATE, WR-742 SOUNDEX (DIFFERENCE refused with its reason), WR-743 DATE_BUCKET, WR-744 date parts and the current time, WR-745 window functions, WR-746 grouping and totals, WR-747 math functions, GREATEST and LEAST, WR-748 statements and operators, WR-749 APPROX_COUNT_DISTINCT and NEWID. WR-1030 the string functions (block granted by the Orchestrator 2026-12-19), WR-1031 DELETE with a second FROM refused, as a warehouse does."
+      "blocks": [{"first": "WR-740", "last": "WR-749"}, {"first": "WR-1030", "last": "WR-1039"}, {"first": "WR-1163", "last": "WR-1163"}],
+      "next": "WR-1034",
+      "note": "An extra Warehouse lane (Chris's card 2026-12-03 23:45Z), inside Warehouse's WR-700 to WR-749 block. WR-740 DATETIME2FROMPARTS and SMALLDATETIMEFROMPARTS, WR-741 ISDATE, WR-742 SOUNDEX (DIFFERENCE refused with its reason), WR-743 DATE_BUCKET, WR-744 date parts and the current time, WR-745 window functions, WR-746 grouping and totals, WR-747 math functions, GREATEST and LEAST, WR-748 statements and operators, WR-749 APPROX_COUNT_DISTINCT and NEWID. WR-1030 the string functions (block granted by the Orchestrator 2026-12-19), WR-1031 DELETE with a second FROM refused, as a warehouse does. WR-1030 = #4083, WR-1031 = #4066, WR-1032 = #4116 (HASHBYTES), WR-1163 = a fuzz round 7 finding (branch -wr1163, opens after #4083)."
     },
     {
       "key": "sql-translator",
@@ -58,16 +59,18 @@
       "name": "Dbx parity",
       "thread": "Fabric and Databricks unified development",
       "workstream": "dbx-snow",
-      "blocks": [{"first": "WR-300", "last": "WR-399"}],
-      "next": "WR-392"
+      "blocks": [{"first": "WR-300", "last": "WR-399"}, {"first": "WR-970", "last": "WR-999"}, {"first": "WR-1080", "last": "WR-1089"}, {"first": "WR-1100", "last": "WR-1100"}, {"first": "WR-1141", "last": "WR-1141"}, {"first": "WR-1146", "last": "WR-1149"}, {"first": "WR-1160", "last": "WR-1161"}, {"first": "WR-1210", "last": "WR-1229"}],
+      "next": "WR-1087",
+      "note": "WR-970 to WR-999 granted 12-15 and used up. WR-1080 to WR-1089 granted 12-19: WR-1081 = #4086, WR-1083 and WR-1085 = #4119, WR-1084 = #4101; WR-1086 is retired, its cases moved to Local engine's WR-1069. WR-1146 to WR-1149, WR-1160 and WR-1161 = fuzz round 7 (#4119). WR-1100 = PB-143 Snowflake plan and deploy; WR-1141 = PB-149, mockup only. WR-1210 to WR-1229 granted at the 12-21 review."
     },
     {
       "key": "governance",
       "name": "Governance",
       "thread": "Finish governance follow-ups",
       "workstream": "enterprise",
-      "blocks": [{"first": "WR-400", "last": "WR-499"}],
-      "next": "WR-450"
+      "blocks": [{"first": "WR-400", "last": "WR-499"}, {"first": "WR-1103", "last": "WR-1103"}],
+      "next": "WR-457",
+      "note": "WR-450 to WR-456 used: #4028, #4029, #4063, #4069, #4071, #4052 (WR-455), #4102 (WR-456). WR-1103 = PB-146 access review across Databricks and Snowflake (#4092)."
     },
     {
       "key": "devex",
@@ -75,17 +78,17 @@
       "thread": "UX and simplicity oversight",
       "workstream": "devex",
       "blocks": [{"first": "WR-500", "last": "WR-599"}],
-      "next": "WR-538",
-      "note": "WR-507 is the extension channel fuzz story. WR-533 was granted and returned unused; it stays free."
+      "next": "WR-547",
+      "note": "WR-507 is the extension channel fuzz story. WR-533 was granted and returned unused; it stays free. WR-535 and WR-536 were never started and stay queued with UX. WR-539 to WR-542 = #4070 and WR-543 to WR-546 = #4106 (the Debugger lane's keyboard sweeps)."
     },
     {
       "key": "platform",
       "name": "Platform",
       "thread": "Codebase audit and hardening",
       "workstream": "platform",
-      "blocks": [{"first": "WR-600", "last": "WR-699"}, {"first": "WR-940", "last": "WR-969"}],
-      "next": "WR-959",
-      "note": "WR-600 to WR-699 are used up; WR-940 to WR-969 granted 12-12."
+      "blocks": [{"first": "WR-600", "last": "WR-699"}, {"first": "WR-940", "last": "WR-969"}, {"first": "WR-1000", "last": "WR-1029"}, {"first": "WR-1164", "last": "WR-1166"}, {"first": "WR-1190", "last": "WR-1209"}],
+      "next": "WR-1190",
+      "note": "WR-600 to WR-699 are used up; WR-940 to WR-969 granted 12-12. WR-940 to WR-969 are used up. WR-1000 to WR-1029 granted 12-15 to the Platform lanes (Codebase audit, Coverage, Release management); smaller blocks inside it belong to Lineage (WR-1006, WR-1012), Workload management (WR-1007 to WR-1011, WR-1027, WR-1028) and Lakehouse optimize (WR-1022 to WR-1025). WR-1029 = GC pause while timing (#4088), WR-1164 = the GC-pause sweep (#4107), WR-1165 = run records change under the run's lock (#4117), WR-1166 = the Snowflake nesting time test interleaves its depths. WR-1190 to WR-1209 granted at the 12-21 review."
     },
     {
       "key": "academy-program",
@@ -137,6 +140,91 @@
       "workstream": "devex",
       "blocks": [{"first": "WR-880", "last": "WR-899"}],
       "note": "Chris's master prompt 2026-12-09. Some ids are built by other lanes (WR-884, WR-887 Workload management; WR-885, WR-888 Governance)."
+    },
+    {
+      "key": "sql-translator-snowflake",
+      "name": "SQL translator (Snowflake)",
+      "thread": "Make Snowflake SQL run well locally",
+      "workstream": "dbx-snow",
+      "blocks": [{"first": "WR-1040", "last": "WR-1049"}, {"first": "WR-1070", "last": "WR-1079"}, {"first": "WR-1162", "last": "WR-1162"}, {"first": "WR-1170", "last": "WR-1179"}],
+      "next": "WR-1170",
+      "note": "The SQL translator's Snowflake work, which belongs to Databricks and Snowflake; its T-SQL ids stay in the sql-translator lane. WR-1040 to WR-1043 = #4047, WR-1072 to WR-1077 = #4098, WR-1044 to WR-1049 and WR-1078 = its second PR, WR-1162 = a fix on that PR. WR-1170 to WR-1179 granted 12-21."
+    },
+    {
+      "key": "workload-mgmt",
+      "name": "Workload management",
+      "thread": "Workload management workspace",
+      "workstream": "enterprise",
+      "blocks": [{"first": "WR-1007", "last": "WR-1011"}, {"first": "WR-1027", "last": "WR-1028"}, {"first": "WR-1101", "last": "WR-1101"}],
+      "note": "Inside the Platform block WR-1000 to WR-1029: WR-1007 = #4064, WR-1008 = #4115, WR-1009 = #4073, WR-1010 = #4082, WR-1011 = #4103, WR-1027 = #4114, WR-1028 = #4118. WR-1101 = PB-144 one Monitor for runs on every platform, Databricks first (#4105)."
+    },
+    {
+      "key": "lineage",
+      "name": "Lineage",
+      "thread": "Lineage and the save gate",
+      "workstream": "enterprise",
+      "blocks": [{"first": "WR-1006", "last": "WR-1006"}, {"first": "WR-1012", "last": "WR-1012"}, {"first": "WR-1140", "last": "WR-1140"}, {"first": "WR-1167", "last": "WR-1167"}],
+      "note": "WR-1006 = #4026, WR-1012 = #4072 (both inside the Platform block). WR-1140 = PB-148 lineage across Unity Catalog and Snowflake access history, built against fakes. WR-1167 = Rename and fix them in Impact (#4122, draft)."
+    },
+    {
+      "key": "lakehouse-optimize",
+      "name": "Lakehouse optimize",
+      "thread": "Optimize the central lakehouse",
+      "workstream": "fabric",
+      "blocks": [{"first": "WR-831", "last": "WR-832"}, {"first": "WR-1022", "last": "WR-1025"}],
+      "note": "WR-831 and WR-832 (inside the PC live test block) = Side by side lists every table it writes and one typed name allows both runs in Prod (#4113). WR-1022 to WR-1025 (inside the Platform block) = OPT-013, OPT-007, OPT-005 and OPT-011."
+    },
+    {
+      "key": "ui-parity",
+      "name": "UI parity",
+      "thread": "Review UI parity with Fabric, Databricks and Snowflake",
+      "workstream": "devex",
+      "blocks": [{"first": "WR-1090", "last": "WR-1099"}, {"first": "WR-1144", "last": "WR-1144"}],
+      "next": "WR-1092",
+      "note": "Granted 12-20. WR-1090 = #4051, WR-1091 = #4054, WR-1144 = PB-152."
+    },
+    {
+      "key": "bpa",
+      "name": "Best Practice Analyzer",
+      "thread": "Best Practice Analyzer for semantic models",
+      "workstream": "fabric",
+      "blocks": [{"first": "WR-1120", "last": "WR-1129"}],
+      "next": "WR-1129",
+      "note": "Granted 12-20. WR-1120 to WR-1128 = #4094."
+    },
+    {
+      "key": "tmdl",
+      "name": "TMDL",
+      "thread": "TMDL and OSI semantic model conversion",
+      "workstream": "fabric",
+      "blocks": [{"first": "WR-1130", "last": "WR-1139"}],
+      "next": "WR-1134",
+      "note": "Granted 12-20. WR-1130 to WR-1132 = #4091; WR-1133 waits on a card."
+    },
+    {
+      "key": "sql-parity",
+      "name": "SQL parity",
+      "thread": "Lakehouse SQL page parity",
+      "workstream": "fabric",
+      "blocks": [{"first": "WR-1143", "last": "WR-1143"}, {"first": "WR-1145", "last": "WR-1145"}],
+      "note": "WR-1143 = query history on the lakehouse SQL page (#4095), WR-1145 = SQL templates (#4096)."
+    },
+    {
+      "key": "central-platform",
+      "name": "Central platform",
+      "thread": "Central platform",
+      "workstream": "platform",
+      "blocks": [{"first": "WR-1102", "last": "WR-1102"}],
+      "note": "WR-1102 = PB-145 project checks and a deploy plan in a team's CI pipeline (stage 1 #4093)."
+    },
+    {
+      "key": "new-user-walkthrough",
+      "name": "New-user walkthrough",
+      "thread": "New-user walkthrough",
+      "workstream": "devex",
+      "blocks": [{"first": "WR-1180", "last": "WR-1189"}],
+      "next": "WR-1187",
+      "note": "Granted 12-21. WR-1180 = #4099, WR-1181 = #4121, WR-1182 goes to UI parity, WR-1183 to WR-1185 to UX, WR-1186 = release titles."
     }
   ],
   "exceptions": [

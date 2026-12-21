@@ -15,6 +15,7 @@ from pathlib import Path
 
 
 def main(argv: list[str]) -> int:
+    from . import jsonfile
     from .meta import Project, testing
     from .meta.project import validate
 
@@ -22,7 +23,7 @@ def main(argv: list[str]) -> int:
     project = Project(folder)
     gate = {"errors": validate(project), "entities": len(project.entities)}
     result = {"save_gate": gate, "tests": testing.run(project)}
-    Path(out).write_text(json.dumps(result, default=str), encoding="utf-8")
+    jsonfile.write_text(Path(out), json.dumps(result, default=str))
     return 0
 
 

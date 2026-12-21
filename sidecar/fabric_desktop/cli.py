@@ -1495,7 +1495,9 @@ def _ci_check(args: argparse.Namespace) -> int:
     print(json.dumps(rep, indent=2, default=str) if args.json else "\n".join(ci.text(rep)))
     if args.report:
         try:
-            Path(args.report).write_text(json.dumps(rep, indent=2, default=str) + "\n", encoding="utf-8")
+            from . import jsonfile
+
+            jsonfile.write_text(Path(args.report), json.dumps(rep, indent=2, default=str) + "\n", newline="\n")
         except OSError as exc:  # the pipeline keeps a report it was promised: without it, the run can't pass
             print(f"--report: couldn't write {args.report} ({exc.strerror or exc}), so the run is refused (exit 2).",
                   file=sys.stderr)

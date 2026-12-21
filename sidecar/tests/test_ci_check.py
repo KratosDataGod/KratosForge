@@ -122,7 +122,8 @@ def test_a_check_that_raises_is_refused_and_the_others_still_run(project, tmp_pa
 
 
 def test_a_report_file_that_cant_be_written_refuses_the_run(project, tmp_path, capsys):
-    code, out = run(["--project", str(project), "--report", str(tmp_path / "no-such-folder" / "r.json")], capsys)
+    (tmp_path / "a-file").write_text("x", encoding="utf-8")
+    code, out = run(["--project", str(project), "--report", str(tmp_path / "a-file" / "r.json")], capsys)
     assert code == 2 and "Result: passed (exit 0)" in out  # every check passed, but the promised report is missing
 
 

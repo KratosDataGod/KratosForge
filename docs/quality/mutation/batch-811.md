@@ -20,7 +20,7 @@ The test set, the same for both modules, was test_policy_watch_ignored (#4063), 
 | `policy_watch.py` | the 15 files above | 22 of 22, whole module (22 + 0) | 21 / 1 | **95.5%** | 21/22 | none | 21 / 1 | **95.5%** | 1 equivalent |
 | `app_settings.py` | the 15 files above | 3 of 774, targeted (3 + 0) | 3 / 0 | **100%** | 3/3 | none | 3 / 0 | **100%** | none |
 
-All 6 mutants on #4063's lines in `policy_watch.py` were killed by test_policy_watch_ignored. No new test was needed. No bugs were found.
+All 6 mutants on #4063's lines in `policy_watch.py` were killed. No new test was needed. No bugs were found.
 
 ### Left
 

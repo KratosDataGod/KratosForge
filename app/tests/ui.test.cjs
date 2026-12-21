@@ -7673,3 +7673,68 @@ test("a pop-out window never answers the main window's close", () => {
   const academy = fs.readFileSync(path.join(ui, "academy-assessments.js"), "utf8");
   assert.match(academy, /beforeClose\.push\(assessPauseOnClose\)/, "a running exam is paused on close too");
 });
+
+// PB-144 (WR-1101): Databricks runs in Monitor > Runs. The sub-line says how a run started, a
+// connection that can't be read says why while the others still list, and only GET readers are used.
+test("Databricks runs in Monitor > Runs: rows, sub-lines and per-connection notes", () => {
+  const src = fs.readFileSync(path.join(ui, "dbx-monitor.js"), "utf8");
+  const part = src.slice(src.indexOf("// ---------- Databricks runs in Monitor > Runs"));
+  const ctx = { h: (tag, attrs, ...kids) => ({ tag, attrs, kids }) };
+  vm.runInNewContext(`${part}; Object.assign(this, { dbxRunSubline, dbxRunProfile, dbxRunRows, dbxRunNotes, dbxReadFailed });`, ctx);
+  assert.strictEqual(ctx.dbxRunSubline({ kind: "job", trigger: "Periodic" }), "Job run in Databricks · scheduled");
+  assert.strictEqual(ctx.dbxRunSubline({ kind: "job", trigger: "Run_Job_Task" }), "Job run in Databricks · started by a job");
+  assert.strictEqual(ctx.dbxRunSubline({ kind: "pipeline", trigger: "User_Action" }), "Lakeflow pipeline update in Databricks · started by hand");
+  assert.strictEqual(ctx.dbxRunSubline({ kind: "pipeline", trigger: "Full refresh" }), "Lakeflow pipeline update in Databricks · full refresh");
+  assert.strictEqual(ctx.dbxRunSubline({ kind: "job", trigger: "" }), "Job run in Databricks");
+  assert.strictEqual(ctx.dbxRunProfile({ key: "cli:dev" }), "dev");
+  assert.strictEqual(ctx.dbxRunProfile({ key: "profile:p1:c1" }), "");
+
+  const dev = { key: "cli:dev", label: "dev (Databricks CLI)" };
+  const prod = { key: "cli:prod", label: "prod (Databricks CLI)" };
+  const job = { kind: "job", id: "11", name: "nightly_sales", started: Date.UTC(2026, 11, 20, 6), took_s: 840, outcome: "failed",
+    result: "Failed at task gold_kpis", trigger: "Periodic" };
+  const upd = { kind: "pipeline", id: "u2", name: "orders_cdc", started: Date.UTC(2026, 11, 20, 5), took_s: 0, outcome: "other",
+    result: "Cancelled", trigger: "User_Action" };
+  const read = { conns: [dev, prod], results: [{ conn: dev, out: { signed_in: true, jobs: { ok: true }, pipelines: { ok: true }, rows: [job, upd] } },
+    { conn: prod, out: { signed_in: false, error: "expired", rows: [] } }] };
+  const opened = [];
+  const rows = ctx.dbxRunRows(read, (c, r) => opened.push([c.key, r.id]));
+  assert.deepStrictEqual(plain(rows.map((r) => [r.activity, r.status, r.where, r.conn, r.ranOn, r.at, r.reason])), [
+    ["nightly_sales", "failed", "databricks", "cli:dev", "Databricks · dev (Databricks CLI)", "2026-12-20T06:00:00.000Z", "Failed at task gold_kpis"],
+    ["orders_cdc", "skipped", "databricks", "cli:dev", "Databricks · dev (Databricks CLI)", "2026-12-20T05:00:00.000Z", ""]]);
+  assert.strictEqual(rows[1].pill.kids[0], "Cancelled");
+  assert.strictEqual(rows[1].tookText, "", "a pipeline update's time isn't reported");
+  assert.strictEqual(rows[1].open, null, "only job runs have a detail to read");
+  rows[0].open();
+  assert.deepStrictEqual(opened, [["cli:dev", "11"]]);
+
+  // A sign-in that expired always says so; the others' rows still list.
+  assert.deepStrictEqual(plain(ctx.dbxRunNotes(read, "any", "all").map((n) => [n.title, n.text])), [[
+    "Databricks · prod (Databricks CLI): your sign-in has expired.",
+    "Sign in again with the Databricks CLI (databricks auth login --profile prod), then select Refresh. Runs from your other connections are still listed."]]);
+  // Filtered to one connection: only its notes, and an empty list says so.
+  const empty = { conns: [dev], results: [{ conn: dev, out: { signed_in: true, jobs: { ok: true }, pipelines: { ok: true }, rows: [] } }] };
+  assert.deepStrictEqual(plain(ctx.dbxRunNotes(empty, "any", "all")), []);
+  assert.deepStrictEqual(plain(ctx.dbxRunNotes(empty, "databricks", "all").map((n) => n.text)),
+    ["No runs you started on Databricks · dev (Databricks CLI) in the last 24 hours."]);
+  assert.deepStrictEqual(plain(ctx.dbxRunNotes(read, "any", "cli:dev")), []);
+  // A list that couldn't be read names the reason and the next step.
+  const failed = { conns: [dev], results: [{ conn: dev, out: { signed_in: true, error: "Databricks refused: 403", rows: [] } }] };
+  assert.deepStrictEqual(plain(ctx.dbxRunNotes(failed, "any", "all").map((n) => [n.title, n.text])), [["Databricks · dev (Databricks CLI) runs not shown.",
+    "Couldn't read job runs. Databricks refused: 403. Select Refresh to try again. Runs from your other connections are still listed."]]);
+  const partly = { conns: [dev], results: [{ conn: dev, out: { signed_in: true, jobs: { ok: true }, pipelines: { ok: false, error: "403" }, rows: [job] } }] };
+  assert.deepStrictEqual(plain(ctx.dbxRunNotes(partly, "any", "all").map((n) => n.text)), ["Lakeflow pipelines not shown: 403"]);
+  // No connection: said only while Databricks is asked for.
+  const none = { conns: [], results: [] };
+  assert.deepStrictEqual(plain(ctx.dbxRunNotes(none, "any", "all")), []);
+  assert.deepStrictEqual(plain(ctx.dbxRunNotes(none, "databricks", "all").map((n) => [n.title, n.button])), [["Runs on Databricks aren't listed.", "connections"]]);
+  assert.strictEqual(ctx.dbxReadFailed(""), "Couldn't read job runs. Select Refresh to try again. Runs from your other connections are still listed.");
+
+  // Read on Monitor's draw only, with the Databricks tab's GET readers; the detail has no repair or rerun.
+  const app = fs.readFileSync(path.join(ui, "app.js"), "utf8");
+  assert.match(app, /previewShown\(\) \? dbxMonitorRead\(\)\.catch\(\(\) => null\) : null/);
+  assert.match(app, /\.\.\.dbxRunRows\(dbxRuns, dbxRunDialog\)/);
+  assert.doesNotMatch(part, /setInterval|setTimeout/, "no background polling");
+  assert.deepStrictEqual([...part.matchAll(/rpc\("(\w+)"/g)].map((m) => m[1]).sort(), ["databricks_run", "databricks_runs", "engine_connections"]);
+  assert.doesNotMatch(part, /btn\("(Repair|Rerun|Cancel)/);
+});

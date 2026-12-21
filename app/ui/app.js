@@ -1152,7 +1152,7 @@ function renderCreate() {
 }
 
 // Filters on Monitor, kept for the session.
-const monitorPage = { env: "all", where: "any", problemsFirst: true, panel: "runs", opsView: "workloads",
+const monitorPage = { env: "all", where: "any", connection: "all", problemsFirst: true, panel: "runs", opsView: "workloads",
   refreshing: false };
 // Pop-out windows (Preview, popout.js). In a pop-out window, POP_OUT is the one section it shows ("runs"
 // "fabric" or a notebook's "report", nbreport.js); in the main window it is null and popOuts holds the
@@ -1211,6 +1211,7 @@ async function renderMonitor() {
   // Cost moved to Optimize > Cost and savings (testing item 36); an old link to it lands there.
   if (monitorPage.panel === "cost") { monitorPage.panel = "runs"; optimizePage.tab = "cost"; go("optimize"); return; }
   if (!previewShown() && !["runs", "fabric"].includes(monitorPage.panel)) monitorPage.panel = "runs";
+  if (!previewShown()) Object.assign(monitorPage, { where: monitorPage.where === "databricks" ? "any" : monitorPage.where, connection: "all" });
   if (POP_OUT === "fabric") { renderFabricPopOut(); return; }
   // The runs window shows only what KratosForge ran.
   if (POP_OUT === "runs" && monitorSource(monitorPage.panel) !== "kratosforge") monitorPage.panel = "runs";
@@ -1260,7 +1261,9 @@ async function renderMonitor() {
   const viewRow = h("div", { class: "row mesh-view-row monitor-view-row" }, pageSeg,
     monitorPage.panel !== "runs" ? null : [
       seg("env", "Environment", [["all", "All"], ...Object.entries(ENV_LABEL)]),
-      seg("where", "Where it ran", [["any", "Anywhere"], ["local", "This PC"], ["fabric", "Fabric"]]),
+      seg("where", "Where it ran", [["any", "Anywhere"], ["local", "This PC"], ["fabric", "Fabric"],
+        ...(previewShown() ? [["databricks", "Databricks"]] : [])]),
+      h("span", { class: "dbx-conn-slot" }),
       h("label", { class: "check" }, h("input", { type: "checkbox", checked: monitorPage.problemsFirst ? true : null,
         onchange: (e) => { monitorPage.problemsFirst = e.target.checked; render(); } }), "Problems first"),
       forgeViewShown() ? forgeViewToggle() : null],
@@ -1309,7 +1312,7 @@ async function renderMonitor() {
 
   const refreshFabricPipelines = monitorPage.fabricPipelinesRefresh;
   monitorPage.fabricPipelinesRefresh = false;
-  const [writes, meta, cloud, scheduled, pipelines, fabricPipelines] = await Promise.all([
+  const [writes, meta, cloud, scheduled, pipelines, fabricPipelines, dbxRuns] = await Promise.all([
     attempt(() => rpc("history")),
     rpc("meta_runs_all", { limit: 200 }).catch(() => ({ runs: [], unavailable: {} })),
     rpc("fabric_runs", { limit: 50 }).catch(() => []),  // not signed in yet
@@ -1317,6 +1320,8 @@ async function renderMonitor() {
     previewShown() ? rpc("pipeline_runs", { limit: 50 }).catch((err) => ({ runs: [], error: friendlyError(err).text })) : { runs: [] },
     previewShown() ? rpc("fabric_pipeline_runs", { refresh: refreshFabricPipelines })
       .catch((err) => ({ runs: [], error: friendlyError(err).text })) : null,
+    // Databricks runs (PB-144, dbx-monitor.js; Preview): read now, on Monitor and on Refresh only.
+    previewShown() ? dbxMonitorRead().catch(() => null) : null,
   ]);
   if (state.view !== "monitor") return;
   const unavailable = Object.entries(meta.unavailable || {});
@@ -1363,14 +1368,18 @@ async function renderMonitor() {
     })),
     ...pipelineRunRows(pipelines.runs),
     ...fabricPipelineRunRows(fabricPipelines, cloud),
+    ...dbxRunRows(dbxRuns, dbxRunDialog),
     ...(writes || []).map((r) => ({
       at: r.finished_at, status: "ok", activity: r.job, kind: historyKind(r), env: "", where: "local",
       seconds: r.seconds, rows: r.rows, note: `${r.table_uri.split("/Tables/")[1] || r.table_uri} (${r.mode}, v${r.delta_version})${r.v_order_error ? ` ${r.v_order_error}` : ""}`, reason: "",
     })),
   ];
   if (forge) forgeActivityFill(forgeStripSlot, forgeBandSlot, all);
+  if (!dbxRuns?.conns.length) monitorPage.connection = "all";
+  document.querySelector(".page.monitor .dbx-conn-slot")?.replaceChildren(...[dbxConnectionSelect(dbxRuns)].filter(Boolean));
   const rows = all.filter((r) => (monitorPage.env === "all" || r.env === monitorPage.env)
       && (monitorPage.where === "any" || r.where === monitorPage.where)
+      && (monitorPage.connection === "all" || r.conn === monitorPage.connection)
       && matches(`${r.activity} ${r.kind} ${r.note} ${r.reason}`))
     .sort((a, b) => String(b.at).localeCompare(String(a.at)));
   // Unknown and Stale come after real failures and aren't counted with the healthy rows.
@@ -1392,9 +1401,10 @@ async function renderMonitor() {
         if (await cancelFabricJob(r.cancel)) { monitorPage.refreshing = true; render(); }
       }, "tool small outline danger")) : null,
       r.open ? h("span", { class: "link-text" }, r.openLabel || "Details") : r.pipelineRun ? pipelineRunDetails(r) : null)))))) :
-    h("p", { class: "muted-text monitor-empty" }, monitorPage.env !== "all" || monitorPage.where !== "any"
+    h("p", { class: "muted-text monitor-empty" }, monitorPage.env !== "all" || monitorPage.where !== "any" || monitorPage.connection !== "all"
       ? "Nothing matches these filters." : "Nothing has run yet. Run a metadata entity or write a table from a notebook.");
-  local.replaceWith(list);
+  const dbxNotes = dbxRunNotesBox(dbxRuns, monitorPage.where, monitorPage.connection);
+  local.replaceWith(...[dbxNotes, list].filter(Boolean));
   if (rows.length) reopenPipelineRuns(list, rows);
   list.scrollTop = keptTop;
 }

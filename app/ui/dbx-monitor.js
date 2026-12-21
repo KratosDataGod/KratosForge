@@ -103,3 +103,133 @@ function dbxDetail(d) {
     d.url ? btn("Open in Databricks", null, () => openLink(d.url), "tool outline") : null,
     h("p", { class: "muted-text small" }, "Repair run starts compute and bills DBUs, so it comes later with a confirm that says which cluster."));
 }
+
+// ---------- Databricks runs in Monitor > Runs (PB-144, WR-1101; Preview) ----------
+// The KratosForge tab's Runs list also shows your Databricks job runs and Lakeflow pipeline updates of
+// the last 24 hours, one read per connection with the same databricks_runs the Databricks tab uses
+// (GET requests only: nothing starts and nothing bills DBUs). They're read when Monitor opens and on
+// Refresh, never in the background. A connection that can't be read says so and the others still list.
+// Mockup: https://claude.ai/artifact/DV9BoKSwTaypwizKFcytJA
+
+// How a run was started, in the sub-line under its name.
+const DBX_RUN_STARTED = {
+  Periodic: "scheduled", Cron: "scheduled", Scheduled: "scheduled", One_Time: "started by hand", User_Action: "started by hand",
+  Run_Job_Task: "started by a job", Job_Task: "started by a job", File_Arrival: "started by a file arriving",
+  Table: "started by a table update", Continuous: "continuous", Retry: "a retry", Api_Call: "started by the API",
+};
+
+function dbxRunSubline(r) {
+  const what = r.kind === "pipeline" ? "Lakeflow pipeline update in Databricks" : "Job run in Databricks";
+  const how = r.trigger === "Full refresh" ? "full refresh" : DBX_RUN_STARTED[r.trigger] || String(r.trigger || "").replace(/_/g, " ").toLowerCase();
+  return how ? `${what} · ${how}` : what;
+}
+
+// The Databricks CLI profile a connection signs in with, when its key says (cli:NAME).
+function dbxRunProfile(conn) {
+  return String(conn?.key || "").startsWith("cli:") ? conn.key.slice(4) : "";
+}
+
+// One read per Databricks connection on this PC: { conns, results: [{ conn, out }], error }.
+async function dbxMonitorRead() {
+  const found = await rpc("engine_connections").catch((err) => ({ connections: [], error: friendlyError(err).text }));
+  const conns = (found.connections || []).filter((c) => c.host);
+  const results = await Promise.all(conns.map(async (conn) => ({
+    conn,
+    out: await rpc("databricks_runs", { connection: conn.key, days: 1, mine: true })
+      .catch((err) => ({ signed_in: true, error: friendlyError(err).text, rows: [] })),
+  })));
+  return { conns, results, error: found.error || "" };
+}
+
+// Monitor > Runs rows for what dbxMonitorRead found. open(conn, run) shows a job run's detail.
+function dbxRunRows(read, open) {
+  const out = [];
+  for (const { conn, out: got } of read?.results || []) {
+    for (const r of got?.rows || []) {
+      const status = { ok: "ok", failed: "failed", running: "running" }[r.outcome] || "skipped";
+      out.push({
+        at: r.started ? new Date(r.started).toISOString() : "", status,
+        pill: status === "skipped" ? h("span", { class: "pill-s neu" }, r.result || "Skipped") : null,
+        activity: r.name, kind: dbxRunSubline(r), note: "", env: "", where: "databricks", conn: conn.key,
+        envWhy: "Listed by Databricks workspace, not by one of the project's environments",
+        ranOn: `Databricks · ${conn.label}`, seconds: r.took_s, tookText: r.took_s ? undefined : "", rows: "",
+        reason: status === "failed" ? r.result : "",
+        open: r.kind === "job" && r.id ? () => open(conn, r) : null,
+      });
+    }
+  }
+  return out;
+}
+
+// What to say above the list about the Databricks reads: a connection that couldn't be read always;
+// no connection and an empty list only while Where it ran or Connection asks for Databricks.
+// Each note is { title, text, button }.
+function dbxRunNotes(read, where, connection) {
+  if (!read) return [];
+  const asked = where === "databricks" || connection !== "all";
+  if (!read.conns.length) {
+    return asked ? [{ title: "Runs on Databricks aren't listed.",
+      text: "There's no Databricks connection on this PC yet. Add one in Settings > Connections to see those runs here.", button: "connections" }] : [];
+  }
+  const notes = [];
+  for (const { conn, out } of read.results) {
+    if (connection !== "all" && conn.key !== connection) continue;
+    const name = `Databricks · ${conn.label}`;
+    const profile = dbxRunProfile(conn);
+    if (out.signed_in === false) {
+      notes.push({ title: `${name}: your sign-in has expired.`,
+        text: `Sign in again with the Databricks CLI${profile ? ` (databricks auth login --profile ${profile})` : ""}, then select Refresh. Runs from your other connections are still listed.` });
+    } else if (out.error && !(out.rows || []).length) {
+      notes.push({ title: `${name} runs not shown.`, text: dbxReadFailed(out.error) });
+    } else {
+      if (out.jobs && out.jobs.ok === false) notes.push({ title: `${name} runs not shown.`, text: dbxReadFailed(out.jobs.error) });
+      if (out.pipelines && out.pipelines.ok === false) notes.push({ title: "", text: `Lakeflow pipelines not shown: ${out.pipelines.error}` });
+      if (asked && !(out.rows || []).length && out.jobs?.ok !== false) {
+        notes.push({ title: "", text: `No runs you started on ${name} in the last 24 hours.` });
+      }
+    }
+  }
+  return notes;
+}
+
+function dbxReadFailed(reason) {
+  const why = String(reason || "").trim();
+  return `Couldn't read job runs. ${why ? `${why.replace(/\.?$/, ".")} ` : ""}Select Refresh to try again. Runs from your other connections are still listed.`;
+}
+
+// The notes and the line saying which Databricks runs are listed, above the Runs table.
+function dbxRunNotesBox(read, where, connection) {
+  if (!read || (!read.conns.length && where !== "databricks" && connection === "all")) return null;
+  const notes = dbxRunNotes(read, where, connection);
+  return h("div", { class: "dbx-run-notes" },
+    notes.map((n) => h("div", { class: n.title ? "callout git-warn dbx-run-note" : "muted-text small dbx-run-note", role: n.title ? "status" : null },
+      n.title ? h("b", {}, n.title) : null, n.title ? " " : null, n.text,
+      n.button ? [" ", btn("Open Settings > Connections", null, () => { state.settingsTab = "connections"; go("settings"); }, "tool outline small")] : null)),
+    read.conns.length ? h("p", { class: "muted-text small" }, "Databricks runs are the ones you started in the last 24 hours. ",
+      h("button", { class: "link-btn", onclick: () => { monitorPage.panel = "databricks"; render(); } }, "Change what's shown")) : null);
+}
+
+// The Connection menu: All connections, then each Databricks connection.
+function dbxConnectionSelect(read) {
+  if (!read?.conns.length) return null;
+  if (monitorPage.connection !== "all" && !read.conns.some((c) => c.key === monitorPage.connection)) monitorPage.connection = "all";
+  return h("select", { class: "group-select", "aria-label": "Connection", onchange: (e) => { monitorPage.connection = e.target.value; render(); } },
+    h("option", { value: "all", selected: monitorPage.connection === "all" }, "All connections"),
+    read.conns.map((c) => h("option", { value: c.key, selected: c.key === monitorPage.connection }, `Databricks · ${c.label}`)));
+}
+
+// A Databricks job run's detail, read-only: its tasks, the failed task's error, parameters and its page.
+async function dbxRunDialog(conn, r) {
+  const d = await attempt(() => rpc("databricks_run", { connection: conn.key, run_id: r.id }), "Couldn't read the run");
+  if (!d) return;
+  showDialog(`${d.name || r.name} · Databricks · ${conn.label}`, h("div", { class: "scroll dbx-run-detail" },
+    h("p", { class: "muted-text small" }, [d.started ? `Started ${relTime(d.started)}` : "", d.result, dbxTook(d.took_s)].filter(Boolean).join(" · ")),
+    h("ol", { class: "dbx-tasks" }, (d.tasks || []).map((t) => h("li", { class: t.outcome === "failed" ? "dbx-failed" : "" },
+      h("div", {}, h("strong", {}, t.key), `: ${t.result}`, t.took_s ? `, ${dbxTook(t.took_s)}` : ""),
+      t.notebook ? h("div", { class: "muted-text small mono" }, t.notebook) : null,
+      t.error ? h("pre", { class: "dbx-error small" }, t.error) : null))),
+    Object.keys(d.parameters || {}).length ? h("dl", { class: "about small" },
+      Object.entries(d.parameters).flatMap(([k, v]) => [h("dt", {}, k), h("dd", { class: "mono" }, v)])) : null,
+    h("p", { class: "muted-text small" }, "To repair or rerun this job, open it in Databricks. KratosForge only reads it here.")),
+  [d.url ? btn("Open in Databricks", null, () => openLink(d.url), "tool outline") : null, btn("Close", null, closeDialog, "tool primary")].filter(Boolean));
+}

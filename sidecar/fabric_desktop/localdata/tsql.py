@@ -249,6 +249,7 @@ def _one(batch: str, tree: exp.Expression, columns: dict[str, dict[str, dict[str
     _national_text(tree)
     _text_calls(tree)
     notes += tsql_ctes.check(tree)  # WR-230: no recursive CTE, no change through a CTE
+    _delete_from_a_join(tree)  # WR-1031: after a change through a CTE is named, before _joined_changes
     notes += tsql_hints.check(tree)  # WR-231: labels and hints that change no rows, with a note
     tsql_format.parses(tree)  # WR-229: before the types are read, so a PARSE is its number type
     _temp_tables(tree)
@@ -357,12 +358,39 @@ def _refuse_output(batch: str) -> None:
                          "the rows it changed.")
 
 
+# WR-1031: statements/delete-transact-sql (read 2026-12-19): "Currently, the FROM clause cannot be specified in a
+# DELETE statement on Warehouse in Microsoft Fabric."
+_DELETE_FROM = ("DELETE with a second FROM, such as DELETE t FROM dbo.t AS t JOIN dbo.s AS s ON ..., because a Fabric "
+                "Warehouse doesn't take a FROM clause in DELETE. Nothing ran. Name the rows in the WHERE instead: "
+                "DELETE FROM dbo.t WHERE EXISTS (SELECT 1 FROM dbo.s WHERE s.id = dbo.t.id), or WHERE id IN "
+                "(SELECT id FROM dbo.s).")
+
+
+def _delete_from_a_join(tree: exp.Expression) -> None:
+    """WR-1031: ``DELETE t FROM dbo.t AS t JOIN ...`` (a FROM after the table DELETE names) is refused by name, as a
+    Fabric Warehouse refuses it. ``DELETE FROM dbo.t WHERE ...`` names the table in its only FROM and runs, and so does
+    ``DELETE dbo.t WHERE ...``: T-SQL's first FROM is optional (``DELETE [ FROM ] table_or_view``), so it is run as
+    ``DELETE FROM dbo.t``. A ``DELETE TOP`` is left to _top_in_a_change."""
+    if not isinstance(tree, exp.Delete):
+        return
+    tables = tree.args.get("tables") or []
+    if (not tree.this and len(tables) == 1 and isinstance(tables[0], exp.Table) and not tables[0].args.get("joins")
+            and (tables[0].name.upper() != "TOP" or tables[0].this.args.get("quoted"))):
+        tree.set("this", tables[0].pop())
+        tree.set("tables", None)
+        return
+    if any(isinstance(t, exp.Table) and t.name.upper() != "TOP"
+                                            for t in tree.args.get("tables") or []):
+        raise ValueError(_NOT_YET + _DELETE_FROM)
+
+
 def _joined_changes(tree: exp.Expression) -> None:
     """T-SQL names the table an UPDATE or DELETE changes in its FROM: ``UPDATE t SET ... FROM dbo.a AS t JOIN dbo.b
     AS s ON ...``, ``DELETE t FROM dbo.a AS t JOIN ...``. DuckDB names it once, after UPDATE or DELETE FROM, with
     the other tables in FROM (UPDATE) or USING (DELETE): ``UPDATE dbo.a AS t SET ... FROM dbo.b AS s WHERE ...``.
     Each JOIN becomes a filter in WHERE, which gives the same rows for an inner join. Read as written, DuckDB
-    stopped (alias not found), or joined the table to itself and changed every row."""
+    stopped (alias not found), or joined the table to itself and changed every row. A DELETE with a second FROM is
+    refused before this (WR-1031), so only a ``DELETE TOP`` reaches the DELETE branch."""
     if isinstance(tree, exp.Update):
         what, named, source = "UPDATE", tree.this, tree.args.get("from_")
     elif isinstance(tree, exp.Delete) and tree.args.get("tables"):

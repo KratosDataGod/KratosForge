@@ -467,7 +467,7 @@ function academyHints(aside, ex, ws) {
   if (!ex.hints) return [h("p", { class: "muted-text" }, "This exercise has no hints.")];
   const hint = academyPage.hint;
   return [h("p", { class: "muted-text small" }, "Hints go from a nudge to nearly the answer. A challenge passed with more than one hint doesn't count as independent."),
-    hint ? h("div", { class: "learn-hint", tabindex: "-1" }, h("b", {}, `Hint ${hint.level} of ${hint.of}`), h("p", {}, hint.text)) : null,
+    hint ? h("div", { class: "learn-hint", role: "note", tabindex: "-1" }, h("b", {}, `Hint ${hint.level} of ${hint.of}`), h("p", {}, hint.text)) : null,
     !hint || hint.level < hint.of ? btn(hint ? "Show the next hint" : "Show a hint", null, async () => {
       try { academyPage.hint = await rpc("academy_hint", { pack_id: academyPage.pack, exercise_id: ex.id, level: (hint?.level || 0) + 1 }); }
       catch (err) { toast(friendlyError(err).text, true); return; }

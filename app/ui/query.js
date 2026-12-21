@@ -1239,7 +1239,7 @@ function renderQuery() {
     const viewTab = (id, label) => {
       const b = h("button", { role: "tab", class: `sql-view${view === id ? " on" : ""}`, "aria-selected": String(view === id),
         "data-view": id, onclick: (e) => {
-          const kb = e.currentTarget === document.activeElement;
+          const kb = !!e.currentTarget.closest("[role=tablist]")?.contains(document.activeElement);  // Enter, or an arrow from a sibling tab
           tab.view = id;
           drawResults();
           if (kb) band.querySelector(`[data-view="${id}"]`)?.focus();  // the band is drawn afresh
@@ -1876,7 +1876,7 @@ function renderQuery() {
   const asideTab = (id, label) => h("button", { role: "tab", class: `sql-view${asideView === id ? " on" : ""}`, "aria-selected": String(asideView === id),
     onclick: (e) => {
       // Drawn afresh, the page puts focus in the editor: a tab chosen from the keyboard keeps it.
-      const kb = e.currentTarget === document.activeElement;
+      const kb = !!e.currentTarget.closest("[role=tablist]")?.contains(document.activeElement);  // Enter, or an arrow from a sibling tab
       p.whAside = id;
       renderQuery();
       if (kb) document.querySelector(`.sql-explorer [role=tablist] [data-aside="${id}"]`)?.focus();

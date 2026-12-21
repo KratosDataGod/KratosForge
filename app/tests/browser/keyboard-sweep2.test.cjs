@@ -95,6 +95,10 @@ test("a result view or Explorer view tab chosen from the keyboard keeps focus (W
     await p.locator(".sql-explorer [aria-label='Explorer views'] [role=tab]").first().focus();
     await p.keyboard.press("Enter");
     await p.waitForFunction(() => document.activeElement?.matches(".sql-explorer [role=tab][aria-selected=true]"));
+    // an arrow chooses the next tab from the one with focus, and focus moves with it, not into the editor
+    await p.keyboard.press("ArrowRight");
+    await p.waitForFunction((n) => document.activeElement?.matches(".sql-explorer [role=tab][aria-selected=true]")
+      && document.activeElement.textContent.trim() === n, label);
   }
   assert.deepStrictEqual(app.errors, []);
 });

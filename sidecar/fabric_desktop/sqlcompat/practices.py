@@ -11,6 +11,7 @@ severity, rule, category, object, description and url, plus the rule's id, line 
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any
@@ -166,12 +167,12 @@ def _statement(s: Stmt) -> Iterator[tuple[str, int]]:
     kws = s.kws
     defines = s.first()[0] in {"CREATE", "ALTER"} and s.has(("VIEW", "PROCEDURE", "PROC", "FUNCTION"))
     is_view = s.first()[0] in {"CREATE", "ALTER"} and s.has("VIEW")
-    creates_table = s.has("CREATE", "TABLE")
+    creates_table = s.has("CREATE", "TABLE") or s.has("ALTER", "TABLE")  # ALTER TABLE ... ADD c varchar(max) too
     ctes = {toks[i - 1].kw for i in range(1, len(toks) - 1) if toks[i].kw == "AS" and toks[i + 1].type == TokenType.L_PAREN
             and _is_name(toks[i - 1])}
     for i, t in enumerate(toks):
         nxt = toks[i + 1] if i + 1 < len(toks) else None
-        if t.kw == "SELECT" and _star_follows(s, i):
+        if t.kw == "SELECT" and _star_follows(s, i) and not _in_exists(s, i):
             star = _star_at(s, i)
             if defines:
                 yield "SQ001", toks[star].start
@@ -188,6 +189,8 @@ def _statement(s: Stmt) -> Iterator[tuple[str, int]]:
         if t.kw == "WHERE":
             yield from (("SQ002", at) for at in _wrapped_columns(s, i))
         variable = i > 0 and toks[i - 1].raw.startswith("@") and toks[i - 1].end == t.start  # @from is a parameter
+        if t.kw == "FROM" and not variable and (comma := _comma_join(s, i)) is not None:
+            yield "SQ006", toks[comma].start
         if t.kw in _NAME_AFTER and nxt is not None and not variable and not (t.kw == "UPDATE" and _from_follows(s, i)):
             parts, after = _name_at(s, i + 1)
             if len(parts) == 1 and parts[0].kw not in _NOT_TABLES and parts[0].kw not in ctes \
@@ -238,8 +241,18 @@ def _star_at(s: Stmt, i: int) -> int:
 
 
 def _star_follows(s: Stmt, i: int) -> bool:
+    """SELECT *, or SELECT t.* as the whole select list (every column of one table)."""
     j = _star_at(s, i)
-    return j < len(s.toks) and s.toks[j].type == TokenType.STAR
+    toks = s.toks
+    if j + 3 < len(toks) and _is_name(toks[j]) and toks[j + 1].type == TokenType.DOT \
+            and toks[j + 2].type == TokenType.STAR and toks[j + 3].kw == "FROM":
+        return True
+    return j < len(toks) and toks[j].type == TokenType.STAR
+
+
+def _in_exists(s: Stmt, i: int) -> bool:
+    """EXISTS (SELECT * ...): the * only asks whether a row exists, and reads no columns."""
+    return i >= 2 and s.toks[i - 1].type == TokenType.L_PAREN and s.toks[i - 2].kw == "EXISTS"
 
 
 def _insert_before(s: Stmt, i: int) -> bool:
@@ -253,6 +266,28 @@ def _insert_before(s: Stmt, i: int) -> bool:
         if t.depth == s.toks[i].depth and t.kw in {"SELECT", "FROM", "WHERE", "AS", "BEGIN", "VALUES"} | _CLAUSE_END:
             return False
     return False
+
+
+def _comma_join(s: Stmt, i: int) -> int | None:
+    """FROM a, b with no WHERE: an old-style join that matches every row with every row, like CROSS JOIN.
+    The comma's index, or None. A WHERE after it may hold the join condition, so it isn't flagged."""
+    toks = s.toks
+    d = toks[i].depth
+    comma = None
+    joined = False  # past a JOIN: later commas aren't in the FROM list, but a WHERE still counts
+    for k in range(i + 1, len(toks)):
+        t = toks[k]
+        if t.depth == d and t.kw in {"JOIN", "APPLY", "ON"}:
+            if comma is None:
+                return None
+            joined = True
+            continue
+        if t.depth < d or (t.depth == d and (t.kw in {"WHERE", "SELECT", "SET"} | _CLAUSE_END
+                                             or t.type == TokenType.SEMICOLON)):
+            return comma if comma is not None and not (t.depth == d and t.kw == "WHERE") else None
+        if t.depth == d and t.type == TokenType.COMMA and comma is None and not joined:
+            comma = k
+    return comma
 
 
 def _on_follows(s: Stmt, i: int) -> bool:
@@ -426,9 +461,19 @@ def _numbers_a_key(s: Stmt, i: int) -> bool:
         j += 1
     column = _insert_column_for(s, i)  # INSERT INTO t (a_key, ...) SELECT ROW_NUMBER() ..., ...: the list decides
     if column is not None:
-        return column.lower().endswith(("_key", "_sk"))
+        return _key_name(column)
     return (j < len(toks) and _is_name(toks[j]) and toks[j].kw not in _ALIAS_STOP | {"FROM"}
-            and toks[j].text.lower().endswith(("_key", "_sk")))
+            and _key_name(toks[j].text))
+
+
+_PASCAL_KEY = re.compile(r"[a-z0-9](?:Key|SK)$")
+
+
+def _key_name(name: str) -> bool:
+    """A surrogate key's name: customer_key, customer_sk, sk, or PascalCase CustomerKey / CustomerSK
+    (the Kimball and AdventureWorks style). Not monkey or keys."""
+    low = name.lower()
+    return low.endswith(("_key", "_sk")) or low == "sk" or bool(_PASCAL_KEY.search(name))
 
 
 def _whole_item(s: Stmt, i: int, end: int) -> int:

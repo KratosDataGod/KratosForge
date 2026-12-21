@@ -31,7 +31,7 @@ built, and the panel says so. The panel doesn't check NB004 and NB008, which are
 | NB004 | Info | `display()` of a whole table in a scheduled notebook | Display a sample or a count |
 | NB005 | Warning | CSV or JSON read without a schema | Pass `.schema(...)` |
 | NB006 | Info | `SELECT *` in `%%sql` or `spark.sql` | Name the columns |
-| NB007 | Info | Whole table overwritten | Use `replaceWhere`, a partition overwrite, or MERGE |
+| NB007 | Info | Whole table overwritten | Use `replaceWhere`, a dynamic partition overwrite (`partitionOverwriteMode` `dynamic`), or MERGE |
 | NB008 | Warning | `%pip install` in a scheduled notebook | Put the package in an environment |
 | NB009 | Warning | Package installed without a version | Pin it: `package==1.2.3` |
 | NB010 | Warning | Table written inside a loop | Collect the rows and write once |

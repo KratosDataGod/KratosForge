@@ -1,0 +1,163 @@
+"""Best practice rules agree with their own advice (WR-1120..1128): code that already follows a rule's
+fix isn't flagged, and the same mistake written another way is. Each case pairs a finding with clean
+code the rule must stay quiet on. Read on this PC, nothing runs."""
+
+import pytest
+
+from fabric_desktop import notebook_practices as np_
+from fabric_desktop.sqlcompat import practices as sq
+
+
+def nb(source, scheduled=False):
+    return [f["rule_id"] for f in np_.check([source], scheduled=scheduled)["findings"]]
+
+
+def sql(query):
+    return [f["rule_id"] for f in sq.check(query)["findings"]]
+
+
+# WR-1120: NB005 asks for a schema; one passed as a keyword is that schema.
+@pytest.mark.parametrize("source, expected", [
+    ('df = spark.read.csv("Files/a.csv", schema=s, header=True)', []),
+    ('df = spark.read.load("Files/a", format="json", schema=s)', []),
+    ('df = spark.readStream.json("Files/in", schema=s)', []),
+    ('df = spark.read.csv("Files/a.csv", header=True)', ["NB005"]),
+    ('df = spark.read.load("Files/a", format="json", samplingRatio=0.1)', ["NB005"]),
+])
+def test_nb005_a_schema_keyword_is_a_schema(source, expected):
+    assert nb(source) == expected
+
+
+# WR-1121: NB003 and NB004 ask for .limit(n); a LIMIT on the query's top level is the same.
+@pytest.mark.parametrize("source, scheduled, expected", [
+    ('pdf = spark.sql("SELECT a FROM t LIMIT 10").toPandas()', False, []),
+    ('rows = spark.sql(f"SELECT a FROM {t} LIMIT 100").collect()', False, []),
+    ('display(spark.sql("SELECT a FROM t LIMIT 10"))', True, []),
+    # a LIMIT only in a subquery still brings every outer row back
+    ('pdf = spark.sql("SELECT a FROM t WHERE b IN (SELECT b FROM u LIMIT 5)").toPandas()', False, ["NB003"]),
+    ('display(spark.sql("SELECT a FROM t"))', True, ["NB004"]),
+    ('rows = spark.sql("SELECT a FROM t").collect()', False, ["NB003"]),
+    # a column that starts with "top" isn't TOP n
+    ('rows = spark.sql("SELECT top_score FROM t").collect()', False, ["NB003"]),
+    ('rows = spark.sql("SELECT topic FROM t").collect()', False, ["NB003"]),
+    ('rows = spark.sql("SELECT TOP 10 a FROM t").collect()', False, []),
+    ('rows = spark.sql("SELECT TOP (10) a FROM t").collect()', False, []),
+    # a LIMIT in a comment or a quoted string limits nothing
+    ('rows = spark.sql("SELECT a FROM t -- LIMIT 10").collect()', False, ["NB003"]),
+    ('rows = spark.sql("SELECT a FROM t /* LIMIT 10 */").collect()', False, ["NB003"]),
+    ("rows = spark.sql(\"SELECT a FROM t WHERE note = 'limit 5'\").collect()", False, ["NB003"]),
+])
+def test_nb003_nb004_a_sql_limit_is_a_limit(source, scheduled, expected):
+    assert nb(source, scheduled) == expected
+
+
+# WR-1122: NB006 / SQ001 are about reading every column: EXISTS (SELECT * ...) reads none, SELECT t.* FROM reads all of t,
+# and an f-string query is SQL like any other.
+@pytest.mark.parametrize("source, expected", [
+    ('%%sql\nSELECT a FROM s WHERE EXISTS (SELECT * FROM t WHERE t.k = s.k)', []),
+    ('spark.sql("SELECT a FROM s WHERE NOT EXISTS ( SELECT * FROM t WHERE t.k = s.k)")', []),
+    ('%%sql\nSELECT s.* FROM sales s', ["NB006"]),
+    ('%%sql\nSELECT s.*, 1 AS flag FROM sales s', []),  # every column plus more, as a staging view does
+    ('df = spark.sql(f"SELECT * FROM {table}")', ["NB006"]),
+    ('df = spark.sql(f"SELECT id, amount FROM {table}")', []),
+    ('%%sql\nSELECT COUNT(*) FROM sales', []),
+    # an EXISTS doesn't hide a SELECT * after it
+    ('%%sql\nSELECT * FROM s WHERE EXISTS (SELECT * FROM t)', ["NB006"]),
+])
+def test_nb006_reads_every_column(source, expected):
+    assert nb(source) == expected
+
+
+@pytest.mark.parametrize("query, expected", [
+    ("CREATE VIEW dbo.v AS SELECT a FROM dbo.t WHERE EXISTS (SELECT * FROM dbo.u WHERE u.k = t.k)", []),
+    ("CREATE VIEW dbo.v AS SELECT t.* FROM dbo.t", ["SQ001"]),
+    ("CREATE VIEW dbo.v AS SELECT t.a, t.b FROM dbo.t", []),
+    ("CREATE VIEW dbo.v AS SELECT t.*, u.x FROM dbo.t JOIN dbo.u ON u.k = t.k", []),
+    ("INSERT INTO dbo.a SELECT b.* FROM dbo.b", ["SQ010"]),
+    ("INSERT INTO dbo.a (x) SELECT x FROM dbo.b WHERE EXISTS (SELECT * FROM dbo.c)", []),
+])
+def test_sq001_sq010_every_column_not_exists(query, expected):
+    assert sql(query) == expected
+
+
+# WR-1123: NB007 accepts a partition overwrite only when it's dynamic: a static one rewrites the whole table.
+@pytest.mark.parametrize("source, expected", [
+    ('df.write.mode("overwrite").option("partitionOverwriteMode", "static").saveAsTable("t")', ["NB007"]),
+    ('df.write.mode("overwrite").options(partitionOverwriteMode="static").saveAsTable("t")', ["NB007"]),
+    ('df.write.mode("overwrite").option("partitionOverwriteMode", "dynamic").saveAsTable("t")', []),
+    ('df.write.mode("overwrite").options(partitionOverwriteMode="DYNAMIC").saveAsTable("t")', []),
+    ('df.write.mode("overwrite").option("replaceWhere", "d = 1").saveAsTable("t")', []),
+])
+def test_nb007_only_a_dynamic_partition_overwrite_counts(source, expected):
+    assert nb(source) == expected
+
+
+# WR-1124: NB012: an except whose body is ... ignores the error just as pass does.
+@pytest.mark.parametrize("source, expected", [
+    ("try:\n    x()\nexcept Exception:\n    ...", ["NB012"]),
+    ("try:\n    x()\nexcept Exception:\n    pass\n    ...", ["NB012"]),
+    ("try:\n    x()\nexcept Exception as e:\n    log.warning(e)\n    ...", []),
+    ("try:\n    x()\nexcept Exception:\n    raise", []),
+])
+def test_nb012_an_ellipsis_body_ignores_the_error(source, expected):
+    assert nb(source) == expected
+
+
+# WR-1125: NB014: DataFrame.apply(func, axis): axis=1 given by position is still row by row.
+@pytest.mark.parametrize("source, expected", [
+    ("df['n'] = df.apply(f, 1)", ["NB014"]),
+    ("df['n'] = df.apply(f, 'columns')", ["NB014"]),
+    ("df['n'] = df.apply(f, 0)", []),
+    ("df['n'] = df.apply(f)", []),
+    ("df['n'] = df.apply(f, True)", []),  # a bool isn't an axis
+])
+def test_nb014_a_positional_axis(source, expected):
+    assert nb(source) == expected
+
+
+# WR-1126: SQ003: a varchar(max) column added later is the same column.
+@pytest.mark.parametrize("query, expected", [
+    ("ALTER TABLE dbo.t ADD c varchar(max)", ["SQ003"]),
+    ("ALTER TABLE dbo.t ALTER COLUMN c nvarchar(max)", ["SQ003"]),
+    ("ALTER TABLE dbo.t ADD c varchar(200)", []),
+    ("SELECT CAST(a AS varchar(max)) FROM dbo.t", []),
+])
+def test_sq003_alter_table_columns(query, expected):
+    assert sql(query) == expected
+
+
+# WR-1127: SQ006: FROM a, b with no WHERE matches every row with every row, like CROSS JOIN.
+@pytest.mark.parametrize("query, expected", [
+    ("SELECT a FROM dbo.a, dbo.b", ["SQ006"]),
+    ("SELECT a FROM (SELECT a FROM dbo.x, dbo.y) q WHERE a = 1", ["SQ006"]),
+    ("SELECT a FROM dbo.a, dbo.b WHERE a.k = b.k", []),
+    ("UPDATE t SET a = 1 FROM dbo.t t, dbo.u u WHERE t.k = u.k", []),
+    ("SELECT a, b FROM dbo.t", []),
+    ("SELECT SUBSTRING(a FROM 1 FOR 2), b FROM dbo.t", []),
+    ("WITH a AS (SELECT x FROM dbo.t), b AS (SELECT y FROM dbo.u) SELECT x FROM a JOIN b ON a.x = b.y", []),
+    ("DELETE FROM dbo.t; SELECT a, b FROM dbo.u", []),
+    # a JOIN after the comma doesn't hide the WHERE that joins the comma's tables
+    ("SELECT a FROM dbo.t1, dbo.t2 JOIN dbo.t3 ON t2.k = t3.k WHERE t1.id = t2.id", []),
+    ("SELECT a FROM dbo.t1, dbo.t2 JOIN dbo.t3 ON t2.k = t3.k", ["SQ006"]),
+])
+def test_sq006_comma_join_with_no_where(query, expected):
+    assert sql(query) == expected
+
+
+# WR-1128: DM002: a surrogate key named in PascalCase (CustomerKey, CustomerSK) or bare sk.
+@pytest.mark.parametrize("column, expected", [
+    ("CustomerKey", ["DM002"]),
+    ("DateKey", ["DM002"]),
+    ("CustomerSK", ["DM002"]),
+    ("sk", ["DM002"]),
+    ("customer_key", ["DM002"]),
+    ("Monkey", []),
+    ("customer_keys", []),
+    ("keyword", []),
+    ("customer_id", []),
+])
+def test_dm002_key_names(column, expected):
+    q = f"INSERT INTO dbo.dim ({column}, a) SELECT ROW_NUMBER() OVER (ORDER BY a), a FROM stg.s"
+    assert sql(q) == expected
+    alias = f"INSERT INTO dbo.dim SELECT ROW_NUMBER() OVER (ORDER BY a) AS {column}, a FROM stg.s"
+    assert sql(alias) == expected

@@ -267,6 +267,15 @@ def busy_message(exc: BaseException) -> str | None:
     return None
 
 
+def named(exc: BaseException) -> str:
+    """``exc``'s text with SQLite's extended result code when it has one ("disk I/O error
+    (SQLITE_IOERR_SHMMAP)"): the text alone doesn't say which of the I/O, lock or shared-memory
+    failures behind one message it was."""
+    text = str(exc)
+    name = getattr(exc, "sqlite_errorname", None)
+    return f"{text} ({name})" if isinstance(exc, sqlite3.Error) and name and name not in text else text
+
+
 def check(db: sqlite3.Connection) -> None:
     """Read every page now: a damaged file can open and fail only later, on a page a query reaches."""
     result = db.execute("pragma quick_check").fetchone()[0]

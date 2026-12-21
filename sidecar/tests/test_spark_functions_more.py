@@ -2,6 +2,8 @@
 same meaning (WR-1051). Each case's column name, type and rows are Spark 4.0.1's answer, with the session time
 zone UTC (checked on Spark 3.5.3 too: same answers where 3.5 has the function). Before, each of these raised
 AttributeError on this PC."""
+import ast
+
 import pytest
 
 
@@ -30,6 +32,9 @@ def df(spark):
     return spark.sql("""SELECT 5 AS n, 2.5D AS d, 'a,b' AS s, '{"k": 2, "m": [1,2]}' AS j, array(1,2,3) AS a,
         map('x', 1) AS m, TIMESTAMP'2024-01-02 03:04:05' AS ts, DATE'2024-01-02' AS dt""")
 
+
+# Hyperbolic functions: DuckDB calls the C library, whose last digit can differ by one unit by platform.
+LIBM = {"acosh", "asinh", "atanh", "cosh", "sinh", "tanh", "expm1"}
 
 AGGREGATES = ("try_sum", "try_avg", "regr", "approx")
 
@@ -200,7 +205,11 @@ def test_function_answers_as_spark(F, df, key, code, name, kind, rows):
     column = eval(code)  # noqa: S307  (fixed test text)
     frame = df.agg(column) if key.startswith(AGGREGATES) else df.select(column)
     assert frame.dtypes == [(name, kind)]
-    assert repr([tuple(r) for r in frame.collect()]) == rows
+    got = [tuple(r) for r in frame.collect()]
+    if key in LIBM:  # the C library's last digit differs by platform (Windows' UCRT vs glibc); Spark's JVM too
+        assert got[0][0] == pytest.approx(ast.literal_eval(rows)[0][0], rel=1e-15, abs=0)
+    else:
+        assert repr(got) == rows
 
 
 def test_function_can_be_aliased_and_used_in_a_filter(F, df):

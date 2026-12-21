@@ -1467,17 +1467,29 @@ def _ci_check(args: argparse.Namespace) -> int:
         if not (Path(folder) / "layers.toml").exists():
             print(f"{folder} isn't a metadata project folder (it has no layers.toml).")
             return 2
-        project = Project(folder)
-        checks += [ci.save_gate(project), ci.tests(project)]
-        if run_governance:
-            checks.append(ci.governance(lambda: _ci_governance(project, args, expect), unexcepted_errors))
+        try:
+            project = Project(folder)
+        except Exception as exc:  # noqa: BLE001  # silent-ok: reported as the run's refused check, with the error named
+            checks.append(ci.refused("project", exc))
+        else:
+            checks += [ci.guarded("save_gate", lambda: ci.save_gate(project)),
+                       ci.guarded("tests", lambda: ci.tests(project))]
+            if run_governance:
+                checks.append(ci.guarded("governance", lambda: ci.governance(
+                    lambda: _ci_governance(project, args, expect), unexcepted_errors)))
     if args.deploy_env:
-        checks.append(ci.deploy_plan(Path(args.repo).resolve(), args.deploy_folder, args.deploy_env,
-                                     args.workspace_id.strip(), args.workspace_name.strip()))
+        checks.append(ci.guarded("deploy_plan", lambda: ci.deploy_plan(
+            Path(args.repo).resolve(), args.deploy_folder, args.deploy_env, args.workspace_id.strip(),
+            args.workspace_name.strip())))
     rep = ci.report(checks, folder)
-    if args.report:
-        Path(args.report).write_text(json.dumps(rep, indent=2, default=str) + "\n", encoding="utf-8")
     print(json.dumps(rep, indent=2, default=str) if args.json else "\n".join(ci.text(rep)))
+    if args.report:
+        try:
+            Path(args.report).write_text(json.dumps(rep, indent=2, default=str) + "\n", encoding="utf-8")
+        except OSError as exc:  # the pipeline keeps a report it was promised: without it, the run can't pass
+            print(f"--report: couldn't write {args.report} ({exc.strerror or exc}), so the run is refused (exit 2).",
+                  file=sys.stderr)
+            return 2
     return int(rep["exit_code"])
 
 

@@ -96,6 +96,33 @@ def test_the_report_file_holds_the_same_report(project, tmp_path, capsys):
     assert code == 0 and saved["checks"] == rep["checks"] and saved["status"] == "passed"
 
 
+def test_a_project_that_cant_be_opened_or_a_check_that_breaks_is_refused_not_failed(project, capsys, monkeypatch):
+    (project / "layers.toml").write_text("[[layers]\nname = = broken\n", encoding="utf-8")
+    code, rep = report(["--project", str(project)], capsys)
+    assert code == 2 and [(c["name"], c["status"]) for c in rep["checks"]] == [("project", "refused")]
+    assert rep["checks"][0]["findings"][0]["text"].split(":")[0].endswith("Error")
+
+
+def test_a_check_that_raises_is_refused_and_the_others_still_run(project, capsys, monkeypatch):
+    def broken(_project):
+        raise RuntimeError("the gate broke")
+    monkeypatch.setattr(ci, "save_gate", broken)
+    code, rep = report(["--project", str(project)], capsys)
+    assert code == 2 and [(c["name"], c["status"]) for c in rep["checks"]] == [("save_gate", "refused"), ("tests", "passed")]
+    assert rep["checks"][0]["findings"] == [{"level": "error", "text": "RuntimeError: the gate broke"}]
+
+
+def test_a_report_file_that_cant_be_written_refuses_the_run(project, tmp_path, capsys):
+    code, out = run(["--project", str(project), "--report", str(tmp_path / "no-such-folder" / "r.json")], capsys)
+    assert code == 2 and "Result: passed (exit 0)" in out  # every check passed, but the promised report is missing
+
+
+def test_a_project_with_no_tests_says_so(project, capsys):
+    shutil.rmtree(project / "tests")
+    code, rep = report(["--project", str(project)], capsys)
+    assert code == 0 and rep["checks"][1]["summary"] == "no tests in tests/test_*.py"
+
+
 # --------------------------------------------------------------------------- governance
 
 def _package(svc, tmp_path) -> tuple[Path, str]:  # noqa: F811

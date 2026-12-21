@@ -139,6 +139,21 @@ def deploy_plan(repo: str | Path, folder: str, environment: str, workspace_id: s
     return _check("deploy_plan", "failed" if errors else "passed", findings, summary, started, plan=plan)
 
 
+def guarded(name: str, run: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+    """``run()``, or a refused check when it raises something the check itself doesn't handle (a project file
+    that can't be read, say): a setup that can't be checked is never reported as a failed check, or as passed."""
+    started = time.monotonic()
+    try:
+        return run()
+    except Exception as exc:  # noqa: BLE001  # silent-ok: reported as this check's refusal, with the error named
+        return refused(name, exc, started)
+
+
+def refused(name: str, exc: BaseException, started: float | None = None) -> dict[str, Any]:
+    return _check(name, "refused", [{"level": "error", "text": f"{type(exc).__name__}: {exc}"}], "couldn't check",
+                  time.monotonic() if started is None else started)
+
+
 def report(checks: list[dict[str, Any]], project: str = "") -> dict[str, Any]:
     statuses = {c["status"] for c in checks}
     status = "refused" if "refused" in statuses or not checks else "failed" if "failed" in statuses else "passed"

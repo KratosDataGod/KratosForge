@@ -91,3 +91,60 @@ def test_a_hold_without_a_mark_is_lost_on_a_changed_file_as_before(tmp_path):
         time.sleep(0.02)
     held.stop()
     assert held.lost
+
+
+def test_a_marked_file_is_not_renewed_once_the_lease_ran_out(tmp_path):
+    """Fifth on #4110: the hold's own mark renews only within ttl of its last renewal; past it another writer
+    could have taken the lease over, so a changed file then means lost."""
+    now = [1000.0]
+    backend = LocalBackend(tmp_path)
+    leases = Leases(backend, "me", ttl=60, clock=lambda: now[0])
+    etag = leases.try_acquire(KEY, hold="mine")
+    held = Held(leases, KEY, etag, renewed=now[0], mark="mine")
+    now[0] += 59.9
+    assert held._still_ours(now[0]) is not None  # still inside its length: renewed again
+    held = Held(leases, KEY, backend.read(KEY).etag, renewed=1000.0, mark="mine")
+    now[0] = 1000.0 + 60
+    assert held._still_ours(now[0]) is None  # ran out: lost, whatever the mark says
+
+
+class _Waits:
+    """Held's stop event: records each wait and ends the loop after ``count`` of them."""
+
+    def __init__(self, count):
+        self.count, self.waits = count, []
+
+    def wait(self, seconds):
+        self.waits.append(seconds)
+        return len(self.waits) > self.count
+
+    def set(self):
+        pass
+
+
+class _Fails(LocalBackend):
+    """A renewal that raises for the calls listed in ``failing`` (1-based) and works otherwise."""
+
+    def __init__(self, folder, failing):
+        super().__init__(folder)
+        self.failing, self.calls = set(failing), 0
+
+    def replace(self, key, data, etag):
+        self.calls += 1
+        if self.calls in self.failing:
+            raise TimeoutError("read timed out")
+        return super().replace(key, data, etag)
+
+
+def test_failed_renewals_retry_sooner_doubling_to_the_beat_and_reset_after_one_works(tmp_path):
+    """Fifth on #4110: 2, 4, 8 and 16 s after failures in a row, never past the beat (ttl / 3), and the beat
+    again once a renewal works (WR-834)."""
+    backend = _Fails(tmp_path, failing={1, 2, 3, 4, 5, 7})
+    leases = Leases(backend, "me", ttl=60, clock=lambda: 1000.0)  # a fixed clock: never unrenewed past ttl
+    etag = leases.try_acquire(KEY, hold="mine")
+    backend.calls = 0
+    held = Held(leases, KEY, etag, renewed=1000.0, mark="mine")
+    held._stop = _Waits(8)
+    held._renew()
+    assert held._stop.waits == [20.0, 2.0, 4.0, 8.0, 16.0, 20.0, 20.0, 2.0, 20.0]
+    assert not held.lost

@@ -491,8 +491,9 @@ class Held:
         """After a renewal found the file changed: whether the change was this hold's own renewal whose answer
         was lost (it timed out after OneLake took it, WR-834), and if so the file renewed again, its etag. The
         file is ours when its body carries this hold's mark, or is empty (a renewal between its create and
-        flush): no other writer can take the lease over before it runs out, ttl after the last renewal, and the
-        caller checks that first. Any other body is another writer's: None."""
+        flush). An empty file can't be another writer's create: a writer creates the lease file only once the
+        lease ran out, ttl after this hold's last renewal, and that is checked first. Any other body is another
+        writer's: None."""
         if not self.mark or self.leases.clock() - self._renewed >= self.leases.ttl:
             return None
         stored = self.leases.backend.read(self.key)

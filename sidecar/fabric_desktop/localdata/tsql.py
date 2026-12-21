@@ -275,6 +275,7 @@ def _one(batch: str, tree: exp.Expression, columns: dict[str, dict[str, dict[str
     _regexps(tree)
     tsql_windows.check(tree)  # WR-281: before TOP's rewrite and the types, which read the counts and windows
     notes += _types(tree, schema)
+    tree = tree.meta.pop(_REPLACED_BY, tree)  # WR-1112: a statement that is a UNION became a SELECT
     tsql_math.rewrite(tree)  # WR-747: after the types, which refuse a date and make text a float
     _percentiles(tree)
     notes += _likes(tree)
@@ -1232,6 +1233,8 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
     # already joined (DuckDB has no + for text)
     compared_types = _in_order(typed, _COMPARISONS)
     trimmed = _trimmed_groups(tree, typed)  # WR-803: before the padding, which reads the comparisons as written
+    set_plan = _trimmed_set_plan(tree, typed)  # WR-1112: rewritten last, after _set_operation_types
+    trimmed |= {id(info) for _, info, _ in set_plan}
     notes = _grouped_text(typed, tree, schema, trimmed)
     typed_ints = _sized_ints(typed)
     if len(typed_ints) == len(sized_ints):
@@ -1254,6 +1257,7 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
                 _sized_text(cast_node, None)
         for again in later:
             again()
+        _trim_set_operations(set_plan)  # its own typed nodes, not ``there``
         return notes + [("Couldn't match the query's columns to their types, so divisions, averages, casts to "
                 "integers and floats joined into text are done as DuckDB does them (T-SQL divides and averages "
                 "integers as integers, cuts a decimal cast to an integer toward zero, and writes a float in CONCAT "
@@ -1420,6 +1424,7 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
     _set_operation_types(tree, typed)
     for again in later:
         again()
+    _trim_set_operations(set_plan)  # last: it moves the sides into a new query
     return _padded(compared, compared_types) + notes
 
 
@@ -2686,7 +2691,7 @@ def _numeric_style(node: exp.Expression, info: exp.Expression) -> exp.DataType |
     kind = info.this.this.type
     if tsql_binary.is_binary(kind):  # WR-1111: a binary style, not a date's
         hexed = tsql_binary.binary_text(node.this.this, style)
-        node.set("this", hexed if hexed is not None else node.this.this)
+        node.set("this", hexed if hexed is not None else tsql_binary.decoded(node.this.this, _once))
         return exp.DataType.build("VARCHAR")
     if not _is(kind, _NUMBERS):
         _date_style(node.this, node.meta.get("kf_written") or kind, style)
@@ -2712,8 +2717,11 @@ def _binary_cast(node: exp.Expression, source: exp.DataType | None) -> bool:
     if tsql_binary.is_binary(to):
         node.replace(tsql_binary.to_binary(cast(exp.Cast, node), source, node.meta.get(_BINARY_STYLE), _once))
         return True
-    if not tsql_binary.is_binary(source) or to.this in _TEXT:
-        return False  # binary to text: a plain cast (style 0), or _numeric_style's for styles 1 and 2
+    if not tsql_binary.is_binary(source):
+        return False
+    if to.this in _TEXT:  # style 0 (styles 1 and 2 are _numeric_style's): the bytes as UTF-8 text, then the cast
+        node.set("this", tsql_binary.decoded(node.this, _once))
+        return False
     if to.this in tsql_binary.INT_BYTES:
         node.replace(tsql_binary.from_binary(cast(exp.Cast, node), _once))
         return True
@@ -3379,6 +3387,103 @@ def _trimmed_groups(tree: exp.Expression, typed: exp.Expression) -> set[int]:
             select.set("group", exp.Group(expressions=keys))
             done.add(id(info.args["distinct"]))
     return done
+
+
+def _trimmed_set_plan(tree: exp.Expression, typed: exp.Expression) -> list[tuple[exp.Expression, exp.Expression, set[int]]]:
+    """WR-1112: the UNION, INTERSECT and EXCEPT (not UNION ALL) that ``_trim_set_operations`` rewrites, each with its
+    typed copy and the positions of its text columns. Left as written, with _GROUPED_NOTE: one with a star, with
+    sides of different widths, or with no text column."""
+    here, there = _in_order(tree, (exp.SetOperation,)), _in_order(typed, (exp.SetOperation,))
+    if len(here) != len(there):
+        return []
+    plan = []
+    for node, info in zip(here, there, strict=True):
+        if node.args.get("distinct") is False:
+            continue
+        leaves, typed_leaves = _set_leaves(node), _set_leaves(info)
+        if not leaves or not typed_leaves or len(leaves) != len(typed_leaves):
+            continue
+        widths = {len(leaf.expressions) for leaf in leaves + typed_leaves}
+        if len(widths) != 1 or any(p.is_star for leaf in leaves for p in leaf.expressions):
+            continue
+        root: exp.Expr = info  # the outermost set operation types every column (_set_operation_types), an inner one too
+        while isinstance(root.parent, exp.SetOperation) or isinstance(root.parent, exp.Subquery) and isinstance(
+                root.parent.parent, exp.SetOperation):
+            root = root.parent if isinstance(root.parent, exp.SetOperation) else cast(exp.Expr, root.parent.parent)
+        root_leaves = _set_leaves(root) or typed_leaves
+        width = widths.pop()
+        if any(len(leaf.expressions) != width for leaf in root_leaves):
+            continue
+        texts = {i for i in range(width) if _all_text([leaf.expressions[i].type for leaf in root_leaves])}
+        if texts:
+            plan.append((node, info, texts))
+    return plan
+
+
+def _all_text(kinds: list[exp.DataType | None]) -> bool:
+    """A set operation's column that stays text: some text, and nothing but text and NULL. With a number or a date
+    T-SQL converts the text to it (_set_operation_types), and a type that can't be told is left alone."""
+    known = [k for k in kinds if not (k is not None and k.this == exp.DataType.Type.NULL)]
+    return any(_is(k, _TEXT) for k in known) and all(_is(k, _TEXT) for k in known)
+
+
+def _trim_set_operations(plan: list[tuple[exp.Expression, exp.Expression, set[int]]]) -> None:
+    """WR-1112: trailing spaces don't count in a UNION's, INTERSECT's or EXCEPT's text columns, as in T-SQL's
+    comparisons: 'ab' in a char(5) column and 'ab' in a char(8) one are one row. DuckDB compared the padded values.
+    Inner first, each becomes a SELECT grouped on RTRIM of its text columns, showing MAX of each (one of the group's
+    own values, the longest padding: T-SQL shows either):
+    - ``A UNION B``: of ``A UNION ALL B``;
+    - ``A INTERSECT B`` and ``A EXCEPT B``: of A's rows with (or without) a row of B equal to it, RTRIM on text and
+      NULL equal to NULL, as a set operation compares.
+    The sides themselves move into the new query (not copies), so the rewrites already made in them stay."""
+    for node, _, texts in reversed(plan):
+        _trim_set_operation(cast(exp.SetOperation, node), texts)
+
+
+def _trim_set_operation(node: exp.SetOperation, texts: set[int]) -> None:
+    """One of ``_trim_set_operations``."""
+    leaves = _set_leaves(node)
+    assert leaves is not None
+    width = len(leaves[0].expressions)
+    names = [e.alias_or_name or f"kf_set_{i}" for i, e in enumerate(leaves[0].expressions)]
+    cols = [exp.to_identifier(f"kf_set_{i}") for i in range(width)]
+
+    def key(i: int, table: str) -> exp.Expr:
+        column = exp.column(cols[i].copy(), table=table)
+        return _rtrim(column) if i in texts else column
+
+    def side(query: exp.Expr, alias: str) -> exp.Subquery:
+        body = query.this if isinstance(query, exp.Subquery) else query
+        return exp.Subquery(this=body, alias=exp.TableAlias(this=exp.to_identifier(alias),
+                                                            columns=[c.copy() for c in cols]))
+    left, right = node.left, node.right
+    if isinstance(node, exp.Union):
+        source = side(exp.Union(this=left, expression=right, distinct=False), "kf_set")
+        where = None
+    else:
+        source = side(left, "kf_set")
+        match = exp.and_(*[exp.NullSafeEQ(this=key(i, "kf_set"), expression=key(i, "kf_other"))
+                           for i in range(width)])
+        other = exp.select(exp.Literal.number(1)).from_(side(right, "kf_other"), copy=False).where(match, copy=False)
+        found = exp.Exists(this=other)
+        where = found if isinstance(node, exp.Intersect) else exp.Not(this=found)
+    shown = [exp.alias_(exp.Max(this=exp.column(cols[i].copy(), table="kf_set")) if i in texts
+                        else exp.column(cols[i].copy(), table="kf_set"), names[i], quoted=True)
+             for i in range(width)]
+    query = exp.select(*shown).from_(source, copy=False)  # the sides themselves, not copies
+    if where is not None:
+        query = query.where(where, copy=False)
+    query.set("group", exp.Group(expressions=[key(i, "kf_set") for i in range(width)]))
+    for k in ("order", "limit", "offset", "with"):
+        if node.args.get(k) is not None:
+            query.set(k, node.args[k])
+    if node.parent is None:
+        node.meta[_REPLACED_BY] = query  # the statement itself: _one takes the new one
+    else:
+        node.replace(query)
+
+
+_REPLACED_BY = "kf_replaced_by"
 
 
 def _shown_as_min(select: exp.Expression, columns: list[exp.Expression]) -> None:

@@ -151,8 +151,9 @@ def test_order_by_an_alias_that_shadows_a_column_orders_by_the_alias(engine):
 
 def test_what_isnt_rewritten_says_so(engine):
     group_note = "T-SQL counts text that differs only in trailing spaces ('a' and 'a  ') as one value in GROUP BY"
-    for sql in ("SELECT s FROM t UNION SELECT s FROM u",):  # WR-803: GROUP BY s and DISTINCT s are grouped now
-        assert any(n.startswith(group_note) for n in run(engine, sql)[1]), sql
+    # WR-803 grouped GROUP BY s and DISTINCT s, and WR-1112 a UNION: 'a', 'a ' and 'a  ' are one row, 'b ' is 'b'
+    rows, notes = run(engine, "SELECT s FROM t UNION SELECT s FROM u")
+    assert len(rows) == 10 and not any(n.startswith(group_note) for n in notes)
     _, notes = run(engine, "SELECT s, n FROM t UNION ALL SELECT s, 0 FROM u ORDER BY s, n")
     assert any("After a UNION, INTERSECT or EXCEPT" in n for n in notes)
 

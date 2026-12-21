@@ -41,9 +41,15 @@ def test_a_group_shows_one_of_its_own_values(engine):
     assert value == "x  "  # never RTRIM's 'x', which no row holds
 
 
-def test_set_operations_keep_the_note():
+def test_set_operations_are_rewritten_too():
+    # WR-1112: an INTERSECT compares RTRIM of its text columns, so it has no note
     _, notes = tsql.translate("SELECT s FROM dbo.f INTERSECT SELECT 'abc  '",
                               {"dbo": {"f": {"s": "VARCHAR(10)"}}})
+    assert not any("trailing spaces" in n for n in notes)
+
+
+def test_a_set_operation_with_a_star_keeps_the_note():
+    _, notes = tsql.translate("SELECT * FROM dbo.f UNION SELECT 'abc  '", {"dbo": {"f": {"s": "VARCHAR(10)"}}})
     assert any("trailing spaces" in n for n in notes)
 
 

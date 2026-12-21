@@ -700,7 +700,7 @@ When a project runs T-SQL on this PC, text compares as it does with a Fabric War
 
 What still differs:
 
-- `GROUP BY` and `DISTINCT` of a text column count `'a'` and `'a  '` as one value, as T-SQL does (WR-803). The group shows one of its own values, the least one, where T-SQL shows one of them without saying which. `UNION`, `INTERSECT` and `EXCEPT`, a group on an expression rather than a column, `ROLLUP`, `CUBE`, `GROUPING SETS`, and a grouped query with a window function or `GROUPING()` still keep them apart, and the query says so in `translation.notes`. Group on `RTRIM(...)` to get T-SQL's groups there. (`COUNT(DISTINCT ...)` counts them as one, as T-SQL does, and the table below shows it.)
+- `GROUP BY` and `DISTINCT` of a text column count `'a'` and `'a  '` as one value, as T-SQL does (WR-803). The group shows one of its own values, the least one, where T-SQL shows one of them without saying which. `UNION`, `INTERSECT` and `EXCEPT` do too (WR-1112): `'ab'` from a `CHAR(5)` column and `'ab'` from a `CHAR(8)` column are one row, and the row shows the longest padding. A set operation with `*`, or with a column that mixes text and a number or date, still keeps them apart, as do a group on an expression rather than a column, `ROLLUP`, `CUBE`, `GROUPING SETS`, and a grouped query with a window function or `GROUPING()` still keep them apart, and the query says so in `translation.notes`. Group on `RTRIM(...)` to get T-SQL's groups there. (`COUNT(DISTINCT ...)` counts them as one, as T-SQL does, and the table below shows it.)
 - Any other collation (`COLLATE Latin1_General_100_CI_AS_KS_WS_SC_UTF8`, `SQL_Latin1_General_CP1_CI_AS`) is refused by name. Compare `UPPER(...)` on both sides to ignore case.
 
 ### Local T-SQL collation
@@ -1155,7 +1155,7 @@ Sizes T-SQL doesn't take stop with T-SQL's message: `varchar(8001)` is "The size
 | --- | --- |
 | Text to `binary(n)` or `varbinary(n)` | Its UTF-8 bytes, cut on the right to n. `binary(n)` is padded with zero bytes: `CONVERT(BINARY(8), 'Name', 0)` is `0x4E616D6500000000`. With no length it's 30 bytes, as in T-SQL |
 | Text with style 1 or 2 | Read as hex: `CONVERT(BINARY(4), '0x4E616D65', 1)` and `CONVERT(BINARY(4), '4E616D65', 2)` are both `0x4E616D65`. An odd number of digits, a character that isn't a hex digit, or `0x` missing for style 1 (or there for style 2) is T-SQL's "Error converting data type varchar to varbinary." (Msg 8114). `TRY_CONVERT` gives `NULL` |
-| Binary to text | Style 0, the default, writes each byte as a character. Style 1 writes `0x` and the hex digits, and style 2 writes the digits alone. Either is then cut to the text's length: `CONVERT(CHAR(8), 0x4E616d65, 1)` is `0x4E616D` |
+| Binary to text | Style 0, the default, reads the bytes as UTF-8 text, as a warehouse's varchar holds it: `CAST(0xC3A9 AS VARCHAR)` is `é`. Bytes that aren't UTF-8, such as `0xC3` alone, stop by name. Style 1 writes `0x` and the hex digits, and style 2 writes the digits alone. Either is then cut to the text's length: `CONVERT(CHAR(8), 0x4E616d65, 1)` is `0x4E616D` |
 | `int`, `smallint`, `tinyint`, `bigint` to binary | Its 4, 2, 1 or 8 bytes, most significant first. A shorter length cuts on the left: `CAST(123456 AS BINARY(2))` is `0xE240`. `binary(n)` pads with zero bytes on the left |
 | Binary to `int`, `smallint`, `tinyint`, `bigint` | Its last 4, 2, 1 or 8 bytes, padded with zero bytes in front when there are fewer. A `tinyint` has no sign |
 | `DATALENGTH` of a binary value | Its bytes after the cut or the padding: `DATALENGTH(CAST('ab' AS BINARY(6)))` is 6 |

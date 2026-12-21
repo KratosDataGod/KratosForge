@@ -175,3 +175,81 @@ def test_datalength_of_an_nvarchar_cast_reads_its_value_once(engine):
     assert one(engine, sql) == 72
     from fabric_desktop.localdata import tsql
     assert tsql.translate(sql)[0][0].count("UUID()") == 1
+
+
+# Second's review of #4120: padding CHAR(n) at the table read must not split rows that T-SQL counts as one, since
+# trailing spaces don't count in its comparisons. dbo.p is CHAR(5), dbo.q CHAR(8), dbo.r VARCHAR(8), each 'ab'.
+@pytest.fixture
+def padded(tmp_path):
+    data = LocalData(tmp_path / "padded")
+    e = data.engine(data.create("Padded")["id"])
+    for sql in ("CREATE TABLE dbo.p (id INT, c CHAR(5))", "CREATE TABLE dbo.q (id INT, c CHAR(8))",
+                "CREATE TABLE dbo.r (id INT, v VARCHAR(8))", "INSERT INTO dbo.p VALUES (1, 'ab'), (2, 'cd'), (3, NULL)",
+                "INSERT INTO dbo.q VALUES (1, 'ab'), (4, 'zz'), (3, NULL)", "INSERT INTO dbo.r VALUES (1, 'ab'), (1, 'ab ')"):
+        e.execute(sql, dialect="tsql")
+    yield e
+    data.close_all()
+
+
+@pytest.mark.parametrize("sql, want", [
+    ("SELECT c FROM dbo.p WHERE id = 1 UNION SELECT c FROM dbo.q WHERE id = 1", [["ab      "]]),  # the longest pad
+    ("SELECT c FROM dbo.p WHERE id = 1 UNION SELECT v FROM dbo.r", [["ab   "]]),
+    ("SELECT c FROM dbo.p WHERE id = 1 INTERSECT SELECT c FROM dbo.q", [["ab   "]]),
+    ("SELECT c FROM dbo.p WHERE id = 1 EXCEPT SELECT v FROM dbo.r", []),
+    ("SELECT COUNT(*) FROM (SELECT c FROM dbo.p UNION SELECT c FROM dbo.q) z", [[4]]),  # ab, cd, NULL, zz
+    ("SELECT id, c FROM dbo.p INTERSECT SELECT id, c FROM dbo.q ORDER BY id", [[1, "ab   "], [3, None]]),  # NULL = NULL
+    ("SELECT id, c FROM dbo.p EXCEPT SELECT id, c FROM dbo.q ORDER BY id", [[2, "cd   "]]),
+    ("SELECT c AS name FROM dbo.p UNION SELECT c FROM dbo.q UNION SELECT v FROM dbo.r ORDER BY name",
+     [[None], ["ab      "], ["cd   "], ["zz      "]]),
+    ("WITH s AS (SELECT c FROM dbo.p UNION SELECT v FROM dbo.r) SELECT COUNT(*) FROM s", [[3]]),
+    ("SELECT c, COUNT(*) FROM (SELECT c FROM dbo.p WHERE id = 1 UNION ALL SELECT c FROM dbo.q WHERE id = 1) z GROUP BY c",
+     [["ab   ", 2]]),
+    ("SELECT DISTINCT c FROM (SELECT c FROM dbo.p WHERE id = 1 UNION ALL SELECT v FROM dbo.r) z", [["ab"]]),
+    ("SELECT 1 UNION SELECT '1'", [[1]]),  # the text is an int there (_set_operation_types), so no RTRIM
+    ("SELECT id FROM dbo.p UNION SELECT id FROM dbo.q ORDER BY id", [[1], [2], [3], [4]]),
+])
+def test_trailing_spaces_dont_split_rows_of_a_set_operation_or_a_group(padded, sql, want):
+    assert padded.execute(sql, dialect="tsql")["rows"] == want
+
+
+def test_a_union_keeps_its_column_names(padded):
+    got = padded.execute("SELECT id AS n, c AS name FROM dbo.p UNION SELECT id, c FROM dbo.q", dialect="tsql")
+    assert [c["name"] for c in got["columns"]] == ["n", "name"]
+
+
+def test_insert_select_of_a_union_counts_one_row_per_value(padded):
+    padded.execute("CREATE TABLE dbo.s (c VARCHAR(10))", dialect="tsql")
+    padded.execute("INSERT INTO dbo.s SELECT c FROM dbo.p UNION SELECT c FROM dbo.q", dialect="tsql")
+    assert padded.execute("SELECT COUNT(*) FROM dbo.s", dialect="tsql")["rows"] == [[4]]
+
+
+@pytest.mark.parametrize("sql, want", [
+    ("SELECT CAST(CAST('é' AS VARBINARY(4)) AS VARCHAR(4))", "é"),  # Second: it was '\xC3'
+    ("SELECT CAST(0xC3A9 AS VARCHAR)", "é"),
+    ("SELECT CONVERT(VARCHAR(10), 0xC3A9, 0)", "é"),
+    ("SELECT LEN(CAST(0x4100 AS VARCHAR))", 2),  # 'A' and CHAR(0); it was 5 ('A\x00' escaped)
+    ("SELECT CAST(0x41 AS CHAR(3))", "A  "),
+])
+def test_binary_to_text_reads_utf8(padded, sql, want):
+    assert padded.execute(sql, dialect="tsql")["rows"] == [[want]]
+
+
+def test_binary_that_isnt_utf8_stops_by_name(padded):
+    with pytest.raises(Exception, match="converting binary that isn't UTF-8 text"):
+        padded.execute("SELECT CAST(0xC3 AS VARCHAR(4))", dialect="tsql")
+
+
+def test_a_bit_is_one_byte(padded):
+    got = padded.execute("SELECT CONVERT(VARCHAR(10), CAST(CAST(1 AS BIT) AS BINARY(1)), 1)", dialect="tsql")
+    assert got["rows"] == [["0x01"]]
+
+
+def test_set_operation_rewrite_grows_linearly():
+    from fabric_desktop.localdata import tsql
+    cols = {"dbo": {"p": {"c": "CHAR(5)"}, "q": {"c": "CHAR(8)"}}}
+    sizes = []
+    for depth in range(1, 7):
+        sql = " UNION ".join(["SELECT c FROM dbo.p"] + ["SELECT c FROM dbo.q"] * depth)
+        sizes.append(len(tsql.translate(sql, cols)[0][0]))
+    steps = [b - a for a, b in zip(sizes, sizes[1:], strict=False)]
+    assert max(steps) <= 1.5 * min(steps), sizes

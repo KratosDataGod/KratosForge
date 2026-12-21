@@ -33,6 +33,7 @@ CLAIMS: list[Claim] = [
           query="SELECT CONVERT(VARCHAR(MAX), CONVERT(BINARY(8), 'Name', 0), 1)"),
     _ts("CONVERT(CHAR(8), 0x4E616d65, 1)"),
     _ts("DATALENGTH(CAST('ab' AS BINARY(6)))"),
+    _ts("CAST(0xC3A9 AS VARCHAR)"),
     Claim(P, "CAST(123456 AS BINARY(2))", "local-tsql", query="SELECT CONVERT(VARCHAR(MAX), CAST(123456 AS BINARY(2)), 1)"),
     # T-SQL fractions made a bigint and DATETRUNC by its value's type; Spark dates past the year 9999
     _ts("SUBSTRING('abcdef', 2.7, 2.9)"),

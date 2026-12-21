@@ -30,6 +30,7 @@ from sqlglot import exp
 T = exp.DataType.Type
 BINARIES = {T.VARBINARY, T.BINARY, T.BLOB}
 INT_BYTES = {T.TINYINT: 1, T.UTINYINT: 1, T.SMALLINT: 2, T.INT: 4, T.BIGINT: 8}
+_BIT_BYTES = {T.BIT: 1, T.BOOLEAN: 1}  # a bit is one byte: CAST(1 AS bit) as binary(1) is 0x01
 _UNSIGNED = {T.TINYINT, T.UTINYINT}  # T-SQL's tinyint is 0 to 255
 _TSQL_INT = {T.TINYINT: "tinyint", T.UTINYINT: "tinyint", T.SMALLINT: "smallint", T.INT: "int", T.BIGINT: "bigint"}
 STYLES = ("0", "1", "2")
@@ -74,6 +75,23 @@ def binary_text(value: exp.Expr, style: str) -> exp.Expr | None:
     return digits if style == "2" else exp.DPipe(this=exp.Literal.string("0x"), expression=digits, safe=False)
 
 
+NOT_UTF8 = (f"{_NOT_YET}converting binary that isn't UTF-8 text, such as a lone byte past 127, to varchar isn't "
+            "carried yet. A warehouse's varchar is UTF-8, and T-SQL's reference doesn't say what it gives for such "
+            "bytes. The statement stopped at that value. Convert the binary with style 1 or 2 to see its hex digits.")
+
+
+def decoded(value: exp.Expr, once: Once) -> exp.Expr:
+    """Binary as text, each byte as T-SQL's UTF-8 varchar holds it (style 0): 0xC3A9 is 'é' and 0x4100 is 'A' and
+    CHAR(0). DuckDB's cast of a BLOB to text wrote '\\xC3\\xA9'. Bytes that aren't UTF-8 stop by name."""
+    def build(v: exp.Expr) -> exp.Expr:
+        text = exp.Anonymous(this="DECODE", expressions=[v.copy()])
+        bad = exp.and_(exp.Is(this=exp.Try(this=text.copy()), expression=exp.Null()),
+                       exp.Not(this=exp.Is(this=v.copy(), expression=exp.Null())))
+        stop = exp.Cast(this=exp.func("ERROR", exp.Literal.string(NOT_UTF8)), to=exp.DataType.build("VARCHAR"))
+        return exp.Case(ifs=[exp.If(this=bad, true=stop)], default=text)
+    return once([value], build)
+
+
 def to_binary(node: exp.Cast, source: exp.DataType | None, style: str | None, once: Once) -> exp.Expr:
     """The rewrite of ``node``, a CAST or CONVERT to binary(n) or varbinary(n), for a value of type ``source``."""
     to = node.args["to"]
@@ -88,8 +106,8 @@ def to_binary(node: exp.Cast, source: exp.DataType | None, style: str | None, on
     if any(isinstance(n_, exp.National) or n_.meta.get("kf_national") for n_ in value.walk()):
         raise ValueError(f"{_NOT_YET}N'' text converted to {_name(to)} isn't carried yet, because T-SQL gives its "
                          "UTF-16 bytes, two or more a character. Write the text without N to convert its UTF-8 bytes.")
-    if source is not None and source.this in INT_BYTES:
-        k = INT_BYTES[source.this]
+    if source is not None and (source.this in INT_BYTES or source.this in _BIT_BYTES):
+        k = INT_BYTES.get(source.this) or _BIT_BYTES[source.this]
         digits = _last_bytes(exp.func("HEX", exp.cast(value, "BIGINT")), k)  # DuckDB's HEX of -1 is 16 F's
         if n is not None and (fixed or n < k):
             # binary(n) is padded on the left, and either is cut on the left (binary-and-varbinary-transact-sql:
@@ -100,7 +118,7 @@ def to_binary(node: exp.Cast, source: exp.DataType | None, style: str | None, on
         return exp.func("UNHEX", _fitted(exp.func("HEX", value), n, fixed))
     if source is None or source.this not in exp.DataType.TEXT_TYPES:
         kind = "a value whose type couldn't be told" if source is None or source.this == T.UNKNOWN \
-            else "a decimal or float" if source.this in exp.DataType.NUMERIC_TYPES \
+            else "a decimal or float" if source.this in exp.DataType.REAL_TYPES \
             else f"a {source.sql(dialect='tsql').lower()}"  # 1.5 is a numeric in T-SQL, typed DOUBLE here
         raise ValueError(f"{_NOT_YET}converting {kind} to {_name(to)} isn't carried yet. Learn says the bytes of a "
                          "decimal, float or date can change between versions. Convert text, binary or an int type "

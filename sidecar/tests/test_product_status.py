@@ -155,7 +155,7 @@ def _run(entity, status, run_id):
 def test_the_incident_check_reports_and_readers_see_it_with_the_products(svc, monkeypatch):
     name = mesh.project_name(svc._project())
     svc._catalog().call("register_product", product=_product(project=name), ports=PORT, env="prod")
-    monkeypatch.setattr(svc, "meta_runs", lambda env, limit: [_run("silver.customers", "failed", "r1")])
+    monkeypatch.setattr(svc, "meta_runs_by_entity", lambda env, limit: [_run("silver.customers", "failed", "r1")])
     svc.incidents_evaluate("dev")
     [p] = svc.platform_products()["products"]
     assert p["health"]["dev"]["status"] == "red" and p["health"]["dev"]["why"] == "Load failed: silver.customers"
@@ -167,7 +167,7 @@ def test_the_incident_check_reports_and_readers_see_it_with_the_products(svc, mo
     svc.incidents_evaluate("dev")
     assert "report_product_status" not in calls, "an unchanged status isn't sent again"
 
-    monkeypatch.setattr(svc, "meta_runs", lambda env, limit: [_run("silver.customers", "ok", "r2")])
+    monkeypatch.setattr(svc, "meta_runs_by_entity", lambda env, limit: [_run("silver.customers", "ok", "r2")])
     svc.incidents_evaluate("dev")
     assert svc.platform_products()["products"][0]["health"]["dev"]["status"] == "green"
 
@@ -180,7 +180,7 @@ def test_a_platform_that_cant_take_it_doesnt_stop_the_check(svc, monkeypatch):
 
     real = type(svc._catalog()).call
     monkeypatch.setattr(type(svc._catalog()), "call", refuse)
-    monkeypatch.setattr(svc, "meta_runs", lambda env, limit: [_run("silver.customers", "failed", "r1")])
+    monkeypatch.setattr(svc, "meta_runs_by_entity", lambda env, limit: [_run("silver.customers", "failed", "r1")])
     out = svc.incidents_evaluate("dev")
     assert [c["change"] for c in out["changes"]] == ["opened"]
 

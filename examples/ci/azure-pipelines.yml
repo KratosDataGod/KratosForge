@@ -1,0 +1,55 @@
+# KratosForge project checks on a pull request (PB-145). Copy to azure-pipelines.yml in your repository,
+# change the paths under variables: to your layout, and add the pipeline as a build validation policy on the
+# target branch to gate merges on it. See docs/ci.md.
+#
+# What it runs: `fabric-desktop ci check` reads files on the agent only. It signs in to nothing and calls no
+# platform, Fabric or OneLake. It runs your project's tests/test_*.py, which is the pull request's own code,
+# so this job uses no service connection and no secret.
+#
+# Exit codes: 0 every check passed, 1 a check failed, 2 a check couldn't run (a missing pin, an unreadable
+# folder). Both 1 and 2 fail the job, so a broken setup never shows green.
+trigger: none
+
+pr:
+  branches:
+    include:
+      - main
+
+pool:
+  vmImage: windows-latest
+
+variables:
+  # Pin the KratosForge engine to a commit you have reviewed; never a branch.
+  KRATOSFORGE_REF: "0000000000000000000000000000000000000000"
+  PROJECT: project            # the metadata project's folder (it has layers.toml)
+  FABRIC_FOLDER: fabric       # the Fabric Git / fabric-cicd items folder (with parameter.yml)
+  DEPLOY_ENV: TEST            # the parameter.yml environment to plan for
+  POLICY_PACKAGE: policies.json
+  # From a variable group a pull request can't change (Pipelines > Library):
+  #   KRATOSFORGE_POLICY_PACKAGE_SHA256  the policy package's pinned hash
+  #   KRATOSFORGE_TEST_WORKSPACE_ID      the target workspace's id
+  # - group: kratosforge-ci
+
+steps:
+  - checkout: self
+    persistCredentials: false
+  - task: UsePythonVersion@0
+    inputs:
+      versionSpec: "3.12"
+  - pwsh: python -m pip install "fabric-desktop @ git+https://github.com/KratosDataGod/KratosForge@$env:KRATOSFORGE_REF#subdirectory=sidecar"
+    displayName: Install the KratosForge engine
+  - pwsh: >-
+      fabric-desktop ci check
+      --project $env:PROJECT
+      --package $env:POLICY_PACKAGE --require-pin --max-age 30
+      --deploy-env $env:DEPLOY_ENV --repo . --deploy-folder $env:FABRIC_FOLDER
+      --workspace-id "$env:TARGET_WORKSPACE_ID"
+      --report kratosforge-ci.json
+    displayName: Project checks and deploy plan
+    env:
+      KRATOSFORGE_POLICY_PACKAGE_SHA256: $(KRATOSFORGE_POLICY_PACKAGE_SHA256)
+      TARGET_WORKSPACE_ID: $(KRATOSFORGE_TEST_WORKSPACE_ID)
+  - publish: kratosforge-ci.json
+    artifact: kratosforge-ci
+    condition: always()
+    displayName: Keep the report

@@ -1,0 +1,126 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "transformation.select_columns",
+  "version": "1.0.0",
+  "name": "Keep or drop columns",
+  "description": "Keeps only the columns you list, in that order, or drops the ones you list. Stops when a listed column isn't there.",
+  "category": "transformation",
+  "tags": [
+    "select",
+    "keep columns",
+    "drop columns",
+    "projection",
+    "transformation"
+  ],
+  "purpose": "Narrowing a table to the columns a target needs keeps writes small and stops surprise columns from reaching it. Stopping on a missing column catches source changes early.",
+  "learning_objectives": [
+    "Select and order columns.",
+    "Drop columns you don't need.",
+    "Fail fast when a source column disappears."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "The data to narrow."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output_name",
+      "kind": "dataframe",
+      "description": "The same rows with only the kept columns."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "source",
+      "label": "Data",
+      "type": "dataframe",
+      "default": "df",
+      "help": "The DataFrame variable to narrow."
+    },
+    {
+      "name": "mode",
+      "label": "Columns listed are",
+      "type": "option",
+      "options": [
+        "keep",
+        "drop"
+      ],
+      "default": "keep",
+      "help": "Keep returns only these, in this order. Drop returns everything else."
+    },
+    {
+      "name": "columns",
+      "label": "Columns",
+      "type": "columns",
+      "help": "The columns to keep or drop."
+    },
+    {
+      "name": "output_name",
+      "label": "Result variable",
+      "type": "variable",
+      "default": "selected_df",
+      "help": "Name for the result."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "source": "orders",
+      "columns": [
+        "order_id",
+        "customer_id",
+        "amount"
+      ]
+    }
+  },
+  "expected_results": "selected_df has order_id, customer_id and amount, in that order.",
+  "error_handling": "Stops with ValueError when a listed column isn't in the data, and when dropping would leave no columns.",
+  "limitations": [
+    "Names are matched exactly, case included."
+  ],
+  "performance": "Column selection only, no data is copied on any engine.",
+  "security": "Column names reach the code as quoted literals.",
+  "owner": "Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "transformation-select-columns"
+  ],
+  "tests": [
+    {"name": "keep in a new order", "config": {"source": "df", "columns": ["c", "a"]}, "inputs": {"df": {"columns": {"a": "int", "b": "string", "c": "string"}, "rows": [[1, "x", "p"], [2, null, "q"]]}}, "expect": {"tables": {"selected_df": {"columns": ["c", "a"], "rows": [["p", 1], ["q", 2]]}}}},
+    {"name": "drop", "config": {"source": "df", "mode": "drop", "columns": ["b"], "output_name": "out"}, "inputs": {"df": {"columns": {"a": "int", "b": "string", "c": "string"}, "rows": [[1, "x", "p"]]}}, "expect": {"tables": {"out": {"columns": ["a", "c"], "rows": [[1, "p"]]}}}},
+    {"name": "a missing column is refused", "config": {"source": "df", "columns": ["a", "zz"]}, "inputs": {"df": {"columns": {"a": "int"}, "rows": [[1]]}}, "expect": {"raises": "isn't in the data"}},
+    {"name": "dropping everything is refused", "config": {"source": "df", "mode": "drop", "columns": ["a"]}, "inputs": {"df": {"columns": {"a": "int"}, "rows": [[1]]}}, "expect": {"raises": "no columns"}}
+  ]
+}

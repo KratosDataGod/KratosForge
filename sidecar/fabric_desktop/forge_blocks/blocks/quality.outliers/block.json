@@ -1,0 +1,143 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "quality.outliers",
+  "version": "1.0.0",
+  "name": "Flag outliers",
+  "description": "Adds a yes/no column that marks values more than a chosen number of standard deviations from the column's average, so unusual values can be reviewed instead of silently loaded.",
+  "category": "quality",
+  "tags": [
+    "outliers",
+    "anomaly",
+    "standard deviation",
+    "z-score",
+    "data quality",
+    "quality"
+  ],
+  "purpose": "A misplaced decimal point or a test record can be far from every other value. Flagging values far from the average finds them without deciding for you whether they are wrong.",
+  "learning_objectives": [
+    "Measure distance from the average in standard deviations.",
+    "Choose a threshold for unusual values.",
+    "Flag rows for review rather than drop them."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "The data to check."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output_name",
+      "kind": "dataframe",
+      "description": "The same rows with a yes/no outlier column added at the end."
+    },
+    {
+      "name": "metrics_name",
+      "kind": "dict",
+      "description": "rows, checked, outliers, mean, std."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "source",
+      "label": "Data",
+      "type": "dataframe",
+      "default": "df",
+      "help": "The DataFrame variable to check."
+    },
+    {
+      "name": "column",
+      "label": "Number column",
+      "type": "column",
+      "help": "The column to check."
+    },
+    {
+      "name": "threshold",
+      "label": "Standard deviations",
+      "type": "number",
+      "default": 3,
+      "min": 0.5,
+      "max": 100,
+      "help": "Values further than this many standard deviations from the average are flagged."
+    },
+    {
+      "name": "flag_column",
+      "label": "Flag column name",
+      "type": "text",
+      "default": "is_outlier",
+      "help": "Name for the new yes/no column."
+    },
+    {
+      "name": "output_name",
+      "label": "Result variable",
+      "type": "variable",
+      "default": "flagged_df",
+      "help": "Name for the result."
+    },
+    {
+      "name": "metrics_name",
+      "label": "Metrics variable",
+      "type": "variable",
+      "default": "outlier_metrics",
+      "help": "Name for the counts."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "source": "orders",
+      "column": "amount",
+      "threshold": 4
+    }
+  },
+  "expected_results": "flagged_df has is_outlier, true where amount is more than 4 standard deviations from the average amount.",
+  "error_handling": "Stops with TypeError when the column isn't a number, and with ValueError when the flag column name is empty or already a column.",
+  "limitations": [
+    "Uses the sample standard deviation over all rows, so a few extreme values also widen the range they're judged by.",
+    "Missing values get a missing flag. With fewer than two values, or all values equal, nothing is flagged.",
+    "The average and spread are for this data only, so the same value can be flagged in one load and not the next."
+  ],
+  "performance": "One pass for the average and spread, then a column expression.",
+  "security": "Column names reach the code as quoted literals.",
+  "owner": "Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "quality-outliers"
+  ],
+  "tests": [
+    {"name": "one far value", "config": {"source": "df", "column": "v", "threshold": 2}, "inputs": {"df": {"columns": {"id": "int", "v": "float"}, "rows": [[1, 10.0], [2, 11.0], [3, 9.0], [4, 10.0], [5, 10.0], [6, 100.0], [7, null]]}}, "expect": {"tables": {"flagged_df": {"columns": ["id", "v", "is_outlier"], "rows": [[1, 10.0, false], [2, 11.0, false], [3, 9.0, false], [4, 10.0, false], [5, 10.0, false], [6, 100.0, true], [7, null, null]]}}, "values": {"outlier_metrics": {"rows": 7, "checked": 6, "outliers": 1}}}},
+    {"name": "all values equal flags nothing", "config": {"source": "df", "column": "n", "flag_column": "odd", "output_name": "out"}, "inputs": {"df": {"columns": {"n": "int"}, "rows": [[5], [5]]}}, "expect": {"tables": {"out": {"columns": ["n", "odd"], "rows": [[5, false], [5, false]]}}}},
+    {"name": "text is refused", "config": {"source": "df", "column": "s"}, "inputs": {"df": {"columns": {"s": "string"}, "rows": [["1"]]}}, "expect": {"raises": "isn't a number"}},
+    {"name": "the flag can't replace a column", "config": {"source": "df", "column": "v", "flag_column": "V"}, "inputs": {"df": {"columns": {"v": "int"}, "rows": [[1]]}}, "expect": {"raises": "already"}}
+  ]
+}

@@ -15,6 +15,7 @@ use them from the command line. Nothing here reaches Fabric or Databricks.
 | `quality.required_fields` | Moves rows missing a required value to a rejected table with the reason; stops when too many fail |
 | `quality.accepted_values` | Checks a column only holds values from your list |
 | `quality.unique_key` | Checks a key is unique, and rejects every row of a repeated key |
+| `quality.outliers` | Flags values more than a chosen number of standard deviations from the average |
 | `cleansing.deduplicate` | Keeps the latest (or earliest) row per key, and stops on ties by default |
 | `cleansing.standardize_text` | Trims, collapses spaces, changes case, blank to missing |
 | `keys.hash_key` | A SHA-256 hash key from one or more columns, the same on every engine |
@@ -36,6 +37,7 @@ use them from the command line. Nothing here reaches Fabric or Databricks.
 | `transformation.previous_value` | The value from an earlier or later row, within groups if you like. Stops when the order has ties |
 | `transformation.date_parts` | Year, quarter, month, day, ISO weekday, day of year and ISO week of a date |
 | `transformation.concat_columns` | Joins text or whole-number columns into one with a separator, skipping missing parts |
+| `transformation.select_columns` | Keeps the listed columns in order, or drops them, and stops when one is missing |
 
 Each block has Polars, DuckDB and PySpark versions.
 

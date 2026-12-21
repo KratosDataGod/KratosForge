@@ -7,7 +7,7 @@ if not new_column:
     raise ValueError("The new column needs a name. Type one in New column name.")
 # Spark and DuckDB match column names without regard to case, so "A" would replace "a".
 if new_column.lower() in {c.lower() for c in existing}:
-    raise ValueError(f"There's already a column named like {new_column!r}. Pick another name for the new column.")
+    raise ValueError(f"There's already a column named {new_column!r}, since names here ignore case. Pick another name for the new column.")
 for name in columns:
     kind = {{source|py_ident}}.schema[name]
     if not (kind == pl.String or kind.is_integer()):

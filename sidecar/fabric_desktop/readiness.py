@@ -110,13 +110,18 @@ def _drive_type(root: str) -> int:
     return int(ctypes.windll.kernel32.GetDriveTypeW(root))  # type: ignore[attr-defined]  # Windows-only
 
 
+# A GLOBALROOT device path in each of Windows' prefixes (\\?\, \\.\, and the NT form \??\): any of them may
+# name \Device\Mup\server\share, a network share, so none is taken as a drive inside this PC.
+_GLOBALROOT = ("\\\\?\\GLOBALROOT\\", "\\\\.\\GLOBALROOT\\", "\\??\\GLOBALROOT\\")
+
+
 def folder_on_this_pc(text: str, drive_type: Callable[[str], int] | None = None) -> bool | None:
     """Whether the folder ``text`` names is on a drive inside this PC (WR-449): False for a share, in any
     form, or a drive letter Windows reports as removable, a network drive, a CD or a RAM disk; True for a
     fixed drive; None when it can't tell (an empty or relative path, a drive with no root, or not
     Windows), which warns of nothing. Reads only; the folder needn't exist."""
     raw = str(text or "").strip()
-    if raw.replace("/", "\\").upper().startswith("\\\\?\\GLOBALROOT\\"):
+    if raw.replace("/", "\\").upper().startswith(_GLOBALROOT):
         return False  # a device path (\\?\GLOBALROOT\Device\Mup\server\share) may reach a share too
     text = win_paths.plain(raw)
     if not text:

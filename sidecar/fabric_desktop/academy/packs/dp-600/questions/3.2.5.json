@@ -1,0 +1,607 @@
+{
+ "schema": "kratosforge/academy-question@1",
+ "objective": "3.2.5",
+ "questions": [
+  {
+   "id": "3.2.5-q1",
+   "type": "single",
+   "stem": "What do you need in Power Query before you can define an incremental refresh policy on a table?",
+   "options": [
+    {
+     "id": "a",
+     "text": "A calculated column holding each row's refresh date and time"
+    },
+    {
+     "id": "b",
+     "text": "A DirectQuery connection to the source so the service can partition it"
+    },
+    {
+     "id": "c",
+     "text": "RangeStart and RangeEnd Date/Time parameters filtering the date column"
+    },
+    {
+     "id": "d",
+     "text": "A date table marked as a date table and related to the fact table"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "Incremental refresh needs the reserved, case-sensitive Date/Time parameters RangeStart and RangeEnd, and a filter that references them; without the filter the policy switch stays disabled. A marked date table (d), calculated columns (a) and DirectQuery (b) aren't required.",
+   "source": "https://learn.microsoft.com/power-bi/connect-data/incremental-refresh-overview",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.5-q2",
+   "type": "single",
+   "stem": "To avoid loading a row twice at a partition boundary, how should the RangeStart and RangeEnd filters be written?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Date > RangeStart and Date < RangeEnd"
+    },
+    {
+     "id": "b",
+     "text": "Date > RangeStart and Date > RangeEnd"
+    },
+    {
+     "id": "c",
+     "text": "Date >= RangeStart and Date <= RangeEnd"
+    },
+    {
+     "id": "d",
+     "text": "Date >= RangeStart and Date < RangeEnd"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "One side inclusive and the other exclusive (>= RangeStart, < RangeEnd) puts every row in exactly one partition, which is the pattern Microsoft documents. (c) is inclusive on both sides, so a boundary value lands in two partitions. (a) is exclusive on both sides, so rows exactly at a boundary are dropped. (b) filters out almost everything.",
+   "source": "https://learn.microsoft.com/power-bi/connect-data/incremental-refresh-configure",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.5-q3",
+   "type": "single",
+   "stem": "A policy stores 5 years and refreshes the last 3 days. A source system soft-deletes rows by setting IsDeleted and updating ModifiedAt. Which option avoids reloading days that didn't change?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Detect data changes on ModifiedAt"
+    },
+    {
+     "id": "b",
+     "text": "Detect data changes on OrderDate, the column the policy partitions on"
+    },
+    {
+     "id": "c",
+     "text": "Only refresh complete days"
+    },
+    {
+     "id": "d",
+     "text": "Get the latest data in real time with DirectQuery"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "Detect data changes uses a separate audit column, such as ModifiedAt, and refreshes only periods whose maximum value changed; soft deletes are detected because they update that column. The partitioning column (b) shouldn't be used for change detection. Complete days (c) and the real-time partition (d) solve different problems.",
+   "source": "https://learn.microsoft.com/power-bi/connect-data/incremental-refresh-overview",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.5-q4",
+   "type": "order",
+   "stem": "Put the steps to set up incremental refresh in order.",
+   "explanation": "Parameters come first, then the filter that uses them, then the policy, then publishing; the first refresh in the service creates the partitions and loads history.",
+   "source": "https://learn.microsoft.com/power-bi/connect-data/incremental-refresh-configure",
+   "options": [
+    {
+     "id": "a",
+     "text": "Define the incremental refresh policy on the table"
+    },
+    {
+     "id": "b",
+     "text": "Create the RangeStart and RangeEnd parameters"
+    },
+    {
+     "id": "c",
+     "text": "Publish and run the first refresh in the service"
+    },
+    {
+     "id": "d",
+     "text": "Filter the date column with the two parameters"
+    }
+   ],
+   "answer": [
+    "b",
+    "d",
+    "a",
+    "c"
+   ],
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.5-q5",
+   "type": "single",
+   "stem": "After publishing a model with an incremental refresh policy and refreshing it in the service, a developer republishes the .pbix from Power BI Desktop to the same model. What happens?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Only the changed measures and relationships are updated in place"
+    },
+    {
+     "id": "b",
+     "text": "The existing partitions and loaded data are removed, and history must reload"
+    },
+    {
+     "id": "c",
+     "text": "Desktop merges its local partitions with the service's partitions"
+    },
+    {
+     "id": "d",
+     "text": "Nothing changes, because publishing over a refreshed model is blocked"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "Republishing from Desktop replaces the model, removing the partitions and loaded data. For later schema changes on a capacity, use a metadata-only deployment with XMLA tools such as ALM Toolkit or TMSL. (a) and (c) describe metadata-only deployment, which Desktop publish doesn't do. (d) is wrong: Desktop lets you publish, which is why the risk is real.",
+   "source": "https://learn.microsoft.com/power-bi/connect-data/incremental-refresh-overview",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.5-q6",
+   "type": "single",
+   "stem": "What does the incremental refresh option \"Only refresh complete days\" do?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Skips refreshing rows for a day the refresh detects isn't complete yet"
+    },
+    {
+     "id": "b",
+     "text": "Refreshes only weekdays"
+    },
+    {
+     "id": "c",
+     "text": "Deletes partitions for incomplete days"
+    },
+    {
+     "id": "d",
+     "text": "Stops the policy from creating monthly partitions"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "With this option, if the current day isn't complete, its rows aren't refreshed until it is; it's turned on automatically with the real-time DirectQuery option. (b) weekdays aren't a policy concept. (c) nothing is deleted. (d) partition granularity isn't changed.",
+   "source": "https://learn.microsoft.com/power-bi/connect-data/incremental-refresh-configure",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.5-q7",
+   "type": "single",
+   "stem": "Which licence supports incremental refresh but not the real-time DirectQuery partition?",
+   "options": [
+    {
+     "id": "a",
+     "text": "A Premium capacity"
+    },
+    {
+     "id": "b",
+     "text": "Power BI Pro"
+    },
+    {
+     "id": "c",
+     "text": "Premium Per User"
+    },
+    {
+     "id": "d",
+     "text": "Power BI Embedded"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "Incremental refresh works with Pro, Premium Per User, Premium and Embedded; the real-time DirectQuery partition needs Premium, Premium Per User or Embedded. (c), (d) and (a) support both.",
+   "source": "https://learn.microsoft.com/power-bi/connect-data/incremental-refresh-overview",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.5-q8",
+   "type": "single",
+   "stem": "An incremental refresh filter step doesn't fold to a SQL source. What happens?",
+   "options": [
+    {
+     "id": "a",
+     "text": "The RangeStart and RangeEnd parameters are ignored and the whole table is loaded as one partition"
+    },
+    {
+     "id": "b",
+     "text": "Publishing fails"
+    },
+    {
+     "id": "c",
+     "text": "Each partition query pulls extra rows and filters them locally"
+    },
+    {
+     "id": "d",
+     "text": "Power BI switches the table to DirectQuery"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "The filter must fold so each partition query asks the source only for its range; without folding, the mashup engine retrieves more rows and filters locally. (b) is wrong: publishing works; Desktop may warn. (d) storage mode doesn't change. (a) is wrong: partitions are still created.",
+   "source": "https://learn.microsoft.com/power-bi/connect-data/incremental-refresh-overview",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.5-q9",
+   "type": "single",
+   "stem": "One historical partition of a model on a Premium capacity has bad data. How can only that partition be refreshed?",
+   "options": [
+    {
+     "id": "a",
+     "text": "By changing the policy in Power BI Desktop and publishing the model to the workspace again"
+    },
+    {
+     "id": "b",
+     "text": "With Refresh now in the workspace"
+    },
+    {
+     "id": "c",
+     "text": "Partitions can't be refreshed one at a time"
+    },
+    {
+     "id": "d",
+     "text": "Through the XMLA endpoint, for example a TMSL refresh in SSMS"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "With Premium, partitions are visible and manageable through the XMLA endpoint, so a single partition can be refreshed. (a) republishing a changed policy can drop and rebuild partitions. (b) refreshes the policy's refresh window, not a chosen historical partition. (c) is wrong for the XMLA route.",
+   "source": "https://learn.microsoft.com/power-bi/connect-data/incremental-refresh-xmla",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.5-q10",
+   "type": "single",
+   "stem": "In Power BI Desktop, a developer sets RangeStart and RangeEnd to a two-day window before setting up incremental refresh. Why is a small window recommended?",
+   "options": [
+    {
+     "id": "a",
+     "text": "It keeps the data loaded in Desktop small; the service replaces the values when it refreshes partitions"
+    },
+    {
+     "id": "b",
+     "text": "It sets the refresh period of the policy, so the service refreshes two days of data each time"
+    },
+    {
+     "id": "c",
+     "text": "It sets the archive period of the policy, so the service keeps two days of history in the model"
+    },
+    {
+     "id": "d",
+     "text": "It sets the first partition the service loads, and each later refresh adds one more day of data after that partition"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "The parameter values only filter what Desktop loads, so a small window keeps the file light; in the service, Power BI sets RangeStart and RangeEnd for each partition it refreshes. (b) is wrong because the refresh period is set in the policy dialog, not by the parameters. (c) is wrong because the archive period is also a policy setting. (d) is wrong because the first refresh in the service loads every partition in the archive period.",
+   "source": "https://learn.microsoft.com/power-bi/connect-data/incremental-refresh-configure",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.5-q11",
+   "type": "single",
+   "stem": "A Sales table is partitioned on OrderDate by an incremental refresh policy. Which column should be used for Detect data changes?",
+   "options": [
+    {
+     "id": "a",
+     "text": "The SalesKey identity column that grows by one for each new order"
+    },
+    {
+     "id": "b",
+     "text": "The OrderDate column that the policy already uses to filter partitions"
+    },
+    {
+     "id": "c",
+     "text": "An IsDeleted flag that the source sets when an order is cancelled"
+    },
+    {
+     "id": "d",
+     "text": "A LastModified column that the source updates whenever a row changes"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "Detect data changes needs a date/time column, such as a last-updated column, that shows when rows change, and it must not be the column used to partition the data. (b) is wrong because the partition column can't be used for change detection. (c) is wrong because a flag isn't a date/time column, and deleted rows aren't detected this way. (a) is wrong because a growing key doesn't show when existing rows change.",
+   "source": "https://learn.microsoft.com/power-bi/connect-data/incremental-refresh-configure",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.5-q12",
+   "type": "single",
+   "stem": "A policy will archive ten years of rows in a model on a Premium capacity, and the model is expected to grow past 10 GB. When should the large semantic model storage format be turned on?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Only once the model reaches 10 GB, because the setting can't be turned on earlier"
+    },
+    {
+     "id": "b",
+     "text": "After the first refresh, once the service has reported the real size of the model in its settings page"
+    },
+    {
+     "id": "c",
+     "text": "Before the first refresh in the service, because that refresh loads the whole archive period"
+    },
+    {
+     "id": "d",
+     "text": "Never, because incremental refresh keeps the model below 10 GB by design"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "The first refresh in the service creates every partition and loads all historical data, so large models should have the large model format on before it runs. (b) is wrong because the first refresh may already fail on size. (a) is wrong because the setting can be turned on at any time. (d) is wrong because incremental refresh reduces refresh work, not the data kept in the model.",
+   "source": "https://learn.microsoft.com/power-bi/connect-data/incremental-refresh-configure",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.5-q13",
+   "type": "single",
+   "stem": "A fact table stores dates as integer keys such as 20261213 in OrderDateKey. DateKey is a custom function that turns a datetime into that integer. Which filter step follows the incremental refresh guidance?",
+   "options": [
+    {
+     "id": "a",
+     "text": "each [OrderDateKey] >= DateKey(RangeStart) and [OrderDateKey] <= DateKey(RangeEnd)"
+    },
+    {
+     "id": "b",
+     "text": "each [OrderDateKey] > DateKey(RangeStart) and [OrderDateKey] <= DateKey(RangeEnd)"
+    },
+    {
+     "id": "c",
+     "text": "each [OrderDateKey] >= RangeStart and [OrderDateKey] < RangeEnd"
+    },
+    {
+     "id": "d",
+     "text": "each [OrderDateKey] >= DateKey(DateTime.LocalNow()) and [OrderDateKey] < DateKey(RangeEnd)"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "The parameters must stay datetime, so a function turns them into keys, and only one side of the filter may have an equal sign so no row lands in two partitions. (a) is wrong because equal signs on both sides count boundary rows twice. (c) is wrong because comparing an integer with a datetime parameter fails. (d) is wrong because the current time replaces RangeStart, so partitions no longer follow the policy.",
+   "source": "https://learn.microsoft.com/power-bi/connect-data/incremental-refresh-configure",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.5-q14",
+   "type": "single",
+   "stem": "A policy refreshes the last four days, and the source adds about 25,000 rows a day. Roughly how many rows does each scheduled refresh read from the source?",
+   "options": [
+    {
+     "id": "a",
+     "text": "100,000"
+    },
+    {
+     "id": "b",
+     "text": "25,000"
+    },
+    {
+     "id": "c",
+     "text": "75,000"
+    },
+    {
+     "id": "d",
+     "text": "1,000,000"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "Each refresh reloads every partition in the refresh period, so four days at 25,000 rows a day is about 100,000 rows; older partitions aren't touched. (b) is wrong because it counts only one day. (c) is wrong because it leaves out one of the four days. (d) is wrong because it reloads far more than the refresh period.",
+   "source": "https://learn.microsoft.com/power-bi/connect-data/incremental-refresh-overview",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.5-q15",
+   "type": "hotarea",
+   "stem": "A Sales table must keep five years of history, refresh only the last ten days, and skip partitions whose rows haven't changed. Complete the incremental refresh policy.",
+   "snippet_label": "Incremental refresh policy settings",
+   "snippet": "Archive data starting {{1}} before refresh date\nIncrementally refresh data starting {{2}} before refresh date\nDetect data changes using column {{3}}",
+   "parts": [
+    {
+     "label": "Archive period",
+     "options": [
+      {
+       "id": "a",
+       "text": "5 Days"
+      },
+      {
+       "id": "b",
+       "text": "10 Days"
+      },
+      {
+       "id": "c",
+       "text": "10 Years"
+      },
+      {
+       "id": "d",
+       "text": "5 Years"
+      }
+     ]
+    },
+    {
+     "label": "Refresh period",
+     "options": [
+      {
+       "id": "a",
+       "text": "5 Years"
+      },
+      {
+       "id": "b",
+       "text": "10 Months"
+      },
+      {
+       "id": "c",
+       "text": "10 Days"
+      },
+      {
+       "id": "d",
+       "text": "5 Days"
+      }
+     ]
+    },
+    {
+     "label": "Change detection column",
+     "options": [
+      {
+       "id": "a",
+       "text": "LastModified"
+      },
+      {
+       "id": "b",
+       "text": "IsDeleted"
+      },
+      {
+       "id": "c",
+       "text": "SalesKey"
+      },
+      {
+       "id": "d",
+       "text": "OrderDate"
+      }
+     ]
+    }
+   ],
+   "answer": [
+    "d",
+    "c",
+    "a"
+   ],
+   "explanation": "The archive period is how long rows are kept, five years here, and the refresh period is how much recent data is reloaded each time, ten days. Detect data changes needs a date/time column that the source updates when rows change, such as LastModified, and it can't be OrderDate, the partition column. A key or a flag doesn't show when a row changed.",
+   "source": "https://learn.microsoft.com/power-bi/connect-data/incremental-refresh-configure",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.5-q16",
+   "type": "yesno",
+   "stem": "For each statement about setting up incremental refresh, choose Yes if it is true.",
+   "parts": [
+    {
+     "text": "Turning on Get the latest data in real time with DirectQuery also turns on Only refresh complete days"
+    },
+    {
+     "text": "Selecting Apply in the incremental refresh dialog loads the historical data into Power BI Desktop"
+    },
+    {
+     "text": "The policy is defined in Power BI Desktop and applied when the model is refreshed in the service"
+    }
+   ],
+   "answer": [
+    "yes",
+    "no",
+    "yes"
+   ],
+   "explanation": "When the real-time DirectQuery option is selected, Only refresh complete days is turned on too. Apply saves the policy; it doesn't load data, and partitions are only created in the service. The service applies the policy at the first refresh after publishing.",
+   "source": "https://learn.microsoft.com/power-bi/connect-data/incremental-refresh-configure",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.5-q17",
+   "type": "matching",
+   "stem": "Match each incremental refresh setting to its effect.",
+   "options": [
+    {
+     "id": "a",
+     "text": "Detect data changes"
+    },
+    {
+     "id": "b",
+     "text": "Only refresh complete days"
+    },
+    {
+     "id": "c",
+     "text": "Get the latest data in real time with DirectQuery"
+    },
+    {
+     "id": "d",
+     "text": "Archive period"
+    }
+   ],
+   "parts": [
+    {
+     "text": "Adds a DirectQuery partition for rows newer than the last refresh"
+    },
+    {
+     "text": "Skips refreshing a partition whose latest change date hasn't moved"
+    },
+    {
+     "text": "Sets how far back rows are kept in the model"
+    },
+    {
+     "text": "Leaves today's partial day out of the refresh"
+    }
+   ],
+   "answer": [
+    "c",
+    "a",
+    "d",
+    "b"
+   ],
+   "explanation": "The real-time option adds a DirectQuery partition after the refresh period, so the newest rows are always current. Detect data changes checks the maximum value of a change column and refreshes only partitions where it moved. The archive period sets how much history the model keeps, and Only refresh complete days waits for a day to finish before refreshing it.",
+   "source": "https://learn.microsoft.com/power-bi/connect-data/incremental-refresh-configure",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.5-q18",
+   "type": "yesno",
+   "stem": "For each statement about incremental refresh time limits, choose Yes if it is true.",
+   "parts": [
+    {
+     "text": "A scheduled refresh in a Pro workspace has a two-hour limit"
+    },
+    {
+     "text": "A scheduled refresh on a Premium capacity has a five-hour limit"
+    },
+    {
+     "text": "A refresh started through the XMLA endpoint has a five-hour limit"
+    }
+   ],
+   "answer": [
+    "yes",
+    "yes",
+    "no"
+   ],
+   "explanation": "Scheduled refreshes are limited to two hours with Pro and five hours with Premium, which incremental refresh helps models stay within. Refreshes started through the XMLA endpoint aren't bound by the five-hour limit, which helps very large first loads.",
+   "source": "https://learn.microsoft.com/power-bi/connect-data/incremental-refresh-overview",
+   "version": 1,
+   "status": "draft"
+  }
+ ]
+}

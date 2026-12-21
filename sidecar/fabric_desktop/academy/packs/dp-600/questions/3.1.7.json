@@ -1,0 +1,541 @@
+{
+ "schema": "kratosforge/academy-question@1",
+ "objective": "3.1.7",
+ "questions": [
+  {
+   "id": "3.1.7-q1",
+   "type": "single",
+   "stem": "In a composite model, the Product table uses Dual storage mode. How does Product behave when the model is refreshed and queried?",
+   "options": [
+    {
+     "id": "a",
+     "text": "It is never refreshed, because every query reads the source"
+    },
+    {
+     "id": "b",
+     "text": "Its cached copy is refreshed like Import; DirectQuery queries read the source"
+    },
+    {
+     "id": "c",
+     "text": "Only rows used by the DirectQuery facts are refreshed"
+    },
+    {
+     "id": "d",
+     "text": "It is refreshed again each time an Import visual renders"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "A Dual table is imported and refreshed like an Import table, so queries that run with Import tables use the cache, which is only as fresh as the last refresh; queries that run with DirectQuery tables read the source. (a) describes DirectQuery mode. (c) isn't how refresh works: the whole table is imported. (d) is wrong: rendering a visual never triggers a refresh.",
+   "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-storage-mode",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.7-q2",
+   "type": "single",
+   "stem": "A DirectQuery fact has 2 billion rows and most visuals show totals by month and region. What composite-model feature reduces source queries?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Turning off query caching so each visual gets fresh DirectQuery results"
+    },
+    {
+     "id": "b",
+     "text": "A calculated column for month on the DirectQuery fact table"
+    },
+    {
+     "id": "c",
+     "text": "An Import aggregation table at month and region grain"
+    },
+    {
+     "id": "d",
+     "text": "Bi-directional relationships between the fact and its dimensions"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "User-defined aggregations let queries at month and region grain be answered from an Import table, while detailed queries still go to DirectQuery. (d) bi-directional relationships add work rather than removing source queries. (a) turning off caching sends more queries to the source. (b) a calculated column on a DirectQuery table doesn't avoid the source query.",
+   "source": "https://learn.microsoft.com/power-bi/transform-model/aggregations-advanced",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.7-q3",
+   "type": "single",
+   "stem": "An analyst connects live to a certified shared semantic model and selects Make changes to this model to add an Excel budget table. What is created?",
+   "options": [
+    {
+     "id": "a",
+     "text": "A change saved into the shared model itself for every report"
+    },
+    {
+     "id": "b",
+     "text": "A Direct Lake model that reads the shared model's OneLake export"
+    },
+    {
+     "id": "c",
+     "text": "A full copy of the shared model with all its data imported locally"
+    },
+    {
+     "id": "d",
+     "text": "A local composite model that reaches the shared model through DirectQuery"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "Making changes to a live-connected model creates a local composite model: the remote model is reached through DirectQuery for Power BI semantic models, and the analyst's own tables are added locally. (c) is wrong: nothing is copied. (a) is wrong: the shared model isn't changed. (b) is wrong: the local model isn't a Direct Lake model.",
+   "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-composite-models",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.7-q4",
+   "type": "single",
+   "stem": "User-defined aggregations are set up with Manage aggregations. Which storage mode must the detail table use?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Direct Lake"
+    },
+    {
+     "id": "b",
+     "text": "Import"
+    },
+    {
+     "id": "c",
+     "text": "DirectQuery"
+    },
+    {
+     "id": "d",
+     "text": "Dual"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "The detail table behind user-defined aggregations must be DirectQuery; the aggregation table is usually Import, and shared dimensions Dual. (b) An Import detail table can't be the target of aggregation mapping. (d) Dual is for dimensions related to both. (a) isn't the documented detail table mode for Manage aggregations.",
+   "source": "https://learn.microsoft.com/power-bi/transform-model/aggregations-advanced",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.7-q5",
+   "type": "single",
+   "stem": "When a composite model combines a DirectQuery source with Import data, what security consideration does Microsoft call out?",
+   "options": [
+    {
+     "id": "a",
+     "text": "RLS can't be defined anywhere in the model"
+    },
+    {
+     "id": "b",
+     "text": "The DirectQuery source must allow anonymous access"
+    },
+    {
+     "id": "c",
+     "text": "Import data is encrypted with the DirectQuery source's key"
+    },
+    {
+     "id": "d",
+     "text": "Values from one source can be included in queries sent to another source"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "A query can carry filter values from imported data into the native query sent to a DirectQuery source, so data can move between sources; Desktop warns about this. (c) isn't how storage works. (a) is wrong: RLS can be defined on local tables. (b) is wrong: sources keep their own authentication.",
+   "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-composite-models",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.7-q6",
+   "type": "single",
+   "stem": "Semantic model B uses DirectQuery to model A, and model C uses DirectQuery to B. Can a model D use DirectQuery to C?",
+   "options": [
+    {
+     "id": "a",
+     "text": "No, the maximum chain length is three"
+    },
+    {
+     "id": "b",
+     "text": "Yes, if all models are in one workspace"
+    },
+    {
+     "id": "c",
+     "text": "No, models can't use DirectQuery to a composite model"
+    },
+    {
+     "id": "d",
+     "text": "Yes, chains have no limit"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "Chaining models through DirectQuery is limited to a length of three; going beyond it isn't supported and fails. (d) is wrong for that reason. (b) the workspace doesn't change the limit. (c) is wrong: a composite model can be a source, as model C using B shows.",
+   "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-composite-models",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.7-q7",
+   "type": "single",
+   "stem": "A large fact needs imported history for speed plus the last hours of data live from the source, in one table. Which feature delivers this?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Two copies of the fact and a field parameter"
+    },
+    {
+     "id": "b",
+     "text": "A hybrid table from incremental refresh with real-time DirectQuery"
+    },
+    {
+     "id": "c",
+     "text": "A calculated table that unions Import and DirectQuery rows"
+    },
+    {
+     "id": "d",
+     "text": "Dual storage on the fact"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "Incremental refresh with \"Get the latest data in real time with DirectQuery\" adds a DirectQuery partition after the imported partitions, making a hybrid table. (c) calculated tables are evaluated at refresh, so they can't be live. (d) Dual is for dimensions and doesn't split a table by time. (a) duplicates data and makes users choose a table.",
+   "source": "https://learn.microsoft.com/power-bi/connect-data/incremental-refresh-overview",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.7-q8",
+   "type": "single",
+   "stem": "What makes a Power BI semantic model a composite model?",
+   "options": [
+    {
+     "id": "a",
+     "text": "It has more than one fact table"
+    },
+    {
+     "id": "b",
+     "text": "It combines storage modes, or connects to more than one DirectQuery source group"
+    },
+    {
+     "id": "c",
+     "text": "It is published to a workspace on a Fabric capacity, rather than to a Pro or shared workspace"
+    },
+    {
+     "id": "d",
+     "text": "It uses calculation groups"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "A composite model mixes storage modes (such as Import and DirectQuery) or several DirectQuery source groups. (a), (c) and (d) don't make a model composite.",
+   "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-composite-models",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.7-q9",
+   "type": "single",
+   "stem": "After you choose Apply all in Manage aggregations, what happens to the aggregation table?",
+   "options": [
+    {
+     "id": "a",
+     "text": "It is deleted and rebuilt from the detail table at every refresh of the model"
+    },
+    {
+     "id": "b",
+     "text": "It is converted to DirectQuery"
+    },
+    {
+     "id": "c",
+     "text": "It is hidden, if it wasn't already, so report authors use the detail table"
+    },
+    {
+     "id": "d",
+     "text": "It replaces the detail table in the field list"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "Applying aggregations hides the aggregation table; queries reach it through the detail table. (a) and (b) aren't what Apply all does. (d) is the opposite: authors see the detail table.",
+   "source": "https://learn.microsoft.com/power-bi/transform-model/aggregations-advanced",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.7-q10",
+   "type": "single",
+   "stem": "A model has two aggregation tables that could answer the same query. Which property decides which one is tried first?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Precedence: a higher value is considered first"
+    },
+    {
+     "id": "b",
+     "text": "Ordinal: a lower value is considered first"
+    },
+    {
+     "id": "c",
+     "text": "The table's storage mode"
+    },
+    {
+     "id": "d",
+     "text": "The order of the tables in the field list"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "The aggregation table with the higher Precedence value is considered first. (b) isn't an aggregation property. (c) and (d) don't decide which aggregation is used.",
+   "source": "https://learn.microsoft.com/power-bi/transform-model/aggregations-advanced",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.7-q11",
+   "type": "single",
+   "stem": "Which feature builds and maintains aggregations for a DirectQuery model by learning from its query history?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Incremental refresh"
+    },
+    {
+     "id": "b",
+     "text": "User-defined aggregations"
+    },
+    {
+     "id": "c",
+     "text": "Automatic aggregations"
+    },
+    {
+     "id": "d",
+     "text": "Dual storage mode"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "Automatic aggregations train on the model's query log to create and maintain in-memory aggregations for DirectQuery models. (a) refreshes partitions. (b) are set up by hand in Manage aggregations. (d) is a storage mode for tables.",
+   "source": "https://learn.microsoft.com/power-bi/enterprise/aggregations-auto",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.7-q12",
+   "type": "single",
+   "stem": "An author builds a composite model on top of a shared semantic model with DirectQuery. What permission do they need on the source semantic model?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Build"
+    },
+    {
+     "id": "b",
+     "text": "Write"
+    },
+    {
+     "id": "c",
+     "text": "Contributor on the capacity"
+    },
+    {
+     "id": "d",
+     "text": "No permission: Read on the report is enough"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "The author of a composite model needs Build permission on the source semantic models. (b) and (c) are more than needed and not what's required. (d) is wrong: report access doesn't let you build on a model.",
+   "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-composite-models",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.7-q13",
+   "type": "single",
+   "stem": "Authors can't choose Make changes to this model on any shared semantic model in the tenant. What does a Fabric admin check first?",
+   "options": [
+    {
+     "id": "a",
+     "text": "The tenant setting that allows DirectQuery connections to Power BI semantic models"
+    },
+    {
+     "id": "b",
+     "text": "Whether the source model uses large semantic model storage format on its capacity"
+    },
+    {
+     "id": "c",
+     "text": "Whether scale-out is on for the source model"
+    },
+    {
+     "id": "d",
+     "text": "Whether the authors have a Pro licence for Excel"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "DirectQuery to Power BI semantic models is controlled by an admin portal switch; when it's off, nobody can create these composite models. (b) and (c) are model settings unrelated to the feature. (d) isn't involved.",
+   "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-composite-models",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.7-q14",
+   "type": "yesno",
+   "stem": "In a composite model, Product uses Dual storage mode. For each statement, choose Yes if it is true.",
+   "explanation": "A Dual table is cached and refreshed like Import, and it acts as DirectQuery when queried with DirectQuery tables from its own source. Regular relationships need the tables in the same source group, so a Dual table from one source doesn't make relationships to another source regular.",
+   "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-storage-mode",
+   "parts": [
+    {
+     "text": "Product has a cache that is refreshed like an Import table."
+    },
+    {
+     "text": "When Product is queried with a DirectQuery fact from the same source, the query can go to the source."
+    },
+    {
+     "text": "Product forms regular relationships with DirectQuery facts from any other source."
+    }
+   ],
+   "answer": [
+    "yes",
+    "yes",
+    "no"
+   ],
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.7-q15",
+   "type": "single",
+   "stem": "A hybrid table keeps imported history and the newest data in DirectQuery. Which part does the DirectQuery partition hold?",
+   "options": [
+    {
+     "id": "a",
+     "text": "The oldest data, which is rarely queried and so is cheaper to leave in the source than to import"
+    },
+    {
+     "id": "b",
+     "text": "The data after the incremental refresh period, so the latest rows come live from the source"
+    },
+    {
+     "id": "c",
+     "text": "Only rows that failed to import"
+    },
+    {
+     "id": "d",
+     "text": "A copy of every partition, for failover"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "With Get the latest data in real time with DirectQuery, a DirectQuery partition covers the period after the incremental refresh window. (a) is the archive part, which is imported. (c) and (d) aren't how hybrid tables work.",
+   "source": "https://learn.microsoft.com/power-bi/connect-data/incremental-refresh-overview",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.7-q16",
+   "type": "single",
+   "stem": "How can you tell whether a query was answered by a user-defined aggregation?",
+   "options": [
+    {
+     "id": "a",
+     "text": "The visual shows an Aggregated badge"
+    },
+    {
+     "id": "b",
+     "text": "The detail table's row count drops"
+    },
+    {
+     "id": "c",
+     "text": "Performance analyzer lists the aggregation table's name for each visual"
+    },
+    {
+     "id": "d",
+     "text": "Trace the Aggregate Table Rewrite Query event, for example with SQL Profiler"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "The Query Processing Aggregate Table Rewrite Query event shows whether, and how, a query was redirected to an aggregation. (a) doesn't exist. (b) doesn't happen: the detail table isn't changed. (c) isn't how aggregation hits are documented.",
+   "source": "https://learn.microsoft.com/power-bi/transform-model/aggregations-advanced",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.7-q17",
+   "type": "single",
+   "stem": "In Manage aggregations, which summarization counts the rows of the detail table?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Count"
+    },
+    {
+     "id": "b",
+     "text": "Sum"
+    },
+    {
+     "id": "c",
+     "text": "Count table rows"
+    },
+    {
+     "id": "d",
+     "text": "GroupBy"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "Count table rows maps an aggregation column to the detail table's row count. (a) counts a column's values. (b) adds a column's values. (d) marks a column the aggregation is grouped by.",
+   "source": "https://learn.microsoft.com/power-bi/transform-model/aggregations-advanced",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.7-q18",
+   "type": "single",
+   "stem": "An Import aggregation table groups Sales by date and product. A visual asks for sales by customer. What happens?",
+   "options": [
+    {
+     "id": "a",
+     "text": "The query is answered by the DirectQuery detail table, because the aggregation doesn't cover customer"
+    },
+    {
+     "id": "b",
+     "text": "The visual shows BLANK"
+    },
+    {
+     "id": "c",
+     "text": "The aggregation is rebuilt with a customer column, then the query is answered from the new aggregation"
+    },
+    {
+     "id": "d",
+     "text": "The query fails"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "When a query asks for a grain the aggregation can't answer, it goes to the detail table. (b) and (d) are wrong: the detail table answers it. (c) is wrong: aggregations aren't rebuilt per query.",
+   "source": "https://learn.microsoft.com/power-bi/transform-model/aggregations-advanced",
+   "version": 1,
+   "status": "draft"
+  }
+ ]
+}

@@ -129,6 +129,8 @@ Keys:
                      change still needs its own confirm)
     wh_monitoring_views  the Warehouse page's Monitoring tab: false stops the app creating monitoring
                      views (KQL querysets) in Fabric; reading monitoring still works (default true)
+    sql_platform_remember  the SQL page on a Databricks or Snowflake warehouse: false takes away
+                     "Don't ask again", so every run there asks first (default true; policy only)
     wh_monitoring_auto  the workspaces whose warehouses get monitoring views without asking again,
                      by workspace id; the person adds one when they tick it on the build confirm
     wh_open_in       what opening a warehouse or SQL analytics endpoint by its name does: "kratosforge"
@@ -229,6 +231,10 @@ USER_KEYS += (*SQL_RANGES, "sql_temp_dir", "sql_warehouse_writes")
 DEFAULTS.update({"wh_monitoring_views": True, "wh_monitoring_auto": []})
 TYPES.update({"wh_monitoring_views": bool, "wh_monitoring_auto": list})
 USER_KEYS += ("wh_monitoring_views", "wh_monitoring_auto")
+# The SQL page on a Databricks or Snowflake warehouse (WR-1091): false takes away "Don't ask again", so every
+# run there asks first. Policy only.
+DEFAULTS["sql_platform_remember"] = True
+TYPES["sql_platform_remember"] = bool
 # Sending lineage to a catalog (meta/lineage_push.py, WR-695): IT's off switch, and the catalog hosts the person
 # said yes to on this PC. The project only names the address; this PC decides whether it may be reached.
 DEFAULTS.update({"allow_lineage_send": True, "lineage_hosts": []})
@@ -355,7 +361,7 @@ NO_TENANT = "00000000-0000-0000-0000-000000000000"
 # be read. Updates (auto_update, channel) are enforced by the shell, which reads the file itself.
 RESTRICTED: dict[str, Any] = {"allow_fabric_runs": False, "allowed_tenants": [NO_TENANT], "show_preview": False,
                               "telemetry": False, "sql_warehouse_writes": False,
-                              "wh_monitoring_views": False,
+                              "wh_monitoring_views": False, "sql_platform_remember": False,
                               "allow_dbconnect_install": False, "allow_snowpark_install": False,
                               "platform_presence": False,
                               "allow_replay_samples": False, "allow_optimize_lakehouse": False,
@@ -487,6 +493,8 @@ def _policy_sources(digest: dict[str, str | None] | None = None
         if why:
             ignored["registry"] = (sorted(k for k in registry if k in LOOSENING), why)
             registry = {k: v for k, v in registry.items() if k not in LOOSENING}
+    if digest is not None:  # for the record of policy changes (policy_fingerprint, WR-452): names only
+        digest["ignored"] = {where: keys for where, (keys, _) in sorted(ignored.items())}  # type: ignore[assignment]
     return data, reason, from_copy, registry, ignored
 
 
@@ -582,8 +590,9 @@ def policy_fingerprint() -> dict[str, Any]:
     """What the policy file holds now, for the record of its changes (policy_watch.py): the SHA-256 of
     its bytes, the same as PowerShell's Get-FileHash (None with no file, or one that can't be opened);
     which settings apply ("applied", "last_good" when the saved copy stands in for a broken file,
-    "fail_closed" when nothing can, "none" with no file); and whether the account running the app
-    could change or replace it."""
+    "fail_closed" when nothing can, "none" with no file); whether the account running the app
+    could change or replace it; and, as ``ignored``, the LOOSENING settings left out because their source
+    isn't admin-only ({"file" or "registry": [keys]}; absent when none are)."""
     from . import registry_policy
     path = policy_path()
     digest: dict[str, str | None] = {}
@@ -597,6 +606,8 @@ def policy_fingerprint() -> dict[str, Any]:
            "registry_sha256": registry}
     if digest.get("registry_unreadable"):  # recorded with the change: "*" for the whole key, else list names
         out["registry_unreadable"] = digest["registry_unreadable"]
+    if digest.get("ignored"):  # the trust-widening settings left out, by where they were set (WR-452)
+        out["ignored"] = digest["ignored"]
     return out
 
 

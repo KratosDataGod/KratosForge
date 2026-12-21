@@ -143,6 +143,7 @@ const PREVIEW_FEATURES = {
   sqlHistory: "Result history and pinned results on the SQL page",
   sqlPractices: "SQL best practices",
   sqlDiagram: "Table diagram on the SQL page",
+  sqlPlatforms: "The SQL page on Databricks and Snowflake warehouses",
   bestPractices: "Best practices: checks and templates",
   updateBanner: "New build banner",
   engines: "Notebook engine picker",

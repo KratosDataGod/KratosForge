@@ -94,27 +94,34 @@ def code_checks(folder: str | Path, seconds: float = CODE_SECONDS) -> list[dict[
     (the save gate checks that each hook and custom step imports), which is the pull request's code, so it never
     runs in this process: it can't end it, change the policy checks or pick the exit code. A child that stops,
     runs out of time or writes no well-formed result gives one refused "code" check."""
+    from . import shell
     from .meta import testing
 
     started = time.monotonic()
-    with tempfile.TemporaryDirectory(prefix="kf-ci-") as tmp:
+    # ignore_cleanup_errors: a process a test left running may still hold the stderr file open on Windows.
+    with tempfile.TemporaryDirectory(prefix="kf-ci-", ignore_cleanup_errors=True) as tmp:
         out, err = Path(tmp) / "result.json", Path(tmp) / "stderr.txt"
         # This engine's own package first on the child's path; the child starts in the temp folder, so nothing in
         # the checkout stands in for it. Output goes to files, not pipes: a process a test leaves running would
-        # hold a pipe open and keep this waiting past the time limit.
+        # hold a pipe open and keep this waiting past the time limit. Its own process group, so the limit ends
+        # every process the tests started (shell.end), not only the child.
         here = str(Path(__file__).resolve().parent.parent)
         env = dict(os.environ, PYTHONPATH=os.pathsep.join(p for p in (here, os.environ.get("PYTHONPATH", "")) if p))
+        group: dict[str, Any] = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP  # type: ignore[attr-defined]  # Windows-only
+                                  | getattr(subprocess, "CREATE_NO_WINDOW", 0)} if os.name == "nt"
+                                 else {"start_new_session": True})
         with err.open("wb") as err_file:
+            proc = subprocess.Popen([sys.executable, "-m", "fabric_desktop.ci_tests", str(Path(folder).resolve()),  # noqa: S603 - our own module, no shell
+                                     str(out)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=err_file,
+                                    cwd=tmp, env=env, **group)
             try:
-                done = subprocess.run([sys.executable, "-m", "fabric_desktop.ci_tests", str(Path(folder).resolve()),  # noqa: S603 - our own module, no shell
-                                       str(out)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=err_file,
-                                      cwd=tmp, timeout=max(seconds, 0.1), check=False, env=env,
-                                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                proc.wait(timeout=max(seconds, 0.1))
             except subprocess.TimeoutExpired:
+                shell.end(proc)  # the child and every process its tests started
                 return [_check("code", "refused", [{"level": "error", "text": (
                     f"The save gate and the project's tests ran past {seconds:g} seconds and were stopped. Find the slow "
-                    "test in the run's log, or split the tests, then push again.")}],
-                    "couldn't check", started)]
+                    "test in the run's log, or split the tests, then push again.")}], "couldn't check", started)]
+        done = proc
         got = _child_result(out) if done.returncode == 0 else None
         if got is None:
             tail = err.read_bytes()[-4000:].decode("utf-8", "replace").strip().splitlines()[-1:] or ["no error was printed"]

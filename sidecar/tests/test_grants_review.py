@@ -48,8 +48,8 @@ def test_unity_catalog_grants_are_read_with_gets_only_and_flagged():
     assert out["read_only"] is True and out["unread"] == []
     rows = {r["principal"]: r for r in out["people"]}
     assert rows["dana@contoso.com"]["kind"] == "user"
-    assert rows["dana@contoso.com"]["flags"] == ["Can change main.sales.orders directly (MODIFY); a group is easier to review"]
-    assert rows["ops@contoso.com"]["flags"] == ["Can grant others access to main.sales (ALL_PRIVILEGES); a group is easier to review"]
+    assert rows["dana@contoso.com"]["flags"] == ["Can change main.sales.orders directly (MODIFY). Granting it to a group is easier to review."]
+    assert rows["ops@contoso.com"]["flags"] == ["Can grant others access to main.sales (ALL_PRIVILEGES). Granting it to a group is easier to review."]
     assert rows["account users"]["kind"] == "everyone" and rows["account users"]["flags"] == [
         "Everyone in the account can use main.sales.orders (SELECT)"]
     assert rows["data-engineers"]["kind"] == "group" and rows["data-engineers"]["flags"] == []  # a group: as it should be

@@ -86,7 +86,7 @@ def _uc_name(kind: str, name: str) -> list[str]:
     parts = uc.split_name(name)
     if len(parts) != UC_PARTS[kind]:
         want = {1: "catalog", 2: "catalog.schema", 3: "catalog.schema.name"}[UC_PARTS[kind]]
-        raise uc.BadName(f"A {kind} is named as {want}, and {_text(name)!r} has {len(parts)} part(s). Check the name.")
+        raise uc.BadName(f"A {kind} is named as {want}, and {_text(name)!r} has {len(parts)} part{'' if len(parts) == 1 else 's'}. Check the name.")
     what = ("catalog", "schema", kind)[:len(parts)] if kind != "catalog" else ("catalog",)
     return [uc.check_part(p, w) for p, w in zip(parts, what, strict=True)]
 
@@ -216,11 +216,11 @@ def _flags(platform: str, kind: str, grants: list[dict[str, Any]]) -> list[str]:
         if kind == "share":
             out.append(f"{on} is shared outside the account through this share")
         if platform == "databricks" and kind == "user" and privs & UC_MANAGE:
-            out.append(f"Can grant others access to {on} ({', '.join(sorted(privs & UC_MANAGE))}); a group is "
-                       "easier to review")
+            out.append(f"Can grant others access to {on} ({', '.join(sorted(privs & UC_MANAGE))}). Granting it "
+                       "to a group is easier to review.")
         elif platform == "databricks" and kind == "user" and privs & UC_CHANGE:
-            out.append(f"Can change {on} directly ({', '.join(sorted(privs & UC_CHANGE))}); a group is easier "
-                       "to review")
+            out.append(f"Can change {on} directly ({', '.join(sorted(privs & UC_CHANGE))}). Granting it to a "
+                       "group is easier to review.")
         if platform == "snowflake" and g.get("grant_option"):
             out.append(f"Can pass on {', '.join(g['grant_option'])} on {on} to other roles (WITH GRANT OPTION)")
         if platform == "snowflake" and kind == "user" and privs & SF_CHANGE:

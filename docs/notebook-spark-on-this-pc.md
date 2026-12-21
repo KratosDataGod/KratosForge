@@ -125,7 +125,7 @@ isn't read back as written, so such a pattern gives NULL; keep quoted text to wo
 `first(x, true)` in SQL, in a window too) skip NULLs, as in Spark. `slice(arr, start, length)` takes a length and counts a
 negative start from the end, and `add_months` returns a date, as in Spark. `slice` refuses index 0 and a negative
 length with Spark's error, and `add_months` reads text as a date (text that isn't a date gives NULL).
-`element_at` refuses an array's index 0, and `months_between` counts the time of day and rounds to 8 digits
+`element_at` refuses an array's index 0, and `months_between` counts the time of day in whole seconds and rounds to 8 digits
 (unless `roundOff` is false), as in Spark. An empty `struct<>` isn't supported here,
 since DuckDB can't store a struct with no fields; give it at least one. `NOT NULL` on a field inside a struct
 is accepted in SQL but not checked, since DuckDB has no such constraint. In SQL, a selected `add_months`,

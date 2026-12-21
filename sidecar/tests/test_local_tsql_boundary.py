@@ -140,7 +140,9 @@ def test_create_schema_with_nothing_after_its_name_runs(engine):
     assert one(engine, "SELECT n FROM s.t") == [1]
 
 
-def test_delete_with_one_named_target_runs(engine):
+def test_delete_with_a_second_from_is_refused_and_the_where_form_runs(engine):
     engine.execute("CREATE TABLE dbo.x AS SELECT 1 AS n UNION ALL SELECT 2", dialect="tsql")
-    assert one(engine, "DELETE o FROM dbo.x o WHERE o.n = 1") == [1]
+    with pytest.raises(ValueError, match="DELETE with a second FROM"):  # WR-1031: a warehouse refuses it too
+        engine.execute("DELETE o FROM dbo.x o WHERE o.n = 1", dialect="tsql")
+    assert one(engine, "DELETE FROM dbo.x WHERE n = 1") == [1]
     assert engine.execute("SELECT n FROM dbo.x", dialect="tsql")["rows"] == [[2]]

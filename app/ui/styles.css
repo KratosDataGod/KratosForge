@@ -3257,6 +3257,8 @@ html[data-motion-level="0"] .mo-ghost { display: none; }
   border: 1px solid var(--border); border-radius: var(--r-md); }
 .wh-mon-head, .wh-mon-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .wh-mon-head .spacer { flex: 1; }
+.wh-mon-views { display: flex; gap: 6px; flex-wrap: wrap; }
+.wh-run-q { display: block; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wh-mon-on { margin: 0; padding: 8px 12px; border-radius: var(--r-sm); background: var(--ok-soft); color: var(--ok-ink-2); font-size: 13px; }
 .wh-mon-off { display: flex; flex-direction: column; gap: 6px; max-width: 640px; font-size: 13px; }
 .wh-mon-off p { margin: 0; }

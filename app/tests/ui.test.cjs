@@ -7115,6 +7115,7 @@ const FABRIC_WRITES = {
   meta_build_model: ["meta.js", "model", null, 'meta.js: ["model", "Semantic model", "model"]'],
   meta_optimize: ["meta.js", "health", null, 'meta.js: ["health", "Table health", "health"]'],
   wh_monitoring_build: ["whmonitor.js", null, null, "whmonitor.js: previewTag()"],
+  wh_running_stop: ["whmonitor.js", null, null, "whmonitor.js: previewTag()"],
   // Monitor > Fabric > Schedules: shown only with preview features on, its tab tagged Preview
   update_fabric_schedule: ["schedules.js", "schedules", null, 'app.js: ["fabric_schedules", ["Schedules", previewTag()]'],
   set_fabric_schedule_enabled: ["schedules.js", "schedules", null, 'app.js: ["fabric_schedules", ["Schedules", previewTag()]'],

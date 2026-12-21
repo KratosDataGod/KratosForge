@@ -271,6 +271,10 @@ METHODS |= WH_PROJECT_METHODS
 from .warehouse_monitoring_service import METHODS as WH_MONITORING_METHODS  # noqa: E402
 
 METHODS |= WH_MONITORING_METHODS
+# Running now on a warehouse, and Stop for a session (warehouse_running_service.py).
+from .warehouse_running_service import METHODS as WH_RUNNING_METHODS  # noqa: E402
+
+METHODS |= WH_RUNNING_METHODS
 # Open in SSMS: a warehouse's server and database (warehouse_ssms_service.py).
 from .warehouse_ssms_service import METHODS as WH_SSMS_METHODS  # noqa: E402
 

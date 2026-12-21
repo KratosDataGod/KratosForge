@@ -6,7 +6,7 @@
 // asking in a workspace you said yes to before (Build them for new warehouses ...).
 
 const WH_MON_VIEWS = [
-  ["slowest", "Slowest queries"], ["activity", "Activity"], ["durations", "Duration percentiles"],
+  ["running", "Running now"], ["slowest", "Slowest queries"], ["activity", "Activity"], ["durations", "Duration percentiles"],
   ["failures", "Failures"], ["people", "Who runs what"], ["alert", "Failure alert check"],
 ];
 const WH_MON_WINDOWS = [["1h", "Last hour"], ["24h", "Last 24 hours"], ["7d", "Last 7 days"], ["30d", "Last 30 days"]];
@@ -52,7 +52,7 @@ async function whMonitorLoad(ref) {
   try {
     m.item = m.item || await whMonItemId(ref);
     m.status = await rpc("wh_monitoring_status", { workspace_id: ref.workspace_id });
-    if (m.status.monitored) await Promise.all([whMonitorRead(ref, "summary"), whMonitorRead(ref, m.view)]);
+    if (m.status.monitored) await Promise.all([whMonitorRead(ref, "summary"), m.view === "running" ? null : whMonitorRead(ref, m.view)]);
   } catch (err) {
     m.error = String(err).replace(/^Error: /, "");
   }
@@ -170,6 +170,8 @@ function whMonitorView(ref, actions) {
   const head = h("div", { class: "wh-mon-head" }, h("b", {}, "Monitoring"), previewTag(), h("span", { class: "spacer" }),
     btn("Refresh", "sync", () => { m.status = null; whMonitorLoad(ref); }, "tool outline small", { disabled: m.loading || null }),
     learnMore("warehouse-monitoring-preview"));
+  // Running now reads the warehouse itself (PB-150), so it works with or without workspace monitoring.
+  if (m.view === "running") return h("div", { class: "wh-mon" }, head, whRunViews(ref), whRunPanel(ref, actions));
   if (m.loading && !s) return h("div", { class: "wh-mon" }, head, h("p", { class: "muted-text wh-note" }, "Looking for workspace monitoring…"));
   if (m.error && !s?.monitored) return h("div", { class: "wh-mon" }, head, h("p", { class: "error-text", role: "alert" }, `Could not read monitoring: ${m.error}`));
   if (!s) return h("div", { class: "wh-mon" }, head);
@@ -180,7 +182,8 @@ function whMonitorView(ref, actions) {
       h("p", {}, "When it's on, this tab shows it and builds this warehouse's monitoring views. Until then, Query insights (on the History tab) reads the warehouse's own record of queries."),
       s.problems?.length ? h("p", { class: "muted-text small" }, `While looking: ${s.problems.join(" ")}`) : null,
       h("div", { class: "wh-mon-row" }, btn("Open the workspace in Fabric", "open", () => openInFabric(fabricItemLink({ workspace_id: ref.workspace_id }))),
-        btn("Check again", "sync", () => { m.status = null; whMonitorLoad(ref); }, "tool outline"))));
+        btn("Check again", "sync", () => { m.status = null; whMonitorLoad(ref); }, "tool outline"),
+        btn("See what's running now", null, () => { m.view = "running"; renderQuery(); }, "tool outline"))));
   }
   const sum = m.summary?.rows?.[0] || [];
   const col = (name) => sum[(m.summary?.columns || []).findIndex((c) => c.name === name)];
@@ -219,13 +222,13 @@ function whMonitorView(ref, actions) {
       tile("CPU time", whMonSecs(col("CpuTimeMs")), "for comparison, not billing")),
     h("div", { class: "wh-mon-grid" },
       h("section", { class: "wh-mon-card" }, h("div", { class: "wh-mon-row" },
-        pick(WH_MON_VIEWS, m.view, "View", (v) => { m.view = v; reread(false); }),
+        pick(WH_MON_VIEWS, m.view, "View", (v) => { m.view = v; if (v === "running") renderQuery(); else reread(false); }),
         pick(WH_MON_WINDOWS, m.window, "Window", (v) => { m.window = v; reread(true); })), table),
       h("section", { class: "wh-mon-card side" },
         h("b", {}, "Monitoring views in Fabric"),
         builtId ? h("p", {}, "KQL queryset ", h("code", {}, qname), " in this workspace: a tab per view, each filtered to ", ref.name, ". Anyone in the workspace can open it, pin it to a dashboard or set an alert from it.")
           : h("p", {}, `Not built yet. Building adds a KQL queryset, ${qname}, to this workspace, with a tab per view.`),
-        h("ul", { class: "muted-text small" }, WH_MON_VIEWS.map(([, name]) => h("li", {}, name))),
+        h("ul", { class: "muted-text small" }, WH_MON_VIEWS.filter(([k]) => k !== "running").map(([, name]) => h("li", {}, name))),
         h("p", { class: "muted-text small" }, "Who runs what lists each person's sign-in name with their queries and CPU time, as Fabric records them."),
         h("div", { class: "wh-mon-row" },
           s.build_allowed ? btn(builtId ? "Update views…" : "Build views…", null, () => whMonitorBuild(ref), builtId ? "tool outline small" : "tool primary small")
@@ -233,4 +236,146 @@ function whMonitorView(ref, actions) {
           builtId ? btn("Open in Fabric", "open", () => openInFabric(fabricItemLink({ type: "KQLQueryset", workspace_id: ref.workspace_id, item_id: builtId })), "tool outline small") : null),
         h("p", { class: "muted-text small" }, s.auto ? "New warehouses in this workspace get theirs without asking (you said yes when you built them)."
           : "Tick “without asking again” when you build, and new warehouses in this workspace get theirs when the app opens them."))));
+}
+
+// ---- Running now (PB-150, WR-1142): what runs on the warehouse at this moment, and Stop for a session.
+// It reads sys.dm_exec_requests as you every 15 seconds while the view is open (wh_running); Stop runs one
+// KILL on a connection of its own (wh_running_stop), after a danger confirm, and in a Prod workspace only
+// once the warehouse's name is typed.
+const WH_RUN_EVERY_MS = 15000;
+
+function whRunViews(ref) {
+  const m = sqlPage.whMonitor;
+  return h("div", { class: "wh-mon-views", role: "group", "aria-label": "View" }, WH_MON_VIEWS.map(([k, name]) =>
+    btn(name, null, () => { m.view = k; m.result = null; renderQuery(); if (k !== "running" && m.status?.monitored) whMonitorRead(ref, k).then(() => whMonitorRedraw(ref)).catch(() => {}); },
+      k === m.view ? "tool primary small" : "tool outline small", { "aria-pressed": k === m.view ? "true" : "false" })));
+}
+
+const whRunShowing = (m) => sqlPage.whMonitor === m && sqlPage.whMonitorShown && m.view === "running" && state.view === "query";
+
+async function whRunLoad(ref) {
+  const m = sqlPage.whMonitor;
+  const run = m.running || (m.running = { rows: null, paused: false, stopping: {} });
+  if (run.loading) return;
+  run.loading = true;
+  try {
+    const out = await rpc("wh_running", { workspace_id: ref.workspace_id, item_id: ref.item_id, kind: ref.kind === "endpoint" ? "endpoint" : "warehouse" });
+    if (sqlPage.whMonitor !== m) return;  // the account or warehouse changed while this read
+    Object.assign(run, out, { error: "", at: Date.now() });
+    const live = new Set(out.rows.map((r) => r.session));
+    for (const s of Object.keys(run.stopping)) if (!live.has(Number(s))) delete run.stopping[s];
+  } catch (err) {
+    run.error = String(err).replace(/^Error: /, "");
+  } finally {
+    run.loading = false;
+  }
+  if (whRunShowing(m)) renderQuery();
+}
+
+function whRunTick(ref) {
+  const m = sqlPage.whMonitor;
+  clearTimeout(m.runTimer);
+  m.runTimer = setTimeout(() => {
+    if (!whRunShowing(m)) return;  // the view closed: no more reads until it opens again
+    if (!m.running?.paused && !document.hidden) whRunLoad(ref);
+    whRunTick(ref);
+  }, WH_RUN_EVERY_MS);
+}
+
+const whRunFor = (ms) => {
+  if (ms === null || ms === undefined) return "–";
+  const s = Math.floor(Number(ms) / 1000);
+  if (s < 60) return `${s} s`;
+  if (s < 3600) return `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s`;
+  return `${Math.floor(s / 3600)} h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")} min`;
+};
+const whRunAgo = (at) => {
+  const s = Math.round((Date.now() - at) / 1000);
+  return s < 2 ? "just now" : `${s} seconds ago`;
+};
+
+function whRunStatus(r, run) {
+  if (run.stopping[r.session]) return h("span", { class: "pill-s wrn" }, "Stopping · rolling back");
+  const parts = [];
+  if (r.status === "blocked") parts.push(h("span", { class: "pill-s wrn" }, `Waiting on session ${r.blocked_by}`));
+  else if (r.status === "idle") parts.push(h("span", { class: "pill-s wrn" }, "Open transaction, nothing running"));
+  else if (r.blocking) parts.push(h("span", { class: "pill-s wrn" }, `Holding a lock · ${r.blocking} waiting`));
+  else parts.push(h("span", { class: "pill-s pass" }, "Running"));
+  if (r.open_transactions && r.status !== "idle") parts.push(h("small", { class: "muted-text" }, " Open transaction"));
+  return parts;
+}
+
+function whRunPanel(ref, actions) {
+  const m = sqlPage.whMonitor;
+  const run = m.running || (m.running = { rows: null, paused: false, stopping: {} });
+  if (!run.rows && !run.loading && !run.error) whRunLoad(ref);
+  whRunTick(ref);
+  const n = run.rows?.length || 0;
+  const bar = h("div", { class: "wh-mon-row" },
+    h("b", {}, !run.rows ? "Reading…" : n ? `${n} quer${n === 1 ? "y" : "ies"} running` : "Nothing running"),
+    run.at ? h("span", { class: "muted-text small" }, `Updated ${whRunAgo(run.at)}${run.paused ? " · updates paused" : " · every 15 seconds while this view is open"}`) : null,
+    h("span", { class: "spacer" }),
+    btn(run.paused ? "Resume updates" : "Pause updates", null, () => { run.paused = !run.paused; renderQuery(); }, "tool outline small"),
+    btn("Refresh", "sync", () => whRunLoad(ref), "tool outline small", { disabled: run.loading || null }));
+  const own = run.rows && !run.everyone ? h("p", { class: "wh-mon-on", role: "status" },
+    "You see only your own queries here. A workspace Admin sees everyone's and can stop them.") : null;
+  const error = run.error ? h("p", { class: "error-text", role: "alert" }, `Could not read what's running: ${run.error}`) : null;
+  if (!run.rows) return h("div", {}, bar, error);
+  if (!n) return h("div", {}, bar, own, error, h("p", { class: "muted-text wh-note" },
+    `No queries are running on ${ref.name} right now. Slowest queries and Failures show what ran before.`));
+  const action = (r) => {
+    if (r.this_app) {
+      return btn("Cancel in editor", null, () => whRunCancelInEditor(), "tool outline small",
+        { title: "This is the query this app is running. Cancel it in the Query tab." });
+    }
+    if (!run.everyone || run.stopping[r.session]) return null;
+    return btn("Stop", null, () => whRunStop(ref, r), "tool danger small", { "aria-label": `Stop session ${r.session}` });
+  };
+  const table = h("div", { class: "wh-mon-scroll" }, h("table", { class: "wh-mon-table" },
+    h("thead", {}, h("tr", {}, ["Session", "Who", "Running for", "Status", "Query", "From", ""].map((c) => h("th", {}, c)))),
+    h("tbody", {}, run.rows.map((r) => h("tr", {},
+      h("td", { class: "num" }, String(r.session)),
+      h("td", {}, r.mine ? h("span", { class: "pill-s info" }, "you") : r.who),
+      h("td", { class: "num" }, whRunFor(r.elapsed_ms)),
+      h("td", {}, whRunStatus(r, run)),
+      h("td", {}, h("code", { class: "wh-run-q", title: r.query + (r.wait_type ? `\nWait: ${r.wait_type}` : "") + (r.started ? `\nStarted ${dateTimeText(r.started, { seconds: true })}` : "") }, r.query || "–")),
+      h("td", {}, r.this_app ? "This app" : r.from),
+      h("td", {}, action(r)))))));
+  return h("div", {}, bar, own, error, table,
+    h("p", { class: "muted-text small" }, "Hover on a query to see its start time and wait type. Times are this PC's local time."));
+}
+
+function whRunCancelInEditor() {
+  sqlPage.whMonitorShown = false;
+  renderQuery();
+  document.querySelector("[data-run-cancel]")?.focus();
+}
+
+async function whRunStop(ref, r) {
+  const m = sqlPage.whMonitor;
+  const run = m.running;
+  const waiting = run.rows.filter((x) => x.blocked_by === r.session).map((x) => x.session);
+  const who = r.who || "this person";
+  const items = [`Running for: ${whRunFor(r.elapsed_ms)}`, r.query ? `Query: ${r.query.slice(0, 80)}${r.query.length > 80 ? "…" : ""}` : null,
+    "Uncommitted changes: yes, they're rolled back",
+    waiting.length ? `Waiting on it: ${waiting.length} quer${waiting.length === 1 ? "y" : "ies"} (session${waiting.length === 1 ? "" : "s"} ${waiting.join(" and ")})` : null].filter(Boolean);
+  const where = run.prod ? ` on ${ref.name} in ${ref.workspace_name || "this Prod workspace"}` : ` on ${ref.name}`;
+  const ok = await confirmDialog(run.prod ? `Stop session ${r.session} in a Prod workspace?` : `Stop session ${r.session}?`,
+    `This stops everything ${who} is running in session ${r.session}${where}, and rolls back the work it hasn't committed.`,
+    `Stop session ${r.session}`, { danger: true, cancelLabel: "Keep it running", items,
+      typeToConfirm: run.prod ? ref.name : undefined,
+      after: run.prod ? "The stop is recorded in this PC's audit log with your name, the session and the query's first line."
+        : `Rolling back a long transaction can take a while, and the table stays locked until it's done. If you can, ask ${who} to commit or roll back instead.` });
+  if (!ok) return;
+  const out = await attempt(() => rpc("wh_running_stop", { workspace_id: ref.workspace_id, item_id: ref.item_id,
+    kind: ref.kind === "endpoint" ? "endpoint" : "warehouse", session: r.session, who: r.who, confirm: true,
+    confirm_name: run.prod ? ref.name : "" }), `Could not stop session ${r.session}`);
+  if (!out) return;
+  if (out.stopped) {
+    run.stopping[r.session] = true;
+    toast(`Session ${r.session} was stopped. Its uncommitted changes are being rolled back.`);
+  } else {
+    toast(out.note || `Session ${r.session} had already ended.`);
+  }
+  whRunLoad(ref);
 }

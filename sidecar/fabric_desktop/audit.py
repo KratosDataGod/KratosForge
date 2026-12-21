@@ -168,6 +168,8 @@ FAIL_CLOSED = frozenset({"meta_promote", "meta_rollback", "meta_restore", "xray_
                          "platform_revoke", "platform_remove_admin", "integrations_revoke_client",
                          # a paired phone removed (Settings > Mobile companion, a developer preview)
                          "companion_remove",
+                         # someone's warehouse session stopped (KILL), which rolls back its open work (PB-150)
+                         "wh_running_stop",
                          # an access review's confirmation that projects still need a product's data: it
                          # keeps their access, and takes no go-ahead parameter to be read (WR-410)
                          "platform_confirm_access"})

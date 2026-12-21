@@ -239,6 +239,16 @@ A queryset counts as the app's only when its description is the one the app writ
 
 Monitoring sent to another workspace's Eventhouse isn't found yet: the tab looks only in the warehouse's own workspace. Not yet checked on a tenant: whether Microsoft's sign-in app gets a Kusto token (see [Permissions](permissions.md)), and the claim in `Identity` that names a person (the views try `upn`, then `unique_name`, then the object id).
 
+### Running now
+
+**Running now**, first among the tab's views, shows what runs on this warehouse at this moment. It works with or without workspace monitoring, because it reads the warehouse itself: [`sys.dm_exec_requests` joined to `sys.dm_exec_sessions`](https://learn.microsoft.com/fabric/data-warehouse/monitor-using-dmv), as you, on a short connection of its own, every 15 seconds while the view is open (**Pause updates** stops that). It also lists a session that holds an open transaction with nothing running, the usual cause of [blocking](https://learn.microsoft.com/fabric/data-warehouse/troubleshoot-query-blocking). A blocked row says which session it waits on, and the blocking row says how many wait on it.
+
+Fabric shows a workspace Admin everyone's requests, and anyone else only their own. The view says which one you see.
+
+**Stop** (Admins only, as Fabric allows only them to run `KILL`) ends the whole session and rolls back the work it hasn't committed. The confirm names the person, how long the session ran, and the queries waiting on it. Before `KILL` runs, the app reads the session again on a connection of its own, never the editor's. If the session has ended, nothing is stopped. If it now belongs to someone else, it isn't stopped. In a workspace marked Prod on this PC, you type the warehouse's name to confirm. Every stop is written to this PC's audit log first, and if that line can't be written, nothing is stopped. This app's own query shows **Cancel in editor**, which opens the Query tab, because `KILL` can't stop the session that runs it.
+
+The view shows each request's `command` as Fabric gives it. Not yet checked on a tenant: whether that is the full statement text on a Fabric warehouse.
+
 ## Open in SSMS
 
 **Open in SSMS** in the page's toolbar starts SQL Server Management Studio on this warehouse (or SQL analytics endpoint), signed in as you with Microsoft Entra. The app reads the warehouse's SQL connection from Fabric (the same check every query uses: the server must end in `.datawarehouse.fabric.microsoft.com`) and starts SSMS with:

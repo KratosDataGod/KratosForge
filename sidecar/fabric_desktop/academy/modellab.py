@@ -92,8 +92,9 @@ KINDS = ("table", "column", "measure", "hierarchy", "role", "perspective", "calc
 MODES = ("import", "directQuery", "dual", "directLake")
 SUMMARIZATIONS = ("groupBy", "sum", "count", "min", "max")
 MAX_TERMS = 50
-# NAMEOF('Table'[Column]) or NAMEOF(Table[Column]) in a field parameter's table: each piece is a bounded run, so linear.
-_NAMEOF = re.compile(r"NAMEOF\s*\(\s*('(?:[^']|'')*'|[A-Za-z0-9_ ]{1,120}?)\s*\[([^\]\n]{1,120})\]\s*\)", re.IGNORECASE)
+# NAMEOF('Table'[Column]) or NAMEOF(Table[Column]) in a field parameter's table. An unquoted name neither starts nor
+# ends with a space, so the white space around it can't be split between the two (linear on runs of spaces).
+_NAMEOF = re.compile(r"NAMEOF\s*\(\s*('(?:[^']|'')*'|[A-Za-z0-9_](?:[A-Za-z0-9_ ]{0,118}[A-Za-z0-9_])?)\s*\[([^\]\n]{1,120})\]\s*\)", re.IGNORECASE)
 CARDINALITIES = ("many_to_one", "one_to_one", "one_to_many", "many_to_many")
 _EXTENSIONS = (".tmdl", ".pbism", ".pbir", ".pbip", ".pbids", ".json")
 _MARKER = re.compile(r"//[ \t]*(file|delete)[ \t]*:(.*)", re.IGNORECASE)   # the path is stripped in code: linear

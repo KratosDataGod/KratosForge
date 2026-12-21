@@ -112,6 +112,15 @@ def test_nameof_scan_is_linear_on_long_learner_text() -> None:
     assert time.thread_time() - start < 2.0
 
 
+def test_nameof_scan_is_linear_on_runs_of_spaces() -> None:
+    start = time.thread_time()
+    assert list(modellab._NAMEOF.finditer("NAMEOF(" + " " * 200_000)) == []
+    assert list(modellab._NAMEOF.finditer("NAMEOF(" + " " * 100_000 + "a" + " " * 100_000)) == []
+    assert time.thread_time() - start < 1.0
+    got = [(m.group(1), m.group(2)) for m in modellab._NAMEOF.finditer("NAMEOF( Sales Table [Amount] ) NAMEOF('it''s'[x]) NAMEOF(T[c])")]
+    assert got == [("Sales Table", "Amount"), ("'it''s'", "x"), ("T", "c")]
+
+
 # ---- aggregation (E109)
 
 def test_aggregation_alternate_of() -> None:

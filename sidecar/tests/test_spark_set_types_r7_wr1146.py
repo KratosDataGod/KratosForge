@@ -306,3 +306,26 @@ def test_a_shifted_timestamp_is_a_timestamp(session, sql, spark, databricks):
         assert got == spark
     else:
         _stops(got, databricks)
+
+
+@pytest.mark.parametrize("dialect", ["spark", "databricks"])
+@pytest.mark.parametrize("sql", [
+    "SELECT x[0] FROM (SELECT array(1) AS x UNION ALL SELECT array(true))",
+    "SELECT x[0] FROM (SELECT array(i) AS x FROM t UNION ALL SELECT array(dt) FROM t)",
+])
+def test_arrays_with_no_one_element_type_stop(session, sql, dialect):
+    # WR-1085 (Coverage): array(1) beside array(true) answered 1 for true; Spark finds no element type and stops
+    _stops(_query(session, sql, dialect), "INCOMPATIBLE_COLUMN_TYPE")
+
+
+def test_spark_sql_an_array_of_text_beside_a_boolean_array_stops(session):
+    _stops(_query(session, "SELECT x[0] FROM (SELECT array('2') AS x UNION ALL SELECT array(true))", "spark"),
+           "INCOMPATIBLE_COLUMN_TYPE")
+
+
+@pytest.mark.parametrize("dialect", ["spark", "databricks"])
+def test_arrays_spark_widens_still_answer(session, dialect):
+    sql = "SELECT string(x) FROM (SELECT array(1) AS x UNION ALL SELECT array(2.5))"
+    assert _query(session, sql, dialect) == [["[1.0]"], ["[2.5]"]]
+    assert _query(session, "SELECT x[0] FROM (SELECT array(1) AS x UNION ALL SELECT array('a'))", "spark") == [
+        ["1"], ["a"]]

@@ -462,6 +462,10 @@ def _set_types(node: exp.SetOperation, copies: dict[int, exp.Expr], nested: bool
         mix = _complex_mix([a, b])
         if mix is None:
             want = _array_from_text(a, b) if ansi else None
+            ea, eb = _element(a), _element(b)
+            if want is None and ea is not None and eb is not None and wider(ea, eb, ansi) is None:
+                # array(1) beside array(true): no one element type, so Spark stops (WR-1085)
+                raise _refuse(f"{word}'s column {i + 1}", [a, b], "INCOMPATIBLE_COLUMN_TYPE")
             widened.append(want)
             for side, have in ((node.left, a), (node.right, b)):
                 if want is not None and have != want:

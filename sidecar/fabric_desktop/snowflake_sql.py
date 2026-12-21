@@ -1904,7 +1904,14 @@ def _rewrite_variant_reads(statement: exp.Expression) -> None:
             # WR-1075: GET(v, n) with a negative index is NULL in Snowflake; DuckDB's JSON counts from the end
             holder = exp.Null()
             index.replace(holder)
-            holder.replace(_from_duckdb("NULLIF(GREATEST(fj_arg0, -1), -1)", [index], copy=False))
+            # The index is worked out once and read by name: NULLIF holds it twice, so nested reads doubled
+            # DuckDB's work at each level. The index may be text (an object key) or JSON (a nested GET), which
+            # GREATEST compares as text, as before.
+            once = cast(exp.Expression, sqlglot.parse_one(
+                "(LIST_TRANSFORM([__sf_value], __sf_index -> NULLIF(GREATEST(__sf_index, -1), -1)))[1]",
+                read="duckdb"))
+            _swap(once, "__sf_value", index)
+            holder.replace(once)
         if isinstance(value, (exp.ToVariant, exp.Column)) or (isinstance(value, (exp.Cast, exp.TryCast))
                                                               and value.to.is_type(exp.DataType.Type.VARIANT)):
             value.replace(exp.Cast(this=value.copy(), to=exp.DataType.build("JSON")))
@@ -4522,6 +4529,11 @@ def _mark_column_kinds(statement: exp.Expression, tables: Tables) -> None:
                     column.type = exp.DataType.build("DATE")  # WR-1074: _plainly_a_date reads it
 
 
+# WR-1075: the cap keeps index + 1 inside BIGINT; an index at or past it is past every array's end, as in
+# Snowflake, so it reads NULL either way.
+_INDEX_CAP = 2**61
+
+
 def _rewrite_kind_brackets(statement: exp.Expression) -> None:
     """WR-1075: [n] with an index that isn't a number literal, on a column _mark_column_kinds knows. Snowflake's
     index is 0-based, and a negative one gives NULL. On an ARRAY column (a list here, 1-based, where a negative
@@ -4538,7 +4550,8 @@ def _rewrite_kind_brackets(statement: exp.Expression) -> None:
         if kind == _VARIANT_KIND:
             node.replace(exp.GetExtract(this=column, expression=index))
         elif kind == _ARRAY_KIND:  # a negative index is NULL, and the index is read once
-            node.replace(_from_duckdb("list_extract(fj_arg0, NULLIF(GREATEST(fj_arg1, -1), -1) + 1)",
+            # (a negative index reads element 0, which is NULL; not NULLIF, which holds the index twice)
+            node.replace(_from_duckdb(f"list_extract(fj_arg0, LEAST(GREATEST(fj_arg1, -1), {_INDEX_CAP}) + 1)",
                                       [column, index], copy=False))
 
 

@@ -123,3 +123,34 @@ def test_the_time_to_rewrite_grows_linearly_with_nesting(form: str) -> None:
         return time.thread_time() - start
     four, sixteen = min(took(4) for _ in range(2)), min(took(16) for _ in range(2))
     assert sixteen < 8 * four + 0.1
+
+
+@pytest.mark.parametrize("column", ["a", "w"])
+def test_nested_index_reads_take_linear_time_to_run(session, column: str) -> None:
+    # WR-1075 (Security on #4098): the negative-index guard was NULLIF(GREATEST(i, -1), -1), which DuckDB expands
+    # to a CASE holding i twice, so a[a[...a[n]]] did twice the work at each level (88 s at 14 levels). The index
+    # is now read once. process_time counts DuckDB's worker threads too; 14 levels against 4.
+    con, tables = session
+
+    def took(depth: int) -> float:
+        code = "n"
+        for _ in range(depth):
+            code = f"{column}[{code}]"
+        translation = sf.translate(f"SELECT {code} FROM u", tables=tables)
+        assert translation.runnable, translation.first_refusal()
+        start = time.process_time()
+        for _ in range(4):
+            con.execute(translation.duckdb_sql).fetchall()
+        return time.process_time() - start
+    four, fourteen = min(took(4) for _ in range(2)), min(took(14) for _ in range(2))
+    assert fourteen < 8 * four + 0.5
+
+
+@pytest.mark.parametrize("expression, want", [
+    ("u.a[n - 1]", [None, 10, None]),
+    ("GET(u.w, n - 1)", [None, 10, None]),
+    ("u.a[u.a[n] - 9]", [20, None, None]),
+])
+def test_nested_and_negative_index_answers(session, expression: str, want: list[object]) -> None:
+    got = _answers(session, f"SELECT {expression} FROM u ORDER BY k")
+    assert [None if g is None else int(str(g)) for g in got] == want

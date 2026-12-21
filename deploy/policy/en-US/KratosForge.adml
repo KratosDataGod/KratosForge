@@ -81,6 +81,8 @@
       <string id="wh_monitoring_views_Help">False stops the app creating monitoring views in Fabric. People can change it in Settings unless this policy sets it. Policy file key: wh_monitoring_views. Set here, it wins over the same key in %ProgramData%\FabricDesktop\policy.json.</string>
       <string id="wh_monitoring_auto">Wh monitoring auto</string>
       <string id="wh_monitoring_auto_Help">Workspace IDs whose warehouses get monitoring views without asking again. People can change it in Settings unless this policy sets it. Add one item per line. Policy file key: wh_monitoring_auto. Set here, it wins over the same key in %ProgramData%\FabricDesktop\policy.json.</string>
+      <string id="sql_platform_remember">Sql platform remember</string>
+      <string id="sql_platform_remember_Help">False takes away Don't ask again before a SQL page run on a Databricks or Snowflake warehouse, so every run asks first. Policy file key: sql_platform_remember. Set here, it wins over the same key in %ProgramData%\FabricDesktop\policy.json.</string>
       <string id="allow_lineage_send">Allow lineage send</string>
       <string id="allow_lineage_send_Help">False stops the app sending run lineage to a catalog address a project sets; the export to a file still works. Policy file key: allow_lineage_send. Set here, it wins over the same key in %ProgramData%\FabricDesktop\policy.json.</string>
       <string id="lineage_hosts">Lineage hosts</string>

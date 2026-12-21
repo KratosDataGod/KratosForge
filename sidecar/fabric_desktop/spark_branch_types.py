@@ -120,7 +120,21 @@ def _wider_all(kinds: list[Kind], ansi: bool = False) -> Kind | None:
     return out
 
 
+_MEMO = "kf_branch_kind"  # a typed copy's node's kind, worked out once (nested arithmetic reads each level again)
+_SOURCE = "kf_branch_double"
+
+
 def _kind(node: exp.Expr, copies: dict[int, exp.Expr]) -> Kind | None:
+    """``node``'s kind, from its typed copy in ``copies``. A node of the typed copy itself keeps it in its meta, so
+    nested arithmetic and calls are worked out once each and the typing grows linearly with nesting."""
+    if copies.get(id(node)) is not node:
+        return _kind_of(node, copies)
+    if _MEMO not in node.meta:
+        node.meta[_MEMO] = _kind_of(node, copies)
+    return cast("Kind | None", node.meta[_MEMO])
+
+
+def _kind_of(node: exp.Expr, copies: dict[int, exp.Expr]) -> Kind | None:
     outer = node  # a rewrite typed by itself is a parenthesis whose copy holds its type (_keep_written_types)
     while isinstance(node, exp.Paren) or _variant_stop(node):  # a VARIANT stop gives its ELSE value's kind
         node = node.args["default"] if isinstance(node, exp.Case) else node.this
@@ -224,6 +238,12 @@ _KEEPS_DECIMAL = (exp.Paren, exp.Neg, exp.Abs, exp.Add, exp.Sub, exp.Mul, exp.Mo
 
 
 def _double_source(node: exp.Expr) -> bool:
+    if _SOURCE not in node.meta:
+        node.meta[_SOURCE] = _double_source_of(node)
+    return cast(bool, node.meta[_SOURCE])
+
+
+def _double_source_of(node: exp.Expr) -> bool:
     """Whether a value sqlglot typed DOUBLE (in the typed copy) is a double to Spark too: an exponent literal, a
     double or float column or cast, a whole number divided by a whole number, or a function Spark gives a double
     (sqrt, pow). sqlglot types most decimal arithmetic DOUBLE, where Spark keeps a decimal (Fifth on #4119)."""

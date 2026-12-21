@@ -464,3 +464,28 @@ def test_databricks_an_array_of_text_takes_a_date_timestamp_or_boolean_element_t
 ])
 def test_databricks_text_that_is_no_date_or_boolean_stops_in_an_array(session, sql):
     _stops(_query(session, sql, "databricks"), "CAST_INVALID_INPUT")
+
+
+@pytest.mark.parametrize("dialect", ["spark", "databricks"])
+@pytest.mark.parametrize("level", ["({e} / 2)", "CASE WHEN i > 0 THEN {e} / 7 ELSE 0.5 END", "abs(({e} / 2.5) % 1.5)"])
+def test_typing_nested_division_grows_linearly(session, monkeypatch, level, dialect):
+    # Security on #4119: each level of (e / 2) worked its operands out twice (2x per level on Databricks, whose
+    # divisor check is a CASE); a typed copy's node keeps its kind, so the work grows with the query's size
+    from fabric_desktop import spark_branch_types
+    calls = {"n": 0}
+    kind_of = spark_branch_types._kind_of
+
+    def counted(node, copies):
+        calls["n"] += 1
+        return kind_of(node, copies)
+
+    monkeypatch.setattr(spark_branch_types, "_kind_of", counted)
+    counts = []
+    for depth in (8, 16):
+        expression = "i"
+        for _ in range(depth):
+            expression = level.format(e=expression)
+        calls["n"] = 0
+        _query(session, f"SELECT {expression} AS r FROM t UNION ALL SELECT 'x'", dialect)
+        counts.append(calls["n"])
+    assert 0 < counts[1] <= 2.5 * counts[0], counts

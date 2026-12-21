@@ -126,7 +126,7 @@ def test_text_that_isnt_hex_stops_as_t_sql_stops(engine, sql):
 
 @pytest.mark.parametrize("sql, words", [
     ("SELECT CAST(N'é' AS VARBINARY(4))", "N'' text converted to varbinary(4) isn't carried yet"),
-    ("SELECT CAST(1.5 AS VARBINARY(4))", "to varbinary(4) isn't carried yet"),
+    ("SELECT CAST(1.5 AS VARBINARY(4))", "converting a decimal or float to varbinary(4) isn't carried yet"),
     ("SELECT CAST(0x41 AS DECIMAL(5, 2))", "converting binary to numeric(5, 2) isn't carried yet"),
     ("SELECT CAST(0x41 AS FLOAT)", "converting binary to float isn't carried yet"),
     ("SELECT CONVERT(VARCHAR(10), 0x41, 3)", "CONVERT style 3 from binary to text isn't a binary style"),
@@ -161,3 +161,20 @@ def test_nested_conversions_round_trip(engine):
     for _ in range(4):
         value = f"CONVERT(VARBINARY(MAX), CONVERT(VARCHAR(MAX), {value}, 2), 2)"
     assert _hex(engine, value) == "0x4E616D65"
+
+
+@pytest.mark.parametrize("sql, size", [
+    ("SELECT DATALENGTH(CAST('abcdef' AS VARBINARY(4)))", 4),  # the bytes left after the cut
+    ("SELECT DATALENGTH(CAST('ab' AS BINARY(6)))", 6),  # padded
+    ("SELECT DATALENGTH(CAST(1 AS VARBINARY(8)))", 4),  # an int's 4 bytes
+    ("SELECT DATALENGTH(CONVERT(VARBINARY(MAX), '0x4E61', 1))", 2),
+    ("SELECT DATALENGTH(0x4E616D65)", 4),
+    ("SELECT DATALENGTH(b) FROM dbo.t WHERE id = 1", 4),
+])
+def test_datalength_of_a_binary_value_counts_its_bytes(engine, sql, size):
+    # Warehouse B's HASHBYTES work found DATALENGTH of a varbinary(n) cast refused by the size check
+    assert _one(engine, sql) == size
+
+
+def test_datalength_of_binary_null_is_null(engine):
+    assert _one(engine, "SELECT DATALENGTH(b) FROM dbo.t WHERE id = 2") is None

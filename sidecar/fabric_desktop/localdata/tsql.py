@@ -1562,6 +1562,10 @@ def _named_call(node: exp.Anonymous, info: exp.Expression, name: str) -> None:
             raise ValueError(_NOT_YET + "BIT_COUNT takes an integer or binary value (functions/bit-count-transact-sql: "
                              f"tinyint, smallint, int, bigint, binary or varbinary), and this is a "
                              f"{kind.sql('tsql').lower()}. Nothing ran. CAST the value to an integer type.")
+    elif name == "DATALENGTH" and len(args) == 1 and tsql_binary.is_binary(typed[0].type):
+        # WR-1111: a binary value's bytes, as cut to its binary(n) or varbinary(n); an int, as T-SQL gives it
+        node.replace(exp.Cast(this=exp.Anonymous(this="OCTET_LENGTH", expressions=[args[0]]),  # args[0] itself: its cast
+                             to=exp.DataType.build("INT")))  # is rewritten after this
     elif name == "DATALENGTH" and len(args) == 1:
         size = _datalength_of(args[0], typed[0].type)
         if size is not None:

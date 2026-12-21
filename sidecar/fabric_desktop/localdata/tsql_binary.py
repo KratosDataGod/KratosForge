@@ -100,7 +100,8 @@ def to_binary(node: exp.Cast, source: exp.DataType | None, style: str | None, on
         return exp.func("UNHEX", _fitted(exp.func("HEX", value), n, fixed))
     if source is None or source.this not in exp.DataType.TEXT_TYPES:
         kind = "a value whose type couldn't be told" if source is None or source.this == T.UNKNOWN \
-            else f"a {source.sql(dialect='tsql').lower()}"
+            else "a decimal or float" if source.this in exp.DataType.NUMERIC_TYPES \
+            else f"a {source.sql(dialect='tsql').lower()}"  # 1.5 is a numeric in T-SQL, typed DOUBLE here
         raise ValueError(f"{_NOT_YET}converting {kind} to {_name(to)} isn't carried yet. Text, binary and the int "
                          "types convert; Learn says the bytes of a decimal, float or date can change between versions.")
     if style in (None, "0"):

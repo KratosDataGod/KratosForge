@@ -748,8 +748,9 @@ _DOUBLE_ANONYMOUS = frozenset(("sinh", "cosh", "tanh", "asinh", "acosh", "atanh"
 def _takes_double(node: exp.Expr) -> bool:
     """A function of a DOUBLE whose text arguments Spark casts (_DOUBLE_FUNCTIONS), or DuckDB's CAST(x AS DOUBLE)
     that a rewrite of such a function wrote (sqrt, ln, sign, log), which stops on text Spark reads as NULL."""
-    if isinstance(node, exp.Cast):
-        return not isinstance(node, exp.TryCast) and node.to.this == exp.DataType.Type.DOUBLE
+    if isinstance(node, exp.Cast):  # a text literal there is a constant the rewrite wrote, such as 'NaN'
+        return not isinstance(node, exp.TryCast) and node.to.this == exp.DataType.Type.DOUBLE and not (
+            isinstance(node.this, exp.Literal) and node.this.is_string)
     if isinstance(node, exp.Anonymous):
         return str(node.this).lower() in _DOUBLE_ANONYMOUS
     return isinstance(node, _DOUBLE_FUNCTIONS)

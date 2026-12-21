@@ -83,6 +83,8 @@ function runReason(r) {
 // Sidecar errors arrive as "ExceptionName: message". Known causes become a sentence; the raw
 // text stays available under Details.
 function friendlyError(err) {
+  // The engine's error classes that write for people, with a next step (WR-537, see the pass-through below).
+  const PEOPLE_ERRORS = "ValueError|LookupError|KeyError|RuntimeError|PermissionError|PlatformError|NotSetUp|NoMetadataProject|KernelGone|FileNotFoundError|GateError|GitError|Conflict|NotInInventory|Refused|FabricError|OneLakeBadReply|FileTooBig|DatabricksError|DatabricksAuthError|TokenRefused|SnowflakeError|Unsupported|SessionClosed|SignInRequired|LeaseBusy|ProdConfirmNeeded|RemoteNotAuthorized|FrameGone|BackupError|SyncError|BundleError|CliError|ProviderError|SpendLimitError|CredentialError|WriteFailed|RerunNeeded|FileProblem";
   const raw = String((err && typeof err === "object" ? err.message : err) || "").trim();  // new Error("") has no reason, not "Error"
   // Errors about files and folders on this PC, and the engine's own time limits ("TimeoutError: The
   // query ran longer than..."): Python's exception name dropped, "[Errno 2] No such file or
@@ -156,11 +158,35 @@ function friendlyError(err) {
   if (lab) return { text: lab[1], details: "" };
   const local = localError(raw);
   if (local) return local;
+  // WR-537: a write that may or may not have happened (fabric_api._UNSURE, CommitOutcomeUnknown, a Databricks
+  // statement or job that may have started) or an upload whose connection dropped (onelake.UploadDropped,
+  // publish.DataUploadDropped). The engine's own words say to check first, or what the upload left, so they
+  // come before the network pattern, whose "try again" could have it done twice. server.py may put a network
+  // hint in front ("The server didn't answer in time. ... (WriteOutcomeUnknown: ...)"): the message inside it is shown.
+  const said = /^[A-Z][A-Za-z]*: /.test(raw) ? /^([A-Z][A-Za-z]*): ([\s\S]*)$/.exec(raw)
+    : /^[\s\S]*? \(([A-Z][A-Za-z]*): ([\s\S]*)\)$/.exec(raw);
+  // The engine's classes that write for people (listed at the pass-through below): a Python crash such as
+  // "TypeError: ... may have started" keeps the bug-report sentence.
+  const writes = new RegExp(`^(${PEOPLE_ERRORS})$`);
+  if (said && (/^(WriteOutcomeUnknown|CommitOutcomeUnknown|UploadDropped|DataUploadDropped)$/.test(said[1])
+      || (writes.test(said[1]) && /may or may not have|may have (started|been created)|wasn't sent again/.test(said[2])))) {
+    return { text: said[2], details: raw };
+  }
+  // Databricks' and Snowflake's own errors name their platform and say what to do, so the Fabric patterns
+  // below ("Couldn't reach Fabric", "Your sign-in expired", "a workspace admin can make you a Contributor")
+  // would name the wrong one.
+  if (said && /^(DatabricksError|DatabricksAuthError|TokenRefused|SnowflakeError)$/.test(said[1])) {
+    return { text: said[2], details: raw };
+  }
   for (const [re, text] of known) if (re.test(raw)) return { text, details: raw };
   // The sidecar's own errors already explain themselves; only drop the exception name.
   // PlatformError is the platform refusing in words a person can act on (central/core.py), like "Only platform admins can ...".
   // NotInInventory is a LookupError (workload_service.py) whose name ends in neither Error nor Exception.
-  const m = /^(ValueError|LookupError|KeyError|RuntimeError|PermissionError|PlatformError|NotSetUp|NoMetadataProject|KernelGone|FileNotFoundError|GateError|GitError|Conflict|NotInInventory|Refused): ([\s\S]*)$/.exec(raw);
+  // WR-537: the engine's error classes that write for people, with a next step: Fabric (fabric_api._error,
+  // _operation_failed), OneLake (onelake.py), Databricks, Snowflake, engine sessions (engines/contract.py) and
+  // others. A Python crash (TypeError, AttributeError, ...) still gets the bug-report sentence below.
+  const m = new RegExp(`^(${PEOPLE_ERRORS}): ([\\s\\S]*)$`).exec(raw)
+    || /^(HTTPError): (OneLake didn't [\s\S]*)$/.exec(raw);  // onelake._onelake_error, not requests' own "404 Client Error: ... for url"
   if (m) return { text: m[2].replace(/^'(.*)'$/, "$1"), details: m[1] === "GateError" || m[1] === "GitError" ? "" : raw };
   if (/^[A-Z][A-Za-z]*(Error|Exception): /.test(raw)) {
     return { text: "Something went wrong inside the app. The details below help with a bug report.", details: raw };

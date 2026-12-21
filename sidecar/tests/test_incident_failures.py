@@ -90,7 +90,7 @@ def test_the_agent_carries_on_when_the_list_cant_be_written_and_opens_the_incide
     from fabric_desktop.agent import Agent
     agent = Agent(agent_setup, clock=clock)
     name = sorted(agent.runtime.entity_names())[0]
-    monkeypatch.setattr(agent.runtime, "meta_runs", lambda env, limit: [run(name, "failed", "r1", message="boom")])
+    monkeypatch.setattr(agent.runtime, "meta_runs_by_entity", lambda env, limit: [run(name, "failed", "r1", message="boom")])
     real = IncidentLog._change
     broken = {"on": True}
 

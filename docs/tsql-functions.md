@@ -21,18 +21,18 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 
 | Status | Functions |
 | --- | ---: |
-| Runs | 144 |
+| Runs | 152 |
 | Differs | 0 |
 | Refused | 23 |
 | Fails | 0 |
-| Not checked | 11 |
+| Not checked | 3 |
 | **All** | **178** |
 
 ## String
 
 | Function | Status | Note |
 | --- | --- | --- |
-| `ASCII` | Not checked |  |
+| `ASCII` | Runs | 9 value checks |
 | `CHAR` | Runs | 1 value check |
 | `CHARINDEX` | Runs | 1 value check |
 | `CONCAT` | Runs | 3 value checks |
@@ -42,25 +42,25 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | `FORMAT` | Runs | 5 value checks |
 | `LEFT` | Runs | 1 value check |
 | `LEN` | Runs | 7 value checks |
-| `LOWER` | Not checked |  |
-| `LTRIM` | Not checked |  |
+| `LOWER` | Runs | 3 value checks |
+| `LTRIM` | Runs | 4 value checks |
 | `NCHAR` | Runs | 4 value checks |
 | `PATINDEX` | Runs | 3 value checks |
 | `QUOTENAME` | Runs | 5 value checks |
 | `REPLACE` | Runs | 1 value check |
 | `REPLICATE` | Runs | 2 value checks |
-| `REVERSE` | Not checked |  |
+| `REVERSE` | Runs | 3 value checks |
 | `RIGHT` | Runs | 1 value check |
-| `RTRIM` | Not checked |  |
+| `RTRIM` | Runs | 3 value checks |
 | `SOUNDEX` | Runs | 15 value checks |
-| `SPACE` | Not checked |  |
+| `SPACE` | Runs | 3 value checks |
 | `STR` | Runs | 5 value checks |
 | `STRING_ESCAPE` | Runs | 1 value check |
 | `STUFF` | Runs | 1 value check |
 | `SUBSTRING` | Runs | 2 value checks |
-| `TRANSLATE` | Not checked |  |
+| `TRANSLATE` | Runs | 5 value checks |
 | `TRIM` | Runs | 1 value check |
-| `UNICODE` | Not checked |  |
+| `UNICODE` | Runs | 4 value checks |
 | `UPPER` | Runs | 1 value check |
 
 ## Math
@@ -217,7 +217,7 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | `CASE` | Runs |  | 10 value checks |
 | `LIKE` | Runs |  | 4 value checks |
 | `LIKE with [ ] ranges` | Runs |  | 4 value checks |
-| `+ on text` | Runs |  | 1 value check |
+| `+ on text` | Runs |  | 2 value checks |
 | `/ on integers` | Runs |  | 1 value check |
 | `% (modulo)` | Runs |  | 3 value checks |
 | `CROSS APPLY` | Runs |  | 1 value check |

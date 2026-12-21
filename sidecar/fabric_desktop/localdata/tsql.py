@@ -4806,8 +4806,13 @@ def _char_codes(tree: exp.Expression) -> None:
             continue
         if isinstance(node, (exp.Ascii, exp.Unicode)):
             text = node.this
+            if isinstance(node, exp.Ascii) and isinstance(text, exp.Literal) and text.is_string and text.name:
+                node.replace(exp.Literal.number(text.name.encode("utf-8")[0]))  # WR-1030: see _first_byte
+                continue
             if not (isinstance(text, exp.Literal) and text.is_string and text.name):
                 node.set("this", exp.Nullif(this=text.copy(), expression=exp.Literal.string("")))
+            if isinstance(node, exp.Ascii):
+                node.replace(_once([node.copy()], _first_byte))
             continue
         if len(node.expressions) != 1:  # sqlglot keeps the others but writes only the first
             raise ValueError("The char function requires 1 argument(s). Nothing ran, because T-SQL stops on it too.")
@@ -4867,6 +4872,23 @@ def _nchar_of(v: exp.Expression) -> exp.Expression:
     inside = exp.Between(this=v.copy(), low=exp.Literal.number(0), high=exp.Literal.number(_LAST_CODE))
     return exp.Case(ifs=[_past(v, "int"), exp.If(this=half, true=exp.func("ERROR", exp.Literal.string(_SURROGATE))),
                          exp.If(this=inside, true=exp.Chr(expressions=[exp.cast(v.copy(), "INT")]))])
+
+
+_UTF8_LEADS = ((128, 0, 1), (2048, 192, 64), (65536, 224, 4096))  # below, first byte's base, code divided by
+
+
+def _first_byte(code: exp.Expression) -> exp.Expression:
+    """WR-1030: ``ASCII`` of a character past 127 is the first byte of its UTF-8 form, as a warehouse's UTF-8 text
+    gives it (functions/ascii-transact-sql: ``ASCII('æ')`` is 195, "the ASCII function is capable of reading the
+    first 7-bit stream"). DuckDB's ASCII gave the code point, 230. ``code`` is that code point, read once."""
+    ifs = [exp.If(this=exp.LT(this=code.copy(), expression=exp.Literal.number(below)),
+                  true=code.copy() if base == 0 else
+                  exp.Add(this=exp.Literal.number(base),
+                          expression=exp.IntDiv(this=code.copy(), expression=exp.Literal.number(step))))
+           for below, base, step in _UTF8_LEADS]
+    return exp.Case(ifs=ifs, default=exp.Add(this=exp.Literal.number(240),
+                                             expression=exp.IntDiv(this=code.copy(),
+                                                                   expression=exp.Literal.number(262144))))
 
 
 def _char_of(v: exp.Expression) -> exp.Expression:

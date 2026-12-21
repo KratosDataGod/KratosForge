@@ -34,8 +34,8 @@ _TSQL_NAMES = {exp.DataType.Type.DOUBLE: "float", exp.DataType.Type.FLOAT: "real
 _OTHER_ALGORITHM = ("HASHBYTES runs here with 'MD5', 'SHA', 'SHA1' or 'SHA2_256' written in the query. SHA2_512, MD2 "
                     "and MD4 have no function on the local engine, and an algorithm worked out as the query runs isn't "
                     "read. Nothing ran. Run it in a Fabric Warehouse.")
-_NATIONAL_IN_QUERY = ("HASHBYTES of a column, in a query that also has N'' text, isn't mapped yet: if the column "
-                      "comes from that text (VALUES, a CTE or a subquery), T-SQL hashes its UTF-16 bytes, and the local "
+_NATIONAL_IN_QUERY = ("HASHBYTES of a column isn't mapped yet in a query that also has N'' text. If the column comes "
+                      "from that text (VALUES, a CTE or a subquery), T-SQL hashes its UTF-16 bytes, and the local "
                       "engine's text is UTF-8. Nothing ran. CAST the value to VARCHAR first, or write the text without N.")
 _DATES = {exp.DataType.Type.DATE: "date", exp.DataType.Type.DATETIME2: "datetime2", exp.DataType.Type.DATETIME: "datetime",
           exp.DataType.Type.TIME: "time", exp.DataType.Type.SMALLDATETIME: "smalldatetime",

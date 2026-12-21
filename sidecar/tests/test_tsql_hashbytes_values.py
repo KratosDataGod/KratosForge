@@ -144,7 +144,7 @@ def test_national_text_worked_out_as_the_query_runs_is_refused(engine, sql):
 ])
 def test_a_column_in_a_query_with_national_text_is_refused(engine, sql):
     """The column may come from the N'' text through VALUES, a CTE or a subquery, which isn't followed here."""
-    with pytest.raises(Exception, match="HASHBYTES of a column, in a query that also has N'' text, isn't mapped yet"):
+    with pytest.raises(Exception, match="HASHBYTES of a column isn't mapped yet in a query that also has N'' text"):
         engine.execute(sql, dialect="tsql")
 
 

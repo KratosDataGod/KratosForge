@@ -34,6 +34,7 @@ _T = exp.DataType.Type
 _MINE = "kf_branches_mine"
 _KEY = "kf_branches"
 _LAMBDA = "kf_branch_text"
+_ELEMENT = "kf_branch_element"
 _CALLS = (exp.Case, exp.If, exp.Coalesce, exp.Nvl2, exp.Greatest, exp.Least)
 _SETS = (exp.Union, exp.Intersect, exp.Except)
 _WHOLE = {_T.TINYINT: 3, _T.SMALLINT: 5, _T.INT: 10, _T.BIGINT: 20}
@@ -166,6 +167,39 @@ def _kind(node: exp.Expr, copies: dict[int, exp.Expr]) -> Kind | None:
     return (simple[kind.this],) if kind.this in simple else None
 
 
+_ELEMENT_KINDS: dict[str, Kind] = {"STRING": ("text",), "TINYINT": ("int", 3), "SMALLINT": ("int", 5),
+                                   "INT": ("int", 10), "BIGINT": ("int", 20), "DOUBLE": ("double",),
+                                   "FLOAT": ("float",), "BOOLEAN": ("bool",), "DATE": ("date",),
+                                   "TIMESTAMP": ("timestamp",)}
+
+
+def _element(kind: Kind) -> Kind | None:
+    """An array of plain values' element kind (ARRAY<STRING> is text); None for anything else."""
+    name = str(kind[1]).upper().replace(" ", "") if kind[0] == "complex" else ""
+    if not (name.startswith("ARRAY<") and name.endswith(">")):
+        return None
+    inner = name[6:-1]
+    if inner.startswith("DECIMAL(") and inner.endswith(")"):
+        digits = inner[8:-1].split(",")
+        return ("decimal", int(digits[0]), int(digits[1])) if len(digits) == 2 and all(
+            d.isdigit() for d in digits) else None
+    return _ELEMENT_KINDS.get(inner)
+
+
+def _array_from_text(a: Kind, b: Kind) -> Kind | None:
+    """Databricks SQL (ANSI): an array of text beside an array of numbers, dates, timestamps or booleans takes
+    the other's element type, whose casts stop on 'a' (CAST_INVALID_INPUT), where DuckDB answered with text
+    (fuzz round 7). The array kind the text side is cast to; None for any other pair, left as it was."""
+    ea, eb = _element(a), _element(b)
+    if ea is None or eb is None or (ea[0] == "text") == (eb[0] == "text"):
+        return None
+    other = eb if ea[0] == "text" else ea
+    if other[0] not in ("int", "double", "decimal", "float", "date", "timestamp", "bool"):
+        return None
+    want = wider(("text",), other, ansi=True)
+    return None if want is None else ("complex", f"ARRAY<{_spark_name(want)}>")
+
+
 def _decimal_arithmetic(copy: exp.Add | exp.Sub | exp.Mul) -> Kind | None:
     """A whole number or decimal plus, minus or times a decimal (in the typed copy): Spark's decimal type for it
     (DecimalPrecision), where sqlglot typed i + 0.5 a DOUBLE (fuzz round 7). None for anything else, which is
@@ -202,6 +236,13 @@ def _converted(value: exp.Expr, have: Kind, want: Kind) -> exp.Expr:
     """``value`` (of kind ``have``) as Spark casts it to ``want``."""
     from .sql import (_with_args, spark_ansi_date_cast, spark_boolean_cast, spark_decimal_cast, spark_double_cast,
                       spark_integer_cast, spark_text_cast, spark_timestamp_cast)
+    if have[0] == "complex" and want[0] == "complex":  # an array of text cast element by element (_array_from_text)
+        have_element, want_element = _element(have), _element(want)
+        if have_element is None or want_element is None or have_element[0] != "text":
+            return value
+        inner = _converted(exp.column(_ELEMENT), have_element, want_element)
+        return exp.Anonymous(this="LIST_TRANSFORM", expressions=[
+            value, exp.Lambda(this=inner, expressions=[exp.to_identifier(_ELEMENT)])])
     if have[0] == "text" and want[0] in ("date", "timestamp", "bool"):
         # Databricks SQL (ANSI): a STRING column beside a date, timestamp or boolean takes its type, cast as Spark
         # casts text, so text that isn't one stops (CAST_INVALID_INPUT) where DuckDB answered with text (WR-1147)
@@ -420,7 +461,12 @@ def _set_types(node: exp.SetOperation, copies: dict[int, exp.Expr], nested: bool
             continue
         mix = _complex_mix([a, b])
         if mix is None:
-            widened.append(None)
+            want = _array_from_text(a, b) if ansi else None
+            widened.append(want)
+            for side, have in ((node.left, a), (node.right, b)):
+                if want is not None and have != want:
+                    for select in _leaves(side):
+                        _cast_column(select, i, have, want)
             continue
         want = None if mix else wider(a, b, ansi)
         if want is None and ansi and not mix and "text" in (a[0], b[0]) and "days" not in (a[0], b[0]):

@@ -251,3 +251,30 @@ def test_a_date_difference_text_and_a_boolean_stop(session, dialect):
     # three branches: the first two are text in Spark SQL, which a boolean beside it stops on (fuzz round 7)
     sql = "SELECT string(r) FROM (SELECT dt - dt AS r FROM t UNION ALL SELECT 'a' UNION ALL SELECT true)"
     _stops(_query(session, sql, dialect), "INCOMPATIBLE_COLUMN_TYPE")
+
+
+@pytest.mark.parametrize("sql, code", [
+    ("SELECT r FROM (SELECT array('a') AS r UNION ALL SELECT array(i) FROM t)", "CAST_INVALID_INPUT"),
+    ("SELECT r FROM (SELECT array('a') AS r INTERSECT SELECT array(i) FROM t)", "CAST_INVALID_INPUT"),
+    ("SELECT r FROM (SELECT array('a') AS r EXCEPT SELECT array(i) FROM t)", "CAST_INVALID_INPUT"),
+    ("SELECT r FROM (SELECT array(1.5) AS r INTERSECT SELECT array(s) FROM t)", "CAST_INVALID_INPUT"),
+])
+def test_databricks_an_array_of_text_beside_an_array_of_numbers_casts_its_elements(session, sql, code):
+    # Fuzz round 7 re-run: DuckDB answered with text arrays; ANSI casts the text elements, which stop on 'a'
+    _stops(_query(session, sql, "databricks"), code)
+
+
+@pytest.mark.parametrize("sql, want", [
+    ("SELECT string(r) FROM (SELECT array('2') AS r UNION ALL SELECT array(i) FROM t)", [["[2]"], ["[7]"]]),
+    ("SELECT typeof(r) FROM (SELECT array('2') AS r UNION ALL SELECT array(i) FROM t)",
+     [["array<bigint>"], ["array<bigint>"]]),
+    ("SELECT string(r) FROM (SELECT array('2.5') AS r UNION ALL SELECT array(1.5) FROM t)", [["[2.5]"], ["[1.5]"]]),
+    ("SELECT string(r) FROM (SELECT array('2024-01-05') AS r UNION ALL SELECT array(dt) FROM t)",
+     [["[2024-01-05]"], ["[2024-01-02]"]]),
+    ("SELECT r FROM (SELECT array('2') AS r INTERSECT SELECT array(2) FROM t)", [["[2]"]]),
+    ("SELECT string(r) FROM (SELECT array(CAST(NULL AS STRING), '3') AS r UNION ALL SELECT array(i) FROM t)",
+     [["[null, 3]"], ["[7]"]]),
+    ("SELECT string(r) FROM (SELECT array(' 4 ') AS r UNION ALL SELECT array(i) FROM t)", [["[4]"], ["[7]"]]),
+])
+def test_databricks_an_array_of_text_that_casts_answers_as_spark_does(session, sql, want):
+    assert _query(session, sql, "databricks") == want

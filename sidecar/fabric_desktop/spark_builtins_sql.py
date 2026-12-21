@@ -305,9 +305,10 @@ _AGGREGATES: dict[str, Callable[..., exp.Expression | None]] = {
 
 # Spark's skewness and kurtosis are the population ones (no small-sample correction). DuckDB's
 # skewness is the sample one, so it is scaled back; kurtosis_pop is Spark's excess kurtosis. With
-# no spread (m2 = 0) Spark gives NULL.
-_SKEWNESS = ("CASE WHEN COUNT(fj_arg0) < 2 OR VAR_POP(fj_arg0) = 0 THEN NULL WHEN COUNT(fj_arg0) = 2 THEN 0.0 "
-             "ELSE SKEWNESS(fj_arg0) * (COUNT(fj_arg0) - 2) / SQRT(COUNT(fj_arg0) * (COUNT(fj_arg0) - 1)) END")
+# no spread (m2 = 0) Spark gives NULL. n counts the values as numbers (fj_arg0 + 0): text that isn't a number is
+# NULL to Spark's skewness, so it isn't counted (WR-1152).
+_SKEWNESS = ("CASE WHEN COUNT(fj_arg0 + 0) < 2 OR VAR_POP(fj_arg0) = 0 THEN NULL WHEN COUNT(fj_arg0 + 0) = 2 THEN 0.0 "
+             "ELSE SKEWNESS(fj_arg0) * (COUNT(fj_arg0 + 0) - 2) / SQRT(COUNT(fj_arg0 + 0) * (COUNT(fj_arg0 + 0) - 1)) END")
 _KURTOSIS = "CASE WHEN COUNT(fj_arg0) < 1 OR VAR_POP(fj_arg0) = 0 THEN NULL ELSE KURTOSIS_POP(fj_arg0) END"
 
 # Generators in a select list: one row per element, columns named as Spark names them. An empty or

@@ -88,7 +88,7 @@ def _targets(statement: exp.Expr) -> list[Any]:
     """The nodes whose result type Spark's rules set, outermost first (as find_all walks)."""
     return [n for n in statement.walk() if isinstance(n, (*_ARITHMETIC, *_AGGREGATES, *_ROUNDING)) or _written(n)
             or (isinstance(n, exp.Anonymous) and _BROUND in n.meta)
-            or isinstance(n, exp.Abs) or (isinstance(n, exp.Neg) and not (isinstance(n.this, exp.Literal)
+            or isinstance(n, exp.Abs) or _takes_double(n) or (isinstance(n, exp.Neg) and not (isinstance(n.this, exp.Literal)
                                                                           and not n.this.is_string))]
 
 
@@ -451,7 +451,9 @@ def decimal_rules_apply(expressions: list[str], columns: list[tuple[str, str]]) 
                                   or _interval_quantiles_apply(expressions, columns))
 
 
-_ARITHMETIC_TEXT = re.compile(r"[-+*/%]|\babs\s*\(", re.I)
+_ARITHMETIC_TEXT = re.compile(r"[-+*/%]|\b(abs|sin|cos|tan|asin|acos|atan|cot|sinh|cosh|tanh|asinh|acosh|atanh|sqrt|cbrt|"
+                             r"exp|ln|log\w*|expm1|degrees|radians|isnan|sign|sum|avg|stddev\w*|var\w*|kurtosis|"
+                             r"kurtosis\w*|skewness|product|mean)\s*\(|\bAS\s+DOUBLE\b", re.I)
 
 
 def _text_arithmetic_may_apply(expressions: list[str], columns: list[tuple[str, str]]) -> bool:
@@ -640,7 +642,7 @@ def _retype(statement: exp.Expr, targets: list[Any], schema: MappingSchema, ansi
             else:
                 node.replace(day)
             continue
-        replacement = (_bround_of(node, typed, annotated) if isinstance(node, exp.Anonymous) else
+        replacement = (_bround_of(node, typed, annotated) if isinstance(node, exp.Anonymous) and _BROUND in node.meta else
                        _rewrite(node, typed, annotated, written.get(id(node)) or _operands(node), ansi, past_max))
         if replacement is None:
             continue
@@ -734,6 +736,23 @@ def _output_names(statement: exp.Expr, conn: Any, targets: list[Any]
 
 
 _TEXT_TO_DOUBLE = (exp.Add, exp.Sub, exp.Mul, exp.Div, exp.Mod, exp.Neg, exp.Abs)
+# Functions of a DOUBLE that Spark hands text cast to a DOUBLE (WR-1152): sin('1.5'), sum(s) of a string column.
+_DOUBLE_FUNCTIONS = tuple(getattr(exp, name) for name in (
+    "Sin", "Cos", "Tan", "Asin", "Acos", "Atan", "Cot", "Sinh", "Cosh", "Tanh", "Asinh", "Acosh", "Atanh", "Sqrt",
+    "Cbrt", "Exp", "Ln", "Log", "Degrees", "Radians", "IsNan", "Sign", "Sum", "Avg", "Stddev", "StddevSamp",
+    "StddevPop", "Variance", "VariancePop", "Kurtosis", "Skewness") if hasattr(exp, name))
+_DOUBLE_ANONYMOUS = frozenset(("sinh", "cosh", "tanh", "asinh", "acosh", "atanh", "log1p", "expm1", "product", "mean",
+                               "kurtosis_pop", "skewness"))
+
+
+def _takes_double(node: exp.Expr) -> bool:
+    """A function of a DOUBLE whose text arguments Spark casts (_DOUBLE_FUNCTIONS), or DuckDB's CAST(x AS DOUBLE)
+    that a rewrite of such a function wrote (sqrt, ln, sign, log), which stops on text Spark reads as NULL."""
+    if isinstance(node, exp.Cast):
+        return not isinstance(node, exp.TryCast) and node.to.this == exp.DataType.Type.DOUBLE
+    if isinstance(node, exp.Anonymous):
+        return str(node.this).lower() in _DOUBLE_ANONYMOUS
+    return isinstance(node, _DOUBLE_FUNCTIONS)
 
 
 def _text_as_double(node: exp.Expr, typed: dict[int, tuple[int, int] | tuple[str, int]],
@@ -742,6 +761,8 @@ def _text_as_double(node: exp.Expr, typed: dict[int, tuple[int, int] | tuple[str
     ImplicitTypeCasts does with ANSI off: '1' + 1 and coalesce(1, 'a') + 1 are 2.0, and text that isn't a number is
     NULL. DuckDB has no + of a VARCHAR, so the cell stopped with a binder error (WR-1069). A date, timestamp or
     interval beside the text is left as it was."""
+    if _takes_double(node):
+        return _text_arguments_as_double(node, annotated)
     if not isinstance(node, _TEXT_TO_DOUBLE):
         return None
     slots = ["this"] if isinstance(node, (exp.Neg, exp.Abs)) else ["this", "expression"]
@@ -764,6 +785,45 @@ def _text_as_double(node: exp.Expr, typed: dict[int, tuple[int, int] | tuple[str
     new.type = exp.DataType.build("DOUBLE")
     new.meta[TYPED] = True
     return new, node, None
+
+
+def _text_arguments_as_double(node: exp.Expr, annotated: dict[int, exp.Expr]) -> tuple[exp.Expr, exp.Expr, Any] | None:
+    """``node`` (_takes_double) with each text argument read as Spark's CAST(x AS DOUBLE) reads it, once: text that
+    isn't a number is NULL. DuckDB had no sin or sum of a VARCHAR, and its CAST stopped on such text (WR-1152)."""
+    slots = [k for k in ("this", "expression") if node.args.get(k) is not None]
+    if isinstance(node, exp.Anonymous):
+        slots = []
+        texts = [i for i, a in enumerate(node.expressions) if _is_text(a, annotated)]
+    else:
+        texts = []
+    picked = [k for k in slots if _is_text(_distinct_value(node.args[k]), annotated)]
+    if not picked and not texts:
+        return None
+    from .spark_builtins_sql import _with_args as _bound
+    from .sql import spark_double_cast
+    form = f"(LIST_TRANSFORM([fj_arg0], lambda kf_td: {spark_double_cast('kf_td', 'DOUBLE', 'legacy')}))[1]"
+    new = node.copy()
+    for k in picked:
+        value = new.args[k]
+        if isinstance(value, exp.Distinct):  # sum(DISTINCT s): the values, read as numbers, then made distinct
+            value.set("expressions", [exp.paren(_bound(form, [value.expressions[0]]))])
+        else:
+            new.set(k, exp.paren(_bound(form, [value])))
+    if texts:
+        args = list(new.expressions)
+        for i in texts:
+            args[i] = exp.paren(_bound(form, [args[i]]))
+        new.set("expressions", args)
+    if isinstance(new, exp.Cast):  # the CAST is now of a DOUBLE: keep just the read
+        new = new.this
+    return new, node, None
+
+
+def _distinct_value(node: exp.Expr) -> exp.Expr:
+    """The one value of DISTINCT x, else ``node``."""
+    if isinstance(node, exp.Distinct) and len(node.expressions) == 1:
+        return cast(exp.Expr, node.expressions[0])
+    return node
 
 
 def _rewrite(node: exp.Expr, typed: dict[int, tuple[int, int] | tuple[str, int]], annotated: dict[int, exp.Expr],

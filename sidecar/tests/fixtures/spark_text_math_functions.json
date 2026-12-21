@@ -1,0 +1,364 @@
+{
+ "F.avg": {
+  "type": "double",
+  "values": [
+   8.0
+  ]
+ },
+ "F.degrees": {
+  "type": "double",
+  "values": [
+   85.94366926962348,
+   716.1972439135291,
+   null,
+   null,
+   572.9577951308232
+  ]
+ },
+ "F.isnan": {
+  "type": "boolean",
+  "values": [
+   false,
+   false,
+   false,
+   false,
+   false
+  ]
+ },
+ "F.kurtosis": {
+  "type": "double",
+  "values": [
+   -1.5
+  ]
+ },
+ "F.ln": {
+  "type": "double",
+  "values": [
+   0.4054651081081644,
+   2.5257286443082556,
+   null,
+   null,
+   2.302585092994046
+  ]
+ },
+ "F.log1p": {
+  "type": "double",
+  "values": [
+   0.9162907318741551,
+   2.6026896854443837,
+   null,
+   null,
+   2.3978952727983707
+  ]
+ },
+ "F.mean": {
+  "type": "double",
+  "values": [
+   8.0
+  ]
+ },
+ "F.product": {
+  "type": "double",
+  "values": [
+   187.5
+  ]
+ },
+ "F.sin": {
+  "type": "double",
+  "values": [
+   0.9974949866040544,
+   -0.06632189735120068,
+   null,
+   null,
+   -0.5440211108893698
+  ]
+ },
+ "F.sqrt": {
+  "type": "double",
+  "values": [
+   1.224744871391589,
+   3.5355339059327378,
+   null,
+   null,
+   3.1622776601683795
+  ]
+ },
+ "F.stddev": {
+  "type": "double",
+  "values": [
+   5.766281297335398
+  ]
+ },
+ "F.sum": {
+  "type": "double",
+  "values": [
+   24.0
+  ]
+ },
+ "F.sum_distinct": {
+  "type": "double",
+  "values": [
+   24.0
+  ]
+ },
+ "abs(s)": {
+  "type": "double",
+  "values": [
+   1.5,
+   12.5,
+   null,
+   null,
+   10.0
+  ]
+ },
+ "atan(s)": {
+  "type": "double",
+  "values": [
+   0.982793723247329,
+   1.4909663410826592,
+   null,
+   null,
+   1.4711276743037347
+  ]
+ },
+ "avg(s)": {
+  "type": "double",
+  "values": [
+   8.0
+  ]
+ },
+ "cbrt(s)": {
+  "type": "double",
+  "values": [
+   1.1447142425533319,
+   2.3207944168063896,
+   null,
+   null,
+   2.154434690031884
+  ]
+ },
+ "cos(s)": {
+  "type": "double",
+  "values": [
+   0.0707372016677029,
+   0.9977982791785807,
+   null,
+   null,
+   -0.8390715290764524
+  ]
+ },
+ "cot(s)": {
+  "type": "double",
+  "values": [
+   0.07091484430265245,
+   -15.044778859308622,
+   null,
+   null,
+   1.5423510453569202
+  ]
+ },
+ "degrees(s)": {
+  "type": "double",
+  "values": [
+   85.94366926962348,
+   716.1972439135291,
+   null,
+   null,
+   572.9577951308232
+  ]
+ },
+ "exp(s)": {
+  "type": "double",
+  "values": [
+   4.4816890703380645,
+   268337.2865208745,
+   null,
+   null,
+   22026.465794806718
+  ]
+ },
+ "expm1(s)": {
+  "type": "double",
+  "values": [
+   3.481689070338065,
+   268336.2865208745,
+   null,
+   null,
+   22025.465794806718
+  ]
+ },
+ "isnan(s)": {
+  "type": "boolean",
+  "values": [
+   false,
+   false,
+   false,
+   false,
+   false
+  ]
+ },
+ "kurtosis(s)": {
+  "type": "double",
+  "values": [
+   -1.5
+  ]
+ },
+ "ln(s)": {
+  "type": "double",
+  "values": [
+   0.4054651081081644,
+   2.5257286443082556,
+   null,
+   null,
+   2.302585092994046
+  ]
+ },
+ "log(2, s)": {
+  "type": "double",
+  "values": [
+   0.5849625007211562,
+   3.6438561897747253,
+   null,
+   null,
+   3.3219280948873626
+  ]
+ },
+ "log10(s)": {
+  "type": "double",
+  "values": [
+   0.17609125905568124,
+   1.0969100130080565,
+   null,
+   null,
+   1.0
+  ]
+ },
+ "log1p(s)": {
+  "type": "double",
+  "values": [
+   0.9162907318741551,
+   2.6026896854443837,
+   null,
+   null,
+   2.3978952727983707
+  ]
+ },
+ "log2(s)": {
+  "type": "double",
+  "values": [
+   0.5849625007211562,
+   3.6438561897747253,
+   null,
+   null,
+   3.3219280948873626
+  ]
+ },
+ "mean(s)": {
+  "type": "double",
+  "values": [
+   8.0
+  ]
+ },
+ "radians(s)": {
+  "type": "double",
+  "values": [
+   0.026179938779914945,
+   0.2181661564992912,
+   null,
+   null,
+   0.17453292519943295
+  ]
+ },
+ "sign(s)": {
+  "type": "double",
+  "values": [
+   1.0,
+   1.0,
+   null,
+   null,
+   1.0
+  ]
+ },
+ "sin(s)": {
+  "type": "double",
+  "values": [
+   0.9974949866040544,
+   -0.06632189735120068,
+   null,
+   null,
+   -0.5440211108893698
+  ]
+ },
+ "sinh(s)": {
+  "type": "double",
+  "values": [
+   2.1292794550948173,
+   134168.64325857392,
+   null,
+   null,
+   11013.232874703393
+  ]
+ },
+ "skewness(s)": {
+  "type": "double",
+  "values": [
+   -0.5605382847001824
+  ]
+ },
+ "sqrt(s)": {
+  "type": "double",
+  "values": [
+   1.224744871391589,
+   3.5355339059327378,
+   null,
+   null,
+   3.1622776601683795
+  ]
+ },
+ "stddev(s)": {
+  "type": "double",
+  "values": [
+   5.766281297335398
+  ]
+ },
+ "stddev_pop(s)": {
+  "type": "double",
+  "values": [
+   4.708148963941845
+  ]
+ },
+ "sum(DISTINCT s)": {
+  "type": "double",
+  "values": [
+   24.0
+  ]
+ },
+ "sum(s)": {
+  "type": "double",
+  "values": [
+   24.0
+  ]
+ },
+ "tan(s)": {
+  "type": "double",
+  "values": [
+   14.101419947171719,
+   -0.0664682418632742,
+   null,
+   null,
+   0.6483608274590866
+  ]
+ },
+ "var_pop(s)": {
+  "type": "double",
+  "values": [
+   22.166666666666668
+  ]
+ },
+ "variance(s)": {
+  "type": "double",
+  "values": [
+   33.25
+  ]
+ }
+}

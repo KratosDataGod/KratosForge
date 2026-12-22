@@ -468,9 +468,12 @@ def spark_decimal_columns(expressions: list[str], columns: list[tuple[str, str]]
     from sqlglot import parse_one
 
     from .sql import duckdb_sql
-    # sqlglot misreads (lambda x, i: ...) in parentheses (F.transform's index, WR-1053) and F.median's cast to
-    # DOUBLE (WR-172): written bare, they read and write back. A one-variable lambda elsewhere reads as it is.
-    expressions = [_bare_lambdas(e) if intervals or _TWO_VARIABLE_LAMBDA.search(e) else e for e in expressions]
+    if intervals:  # F.median's cast to DOUBLE (WR-172) is written back as (lambda x: ...), which sqlglot can't read
+        expressions = [_bare_lambdas(e) for e in expressions]
+    # A two-variable lambda (F.transform's index, WR-1053) doesn't survive sqlglot's read and write, in parentheses
+    # or bare: such a column keeps DuckDB's types, and NULL holds its place in the statement read here.
+    aside = {i for i, e in enumerate(expressions) if _TWO_VARIABLE_LAMBDA.search(e)}
+    expressions = ["NULL" if i in aside else e for i, e in enumerate(expressions)]
     try:
         statement = parse_one(f"SELECT {', '.join(expressions)} FROM {_FRAME}", read="duckdb")
         if not isinstance(statement, exp.Select) or len(statement.expressions) != len(expressions):
@@ -498,7 +501,7 @@ def spark_decimal_columns(expressions: list[str], columns: list[tuple[str, str]]
             return unchanged
         out = unchanged.copy()
         for i, (projection, was) in enumerate(zip(root.expressions, before, strict=True)):
-            if duckdb_sql(projection) != was:
+            if i not in aside and duckdb_sql(projection) != was:
                 named = isinstance(projection, exp.Alias)
                 out[i] = (duckdb_sql(projection.this if named else projection), projection.alias if named else None)
     except Refused:

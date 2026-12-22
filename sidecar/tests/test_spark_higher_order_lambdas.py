@@ -176,3 +176,13 @@ def test_an_index_in_arithmetic_beside_a_decimal_column(F, spark, make, want):
     two-variable lambda: it stopped with a parser error (Fifth's review)."""
     frame = spark.sql("SELECT 1.5 AS d, array(1, 2, 3) AS a")
     assert frame.select(make(F).alias("r")).collect()[0][0] == want  # PySpark 4.0.1's answers
+
+
+def test_a_two_variable_lambda_beside_a_decimal_column_keeps_the_rest_of_the_select(F, spark):
+    """The decimal rules leave a column with a two-variable lambda as DuckDB wrote it (sqlglot's read and write
+    lost struct and cast names in it) and still retype the frame's other columns."""
+    frame = spark.sql("SELECT 1.5 AS d, 7 AS i, array(1, 2, 3) AS a").select(
+        F.array(F.col("d").cast("string"), F.transform("a", lambda x, i: x + i).cast("string")).alias("r"),
+        (F.col("d") * F.col("d")).alias("dd"))
+    assert frame.dtypes == [("r", "array<string>"), ("dd", "decimal(5,2)")]  # PySpark 4.0.1's types
+    assert [tuple(r) for r in frame.collect()] == [(["1.5", "[1, 3, 5]"], __import__("decimal").Decimal("2.25"))]

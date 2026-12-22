@@ -52,7 +52,9 @@ def test_a_renewal_whose_answer_was_lost_keeps_the_lease(tmp_path):
 
 def test_a_renewal_lost_between_its_create_and_flush_keeps_the_lease(tmp_path):
     backend = LostAnswers(tmp_path, lose=1, empty=True)
-    assert _hold(backend) is False
+    # ttl=0.6 left about 200 ms for the retry to refill the emptied file before the read: too little on a busy
+    # Windows runner (JSONDecodeError on the empty body); 3 s keeps the same beats with room to spare
+    assert _hold(backend, ttl=3) is False
 
 
 def test_a_file_another_writer_wrote_is_still_lost_at_once(tmp_path):

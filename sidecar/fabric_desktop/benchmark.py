@@ -763,7 +763,8 @@ def table_name(schema, table):
     return f"{schema}.{table}" if lakehouse.has_schemas() else f"{schema}_{table}"
 '''
 
-_WRITE = '''
+# The write cell before WR-833, which a notebook added earlier still has: is_benchmark takes it too.
+_WRITE_BEFORE_WR833 = '''
 try:
     for table in TABLES:
         started = time.perf_counter()
@@ -776,6 +777,27 @@ try:
         print(f"{table_name(schema, table)} in {time.perf_counter() - started:.1f} s")
 finally:
     clean_up()  # written or not, the generated data is deleted
+'''
+
+_WRITE = '''
+keep = False
+try:
+    for table in TABLES:
+        started = time.perf_counter()
+        # A relation's reader: DuckDB 2.0 warns that one over an executed result copies every row again.
+        result = con.sql(f"SELECT * FROM {table}")
+        reader = (getattr(result, "to_arrow_reader", None) or result.fetch_record_batch)(batch_rows)  # newer, older DuckDB
+        # The whole table as one write: one commit, its batches never all in memory at once. On this PC
+        # it uploads in the background while the next table is read; the cell ends when all are in.
+        lakehouse.write_table(reader, table_name(schema, table))
+        print(f"{table_name(schema, table)} in {time.perf_counter() - started:.1f} s")
+except PermissionError as refused:
+    # A Prod write waits for its typed name and wrote nothing: the data stays for the run after it
+    keep = type(refused).__name__ == "ProdConfirmNeeded"
+    raise
+finally:
+    if not keep:
+        clean_up()  # written or not, the generated data is deleted
 '''
 
 _LOAD = '''
@@ -937,7 +959,7 @@ def is_benchmark(name: str, cells: list[dict[str, Any]]) -> bool:
         if c.get("type") != "code":
             return False
         if "parameters" not in ((w.get("meta") or {}).get("tags") or []):
-            if source.strip() != w["source"].strip():
+            if source.strip() not in (w["source"].strip(), *_EARLIER_CODE.get(w["source"].strip(), ())):
                 return False
             continue
         values, defaults = _parameters(source), _parameters(w["source"])
@@ -947,6 +969,9 @@ def is_benchmark(name: str, cells: list[dict[str, Any]]) -> bool:
             return False
     return True
 
+
+# Code cells as earlier versions wrote them, still taken as the benchmark's (a notebook already added keeps them).
+_EARLIER_CODE = {_WRITE.strip(): (_WRITE_BEFORE_WR833.strip(),)}
 
 # Where a benchmark's tables go: a schema (or, in a lakehouse without schemas, a table-name prefix) whose name
 # starts with tpch for the data and bench for the answers, so a run never writes over tables like dbo.orders.

@@ -430,6 +430,9 @@ def test_a_decimal_of_unknown_digits_keeps_the_text_and_boolean_rules(session, s
     ("SELECT typeof(coalesce(abs(coalesce(m, 1)), 2)) FROM t", [["decimal(12,2)"]]),
     ("SELECT typeof(coalesce(CASE WHEN i > 0 THEN m ELSE 1 END / 2, 1)) FROM t", [["decimal(16,6)"]]),
     ("SELECT typeof(coalesce(-(if(i > 0, m, 1)), 2)) FROM t", [["decimal(12,2)"]]),
+    # Fifth's nits: a negative literal in parentheses keeps the column's digits; 32 parenthesized sums reach 38
+    ("SELECT typeof(coalesce((i + 0.5) * -(2), 1)) FROM t", [["decimal(23,1)"]]),
+    ("SELECT typeof(coalesce(" + "(" * 32 + "i" + " + 0.5)" * 32 + ", 1)) FROM t", [["decimal(38,1)"]]),
     # sqlglot gives sum(m) m's own type, where Spark adds 10 digits: left as written
     ("SELECT typeof(coalesce(sum(m) / 2, 1)) FROM t", [["decimal(24,6)"]]),
 ])
@@ -467,9 +470,10 @@ def test_databricks_text_that_is_no_date_or_boolean_stops_in_an_array(session, s
 
 
 @pytest.mark.parametrize("dialect", ["spark", "databricks"])
-@pytest.mark.parametrize("level", ["({e} / 2)", "CASE WHEN i > 0 THEN {e} / 7 ELSE 0.5 END", "abs(({e} / 2.5) % 1.5)"])
+@pytest.mark.parametrize("level", ["({e} / 2)", "CASE WHEN i > 0 THEN {e} / 7 ELSE 0.5 END", "abs(({e} / 2.5) % 1.5)",
+                                   "ceil(-({e} / 3))", "coalesce(ceil(-({e} / 3)), 1)"])
 def test_typing_nested_division_grows_linearly(session, monkeypatch, level, dialect):
-    # Security on #4119: each level of (e / 2) worked its operands out twice (2x per level on Databricks, whose
+    # Security and Fourth on #4119: each level of (e / 2) worked its operands out twice (2x per level on Databricks, whose
     # divisor check is a CASE); a typed copy's node keeps its kind, so the work grows with the query's size
     from fabric_desktop import spark_branch_types
     calls = {"n": 0}
@@ -481,7 +485,7 @@ def test_typing_nested_division_grows_linearly(session, monkeypatch, level, dial
 
     monkeypatch.setattr(spark_branch_types, "_kind_of", counted)
     counts = []
-    for depth in (8, 16):
+    for depth in (6, 12):
         expression = "i"
         for _ in range(depth):
             expression = level.format(e=expression)

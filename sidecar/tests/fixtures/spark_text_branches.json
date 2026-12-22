@@ -1,0 +1,110 @@
+{
+ "SELECT CASE WHEN false THEN 1 ELSE '2.5' END AS v, typeof(CASE WHEN false THEN 1 ELSE '2.5' END) AS t": {
+  "rows": [
+   [
+    "'2.5'",
+    "'string'"
+   ]
+  ]
+ },
+ "SELECT coalesce(i, '2.5') AS v, typeof(coalesce(i, '2.5')) AS t FROM kf_t": {
+  "rows": [
+   [
+    "'2.5'",
+    "'string'"
+   ],
+   [
+    "'7'",
+    "'string'"
+   ]
+  ]
+ },
+ "SELECT coalesce(d, s) AS v, typeof(coalesce(d, s)) AS t FROM kf_t": {
+  "rows": [
+   [
+    "'1.234'",
+    "'string'"
+   ],
+   [
+    "'1.50'",
+    "'string'"
+   ]
+  ]
+ },
+ "SELECT if(i IS NULL, s, i) AS v FROM kf_t": {
+  "rows": [
+   [
+    "'1.234'"
+   ],
+   [
+    "'7'"
+   ]
+  ]
+ },
+ "SELECT nvl(f, '1e3') AS v, typeof(nvl(f, '1e3')) AS t FROM kf_t": {
+  "rows": [
+   [
+    "'1e3'",
+    "'string'"
+   ],
+   [
+    "'2.5'",
+    "'string'"
+   ]
+  ]
+ },
+ "SELECT nvl2(i, h, 'z') AS v FROM kf_t": {
+  "rows": [
+   [
+    "'z'"
+   ],
+   [
+    "'3'"
+   ]
+  ]
+ },
+ "SELECT CASE WHEN i > 5 THEN i WHEN h = 3 THEN s ELSE 'none' END AS v FROM kf_t": {
+  "rows": [
+   [
+    "'none'"
+   ],
+   [
+    "'7'"
+   ]
+  ]
+ },
+ "SELECT i AS v FROM kf_t UNION ALL SELECT s FROM kf_t": {
+  "rows": [
+   [
+    "None"
+   ],
+   [
+    "'7'"
+   ],
+   [
+    "'1.234'"
+   ],
+   [
+    "'3000000000'"
+   ]
+  ]
+ },
+ "SELECT CASE WHEN true THEN true ELSE 1 END AS v": {
+  "error": "DATATYPE_MISMATCH"
+ },
+ "SELECT coalesce(true, 1.5) AS v": {
+  "error": "DATATYPE_MISMATCH"
+ },
+ "SELECT coalesce(i, 1.5) AS v, typeof(coalesce(i, 1.5)) AS t FROM kf_t": {
+  "rows": [
+   [
+    "Decimal('1.5')",
+    "'decimal(11,1)'"
+   ],
+   [
+    "Decimal('7.0')",
+    "'decimal(11,1)'"
+   ]
+  ]
+ }
+}

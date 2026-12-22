@@ -412,6 +412,7 @@ _FRAME = "kf_frame"
 # DuckDB writes a column's lambda back as (lambda x: ...); quoted text is matched first and kept
 # a variable is a name, or one in quotes as sql.duckdb_sql writes this PC's own, "=cast" (WR-385)
 _PAREN_LAMBDA = re.compile(r"""'(?:[^']|'')*'|"(?:[^"]|"")*"|\(lambda (?:[A-Za-z_]\w*|"[^"]+")(?:, (?:[A-Za-z_]\w*|"[^"]+"))*: """)
+_TWO_VARIABLE_LAMBDA = re.compile(r"""\(lambda (?:[A-Za-z_]\w*|"[^"]+"), """)
 _QUOTED_OR_PAREN = re.compile(r"""'(?:[^']|'')*'|"(?:[^"]|"")*"|[()]""")
 
 
@@ -467,9 +468,9 @@ def spark_decimal_columns(expressions: list[str], columns: list[tuple[str, str]]
     from sqlglot import parse_one
 
     from .sql import duckdb_sql
-    # DuckDB writes a lambda as (lambda x: ...) or (lambda x, i: ...), which sqlglot can't read in parentheses
-    # (F.median's cast to DOUBLE, WR-172; F.transform's index, WR-1053): written bare, it reads and writes back.
-    expressions = [_bare_lambdas(e) if "(lambda " in e else e for e in expressions]
+    # sqlglot misreads (lambda x, i: ...) in parentheses (F.transform's index, WR-1053) and F.median's cast to
+    # DOUBLE (WR-172): written bare, they read and write back. A one-variable lambda elsewhere reads as it is.
+    expressions = [_bare_lambdas(e) if intervals or _TWO_VARIABLE_LAMBDA.search(e) else e for e in expressions]
     try:
         statement = parse_one(f"SELECT {', '.join(expressions)} FROM {_FRAME}", read="duckdb")
         if not isinstance(statement, exp.Select) or len(statement.expressions) != len(expressions):

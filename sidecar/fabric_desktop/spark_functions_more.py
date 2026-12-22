@@ -424,11 +424,16 @@ _lambda_names = iter(range(1 << 62))
 _LAMBDA_SALT = secrets.token_hex(4)  # so a lambda variable never shadows a user's column named like fdl0
 
 
+_LAMBDA_VARARGS = ("{fn}()'s {arg} can't take *args or **kwargs, so nothing ran. PySpark stops on it too. Name each "
+                   "argument, such as lambda x, i: ...")
+
+
 def _lambda_arity(fn_name: str, arg: str, f: Any, allowed: tuple[int, ...]) -> int:
     if not callable(f):
         raise TypeError(_NOT_A_FUNCTION.format(fn=fn_name, arg=arg, value=f))
-    params = [p for p in inspect.signature(f).parameters.values()
-              if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD) and p.default is p.empty]
+    params = list(inspect.signature(f).parameters.values())  # every one, defaults too, as PySpark counts them
+    if any(p.kind in (p.VAR_POSITIONAL, p.VAR_KEYWORD) for p in params):
+        raise ValueError(_LAMBDA_VARARGS.format(fn=fn_name, arg=arg))
     if len(params) not in allowed:
         raise ValueError(_LAMBDA_ARGS.format(fn=fn_name, arg=arg, allowed=" or ".join(map(str, allowed)),
                                              given=len(params)))

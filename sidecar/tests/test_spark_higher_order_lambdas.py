@@ -149,3 +149,19 @@ def test_a_user_column_named_like_a_lambda_variable_is_not_shadowed(F, spark):
     frame = spark.sql("SELECT array(1, 2) AS a, 10 AS fdl0, 20 AS fdl1")
     got = frame.select(F.transform("a", lambda x: x + F.col("fdl0") + F.col("fdl1")).alias("r")).collect()
     assert got[0][0] == [31, 32]
+
+
+def test_a_parameter_with_a_default_counts_as_pyspark_counts_it(F, spark):
+    frame = spark.sql("SELECT array(1, 2, 3) AS a")
+    assert frame.select(F.transform("a", lambda x, y=3: x + y)).collect()[0][0] == [1, 3, 5]  # PySpark 4.0.1
+
+
+def test_varargs_lambda_is_refused_as_pyspark(F):
+    with pytest.raises(ValueError, match=r"can't take \*args or \*\*kwargs"):
+        F.transform("a", lambda *xs: xs[0])
+
+
+def test_nested_transforms_each_with_an_index(F, spark):
+    frame = spark.sql("SELECT array(array(1, 2), array(3)) AS n")
+    got = frame.select(F.transform("n", lambda r, i: F.transform(r, lambda x, j: x * 100 + i * 10 + j))).collect()
+    assert got[0][0] == [[100, 201], [310]]  # PySpark 4.0.1

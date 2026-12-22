@@ -1,4 +1,5 @@
-"""pyspark.sql.functions that DuckDB's Spark API doesn't have, written as the Spark SQL call each one is (WR-1051).
+"""pyspark.sql.functions that DuckDB's Spark API doesn't have, written as the Spark SQL call each one is (WR-1051, WR-1052;
+higher-order functions over a Python lambda, WR-1053).
 
 PySpark 3.5 and 4.0 build each of these as one call of a Spark SQL function of the same (or a listed) name over its
 arguments. Here the call goes through the same Spark SQL translation a ``spark.sql`` cell gets (spark_compat._call),
@@ -26,6 +27,7 @@ from duckdb.experimental.spark.sql.column import Column
 _Param = tuple[str, str, bool]  # name, kind, optional (None leaves it out)
 
 _C, _N, _L, _MANY = "c", "n", "l", "*c"
+_SCHEMA, _OPTIONS = "schema", "options"  # a DataType, DDL text or a Column (WR-1052); a dict of reader options
 
 
 def _p(name: str, kind: str = _C, optional: bool = False) -> _Param:
@@ -66,6 +68,11 @@ SPECS: dict[str, tuple[str, list[_Param]]] = {
     "to_number": ("to_number", [_p("col"), _p("format")]),
     "to_char": ("to_char", [_p("col"), _p("format")]),
     "to_varchar": ("to_varchar", [_p("col"), _p("format")]),
+    # JSON and CSV text (WR-1052)
+    "from_json": ("from_json", [_p("col"), _p("schema", _SCHEMA), _p("options", _OPTIONS, True)]),
+    "schema_of_json": ("schema_of_json", [_p("json", _L), _p("options", _OPTIONS, True)]),
+    "from_csv": ("from_csv", [_p("col"), _p("schema", _SCHEMA), _p("options", _OPTIONS, True)]),
+    "schema_of_csv": ("schema_of_csv", [_p("csv", _L), _p("options", _OPTIONS, True)]),
     # text
     "position": ("position", [_p("substr"), _p("str"), _p("start", _C, True)]),
     "replace": ("replace", [_p("src"), _p("search"), _p("replace", _C, True)]),
@@ -157,6 +164,44 @@ def _inline(value: Column) -> str | None:
     return text.upper() if text.isalpha() else text
 
 
+_NOT_CSV_SCHEMA = ("from_csv()'s schema takes DDL text such as 'a INT, b STRING' or a Column, and this call gives it "
+                   "{value!r}, so nothing ran. PySpark stops on it too ([NOT_COLUMN_OR_STR]). Write the schema as "
+                   "DDL text.")
+_NOT_SCHEMA = ("{fn}()'s schema takes a DataType (such as StructType), DDL text such as 'a INT, b STRING' or a "
+               "Column, and this call gives it {value!r}, so nothing ran. Spark stops on it too. Pass a StructType "
+               "or DDL text.")
+_NOT_OPTIONS = ("{fn}()'s options takes a dict of option names and values, and this call gives it {value!r}, so "
+                "nothing ran. Spark stops on it too. Pass a dict, such as {{'sep': ';'}}.")
+
+
+def _ddl(fn_name: str, data_type: Any) -> str:
+    """A DataType as Spark SQL DDL, struct field names quoted (PySpark sends Spark the schema's JSON instead;
+    Spark reads both the same)."""
+    from duckdb.experimental.spark.sql import types as T
+    if isinstance(data_type, T.StructType):
+        fields = ", ".join(f"`{f.name.replace('`', '``')}`: {_ddl(fn_name, f.dataType)}" for f in data_type.fields)
+        return f"STRUCT<{fields}>"
+    if isinstance(data_type, T.ArrayType):
+        return f"ARRAY<{_ddl(fn_name, data_type.elementType)}>"
+    if isinstance(data_type, T.MapType):
+        return f"MAP<{_ddl(fn_name, data_type.keyType)}, {_ddl(fn_name, data_type.valueType)}>"
+    if isinstance(data_type, T.DataType):
+        return str(data_type.simpleString())
+    raise TypeError(_NOT_SCHEMA.format(fn=fn_name, value=data_type))
+
+
+def _option_text(value: Any) -> str:
+    """An option's value as PySpark sends it (pyspark.sql.functions._options_to_str: True as 'true')."""
+    return str(value).lower() if isinstance(value, bool) else str(value)
+
+
+def _options(fn_name: str, options: Any) -> str:
+    if not isinstance(options, dict):
+        raise TypeError(_NOT_OPTIONS.format(fn=fn_name, value=options))
+    pairs = [_literal(str(k)) + ", " + _literal(_option_text(v)) for k, v in options.items()]
+    return f"map({', '.join(pairs)})"
+
+
 _INLINED_DOUBLE = re.compile(r"CAST\('([^']*)' AS DOUBLE\)")
 
 
@@ -176,7 +221,7 @@ _TOO_NESTED = ("F.{fn}: a window or aggregate argument nested this deeply is rea
 
 
 def _spark_call(text: str, cols: list[Any], shown_text: str | None = None, eager: bool = True,
-                fn_name: str | None = None) -> Column:
+                kept: frozenset[int] = frozenset(), fn_name: str | None = None) -> Column:
     """``text`` (Spark SQL with a hole, _HOLE, for each of ``cols``) as spark.sql reads it, named as Spark names
     ``shown_text`` (the same call with a double written as its digits).
 
@@ -187,7 +232,8 @@ def _spark_call(text: str, cols: list[Any], shown_text: str | None = None, eager
     (spark_builtins_sql._with_args), so nesting these functions grows the SQL linearly. Not when the call holds an
     aggregate, window or subquery (which can't go in a lambda; the column then goes in at each place, and a call
     whose SQL passes _PASTED_CAP that way stops by name), nor for a column that may stop the query when ``eager`` is
-    False (elt and the try_ functions, which may skip an argument or catch its error)."""
+    False (elt and the try_ functions, which may skip an argument or catch its error), nor for one in ``kept`` (a
+    lambda's body, which reads the lambda's variables, WR-1053)."""
     from sqlglot import exp
 
     from . import spark_builtins_sql, spark_compat
@@ -207,7 +253,7 @@ def _spark_call(text: str, cols: list[Any], shown_text: str | None = None, eager
     for i, col in enumerate(cols):
         place = f'"fj_{nonce}_{i}"'
         column = f"({spark_compat._col_sql(col)})"
-        if duck.count(place) > 1 and in_lambda and _bindable(column, eager):
+        if duck.count(place) > 1 and in_lambda and i not in kept and _bindable(column, eager):
             duck = duck.replace(place, f"kf_once{i}")
             duck = f"(LIST_TRANSFORM([{column}], LAMBDA kf_once{i} : {duck}))[1]"
         else:
@@ -281,6 +327,16 @@ def _make(fn_name: str, sql_name: str, params: list[_Param]) -> Callable[..., Co
                 continue
             if value is None and optional:
                 continue
+            if kind == _OPTIONS:
+                parts.append(_options(fn_name, value))
+                shown.append(parts[-1])
+                continue
+            if kind == _SCHEMA and fn_name == "from_csv" and not isinstance(value, (Column, str)):
+                raise TypeError(_NOT_CSV_SCHEMA.format(value=value))  # PySpark's from_csv takes no DataType
+            if kind == _SCHEMA and not isinstance(value, Column):
+                parts.append(_literal(value if isinstance(value, str) else _ddl(fn_name, value)))
+                shown.append(parts[-1])
+                continue
             if isinstance(value, Column) or (kind in (_C, _N) and isinstance(value, str)):
                 parts.append(hole(value))
                 shown.append(_as_shown(parts[-1]))
@@ -310,3 +366,142 @@ def _make(fn_name: str, sql_name: str, params: list[_Param]) -> Callable[..., Co
 def functions() -> dict[str, Callable[..., Column]]:
     """Each function in SPECS, by its PySpark name."""
     return {name: _make(name, sql_name, params) for name, (sql_name, params) in SPECS.items()}
+
+
+def higher_order(array_sort: Callable[..., Column]) -> dict[str, Callable[..., Column]]:
+    """Each function in HIGHER_ORDER, by its PySpark name. These replace DuckDB's own F.transform, which raises
+    NotImplementedError, and its array_sort, which stops on a comparator (``array_sort``: the one without)."""
+    from . import spark_compat
+    out = {name: _make_higher_order(name) for name in HIGHER_ORDER}
+    compared = out["array_sort"]
+    plain = array_sort if getattr(array_sort, "_fd_named", False) else spark_compat._function_named("array_sort", array_sort)
+
+    def sort(col: Any, comparator: Any = None) -> Column:
+        return plain(col) if comparator is None else compared(col, comparator)
+
+    sort.__name__ = sort.__qualname__ = "array_sort"
+    sort.__doc__ = array_sort.__doc__
+    sort._fd_named = True  # type: ignore[attr-defined]  # each form named as Spark names it
+    out["array_sort"] = sort
+    return out
+
+
+# Higher-order functions over a Python lambda (WR-1053): PySpark's F.transform(col, lambda x: ...) and the rest.
+# The lambda is called with a Column for each of its variables (a DuckDB lambda variable named fdl<n>_<salt>, shown in
+# the column's name as Spark shows a lambda variable, namedlambdavariable()); what it gives is the body. The call
+# goes through the Spark SQL translation as spark.sql's transform(col, x -> ...) does, with the body as a column.
+# Name: the Spark SQL function, then (number of the lambda's arguments allowed, in order).
+HIGHER_ORDER: dict[str, tuple[str, list[tuple[int, ...]]]] = {
+    "transform": ("transform", [(1, 2)]),
+    "filter": ("filter", [(1, 2)]),
+    "exists": ("exists", [(1,)]),
+    "forall": ("forall", [(1,)]),
+    "aggregate": ("aggregate", [(2,), (1,)]),
+    "reduce": ("reduce", [(2,), (1,)]),
+    "zip_with": ("zip_with", [(2,)]),
+    "transform_keys": ("transform_keys", [(2,)]),
+    "transform_values": ("transform_values", [(2,)]),
+    "map_filter": ("map_filter", [(2,)]),
+    "map_zip_with": ("map_zip_with", [(3,)]),
+    "array_sort": ("array_sort", [(2,)]),  # with a comparator; without one, the F.array_sort there was (higher_order)
+}
+# PySpark's parameters: the columns (and aggregate's initialValue) before the lambdas, then the lambdas.
+_HOF_PARAMS = {
+    "transform": (["col"], ["f"]), "filter": (["col"], ["f"]), "exists": (["col"], ["f"]),
+    "forall": (["col"], ["f"]), "aggregate": (["col", "initialValue"], ["merge", "finish"]),
+    "reduce": (["col", "initialValue"], ["merge", "finish"]), "zip_with": (["left", "right"], ["f"]),
+    "transform_keys": (["col"], ["f"]), "transform_values": (["col"], ["f"]), "map_filter": (["col"], ["f"]),
+    "map_zip_with": (["col1", "col2"], ["f"]),
+    "array_sort": (["col"], ["comparator"]),
+}
+_LAMBDA_ARGS = ("{fn}()'s {arg} takes a function of {allowed} argument(s), and this one takes {given}, so nothing "
+                "ran. Spark stops on it too.")
+_NOT_A_FUNCTION = ("{fn}()'s {arg} takes a Python function, such as lambda x: x + 1, and this call gives it "
+                   "{value!r}, so nothing ran.")
+_NOT_A_COLUMN_BODY = ("{fn}()'s {arg} must give a Column, built from its arguments with Column methods and F "
+                      "functions, and it gave {value!r}, so nothing ran. Spark stops on it too.")
+_lambda_names = iter(range(1 << 62))
+_LAMBDA_SALT = secrets.token_hex(4)  # so a lambda variable never shadows a user's column named like fdl0
+
+
+_LAMBDA_VARARGS = ("{fn}()'s {arg} can't take *args or **kwargs, so nothing ran. PySpark stops on it too. Name each "
+                   "argument, such as lambda x, i: ...")
+
+
+def _lambda_arity(fn_name: str, arg: str, f: Any, allowed: tuple[int, ...]) -> int:
+    if not callable(f):
+        raise TypeError(_NOT_A_FUNCTION.format(fn=fn_name, arg=arg, value=f))
+    params = list(inspect.signature(f).parameters.values())  # every one, defaults too, as PySpark counts them
+    if any(p.kind in (p.VAR_POSITIONAL, p.VAR_KEYWORD) for p in params):
+        raise ValueError(_LAMBDA_VARARGS.format(fn=fn_name, arg=arg))
+    if len(params) not in allowed:
+        raise ValueError(_LAMBDA_ARGS.format(fn=fn_name, arg=arg, allowed=" or ".join(map(str, allowed)),
+                                             given=len(params)))
+    return len(params)
+
+
+def _lambda(fn_name: str, arg: str, f: Any, allowed: tuple[int, ...], cols: list[Any]) -> tuple[str, str]:
+    """``f`` as a Spark SQL lambda over a hole for its body; and as Spark names it."""
+    from . import spark_compat
+    names = [f"fdl{next(_lambda_names)}_{_LAMBDA_SALT}" for _ in range(_lambda_arity(fn_name, arg, f, allowed))]
+    variables = []
+    for i, name in enumerate(names):
+        # transform's and filter's second variable is the element's 0-based position, an INT in Spark (DuckDB's
+        # lambda counts from 1, as a BIGINT)
+        indexed = i == 1 and fn_name in ("transform", "filter")
+        variable = spark_compat._sql(f"CAST({name} - 1 AS INTEGER)" if indexed else name)
+        variable._fd_name = "namedlambdavariable()"  # type: ignore[attr-defined]  # as Spark names one
+        variables.append(variable)
+    body = f(*variables)
+    if not isinstance(body, Column):
+        raise TypeError(_NOT_A_COLUMN_BODY.format(fn=fn_name, arg=arg, value=body))
+    cols.append(body)
+    hole = _HOLE.format(len(cols) - 1)
+    params = names[0] if len(names) == 1 else f"({', '.join(names)})"
+    shown = ", ".join(["{body}"] + ["namedlambdavariable()"] * len(names))
+    return f"{params} -> {hole}", f"lambdafunction({shown})"
+
+
+def _make_higher_order(fn_name: str) -> Callable[..., Column]:
+    sql_name, lambdas = HIGHER_ORDER[fn_name]
+    col_params, lambda_params = _HOF_PARAMS[fn_name]
+
+    def call(*args: Any, **kwargs: Any) -> Column:
+        from . import spark_compat
+        bound = signature.bind(*args, **kwargs)
+        cols: list[Any] = []
+        parts: list[str] = []
+        for name in col_params:
+            value = bound.arguments[name]
+            if not isinstance(value, (Column, str)):
+                raise TypeError(_NOT_COLUMN.format(fn=fn_name, arg=name, value=value))
+            cols.append(value)
+            parts.append(_HOLE.format(len(cols) - 1))
+        shown_lambdas = []
+        bodies: list[int] = []  # the columns that are a lambda's body
+        for name, allowed in zip(lambda_params, lambdas, strict=True):
+            f = bound.arguments.get(name)
+            if f is None:
+                continue  # aggregate's finish
+            text, shown = _lambda(fn_name, name, f, allowed, cols)
+            bodies.append(len(cols) - 1)
+            parts.append(text)
+            shown_lambdas.append((cols[-1], shown))
+        out = _spark_call(f"{sql_name}({', '.join(parts)})", cols, kept=frozenset(bodies))
+        # Spark's name: the arguments as Spark writes them, each lambda as lambdafunction(body, variables...)
+        named = [spark_compat._spark_text(bound.arguments[n]) for n in col_params]
+        named += [shown.replace("{body}", spark_compat._spark_text(body)) for body, shown in shown_lambdas]
+        if fn_name in ("aggregate", "reduce") and len(shown_lambdas) == 1:
+            named.append("lambdafunction(namedlambdavariable(), namedlambdavariable())")  # Spark's default finish
+        out._fd_name = f"{sql_name}({', '.join(named)})"  # type: ignore[attr-defined]
+        return out
+
+    signature = inspect.Signature(
+        [inspect.Parameter(n, inspect.Parameter.POSITIONAL_OR_KEYWORD) for n in col_params + lambda_params[:1]]
+        + [inspect.Parameter(n, inspect.Parameter.POSITIONAL_OR_KEYWORD, default=None) for n in lambda_params[1:]])
+    call.__name__ = fn_name
+    call.__qualname__ = fn_name
+    call.__signature__ = signature  # type: ignore[attr-defined]
+    call._fd_named = True  # type: ignore[attr-defined]
+    call.__doc__ = f"Spark's {fn_name}() over a Python lambda, run as Spark SQL's {sql_name}() runs on this PC (WR-1053)."
+    return call

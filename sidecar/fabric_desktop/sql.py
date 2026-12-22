@@ -1570,23 +1570,32 @@ def _from_json_schema(schema: exp.Expression) -> exp.DataType:
         raise ValueError("from_json's schema must be written out as text (such as 'a INT, b STRING') to run on "
                          "this PC, so nothing ran.")
     ddl = schema.name.strip()
-    try:
+    error: Exception | None = None
+    dtype, whole = None, False
+    # A type ('ARRAY<INT>') first, then a field list ('a INT'): 'map INT' reads as a type only in part (a field
+    # named map), so the field list is tried whenever the type doesn't take the whole text.
+    for text in (ddl, f"STRUCT<{ddl}>"):
         try:
-            text = ddl
-            dtype = exp.DataType.build(text, dialect="databricks")
-        except (ParseError, TokenError, ValueError):
-            text = f"STRUCT<{ddl}>"
-            dtype = exp.DataType.build(text, dialect="databricks")
-        whole = _ddl_signature(text) == _ddl_signature(dtype.sql("databricks")) and (
-            text == ddl or not _top_level_colon(ddl))  # Spark's field list is 'a INT', not 'a: INT'
-    except (ParseError, TokenError, ValueError) as exc:
-        raise ValueError(f"from_json's schema {ddl!r} couldn't be read here, so nothing ran.") from exc
+            built = exp.DataType.build(text, dialect="databricks")
+        except (ParseError, TokenError, ValueError) as exc:
+            error = error or exc
+            continue
+        dtype = dtype or built
+        if _ddl_signature(text) == _ddl_signature(built.sql("databricks")) and (
+                text == ddl or not _top_level_colon(ddl)):  # Spark's field list is 'a INT', not 'a: INT'
+            dtype, whole = built, True
+            break
+    if dtype is None:
+        raise ValueError(f"from_json's schema {ddl!r} couldn't be read here, so nothing ran.") from error
     if not whole and (dtype.this != _T.STRUCT or dtype.expressions):  # struct<> is refused for having no fields
         # sqlglot reads a struct's fields leniently: 'a INT, b' and 'a INT b INT' came back as just a, and the
         # rest was dropped without a word. Spark stops on such a schema (ParseException).
         raise ValueError(f"from_json's schema {ddl!r} isn't a schema Spark reads. Spark stops on it, so nothing "
                          "ran here either. Write each field as a name and a type, with commas between them, "
                          "such as 'a INT, b STRING'.")
+    for field in dtype.find_all(exp.ColumnDef):  # a field named map or struct reads back only when quoted
+        if isinstance(field.this, exp.Identifier):
+            field.this.set("quoted", True)
     return dtype
 
 

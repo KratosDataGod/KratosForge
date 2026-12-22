@@ -412,6 +412,7 @@ _FRAME = "kf_frame"
 # DuckDB writes a column's lambda back as (lambda x: ...); quoted text is matched first and kept
 # a variable is a name, or one in quotes as sql.duckdb_sql writes this PC's own, "=cast" (WR-385)
 _PAREN_LAMBDA = re.compile(r"""'(?:[^']|'')*'|"(?:[^"]|"")*"|\(lambda (?:[A-Za-z_]\w*|"[^"]+")(?:, (?:[A-Za-z_]\w*|"[^"]+"))*: """)
+_TWO_VARIABLE_LAMBDA = re.compile(r"""\(lambda (?:[A-Za-z_]\w*|"[^"]+"), """)
 _QUOTED_OR_PAREN = re.compile(r"""'(?:[^']|'')*'|"(?:[^"]|"")*"|[()]""")
 
 
@@ -469,6 +470,10 @@ def spark_decimal_columns(expressions: list[str], columns: list[tuple[str, str]]
     from .sql import duckdb_sql
     if intervals:  # F.median's cast to DOUBLE (WR-172) is written back as (lambda x: ...), which sqlglot can't read
         expressions = [_bare_lambdas(e) for e in expressions]
+    # A two-variable lambda (F.transform's index, WR-1053) doesn't survive sqlglot's read and write, in parentheses
+    # or bare: such a column keeps DuckDB's types, and NULL holds its place in the statement read here.
+    aside = {i for i, e in enumerate(expressions) if _TWO_VARIABLE_LAMBDA.search(e)}
+    expressions = ["NULL" if i in aside else e for i, e in enumerate(expressions)]
     try:
         statement = parse_one(f"SELECT {', '.join(expressions)} FROM {_FRAME}", read="duckdb")
         if not isinstance(statement, exp.Select) or len(statement.expressions) != len(expressions):
@@ -496,7 +501,7 @@ def spark_decimal_columns(expressions: list[str], columns: list[tuple[str, str]]
             return unchanged
         out = unchanged.copy()
         for i, (projection, was) in enumerate(zip(root.expressions, before, strict=True)):
-            if duckdb_sql(projection) != was:
+            if i not in aside and duckdb_sql(projection) != was:
                 named = isinstance(projection, exp.Alias)
                 out[i] = (duckdb_sql(projection.this if named else projection), projection.alias if named else None)
     except Refused:

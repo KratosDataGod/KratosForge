@@ -2903,6 +2903,8 @@ def install() -> None:
     for name, fn in spark_functions_more.functions().items():  # PySpark's functions DuckDB's API lacks (WR-1051)
         if not hasattr(F, name) and name not in FUNCTIONS:
             setattr(F, name, fn)
+    for name, fn in spark_functions_more.higher_order(F.array_sort).items():  # over a Python lambda (WR-1053)
+        setattr(F, name, fn)
     for name, fn in FUNCTIONS.items():
         if name in ("count", "substring", "concat", "initcap", "first", "last", "slice", "add_months",
                     "months_between", "element_at", "to_date", "to_timestamp", "ln", "log2", "pow", "factorial",

@@ -165,3 +165,14 @@ def test_nested_transforms_each_with_an_index(F, spark):
     frame = spark.sql("SELECT array(array(1, 2), array(3)) AS n")
     got = frame.select(F.transform("n", lambda r, i: F.transform(r, lambda x, j: x * 100 + i * 10 + j))).collect()
     assert got[0][0] == [[100, 201], [310]]  # PySpark 4.0.1
+
+
+@pytest.mark.parametrize(("make", "want"), [
+    (lambda F: F.transform("a", lambda x, i: x * 100 + i * 10), [100, 210, 320]),
+    (lambda F: F.filter("a", lambda x, i: x * 2 > i * 3), [1, 2]),
+])
+def test_an_index_in_arithmetic_beside_a_decimal_column(F, spark, make, want):
+    """A frame with a DECIMAL column runs Spark's decimal and int arithmetic rules over the select, which read the
+    two-variable lambda: it stopped with a parser error (Fifth's review)."""
+    frame = spark.sql("SELECT 1.5 AS d, array(1, 2, 3) AS a")
+    assert frame.select(make(F).alias("r")).collect()[0][0] == want  # PySpark 4.0.1's answers

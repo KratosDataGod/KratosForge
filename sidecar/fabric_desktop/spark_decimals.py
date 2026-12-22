@@ -467,8 +467,9 @@ def spark_decimal_columns(expressions: list[str], columns: list[tuple[str, str]]
     from sqlglot import parse_one
 
     from .sql import duckdb_sql
-    if intervals:  # F.median's cast to DOUBLE (WR-172) is written back as (lambda x: ...), which sqlglot can't read
-        expressions = [_bare_lambdas(e) for e in expressions]
+    # DuckDB writes a lambda as (lambda x: ...) or (lambda x, i: ...), which sqlglot can't read in parentheses
+    # (F.median's cast to DOUBLE, WR-172; F.transform's index, WR-1053): written bare, it reads and writes back.
+    expressions = [_bare_lambdas(e) if "(lambda " in e else e for e in expressions]
     try:
         statement = parse_one(f"SELECT {', '.join(expressions)} FROM {_FRAME}", read="duckdb")
         if not isinstance(statement, exp.Select) or len(statement.expressions) != len(expressions):

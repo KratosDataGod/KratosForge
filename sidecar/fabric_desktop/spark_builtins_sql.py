@@ -2323,6 +2323,9 @@ def _rewrite(statement: exp.Expression) -> exp.Expression:
         if replacement is not None:
             if node.meta.get("kf_complex_arg"):  # spark_complex._ARG: still a text cast's argument (WR-392)
                 replacement.meta["kf_complex_arg"] = True
+            if "kf_coerce" in node.meta and replacement.meta.get(_TEXT_KEY):  # spark_coercion._KEY: upper(s),
+                # lower(s), initcap(s) are still values of a set operation or call it types, as text (WR-1149)
+                replacement.meta["kf_coerce"] = node.meta["kf_coerce"]
             if _gives_double(node) and not replacement.meta.get("kf_complex_typed"):
                 # a DOUBLE in Spark, which sqlglot can't type once written out: ceil(rint(x)) is then Spark's
                 # BIGINT ceil of a double (spark_decimals), not DuckDB's DOUBLE one (WR-938)

@@ -570,9 +570,10 @@ class DuckDBSession(_SqlSession):
         self._con.execute("SET TimeZone = 'UTC'")
         try:
             return self._execute(code, request)
-        except duckdb.ConversionException as exc:
+        except (duckdb.ConversionException, OSError) as exc:
             # Databricks SQL runs with ANSI mode on: a CAST that can't be made stops it with Spark's error class
-            # (CAST_INVALID_INPUT, CAST_OVERFLOW) where DuckDB gives its own conversion error (WR-175)
+            # (CAST_INVALID_INPUT, CAST_OVERFLOW) where DuckDB gives its own conversion error (WR-175). DuckDB 2
+            # raises one met while its Arrow reader streams rows as pyarrow's OSError, with the same text
             from ..databricks_errors import spark_cast_error
             spark = spark_cast_error(str(exc)) if request.dialect == "databricks" else None
             if spark is None:

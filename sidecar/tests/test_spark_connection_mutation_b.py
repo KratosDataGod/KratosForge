@@ -49,6 +49,14 @@ def test_nothing_is_dropped_before_the_first_result():
     assert raw.calls == ["execute", "abort", "sql"]
 
 
+def test_a_second_execute_drops_the_first_ones_result():
+    raw = Recorded()
+    con = SessionConnection(raw)
+    con.execute("SELECT 1")
+    con.execute("SELECT 2")
+    assert raw.calls == ["execute", "abort", "execute"]
+
+
 def test_an_execute_result_is_dropped_once_before_the_next_call():
     raw = Recorded()
     con = SessionConnection(raw)

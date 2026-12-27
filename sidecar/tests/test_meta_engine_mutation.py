@@ -699,7 +699,8 @@ def test_a_dedupe_rule_never_keeps_a_nan_row_over_a_numbered_one(which, kept, ro
 @pytest.mark.parametrize("which, kept", [("newest", "fourth"), ("oldest", "first")])
 def test_a_dedupe_rule_keeps_the_same_row_of_a_tie_every_time(which, kept):
     """WR-681: on a tie newest keeps the tied row read last and oldest the one read first, run after run.
-    Many rows make an unstable sort's reordering show."""
+    This pins the documented tiebreak. Polars hasn't been seen to reorder ties even unasked, so the request
+    for a stable sort is held by test_a_dedupe_rule_asks_for_a_stable_sort."""
     names = ["first", "second", "third", "fourth"]
     filler = 5_000
     df = pl.DataFrame({"id": [1] * 4 + list(range(2, filler + 2)), "v": names + ["x"] * filler,

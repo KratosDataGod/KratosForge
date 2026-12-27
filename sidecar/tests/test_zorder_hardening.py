@@ -16,6 +16,7 @@ import pyarrow as pa
 import pytest
 from deltalake import DeltaTable, write_deltalake
 
+from fabric_desktop import delta_history
 from fabric_desktop import lakehouse
 from tests.test_spark_writer import lake  # noqa: F401 - a fixture
 
@@ -226,7 +227,7 @@ def test_time_travel_to_the_version_before_zorder_reads_the_same_rows(allowed):
         assert DeltaTable(uri, version=v).to_pyarrow_table().sort_by("id").equals(rows), v
     old = DeltaTable(uri, version=before)
     assert len(old.file_uris()) == 5 and len(DeltaTable(uri).file_uris()) == 1
-    history = DeltaTable(uri).history(2)
+    history = delta_history.history(DeltaTable(uri), 2)
     assert [h["operation"] for h in history] == ["OPTIMIZE", "OPTIMIZE"]
     assert all(h["operationMetrics"]["plannerStrategy"] == "zOrder" for h in history)
 

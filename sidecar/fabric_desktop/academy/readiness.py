@@ -228,7 +228,7 @@ def report(r: dict[str, Any], title: str, today: str) -> str:
 def next_exercises(objective_states: list[dict[str, Any]], pack_id: str = "dp-700", limit: int = 3) -> list[dict[str, Any]]:
     """Published exercises for objectives not yet shown: the domain with the fewest shown first, then in
     published order, skipping exercises already passed."""
-    live = {e["id"]: e for e in exercises.exercises(pack_id, include_drafts=False)}
+    live = {e["id"]: e for e in exercises.exercises(pack_id, include_drafts=False) if e.get("extra") is not True}
     shown_by_domain: dict[str, int] = {}
     for x in objective_states:
         shown_by_domain[x["domain"]] = shown_by_domain.get(x["domain"], 0) + (x["state"] == "shown")

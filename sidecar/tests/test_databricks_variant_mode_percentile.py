@@ -67,3 +67,30 @@ def test_a_variant_grouped_or_ordered_by_an_aggregate_stops_by_name(session, cod
 ])
 def test_a_cast_variant_or_another_value_runs(session, code, want):
     assert _run(session, code) == want
+
+
+@pytest.mark.parametrize(("code", "stop"), [
+    # WR-358: Spark's cast to DOUBLE before these let DuckDB answer from the JSON value, where Databricks refuses
+    ("SELECT median(v) FROM t", "median() can't order"),
+    ("SELECT median(s.a) FROM t", "median() can't order"),
+    ("SELECT median(v) OVER (PARTITION BY n % 2) FROM t", "median() can't order"),
+    ("SELECT percentile(v, 0.5) FROM t", "percentile() can't order"),
+    ("SELECT percentile(v, array(0.25, 0.75)) FROM t", "percentile() can't order"),
+    ("SELECT percentile(coalesce(v, v), 0.5) FROM t", "percentile() can't order"),
+    ("SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY v) FROM t", "percentile_cont() WITHIN GROUP can't order"),
+    ("SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY v DESC) FROM t", "percentile_cont() WITHIN GROUP can't order"),
+])
+def test_a_variant_averaged_by_a_percentile_stops_by_name(session, code, stop):
+    assert f"{stop} a VARIANT value on this PC" in _run(session, code)
+
+
+@pytest.mark.parametrize(("code", "want"), [
+    ("SELECT median(v::double) FROM t", [[10.0]]),  # the query's own cast to DOUBLE: a number
+    ("SELECT median(v::int) FROM t", [[10.0]]),
+    ("SELECT percentile(v::double, 0.5) FROM t", [[10.0]]),
+    ("SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY v::double) FROM t", [[10.0]]),
+    ("SELECT median(n), percentile(n, 0.5) FROM t", [[2.5, 2.5]]),
+])
+def test_a_percentile_of_a_cast_variant_or_a_number_runs(session, code, want):
+    assert _run(session, code) == want
+

@@ -1,0 +1,147 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "settings.json",
+  "reset": "Reset puts the original settings.json back.",
+  "id": "E27",
+  "title": "Tune shuffle partitions, parallelism and the broadcast threshold, then re-measure",
+  "objectives": [
+    "3.5"
+  ],
+  "mode": "challenge",
+  "minutes": 25,
+  "difficulty": 2,
+  "prerequisites": [
+    "E22",
+    "E53"
+  ],
+  "objective_text": "Understand the basic tuning parameters (spark.sql.shuffle.partitions, spark.default.parallelism, spark.sql.autoBroadcastJoinThreshold) and re-measure the performance.",
+  "scenario": "nightly_sales_agg now takes 38 minutes. Its aggregation stage shuffles 600 GB through 200 partitions and spills 1.4 TB to disk, and a 48 MB promotions table is joined with a shuffle. A previous engineer set spark.default.parallelism to 4000 to 'add parallelism' and turned partition coalescing off. Fix the settings and plan how you'll prove the change worked.",
+  "engine_label": "A model of a job's Spark settings, checked on this PC",
+  "verifies": [
+    "Your settings give the aggregation enough shuffle partitions to stop spilling, keep adaptive query execution's partition coalescing on, broadcast the 48 MB table but not the 2.6 GB one, drop a setting that only applies to RDDs, and name the baseline run and the stage metrics to compare, as the Spark and Databricks docs describe, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That the job runs faster with these settings: nothing runs here, so there's no second measurement.",
+    "spark.sql.shuffle.partitions set to auto, which Databricks recommends; this exercise asks for a number so you can check the arithmetic.",
+    "Driver and executor memory sizes, which the same objective covers and E58 practises."
+  ],
+  "expected": {
+    "description": "spark.sql.shuffle.partitions between 2400 and 20000; coalescing and skew join on; spark.default.parallelism removed; autoBroadcastJoinThreshold from 48 MB to 1 GB; re-measure against run 7731 on Spill (Disk), Shuffle Read Size / Records and Duration."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "pass": "The aggregation gets enough shuffle partitions to keep each one small.",
+      "fail": "The shuffle still has too few partitions for 600 GB, or far too many.",
+      "rules": [
+        {
+          "path": "spark.sql.shuffle.partitions",
+          "min": 2400,
+          "max": 20000,
+          "why": "614,400 MB over 200 partitions is 3 GB a task, which is why it spilled. The team's rule is at most 256 MB a partition before coalescing: at least 2,400."
+        },
+        {
+          "path": "spark.sql.adaptive.coalescePartitions.enabled",
+          "equals": true,
+          "why": "With coalescing on, adaptive query execution merges small partitions after the shuffle, so a high partition count doesn't leave thousands of tiny tasks on smaller nights."
+        },
+        {
+          "path": "spark.sql.adaptive.skewJoin.enabled",
+          "equals": true,
+          "why": "Skew join handling was right; leave it on."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "spark.default.parallelism is gone: it doesn't affect DataFrame shuffles.",
+      "fail": "spark.default.parallelism is still set, as if it controlled this job's shuffles.",
+      "rules": [
+        {
+          "path": "spark.default",
+          "absent": true,
+          "why": "spark.default.parallelism is the default number of partitions for RDD operations such as reduceByKey and parallelize. DataFrame and SQL shuffles use spark.sql.shuffle.partitions."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "The 48 MB table is broadcast and the 2.6 GB table isn't.",
+      "fail": "The broadcast threshold leaves promotions shuffled, or lets customers be broadcast.",
+      "rules": [
+        {
+          "path": "spark.sql.autoBroadcastJoinThreshold",
+          "min": 50331648,
+          "max": 1073741824,
+          "why": "The threshold is the largest size, in bytes, that is broadcast. promotions is 48 MB; customers is 2.6 GB and must stay a sort merge join."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "You'll re-measure against the baseline run, on the metrics the change should move.",
+      "fail": "The plan to re-measure is missing the baseline run or the metric that showed the problem.",
+      "rules": [
+        {
+          "path": "remeasure.compare_with_run",
+          "equals": 7731,
+          "why": "Compare the new run with the run the metrics came from, on the same stage."
+        },
+        {
+          "path": "remeasure.metrics",
+          "contains": "Spill (Disk)",
+          "why": "Spill is what more partitions should remove; check it went to zero."
+        },
+        {
+          "path": "remeasure.metrics",
+          "contains": "Shuffle Read Size / Records",
+          "why": "The per-task shuffle read in Summary Metrics shows whether partitions are now small."
+        },
+        {
+          "path": "remeasure.metrics",
+          "contains": "Duration"
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "The measured baseline is as it was.",
+      "fail": "The answer changed the measured numbers; tune the settings, not the evidence.",
+      "rules": [
+        {
+          "path": "measured.aggregate_stage.shuffle_read_mb",
+          "equals": 614400
+        },
+        {
+          "path": "measured.aggregate_stage.spill_disk_mb",
+          "equals": 1433600
+        },
+        {
+          "path": "measured.promotions_join.promotions_mb",
+          "equals": 48
+        }
+      ]
+    }
+  ],
+  "explanation": "spark.sql.shuffle.partitions sets how many partitions a DataFrame or SQL shuffle produces; the default is 200. This aggregation shuffles 600 GB, so 200 partitions means about 3 GB a task, far more than fits in execution memory, and the stage spilled 1.4 TB to disk. Thousands of partitions keep each task small. Adaptive query execution coalesces partitions after the shuffle toward spark.sql.adaptive.advisoryPartitionSizeInBytes (64MB by default), so a high count doesn't hurt smaller nights, but only while coalescing is on, and someone had turned it off. spark.default.parallelism looks like the right knob but it only sets the default partitions for RDD operations, so it did nothing for this job. spark.sql.autoBroadcastJoinThreshold is a size in bytes, 10 MB by default; at 48 MB or more, the promotions join becomes a broadcast join with no shuffle of orders, while the 2.6 GB customers table must stay a sort merge join. After any change, re-measure: run the job again and compare the same stage with the baseline run's spill, per-task shuffle read and duration. On Databricks you can also set spark.sql.shuffle.partitions to auto and let Spark choose the number from the plan and the input size.",
+  "remediation": [
+    "https://docs.databricks.com/aws/en/optimizations/aqe",
+    "https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/long-spark-stage-page",
+    "https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/long-spark-stage-io"
+  ],
+  "hints": [
+    "Divide the stage's shuffle read by the number of shuffle partitions. Is 3 GB a task small enough to fit in memory?",
+    "spark.default.parallelism only sets partitions for RDD operations. A DataFrame groupBy or join uses spark.sql.shuffle.partitions.",
+    "A high partition count is safe when adaptive query execution can coalesce small partitions after the shuffle. Is that switched on?",
+    "The broadcast threshold is in bytes: 48 MB is 50331648. Pick a value at least that big and far below customers.",
+    "Re-measure the same stage against run 7731: did spill go to zero, and is the per-task shuffle read smaller?"
+  ],
+  "cleanup": "Remove the exercise's workspace folder. Nothing was created outside it."
+}

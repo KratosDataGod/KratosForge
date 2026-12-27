@@ -1,0 +1,45 @@
+{
+  "about": "The expectations on orders_silver, and your prediction of what tonight's update will report. Each expectation is {name, constraint, action}; action is warn, drop or fail. Write constraints exactly as the data team's rules give them.",
+  "dataset": "main.sales.orders_silver",
+  "expectations": [
+    {
+      "name": "valid_order_id",
+      "constraint": "order_id IS NOT NULL",
+      "action": "fail"
+    },
+    {
+      "name": "positive_amount",
+      "constraint": "amount > 0",
+      "action": "drop"
+    },
+    {
+      "name": "known_currency",
+      "constraint": "currency IN ('EUR', 'USD', 'GBP')",
+      "action": "drop"
+    },
+    {
+      "name": "has_email",
+      "constraint": "email IS NOT NULL",
+      "action": "warn"
+    }
+  ],
+  "tonights_batch": {
+    "rows_in": 10000,
+    "order_id_null": 0,
+    "amount_not_positive": 120,
+    "currency_unknown": 45,
+    "both_amount_and_currency_bad": 30,
+    "email_null": 300,
+    "note": "The 300 rows with no email are all otherwise valid."
+  },
+  "predicted": {
+    "rows_written": 9835,
+    "rows_dropped": 165,
+    "update_succeeds": true,
+    "has_email_failed_records": 300
+  },
+  "if_one_order_id_were_null": {
+    "update_succeeds": false,
+    "rows_written": 0
+  }
+}

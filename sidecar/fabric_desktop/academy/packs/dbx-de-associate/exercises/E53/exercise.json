@@ -1,0 +1,67 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "duckdb_lab",
+  "engine_label": "Recorded Spark stage metrics, queried with DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "findings.sql",
+  "datasets": [],
+  "parity": null,
+  "id": "E53",
+  "title": "Read stage metrics: skew, shuffle and spill",
+  "objectives": [
+    "6.3"
+  ],
+  "objective_text": "Identify common performance bottlenecks such as data skew, shuffling, and disk spilling by interpreting stage-level metrics in the Spark UI.",
+  "scenario": "Last night's nightly_orders run took 25 minutes instead of 10. Someone copied the stage metrics from the Spark UI into a table before the cluster was deleted. Before anyone changes a setting, the team wants a short list of the stages worth a closer look, and what each one shows: skew, spill, a heavy shuffle, or more than one of these.",
+  "minutes": 25,
+  "mode": "guided",
+  "difficulty": 2,
+  "verifies": [
+    "Your query flags skew, spill and heavy shuffle on recorded stage metrics with the rules from the Spark UI guide in the Databricks documentation, keeps only the long stages and orders them longest first, checked by running it with DuckDB on this PC.",
+    "The stage_metrics table is as it was: the answer reads the metrics, it doesn't change them."
+  ],
+  "does_not_verify": [
+    "Reading a live Spark UI: the metrics are a recording of one run, already copied into a table.",
+    "That a change you'd make, such as more shuffle partitions or a salted key, makes the job faster: nothing runs on Spark here."
+  ],
+  "expected": {
+    "description": "Columns stage_id, duration_s, skewed, spilled, heavy_shuffle, max_vs_p75. Five stages that ran 60 seconds or more with at least one finding, longest first."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "ordered": true,
+      "pass": "Your list of stages and findings matches the answer.",
+      "fail": "Your list of stages or findings doesn't match. Check the skew rule (which percentile, and 'or more'), both directions of shuffle, the 60-second cut-off and the order."
+    },
+    {
+      "kind": "unchanged",
+      "tables": [
+        "stage_metrics"
+      ],
+      "pass": "The recorded metrics are untouched.",
+      "fail": "The answer changed stage_metrics. Read the metrics; don't edit them."
+    }
+  ],
+  "hints": [
+    "Start with skew. The Spark UI guide compares the Max task duration with the 75th percentile, not with the median.",
+    "50% or more longer means task_max_s >= 1.5 * task_p75_s. Stage 4 sits exactly on the line, and it counts.",
+    "A stage can shuffle heavily by reading shuffle data, by writing it, or both. Check shuffle_read_mb and shuffle_write_mb.",
+    "Filter with WHERE duration_s >= 60 and at least one finding, then ORDER BY duration_s DESC."
+  ],
+  "explanation": "The Spark UI guide starts from the longest stages, then looks at each one's Summary Metrics. If the Max task duration is 50% or more above the 75th percentile, a few tasks are doing far more work than the rest: that's skew. Stage 3, the join, has a slowest task 20 times the 75th percentile, and it also spilled to disk and read 20 GB of shuffle data: it's where to look first. Stage 5 spilled without skew, so it needs more memory per task or smaller partitions, not a fix for one hot key. Stages 1 and 7 move a lot of data through the shuffle; stage 7 only writes it, which is why a check on shuffle read alone misses it. Comparing with the median would wrongly call stage 5 skewed: the 75th percentile is the guide's yardstick because it ignores the normal spread of the faster half of the tasks.",
+  "remediation": [
+    "https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/",
+    "https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/long-spark-stage-page",
+    "https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/long-spark-stage-io"
+  ],
+  "reset": "Reset rebuilds stage_metrics from setup.sql and puts the starter query back.",
+  "cleanup": "Remove the exercise's workspace folder. Nothing was created outside it.",
+  "review_notes": [
+    "result_matches reads the answer's last SELECT, so an answer could type the five rows as literals; unchanged protects the table. The same limit DP-700 E12 notes."
+  ]
+}

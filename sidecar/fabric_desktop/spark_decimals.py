@@ -713,7 +713,9 @@ def _rewrite(node: exp.Expr, typed: dict[int, tuple[int, int] | tuple[str, int]]
     if isinstance(node, exp.IntDiv):
         return _integral_divide(node, left, right, a, b, ansi)
     if a[0] == "int" and b[0] == "int":
-        return None if ansi else _whole_wrapped(node, left, right, a, b)
+        # with ANSI off, where a sum doesn't wrap around (inside try_add, or a filter) it is still widened
+        return _whole_widened(node, left, right, a, b) if ansi else (
+            _whole_wrapped(node, left, right, a, b) or _whole_widened(node, left, right, a, b))
     (p1, s1), (p2, s2) = _operand(a), _operand(b)
     if isinstance(node, (exp.Mod, exp.Case)):  # % and pmod: Spark's Remainder rule
         scale = max(s1, s2)
@@ -830,6 +832,29 @@ def _whole_wrapped(
         f"AS {duck_type})"
     )
     return _with_args(text, [left, right]), node, ("int", rank)
+
+
+def _whole_widened(
+    node: exp.Expr,
+    left: exp.Expr,
+    right: exp.Expr,
+    a: tuple[int, int] | tuple[str, int],
+    b: tuple[int, int] | tuple[str, int],
+) -> tuple[exp.Expr, exp.Expr, tuple[str, int]] | None:
+    """``+``, ``-`` and ``*`` of two whole numbers of different Spark types, with ANSI mode on (or off where they
+    don't wrap around: try_add, try_multiply, a filter): in the wider type,
+    as Spark computes them. DuckDB sizes a whole-number literal to the other side, so a TINYINT plus 1 stayed a
+    TINYINT and CAST(127 AS TINYINT) * 3 stopped with DuckDB's overflow, where Spark's int literal makes it an INT
+    (381) (WR-1088). Two values of one type keep DuckDB's own, which stops on an overflow as Spark does."""
+    if not isinstance(node, (exp.Add, exp.Sub, exp.Mul)):
+        return None
+    ranks = (_whole_rank(left, a), _whole_rank(right, b))
+    if None in ranks or ranks[0] == ranks[1]:
+        return None
+    duck_type = _WHOLE[max(r for r in ranks if r is not None)][0]
+    op = "*" if isinstance(node, exp.Mul) else "+" if isinstance(node, exp.Add) else "-"
+    return (_with_args(f"CAST(fj_arg0 AS {duck_type}) {op} CAST(fj_arg1 AS {duck_type})", [left, right]), node,
+            ("int", max(r for r in ranks if r is not None)))
 
 
 def _integral_divide(node: exp.Expr, left: exp.Expr, right: exp.Expr, a: tuple[int, int] | tuple[str, int],

@@ -55,7 +55,7 @@ import datetime as dt
 import json
 import time
 import uuid
-from typing import Any, Callable
+from typing import Any, Callable, Collection
 
 KEY = "incidents/incidents.json"
 CONTRACT = 1
@@ -212,16 +212,19 @@ class IncidentLog:
         raise Conflict("The incident list kept changing while it was being updated; try again.")
 
     def sync(self, signals: builtins.list[dict[str, Any]], *, evaluated: bool | set[str] | frozenset[str],
-             by: str) -> builtins.list[dict[str, Any]]:
+             by: str, unseen: Collection[str] = ()) -> builtins.list[dict[str, Any]]:
         """Bring the document in line with what an evaluation saw.
 
         ``signals`` are the problems seen now ({kind, workload, name, title, text, evidence,
         evidence_id}). ``evaluated`` says whether the environment could be read: when it couldn't,
         nothing is resolved as recovered. It can also be the set of kinds that were evaluated, so a
-        source that couldn't be read (the agent records, say) doesn't recover its incidents. Returns the changes this write made, each
+        source that couldn't be read (the agent records, say) doesn't recover its incidents. ``unseen``
+        are workloads the evaluation read no run of (evaluate.unseen): no evidence isn't recovery, so
+        their incidents stay as they are. Returns the changes this write made, each
         {"change": "opened" | "reopened" | "recovered", "incident": ...}, for notifying."""
         now = _iso(self.clock())
         checked = (lambda kind: evaluated) if isinstance(evaluated, bool) else (lambda kind: kind in evaluated)
+        unseen = frozenset(unseen)
 
         def apply(doc: dict[str, Any]) -> list[dict[str, Any]] | None:
             changes: list[dict[str, Any]] = []
@@ -267,7 +270,7 @@ class IncidentLog:
                 by_key[key] = inc
                 changes.append({"change": "reopened" if cur else "opened", "incident": inc})
             for key, inc in by_key.items():
-                if key in seen or inc["state"] not in ACTIVE or inc["kind"] == "reported":
+                if key in seen or inc["state"] not in ACTIVE or inc["kind"] == "reported" or inc.get("workload") in unseen:
                     continue
                 # A telemetry incident clears once the environment reads again; a workload one
                 # recovers only after an evaluation that could read the environment.

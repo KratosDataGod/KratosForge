@@ -96,6 +96,17 @@ def test_secret_is_refused_so_its_value_never_lands_in_a_result():
         ro.check_statement("SELECT secret('scope', 'key') AS s")
 
 
+def test_secret_is_refused_when_sqlglot_reads_it_as_an_unknown_function(monkeypatch):
+    """WR-1092: a sqlglot without exp.Secret keeps secret() as Anonymous; it's still refused."""
+    from sqlglot import exp
+    from sqlglot.dialects.databricks import Databricks
+    monkeypatch.delattr(exp, "Secret", raising=False)
+    monkeypatch.setattr(Databricks.Parser, "FUNCTIONS",
+                        {k: v for k, v in Databricks.Parser.FUNCTIONS.items() if k != "SECRET"})
+    with pytest.raises(Unsupported, match="secret's value"):
+        ro.check_statement("SELECT SECRET('scope', 'key') AS s")
+
+
 @pytest.mark.parametrize("sql", ["WITH a AS (INSERT INTO t VALUES (1)) SELECT 1",
                                  "WITH a AS (SELECT 1), b AS (DELETE FROM t RETURNING *) SELECT * FROM a"])
 def test_a_write_nested_inside_a_query_is_refused(sql):
@@ -103,9 +114,10 @@ def test_a_write_nested_inside_a_query_is_refused(sql):
         ro.check_statement(sql)
 
 
-@pytest.mark.parametrize("sql", ["SELECT * FROM t FOR UPDATE", "SELECT * FROM t FOR SHARE"])
-def test_row_locks_are_refused(sql):
-    with pytest.raises(Unsupported, match="FOR UPDATE"):
+@pytest.mark.parametrize("sql, name", [("SELECT * FROM t FOR UPDATE", "FOR UPDATE"),
+                                       ("SELECT * FROM t FOR SHARE", "FOR SHARE")])
+def test_row_locks_are_refused_by_their_own_name(sql, name):
+    with pytest.raises(Unsupported, match=name):
         ro.check_statement(sql)
 
 

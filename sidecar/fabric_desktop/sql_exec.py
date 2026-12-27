@@ -212,6 +212,7 @@ class Execution:
     timer: AwakeTimer | None = field(default=None, repr=False)
     reader: threading.Thread | None = field(default=None, repr=False)  # follows the run; writes the audit line
     stop_reason: str = ""  # "cancel" or "timeout" once the engine ended the process
+    cancel_sent: bool = False  # a platform run's session took the Stop (platform_sql_service watches for one it missed)
     time_limit_s: float = 0.0
     time_limit_from: str = ""  # "sql" (Settings › SQL), "policy" (the organization's); local also "caller" or "project"
     target: str = "lakehouse"  # or "local": a local data project's database
@@ -548,8 +549,9 @@ class SqlExecutions:
         session = run.session
         if session is not None:
             try:
-                session.cancel()
+                run.cancel_sent = bool(session.cancel())
             except Exception as exc:  # noqa: BLE001 - the run reports how it ended either way
+                run.cancel_sent = True  # the warehouse answered; asking again won't help
                 print(f"sql: couldn't cancel on the warehouse: {type(exc).__name__}", file=sys.stderr)
 
     def _run_platform(self, run: Execution) -> None:

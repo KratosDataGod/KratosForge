@@ -91,20 +91,29 @@ def check_statement(text: str) -> None:
         raise _refused(type(tree).__name__.upper() if name in ("WITH", "FROM", "This statement") else name)
     if isinstance(tree, exp.Select) and tree.args.get("into"):
         raise _refused("SELECT ... INTO")
-    if tree.args.get("locks"):
-        raise _refused("SELECT ... FOR UPDATE")
+    locks = tree.args.get("locks")
+    if locks:
+        raise _refused("SELECT ... FOR UPDATE" if any(lock.args.get("update") for lock in locks)
+                       else "SELECT ... FOR SHARE")
     inner = tree.find(*_writes())
     if inner is not None:
         raise _refused(f"A query holding {type(inner).__name__.upper()}")
     for f in tree.find_all(exp.Anonymous):
-        does = _OUTSIDE_FUNCTIONS.get(str(f.name).upper())
+        name = str(f.name).upper()
+        if name == "SECRET":  # a sqlglot without exp.Secret reads secret() as an unknown function
+            raise _secret_refused()
+        does = _OUTSIDE_FUNCTIONS.get(name)
         if does:
             raise Unsupported(f"{str(f.name).lower()} {does}, so KratosForge doesn't send it from here. "
                               "Run it in Databricks.")
     secret = getattr(exp, "Secret", None)
     if secret is not None and tree.find(secret) is not None:
-        raise Unsupported("secret puts a secret's value in the result, so KratosForge doesn't send it from here. "
-                          "Run it in Databricks.")
+        raise _secret_refused()
+
+
+def _secret_refused() -> Unsupported:
+    return Unsupported("secret puts a secret's value in the result, so KratosForge doesn't send it from here. "
+                       "Run it in Databricks.")
 
 
 def read_only_statements(code: str) -> list[str]:

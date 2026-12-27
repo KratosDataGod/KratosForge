@@ -285,6 +285,50 @@ def test_a_stop_while_the_session_opens_sends_nothing(tmp_path: Any) -> None:
     assert posts(svc.ws) == [], "no statement reached the warehouse"
 
 
+def test_a_stop_just_before_execute_still_cancels_on_the_warehouse(tmp_path: Any) -> None:
+    """WR-1092: a Stop that lands after the opening check but before the cell starts reaches a session with
+    nothing running, which ignores it; it's sent again once the statement runs, so it doesn't run on."""
+    ws = FakeWorkspace(polls=10_000)
+    ws.on_poll = lambda: time.sleep(0.005)
+    svc = Svc(tmp_path, DBX_CONN, ws=ws)
+    adapter = svc._engine_adapter("databricks-sql")
+    opened = adapter.open_session
+    ignored: list[bool] = []
+
+    def open_session(*a: Any, **k: Any) -> Any:
+        session = opened(*a, **k)
+        execute = session.execute
+
+        def stop_then_execute(*ea: Any, **ek: Any) -> Any:
+            for run in list(svc.sql_runs._runs.values()):
+                svc.sql_runs.cancel(run.id)
+                ignored.append(run.cancel_sent)
+            return execute(*ea, **ek)
+        session.execute = stop_then_execute
+        return session
+    adapter.open_session = open_session
+    svc._engine_adapter = lambda engine_id: adapter  # type: ignore[method-assign]
+    out = svc.platform_sql_start("profile:team:dev", "SELECT 1", confirmed=True)
+    status = wait(svc, out["run"]["id"])
+    assert ignored == [False], "the first Stop found no cell running"
+    assert status["state"] == "cancelled" and ws.cancelled == ["s1"], "the statement was cancelled on the warehouse"
+    assert ws.n < 100, "it didn't poll on to the end"
+
+
+def test_a_stop_while_running_is_sent_once(tmp_path: Any) -> None:
+    ws = FakeWorkspace(polls=10_000)
+    ws.on_poll = lambda: time.sleep(0.005)
+    svc = Svc(tmp_path, DBX_CONN, ws=ws)
+    out = svc.platform_sql_start("profile:team:dev", "SELECT 1", confirmed=True)
+    for _ in range(400):
+        if ws.n:
+            break
+        time.sleep(0.01)
+    svc.sql_runs.cancel(out["run"]["id"])
+    time.sleep(0.3)  # the watcher looks a few times
+    assert wait(svc, out["run"]["id"])["state"] == "cancelled" and ws.cancelled == ["s1"]
+
+
 def test_a_warehouse_state_that_cant_be_read_still_asks(tmp_path: Any) -> None:
     svc = Svc(tmp_path, DBX_CONN)
 

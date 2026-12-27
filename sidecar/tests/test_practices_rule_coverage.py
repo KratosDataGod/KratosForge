@@ -175,3 +175,31 @@ def test_dm002_key_names(column, expected):
 ])
 def test_sq005_a_function_from_names_no_table(query, expected):
     assert sql(query) == expected
+
+
+# WR-1273: NB012: except ...: continue drops the error just as pass does, skipping the item without a trace.
+@pytest.mark.parametrize("source, expected", [
+    ("for d in days:\n    try:\n        load(d)\n    except Exception:\n        continue", ["NB012"]),
+    ("while True:\n    try:\n        load()\n    except ValueError:\n        continue", ["NB012"]),
+    ("for d in days:\n    try:\n        load(d)\n    except Exception as e:\n        log.warning(e)\n        continue", []),
+    ("for d in days:\n    try:\n        load(d)\n    except Exception:\n        break", []),
+])
+def test_nb012_except_continue_ignores_the_error(source, expected):
+    assert nb(source) == expected
+
+
+# WR-1274: SQ006 reads a comma after a JOIN's ON as another table, and the commas of FOR JSON/XML, WINDOW,
+# LATERAL VIEW and LIMIT as no join at all.
+@pytest.mark.parametrize("query, expected", [
+    ("SELECT a FROM dbo.t1 JOIN dbo.t2 ON t1.k = t2.k, dbo.t3", ["SQ006"]),
+    ("SELECT a FROM dbo.t1 JOIN dbo.t2 ON t1.k = t2.k, dbo.t3 WHERE t3.k = t1.k", []),
+    ("SELECT a FROM dbo.t FOR JSON PATH, ROOT('x')", []),
+    ("SELECT a FROM dbo.t FOR XML PATH('r'), TYPE", []),
+    ("SELECT a FROM dbo.t JOIN dbo.u ON t.k = u.k FOR JSON PATH, INCLUDE_NULL_VALUES", []),
+    ("SELECT a FROM dbo.t WINDOW w AS (PARTITION BY a), w2 AS (ORDER BY b)", []),
+    ("SELECT k, v FROM dbo.t LATERAL VIEW explode(m) x AS k, v", []),
+    ("SELECT a FROM dbo.t LIMIT 5, 10", []),
+    ("SELECT a FROM dbo.a, dbo.b FOR JSON PATH", ["SQ006"]),
+])
+def test_sq006_commas_after_the_from_list(query, expected):
+    assert [r for r in sql(query) if r == "SQ006"] == expected

@@ -60,7 +60,7 @@ RULES: tuple[Rule, ...] = (
     Rule("NB011", "Info", "Performance", "count() called again and again on one DataFrame",
          "Each count() runs the whole query again. Keep the count in a variable, or cache the DataFrame."),
     Rule("NB012", "Warning", "Reliability", "Error caught and ignored",
-         "except ...: pass hides failures, so a run looks fine when it isn't. Log the error, or let it fail."),
+         "except ...: pass (or continue) hides failures, so a run looks fine when it isn't. Log the error, or let it fail."),
     Rule("NB014", "Warning", "Performance", "Row-by-row pandas loop",
          "iterrows(), itertuples() and apply(..., axis=1) run Python once per row, which is slow on large tables. "
          "Write the change as a column expression, or use Polars or DuckDB."),
@@ -271,7 +271,8 @@ def _python(tree: ast.AST, source: str, scheduled: bool, counts: dict[str, list[
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and any(_is_udf(d) for d in node.decorator_list):
             decorators.update(id(d) for d in node.decorator_list)
             yield "NB018", node
-        if isinstance(node, ast.ExceptHandler) and all(isinstance(s, ast.Pass) or (isinstance(s, ast.Expr) and
+        # pass, ... or continue (skips to the next item in a loop) with nothing else: the error is dropped
+        if isinstance(node, ast.ExceptHandler) and all(isinstance(s, (ast.Pass, ast.Continue)) or (isinstance(s, ast.Expr) and
                                                                                   isinstance(s.value, ast.Constant) and s.value.value is Ellipsis)
                                                         for s in node.body):
             yield "NB012", node

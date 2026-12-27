@@ -1,0 +1,25 @@
+import polars as pl
+
+existing = {{source|py_ident}}.columns
+average_column = {{average_column|py}}
+if not average_column:
+    raise ValueError("The average column needs a name. Type one in Average column name.")
+# Spark and DuckDB match column names without regard to case.
+if average_column.lower() in {c.lower() for c in existing}:
+    raise ValueError(f"There's already a column named {average_column!r}, since names here ignore case. Pick another name for the average.")
+value_column = {{value_column|py}}
+kind = {{source|py_ident}}.schema[value_column]
+if not kind.is_numeric():
+    raise TypeError(f"Column {value_column!r} is {kind}, which isn't a number. Pick a number column, or convert it first.")
+partition_by = {{partition_by|py}} or []
+order_column = {{order_column|py}}
+order_by = partition_by + [order_column]{% if tie_breaker %} + [{{tie_breaker|py}}]{% endif %}
+
+# Rows with no order value get no average and stay out of the other rows' windows.
+# rolling_mean with min_samples=1 averages what exists so far and skips missing values.
+average = pl.col(value_column).cast(pl.Float64).rolling_mean({{window|num}}, min_samples=1)
+numbered = {{source|py_ident}}.with_row_index("_fb_row")
+averages = (numbered.filter(pl.col(order_column).is_not_null())
+    .sort(order_by, nulls_last=True)
+    .select("_fb_row", (average.over(partition_by) if partition_by else average).alias(average_column)))
+{{output_name|py_ident}} = numbered.join(averages, on="_fb_row", how="left").sort("_fb_row").drop("_fb_row")

@@ -1,0 +1,147 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "transformation.percent_of_total",
+  "version": "1.0.0",
+  "name": "Percent of total",
+  "description": "Adds each row's share of the total of a number column, within groups if you like, as a fraction or as a percent.",
+  "category": "transformation",
+  "tags": [
+    "percent of total",
+    "share",
+    "proportion",
+    "contribution",
+    "ratio",
+    "window",
+    "transformation"
+  ],
+  "purpose": "Market share, a product's part of a store's sales and a cost line's part of a budget are all a value divided by its group's total. Defining what happens to zero and missing totals once keeps the shares the same on every engine.",
+  "learning_objectives": [
+    "Divide each value by its group's total with a window.",
+    "Choose between a fraction and a percent.",
+    "See why a zero or missing total gives a missing share."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "The data to measure."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output_name",
+      "kind": "dataframe",
+      "description": "The same rows with the share column added at the end."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "source",
+      "label": "Data",
+      "type": "dataframe",
+      "default": "df",
+      "help": "The DataFrame variable to measure."
+    },
+    {
+      "name": "value_column",
+      "label": "Value",
+      "type": "column",
+      "help": "The number column to divide by its total. Missing values add nothing to the total."
+    },
+    {
+      "name": "group_by",
+      "label": "Within groups of (optional)",
+      "type": "columns",
+      "required": false,
+      "help": "Divide by the total of each combination of these. Leave empty to divide by the total of all rows."
+    },
+    {
+      "name": "show_as",
+      "label": "Show as",
+      "type": "option",
+      "options": [
+        "fraction",
+        "percent"
+      ],
+      "default": "fraction",
+      "help": "fraction gives 0.25 for a quarter, and percent gives 25."
+    },
+    {
+      "name": "share_column",
+      "label": "Share column name",
+      "type": "text",
+      "default": "percent_of_total",
+      "help": "Name for the new column."
+    },
+    {
+      "name": "output_name",
+      "label": "Result variable",
+      "type": "variable",
+      "default": "shares_df",
+      "help": "Name for the result."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "source": "store_sales",
+      "value_column": "amount",
+      "group_by": [
+        "store_id"
+      ],
+      "show_as": "percent",
+      "share_column": "percent_of_store"
+    }
+  },
+  "expected_results": "shares_df has percent_of_store, each row's amount as a percent of its store's total amount.",
+  "error_handling": "Stops with TypeError when the value column isn't a number, and with ValueError when the share column name is empty or already a column.",
+  "limitations": [
+    "When a group's total is zero or missing, every share in that group is missing, since there is nothing to divide by.",
+    "A row with a missing value gets a missing share. The other shares in its group still add up to the whole.",
+    "Negative values can make shares above 1 or below 0, because the total is smaller than some of its parts.",
+    "Floating-point shares can differ in the last digits between engines."
+  ],
+  "performance": "One window sum over the groups. On Spark that is one shuffle, or a single partition when there are no groups.",
+  "security": "Column names reach the code as quoted literals.",
+  "owner": "Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "transformation-percent-of-total"
+  ],
+  "tests": [
+    {"name": "per group, zero and missing totals give missing", "config": {"source": "df", "value_column": "v", "group_by": ["g"]}, "inputs": {"df": {"columns": {"g": "string", "v": "int"}, "rows": [["a", 1], ["a", 3], ["a", null], ["b", 0], ["c", null], ["d", 5], ["d", -5], [null, 2], [null, 2]]}}, "expect": {"tables": {"shares_df": {"columns": ["g", "v", "percent_of_total"], "rows": [["a", 1, 0.25], ["a", 3, 0.75], ["a", null, null], ["b", 0, null], ["c", null, null], ["d", 5, null], ["d", -5, null], [null, 2, 0.5], [null, 2, 0.5]]}}}},
+    {"name": "percent of all rows", "config": {"source": "df", "value_column": "x", "show_as": "percent", "share_column": "pct", "output_name": "out"}, "inputs": {"df": {"columns": {"id": "int", "x": "float"}, "rows": [[1, 1.0], [2, 2.0], [3, 1.0]]}}, "expect": {"tables": {"out": {"columns": ["id", "x", "pct"], "rows": [[1, 1.0, 25.0], [2, 2.0, 50.0], [3, 1.0, 25.0]]}}}},
+    {"name": "all values missing gives missing shares", "config": {"source": "df", "value_column": "x", "show_as": "percent"}, "inputs": {"df": {"columns": {"x": "float"}, "rows": [[null], [null]]}}, "expect": {"tables": {"shares_df": {"columns": ["x", "percent_of_total"], "rows": [[null, null], [null, null]]}}}},
+    {"name": "text values are refused", "config": {"source": "df", "value_column": "s"}, "inputs": {"df": {"columns": {"s": "string"}, "rows": [["1"]]}}, "expect": {"raises": "isn't a number"}},
+    {"name": "the share can't replace a column, whatever the case", "config": {"source": "df", "value_column": "v", "share_column": "V"}, "inputs": {"df": {"columns": {"v": "int"}, "rows": [[1]]}}, "expect": {"raises": "already"}}
+  ]
+}

@@ -1,0 +1,146 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "transformation.coalesce_columns",
+  "version": "1.0.0",
+  "name": "First value across columns",
+  "description": "Adds a column holding the first value that isn't missing across columns you list in order, with an optional default for rows where they're all missing, such as mobile, then home, then work phone.",
+  "category": "transformation",
+  "tags": [
+    "coalesce",
+    "first non-missing",
+    "fallback",
+    "default value",
+    "missing values",
+    "transformation"
+  ],
+  "purpose": "Data often keeps the same fact in several places, such as a preferred email and a backup email. Taking the first one that's there gives one dependable column, and fixing how types are combined keeps the result the same on every engine.",
+  "learning_objectives": [
+    "Pick the first value that's there from an ordered list of columns.",
+    "Give rows with nothing a clear default.",
+    "See how whole numbers and decimals are combined into one type."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "The data with the columns to combine."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output_name",
+      "kind": "dataframe",
+      "description": "The same rows with the new column added at the end, or with the first column filled in."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "source",
+      "label": "Data",
+      "type": "dataframe",
+      "default": "df",
+      "help": "The DataFrame variable to read."
+    },
+    {
+      "name": "columns",
+      "label": "Columns, in order of preference",
+      "type": "columns",
+      "help": "The first column that has a value wins. They must all hold the same kind of value, though whole numbers and decimals can be mixed."
+    },
+    {
+      "name": "default",
+      "label": "Default when all are missing (optional)",
+      "type": "text",
+      "required": false,
+      "help": "Written the way you'd type it, such as unknown, 0, 2024-01-31 or 2024-01-31 08:00:00. Leave empty to keep a missing value."
+    },
+    {
+      "name": "overwrite_first",
+      "label": "Fill in the first column instead",
+      "type": "bool",
+      "default": false,
+      "help": "Yes fills the gaps in the first column in place. No adds a new column."
+    },
+    {
+      "name": "new_column",
+      "label": "New column name",
+      "type": "text",
+      "default": "first_value",
+      "help": "Name for the new column. It isn't used when filling in the first column."
+    },
+    {
+      "name": "output_name",
+      "label": "Result variable",
+      "type": "variable",
+      "default": "coalesced_df",
+      "help": "Name for the result."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "source": "customers",
+      "columns": [
+        "mobile_phone",
+        "home_phone",
+        "work_phone"
+      ],
+      "default": "none given",
+      "new_column": "phone"
+    }
+  },
+  "expected_results": "coalesced_df has phone, holding the mobile number when there is one, then the home number, then the work number, and none given when all three are missing.",
+  "error_handling": "Stops with TypeError when the columns hold different kinds of value or a kind this block can't combine, and with ValueError when the default doesn't fit the columns' type or the new column name is empty or already a column.",
+  "limitations": [
+    "Whole numbers of any size become 64-bit whole numbers, and a mix of whole numbers and decimals becomes decimals (double). Other mixes are refused rather than quietly converted.",
+    "Empty text counts as a value, so it wins over later columns. Turn placeholders into missing values first if that matters.",
+    "Supports text, whole numbers, decimals, yes/no, dates and timestamps without a time zone."
+  ],
+  "performance": "One column expression, no shuffle.",
+  "security": "Column names and the default reach the code as quoted literals, and the default is bound as a parameter in DuckDB.",
+  "owner": "Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "transformation-coalesce-columns"
+  ],
+  "tests": [
+    {"name": "first text value with a default", "config": {"source": "df", "columns": ["mobile", "home", "work"], "default": "none", "new_column": "phone"}, "inputs": {"df": {"columns": {"id": "int", "mobile": "string", "home": "string", "work": "string"}, "rows": [[1, "m1", "h1", "w1"], [2, null, "h2", "w2"], [3, null, null, "w3"], [4, null, null, null], [5, "", "h5", null]]}}, "expect": {"tables": {"coalesced_df": {"columns": ["id", "mobile", "home", "work", "phone"], "rows": [[1, "m1", "h1", "w1", "m1"], [2, null, "h2", "w2", "h2"], [3, null, null, "w3", "w3"], [4, null, null, null, "none"], [5, "", "h5", null, ""]]}}}},
+    {"name": "whole numbers and decimals become decimals", "config": {"source": "df", "columns": ["n", "x"], "output_name": "out"}, "inputs": {"df": {"columns": {"n": "int", "x": "float"}, "rows": [[1, 2.5], [null, 2.5], [null, null]]}}, "expect": {"tables": {"out": {"columns": ["n", "x", "first_value"], "rows": [[1, 2.5, 1.0], [null, 2.5, 2.5], [null, null, null]]}}}},
+    {"name": "fill in the first timestamp column", "config": {"source": "df", "columns": ["updated", "created"], "default": "2024-01-01 00:00:00", "overwrite_first": true, "new_column": "Updated"}, "inputs": {"df": {"columns": {"updated": "timestamp", "created": "timestamp", "id": "int"}, "rows": [["2024-03-05 10:30:00", "2024-02-01 09:00:00", 1], [null, "2024-02-01 09:00:00", 2], [null, null, 3]]}}, "expect": {"tables": {"coalesced_df": {"columns": ["updated", "created", "id"], "rows": [["2024-03-05 10:30:00", "2024-02-01 09:00:00", 1], ["2024-02-01 09:00:00", "2024-02-01 09:00:00", 2], ["2024-01-01 00:00:00", null, 3]]}}}},
+    {"name": "a date default", "config": {"source": "df", "columns": ["a", "b"], "default": "2024-06-30"}, "inputs": {"df": {"columns": {"a": "date", "b": "date"}, "rows": [[null, null], ["2024-01-02", null]]}}, "expect": {"tables": {"coalesced_df": {"columns": ["a", "b", "first_value"], "rows": [[null, null, "2024-06-30"], ["2024-01-02", null, "2024-01-02"]]}}}},
+    {"name": "yes/no with a default", "config": {"source": "df", "columns": ["a", "b"], "default": "True", "new_column": "ok"}, "inputs": {"df": {"columns": {"a": "bool", "b": "bool"}, "rows": [[false, true], [null, false], [null, null]]}}, "expect": {"tables": {"coalesced_df": {"columns": ["a", "b", "ok"], "rows": [[false, true, false], [null, false, false], [null, null, true]]}}}},
+    {"name": "text and numbers are refused", "config": {"source": "df", "columns": ["a", "n"]}, "inputs": {"df": {"columns": {"a": "string", "n": "int"}, "rows": [["x", 1]]}}, "expect": {"raises": "can't share one column"}},
+    {"name": "a default that isn't a number is refused", "config": {"source": "df", "columns": ["n"], "default": "none"}, "inputs": {"df": {"columns": {"n": "int"}, "rows": [[1]]}}, "expect": {"raises": "doesn't fit"}},
+    {"name": "a date that isn't on the calendar is refused", "config": {"source": "df", "columns": ["d"], "default": "2023-02-29"}, "inputs": {"df": {"columns": {"d": "date"}, "rows": [[null]]}}, "expect": {"raises": "doesn't fit"}},
+    {"name": "a name that differs only in case is refused", "config": {"source": "df", "columns": ["a", "b"], "new_column": "B"}, "inputs": {"df": {"columns": {"a": "string", "b": "string"}, "rows": [["x", "y"]]}}, "expect": {"raises": "already"}}
+  ]
+}

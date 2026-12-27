@@ -1,0 +1,161 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "transformation.moving_average",
+  "version": "1.0.0",
+  "name": "Moving average",
+  "description": "Adds the average of a number column over the last few rows, in the order of another column and within groups if you like, so short ups and downs are smoothed out.",
+  "category": "transformation",
+  "tags": [
+    "moving average",
+    "rolling average",
+    "rolling mean",
+    "trailing average",
+    "smoothing",
+    "window",
+    "trend",
+    "transformation"
+  ],
+  "purpose": "Daily sales, sensor readings and website visits jump around from one row to the next. A moving average over the last few rows shows the trend underneath, and defining what happens to early rows, gaps and ties once keeps it the same on every engine.",
+  "learning_objectives": [
+    "Average a column over a window of rows.",
+    "See what a moving average does with the first rows of a group.",
+    "Give rows that tie on the order a fixed place with a second order column."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "The data to average."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output_name",
+      "kind": "dataframe",
+      "description": "The same rows with the moving average column added at the end."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "source",
+      "label": "Data",
+      "type": "dataframe",
+      "default": "df",
+      "help": "The DataFrame variable to average."
+    },
+    {
+      "name": "partition_by",
+      "label": "Within groups of (optional)",
+      "type": "columns",
+      "required": false,
+      "help": "Start a new average for each combination of these. Leave empty to average over all rows."
+    },
+    {
+      "name": "order_column",
+      "label": "In order of",
+      "type": "column",
+      "help": "Usually a date. Rows with no value here get no average."
+    },
+    {
+      "name": "tie_breaker",
+      "label": "Then by (optional)",
+      "type": "column",
+      "required": false,
+      "help": "Puts rows with the same order value in a fixed order. Use an ID column so every run gives the same answer."
+    },
+    {
+      "name": "value_column",
+      "label": "Value",
+      "type": "column",
+      "help": "The number column to average. Missing values are skipped."
+    },
+    {
+      "name": "window",
+      "label": "Rows to average",
+      "type": "int",
+      "default": 7,
+      "min": 1,
+      "max": 1000,
+      "help": "How many rows to average, counting the current row. 7 on daily data gives a weekly average."
+    },
+    {
+      "name": "average_column",
+      "label": "Average column name",
+      "type": "text",
+      "default": "moving_average",
+      "help": "Name for the new column."
+    },
+    {
+      "name": "output_name",
+      "label": "Result variable",
+      "type": "variable",
+      "default": "averaged_df",
+      "help": "Name for the result."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "source": "daily_sales",
+      "partition_by": [
+        "store_id"
+      ],
+      "order_column": "sale_date",
+      "value_column": "amount",
+      "window": 7,
+      "average_column": "amount_7_day_average"
+    }
+  },
+  "expected_results": "averaged_df has amount_7_day_average, each store's average amount over that day and the six rows before it.",
+  "error_handling": "Stops with TypeError when the value column isn't a number, and with ValueError when the average column name is empty or already a column.",
+  "limitations": [
+    "The first rows of each group have fewer rows before them, so they average only the rows that exist so far.",
+    "The window counts rows, not time, so a missing day is skipped over rather than counted as empty.",
+    "Rows that tie on the order column and the tie breaker can come in any order, so their averages can change from run to run. Pick a tie breaker that is different for every row.",
+    "Missing values are skipped, so a window with only missing values gives a missing average.",
+    "Floating-point averages can differ in the last digits between engines."
+  ],
+  "performance": "One sort and one window over the groups. On Spark that is one shuffle, or a single partition when there are no groups.",
+  "security": "Column names reach the code as quoted literals.",
+  "owner": "Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "transformation-moving-average"
+  ],
+  "tests": [
+    {"name": "per group, early rows, missing values and order", "config": {"source": "df", "partition_by": ["g"], "order_column": "d", "value_column": "v", "window": 3}, "inputs": {"df": {"columns": {"g": "string", "d": "date", "v": "int"}, "rows": [["a", "2026-01-03", 6], ["a", "2026-01-01", 2], ["a", "2026-01-02", 4], ["a", "2026-01-04", null], ["a", "2026-01-05", 9], ["a", null, 100], ["b", "2026-01-01", 1], [null, "2026-01-01", 3], [null, "2026-01-02", 5]]}}, "expect": {"tables": {"averaged_df": {"columns": ["g", "d", "v", "moving_average"], "rows": [["a", "2026-01-03", 6, 4.0], ["a", "2026-01-01", 2, 2.0], ["a", "2026-01-02", 4, 3.0], ["a", "2026-01-04", null, 5.0], ["a", "2026-01-05", 9, 7.5], ["a", null, 100, null], ["b", "2026-01-01", 1, 1.0], [null, "2026-01-01", 3, 3.0], [null, "2026-01-02", 5, 4.0]]}}}},
+    {"name": "two rows over all rows", "config": {"source": "df", "order_column": "n", "value_column": "x", "window": 2, "average_column": "avg_x", "output_name": "out"}, "inputs": {"df": {"columns": {"n": "int", "x": "float"}, "rows": [[3, 1.0], [1, 0.5], [2, null], [4, 2.0]]}}, "expect": {"tables": {"out": {"columns": ["n", "x", "avg_x"], "rows": [[3, 1.0, 1.0], [1, 0.5, 0.5], [2, null, 0.5], [4, 2.0, 1.5]]}}}},
+    {"name": "a tie breaker orders rows on the same date", "config": {"source": "df", "order_column": "d", "tie_breaker": "id", "value_column": "v", "window": 2}, "inputs": {"df": {"columns": {"id": "int", "d": "date", "v": "int"}, "rows": [[2, "2026-01-01", 4], [1, "2026-01-01", 2], [3, "2026-01-02", 8]]}}, "expect": {"tables": {"averaged_df": {"columns": ["id", "d", "v", "moving_average"], "rows": [[2, "2026-01-01", 4, 3.0], [1, "2026-01-01", 2, 2.0], [3, "2026-01-02", 8, 6.0]]}}}},
+    {"name": "text values are refused", "config": {"source": "df", "order_column": "n", "value_column": "s"}, "inputs": {"df": {"columns": {"n": "int", "s": "string"}, "rows": [[1, "x"]]}}, "expect": {"raises": "isn't a number"}},
+    {"name": "the average can't replace a column, whatever the case", "config": {"source": "df", "order_column": "n", "value_column": "x", "average_column": "X"}, "inputs": {"df": {"columns": {"n": "int", "x": "int"}, "rows": [[1, 1]]}}, "expect": {"raises": "already"}}
+  ]
+}

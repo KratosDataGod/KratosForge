@@ -298,3 +298,21 @@ def test_nb007_partition_by_needs_dynamic_mode(cells, expected):
 ])
 def test_nb007_other_whole_table_overwrites(source, expected):
     assert nb(source) == expected
+
+
+# WR-1340: NB001: password = getSecret(...) is where the advice says to read it from, not a secret, and
+# f"...Pwd={pw}" fills it in at run time. A password written in the code or in a string still is.
+@pytest.mark.parametrize("source, expected", [
+    ('password = notebookutils.credentials.getSecret("https://kv.vault.azure.net/", "sql-pw")', []),
+    ('password = mssparkutils.credentials.getSecret("kv", "pw")', []),
+    ('pwd = os.environ["SQL_PWD"]', []),
+    ('conn = f"Server=x;Uid=a;Pwd={pw};"', []),
+    ('conn = f"Server=x;Uid=a;Pwd={secrets[\'sql\']}"', []),
+    ('conn = "Server=x;Password=Secret123"', ["NB001"]),
+    ('conn = f"Server={host};Pwd=Secret123"', ["NB001"]),
+    ('password = "hunter2abc"', ["NB001"]),
+    ('connect(password="hunter2abc")', ["NB001"]),
+    ('conn = """Server=x\nPassword=Secret123"""', ["NB001"]),
+])
+def test_nb001_a_password_read_at_run_time_isnt_a_secret(source, expected):
+    assert nb(source) == expected

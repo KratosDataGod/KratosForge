@@ -12,7 +12,10 @@
 #   "Service principals can use Fabric APIs" must allow it.
 # - Add an Approvals check to the service connection (Project settings > Service connections > Approvals and
 #   checks), so no run uses it until someone approves, whatever a pull request changes in this file. Put this file
-#   under required review too.
+#   under required review too. A pull request run uses the pull request's own copy of this file, so approvers
+#   reject a run when the pull request changes the pipeline files.
+# - The report lists the workspace's item names and ids. Keep the project private, or delete the "Keep the
+#   report" step, so only people who can see the workspace see them.
 #
 # KratosForge only reads: its Fabric client refuses any request except GET and getDefinition before it leaves
 # the agent. The report's "signed_in" says whether a token was used, and "wrote_to_fabric" is always false.

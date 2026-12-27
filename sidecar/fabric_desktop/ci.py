@@ -106,7 +106,7 @@ def pipeline_token(run: Callable[..., Any] = subprocess.run, which: Callable[[st
 
 class ReadOnlyFabric:
     """A requests session for ``FabricClient`` that only sends reads: GET to Fabric's hosts, and POST to an
-    item's getDefinition on Fabric's API with no body. Anything else raises before it is sent."""
+    item's getDefinition on Fabric's API, with no extra query, body or files. Anything else raises before it is sent."""
 
     def __init__(self, inner: Any):
         self._inner = inner
@@ -115,10 +115,11 @@ class ReadOnlyFabric:
         parts = urlsplit(url)
         verb, host = method.upper(), (parts.hostname or "").lower()
         fabric = parts.scheme == "https" and any(host == d or host.endswith("." + d) for d in _READ_HOSTS)
-        if fabric and verb == "GET":
+        extra = any(kwargs.get(k) is not None for k in ("params", "json", "data", "files"))
+        if fabric and verb == "GET" and not extra:
             return self._inner.request(method, url, **kwargs)
         if (verb == "POST" and parts.scheme == "https" and host == _FABRIC_API_HOST and not parts.query
-                and _GET_DEFINITION.fullmatch(parts.path) and kwargs.get("json") is None and kwargs.get("data") is None):
+                and _GET_DEFINITION.fullmatch(parts.path) and not extra):
             return self._inner.request(method, url, **kwargs)
         raise WriteRefused(f"ci check only reads from Fabric, so it didn't send {verb} {host}{parts.path[:200]}.")
 

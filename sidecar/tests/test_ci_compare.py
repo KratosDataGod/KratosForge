@@ -233,6 +233,10 @@ def test_reads_go_through(method, url, kwargs):
     ("PUT", ITEM, {}),
     ("POST", f"{ITEM}/getDefinition", {"json": {"x": 1}}),
     ("POST", f"{ITEM}/getDefinition", {"data": b"x"}),
+    ("POST", f"{ITEM}/getDefinition", {"files": {"f": b"x"}}),
+    ("POST", f"{ITEM}/getDefinition", {"params": {"format": "ipynb"}}),
+    ("GET", f"{API}/workspaces/{WS}/items", {"params": {"x": "1"}}),
+    ("GET", f"{API}/workspaces/{WS}/items", {"json": {"x": 1}}),
     ("POST", f"{ITEM}/getDefinition?format=ipynb", {}),
     ("POST", f"{API}/workspaces/{WS}/items/x/../../git/updateFromGit/getDefinition", {}),
     ("POST", f"https://onelake.dfs.fabric.microsoft.com/v1/workspaces/{WS}/items/{TARGET_ITEMS[1]['id']}/getDefinition", {}),
@@ -380,6 +384,9 @@ def test_the_compare_examples_use_the_pipelines_identity_and_no_secret(name):
         login = next(s for s in job["steps"] if "az login" in _script(s))
         assert "--federated-token" in login["run"] and "--service-principal" in login["run"]
         assert any("az logout" in _script(s) and s.get("if") == "always()" for s in job["steps"])
+        assert login["run"].index("::add-mask::") < login["run"].index("az login")  # the federated JWT is masked
+        kept = next(s for s in job["steps"] if str(s.get("uses", "")).startswith("actions/upload-artifact@"))
+        assert kept["with"]["retention-days"] == 7
     else:
         (job,) = jobs
         (task,) = [s for s in job["steps"] if s.get("task") == "AzureCLI@2"]

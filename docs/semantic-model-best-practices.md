@@ -42,7 +42,8 @@ it, or the check found only Info findings. A new check makes the button live aga
 6. Each rule runs on its own. If a rule fails inside semantic-link-labs (for example, "Avoid using views
    when using Direct Lake mode" fails on a Direct Lake model that has never been refreshed), the other
    rules still run, and the result names that rule as not evaluated, with its error. The card lists those
-   rules under the counts, so a short list isn't read as a pass.
+   rules under the counts, so a short list of findings isn't mistaken for a pass. Fix what the error names,
+   then run the check again.
 7. If the install or the check fails, the notebook saves the error to the same file instead, with its
    traceback and pip's output, then fails the run. Fabric doesn't return a Python notebook's cell output
    to the app, so this is how the app can say why a check failed without opening the run in Fabric.

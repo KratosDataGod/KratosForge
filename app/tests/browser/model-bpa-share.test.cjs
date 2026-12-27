@@ -183,7 +183,8 @@ test("rules the check couldn't evaluate are named under the tiles", { skip }, as
     lastExtra: { counts: { Error: 0, Warning: 0, Info: 0 },
       not_evaluated: [{ rule: VIEWS, error: "ValueError: cannot call `vectorize` on size 0 inputs unless `otypes` is set" }] } });
   const note = card.locator(".bpa-not-evaluated");
-  assert.equal(await note.locator("p").textContent(), "1 rule couldn't be checked on this model, so it isn't in the findings:");
+  assert.deepStrictEqual(await note.locator("p").allTextContents(), ["1 rule couldn't be checked on this model, so it isn't in the findings:",
+    "Fix what the error names, such as refreshing a Direct Lake model in Fabric, then run the check again."]);
   assert.equal(await note.locator("li").textContent(), `${VIEWS} (ValueError: cannot call \`vectorize\` on size 0 inputs unless \`otypes\` is set)`);
   assert.equal((await card.locator(".pass-box").textContent()).trim(), "No other rule found anything.");
   assert.deepStrictEqual(app.errors, []);

@@ -25,9 +25,9 @@ from . import controls as ct
 
 KIND = "item.model"
 
-_SM_DOCS = "https://kratosdatagod.github.io/kratosforge/semantic-model-rules/"
+_SM_DOCS = "https://kratosdatagod.github.io/KratosForge/semantic-model-rules/"
 _FEA_DOC = {"title": "KratosForge Fabric Excellence Assessment",
-            "url": "https://kratosdatagod.github.io/kratosforge/optimize/excellence-assessment/"}
+            "url": "https://kratosdatagod.github.io/KratosForge/optimize/excellence-assessment/"}
 _BIDI_DOC = {"title": "Bi-directional relationship guidance",
              "url": "https://learn.microsoft.com/power-bi/guidance/relationships-bidirectional-filtering"}
 _RELATIONSHIPS_DOC = {"title": "Model relationships in Power BI Desktop",

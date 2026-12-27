@@ -122,27 +122,27 @@ def test_a_report_page_at_the_size_limit_is_kept_and_one_byte_more_is_refused(sv
     assert svc.notebook_report_page()["name"] == "n"  # the report kept before stays
 
 
-def _free_only(monkeypatch, marker):
-    def taken(path, mode="r", *a, **k):
-        if mode == "x" and marker not in Path(path).name:
+def _free_only(monkeypatch, marker, root):
+    def taken(path, mode="r", *a, **k):  # only under root: open is patched for every thread, another's file included
+        if mode == "x" and marker not in Path(path).name and Path(path).is_relative_to(root):
             raise FileExistsError(path)
         return REAL_OPEN(path, mode, *a, **k)
 
     monkeypatch.setattr(builtins, "open", taken)
 
 
-def test_an_export_looks_for_a_free_file_name_up_to_number_999(svc, monkeypatch):
-    _free_only(monkeypatch, " (999)")
+def test_an_export_looks_for_a_free_file_name_up_to_number_999(svc, monkeypatch, tmp_path):
+    _free_only(monkeypatch, " (999)", tmp_path)
     assert Path(svc.notebook_export("Daily", CELLS, "fabric_py")["path"]).name == f"Daily (999){nbf.EXTENSIONS['fabric_py']}"
-    _free_only(monkeypatch, " (1000)")
+    _free_only(monkeypatch, " (1000)", tmp_path)
     with pytest.raises(ValueError, match="free file name in Downloads for the export"):
         svc.notebook_export("Daily", CELLS, "fabric_py")
 
 
-def test_a_report_export_looks_for_a_free_file_name_up_to_number_999(svc, monkeypatch):
+def test_a_report_export_looks_for_a_free_file_name_up_to_number_999(svc, monkeypatch, tmp_path):
     svc.notebook_report_open("Daily", CELLS, "Ran today.")
-    _free_only(monkeypatch, " (999)")
+    _free_only(monkeypatch, " (999)", tmp_path)
     assert Path(svc.notebook_report_export()["path"]).name == "Daily report (999).html"
-    _free_only(monkeypatch, " (1000)")
+    _free_only(monkeypatch, " (1000)", tmp_path)
     with pytest.raises(ValueError, match="free file name in Downloads for the report"):
         svc.notebook_report_export()

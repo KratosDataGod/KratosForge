@@ -104,3 +104,36 @@ def test_the_new_calls_are_read_only_rpc_methods():
     for name in ("kernel_inspect", "notebook_syntax"):
         assert name in server.METHODS
         assert name in audit.READ_ONLY
+
+
+def test_signature_help_masks_a_default_as_the_hover_card_does():
+    from fabric_desktop import secret_redaction
+    value = "made-up-vault-value-9Q"  # pragma: allowlist secret (made up)
+    jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJtYWRlLXVwIn0.c2lnbmF0dXJlLW1hZGUtdXA"  # pragma: allowlist secret (made up)
+    secret_redaction.forget_all()
+    try:
+        k = Kernel()
+        secret_redaction.remember(value)
+        k.run("import functools\n"
+              f"def connect(host, key={value!r}):\n    '''Uses {value}.'''\n"
+              f"def call(url, headers={{'Authorization': 'Bearer {jwt}'}}):\n    pass\n"
+              f"get = functools.partial(call, headers={{'Authorization': 'Bearer {jwt}'}})\n")
+        for code in ("connect(1, ", "call(", "get("):
+            sig = k.inspect(code, call=True)
+            assert sig is not None and value not in str(sig) and jwt not in str(sig), sig
+        sig = k.inspect("connect(1, ", call=True)
+        assert sig["params"] == ["host", "key='[REDACTED]'"] and sig["active"] == 1
+        assert sig["doc"] == "Uses [REDACTED]."
+        assert k.inspect("call(", call=True)["params"][0] == "url"
+    finally:
+        secret_redaction.forget_all()
+def test_hover_and_signature_help_remove_credential_shaped_text_from_docs():
+    jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJtYWRlLXVwIn0.c2lnbmF0dXJlLW1hZGUtdXA"  # pragma: allowlist secret (made up)
+    k = Kernel()
+    k.run(f"def f(a):\n    '''Call with Bearer {jwt} here.'''\n"
+          f"def g(a):\n    '''{'x' * 1480} {jwt}'''\n")
+    for doc in (k.inspect("f", 1)["doc"], k.inspect("f(", call=True)["doc"]):
+        assert doc.startswith("Call with Bearer ") and doc.endswith(" here.") and jwt not in doc, doc
+    # A token at the cut is removed whole before the docs are cut, so no part of it shows.
+    doc = k.inspect("g", 1)["doc"]
+    assert jwt[:20] not in doc and "eyJ" not in doc, doc

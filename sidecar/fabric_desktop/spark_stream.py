@@ -37,6 +37,7 @@ import pyarrow as pa
 from duckdb.experimental.spark.sql.dataframe import DataFrame
 
 from . import jsonfile, lakehouse
+from . import delta_history
 
 # Commits that only rewrite files with the same rows (dataChange=false), which a stream passes over.
 _REARRANGE = {"OPTIMIZE", "ZORDER", "Z-ORDER", "REORG", "VACUUM START", "VACUUM END"}
@@ -106,7 +107,7 @@ class _Source:
         or deleted rows stops the stream, or is skipped whole with skipChangeCommits."""
         skip = _flag(self.options.get("skipchangecommits")) or _flag(self.options.get("ignorechanges"))
         dt = self._at(last)
-        operations = {h.get("version"): h.get("operation") or "" for h in self._delta().history(now - last)}
+        operations = {h.get("version"): h.get("operation") or "" for h in delta_history.history(self._delta(), now - last)}
         before = _files(dt)
         new: dict[str, dict[str, Any]] = {}
         for version in range(last + 1, now + 1):

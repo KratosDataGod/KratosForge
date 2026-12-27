@@ -50,7 +50,7 @@ _RULES: list[tuple[str, str, bool, str, tuple[str, ...]]] = [
 
 def classify(message: str | None) -> dict[str, Any]:
     """{category, label, retry_helps, hint} for a run's error message."""
-    low = (message or "").lower()
+    low = str(message or "").lower()
     for category, label, retry, hint, patterns in _RULES:
         if any(re.search(p, low) for p in patterns):
             return {"category": category, "label": label, "retry_helps": retry, "hint": hint}

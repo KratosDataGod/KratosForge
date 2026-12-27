@@ -232,19 +232,28 @@ def test_history_skips_rows_that_arent_question_records():
     assert exam.history([s]) == {"a": "right"}
 
 
+def _saved(store: exam.ExamStore, pack: str, finished: bool, questions: int = 1) -> dict:
+    bank = {"pack": pack, "cases": {}, "questions": {f"1.1.1-q{n}": {**q(n), "objective": "1.1.1"}
+                                                     for n in range(1, questions + 1)}}
+    s = exam.build(bank, cert_version="v", seed=1, now=T0)
+    if finished:
+        exam.finish(s, bank, now=at(1))
+    store.save(s)
+    return json.loads(json.dumps(s))
+
+
 def test_the_store_lists_only_this_packs_finished_exams(tmp_path):
     store = exam.ExamStore(tmp_path)
-    ids = ["a" * 32, "b" * 32, "c" * 32, "d" * 32]
-    docs = [{"pack": "dp-700", "status": "finished"}, {"pack": "dp-700", "status": "in_progress"},
-            {"pack": "other", "status": "finished"}, ["not", "an", "object"]]
-    for i, d in zip(ids, docs, strict=True):
-        (tmp_path / f"{i}.json").write_text(json.dumps(d), encoding="utf-8")
-    assert store.finished("dp-700") == [docs[0]]
+    done = _saved(store, "dp-700", True)
+    _saved(store, "dp-700", False)
+    _saved(store, "other", True)
+    (tmp_path / f"{'d' * 32}.json").write_text(json.dumps(["not", "an", "object"]), encoding="utf-8")
+    assert store.finished("dp-700") == [done]
 
 
 def test_the_store_list_counts_each_exams_questions(tmp_path):
     store = exam.ExamStore(tmp_path)
-    (tmp_path / f"{'a' * 32}.json").write_text(json.dumps({"id": "a", "items": [1, 2, 3]}), encoding="utf-8")
+    _saved(store, "dp-700", False, questions=3)
     assert store.list()[0]["total"] == 3
 
 

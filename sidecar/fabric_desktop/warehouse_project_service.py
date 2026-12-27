@@ -37,6 +37,7 @@ from xml.sax.saxutils import escape
 from . import jsonfile, warehouse_compare
 from .redact import describe as describe_error
 from .git.repo import Repository
+from .filenames import is_windows_device
 
 METHODS = {"wh_projects_list", "wh_project_files", "wh_project_read", "wh_project_save", "wh_project_write",
            "wh_project_compare", "wh_project_diff", "wh_project_deploy_plan"}
@@ -74,7 +75,6 @@ SQLPROJ = """<?xml version="1.0" encoding="utf-8"?>
 """
 
 _SEGMENT = re.compile(r"^[^\\/:*?\"<>|\x00-\x1f]{1,128}$")
-_RESERVED = re.compile(r"^(con|prn|aux|nul|com[0-9]|lpt[0-9])$", re.IGNORECASE)  # Windows device names
 # An unclosed comment runs to the end of the file, and a quoted name is at most 128 characters (a warehouse's
 # limit): either way each match is found in one pass, so a file of many unclosed ones isn't read in quadratic time.
 _BLANKED = re.compile(r"--[^\n]*|/\*(?:.*?\*/|.*)|N?'(?:[^']|'')*'", re.DOTALL)
@@ -120,7 +120,7 @@ def _key(kind: str, schema: str, name: str) -> tuple[str, str, str]:
 
 def _segment_ok(s: str) -> bool:
     return (bool(_SEGMENT.fullmatch(s)) and s not in (".", "..") and not s.startswith(".") and not s.endswith((" ", "."))
-            and not _RESERVED.match(s.split(".")[0].strip()))
+            and not is_windows_device(s))
 
 
 def default_path(kind: str, schema: str, name: str) -> str:

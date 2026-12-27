@@ -86,7 +86,7 @@ function cmpDrawNow(body) {
   const parts = out.parts || {};
   const cl = parts.clusters || {}, wh = parts.warehouses || {};
   const pick = cl.ok ? (cl.value || []).find((c) => c.id === cmpState.pick) : null;
-  body.replaceChildren(head, banner, cmpClusters(body, cl, wh), pick ? cmpDetail(pick) : null, cmpWarehouses(wh, cl));
+  body.replaceChildren(head, banner, cmpClusters(body, cl, wh), pick ? cmpDetail(pick) : "", cmpWarehouses(wh, cl));
 }
 
 function cmpRefused(part, label, other, otherLabel) {

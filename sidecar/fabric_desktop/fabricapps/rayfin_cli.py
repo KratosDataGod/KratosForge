@@ -53,6 +53,7 @@ MAX_OUTPUT = 2 * 1024 * 1024
 MAX_ERROR_TEXT = 4000
 STATUS_SECONDS = 60
 DRY_RUN_SECONDS = 300
+DEPLOY_SECONDS = 1800  # a first deploy provisions the backend and builds the app
 VERSION_SECONDS = 30
 CLI_PACKAGE = Path("node_modules") / "@microsoft" / "rayfin-cli"
 _GUID = re.compile(r"[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}")
@@ -224,6 +225,8 @@ class RayfinCli:
             raise CliError("Pick the folder that holds the app.")
         self._trust = trust
         self._env = environment(environ)
+        if node:  # the CLI's own steps (npm run for the app's build) find KratosForge's Node.js and npm first
+            self._env["PATH"] = str(Path(node).parent) + os.pathsep + self._env.get("PATH", "")
         self._environ = environ
         self._run = run or (lambda argv, cwd, env, seconds: run_process(argv, cwd, env, seconds, str(self.root.resolve())))
 
@@ -301,6 +304,19 @@ class RayfinCli:
         data = _envelope(code, out, err, "dry run")
         data.pop("diagnosticLog", None)  # a path on this PC; the log stays in the project's .rayfin folder
         return {"plan": redact.walk(data)}
+
+    def deploy(self, workspace_id: str) -> dict[str, Any]:
+        """``rayfin up --json --yes`` to one workspace. Only a typed workspace name in the app calls this
+        (fabricapps_deploy). Never ``--force`` (a schema change that loses data stops instead), never
+        ``--allow-takeover`` or ``--skip-connector-check``: those stay the CLI's own refusals."""
+        if not isinstance(workspace_id, str) or not _GUID.fullmatch(workspace_id):
+            raise CliError("Pick a workspace. Its id must be a Fabric id (a GUID).")
+        code, out, err = self._cli(["up", "--json", "--yes", "--workspace-id", workspace_id], DEPLOY_SECONDS)
+        if code == 2:
+            raise CliError("The deploy was cancelled. Run the dry run again to see where it stopped.")
+        data = _envelope(code, out, err, "deploy")
+        data.pop("diagnosticLog", None)
+        return {"result": redact.walk(data)}
 
     def install(self) -> dict[str, Any]:
         """``npm ci --ignore-scripts`` in the trusted project: exactly its lockfile, with npm from next to Node.js

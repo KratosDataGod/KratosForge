@@ -17,7 +17,7 @@ metadata, security and cursor functions aren't listed: they read the server's ow
 
 The value checks are the T-SQL contract cases with Fabric's expected rows (tsql_contract/cases.jsonl,
 warehouse and endpoint targets) and the documented answers in the GAPS lists of _GAP_MODULES
-(test_tsql_loud_gaps.py, test_tsql_from_parts.py). A check counts for each listed function its SQL
+(test_tsql_loud_gaps.py and the WR-740 files). A check counts for each listed function its SQL
 calls, and for each statement whose pattern it matches. Anything else is tried with its sample, or
 with 0 to 4 NULL arguments, on a small table, so "not checked" means only that it runs.
 Nothing here was run against a Fabric Warehouse.
@@ -41,7 +41,10 @@ STATUSES = ("runs", "differs", "refused", "fails", "not checked")
 WINDOW_GROUP = "Window"
 _LOCAL = "local engine"
 # Test modules whose GAPS list (case, T-SQL, SQL Server's documented first cell) counts as value checks
-_GAP_MODULES = ("test_tsql_loud_gaps", "test_tsql_from_parts")
+_GAP_MODULES = ("test_tsql_loud_gaps", "test_tsql_from_parts", "test_tsql_isdate", "test_tsql_soundex",
+                "test_tsql_date_bucket", "test_tsql_clock", "test_tsql_window_values",
+                "test_tsql_grouping_values", "test_tsql_math_values", "test_tsql_statement_values",
+                "test_tsql_unique_values")
 _RESET = ("DROP VIEW IF EXISTS dbo.v; DROP TABLE IF EXISTS dbo.t; DROP TABLE IF EXISTS dbo.t2; "
           "DROP TABLE IF EXISTS dbo.t3; DROP TABLE IF EXISTS dbo.t_copy; "
           "CREATE TABLE dbo.t AS SELECT * FROM (VALUES (1, 2, 'x'), (2, 3, 'y')) v(a, b, s)")

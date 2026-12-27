@@ -251,7 +251,9 @@ class Shared:
         if current is None:
             raise ValueError("That recommendation isn't in this lakehouse, or is for an item you can't open.")
         if current["state"] not in TRANSITIONS:  # a state a newer version added, such as "reversed"
-            raise ValueError(f"A newer version of KratosForge marked this recommendation {current['state']}. "
+            # the state is read from the shared lakehouse, so anyone's row: shown short and on one line
+            raise ValueError(f"A newer version of KratosForge marked this recommendation "
+                             f"{redact.one_line(current['state'], 40)}. "
                              "Update KratosForge to change it here.")
         if state not in TRANSITIONS[current["state"]]:
             raise ValueError(f"A recommendation that is {current['state']} can't be marked {state}.")

@@ -226,7 +226,7 @@ resources:
 
 
 def test_other_resource_types_are_not_key_checked(tmp_path):
-    write(tmp_path, {"databricks.yml": "bundle:\n  name: x\nresources:\n  schemas:\n    s:\n      anything: 1\n"})
+    write(tmp_path, {"databricks.yml": "bundle:\n  name: x\nresources:\n  instance_pools:\n    s:\n      anything: 1\n"})
     assert validate(tmp_path) == []
 
 
@@ -669,6 +669,101 @@ resources:
     assert {f.path: f.line for f in findings} == {"resources.clusters.c.clone_from": 7,
                                                   "resources.dashboards.d.grants": 15}
     assert {f.severity for f in findings} == {WARNING}
+
+
+UC_AND_SERVING = """bundle:
+  name: x
+resources:
+  model_serving_endpoints:
+    e:
+      name: e
+      config: {served_entities: []}
+      ai_gateway: {}
+      permissions: [{level: CAN_QUERY, group_name: users}]
+      lifecycle: {prevent_destroy: true}
+  quality_monitors:
+    q:
+      table_name: main.s.t
+      assets_dir: /Workspace/q
+      output_schema_name: main.s
+      snapshot: {}
+  registered_models:
+    r:
+      name: r
+      catalog_name: main
+      schema_name: s
+      grants: [{principal: users, privileges: [EXECUTE]}]
+  schemas:
+    s:
+      name: s
+      catalog_name: main
+      properties: {a: b}
+      grants: [{principal: users, privileges: [USE_SCHEMA]}]
+  secret_scopes:
+    k:
+      name: k
+      backend_type: DATABRICKS
+      permissions: [{level: READ, group_name: users}]
+  volumes:
+    v:
+      name: v
+      catalog_name: main
+      schema_name: s
+      volume_type: MANAGED
+      grants: [{principal: users, privileges: [READ_VOLUME]}]
+"""
+
+
+def test_serving_monitor_and_unity_catalog_keys_databricks_takes_are_clean(tmp_path):
+    write(tmp_path, {"databricks.yml": UC_AND_SERVING})
+    assert validate(tmp_path) == []
+
+
+def test_unknown_keys_in_serving_monitor_and_unity_catalog_types(tmp_path):
+    lines = UC_AND_SERVING.splitlines()
+    extra = {"e": "      served_models: []", "q": "      permissions: []", "r": "      tags: {}",
+             "s": "      storage_location: /x", "k": "      scope: k", "v": "      permissions: []"}
+    out = []
+    for line in lines:
+        out.append(line)
+        name = line.strip().rstrip(":")
+        if line.startswith("    ") and not line.startswith("     ") and name in extra:
+            out.append(extra[name])
+    write(tmp_path, {"databricks.yml": "\n".join(out) + "\n"})
+    findings = validate(tmp_path)
+    assert {f.path: f.line for f in findings} == {
+        "resources.model_serving_endpoints.e.served_models": 6,
+        "resources.quality_monitors.q.permissions": 14,
+        "resources.registered_models.r.tags": 21,
+        "resources.schemas.s.storage_location": 28,
+        "resources.secret_scopes.k.scope": 35,
+        "resources.volumes.v.permissions": 41}
+    assert {f.severity for f in findings} == {WARNING}
+    assert all(f.message == "Unknown key " + repr(f.path.rsplit(".", 1)[1]) + "." for f in findings)
+
+
+def test_newer_keys_databricks_takes_on_checked_types_are_not_warned(tmp_path):
+    write(tmp_path, {"databricks.yml": """bundle:
+  name: x
+resources:
+  alerts:
+    a: {display_name: a, parameters: [], run_as_user_name: me}
+  apps:
+    p: {name: p, forward_user_access_token: true, thumbnail_path: ./t.png}
+  catalogs:
+    c: {name: c, isolation_mode: ISOLATED}
+  dashboards:
+    d: {display_name: d, dashboard_id: x, lifecycle_state: ACTIVE, create_time: t, update_time: t}
+  experiments:
+    x: {name: /x, trace_location: {}}
+  jobs:
+    j: {name: j, duration_target: {}, environment_variables: {}, parent_path: /p, triggers: []}
+  pipelines:
+    l: {name: l, cascade_on_destroy: true, parameters: {}, serverless_compute_id: s, testing: {}}
+  sql_warehouses:
+    w: {name: w, max_dbu: 10, reyden_cluster_size_multiplier: 1}
+"""})
+    assert validate(tmp_path) == []
 
 
 # ---------------------------------------------------------------- duplicate keys

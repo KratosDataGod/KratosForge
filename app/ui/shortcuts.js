@@ -4,6 +4,10 @@
 
 const scPage = { view: "all", query: "", ws: "all", type: "all", health: "all", data: null, selected: null, panelTab: "overview",
                  access: null, changes: null, days: 30, changeKind: "all", rules: null, checking: false, loading: false };
+// The shortcuts, their health, readers, changes, moves and rules were read as the last account. loadedOnce
+// goes too, so the next account's first visit reads Fabric afresh instead of the engine's last answer.
+onAccountChange(() => Object.assign(scPage, { data: null, selected: null, access: null, changes: null, moved: null, rules: null,
+  lakehouses: null, byId: null, checking: false, loading: false, checkedOnce: false, loadedOnce: false }));  // features.js
 const SC_VIEWS = [["all", "All shortcuts"], ["health", "Health"], ["access", "Access"], ["changes", "Changes"], ["requests", "Requests"]];
 const SC_HEALTH = { healthy: ["pass", "Healthy"], broken: ["fail", "Broken"], unreachable: ["wrn", "Unreachable"], not_checked: ["neu", "Not checked"] };
 const SC_CHANGE = { added: ["pass", "Added"], removed: ["fail", "Removed"], repointed: ["info", "Repointed"], broke: ["wrn", "Broke"], fixed: ["pass", "Fixed"] };
@@ -41,13 +45,15 @@ async function renderShortcuts() {
       h("div", { class: "sc-views" }, views),
       body)));
   if (!state.user) return;
+  // Every read below drops an answer that lands after the account changed (features.js).
+  const same = sameAccount();
   const catalog = await onelakeCatalog();
   if (!catalog || !scHere()) return;
   const lakehouses = lakehouseRows(catalog);
   sp.lakehouses = lakehouses;
   sp.byId = Object.fromEntries(catalog.items.map((r) => [r.item_id, r]));
   const wsNames = Object.fromEntries((catalog.workspaces || []).map((w) => [w.id, w.displayName]));
-  const here = () => scHere() && body.isConnected;
+  const here = () => scHere() && body.isConnected && same();
 
   function drawViews() {
     const n = sp.data?.counts || {};
@@ -75,6 +81,7 @@ async function renderShortcuts() {
     // Only the first call starts a fresh read; the polls after it wait for that read.
     if (refresh) await rpc("shortcut_center", { lakehouses: scRefs(lakehouses), refresh: true }).catch(() => null);
     await pollSidecar("shortcut_center", { lakehouses: scRefs(lakehouses), refresh: false }, (result) => {
+      if (!same()) return;
       sp.loading = false;
       sp.moved = {};
       if (result.rows) sp.data = result;
@@ -92,6 +99,7 @@ async function renderShortcuts() {
     sp.checking = true; draw();
     const res = await attempt(() => rpc("shortcut_check", { items: sp.data.rows.map(scCheckItem) }), "The check didn't run");
     sp.checking = false;
+    if (!same()) return;
     if (res) {
       applyHealth(res.results);
       const broke = (res.changes || []).filter((c) => c.kind === "broke");
@@ -470,7 +478,7 @@ async function renderShortcuts() {
       const start = sp.access ? Promise.resolve() : rpc("shortcut_access", { rows: sp.data.rows, refresh: true }).catch(() => null);
       sp.access = sp.access || { pending: true, items: {} };
       start.then(() => pollSidecar("shortcut_access", { rows: sp.data.rows, refresh: false },
-        (r) => { sp.access = r; if (sp.view === "access") draw_(); }, () => scHere() && sp.view === "access"));
+        (r) => { if (!same()) return; sp.access = r; if (sp.view === "access") draw_(); }, () => scHere() && sp.view === "access" && same()));
     }
     scRules(rulesBox);
     return h("div", { class: "sc-pad sc-two" },
@@ -485,7 +493,7 @@ async function renderShortcuts() {
 
   async function scRules(box) {
     const r = await rpc("shortcut_rules").catch((err) => ({ problems: [`Couldn't read the shortcut rules: ${friendlyError(err).text}`], rules: {}, text: {} }));
-    if (!box.isConnected) return;
+    if (!box.isConnected || !same()) return;
     sp.rules = r;
     const rules = { ...r.rules };
     const modeSel = (key) => {
@@ -529,7 +537,7 @@ async function renderShortcuts() {
     const show = () => fill(box, scChangeList((sp.changes || []).filter((c) => sp.changeKind === "all" || c.kind === sp.changeKind), () => { sp.data = null; sp.changes = null; load(true); }, true));
     if (sp.changes) show();
     else {
-      const changes = () => rpc("shortcut_changes", { days: sp.days }).then((r) => { sp.changes = r.changes; if (box.isConnected) show(); })
+      const changes = () => rpc("shortcut_changes", { days: sp.days }).then((r) => { if (!same()) return; sp.changes = r.changes; if (box.isConnected) show(); })
         .catch((err) => fill(box, errorPanel(err, { label: "Couldn't read the changes", retry: changes })));
       changes();
     }

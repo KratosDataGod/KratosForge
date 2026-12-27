@@ -106,7 +106,7 @@ def test_no_free_name_for_an_export_is_said(tmp_path, monkeypatch):
     real_open = open
 
     def taken(path, mode="r", *a, **k):
-        if mode == "x":
+        if mode == "x" and Path(path).is_relative_to(tmp_path):  # not another thread's file: open is process-wide
             raise FileExistsError(path)
         return real_open(path, mode, *a, **k)
     monkeypatch.setattr("builtins.open", taken)

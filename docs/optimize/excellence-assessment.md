@@ -181,6 +181,52 @@ Comparing two snapshots gives score changes and new, resolved and recurring find
 used a different profile or rules, the comparison says so, because the change may come from the policy
 rather than the environment.
 
+## Workspace rankings (engine only)
+
+The engine can rank workspaces from stored snapshots (`excellence/rankings.py`, FEA-502). Nothing on
+screen uses it yet, and it reads and stores nothing.
+
+- Each workspace is ranked on its latest snapshot only.
+- **Ranks come from the assured score**, never the score, so a workspace can't climb by having less
+  checked. Equal assured scores share a rank and are marked as tied. Within a tie, higher coverage is listed first, then name, then id.
+- Workspaces are ranked only against others in the same **workload category**. Unless you name the
+  category yourself, it comes from the workspace's items: data engineering (lakehouses, notebooks,
+  pipelines, Spark job definitions, environments, dataflows), warehousing (warehouses, mirrored and
+  SQL databases), business intelligence (semantic models, reports, dashboards), real-time
+  (eventhouses, KQL databases and querysets, eventstreams, Activator). A group holding more than half
+  of these items names the category. Otherwise it's **Mixed**, and with none of them, **Uncategorized**. SQL analytics endpoints, which come with a lakehouse, aren't counted.
+- Workspaces with **Insufficient evidence** (coverage under 50% in the default profiles) are listed
+  apart and never ranked. **Provisional** ones (50% to 80%) are ranked and flagged.
+- Snapshots assessed with a different profile or different rule versions are never ranked together. Each set is its own group, and so is the demonstration fixture.
+- There are no category or estate averages. Each row is one workspace's own result.
+
+## Verifying a fix
+
+`excellence/verification.py` (engine only, and nothing on screen calls it yet) takes a finding, the
+snapshot it was found in and a later snapshot, and gives one status:
+
+- **Verified fixed**: the control failed before and passes after, on evidence.
+- **Still failing**: it fails in both.
+- **Regressed**: it passed before and fails after.
+- **Not verified**, with the reason: the control couldn't be checked after (not evaluated, error,
+  not applicable, or the resource is gone), the first fail rested only on inferred evidence, the two
+  snapshots used a different profile or a different version of the rule, or the input is malformed.
+  A control that went from fail to not evaluated is never counted as fixed.
+
+Measured change in CU seconds and run time is shown only when both sides are **measured** the same
+way: the same metric and method, windows of the same length, the after window not before the before
+one, and the same workload. Otherwise the figure says **Not comparable** and why. It never decides
+the status.
+
+Realized savings are empty unless billing evidence shows the billed amount went down between two
+equally long periods, the after one starting between the two assessments, for a capacity both
+snapshots covered, with a person's confirmation that the fix caused it. Even then the figure is only
+the billed difference, cited with its source. A capacity resize, pause or SKU change on its own is
+recorded but isn't a figure until a bill shows it. Capacity freed is not money saved, and on a
+reservation nothing is saved until it renews. A pricing model KratosForge doesn't know shows no saving.
+The figure is the whole capacity's bill, so findings verified on the same capacity in the same window
+each carry the same figure with the same `key`. Count each key once.
+
 ## What changed since the last read (engine only)
 
 `excellence.changes.changes(previous, current)` compares a stored assessment with a later one, or with
@@ -625,7 +671,7 @@ again or leave the app; snapshots aren't saved yet, so there is no trend or comp
 
 - Snapshots aren't stored yet, so the scorecard has no trend arrows, no "Compare with an earlier
   one" and no capacity score. The engine can already compare snapshots, find regressions across
-  them and score a capacity from its workspaces' outcomes.
+  them, score a capacity from its workspaces' outcomes and verify a fix between two snapshots.
 - The first controls cover what the app already reads. Governance checks,
   the semantic model checks that need data, and more DevOps and reliability controls come in later
   stories; until then those dimensions show as not applicable or not evaluated, never as passing.

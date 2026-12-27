@@ -8,9 +8,12 @@ A missing or unreadable time is ``None``, never an error.
 from __future__ import annotations
 
 import datetime as dt
+import re
 from typing import Any
 
 UTC = dt.timezone.utc
+# Fabric sends up to 7 fractional digits; keep the 6 a datetime holds.
+_FRACTION = re.compile(r"(\.\d{6})\d+")
 
 
 def now_iso() -> str:
@@ -33,7 +36,7 @@ def parse_time(value: Any) -> dt.datetime | None:
         except (OverflowError, OSError, ValueError):
             return None
     try:
-        t = dt.datetime.fromisoformat(str(value).strip())
+        t = dt.datetime.fromisoformat(_FRACTION.sub(r"\1", str(value).strip(), count=1))
     except ValueError:
         return None
     return t if t.tzinfo else t.replace(tzinfo=UTC)
@@ -43,6 +46,14 @@ def iso(value: Any) -> str | None:
     """``value`` (anything parse_time reads) as the app writes times, in UTC; None when unreadable."""
     t = parse_time(value)
     return t.astimezone(UTC).isoformat(timespec="seconds") if t else None
+
+
+def fabric_iso(value: Any) -> Any:
+    """A time Fabric sent (``endTimeUtc``: no offset, up to 7 decimals) with its UTC offset, to the
+    microsecond, so a reader that takes a time with no zone as local (JavaScript's Date) still reads
+    UTC. Anything that isn't a readable time string comes back as it was."""
+    t = parse_time(value) if isinstance(value, str) else None
+    return t.astimezone(UTC).isoformat() if t else value
 
 
 def seconds_between(start: Any, end: Any) -> float | None:

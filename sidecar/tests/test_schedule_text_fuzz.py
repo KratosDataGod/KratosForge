@@ -60,6 +60,7 @@ def test_minutes_that_arent_a_whole_number_are_refused_not_rounded(minutes):
 def test_whole_minutes_as_a_number_or_as_digits_are_kept():
     assert schedule_configuration("cron", every_minutes=15)["interval"] == 15
     assert schedule_configuration("cron", every_minutes=" 15 ")["interval"] == 15
+    assert schedule_configuration("cron", every_minutes=60.0)["interval"] == 60   # a whole number written as a float
 
 
 @pytest.mark.parametrize(("times", "weekdays"), [([None], None), ([6], None), (6, None), ("06:00", None),

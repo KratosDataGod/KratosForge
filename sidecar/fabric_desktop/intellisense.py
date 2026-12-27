@@ -69,6 +69,10 @@ def _doc(obj: Any) -> str:
         doc = inspect.getdoc(obj) or ""
     except Exception:  # noqa: BLE001  # silent-ok: a broken __doc__ just means no docs
         return ""
+    # Credential-shaped text is removed, as from a value or a default argument, before the cut, so a
+    # token cut at the end can't show its start.
+    from .redact import secrets
+    doc = secrets(doc)
     return doc if len(doc) <= DOC_CHARS else doc[:DOC_CHARS].rstrip() + " ..."
 
 

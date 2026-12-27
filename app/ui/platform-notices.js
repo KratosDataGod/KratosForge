@@ -121,7 +121,7 @@ async function drawPlatformNotices(box) {
     return h("label", { class: "check" }, cb, label);
   };
   const waiting = s.waiting ? h("div", { class: "pn-waiting-line" }, h("span", { class: "pill-s neu" }, `${s.waiting} waiting`),
-    h("span", {}, `${s.waiting === 1 ? "A notice hasn't" : `${s.waiting} notices haven't`} reached Teams yet, held for quiet hours or because Teams didn't answer. They wait on this PC for up to three days and go out, marked Delayed when Teams didn't answer, the next time a notice goes out.`)) : null;
+    h("span", {}, `${s.waiting === 1 ? "A notice hasn't" : `${s.waiting} notices haven't`} reached Teams yet, held for quiet hours or because Teams didn't answer. They wait on this PC for up to three days and go out, marked Delayed when Teams didn't answer, the next time a notice goes out.`)) : "";
   box.replaceChildren(
     h("div", { class: "row" }, h("h3", { class: "grow" }, "Platform notices ", previewTag()),
       btn("Add a route", "add", () => platformRouteDialog(s, null, () => drawPlatformNotices(box)), "tool primary")),
@@ -136,7 +136,7 @@ async function drawPlatformNotices(box) {
         h("div", { class: "muted-text small" }, "This PC's clock. Notices wait and go out when quiet hours end. Leave empty for none.")),
       h("fieldset", { class: "field" }, h("legend", {}, "Send during quiet hours anyway"),
         exempt("warn", "Warnings (governance marks these)"), exempt("info", "Everything else"))),
-    waiting,
+    ...(waiting ? [waiting] : []),  // replaceChildren, unlike h, writes a null as the text "null"
     howItWorks("settings.platform-notices", {
       reads: "The request and shortcut events governance hands to this PC. It doesn't poll your tenant.",
       changes: "Your app settings (routes, quiet hours, the mail server) and a notice outbox and record in this app's folder. The mail server's password goes in Windows Credential Manager. Test sends one message to that route.",

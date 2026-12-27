@@ -11,7 +11,7 @@ A job is a TOML file. SQL jobs run in DuckDB; Python jobs run a script whose
     [target]
     workspace_id = "<workspace guid>"
     lakehouse = "Sales"          # created if missing
-    schema = "dbo"
+    schema = "dbo"               # a lakehouse without schemas takes only "dbo": its table goes in Tables/<table>
     table = "sales_by_region"
     mode = "overwrite"           # or "append"
     v_order = false              # true: V-Order the table in Fabric after each run (Preview; uses capacity)

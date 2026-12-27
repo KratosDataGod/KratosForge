@@ -176,16 +176,17 @@ async function switchOrganizationDialog() {
     const t = target();
     if (!t) return;
     // Sign-in can wait on a window for a while. Until it answers, a dialog that can't be dismissed covers
-    // the page, so nothing is started in the organization being left.
+    // the page, so nothing is started in the organization being left. It is held (app.js dialogHeld), so
+    // code still running from before can't close it or put another dialog in its place.
     const wait = showDialog(`Signing in to ${t.name}`,
       h("p", { class: "text" }, "Finish signing in using the window that opened. If you can't see it, it may be behind KratosForge. This closes when you're signed in or close that window."),
-      [], null, { dismiss: false });
+      [], null, { dismiss: false, hold: true });
     let result;
     try {
       result = await attempt(() => rpc("organization_switch", { tenant: t.tenant, domain: t.domain || "" }),
         "Couldn't sign in to that organization");
     } finally {
-      if (wait.isConnected) closeDialog();
+      releaseDialog(wait);  // app.js
     }
     if (!result) return;  // the engine kept the organization it had
     setSignedIn({ user: result.user, tenant: result.tenant, guest: result.guest, organization: result.guest ? orgName(result.current) : "" });
@@ -352,6 +353,8 @@ const BUNDLE_FILES = {
   "app-crash.log": "When the app crashed, which build it was and where in the code",
   "agent.log": "The last 2,000 lines of the agent's log, on this server",
   "agent-crash.log": "Where the agent crashed, by file and function, on this server",
+  "engine-crash.log": "Where the engine crashed, by file and function",
+  "engine-crash.prev.log": "Older engine crash reports, set aside past 1 MB",
   "CONTENTS.txt": "What is in the zip and what was taken out",
 };
 const BUNDLE_MISSING = {
@@ -1321,6 +1324,9 @@ const SQL_SETTINGS = [
   ["sql_result_retention_hours", "Keep results", "Hours a finished query's result stays for paging and export. 0 keeps it until the app closes.", 0, 168, "hours"],
 ];
 
+// UX's wording (WR-449), shown under Temp folder when it isn't on a drive inside this PC.
+const TEMP_AWAY = "This folder isn't on a drive inside this PC. Large query results that don't fit in memory are written here, and anyone who can open this location may be able to read them. To keep them private, choose a folder on this PC's own drive.";
+
 function sqlSettingsSection(s, locked) {
   const inputs = {};
   const rows = SQL_SETTINGS.map(([key, title, help, min, max, unit]) => {
@@ -1331,8 +1337,27 @@ function sqlSettingsSection(s, locked) {
   });
   const temp = h("input", { value: s.sql_temp_dir.value || "", spellcheck: "false", "aria-label": "Temp folder",
     placeholder: "Empty: the app's data folder", readonly: locked("sql_temp_dir") ? true : null, "aria-readonly": locked("sql_temp_dir") ? "true" : null });
+  // WR-449: a folder that isn't on a drive inside this PC (a share, a mapped or removable drive) gets a
+  // warning under the field; it still saves. None when IT sets the folder: the policy note says so.
+  const tempNote = h("p", { id: "sql-temp-note", class: "callout git-warn small", hidden: true });
+  const tempLive = h("span", { class: "sr-only", "aria-live": "polite" });
+  temp.setAttribute("aria-describedby", "sql-temp-note");
+  let tempAsked = 0, tempAnnounced = false, tempTimer = null;
+  const checkTemp = async (typing) => {
+    const mine = ++tempAsked;
+    const path = temp.value.trim();
+    const res = path && !locked("sql_temp_dir") ? await rpc("folder_on_this_pc", { path }).catch(() => null) : null;
+    if (mine !== tempAsked) return; // a newer value was typed meanwhile
+    const away = res?.local === false;
+    tempNote.hidden = !away;
+    tempNote.textContent = away ? TEMP_AWAY : "";
+    if (away && typing && !tempAnnounced) { tempLive.textContent = TEMP_AWAY; tempAnnounced = true; }
+    if (!away) { tempLive.textContent = ""; tempAnnounced = false; }
+  };
+  temp.addEventListener("input", () => { clearTimeout(tempTimer); tempTimer = setTimeout(() => checkTemp(true), 300); });
+  checkTemp(false);
   rows.push(settingRow("Temp folder", "Where spilled data and results are kept while you page and export. A fast local drive with free space works best.",
-    folderField(temp, "the temp folder"), fixedBy(s, "sql_temp_dir")));
+    h("div", {}, folderField(temp, "the temp folder"), tempNote, tempLive), fixedBy(s, "sql_temp_dir")));
   // WH-10: off, the Warehouse page only reads; on, each change still asks first (sql_exec.py).
   rows.push(settingRow("Warehouse changes", "Lets the Warehouse page change a warehouse (create, alter, insert, update, delete, run procedures) after you see what it changes and confirm. Off, every warehouse only reads.",
     h("label", { class: "switch" }, h("input", { type: "checkbox", checked: s.sql_warehouse_writes.value ? true : null, disabled: locked("sql_warehouse_writes") ? true : null,
@@ -1660,5 +1685,20 @@ registerFeature({
     { label: "Show the update splash", icon: "rocket", keywords: "what's new release notes update forge splash", run: () => showUpdateSplash(true) },
     { label: "Open the user guide", icon: "help", keywords: "help docs documentation", run: () => invoke("open_doc", { page: "user-guide.md" }).catch(() => {}) },
     { label: "Keyboard shortcuts", icon: "help", keywords: "keys hotkeys help accessibility", run: shortcutsDialog },
+    // The buttons on Settings that someone would look for by name (WR-519). Each runs what its button runs, so
+    // a dialog or confirm the button opens opens here too. Shown when the button is shown.
+    { label: "Save support bundle", icon: "save", keywords: "support bundle logs zip diagnostics help it troubleshoot", run: saveSupportBundle },
+    { label: "Check for updates", icon: "sync", keywords: "update upgrade new version build install", run: checkForUpdates },
+    { label: "Set up incident alerts", icon: "alert", keywords: "alerts notifications teams email power automate flow incidents late failed tables", run: () => alertsDialog() },
+    { label: "Guide for IT admins", icon: "shield", keywords: "it admin permissions policy group policy admx deploy", run: () => invoke("open_doc", { page: "permissions.md" }).catch(() => {}) },
+    { label: "Switch organization", icon: "building", keywords: "tenant guest organization directory account", run: switchOrganizationDialog,
+      when: () => !!state.user && previewShown() },
+    { label: "Open the folder of local writes", icon: "folderOpen", keywords: "local writes onelake uploads left-overs folder explorer",
+      run: () => openLocalWrites() },
+    { label: "Preview motion effects", icon: "play", keywords: "motion animation effects living experience gallery", run: showMotionGallery },
+    { label: "Open Settings: Connections", icon: "plugConnected", keywords: "settings connections databricks snowflake connection profiles cli check sign-in",
+      run: () => { state.settingsTab = "connections"; go("settings"); }, when: previewShown },
+    { label: "Open Settings: Environment", icon: "building", keywords: "settings environment kratosforge workspace this pc fabric",
+      run: () => { state.settingsTab = "environment"; go("settings"); }, when: previewShown },
   ],
 });

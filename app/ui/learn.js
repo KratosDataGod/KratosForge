@@ -263,12 +263,16 @@ let learnTeamNotes = {};          // id -> [{text, policy, owner, version, sha25
 let learnTeamPackage = null;      // the policy package they came from when the platform couldn't be reached
 let learnTeamNotesFor = null;     // the project they were read for
 let learnTeamNotesLoad = null;
+// The notes come from the platform as the signed-in account, so another account reads its own.
+onAccountChange(() => { learnTeamNotes = {}; learnTeamPackage = null; learnTeamNotesFor = null; learnTeamNotesLoad = null; });  // features.js
 function learnTeamNotesCached() {
   const project = state.meta?.project?.path || "";
   if (learnTeamNotesFor !== project) { learnTeamNotesFor = project; learnTeamNotesLoad = null; }
-  return (learnTeamNotesLoad ||= rpc("learn_team_notes")
-    .then((r) => { learnTeamNotes = r?.notes || {}; learnTeamPackage = r?.package || null; return r; })
-    .catch(() => { learnTeamNotesLoad = null; learnTeamNotes = {}; learnTeamPackage = null; return null; }));
+  if (learnTeamNotesLoad) return learnTeamNotesLoad;
+  const same = sameAccount();  // features.js: notes that land for the last account aren't kept
+  return (learnTeamNotesLoad = rpc("learn_team_notes")
+    .then((r) => { if (!same()) return null; learnTeamNotes = r?.notes || {}; learnTeamPackage = r?.package || null; return r; })
+    .catch(() => { if (!same()) return null; learnTeamNotesLoad = null; learnTeamNotes = {}; learnTeamPackage = null; return null; }));
 }
 
 // "Your team's note" boxes for one rule or pattern id, or null when its team has none.

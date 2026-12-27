@@ -32,7 +32,7 @@ from sqlglot.errors import ParseError, SqlglotError, TokenError
 
 from . import sql_dialects
 
-RULES_VERSION = "2026.12.06"
+RULES_VERSION = "2026.12.19"
 _DOCS = "https://docs.snowflake.com/en/sql-reference"
 
 VERDICTS = ("translated", "difference", "not_translatable")
@@ -117,6 +117,14 @@ class Translation:
 
 def _n(id: str, title: str, reason: str, action: str, source: str = "") -> Note:
     return Note(id, title, reason, action, source)
+
+
+SFD_OVERWRITE = _n("SFD-015", "INSERT OVERWRITE counts the rows it removed too",
+                   "Snowflake's INSERT OVERWRITE gives the number of rows it inserted. Here it runs as one MERGE "
+                   "that empties the table and inserts the rows together (SFX-090), and DuckDB counts the rows it "
+                   "removed as well as the rows it inserted.",
+                   "Count the table's rows after it, if you need the number.",
+                   f"{_DOCS}/sql/insert")
 
 
 SFD_CASE = _n("SFD-001", "A column made by an expression keeps DuckDB's name",
@@ -353,10 +361,17 @@ def _once(build: Any) -> Any:
             reads = {i: exp.func("struct_extract", exp.column(name), exp.Literal.number(j + 1))
                      for j, i in enumerate(bound)}
             listed = "ROW(" + ", ".join(f"__sf_value{j}" for j in range(len(bound))) + ")"
+        for read in reads.values():  # this PC's own names, not the person's (_refuse_lambda_clashes)
+            for ident in read.find_all(exp.Identifier):
+                ident.meta[_OWN_LAMBDA] = True
         body = build([reads.get(i, arg) for i, arg in enumerate(args)])
         once = cast(exp.Expression, sqlglot.parse_one(f"(LIST_TRANSFORM([{listed}], {name} -> __sf_body))[1]",
                                                       read="duckdb"))
+        for ident in once.find_all(exp.Identifier):
+            ident.meta[_OWN_LAMBDA] = True
         _swap(once, "__sf_body", body)
+        for lambda_ in once.find_all(exp.Lambda):
+            lambda_.meta[_OWN_LAMBDA] = True  # this PC's own, not the person's (_refuse_written_lambda_names)
         for j, i in enumerate(bound):
             _swap(once, f"__sf_value{j}", args[i])
         return once
@@ -502,10 +517,6 @@ def _not_translatable(statement: exp.Expression) -> Note | None:
             return _refuse("SFN-011", f"{kind.title()} objects", f"A {kind.lower()} exists only in Snowflake.")
     if isinstance(statement, (exp.Grant, exp.Revoke)):
         return _refuse("SFN-010", "Access control", "Roles and grants exist only in Snowflake.")
-    if isinstance(statement, exp.Insert) and statement.args.get("overwrite"):
-        return _refuse("SFN-020", "INSERT OVERWRITE", "Snowflake empties the table and inserts in one statement "
-                       "inside the current transaction; DuckDB has no INSERT OVERWRITE, and a DELETE then INSERT "
-                       "written here wouldn't be one statement.", f"{_DOCS}/sql/insert")
     if isinstance(statement, exp.MultitableInserts):
         return _refuse("SFN-026", f"INSERT {(statement.args.get('kind') or 'ALL').upper()}",
                        "DuckDB has no multi-table INSERT, and separate INSERT statements written here wouldn't be "
@@ -763,6 +774,69 @@ def _flattened(source: exp.Expression, path: str, outer: bool) -> exp.Expression
                       [this])
 
 
+# SFX-089: the ARRAY functions take an ARRAY, and Snowflake casts a VARIANT given to one to ARRAY (v:tags in
+# ARRAY_CONTAINS('vip'::VARIANT, v:tags)); DuckDB stopped on JSON with a binder error, or ARRAY_SLICE cut the JSON
+# text ('['). The slots that hold an array, by function. ARRAY_SIZE reads JSON itself (NULL for a non-array).
+_ARRAY_SLOTS: dict[type[exp.Expression], tuple[str, ...]] = {
+    exp.ArrayContains: ("this",), exp.ArrayPosition: ("this",), exp.ArrayOverlaps: ("this", "expression"),
+    exp.ArrayToString: ("this",), exp.ArraySlice: ("this",), exp.ArrayDistinct: ("this",),
+    exp.ArrayExcept: ("this", "expression"), exp.ArrayAppend: ("this",), exp.ArrayPrepend: ("this",),
+    exp.ArrayConcat: ("this", "expressions"), exp.ArrayIntersect: ("expressions",), exp.ArrayCompact: ("this",),
+    exp.ArrayMax: ("this",), exp.ArrayMin: ("this",), exp.ArrayInsert: ("this",),
+    exp.ArrayRemove: ("this",), exp.ArrayRemoveAt: ("this",), exp.ArrayReverse: ("this",), exp.ArraySum: ("this",),
+    exp.ArraysZip: ("expressions",), exp.Transform: ("this",), exp.ArrayFilter: ("this",), exp.Reduce: ("this",),
+}
+# ARRAY_SORT: sqlglot 30.23 reads it as SortArray, 30.27 as ArraySort
+_ARRAY_SLOTS.update({kind: ("this",) for name in ("SortArray", "ArraySort")
+                     if isinstance(kind := getattr(exp, name, None), type)})
+_NOT_AN_ARRAY = _refuse("SFN-088", "A VARIANT that isn't an array given to an ARRAY function", (
+    "Snowflake casts a VARIANT given to an ARRAY function to ARRAY, and that cast fails for an object, string, "
+    "number or boolean. Check the value first (IS_ARRAY(v)), or give the function the array inside it."))
+
+
+def _plainly_variant(node: exp.Expression) -> bool:
+    """A VARIANT as written in Snowflake, before the rewrites: a path (v:a, v['a'], v:a[0]), PARSE_JSON or
+    TRY_PARSE_JSON, GET with a key, or a cast to VARIANT, maybe in parentheses."""
+    while isinstance(node, exp.Paren):
+        node = node.this
+    if isinstance(node, (exp.JSONExtract, exp.ParseJSON)):
+        return True
+    if isinstance(node, exp.GetExtract) and isinstance(node.expression, exp.Literal) and node.expression.is_string:
+        return True
+    if isinstance(node, (exp.Cast, exp.TryCast)) and node.to.this == exp.DataType.Type.VARIANT:
+        return True
+    if isinstance(node, exp.Bracket) and len(node.expressions) == 1 and isinstance(node.expressions[0], exp.Literal) \
+            and node.expressions[0].is_string:
+        return True  # v['key'] reads an OBJECT or VARIANT by its key, and gives a VARIANT
+    return isinstance(node, (exp.Bracket, exp.Dot)) and _plainly_variant(node.this)
+
+
+def _variant_array_arguments(statement: exp.Expression) -> None:
+    """SFX-089: a VARIANT given to an ARRAY function where it takes an array is cast to ARRAY, as Snowflake casts
+    it (SFX-024 then makes it a list of VARIANT values). One that holds an object, string, number or boolean stops
+    by name (SFN-088), where Snowflake's cast fails. The value is read once. ARRAY_CONTAINS and ARRAY_POSITION
+    compare such a list's elements, which come from JSON, with the value made a VARIANT the same way (through
+    JSON), so 2 finds the JSON 2 (DuckDB compared an INTEGER VARIANT with a UBIGINT one, and found nothing)."""
+    from .sql import _with_args
+    guard = ("(list_transform([fj_arg0], lambda kf_a: CASE WHEN json_type(CAST(kf_a AS JSON)) NOT IN ('ARRAY', 'NULL') "
+             f"THEN CAST({_stop_sql(_NOT_AN_ARRAY)} AS JSON) ELSE CAST(kf_a AS JSON) END))[1]")
+    for node in list(statement.find_all(*_ARRAY_SLOTS)):
+        cast_any = False
+        for slot in _ARRAY_SLOTS[type(node)]:
+            given = node.args.get(slot)
+            for arg in (given if isinstance(given, list) else [given]):
+                if isinstance(arg, exp.Expression) and _plainly_variant(arg):
+                    arg.replace(exp.Cast(this=_with_args(guard, [arg.copy()]), to=exp.DataType.build("ARRAY")))
+                    cast_any = True
+                elif isinstance(arg, (exp.Cast, exp.TryCast)) and arg.to.this == exp.DataType.Type.ARRAY \
+                        and not arg.to.expressions and _plainly_variant(arg.this):
+                    cast_any = True  # v:n::ARRAY, written
+        value = node.args.get("expression")
+        if cast_any and isinstance(node, (exp.ArrayContains, exp.ArrayPosition)) and isinstance(value, exp.Expression):
+            value.replace(exp.Cast(this=exp.Cast(this=value.copy(), to=exp.DataType.build("JSON")),
+                                   to=exp.DataType.build("VARIANT")))
+
+
 def _rewrite_flatten(statement: exp.Expression) -> None:
     """SFX-001: LATERAL FLATTEN and TABLE(FLATTEN(...)) become a lateral subquery over DuckDB's json_each
     with Snowflake's columns and OUTER rule (see _flattened)."""
@@ -920,6 +994,45 @@ def _refuse_nested_aggregates(statement: exp.Expression) -> None:
             node = node.parent
 
 
+_OWN_LAMBDA = "kf_sf_own_lambda"
+_WRITTEN_LAMBDA = re.compile(r"(?:_*kf_|fj_|__sf_)\w*", re.IGNORECASE)
+
+
+def _refuse_written_lambda_names(statement: exp.Expression) -> None:
+    """WR-353: a lambda variable of the person's own named as this PC's rewrites name theirs (__sf_once3, kf_x,
+    fj_arg0) is refused by name, as it would be taken for one of them and give a wrong answer (TRANSFORM([4, 6],
+    __sf_once3 -> DIV0(__sf_once3, ABS(-2))) read the inner value for the outer one). DIV0 and its kind are
+    rewritten as they are read, so those lambdas are marked as this PC's own and are passed over."""
+    for lambda_ in statement.find_all(exp.Lambda):
+        if lambda_.meta.get(_OWN_LAMBDA):
+            continue
+        for variable in lambda_.expressions:
+            if _WRITTEN_LAMBDA.fullmatch(variable.name):
+                raise _Untranslatable(_refuse("SFX-000", "Not rewritten for DuckDB", (
+                    f"The lambda variable {variable.name} can't be used on this PC. Names that start with kf_, "
+                    "fj_ or __sf_ are kept for this PC's own rewrites. Rename it, for example to x, and run it "
+                    "again.")))
+
+
+def _refuse_lambda_clashes(statement: exp.Expression, written: list[exp.Expression], tables: Tables) -> None:
+    """WR-353: a column of the person's named as a lambda variable this PC's rewrites wrote (MAP_INSERT's kf_a,
+    DIV0's __sf_once3) is refused by name: DuckDB reads a column of that name before the lambda's own, which
+    stops the query or changes its answer. Names the query writes and the columns of the session's tables are
+    both checked, as SELECT * or a view can bring one in."""
+    own = {v.name.lower() for tree in written for lambda_ in tree.find_all(exp.Lambda) for v in lambda_.expressions
+           if _WRITTEN_LAMBDA.fullmatch(v.name)}
+    if not own:
+        return
+    names = {i.name.lower() for i in statement.find_all(exp.Identifier) if not i.meta.get(_OWN_LAMBDA)}
+    names.update(str(column).lower() for columns in tables.values() for column, _ in columns)
+    clash = sorted(own & names)
+    if clash:
+        raise _Untranslatable(_refuse("SFX-000", "Not rewritten for DuckDB", (
+            f"The column {clash[0]} can't be read in this query on this PC. Names that start with kf_, fj_ or "
+            "__sf_ are kept for this PC's own rewrites, and this query needs that name for one. Rename the column, "
+            "or select it AS another name in a view, and run it again.")))
+
+
 def _whole_microseconds(nanos: exp.Expression | None) -> bool:
     """``nanos`` is written in the query as a whole number of microseconds (a multiple of 1000)."""
     if isinstance(nanos, exp.Neg):
@@ -969,9 +1082,74 @@ _TIME_TEXT = (
     "|| LPAD(CAST(ABS(kf_o) % 3600 // 60 AS VARCHAR), 2, '0')))[1] "
     "WHEN TYPEOF(kf_v) = 'TIME' THEN STRFTIME(DATE '2000-01-01' + TRY_CAST(kf_v AS TIME), '%H:%M:%S') "
     "ELSE kf_else END")
+# SFX-088: Snowflake casts an ARRAY to text as its JSON (["a","b"], [2,1]) and a VARIANT holding a string to the
+# string itself (TO_VARCHAR); DuckDB wrote a list its own way ([a, b], [2, 1]) and kept a JSON string's quotes
+# ("new", as FLATTEN's VALUE gave it). A list of whole numbers, text, booleans, dates or VARIANT values is written
+# as JSON; a list of another type (decimals, floats, timestamps, nested lists), or one holding an SQL NULL (which
+# Snowflake writes as undefined), stops by name (SFN-087). TYPEOF folds when the query is planned, so a value of
+# another type takes kf_else; each branch binds for any type (TRY_CAST to VARCHAR[] is NULL for a non-list).
+_ARRAY_TEXT_STOP = _refuse("SFN-087", "An ARRAY cast to text that holds a NULL or values of another type", (
+    "Snowflake writes an ARRAY cast to text as JSON. This PC writes it the same way for whole numbers, text, "
+    "booleans, dates and VARIANT values, but not for an SQL NULL (Snowflake writes undefined), decimals, floats, "
+    "timestamps or nested arrays, whose text in Snowflake can differ. Use TO_JSON(ARRAY_COMPACT(a)), or ARRAY_TO_STRING."))
+_LIST_JSON = ('^(BOOLEAN|TINYINT|SMALLINT|INTEGER|BIGINT|HUGEINT|UTINYINT|USMALLINT|UINTEGER|UBIGINT|VARCHAR|DATE|'
+              'VARIANT|JSON|"NULL")[[][]]$')  # [[] and []] match a [ and a ], with no escapes to read twice
+_JSON_TEXT = ("(LIST_TRANSFORM([TRY_CAST(kf_v AS JSON)], lambda kf_j: "
+              "CASE WHEN JSON_TYPE(kf_j) = 'VARCHAR' THEN kf_j ->> '$' WHEN JSON_TYPE(kf_j) = 'NULL' THEN NULL "
+              "ELSE CAST(kf_j AS VARCHAR) END))[1]")
+# A list, or a VARIANT holding an array or object, as JSON text, read through VARIANT to JSON: DuckDB 1.5.6's TO_JSON
+# writes a VARIANT number or boolean in a list as a JSON string (["1","2"]) and a VARIANT array as DuckDB's text in
+# quotes. For every element type _LIST_JSON lets through, this gives TO_JSON's text on DuckDB 1.5.6 and 2.0, and
+# Snowflake's for VARIANT elements ([1,"a",true]).
+_VARIANT_JSON_TEXT = "CAST(TRY_CAST(CAST(kf_v AS VARIANT) AS JSON) AS VARCHAR)"
+_SEMI_STRUCTURED_TEXT = (
+    f"CASE WHEN TYPEOF(kf_v) = 'JSON' THEN {_JSON_TEXT} "
+    "WHEN TYPEOF(kf_v) LIKE '%[]' THEN CASE WHEN kf_v IS NULL THEN NULL "
+    f"WHEN NOT REGEXP_MATCHES(TYPEOF(kf_v), '{_LIST_JSON}') "
+    "OR LIST_AGGREGATE(TRY_CAST(kf_v AS VARCHAR[]), 'count') < LEN(TRY_CAST(kf_v AS VARCHAR[])) "
+    f"THEN {_stop_sql(_ARRAY_TEXT_STOP)} ELSE {_VARIANT_JSON_TEXT} END "
+    "ELSE kf_else END")
+# a VARIANT holding an array or an object, for a cast to VARIANT cast on to text (only there: the template above is
+# in every text cast, and nesting multiplies its length)
+_VARIANT_VALUE_TEXT = (
+    "CASE WHEN TYPEOF(kf_v) = 'VARIANT' AND REGEXP_MATCHES(VARIANT_TYPEOF(CAST(kf_v AS VARIANT)), '^(ARRAY|OBJECT)') "
+    f"THEN {_VARIANT_JSON_TEXT} ELSE ({_SEMI_STRUCTURED_TEXT}) END")
+
+
 def _as_time_text(value: exp.Expression, otherwise: exp.Expression) -> exp.Expression:
-    """_TIME_TEXT over ``value``, read once; ``otherwise`` (naming kf_v) for any other type."""
-    tree = cast(exp.Expression, sqlglot.parse_one(f"(LIST_TRANSFORM([kf_arg], lambda kf_v: {_TIME_TEXT}))[1]",
+    """_TIME_TEXT over ``value``, read once; ``otherwise`` (naming kf_v) for any other type, after SFX-088's
+    text of a JSON value or a list (_SEMI_STRUCTURED_TEXT)."""
+    template = _TIME_TEXT.replace("kf_else", f"({_SEMI_STRUCTURED_TEXT})")
+    tree = cast(exp.Expression, sqlglot.parse_one(f"(LIST_TRANSFORM([kf_arg], lambda kf_v: {template}))[1]",
+                                                  read="duckdb"))
+    for column in list(tree.find_all(exp.Column)):
+        if column.name == "kf_arg" and not column.table:
+            column.replace(value.copy())
+        elif column.name == "kf_else" and not column.table:
+            column.replace(otherwise)
+    return tree
+
+
+def _read_once(node: exp.Bracket) -> bool:
+    """``node`` is LIST_TRANSFORM([value], lambda ...)[1], the form a rewrite uses to read a value once."""
+    inner = node.this
+    while isinstance(inner, exp.Paren):
+        inner = inner.this
+    named = inner.name.upper() if isinstance(inner, exp.Anonymous) else ""
+    return (isinstance(inner, exp.Transform) or named == "LIST_TRANSFORM") and len(node.expressions) == 1 \
+        and isinstance(node.expressions[0], exp.Literal) and node.expressions[0].name in ("0", "1")  # sqlglot: 0-based
+
+
+def _maybe_semi_structured(node: exp.Expression) -> bool:
+    """``node`` may be an array or a VARIANT holding one, though _maybe_time says it isn't a timestamp: another
+    rewrite's read-once form (ARRAY_DISTINCT), or a cast to VARIANT."""
+    return (isinstance(node, exp.Bracket) and _read_once(node)) or (
+        isinstance(node, (exp.Cast, exp.TryCast)) and node.to.this == exp.DataType.Type.VARIANT)
+
+
+def _as_semi_structured_text(value: exp.Expression, otherwise: exp.Expression) -> exp.Expression:
+    """_VARIANT_VALUE_TEXT over ``value``, read once; ``otherwise`` (naming kf_v) for any other type."""
+    tree = cast(exp.Expression, sqlglot.parse_one(f"(LIST_TRANSFORM([kf_arg], lambda kf_v: {_VARIANT_VALUE_TEXT}))[1]",
                                                   read="duckdb"))
     for column in list(tree.find_all(exp.Column)):
         if column.name == "kf_arg" and not column.table:
@@ -1004,12 +1182,19 @@ def _rewrite_time_text(statement: exp.Expression, written: list[Any]) -> None:
         if isinstance(node, exp.ToChar):
             if node.args.get("format") is None and _maybe_time(node.this):
                 node.replace(_as_time_text(node.this, exp.cast(exp.column("kf_v"), exp.DataType.Type.VARCHAR)))
+            elif node.args.get("format") is None and _maybe_semi_structured(node.this):
+                node.replace(_as_semi_structured_text(node.this,
+                                                      exp.cast(exp.column("kf_v"), exp.DataType.Type.VARCHAR)))
         elif isinstance(node, (exp.Cast, exp.TryCast)):
             to = node.args.get("to")
             if isinstance(to, exp.DataType) and to.this in _TEXT_TYPES and _maybe_time(node.this):
                 other = node.copy()
                 other.set("this", exp.column("kf_v"))
                 node.replace(_as_time_text(node.this, other))
+            elif isinstance(to, exp.DataType) and to.this in _TEXT_TYPES and _maybe_semi_structured(node.this):
+                other = node.copy()
+                other.set("this", exp.column("kf_v"))  # a timestamp in it keeps its cast, as before
+                node.replace(_as_semi_structured_text(node.this, other))
         else:
             parts = [node.this, node.expression] if isinstance(node, exp.DPipe) else list(node.expressions)
             for part in parts:
@@ -1522,11 +1707,16 @@ def _rewrite_arrays(statement: exp.Expression) -> None:
     a NULL in place of an array is NULL, as in Snowflake; DuckDB's FLATTEN skips it. ARRAY_INSERT past the
     end fills the gap with NULLs (Snowflake leaves empty elements); DuckDB's slices would close it."""
     _variant_arrays(statement)
-    for distinct in list(statement.find_all(exp.ArrayDistinct)):
+    # innermost first: _put copies its argument, so an outer call rewritten first would hold a copy of the inner
+    # one that is never rewritten, and sqlglot writes that with its argument four times (WR-1070)
+    for distinct in reversed(list(statement.find_all(exp.ArrayDistinct))):
         # the array is worked out once (fj_arg0 is read once), then searched for each element's first place
-        _put(distinct, "LIST_TRANSFORM([fj_arg0], LAMBDA kf_l: "
-                       "LIST_FILTER(kf_l, LAMBDA kf_x, kf_i: LIST_POSITION(kf_l, kf_x) = kf_i))[1]",
-             [distinct.this])
+        array = distinct.this
+        holder = exp.Null()
+        distinct.replace(holder)
+        holder.replace(_from_duckdb("LIST_TRANSFORM([fj_arg0], LAMBDA kf_l: "
+                                    "LIST_FILTER(kf_l, LAMBDA kf_x, kf_i: LIST_POSITION(kf_l, kf_x) = kf_i))[1]",
+                                    [array], copy=False))
     for flatten in list(statement.find_all(exp.Flatten)):
         if flatten.expressions:
             continue
@@ -1535,11 +1725,26 @@ def _rewrite_arrays(statement: exp.Expression) -> None:
     _map_inserts(statement)
     _array_union_aggs(statement)
     # ARRAY_INSERT past the end: Snowflake fills the gap with empty elements; DuckDB's slices would close it
-    for insert in list(statement.find_all(exp.ArrayInsert)):
+    # The array is read once, in a LIST_TRANSFORM, and ARRAY_INSERT is given its name: sqlglot writes the array
+    # three times, so ARRAY_INSERT(ARRAY_INSERT(...)) grew about 10 times with each level (WR-1070). Innermost first.
+    for insert in reversed(list(statement.find_all(exp.ArrayInsert))):
+        array = insert.this
+        if array is None:
+            continue
         position = insert.args.get("position")
+        inner = insert.copy()
+        inner.set("this", exp.column("kf_r"))
         if isinstance(position, exp.Literal) and not position.is_string and position.name.isdigit():
-            _put(insert.this, "LIST_RESIZE(fj_arg0, GREATEST(LEN(fj_arg0), fj_arg1))",
-                 [insert.this.copy(), position.copy()])
+            _put(inner.this, "LIST_RESIZE(fj_arg0, GREATEST(LEN(fj_arg0), fj_arg1))",
+                 [inner.this.copy(), position.copy()])
+        once = cast(exp.Expression, sqlglot.parse_one("(LIST_TRANSFORM([kf_r_arg], LAMBDA kf_r: kf_r_body))[1]",
+                                                      read="duckdb"))
+        for column in list(once.find_all(exp.Column)):
+            if column.name == "kf_r_arg":
+                column.replace(array.copy())
+            elif column.name == "kf_r_body":
+                column.replace(inner)
+        insert.replace(once)
 
 
 def _rewrite_variant_reads(statement: exp.Expression) -> None:
@@ -1874,6 +2079,7 @@ def _variant_text(statement: exp.Expression) -> None:
     """SFX-025: a VARIANT column holding an object or array, cast to text (or TO_VARCHAR with no format), is
     JSON text, as Snowflake's TO_VARCHAR gives it; DuckDB writes its own VARIANT its own way ({'k': 1}).
     Run first, so only a cast written in the query is read (not one another rewrite writes)."""
+    from .sql import _with_args
     for to_text_node in list(statement.find_all(exp.Cast, exp.TryCast, exp.ToChar)):
         to_text = (isinstance(to_text_node, exp.ToChar) and to_text_node.args.get("format") is None
                    and not to_text_node.args.get("nlsparam")) or (isinstance(to_text_node, exp.Cast)
@@ -1888,9 +2094,15 @@ def _variant_text(statement: exp.Expression) -> None:
                 exp.RegexpLike(this=kind, expression=exp.Literal.string("^(OBJECT|ARRAY)")))
             # TRY_CAST: DuckDB may work out a shared part of several columns once for every row, before the
             # CASE picks its branch, and a text column that isn't JSON mustn't stop the query there
-            written: exp.Expression = exp.Case(ifs=[exp.If(this=compound, true=exp.Cast(
-                this=exp.TryCast(this=column.copy(), to=exp.DataType.build("JSON")),
-                to=to_text_node.to.copy() if isinstance(to_text_node, exp.Cast) else exp.DataType.build("VARCHAR")))],
+            text_type = to_text_node.to.copy() if isinstance(to_text_node, exp.Cast) else exp.DataType.build("VARCHAR")
+            # SFX-088: a JSON column (FLATTEN's VALUE) holding a string is the string, without its quotes
+            json_text = _with_args(_JSON_TEXT.replace("kf_v", "fj_arg0"), [column.copy()])
+            written: exp.Expression = exp.Case(ifs=[
+                exp.If(this=compound, true=exp.Cast(
+                    this=exp.TryCast(this=column.copy(), to=exp.DataType.build("JSON")), to=text_type)),
+                exp.If(this=exp.EQ(this=exp.Anonymous(this="typeof", expressions=[column.copy()]),
+                                   expression=exp.Literal.string("JSON")),
+                       true=exp.Cast(this=json_text, to=text_type.copy()))],
                 default=to_text_node.copy())
             _keep_name(to_text_node)
             to_text_node.replace(written)
@@ -1909,10 +2121,26 @@ def _keep_name(node: exp.Expr) -> None:
         if select is None:
             return
         if not isinstance(item, exp.Alias) and any(e is item for e in select.expressions):
-            named = exp.Alias(alias=exp.to_identifier(sql.duckdb_sql(item), quoted=True))
+            named = exp.Alias(alias=exp.to_identifier(sql.duckdb_sql(_as_named(item)), quoted=True))
             item.replace(named)
             named.set("this", item)
         item = select
+
+
+def _as_named(item: exp.Expr) -> exp.Expr:
+    """``item`` with each TO_BOOLEAN written as the call it is (WR-283). sqlglot writes TO_BOOLEAN(v) in DuckDB
+    SQL as a CASE that holds v four times, so a name taken from it grew four times with each TO_BOOLEAN nested in
+    another, and 8 deep was 30 MB; this way the name grows by the length of each call."""
+    if not any(True for _ in item.find_all(exp.ToBoolean)):
+        return item
+    item = item.copy()
+    for node in reversed(list(item.find_all(exp.ToBoolean))):  # the innermost first
+        call = exp.Anonymous(this="TRY_TO_BOOLEAN" if node.args.get("safe") else "TO_BOOLEAN",
+                             expressions=[node.this])
+        if node is item:
+            return call
+        node.replace(call)
+    return item
 
 
 def _rewrite_semi_structured_types(statement: exp.Expression) -> None:
@@ -2175,12 +2403,14 @@ def _rewrite_timestamp_parts(statement: exp.Expression) -> None:
         if tz_parts.args.get("zone") is None:
             ltz = exp.TimestampLtzFromParts(**{k: v for k, v in tz_parts.args.items() if v is not None})
             tz_parts.replace(ltz)
-    for anonymous in list(statement.find_all(exp.Anonymous)):
+    for anonymous in reversed(list(statement.find_all(exp.Anonymous))):  # the innermost first
         if str(anonymous.this).upper() in ("TO_TIMESTAMP", "TO_TIMESTAMP_NTZ") and len(anonymous.expressions) == 1:
             if _written_number(anonymous.expressions[0]):
                 _put(anonymous, "CAST(TO_TIMESTAMP(fj_arg0) AT TIME ZONE 'UTC' AS TIMESTAMP)", [anonymous.expressions[0]])
             else:  # a column or expression, whose type is known only when the query runs
                 _put(anonymous, _TIMESTAMP_OF_ANY, [anonymous.expressions[0]])
+        elif str(anonymous.this).upper() == "TO_TIMESTAMP_LTZ" and len(anonymous.expressions) == 1:
+            _put(anonymous, _ZONED_TIMESTAMP_OF_ANY, [anonymous.expressions[0]])  # SFX-030 (TO_TIMESTAMP_TZ: SFX-071)
 
 
 # SFX-077 (2026.11.28): data-types-logical, "Conversion to BOOLEAN": text is TRUE for 'true', 't', 'yes', 'y', 'on'
@@ -2300,6 +2530,27 @@ _TIMESTAMP_OF_ANY = (
     r"'\1') AS TIMESTAMP) END))[1]")
 
 
+# SFX-030: TO_TIMESTAMP_LTZ of a value whose type isn't known here (a column), by its type when
+# the query runs. docs.snowflake.com functions/to_timestamp: a number is seconds since 1970-01-01 00:00:00 UTC (an
+# instant), and text holding a whole number is read by its size as for TO_TIMESTAMP (SFX-022); text with no time
+# zone, a DATE and a TIMESTAMP_NTZ are wall-clock times in the session's time zone (the TIMEZONE parameter, which is
+# DuckDB's TimeZone here: SFX-020); text with an offset, and a value with a time zone, keep their instant. An offset
+# after a space ('... 10:00:00 +02:00') is joined to the time, since DuckDB's cast reads it as a zone name. DuckDB
+# has no such function, so a column stopped with its catalog error. TO_TIMESTAMP_TZ of a column is SFX-071's cast.
+# The value is read once, as in _TIMESTAMP_OF_ANY.
+_ZONED_TIMESTAMP_OF_ANY = (
+    "(LIST_TRANSFORM([fj_arg0], kf_ts -> CASE "
+    f"WHEN TYPEOF(kf_ts) IN ({_SF_NUMBER_TYPES}) OR TYPEOF(kf_ts) LIKE 'DECIMAL%' "
+    "THEN MAKE_TIMESTAMP(CAST(TRUNC(TRY_CAST(CAST(kf_ts AS VARCHAR) AS DECIMAL(38, 9)) * 1000000) AS BIGINT)) "
+    "AT TIME ZONE 'UTC' "
+    f"WHEN TYPEOF(kf_ts) = 'VARCHAR' AND REGEXP_MATCHES(CAST(kf_ts AS VARCHAR), '{_SF_WHOLE_TEXT}') THEN "
+    "(LIST_TRANSFORM([TRY_CAST(TRIM(CAST(kf_ts AS VARCHAR)) AS HUGEINT)], kf_n -> MAKE_TIMESTAMP(CAST(CASE "
+    "WHEN kf_n < 31536000000 THEN kf_n * 1000000 WHEN kf_n < 31536000000000 THEN kf_n * 1000 "
+    "WHEN kf_n < 31536000000000000 THEN kf_n ELSE kf_n // 1000 END AS BIGINT)) AT TIME ZONE 'UTC'))[1] "
+    r"ELSE CAST(REGEXP_REPLACE(TRIM(CAST(kf_ts AS VARCHAR)), '(\d)\s+([+-]\d\d(:?\d\d)?)$', '\1\2') "
+    "AS TIMESTAMPTZ) END))[1]")
+
+
 def _written_number(node: exp.Expression) -> bool:
     """Whether ``node`` is a number written in the query: number literals and arithmetic on them."""
     if isinstance(node, exp.Literal):
@@ -2390,6 +2641,79 @@ def _rewrite_strings(statement: exp.Expression) -> None:
                                    [pad.this, pad.expression, fill, pad.copy()]))
 
 
+_SFN_BINARY_SLICE = ("SFN-034", "LEFT, RIGHT and SUBSTR of a BINARY value",
+                     ("Snowflake cuts a BINARY value by bytes and gives BINARY. DuckDB's functions take only text, "
+                     "and its text of a BINARY value escapes the bytes, so the answer would differ."))
+_BINARY_SLICE_TEXT = ("Cutting a BINARY value with LEFT, RIGHT or SUBSTR isn't run on this PC (SFN-034), so nothing "
+                      "ran. Run it in Snowflake, or cut HEX_ENCODE(value) instead, two hex digits for each byte.")
+# SFX-031: the text LEFT, RIGHT and SUBSTR cut from a value that isn't text, by its type when the query runs. A
+# number, date, time, timestamp or boolean is coerced to VARCHAR (docs.snowflake.com data-type-conversion), and its
+# text is the session's default output format (parameters TIMESTAMP_NTZ_OUTPUT_FORMAT 'YYYY-MM-DD HH24:MI:SS.FF3',
+# TIMESTAMP_OUTPUT_FORMAT 'YYYY-MM-DD HH24:MI:SS.FF3 TZHTZM' for TIMESTAMP_LTZ and TIMESTAMP_TZ, TIME_OUTPUT_FORMAT
+# 'HH24:MI:SS'); a FLOAT drops trailing zeros ("When a FLOAT value is cast to a VARCHAR value, trailing zeros are
+# omitted"). A VARIANT or OBJECT (JSON here) holding a string is that string, as TO_VARCHAR gives it (SFX-025), and
+# any other JSON value or an ARRAY is its JSON text, not DuckDB's '[a, b]'. A BINARY column stops by name (SFN-034). Each branch binds for any type, reading the value through
+# VARCHAR; TYPEOF picks one when the query is planned. The value is read once.
+_TEXT_OF_ANY = (
+    "(LIST_TRANSFORM([fj_arg0], kf_s -> CASE "
+    "WHEN TYPEOF(kf_s) = 'BLOB' THEN ERROR('" + _BINARY_SLICE_TEXT.replace("'", "''") + "') "
+    "WHEN TYPEOF(kf_s) IN ('TIMESTAMP', 'TIMESTAMP_S', 'TIMESTAMP_MS', 'TIMESTAMP_NS') "
+    "THEN STRFTIME(CAST(CAST(kf_s AS VARCHAR) AS TIMESTAMP), '%Y-%m-%d %H:%M:%S.%g') "
+    "WHEN TYPEOF(kf_s) = 'TIMESTAMP WITH TIME ZONE' THEN (LIST_TRANSFORM([CAST(CAST(kf_s AS VARCHAR) AS TIMESTAMPTZ)], "
+    "kf_z -> STRFTIME(CAST(kf_z AS TIMESTAMP), '%Y-%m-%d %H:%M:%S.%g ') "
+    "|| CASE WHEN DATE_PART('timezone', kf_z) < 0 THEN '-' ELSE '+' END "
+    "|| LPAD(CAST(ABS(DATE_PART('timezone', kf_z)) // 3600 AS VARCHAR), 2, '0') "
+    "|| LPAD(CAST(ABS(DATE_PART('timezone', kf_z)) % 3600 // 60 AS VARCHAR), 2, '0')))[1] "
+    "WHEN TYPEOF(kf_s) = 'TIME' THEN LEFT(CAST(kf_s AS VARCHAR), 8) "
+    "WHEN TYPEOF(kf_s) = 'JSON' THEN (LIST_TRANSFORM([TRY_CAST(CAST(kf_s AS VARCHAR) AS JSON)], kf_j -> CASE "
+    "WHEN JSON_TYPE(kf_j) = 'VARCHAR' THEN kf_j ->> '$' WHEN JSON_TYPE(kf_j) = 'NULL' THEN NULL "
+    "ELSE CAST(kf_j AS VARCHAR) END))[1] "
+    "WHEN TYPEOF(kf_s) LIKE '%[]' THEN CAST(TO_JSON(kf_s) AS VARCHAR) "
+    r"WHEN TYPEOF(kf_s) IN ('FLOAT', 'DOUBLE') THEN REGEXP_REPLACE(CAST(kf_s AS VARCHAR), '\.0$', '') "
+    "ELSE CAST(kf_s AS VARCHAR) END))[1]")
+_TEXT_FUNCTIONS = (exp.Concat, exp.DPipe, exp.Upper, exp.Lower, exp.Trim, exp.Substring, exp.Left, exp.Right,
+                   exp.Initcap, exp.Pad, exp.ConcatWs)
+
+
+def _plainly_text(node: exp.Expression) -> bool:
+    """Plainly text: a string, a cast to text, or a function that returns text."""
+    while isinstance(node, exp.Paren):
+        node = node.this
+    if isinstance(node, exp.Literal):
+        return node.is_string
+    if isinstance(node, (exp.Cast, exp.TryCast)):
+        return node.to.this in exp.DataType.TEXT_TYPES
+    if isinstance(node, exp.Case) and node.args.get("default") is not None:  # SFX-025's text of a VARIANT, too
+        return all(_plainly_text(branch.args["true"]) for branch in node.args.get("ifs") or []) \
+            and _plainly_text(node.args["default"])
+    if isinstance(node, exp.Anonymous) and node.name.upper() == "PRINTF":  # SFX-032's text of a FLOAT
+        return True
+    return isinstance(node, _TEXT_FUNCTIONS)
+
+
+def _rewrite_text_arguments(statement: exp.Expression) -> None:
+    """SFX-031: LEFT, RIGHT and SUBSTR (SUBSTRING) of a number, a date or a timestamp cut its text, as Snowflake
+    coerces it to VARCHAR (_TEXT_OF_ANY); DuckDB's functions take only text, so a column of another type stopped
+    with a binder error. A BINARY value written as one (X'..', TO_BINARY, a cast) is refused (SFN-034)."""
+    for node in reversed(list(statement.find_all(exp.Left, exp.Right, exp.Substring))):  # the innermost first
+        subject = node.this
+        if subject is None or _plainly_text(subject):
+            continue
+        if _binary_valued(subject):
+            raise _Untranslatable(_refuse(_SFN_BINARY_SLICE[0], _SFN_BINARY_SLICE[1], _SFN_BINARY_SLICE[2] + " Use "
+                                          "HEX_ENCODE(value) and cut its hex digits, two for each byte.",
+                                          f"{_DOCS}/functions/substr"))
+        if isinstance(subject, exp.Null) or (isinstance(subject, exp.Literal) and "E" not in subject.name.upper()):
+            # a NUMBER written in the query: its text needs no lambda (1e2 is a FLOAT, whose text drops the .0)
+            node.set("this", exp.cast(subject, "VARCHAR"))
+            continue
+        node.set("this", _with_text_of(subject))
+
+
+def _with_text_of(value: exp.Expression) -> exp.Expression:
+    return _from_duckdb(_TEXT_OF_ANY, [value])
+
+
 def _entries(obj: str) -> str:
     return f"map_entries(CAST({obj} AS MAP(VARCHAR, JSON)))"
 
@@ -2414,8 +2738,25 @@ def _bind(names: list[str], body: str) -> str:
 def _put(node: exp.Expr, template: str, args: list[exp.Expression]) -> None:
     """``node`` becomes ``template`` with the argument nodes put in (not their text, so a deep nest of
     calls isn't read again from SQL)."""
-    from .sql import _with_args
-    node.replace(_with_args(template, args))
+    node.replace(_from_duckdb(template, args))
+
+
+_DUCKDB_TYPEOF = "kf_duckdb_typeof"
+
+
+def _from_duckdb(template: str, args: list[exp.Expression], copy: bool = True) -> exp.Expression:
+    """``template`` (DuckDB SQL) with the argument nodes put in place of fj_arg0, fj_arg1... A TYPEOF the template
+    itself writes asks DuckDB's type name, so it is marked to keep it from SFX-009's rewrite to Snowflake's names
+    (a TYPEOF in an argument is the person's own and is still rewritten). ``copy`` False, for a template that names
+    each argument once: the nodes themselves are moved in, so a later pass that holds them (the casts written in
+    the query, for SFX-029's text) still finds them."""
+    tree = cast(exp.Expression, sqlglot.parse_one(template, read="duckdb"))
+    for typeof in tree.find_all(exp.Typeof):
+        typeof.meta[_DUCKDB_TYPEOF] = True
+    for column in list(tree.find_all(exp.Column)):
+        if column.name.startswith("fj_arg") and not column.table:
+            column.replace(args[int(column.name[6:])].copy() if copy else args[int(column.name[6:])])
+    return tree
 
 
 def _object_refusal(name: str, why: str) -> _Untranslatable:
@@ -3257,7 +3598,7 @@ def _type_values(statement: exp.Expression, written: set[int] | None = None) -> 
     try:
         typed = annotate_types(qualify(statement.copy(), dialect="snowflake", validate_qualify_columns=False,
                                        identify=False), dialect="snowflake")
-    except SqlglotError:
+    except (SqlglotError, AssertionError):  # sqlglot's qualify asserts on ORDER BY 1 after a SELECT * (WR-1043)
         return any(isinstance(n, exp.Bracket) and _written(n, written) for n in mine)
     theirs = [n for n in typed.find_all(*kinds)]
     if [type(n) for n in theirs] != [type(n) for n in mine]:
@@ -3445,6 +3786,8 @@ def _rewrite_typeof(statement: exp.Expression) -> None:
     JSON number with a fraction stops the query (SFN-072). Another type goes by DuckDB's typeof;
     one with no single Snowflake name keeps DuckDB's name."""
     for node in list(statement.find_all(exp.Typeof)):
+        if node.meta.get(_DUCKDB_TYPEOF):
+            continue
         written = node.meta.pop(_WRITTEN_NAMES, False)  # not one a rewrite wrote, which reads DuckDB's name
         value = _typeof_value(node)
         known = _typeof_of_literal_path(value)
@@ -4242,7 +4585,10 @@ def _differences(statement: exp.Expression) -> list[Note]:
             and not (isinstance(statement.this, exp.Schema) and statement.this.expressions) \
             and not _output_names(statement.expression.copy()):
         notes.append(SFD_CASE)  # a column made by an expression with no alias or column list (SFX-072 names the rest)
+    if isinstance(statement, exp.Insert) and statement.args.get("overwrite"):
+        notes.append(SFD_OVERWRITE)  # SFX-090
     types = {d.this for d in statement.find_all(exp.DataType)}
+    called = {str(n.this).upper() for n in statement.find_all(exp.Anonymous)}  # TO_TIMESTAMP_LTZ(column) (SFX-030)
     if any(d.this == exp.DataType.Type.TIMESTAMPTZ and not _offset_checked(d) for d in statement.find_all(exp.DataType)):
         notes.append(SFD_TZ)
     if any(not any(isinstance(side, exp.Literal) and not side.is_string and "." in side.name
@@ -4251,7 +4597,8 @@ def _differences(statement: exp.Expression) -> list[Note]:
         notes.append(SFD_DIV)
     # SYSDATE is UTC in Snowflake and here, whatever the session's zone, so it isn't labelled
     if exp.DataType.Type.TIMESTAMPLTZ in types or any(not t.args.get("sysdate")
-                                                       for t in statement.find_all(exp.CurrentTimestamp)):
+                                                       for t in statement.find_all(exp.CurrentTimestamp)) \
+            or "TO_TIMESTAMP_LTZ" in called:
         notes.append(SFD_LTZ)
     if any(str(getattr(n.args.get("unit"), "name", "") or "").upper() in _DATE_UNITS and _may_be_date(n.this)
            and not _date_trunc_of_a_date(n)
@@ -4404,6 +4751,14 @@ CATALOG = (
                 "TO_CHAR with no format), or joined with || or CONCAT, is written in Snowflake's default output "
                 "formats: TIMESTAMP_NTZ as YYYY-MM-DD HH24:MI:SS.FF3, TIMESTAMP_LTZ and TIMESTAMP_TZ with the "
                 "session time zone's offset as TZHTZM after it, and TIME as HH24:MI:SS.")),
+    ("SFX-030", "Rewritten", ("TO_TIMESTAMP_LTZ of a column reads it by its type when the query "
+                "runs: a number is seconds since 1970 UTC, text holding a whole number is read by its size, and text "
+                "with no time zone, a DATE or a TIMESTAMP_NTZ is a time in the session's time zone. Text with an "
+                "offset (after a space too) and a value with a time zone keep their instant.")),
+    ("SFX-031", "Rewritten", ("LEFT, RIGHT and SUBSTR of a number, date, time, timestamp or boolean cut its text, as "
+                "Snowflake converts it to VARCHAR: a timestamp as YYYY-MM-DD HH24:MI:SS.FF3 (with +HHMM for "
+                "TIMESTAMP_LTZ and TIMESTAMP_TZ), a time as HH24:MI:SS, and a FLOAT without a trailing .0. A VARIANT holding "
+                "a string cuts that string, and an ARRAY, an OBJECT or another VARIANT its JSON text.")),
     ("SFX-032", "Rewritten", ("A FLOAT written as text (TO_VARCHAR, TO_CHAR with no format, a cast to VARCHAR) has "
                 "no trailing zeros and up to 15 significant digits, with an exponent past them, as Snowflake writes it: "
                 "100 is '100', 1e15 is '1e+15', 1/3 is '0.333333333333333', and inf, -inf and NaN. A column is "
@@ -4479,6 +4834,21 @@ CATALOG = (
                 "call them unequal. Two arrays or objects are equal when their JSON text is, so an object's keys "
                 "count in the order they're written. A whole number past 2^53 compared with a decimal is compared "
                 "as a DOUBLE.")),
+    ("SFX-088", "Rewritten", ("An ARRAY cast to text (::VARCHAR, TO_VARCHAR, ||, CONCAT) is its JSON text, "
+                "as Snowflake writes it ([\"a\",\"b\"], [2,1]), for an array of whole numbers, text, booleans, dates or "
+                "VARIANT values; DuckDB wrote [a, b]. A VARIANT value holding a string (FLATTEN's VALUE) cast to text "
+                "is the string without its quotes. Other arrays stop (SFN-087).")),
+    ("SFX-089", "Rewritten", ("A VARIANT (a path such as v:tags, PARSE_JSON, a cast to VARIANT) given to an "
+                "ARRAY function where it takes an array (ARRAY_CONTAINS, ARRAY_POSITION, ARRAY_SLICE, ARRAY_TO_STRING, "
+                "ARRAY_CAT, ARRAYS_OVERLAP, TRANSFORM, FILTER and the rest) is cast to ARRAY, as Snowflake casts it; "
+                "DuckDB stopped with a binder error, and ARRAY_SLICE cut the JSON text. ARRAY_CONTAINS and "
+                "ARRAY_POSITION over such an array find a number whatever its type (2 finds the JSON 2). One that "
+                "holds an object, string, number or boolean stops (SFN-088).")),
+    ("SFX-090", "Rewritten", ("INSERT OVERWRITE INTO t [(columns)] query runs as one MERGE that removes every row "
+                "of t and inserts the query's rows, so it is all or nothing, as Snowflake's is: a query that stops, a "
+                "value that won't convert or a NOT NULL column left NULL leaves the table as it was, and the query "
+                "reads the table as it was before. Columns left out of a column list take their DEFAULT. It counts "
+                "the rows it removed too (SFD-015).")),
     ("SFX-086", "Rewritten", ("$1, $2, ... read a column of the FROM clause by its position (SELECT $1, $2 FROM "
                 "VALUES (1, 'one')), in the SELECT list, WHERE and ON. A bare $1 in the SELECT list is named $1, "
                 "as in Snowflake.")),
@@ -4493,6 +4863,7 @@ CATALOG = (
     ("SFD-010", "Runs, with a difference: " + SFD_APPROX.title, SFD_APPROX.reason),
     ("SFD-011", "Runs, with a difference: " + SFD_LINEAR.title, SFD_LINEAR.reason),
     ("SFD-013", "Runs, with a difference: " + SFD_MOMENTS.title, SFD_MOMENTS.reason),
+    ("SFD-015", "Runs, with a difference: " + SFD_OVERWRITE.title, SFD_OVERWRITE.reason),
     ("SFN-001", "Runs only in Snowflake", "Streams."),
     ("SFN-002", "Runs only in Snowflake", "Tasks."),
     ("SFN-003", "Runs only in Snowflake", "Dynamic tables (their SELECT can be tried on its own)."),
@@ -4529,8 +4900,9 @@ CATALOG = (
     ("SFN-018", "Runs only in Snowflake", ("DECFLOAT, TO_DECFLOAT and TRY_TO_DECFLOAT: DuckDB has no decimal "
                 "floating-point type.")),
     ("SFN-019", "Runs only in Snowflake", "MATCH_RECOGNIZE: DuckDB has no row pattern matching."),
-    ("SFN-020", "Runs only in Snowflake", ("INSERT OVERWRITE: DuckDB has none, and a DELETE then INSERT wouldn't be "
-                "one statement.")),
+    ("SFN-020", "Runs only in Snowflake", ("INSERT OVERWRITE with a column list and a query whose number of columns "
+                "isn't plain from the SQL (SELECT *), or isn't the list's: the rewrite (SFX-090) names the query's "
+                "columns in order.")),
     ("SFN-021", "Runs only in Snowflake", ("UNIFORM with a generator other than RANDOM() (a number, a column or "
                 "a seeded RANDOM): Snowflake's series from it can't be reproduced here.")),
     ("SFN-022", "Runs only in Snowflake", ("ALTER SESSION, other than SET TIMEZONE: other session parameters "
@@ -4563,6 +4935,8 @@ CATALOG = (
                 "TIMESTAMP_FROM_PARTS or TIME_FROM_PARTS, and TO_TIMESTAMP with scale 7 to 9, unless the "
                 "nanoseconds are written as whole microseconds. Snowflake keeps nanoseconds; DuckDB keeps "
                 "microseconds.")),
+    ("SFN-034", "Runs only in Snowflake", ("LEFT, RIGHT and SUBSTR of a BINARY value: Snowflake cuts its bytes, "
+                "and DuckDB's functions take only text. A BINARY column stops when the query runs.")),
     ("SFN-035", "Runs only in Snowflake", ("TO_NUMBER, TO_DECIMAL, TO_NUMERIC and their TRY_ forms with a format: "
                 "Snowflake's rules for reading text by a format aren't rewritten.")),
     ("SFN-036", "Runs only in Snowflake", ("A cast to INT, INTEGER, BIGINT, SMALLINT, TINYINT or BYTEINT of a whole "
@@ -4610,6 +4984,12 @@ CATALOG = (
     ("SFN-086", "Runs only in Snowflake", ("<, >, BETWEEN, GREATEST, LEAST, MIN, MAX or ORDER BY of VARIANT values "
                 "of different types, or of arrays and objects: Snowflake documents no order between them (SFX-087), "
                 "so the query stops on the first such pair.")),
+    ("SFN-087", "Runs only in Snowflake", ("An ARRAY cast to text (::VARCHAR, TO_VARCHAR, ||, CONCAT) that holds an "
+                "SQL NULL, which Snowflake writes as undefined, or decimals, floats, timestamps or nested arrays, "
+                "whose JSON text in Snowflake can differ (SFX-088): the query stops at the first such array.")),
+    ("SFN-088", "Runs only in Snowflake", ("A VARIANT holding an object, string, number or boolean given to an "
+                "ARRAY function where it takes an array: Snowflake's cast of it to ARRAY fails (SFX-089), so the "
+                "query stops at the first such value.")),
     ("SFN-099", "Runs only in Snowflake", "Any other Snowflake command sqlglot can't read as a statement."),
 )
 
@@ -4638,6 +5018,51 @@ def _session_time_zone(statement: exp.Expression) -> str | None:
     return None
 
 
+def _query_width(query: exp.Expression) -> int | None:
+    """How many columns ``query`` gives, when it's plain from the SQL: a SELECT without a star (the first of a
+    UNION), or VALUES; None otherwise."""
+    while isinstance(query, (exp.Subquery, exp.Paren)):
+        query = query.this
+    if isinstance(query, exp.SetOperation):
+        return _query_width(query.this)
+    if isinstance(query, exp.Values):
+        rows = query.expressions
+        return len(rows[0].expressions) if rows and isinstance(rows[0], exp.Tuple) else None
+    if isinstance(query, exp.Select) and not any(isinstance(e, exp.Star) or (isinstance(e, exp.Column)
+                                                 and isinstance(e.this, exp.Star)) for e in query.expressions):
+        return len(query.expressions)
+    return None
+
+
+def _overwrite(insert: exp.Expression) -> str:
+    """SFX-090: INSERT OVERWRITE INTO t [(columns)] query as one DuckDB MERGE that removes every row of t and
+    inserts the query's rows (ON FALSE: no row matches, so every target row is NOT MATCHED BY SOURCE and every
+    source row NOT MATCHED). One statement, so it is all or nothing, as Snowflake's is: a query that stops, a
+    value that won't convert or a NOT NULL column left NULL leaves the table as it was, and the query reads the
+    table as it was before (INSERT OVERWRITE INTO t SELECT ... FROM t). The rows go in by position, as INSERT's
+    do. With a column list the query's columns are named in order, so their number must be plain from the SQL;
+    other columns take their DEFAULT."""
+    target, query = insert.this, insert.expression
+    table = target.this if isinstance(target, exp.Schema) else target
+    columns = list(target.expressions) if isinstance(target, exp.Schema) else []
+    source = _duck(query)
+    if not columns:
+        return (f"MERGE INTO {_duck(table)} USING ({source}) AS __sf_rows ON FALSE "
+                "WHEN NOT MATCHED BY SOURCE THEN DELETE WHEN NOT MATCHED THEN INSERT BY POSITION")
+    width = _query_width(query)
+    if width != len(columns):
+        raise _Untranslatable(_refuse(
+            "SFN-020", "INSERT OVERWRITE with a column list and a query whose columns aren't plain",
+            "With a column list, the rewrite names the query's columns in order, so it needs their number from "
+            "the SQL (no SELECT *), and the same number as the list." if width is None else
+            f"The column list names {len(columns)} columns and the query gives {width}; Snowflake stops on it too.",
+            f"{_DOCS}/sql/insert"))
+    names = [f"__sf_{i}" for i in range(1, width + 1)]
+    return (f"MERGE INTO {_duck(table)} USING (SELECT * FROM ({source}) AS __sf_q({', '.join(names)})) AS __sf_rows "
+            "ON FALSE WHEN NOT MATCHED BY SOURCE THEN DELETE WHEN NOT MATCHED THEN INSERT "
+            f"({', '.join(_duck(c) for c in columns)}) VALUES ({', '.join('__sf_rows.' + n for n in names)})")
+
+
 def _statement(n: int, statement: exp.Expression, tables: Tables | None = None) -> StatementReport:
     refusal = _not_translatable(statement)
     if refusal:
@@ -4653,6 +5078,7 @@ def _statement(n: int, statement: exp.Expression, tables: Tables | None = None) 
         _refuse_nanoseconds(tree)
         _mark_booleans_and_epochs(tree)
         _refuse_nested_aggregates(tree)
+        _refuse_written_lambda_names(tree)
         as_text = list(tree.find_all(*_TEXT_NODES))
         _mark_result_names(tree)
         _mark_user_edges(tree)
@@ -4661,6 +5087,7 @@ def _statement(n: int, statement: exp.Expression, tables: Tables | None = None) 
         _ltz_text_unspaced(tree)
         _mark_offsets_and_json(tree)
         _variant_text(tree)
+        _variant_array_arguments(tree)
         _rewrite_flatten(tree)
         _refuse_number_formats(tree)
         _rewrite_number_scales(tree)
@@ -4676,6 +5103,7 @@ def _statement(n: int, statement: exp.Expression, tables: Tables | None = None) 
         _rewrite_haversine(tree)
         _rewrite_approximate(tree)
         _rewrite_regexp_patterns(tree)
+        _rewrite_text_arguments(tree)
         _rewrite_documented_edges(tree)
         _rewrite_strings(tree)
         _rewrite_time(tree)
@@ -4703,7 +5131,9 @@ def _statement(n: int, statement: exp.Expression, tables: Tables | None = None) 
         _rewrite_booleans(tree)
         _rewrite_epoch_parts(tree)
         _length_once(tree)
-        sql = ";\n".join([_duck(b) for b in before] + [_duck(tree)])
+        _refuse_lambda_clashes(statement, [*before, tree], tables or {})
+        last = _overwrite(tree) if isinstance(tree, exp.Insert) and tree.args.get("overwrite") else _duck(tree)
+        sql = ";\n".join([_duck(b) for b in before] + [last])
     except _Untranslatable as exc:
         return StatementReport(n, "not_translatable", None, (exc.note,))
     except SqlglotError as exc:  # UnsupportedError, or sqlglot stopping while it writes (TIME() with no argument)

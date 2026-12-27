@@ -35,6 +35,8 @@ _FABRIC_GIT = "Fabric workspace Git (Git-native Phase 2): engine first, the item
 # Dropping a name from METHODS? Also drop it from the timeout list in app/src-tauri/src/watchdog.rs.
 
 NO_UI_CALLER: dict[str, str] = {
+    # PB-041: the deployment preview engine; Source control > Deploy calls it in the next PR (WR-530).
+    "deploy_preview": "PB-041 engine call; its Deploy tab (WR-530) comes in the next PR",
     # CP-011: the environment's cost, apart from savings. The approved Settings > Environment mockup has no cost panel.
     "cp_cost": "CP-011 engine call; its panel waits on a mockup (the CP-010 screen shows no cost)",
     # CP-015: the service registry and inventory. Its panel isn't in an approved mockup yet.
@@ -46,6 +48,9 @@ NO_UI_CALLER: dict[str, str] = {
     "snowflake_check": "SF-002 engine call; Settings > Connections checks through connection_check (PAR-003), which calls the same check",
     # SF-007: the Snowpark API compatibility check of a cell (Preview); no screen is part of SF-007.
     "snowpark_api_check": "SF-007 engine call; the Snowpark API compatibility check has no screen yet (docs/engines.md)",
+    # OSSIE-009a: semantic findings shared with Optimize. A Share button needs a UX mockup first.
+    "model_semantic_share": "OSSIE-009a engine call; its Share button waits on a mockup",
+    "model_semantic_share_preview": "OSSIE-009a engine call; its Share dialog waits on a mockup",
     # Best practices check (semantic-link-labs in Fabric).
     # Local data projects.
     "list_local_tables": _LOCAL,
@@ -150,6 +155,7 @@ NO_SCREEN_GATE: dict[str, str] = {
     "local_query_start": "confirm",
     "local_write_delta": "confirm",            # mode overwrite, like INSERT OVERWRITE
     "optimize_share_local_runs": "confirm",
+    "model_semantic_share": "confirm",         # shares only with approve and the confirm of the rows shown
 }
 NOT_DESTRUCTIVE: dict[str, str] = {
     "cp_connect_file": "connects this PC like cp_connect after checking the manifest names the file's environment; nothing in Fabric changes",

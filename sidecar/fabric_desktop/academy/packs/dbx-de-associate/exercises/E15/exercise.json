@@ -13,7 +13,7 @@
   "mode": "challenge",
   "class": "local_verified",
   "adapter": "python_lab",
-  "engine_label": "Python with SQLite and Polars on this PC",
+  "engine_label": "Python with DuckDB and Polars on this PC",
   "lesson": "lesson.md",
   "starter": "read_orders.py",
   "files": [
@@ -26,7 +26,7 @@
     "Your script ran on this PC, read the source table in four queries split on order_id the way a partitioned JDBC read splits it, and landed all 1,200 orders once each, including those above the upper bound."
   ],
   "does_not_verify": [
-    "A real JDBC driver or connection: the source is a SQLite copy and query() stands in for one connection.",
+    "A real JDBC driver or connection: the source is a DuckDB copy and query() stands in for one connection.",
     "Spark running the partitions in parallel, fetchsize, the load on the source database, or reading the connection's secret with dbutils.secrets.get."
   ],
   "datasets": [],

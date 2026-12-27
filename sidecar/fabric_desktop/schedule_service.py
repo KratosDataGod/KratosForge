@@ -23,7 +23,7 @@ from .orchestration.definition import DefinitionError
 from .redact import describe
 from .redact import without_webhook as _without_webhook
 from .time_zones import time_zones
-from .timeutil import now_iso as _now, seconds_between
+from .timeutil import fabric_iso, now_iso as _now, seconds_between
 from .workloads.notify import (UNCONFIRMED, OutcomeUnknown, Outbox, audit_trouble, outcome_unknown, send,
                                 settle_failed, single)
 
@@ -122,6 +122,11 @@ def _pid_alive(pid: Any, identity: Any = None) -> bool:
         return True
     return True
 
+
+def _run_thread_alive(run_id: str) -> bool:
+    """Whether the thread running a local pipeline run (pipeline_service's pipeline-run-<id>) is alive."""
+    name = f"pipeline-run-{run_id[:8]}"
+    return any(t.name == name and t.is_alive() for t in threading.enumerate())
 
 
 class ScheduleMixin:
@@ -474,6 +479,13 @@ class ScheduleMixin:
         while record["state"] in ("pending", "running"):
             time.sleep(_PIPELINE_POLL)
             record = self.pipeline_run_status(rid, values=False)  # type: ignore[attr-defined]
+            if record["state"] in ("pending", "running") and not _run_thread_alive(rid):
+                # Nothing runs it any more (its thread died): it can't end, so this run failed.
+                record = self.pipeline_run_status(rid, values=False)  # type: ignore[attr-defined]  # it may have just ended
+                if record["state"] in ("pending", "running"):
+                    return {"status": "failed", "run_id": rid,
+                            "message": f"{record.get('pipeline') or 'The pipeline'} stopped without finishing: "
+                                       "its run on this PC ended unexpectedly."}
         record = self.pipeline_run_status(rid)  # type: ignore[attr-defined]  # with error messages
         acts = record.get("activities") or []
         mocked = sum(1 for a in acts if a.get("executed_by") == "mock")
@@ -482,6 +494,8 @@ class ScheduleMixin:
             return {"status": "ok", "message": f"{record['pipeline']} succeeded: {what}", "run_id": rid}
         failed = next((a for a in acts if a.get("state") == "failed"), None)
         why = f" {failed['name']}: {(failed.get('error') or {}).get('message') or 'failed'}" if failed else ""
+        if not failed and record.get("stop_reason") == "error" and record.get("problems"):
+            why = f" {record['problems'][-1].get('message') or ''}"  # the run's own unexpected error
         return {"status": "failed", "message": f"{record['pipeline']} {record['state']}: {what}.{why}", "run_id": rid}
 
     def _run_meta_here(self, env: str, names: list[str] | None) -> dict[str, Any]:
@@ -650,8 +664,8 @@ class ScheduleMixin:
                      "configuration": s.get("configuration") or {}, "job_type": job,
                      "workspace_id": it["workspace_id"], "workspace_name": it["workspace_name"],
                      "item_id": it["id"], "name": it.get("displayName"), "type": TYPE_LABELS[it["type"]], "item_type": it["type"],
-                     "last": {"status": last.get("status"), "started": last.get("startTimeUtc"),
-                              "ended": last.get("endTimeUtc"),
+                     "last": {"status": last.get("status"), "started": fabric_iso(last.get("startTimeUtc")),
+                              "ended": fabric_iso(last.get("endTimeUtc")),
                               "message": (last.get("failureReason") or {}).get("message", "")} if last else None}
                     for s in found]
 

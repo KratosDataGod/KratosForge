@@ -10,6 +10,7 @@ from deltalake import DeltaTable, write_deltalake
 from deltalake.exceptions import DeltaError
 from test_large_tables import DAY1, DAY2, Setup, entity, rows
 
+from fabric_desktop import delta_history
 from fabric_desktop.meta import Engine, Project, batches
 from fabric_desktop.meta.project import validate
 
@@ -69,7 +70,7 @@ def run(s: Setup, batch_rows=None, day=DAY1, backfill=None):
 
 
 def history(s: Setup) -> list[dict]:
-    return DeltaTable(s.store.uri("LH_Bronze", "dbo", "events")).history()
+    return delta_history.history(DeltaTable(s.store.uri("LH_Bronze", "dbo", "events")))
 
 
 def test_a_batched_full_load_writes_the_same_rows_in_one_commit(tmp_path):

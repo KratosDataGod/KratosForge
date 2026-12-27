@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from . import model
+from ..timeutil import fabric_iso
 from .model import ROLES, observation, run_state
 
 ENV_LABELS = {"dev": "Dev", "test": "Test", "prod": "Prod"}
@@ -49,6 +50,8 @@ def meta_run(r: dict[str, Any], env: str, source_label: str) -> dict[str, Any]:
     started = model.parse_time(r.get("started_at"))
     seconds = r.get("seconds")
     try:
+        if isinstance(seconds, bool):  # true or false is not a duration
+            raise TypeError(seconds)
         ended = started + dt.timedelta(seconds=float(seconds)) if started and seconds not in (None, "") else None
     except (TypeError, ValueError, OverflowError, OSError):  # not a number, nan, inf, or past year 9999
         ended = None
@@ -73,7 +76,8 @@ def fabric_job(j: dict[str, Any], workspace_name: str = "") -> dict[str, Any]:
     """A Fabric job instance (the job scheduler API)."""
     reason = j.get("failureReason") or {}
     return {"id": j.get("id") or "", "state": run_state(j.get("status"), "fabric"), "native_status": j.get("status"),
-            "started_at": j.get("startTimeUtc") or j.get("started"), "ended_at": j.get("endTimeUtc") or j.get("ended"),
+            "started_at": fabric_iso(j.get("startTimeUtc") or j.get("started")),
+            "ended_at": fabric_iso(j.get("endTimeUtc") or j.get("ended")),
             "seconds": None, "env": "", "where": "fabric", "ran_on": f"Fabric · {workspace_name or 'workspace'}",
             "message": (reason.get("message", "") if isinstance(reason, dict) else str(reason)) or j.get("message", ""),
             "rows": None, "job_id": j.get("id") or "", "source": "Fabric job history",

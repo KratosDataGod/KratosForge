@@ -631,8 +631,18 @@ members: an expression is its length and keyed fingerprint, and other text is cu
 turns the metric registry's results into the input of the shared Optimize lakehouse's `record_analysis`: one run,
 every model as an item, and one finding and one recommendation for each model a problem touches. Each model is
 given with its workspace id, item id, display name and definition. It reads only what it's given and writes
-nothing. There's no engine method or screen yet, and the Optimize lakehouse's own consent step stays in front of
-any write.
+nothing. There's no screen yet. Two engine methods share it through the Optimize lakehouse's own consent step:
+
+| Method | What it does | Changes |
+| --- | --- | --- |
+| `model_semantic_share_preview(env, names?)` | Reads the environment's semantic models from Fabric (their definitions as TMSL, read only), or only the ones in `names`, and returns what sharing the check would add, the consent step's sentence, its `confirm`, the lakehouse, the count per rule, and the models that couldn't be read (`unread`) | Nothing |
+| `model_semantic_share(env, names?, approve?, confirm?)` | Adds the check's findings to the central Optimize lakehouse, so they show in **Optimize > Opportunities** | Without `approve` and the matching `confirm`, nothing changes, and it says what it would add. With them, rows in the Optimize lakehouse |
+
+A confirm from the preview shares exactly the rows that preview showed: they're kept in memory on this PC until
+they're shared. With any other confirm, or after the engine restarts, the models are read again and you're asked
+again. A model that can't be read is named and left out, and the run is recorded as partial. One check reads at
+most 200 models; with more, name the ones to check. The consent sentence says that model, table and metric names
+and ids go to the lakehouse, where everyone who can read it sees them.
 
 | Rule | Found when | Severity | Recommendation |
 | --- | --- | --- | --- |

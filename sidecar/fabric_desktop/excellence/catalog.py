@@ -36,7 +36,7 @@ _COPY_DOC = {"title": "Copy activity in Data Factory for Microsoft Fabric",
              "url": "https://learn.microsoft.com/fabric/data-factory/copy-data-activity"}
 _SHORTCUT_DOC = {"title": "OneLake shortcuts", "url": "https://learn.microsoft.com/fabric/onelake/onelake-shortcuts"}
 _ENGINE_DOC = {"title": "KratosForge optimization engine",
-               "url": "https://kratosdatagod.github.io/kratosforge/optimize/engine/"}
+               "url": "https://kratosdatagod.github.io/KratosForge/optimize/engine/"}
 
 
 def _assignments(ctx: ct.Context) -> tuple[str, list[dict[str, Any]]]:

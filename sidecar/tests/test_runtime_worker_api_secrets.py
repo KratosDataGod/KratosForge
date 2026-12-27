@@ -229,3 +229,42 @@ def test_one_dbutils_read_through_the_secrets_api_sends_one_value(wire, api):
         assert len(wire.messages()) == 4
     finally:
         del sys.modules["databricks.sdk.dbutils"]
+
+
+def test_an_unpadded_value_is_decoded_and_masked_too(wire, api):
+    cls, returned = api
+    unpadded = base64.b64encode(b"made-up-xy").decode().rstrip("=")
+    assert len(unpadded) % 4  # really unpadded
+    returned.append(Response("k", unpadded))
+    cls().get_secret("s", "k")
+    assert wire.messages() == [{"secret": {"text": unpadded}},
+                               {"secret": {"bytes": base64.b64encode(b"made-up-xy").decode()}}]
+    assert runtime_worker._mask("made-up-xy") == REDACTED
+
+
+def test_a_get_inside_get_bytes_leaves_the_api_quiet_for_the_rest_of_that_read(wire, api):
+    # An SDK whose getBytes calls get and then the secrets API again: the inner get must restore the flag
+    # it found (on), not clear it, so the API's second read inside getBytes doesn't report.
+    cls, returned = api
+
+    class SecretsUtil:
+        def get(self, scope, key):
+            return base64.b64decode(cls().get_secret(scope, key).value).decode()
+
+        def getBytes(self, scope, key):
+            self.get(scope, key)
+            return base64.b64decode(cls().get_secret(scope, key).value)
+
+    dbutils = ModuleType("databricks.sdk.dbutils")
+    dbutils._SecretsUtil = SecretsUtil
+    sys.modules["databricks.sdk.dbutils"] = dbutils
+    try:
+        runtime_worker._report_secrets()
+        returned.extend([Response("k", ENCODED), Response("k", ENCODED)])
+        assert SecretsUtil().getBytes("s", "k") == VALUE.encode()
+        # Only dbutils' own values: get's text (from the nested get) and getBytes' bytes; nothing from the API.
+        assert wire.messages() == [{"secret": {"text": VALUE}},
+                                   {"secret": {"bytes": base64.b64encode(VALUE.encode()).decode()}}]
+        assert not getattr(runtime_worker._in_dbutils, "on", False)
+    finally:
+        del sys.modules["databricks.sdk.dbutils"]

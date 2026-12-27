@@ -31,6 +31,7 @@ from deltalake import CommitProperties, DeltaTable, PostCommitHookProperties
 from deltalake.exceptions import TableNotFoundError
 
 from . import durable, retrying
+from . import delta_history
 
 _log = logging.getLogger(__name__)
 
@@ -105,13 +106,16 @@ def _vorder_optimize(commit: dict[str, Any]) -> bool:
     return _by_fabric(commit) and str(vorder).lower() != "false"
 
 
-def vorder_files(uri: str, options: dict[str, str] | None = None, limit: int = FOOTERS_CHECKED) -> dict[str, Any]:
+def vorder_files(uri: str, options: dict[str, str] | None = None, limit: int = FOOTERS_CHECKED,
+                 table: DeltaTable | None = None) -> dict[str, Any]:
     """How many of the table's files are V-Ordered, read from their Parquet footers, where Fabric
-    stamps ``com.microsoft.parquet.vorder.enabled``. Reads the newest ``limit`` files' footers."""
+    stamps ``com.microsoft.parquet.vorder.enabled``. Reads the newest ``limit`` files' footers. ``table``,
+    when given, is that table already loaded, so its log isn't read again."""
     import pyarrow.parquet as pq
     from deltalake.fs import DeltaStorageHandler
 
-    table = DeltaTable(uri, storage_options=options)
+    if table is None:
+        table = DeltaTable(uri, storage_options=options)
     actions = table.get_add_actions(flatten=True)
     paths = cast(list[str], actions.column("path").to_pylist()) if actions.num_rows else []
     times = cast(list[Any], actions.column("modification_time").to_pylist()) if actions.num_rows else []
@@ -127,12 +131,33 @@ def vorder_files(uri: str, options: dict[str, str] | None = None, limit: int = F
     return {"files": len(paths), "checked": min(len(paths), limit), "v_ordered": v_ordered}
 
 
+def load(uri: str, options: dict[str, str] | None = None) -> DeltaTable | None:
+    """The Delta table at ``uri``, its log read once, or None when nothing is written there yet."""
+    try:
+        return DeltaTable(uri, storage_options=options)
+    except TableNotFoundError:
+        return None
+
+
+def _footer_v_ordered(uri: str, options: dict[str, str] | None, table: DeltaTable) -> bool:
+    """Whether a one-file table's file says it's V-Ordered. One that can't be read says no: health still reports."""
+    from .redact import describe
+
+    try:
+        return vorder_files(uri, options, limit=1, table=table)["v_ordered"] == 1
+    except Exception as exc:  # noqa: BLE001 - the V-Order column says No, as before; nothing is advised for one file
+        _log.warning("Couldn't read the V-Order of %s's file: %s", uri, describe(exc))
+        return False
+
+
 def health(uri: str, options: dict[str, str] | None = None, local: bool = False,
-           table: DeltaTable | None = None) -> dict[str, Any]:
+           table: DeltaTable | None = None, read_footer: bool = True) -> dict[str, Any]:
     """File, size and history numbers for one Delta table, plus what maintenance would help.
 
     V-Order only matters to Fabric readers, so it isn't advised for a table on this PC. ``table``,
-    when given, is that table already loaded, so its log isn't read a second time."""
+    when given, is that table already loaded, so its log isn't read a second time. ``read_footer``
+    False leaves a one-file table's footer unread, for a caller that reads the footers itself: its
+    v_ordered then says only what the log says."""
     if table is None:
         try:
             table = DeltaTable(uri, storage_options=options)
@@ -148,19 +173,23 @@ def health(uri: str, options: dict[str, str] | None = None, local: bool = False,
     actions = table.get_add_actions(flatten=True)
     sizes = cast(list[int], actions.column("size_bytes").to_pylist()) if actions.num_rows else []
     files, total = len(sizes), sum(sizes)
-    history = table.history(200)  # newest first
+    history = delta_history.history(table, 200)  # newest first
     version = table.version()
     last_optimize = next((h for h in history if h.get("operation") == "OPTIMIZE"), None)
     last_vacuum = next((h for h in history if str(h.get("operation", "")).startswith("VACUUM")), None)
     last_write = next((h for h in history if not _NO_FILES.search(str(h.get("operation", "")))), None)
     v_ordered = bool(last_optimize and _vorder_optimize(last_optimize) and last_write
                      and int(last_optimize.get("timestamp", 0)) >= int(last_write.get("timestamp", 0)))
+    if not v_ordered and files == 1 and not local and read_footer:
+        # Fabric's OPTIMIZE has nothing to compact in a one-file table, so it rewrites nothing and commits nothing
+        # (WR-677): the file's own footer is the only place its V-Order shows.
+        v_ordered = _footer_v_ordered(uri, options, table)
     vacuum_version = int(last_vacuum.get("version", -1)) if last_vacuum and "version" in last_vacuum else None
     since_vacuum = version - vacuum_version if vacuum_version is not None else version + 1
     advice = []
     if files >= SMALL_FILE_COUNT and total / max(files, 1) < SMALL_FILE_BYTES:
         advice.append(f"{files} small files: compacting them speeds up every read")
-    if not v_ordered and files and not local:
+    if not v_ordered and files > 1 and not local:  # one file: Optimize can't V-Order it, so it isn't advised
         advice.append("No V-Order since the last write: Direct Lake and the SQL endpoint read V-Ordered files faster")
     if since_vacuum >= VERSIONS_BEFORE_VACUUM:
         advice.append(f"{since_vacuum} versions since the last VACUUM: old files still take up storage")
@@ -227,7 +256,7 @@ def skewed_versions(table: DeltaTable, hours: float, now: float | None = None) -
     now_ms = (time.time() if now is None else now) * 1000
     cutoff = now_ms - hours * 3_600_000 + 300_000  # five minutes later than VACUUM's own, which reads the clock after
     stamps = sorted((int(h["version"]), now_ms if h.get("timestamp") is None else float(h["timestamp"]))
-                    for h in table.history() if "version" in h)
+                    for h in delta_history.history(table) if "version" in h)
     earliest_after = [math.inf] * (len(stamps) + 1)  # [i]: the earliest date from commit i on
     for i in range(len(stamps) - 1, -1, -1):
         earliest_after[i] = min(stamps[i][1], earliest_after[i + 1])
@@ -277,7 +306,8 @@ def skew_refusal(safe: int) -> str:
 
 def history_unreadable(exc: BaseException) -> str:
     """Why no Fabric VACUUM starts when the table's log can't be read: which files a version still reads isn't known."""
-    return (f"Couldn't read the table's history ({type(exc).__name__}: {exc}), so whether its "
+    from .redact import describe  # the message reaches the UI and the run record: nothing credential-shaped
+    return (f"Couldn't read the table's history ({describe(exc)}), so whether its "
             "commits' dates can be trusted isn't known. Nothing was started. Try again when the "
             "table can be read.")
 
@@ -457,7 +487,7 @@ def keep_log(uri: str, hours: float, options: dict[str, str] | None = None, now:
     # A version's date is the later of its file's and its commitInfo's, so the oldest version inside the history
     # kept is found by either clock; the one before it was current at its start.
     dated = dict(commits)
-    for h in table.history():
+    for h in delta_history.history(table):
         if "version" in h and h.get("timestamp") is not None and int(h["version"]) in dated:
             dated[int(h["version"])] = max(dated[int(h["version"])], float(h["timestamp"]) / 1000)
     inside = [v for v, when in dated.items() if when > start]
@@ -538,8 +568,12 @@ def _lock_key(uri: str) -> str:
     """One name for a table however its address is written: a folder on this PC resolved as the disk compares it,
     a OneLake address as given (its ids are GUIDs, so case doesn't matter)."""
     if uri.lower().startswith("file://"):  # the same folder as its plain path, so both share one lock
+        from urllib.parse import urlsplit
         from urllib.request import url2pathname
-        uri = url2pathname(uri[len("file://"):].removeprefix("localhost"))
+        parts = urlsplit(uri)
+        host = parts.netloc if parts.netloc.lower() not in ("", "localhost") else ""
+        # file://server/share/t is the network folder \\server\share\t; file://localhost/... is this PC's
+        uri = url2pathname(f"//{host}{parts.path}" if host else parts.path)
     elif "://" in uri:
         return uri.rstrip("/").lower()
     return os.path.normcase(os.path.realpath(uri)).rstrip("/\\")
@@ -872,7 +906,7 @@ def stopped_run_leftovers(uri: str, since: float) -> dict[str, Any]:
     if table is not None:
         since_ms = since * 1000
         # A commit with no time can't be shown to come before the run: it counts as after.
-        if any(c.get("timestamp") is None or int(c["timestamp"]) >= since_ms for c in table.history(20)):
+        if any(c.get("timestamp") is None or int(c["timestamp"]) >= since_ms for c in delta_history.history(table, 20)):
             return {"files": [], "bytes": 0,
                     "refused": "a commit was made to the table after the stopped run started, so its files "
                                "can't be told from another writer's: they're left for Compact"}

@@ -328,7 +328,7 @@ async function vacuumDialog(f, box, res, refresh = false) {
     h("p", { class: "text" }, what),
     h("p", { class: "muted-text small" }, `It keeps ${p.keep_days} days of history (${p.why}), so Restore and time travel still reach back that far. `,
       "It runs in Fabric as table maintenance, VACUUM only, does not compact files, and uses capacity."),
-    riskPanel(p.risk, { onRecheck: () => { closeDialog(); vacuumDialog(f, box, res, true); }, box: ack }));
+    riskPanel(p.risk, { onRecheck: () => { closeDialog(); vacuumDialog(f, box, res, true); }, box: ack }) ?? "");
   vacuumBtn.disabled = !p.files || p.risk?.result === "blocked";
   if (p.risk?.result === "blocked") vacuumBtn.title = "The risk check found something that stops this run";
 }

@@ -52,7 +52,21 @@ Sources (docs.databricks.com, read 2026-11):
   known), schemas, volumes, registered_models and quality_monitors (Unity Catalog types, whose bundle-only
   ``grants`` and the rest are in tables after the cut-off; quality monitors' bundle keys come from an older
   API than /api/data-quality/v1/create-monitor), secret_scopes (the create request names ``scope`` and
-  ``scope_backend_type``; the bundle's table, after the cut-off, wasn't read) and the rest.
+  ``scope_backend_type``; the bundle's table, after the cut-off, wasn't read) and the rest. Those six were
+  added on 2026-12-07, below.
+- The Databricks CLI's published bundle schema (github.com/databricks/cli release v1.30.0, jsonschema.json,
+  read 2026-12-07 as reference and not copied here): the field names it accepts for
+  model_serving_endpoints, quality_monitors, registered_models, schemas, secret_scopes and volumes are
+  MODEL_SERVING_ENDPOINT, QUALITY_MONITOR, REGISTERED_MODEL, SCHEMA, SECRET_SCOPE and VOLUME below (the Unity
+  Catalog types take ``grants``, not ``permissions``; a secret scope is named by ``name`` and
+  ``backend_type``). Fields it accepts that the lists above lacked were added to them, so a bundle using them
+  isn't warned: an alert's ``parameters`` and ``run_as_user_name``, an app's ``forward_user_access_token``
+  and ``thumbnail_path``, a catalog's ``isolation_mode``, a dashboard's ``create_time``, ``dashboard_id``,
+  ``lifecycle_state`` and ``update_time``, an experiment's ``trace_location``, a job's ``duration_target``,
+  ``environment_variables``, ``parent_path`` and ``triggers``, a pipeline's ``cascade_on_destroy``,
+  ``parameters``, ``serverless_compute_id`` and ``testing``, and a SQL warehouse's ``max_dbu`` and
+  ``reyden_cluster_size_multiplier``. Keys the lists had that it doesn't (a job's ``deployment``,
+  ``edit_mode`` and ``format``, a pipeline's ``deployment``) were kept: older bundles use them.
 - Types (Jobs API create): a job's ``max_concurrent_runs`` and ``timeout_seconds`` are int32, ``tasks`` an
   array, ``email_notifications`` an object; a task's ``depends_on`` and ``libraries`` are arrays,
   ``timeout_seconds`` and ``max_retries`` int32, ``email_notifications`` an object. Pipelines API create:
@@ -69,8 +83,8 @@ Sources (docs.databricks.com, read 2026-11):
 
 The Databricks CLI's JSON schema (``databricks bundle schema``) is not vendored: github.com/databricks/cli
 is under the Databricks License, which allows use "solely for the purposes of using the Licensed
-Materials within or connecting to the Databricks Services". The key lists below are written from the
-documentation above instead.
+Materials within or connecting to the Databricks Services". The key lists below are field names, written
+by hand from the sources above; no part of the schema file is copied.
 
 Unknown keys are warnings, not errors: Databricks adds fields, and a bundle that uses a newer one is not
 wrong. ``${bundle.environment}`` is a warning too (the docs say to use ``${bundle.target}``). Every other
@@ -111,24 +125,27 @@ RESOURCE_TYPES = frozenset({
 # Keys every resource takes in a bundle, beside the API's own fields.
 _BUNDLE_RESOURCE = frozenset({"lifecycle", "permissions"})
 JOB = _BUNDLE_RESOURCE | frozenset({
-    "budget_policy_id", "continuous", "deployment", "description", "edit_mode", "email_notifications",
-    "environments", "format", "git_source", "health", "job_clusters", "max_concurrent_runs", "name",
-    "notification_settings", "parameters", "performance_target", "queue", "run_as", "schedule", "tags", "tasks",
-    "timeout_seconds", "trigger", "usage_policy_id", "webhook_notifications"})
+    "budget_policy_id", "continuous", "deployment", "description", "duration_target", "edit_mode",
+    "email_notifications", "environment_variables", "environments", "format", "git_source", "health",
+    "job_clusters", "max_concurrent_runs", "name", "notification_settings", "parameters", "parent_path",
+    "performance_target", "queue", "run_as", "schedule", "tags", "tasks", "timeout_seconds", "trigger", "triggers",
+    "usage_policy_id", "webhook_notifications"})
 PIPELINE = _BUNDLE_RESOURCE | frozenset({
-    "allow_duplicate_names", "budget_policy_id", "catalog", "channel", "clusters", "configuration", "continuous",
-    "deployment", "development", "edition", "environment", "event_log", "filters", "gateway_definition", "id",
-    "ingestion_definition", "libraries", "name", "notifications", "parent_path", "photon", "restart_window",
-    "root_path", "run_as", "schema", "serverless", "storage", "tags", "target", "trigger", "usage_policy_id"})
+    "allow_duplicate_names", "budget_policy_id", "cascade_on_destroy", "catalog", "channel", "clusters",
+    "configuration", "continuous", "deployment", "development", "edition", "environment", "event_log", "filters",
+    "gateway_definition", "id", "ingestion_definition", "libraries", "name", "notifications", "parameters",
+    "parent_path", "photon", "restart_window", "root_path", "run_as", "schema", "serverless",
+    "serverless_compute_id", "storage", "tags", "target", "testing", "trigger", "usage_policy_id"})
 # From the resources page's own key tables.
 ALERT = frozenset({"custom_description", "custom_summary", "custom_template_format", "display_name", "evaluation",
-                   "file_path", "lifecycle", "parent_path", "permissions", "query_text", "run_as", "schedule",
-                   "warehouse_id"})
+                   "file_path", "lifecycle", "parameters", "parent_path", "permissions", "query_text", "run_as",
+                   "run_as_user_name", "schedule", "warehouse_id"})
 APP = frozenset({"budget_policy_id", "compute_max_instances", "compute_min_instances", "compute_size", "config",
-                 "description", "git_repository", "git_source", "lifecycle", "name", "permissions", "resources",
-                 "source_code_path", "space", "telemetry_export_destinations", "usage_policy_id", "user_api_scopes"})
-CATALOG = frozenset({"comment", "connection_name", "custom_max_retention_hours", "grants", "lifecycle",
-                     "managed_encryption_settings", "name", "options", "properties", "provider_name", "share_name",
+                 "description", "forward_user_access_token", "git_repository", "git_source", "lifecycle", "name",
+                 "permissions", "resources", "source_code_path", "space", "telemetry_export_destinations",
+                 "thumbnail_path", "usage_policy_id", "user_api_scopes"})
+CATALOG = frozenset({"comment", "connection_name", "custom_max_retention_hours", "grants", "isolation_mode",
+                     "lifecycle", "managed_encryption_settings", "name", "options", "properties", "provider_name", "share_name",
                      "storage_root"})
 CLUSTER = frozenset({
     "apply_policy_default_values", "autoscale", "autotermination_minutes", "aws_attributes", "azure_attributes",
@@ -138,19 +155,39 @@ CLUSTER = frozenset({
     "libraries", "lifecycle", "node_type_id", "num_workers", "permissions", "policy_id", "remote_disk_throughput",
     "runtime_engine", "single_user_name", "spark_conf", "spark_env_vars", "spark_version", "ssh_public_keys",
     "total_initial_remote_disk_size", "use_ml_runtime", "worker_node_type_flexibility", "workload_type"})
-DASHBOARD = frozenset({"dataset_catalog", "dataset_schema", "display_name", "embed_credentials", "etag", "file_path",
-                       "lifecycle", "parent_path", "path", "permissions", "serialized_dashboard", "warehouse_id"})
+DASHBOARD = frozenset({"create_time", "dashboard_id", "dataset_catalog", "dataset_schema", "display_name",
+                       "embed_credentials", "etag", "file_path", "lifecycle", "lifecycle_state", "parent_path", "path",
+                       "permissions", "serialized_dashboard", "update_time", "warehouse_id"})
 # From the REST API create pages, beside the bundle's own keys.
-EXPERIMENT = _BUNDLE_RESOURCE | frozenset({"artifact_location", "name", "tags"})
+EXPERIMENT = _BUNDLE_RESOURCE | frozenset({"artifact_location", "name", "tags", "trace_location"})
 MODEL = _BUNDLE_RESOURCE | frozenset({"description", "name", "tags"})
 SQL_WAREHOUSE = _BUNDLE_RESOURCE | frozenset({
     "auto_stop_mins", "channel", "cluster_size", "creator_name", "enable_photon", "enable_serverless_compute",
-    "instance_profile_arn", "max_num_clusters", "min_num_clusters", "name", "spot_instance_policy",
-    "statement_timeout", "tags", "warehouse_type"})
+    "instance_profile_arn", "max_dbu", "max_num_clusters", "min_num_clusters", "name",
+    "reyden_cluster_size_multiplier", "spot_instance_policy", "statement_timeout", "tags", "warehouse_type"})
+# Each API's create request fields, beside the bundle's own keys (lifecycle; permissions or, for Unity Catalog
+# types, grants), checked against the CLI's schema (see the module docstring).
+MODEL_SERVING_ENDPOINT = _BUNDLE_RESOURCE | frozenset({
+    "ai_gateway", "budget_policy_id", "config", "description", "email_notifications", "name", "rate_limits",
+    "route_optimized", "tags", "telemetry_config"})
+QUALITY_MONITOR = frozenset({
+    "assets_dir", "baseline_table_name", "custom_metrics", "data_classification_config", "inference_log",
+    "latest_monitor_failure_msg", "lifecycle", "notifications", "output_schema_name", "schedule",
+    "skip_builtin_dashboard", "slicing_exprs", "snapshot", "table_name", "time_series", "warehouse_id"})
+REGISTERED_MODEL = frozenset({
+    "aliases", "catalog_name", "comment", "created_at", "created_by", "full_name", "grants", "lifecycle",
+    "metastore_id", "name", "owner", "schema_name", "storage_location", "updated_at", "updated_by"})
+SCHEMA = frozenset({"catalog_name", "comment", "custom_max_retention_hours", "grants", "lifecycle", "name",
+                    "properties", "storage_root"})
+SECRET_SCOPE = _BUNDLE_RESOURCE | frozenset({"backend_type", "keyvault_metadata", "name"})
+VOLUME = frozenset({"catalog_name", "comment", "grants", "lifecycle", "name", "schema_name", "storage_location",
+                    "volume_type"})
 # Resource types whose keys are checked; the others' fields couldn't all be read (see the module docstring).
 RESOURCE_KEYS = {"alerts": ALERT, "apps": APP, "catalogs": CATALOG, "clusters": CLUSTER, "dashboards": DASHBOARD,
-                 "experiments": EXPERIMENT, "jobs": JOB, "models": MODEL, "pipelines": PIPELINE,
-                 "sql_warehouses": SQL_WAREHOUSE}
+                 "experiments": EXPERIMENT, "jobs": JOB, "model_serving_endpoints": MODEL_SERVING_ENDPOINT,
+                 "models": MODEL, "pipelines": PIPELINE, "quality_monitors": QUALITY_MONITOR,
+                 "registered_models": REGISTERED_MODEL, "schemas": SCHEMA, "secret_scopes": SECRET_SCOPE,
+                 "sql_warehouses": SQL_WAREHOUSE, "volumes": VOLUME}
 # ${bundle.<key>} and ${workspace.<key>}: the reference's keys and the variables page's substitutions.
 WORKSPACE = frozenset({
     "account_id", "artifact_path", "auth_type", "azure_client_id", "azure_environment", "azure_login_app_id",

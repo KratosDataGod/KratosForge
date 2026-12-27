@@ -49,16 +49,16 @@ The dry run can't stand in for these, so they are the reason for the live run:
 5. **The admin domain API's real shape**: `GET /v1/admin/domains` and its role assignments, as a
    Fabric administrator with Tenant.Read.All.
 
-## Gaps in the live harness today
+## What the live harness adds for this run
 
-Flows 11 to 16 cover setup, keys, a product and a policy exception. The run should also cover:
+Flows 11 to 16 covered setup, keys, a product and a policy exception. For PB-052 the harness also:
 
-| Gap | Proposed change (next PR, before the card) |
+| Check | Where |
 | --- | --- |
-| Join is not run on the tenant | After flow 12, call `setup.join()` on the test workspace and check it gives the same ids as setup. This is read-only. |
-| The caller identity is not checked | In flow 11, check that `whoami` returns the signed-in person and that they are the only admin. |
-| Concurrent key requests are not run | In flow 14, issue the same 200 business keys from four threads at once and check every thread gets the same keys. |
-| Domain import is not run | A new flow reads Fabric's domains (read-only in Fabric) and imports them into the run's own SQL_Platform, which is deleted at the end. It needs a Fabric administrator, and it is skipped, not failed, when the person running it isn't one. |
+| The UDF names its caller: `whoami` returns the signed-in person, who is the new platform's one admin | Flow 11 |
+| Four runs issue the same 200 business keys at once and all get the same keys, none shared | Flow 14 |
+| Join: `setup.join()` on the test workspace finds the same items setup made (read only) | Flow 18 |
+| Domain import: read Fabric's domains as a Fabric administrator, import them into the run's SQL_Platform, import again and see nothing change. Skipped, not failed, for someone who isn't one | Flow 19 |
 
 ## The live run, in order
 
@@ -71,12 +71,12 @@ It runs on Chris's PC through Remote Control, after a dry run with
    no platform items.
 2. **Setup (flows 11 and 12).** Finish or repair from empty, then again. If asked, add the UDF
    connection by hand: alias `platform` to SQL_Platform, then publish.
-3. **Join.** Join the platform the run just made, and check the ids match.
-4. **Keys (flow 14).** Make a key table, issue keys twice and look one up, then issue keys from four
+3. **Keys (flow 14).** Make a key table, issue keys twice and look one up, then issue keys from four
    threads at once.
-5. **Requests (flow 15, plus flow 13's product).** Ask for a policy exception, approve it, see it
+4. **Requests (flow 15, plus flow 13's product).** Ask for a policy exception, approve it, see it
    active, then end it.
-6. **Domain import.** Read and import Fabric's domains as a Fabric administrator. This makes no
+5. **Join (flow 18).** Join the platform the run just made, and check the ids match.
+6. **Domain import (flow 19).** Read and import Fabric's domains as a Fabric administrator. This makes no
    change in Fabric.
 7. **Cleanup.** Every item id is in `platform/platform-ledger.json` before it is used. Items are
    deleted by id, and anything left behind fails the run. Afterwards `kf_tenant_test` holds exactly
@@ -85,6 +85,18 @@ It runs on Chris's PC through Remote Control, after a dry run with
 **Stop conditions.** Stop the run when any guard refuses, or when setup creates an item a second time.
 Also stop when a UDF call is refused with a new error, and record the refusal in
 `tests/fabric_refusals.py`, as runs 2 to 7 did. Also stop when cleanup leaves anything behind.
+
+**Keep off.** Live runs leave `--platform-keep` off, so nothing the run copies, such as Fabric's
+domain names in flow 19, stays in the test workspace. Flow 19 sends only each domain's id, name and
+parent: no descriptions and no admins.
+
+**Reports are private.** The run's results and report files name the tenant's workspace, items and
+domains, and the people who ran it (masked, such as `c***@contoso.com`). They stay on Chris's PC and in
+the project's files, and are never pasted into GitHub.
+
+**The card.** Chris's card for the run states: kf_tenant_test only, the capacity it uses, a
+Tenant.Read.All read of Fabric's domains for flow 19 (which may show a consent prompt, and is skipped
+for someone who isn't a Fabric administrator), and that every item it makes is deleted afterwards.
 
 **Capacity.** The run creates five items and calls UDF_Platform a few dozen times on the test
 workspace's capacity. It creates no other cloud resources.

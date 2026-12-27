@@ -36,11 +36,12 @@ from duckdb.experimental.spark.sql.session import SparkSession
 
 from . import free_memory, lakehouse, spark_api, spark_compat, spark_infer, sql as _sql, spark_replace_where, sql_dialects
 from .delta_dml import _LEADING_COMMENTS as delta_dml_comments
-from .duckdb_rows import keep_try_cast
-from . import spark_hash, spark_time_zone
+from .duckdb_rows import duckdb_major, keep_try_cast
+from . import spark_connection, spark_hash, spark_time_zone
 from .spark_complex import spark_complex_types
 from .spark_decimals import spark_decimal_types
 from .spark_branch_types import spark_branch_types
+from .spark_coercion import spark_coercions
 from .spark_float_keys import spark_float_keys
 from .spark_text_compare import spark_concat_decimals, spark_text_comparisons
 from . import trees
@@ -590,6 +591,53 @@ _CHANGE = re.compile(r"\s*(?:MERGE|UPDATE|DELETE)\b", re.I)
 _TIME_ZONE_KEY = "spark.sql.session.timeZone"
 _SET_TIME_ZONE = re.compile(r"\s*SET\s+TIME\s+ZONE\s+(?P<zone>'[^']*'|\"[^\"]*\")\s*;?\s*", re.I)
 _SPARK_RESET = re.compile(r"\s*RESET(?:\s+(?P<key>spark\.[\w.]+))?\s*;?\s*", re.I)
+# ALTER TABLE t SET or UNSET TBLPROPERTIES, at the start of any statement in the call (WR-666). Refused by name: a
+# table's properties aren't changed from notebook code here, and its retention is set where Optimize keeps it.
+_TBLPROPERTIES = re.compile(r"(?:^|;)\s*ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?P<table>(?:`[^`]*`|[^\s`;])+)\s+"
+                            r"(?P<verb>SET|UNSET)\s+TBLPROPERTIES\b", re.I)
+
+
+def _without_comments(query: str) -> str:
+    """``query`` with each -- and /* */ comment outside quotes made a blank, read once from start to end. In a
+    string a backslash and the character after it are one (\\' doesn't end it)."""
+    out, i, n, quote = [], 0, len(query), ""
+    while i < n:
+        c = query[i]
+        if quote:
+            step = 2 if c == "\\" and quote != "`" else 1  # \' inside a string is a quote it holds, as Spark reads it
+            out.append(query[i:i + step])
+            quote = "" if c == quote else quote
+            i += step
+        elif c in "'\"`":
+            out.append(c)
+            quote = c
+            i += 1
+        elif query.startswith("--", i):
+            end = query.find("\n", i)
+            out.append(" ")
+            i = n if end < 0 else end
+        elif query.startswith("/*", i):
+            end = query.find("*/", i + 2)
+            out.append(" ")
+            i = n if end < 0 else end + 2
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out)
+
+
+def _tblproperties_refusal(query: str) -> str | None:
+    """Why ``query`` isn't run when one of its statements changes a table's properties, else None. A comment
+    anywhere in the statement (ALTER /* c */ TABLE) or IF EXISTS doesn't hide it."""
+    m = _TBLPROPERTIES.search(query) or _TBLPROPERTIES.search(_without_comments(query))  # either one refuses
+    if m is None:
+        return None
+    return (f"ALTER TABLE {m['table']} {m['verb'].upper()} TBLPROPERTIES isn't run from notebook code on this PC, "
+            "so nothing was changed. To change how long a table keeps its history, set Keep history on its layer, "
+            "then run Optimize on it from Table health, which sets its retention properties. Change other table "
+            "properties in Fabric.")
+
+
 _SESSION_SETTING = re.compile(r"(?i)\bRESET\b|\bTIME\s+ZONE\b|\bspark\.sql\.session\.timeZone\b")
 
 
@@ -1410,6 +1458,9 @@ class LocalSparkSession(SparkSession):
 
     def __init__(self) -> None:
         super().__init__(SparkContext("local"))
+        if duckdb_major() >= 2:  # a result spark.conn.execute() left part read no longer blocks the session (WR-932)
+            self.conn = spark_connection.SessionConnection(self.conn)  # type: ignore[assignment]
+            spark_connection.install_settled_relations(DataFrame)  # for the whole process; a no-op without a wrapper
         self.conn.execute("SET TimeZone = 'UTC'")  # like Fabric's Spark sessions, not this PC's zone
         keep_try_cast(self.conn)
         spark_hash.register(self.conn)  # sha2 at 224, 384 and 512 bits
@@ -1559,6 +1610,8 @@ class LocalSparkSession(SparkSession):
 
     def _sql(self, sqlQuery: str) -> DataFrame:  # noqa: N803
         head = delta_dml_comments.sub("", sqlQuery)  # a leading comment doesn't hide RESTORE or SCHEMA EVOLUTION
+        if (refusal := _tblproperties_refusal(head)) is not None:  # before anything in the call runs
+            raise ValueError(refusal)
         if (zone := _SET_TIME_ZONE.fullmatch(head)) is not None:  # SET TIME ZONE 'z' is spark.conf's, as in Spark
             head = f"SET {_TIME_ZONE_KEY} = {zone['zone']}"
         if (setting := _SPARK_SET.fullmatch(head)) is not None:  # SET spark.x = y goes to spark.conf, as in Spark
@@ -1695,7 +1748,7 @@ class LocalSparkSession(SparkSession):
                 query = statement.expression.copy()
                 self._bind(query)
                 data = self.conn.sql(_sql.duckdb_sql(_using_star(spark_complex_types(spark_decimal_types(
-                    spark_concat_decimals(spark_text_comparisons(spark_float_keys(spark_branch_types(query, self.conn), self.conn), self.conn),
+                    spark_concat_decimals(spark_text_comparisons(spark_float_keys(spark_coercions(spark_branch_types(query, self.conn), self.conn), self.conn), self.conn),
                                           self.conn), self.conn), self.conn),
                     self.conn)))
                 insert = isinstance(statement, exp.Insert)
@@ -1729,7 +1782,7 @@ class LocalSparkSession(SparkSession):
                 return None
         self._bind(statement)
         statement = _using_star(spark_complex_types(spark_decimal_types(spark_concat_decimals(spark_text_comparisons(
-            spark_float_keys(spark_branch_types(statement, self.conn), self.conn), self.conn), self.conn), self.conn), self.conn), self.conn)
+            spark_float_keys(spark_coercions(spark_branch_types(statement, self.conn), self.conn), self.conn), self.conn), self.conn), self.conn), self.conn), self.conn)
         text = _sql.duckdb_sql(statement)
         if isinstance(statement, (exp.Query, exp.Select, exp.Describe, exp.Show)) or text.upper().startswith(("SELECT", "WITH", "FROM", "VALUES", "DESCRIBE", "SHOW")):
             return DataFrame(self.conn.sql(text), self)
@@ -2411,6 +2464,9 @@ class _Builder:
     def getOrCreate(self) -> LocalSparkSession:  # noqa: N802
         return session()
 
+
+# Also before install(): DuckDB's own builder, which LocalSparkSession inherits, makes DuckDB's SparkSession.
+LocalSparkSession.builder = _Builder()  # type: ignore[assignment]
 
 _session: LocalSparkSession | None = None
 

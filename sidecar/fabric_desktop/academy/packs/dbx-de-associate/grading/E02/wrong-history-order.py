@@ -19,7 +19,7 @@ if not os.path.exists(TABLE):
     deltalake.DeltaTable(TABLE).update(updates={'price': 'price * 100'})
     deltalake.DeltaTable(TABLE).delete('discontinued = true')
 
-history = deltalake.DeltaTable(TABLE).history()   # newest first, read as if oldest first
+history = list(deltalake.DeltaTable(TABLE).history())   # newest first, read as if oldest first
 operations = [h['operation'] for h in history]
 bad_version = operations.index('UPDATE')
 before = read(deltalake.DeltaTable(TABLE, version=0)).select('id', 'price')

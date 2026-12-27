@@ -162,10 +162,9 @@ def test_string_escape_of_another_type_is_refused_by_name(engine):
 
 # T-SQL built-ins that aren't carried yet: refused by name, with or without the engine's function list
 @pytest.mark.parametrize("sql, name", [
-    ("SELECT ISDATE('2024-01-01')", "ISDATE"),
+    ("SELECT COL_LENGTH('dbo.t', 'c')", "COL_LENGTH"),
     ("SELECT DIFFERENCE('a', 'b')", "DIFFERENCE"),
     ("SELECT FORMATMESSAGE('x %s', 'y')", "FORMATMESSAGE"),
-    ("SELECT TODATETIMEOFFSET(SYSUTCDATETIME(), '+01:00')", "TODATETIMEOFFSET"),
     ("SELECT CURRENT_TIMEZONE()", "CURRENT_TIMEZONE"),
     ("SELECT CURRENT_TIMEZONE_ID()", "CURRENT_TIMEZONE_ID"),
     ("SELECT JARO_WINKLER_SIMILARITY('Colour', 'Color')", "JARO_WINKLER_SIMILARITY"),  # T-SQL's is an int, 97

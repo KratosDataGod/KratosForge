@@ -247,6 +247,49 @@ def test_dry_run_failure_and_cancel(tmp_path, node_path):
         cli.dry_run(WS)
 
 
+def test_deploy_runs_rayfin_up_for_one_workspace_without_force_or_takeover(tmp_path, node_path):
+    done = json.dumps({"status": "ok", "itemName": "santa-tracker", "url": "https://app.fabric.microsoft.com/x",
+                       "diagnosticLog": "C:/Users/x/log", "token": "abcdefgh1234"})
+    cli, fake, _ = driver(tmp_path, node_path, {"up --json": (0, done, "")})
+    got = cli.deploy(WS)
+    argv = fake.calls[0]["argv"][2:]
+    assert argv == ["up", "--json", "--yes", "--workspace-id", WS] and fake.calls[0]["seconds"] == rc.DEPLOY_SECONDS
+    assert not {"--force", "--allow-takeover", "--skip-connector-check", "--dry-run"} & set(argv)
+    assert got["result"]["itemName"] == "santa-tracker" and "diagnosticLog" not in got["result"]
+
+
+@pytest.mark.parametrize("bad", ["", WS + " --force", None])
+def test_deploy_refuses_anything_but_a_guid_and_untrusted_projects(tmp_path, node_path, bad):
+    cli, fake, _ = driver(tmp_path, node_path, {})
+    with pytest.raises(rc.CliError, match="Pick a workspace"):
+        cli.deploy(bad)  # type: ignore[arg-type]
+    (tmp_path / "u").mkdir()
+    untrusted, other, _ = driver(tmp_path / "u", node_path, {}, trusted=False)
+    with pytest.raises(rc.CliError, match="Trust this project"):
+        untrusted.deploy(WS)
+    assert fake.calls == [] and other.calls == []
+
+
+def test_deploy_failure_and_cancel(tmp_path, node_path):
+    err = json.dumps({"status": "error", "error": "Schema change would drop column Region; rerun with --force."})
+    cli, _, _ = driver(tmp_path, node_path, {"up --json": (1, err, "")})
+    with pytest.raises(rc.CliError, match="drop column Region"):
+        cli.deploy(WS)
+    cli._run = Fake({"up --json": (2, "", "")})
+    with pytest.raises(rc.CliError, match="cancelled"):
+        cli.deploy(WS)
+
+
+def test_with_kratosforges_node_its_folder_comes_first_on_path(tmp_path, node_path):
+    node = tmp_path / "tools" / "node.exe"
+    node.parent.mkdir()
+    node.write_text("")
+    root = tmp_path / "app"
+    root.mkdir()
+    cli = rc.RayfinCli(root, rc.TrustStore(tmp_path / "t.json"), run=Fake({}), environ=node_path, node=str(node))
+    assert cli._env["PATH"].split(os.pathsep)[0] == str(node.parent)
+
+
 def test_versions(tmp_path, node_path):
     cli, fake, _ = driver(tmp_path, node_path, {
         "node": (0, "v22.11.0\n", ""), "git": (0, "git version 2.47.1.windows.1\n", ""),

@@ -428,3 +428,16 @@ def test_a_long_or_odd_view_name_gives_a_short_safe_folder():
     assert len(sv.folder_name("a" * 5000)) <= 100
     assert sv.folder_name("x\x00y") == "x_y"
     assert sv.folder_name("Sales: 2026?") == "Sales_ 2026_"
+
+
+@pytest.mark.parametrize("extra", ["timeout = 30", "encrypt = true", "note = 1.5"])
+def test_a_connection_setting_keys_dont_use_is_ignored_not_a_reason_to_drop_the_system(proj, extra):
+    """Only the connection fields keys read and write back are type-checked; a hand-written extra loads as before."""
+    keys = K.keys_dir(proj.root)
+    (keys / K.SOURCE_SYSTEMS_FILE).write_text(SYSTEMS.decode() + extra + "\n", encoding="utf-8")
+    systems, errors = K.load_source_systems(proj.root)
+    assert errors == [] and [s.code for s in systems] == ["CRM"]
+    bad = SYSTEMS.decode().replace("port = 1433", "port = true") + extra + "\n"
+    (keys / K.SOURCE_SYSTEMS_FILE).write_text(bad, encoding="utf-8")
+    systems, errors = K.load_source_systems(proj.root)
+    assert systems == [] and "a field has the wrong type" in errors[0]   # a field keys does use is still checked

@@ -30,7 +30,7 @@
 
     <Icon Id="KratosForge.ico" SourceFile="$(var.IconFile)" />
     <Property Id="ARPPRODUCTICON" Value="KratosForge.ico" />
-    <Property Id="ARPURLINFOABOUT" Value="https://kratosdatagod.github.io/kratosforge/" />
+    <Property Id="ARPURLINFOABOUT" Value="https://kratosdatagod.github.io/KratosForge/" />
     <Property Id="ARPNOMODIFY" Value="1" />
 
     <StandardDirectory Id="LocalAppDataFolder">

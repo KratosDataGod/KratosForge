@@ -2,7 +2,7 @@
 
 ![KratosForge](docs/brand/kratosforge-wordmark.png)
 
-Build and run your Microsoft Fabric data engineering on your own Windows PC: notebooks, Spark SQL, jobs and a metadata-driven medallion framework. Results are written straight into OneLake as Delta tables. A run on this PC starts no Fabric job, which cuts Fabric CU use; its OneLake reads and writes still use capacity.
+Build, test and run your Microsoft Fabric data engineering on your own Windows PC, and carry it to Fabric when you choose: notebooks, Spark SQL, jobs and a metadata-driven medallion framework. KratosForge works alongside Fabric, and results are written straight into OneLake as Delta tables. A run on this PC starts no Fabric job. Its OneLake reads and writes still use capacity.
 
 ![KratosForge in a Microsoft Fabric solution: develop locally, execute on your infrastructure, store and consume in Microsoft Fabric](docs/kratosforge-solution.png)
 
@@ -56,7 +56,7 @@ How the pieces fit together: [Architecture](docs/architecture.md).
 
 ## Documentation
 
-**Read the docs at [kratosdatagod.github.io/kratosforge](https://kratosdatagod.github.io/kratosforge/)**, or start at the [documentation home](docs/README.md), which says which guide to read for what you're doing.
+**Read the docs at [kratosdatagod.github.io/KratosForge](https://kratosdatagod.github.io/KratosForge/)**, or start at the [documentation home](docs/README.md), which says which guide to read for what you're doing.
 
 | Guide | For |
 | --- | --- |

@@ -734,4 +734,65 @@ def _names(names: list[str]) -> str:
     return f"parameter{'s' if len(names) > 1 else ''} {joined}"
 
 
-ANALYZERS = (duplicate_notebooks, near_duplicate_notebooks, repeated_copies, full_refreshes, notebooks_run_twice)
+# ---- 4.2 / 4.3 code that does more work than it needs to, in notebooks that run on a schedule (OE-020)
+
+SLOW_CODE = ("NB003", "NB010", "NB011", "NB018")  # rules about how much work the code makes Spark do
+_ONLY_SLOW = {r.id: {"enabled": r.id in SLOW_CODE} for r in notebook_practices.RULES}
+SLOW_SHOWN = 10  # findings listed per notebook; the rest are counted
+
+
+def slow_code(workloads: list[dict[str, Any]], ctx: Context) -> list[dict[str, Any]]:
+    """A scheduled notebook whose code the notebook rules flag for doing more work than it needs to:
+    collect() or toPandas() without a limit, a table written in a loop, count() again and again, a
+    Python UDF. Every scheduled run pays for it, which is what the measured run history shows."""
+    out = []
+    for w in workloads:
+        if w["type"] != "Notebook" or w["definition"] != "read" or not w["runs"]["read"] or not w["runs"]["scheduled"]:
+            continue
+        found = notebook_practices.check(w.get("cells") or [], scheduled=True, settings=_ONLY_SLOW)["findings"]
+        if found:
+            out.append(_slow(w, found, ctx))
+    return out
+
+
+def _slow(w: dict[str, Any], found: list[dict[str, Any]], ctx: Context) -> dict[str, Any]:
+    found = sorted(found, key=lambda f: (f["cell"], f["line"], f["rule_id"]))
+    rules = sorted({f["rule_id"] for f in found})
+    ev = [model.evidence("slow_code", f"{f['object']}: {f['rule']} (rule {f['rule_id']}). {f['description']}",
+                         "notebook code, read by the notebook best-practice rules", cell=f["cell"], line=f["line"],
+                         rule=f["rule_id"]) for f in found[:SLOW_SHOWN]]
+    if len(found) > SLOW_SHOWN:
+        left = len(found) - SLOW_SHOWN
+        ev.append(model.evidence("more_findings", ("1 more finding wasn't listed" if left == 1 else
+                                                    f"{left} more findings weren't listed")
+                                 + f", because only the first {SLOW_SHOWN} are.", "notebook best-practice rules",
+                                 left=left))
+    ev += _run_evidence([w])
+    many = len(found) > 1
+    return model.make(
+        rule="OE-SLOW-CODE", category="inefficient_code", action="optimize_in_place",
+        title=f"{w['name']} has code that makes every scheduled run do more work",
+        artifacts=[model.artifact(w, "change")],
+        current=(f"{w['name']} ran {_times(w['runs']['scheduled'])} on a schedule in the last {w['runs']['days']} days, "
+                 f"and the notebook rules found {len(found)} place{'s' if many else ''} in its code that "
+                 f"make{'' if many else 's'} Spark do more work than it needs to."),
+        problem="Each scheduled run pays for the extra work again.",
+        evidence=ev,
+        recommendation="Fix each place the evidence lists, as its rule describes, starting with the cells that run on "
+                       "the most data.",
+        alternatives=["Leave a place as it is if it runs on little data, and record why."],
+        effort="low" if len(rules) == 1 and not many else "medium", risk="low", confidence="medium",
+        validation=["Run the changed notebook beside the current one and compare its output tables.",
+                    "Measure both runs' time and CU to record the real saving."],
+        rollback="Put the previous version of the notebook back.",
+        source="notebook code analyzer (OE-020)",
+        next_step={"kind": "run_benchmark", "label": "Measure the current and changed notebook",
+                   "items": [{"workspace_id": w.get("workspace_id"), "item_id": w["item_id"], "type": w["type"],
+                              "name": w["name"]}]},
+        impact=impact.avoidable([w], ctx.usage, ctx.now, price=ctx.price,
+                                partial_reason="How much faster the changed code runs depends on the data, and that "
+                                               "isn't measured yet."))
+
+
+ANALYZERS = (duplicate_notebooks, near_duplicate_notebooks, repeated_copies, full_refreshes, notebooks_run_twice,
+             slow_code)

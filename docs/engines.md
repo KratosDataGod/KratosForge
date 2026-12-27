@@ -112,7 +112,7 @@ function, with common operators and statements, and whether each runs, differs, 
 here, kept current by CI.
 
 <!-- Generated from snowflake_sql.docs_table(); a test keeps this table equal to the code. -->
-Rules 2026.12.06.
+Rules 2026.12.19.
 
 | Id | What | Applies to |
 | --- | --- | --- |
@@ -145,6 +145,8 @@ Rules 2026.12.06.
 | SFX-027 | Rewritten | CREATE TABLE makes a table as Snowflake does: PRIMARY KEY, UNIQUE and FOREIGN KEY aren't enforced, so they are dropped, and a PRIMARY KEY column keeps NOT NULL, which the constraint implies. AUTOINCREMENT and IDENTITY columns take their DEFAULT from a sequence that starts and steps as written (1 and 1 unless given); Snowflake's values are unique but not always one after another, so these are among those it could give. The sequence stays in the session when the table is replaced or dropped. TRANSIENT and CLUSTER BY are dropped, as they don't change what a query reads. In MERGE, UPDATE SET target.column = ... names the target's column. START TRANSACTION is BEGIN. |
 | SFX-028 | Rewritten | The regular expression parameters m (^ and $ match at each line) and s (. matches a line break) are read as Snowflake reads them, also together ('sm'), in REGEXP_LIKE, RLIKE, REGEXP_REPLACE, REGEXP_SUBSTR and REGEXP_SUBSTR_ALL. The c parameter is taken in REGEXP_COUNT and REGEXP_INSTR too. An empty pattern matches nothing, except in REGEXP_LIKE and its aliases, where it matches only an empty subject. |
 | SFX-029 | Rewritten | A timestamp or time cast to text (::VARCHAR, CAST, TRY_CAST, and TO_VARCHAR or TO_CHAR with no format), or joined with || or CONCAT, is written in Snowflake's default output formats: TIMESTAMP_NTZ as YYYY-MM-DD HH24:MI:SS.FF3, TIMESTAMP_LTZ and TIMESTAMP_TZ with the session time zone's offset as TZHTZM after it, and TIME as HH24:MI:SS. |
+| SFX-030 | Rewritten | TO_TIMESTAMP_LTZ of a column reads it by its type when the query runs: a number is seconds since 1970 UTC, text holding a whole number is read by its size, and text with no time zone, a DATE or a TIMESTAMP_NTZ is a time in the session's time zone. Text with an offset (after a space too) and a value with a time zone keep their instant. |
+| SFX-031 | Rewritten | LEFT, RIGHT and SUBSTR of a number, date, time, timestamp or boolean cut its text, as Snowflake converts it to VARCHAR: a timestamp as YYYY-MM-DD HH24:MI:SS.FF3 (with +HHMM for TIMESTAMP_LTZ and TIMESTAMP_TZ), a time as HH24:MI:SS, and a FLOAT without a trailing .0. A VARIANT holding a string cuts that string, and an ARRAY, an OBJECT or another VARIANT its JSON text. |
 | SFX-032 | Rewritten | A FLOAT written as text (TO_VARCHAR, TO_CHAR with no format, a cast to VARCHAR) has no trailing zeros and up to 15 significant digits, with an exponent past them, as Snowflake writes it: 100 is '100', 1e15 is '1e+15', 1/3 is '0.333333333333333', and inf, -inf and NaN. A column is written so when it holds a DOUBLE when the query runs. |
 | SFX-033 | Rewritten | TO_VARCHAR and TO_CHAR of a number with a fixed-position format of 9, 0, '.', D, ',', G, $, S or MI at the start or end, and FM: a 9 leaves a leading or trailing zero blank (a zero whole part is one 0), a place is kept for the sign before the first digit, and the value is rounded to the format's places. More whole digits than places stop the query (SFN-037). |
 | SFX-034 | Rewritten | REAL and FLOAT4 are 64-bit, as every Snowflake FLOAT is. A cast to INT, INTEGER, BIGINT, SMALLINT, TINYINT or BYTEINT reads the value as NUMBER(38, 0): hexadecimal text is not a number, and a FLOAT or a fraction rounds half away from zero (2.5 is 3). The value is a 64-bit BIGINT (SFX-080), and one past 64 bits stops the query (SFN-036). |
@@ -164,6 +166,9 @@ Rules 2026.12.06.
 | SFX-082 | Rewritten | ROUND(x, scale, 'HALF_TO_EVEN') of a NUMBER rounds a value exactly half way to the even neighbor in decimal arithmetic, on both DuckDB versions (DuckDB 1.x went through DOUBLE). A FLOAT with a rounding mode stops, as Snowflake doesn't take one (SFN-081). |
 | SFX-083 | Rewritten | ARRAY_CAT with a NULL argument is NULL, also when the first is written with ARRAY_CONSTRUCT. ARRAY_AGG of no rows, or of only NULLs, is an empty array. LISTAGG with no delimiter joins with an empty string (DuckDB's default is a comma), and of no rows or only NULLs is an empty string. |
 | SFX-087 | Rewritten | =, <>, <, >, BETWEEN, GREATEST, LEAST, MIN, MAX and ORDER BY of VARIANT values compare numbers as numbers (10 > 9, 10 = 10.0), strings by their text and booleans false before true; DuckDB compared their JSON text. Values of different types stop (SFN-086), but = and <> call them unequal. Two arrays or objects are equal when their JSON text is, so an object's keys count in the order they're written. A whole number past 2^53 compared with a decimal is compared as a DOUBLE. |
+| SFX-088 | Rewritten | An ARRAY cast to text (::VARCHAR, TO_VARCHAR, ||, CONCAT) is its JSON text, as Snowflake writes it (["a","b"], [2,1]), for an array of whole numbers, text, booleans, dates or VARIANT values; DuckDB wrote [a, b]. A VARIANT value holding a string (FLATTEN's VALUE) cast to text is the string without its quotes. Other arrays stop (SFN-087). |
+| SFX-089 | Rewritten | A VARIANT (a path such as v:tags, PARSE_JSON, a cast to VARIANT) given to an ARRAY function where it takes an array (ARRAY_CONTAINS, ARRAY_POSITION, ARRAY_SLICE, ARRAY_TO_STRING, ARRAY_CAT, ARRAYS_OVERLAP, TRANSFORM, FILTER and the rest) is cast to ARRAY, as Snowflake casts it; DuckDB stopped with a binder error, and ARRAY_SLICE cut the JSON text. ARRAY_CONTAINS and ARRAY_POSITION over such an array find a number whatever its type (2 finds the JSON 2). One that holds an object, string, number or boolean stops (SFN-088). |
+| SFX-090 | Rewritten | INSERT OVERWRITE INTO t [(columns)] query runs as one MERGE that removes every row of t and inserts the query's rows, so it is all or nothing, as Snowflake's is: a query that stops, a value that won't convert or a NOT NULL column left NULL leaves the table as it was, and the query reads the table as it was before. Columns left out of a column list take their DEFAULT. It counts the rows it removed too (SFD-015). |
 | SFX-086 | Rewritten | $1, $2, ... read a column of the FROM clause by its position (SELECT $1, $2 FROM VALUES (1, 'one')), in the SELECT list, WHERE and ON. A bare $1 in the SELECT list is named $1, as in Snowflake. |
 | SFX-000 | Runs only in Snowflake | Anything else sqlglot can't write for DuckDB. |
 | SFD-001 | Runs, with a difference: A column made by an expression keeps DuckDB's name | Snowflake stores and resolves an unquoted name in upper case, and so does this PC (SFX-072, SFX-073). A column made by an expression with no alias (a + 1) gets a name Snowflake writes its own way, and here it keeps DuckDB's. It's raised for CREATE TABLE ... AS and CREATE VIEW, where the name is stored. A query's result shows such a column under DuckDB's name too. |
@@ -176,6 +181,7 @@ Rules 2026.12.06.
 | SFD-010 | Runs, with a difference: Approximate answers use DuckDB's estimators | APPROX_COUNT_DISTINCT, HLL and DATASKETCHES_HLL run as DuckDB's approx_count_distinct, and APPROX_PERCENTILE as approx_quantile. Snowflake uses its own estimators, so an estimate can be a little different: APPROX_PERCENTILE(c1, 0.5) over 0 to 10 is 5.5 in Snowflake and 5.0 here, and DATASKETCHES_HLL gives 2.000000005 there where 2.0 is given here. DuckDB's distinct estimate can be off even for a few values: 11 distinct values can count as 12. |
 | SFD-011 | Runs, with a difference: INTERPOLATE_LINEAR gives a DOUBLE | Snowflake's INTERPOLATE_LINEAR returns the input's type; here the filled value is a DOUBLE, because the input's type isn't known when the SQL is rewritten. Snowflake's docs don't say how it rounds a filled value for a whole-number column, so no rounding is done here. |
 | SFD-013 | Runs, with a difference: SKEW and STDDEV_POP can differ from the seventh digit | SKEW and STDDEV_POP give the exact sample skewness and population standard deviation here. Snowflake's reference shows values that differ from about the seventh significant digit: STDDEV_POP of 6, 10 and 14 is 3.265986375 there and 3.265986324 (the square root of 32/3) here; SKEW of 1, 2, 2, 2, 2 is -2.236069766 there and -2.236067977 here. No Snowflake account was used, so which digits Snowflake returns today isn't known. |
+| SFD-015 | Runs, with a difference: INSERT OVERWRITE counts the rows it removed too | Snowflake's INSERT OVERWRITE gives the number of rows it inserted. Here it runs as one MERGE that empties the table and inserts the rows together (SFX-090), and DuckDB counts the rows it removed as well as the rows it inserted. |
 | SFN-001 | Runs only in Snowflake | Streams. |
 | SFN-002 | Runs only in Snowflake | Tasks. |
 | SFN-003 | Runs only in Snowflake | Dynamic tables (their SELECT can be tried on its own). |
@@ -195,7 +201,7 @@ Rules 2026.12.06.
 | SFN-017 | Runs only in Snowflake | SEARCH and SEARCH_IP (Snowflake's search analyzers), COLLATE (Snowflake collation specifications), HASH and HASH_AGG (Snowflake's own hash), and XML: CHECK_XML, PARSE_XML, XMLGET, TO_XML. |
 | SFN-018 | Runs only in Snowflake | DECFLOAT, TO_DECFLOAT and TRY_TO_DECFLOAT: DuckDB has no decimal floating-point type. |
 | SFN-019 | Runs only in Snowflake | MATCH_RECOGNIZE: DuckDB has no row pattern matching. |
-| SFN-020 | Runs only in Snowflake | INSERT OVERWRITE: DuckDB has none, and a DELETE then INSERT wouldn't be one statement. |
+| SFN-020 | Runs only in Snowflake | INSERT OVERWRITE with a column list and a query whose number of columns isn't plain from the SQL (SELECT *), or isn't the list's: the rewrite (SFX-090) names the query's columns in order. |
 | SFN-021 | Runs only in Snowflake | UNIFORM with a generator other than RANDOM() (a number, a column or a seeded RANDOM): Snowflake's series from it can't be reproduced here. |
 | SFN-022 | Runs only in Snowflake | ALTER SESSION, other than SET TIMEZONE: other session parameters and UNSET change how Snowflake itself reads or prints values. |
 | SFN-023 | Runs only in Snowflake | IDENTIFIER($name) where the same cell doesn't set the variable to a string first: its value isn't known here. |
@@ -208,6 +214,7 @@ Rules 2026.12.06.
 | SFN-031 | Runs only in Snowflake | A regular expression written with a non-greedy quantifier ('*?', '+?', '??') or a backreference ('\1') in the pattern, which Snowflake doesn't support, or with what RE2 can't read or reads another way: a lookahead or lookbehind, an atomic group ('(?>'), a quantifier right after another ('a**'), '\Z', '\C', a word start or end ('\<', '\>'), a repeat with no lower bound ('{,3}'), or a collating element or equivalence class ('[[.x.]]', '[[=x=]]'). With DuckDB 1.x, also REGEXP_COUNT, REGEXP_INSTR, REGEXP_SUBSTR_ALL and REGEXP_SUBSTR with an occurrence, with a pattern that can match empty text at ^, $, \b or \B, whose empty matches DuckDB 1.x counts twice. See Regular expressions in Snowflake SQL. |
 | SFN-032 | Runs only in Snowflake | A UNION, INTERSECT or MINUS with text written in one SELECT and a number in another in the same column: Snowflake converts the text to a number (and stops on text that isn't one), and DuckDB makes the column text. |
 | SFN-033 | Runs only in Snowflake | Nanoseconds: text with a nonzero digit of a second past the sixth cast to a timestamp or time, DATEADD, TIMEADD or TIMESTAMPADD by NANOSECOND, a nanosecond part of TIMESTAMP_FROM_PARTS or TIME_FROM_PARTS, and TO_TIMESTAMP with scale 7 to 9, unless the nanoseconds are written as whole microseconds. Snowflake keeps nanoseconds; DuckDB keeps microseconds. |
+| SFN-034 | Runs only in Snowflake | LEFT, RIGHT and SUBSTR of a BINARY value: Snowflake cuts its bytes, and DuckDB's functions take only text. A BINARY column stops when the query runs. |
 | SFN-035 | Runs only in Snowflake | TO_NUMBER, TO_DECIMAL, TO_NUMERIC and their TRY_ forms with a format: Snowflake's rules for reading text by a format aren't rewritten. |
 | SFN-036 | Runs only in Snowflake | A cast to INT, INTEGER, BIGINT, SMALLINT, TINYINT or BYTEINT of a whole number past 64 bits (the query stops at that row). Snowflake's NUMBER(38, 0) holds 38 digits, so cast to NUMBER(38, 0) instead. |
 | SFN-037 | Runs only in Snowflake | TO_CHAR of a number with more whole digits than its format has places (the query stops at that row), which Snowflake prints as #. |
@@ -225,6 +232,8 @@ Rules 2026.12.06.
 | SFN-084 | Runs only in Snowflake | MOD or % by zero (the query stops at that row). Snowflake's page doesn't say what it gives, and the two DuckDB versions give NULL or an error. |
 | SFN-085 | Runs only in Snowflake | $1 in ORDER BY, GROUP BY, HAVING or QUALIFY, where DuckDB reads a column position as the SELECT list's, not the FROM clause's (SFX-086). Also t.$1, the position of one named table's column, which DuckDB has no way to write. |
 | SFN-086 | Runs only in Snowflake | <, >, BETWEEN, GREATEST, LEAST, MIN, MAX or ORDER BY of VARIANT values of different types, or of arrays and objects: Snowflake documents no order between them (SFX-087), so the query stops on the first such pair. |
+| SFN-087 | Runs only in Snowflake | An ARRAY cast to text (::VARCHAR, TO_VARCHAR, ||, CONCAT) that holds an SQL NULL, which Snowflake writes as undefined, or decimals, floats, timestamps or nested arrays, whose JSON text in Snowflake can differ (SFX-088): the query stops at the first such array. |
+| SFN-088 | Runs only in Snowflake | A VARIANT holding an object, string, number or boolean given to an ARRAY function where it takes an array: Snowflake's cast of it to ARRAY fails (SFX-089), so the query stops at the first such value. |
 | SFN-099 | Runs only in Snowflake | Any other Snowflake command sqlglot can't read as a statement. |
 
 ### Regular expressions in Snowflake SQL
@@ -415,6 +424,15 @@ warehouse. **Plan** runs EXPLAIN on the warehouse.
 - **Cells can change data.** Once the session is open, a cell's CREATE, INSERT, MERGE or DROP runs
   on the warehouse with no further confirm, as in a Databricks notebook. The confirm is for starting
   the session, not for each statement.
+- **Read-only sessions.** A caller that promises only to read opens the session read-only. Then
+  every statement of a cell, and the one Plan explains, is read with sqlglot before anything is sent,
+  judged by what it is rather than its first word (`WITH ... INSERT INTO` is an INSERT). Queries
+  (SELECT, WITH, FROM ... SELECT, UNION and the other set operations, VALUES), SHOW, DESCRIBE and
+  EXPLAIN go through (EXPLAIN only plans its statement, so it may name a write). Anything else is refused by name and nothing in the cell is sent: INSERT,
+  UPDATE, DELETE, MERGE, COPY INTO, CREATE, DROP, ALTER, CALL, EXECUTE IMMEDIATE, OPTIMIZE, VACUUM,
+  REFRESH, CACHE, ANALYZE, SET, USE and DECLARE. A query that calls `http_request`, `reflect`,
+  `java_method`, `try_reflect` or `secret` is refused, and so is SQL that can't be read. The check
+  only reads the SQL. What your sign-in may do on the warehouse is still up to Databricks. Notebook sessions aren't read-only.
 - **Try it on this PC first.** The DuckDB engine runs Databricks SQL translated by sqlglot, so you can
   write and test a warehouse query against local tables without starting the warehouse. The local
   session is the catalog `main` (`workspace`, `hive_metastore` and `spark_catalog` name it too) with
@@ -475,6 +493,8 @@ Casts to STRING write a timestamp as Spark does, in the session time zone with n
 Casts to TINYINT, SMALLINT, INT or BIGINT answer as Spark does, in Spark SQL, Databricks SQL, `F.expr` and `Column.cast`: a fraction is truncated (`CAST(3.7 AS INT)` is 3, not 4), and text is read as Spark reads it (`CAST('1.9' AS INT)` is 1 with ANSI off, NULL for `try_cast`, and stops in Databricks SQL's ANSI `CAST`).
 
 `from_json` runs here when its schema is written out as text, such as `'a INT, b STRING'` or `'ARRAY<STRUCT<n: BIGINT>>'`, with fields of INT, BIGINT, SMALLINT, TINYINT, DOUBLE, FLOAT, DECIMAL, STRING, BOOLEAN, DATE, TIMESTAMP, ARRAY and STRUCT. JSON keys match field names case-sensitively, as in Databricks. Values are read as Databricks' JSON reader reads them: DOUBLE also takes "NaN" and "Infinity", DECIMAL also takes a number written as text ("1,000.5"), and TIMESTAMP also takes a whole number of seconds since 1970. A value that doesn't fit its field (text in an INT field, for example) gives NULL for that field, as Databricks does with partial results on; text that isn't JSON gives a struct of NULLs. An object that repeats one of the schema's keys stops with a message, since Databricks keeps the last value. A number read into a STRING field is written as DuckDB writes it, which can differ from Databricks for very large or very small numbers (1e20). A schema with MAP or TIMESTAMP_NTZ fields, a schema that isn't written-out text, from_json options, and a JSON array read with a struct schema are refused with a message, so nothing runs with a different answer. `str_to_map` splits on regular expressions, as Databricks does. `schema_of_json` of JSON written out as text is worked out when the query is translated, as Databricks infers it with default options, so `from_json(x, schema_of_json('...'))` runs too; options, a whole number too big for BIGINT, and a repeated key are refused.
+
+When more than one row would stop a query, it stops here too, but the error named can differ from Databricks'. Databricks stops at the first bad row in row order, while DuckDB checks a whole batch of rows at a time. So with a NULL map key in one row and an out-of-range `element_at` index in a later row, Databricks names `NULL_MAP_KEY` and this PC can name `INVALID_ARRAY_INDEX_IN_ELEMENT_AT`.
 
 <!-- Generated from databricks_sql_parity.table_markdown(); a test keeps this table equal to the code. -->
 Of 209 checks on commonly used Databricks SQL built-in functions, these are the functions the DuckDB engine doesn't answer the same way.
@@ -1037,10 +1057,11 @@ line, column). It checks:
   are named, because YAML would quietly keep the second).
 - `bundle.name` is set.
 - Unknown keys at the top level and under `bundle`, `targets.<name>`, `variables.<name>`, a job, a job
-  task, a pipeline, an alert, an app, a catalog, an experiment, a model and a SQL warehouse, and unknown
-  resource types. These are **warnings**, because Databricks adds fields, and a newer one isn't wrong. The other
-  resource types' own fields aren't checked yet, because their field lists couldn't all be read
-  from the documentation.
+  task, a pipeline, an alert, an app, a catalog, a cluster, a dashboard, an experiment, a model, a model
+  serving endpoint, a quality monitor, a registered model, a schema, a secret scope, a SQL warehouse and a
+  volume, and unknown resource types. These are **warnings**, because Databricks adds fields, and a newer
+  one isn't wrong. The other resource types' own fields (such as instance pools and the database and
+  Postgres types) aren't checked yet.
 - Field types: a job's `max_concurrent_runs` and `timeout_seconds` are integers, `tasks` is a list and
   `email_notifications` a mapping; a task's `depends_on` and `libraries` are lists, `timeout_seconds` and
   `max_retries` integers and `email_notifications` a mapping; a pipeline's `libraries`, `clusters` and

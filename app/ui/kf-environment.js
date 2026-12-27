@@ -251,14 +251,14 @@ function kfeShowPlanState(el) {
   const f = kfeForm();
   const cancel = btn("Cancel", null, () => { kfe.form = null; kfeGo(el, "status"); }, "tool outline");
   if (!kfe.plan) {
-    box.replaceChildren(kfe.error ? kfeStatusLine("fail", "Not created", kfe.error) : null,
+    box.replaceChildren(kfe.error ? kfeStatusLine("fail", "Not created", kfe.error) : "",
       h("div", { class: "row kfe-buttons" }, cancel,
         btn("Show what will happen", null, () => kfePlan(el), "tool primary", { disabled: f.name.trim() ? null : true })));
     return;
   }
   const p = kfe.plan;
   box.replaceChildren(h("h4", {}, "What will happen"), kfePlanTable(p.steps, kfeNames()),
-    p.token ? h("p", { class: "small muted-text" }, "Nothing is created until you confirm.") : null,
+    p.token ? h("p", { class: "small muted-text" }, "Nothing is created until you confirm.") : "",
     h("div", { class: "row kfe-buttons" }, cancel,
       btn("Create environment...", null, () => kfeCreateRun(el), "tool primary", { disabled: p.token ? null : true })));
 }

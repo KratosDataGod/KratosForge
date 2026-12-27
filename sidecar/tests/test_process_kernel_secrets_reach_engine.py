@@ -18,7 +18,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from fabric_desktop import kernel_proc, receipts, secret_redaction
+from fabric_desktop import kernel_host, kernel_proc, receipts, secret_redaction
 from fabric_desktop.kernel_proc import ProcessKernel
 from fabric_desktop.secret_redaction import REDACTED
 
@@ -269,3 +269,44 @@ def test_the_engine_reader_does_not_decode_a_value_line_past_the_line_cap(monkey
 def test_base64_that_is_not_whole_and_canonically_padded_is_dropped(data):
     secret_redaction.remember_wire({"bytes": data})
     assert not secret_redaction.active()
+
+
+# Every value the kernel's process sends (at most WIRE_CHARS characters or bytes) fits a line the
+# engine reads, however json.dumps escapes it.
+LONGEST = [
+    "\U0001F600" * secret_redaction.WIRE_CHARS,  # outside the BMP: two \u escapes each
+    "\x01" * secret_redaction.WIRE_CHARS,  # control characters: one \u escape each
+    "\ud800" * secret_redaction.WIRE_CHARS,  # lone surrogates
+    "\"\\" * (secret_redaction.WIRE_CHARS // 2),
+    b"\xff" * secret_redaction.WIRE_CHARS,
+]
+
+
+@pytest.mark.parametrize("value", LONGEST, ids=["astral", "control", "surrogate", "quotes", "bytes"])
+def test_the_longest_value_sent_fits_a_line_the_engine_reads(monkeypatch, value):
+    sent = io.StringIO()
+    kernel_host.Channel(io.StringIO(), sent).send({"secret": secret_redaction.wire(value)})
+    assert len(sent.getvalue().rstrip("\n")) <= secret_redaction.WIRE_LINE
+    seen = []
+    monkeypatch.setattr(secret_redaction, "remember_wire", seen.append)
+
+    class Proc:
+        stdout = io.StringIO(sent.getvalue())
+        stdin = io.StringIO()
+
+        def wait(self):
+            return 0
+
+        def poll(self):
+            return 0
+
+    ProcessKernel(command=["unused"])._read(Proc())  # type: ignore[arg-type]
+    assert seen == [secret_redaction.wire(value)]
+
+
+def test_a_long_value_outside_the_bmp_is_masked_by_the_engine():
+    value = "made-up-\U0001F600" * (secret_redaction.WIRE_CHARS // 10)
+    sent = io.StringIO()
+    kernel_host.Channel(io.StringIO(), sent).send({"secret": secret_redaction.wire(value)})
+    secret_redaction.remember_wire(__import__("json").loads(sent.getvalue())["secret"])
+    assert secret_redaction.redact(f"x {value} y") == f"x {REDACTED} y"

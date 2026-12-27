@@ -17,6 +17,7 @@ Nothing here reaches a tenant.
 
 from __future__ import annotations
 
+import base64
 import itertools
 from pathlib import Path
 
@@ -104,6 +105,12 @@ class Tenant:
             found["definition"] = parts
             self.calls.append((f"update {item_type}", name))
         return dict(found) | {"created": False}
+
+    def get_item_definition(self, workspace_id, item_id, fmt=None):
+        item = next(i for i in self.items if i["id"] == item_id)
+        files = item.get("definition") or {}
+        return {"definition": {"parts": [{"path": p, "payload": base64.b64encode(t.encode()).decode()}
+                                         for p, t in files.items()]}}
 
     def save_variable_library(self, workspace_id, name, parts, description=""):
         return self.save_item(workspace_id, "VariableLibrary", name, parts, description)
@@ -254,7 +261,7 @@ def test_setup_makes_each_environments_platform_and_the_admin_is_its_first_admin
     assert [a["user_name"] for a in admin.platform_admins()] == [ADMIN]
 
 
-def test_setup_again_keeps_every_item_and_only_refreshes_the_functions_and_variables(admin, tenant):
+def test_setup_again_keeps_every_item_and_only_refreshes_the_variables(admin, tenant):
     configs = _set_up(admin)
     before = [dict(i) for i in tenant.items]
     tenant.calls.clear()
@@ -267,7 +274,8 @@ def test_setup_again_keeps_every_item_and_only_refreshes_the_functions_and_varia
         assert admin._platform_config()[env] == configs[env]
     assert {i["id"] for i in tenant.items} == {i["id"] for i in before}
     assert not [c for c in tenant.calls if c[0].startswith("create")]
-    assert sorted(c[0] for c in tenant.calls) == ["update UserDataFunction"] * 3 + ["update VariableLibrary"] * 3
+    # UDF_Platform isn't published again when its functions haven't changed (WR-675)
+    assert sorted(c[0] for c in tenant.calls) == ["update VariableLibrary"] * 3
 
 
 def test_setup_by_someone_else_after_the_admin_doesnt_make_them_an_admin(admin, team, tenant):
@@ -413,12 +421,85 @@ def test_the_live_harness_runs_on_the_real_setup_and_leaves_the_test_workspace_a
     before = {i["id"] for i in tenant.items}
     test = platformtest.PlatformTest(ws["id"], tenant, lambda: f"token:{ADMIN}", tmp_path / "out",
                                      client=lambda w, f: tenant.udf(lambda: f"token:{ADMIN}", w, f),
-                                     user=lambda: ADMIN, run_id="dry1")
+                                     user=lambda: ADMIN, run_id="dry1")  # no domains: flow 19 is skipped
     result = test.run()
     checks = {c["id"]: c for c in result["checks"]}
     assert result["outcome"] == "passed", result
     assert [checks[i]["status"] for i in ("platform.finish_empty", "platform.repair", "platform.product",
                                           "platform.keys", "platform.exception")] == ["passed"] * 5
     assert checks["platform.restrict"]["status"] == "skipped"
+    assert checks["platform.finish_empty"]["detail"].startswith(f"Ready, schema version {core.SCHEMA_VERSION}, called as c***@contoso.com (its admin). ")
+    assert "4 issues of 200 keys at once all got the same keys." in checks["platform.keys"]["detail"]
+    assert checks["platform.join"]["status"] == "passed"
+    assert checks["platform.domains"]["status"] == "skipped"  # no admin API given
     assert {i["id"] for i in tenant.items} == before and result["left_behind"] == []
     assert sorted(e["name"] for e in result["ledger"]) == sorted(platformtest.ITEMS)
+
+
+def _harness(tenant, tmp_path, user=ADMIN, caller=ADMIN, **kw):
+    ws = tenant.create_workspace("KF tenant test", description="fabric-desktop-live-test")
+    return platformtest.PlatformTest(ws["id"], tenant, lambda: f"token:{caller}", tmp_path / "out",
+                                     client=lambda w, f: tenant.udf(lambda: f"token:{caller}", w, f),
+                                     user=lambda: user, run_id="dry2", **kw)
+
+
+def test_the_live_harness_imports_fabrics_domains_as_a_fabric_administrator(tenant, tmp_path):
+    _fabric_domains(tenant)
+    result = _harness(tenant, tmp_path, domains=tenant.admin_api(ADMIN).list_admin_domains).run()
+    domains = next(c for c in result["checks"] if c["id"] == "platform.domains")
+    assert result["outcome"] == "passed" and domains["status"] == "passed"
+    assert domains["detail"] == "Fabric has 4 domains; 3 imported, 1 skipped, and importing again changed nothing."
+
+
+def test_the_live_harness_skips_domain_import_for_someone_who_isnt_a_fabric_administrator(tenant, tmp_path):
+    _fabric_domains(tenant)
+    result = _harness(tenant, tmp_path, domains=tenant.admin_api(TEAM).list_admin_domains).run()
+    domains = next(c for c in result["checks"] if c["id"] == "platform.domains")
+    assert domains["status"] == "skipped" and "isn't a Fabric administrator" in domains["detail"]
+    assert result["outcome"] == "passed"
+
+
+def test_the_live_harness_fails_when_the_udf_names_someone_else_as_the_caller(tenant, tmp_path):
+    result = _harness(tenant, tmp_path, user=TEAM).run()  # signed in as one person, UDF_Platform called as another
+    first = next(c for c in result["checks"] if c["id"] == "platform.finish_empty")
+    assert first["status"] == "failed" and "UDF_Platform says c***@contoso.com called it, but a***@contoso.com is signed in" in first["detail"]
+    assert result["outcome"] == "failed" and result["left_behind"] == []
+
+
+def test_the_live_harness_fails_when_it_doesnt_know_who_is_signed_in(tenant, tmp_path):
+    result = _harness(tenant, tmp_path, user="").run()
+    first = next(c for c in result["checks"] if c["id"] == "platform.finish_empty")
+    assert first["status"] == "failed" and "The signed-in person isn't known" in first["detail"]
+
+
+def test_flow_19_sends_only_ids_names_and_parents_to_the_platform(tenant, tmp_path, monkeypatch):
+    _fabric_domains(tenant)
+    tenant.domains[0]["admins"] = [{"name": "Dana", "type": "User"}]
+    sent = []
+    real = Udf.call
+
+    def spy(self, op, **kw):
+        if op == "import_fabric_domains":
+            sent.append(kw["domains"])
+        return real(self, op, **kw)
+    monkeypatch.setattr(Udf, "call", spy)
+    _harness(tenant, tmp_path, domains=tenant.admin_api(ADMIN).list_admin_domains).run()
+    assert sent and all(set(d) <= {"id", "displayName", "parentDomainId"} for d in sent[0])
+    assert sent[0][0] == {"id": "fd-fin", "displayName": "Finance"}  # no description, no admins
+
+
+def test_the_live_harness_fails_when_keys_issued_at_once_differ(tenant, tmp_path, monkeypatch):
+    real = Udf.call
+    calls = {"n": 0}
+
+    def racy(self, op, **kw):
+        out = real(self, op, **kw)
+        if op == "issue_keys" and len(kw["businessKeys" if "businessKeys" in kw else "business_keys"]) == 200:
+            calls["n"] += 1
+            if calls["n"] == 2:  # what a race on the identity column would give one of the runs
+                out = dict(out, keys={k: v + 1000 for k, v in out["keys"].items()})
+        return out
+    monkeypatch.setattr(Udf, "call", racy)
+    result = _harness(tenant, tmp_path).run()
+    keys = next(c for c in result["checks"] if c["id"] == "platform.keys")
+    assert keys["status"] == "failed" and "gave different keys to different runs" in keys["detail"]

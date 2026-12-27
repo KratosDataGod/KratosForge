@@ -182,8 +182,55 @@ def test_maintain_says_a_table_not_written_yet_has_nothing_to_optimize_and_the_o
     _table(store, "lines", RISING)
     out, jobs = _maintain(store, {"orders": 7, "lines": 7})
     by = {r["table"]: r for r in out}
-    assert by["dbo.orders"] == {"table": "dbo.orders", "status": "Failed",
+    assert by["dbo.orders"] == {"table": "dbo.orders", "status": "Skipped",  # nothing ran, nothing is wrong (WR-960)
                                 "message": "dbo.orders isn't in OneLake yet, so there's nothing to optimize. "
-                                           "Nothing was started."}
+                                           "Load it first, then run Optimize again."}
     assert [a[2] for a, _k in jobs] == ["lines"]
     assert not Path(store.uri("LH_Silver", "dbo", "orders")).exists()  # nothing was made for it
+
+
+def test_a_history_error_is_named_without_its_credentials():
+    exc = OSError("GET https://onelake.dfs.fabric.microsoft.com/ws/lh/Tables/t/_delta_log?sig=SECRETSIG123 failed")
+    text = maintenance.history_unreadable(exc)
+    assert "SECRETSIG123" not in text and text.startswith("Couldn't read the table's history (OSError: ")
+
+
+def test_a_fabric_run_refuses_a_layer_keeping_fewer_than_7_days_even_when_the_table_keeps_more(store, monkeypatch):
+    uri = _table(store, "orders", RISING)
+    _own(uri, "interval 30 days")
+    by, jobs = _optimize(store, {"orders": 3}, monkeypatch)
+    assert by["orders"]["maintenance"] == "Failed" and jobs == []
+    with pytest.raises(Exception) as refused:
+        maintenance.check_retention(3)
+    assert by["orders"]["maintenance_message"] == str(refused.value)
+
+
+def test_a_fabric_run_says_a_table_not_in_onelake_yet_has_nothing_to_optimize(store, monkeypatch):
+    _table(store, "lines", RISING)
+    by, jobs = _optimize(store, {"orders": 7, "lines": 7}, monkeypatch)
+    assert by["orders"] == {**by["orders"], "maintenance": "not_started", "maintenance_message":
+                            "dbo.orders isn't in OneLake yet, so there's nothing to optimize. Load it first, then "
+                            "run Optimize again."}
+    assert [a[2] for a, _k in jobs] == ["lines"]
+
+
+@pytest.mark.parametrize("code, said", [(fabric_api.MAINTENANCE_BUSY, "not_started"), ("Forbidden", "Failed")])
+def test_a_fabric_run_says_a_busy_table_was_skipped_and_an_error_didnt_start(store, monkeypatch, code, said):
+    """WR-960: another maintenance run on the table started nothing and nothing is wrong (the pill Optimize
+    skipped); any other error is still Failed."""
+    _table(store, "orders", RISING)
+
+    class Fabric:
+        def __init__(self, token):
+            pass
+
+        def run_table_maintenance(self, *a, **kw):
+            raise fabric_api.FabricError("no start", code)
+
+    monkeypatch.setattr(fabric_api, "FabricClient", Fabric)
+    project = SimpleNamespace(entities={"orders": SimpleNamespace(layer="orders", schema="dbo", table="orders")},
+                              layer=lambda name: SimpleNamespace(lakehouse="LH_Silver", retention_days=7))
+    results = [{"entity": "orders", "status": "ok", "rows_written": 1}]
+    fabric_compute._optimize(project, {"lakehouse_ids": {"LH_Silver": "lh"}, "workspace_id": "ws"}, results,
+                             lambda: "t", store)
+    assert results[0]["maintenance"] == said and results[0]["maintenance_message"] == "no start"

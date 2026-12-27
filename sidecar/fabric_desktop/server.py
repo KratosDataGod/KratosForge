@@ -49,11 +49,11 @@ METHODS = {"environment", "pending_writes_left", "readiness_check", "readiness_w
            "governance_template_from_policy", "governance_template_authors", "governance_check_now", "governance_last_check", "governance_practice_settings",
            "governance_product_checklist",
            "mesh_overview", "mesh_members", "mesh_set_member", "mesh_set_project", "mesh_save_product", "mesh_delete_product", "mesh_publish", "mesh_save_link",
-           "mesh_delete_link", "mesh_resolve_links", "mesh_about", "mesh_save_about", "meta_set_designation",
+           "mesh_delete_link", "mesh_resolve_links", "mesh_about", "mesh_save_about", "mesh_scan_sensitive", "mesh_accept_sensitive", "meta_set_designation",
            "meta_create_designation_workspace", "meta_keys_to_platform", "meta_keys_to_lakehouse",
            "meta_project", "meta_init", "meta_open", "meta_set_environment", "meta_create_workspace", "meta_entity", "meta_save_entity",
            "meta_new_entity", "meta_delete_entity", "meta_set_layers", "meta_set_delta_features", "meta_run", "meta_preflight", "meta_runs", "meta_runs_all", "meta_run_detail",
-           "meta_promote_check", "meta_promote", "meta_last_release", "meta_releases", "meta_rollback_preview", "meta_rollback", "meta_lineage", "meta_impact", "meta_edit_impact", "meta_openlineage_preview", "meta_openlineage_export", "meta_keys", "meta_set_keys_workspace",
+           "meta_promote_check", "meta_promote", "meta_last_release", "meta_releases", "meta_rollback_preview", "meta_rollback", "meta_lineage", "meta_impact", "meta_edit_impact", "meta_openlineage_preview", "meta_openlineage_export", "meta_allow_lineage_host", "meta_keys", "meta_set_keys_workspace",
            "meta_new_key_table", "meta_delete_key_table", "meta_key_lookup", "meta_save_source_system",
            "meta_delete_source_system", "meta_source_read", "meta_sources_move", "meta_keys_sync", "meta_key_notebook",
            "run_notebook_in_fabric", "notebook_fabric_step_check", "notebook_vorder_cell", "run_notebook_fabric_step", "notebook_fabric_step_result", "fabric_runs", "cancel_fabric_run", "notebook_schedules", "add_notebook_schedule",
@@ -67,6 +67,7 @@ METHODS = {"environment", "pending_writes_left", "readiness_check", "readiness_w
            "usage_preview", "usage_import", "usage_import_delete",
            "risk_check", "meta_risk_gate", "risk_settings", "set_risk_settings", "risk_acknowledge",
            "model_bpa_status", "model_bpa_risk", "model_bpa_check", "model_bpa_share", "model_bpa_share_preview",
+           "model_semantic_share", "model_semantic_share_preview",
            "create_shortcut", "delete_shortcut", "shortcut_connections",
            "shortcut_center", "shortcut_export", "shortcut_check", "shortcut_readers", "shortcut_access", "shortcut_rules",
            "shortcut_save_rules", "shortcut_preflight", "shortcut_changes", "shortcut_repoint", "shortcut_undo",
@@ -93,10 +94,10 @@ METHODS = {"environment", "pending_writes_left", "readiness_check", "readiness_w
            "replay_bundles_list", "replay_bundle_open", "replay_check", "replay_start", "replay_result", "replay_end",
            "replay_delete_outputs",
            "wizard_templates", "wizard_preview", "wizard_create", "kernel_sessions", "stop_kernel_process", "kernel_session_share", "kernel_session_leave", "notebook_environments", "environment_create", "environment_delete", "environment_attach", "environment_install", "environment_uninstall", "environment_job",
-           "notebook_dependencies", "side_by_side_writes", "side_by_side_cores", "side_by_side_cores_set",
+           "notebook_dependencies", "notebook_table_versions", "side_by_side_writes", "side_by_side_cores", "side_by_side_cores_set",
            "fabric_item_support", "fabric_git_links", "fabric_git_check", "fabric_git_link",
            "fabric_git_unlink", "fabric_git_overview", "fabric_git_status",
-           "fabric_git_update",
+           "fabric_git_update", "deploy_preview",
            "git_info", "git_open", "git_forget", "git_init", "git_clone_start", "git_fetch", "git_pull",
            "git_push", "git_op_status", "git_op_cancel", "git_status", "git_diff", "git_stage",
            "git_stage_all", "git_unstage", "git_discard", "git_commit", "git_log", "git_commit_detail",
@@ -113,7 +114,7 @@ METHODS = {"environment", "pending_writes_left", "readiness_check", "readiness_w
            "workspace_dataflows", "workspace_dataflow_definition", "fabric_dataflow_refreshes",
            "workspace_copy_jobs", "workspace_copy_job_definition", "fabric_copy_job_runs",
            "telemetry_status", "telemetry_new_install_id",
-           "support_bundle_preview", "support_bundle_save", "support_bundle_reveal"}
+           "support_bundle_preview", "support_bundle_save", "support_bundle_reveal", "folder_on_this_pc"}
 
 
 # Settings > Integrations: only the app reaches these (integrations/app_service.py).
@@ -171,6 +172,11 @@ METHODS |= PLATFORM_NOTIFY_METHODS
 from .engines_service import METHODS as ENGINE_METHODS  # noqa: E402
 
 METHODS |= ENGINE_METHODS
+
+# The SQL page's Runs on picker: Databricks SQL and Snowflake warehouses (platform_sql_service.py, Preview).
+from .platform_sql_service import METHODS as PLATFORM_SQL_METHODS  # noqa: E402
+
+METHODS |= PLATFORM_SQL_METHODS
 
 # Workspaces > Databricks > Volumes on this PC (databricks_volumes_service.py, Preview).
 from .databricks_volumes_service import METHODS as DATABRICKS_VOLUME_METHODS  # noqa: E402
@@ -325,7 +331,7 @@ METHODS |= POWERBI_EMBED_METHODS
 # long call must not write its older cells over an autosave that overtook it.
 QUICK = frozenset({
     "app_settings", "cached_schemas", "debug_cell", "editor_pending", "editor_status", "interrupt_cell", "kernel_complete", "kernel_variables",
-    "list_notebooks", "notebook_comments_list", "notebook_debug_get", "notebook_dependencies",
+    "list_notebooks", "notebook_comments_list", "notebook_debug_get", "notebook_dependencies", "notebook_table_versions",
     "notebook_folders", "notebook_practices", "notebook_resources", "notebook_version", "notebook_versions",
     "open_notebook", "poll_cell", "prove_list", "prove_rules_get", "prove_status",
     "receipt_get", "side_by_side_list",
@@ -338,6 +344,14 @@ QUICK = frozenset({
 # Quick, but on a lane of their own: an Evaluate waits up to debugger.EVAL_SECONDS for its answer,
 # and Stop (interrupt_cell) and the cell's output (poll_cell) must not wait behind it.
 DEBUG = frozenset({"debug_cell"})
+# Quick for the shell's limit, but on a lane of their own: a table version check reads OneLake for up to
+# prove_service.VERSION_SECONDS in the background, and Stop and the cell's output must not wait behind it.
+VERSIONS = frozenset({"notebook_table_versions"})
+
+
+def _masked(text: str) -> str:
+    """An error for the UI: without credential-shaped text or a value read with dbutils.secrets."""
+    return secrets(secret_redaction.redact_all(text))
 
 
 def handle(service: Service, line: str) -> dict:
@@ -361,9 +375,10 @@ def handle(service: Service, line: str) -> dict:
             _audit_started(service, method, params)  # raises when the line can't be written: nothing runs
         reply = {"id": req_id, "result": call(**params)}
     except Exception as exc:  # noqa: BLE001 - report every failure to the UI rather than dying
-        # Errors can quote a request (a URL with a signature, a header): never pass a token on.
+        # Errors can quote a request (a URL with a signature, a header): never pass a token on, nor a value
+        # a notebook read with dbutils.secrets (_masked), as the log doesn't. The audit trail copies this error.
         if hasattr(exc, "errors"):  # a gate: its message already lists every reason
-            reply = {"id": req_id, "error": _short(_home(secrets(str(exc))))}
+            reply = {"id": req_id, "error": _short(_home(_masked(str(exc))))}
         else:
             text = f"{type(exc).__name__}: {exc}"
             # A certificate, proxy or timeout, a full or read-only profile disk, a store file another
@@ -373,7 +388,7 @@ def handle(service: Service, line: str) -> dict:
                     or sqlitefile.busy_message(exc) or file_locks.unavailable(exc, doing="opened"))
             if hint:
                 text = f"{hint} ({text})"
-            reply = {"id": req_id, "error": _short(_home(secrets(text)))}
+            reply = {"id": req_id, "error": _short(_home(_masked(text)))}
     if audit.audited(method):
         seconds = time.monotonic() - started
         _audit(service, method, params, reply, seconds)
@@ -505,7 +520,7 @@ def _reply_text(reply: dict[str, Any]) -> str:
 
 
 def serve(service: Service | None = None, stdin: IO[str] = sys.stdin, stdout: IO[str] = sys.stdout) -> None:
-    """Hands each request to its lane (DEBUG, the rest of QUICK, or everything else in order). Replies can come back
+    """Hands each request to its lane (DEBUG, VERSIONS, the rest of QUICK, or everything else in order). Replies can come back
     in a different order from the requests: each carries its request's id, which the shell matches."""
     service = service or Service()
     write = threading.Lock()  # one whole reply line at a time
@@ -520,7 +535,8 @@ def serve(service: Service | None = None, stdin: IO[str] = sys.stdin, stdout: IO
             stdout.write(text + "\n")
             stdout.flush()
 
-    lanes: dict[str, queue.Queue] = {"quick": queue.Queue(), "debug": queue.Queue(), "ordered": queue.Queue()}
+    lanes: dict[str, queue.Queue] = {"quick": queue.Queue(), "debug": queue.Queue(), "versions": queue.Queue(),
+                                     "ordered": queue.Queue()}
     workers = [threading.Thread(target=_lane, args=(q, answer), daemon=True, name=f"rpc-{name}")
                for name, q in lanes.items()]
     for worker in workers:
@@ -528,7 +544,8 @@ def serve(service: Service | None = None, stdin: IO[str] = sys.stdin, stdout: IO
     for line in stdin:
         if line.strip():
             method = _method(line)
-            lanes["debug" if method in DEBUG else "quick" if method in QUICK else "ordered"].put(line)
+            lane = "debug" if method in DEBUG else "versions" if method in VERSIONS else "quick" if method in QUICK else "ordered"
+            lanes[lane].put(line)
     for q in lanes.values():
         q.put(None)  # finish what was asked, then stop
     for worker in workers:
@@ -597,13 +614,22 @@ def _log_to_stderr() -> None:
     logger.setLevel(logging.INFO)
 
 
-def _report_native_crashes(log: IO[str]) -> None:
+def _report_native_crashes(log: IO[str], folder: Path | None = None) -> None:
     """A crash in native code (DuckDB, Polars, delta-rs: an access violation, say) ends the process
-    without a Python traceback. ``faulthandler`` writes one to the engine's log first, for every thread:
-    file names, function names and line numbers only, never a value. It writes to the file itself,
-    which the redacting stream can't sit in front of; the support bundle redacts it with the rest."""
+    without a Python traceback. ``faulthandler`` writes one first, for every thread: file names,
+    function names and line numbers only, never a value. It goes to ``engine-crash.log`` in ``folder``
+    (logs.report_native_crashes, under a line per start), not to the engine's log: on Windows it also
+    reports faults native code handles itself, thousands of them when Delta tables are opened on
+    OneLake, and they buried the engine's own lines (WR-825). That file is kept under 1 MB while the
+    engine runs (logs.watch_crash_log, which report_native_crashes starts). Only when it can't be kept
+    does the report go to ``log``, as before. It writes to the file itself, which the redacting stream
+    can't sit in front of; the support bundle redacts it with the rest."""
     import faulthandler
-    try:
+
+    from . import logs
+    if folder is not None and logs.report_native_crashes(folder, logs.ENGINE_CRASH_LOG, "engine"):
+        return
+    try:  # with PYTHONFAULTHANDLER set too (report_native_crashes leaves that alone), as before WR-825
         faulthandler.enable(file=log, all_threads=True)
     except (AttributeError, OSError, ValueError) as exc:  # a stream without a real file: no report, the engine still runs
         print(f"engine: native crashes won't be reported: {exc}", file=log)
@@ -618,7 +644,7 @@ def main() -> None:
     # anything a notebook cell or a native library prints cannot corrupt the protocol.
     rpc_out = os.fdopen(os.dup(sys.stdout.fileno()), "w", encoding="utf-8", newline="\n")
     os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
-    _report_native_crashes(sys.stderr)
+    _report_native_crashes(sys.stderr, data_dir())
     sys.stderr = _RedactedStream(sys.stderr)
     sys.stdout = sys.stderr
     # The same for requests: a private handle on fd 0, then fd 0 is the null device, so a cell's pdb,

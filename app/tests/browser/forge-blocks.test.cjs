@@ -58,6 +58,14 @@ test("the Blocks tab configures a block, shows its code and inserts it as two ce
   assert.strictEqual(cells.length, 3);
   assert.strictEqual(cells[1][0], "markdown");
   assert.match(cells[2][1], /^# kratosforge:block id=quality\.required_fields version=1\.0\.0 engine=polars /);
+  // focus lands on the added cell, and Close the block returns it to that block in the list
+  assert.ok(await page().evaluate(() => document.activeElement?.dataset?.cell === String(state.selected)));
+  await pane.getByRole("button", { name: "Close the block" }).click();
+  assert.ok(await page().evaluate(() => document.activeElement?.dataset?.block === "quality.required_fields"));
+  await explorer.getByRole("button", { name: /Check required fields/ }).click();
+  await pane.getByLabel(/^Data/).fill("customers");
+  await pane.getByLabel(/^Required columns/).fill("customer_id, email");
+  await pane.locator(".fb-code").getByText("required = ['customer_id', 'email']").waitFor();
 });
 
 test("Save to my library keeps the block, and the Library lists, favorites and shows it", { skip }, async () => {
@@ -77,6 +85,11 @@ test("Save to my library keeps the block, and the Library lists, favorites and s
   await row.getByText("quality.required_fields").waitFor();
   await row.getByRole("button", { name: "Favorite Customer required fields" }).click();
   await page().locator("tr", { hasText: "Customer required fields" }).getByRole("button", { name: "Unfavorite Customer required fields" }).waitFor();
+  assert.match(await page().evaluate(() => document.activeElement?.getAttribute("aria-label") || ""), /^Unfavorite Customer required fields$/);
+  await page().getByLabel("Favorites only").check();
+  await page().locator("tr", { hasText: "Customer required fields" }).waitFor();
+  assert.ok(await page().evaluate(() => document.activeElement?.dataset?.fkey === "favorites"));
+  await page().getByLabel("Favorites only").uncheck();
   await page().locator("tr", { hasText: "Customer required fields" }).getByRole("button", { name: "View code" }).click();
   const view = page().getByRole("dialog", { name: "Customer required fields" });
   await view.getByText("required = ['customer_id', 'email']").waitFor();

@@ -12,6 +12,7 @@ function forgeLessonButton(ex, pack) {
     const nb = await attempt(() => rpc("forge_lesson_open", { pack_id: pack, exercise_id: ex.id }), "Couldn't open the exercise in a notebook");
     if (!nb) return;
     fls.info.delete(nb.name);
+    fls.focusCheck = nb.name;  // once the Exercise pane draws, focus its Check my work
     await openNotebook(nb.name);
     toast("Opened in a new notebook. Write your SQL in the answer cell, then choose Check my work.");
   }, "tool outline", { title: "A notebook with this exercise's data and your answer cell. Check my work grades it the same way." });
@@ -22,7 +23,11 @@ function flInfo(name) {
   fls.info.set(name, null);
   rpc("forge_lesson_info", { notebook: name }).then((info) => {
     fls.info.set(name, info || false);
-    if (info && state.notebook?.name === name) renderNotebook();
+    if (info && state.notebook?.name === name) {
+      renderNotebook();
+      if (fls.focusCheck === name) document.querySelector(".fl-pane .fl-check")?.focus();
+    }
+    if (fls.focusCheck === name) fls.focusCheck = null;
   }, () => fls.info.set(name, false));
   return null;
 }
@@ -45,7 +50,7 @@ function forgeLessonPanel(nb) {
   const row = (label, word, cls, note) => h("div", { class: "fl-where" }, h("span", {}, label), h("span", { class: `pill-s ${cls}`, title: note || null }, word));
   return h("aside", { class: "commentspane fl-pane", "aria-label": "Exercise" },
     h("div", { class: "explorer-head" }, `${info.exercise} ${info.title}`,
-      h("button", { class: "tool small", "aria-label": "Hide the exercise pane", onclick: () => { fls.hidden.add(nb.name); renderNotebook(); } }, icon("dismiss", 14))),
+      h("button", { class: "tool small", "aria-label": "Hide the exercise pane", onclick: () => { fls.hidden.add(nb.name); renderNotebook(); flFocusSelectedCell(); } }, icon("dismiss", 14))),
     h("div", { class: "fb-pane-body" },
       btn("Check my work", "ok", () => flCheck(nb, info), "tool primary fl-check", { disabled: fls.busy }),
       checks,
@@ -63,7 +68,13 @@ function forgeLessonPanel(nb) {
       info.does_not_verify.length ? h("div", {}, h("p", { class: "muted-text" }, "A pass doesn't prove:"),
         h("ul", { class: "fl-list" }, info.does_not_verify.map((t) => h("li", {}, t)))) : null,
       h("p", { class: "muted-text" }, "Nothing is sent to the cloud from this pane. ",
-        h("button", { class: "link-btn", onclick: () => { academyPage.pack = info.pack; academyPage.open = info.exercise; go("academy"); } }, "Back to the exercise"))));
+        h("button", { class: "link-btn", onclick: () => { academyPage.pack = info.pack; academyOpen(info.exercise); } }, "Back to the exercise"))));
+}
+
+// With the pane gone, focus goes to the selected cell (or the first one) rather than nowhere.
+function flFocusSelectedCell() {
+  const el = document.querySelector(`[data-cell="${state.selected}"]`) || document.querySelector("[data-cell]");
+  el?.focus({ preventScroll: true });
 }
 
 async function flCheck(nb, info) {

@@ -60,7 +60,7 @@ function fbDrawExplorer(box) {
     && words.every((w) => [b.id, b.name, b.description, b.category_label, ...(b.tags || [])].join(" ").toLowerCase().includes(w)));
   const list = h("div", { class: "fb-list" });
   const drawList = () => list.replaceChildren(...(shown.length ? shown.map((b) => h("button", {
-    class: `fb-item${fbs.block?.id === b.id && fbs.open ? " active" : ""}`, onclick: () => fbOpen(b.id),
+    class: `fb-item${fbs.block?.id === b.id && fbs.open ? " active" : ""}`, "data-block": b.id, onclick: () => fbOpen(b.id),
   }, h("div", { class: "t" }, b.name), h("div", { class: "d" }, b.description),
     h("div", { class: "e" }, b.engines.map((e) => cat.engines[e] || e).join(" · "))))
     : [h("p", { class: "muted-text" }, "No block matches. Try fewer words.")]));
@@ -80,6 +80,14 @@ function fbDrawExplorer(box) {
   const input = box.querySelector("input");
   // a redraw puts focus back in Search only when it was there, so it never pulls focus out of the pane
   if (input && document.activeElement !== input && fbs.query && fbs.inSearch) { input.focus(); input.setSelectionRange(fbs.query.length, fbs.query.length); }
+  fbFocusClosedBlock();
+}
+
+// After Close the block, focus goes back to that block in the list (the list may draw a moment later).
+function fbFocusClosedBlock() {
+  if (!fbs.focusBlock) return;
+  const item = [...document.querySelectorAll(".fb-explorer .fb-item")].find((el) => el.dataset.block === fbs.focusBlock);
+  if (item) { item.focus(); fbs.focusBlock = null; }
 }
 
 // ---------- the configure pane ----------
@@ -103,7 +111,9 @@ async function fbOpen(blockId, config = null, engine = null) {
 
 function fbClose() {
   fbs.open = false;
+  fbs.focusBlock = fbs.block?.id || null;
   renderNotebook();
+  fbFocusClosedBlock();
 }
 
 let fbTimer = null;
@@ -211,7 +221,9 @@ function fbAddCells(cells) {
   state.selected = made[made.length - 1].id;
   markDirty();
   renderNotebook();
-  document.querySelector(`[data-cell="${state.selected}"]`)?.scrollIntoView({ block: "nearest" });
+  const el = document.querySelector(`[data-cell="${state.selected}"]`);
+  el?.focus({ preventScroll: true });  // keyboard users land on the cell that was added
+  el?.scrollIntoView({ block: "nearest" });
   return true;
 }
 
@@ -301,8 +313,8 @@ function fbDrawLibrary(slot) {
   const data = lib.data;
   const otherPlaces = data.places.filter((p) => p.id !== data.place);
   const rows = data.assets.map((a) => h("tr", {},
-    h("td", {}, h("button", { class: "fb-star", "aria-pressed": String(!!a.favorite), "aria-label": a.favorite ? `Unfavorite ${a.name}` : `Favorite ${a.name}`,
-      disabled: !!a.damaged, onclick: () => fbFavorite(a) }, a.favorite ? "★" : "☆")),
+    h("td", {}, h("button", { class: "fb-star", "data-fkey": `star:${a.id}`, "aria-pressed": String(!!a.favorite), "aria-label": a.favorite ? `Unfavorite ${a.name}` : `Favorite ${a.name}`,
+      disabled: !!a.damaged, onclick: () => { lib.focus = `star:${a.id}`; fbFavorite(a); } }, a.favorite ? "★" : "☆")),
     h("td", {}, h("div", { class: "fb-name" }, a.name), a.description ? h("div", { class: "muted-text" }, a.description) : null),
     h("td", {}, a.block ? `${a.block}` : a.damaged ? "" : `${a.kind === "block" ? "Block" : "Cells"}`),
     h("td", {}, a.damaged ? "" : `v${a.version}`),
@@ -314,9 +326,10 @@ function fbDrawLibrary(slot) {
       btn("Insert", null, () => fbInsertAsset(a), "tool small primary", { disabled: !state.notebook, title: state.notebook ? null : "Open a notebook first" })])));
   slot.replaceChildren(fbLibTabs(),
     h("div", { class: "fb-filter" },
-      h("input", { type: "search", placeholder: "Search", "aria-label": "Search the library", value: lib.query,
-        onchange: (e) => { lib.query = e.target.value; renderForgeLibrary(); } }),
-      h("label", { class: "fb-check" }, h("input", { type: "checkbox", checked: lib.favorites, onchange: (e) => { lib.favorites = e.target.checked; renderForgeLibrary(); } }), "Favorites only")),
+      h("input", { type: "search", placeholder: "Search", "aria-label": "Search the library", value: lib.query, "data-fkey": "search",
+        onchange: (e) => { lib.query = e.target.value; lib.focus = "search"; renderForgeLibrary(); } }),
+      h("label", { class: "fb-check" }, h("input", { type: "checkbox", checked: lib.favorites, "data-fkey": "favorites",
+        onchange: (e) => { lib.favorites = e.target.checked; lib.focus = "favorites"; renderForgeLibrary(); } }), "Favorites only")),
     rows.length ? h("table", { class: "list" }, h("thead", {}, h("tr", {}, ["", "Name", "From", "Version", "Status", ""].map((t) => h("th", {}, t)))), h("tbody", {}, rows))
       : livingEmpty({ spot: "land", fallbackIcon: "boxToolbox", title: lib.query || lib.favorites ? "Nothing matches" : "Nothing saved yet",
         text: "Configure a block in a notebook's Blocks tab and choose Save to my library." }),
@@ -325,6 +338,10 @@ function fbDrawLibrary(slot) {
         h("p", { class: "muted-text" }, "When a standard block gets a new version, your saved copy stays as it is. Open it in a notebook to see what the new version writes.")),
       h("div", { class: "card pad" }, h("b", {}, "Saving is safe"),
         h("p", { class: "muted-text" }, "Saving never replaces another asset. If someone changed it since you opened it, you're asked to open it again. The last 20 versions are kept."))));
+  // the page is rebuilt after a change, so put focus back on the control that made it
+  const again = lib.focus && [...slot.querySelectorAll("[data-fkey]")].find((el) => el.dataset.fkey === lib.focus);
+  lib.focus = null;
+  again?.focus();
 }
 
 async function fbDrawStandard(slot) {

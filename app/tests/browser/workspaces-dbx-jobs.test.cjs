@@ -88,12 +88,18 @@ test("2a: Jobs sits after Compute and starts with the spec, Create waiting for V
   assert.strictEqual(await page().locator(".jobs .uc-banner").textContent(),
     "WorkspaceJobs are made in the Databricks workspace, not on this PC. Every job is created paused, and each write asks you first.");
   assert.strictEqual(await card().locator("h2").textContent(), "New job from a spec");
-  assert.strictEqual(await card().locator(".job-steps").textContent(), "1. Validate on this PC›2. Create, paused›3. Run now");
+  assert.strictEqual(await card().locator(".job-steps").textContent(), "Step 1 of 3: 1. Validate on this PC›2. Create, paused›3. Run now");
   assert.strictEqual(await card().locator("textarea").inputValue(), SPEC);
   assert.deepStrictEqual(await card().locator(".uc-btns button").allTextContents(), ["Validate", "Create job…"]);
   assert.ok(await card().locator(".uc-btns button", { hasText: "Create job…" }).isDisabled());
   await shot("2a-jobs-spec.png");
 });
+
+// Accessibility B: what each call answered is said to screen readers (motion.js announce writes #announce).
+async function said(text) {
+  await page().waitForFunction((t) => document.getElementById("announce")?.textContent === t, text, { timeout: 5000 })
+    .catch(async () => assert.fail(`announced ${JSON.stringify(await page().evaluate(() => document.getElementById("announce")?.textContent))}, not ${JSON.stringify(text)}`));
+}
 
 test("2b: problems are listed by name and nothing is sent", { skip }, async () => {
   const bad = SPEC.replace('"existing_cluster_id"', '"cluster_spec": {}, "existing_cluster_id"');
@@ -102,6 +108,7 @@ test("2b: problems are listed by name and nothing is sent", { skip }, async () =
   await click("Validate");
   await status().waitFor();
   assert.strictEqual(await status().textContent(), "3 problemsFix the spec and validate it again. Nothing was sent.");
+  await said("3 problems. Fix the spec and validate it again. Nothing was sent.");
   assert.deepStrictEqual(await card().locator(".job-probs li").allTextContents(), PROBLEMS);
   assert.ok(await card().locator(".uc-btns button", { hasText: "Create job…" }).isDisabled());
   assert.strictEqual(posts("databricks_job_create", from).length, 0);
@@ -113,7 +120,9 @@ test("2c: a valid spec shows exactly what Create sends, paused", { skip }, async
   await click("Validate");
   await status().waitFor();
   assert.strictEqual(await status().textContent(), `Valid2 tasks, with a schedule. ${PAUSED}`);
-  assert.strictEqual(await card().locator(".job-steps").textContent(), "✓ Validate on this PC›2. Create, paused›3. Run now");
+  await said(`Valid. 2 tasks, with a schedule. ${PAUSED}`);
+  assert.strictEqual(await page().evaluate(() => document.activeElement?.textContent), "Validate again", "focus stays on Validate");
+  assert.strictEqual(await card().locator(".job-steps").textContent(), "Step 2 of 3: ✓ Validate on this PC›2. Create, paused›3. Run now");
   assert.strictEqual(await card().locator(".job-ev .small").textContent(), "POST /api/2.2/jobs/create on adb-1234567890123456.7 · schedule set to PAUSED");
   assert.match(await card().locator(".job-ev pre").textContent(), /"pause_status": "PAUSED"/);
   assert.deepStrictEqual(await card().locator(".uc-btns button").allTextContents(), ["Validate again", "Create job…"]);
@@ -151,6 +160,9 @@ test("2d to 2g: Create asks first, makes the job paused, and Run now asks again 
   assert.deepStrictEqual(await card().locator("dl dt, dl dd").allTextContents(), ["Job ID", "912345678012345", "Workspace", "adb-1234567890123456.7",
     "Schedule", "0 0 6 * * ? (America/Chicago), paused"]);
   assert.strictEqual(await status().textContent(), `Created${PAUSED}`);
+  await said(`Created. ${PAUSED}`);
+  assert.strictEqual(await page().evaluate(() => document.activeElement?.tagName + ":" + document.activeElement?.textContent), "H2:orders_daily",
+    "the Create button is gone, so focus goes to the new card's heading");
   assert.deepStrictEqual(await card().locator(".uc-btns button").allTextContents(), ["New job", "Run now…"]);
   await shot("2e-jobs-created.png");
   await click("Run now…");
@@ -161,7 +173,9 @@ test("2d to 2g: Create asks first, makes the job paused, and Run now asks again 
   await dialog().locator("button", { hasText: "Start run" }).click();
   await status().filter({ hasText: "Run started" }).waitFor();
   assert.strictEqual(await status().textContent(), "Run startedRun 4455667788 started. Follow it in Monitor > Databricks.");
-  assert.strictEqual(await card().locator(".job-steps").textContent(), "✓ Validate on this PC›✓ Create, paused›✓ Run now");
+  await said("Run started. Run 4455667788 started. Follow it in Monitor > Databricks.");
+  assert.strictEqual(await page().evaluate(() => document.activeElement?.tagName), "H2");
+  assert.strictEqual(await card().locator(".job-steps").textContent(), "Step 3 of 3: ✓ Validate on this PC›✓ Create, paused›✓ Run now");
   assert.deepStrictEqual(await card().locator(".uc-btns button").allTextContents(), ["Open in Monitor", "New job"]);
   const runs = posts("databricks_job_run", from);
   assert.deepStrictEqual(runs.map((c) => [c.params.job_id, c.params.confirmed, c.params.idempotency_token]), [["912345678012345", true, ""]]);

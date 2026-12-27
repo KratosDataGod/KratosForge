@@ -33,6 +33,24 @@ function jobDraw() {
   if (body?.isConnected) keepFocus(body, () => jobDrawNow(body));
 }
 
+// After a call's answer is drawn: its status is said to screen readers (the status box is drawn with its
+// text already in it, so no live change would be heard), and when the card changed (spec to created,
+// created to started, a create with no answer, the check's answer) focus goes to the new card's heading,
+// since the button that started the call is gone.
+function jobSettled(stageBefore) {
+  const body = jobState.body;
+  if (!body?.isConnected) return;
+  const status = body.querySelector(".uc-status");
+  if (status) {
+    const [pill, ...rest] = status.children;
+    announce([pill?.textContent, ...rest.map((el) => el.textContent)].filter(Boolean).join(". "));
+  }
+  if (jobState.stage !== stageBefore) {
+    const head = body.querySelector("h2");
+    if (head) { head.setAttribute("tabindex", "-1"); head.focus(); }
+  }
+}
+
 const jobHost = () => (ucState.conns || []).find((c) => c.key === ucState.connection)?.host || "";
 const jobName = () => jobState.check?.name || jobState.job?.name || "the job";
 
@@ -55,6 +73,7 @@ async function jobValidate() {
   if (!out) return;
   Object.assign(jobState, { check: out, error: null });
   jobDraw();
+  jobSettled(jobState.stage);
 }
 
 function jobConfirm(title, lead, small, okLabel) {
@@ -69,12 +88,14 @@ async function jobCreate() {
     `KratosForge will create ${check.name} in the workspace ${host}${check.scheduled ? ", paused" : ""}. Creating it doesn't run it and bills nothing.`,
     "This confirm is good for one create in the next 2 minutes.", "Create job");
   if (!ok) return;
+  const before = jobState.stage;
   const out = await jobCall("create", "databricks_job_create", { spec: jobState.spec, confirmed: true });
   if (!out) return;
   if (out.ok) jobReset({ stage: "created", job: { ...out, schedule: jobSchedule() } });
   else if (out.maybe_done) Object.assign(jobState, { stage: "unsure", error: out });
   else Object.assign(jobState, { error: out });
   jobDraw();
+  jobSettled(before);
 }
 
 async function jobRun() {
@@ -87,20 +108,24 @@ async function jobRun() {
     `${again ? "It's sent with the same run token as before, so if the last one started, this one can't start a second run." : "Starting it again with the same run token can't start a second run."} This confirm is good for one run in the next 2 minutes.`,
     "Start run");
   if (!ok) return;
+  const before = jobState.stage;
   const out = await jobCall("run", "databricks_job_run", { job_id: job.job_id, confirmed: true, idempotency_token: jobState.token });
   if (!out) return;
   if (out.ok) Object.assign(jobState, { stage: "started", run: out, token: "", error: null });
   else Object.assign(jobState, { error: out, token: out.maybe_done ? out.idempotency_token || jobState.token : "" });
   jobDraw();
+  jobSettled(before);
 }
 
 async function jobCheck() {
   if (jobState.busy) return;
+  const before = jobState.stage;
   const out = await jobCall("check", "databricks_jobs_named", { name: jobName() });
   if (!out) return;
   if (out.ok) Object.assign(jobState, { stage: "found", found: out.jobs || [] });
   else Object.assign(jobState, { error: { ...jobState.error, check: out.error } });
   jobDraw();
+  jobSettled(before);
 }
 
 // What the job's spec says starts it, as the Created card shows it: always paused here.
@@ -126,7 +151,8 @@ function jobSteps(done) {
     if (i) parts.push(h("span", { "aria-hidden": "true" }, "›"));
     parts.push(i < done ? h("span", { class: "done" }, `✓ ${name}`) : i === done ? h("b", {}, `${i + 1}. ${name}`) : h("span", {}, `${i + 1}. ${name}`));
   });
-  return h("p", { class: "job-steps", "aria-label": `Step ${Math.min(done + 1, 3)} of 3` }, parts);
+  // A plain p can't take a name, so the step number is sr-only text.
+  return h("p", { class: "job-steps" }, h("span", { class: "sr-only" }, `Step ${Math.min(done + 1, 3)} of 3: `), parts);
 }
 
 const jobBtn = (label, busyAs, onclick, cls, attrs = {}) => btn(jobState.busy === busyAs ? `${label.replace(/…$/, "")}…` : label, null,

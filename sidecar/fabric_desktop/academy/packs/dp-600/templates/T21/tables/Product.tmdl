@@ -1,0 +1,25 @@
+/// Eight products. Energy Bar and Fleece tie at 40, so you can see how each cumulative measure treats a tie.
+table Product
+	lineageTag: 21bb2121-1c2d-4e3f-8a4b-000000000010
+
+	column ProductKey
+		dataType: int64
+		isHidden
+		isKey
+		isNullable: false
+		summarizeBy: none
+		sourceColumn: ProductKey
+		lineageTag: 21bb2121-1c2d-4e3f-8a4b-000000000011
+
+	column Product
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Product
+		lineageTag: 21bb2121-1c2d-4e3f-8a4b-000000000012
+
+	partition Product = m
+		mode: import
+		source =
+				#table(type table [ProductKey = Int64.Type, Product = text],
+				    {{1, "Alpine Tent"}, {2, "Bike Helmet"}, {3, "Camp Stove"}, {4, "Day Pack"},
+				     {5, "Energy Bar"}, {6, "Fleece"}, {7, "Glove Liner"}, {8, "Headlamp"}})

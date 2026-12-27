@@ -1,0 +1,71 @@
+/// Profit and loss layout. One row per line in the order the statement reads. Detail lines sum an account range times a sign. Subtotal lines add every detail line above them. Percent lines divide the running total above them by Revenue. It has no relationships.
+table 'Statement Line'
+	lineageTag: 0f22aa10-1c2d-4e3f-8a4b-000000000030
+
+	column Line
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Line
+		sortByColumn: Order
+		lineageTag: 0f22aa10-1c2d-4e3f-8a4b-000000000031
+
+	column Order
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: Order
+		lineageTag: 0f22aa10-1c2d-4e3f-8a4b-000000000032
+
+	/// Detail, Subtotal or Percent.
+	column Type
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: Type
+		lineageTag: 0f22aa10-1c2d-4e3f-8a4b-000000000033
+
+	/// +1 shows the account balance as is. -1 shows it as a deduction. Blank on subtotal and percent lines.
+	column Sign
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: Sign
+		lineageTag: 0f22aa10-1c2d-4e3f-8a4b-000000000034
+
+	column 'Account From'
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: Account From
+		lineageTag: 0f22aa10-1c2d-4e3f-8a4b-000000000035
+
+	column 'Account To'
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: Account To
+		lineageTag: 0f22aa10-1c2d-4e3f-8a4b-000000000036
+
+	/// The format string for this line. The Statement Amount measure reads it.
+	column 'Format String'
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: Format String
+		lineageTag: 0f22aa10-1c2d-4e3f-8a4b-000000000037
+
+	partition 'Statement Line' = m
+		mode: import
+		source =
+				#table(type table [Line = text, Order = Int64.Type, Type = text, Sign = Int64.Type,
+				                   #"Account From" = Int64.Type, #"Account To" = Int64.Type, #"Format String" = text],
+				    {{"Revenue", 10, "Detail", 1, 4000, 4999, "#,0.00"},
+				     {"Cost of sales", 20, "Detail", -1, 5000, 5999, "#,0.00"},
+				     {"Gross profit", 30, "Subtotal", null, null, null, "#,0.00"},
+				     {"Gross margin %", 40, "Percent", null, null, null, "0.0%"},
+				     {"Operating expenses", 50, "Detail", -1, 6000, 6999, "#,0.00"},
+				     {"Operating income", 60, "Subtotal", null, null, null, "#,0.00"},
+				     {"Interest expense", 70, "Detail", -1, 7000, 7499, "#,0.00"},
+				     {"Income tax", 80, "Detail", -1, 7500, 7999, "#,0.00"},
+				     {"Net income", 90, "Subtotal", null, null, null, "#,0.00"},
+				     {"Net margin %", 100, "Percent", null, null, null, "0.0%"}})

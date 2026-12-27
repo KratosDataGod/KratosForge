@@ -26,6 +26,7 @@ function academyMeta(e) {
 
 function academyOpen(eid) {
   Object.assign(academyPage, { open: eid, panel: "task", run: null, check: null, hint: null });
+  Object.assign(academyPage, { focusKey: "head", back: `ex:${eid}` });   // the exercise opens on its heading
   go("academy");
 }
 
@@ -47,6 +48,7 @@ function academyReady(r) {
 
 async function renderAcademy() {
   if (academyPage.open) return renderAcademyExercise(academyPage.open);
+  const held = academyHeld();
   if (!ACADEMY_TABS.some(([id]) => id === academyPage.tab)) academyPage.tab = "home";
   const body = h("div", { class: "academy-body" }, h("p", { class: "muted-text" }, "Reading the certification..."));
   const intro = pageIntro("Certification prep you practise on this PC, checked the way each exercise says. ", docLink("academy-guide.md", "Learn more"));
@@ -78,6 +80,36 @@ async function renderAcademy() {
   else if (tab === "readiness") fill(body, ...academyReadiness(data));
   else if (tab === "portfolio") fill(body, ...academyPortfolio(data));
   else fill(body, ...academyHome(data));
+  academyRefocus(held);
+}
+
+// render() rebuilds the page, so a control that redraws it (Path's sections, Show only what's left, the
+// certification) would leave the keyboard on nothing. academyHeld notes the focused control by its kind and
+// name before the redraw, and academyRefocus puts focus back on the one control that matches. Opening or
+// closing an exercise names its target in academyPage.focusKey (a data-fkey) instead: the exercise's heading,
+// its editor after Start, and on the way back the link that opened it, or the selected tab when that link
+// isn't on this tab.
+function academyHeld() {
+  const el = document.activeElement;
+  if (!el?.closest(".page.academy") || !el.matches("button, input, select, a")) return null;
+  return { tag: el.tagName, name: academyControlName(el) };
+}
+
+function academyControlName(el) {
+  return (el.getAttribute("aria-label") || el.closest("label")?.textContent || el.textContent || "").trim();
+}
+
+function academyRefocus(held) {
+  const key = academyPage.focusKey;
+  academyPage.focusKey = null;
+  if (key) {
+    const el = document.querySelector(`.page.academy [data-fkey="${CSS.escape(key)}"]`)
+      || (key.startsWith("ex:") ? document.querySelector(".page.academy .subtabs [role=tab][aria-selected=true]") : null);
+    return el?.focus();
+  }
+  if (!held || document.activeElement?.closest(".page.academy")) return;
+  const same = [...document.querySelectorAll(`.page.academy ${held.tag.toLowerCase()}`)].filter((el) => academyControlName(el) === held.name);
+  if (same.length === 1) same[0].focus();
 }
 
 // The page's actions follow the tab. Readiness: Export report (a new Markdown file in Downloads). Home: Take a
@@ -183,7 +215,7 @@ function academyPath({ cat, pack, ready }) {
                 ...o.gaps.map((g) => h("div", { class: "muted-text small" }, `Gap ${g}: ${gapText[g]?.what || gapText[g]?.reason || ""}`))),
               h("td", {}, o.best_class ? academyPill(o.best_class) : h("span", { class: "muted-text" }, "Not yet")),
               h("td", { class: `academy-state ${o.state}` }, o.state === "practised" && o.needs_platform ? `Practised · needs ${plat}` : ACADEMY_STATES[o.state]),
-              h("td", {}, exs.length ? exs.map((e, k) => [k ? ", " : "", h("a", { href: "#", onclick: (ev) => { ev.preventDefault(); academyOpen(e); } }, e)])
+              h("td", {}, exs.length ? exs.map((e, k) => [k ? ", " : "", h("a", { href: "#", "data-fkey": `ex:${e}`, onclick: (ev) => { ev.preventDefault(); academyOpen(e); } }, e)])
                 : h("span", { class: "muted-text small" }, "Coming")));
           })));
       }) : null);
@@ -200,7 +232,7 @@ function academyPractice({ pack }) {
   const live = pack.exercises.filter((e) => e.status === "live");
   return [h("h2", { class: "learn-section" }, "Exercises"),
     live.length ? h("div", { class: "learn-grid" }, live.map((e) =>
-      h("button", { class: "card pad learn-card", onclick: () => academyOpen(e.id), "aria-label": `Open ${e.id}, ${e.title}` },
+      h("button", { class: "card pad learn-card", "data-fkey": `ex:${e.id}`, onclick: () => academyOpen(e.id), "aria-label": `Open ${e.id}, ${e.title}` },
         h("div", { class: "row" }, h("b", {}, `${e.id} ${e.title}`)),
         h("div", { class: "row wrap" }, academyPill(e.class), h("span", { class: "muted-text small" }, `${e.objectives.join(", ")} · ${academyMeta(e)}`)))))
       : h("p", { class: "muted-text" }, "No exercises yet."),
@@ -316,11 +348,11 @@ async function renderAcademyExercise(eid) {
   if (!ex) { academyPage.open = null; return render(); }
   if (state.view !== "academy" || academyPage.open !== eid) return;
   const ws = ex.workspace;
-  const leave = () => { academyPage.open = null; render(); };
+  const leave = () => { academyPage.open = null; academyPage.focusKey = academyPage.back; render(); };
   const head = h("div", { class: "page-head" }, h("div", {},
     h("div", { class: "small academy-crumb" }, h("a", { href: "#", onclick: (e) => { e.preventDefault(); leave(); } }, "Academy"),
       ` / ${pack.toUpperCase()} · ${ex.objectives.join(", ")}`),
-    h("h1", {}, `${ex.id} ${ex.title} `, previewTag()),
+    h("h1", { tabindex: "-1", "data-fkey": "head" }, `${ex.id} ${ex.title} `, previewTag()),
     h("p", { class: "sub row wrap" }, academyPill(ex.class), ` ${academyMeta(ex)} · ${ex.verification.engine}`)));
   const work = h("div", { class: "academy-work" });
   const aside = h("aside", { class: "card academy-panel", "aria-label": "Exercise panel" });
@@ -331,11 +363,13 @@ async function renderAcademyExercise(eid) {
       btn("Start the exercise", "play", async () => {
         fill(work, h("p", { class: "muted-text", role: "status" }, "Making the exercise's data on this PC..."));
         await attempt(() => rpc("academy_start", { pack_id: pack, exercise_id: eid }), "Could not start the exercise");
+        academyPage.focusKey = "editor";
         render();
       }, "tool primary"), h("span", { class: "muted-text small" }, "Makes this exercise's data on this PC. Nothing is downloaded.")));
-    return academyPanel(aside, ex, ws);
+    academyPanel(aside, ex, ws);
+    return academyRefocus();
   }
-  const editor = h("textarea", { class: "learn-editor", spellcheck: "false", "aria-label": `Your SQL for ${ex.id}`, rows: 14 });
+  const editor = h("textarea", { class: "learn-editor", spellcheck: "false", "aria-label": `${ACADEMY_SQL_ADAPTERS.includes(ex.adapter) ? "Your SQL" : "Your answer"} for ${ex.id}`, rows: 14, "data-fkey": "editor" });
   editor.value = ws.answer || "";
   const saved = h("span", { class: "muted-text small", role: "status" }, "Saved on this PC");
   let saveTimer = null;
@@ -358,7 +392,7 @@ async function renderAcademyExercise(eid) {
     try { academyPage.run = await rpc("academy_run", { pack_id: pack, exercise_id: eid, sql: boxChosenText(editor) }); }
     catch (err) { academyPage.run = { error: friendlyError(err).text }; }
     finally { academyPage.busy = false; }
-    if (out.isConnected) fill(out, academyRunResult(academyPage.run));
+    if (out.isConnected) { fill(out, academyRunResult(academyPage.run)); academyAnnounceRun(out); }
   };
   const checkIt = async () => {
     if (academyPage.busy) return;
@@ -371,7 +405,11 @@ async function renderAcademyExercise(eid) {
     try { academyPage.check = await rpc("academy_validate", { pack_id: pack, exercise_id: eid, answer: editor.value }); }
     catch (err) { academyPage.check = { error: friendlyError(err).text }; }
     finally { academyPage.busy = false; }
-    if (aside.isConnected) academyPanel(aside, ex, ws);
+    if (aside.isConnected) {
+      academyPanel(aside, ex, ws);
+      const said = aside.querySelector(".academy-status")?.textContent;
+      if (said) announce(said);   // an error is a role=alert, which is read as it appears
+    }
   };
   const more = btn("…", null, () => showMenu(more, [
     { label: "Compare with the expected result", action: () => academyCompare(ex) },
@@ -383,6 +421,15 @@ async function renderAcademyExercise(eid) {
     h("span", { class: "spacer" }), saved),
   editor, h("p", { class: "muted-text small" }, "F5 or Ctrl+Enter runs (just the selected text, when you select some). Changes are undone after each run, so the exercise's data stays as it was."), out);
   academyPanel(aside, ex, ws);
+  academyRefocus();
+}
+
+// A result drawn with its text already in it isn't read, so Run says its line aloud: the rows line for SQL
+// ("12 rows in 30 ms on this PC."), or a script's status. An error is a role=alert, which is read as it appears.
+function academyAnnounceRun(out) {
+  if (out.querySelector("[role=alert]")) return;
+  const line = out.querySelector("[role=status]") || out.querySelector(".learn-table-wrap + p") || out.querySelector("p");
+  if (line?.textContent) announce(line.textContent);
 }
 
 // What Run gave: rows for SQL and the other table-shaped results (learnResult), or for a script (Python,
@@ -471,15 +518,29 @@ function academyHints(aside, ex, ws) {
     !hint || hint.level < hint.of ? btn(hint ? "Show the next hint" : "Show a hint", null, async () => {
       try { academyPage.hint = await rpc("academy_hint", { pack_id: academyPage.pack, exercise_id: ex.id, level: (hint?.level || 0) + 1 }); }
       catch (err) { toast(friendlyError(err).text, true); return; }
+      if (!aside.isConnected) return;
       academyPanel(aside, ex, ws);
-    }, "tool outline") : null];
+      // Focus stays on Show the next hint, or goes to the Hints tab after the last one, and the hint is read.
+      (aside.querySelector(".academy-hint-more") || aside.querySelector("[role=tab][aria-selected=true]"))?.focus();
+      announce(`Hint ${academyPage.hint.level} of ${academyPage.hint.of}. ${academyPage.hint.text}`);
+    }, "tool outline academy-hint-more") : null];
+}
+
+// Check names in plain words. Learn's names cover its SQL checks; the Academy's other graders (Python,
+// configuration, Git, database projects, pipelines, quizzes) name theirs here, so no raw id is shown.
+const ACADEMY_CHECKS = { idempotent: "Same result when run again", config_matches: "Settings match", repo_matches: "Repository matches",
+  quiz_score: "Score", project_builds: "Project builds", objects_present: "Objects are there", deploy_safe: "Safe to deploy",
+  pipeline_outcome: "Pipeline outcome", dag_matches: "Steps in the right order", notebook_ran: "Notebook ran",
+  artifact_present: "Output is there", schema_matches: "Schema matches", data_quality: "Data quality", delta_table: "Delta table" };
+function academyCheckName(kind) {
+  return LEARN_CHECKS[kind] || ACADEMY_CHECKS[kind] || kind;
 }
 
 function academyCheck(aside, ex, ws) {
   const c = academyPage.check;
   if (!c) {
     return [h("p", { class: "muted-text" }, "Check my work runs these checks on this PC:"),
-      h("ul", { class: "learn-checks" }, ex.checks.map((k) => h("li", {}, h("span", { class: "learn-mark", "aria-hidden": "true" }, "○"), h("b", {}, LEARN_CHECKS[k] || k)))),
+      h("ul", { class: "learn-checks" }, ex.checks.map((k) => h("li", {}, h("span", { class: "learn-mark", "aria-hidden": "true" }, "○"), h("b", {}, academyCheckName(k))))),
       ws?.last ? h("p", { class: "muted-text small" }, `Last time: ${ws.last.passed ? "passed" : "not yet"}.`) : null];
   }
   if (c.running) return [h("p", { class: "muted-text", role: "status" }, "Checking on this PC...")];
@@ -490,7 +551,7 @@ function academyCheck(aside, ex, ws) {
     h("span", {}, c.passed ? `✓ Passed: ${passed} of ${c.results.length} checks` : `Not yet: ${passed} of ${c.results.length} checks pass`)),
   h("ul", { class: "learn-checks" }, c.results.map((r) => h("li", { class: r.passed ? "ok" : "no" },
     h("span", { class: "learn-mark", "aria-hidden": "true" }, r.passed ? "✓" : "✗"),
-    h("div", {}, h("b", {}, `${LEARN_CHECKS[r.kind] || r.kind}${r.passed ? "" : " (not yet)"}`), h("div", { class: "muted-text small" }, r.message || r.detail))))),
+    h("div", {}, h("b", {}, `${academyCheckName(r.kind)}${r.passed ? "" : " (not yet)"}`), h("div", { class: "muted-text small" }, r.message || r.detail))))),
   h("div", {}, h("div", { class: "learn-eyebrow" }, "What this proves"), v.verifies.join(" ")),
   h("div", {}, h("div", { class: "learn-eyebrow" }, "What it doesn't"), v.does_not_verify.join(" ")),
   c.passed ? h("div", {}, h("div", { class: "learn-eyebrow" }, "Explanation"), btn("Read why this works", null, async () => {

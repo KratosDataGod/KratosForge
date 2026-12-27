@@ -445,7 +445,8 @@
               "best_local": "simulated",
               "exercises": [
                 "E18",
-                "E83"
+                "E83",
+                "E112"
               ],
               "capstones": [],
               "lessons": [],
@@ -1029,7 +1030,8 @@
               "best_local": "simulated",
               "exercises": [
                 "E44",
-                "E72"
+                "E72",
+                "E109"
               ],
               "capstones": [],
               "lessons": [],
@@ -1057,7 +1059,8 @@
               "best_local": "simulated",
               "exercises": [
                 "E44",
-                "E47"
+                "E47",
+                "E110"
               ],
               "capstones": [],
               "lessons": [],
@@ -1409,7 +1412,8 @@
               "best_local": "local_verified",
               "exercises": [
                 "E52",
-                "E63"
+                "E63",
+                "E111"
               ],
               "capstones": [],
               "lessons": [

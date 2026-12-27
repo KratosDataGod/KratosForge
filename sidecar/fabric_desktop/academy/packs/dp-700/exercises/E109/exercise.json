@@ -1,0 +1,51 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E109",
+  "version": 1,
+  "status": "draft",
+  "title": "Monitor ingestion lag: which hours of streaming data arrived late",
+  "objectives": [
+    "3.1.1"
+  ],
+  "objective_text": "Measure how far behind a streaming ingestion runs, hour by hour: count the events that landed in each hour, how many arrived more than five minutes after they happened, and the worst lag.",
+  "scenario": "The freezer dashboard promises data no more than five minutes old. Operations says it lagged this morning, and the eventhouse's ingestion log is all you have to show when and how badly.",
+  "prerequisites": [],
+  "minutes": 20,
+  "mode": "challenge",
+  "class": "local_verified",
+  "adapter": "duckdb_lab",
+  "engine_label": "DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "ingestion_lag.sql",
+  "verifies": [
+    "Your query ran on DuckDB on this PC and returned the same hours, counts and worst lags as the reference."
+  ],
+  "does_not_verify": [
+    "Reading these numbers from a live Fabric workspace; the run history here is sample rows shaped like an export.",
+    "KQL: in an eventhouse you'd write this with summarize and bin(); the lesson's SQL shows the same idea."
+  ],
+  "datasets": [],
+  "expected": {
+    "description": "08:00 4 events, 1 late, worst 390 s; 09:00 2 events, 0 late, worst 30 s; 10:00 3 events, 2 late, worst 720 s."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "pass": "Each hour shows the right event count, late events and worst lag.",
+      "fail": "The hours don't match: group by when events landed, measure lag from event_time to ingested_at, and count only lags over 300 seconds."
+    }
+  ],
+  "hints": [
+    "date_diff('second', event_time, ingested_at) is positive when the event landed after it happened.",
+    "date_trunc('hour', ingested_at) puts the 09:50 event that landed at 10:02 in the 10:00 hour, where it was late.",
+    "COUNT(*) FILTER (WHERE lag_seconds > 300) counts only the late ones."
+  ],
+  "explanation": "Grouping by ingested_at reports each hour by what actually reached the store, so the event from 09:50 that landed at 10:02 shows up as 12 minutes late in the 10:00 hour. The event at exactly 300 seconds is on time, and the worst lag shows the promise was broken at 08:00 and 10:00. Grouping by event_time moves late events into the hour they happened, reversing the subtraction makes every lag negative, `>= 300` counts an on-time event, and an average hides the 720-second event.",
+  "remediation": [
+    "https://learn.microsoft.com/fabric/admin/monitoring-hub",
+    "https://learn.microsoft.com/fabric/real-time-intelligence/monitor-real-time-intelligence"
+  ],
+  "reset": "Reset rebuilds the ingestion log from setup.sql and puts the starter query back.",
+  "parity": null
+}

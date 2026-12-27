@@ -36,7 +36,7 @@ four original exam questions (ACD-013).
 | 1.3.5 | Apply sensitivity labels to items | E16, E76 | SIM | Yes | |
 | 1.3.6 | Endorse items | E16, E76 | SIM | Yes | |
 | 1.4.1 | Choose between a pipeline and a notebook | E17, E73 | SIM | No | LM-08 |
-| 1.4.2 | Design and implement schedules and event-based triggers | E18, E83 | SIM | Yes | |
+| 1.4.2 | Design and implement schedules and event-based triggers | E18, E83, E112 | SIM | Yes | |
 | 1.4.3 | Implement orchestration patterns with notebooks and pipelines, including parameters and dynamic expressions | E19, E20, C1 | LV | No | |
 
 ## 2. Ingest and transform data (30–35%)
@@ -65,8 +65,8 @@ four original exam questions (ACD-013).
 
 | Id | Objective | Exercises | Best local | Fabric | Lessons |
 | --- | --- | --- | --- | --- | --- |
-| 3.1.1 | Monitor data ingestion | E44, E72 | SIM | Yes | |
-| 3.1.2 | Monitor data transformation | E44, E47 | SIM | Yes | |
+| 3.1.1 | Monitor data ingestion | E44, E72, E109 | SIM | Yes | |
+| 3.1.2 | Monitor data transformation | E44, E47, E110 | SIM | Yes | |
 | 3.1.3 | Monitor semantic model refresh | E45, E90 | SIM | Yes | LM-09 |
 | 3.1.4 | Configure alerts | E46, E91 | SIM | Yes | |
 | 3.2.1 | Identify and resolve pipeline errors | E48, E49, E58 | LV (local runner) | No | |
@@ -79,7 +79,7 @@ four original exam questions (ACD-013).
 | 3.3.2 | Optimize a pipeline | E60, E92 | SIM | Yes | |
 | 3.3.3 | Optimize a data warehouse | E61, E66, E107 | LV | Yes | |
 | 3.3.4 | Optimize eventstreams and eventhouses | E62, E100 | SIM | Yes | |
-| 3.3.5 | Optimize Spark performance | E52, E63 | LV (file layout and pruning on Delta); KO (Spark settings) | Yes | LM-27 |
+| 3.3.5 | Optimize Spark performance | E52, E63, E111 | LV (file layout and pruning on Delta); KO (Spark settings) | Yes | LM-27 |
 | 3.3.6 | Optimize query performance | E59, E64, E108 | LV | No | LM-18, LAB-02 |
 
 ## Totals

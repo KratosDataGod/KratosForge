@@ -56,6 +56,7 @@ columns), `runs` (new: recorded pipeline, notebook, refresh and capacity histori
 | E76 | Govern a workspace: who can endorse, and where labels end up | 1.3.5, 1.3.6 | C | SIM +FV | config | 20 | Governance |
 | E77 | A new column and a reporting schema in a warehouse database project | 1.2.2 | C | LV | sqlproj | 25 | LM-23 |
 | E105 | Retire a view on purpose: one approved drop in a warehouse project | 1.2.2 | G | LV | sqlproj | 25 | LM-23 |
+| E112 | An event trigger that fires once per real file: filter and de-duplicate OneLake file events | 1.4.2 | C | LV | duckdb | 20 | |
 | E81 | The least workspace role for four groups and two apps | 1.3.1 | C | SIM +FV | config | 20 | |
 | E82 | Share a warehouse and a semantic model: ReadData, ReadAll and Build | 1.3.2 | C | SIM +FV | config | 20 | |
 | E83 | A schedule or a storage event trigger for six pipelines | 1.4.2 | C | SIM +FV | config | 25 | |
@@ -118,6 +119,9 @@ columns), `runs` (new: recorded pipeline, notebook, refresh and capacity histori
 | E63 | File layout for Spark: partitioning and file pruning on a Delta table | 3.3.5 | C | LV +FV | delta | 25 | LM-27 |
 | E64 | Read a query plan and fix the expensive step | 3.3.6 | G | LV | duckdb | 20 | LM-18 |
 | E107 | Speed up a warehouse view: a sargable date range, named columns and no per-row subquery | 3.3.3 | G | LV | duckdb | 25 | LAB-02 |
+| E109 | Monitor ingestion lag: which hours of streaming data arrived late | 3.1.1 | C | LV | duckdb | 20 | |
+| E110 | Monitor a transformation: reconcile bronze and silver row counts batch by batch | 3.1.2 | C | LV | duckdb | 25 | |
+| E111 | Find the skewed Spark stage from its task times | 3.3.5 | C | LV | duckdb | 20 | |
 | E72 | Monitor ingestion: the Copy runs that succeeded but didn't load what they should | 3.1.1 | C | SIM +FV | duckdb (`runs`) | 20 | |
 | E80 | Compact a partitioned Delta table and keep time travel | 3.3.1 | C | LV | delta | 25 | LM-25 |
 | E90 | Refresh history: failures in a row, a schedule turned off and slow refreshes | 3.1.3 | C | SIM +FV | duckdb (`runs`) | 20 | LM-09 |
@@ -170,8 +174,8 @@ validation checks both the fix and that nothing else changed.
 
 | | Count |
 | --- | --- |
-| Exercises | 108 (83 Guided or Challenge, 25 Troubleshoot) |
-| LOCAL VERIFIED | 50 |
+| Exercises | 112 (87 Guided or Challenge, 25 Troubleshoot) |
+| LOCAL VERIFIED | 54 |
 | SIMULATED | 48 |
 | KNOWLEDGE ONLY | 10 |
 | With a planned FABRIC VERIFIED version | 53 |

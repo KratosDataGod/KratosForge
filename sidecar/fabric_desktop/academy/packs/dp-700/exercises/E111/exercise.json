@@ -1,0 +1,51 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E111",
+  "version": 1,
+  "status": "draft",
+  "title": "Find the skewed Spark stage from its task times",
+  "objectives": [
+    "3.3.5"
+  ],
+  "objective_text": "Read a Spark job's task durations and find the stages held back by data skew: compare each stage's slowest task with its median task, and flag a stage whose slowest task takes at least five times the median.",
+  "scenario": "A nightly notebook went from 10 minutes to 40. The Spark UI's task list for the job is exported below, and before anyone adds capacity you want to know which stage is skewed.",
+  "prerequisites": [],
+  "minutes": 20,
+  "mode": "challenge",
+  "class": "local_verified",
+  "adapter": "duckdb_lab",
+  "engine_label": "DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "stage_skew.sql",
+  "verifies": [
+    "Your query ran on DuckDB on this PC and returned the same stage figures and flags as the reference."
+  ],
+  "does_not_verify": [
+    "Running Spark: the task times are sample rows shaped like the Spark UI's task list; no notebook runs here.",
+    "Fixing the skew with adaptive query execution or salting; the lesson explains both."
+  ],
+  "datasets": [],
+  "expected": {
+    "description": "Stage 1 ratio 1.1, stage 2 4.9, stage 3 5.0 (skewed), stage 4 36.4 (skewed)."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "pass": "Each stage shows the right median, maximum, ratio and skew flag.",
+      "fail": "The stages don't match: compare the maximum with the median, round to 1 decimal, and flag a ratio of 5 or more."
+    }
+  ],
+  "hints": [
+    "MEDIAN(duration_ms) is the middle task's time; AVG would include the slow task itself.",
+    "ROUND(MAX(duration_ms) / MEDIAN(duration_ms), 1) gives the ratio.",
+    "At least five means >= 5, so stage 3's 5.0 counts."
+  ],
+  "explanation": "The median is what a normal task in the stage takes, so the maximum over the median shows how far the slowest task falls behind. Stages 3 and 4 have one task five and 36 times slower than the rest, which is skew; stage 2's slow task is just under the line. The mean is pulled up by the slow task and hides stage 3, `> 5` misses stage 3's 5.0 exactly, and comparing with the fastest task measures spread, not skew.",
+  "remediation": [
+    "https://learn.microsoft.com/fabric/data-engineering/spark-detail-monitoring",
+    "https://learn.microsoft.com/fabric/data-engineering/spark-adaptive-query-execution"
+  ],
+  "reset": "Reset rebuilds the task list from setup.sql and puts the starter query back.",
+  "parity": null
+}

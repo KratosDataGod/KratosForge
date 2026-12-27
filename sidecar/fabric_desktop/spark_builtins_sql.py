@@ -1813,12 +1813,28 @@ def _array_remove(node: exp.Expression, args: list[exp.Expression]) -> exp.Expre
     return _with_args(_ARRAY_REMOVE_BESIDE if beside else _ARRAY_REMOVE, [node.this, node.expression])
 
 
+def _map_from_entries(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression | None:
+    """map_from_entries of an array holding a NULL entry is NULL in Spark; DuckDB stopped with "Map keys can not be
+    NULL" (WR-1362). The call stays a MAP_FROM_ENTRIES (spark_complex types it), of NULL for such an array."""
+    entries = node.this
+    if entries is None or node.meta.get(_NULL_ENTRIES):
+        return None
+    node.meta[_NULL_ENTRIES] = True
+    node.set("this", _with_args("CASE WHEN LIST_CONTAINS(LIST_TRANSFORM(fj_arg0, kf_me -> kf_me IS NULL), TRUE) "
+                                "THEN NULL ELSE fj_arg0 END", [entries]))
+    return None
+
+
+_NULL_ENTRIES = "kf_null_entries"
+
+
 def _typed() -> list[tuple[type, Callable[..., exp.Expression | None]]]:
     """Rewrites of nodes sqlglot reads into its own classes, looked up by name so a sqlglot without
     one of them still loads."""
     table: list[tuple[str, Callable[..., exp.Expression | None]]] = [
         ("ApproxQuantile", lambda n, a: exp.Anonymous(this="QUANTILE_DISC", expressions=[n.this.copy(), n.args["quantile"].copy()])),
         ("ArrayRemove", _array_remove),
+        ("MapFromEntries", _map_from_entries),
         ("JSONKeys", lambda n, a: _with_args(_JSON_OBJECT_KEYS, [n.this]) if not n.expressions else None),
         ("Getbit", lambda n, a: _with_args("CAST((fj_arg0 >> fj_arg1) & 1 AS TINYINT)", [n.this, n.expression])),
         ("Csc", _template("1 / SIN(CAST(fj_arg0 AS DOUBLE))", 1)),

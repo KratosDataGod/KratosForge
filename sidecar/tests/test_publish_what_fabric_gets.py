@@ -100,7 +100,8 @@ def test_the_setup_cell_names_kratosforge_and_says_how_to_do_without_it():
     assert head[0] == SHIM_MARKER == "# KratosForge setup"
     assert "Fabric Desktop" not in "\n".join(head)
     assert "KratosForge adds this cell when it publishes" in head[1]
-    assert "export it as a Fabric notebook (Spark only)" in head[2]
+    assert "It isn't in the copy on your PC" in head[2]
+    assert "use Export > Fabric notebook, Spark only, in KratosForge" in head[2]
 
 
 @pytest.mark.parametrize("first_line", SETUP_MARKERS)
@@ -182,7 +183,7 @@ def test_the_spark_only_export_writes_what_fabric_reads_differently_as_spark():
     [
         (
             ["from fabric_desktop import lakehouse"],
-            "code cell 1 imports fabric_desktop",
+            "code cell 1 imports fabric_desktop. In Fabric",
         ),
         (
             [
@@ -191,7 +192,7 @@ def test_the_spark_only_export_writes_what_fabric_reads_differently_as_spark():
                 "import fabric_desktop.lakehouse as lh",
                 "from fabric_desktop import lakehouse",
             ],
-            "code cells 2 and 3 import fabric_desktop",
+            "code cells 2 and 3 import fabric_desktop. In Fabric",
         ),
     ],
 )

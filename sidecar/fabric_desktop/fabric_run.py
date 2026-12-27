@@ -39,8 +39,8 @@ PYTHON_NOTEBOOK_METADATA = {
     "microsoft": {"language": "python", "language_group": "jupyter_python"},
 }
 
-_SHIM = '''# Lets `from fabric_desktop import lakehouse` run in Fabric. KratosForge adds this cell when it publishes
-# the notebook; it isn't in your notebook. For a notebook without it, export it as a Fabric notebook (Spark only).
+_SHIM = '''# Lets `from fabric_desktop import lakehouse` run in Fabric. KratosForge adds this cell when it publishes the
+# notebook. It isn't in the copy on your PC. For a notebook without it, use Export > Fabric notebook, Spark only, in KratosForge.
 import os as _os, sys as _sys, types as _types
 import polars as _pl
 from deltalake import DeltaTable as _DeltaTable, write_deltalake as _write_deltalake

@@ -663,6 +663,14 @@ _ANON_TEMPLATES = {
                "kf_c -> RPAD(LEFT(ARRAY_TO_STRING(LIST_FILTER(kf_c[2:], (kf_v, kf_i) -> kf_v <> '0' AND kf_v <> kf_c[kf_i]), "
                "''), 3), 3, '0')))[1] END))[1]",
 }
+# Databricks SQL (ANSI on): a number past an unsigned 64-bit long stops, as Spark's NumberConverter does with ANSI
+# on, where ANSI off saturates to all ones (WR-1217)
+_CONV_OVERFLOW = ("'[ARITHMETIC_OVERFLOW] Overflow in function conv(). If necessary set ansi_mode to false to bypass "
+                  "this error.'")
+_ANSI_CONV = _ANON_TEMPLATES["CONV"].replace("'u': LEAST(LIST_REDUCE(", "'u': (LIST_TRANSFORM([LIST_REDUCE(").replace(
+    "0::HUGEINT), 18446744073709551615)", "0::HUGEINT)], kf_o -> CASE WHEN kf_o > 18446744073709551615 "
+    f"THEN CAST(ERROR({_CONV_OVERFLOW.replace('{', '{{').replace('}', '}}')}) AS HUGEINT) ELSE kf_o END))[1]")
+assert _ANSI_CONV.count("kf_o") == 3
 _BROUND_PLACES = 400  # past this many places either way, a DOUBLE or DECIMAL rounds to itself or to 0
 
 
@@ -1328,6 +1336,10 @@ def _spark_functions(databricks: bool, statement: exp.Expression) -> exp.Express
                 node.replace(exp.Not(this=exp.paren(_from_template(_EXISTS, [args[0], negated]))))
             elif name == "PMOD" and len(args) == 2:
                 node.replace(_pmod(args[0], args[1]))
+            elif name == "CONV" and databricks and len(args) == 3:
+                written = _from_template(_ANSI_CONV, args)
+                written.meta[SPARK_FUNCTION] = name
+                node.replace(written)
             elif name in _ANON_TEMPLATES and len(args) == _arity(_ANON_TEMPLATES[name]):
                 written = (_from_template_once if name in _ARRAY_SETS else _from_template)(_ANON_TEMPLATES[name], args)
                 written.meta[SPARK_FUNCTION] = name  # spark_decimals types pmod by Spark's Remainder rule

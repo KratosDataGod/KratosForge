@@ -171,7 +171,9 @@ async function showPipelineActivities(tr, r) {
   const acts = record.activities || [];
   const top = acts.filter((a) => !a.parent);
   const ran = top.filter((a) => a.executed_by !== "not_started").length;
-  tr.querySelector(".pl-summary")?.replaceWith(h("span", { class: "pl-summary" }, ` · ${ran} of ${top.length} activities ran`));
+  // How much of it ran for real, when the record has the engine's count (WR-1290).
+  const real = record.real && typeof record.real.real === "number" && record.real.ran ? `, ${record.real.real} for real` : "";
+  tr.querySelector(".pl-summary")?.replaceWith(h("span", { class: "pl-summary" }, ` · ${ran} of ${top.length} activities ran${real}`));
   const rows = top.length ? top.map((a) => pipelineActivityRow(id, a, acts)) : [pipelineChildRow(id,
     h("td", { colspan: "8", class: "muted-text small" }, record.state === "pending" || record.state === "running"
       ? "No activity has started yet. Refresh to see them as they run." : "This run has no activity records."))];

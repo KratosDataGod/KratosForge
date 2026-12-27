@@ -1574,7 +1574,7 @@ def _pipeline_run(args: argparse.Namespace) -> int:
     from . import audit
     from .orchestration import load
     from .orchestration.definition import DefinitionError
-    from .orchestration.runner import PipelineRun, RunRefused
+    from .orchestration.runner import PipelineRun, RunRefused, real_note
 
     params = dict(item.partition("=")[::2] for item in args.param)
     call = {"path": args.path, "parameters": params, "mocks": args.mocks,
@@ -1678,6 +1678,7 @@ def _pipeline_run(args: argparse.Namespace) -> int:
             err = f": {a['error']['message']}" if isinstance(a.get("error"), dict) else ""
             print(f"{a['state']:<10} {a['name']}{where}{how}{err}")
         print(f"run {record['run_id']}: {record['state']} in {record['seconds']} s")
+        print(real_note(record["real"]))
     return 0 if run.state == "succeeded" else 1
 
 

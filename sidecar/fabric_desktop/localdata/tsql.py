@@ -1295,6 +1295,8 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
             continue
         _whole_arguments(node, info)
         _no_bit_arithmetic(node, info)
+        if isinstance(node, (exp.Sub, exp.Mul, exp.Div, exp.Mod)):
+            _text_operand(node, info)
         if isinstance(node, _INT_OPS):
             _int_operands(node, info)
         if isinstance(node, (exp.TsOrDsToDate, exp.TimeStrToTime)):
@@ -2297,6 +2299,18 @@ def _tsql_number(node: exp.Expression) -> tuple[int, int, bool] | None:
         a, b = _tsql_number(node.this), _tsql_number(node.expression)
         if a is not None and b is not None and (a[2] or b[2]):
             return (*tsql_decimal(op, a[0], a[1], b[0], b[1]), True)
+    if isinstance(node, (exp.Case, exp.If, exp.Coalesce)) and not (isinstance(node, exp.Coalesce)
+                                                                   and node.args.get("is_null")):
+        # WR-1118: a CASE, IIF or COALESCE of integers and decimals is a decimal wide enough for every value
+        # (data-type-precedence-transact-sql; an integer is decimal(10, 0) for an int, (19, 0) for a bigint).
+        # sqlglot gave it the decimal branch's own size, so d - CASE ... CAST(3000000000 AS BIGINT) ... END
+        # was cast too small and stopped with DuckDB's out-of-range error. ISNULL has its first value's type.
+        found = [_tsql_number(v) for v in _branch_values(node) if v is not None and not _null(v)]
+        if found and all(f is not None for f in found) and any(f[2] for f in found if f is not None):
+            sized = [f for f in found if f is not None]
+            scale = max(f[1] for f in sized)
+            integral = max(f[0] - f[1] for f in sized)
+            return min(integral + scale, 38), min(scale, max(38 - integral, 0)), True
     if isinstance(node, exp.Window) and isinstance(node.this, (exp.Sum, exp.Avg)):
         return _tsql_number(node.this)
     if isinstance(node, (exp.Sum, exp.Avg)):
@@ -2408,6 +2422,28 @@ def _cast_in_place(node: exp.Expression, precision: int, scale: int) -> None:
     cast = exp.Cast(to=exp.DataType.build(f"DECIMAL({precision}, {scale})"))
     node.replace(cast)
     cast.set("this", node)
+
+
+def _text_operand(node: exp.Expression, info: exp.Expression) -> None:
+    """WR-1117: text and a number in ``-``, ``*``, ``/`` or ``%``. A number outranks text (data-type-precedence-
+    transact-sql), so the text is converted to the number's type, as ``+`` does: ``7 / '2'`` is an int division, 3, and
+    ``'2.5'`` there is T-SQL's conversion error. DuckDB had no such operator for text (a Binder Error), or divided
+    as real numbers. The converted side is typed as the number, for the rewrites around it."""
+    a, b = info.this.type, info.expression.type
+    for side, text, number in (("this", a, b), ("expression", b, a)):
+        if _is(text, _TEXT) and _is(number, _NUMBERS) and not _null(node.args[side]):
+            assert number is not None
+            other = node.args["expression" if side == "this" else "this"]
+            if number.this not in _INTEGERS - {exp.DataType.Type.BIT} and number.this not in _FLOATS \
+                    or _written_decimal(other):  # sqlglot types 7.0 as a float; T-SQL's is a decimal
+                # The precision and scale T-SQL gives text converted for a decimal isn't on Learn's pages.
+                op = _ARITHMETIC_OPS[type(node)]
+                raise ValueError(f"{_NOT_YET}{op} of text and a decimal isn't mapped yet, because the decimal "
+                                 "T-SQL converts the text to sets the answer's digits. Nothing ran. CAST the text to "
+                                 "the DECIMAL(p, s) you mean.")
+            _text_as_number(node, side, number)
+            info.args[side].type = number.copy()
+            return
 
 
 def _text_as_number(node: exp.Expression, side: str, to: exp.DataType) -> None:

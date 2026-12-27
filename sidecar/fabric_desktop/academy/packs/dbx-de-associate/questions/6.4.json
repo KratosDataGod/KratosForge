@@ -204,7 +204,7 @@
         },
         {
           "id": "c",
-          "text": "The statement fails, because clustering keys are fixed when the table is created"
+          "text": "The statement fails, because clustering keys are fixed once the table has been created with them"
         },
         {
           "id": "d",

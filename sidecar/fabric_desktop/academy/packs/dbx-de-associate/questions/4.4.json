@@ -177,7 +177,7 @@
         },
         {
           "id": "d",
-          "text": "Only new files start runs; overwriting a file with the same name doesn't count as an arrival"
+          "text": "Only new files start runs; overwriting a file with the same name isn't an arrival"
         }
       ],
       "answer": [
@@ -227,15 +227,15 @@
       "options": [
         {
           "id": "a",
-          "text": "A continuous trigger with a timeout of 9 hours"
+          "text": "A continuous trigger with a timeout of 9 hours, so the run ends by 09:00 at the latest"
         },
         {
           "id": "b",
-          "text": "A table update trigger, plus a scheduled trigger at 09:00 as a backup"
+          "text": "A table update trigger, plus a 09:00 scheduled trigger as backup"
         },
         {
           "id": "c",
-          "text": "A scheduled trigger every minute that checks the table"
+          "text": "A scheduled trigger every minute that checks whether the table has been refreshed"
         },
         {
           "id": "d",
@@ -258,7 +258,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Wait after last change of 3,600 seconds"
+          "text": "Wait after last change of 3,600 seconds on the trigger"
         },
         {
           "id": "b",
@@ -270,7 +270,7 @@
         },
         {
           "id": "d",
-          "text": "A retry interval of 3,600,000 milliseconds"
+          "text": "A retry interval of 3,600,000 milliseconds on the job"
         }
       ],
       "answer": [
@@ -324,7 +324,7 @@
         },
         {
           "id": "b",
-          "text": "File arrival, with the storage location set to the API's base URL"
+          "text": "File arrival, with the storage location set to the API's base URL instead of a path"
         },
         {
           "id": "c",
@@ -355,11 +355,11 @@
         },
         {
           "id": "b",
-          "text": "A view counts as updated when any table it depends on changes, even if its filter excludes the change"
+          "text": "A view counts as updated when any table it depends on changes, even rows its filter excludes"
         },
         {
           "id": "c",
-          "text": "The trigger is set to Any table is updated, which also watches tables in other schemas"
+          "text": "The trigger is set to Any table is updated, which also watches every table in the other schemas"
         },
         {
           "id": "d",
@@ -394,7 +394,7 @@
         },
         {
           "id": "d",
-          "text": "The job should start only after two upstream tables have both been refreshed"
+          "text": "The job should start only after two upstream tables have both been refreshed since its last run"
         }
       ],
       "answer": [
@@ -418,11 +418,11 @@
         },
         {
           "id": "b",
-          "text": "Give the notebook's job a continuous trigger so it reads the tables all the time"
+          "text": "Give the notebook's job a continuous trigger so it reads the silver tables all the time instead"
         },
         {
           "id": "c",
-          "text": "Put a pipeline task and the notebook task in one job, with the notebook task depending on the pipeline task"
+          "text": "Put a pipeline task and the notebook task in one job, the notebook depending on the pipeline"
         },
         {
           "id": "d",
@@ -445,7 +445,7 @@
       "options": [
         {
           "id": "a",
-          "text": "A file arrival trigger with Wait after last change set to 900 seconds"
+          "text": "A file arrival trigger with Wait after last change set to 900 seconds after each new file"
         },
         {
           "id": "b",

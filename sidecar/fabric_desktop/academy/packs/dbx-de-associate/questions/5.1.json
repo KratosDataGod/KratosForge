@@ -204,7 +204,7 @@
         },
         {
           "id": "b",
-          "text": "Create a new branch, commit and push to it, then open a pull request in the Git provider"
+          "text": "Create a new branch, commit and push to it, then open a pull request"
         },
         {
           "id": "c",
@@ -262,7 +262,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Click Abort, then Commit & Push so the merge is retried on the server"
+          "text": "Click Abort, then Commit & Push so that the merge is retried on the server with your edits"
         },
         {
           "id": "b",
@@ -293,11 +293,11 @@
       "options": [
         {
           "id": "a",
-          "text": "`main` replaces the branch's history; its commits and uncommitted changes are lost locally and remotely"
+          "text": "`main` replaces the branch's history; commits and uncommitted changes are lost locally and remotely"
         },
         {
           "id": "b",
-          "text": "Only uncommitted changes are discarded, and the branch's pushed commits stay on the remote"
+          "text": "Only uncommitted changes are discarded, and the branch's pushed commits stay on the remote as they were"
         },
         {
           "id": "c",
@@ -359,7 +359,7 @@
         },
         {
           "id": "b",
-          "text": "One shared Git folder, with each engineer switching it to their own branch when they work"
+          "text": "One shared Git folder, with each engineer switching it to their own branch whenever they work in it"
         },
         {
           "id": "c",
@@ -397,7 +397,7 @@
         },
         {
           "id": "c",
-          "text": "It pushes the production Git folder's local changes to the remote `main`"
+          "text": "It pushes the production Git folder's uncommitted local changes to the remote `main`"
         },
         {
           "id": "d",
@@ -451,7 +451,7 @@
       "options": [
         {
           "id": "a",
-          "text": "The job caches the branch name and must be redeployed after any branch switch"
+          "text": "The job caches the branch name and must be redeployed after any branch switch in the Git folder"
         },
         {
           "id": "b",

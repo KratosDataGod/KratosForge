@@ -169,7 +169,7 @@
         },
         {
           "id": "b",
-          "text": "OAuth user-to-machine with `databricks auth login` run in the workflow"
+          "text": "OAuth user-to-machine with `databricks auth login` run as the first step of the workflow"
         },
         {
           "id": "c",
@@ -200,7 +200,7 @@
         },
         {
           "id": "b",
-          "text": "The environment variable, because environment variables are checked before configuration profiles"
+          "text": "The environment variable, because environment variables are checked before profiles"
         },
         {
           "id": "c",
@@ -293,7 +293,7 @@
         },
         {
           "id": "b",
-          "text": "On every CI deploy, so that two pipelines can deploy the same target at once"
+          "text": "On every CI deploy, so that two pipelines can deploy the same target at the same time safely"
         },
         {
           "id": "c",
@@ -328,7 +328,7 @@
         },
         {
           "id": "c",
-          "text": "`databricks jobs run-now smoke_job --target test --param run_date`"
+          "text": "`databricks jobs run-now smoke_job --target test --param run_date=2026-12-27`"
         },
         {
           "id": "d",

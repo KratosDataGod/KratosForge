@@ -261,7 +261,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Add `.repartition(1)` before the groupBy so one task handles all rows in order"
+          "text": "Add `.repartition(1)` before the groupBy so a single task handles all of the rows in region order"
         },
         {
           "id": "b",
@@ -269,7 +269,7 @@
         },
         {
           "id": "c",
-          "text": "Add a random bucket column, aggregate by region and bucket, then aggregate those results by region"
+          "text": "Add a random bucket column, aggregate by region and bucket, then aggregate again by region"
         },
         {
           "id": "d",
@@ -292,7 +292,7 @@
       "options": [
         {
           "id": "a",
-          "text": "AQE splits skewed partitions only when the cluster has more than 100 cores"
+          "text": "AQE splits skewed partitions only when the cluster has more than 100 cores across its workers"
         },
         {
           "id": "b",
@@ -331,7 +331,7 @@
         },
         {
           "id": "c",
-          "text": "Whether the cluster uses the latest runtime, by reading the Environment tab"
+          "text": "Whether the cluster uses the latest runtime, by reading the Spark version on the Environment tab"
         },
         {
           "id": "d",
@@ -385,7 +385,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Set `spark.sql.shuffle.partitions` to 1, so all shuffle data goes to one task"
+          "text": "Set `spark.sql.shuffle.partitions` to 1, so all shuffle data goes to a single task and avoids the network"
         },
         {
           "id": "b",
@@ -393,7 +393,7 @@
         },
         {
           "id": "c",
-          "text": "Set `spark.sql.shuffle.partitions` to `auto`, so Spark picks the partition count from the plan and input size"
+          "text": "Set `spark.sql.shuffle.partitions` to `auto`, so Spark picks the count from the plan and input"
         },
         {
           "id": "d",
@@ -416,7 +416,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Raise `spark.sql.shuffle.partitions` to a fixed 10,000"
+          "text": "Raise `spark.sql.shuffle.partitions` to a fixed 10,000 so each task reads less input"
         },
         {
           "id": "b",
@@ -456,7 +456,7 @@
         },
         {
           "id": "c",
-          "text": "The Environment tab, to check which Spark settings are in use"
+          "text": "The Environment tab, to check which Spark settings and libraries are in use on the cluster"
         },
         {
           "id": "d",

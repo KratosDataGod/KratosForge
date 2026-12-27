@@ -168,11 +168,11 @@
         },
         {
           "id": "b",
-          "text": "A managed Iceberg table, because Iceberg is the default format for new tables"
+          "text": "A managed Iceberg table, because Iceberg is the default format for new Unity Catalog tables"
         },
         {
           "id": "c",
-          "text": "A Unity Catalog managed Delta table, stored in the managed storage of its schema or catalog"
+          "text": "A Unity Catalog managed Delta table, in the managed storage of its schema or catalog"
         },
         {
           "id": "d",
@@ -199,7 +199,7 @@
         },
         {
           "id": "b",
-          "text": "Recreate the table with LOCATION pointing at its old path, which brings the data back"
+          "text": "Recreate the table with LOCATION pointing at its old storage path, which brings the data back"
         },
         {
           "id": "c",
@@ -362,7 +362,7 @@
         },
         {
           "id": "d",
-          "text": "Moves the data and deletes the external copy, so rollback is no longer possible"
+          "text": "Moves the data and log and deletes the external copy at once, so rollback is no longer possible"
         }
       ],
       "answer": [
@@ -393,7 +393,7 @@
         },
         {
           "id": "d",
-          "text": "Grant CREATE EXTERNAL TABLE on the managed location to all readers"
+          "text": "Grant CREATE EXTERNAL TABLE on the managed location to all of the table's readers"
         }
       ],
       "answer": [
@@ -425,7 +425,7 @@
         },
         {
           "id": "d",
-          "text": "`CREATE TABLE` on the schema, which also allows dropping tables in it"
+          "text": "`CREATE TABLE` on the schema, which also allows dropping any of the tables that are in it"
         }
       ],
       "answer": [

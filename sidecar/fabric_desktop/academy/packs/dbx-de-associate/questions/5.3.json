@@ -198,11 +198,11 @@
       "options": [
         {
           "id": "a",
-          "text": "The resource key: the job's top-level element under `resources` in the bundle"
+          "text": "The resource key: the job's element under `resources` in the bundle"
         },
         {
           "id": "b",
-          "text": "The job's display name, exactly as it is shown in the Jobs UI"
+          "text": "The job's `name` field, exactly as it is shown in the Jobs UI for the dev target"
         },
         {
           "id": "c",
@@ -237,7 +237,7 @@
         },
         {
           "id": "c",
-          "text": "`job_id: ${jobs.my_first_job}`"
+          "text": "`job_id: ${bundle.resources.my_first_job.id}`"
         },
         {
           "id": "d",
@@ -296,7 +296,7 @@
         },
         {
           "id": "b",
-          "text": "`import:` with the path of each file"
+          "text": "`import:` with the relative path of each job's YAML file"
         },
         {
           "id": "c",
@@ -327,7 +327,7 @@
         },
         {
           "id": "b",
-          "text": "`databricks jobs export <job-id> > databricks.yml`"
+          "text": "`databricks jobs export <job-id> --format yaml > databricks.yml`"
         },
         {
           "id": "c",
@@ -362,7 +362,7 @@
         },
         {
           "id": "c",
-          "text": "`databricks bundle destroy -t prod` and then `deploy`"
+          "text": "`databricks bundle destroy -t prod` and then `databricks bundle deploy -t prod`"
         },
         {
           "id": "d",
@@ -389,7 +389,7 @@
         },
         {
           "id": "b",
-          "text": "Bundle-deployed jobs are read-only in the UI by default; Disconnect from source allows edits"
+          "text": "Bundle jobs are read-only in the UI by default until you choose Disconnect from source"
         },
         {
           "id": "c",
@@ -397,7 +397,7 @@
         },
         {
           "id": "d",
-          "text": "Bundle jobs live in a Git folder, so edits must go through a pull request"
+          "text": "Bundle jobs live in a Git folder, so every edit must go through a pull request in the Git provider"
         }
       ],
       "answer": [

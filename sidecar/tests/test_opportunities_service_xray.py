@@ -50,3 +50,17 @@ def test_no_scan_adds_nothing_and_the_demo_takes_none(make):  # noqa: F811
     assert _xray_rules(r) == [] and r["coverage"]["xray_scanned"] is None
     _save(s, _finding())
     assert s.optimization_assess(demo=True)["coverage"]["xray_scanned"] is None
+
+
+def test_table_stats_in_the_workspace_find_copies_and_others_are_left_out(make):  # noqa: F811
+    s = make(items=[])
+    stat = {"workspace_name": "Sales", "schema": "dbo", "table": "orders", "rows": 5000, "bytes": 1, "files": 1,
+            "schema_fp": "fp", "columns": 3, "last_write": None}
+    _save(s)
+    scan = jsonfile.read_json(s._xray_file, None)
+    scan["table_stats"] = [stat | {"workspace_id": WS["id"], "lakehouse_id": "a", "lakehouse_name": "A"},
+                           stat | {"workspace_id": WS["id"], "lakehouse_id": "b", "lakehouse_name": "B"},
+                           stat | {"workspace_id": OTHER, "lakehouse_id": "c", "lakehouse_name": "C"}, "junk"]
+    jsonfile.write_json(s._xray_file, scan)
+    (o,) = [o for o in s.optimization_assess(workspace_id=WS["id"])["opportunities"] if o["rule"] == "OE-DUP-TABLE"]
+    assert [a["item_id"] for a in o["artifacts"]] == ["a", "b"]

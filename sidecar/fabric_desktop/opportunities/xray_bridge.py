@@ -4,7 +4,8 @@ analyzers without scanning OneLake again.
 X-ray reads each Delta table's log (xray.py); this module only reshapes a finished scan's findings.
 A lakehouse isn't a scheduled workload, so these opportunities claim no run time or CU (``affects``
 is empty and nothing is counted in the totals): what compaction or a vacuum is worth isn't measured.
-Access and cost findings aren't optimization opportunities here (one names people, the other is an
+Tables with the same columns and row count in different lakehouses are listed as possible copies
+(OE-012). Access and cost findings aren't optimization opportunities here (one names people, the other is an
 estimate for this PC), and a folder that isn't Delta is a correctness problem, not waste.
 """
 
@@ -44,7 +45,78 @@ def from_xray(result: dict[str, Any] | None) -> list[dict[str, Any]]:
     for f in result.get("findings") or []:
         if f.get("kind") in KINDS and f.get("lakehouse_id"):
             out.append(_ONE[f["kind"]](f, scanned))
+    return out + duplicate_tables(result.get("table_stats") or [], scanned)
+
+
+DUP_MIN_ROWS = 1000  # fewer rows than this match by chance too easily to call two tables copies
+DUP_SHOWN = 20  # tables named per group; the rest are counted
+
+
+def duplicate_tables(stats: list[Any], scanned: str = "") -> list[dict[str, Any]]:
+    """Tables in different lakehouses with the same columns (names and types) and the same row count,
+    read from each table's Delta log (OE-012). That two tables match this way doesn't prove they hold
+    the same rows, so the opportunity says to compare them first."""
+    groups: dict[tuple[str, int], list[dict[str, Any]]] = {}
+    for t in stats:
+        if not isinstance(t, dict) or not t.get("lakehouse_id") or not isinstance(t.get("schema_fp"), str):
+            continue
+        rows = t.get("rows")
+        if isinstance(rows, bool) or not isinstance(rows, int) or rows < DUP_MIN_ROWS:
+            continue
+        groups.setdefault((t["schema_fp"], rows), []).append(t)
+    out = []
+    for (fp, rows), ts in sorted(groups.items(), key=lambda g: (-g[0][1], g[0][0])):
+        if len({t["lakehouse_id"] for t in ts}) < 2:
+            continue
+        out.append(_dup_tables(sorted(ts, key=lambda t: (str(t.get("workspace_name") or "").lower(),
+                                                        str(t.get("lakehouse_name") or "").lower(), _table(t))),
+                               fp, rows, scanned))
     return out
+
+
+def _dup_tables(ts: list[dict[str, Any]], fp: str, rows: int, scanned: str) -> dict[str, Any]:
+    lakehouses = list({t["lakehouse_id"]: t for t in ts}.values())
+    workspaces = {str(t.get("workspace_id") or "") for t in ts}
+    names = [f"{t.get('lakehouse_name')} / {_table(t)}" for t in ts]
+    when = f" on {scanned}" if scanned else ""
+    ev = [model.evidence("same_table_shape", f"{len(ts)} tables in {len(lakehouses)} lakehouses have the same "
+                         f"{ts[0].get('columns')} columns (names and types) and the same {rows:,} rows",
+                         SOURCE + when, schema_fp=fp, rows=rows,
+                         tables=[{"workspace_id": t.get("workspace_id"), "lakehouse_id": t["lakehouse_id"],
+                                  "table": _table(t), "bytes": t.get("bytes"), "files": t.get("files"),
+                                  "last_write": t.get("last_write")} for t in ts[:DUP_SHOWN]])]
+    if len(ts) > DUP_SHOWN:
+        left = len(ts) - DUP_SHOWN
+        ev.append(model.evidence("more_tables", ("1 more table wasn't listed" if left == 1 else
+                                                 f"{left} more tables weren't listed")
+                                 + f", because only the first {DUP_SHOWN} are.", SOURCE + when, left=left))
+    if len(workspaces) > 1:
+        ev.append(model.evidence("other_workspaces", f"They are in {len(workspaces)} workspaces, which may keep "
+                                 "them apart on purpose (development, test and production, or separate teams).",
+                                 SOURCE + when, workspaces=len(workspaces)))
+    shown = ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
+    return model.make(
+        rule="OE-DUP-TABLE", category="duplicate_processing", action="consolidate",
+        title=f"{len(ts)} tables in different lakehouses look like copies of each other",
+        artifacts=[_lakehouse(t, "reads") for t in lakehouses],
+        current=f"{shown} have the same columns and the same {rows:,} rows.",
+        problem="If they hold the same data, it's loaded, stored and kept up to date more than once.",
+        evidence=ev,
+        recommendation=("Compare the tables. If they hold the same rows, keep one and let the other lakehouses read "
+                        "it through a OneLake shortcut instead of loading their own copy."),
+        alternatives=[("Keep separate copies where they must stay apart (development, test and production, or "
+                      "another team's data), and record why."),
+                      "Keep a copy that is a point-in-time snapshot on purpose, and record it."],
+        effort="medium", risk="medium", confidence="low" if len(workspaces) > 1 else "medium",
+        validation=["Compare the tables' contents (a row hash or EXCEPT both ways), not just their counts.",
+                    "Check what loads each copy and who reads it before removing any.",
+                    "After switching to a shortcut, check the readers still get the data as fresh as they need."],
+        rollback="Load the table again in the lakehouse that gave its copy up, from the same source.",
+        source="X-ray bridge (OE-012)", next_step={
+            "kind": "inspect", "label": "Open the lakehouses",
+            "items": [{"workspace_id": t.get("workspace_id"), "item_id": t["lakehouse_id"], "type": "Lakehouse",
+                       "name": t.get("lakehouse_name") or ""} for t in lakehouses]},
+        affects=[], impact=NO_CLAIM, key=[f"{t['lakehouse_id']}/{_table(t)}" for t in ts])
 
 
 def _evidence(f: dict[str, Any], scanned: str, **detail: Any) -> list[dict[str, Any]]:

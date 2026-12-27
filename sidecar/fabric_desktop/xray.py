@@ -25,6 +25,9 @@ STALE_DAYS = 30
 BIG_SMALL_FILES = 200     # this many small files is slow for every reader
 VACUUM_VERSIONS = 30      # this many versions since the last VACUUM (or ever) is worth one
 SEVERITY = {"high": 0, "medium": 1, "low": 2}
+# What each Delta table read is kept with the scan, to find copies of a table across lakehouses (OE-012): read
+# from its log, never its data.
+STATS = ("rows", "bytes", "files", "schema_fp", "columns", "last_write")
 # Dataflow Gen2 stages its data in a lakehouse it creates itself, named for when it was created.
 # A workspace can end up with several; dataflows stage in one, and the rest are left over.
 STAGING = re.compile(r"StagingLakehouseForDataflows_(\d{14})")
@@ -278,12 +281,14 @@ class Scanner:
                     "detail": f"No tables and no files in {lh['workspace_name']}. Delete it if nothing will use it.",
                     "action": "open"})
         findings += staging_findings(staging)
+        stats = [{k: t[k] for k in ("workspace_id", "workspace_name", "lakehouse_id", "lakehouse_name", "schema", "table")}
+                 | {k: h.get(k) for k in STATS} for t, h in healths if h.get("exists")]
         findings += access_findings(workspaces)
         return {"scanned": now.isoformat(timespec="seconds"), "workspaces": len(workspaces), "lakehouses": len(lhs),
                 "tables": len(tables), "partial": partial, "skipped": sorted(set(skipped)),
                 "bytes": sum(h.get("bytes") or 0 for _, h in healths),
                 "lakehouse_rows": sorted(per_lh.values(), key=lambda r: (-r["issues"], r["lakehouse_name"].lower())),
-                "findings": rank(findings)}
+                "findings": rank(findings), "table_stats": stats}
 
     def _safe_tables(self, lh: dict[str, Any], skipped: list[str]) -> tuple[list[dict[str, Any]], bool]:
         self.gate.wait()

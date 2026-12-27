@@ -74,7 +74,7 @@ Phase 1, foundation
 Phase 2, duplication
 - OE-010 near-duplicate notebooks: same normalized reads and writes, different code = "suspected", needs validation.
 - OE-011 pipelines: overlapping schedules for the same source; same pipeline run by two schedules. Done: a notebook run by its own schedule and by a scheduled pipeline (OE-RUN-TWICE); a notebook or pipeline whose scheduled runs overlap, as two schedules or one more frequent than a run takes would cause (OE-SCHED-OVERLAP). The same source copied by more than one pipeline is OE-DUP-COPY / OE-REPEAT-EXTRACT.
-- OE-012 duplicate data assets across lakehouses (schema + row count + Delta stats from X-ray), shortcuts as the alternative, legitimate isolation recorded.
+- OE-012 duplicate data assets across lakehouses (schema + row count + Delta stats from X-ray), shortcuts as the alternative, legitimate isolation recorded. Done: X-ray keeps each Delta table's row count and column fingerprint from its log (table_stats), and OE-DUP-TABLE groups same-shaped tables across lakehouses, with other workspaces as possible isolation.
 - OE-013 semantic models: repeated measures (normalized DAX) and duplicate tables across models (TMDL). Owned by the TMDL thread as OSSIE-009a (semantic_share.py).
 
 Phase 3, performance

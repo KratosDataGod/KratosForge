@@ -10,6 +10,7 @@ delta-rs, without V-Order.
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
 import logging
 import math
@@ -202,13 +203,32 @@ def health(uri: str, options: dict[str, str] | None = None, local: bool = False,
             advice.append(f"{n} file{'' if n == 1 else 's'} ({_mb(_size(uri, left))}) left by writes that stopped part way. "
                           f"Compact removes the unfinished ones, and the rest once they're older than the "
                           f"{days} days of history the table keeps")
-    return {"exists": True, "version": version, "files": files, "bytes": total,
+    rows, schema_fp, columns = _shape(table, actions)
+    return {"exists": True, "version": version, "files": files, "bytes": total, "rows": rows,
+            "schema_fp": schema_fp, "columns": columns,
             "avg_file_bytes": total // files if files else 0, "v_ordered": v_ordered,
             "last_optimize": _when(last_optimize.get("timestamp")) if last_optimize else None,
             "last_vacuum": _when(last_vacuum.get("timestamp")) if last_vacuum else None,
             "last_write": _when(last_write.get("timestamp")) if last_write else None,
             "versions_since_vacuum": since_vacuum, "leftover_files": len(left), "advice": advice,
             "status": "needs_maintenance" if advice else "healthy"}
+
+
+def _shape(table: DeltaTable, actions: Any) -> tuple[int | None, str | None, int | None]:
+    """The table's row count from its files' stats (None when any file has none), and a fingerprint
+    of its columns (names in any case and order, with their types), to tell copies of a table apart
+    from tables that only share a name. Read from the log already loaded: no data file is opened."""
+    rows: int | None = 0
+    if actions.num_rows:
+        counts = actions.column("num_records").to_pylist() if "num_records" in getattr(actions, "column_names", ()) else [None]
+        rows = None if any(c is None for c in counts) else int(sum(counts))
+    try:
+        fields = json.loads(table.schema().to_json()).get("fields") or []
+    except (ValueError, AttributeError) as exc:
+        _log.info("The table's columns couldn't be read for its fingerprint: %s", exc)
+        return rows, None, None
+    key = sorted((str(f.get("name", "")).lower(), json.dumps(f.get("type"), sort_keys=True)) for f in fields)
+    return rows, hashlib.sha256(json.dumps(key).encode()).hexdigest()[:16], len(fields)
 
 
 def retention_hours(days: int) -> int:

@@ -411,3 +411,12 @@ def test_vacuum_checks_the_risk_like_optimize(vacuum_svc, monkeypatch):
     with pytest.raises(PermissionError, match="can't be started"):
         svc.xray_vacuum(*args, risk_id=blocked["id"])
     assert len(jobs) == 1 and len(svc.risk_acknowledgements()) == 1  # blocked: no job started, nothing recorded
+
+
+def test_scan_keeps_each_delta_tables_stats_for_finding_copies(tmp_path):
+    _lake(tmp_path)
+    out = xray.Scanner(FakeFabric(), _files(tmp_path), _health(tmp_path), lambda _: None).scan()
+    stats = {(s["lakehouse_name"], s["table"]): s for s in out["table_stats"]}
+    assert ("LH_Raw", "dumped_csv") not in stats  # not Delta: no stats
+    some = next(iter(stats.values()))
+    assert set(xray.STATS) <= set(some) and isinstance(some["schema_fp"], str) and isinstance(some["rows"], int)

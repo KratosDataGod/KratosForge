@@ -129,10 +129,14 @@ class OpportunitiesMixin:
         if not scan:
             return None
         gone = set(self._xray_kept("xray_dismissed")) | set(self._xray_kept("xray_removed", str))  # type: ignore[attr-defined]
+        stats = scan.get("table_stats")
         return {"scanned": scan.get("scanned"),
                 "findings": [f for f in scan.get("findings") or []
                              if str(f.get("workspace_id") or "").lower() in workspace_ids
-                             and xray_service._finding_id(f) not in gone]}
+                             and xray_service._finding_id(f) not in gone],
+                "table_stats": [t for t in stats if isinstance(t, dict)
+                                and str(t.get("workspace_id") or "").lower() in workspace_ids]
+                if isinstance(stats, list) else []}
 
     def optimization_share(self, share_id: str, approve: bool = False, confirm: str = "") -> dict[str, Any]:
         """Add an assessment made on this PC (its ``share_id``) to the central Optimize lakehouse.

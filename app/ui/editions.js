@@ -191,7 +191,12 @@ async function editionsCompareCard(editions, refresh) {
   const out = await rpc("commercial_compare", { current: editionsView.from, other: editionsView.to }).catch((err) => ({ error: friendlyError(err).text }));
   let body;
   if (out.error) body = h("p", { class: "fail-text small" }, out.error);
-  else if (Object.keys(out.adds).length === 0) body = h("p", { class: "muted-text small" }, `${out.other.name} adds nothing over ${out.current.name}.`);
+  else if (Object.keys(out.adds).length === 0) {
+    // An edition whose own capabilities are all still concepts (Academy Plus today) shows as planned.
+    body = out.planned.length
+      ? h("p", { class: "muted-text small" }, h("span", { class: "pill-s neu" }, "Planned"), ` ${out.other.name} has nothing built of its own yet.`)
+      : h("p", { class: "muted-text small" }, `${out.other.name} adds nothing over ${out.current.name}.`);
+  }
   else {
     body = Object.entries(out.adds).map(([family, items]) => [h("h3", {}, FAMILY_TEXT[family] || family),
       h("ul", { class: "plain edition-list" }, items.map((f) => h("li", {}, h("b", {}, f.name), " ",

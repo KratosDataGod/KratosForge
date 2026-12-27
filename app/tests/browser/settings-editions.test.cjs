@@ -81,6 +81,10 @@ test("Compare lists what an edition adds over another, with proposed prices", { 
   await box().getByLabel("From", { exact: true }).selectOption("enterprise");
   await box().getByText("Team adds nothing over Enterprise.").waitFor();
   assert.strictEqual(await page().evaluate(() => document.activeElement.id), "editions-from", "focus stays on From");
+  await box().getByLabel("From", { exact: true }).selectOption("community");
+  await box().getByLabel("to", { exact: true }).selectOption("academy_plus");
+  await box().getByText("Academy Plus has nothing built of its own yet.").waitFor();
+  assert.match(await box().locator("#editions-planned").textContent(), /Completion certificates/i);
 });
 
 

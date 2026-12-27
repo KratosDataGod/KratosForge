@@ -67,7 +67,7 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 
 | Function | Status | Note |
 | --- | --- | --- |
-| `ABS` | Runs | 5 value checks |
+| `ABS` | Runs | 8 value checks |
 | `ACOS` | Runs | 1 value check |
 | `ASIN` | Runs | 2 value checks |
 | `ATAN` | Runs | 5 value checks |
@@ -125,7 +125,7 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 
 | Function | Status | Note |
 | --- | --- | --- |
-| `CAST` | Runs | 72 value checks |
+| `CAST` | Runs | 79 value checks |
 | `CONVERT` | Runs | 42 value checks |
 | `PARSE` | Runs | 1 value check |
 | `TRY_CAST` | Runs | 3 value checks |
@@ -137,7 +137,7 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | Function | Status | Note |
 | --- | --- | --- |
 | `CHOOSE` | Runs | 2 value checks |
-| `COALESCE` | Runs | 1 value check |
+| `COALESCE` | Runs | 3 value checks |
 | `GREATEST` | Runs | 5 value checks |
 | `IIF` | Runs | 1 value check |
 | `ISNULL` | Runs | 1 value check |
@@ -219,7 +219,7 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | `LIKE with [ ] ranges` | Runs |  | 4 value checks |
 | `+ on text` | Runs |  | 1 value check |
 | `/ on integers` | Runs |  | 1 value check |
-| `% (modulo)` | Runs |  | 3 value checks |
+| `% (modulo)` | Runs |  | 4 value checks |
 | `CROSS APPLY` | Runs |  | 1 value check |
 | `OUTER APPLY` | Runs |  | 2 value checks |
 | `PIVOT` | Runs |  | 2 value checks |

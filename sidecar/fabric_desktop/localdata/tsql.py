@@ -2280,8 +2280,23 @@ def _tsql_number(node: exp.Expression) -> tuple[int, int, bool] | None:
     """``(precision, scale, is_decimal)`` of a number as T-SQL types it, from the typed copy of the tree; None when
     it isn't a decimal or an integer. sqlglot types ``1.5`` as a float, ``a / b`` of decimals as DuckDB does, and
     ``SUM`` or ``AVG`` of a decimal as its argument, so those are worked out here by T-SQL's rules."""
-    if isinstance(node, (exp.Paren, exp.Neg)):
+    if isinstance(node, (exp.Paren, exp.Neg, exp.Abs)):  # WR-1036: ABS gives its argument's type
         return _tsql_number(node.this)
+    if isinstance(node, exp.Mod):
+        # WR-1036: language-elements/modulo-transact-sql gives % the type of its operands; for decimals that is
+        # decimal(min(p1 - s1, p2 - s2) + max(s1, s2), max(s1, s2))
+        a, b = _tsql_number(node.this), _tsql_number(node.expression)
+        if a is not None and b is not None and (a[2] or b[2]):
+            scale = max(a[1], b[1])
+            return min(min(a[0] - a[1], b[0] - b[1]) + scale, 38), scale, True
+    if isinstance(node, exp.Coalesce) and not node.args.get("is_null"):
+        # WR-1036: COALESCE has the type of highest precedence among its values; decimals and integers meet as
+        # decimal(max(s) + max(p - s), max(s))
+        numbers = [_tsql_number(v) for v in (node.this, *node.expressions)]
+        if numbers and all(n is not None for n in numbers) and any(n[2] for n in numbers if n is not None):
+            known = [n for n in numbers if n is not None]
+            scale = max(n[1] for n in known)
+            return min(scale + max(n[0] - n[1] for n in known), 38), scale, True
     if isinstance(node, exp.Literal) and node.is_number:
         text = node.name.lstrip("-+")
         if "e" in text.lower():

@@ -79,7 +79,24 @@ def test_the_function_rounds_and_cuts_as_tsql():
     assert decimal_exact("*", "-1.25", "0.1", 2) == "-0.13"
     assert decimal_exact("/", "-2", "3", 2) == "-0.66"  # toward zero
     assert decimal_exact("+", None, "1", 2) is None and decimal_exact("/", "1", "0", 2) is None
-    assert decimal_exact("-", "1E+2", "1", 0) == "99"
+
+
+@pytest.mark.parametrize("args", [
+    ("+", "1E+50000000", "0", -50000000),  # an exponent: decimal.Overflow before the bounds (Security pre-read)
+    ("-", "1E+2", "1", 0),  # DuckDB writes a decimal without an exponent
+    ("*", "1.5", "2", 39), ("*", "1.5", "2", -1),  # a scale outside 0..38
+    ("*", "1" * 41, "2", 0),  # past 40 digits
+    ("%", "1", "2", 0), ("*", "1.5", "abc", 0),
+])
+def test_only_what_the_translator_passes_is_worked_out(args):
+    assert decimal_exact(*args) is None
+
+
+@pytest.mark.parametrize("sql", ["SELECT __kf_decimal_exact('*', '1', '2', 0)",
+                                 "SELECT __KF_DECIMAL_EXACT('+', '1', '2', 0)", "SELECT __kf_json_modify('{}')"])
+def test_a_query_cant_call_the_engines_own_functions(sql):
+    with pytest.raises(ValueError, match="is kept for the local engine's own use, so a query can't call it"):
+        translate(sql)
 
 
 def test_every_connection_keep_try_cast_makes_has_it():

@@ -383,12 +383,12 @@ def test_a_like_pattern_that_is_a_number_has_the_like_note():
     assert len(notes) == 1 and notes[0].startswith("A LIKE pattern that isn't written in the query")
 
 
-def test_a_wide_product_whose_size_is_past_the_room_is_worked_out_in_floating_point():
+def test_a_wide_product_whose_size_is_past_the_room_is_worked_out_exactly():
     columns = {"x": "DECIMAL(38,10)", "y": "DECIMAL(10,2)"}
     out = translate("SELECT x * y FROM dbo.t", {"dbo": {"t": columns}})[0][0]
-    assert "ABS(CAST((x) AS DOUBLE)) * ABS(CAST((y) AS DOUBLE)) < 1e25" in out
+    assert "ABS(CAST((x) AS DOUBLE)) * ABS(CAST((y) AS DOUBLE)) < 1e25" in out  # the check that picks the path
     [(value,)] = run_on_t("SELECT x * y FROM dbo.t", columns, "(100000000000000000000, 1000000)")
-    assert abs(value - 10 ** 26) < 10 ** 12  # floating point: about the first 15 digits
+    assert value == 10 ** 26  # WR-1330: exact, to the last digit (it was floating point)
 
 
 def test_regexp_likes_s_flag_is_moved_into_the_pattern():
@@ -591,11 +591,11 @@ def test_text_in_a_list_of_an_int_and_a_float_is_left_to_duckdb():
     assert translate("SELECT 1 FROM dbo.t WHERE s IN (n, f)", columns)[0] == ["SELECT 1 FROM dbo.t WHERE s IN (n, f)"]
 
 
-def test_a_wide_quotient_whose_dividend_is_past_the_room_is_worked_out_in_floating_point():
+def test_a_wide_quotient_whose_dividend_is_past_the_room_is_worked_out_exactly():
     columns = {"x": "DECIMAL(38,0)", "y": "DECIMAL(10,0)"}
     # 2 * 10**32 is past the 10**32 the exact path can move left by 6 places in a HUGEINT
     [(value,)] = run_on_t("SELECT x / y FROM dbo.t", columns, f"({2 * 10 ** 32}, 10)")
-    assert abs(value - 2 * 10 ** 31) < 10 ** 17  # floating point: about the first 15 digits
+    assert value == 2 * 10 ** 31  # WR-1330: exact, to the last digit (it was floating point)
 
 
 def test_left_of_a_column_length_of_0_is_empty():
@@ -664,8 +664,8 @@ def test_a_decimal_avg_in_a_product_has_scale_6_and_precision_38():
     columns = {"dbo": {"t": {"d": "DECIMAL(10,2)"}}}
     # WR-1330: the average is its SUM divided exactly by its COUNT at scale 6, not DuckDB's floating-point AVG
     (text,), _notes = translate("SELECT AVG(d) * 2 FROM dbo.t", columns)
-    assert text.startswith("SELECT CAST(CAST(CASE WHEN (COUNT(d)) = 0 AND NOT (SUM(d)) IS NULL THEN ")
-    assert text.endswith(" AS DECIMAL(38, 6)) END AS DECIMAL(38, 6)) * 2 AS DECIMAL(38, 6)) FROM dbo.t")
+    assert text.startswith("SELECT CAST(CAST(LIST_TRANSFORM([STRUCT_PACK(a := SUM(d), b := COUNT(d))], ")  # read once
+    assert text.endswith(" AS DECIMAL(38, 6)) * 2 AS DECIMAL(38, 6)) FROM dbo.t")
     assert "AVG(" not in text
 
 

@@ -142,8 +142,8 @@ def test_a_negated_int_divided_by_a_float_keeps_the_float():
     assert one("SELECT -(id / f) FROM dbo.t")[0] == (
         "SELECT -(LIST_TRANSFORM([CASE WHEN (f) = 0 AND NOT (id) IS NULL THEN ERROR('Divide by zero error "
         "encountered.') ELSE (id) / (f) END], LAMBDA kf_float : CASE WHEN ISINF(kf_float) OR ISNAN(kf_float) THEN "
-        "CAST(ERROR('Arithmetic overflow error converting expression to data type float.') AS DOUBLE) ELSE kf_float "
-        "END)[1]) FROM dbo.t")
+        "ERROR('Arithmetic overflow error converting expression to data type float.') ELSE kf_float END)[1]) "
+        "FROM dbo.t")
 
 
 def test_a_distinct_star_that_cant_be_expanded_gives_no_grouping_note():

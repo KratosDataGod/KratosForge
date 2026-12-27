@@ -1,0 +1,65 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E07",
+  "version": 1,
+  "status": "draft",
+  "title": "Streaming as scheduled runs: availableNow, checkpoints and reruns",
+  "objectives": ["2.1"],
+  "objective_text": "Run a Structured Streaming query as an incremental batch with trigger(availableNow=True), and use its checkpoint so each run takes only new data and a rerun takes nothing twice.",
+  "scenario": "Marketing wants silver.clicks refreshed every hour, but nobody wants a cluster running all day for it. The team will schedule a job that starts, takes the clicks that arrived since the last run, writes them and stops. The last attempt read the whole bronze table each hour and appended it, so the hourly report counted every early click again and again.",
+  "difficulty": 2,
+  "minutes": 25,
+  "mode": "challenge",
+  "class": "local_verified",
+  "adapter": "pyspark_lab",
+  "engine_label": "DuckDB's PySpark API on this PC (not Apache Spark), with streams run as availableNow",
+  "setup": "setup.sql",
+  "starter": "starter.py",
+  "lesson": "lesson.md",
+  "datasets": [
+    {"name": "bronze.clicks", "rows": 4, "size": "small", "seeded": "fixed values in setup.sql"},
+    {"name": "landing.clicks_late", "rows": 3, "size": "small", "seeded": "fixed values in setup.sql; the starter appends them to bronze between the two runs"}
+  ],
+  "starting_environment": "A Delta table bronze.clicks (4 clicks), the late batch in landing.clicks_late (3 clicks), and a starter answer.py that plays two scheduled runs with the late batch arriving in between.",
+  "required": [
+    "run_silver reads bronze.clicks with spark.readStream and writes silver.clicks with trigger(availableNow=True).",
+    "Its checkpoint folder is the same on every run, so each run takes only the clicks that arrived since the last.",
+    "Drop clicks whose user_agent contains bot in any case; keep clicks with no user_agent.",
+    "silver.clicks has click_id, user_id, page, clicked_at. Running the whole script again changes nothing."
+  ],
+  "expected": {"description": "silver.clicks has clicks 1, 3, 4, 5 and 7, once each."},
+  "verifies": [
+    "Your stream takes each click once across two runs with new data in between, filters crawlers and keeps clicks with no user agent, on the exercise data and on rows you haven't seen, on this PC.",
+    "Running the whole script again leaves silver.clicks as it was."
+  ],
+  "does_not_verify": [
+    "That you used a stream. A batch job that overwrites silver.clicks from all of bronze gives the same rows here; it just rereads everything each hour.",
+    "Other triggers. Every stream on this PC runs as availableNow, so processingTime or the deprecated Trigger.Once also take what has arrived and stop here. On Databricks, the default trigger keeps the query running.",
+    "Batch sizes. On Databricks, availableNow may split the backlog into several micro-batches (maxBytesPerTrigger, maxFilesPerTrigger); here it takes everything in one.",
+    "It doesn't run on Apache Spark or in a Databricks workspace, and the checkpoint's files are this lab's own, not Spark's."
+  ],
+  "validation": [
+    {"kind": "result_matches", "table": "silver.clicks", "data": "practice", "weight": 2, "required": true},
+    {"kind": "result_matches", "table": "silver.clicks", "data": "hidden", "weight": 2, "required": true},
+    {"kind": "table_shape", "table": "silver.clicks", "columns": {"click_id": "", "user_id": "", "page": "", "clicked_at": ""},
+     "unique": ["click_id"], "not_null": ["click_id"], "weight": 1, "required": true},
+    {"kind": "idempotent", "table": "silver.clicks", "weight": 1, "required": true,
+     "fail": "Running the script again changed silver.clicks. A stream with the same checkpoint folder takes nothing it has already taken."}
+  ],
+  "hints": [
+    "spark.readStream.table(\"bronze.clicks\") gives a streaming DataFrame; transform it like any other.",
+    "F.lower(F.col(\"user_agent\")).contains(\"bot\") catches Googlebot and AhrefsBot. For a NULL user_agent it is NULL, and a filter drops NULL: add F.col(\"user_agent\").isNull() | ...",
+    ".writeStream.option(\"checkpointLocation\", \"Files/checkpoints/silver_clicks\").trigger(availableNow=True).toTable(\"silver.clicks\")",
+    "The checkpoint is where the query remembers how far it got. A folder name with a run id or hour in it starts from scratch every run."
+  ],
+  "explanation": "Structured Streaming with trigger(availableNow=True) processes all the data available when the run starts and then stops, so a scheduled job gets incremental processing without a cluster running between runs; Databricks recommends it over the deprecated Trigger.Once for incremental batch work. What makes it incremental is the checkpoint: the query records there which source versions or files it has processed, and the next run with the same checkpointLocation starts after them. A checkpoint folder that changes each run, or a batch read that appends, reads the early clicks again and doubles them. The filter has to keep NULL user agents explicitly, because a condition that is NULL drops the row.",
+  "troubleshooting": [
+    "Clicks 1, 3 and 4 appear twice: the second run reread bronze. Keep one checkpoint folder for every run, and read with readStream.",
+    "Click 6 (AhrefsBot) is in silver: compare in lower case.",
+    "Click 3 is missing: its user_agent is NULL, and the filter dropped it.",
+    "The run says to set checkpointLocation: a stream to a table needs one so it knows where it got to."
+  ],
+  "remediation": ["https://docs.databricks.com/aws/en/structured-streaming/triggers"],
+  "reset": "Reset rebuilds bronze.clicks and landing.clicks_late from setup.sql, removes silver.clicks and the checkpoints, and puts the starter back.",
+  "cleanup": "Everything lives in this exercise's folder on this PC; Reset or removing the exercise deletes it. Nothing is created in any workspace."
+}

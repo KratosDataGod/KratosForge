@@ -132,6 +132,8 @@ Put the command in place of `--help`, for example `... kratosforge.cmd clean-loc
    .\uninstall-kratosforge.ps1 -RemoveData -RemoveAuditTrail # deletes the whole folder, audit trail included
    ```
 
+   `-RemoveData` can't be undone. To keep your notebooks, Settings and Academy progress, [make a backup](backup.md) first and save it outside that folder.
+
    `-RemoveData` keeps the audit trails (`audit` and `integrations\audit` in that folder), because your organization may have to keep them. Ship or copy them first if they must outlive the PC, then add `-RemoveAuditTrail`.
 
    Add `-WhatIf` to see what it would remove, and `-AppPath <path to kratosforge.exe>` to delete a copy you placed yourself.

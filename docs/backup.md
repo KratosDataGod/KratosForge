@@ -1,6 +1,6 @@
 # Back up and restore
 
-KratosForge keeps some things only on your PC: notebooks you haven't published, Settings, schedules on this PC, run history, proof receipts and the workloads and incidents database. If the PC is lost or replaced, those go with it. A backup is one zip you can keep somewhere safe and restore on any PC.
+KratosForge keeps some things only on your PC: notebooks you haven't published, Settings, schedules on this PC, run history, proof receipts, Academy progress and practice exam results, and the workloads and incidents database. If the PC is lost or replaced, those go with it. A backup is one zip you can keep somewhere safe and restore on any PC.
 
 Your tables in OneLake, and anything you published to Fabric, aren't part of it. They stay in Fabric. A metadata project folder is also not included; keep it in Git.
 
@@ -55,7 +55,7 @@ For a [headless agent](agent.md), add `--agent-home <its FABRIC_DESKTOP_HOME>` t
 
 A restore with `--yes` adds two lines to this PC's audit log, one naming the backup file before any file changes and one with how the restore ended, and it changes nothing when the first line can't be written. Restore leaves the audit trails as they are. A restore adds and replaces files. It writes and checks every file against the backup before it replaces any, so a restore that stops part way leaves the folder as it was. Those files and the copies of what they replace are flushed to disk before the first swap. Every file it replaces is copied first to `%LOCALAPPDATA%\FabricDesktop\restore-safety\<date>-<time>`, so you can put any of them back by hand. The copies of the newest five restores are kept; a restore that works deletes older ones. A replaced database's `-wal`, `-shm` and `-journal` files are moved there too, beside the database's copy: left in place, they would bring back changes made after the backup. To undo, put the database and those files back together.
 
-These commands are covered by automated tests but haven't been run on a Windows PC yet.
+Automated tests run these commands as their own processes on Windows, backup then restore, including a restore refused while a database is open and the line above that finds the engine's Python. They haven't yet been run by hand on a PC with a real install.
 
 ## On a new PC
 

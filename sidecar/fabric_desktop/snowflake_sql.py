@@ -143,9 +143,10 @@ SFD_TZ = _n("SFD-002", "TIMESTAMP_TZ loses its offset",
             "SFX-074, SFN-071).",
             "Compare instants, not offsets.", f"{_DOCS}/data-types-datetime")
 SFD_DIV = _n("SFD-003", "Division returns DOUBLE",
-             "DuckDB returns DOUBLE for / of a value whose type the statement doesn't show (a column), where "
-             "Snowflake returns NUMBER with its own scale rules. Division of numbers written in the query and of "
-             "casts to NUMBER gives Snowflake's NUMBER (SFX-035).",
+             "DuckDB returns DOUBLE for / of a value whose type the statement doesn't show (a function's result, "
+             "or a column of a table this session didn't make or can't see), where Snowflake returns NUMBER with "
+             "its own scale rules. Division of numbers written in the query, of casts to NUMBER and of NUMBER "
+             "columns of tables the session knows gives Snowflake's NUMBER (SFX-035).",
              "Round or cast the result where scale matters; use DIV0 where a zero divisor is expected.",
              f"{_DOCS}/operators-arithmetic")
 SFD_LTZ = _n("SFD-004", "Local time zone is this PC's",
@@ -4388,7 +4389,10 @@ def _fixed(node: exp.Expr | None) -> tuple[int, int] | None:
     """The NUMBER(precision, scale) Snowflake gives ``node``, when the statement shows it: a number written in
     the query, a cast to NUMBER or a whole-number type, and +, -, * and / of those, by the rules of
     https://docs.snowflake.com/en/sql-reference/operators-arithmetic ("Scale and precision in arithmetic
-    operations"). None for anything else (a column, a FLOAT, a function)."""
+    operations"). A NUMBER column of a table the session knows counts too (WR-1172). None for anything else (a
+    column of unknown type, a FLOAT, a function)."""
+    if isinstance(node, exp.Column):
+        return node.meta.get(_NUMBER_SHAPE)
     if isinstance(node, exp.Literal):
         if node.is_string or not re.fullmatch(r"\d+(\.\d*)?|\.\d+", node.name):
             return None
@@ -4761,7 +4765,7 @@ def _column_kind(kind: object) -> str:
         return _DATE_KIND
     if isinstance(kind, exp.DataType) and kind.this == exp.DataType.Type.ARRAY and not kind.expressions:
         return _ARRAY_KIND
-    shape = _decimal_shape(kind)
+    shape = (38, 0) if isinstance(kind, exp.DataType) and kind.this in _WHOLE_RANGES else _decimal_shape(kind)
     if shape is not None:  # WR-1171: NUMBER(p, s), so a branch beside a decimal keeps its scale
         return f"NUMBER({shape[0]},{shape[1]})"
     return _OTHER_KIND
@@ -4857,28 +4861,9 @@ _NUMBER_SHAPE = "sf_number_shape"
 
 
 def _number_shape_of(node: exp.Expression) -> tuple[int, int] | None:
-    """(precision, scale) of a NUMBER value it is plain to see: a NUMBER column of a known table, a cast to
-    NUMBER(p, s), or a number literal (1.25 is NUMBER(3, 2)); else None."""
-    while isinstance(node, exp.Paren):
-        node = node.this
-    if isinstance(node, exp.Column):
-        return node.meta.get(_NUMBER_SHAPE)
-    if isinstance(node, (exp.Cast, exp.TryCast)):
-        return _decimal_shape(node.to)
-    if isinstance(node, (exp.Add, exp.Sub, exp.Mul)):  # Snowflake's rules for + - * of NUMBERs, to 38 digits
-        left, right = _number_shape_of(node.this), _number_shape_of(node.expression)
-        if left is None or right is None:
-            return None
-        if isinstance(node, exp.Mul):
-            return min(left[0] + right[0], 38), min(left[1] + right[1], 37)
-        scale = max(left[1], right[1])
-        return min(max(left[0] - left[1], right[0] - right[1]) + scale + 1, 38), scale
-    if isinstance(node, exp.Neg):
-        node = node.this
-    if isinstance(node, exp.Literal) and not node.is_string and node.name.replace(".", "", 1).isdigit():
-        whole, _, fraction = node.name.partition(".")
-        return max(len(whole.lstrip("0")) + len(fraction), 1), len(fraction)
-    return None
+    """(precision, scale) of a NUMBER value it is plain to see (see _fixed): a NUMBER column of a known table, a
+    cast to NUMBER(p, s), a number literal (1.25 is NUMBER(3, 2)), or arithmetic of those; else None."""
+    return _fixed(node)
 
 
 def _branches(node: exp.Expression) -> list[exp.Expression]:
@@ -4986,6 +4971,8 @@ def _catalog_kind(data_type: str) -> str:
     (WR-1171), else OTHER."""
     if data_type == "TIMESTAMP WITH TIME ZONE":
         return _ZONED_KIND
+    if data_type in ("TINYINT", "SMALLINT", "INTEGER", "BIGINT", "HUGEINT"):
+        return "NUMBER(38,0)"  # every Snowflake whole number is NUMBER(38, 0)
     decimal = _DECIMAL_TEXT.fullmatch(data_type)
     return f"NUMBER({decimal[1]},{decimal[2]})" if decimal else _OTHER_KIND
 

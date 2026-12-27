@@ -5,6 +5,8 @@ WR-1171: a NUMBER(38, 0) value (a plain NUMBER column) beside a decimal in CASE,
 LEAST or a UNION keeps the decimal's scale. DuckDB's common type of DECIMAL(38, 0) and DECIMAL(10, 2) has no
 room for it, so COALESCE(k, d) gave 1 for 1.25.
 
+WR-1172: / of NUMBER columns of a known table is Snowflake's fixed-point NUMBER, not a DOUBLE.
+
 WR-1174: FLOOR and CEIL keep their input's type. DuckDB's FLOOR of a whole number is a DOUBLE, so
 FLOOR(9007199254740993) lost its last digit and arithmetic after it went floating point."""
 
@@ -105,3 +107,38 @@ def test_a_whole_number_beside_a_decimal_keeps_the_scale(table, code: str, want:
 def test_the_session_catalog_gives_number_kinds(table) -> None:
     con, _ = table
     assert dict(sf.session_tables(con)[("main", "t")])["d"] == "NUMBER(10,2)"
+
+
+_DIVIDE = ("CREATE TEMP TABLE q (n NUMBER, d NUMBER(10,2), b NUMBER(38,2), i INT, z NUMBER); "
+           "INSERT INTO q VALUES (1, 2.00, 123456789012345678901234.56, 7, 0);")
+
+
+@pytest.fixture(scope="module")
+def divide() -> tuple[duckdb.DuckDBPyConnection, dict]:
+    con = duckdb.connect()
+    snowflake_udf.register(con)
+    made = sf.translate(_DIVIDE)
+    con.execute(made.duckdb_sql)
+    return con, dict(made.tables)
+
+
+@pytest.mark.parametrize("code, want", [
+    ("SELECT n / 3 FROM q", Decimal("0.333333")),
+    ("SELECT (n / 3) * 3 FROM q", Decimal("0.999999")),
+    ("SELECT n / 3 = 0.333333 FROM q", True),
+    ("SELECT b / d FROM q", Decimal("61728394506172839450617.28000000")),
+    ("SELECT i / 2 FROM q", Decimal("3.500000")),
+    ("SELECT n / d / 3 FROM q", Decimal("0.166666666667")),
+    ("SELECT DIV0(n, z) FROM q", Decimal("0.000000")),
+])
+def test_number_columns_divide_as_number(divide, code: str, want: object) -> None:
+    con, tables = divide
+    translation = sf.translate(code, tables=tables)
+    assert translation.runnable, translation.first_refusal()
+    assert con.execute(translation.duckdb_sql).fetchall() == [(want,)]
+
+
+def test_number_column_division_by_zero_stops(divide) -> None:
+    con, tables = divide
+    with pytest.raises(duckdb.Error, match="Division by zero"):
+        con.execute(sf.translate("SELECT n / z FROM q", tables=tables).duckdb_sql).fetchall()

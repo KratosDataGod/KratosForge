@@ -1041,6 +1041,24 @@ def _empty_match(pattern: str) -> bool:
 _EMPTY_TEXT_PARTS = "CASE WHEN fj_arg0 = '' THEN [''] ELSE {chars} END"
 
 
+# A pattern anchored at the start ('^a') matches only there in Java, so Spark splits off at most one part; DuckDB
+# 1.5's split matched it again at each part's start, splitting 'aaa' at every character (WR-1309).
+_SPLIT_AT_START = ("CASE WHEN fj_arg0 IS NULL OR fj_arg1 IS NULL THEN NULL WHEN REGEXP_MATCHES(fj_arg0, fj_arg1) "
+                   "THEN ['', SUBSTRING(fj_arg0, LENGTH(REGEXP_EXTRACT(fj_arg0, fj_arg1)) + 1)] ELSE [fj_arg0] END")
+
+
+def _start_anchored(pattern: exp.Expression) -> bool:
+    """A pattern written as text that can match only at the text's start: a leading ^, with no | or flags."""
+    return (isinstance(pattern, exp.Literal) and pattern.is_string and pattern.this.startswith("^")
+            and "|" not in pattern.this and "(?" not in pattern.this)
+
+
+def _limit_at_most_zero(limit: exp.Expression) -> bool:
+    if isinstance(limit, exp.Neg) and isinstance(limit.this, exp.Literal) and not limit.this.is_string:
+        return True
+    return isinstance(limit, exp.Literal) and not limit.is_string and limit.this.lstrip("-").isdigit() and int(limit.this) <= 0
+
+
 def _split(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression | None:
     """split(str, regex, limit), as Spark's: with a limit above 0, at most that many parts, the last holding
     the rest of the text (as spark_compat.split); 0 or less splits at every match."""
@@ -1051,6 +1069,8 @@ def _split(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression |
                          "nothing ran: Java and this PC split around an empty match differently. Use a pattern that "
                          "always matches a character, or run the cell in Fabric.")
     limit = node.args.get("limit")
+    if _start_anchored(pattern) and (limit is None or _limit_at_most_zero(limit)):
+        return _with_args(_SPLIT_AT_START, [node.this, pattern])
     if limit is None:
         if isinstance(pattern, exp.Literal) and pattern.is_string and pattern.this == "":
             return _read_once(_EMPTY_TEXT_PARTS.format(chars="STRING_SPLIT(fj_arg0, '')"), [node.this])

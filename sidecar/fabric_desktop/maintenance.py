@@ -214,20 +214,27 @@ def health(uri: str, options: dict[str, str] | None = None, local: bool = False,
             "status": "needs_maintenance" if advice else "healthy"}
 
 
+def _deletion_vectors(table: Any) -> bool:
+    """Whether the table may have rows deleted through deletion vectors: num_records counts a file's rows
+    as written, and delta-rs's add actions don't say which files a vector marks (reading the vectors
+    would open more files), so a table whose protocol allows them gets no row count rather than a high one."""
+    try:
+        protocol = table.protocol()
+    except Exception as exc:  # noqa: BLE001 - unknown: no count rather than a wrong one
+        _log.info("The table's protocol couldn't be read for its row count: %s", exc)
+        return True
+    return "deletionVectors" in (getattr(protocol, "reader_features", None) or [])
+
+
 def _shape(table: DeltaTable, actions: Any) -> tuple[int | None, str | None, int | None]:
-    """The table's row count from its files' stats (None when any file has none, or has deleted rows
-    marked in a deletion vector), and a fingerprint
+    """The table's row count from its files' stats (None when any file has none, or the table allows
+    deletion vectors), and a fingerprint
     of its columns (names in any case and order, with their types), to tell copies of a table apart
     from tables that only share a name. Read from the log already loaded: no data file is opened."""
     rows: int | None = 0
     if actions.num_rows:
-        names = list(getattr(actions, "column_names", ()))
-        counts = actions.column("num_records").to_pylist() if "num_records" in names else [None]
-        # num_records counts a file's rows as written; a deletion vector hides some of them since, so the count
-        # would be too high: no count rather than a wrong one
-        deleted = any(v is not None for n in names if n.startswith("deletion_vector")
-                      for v in actions.column(n).to_pylist())
-        rows = None if deleted or any(c is None for c in counts) else int(sum(counts))
+        counts = actions.column("num_records").to_pylist() if "num_records" in getattr(actions, "column_names", ()) else [None]
+        rows = None if _deletion_vectors(table) or any(c is None for c in counts) else int(sum(counts))
     try:
         fields = json.loads(table.schema().to_json()).get("fields") or []
     except (ValueError, AttributeError) as exc:

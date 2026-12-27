@@ -1272,15 +1272,12 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
     for node, info in reversed(pairs):  # WR-275, inner first, before a rewrite around a value copies it
         if _text_or_number_date(node, info):
             done.add(id(node))
-<<<<<<< HEAD
     for node, info in reversed(pairs):  # WR-1035: before the decimal arithmetic around it copies it as written
         if id(node) not in done and isinstance(node, exp.Div) and _integer_division(node, info):
             done.add(id(node))
-=======
     for node, info in reversed(pairs):  # WR-1039: a decimal's cut to an integer, before arithmetic around it copies it
         if isinstance(node, (exp.Cast, exp.TryCast)) and id(node) not in done:
             _cut_decimal(node, info)
->>>>>>> origin/claude/project-thread-yy70u9-wr1039
     # Decimal arithmetic first, and inner before outer: a rewrite copies its operands, which by then carry theirs.
     for node, info in reversed(pairs):
         if isinstance(node, tuple(_DECIMAL_OPS)) and (sides := _decimal_operands(info)) is not None:
@@ -1777,7 +1774,6 @@ def _by_zero(node: exp.Expression, op: str) -> None:
     _fill_in(node, f"CASE WHEN (__b) = 0 AND (__a) IS NOT NULL THEN error('{_BY_ZERO}') ELSE (__a) {op} (__b) END")
 
 
-<<<<<<< HEAD
 def _integer_division(node: exp.Expression, info: exp.Expression) -> bool:
     """WR-1035: ``a / b`` of two integers divided as integers, cut toward zero, as T-SQL divides them, and whether it
     was. A side written as text ('2') meets the integer as an integer, since text ranks below every number
@@ -1802,7 +1798,8 @@ def _integer_division(node: exp.Expression, info: exp.Expression) -> bool:
     if wider:  # an integer for the rewrite around it, as T-SQL gives (WR-711)
         info.type = max(wider, key=lambda k: _INT_RANK.index(k.this)).copy()
     return True
-=======
+
+
 _FLOAT_OPS = (exp.Add, exp.Sub, exp.Mul, exp.Div, exp.Pow, exp.Exp, exp.Sum)
 _FLOAT_TYPES = {exp.DataType.Type.DOUBLE, exp.DataType.Type.FLOAT}
 _INVALID_FLOAT = "An invalid floating point operation occurred."
@@ -1815,7 +1812,11 @@ def _float_result(node: exp.Expression, info: exp.Expression) -> bool:
     up = info.parent
     while isinstance(up, exp.Paren):
         up = up.parent
-    return (isinstance(node, _FLOAT_OPS) and _is(info.type, _FLOAT_TYPES) and _tsql_number(info) is None
+    def floaty(typed: exp.Expression) -> bool:
+        return _is(typed.type, _FLOAT_TYPES) and _tsql_number(typed) is None
+
+    return (isinstance(node, _FLOAT_OPS) and floaty(info)
+            and (not isinstance(info, exp.Binary) or floaty(info.this) or floaty(info.expression))
             and not (isinstance(node, exp.Sum) and isinstance(node.parent, exp.Window))
             and not (isinstance(node, exp.Pow) and not _is(info.this.type, _FLOAT_TYPES))
             and not isinstance(up, exp.Mod))
@@ -1869,7 +1870,6 @@ def _finite_text(node: exp.Expression, source: exp.DataType | None) -> None:
     name = "real" if to.this == exp.DataType.Type.FLOAT else "float"
     _finite(node, exp.Null() if isinstance(node, exp.TryCast) else exp.func(
         "ERROR", exp.Literal.string(f"Error converting data type varchar to {name}.")))
->>>>>>> origin/claude/project-thread-yy70u9-wr1038
 
 
 _OVERFLOW = "Arithmetic overflow error converting expression to data type {kind}."
@@ -2389,7 +2389,6 @@ def _tsql_number(node: exp.Expression) -> tuple[int, int, bool] | None:
     ``SUM`` or ``AVG`` of a decimal as its argument, so those are worked out here by T-SQL's rules."""
     if isinstance(node, (exp.Paren, exp.Neg, exp.Abs)):  # WR-1036: ABS gives its argument's type
         return _tsql_number(node.this)
-<<<<<<< HEAD
     if isinstance(node, exp.Mod):
         # WR-1036: language-elements/modulo-transact-sql gives % the type of its operands; for decimals that is
         # decimal(min(p1 - s1, p2 - s2) + max(s1, s2), max(s1, s2))
@@ -2405,7 +2404,6 @@ def _tsql_number(node: exp.Expression) -> tuple[int, int, bool] | None:
             known = [n for n in numbers if n is not None]
             scale = max(n[1] for n in known)
             return min(scale + max(n[0] - n[1] for n in known), 38), scale, True
-=======
     if isinstance(node, (exp.Ceil, exp.Floor, exp.Round)) and not node.args.get("decimals" if isinstance(
             node, (exp.Ceil, exp.Floor)) else "truncate"):
         # WR-1039: CEILING, FLOOR and ROUND give their argument's type (functions/ceiling-transact-sql,
@@ -2414,7 +2412,6 @@ def _tsql_number(node: exp.Expression) -> tuple[int, int, bool] | None:
         if inner is not None and not isinstance(node, exp.Round):
             return inner[0], 0, inner[2]
         return inner
->>>>>>> origin/claude/project-thread-yy70u9-wr1039
     if isinstance(node, exp.Literal) and node.is_number:
         text = node.name.lstrip("-+")
         if "e" in text.lower():
@@ -2677,7 +2674,6 @@ def _empty_text(node: exp.Expression, source: exp.DataType | None) -> None:
     node.set("this", _once([value], build))
 
 
-<<<<<<< HEAD
 def _no_exponent_decimal(node: exp.Expression, source: exp.DataType | None) -> None:
     """WR-1037: text in scientific notation ('1e3') doesn't convert to a decimal in T-SQL, which converts it only to a
     float or real: CAST and CONVERT stop with error 8114, and TRY_CAST and TRY_CONVERT give NULL. DuckDB read it as
@@ -2701,7 +2697,8 @@ def _no_exponent_decimal(node: exp.Expression, source: exp.DataType | None) -> N
         return exp.Case(ifs=[exp.If(this=exponent, true=other.copy())], default=v.copy())
 
     node.set("this", _once([value], build))
-=======
+
+
 def _numeric(typed: exp.Expression) -> bool:
     """Whether ``typed`` is a number: by sqlglot's type, or by T-SQL's rules where sqlglot can't tell (WR-1039:
     sqlglot types CEILING and FLOOR of a decimal, and arithmetic on them, as unknown)."""
@@ -2720,7 +2717,6 @@ def _cut_decimal(node: exp.Expression, info: exp.Expression) -> bool:
     node.set("this", exp.Trunc(this=node.this))
     node.meta["kf_cut"] = True
     return True
->>>>>>> origin/claude/project-thread-yy70u9-wr1039
 
 
 def _truncated(node: exp.Expression, source: exp.DataType | None) -> None:

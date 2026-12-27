@@ -3,7 +3,7 @@
 WR-1088: a TINYINT or SMALLINT beside an int literal kept the small type, as DuckDB sizes the literal to the other
 side: CAST(1 AS TINYINT) + 1 was a tinyint and CAST(127 AS TINYINT) * 3 stopped with DuckDB's overflow, where
 Spark's int literal makes the sum an int (381). Spark SQL widened already, except inside try_add and in a filter,
-where its sums don't wrap around.
+where its sums don't wrap around, and in %, where CAST(1 AS TINYINT) % 2 was a tinyint.
 
 WR-1210: Databricks SQL's datediff(end, start) was a bigint (Spark's is an int): the Databricks dialect reads it
 with a DAY unit, which the int cast skipped.
@@ -131,3 +131,22 @@ def test_widened_sums_grow_linearly(databricks):
         return len(statement.sql("duckdb"))
     step = size(16) - size(8)
     assert size(32) - size(16) <= 2 * step + 64
+
+
+@BOTH
+@pytest.mark.parametrize("code, want", [
+    ("typeof(CAST(1 AS TINYINT) % 2), CAST(7 AS TINYINT) % 2, CAST(-7 AS TINYINT) % 3", ["int", "1", "-1"]),
+    ("typeof(CAST(i AS TINYINT) % 4), CAST(i AS TINYINT) % 4, typeof(i % CAST(4 AS TINYINT)), i % CAST(4 AS TINYINT)",
+     ["int", "3", "int", "3"]),
+    ("typeof(CAST(i AS TINYINT) % CAST(4 AS TINYINT)), typeof(CAST(i AS TINYINT) % 4L), CAST(i AS TINYINT) % 4L",
+     ["tinyint", "bigint", "3"]),
+    ("typeof(pmod(CAST(7 AS TINYINT), 2)), pmod(CAST(-7 AS TINYINT), 3), typeof(mod(CAST(7 AS TINYINT), 2))",
+     ["int", "2", "int"]),
+])
+def test_small_int_remainder_by_an_int_is_an_int(session, code, want, dialect):
+    assert _row(session, code, dialect) == want
+
+
+def test_spark_sql_small_int_remainder_by_zero_is_null(session):
+    assert _row(session, "CAST(7 AS TINYINT) % 0, CAST(7 AS SMALLINT) % CAST(0 AS INT), "
+                         "typeof(CAST(7 AS SMALLINT) % 0)", "spark") == [None, None, "int"]

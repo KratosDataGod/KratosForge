@@ -215,6 +215,8 @@ def _cell(source: str, scheduled: bool, counts: dict[str, list[tuple[int, int]]]
             yield "NB006", star.span()
         if first.startswith("%%sql"):
             yield from (("NB020", _line_of(source, at)) for at in _short_vacuums(source))
+            if not dynamic and (whole := _whole_insert_overwrite(source)):
+                yield "NB007", whole.span()
         return
     try:
         tree = ast.parse(_without_magics(source))
@@ -312,12 +314,16 @@ def _python(tree: ast.AST, source: str, scheduled: bool, counts: dict[str, list[
                 yield "NB006", node
             if any(True for _ in _short_vacuums(_sql_text(node.args[0]) or "")):
                 yield "NB020", node
+            if not dynamic and _whole_insert_overwrite(_sql_text(node.args[0]) or ""):
+                yield "NB007", node
         elif (_is_udf(node) and id(node) not in decorators) or (name == "register" and "udf" in _chain(node) and len(node.args) >= 2):
             yield "NB018", node
         elif name == "vacuum" and _short_hours(node):
             yield "NB020", node
-        elif name in {"saveAsTable", "save"} and _overwrites(node) and not _filtered(node, dynamic):
+        elif name in {"saveAsTable", "save", "insertInto"} and _overwrites(node) and not _filtered(node, dynamic):
             yield "NB007", node
+        elif name in {"createOrReplace", "replace"} and "writeTo" in chain:
+            yield "NB007", node  # df.writeTo("t").createOrReplace(): the table is made again from the DataFrame
         elif name == "count" and not node.args and isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name):
             counts.setdefault(node.func.value.id, []).append((n, node.lineno))
 
@@ -444,7 +450,20 @@ def _format(call: ast.Call) -> str:
     return ""
 
 
+# INSERT OVERWRITE [TABLE] name with no PARTITION (...) after it: the whole table is replaced.
+_INSERT_OVERWRITE = re.compile(r"(?is)\binsert\s+overwrite\s+(?:table\s+)?[\w.`\[\]]+\s*(?!partition\b)\S")
+
+
+def _whole_insert_overwrite(sql: str) -> re.Match[str] | None:
+    """The first INSERT OVERWRITE of a whole table, outside comments and quoted text (blanked to the same
+    length, so the match's span is the source's)."""
+    return _INSERT_OVERWRITE.search(_SQL_NOISE.sub(lambda m: re.sub(r"[^\n]", " ", m.group()), sql))
+
+
 def _overwrites(call: ast.Call) -> bool:
+    if _called(call) == "insertInto" and any(k.arg == "overwrite" and isinstance(k.value, ast.Constant) and k.value.value is True
+                                              for k in call.keywords):
+        return True
     for c in _chain_calls(call):
         if _called(c) == "mode" and any(s.lower() == "overwrite" for s in _str_args(c)):
             return True

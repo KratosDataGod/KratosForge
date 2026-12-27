@@ -177,3 +177,22 @@ def test_dm002_key_names(column, expected):
 ])
 def test_nb007_partition_by_needs_dynamic_mode(cells, expected):
     assert [f["rule_id"] for f in np_.check(cells)["findings"]] == expected
+
+
+# WR-1278: NB007: insertInto with overwrite, writeTo(...).createOrReplace() and a SQL INSERT OVERWRITE with no
+# PARTITION also replace the whole table.
+@pytest.mark.parametrize("source, expected", [
+    ('df.write.mode("overwrite").insertInto("t")', ["NB007"]),
+    ('df.write.insertInto("t", overwrite=True)', ["NB007"]),
+    ('df.write.insertInto("t")', []),
+    ('df.writeTo("t").createOrReplace()', ["NB007"]),
+    ('df.writeTo("t").overwritePartitions()', []),
+    ('name = name.replace("a", "b")', []),
+    ('spark.sql("INSERT OVERWRITE TABLE t SELECT a FROM s")', ["NB007"]),
+    ('%%sql\nINSERT OVERWRITE t SELECT a FROM s', ["NB007"]),
+    ("%%sql\nINSERT OVERWRITE t PARTITION (d = '2026-01-01') SELECT a FROM s", []),
+    ('spark.conf.set("spark.sql.sources.partitionOverwriteMode", "dynamic")\nspark.sql("INSERT OVERWRITE t SELECT a FROM s")', []),
+    ('%%sql\n-- INSERT OVERWRITE t was the old way\nINSERT INTO t SELECT a FROM s', []),
+])
+def test_nb007_other_whole_table_overwrites(source, expected):
+    assert nb(source) == expected

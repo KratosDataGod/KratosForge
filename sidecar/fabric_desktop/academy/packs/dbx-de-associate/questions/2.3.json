@@ -447,7 +447,7 @@
       "options": [
         {
           "id": "a",
-          "text": "It runs forever, checking for new files every minute and writing them to a Unity Catalog table"
+          "text": "It runs continuously, checking for new files every minute and writing them to a Unity Catalog table until stopped"
         },
         {
           "id": "b",
@@ -455,11 +455,11 @@
         },
         {
           "id": "c",
-          "text": "It fails, because the schema location and the checkpoint location cannot be the same path"
+          "text": "It fails at start, because the schema location and the checkpoint location are not allowed to be the same path"
         },
         {
           "id": "d",
-          "text": "It reloads every file in the landing folder on each run, because availableNow ignores the checkpoint"
+          "text": "It reloads every file in the landing folder on each run, because the availableNow trigger ignores the checkpoint"
         }
       ],
       "answer": [

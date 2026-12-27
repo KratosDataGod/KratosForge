@@ -156,6 +156,320 @@
       "version": 1,
       "status": "live",
       "reviewed": "2026-11-03"
+    },
+    {
+      "id": "3.2-q6",
+      "type": "single",
+      "stem": "A data engineer needs the customers who have placed at least one order, with only the customer columns and one row per customer. Which join fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`customers LEFT SEMI JOIN orders ON customers.id = orders.customer_id`"
+        },
+        {
+          "id": "b",
+          "text": "`customers INNER JOIN orders ON customers.id = orders.customer_id`"
+        },
+        {
+          "id": "c",
+          "text": "`customers LEFT ANTI JOIN orders ON customers.id = orders.customer_id`"
+        },
+        {
+          "id": "d",
+          "text": "`customers CROSS JOIN orders`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A semi join returns the left-side rows that have a match on the right and returns no right-side columns. An inner join would repeat a customer once per order and add order columns.",
+      "source": "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-join",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.2-q7",
+      "type": "single",
+      "stem": "Marketing wants the customers who have never placed an order. Which SQL returns exactly those customers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`SELECT * FROM customers LEFT SEMI JOIN orders ON customers.id = orders.customer_id`"
+        },
+        {
+          "id": "b",
+          "text": "`SELECT * FROM customers LEFT ANTI JOIN orders ON customers.id = orders.customer_id`"
+        },
+        {
+          "id": "c",
+          "text": "`SELECT * FROM customers RIGHT JOIN orders ON customers.id = orders.customer_id`"
+        },
+        {
+          "id": "d",
+          "text": "`SELECT * FROM customers FULL JOIN orders ON customers.id = orders.customer_id`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "An anti join returns the left-side rows that have no match on the right. A semi join returns the ones that do.",
+      "source": "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-join",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.2-q8",
+      "type": "single",
+      "stem": "What does this PySpark code return?",
+      "snippet": "result = orders.join(customers, \"customer_id\", \"left\")",
+      "language": "pyspark",
+      "snippet_label": "Notebook cell",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the orders that have a matching customer, with two separate customer_id columns, one from each side"
+        },
+        {
+          "id": "b",
+          "text": "Every customer, with order columns filled where an order matches and null where none does, and one customer_id column"
+        },
+        {
+          "id": "c",
+          "text": "Every order, with customer columns filled where a customer matches and null where none does, and one customer_id column"
+        },
+        {
+          "id": "d",
+          "text": "Every combination of orders and customers, because a column name alone is not treated as a join condition"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "When on is a column name, the column must exist on both sides and the join is an equi-join with one output column for it. how='left' keeps every row of the left DataFrame (orders).",
+      "source": "https://docs.databricks.com/aws/en/pyspark/reference/classes/dataframe/join",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.2-q9",
+      "type": "single",
+      "stem": "A small dimension table is just above the automatic broadcast size, but the data engineer knows it fits in memory. How can the query ask Spark to broadcast it anyway?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Add `/*+ MERGE(dim) */`, which broadcasts the hinted side regardless of `autoBroadcastJoinThreshold`"
+        },
+        {
+          "id": "b",
+          "text": "Add `/*+ REPARTITION(dim) */`, which broadcasts the hinted side regardless of `autoBroadcastJoinThreshold`"
+        },
+        {
+          "id": "c",
+          "text": "Add `/*+ COALESCE(dim) */`, which broadcasts the hinted side regardless of `autoBroadcastJoinThreshold`"
+        },
+        {
+          "id": "d",
+          "text": "Add `/*+ BROADCAST(dim) */`, which broadcasts the hinted side regardless of `autoBroadcastJoinThreshold`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The BROADCAST hint (also BROADCASTJOIN or MAPJOIN) broadcasts the hinted side regardless of autoBroadcastJoinThreshold. MERGE asks for a sort-merge join, and REPARTITION and COALESCE are partitioning hints.",
+      "source": "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-hints",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.2-q10",
+      "type": "single",
+      "stem": "A query puts `/*+ BROADCAST(a), MERGE(b) */` on the two sides of one join. Which strategy does Spark prefer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Broadcast, because BROADCAST has the highest priority among join hints"
+        },
+        {
+          "id": "b",
+          "text": "Sort-merge, because MERGE has the highest priority among join hints"
+        },
+        {
+          "id": "c",
+          "text": "Shuffle hash, because conflicting hints fall back to SHUFFLE_HASH"
+        },
+        {
+          "id": "d",
+          "text": "Neither, because conflicting hints make the query fail"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "When both sides carry different join hints, the priority is BROADCAST, then MERGE, then SHUFFLE_HASH, then SHUFFLE_REPLICATE_NL.",
+      "source": "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-hints",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.2-q11",
+      "type": "single",
+      "stem": "`number1` holds the values 3, 1, 2, 2, 3, 4 and `number2` holds 5, 1, 2, 2. How many rows does `SELECT c FROM number1 UNION SELECT c FROM number2` return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "10"
+        },
+        {
+          "id": "b",
+          "text": "5"
+        },
+        {
+          "id": "c",
+          "text": "4"
+        },
+        {
+          "id": "d",
+          "text": "2"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "UNION defaults to DISTINCT and removes duplicates, so the result is 1, 2, 3, 4 and 5. UNION ALL would return all ten rows.",
+      "source": "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-setops",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.2-q12",
+      "type": "single",
+      "stem": "Two DataFrames hold the same columns in a different order, and one has an extra column `channel`. The data engineer must stack them with columns lined up by name. Which call fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`df1.union(df2).select(*df1.columns)`"
+        },
+        {
+          "id": "b",
+          "text": "`df1.unionByName(df2, allowMissingColumns=False)`"
+        },
+        {
+          "id": "c",
+          "text": "`df1.unionByName(df2, allowMissingColumns=True)`"
+        },
+        {
+          "id": "d",
+          "text": "`df1.join(df2, on=df1.columns, how=\"outer\")`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "unionByName resolves columns by name rather than position. With allowMissingColumns=True, columns missing on one side are filled with null; without it, the extra column is an error.",
+      "source": "https://docs.databricks.com/aws/en/pyspark/reference/classes/dataframe/unionByName",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.2-q13",
+      "type": "single",
+      "stem": "`SELECT id, name FROM a UNION ALL SELECT id FROM b` fails. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "UNION ALL needs the same column names on both sides, so it raises a name mismatch"
+        },
+        {
+          "id": "b",
+          "text": "UNION ALL can't be used with two different tables, so it raises a table error"
+        },
+        {
+          "id": "c",
+          "text": "UNION ALL needs an ORDER BY clause, so it raises a syntax error"
+        },
+        {
+          "id": "d",
+          "text": "Both sides of a set operator need the same number of columns, so it raises NUM_COLUMNS_MISMATCH"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Set operators need the same number of columns on both sides, and each pair of columns needs a least common type. A count mismatch raises NUM_COLUMNS_MISMATCH.",
+      "source": "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-setops",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.2-q14",
+      "type": "single",
+      "stem": "A data engineer writes `SELECT * FROM stores JOIN regions` and forgets the ON clause. What does the query do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It behaves like a CROSS JOIN and returns every combination of stores and regions"
+        },
+        {
+          "id": "b",
+          "text": "It fails, because an inner join without ON is a syntax error"
+        },
+        {
+          "id": "c",
+          "text": "It joins on all columns with the same name, like a NATURAL JOIN"
+        },
+        {
+          "id": "d",
+          "text": "It returns only the stores, because the right table has no join criteria"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "If the join criteria are left out, any join type behaves like a CROSS JOIN, which returns the Cartesian product of the two relations.",
+      "source": "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-join",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.2-q15",
+      "type": "multiple",
+      "stem": "Which two set operators remove duplicate rows from their result by default? Each correct answer is a complete solution.",
+      "options": [
+        {
+          "id": "a",
+          "text": "`UNION`"
+        },
+        {
+          "id": "b",
+          "text": "`UNION ALL`"
+        },
+        {
+          "id": "c",
+          "text": "`INTERSECT`"
+        },
+        {
+          "id": "d",
+          "text": "`INTERSECT ALL`"
+        }
+      ],
+      "answer": [
+        "a",
+        "c"
+      ],
+      "explanation": "Each set operator defaults to DISTINCT, which removes duplicates; adding ALL keeps them.",
+      "source": "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-setops",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
     }
   ]
 }

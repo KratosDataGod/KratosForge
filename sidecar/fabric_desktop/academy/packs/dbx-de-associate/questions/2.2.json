@@ -323,15 +323,15 @@
         },
         {
           "id": "b",
-          "text": "Use `FORMAT_OPTIONS ('castColumns' = 'true')` to convert columns before loading"
+          "text": "Use `FORMAT_OPTIONS ('castColumns' = 'true')` so COPY INTO converts each column to the target type before loading"
         },
         {
           "id": "c",
-          "text": "Use `COPY_OPTIONS ('mergeSchema' = 'true')` so the strings are converted automatically"
+          "text": "Use `COPY_OPTIONS ('mergeSchema' = 'true')` so the string columns are converted to the target types automatically"
         },
         {
           "id": "d",
-          "text": "Use a `GROUP BY` in the COPY INTO source query to convert each column's type"
+          "text": "Use a `GROUP BY` in the COPY INTO source query, which converts each grouped column to the target type"
         }
       ],
       "answer": [
@@ -412,15 +412,15 @@
       "options": [
         {
           "id": "a",
-          "text": "Running COPY INTO with `force` on every run"
+          "text": "Running COPY INTO with `force` set to true on every run, so no file is ever missed"
         },
         {
           "id": "b",
-          "text": "Views defined over the raw file path"
+          "text": "Standard views defined over the raw file path, so each query reads the newest files"
         },
         {
           "id": "c",
-          "text": "Daily `INSERT OVERWRITE` of the whole table"
+          "text": "A daily `INSERT OVERWRITE` of the whole table from all files in the folder"
         },
         {
           "id": "d",

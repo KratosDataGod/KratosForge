@@ -156,6 +156,317 @@
       "version": 2,
       "status": "live",
       "reviewed": "2026-11-03"
+    },
+    {
+      "id": "3.6-q6",
+      "type": "single",
+      "stem": "A gold materialized view must be refreshed without the SQL session waiting for it to finish. Which statement fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`REFRESH MATERIALIZED VIEW gold_sales`"
+        },
+        {
+          "id": "b",
+          "text": "`REFRESH TABLE gold_sales NOWAIT`"
+        },
+        {
+          "id": "c",
+          "text": "`REFRESH MATERIALIZED VIEW gold_sales ASYNC`"
+        },
+        {
+          "id": "d",
+          "text": "`ALTER VIEW gold_sales REFRESH BACKGROUND`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "REFRESH MATERIALIZED VIEW refreshes synchronously by default; adding ASYNC runs the refresh in the background.",
+      "source": "https://docs.databricks.com/aws/en/sql/mv-st/materialized",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.6-q7",
+      "type": "single",
+      "stem": "A gold materialized view should refresh whenever its upstream tables change, rather than on a fixed clock. Which clause fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`SCHEDULE CRON '0 0 * * * ?'`"
+        },
+        {
+          "id": "b",
+          "text": "`REFRESH POLICY FULL`"
+        },
+        {
+          "id": "c",
+          "text": "`WITH ROW FILTER`"
+        },
+        {
+          "id": "d",
+          "text": "`TRIGGER ON UPDATE`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A materialized view can be refreshed on a schedule (SCHEDULE CRON or SCHEDULE EVERY) or with TRIGGER ON UPDATE, which refreshes when upstream data changes.",
+      "source": "https://docs.databricks.com/aws/en/sql/mv-st/materialized",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.6-q8",
+      "type": "single",
+      "stem": "A team creates a materialized view from a SQL warehouse and wonders what compute runs its refreshes. Which statement is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Refreshes run on a serverless pipeline that is separate from the SQL warehouse"
+        },
+        {
+          "id": "b",
+          "text": "Refreshes run on the SQL warehouse that created the view, which must stay running"
+        },
+        {
+          "id": "c",
+          "text": "Refreshes run on an all-purpose cluster that the creator must start"
+        },
+        {
+          "id": "d",
+          "text": "Refreshes run on the BI tool's own engine when a dashboard opens"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Materialized view refreshes run on a serverless pipeline separate from the SQL warehouse; cost scales with the data processed.",
+      "source": "https://docs.databricks.com/aws/en/sql/mv-st/materialized",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.6-q9",
+      "type": "single",
+      "stem": "A gold materialized view aggregates a large silver table that receives a few new rows each hour. What does a refresh do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It always recomputes the full query from scratch on every refresh, whatever changed upstream"
+        },
+        {
+          "id": "b",
+          "text": "It merges only the new or changed data when possible, and falls back to a full refresh otherwise"
+        },
+        {
+          "id": "c",
+          "text": "It always appends the new rows as extra results, without updating any existing aggregate values"
+        },
+        {
+          "id": "d",
+          "text": "It refreshes only when a user queries the materialized view, and then only the rows that query reads"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Materialized views refresh incrementally when possible, merging only new or changed data; otherwise they run a full refresh. A REFRESH POLICY can override the cost-based choice.",
+      "source": "https://docs.databricks.com/aws/en/sql/mv-st/materialized",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.6-q10",
+      "type": "single",
+      "stem": "Analysts need to query a gold object as it was last Tuesday using time travel. Why is a materialized view the wrong choice for this?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Materialized views keep only 24 hours of history for time travel"
+        },
+        {
+          "id": "b",
+          "text": "Time travel on a materialized view needs a SQL warehouse of the classic type"
+        },
+        {
+          "id": "c",
+          "text": "Time travel queries are not supported on materialized views"
+        },
+        {
+          "id": "d",
+          "text": "Materialized views support time travel only through the REFRESH statement"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Materialized view limitations include no time travel queries, along with no identity columns or surrogate keys.",
+      "source": "https://docs.databricks.com/aws/en/sql/mv-st/materialized",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.6-q11",
+      "type": "single",
+      "stem": "A gold object joins streaming sales with a product dimension whose prices are corrected after the fact. The result must always reflect the current dimension. Which object fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A streaming table, because it recomputes every joined row whenever the dimension changes"
+        },
+        {
+          "id": "b",
+          "text": "A temporary view, because it stores the joined result for other users"
+        },
+        {
+          "id": "c",
+          "text": "A streaming table with a full refresh after every dimension change, because it is cheaper than any other option"
+        },
+        {
+          "id": "d",
+          "text": "A materialized view, because a streaming table does not recompute joins when the dimension changes"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Streaming table joins don't recompute when dimension tables change. Databricks points to materialized views when the result must always be correct.",
+      "source": "https://docs.databricks.com/aws/en/ldp/concepts/streaming-tables",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.6-q12",
+      "type": "single",
+      "stem": "New click files land in a volume all day, and each record must be processed once into a table with low latency. Which object fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A streaming table, which processes each input row only once from an append-only source"
+        },
+        {
+          "id": "b",
+          "text": "A materialized view, which processes each input row only once from an append-only source"
+        },
+        {
+          "id": "c",
+          "text": "A standard view, which processes each input row only once from an append-only source"
+        },
+        {
+          "id": "d",
+          "text": "A managed table rebuilt with CREATE OR REPLACE TABLE every few minutes"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A streaming table is a Delta table with support for incremental processing; each input row is handled only once, which suits append-only ingestion and low-latency streaming.",
+      "source": "https://docs.databricks.com/aws/en/ldp/concepts/streaming-tables",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.6-q13",
+      "type": "single",
+      "stem": "A data engineer changes the query of a streaming table to add a derived column. Rows appended before the change don't have it. How can every row get the new column?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Run a normal refresh, which reprocesses every earlier row automatically"
+        },
+        {
+          "id": "b",
+          "text": "Run a full refresh, which re-reads all previous source data"
+        },
+        {
+          "id": "c",
+          "text": "Run OPTIMIZE on the streaming table, which rewrites earlier rows with the new query"
+        },
+        {
+          "id": "d",
+          "text": "Nothing is needed, because a query change always reprocesses earlier rows"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Rows already appended to a streaming table aren't re-queried after a query change. A full refresh re-reads all previous source data to update every row.",
+      "source": "https://docs.databricks.com/aws/en/ldp/concepts/streaming-tables",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.6-q14",
+      "type": "single",
+      "stem": "A source table receives updates and deletes, not just new rows. What does the streaming table documentation recommend for changing source data?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A plain streaming table, because it applies updates and deletes from any source by default"
+        },
+        {
+          "id": "b",
+          "text": "A standard view, because it applies updates and deletes from any source by default"
+        },
+        {
+          "id": "c",
+          "text": "AUTO CDC, because streaming tables are designed for append-only sources"
+        },
+        {
+          "id": "d",
+          "text": "A materialized view with TRIGGER ON UPDATE, because it is required for any CDC"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Streaming tables are designed for append-only sources; for changing source data the page recommends AUTO CDC.",
+      "source": "https://docs.databricks.com/aws/en/ldp/concepts/streaming-tables",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.6-q15",
+      "type": "multiple",
+      "stem": "Which two statements about a standard view and a materialized view in Unity Catalog are true? Each correct answer is a complete solution.",
+      "options": [
+        {
+          "id": "a",
+          "text": "A standard view computes its results when it is queried"
+        },
+        {
+          "id": "b",
+          "text": "A standard view stores its results and refreshes them on a schedule"
+        },
+        {
+          "id": "c",
+          "text": "A materialized view computes its results again on every query"
+        },
+        {
+          "id": "d",
+          "text": "A materialized view physically stores its query results as a Unity Catalog managed table"
+        }
+      ],
+      "answer": [
+        "a",
+        "d"
+      ],
+      "explanation": "Standard views compute results on demand. A materialized view is a Unity Catalog managed table that physically stores the results of its query and is refreshed.",
+      "source": "https://docs.databricks.com/aws/en/sql/mv-st/materialized",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
     }
   ]
 }

@@ -156,6 +156,316 @@
       "version": 1,
       "status": "live",
       "reviewed": "2026-11-03"
+    },
+    {
+      "id": "3.4-q6",
+      "type": "single",
+      "stem": "A dashboard counts distinct visitors with `approx_count_distinct(user_id)`. How accurate is it by default, and how can the accuracy be changed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Within about 1% by default; pass a larger `relativeSD` as the second argument for more accuracy"
+        },
+        {
+          "id": "b",
+          "text": "Exact by default; pass `relativeSD` to make it faster but approximate"
+        },
+        {
+          "id": "c",
+          "text": "Within about 5% by default; pass a smaller `relativeSD` as the second argument for more accuracy"
+        },
+        {
+          "id": "d",
+          "text": "Within about 5% by default; the accuracy can't be changed"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "approx_count_distinct uses HyperLogLog++ and by default is within 5%, the maximum relative standard deviation, which the relativeSD argument changes.",
+      "source": "https://docs.databricks.com/aws/en/sql/language-manual/functions/approx_count_distinct",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.4-q7",
+      "type": "single",
+      "stem": "One query must return an approximate distinct count of users, but only for rows where `country = 'NO'`. Which syntax fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`approx_count_distinct(user_id WHERE country = 'NO')`"
+        },
+        {
+          "id": "b",
+          "text": "`approx_count_distinct(user_id, country = 'NO')`"
+        },
+        {
+          "id": "c",
+          "text": "`approx_count_distinct(user_id) HAVING country = 'NO'`"
+        },
+        {
+          "id": "d",
+          "text": "`approx_count_distinct(user_id) FILTER (WHERE country = 'NO')`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "approx_count_distinct accepts an optional FILTER (WHERE cond) clause that limits the rows aggregated. Its second argument is relativeSD, not a condition.",
+      "source": "https://docs.databricks.com/aws/en/sql/language-manual/functions/approx_count_distinct",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.4-q8",
+      "type": "single",
+      "stem": "A DataFrame has three rows; two of them are identical in every column. How many rows does `df.dropDuplicates()` return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2"
+        },
+        {
+          "id": "b",
+          "text": "1"
+        },
+        {
+          "id": "c",
+          "text": "3"
+        },
+        {
+          "id": "d",
+          "text": "0"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Without a subset, dropDuplicates compares all columns, so only the exact duplicate is removed and two rows remain.",
+      "source": "https://docs.databricks.com/aws/en/pyspark/reference/classes/dataframe/dropDuplicates",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.4-q9",
+      "type": "single",
+      "stem": "Bronze has several rows per `order_id` that differ only in `ingest_time`. Silver needs one row per order. Which PySpark call fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`df.dropDuplicates()`"
+        },
+        {
+          "id": "b",
+          "text": "`df.dropDuplicates([\"order_id\"])`"
+        },
+        {
+          "id": "c",
+          "text": "`df.distinct([\"order_id\"])`"
+        },
+        {
+          "id": "d",
+          "text": "`df.dropna(subset=[\"order_id\"])`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "dropDuplicates takes an optional list of columns to use for the duplicate comparison. Without it every column is compared, so rows that differ in ingest_time would all be kept.",
+      "source": "https://docs.databricks.com/aws/en/pyspark/reference/classes/dataframe/dropDuplicates",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.4-q10",
+      "type": "single",
+      "stem": "A streaming query uses `dropDuplicates([\"event_id\"])`, and its state keeps growing. What limits the state?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Adding `.trigger(availableNow=True)` so the query clears its state after each micro-batch"
+        },
+        {
+          "id": "b",
+          "text": "Switching to `distinct()`, which keeps no state in streaming queries"
+        },
+        {
+          "id": "c",
+          "text": "Adding `withWatermark` so the query knows how late duplicates can arrive and drops older state"
+        },
+        {
+          "id": "d",
+          "text": "Raising `spark.sql.shuffle.partitions`, which removes old state from each partition"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "In streaming, dropDuplicates keeps all data across triggers as state. withWatermark limits how late duplicates can arrive, so the state can be limited and data older than the watermark dropped.",
+      "source": "https://docs.databricks.com/aws/en/pyspark/reference/classes/dataframe/dropDuplicates",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.4-q11",
+      "type": "single",
+      "stem": "A data engineer calls `df.summary()` with no arguments to profile a silver table. Which statistics does it return by default?",
+      "options": [
+        {
+          "id": "a",
+          "text": "count, distinct count, null count and max, for every column of the DataFrame"
+        },
+        {
+          "id": "b",
+          "text": "count, mean and max only, and only for the numeric columns of the DataFrame"
+        },
+        {
+          "id": "c",
+          "text": "A full histogram of the values in every column, returned as one JSON string"
+        },
+        {
+          "id": "d",
+          "text": "count, mean, stddev, min, the 25%, 50% and 75% approximate percentiles, and max"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "With no arguments, summary runs on all columns and returns count, mean, stddev, min, approximate percentiles 25%, 50% and 75%, and max.",
+      "source": "https://docs.databricks.com/aws/en/pyspark/reference/classes/dataframe/summary",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.4-q12",
+      "type": "single",
+      "stem": "Only the row count, minimum and maximum are needed from a profile of `df`. Which call returns just those rows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`df.summary(\"count\", \"min\", \"max\")`"
+        },
+        {
+          "id": "b",
+          "text": "`df.summary().filter(\"count, min, max\")`"
+        },
+        {
+          "id": "c",
+          "text": "`df.summary(stats=[\"count\"], extra=True)`"
+        },
+        {
+          "id": "d",
+          "text": "`df.summary(subset=[\"count\", \"min\", \"max\"])`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Pass statistic names to summary, such as summary('count', 'min', '25%', '75%', 'max'), and the output contains only those rows.",
+      "source": "https://docs.databricks.com/aws/en/pyspark/reference/classes/dataframe/summary",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.4-q13",
+      "type": "single",
+      "stem": "A deduplication query keeps `row_number() OVER (PARTITION BY order_id ORDER BY updated_at DESC) = 1`. Two versions of one order share the same `updated_at`. What is the risk, and the fix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both tied rows get number 1, so two rows survive; switch to rank() so that only one row gets number 1"
+        },
+        {
+          "id": "b",
+          "text": "Which tied row gets number 1 is non-deterministic; add a unique tie-breaker column to the ORDER BY"
+        },
+        {
+          "id": "c",
+          "text": "The query fails with an error on ties; add DISTINCT before row_number() so that the ties are removed first"
+        },
+        {
+          "id": "d",
+          "text": "Neither tied row gets number 1, so the order is lost; remove the ORDER BY from the OVER clause to fix it"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "row_number gives each row a unique sequential number from 1 within its partition. If the ordering isn't unique, the numbering is non-deterministic, so a tie-breaker makes the result repeatable.",
+      "source": "https://docs.databricks.com/aws/en/sql/language-manual/functions/row_number",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.4-q14",
+      "type": "single",
+      "stem": "Why does a latest-record deduplication use `row_number()` rather than `rank()` to pick one row per key?",
+      "options": [
+        {
+          "id": "a",
+          "text": "rank gives tied rows different numbers, so exactly one row per key gets 1; row_number gives tied rows the same number"
+        },
+        {
+          "id": "b",
+          "text": "row_number does not need an ORDER BY in its OVER clause, but rank does"
+        },
+        {
+          "id": "c",
+          "text": "row_number gives tied rows different numbers, so exactly one row per key gets 1; rank gives tied rows the same number"
+        },
+        {
+          "id": "d",
+          "text": "rank can't be used with PARTITION BY, but row_number can"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "row_number breaks ties and numbers every row uniquely, while rank and dense_rank give tied rows the same number. row_number's OVER clause must include an ORDER BY.",
+      "source": "https://docs.databricks.com/aws/en/sql/language-manual/functions/row_number",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.4-q15",
+      "type": "single",
+      "stem": "A `person` table has 7 rows, and 2 of them have a null `age`. What do `count(*)` and `count(age)` return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "7 and 7"
+        },
+        {
+          "id": "b",
+          "text": "5 and 5"
+        },
+        {
+          "id": "c",
+          "text": "5 and 7"
+        },
+        {
+          "id": "d",
+          "text": "7 and 5"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Aggregate functions ignore NULL values, except count(*), which counts rows. So count(*) is 7 and count(age) is 5; avg(age) would also ignore the null ages.",
+      "source": "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-null-semantics",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
     }
   ]
 }

@@ -199,15 +199,15 @@
         },
         {
           "id": "b",
-          "text": "Read the whole table with `dbtable` and call `.limit(7)` on the DataFrame"
+          "text": "Read the whole table with `dbtable` and call `.limit(7)` on the DataFrame, so Spark keeps seven days"
         },
         {
           "id": "c",
-          "text": "Set `fetchSize` to 7 so only seven days of rows are fetched"
+          "text": "Set `fetchSize` to 7, so the driver fetches only seven days of rows from the database"
         },
         {
           "id": "d",
-          "text": "Set `numPartitions` to 7 so each partition reads one day"
+          "text": "Set `numPartitions` to 7, so each partition reads exactly one day of the table"
         }
       ],
       "answer": [
@@ -350,7 +350,7 @@
       "options": [
         {
           "id": "a",
-          "text": "As a hard-coded date in the notebook, edited before each run"
+          "text": "As a hard-coded date in the notebook, which an engineer edits by hand before each run"
         },
         {
           "id": "b",
@@ -358,11 +358,11 @@
         },
         {
           "id": "c",
-          "text": "As a cluster environment variable, changed by an admin each day"
+          "text": "As a cluster environment variable, which a workspace admin changes on the compute each day"
         },
         {
           "id": "d",
-          "text": "As a comment in the job description, which the notebook parses"
+          "text": "As a comment in the job description, which the notebook reads and parses at the start of each run"
         }
       ],
       "answer": [

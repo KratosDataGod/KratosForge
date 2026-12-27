@@ -161,6 +161,317 @@
       "version": 1,
       "status": "live",
       "reviewed": "2026-11-03"
+    },
+    {
+      "id": "3.5-q6",
+      "type": "single",
+      "stem": "A data engineer has not set `spark.sql.shuffle.partitions`. How many partitions does a shuffle use by default, and what other value can it be set to?",
+      "options": [
+        {
+          "id": "a",
+          "text": "8 by default; it can also be set to `auto` for auto-optimized shuffle"
+        },
+        {
+          "id": "b",
+          "text": "200 by default; it can also be set to `auto` for auto-optimized shuffle"
+        },
+        {
+          "id": "c",
+          "text": "200 by default; it can also be set to `0` to turn shuffles off"
+        },
+        {
+          "id": "d",
+          "text": "One per input file by default; it can also be set to `max`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "spark.sql.shuffle.partitions defaults to 200, and setting it to auto enables auto-optimized shuffle.",
+      "source": "https://docs.databricks.com/aws/en/optimizations/aqe",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.5-q7",
+      "type": "single",
+      "stem": "A notebook moved to serverless compute tries to set tuning properties. Which of these can be set on serverless notebooks and jobs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`spark.executor.memory`"
+        },
+        {
+          "id": "b",
+          "text": "`spark.driver.memory`"
+        },
+        {
+          "id": "c",
+          "text": "`spark.sql.shuffle.partitions`"
+        },
+        {
+          "id": "d",
+          "text": "`spark.dynamicAllocation.enabled`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Serverless notebooks and jobs support only a short list of Spark properties, including spark.sql.shuffle.partitions (default auto), spark.sql.ansi.enabled and spark.sql.session.timeZone. Memory and allocation settings are not on it.",
+      "source": "https://docs.databricks.com/aws/en/spark/conf",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.5-q8",
+      "type": "single",
+      "stem": "A data engineer runs `spark.conf.set(\"spark.sql.shuffle.partitions\", \"64\")` in a notebook on shared classic compute. What is the scope of the change?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every notebook and job on that compute resource"
+        },
+        {
+          "id": "b",
+          "text": "Every compute resource in the workspace"
+        },
+        {
+          "id": "c",
+          "text": "Only the next query, then it resets"
+        },
+        {
+          "id": "d",
+          "text": "Only the current notebook's SparkSession"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "spark.conf.set (or SET in SQL) changes the current notebook's SparkSession only. Settings in the compute configuration apply to all notebooks and jobs on that compute.",
+      "source": "https://docs.databricks.com/aws/en/spark/conf",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.5-q9",
+      "type": "single",
+      "stem": "With default settings, AQE measures the smaller side of a sort-merge join at 20 MB at run time. What can AQE do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Switch it to a broadcast hash join, since 20 MB is under the 30 MB default of `spark.databricks.adaptive.autoBroadcastJoinThreshold`"
+        },
+        {
+          "id": "b",
+          "text": "Keep the sort-merge join, since run-time sizes can't change a plan once the query has started running"
+        },
+        {
+          "id": "c",
+          "text": "Switch it to a broadcast hash join, but only if the query also carries a BROADCAST hint on the smaller side"
+        },
+        {
+          "id": "d",
+          "text": "Switch it to a cross join, since 20 MB is under the 30 MB default of `spark.databricks.adaptive.autoBroadcastJoinThreshold`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "spark.databricks.adaptive.autoBroadcastJoinThreshold (default 30MB) sets the size under which AQE switches a sort-merge join to a broadcast hash join at run time.",
+      "source": "https://docs.databricks.com/aws/en/optimizations/aqe",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.5-q10",
+      "type": "single",
+      "stem": "After changing a setting, a data engineer wants to check the plan AQE actually used for a DataFrame query. What should they look at?",
+      "options": [
+        {
+          "id": "a",
+          "text": "SQL `EXPLAIN` before the query runs, which already shows the final adaptive plan with `isFinalPlan=true`"
+        },
+        {
+          "id": "b",
+          "text": "The Spark UI or `DataFrame.explain()` after the query runs, where `AdaptiveSparkPlan` shows `isFinalPlan=true`"
+        },
+        {
+          "id": "c",
+          "text": "`DESCRIBE HISTORY` on the output table, which records the join strategy that each write used"
+        },
+        {
+          "id": "d",
+          "text": "The compute's Spark config tab, which keeps the full physical plan of the last query that ran"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "AQE plans show as AdaptiveSparkPlan nodes whose isFinalPlan flag is false before and during execution and true when the query finishes. The Spark UI or DataFrame.explain() show the changes; SQL EXPLAIN shows only the initial plan.",
+      "source": "https://docs.databricks.com/aws/en/optimizations/aqe",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.5-q11",
+      "type": "single",
+      "stem": "With default AQE settings, when does a shuffle partition count as skewed in a join?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When it is more than 2 times the median partition size, whatever its size"
+        },
+        {
+          "id": "b",
+          "text": "When it is larger than 64 MB, whatever the median partition size"
+        },
+        {
+          "id": "c",
+          "text": "When it is more than 5 times the median partition size and also larger than 256 MB"
+        },
+        {
+          "id": "d",
+          "text": "When it holds more than 200 distinct join keys"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A partition is skewed only if it exceeds skewedPartitionFactor (default 5) times the median partition size and also exceeds skewedPartitionThresholdInBytes (default 256MB).",
+      "source": "https://docs.databricks.com/aws/en/optimizations/aqe",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.5-q12",
+      "type": "single",
+      "stem": "AQE coalesces many small shuffle partitions after a stage. Which setting gives the target size it aims for, and what is the default?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`spark.sql.adaptive.advisoryPartitionSizeInBytes`, 256 MB by default"
+        },
+        {
+          "id": "b",
+          "text": "`spark.sql.shuffle.partitions`, 64 MB by default"
+        },
+        {
+          "id": "c",
+          "text": "`spark.databricks.adaptive.autoBroadcastJoinThreshold`, 64 MB by default"
+        },
+        {
+          "id": "d",
+          "text": "`spark.sql.adaptive.advisoryPartitionSizeInBytes`, 64 MB by default"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "When coalescing partitions, AQE uses spark.sql.adaptive.advisoryPartitionSizeInBytes, which defaults to 64MB (with a 1MB minimum partition size).",
+      "source": "https://docs.databricks.com/aws/en/optimizations/aqe",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.5-q13",
+      "type": "single",
+      "stem": "A team's compute configuration carries many Spark properties copied from an old runtime. What is Databricks' general guidance?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Avoid setting most Spark properties, because legacy settings can override newer defaults after upgrades"
+        },
+        {
+          "id": "b",
+          "text": "Set every Spark property by hand, because Databricks defaults are tuned only for small data"
+        },
+        {
+          "id": "c",
+          "text": "Copy the properties into every notebook too, so session and compute values always match"
+        },
+        {
+          "id": "d",
+          "text": "Keep them all, because a newer runtime ignores properties set on older runtimes"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Databricks generally recommends against configuring most Spark properties, since legacy settings can override newer defaults during migrations or runtime upgrades.",
+      "source": "https://docs.databricks.com/aws/en/spark/conf",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.5-q14",
+      "type": "single",
+      "stem": "A data engineer tunes a query on serverless compute and wants to re-measure where the time went. The Spark UI link is missing. What should they use?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The compute event log, because the Spark UI is not available on serverless compute"
+        },
+        {
+          "id": "b",
+          "text": "The query profile, because the Spark UI is not available on serverless compute"
+        },
+        {
+          "id": "c",
+          "text": "An init script that starts the Spark UI on the serverless driver"
+        },
+        {
+          "id": "d",
+          "text": "The Spark logs on the driver, which serverless keeps for each query"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "On serverless compute the Spark UI and Spark logs aren't available; the query profile is used instead.",
+      "source": "https://docs.databricks.com/aws/en/compute/serverless/limitations",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.5-q15",
+      "type": "multiple",
+      "stem": "A data engineer wants every notebook and job on one classic compute resource to use the same Spark property. Which two ways set it at compute level? Each correct answer is a complete solution.",
+      "options": [
+        {
+          "id": "a",
+          "text": "With `spark.conf.set` in one notebook attached to the compute"
+        },
+        {
+          "id": "b",
+          "text": "In the compute UI under Advanced, on the Spark tab, one key-value pair per line"
+        },
+        {
+          "id": "c",
+          "text": "With `SET` in a SQL cell of one notebook attached to the compute"
+        },
+        {
+          "id": "d",
+          "text": "Through the compute API, in the `spark_conf` field"
+        }
+      ],
+      "answer": [
+        "b",
+        "d"
+      ],
+      "explanation": "Compute-level Spark config is set under Advanced, Spark tab, or through the API's spark_conf field, and applies to all notebooks and jobs on that compute. spark.conf.set and SET change only one notebook's session.",
+      "source": "https://docs.databricks.com/aws/en/compute/configure",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
     }
   ]
 }

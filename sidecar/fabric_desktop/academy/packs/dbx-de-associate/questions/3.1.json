@@ -154,6 +154,317 @@
       "version": 1,
       "status": "live",
       "reviewed": "2026-11-03"
+    },
+    {
+      "id": "3.1-q6",
+      "type": "single",
+      "stem": "A bronze column `qty` is a string, and a few rows hold values such as 'ten'. The silver query must turn valid values into INT and bad values into NULL without failing. Which expression fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`try_cast(qty AS INT)`"
+        },
+        {
+          "id": "b",
+          "text": "`cast(qty AS INT)`"
+        },
+        {
+          "id": "c",
+          "text": "`coalesce(qty, 0)`"
+        },
+        {
+          "id": "d",
+          "text": "`CAST(qty AS STRING)`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "try_cast returns NULL when a value can't be converted, where cast would raise an error. For example try_cast('10' AS INT) returns 10 and try_cast('a' AS INT) returns NULL.",
+      "source": "https://docs.databricks.com/aws/en/sql/language-manual/functions/try_cast",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.1-q7",
+      "type": "single",
+      "stem": "A cleaning query uses `CAST(amount_str AS DECIMAL(10,2))`. It worked on an old cluster but fails on serverless compute when a row holds 'n/a'. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Serverless compute doesn't support the DECIMAL type, so every cast to DECIMAL fails"
+        },
+        {
+          "id": "b",
+          "text": "ANSI mode is on by default on serverless, so an invalid cast raises an error instead of returning NULL"
+        },
+        {
+          "id": "c",
+          "text": "Serverless compute reads all bronze columns as binary, so string casts always fail"
+        },
+        {
+          "id": "d",
+          "text": "ANSI mode is off by default on serverless, so an invalid cast raises an error instead of returning NULL"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "On serverless compute ANSI mode is on by default, so invalid casts and overflows raise errors. try_cast returns NULL for such values instead.",
+      "source": "https://docs.databricks.com/aws/en/compute/serverless/limitations",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.1-q8",
+      "type": "single",
+      "stem": "Silver needs a `final_price`: the promo price when present, otherwise the list price, otherwise 0. Which expression does that?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`coalesce(0, promo_price, list_price)`"
+        },
+        {
+          "id": "b",
+          "text": "`nvl2(promo_price, list_price, 0)`"
+        },
+        {
+          "id": "c",
+          "text": "`coalesce(promo_price, list_price, 0)`"
+        },
+        {
+          "id": "d",
+          "text": "`ifnull(promo_price, list_price) + 0`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "coalesce returns its first non-null argument, evaluating left to right, so the order of the arguments sets the priority. Putting 0 first would always return 0.",
+      "source": "https://docs.databricks.com/aws/en/sql/language-manual/functions/coalesce",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.1-q9",
+      "type": "single",
+      "stem": "Before writing silver, nulls in `country` must become 'Unknown' and nulls in `qty` must become 0, leaving other columns as they are. Which PySpark call does that?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`df.fillna(\"Unknown\", 0)`"
+        },
+        {
+          "id": "b",
+          "text": "`df.dropna(subset=[\"country\", \"qty\"])`"
+        },
+        {
+          "id": "c",
+          "text": "`df.fillna([\"Unknown\", 0])`"
+        },
+        {
+          "id": "d",
+          "text": "`df.fillna({\"country\": \"Unknown\", \"qty\": 0})`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "fillna accepts a dict that maps column names to replacement values; with a dict, subset is ignored and only the named columns change.",
+      "source": "https://docs.databricks.com/aws/en/pyspark/reference/classes/dataframe/fillna",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.1-q10",
+      "type": "single",
+      "stem": "A data engineer runs `df.fillna(0)` on a DataFrame with null values in the INT column `qty` and the STRING column `city`. What is the result?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nulls in `qty` become 0; nulls in `city` stay null, because columns of a non-matching type are ignored"
+        },
+        {
+          "id": "b",
+          "text": "Nulls in both columns become 0, with `city` getting the string '0'"
+        },
+        {
+          "id": "c",
+          "text": "The call fails, because 0 can't be written into a STRING column"
+        },
+        {
+          "id": "d",
+          "text": "Nulls in `city` become 0; nulls in `qty` stay null, because numbers fill only string columns"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "fillna only fills columns whose type matches the value. In the documented example, fill(50) filled the numeric columns and left the string and boolean columns null.",
+      "source": "https://docs.databricks.com/aws/en/pyspark/reference/classes/dataframe/fillna",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.1-q11",
+      "type": "single",
+      "stem": "Rows are unusable when either `order_id` or `customer_id` is null; nulls in other columns are fine. Which PySpark call keeps only usable rows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`df.dropna()`"
+        },
+        {
+          "id": "b",
+          "text": "`df.dropna(subset=[\"order_id\", \"customer_id\"])`"
+        },
+        {
+          "id": "c",
+          "text": "`df.dropna(how=\"all\", subset=[\"order_id\", \"customer_id\"])`"
+        },
+        {
+          "id": "d",
+          "text": "`df.fillna(subset=[\"order_id\", \"customer_id\"])`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "dropna checks only the subset columns and, with the default how='any', drops a row if any of them is null. how='all' would drop only rows where both are null, and dropna() alone checks every column.",
+      "source": "https://docs.databricks.com/aws/en/pyspark/reference/classes/dataframe/dropna",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.1-q12",
+      "type": "single",
+      "stem": "A bronze feed contains some completely empty records where every column is null. The data engineer wants to remove only those. Which call fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`df.dropna(how=\"any\")`"
+        },
+        {
+          "id": "b",
+          "text": "`df.dropna(thresh=1, how=\"any\", subset=[\"order_id\"])`"
+        },
+        {
+          "id": "c",
+          "text": "`df.dropna(how=\"all\")`"
+        },
+        {
+          "id": "d",
+          "text": "`df.fillna(how=\"all\")`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "dropna(how='all') drops a row only when all its values are null; the default how='any' drops a row with any null.",
+      "source": "https://docs.databricks.com/aws/en/pyspark/reference/classes/dataframe/dropna",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.1-q13",
+      "type": "single",
+      "stem": "A silver query filters with `WHERE amount > 0`, and rows with a null `amount` disappear, though they must be kept for review. Which filter keeps them?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`WHERE amount > 0 OR amount = NULL`"
+        },
+        {
+          "id": "b",
+          "text": "`WHERE amount > 0 AND amount IS NOT NULL`"
+        },
+        {
+          "id": "c",
+          "text": "`WHERE NOT (amount <= 0)`"
+        },
+        {
+          "id": "d",
+          "text": "`WHERE amount > 0 OR amount IS NULL`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A comparison with NULL returns NULL, and WHERE keeps only rows where the condition is true, so null amounts are dropped. IS NULL tests for null explicitly; amount = NULL is never true.",
+      "source": "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-null-semantics",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.1-q14",
+      "type": "single",
+      "stem": "Bronze stores most fields as strings, and silver casts them to proper types. What is the reason for this split?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Storing raw fields as string, VARIANT or binary guards bronze against source schema changes; silver does the type casting"
+        },
+        {
+          "id": "b",
+          "text": "Strings compress better than typed columns, so bronze stays cheaper; silver casts the values only for display"
+        },
+        {
+          "id": "c",
+          "text": "Delta Lake can't store typed columns in bronze tables, so all type casting has to wait until the silver layer"
+        },
+        {
+          "id": "d",
+          "text": "Analysts query bronze tables directly, so bronze has to keep the strings that their dashboards expect"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Databricks recommends storing most bronze fields as string, VARIANT or binary to guard against schema changes. Silver handles schema enforcement, null handling, deduplication and type casting.",
+      "source": "https://docs.databricks.com/aws/en/lakehouse/medallion",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.1-q15",
+      "type": "multiple",
+      "stem": "Which two operations typically belong in the step that builds a silver table from bronze? Each correct answer is a complete solution.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Building business-level aggregates for executive dashboards"
+        },
+        {
+          "id": "b",
+          "text": "Appending raw source records with minimal validation"
+        },
+        {
+          "id": "c",
+          "text": "Deduplicating records"
+        },
+        {
+          "id": "d",
+          "text": "Casting columns to their proper data types"
+        }
+      ],
+      "answer": [
+        "c",
+        "d"
+      ],
+      "explanation": "Silver is where cleaning and validation happen: schema enforcement, null handling, deduplication, type casting and joins. Raw appends belong in bronze and business aggregates in gold.",
+      "source": "https://docs.databricks.com/aws/en/lakehouse/medallion",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
     }
   ]
 }

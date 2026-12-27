@@ -161,6 +161,317 @@
       "version": 1,
       "status": "live",
       "reviewed": "2026-11-03"
+    },
+    {
+      "id": "3.7-q6",
+      "type": "single",
+      "stem": "In a Python Lakeflow Declarative Pipeline, rows with a null `order_id` must be dropped from the silver table while the update continues. Which decorator fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`@dp.expect(\"valid_order_id\", \"order_id IS NOT NULL\")`"
+        },
+        {
+          "id": "b",
+          "text": "`@dp.expect_or_fail(\"valid_order_id\", \"order_id IS NOT NULL\")`"
+        },
+        {
+          "id": "c",
+          "text": "`@dp.expect_all(\"valid_order_id\", \"order_id IS NOT NULL\")`"
+        },
+        {
+          "id": "d",
+          "text": "`@dp.expect_or_drop(\"valid_order_id\", \"order_id IS NOT NULL\")`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "expect_or_drop removes invalid records before writing and logs the dropped count. expect keeps them (warn), expect_or_fail fails the update, and expect_all takes a dict of several expectations.",
+      "source": "https://docs.databricks.com/aws/en/ldp/expectations",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.7-q7",
+      "type": "single",
+      "stem": "A gold table must fail its update if any of several rules is broken. The rules are kept in a Python dict `rules`. Which decorator applies them all?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`@dp.expect_all_or_fail(rules)`"
+        },
+        {
+          "id": "b",
+          "text": "`@dp.expect_all_or_drop(rules)`"
+        },
+        {
+          "id": "c",
+          "text": "`@dp.expect_all(rules)`"
+        },
+        {
+          "id": "d",
+          "text": "`@dp.expect_or_fail(rules)`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "expect_all, expect_all_or_drop and expect_all_or_fail take a dict of name to condition; the _or_fail form fails the update when any record breaks a rule.",
+      "source": "https://docs.databricks.com/aws/en/ldp/expectations",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.7-q8",
+      "type": "single",
+      "stem": "An expectation with `ON VIOLATION FAIL UPDATE` is broken during a table update. What happens to the table?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The valid rows are written, the invalid rows are dropped, and the update reports success with a dropped count"
+        },
+        {
+          "id": "b",
+          "text": "The update fails, its transaction is rolled back atomically, and someone must fix the cause before reprocessing"
+        },
+        {
+          "id": "c",
+          "text": "All rows are written, the invalid rows are flagged in the metrics, and the update reports a warning only"
+        },
+        {
+          "id": "d",
+          "text": "The update pauses until the bad rows are corrected in the source, and then it resumes on its own"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With FAIL UPDATE, invalid records prevent the update from succeeding; for table updates the transaction is rolled back atomically and manual intervention is needed before reprocessing.",
+      "source": "https://docs.databricks.com/aws/en/ldp/expectations",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.7-q9",
+      "type": "single",
+      "stem": "A data engineer wants to report how many rows each expectation dropped or warned about. Where can these metrics be found?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In DESCRIBE HISTORY on the target table, in the operation metrics column"
+        },
+        {
+          "id": "b",
+          "text": "In the compute's Spark UI, on the SQL tab for each query"
+        },
+        {
+          "id": "c",
+          "text": "In the pipeline UI, and by querying the pipeline event log"
+        },
+        {
+          "id": "d",
+          "text": "In the audit log system table, under each expectation's name"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Warn and drop metrics appear in the pipeline UI and can be queried from the pipeline event log. Fail expectations don't record metrics.",
+      "source": "https://docs.databricks.com/aws/en/ldp/expectations",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.7-q10",
+      "type": "single",
+      "stem": "A data engineer writes an expectation that checks each `product_id` exists in another table using a subquery. Why is this not allowed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Expectation conditions must be written in Python and can't be SQL expressions"
+        },
+        {
+          "id": "b",
+          "text": "Expectation conditions can reference other tables only with the ON VIOLATION DROP ROW action"
+        },
+        {
+          "id": "c",
+          "text": "Expectation conditions can only test for NULL values, not compare values"
+        },
+        {
+          "id": "d",
+          "text": "Expectation conditions must be valid SQL that can't contain subqueries referencing other tables"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Expectation conditions must be valid SQL and can't include custom Python functions, external service calls, or subqueries that reference other tables.",
+      "source": "https://docs.databricks.com/aws/en/ldp/expectations",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.7-q11",
+      "type": "single",
+      "stem": "A pipeline defines a silver table with two expectations: `CONSTRAINT valid_id EXPECT (order_id IS NOT NULL) ON VIOLATION DROP ROW, CONSTRAINT positive_amount EXPECT (amount > 0)`. What happens to a row with a valid `order_id` but `amount = -5`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is written to the table, and the positive_amount violation is recorded in the metrics"
+        },
+        {
+          "id": "b",
+          "text": "It is dropped, because every expectation in the list uses the first one's action"
+        },
+        {
+          "id": "c",
+          "text": "It fails the update, because an expectation without an action defaults to FAIL UPDATE"
+        },
+        {
+          "id": "d",
+          "text": "It is written to a separate quarantine table created automatically by the pipeline"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Several expectations are separated by commas, each with its own action. positive_amount has no ON VIOLATION clause, so it warns: invalid records are written and metrics recorded.",
+      "source": "https://docs.databricks.com/aws/en/ldp/expectations",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.7-q12",
+      "type": "single",
+      "stem": "Outside any pipeline, a gold Delta table must never accept a row with `amount` below zero, whichever job writes to it. Which approach fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`ALTER TABLE gold.sales ADD CONSTRAINT non_negative CHECK (amount >= 0)`; violating rows are dropped and the write succeeds"
+        },
+        {
+          "id": "b",
+          "text": "`ALTER TABLE gold.sales ADD CONSTRAINT non_negative CHECK (amount >= 0)`; a violating write fails with an error"
+        },
+        {
+          "id": "c",
+          "text": "`ALTER TABLE gold.sales ADD PRIMARY KEY (amount)`; a violating write fails with an error"
+        },
+        {
+          "id": "d",
+          "text": "`ALTER TABLE gold.sales SET TBLPROPERTIES ('amount.min' = '0')`; violating rows are set to null"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Delta tables enforce NOT NULL and CHECK constraints: when a constraint is violated, the transaction fails with an error. Primary keys are informational and not enforced.",
+      "source": "https://docs.databricks.com/aws/en/tables/constraints",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.7-q13",
+      "type": "single",
+      "stem": "A data engineer declares `PRIMARY KEY (order_id)` on a silver Unity Catalog table and expects duplicate order ids to be rejected. Which statement is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Primary key constraints are enforced, so a write with a duplicate order_id fails with an error"
+        },
+        {
+          "id": "b",
+          "text": "Primary key constraints are enforced, so duplicate rows are dropped silently on write"
+        },
+        {
+          "id": "c",
+          "text": "Primary key constraints are informational and not enforced, so duplicates must be removed by the pipeline"
+        },
+        {
+          "id": "d",
+          "text": "Primary key constraints are enforced only on tables created from a SQL warehouse"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Primary key, foreign key and unique constraints are informational only and aren't enforced; they can help query optimization. NOT NULL and CHECK are the enforced constraints.",
+      "source": "https://docs.databricks.com/aws/en/tables/constraints",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.7-q14",
+      "type": "single",
+      "stem": "A pipeline's expectation uses `ON VIOLATION FAIL UPDATE`. A team wants a dashboard of how many rows broke it. What is the problem?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Fail expectations record metrics only in the Spark UI, not in the event log"
+        },
+        {
+          "id": "b",
+          "text": "Fail expectations record metrics only for materialized views"
+        },
+        {
+          "id": "c",
+          "text": "Fail expectations record the bad rows themselves in a system table"
+        },
+        {
+          "id": "d",
+          "text": "Fail expectations don't record metrics; only warn and drop metrics are recorded"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Warn and drop metrics appear in the pipeline UI and event log. Fail metrics are not recorded, because the update stops.",
+      "source": "https://docs.databricks.com/aws/en/ldp/expectations",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.7-q15",
+      "type": "multiple",
+      "stem": "Which two expectation actions let the pipeline update continue when rows break a rule? Each correct answer is a complete solution.",
+      "options": [
+        {
+          "id": "a",
+          "text": "`ON VIOLATION FAIL UPDATE`, which keeps the invalid rows"
+        },
+        {
+          "id": "b",
+          "text": "Warn (the default), which keeps the invalid rows"
+        },
+        {
+          "id": "c",
+          "text": "`ON VIOLATION DROP ROW`, which removes the invalid rows"
+        },
+        {
+          "id": "d",
+          "text": "`ON VIOLATION ROLLBACK`, which removes the invalid rows"
+        }
+      ],
+      "answer": [
+        "b",
+        "c"
+      ],
+      "explanation": "Warn writes invalid records and drop removes them; both let the update continue. FAIL UPDATE stops it, and ROLLBACK is not an expectation action.",
+      "source": "https://docs.databricks.com/aws/en/ldp/expectations",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
     }
   ]
 }

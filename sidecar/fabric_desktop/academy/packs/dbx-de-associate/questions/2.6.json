@@ -262,15 +262,15 @@
       "options": [
         {
           "id": "a",
-          "text": "A Lakeflow Connect database connector pointed at the workbook"
+          "text": "A Lakeflow Connect database connector, pointed at the workbook as if it were a database"
         },
         {
           "id": "b",
-          "text": "Auto Loader in file notification mode on the user's laptop"
+          "text": "Auto Loader in file notification mode, watching a folder on the user's laptop for the workbook"
         },
         {
           "id": "c",
-          "text": "A Kafka topic that the workbook is published to"
+          "text": "A Kafka topic that the workbook is published to, read by a continuous streaming pipeline"
         },
         {
           "id": "d",
@@ -421,15 +421,15 @@
         },
         {
           "id": "b",
-          "text": "The custom code is maintained by Databricks over time once it runs in a job"
+          "text": "Custom code becomes maintained by Databricks over time once it runs as a task in a Lakeflow Job"
         },
         {
           "id": "c",
-          "text": "Managed connectors work without Unity Catalog, so governance is not needed"
+          "text": "Managed connectors work without Unity Catalog, so no governance or permissions need to be set up"
         },
         {
           "id": "d",
-          "text": "Managed connectors copy data without using any compute"
+          "text": "Managed connectors copy data without using any compute, so ingestion has no compute cost at all"
         }
       ],
       "answer": [

@@ -350,15 +350,15 @@
       "options": [
         {
           "id": "a",
-          "text": "A nightly COPY INTO from the Kafka topic into the Delta table"
+          "text": "Batch ingestion with a nightly COPY INTO that reads the Kafka topic into the Delta table"
         },
         {
           "id": "b",
-          "text": "The file upload page, pointed at the Kafka topic's broker address"
+          "text": "Manual ingestion through the file upload page, pointed at the Kafka topic's broker address"
         },
         {
           "id": "c",
-          "text": "A materialized view defined directly on the Kafka broker address"
+          "text": "A standard view defined on the Kafka broker address, which analysts query on demand"
         },
         {
           "id": "d",
@@ -385,15 +385,15 @@
         },
         {
           "id": "b",
-          "text": "Only files already registered as tables in the Hive metastore of the workspace"
+          "text": "Only files already registered as tables in the workspace's Hive metastore, and nothing from outside the workspace"
         },
         {
           "id": "c",
-          "text": "Only files sent by email to the workspace's ingestion address"
+          "text": "Only files sent by email to the workspace's ingestion address, after a workspace admin approves each message"
         },
         {
           "id": "d",
-          "text": "Only files in a Git folder that is linked to the workspace"
+          "text": "Only files kept in a Git folder linked to the workspace, and only after each commit has been pushed"
         }
       ],
       "answer": [
@@ -412,7 +412,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Every file in the folder, including files processed by earlier runs"
+          "text": "Every file in the folder, including the files that earlier runs already processed and recorded"
         },
         {
           "id": "b",
@@ -420,11 +420,11 @@
         },
         {
           "id": "c",
-          "text": "Only the files that arrive while the run is active, then it stops after one hour"
+          "text": "Only the files that arrive while the run is active; files that arrived before it started are skipped"
         },
         {
           "id": "d",
-          "text": "Only the newest file in the folder, then it stops"
+          "text": "Only the newest file in the folder, chosen by modification time, and then the run stops"
         }
       ],
       "answer": [

@@ -766,6 +766,11 @@ class FabricClient:
                               f"({exc}), so nothing was started. Try again in a few minutes.",
                               exc.code, exc.status, exc.request_id) from None
         going = [r for r in runs if r.get("jobType") == "TableMaintenance" and r.get("status") in _JOB_GOING]
+        going_ids = {str(r.get("id") or "") for r in going}
+        for done in [j for j, k in _MAINTENANCE_STARTED.items() if k[0] == key[0] and j not in going_ids]:
+            # finished in this lakehouse, so this process doesn't keep it; one Fabric hasn't listed yet that's
+            # still going is then a run it can't place, which stops a start too
+            del _MAINTENANCE_STARTED[done]
         ours = maintenance_jobs.known() | _MAINTENANCE_STARTED if going else _MAINTENANCE_STARTED
         if any(ours.get(str(r.get("id") or "")) == key for r in going):
             raise FabricError(f"Table maintenance is already running on {label} in Fabric, so nothing was started. "

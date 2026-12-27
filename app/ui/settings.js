@@ -1324,6 +1324,9 @@ const SQL_SETTINGS = [
   ["sql_result_retention_hours", "Keep results", "Hours a finished query's result stays for paging and export. 0 keeps it until the app closes.", 0, 168, "hours"],
 ];
 
+// UX's wording (WR-449), shown under Temp folder when it isn't on a drive inside this PC.
+const TEMP_AWAY = "This folder isn't on a drive inside this PC. Large query results that don't fit in memory are written here, and anyone who can open this location may be able to read them. To keep them private, choose a folder on this PC's own drive.";
+
 function sqlSettingsSection(s, locked) {
   const inputs = {};
   const rows = SQL_SETTINGS.map(([key, title, help, min, max, unit]) => {
@@ -1334,8 +1337,27 @@ function sqlSettingsSection(s, locked) {
   });
   const temp = h("input", { value: s.sql_temp_dir.value || "", spellcheck: "false", "aria-label": "Temp folder",
     placeholder: "Empty: the app's data folder", readonly: locked("sql_temp_dir") ? true : null, "aria-readonly": locked("sql_temp_dir") ? "true" : null });
+  // WR-449: a folder that isn't on a drive inside this PC (a share, a mapped or removable drive) gets a
+  // warning under the field; it still saves. None when IT sets the folder: the policy note says so.
+  const tempNote = h("p", { id: "sql-temp-note", class: "callout git-warn small", hidden: true });
+  const tempLive = h("span", { class: "sr-only", "aria-live": "polite" });
+  temp.setAttribute("aria-describedby", "sql-temp-note");
+  let tempAsked = 0, tempAnnounced = false, tempTimer = null;
+  const checkTemp = async (typing) => {
+    const mine = ++tempAsked;
+    const path = temp.value.trim();
+    const res = path && !locked("sql_temp_dir") ? await rpc("folder_on_this_pc", { path }).catch(() => null) : null;
+    if (mine !== tempAsked) return; // a newer value was typed meanwhile
+    const away = res?.local === false;
+    tempNote.hidden = !away;
+    tempNote.textContent = away ? TEMP_AWAY : "";
+    if (away && typing && !tempAnnounced) { tempLive.textContent = TEMP_AWAY; tempAnnounced = true; }
+    if (!away) { tempLive.textContent = ""; tempAnnounced = false; }
+  };
+  temp.addEventListener("input", () => { clearTimeout(tempTimer); tempTimer = setTimeout(() => checkTemp(true), 300); });
+  checkTemp(false);
   rows.push(settingRow("Temp folder", "Where spilled data and results are kept while you page and export. A fast local drive with free space works best.",
-    folderField(temp, "the temp folder"), fixedBy(s, "sql_temp_dir")));
+    h("div", {}, folderField(temp, "the temp folder"), tempNote, tempLive), fixedBy(s, "sql_temp_dir")));
   // WH-10: off, the Warehouse page only reads; on, each change still asks first (sql_exec.py).
   rows.push(settingRow("Warehouse changes", "Lets the Warehouse page change a warehouse (create, alter, insert, update, delete, run procedures) after you see what it changes and confirm. Off, every warehouse only reads.",
     h("label", { class: "switch" }, h("input", { type: "checkbox", checked: s.sql_warehouse_writes.value ? true : null, disabled: locked("sql_warehouse_writes") ? true : null,

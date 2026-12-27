@@ -114,11 +114,15 @@ def test_the_first_reading_starts_a_ticker_that_keeps_stepping_the_clock():
     clock = AwakeClock(clock=fake)
     assert clock._ticker is None
     clock.now()
-    assert clock._ticker is not None and clock._ticker.daemon and clock._ticker.name == "awake-clock"
-    fake.t = 4.0  # awake time with no reading: only the ticker sees it in steps short enough to count
-    deadline = time.monotonic() + 30
-    while clock._last != 4.0 and time.monotonic() < deadline:
-        time.sleep(0.05)
-    fake.t = 8.0
-    # Read with the ticker's step: 4 then 4 more counts all 8; one read of an 8-second step would be sleep.
-    assert clock.now() == pytest.approx(8.0)
+    try:
+        assert clock._ticker is not None and clock._ticker.daemon and clock._ticker.name == "awake-clock"
+        fake.t = 4.0  # awake time with no reading: only the ticker sees it in steps short enough to count
+        deadline = time.monotonic() + 30
+        while clock._last != 4.0 and time.monotonic() < deadline:
+            time.sleep(0.05)
+        fake.t = 8.0
+        # Read with the ticker's step: 4 then 4 more counts all 8; one read of an 8-second step would be sleep.
+        assert clock.now() == pytest.approx(8.0)
+    finally:
+        clock.close()
+    assert not clock._ticker.is_alive()  # closing stops the ticker

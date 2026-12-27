@@ -20,7 +20,7 @@ Chris has approved; new subsystems wait for his approval on a card that says wha
 | # | Deliverable | Page |
 | --- | --- | --- |
 | 1 | Current-state assessment | [Current state](current-state.md) |
-| 2 | Competitive capability matrix | [Competitive matrix](competitive.md) |
+| 2 | Learning options capability matrix | [Learning options matrix](competitive.md) |
 | 3 | Certification objective coverage matrix | [Certification catalog and coverage](certifications.md) |
 | 4 | Local execution and simulation capability matrix | [Capability matrix](capability-matrix.md) |
 | 5 | Target architecture | [Target architecture](architecture.md) |

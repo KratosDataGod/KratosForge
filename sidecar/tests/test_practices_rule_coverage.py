@@ -254,3 +254,47 @@ def test_nb010_writes_in_comprehensions_and_sql(source, expected):
 ])
 def test_sq005_is_distinct_from_names_no_table(query, expected):
     assert sql(query) == expected
+
+
+# WR-1129: NB007: partitionBy with an overwrite rewrites the whole table unless the session's
+# partitionOverwriteMode is dynamic (static is Spark's default).
+@pytest.mark.parametrize("cells, expected", [
+    (['df.write.partitionBy("d").mode("overwrite").saveAsTable("t")'], ["NB007"]),
+    (['spark.conf.set("spark.sql.sources.partitionOverwriteMode", "dynamic")',
+      'df.write.partitionBy("d").mode("overwrite").saveAsTable("t")'], []),
+    (['%%sql\nSET spark.sql.sources.partitionOverwriteMode=dynamic',
+      'df.write.partitionBy("d").mode("overwrite").saveAsTable("t")'], []),
+    (['spark.conf.set("spark.sql.sources.partitionOverwriteMode", "static")',
+      'df.write.partitionBy("d").mode("overwrite").saveAsTable("t")'], ["NB007"]),
+    (['df.write.partitionBy("d").mode("append").saveAsTable("t")'], []),
+])
+def test_nb007_partition_by_needs_dynamic_mode(cells, expected):
+    assert [f["rule_id"] for f in np_.check(cells)["findings"]] == expected
+
+
+# WR-1278: NB007: insertInto with overwrite, writeTo(...).createOrReplace() and a SQL INSERT OVERWRITE with no
+# PARTITION also replace the whole table.
+@pytest.mark.parametrize("source, expected", [
+    ('df.write.mode("overwrite").insertInto("t")', ["NB007"]),
+    ('df.write.insertInto("t", overwrite=True)', ["NB007"]),
+    ('df.write.insertInto("t")', []),
+    ('df.write.insertInto("t", True)', ["NB007"]),
+    ('df.write.insertInto("t", False)', []),
+    ('df.writeTo("t").createOrReplace()', ["NB007"]),
+    ('df.writeTo("t").overwritePartitions()', []),
+    ('name = name.replace("a", "b")', []),
+    ('spark.sql("INSERT OVERWRITE TABLE t SELECT a FROM s")', ["NB007"]),
+    ('%%sql\nINSERT OVERWRITE t SELECT a FROM s', ["NB007"]),
+    ("%%sql\nINSERT OVERWRITE t PARTITION (d = '2026-01-01') SELECT a FROM s", []),
+    # a name longer than one letter with PARTITION is still partial
+    ("%%sql\nINSERT OVERWRITE sales PARTITION (d = '2026-01-01') SELECT a FROM s", []),
+    ('spark.sql("INSERT OVERWRITE TABLE dbo.sales PARTITION (d) SELECT a, d FROM s")', []),
+    ('spark.sql("INSERT OVERWRITE TABLE dbo.sales SELECT a FROM s")', ["NB007"]),
+    # a directory is files, not a table
+    ("%%sql\nINSERT OVERWRITE DIRECTORY '/tmp/x' USING parquet SELECT a FROM s", []),
+    ("%%sql\nINSERT OVERWRITE LOCAL DIRECTORY '/tmp/x' SELECT a FROM s", []),
+    ('spark.conf.set("spark.sql.sources.partitionOverwriteMode", "dynamic")\nspark.sql("INSERT OVERWRITE t SELECT a FROM s")', []),
+    ('%%sql\n-- INSERT OVERWRITE t was the old way\nINSERT INTO t SELECT a FROM s', []),
+])
+def test_nb007_other_whole_table_overwrites(source, expected):
+    assert nb(source) == expected

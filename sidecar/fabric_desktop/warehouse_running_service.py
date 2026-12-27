@@ -31,17 +31,20 @@ QUERY_SHOWN = 4000  # characters of a request's command shown
 EDITOR = "DMS_user"  # Fabric's program_name for the portal's query editor (Learn, troubleshoot query blocking)
 
 # Requests, and sessions that hold an open transaction with no request (a stalled blocker).
-READ_SQL = """SELECT TOP (500) r.session_id, r.request_id, r.start_time, r.total_elapsed_time, r.status, r.command,
-    r.blocking_session_id, r.wait_type, r.open_transaction_count, s.login_name, s.program_name,
+READ_SQL = """SELECT * FROM (SELECT TOP (500) r.session_id, r.request_id, r.start_time, r.total_elapsed_time,
+    r.status, r.command, r.blocking_session_id, r.wait_type, r.open_transaction_count, s.login_name, s.program_name,
     CASE WHEN r.session_id = @@SPID THEN 1 ELSE 0 END AS is_reader
 FROM sys.dm_exec_requests AS r
 JOIN sys.dm_exec_sessions AS s ON r.session_id = s.session_id
+ORDER BY r.total_elapsed_time DESC) AS running
 UNION ALL
-SELECT TOP (500) s.session_id, NULL, s.last_request_start_time, NULL, s.status, NULL, 0, NULL,
-    s.open_transaction_count, s.login_name, s.program_name, 0
+SELECT * FROM (SELECT TOP (500) s.session_id, NULL AS request_id, s.last_request_start_time AS start_time,
+    NULL AS total_elapsed_time, s.status, NULL AS command, 0 AS blocking_session_id, NULL AS wait_type,
+    s.open_transaction_count, s.login_name, s.program_name, 0 AS is_reader
 FROM sys.dm_exec_sessions AS s
 WHERE s.open_transaction_count > 0
-  AND NOT EXISTS (SELECT 1 FROM sys.dm_exec_requests AS r2 WHERE r2.session_id = s.session_id)"""
+  AND NOT EXISTS (SELECT 1 FROM sys.dm_exec_requests AS r2 WHERE r2.session_id = s.session_id)
+ORDER BY s.last_request_start_time) AS idle"""
 ME_SQL = "SELECT s.login_name, s.program_name FROM sys.dm_exec_sessions AS s WHERE s.session_id = @@SPID"
 ADMIN_SQL = "SELECT COUNT(*) FROM sys.dm_exec_connections"
 SESSION_SQL = "SELECT s.login_name, s.program_name FROM sys.dm_exec_sessions AS s WHERE s.session_id = ?"
@@ -190,6 +193,8 @@ class WarehouseRunningMixin:
             except Exception as exc:
                 if "permission" in str(exc).lower() or "(6102)" in str(exc):
                     raise PermissionError(NOT_ADMIN.format(session=number)) from exc
+                if "(6106)" in str(exc):  # it ended between the re-read and KILL
+                    return {"session": number, "stopped": False, "note": GONE.format(session=number)}
                 raise
             return {"session": number, "stopped": True, "warehouse": name}
         return self._wh_running_use(workspace_id, item_id, kind, stop)

@@ -195,10 +195,28 @@ def test_a_refused_kill_says_only_an_admin_can(svc):
 
 
 def test_any_other_kill_error_is_raised_as_it_is(svc):
-    svc.con = FakeCon(sessions={71: ("dana@contoso.com", "x")}, kill_error="Process ID 71 is not an active process ID. (6106)")
-    with pytest.raises(RuntimeError, match="6106"):
+    svc.con = FakeCon(sessions={71: ("dana@contoso.com", "x")}, kill_error="Query timeout expired. (0)")
+    with pytest.raises(RuntimeError, match="Query timeout expired"):
         svc.wh_running_stop(WS, WH, 71, "dana@contoso.com", confirm=True)
     assert svc.con.closed
+
+
+def test_a_session_that_ends_just_before_kill_is_reported_as_ended(svc):
+    svc.con = FakeCon(sessions={71: ("dana@contoso.com", "x")}, kill_error="Process ID 71 is not an active process ID. (6106)")
+    out = svc.wh_running_stop(WS, WH, 71, "dana@contoso.com", confirm=True)
+    assert out == {"session": 71, "stopped": False, "note": "Session 71 has already ended, so there was nothing to stop."}
+    assert svc.con.closed
+
+
+def test_the_read_is_not_audited_but_stop_is():
+    assert not audit.audited("wh_running")  # polled every 15 s; an audit line each time would bury the stops
+    assert audit.audited("wh_running_stop") and "wh_running_stop" in audit.FAIL_CLOSED
+
+
+def test_each_half_of_the_read_keeps_its_own_500_in_order():
+    running, idle = wrs.READ_SQL.split("UNION ALL")
+    assert "TOP (500)" in running and "ORDER BY r.total_elapsed_time DESC) AS running" in running
+    assert "TOP (500)" in idle and "ORDER BY s.last_request_start_time) AS idle" in idle
 
 
 @pytest.mark.parametrize("source, by", [("policy", " by your organization. Ask IT if you need to stop sessions"),

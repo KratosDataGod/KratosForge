@@ -164,7 +164,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Set it to the number of rows divided by 1,000, with no upper limit"
+          "text": "Set it to the number of rows divided by 1,000, with no upper limit on the value"
         },
         {
           "id": "b",
@@ -226,7 +226,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Lower `fetchSize` from its default of 10 to 1; very small values can cause out-of-memory errors"
+          "text": "Lower `fetchSize` from its default of 10 down to 1; very small values can cause out-of-memory errors on the driver"
         },
         {
           "id": "b",
@@ -288,7 +288,7 @@
       "options": [
         {
           "id": "a",
-          "text": "A Lakeflow Job with a time-based trigger every minute that checks for files"
+          "text": "A Lakeflow Job with a time-based trigger every minute that checks the storage path for new files"
         },
         {
           "id": "b",
@@ -381,7 +381,7 @@
       "options": [
         {
           "id": "a",
-          "text": "A second job that runs every hour and checks the first job's cluster logs"
+          "text": "A second job that runs every hour and checks the first job's cluster logs for errors"
         },
         {
           "id": "b",
@@ -393,7 +393,7 @@
         },
         {
           "id": "d",
-          "text": "Auto termination on the cluster, which emails the team when it stops"
+          "text": "Auto termination on the cluster, which emails the team whenever the cluster stops"
         }
       ],
       "answer": [

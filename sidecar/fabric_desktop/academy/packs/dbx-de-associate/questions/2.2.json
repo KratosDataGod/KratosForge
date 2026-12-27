@@ -164,7 +164,7 @@
       "options": [
         {
           "id": "a",
-          "text": "`FILES` accepts at most 100 file names, so the load must be split or use `PATTERN` instead"
+          "text": "`FILES` accepts at most 100 file names, so the load must be split up or use `PATTERN` instead"
         },
         {
           "id": "b",
@@ -257,7 +257,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Create an empty placeholder table, for example `CREATE TABLE IF NOT EXISTS t;`, and set `'force' = 'true'` in `COPY_OPTIONS`"
+          "text": "Create an empty placeholder table, for example `CREATE TABLE IF NOT EXISTS t;`, then set `'force' = 'true'` in `COPY_OPTIONS` before loading"
         },
         {
           "id": "b",
@@ -350,7 +350,7 @@
       "options": [
         {
           "id": "a",
-          "text": "An external location covering the path, with the `SELECT` privilege granted to them"
+          "text": "An external location covering the path, with the `SELECT` privilege granted to each of them"
         },
         {
           "id": "b",
@@ -381,7 +381,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Add `COPY_OPTIONS ('createTable' = 'true')` so COPY INTO creates the table"
+          "text": "Add `COPY_OPTIONS ('createTable' = 'true')` so COPY INTO creates the missing target table"
         },
         {
           "id": "b",
@@ -389,11 +389,11 @@
         },
         {
           "id": "c",
-          "text": "Create the Delta table first, because COPY INTO's target must be an existing Delta table"
+          "text": "Create the Delta table first, since COPY INTO's target must be an existing Delta table"
         },
         {
           "id": "d",
-          "text": "Run the statement with `FORCE` so COPY INTO creates the table on the second try"
+          "text": "Run the statement with `FORCE` so COPY INTO creates the missing target table on the second try"
         }
       ],
       "answer": [

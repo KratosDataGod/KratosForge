@@ -176,7 +176,7 @@
         },
         {
           "id": "d",
-          "text": "`ALTER VIEW gold_sales REFRESH BACKGROUND`"
+          "text": "`ALTER MATERIALIZED VIEW gold_sales REFRESH BACKGROUND`"
         }
       ],
       "answer": [

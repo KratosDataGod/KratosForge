@@ -233,7 +233,7 @@
         },
         {
           "id": "b",
-          "text": "Every customer, with order columns filled where an order matches and null where none does, and one customer_id column"
+          "text": "Every customer, with order columns filled where an order matches and null where none does, and a single customer_id column"
         },
         {
           "id": "c",
@@ -241,7 +241,7 @@
         },
         {
           "id": "d",
-          "text": "Every combination of orders and customers, because a column name alone is not treated as a join condition"
+          "text": "Every combination of orders and customers, as a cross join, because a column name alone is not treated as a join condition"
         }
       ],
       "answer": [
@@ -295,11 +295,11 @@
         },
         {
           "id": "b",
-          "text": "Sort-merge, because MERGE has the highest priority among join hints"
+          "text": "Sort-merge, because MERGE has the highest priority among all join hints"
         },
         {
           "id": "c",
-          "text": "Shuffle hash, because conflicting hints fall back to SHUFFLE_HASH"
+          "text": "Shuffle hash, because conflicting hints always fall back to SHUFFLE_HASH"
         },
         {
           "id": "d",
@@ -384,7 +384,7 @@
       "options": [
         {
           "id": "a",
-          "text": "UNION ALL needs the same column names on both sides, so it raises a name mismatch"
+          "text": "UNION ALL needs matching column names in the same order on both sides, so it raises a name mismatch"
         },
         {
           "id": "b",
@@ -427,7 +427,7 @@
         },
         {
           "id": "d",
-          "text": "It returns only the stores, because the right table has no join criteria"
+          "text": "It returns only the stores, because the right table has no join criteria to match on"
         }
       ],
       "answer": [

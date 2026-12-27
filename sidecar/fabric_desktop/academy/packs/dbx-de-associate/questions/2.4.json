@@ -236,7 +236,7 @@
         },
         {
           "id": "b",
-          "text": "The schedule creates a job with the gateway as a task; the ingestion pipeline runs as a continuous task in its own job"
+          "text": "The schedule creates a job with the database gateway as a task; the ingestion pipeline runs as a continuous task in its own separate job"
         },
         {
           "id": "c",
@@ -263,7 +263,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Every run loads all selected data again and replaces the destination tables"
+          "text": "Every run loads all selected data again and fully replaces the destination tables"
         },
         {
           "id": "b",
@@ -294,7 +294,7 @@
       "options": [
         {
           "id": "a",
-          "text": "SQL Server Agent jobs that export CSV files each night"
+          "text": "SQL Server Agent jobs that export changed rows to CSV files each night"
         },
         {
           "id": "b",
@@ -325,7 +325,7 @@
       "options": [
         {
           "id": "a",
-          "text": "It uses SQL Server change data capture tables to find changed records"
+          "text": "It uses SQL Server change data capture tables to find the changed records"
         },
         {
           "id": "b",
@@ -333,7 +333,7 @@
         },
         {
           "id": "c",
-          "text": "It uses an ingestion gateway on the Salesforce server to read the log"
+          "text": "It uses an ingestion gateway on the Salesforce server to read the transaction log"
         },
         {
           "id": "d",
@@ -360,7 +360,7 @@
         },
         {
           "id": "b",
-          "text": "Query-based connectors don't use a connection or destination tables"
+          "text": "Query-based connectors don't use a connection, a pipeline or destination tables"
         },
         {
           "id": "c",

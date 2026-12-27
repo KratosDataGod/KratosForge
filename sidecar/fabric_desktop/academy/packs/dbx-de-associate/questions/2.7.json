@@ -420,7 +420,7 @@
         },
         {
           "id": "c",
-          "text": "`mode = FAILFAST`, which collects them as a JSON blob with the source file path"
+          "text": "`mode` set to `FAILFAST`, which collects them as a JSON blob with the source file path"
         },
         {
           "id": "d",

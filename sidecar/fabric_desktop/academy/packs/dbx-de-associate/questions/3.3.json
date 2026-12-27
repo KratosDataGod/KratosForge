@@ -293,7 +293,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Wrap both columns in one `sf.explode(sf.array(a, b))` call, because only one array column is allowed per DataFrame"
+          "text": "Wrap both columns in one `sf.explode(sf.array(a, b))` call, because only one array column is allowed per DataFrame at a time"
         },
         {
           "id": "b",
@@ -328,7 +328,7 @@
         },
         {
           "id": "b",
-          "text": "One row per DataFrame row, with the map turned into a string"
+          "text": "One row per DataFrame row, with the whole map turned into a string"
         },
         {
           "id": "c",
@@ -429,7 +429,7 @@
         },
         {
           "id": "c",
-          "text": "Fails, because withColumn can only add new column names"
+          "text": "Fails, because withColumn can only add new, unused column names"
         },
         {
           "id": "d",
@@ -452,7 +452,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Call `withColumn` inside a `foreach` over the rows, because looping over rows keeps the query plan small"
+          "text": "Call `withColumn` inside a `foreach` over the rows, because looping over rows keeps the query plan small and fast"
         },
         {
           "id": "b",
@@ -460,7 +460,7 @@
         },
         {
           "id": "c",
-          "text": "Cache the DataFrame after every `withColumn` call, because caching each step keeps the query plan small"
+          "text": "Cache the DataFrame after every `withColumn` call, because caching each intermediate step keeps the query plan small"
         },
         {
           "id": "d",

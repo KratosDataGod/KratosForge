@@ -174,7 +174,7 @@
         },
         {
           "id": "d",
-          "text": "`CAST(qty AS STRING)`"
+          "text": "`try_cast(qty AS STRING)`"
         }
       ],
       "answer": [
@@ -259,7 +259,7 @@
         },
         {
           "id": "b",
-          "text": "`df.dropna(subset=[\"country\", \"qty\"])`"
+          "text": "`df.dropna(subset=[\"country\", \"qty\"], how=\"any\")`"
         },
         {
           "id": "c",
@@ -290,7 +290,7 @@
         },
         {
           "id": "b",
-          "text": "Nulls in both columns become 0, with `city` getting the string '0'"
+          "text": "Nulls in both columns become 0, with `city` getting the string '0' because the value is cast to match the column type"
         },
         {
           "id": "c",
@@ -298,7 +298,7 @@
         },
         {
           "id": "d",
-          "text": "Nulls in `city` become 0; nulls in `qty` stay null, because numbers fill only string columns"
+          "text": "Nulls in `city` become 0; nulls in `qty` stay null, because numeric values fill only the string columns"
         }
       ],
       "answer": [
@@ -410,15 +410,15 @@
       "options": [
         {
           "id": "a",
-          "text": "Storing raw fields as string, VARIANT or binary guards bronze against source schema changes; silver does the type casting"
+          "text": "Keeping raw fields as string, VARIANT or binary guards bronze against source schema changes; silver does the casting"
         },
         {
           "id": "b",
-          "text": "Strings compress better than typed columns, so bronze stays cheaper; silver casts the values only for display"
+          "text": "Strings compress better than typed columns, so bronze stays cheaper to store; silver casts the values only for display"
         },
         {
           "id": "c",
-          "text": "Delta Lake can't store typed columns in bronze tables, so all type casting has to wait until the silver layer"
+          "text": "Delta Lake can't store typed columns in bronze tables, so all type casting has to be deferred until the silver layer"
         },
         {
           "id": "d",

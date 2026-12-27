@@ -202,7 +202,7 @@
         },
         {
           "id": "c",
-          "text": "`CREATE MATERIALIZED VIEW` over the files with a full refresh on every run"
+          "text": "`CREATE MATERIALIZED VIEW` over the files, with a full refresh of every file on each run"
         },
         {
           "id": "d",
@@ -233,7 +233,7 @@
         },
         {
           "id": "c",
-          "text": "A managed Delta table in the chosen schema, from any number of files of any size"
+          "text": "A managed Delta table in the chosen schema, from any number of files of any total size"
         },
         {
           "id": "d",
@@ -256,7 +256,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Rename the archive to .csv, because the page reads any file named with a supported extension"
+          "text": "Rename the archive to .csv, because the page reads any file whose name ends in a supported extension such as .csv"
         },
         {
           "id": "b",
@@ -268,7 +268,7 @@
         },
         {
           "id": "d",
-          "text": "Select the 'Overwrite existing table' option, because zip files only load into existing tables"
+          "text": "Select the 'Overwrite existing table' option, because zip files only load into tables that already exist"
         }
       ],
       "answer": [
@@ -319,7 +319,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Start with custom Structured Streaming, and move to managed connectors only once the volume is large"
+          "text": "Start with custom Structured Streaming, and move to managed connectors only once the data volume becomes too large to manage"
         },
         {
           "id": "b",
@@ -350,11 +350,11 @@
       "options": [
         {
           "id": "a",
-          "text": "Batch ingestion with a nightly COPY INTO that reads the Kafka topic into the Delta table"
+          "text": "Batch ingestion with a nightly COPY INTO that reads the Kafka topic's messages into the Delta table"
         },
         {
           "id": "b",
-          "text": "Manual ingestion through the file upload page, pointed at the Kafka topic's broker address"
+          "text": "Manual ingestion through the file upload page, pointed at the Kafka topic's bootstrap broker address"
         },
         {
           "id": "c",
@@ -412,7 +412,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Every file in the folder, including the files that earlier runs already processed and recorded"
+          "text": "Every file in the folder, including the files that earlier runs already processed and recorded in the checkpoint"
         },
         {
           "id": "b",
@@ -420,7 +420,7 @@
         },
         {
           "id": "c",
-          "text": "Only the files that arrive while the run is active; files that arrived before it started are skipped"
+          "text": "Only the files that arrive while the run is active; files that arrived before the query started are skipped for good"
         },
         {
           "id": "d",

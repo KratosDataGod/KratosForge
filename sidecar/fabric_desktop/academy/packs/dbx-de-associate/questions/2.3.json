@@ -169,7 +169,7 @@
         },
         {
           "id": "b",
-          "text": "The first 5 GB or 100 files, whichever limit is reached first"
+          "text": "The first 5 GB or 100 files per directory, whichever limit is reached first"
         },
         {
           "id": "c",
@@ -320,7 +320,7 @@
       "options": [
         {
           "id": "a",
-          "text": "The stream stops and adds the column, because the default mode with a given schema is `addNewColumns`"
+          "text": "The stream stops and adds the column to the schema location, because the default mode with a given schema is `addNewColumns`"
         },
         {
           "id": "b",
@@ -328,7 +328,7 @@
         },
         {
           "id": "c",
-          "text": "The stream fails until the file is removed, because the default mode with a given schema is `failOnNewColumns`"
+          "text": "The stream fails until the offending file is removed, because the default mode with a given schema is `failOnNewColumns`"
         },
         {
           "id": "d",
@@ -355,7 +355,7 @@
         },
         {
           "id": "b",
-          "text": "Directory listing mode, which needs a queue service set up in the cloud account"
+          "text": "Directory listing mode, which needs a queue service and notification setup in the cloud account"
         },
         {
           "id": "c",
@@ -394,7 +394,7 @@
         },
         {
           "id": "d",
-          "text": "File notification mode using file events, which is more performant and scalable than directory listing"
+          "text": "File notification mode using file events, which scales better than directory listing"
         }
       ],
       "answer": [
@@ -447,7 +447,7 @@
       "options": [
         {
           "id": "a",
-          "text": "It runs continuously, checking for new files every minute and writing them to a Unity Catalog table until stopped"
+          "text": "It runs continuously, checking the landing folder for new files every minute and writing them to a Unity Catalog table until stopped"
         },
         {
           "id": "b",
@@ -459,7 +459,7 @@
         },
         {
           "id": "d",
-          "text": "It reloads every file in the landing folder on each run, because the availableNow trigger ignores the checkpoint"
+          "text": "It reloads every file in the landing folder on each run, because the availableNow trigger ignores the checkpoint location"
         }
       ],
       "answer": [

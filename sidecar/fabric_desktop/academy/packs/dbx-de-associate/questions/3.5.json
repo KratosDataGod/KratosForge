@@ -169,7 +169,7 @@
       "options": [
         {
           "id": "a",
-          "text": "8 by default; it can also be set to `auto` for auto-optimized shuffle"
+          "text": "8 by default; it can also be set to `auto` to enable auto-optimized shuffle"
         },
         {
           "id": "b",
@@ -177,7 +177,7 @@
         },
         {
           "id": "c",
-          "text": "200 by default; it can also be set to `0` to turn shuffles off"
+          "text": "200 by default; it can also be set to `0` to turn shuffles off for the session"
         },
         {
           "id": "d",
@@ -293,7 +293,7 @@
       "options": [
         {
           "id": "a",
-          "text": "SQL `EXPLAIN` before the query runs, which already shows the final adaptive plan with `isFinalPlan=true`"
+          "text": "SQL `EXPLAIN` run before the query starts, which already shows the final adaptive plan with `isFinalPlan=true`"
         },
         {
           "id": "b",
@@ -324,7 +324,7 @@
       "options": [
         {
           "id": "a",
-          "text": "When it is more than 2 times the median partition size, whatever its size"
+          "text": "When it is more than 2 times the median partition size, whatever its absolute size in MB"
         },
         {
           "id": "b",
@@ -386,11 +386,11 @@
       "options": [
         {
           "id": "a",
-          "text": "Avoid setting most Spark properties, because legacy settings can override newer defaults after upgrades"
+          "text": "Avoid setting most Spark properties, since legacy values can override newer defaults after upgrades"
         },
         {
           "id": "b",
-          "text": "Set every Spark property by hand, because Databricks defaults are tuned only for small data"
+          "text": "Set every Spark property by hand, because Databricks defaults are tuned only for small data volumes"
         },
         {
           "id": "c",

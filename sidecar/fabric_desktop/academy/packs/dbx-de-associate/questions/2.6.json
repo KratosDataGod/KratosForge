@@ -173,7 +173,7 @@
         },
         {
           "id": "b",
-          "text": "Auto Loader reading CSV exports of the orders table"
+          "text": "Auto Loader reading nightly CSV exports of the orders table"
         },
         {
           "id": "c",
@@ -231,7 +231,7 @@
       "options": [
         {
           "id": "a",
-          "text": "The Add data upload page, which can process billions of files in one upload"
+          "text": "The Add data upload page, which can process billions of files in one upload from storage"
         },
         {
           "id": "b",
@@ -297,7 +297,7 @@
         },
         {
           "id": "b",
-          "text": "A managed connector, the most customizable layer"
+          "text": "A managed source connector, the most customizable layer"
         },
         {
           "id": "c",
@@ -324,7 +324,7 @@
       "options": [
         {
           "id": "a",
-          "text": "As a continuous stream with `Trigger.ProcessingTime`, so files are listed all day"
+          "text": "As a continuous stream with `Trigger.ProcessingTime`, so new files are listed and loaded all day"
         },
         {
           "id": "b",
@@ -332,7 +332,7 @@
         },
         {
           "id": "c",
-          "text": "As a continuous stream in directory listing mode with a 1-second trigger"
+          "text": "As a continuous stream in directory listing mode with a 1-second processing-time trigger for low latency"
         },
         {
           "id": "d",
@@ -390,7 +390,7 @@
         },
         {
           "id": "b",
-          "text": "A materialized view over the file folder"
+          "text": "A materialized view defined over the cloud storage folder of files"
         },
         {
           "id": "c",
@@ -421,11 +421,11 @@
         },
         {
           "id": "b",
-          "text": "Custom code becomes maintained by Databricks over time once it runs as a task in a Lakeflow Job"
+          "text": "Custom code becomes maintained by Databricks over time once it runs as a scheduled task in a Lakeflow Job"
         },
         {
           "id": "c",
-          "text": "Managed connectors work without Unity Catalog, so no governance or permissions need to be set up"
+          "text": "Managed connectors work without Unity Catalog, so no governance, grants or permissions need to be set up"
         },
         {
           "id": "d",

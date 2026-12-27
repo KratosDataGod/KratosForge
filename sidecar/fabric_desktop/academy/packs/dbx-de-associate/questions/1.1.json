@@ -262,11 +262,11 @@
       "options": [
         {
           "id": "a",
-          "text": "Time travel only works for the most recent 3 versions, whatever the retention settings are"
+          "text": "Time travel only works for the most recent 3 versions of a table, whatever the retention settings are set to"
         },
         {
           "id": "b",
-          "text": "VACUUM deleted the transaction log entries; by default it removes log entries older than 7 days"
+          "text": "VACUUM deleted the transaction log entries the old version needs; by default it removes log entries older than 7 days"
         },
         {
           "id": "c",
@@ -426,7 +426,7 @@
         },
         {
           "id": "c",
-          "text": "The Spark UI for the last job run, and the cluster's event log"
+          "text": "The Spark UI for the last job run, and the cluster's event log, which records each user who read the table"
         },
         {
           "id": "d",

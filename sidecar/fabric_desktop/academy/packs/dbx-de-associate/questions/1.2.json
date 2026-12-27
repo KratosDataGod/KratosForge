@@ -177,7 +177,7 @@
         },
         {
           "id": "c",
-          "text": "Classic compute in standard access mode, because it is the only mode that supports R"
+          "text": "Classic compute in standard access mode, because it is the only access mode that supports R"
         },
         {
           "id": "d",
@@ -266,11 +266,11 @@
         },
         {
           "id": "b",
-          "text": "A classic SQL warehouse, which typically starts in 2 to 6 seconds and scales quickly"
+          "text": "A classic SQL warehouse, which typically starts in 2 to 6 seconds and scales very quickly"
         },
         {
           "id": "c",
-          "text": "A pro SQL warehouse with auto stop disabled, so it never needs to start again"
+          "text": "A pro SQL warehouse with auto stop disabled, so it stays running and never needs to start again"
         },
         {
           "id": "d",
@@ -328,7 +328,7 @@
         },
         {
           "id": "b",
-          "text": "Multi-node compute with a fixed size of 8 workers and Photon enabled"
+          "text": "Multi-node compute with a fixed size of 8 workers and Photon enabled to speed up pandas"
         },
         {
           "id": "c",
@@ -363,7 +363,7 @@
         },
         {
           "id": "c",
-          "text": "Check the compute event log, which lists the DBUs for each serverless run"
+          "text": "Check the compute event log, which lists the DBUs and the dollar cost for each serverless run"
         },
         {
           "id": "d",
@@ -421,11 +421,11 @@
         },
         {
           "id": "b",
-          "text": "Use Databricks autoscaling with a minimum and maximum worker count, and don't enable Spark dynamic allocation with it"
+          "text": "Use Databricks autoscaling with a minimum and maximum worker count, without Spark dynamic allocation"
         },
         {
           "id": "c",
-          "text": "Enable both, because dynamic allocation adds workers and autoscaling adds executors"
+          "text": "Enable both, because Spark dynamic allocation adds the workers and Databricks autoscaling adds the executors"
         },
         {
           "id": "d",

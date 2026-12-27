@@ -231,7 +231,7 @@
       "options": [
         {
           "id": "a",
-          "text": "The valid rows are written, the invalid rows are dropped, and the update reports success with a dropped count"
+          "text": "The valid rows are written, the invalid rows are dropped, and the update reports success with a dropped-row count"
         },
         {
           "id": "b",
@@ -239,7 +239,7 @@
         },
         {
           "id": "c",
-          "text": "All rows are written, the invalid rows are flagged in the metrics, and the update reports a warning only"
+          "text": "All rows are written, the invalid rows are flagged in the metrics, and the update reports only a warning in the event log"
         },
         {
           "id": "d",
@@ -297,7 +297,7 @@
         },
         {
           "id": "b",
-          "text": "Expectation conditions can reference other tables only with the ON VIOLATION DROP ROW action"
+          "text": "Expectation conditions can reference other tables only when they use the ON VIOLATION DROP ROW action"
         },
         {
           "id": "c",
@@ -332,11 +332,11 @@
         },
         {
           "id": "c",
-          "text": "It fails the update, because an expectation without an action defaults to FAIL UPDATE"
+          "text": "It fails the update, because an expectation without an action defaults to FAIL UPDATE in pipelines"
         },
         {
           "id": "d",
-          "text": "It is written to a separate quarantine table created automatically by the pipeline"
+          "text": "It is written to a separate quarantine table that the pipeline creates automatically for violations"
         }
       ],
       "answer": [
@@ -386,7 +386,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Primary key constraints are enforced, so a write with a duplicate order_id fails with an error"
+          "text": "Primary key constraints are enforced, so any write that contains a duplicate order_id fails with an error"
         },
         {
           "id": "b",
@@ -417,7 +417,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Fail expectations record metrics only in the Spark UI, not in the event log"
+          "text": "Fail expectations record metrics only in the Spark UI, not in the pipeline event log"
         },
         {
           "id": "b",
@@ -425,7 +425,7 @@
         },
         {
           "id": "c",
-          "text": "Fail expectations record the bad rows themselves in a system table"
+          "text": "Fail expectations record the bad rows themselves in a system table for later review"
         },
         {
           "id": "d",

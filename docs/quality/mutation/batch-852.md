@@ -48,6 +48,7 @@ One bug was found, outside the targeted lines. DATEADD past the year 294247 (`DA
   - `settle(session)` drops the result, and does nothing for a session whose connection isn't wrapped or for none;
   - the installed `relation` is a property, a second install keeps the first, it reads back what was set after dropping the result, and one never set is an AttributeError (so `getattr(frame, "relation", default)` gives the default).
   - → `test_spark_connection_mutation_b.py`.
+  - Added after review (in batch 854's PR): a second `execute` drops the first one's result, so `execute` without its `settle()` call now fails a test too. That change is outside the tool's mutant kinds, so the score above is unchanged.
 - **spark_local.py**: on DuckDB 1.5.6, `duckdb_major() >= 2` to `>= 3` or `> 2` gave the same answer. The new test fakes the major version (1, 2 and 3) and checks the session wraps its connection from 2 on and puts the relation property in place then, and not on 1.
   - → `test_spark_local_mutation_c.py`.
 - **localdata/tsql.py**, **cloud_service.py**, **fabric_compute.py**: nothing new. `tsql.py`'s two survivors are left (below); WR-798's own test kills both on DuckDB 2.0.1.

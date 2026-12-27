@@ -574,6 +574,7 @@ class Service(NotebookBatchMixin, TrustMixin, AccessCacheMixin, LocalWritesMixin
         """Forgets this PC's sign-in. Scheduled runs on this PC stop until someone signs in again."""
         self.auth.sign_out()
         self._tables = None
+        self.forget_fabric_pipeline_runs()  # Monitor > Runs: that account's Fabric runs aren't shown again
         return {"user": None}
 
     def sign_in(self) -> dict[str, Any]:

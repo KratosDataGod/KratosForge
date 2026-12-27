@@ -246,3 +246,23 @@ def test_a_profile_that_fails_never_changes_the_exam_result(svc):
     v = svc.academy_exam_start("dp-700", "drill", objectives=["1.1.1"], timed=False)
     out = svc.academy_exam_finish(v["id"])
     assert out["status"] == "finished" and out["recorded"] is False and out["result"]["total"] == len(v["items"])
+
+
+def _by_domain(v):
+    out: dict[str, int] = {}
+    for it in v["items"]:
+        out[it["objective"].split(".")[0]] = out.get(it["objective"].split(".")[0], 0) + 1
+    return out
+
+
+def test_a_practice_exam_follows_the_published_domain_weights(svc):
+    # DP-700's domains are each 30-35%: equal midpoints, although domain 2 has nearly twice domain 3's objectives.
+    assert _by_domain(svc.academy_exam_start("dp-700", "practice", timed=False)) == {"1": 17, "2": 17, "3": 16}
+
+
+def test_a_practice_exam_uses_the_packs_own_knowledge_weights_first(svc, monkeypatch):
+    from fabric_desktop.academy import registry
+    real = registry.pack
+    monkeypatch.setattr(registry, "pack", lambda pid, *a, **k: {**real(pid, *a, **k),
+                                                                "knowledge_weights": {"1": 20, "2": 60, "3": 20}})
+    assert _by_domain(svc.academy_exam_start("dp-700", "practice", timed=False)) == {"1": 10, "2": 30, "3": 10}

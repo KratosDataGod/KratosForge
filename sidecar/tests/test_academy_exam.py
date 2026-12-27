@@ -782,3 +782,18 @@ def test_a_fixed_form_ignores_domain_weights():
     plain = exam.build(b, cert_version="1", seed=3, now=T0, form=form)
     weighted = exam.build(b, cert_version="1", seed=3, now=T0, form=form, domain_weights={"1": 10, "2": 90})
     assert weighted["items"] == plain["items"] and sorted(it["q"] for it in weighted["items"]) == form["questions"]
+
+
+def test_domain_quotas_share_the_remainder_by_the_largest_fractions_not_by_id():
+    pools = {f"{d}.1.{i}": [f"q{d}{i}{k}" for k in range(5)] for d in "123" for i in range(3)}
+    # 10 by 27.5/47.5/27.5: shares 2.68/4.63/2.68, so the two spare questions go to domains 1 and 3.
+    assert exam._domain_quotas(pools, {"1": 27.5, "2": 47.5, "3": 27.5}, 10) == {"1": 3, "2": 4, "3": 3}
+    assert exam._domain_quotas(pools, {"1": 47.5, "2": 27.5, "3": 27.5}, 10) == {"1": 4, "2": 3, "3": 3}
+
+
+def test_a_weighted_practice_exam_mixes_its_domains():
+    b = _uneven_bank()
+    for seed in range(6):
+        s = exam.build(b, cert_version="1", count=16, seed=seed, now=T0, domain_weights={"1": 50, "2": 50})
+        first = {it["objective"].split(".")[0] for it in s["items"][:8]}
+        assert first == {"1", "2"}, seed

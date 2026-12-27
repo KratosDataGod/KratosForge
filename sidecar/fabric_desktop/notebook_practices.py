@@ -451,7 +451,8 @@ def _format(call: ast.Call) -> str:
 
 
 # INSERT OVERWRITE [TABLE] name with no PARTITION (...) after it: the whole table is replaced.
-_INSERT_OVERWRITE = re.compile(r"(?is)\binsert\s+overwrite\s+(?:table\s+)?[\w.`\[\]]+\s*(?!partition\b)\S")
+# Possessive, so the name can't give back a letter for the lookahead to pass; DIRECTORY writes files, not a table.
+_INSERT_OVERWRITE = re.compile(r"(?is)\binsert\s+overwrite\s++(?:table\s++)?+(?!(?:local\s+)?directory\b)[\w.`\[\]]++\s*+(?!partition\b)\S")
 
 
 def _whole_insert_overwrite(sql: str) -> re.Match[str] | None:
@@ -461,8 +462,8 @@ def _whole_insert_overwrite(sql: str) -> re.Match[str] | None:
 
 
 def _overwrites(call: ast.Call) -> bool:
-    if _called(call) == "insertInto" and any(k.arg == "overwrite" and isinstance(k.value, ast.Constant) and k.value.value is True
-                                              for k in call.keywords):
+    overwrite = [k.value for k in call.keywords if k.arg == "overwrite"] + call.args[1:2]  # insertInto("t", True)
+    if _called(call) == "insertInto" and any(isinstance(v, ast.Constant) and v.value is True for v in overwrite):
         return True
     for c in _chain_calls(call):
         if _called(c) == "mode" and any(s.lower() == "overwrite" for s in _str_args(c)):

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-14",
+  "updated": "2026-12-27",
   "about": "Ledger of WR story ids: each lane (a lead thread or a long-running member thread) owns blocks of ids, so two lanes never give two stories the same id. A lane takes its next id from its own block; where a lane lists next, that is the next id to use. A smaller block inside a larger one belongs to its own lane. queues.py check fails when a queued story's id is outside its workstream's lanes, or when one id names two stories. Exceptions record past collisions, which keep their ids: never rename a merged story's id.",
   "lanes": [
     {
@@ -137,6 +137,14 @@
       "workstream": "devex",
       "blocks": [{"first": "WR-880", "last": "WR-899"}],
       "note": "Chris's master prompt 2026-12-09. Some ids are built by other lanes (WR-884, WR-887 Workload management; WR-885, WR-888 Governance)."
+    },
+    {
+      "key": "academy-dbx",
+      "name": "Academy Databricks",
+      "thread": "Push Fabric and Databricks training to best-in-market",
+      "workstream": "devex",
+      "blocks": [{"first": "WR-1230", "last": "WR-1239"}],
+      "note": "Chris 2026-12-27. WR-1230 Databricks Associate exercises (44 new), WR-1231 Databricks practice questions to 15 per objective."
     }
   ],
   "exceptions": [

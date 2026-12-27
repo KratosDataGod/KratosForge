@@ -29,6 +29,26 @@ the sandbox; `duckdb` the DuckDB lab; `quiz` questions only.
 `stages` (new: recorded Spark stage metrics with skew and spill), `org` (new: users, groups,
 service principals, catalogs, tables with sensitivity tags).
 
+## Build status (2026-12-27, WR-1230)
+
+All 64 exercises are built as drafts; capstones C1 to C3 and supplementary X01, X02 are not. The
+engines planned above as `copyinto`, `autoloader`, `ldp`, `jobs`, `uc`, `bundle`, `sparkmetrics` and
+`logs` were not built. Those exercises use existing adapters instead, and each says what is modelled
+in its `engine_label`, `verifies` and `does_not_verify`:
+
+- **Settings models** (`config_model`, SIMULATED): the learner edits a JSON model of a job, bundle,
+  COPY INTO or Auto Loader option set, pipeline, compute choice or Unity Catalog state (one grant per
+  privilege and securable). The lesson shows the real SQL, YAML or Python. E03, E04, E08 to E13,
+  E22, E27 to E30, E34 to E40, E42, E43, E47, E55, E57 to E64.
+- **Recorded data** (`dbsql_lab`, SIMULATED): queries over shipped job run history or Spark stage
+  metrics. E52 to E54. E51 is LOCAL VERIFIED on its own run-history tables.
+- **Local labs** (LOCAL VERIFIED): `pyspark_lab` E05 to E07, E18, E32; `git_lab` E44, E45;
+  `delta_lab` E56.
+
+Known limits: config_matches can't read keys that contain dots (Spark options are `{option, value}`
+lists) and its `where` compares top-level fields only, so a few deep fields are checked by position;
+the local stream has no `_metadata` (E06 takes provenance from a table); E58 checks code as text.
+
 ## Fields every exercise has
 
 Id; certification and objective ids; difficulty (1 to 3); minutes; business scenario; starting

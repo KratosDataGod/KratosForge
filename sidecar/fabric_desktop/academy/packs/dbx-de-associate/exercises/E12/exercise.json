@@ -1,0 +1,163 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "autoloader.json",
+  "reset": "Reset puts the original autoloader.json back.",
+  "id": "E12",
+  "title": "Broken: an Auto Loader stream stops after a new column arrives",
+  "objectives": [
+    "2.3"
+  ],
+  "mode": "troubleshoot",
+  "minutes": 25,
+  "difficulty": 3,
+  "prerequisites": [
+    "E11"
+  ],
+  "objective_text": "Use Auto Loader with schema enforcement and schema evolution in batch mode to land data into Unity Catalog-governed tables.",
+  "scenario": "The bronze orders stream has failed every night since the vendor added coupon_code four days ago, and nothing has loaded since. The team wants new fields to arrive as new columns without anyone editing code. Find out why the stream stops, fix it and the job that runs it, and leave the stream's state and target alone.",
+  "fault": {
+    "summary": "The stream was copied from a contract-governed feed: a fixed schema with failOnNewColumns, in a job that never retries.",
+    "symptom": "After a new field arrived, every run fails with the same error and nothing loads.",
+    "planted": "read_stream gives a schema with .schema(...) and sets cloudFiles.schemaEvolutionMode to failOnNewColumns, so the stream stops until someone changes the schema or removes the file; and the job task retries 0 times."
+  },
+  "engine_label": "A model of an Auto Loader stream's options and its job, checked on this PC",
+  "verifies": [
+    "Your fix lets Auto Loader infer the schema with addNewColumns and keeps the two types with schema hints, gives the job retries so the restart after a schema change happens on its own, keeps the stream's checkpoint, schema location, trigger and table as they were, and names the cause, as the Auto Loader schema docs describe, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That the stream runs, fails or restarts: no Databricks cluster or job is used, Auto Loader doesn't run on this PC, and no files are read.",
+    "Loading the four days of files that were missed; with the checkpoint kept, the next run picks them up.",
+    "How the Delta table accepts the new column on the write side, and the job's real retry settings and alerts."
+  ],
+  "expected": {
+    "description": "schema null; cloudFiles.schemaEvolutionMode addNewColumns; cloudFiles.schemaHints for amount and order_ts; job.task.retries_on_failure at least 1; diagnosis fail_mode_with_fixed_schema; checkpointLocation, schemaLocation, format, trigger availableNow and toTable unchanged."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "pass": "New fields now become new columns, and the two types are kept.",
+      "fail": "The stream still won't take new columns on its own, or loses the types the team needs.",
+      "rules": [
+        {
+          "path": "read_stream.schema",
+          "equals": null,
+          "why": "With a schema given, the default mode is none and new columns never become columns. Let Auto Loader infer the schema in its schema location."
+        },
+        {
+          "path": "read_stream.options",
+          "count": 1,
+          "where": {
+            "option": "cloudFiles.schemaEvolutionMode",
+            "value": "addNewColumns"
+          },
+          "why": "addNewColumns adds new columns to the schema, then the stream fails once with UnknownFieldException and resumes with the new schema when restarted. rescue would keep the stream running but never add the column."
+        },
+        {
+          "path": "read_stream.options",
+          "count": 1,
+          "where": {
+            "option": "cloudFiles.schemaHints"
+          },
+          "why": "Schema hints set the types of the columns you name and let Auto Loader infer the rest; they're used only when you don't provide a schema."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "The job restarts the stream after a schema change.",
+      "fail": "After the expected failure on a new column, nothing restarts the stream.",
+      "rules": [
+        {
+          "path": "job.task.retries_on_failure",
+          "min": 1,
+          "why": "With addNewColumns the stream fails once on each new column by design. Databricks recommends running it in a Lakeflow job so it restarts automatically."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "Nothing else changed: same state, same trigger, same table.",
+      "fail": "The fix changed something that wasn't broken.",
+      "rules": [
+        {
+          "path": "write_stream.options",
+          "count": 1,
+          "where": {
+            "option": "checkpointLocation",
+            "value": "/Volumes/main/bronze/_state/orders/checkpoint"
+          },
+          "why": "The checkpoint records which files were processed. A new checkpoint would process every file in the folder again."
+        },
+        {
+          "path": "read_stream.options",
+          "count": 1,
+          "where": {
+            "option": "cloudFiles.schemaLocation",
+            "value": "/Volumes/main/bronze/_state/orders/schema"
+          },
+          "why": "The schema location is where Auto Loader keeps and evolves the schema."
+        },
+        {
+          "path": "read_stream.options",
+          "count": 1,
+          "where": {
+            "option": "cloudFiles.format",
+            "value": "json"
+          }
+        },
+        {
+          "path": "read_stream.format",
+          "equals": "cloudFiles"
+        },
+        {
+          "path": "write_stream.trigger.availableNow",
+          "equals": true,
+          "why": "The trigger wasn't the cause: a nightly availableNow run sees every file that arrived."
+        },
+        {
+          "path": "write_stream.trigger.processingTime",
+          "absent": true
+        },
+        {
+          "path": "write_stream.toTable",
+          "equals": "main.bronze.orders"
+        },
+        {
+          "path": "job.schedule",
+          "equals": "0 0 2 * * ?"
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "You named the cause.",
+      "fail": "The cause you picked doesn't explain why every run fails. Read the notes on failOnNewColumns.",
+      "rules": [
+        {
+          "path": "diagnosis.cause",
+          "equals": "fail_mode_with_fixed_schema"
+        }
+      ]
+    }
+  ],
+  "explanation": "The stream gave Auto Loader a fixed schema and set failOnNewColumns, the mode for contract-governed feeds: on a new column it stops and doesn't restart until someone updates the provided schema or removes the file, so every nightly run failed on the same file. Adding coupon_code to the schema by hand would fix one night, not the next field. The team wants new fields as columns, so drop the fixed schema and use addNewColumns, and keep the two types with cloudFiles.schemaHints, which apply only when no schema is given. addNewColumns stops the stream once on each new column with UnknownFieldException and resumes with the updated schema on restart, so the job needs retries; Databricks recommends a Lakeflow job for exactly this. Keep the checkpoint: a new one would process every file again.",
+  "remediation": [
+    "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/schema",
+    "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/production",
+    "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/patterns"
+  ],
+  "hints": [
+    "Every run fails, not just the first. Which evolution mode stops the stream until a person acts?",
+    "Which mode adds new columns on its own? What does it need instead of a fixed schema?",
+    "You still need amount and order_ts typed. Which option types a few columns and infers the rest?",
+    "addNewColumns stops the stream once per new column. What should happen next, without a person?",
+    "Don't touch the checkpoint, the schema location or the trigger: they weren't the cause."
+  ]
+}

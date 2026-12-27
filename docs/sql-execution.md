@@ -134,6 +134,41 @@ A warehouse run may also **change** the warehouse, when it's started as a change
 
 On a lakehouse (editor parity S39, S40), `estimated_plan = true` runs `EXPLAIN (FORMAT JSON)` in the run's worker after the tables are bound, so nothing runs, and `profile = true` runs `EXPLAIN ANALYZE` with DuckDB's JSON profiling, which runs the query once more. Each answers with one row of JSON in a column named `plan` or `profile`, read with `sql_page`: the plan as `{steps: [{depth, name, rows, details}], more_steps}` with estimated rows (or null), the profile as a notebook's query profile. Both are for one query that only reads: more than one statement, or one that changes even the run's own session, fails with "A plan or profile is for one query that reads", and `allow` beyond reading is refused before anything starts. Profiling is turned on before the run locks its settings, and writes to a file in the run's own folder, never to the worker's output. A profile isn't for a warehouse, and isn't an estimated plan too. The status adds `plan: true` or `profile: true`, and so does the audit line.
 
+## Runs on a Databricks or Snowflake warehouse (Preview)
+
+With Preview on, **Runs on** at the top of the SQL page lists this page's lakehouse or warehouse and the
+Databricks and Snowflake connections in **Settings > Connections** that name a warehouse (a SQL
+warehouse for Databricks). Picking one runs the page's queries there, with the connection's sign-in.
+It works alongside the platform's own editor: build and check SQL here, keep the results on this PC.
+
+- **Reads only.** KratosForge sends only queries that read: SELECT, WITH, SHOW, DESCRIBE and EXPLAIN.
+  Each statement is read before anything is sent, judged by what it is, not by its first word, and
+  anything else is refused with the result **Not sent** and nothing sent to the warehouse. A Databricks
+  session is opened read-only ([engines](engines.md#databricks-sql-warehouse-preview)); the Snowflake
+  engine only reads. What your sign-in may do on the warehouse is still up to the platform.
+- **The first run asks.** A run can start a stopped Databricks SQL warehouse (DBUs) or resume a
+  suspended Snowflake one (credits), so the first run on each warehouse asks, naming the warehouse,
+  the workspace or account, the role and its state, read without starting it. **Don't ask again**
+  (per platform, account or host, warehouse and role, on this PC) skips the question only while the
+  warehouse is running. IT can take it away with `sql_platform_remember: false`, and a profile's
+  execution policy still applies: `never` refuses, and `policy` with the engine allowed runs without
+  asking.
+- **Results** stay on this PC, in the run's snapshot like any other run: up to 10,000 rows (narrow the
+  query for more), paged, exported and charted the same way. **Stop** cancels the statement on the
+  warehouse, and the time limit applies.
+- **Saved queries and history** are kept as on a Fabric warehouse: **Save query** writes a `.sql` file
+  with `-- warehouse:` and `-- platform:` lines, listed only on that platform's connections, and the
+  **History** tab keeps this PC's runs per connection, with their SQL and no results, until you clear it.
+- **Catalog pages.** A table in **Workspaces > Databricks > Catalog** or **Workspaces > Snowflake** has
+  **Open in SQL editor** (a new tab with a SELECT, names quoted for the platform) and **Preview rows**,
+  which reads the first 100 rows after a click and the same first-run question. Preview rows are never
+  cached or mixed with this PC's tables.
+- **Check it on this PC** (Databricks) opens the same SQL as Spark SQL on the lakehouse you last had open,
+  run by DuckDB over tables already on this PC. Nothing is copied down.
+
+The audit line for each run names the engine, connection, warehouse, account or host and role, never the
+SQL or a token.
+
 ## Several statements in one run (Preview)
 
 With Preview features shown, **Run** on a script of several statements runs them one after another and gives each its own result tab above the grid: `1 SELECT · 5 rows`, `2 UPDATE · 14 rows changed`, and so on. Statements are split on `;` and, for T-SQL, on `GO` lines; a semicolon or a `GO` line inside a string, a comment (comments can nest) or a quoted name (`"a;b"`, `` `a;b` ``, and `[a;b]` in T-SQL) doesn't split, nor does one inside a Spark SQL string after a backslash (`'it\'s;'`) or a DuckDB `$$...$$` string, and a T-SQL batch that declares variables or creates a procedure, function, trigger or view stays one statement. On a local data project, a T-SQL `GO` line inside a string or comment is refused instead. **Ctrl+Shift+Enter**, a selection, and a single statement run as before, with one result.

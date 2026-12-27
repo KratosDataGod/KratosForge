@@ -3929,7 +3929,7 @@ def duckdb_sql(statement: exp.Expr) -> str:
     here that is a ValueError instead, and nothing runs (#1253)."""
     try:
         statement = _window_chains_resolved(statement)
-        statement = _read_once_forms(statement)
+        statement = spark_complex.own_lambda_fields_in_having(_read_once_forms(statement))
         _bracketed_concats(statement)
         _own_lambda_names(statement)
         if duckdb_major() >= 2:  # DuckDB 1.5 binds a volatile key, and sorts by the key as written

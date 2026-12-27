@@ -4,7 +4,10 @@
 // in the rail; Learn's lessons and labs open from Practice and rank and profile picture stay in Profile.
 // Exercises use data generated here; nothing reads or writes OneLake or starts anything in Fabric.
 
-const academyPage = { tab: "home", pack: "dp-700", open: null, panel: "task", left: false, open2: {},
+// The chosen certification is kept on this PC, so the next start opens the same one (a pack no longer
+// offered falls back to the first in the catalog, academyData).
+const ACADEMY_PACK_KEY = "academy.pack";
+const academyPage = { tab: "home", pack: localStorage.getItem(ACADEMY_PACK_KEY) || "dp-700", open: null, panel: "task", left: false, open2: {},
   run: null, check: null, hint: null, busy: false };
 const ACADEMY_TABS = [["home", "Home"], ["path", "Path"], ["practice", "Practice"], ["assessments", "Assessments"],
   ["readiness", "Readiness"], ["portfolio", "Portfolio"]];
@@ -30,8 +33,16 @@ function academyOpen(eid) {
 }
 
 async function academyData() {
-  const [cat, ready] = await Promise.all([rpc("academy_catalog"), rpc("academy_readiness", { pack_id: academyPage.pack })]);
-  return { cat, ready: academyReady(ready), pack: cat.packs.find((p) => p.pack.id === academyPage.pack) || cat.packs[0] };
+  const [cat, ready] = await Promise.all([rpc("academy_catalog"),
+    rpc("academy_readiness", { pack_id: academyPage.pack }).catch(() => null)]);
+  const pack = cat.packs.find((p) => p.pack.id === academyPage.pack);
+  if (pack && ready) return { cat, ready: academyReady(ready), pack };
+  if (pack || !cat.packs.length) throw new Error("Could not load your readiness for this certification");
+  // A saved certification this build no longer offers: open the first one and forget the old choice.
+  localStorage.removeItem(ACADEMY_PACK_KEY);
+  academyPage.pack = cat.packs.find((p) => p.pack.id === "dp-700")?.pack.id || cat.packs[0].pack.id;
+  return { cat, ready: academyReady(await rpc("academy_readiness", { pack_id: academyPage.pack })),
+    pack: cat.packs.find((p) => p.pack.id === academyPage.pack) };
 }
 
 // Readiness names its platform's keys platform_* once a pack can be on another platform (#1784); an
@@ -111,7 +122,12 @@ function academyHome({ pack, ready }) {
     h("div", { class: "row wrap" }, academyPill(first.class), h("span", { class: "academy-chip" }, first.objective), h("span", { class: "academy-chip" }, academyMeta(first))),
     h("div", { class: "row" }, btn("Continue", null, () => academyOpen(first.id), "tool primary"),
       btn("See the path", null, () => { academyPage.tab = "path"; render(); }, "tool outline")))
-    : emptyState({ icon: "beaker", title: "Every published exercise is passed", text: "New exercises arrive with app updates. Readiness shows what's still open." });
+    : Object.keys(live).length
+      ? emptyState({ icon: "beaker", title: "Every published exercise is passed", text: "New exercises arrive with app updates. Readiness shows what's still open." })
+      // No exercise of this certification is published yet, so nothing has been passed: say so (WR-1107).
+      : emptyState({ icon: "beaker", title: "Exercises for this certification are still drafts",
+        text: "None has been published yet. Practice questions are ready in Assessments, and exercises arrive with app updates.",
+        action: btn("Open Assessments", null, () => { academyPage.tab = "assessments"; render(); }, "tool outline") });
   const domains = h("section", { class: "card pad", "aria-labelledby": "academy-cert" },
     h("h2", { id: "academy-cert", class: "academy-cert-title" }, `${cert.id.toUpperCase()}: ${cert.title || cert.id}`),
     h("p", { class: "muted-text small academy-cert-sub" }, `Study guide of ${cert.version} · ${pack.coverage.objectives} objectives`),
@@ -150,7 +166,7 @@ function academyLegend() {
 // ---------- Path ----------
 
 function academyPath({ cat, pack, ready }) {
-  const picker = h("select", { "aria-label": "Certification", onchange: (e) => { academyPage.pack = e.target.value; render(); } },
+  const picker = h("select", { "aria-label": "Certification", onchange: (e) => { academyPage.pack = e.target.value; localStorage.setItem(ACADEMY_PACK_KEY, e.target.value); render(); } },
     cat.packs.map((p) => h("option", { value: p.pack.id, selected: p.pack.id === pack.pack.id ? "" : null }, p.certification.title || p.pack.id)));
   const leftBox = h("input", { type: "checkbox", onchange: (e) => { academyPage.left = e.target.checked; render(); } });
   leftBox.checked = academyPage.left;

@@ -190,3 +190,22 @@ test("Readiness is a dashboard: totals, each domain's measures, the chosen domai
   assert.ok(app.calls.some((c) => c.method === "academy_readiness_export" && c.params.pack_id === "dp-700"));
   if (SHOTS) await page().screenshot({ path: path.join(SHOTS, "academy-readiness.png"), fullPage: true });
 });
+
+test("a certification with no published exercise says they're drafts, not that every one is passed, and the choice is kept", { skip }, async () => {
+  await openTab("path");
+  await page().locator(".academy-table").first().waitFor();
+  await page().locator("select[aria-label=Certification]").selectOption("dbx-de-associate");
+  assert.strictEqual(await page().evaluate(() => localStorage.getItem("academy.pack")), "dbx-de-associate");
+  await openTab("home");
+  const empty = page().locator(".academy-body .empty");
+  await empty.waitFor();
+  assert.match(await empty.textContent(), /Exercises for this certification are still drafts/);
+  assert.doesNotMatch(await page().locator(".academy-body").textContent(), /Every published exercise is passed/);
+  await empty.locator(".tool", { hasText: "Open Assessments" }).click();
+  await page().waitForFunction(() => document.querySelector(".subtabs [role=tab][aria-selected=true]")?.textContent === "Assessments");
+  // A saved certification this build doesn't offer opens the first one and forgets the old choice.
+  await page().evaluate(() => { localStorage.setItem("academy.pack", "gone"); academyPage.pack = "gone"; });
+  await openTab("home");
+  await page().locator(".academy-next h2").waitFor();
+  assert.strictEqual(await page().evaluate(() => [academyPage.pack, localStorage.getItem("academy.pack")].join()), "dp-700,");
+});

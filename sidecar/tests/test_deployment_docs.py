@@ -104,6 +104,13 @@ def test_the_shell_keys_the_pages_say_group_policy_sets_are_the_ones_the_shell_r
     assert {"auto_update", "channel"} <= shell_keys, shell_keys
     main = (ROOT / "app" / "src-tauri" / "src" / "main.rs").read_text(encoding="utf-8")
     assert 'cmd.env("FABRIC_DESKTOP_CHANNEL", channel())' in main and "channel_name(&policy_text()" in main
-    for page, text in (("azure-setup.md", SETUP), ("enterprise-install.md", INSTALL)):
-        for key in sorted(shell_keys):
-            assert not re.search(rf"`{key}` only from (this|the) file", text), f"{page} says {key} is read only from the file"
+    pages = [*(ROOT / "docs").rglob("*.md"), ROOT / "deploy" / "policy" / "README.md"]
+    wrong = re.compile(r"only from (this|the) (policy )?file|(doesn't|does not|can't|cannot|isn't|not) read[^.|]*from Group Policy"
+                       r"|not from Group Policy")
+    found = []
+    for page in pages:
+        for n, line in enumerate(page.read_text(encoding="utf-8").splitlines(), 1):
+            # A line (a paragraph, bullet or table row) that names a shell key and says Group Policy can't set it.
+            if wrong.search(line) and any(f"`{key}`" in line for key in shell_keys):
+                found.append(f"{page.relative_to(ROOT)}:{n}")
+    assert found == [], f"pages that say a shell key can't come from Group Policy: {found}"

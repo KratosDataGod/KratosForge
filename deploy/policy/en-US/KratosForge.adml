@@ -113,7 +113,7 @@
       <string id="motion_follow_system_Help">Whether Windows' reduced-motion setting turns decorative motion off. People can change it in Settings unless this policy sets it. Policy file key: motion_follow_system. Set here, it wins over the same key in %ProgramData%\FabricDesktop\policy.json.</string>
       <string id="sign_in_tenant">Organization to sign in to (guests)</string>
       <string id="sign_in_tenant_Help">The organization sign-in goes to, as a tenant ID or a domain like northwind.com, for guest (B2B) accounts working in the company that invited them. Trusted only from an admin-only source. People can change it in Settings unless this policy sets it. Policy file key: sign_in_tenant. Set here, it wins over the same key in %ProgramData%\FabricDesktop\policy.json.</string>
-      <string id="allow_signed_out_schedules">Allow schedules to run while signed out</string>
+      <string id="allow_signed_out_schedules">Allow schedules to run while signed out of Windows</string>
       <string id="allow_signed_out_schedules_Help">False stops people setting schedules on this PC to run while they're signed out of Windows. Policy file key: allow_signed_out_schedules. Set here, it wins over the same key in %ProgramData%\FabricDesktop\policy.json.</string>
       <string id="platform_presence">Record owners' last-used dates in the platform catalog</string>
       <string id="platform_presence_Help">True records owners' last-used dates in the platform catalog, which everyone who reads the catalog sees. Policy file key: platform_presence. Set here, it wins over the same key in %ProgramData%\FabricDesktop\policy.json.</string>

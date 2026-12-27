@@ -309,7 +309,7 @@ _TITLES: dict[str, str] = {
     "motion_ambient": "Show ambient effects",
     "motion_follow_system": "Follow Windows' Animation effects setting",
     "sign_in_tenant": "Organization to sign in to (guests)",
-    "allow_signed_out_schedules": "Allow schedules to run while signed out",
+    "allow_signed_out_schedules": "Allow schedules to run while signed out of Windows",
     "platform_presence": "Record owners' last-used dates in the platform catalog",
     "onelake_writes": "How notebooks write tables to OneLake",
     "onelake_compression": "Compression for tables written to OneLake",

@@ -2846,7 +2846,7 @@ function bpaNotEvaluated(items) {
   if (!Array.isArray(items) || !items.length) return null;
   const n = items.length;
   return h("div", { class: "muted-text bpa-not-evaluated" },
-    h("p", {}, `${n} ${n === 1 ? "rule" : "rules"} couldn't be checked on every object, so ${n === 1 ? "its" : "their"} findings may be incomplete:`),
+    h("p", {}, `${n} ${n === 1 ? "rule" : "rules"} couldn't check every object, so ${n === 1 ? "its" : "their"} findings may be incomplete:`),
     h("ul", {}, items.map((i) => h("li", {}, i.rule, i.error ? h("span", { class: "small" }, ` (${i.error})`) : null))),
     h("p", {}, "Fix what the error names, such as refreshing a Direct Lake model in Fabric, then run the check again."));
 }
@@ -2895,7 +2895,7 @@ function bpaStatus(s, view = { category: "", serious: true }, shareLine = null) 
         h("label", { class: "check" }, serious, " Errors and warnings only")),
       table,
       h("p", { class: "muted-text" }, "Findings fixed by KratosForge's generator are fixed by the next Update model, not by editing in Fabric.")]
-      : h("div", { class: "pass-box" }, icon("ok", 16), last.not_evaluated?.length ? " No other rule found anything." : " No rule found anything."),
+      : h("div", { class: "pass-box" }, icon("ok", 16), last.not_evaluated?.length ? " Nothing found in the objects that were checked." : " No rule found anything."),
     h("p", { class: "muted-text" }, when, " ",
       h("a", { href: "#", class: "small", onclick: (e) => { e.preventDefault(); monitorPage.panel = "runs"; go("monitor"); } }, "Open the run in Monitor"))));
   return h("div", {}, parts);

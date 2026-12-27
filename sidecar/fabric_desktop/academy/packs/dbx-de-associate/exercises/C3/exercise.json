@@ -1,0 +1,1199 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "uc.json",
+  "reset": "Reset puts the original uc.json back.",
+  "id": "C3",
+  "title": "Capstone: a governed enterprise data platform",
+  "objectives": [
+    "5.4",
+    "7.1",
+    "7.2",
+    "7.3",
+    "7.4"
+  ],
+  "mode": "challenge",
+  "minutes": 120,
+  "difficulty": 3,
+  "level": "Advanced",
+  "prerequisites": [
+    "E48",
+    "E59",
+    "E60",
+    "E62",
+    "E63",
+    "E64"
+  ],
+  "objective_text": "Design the finance catalog end to end in Unity Catalog: managed storage, managed and external tables, least-privilege grants to groups, a row filter and a column mask, an ABAC policy on governed tags, and a CI workflow whose access tests check every principal against every table before it deploys.",
+  "scenario": "The finance team is moving to one governed catalog. A bank's tool writes raw files, engineers build curated tables, finance admins need everything, EMEA analysts may only see their own region with PII masked, and auditors read one old ledger. Last week someone merged a grant change in a hurry. Lay out the catalog, set every table's type, grant exactly what each group needs, filter and mask the sensitive data, and ship it through a CI workflow whose tests would have caught that change.",
+  "challenge": "Fill in every null and empty list in uc.json so the platform meets every need, find and remove the grant that breaks the access matrix, and write the access tests that catch it.",
+  "engine_label": "A model of Unity Catalog and a CI workflow, checked on this PC",
+  "verifies": [
+    "Your model sets managed storage on the catalog, gives each table the right type, location and conversion, grants each group and the CI service principal exactly what it needs, holds the access matrix for every principal and table including the denied reads, filters and masks transactions by group, masks every pii-tagged column with one ABAC policy without clashing with the hand-applied mask, and ships through a workflow that validates, tests and deploys to prod as the service principal, as the Unity Catalog and CI/CD docs describe, checked against a model on this PC.",
+    "Your access tests cover all twenty principal and table pairs, so the grant change merged last week fails the Unit tests step before Deploy."
+  ],
+  "does_not_verify": [
+    "That anything is created, granted, filtered, masked or deployed: no Unity Catalog metastore, cloud storage, workspace or CI runner is used here.",
+    "The SQL itself (CREATE CATALOG, GRANT, CREATE FUNCTION, SET ROW FILTER, CREATE POLICY) and the Python of the access tests: E59 to E64 and E49 practise those.",
+    "Who may create catalogs, governed tags and policies (CREATE MANAGED STORAGE, MANAGE, ASSIGN, APPLY TAG), conversion requirements such as the runtime version, and policy quotas.",
+    "The bundle's own files and targets: E46 to E50 cover them."
+  ],
+  "expected": {
+    "description": "uc.json with managed storage on the finance catalog; bank_feed EXTERNAL at the bank's path, legacy_ledger converted with SET MANAGED, the curated tables MANAGED; nineteen grants by name at the lowest level that works, with last week's SELECT ON CATALOG removed; the region filter and card mask on transactions; tax_id tagged pii and one mask_pii policy on the catalog; a workflow that validates, runs pytest and deploys -t prod with the service principal's OAuth secrets; and twenty access tests, one per principal and table."
+  },
+  "explanation": "A governed platform is a set of decisions that have to agree. Storage: managed storage on the catalog keeps finance's managed tables in its own bucket, for every schema now and later, which is the level Databricks recommends for isolation. Tables: the bank's feed stays external so its files survive a DROP TABLE, the old ledger is converted in place with SET MANAGED, and the new curated tables are managed. Grants: every read needs USE CATALOG, USE SCHEMA and SELECT; SELECT on the curated schema covers future tables for the readers, auditors get SELECT on the one table, engineers get what building and creating an external table need, and the CI service principal, which only deploys, gets nothing. Last week's SELECT ON CATALOG for emea_analysts quietly opened every raw table, which is exactly the kind of change the access matrix exists to catch. Fine-grained access narrows what a grant gives: the row filter keeps EMEA analysts to EMEA rows while letting admins and engineers through, the card mask shows real numbers only to admins, and one ABAC policy on the catalog masks every pii-tagged column, now and later; card_number stays untagged because only one mask can resolve per column and user. Last, CI validates, runs the access tests and only then deploys to prod as the service principal. Tests that check only the allowed reads would have passed last week's change; the denied cases are what catch it.",
+  "remediation": [
+    "https://docs.databricks.com/aws/en/connect/unity-catalog/cloud-storage/managed-storage",
+    "https://docs.databricks.com/aws/en/tables/managed",
+    "https://docs.databricks.com/aws/en/tables/external",
+    "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/privileges-reference",
+    "https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/manually-apply",
+    "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/policies",
+    "https://docs.databricks.com/aws/en/dev-tools/ci-cd/"
+  ],
+  "hints": [
+    "Start with the access matrix: for each of the five principals and four tables, write allowed or denied. Everything else follows from it.",
+    "Where does a managed table's data go when several managed locations are set? Which level does Databricks recommend for keeping one catalog's data apart?",
+    "Whose files must survive a DROP TABLE? What converts an external table without recreating it?",
+    "Every read needs USE CATALOG, USE SCHEMA and SELECT. Which existing grant gives emea_analysts SELECT on more than curated?",
+    "A row filter applies to everyone who can read the table. Who must the function let through?",
+    "A column can resolve only one mask per user. Which column already has one, and must therefore stay untagged?",
+    "Would your tests fail if someone granted SELECT on the whole catalog to a reader? If not, add the denied cases."
+  ],
+  "mistakes": [
+    "Granting SELECT on the catalog to save time: it covers every schema, raw included.",
+    "Writing access tests only for the reads that should work, so a grant that opens too much still passes.",
+    "Tagging a column that already has a hand-applied mask, so two masks clash and the column can't be read.",
+    "Making the bank's feed a managed table, so dropping it deletes files another tool owns."
+  ],
+  "review_notes": [
+    "SIMULATED: a JSON model checked by config_matches rules; nothing runs in Databricks.",
+    "Facts reused from E48, E59, E60, E62, E63 and E64, whose authors checked them against the remediation pages; managed storage hierarchy and the catalog-level recommendation read on 2026-12-27 from connect/unity-catalog/cloud-storage/managed-storage.",
+    "The access tests model (ci.access_tests run by pytest against the grants) is a teaching design, not a Databricks feature, and the lesson says so."
+  ],
+  "validation": [
+    {
+      "kind": "config_matches",
+      "pass": "Managed storage is set once on the finance catalog, and the three schemas are there.",
+      "fail": "The catalog and schema layout doesn't put finance's managed data where the needs say.",
+      "rules": [
+        {
+          "path": "catalog.name",
+          "equals": "finance"
+        },
+        {
+          "path": "catalog.managed_location",
+          "equals": "s3://kf-fin-managed/finance/",
+          "why": "A managed table goes to its schema's managed location, else its catalog's, else the metastore's. Databricks recommends the catalog level for isolating a catalog's data, and it covers schemas added later."
+        },
+        {
+          "path": "schemas.raw.full_name",
+          "equals": "finance.raw"
+        },
+        {
+          "path": "schemas.curated.full_name",
+          "equals": "finance.curated"
+        },
+        {
+          "path": "schemas.governance.full_name",
+          "equals": "finance.governance"
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "bank_feed stays external at the bank's path, legacy_ledger is converted in place, and the curated tables are managed.",
+      "fail": "A table's type, location, conversion or what a drop removes doesn't match the needs.",
+      "rules": [
+        {
+          "path": "tables.bank_feed.type",
+          "equals": "EXTERNAL",
+          "why": "Data another tool writes, whose files must survive a DROP TABLE, belongs in an external table."
+        },
+        {
+          "path": "tables.bank_feed.location",
+          "equals": "s3://kf-fin-landing/bank_feed/"
+        },
+        {
+          "path": "tables.legacy_ledger.type",
+          "equals": "MANAGED"
+        },
+        {
+          "path": "tables.legacy_ledger.convert",
+          "equals": "SET MANAGED",
+          "why": "ALTER TABLE ... SET MANAGED converts an external Delta table in place, without recreating it."
+        },
+        {
+          "path": "tables.legacy_ledger.location",
+          "absent": true,
+          "why": "Only an external table has a location."
+        },
+        {
+          "path": "tables.transactions.type",
+          "equals": "MANAGED",
+          "why": "Managed tables are the default and recommended type when only Databricks reads and writes them."
+        },
+        {
+          "path": "tables.transactions.location",
+          "absent": true
+        },
+        {
+          "path": "tables.customers.type",
+          "equals": "MANAGED"
+        },
+        {
+          "path": "tables.customers.location",
+          "absent": true
+        },
+        {
+          "path": "on_drop.bank_feed",
+          "equals": "removes_table_keeps_files",
+          "why": "Dropping an external table removes it from Unity Catalog and leaves its files in cloud storage."
+        },
+        {
+          "path": "on_drop.transactions",
+          "equals": "removes_table_and_data",
+          "why": "Dropping a managed table purges its data files after the recovery period (UNDROP works for 7 days by default)."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "Every principal has exactly the privileges it needs, by name, at the right level.",
+      "fail": "Some grant gives a principal more, or less, than its work needs.",
+      "rules": [
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "privilege": "ALL PRIVILEGES"
+          },
+          "why": "ALL PRIVILEGES gives every privilege on the object and its children. Grant by name."
+        },
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "privilege": "MANAGE"
+          },
+          "why": "MANAGE lets a principal manage privileges and drop objects. Nobody here administers grants."
+        },
+        {
+          "path": "grants",
+          "count": 1,
+          "where": {
+            "on": "EXTERNAL LOCATION",
+            "securable": "fin_landing",
+            "principal": "data_engineers",
+            "privilege": "CREATE EXTERNAL TABLE"
+          },
+          "why": "Creating an external table needs CREATE EXTERNAL TABLE on the external location, as well as USE CATALOG, USE SCHEMA and CREATE TABLE."
+        },
+        {
+          "path": "grants",
+          "count": 1,
+          "where": {
+            "on": "CATALOG",
+            "securable": "finance",
+            "principal": "data_engineers",
+            "privilege": "USE CATALOG"
+          }
+        },
+        {
+          "path": "grants",
+          "count": 1,
+          "where": {
+            "on": "SCHEMA",
+            "securable": "finance.raw",
+            "principal": "data_engineers",
+            "privilege": "USE SCHEMA"
+          }
+        },
+        {
+          "path": "grants",
+          "count": 1,
+          "where": {
+            "on": "SCHEMA",
+            "securable": "finance.raw",
+            "principal": "data_engineers",
+            "privilege": "SELECT"
+          }
+        },
+        {
+          "path": "grants",
+          "count": 1,
+          "where": {
+            "on": "SCHEMA",
+            "securable": "finance.raw",
+            "principal": "data_engineers",
+            "privilege": "MODIFY"
+          }
+        },
+        {
+          "path": "grants",
+          "count": 1,
+          "where": {
+            "on": "SCHEMA",
+            "securable": "finance.raw",
+            "principal": "data_engineers",
+            "privilege": "CREATE TABLE"
+          }
+        },
+        {
+          "path": "grants",
+          "count": 1,
+          "where": {
+            "on": "SCHEMA",
+            "securable": "finance.curated",
+            "principal": "data_engineers",
+            "privilege": "USE SCHEMA"
+          }
+        },
+        {
+          "path": "grants",
+          "count": 1,
+          "where": {
+            "on": "SCHEMA",
+            "securable": "finance.curated",
+            "principal": "data_engineers",
+            "privilege": "SELECT"
+          }
+        },
+        {
+          "path": "grants",
+          "count": 1,
+          "where": {
+            "on": "SCHEMA",
+            "securable": "finance.curated",
+            "principal": "data_engineers",
+            "privilege": "MODIFY"
+          }
+        },
+        {
+          "path": "grants",
+          "count": 1,
+          "where": {
+            "on": "SCHEMA",
+            "securable": "finance.curated",
+            "principal": "data_engineers",
+            "privilege": "CREATE TABLE"
+          }
+        },
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "data_engineers",
+            "securable": "finance",
+            "privilege": "USE SCHEMA"
+          },
+          "why": "USE SCHEMA on the catalog would cover finance.governance too; grant it on raw and curated."
+        },
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "finance_admins",
+            "privilege": "MODIFY"
+          },
+          "why": "finance_admins only reads; MODIFY lets it change data or add tables."
+        },
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "finance_admins",
+            "privilege": "CREATE TABLE"
+          },
+          "why": "finance_admins only reads; CREATE TABLE lets it change data or add tables."
+        },
+        {
+          "path": "grants",
+          "count_max": 3,
+          "where": {
+            "principal": "finance_admins"
+          },
+          "why": "Three grants cover finance_admins: USE CATALOG, USE SCHEMA and SELECT."
+        },
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "emea_analysts",
+            "privilege": "MODIFY"
+          },
+          "why": "emea_analysts only reads; MODIFY lets it change data or add tables."
+        },
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "emea_analysts",
+            "privilege": "CREATE TABLE"
+          },
+          "why": "emea_analysts only reads; CREATE TABLE lets it change data or add tables."
+        },
+        {
+          "path": "grants",
+          "count_max": 3,
+          "where": {
+            "principal": "emea_analysts"
+          },
+          "why": "Three grants cover emea_analysts: USE CATALOG, USE SCHEMA and SELECT."
+        },
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "auditors",
+            "privilege": "MODIFY"
+          },
+          "why": "auditors only reads; MODIFY lets it change data or add tables."
+        },
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "auditors",
+            "privilege": "CREATE TABLE"
+          },
+          "why": "auditors only reads; CREATE TABLE lets it change data or add tables."
+        },
+        {
+          "path": "grants",
+          "count_max": 3,
+          "where": {
+            "principal": "auditors"
+          },
+          "why": "Three grants cover auditors: USE CATALOG, USE SCHEMA and SELECT."
+        },
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "c41e7b2a-9d35-4f08-b6e1-5a2d8f3c7e90"
+          },
+          "why": "The CI service principal only deploys the bundle; it reads no table, so it gets no data privileges."
+        },
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "sp-fin-deploy"
+          },
+          "why": "In SQL a service principal is named by its application ID, not its display name."
+        },
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "securable": "finance.governance"
+          },
+          "why": "Nobody in this file gets privileges on finance.governance."
+        },
+        {
+          "path": "grants",
+          "count": 19,
+          "why": "Nineteen grants cover the needs: ten plus one for data_engineers and three for each reader."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "The access matrix holds for every principal and table: each allowed read works and each denied read is denied.",
+      "fail": "The grants break the access matrix: some principal can't read a table it needs, or can read one it must not.",
+      "rules": [
+        {
+          "path": "grants",
+          "count_min": 1,
+          "where": {
+            "on": "CATALOG",
+            "securable": "finance",
+            "principal": "data_engineers",
+            "privilege": "USE CATALOG"
+          },
+          "why": "Access matrix: data_engineers reads finance.raw.bank_feed, which needs USE CATALOG on finance first."
+        },
+        {
+          "path": "grants",
+          "count_min": 1,
+          "where": {
+            "on": "SCHEMA",
+            "securable": "finance.raw",
+            "principal": "data_engineers",
+            "privilege": "USE SCHEMA"
+          },
+          "why": "Access matrix: data_engineers reads finance.raw.bank_feed, which needs USE SCHEMA on finance.raw."
+        },
+        {
+          "path": "grants",
+          "count_min": 1,
+          "where": {
+            "on": "SCHEMA",
+            "securable": "finance.raw",
+            "principal": "data_engineers",
+            "privilege": "SELECT"
+          },
+          "why": "Access matrix: data_engineers reads finance.raw.bank_feed: SELECT on finance.raw covers it, and every future table there."
+        },
+        {
+          "path": "grants",
+          "count_min": 1,
+          "where": {
+            "on": "SCHEMA",
+            "securable": "finance.curated",
+            "principal": "data_engineers",
+            "privilege": "USE SCHEMA"
+          },
+          "why": "Access matrix: data_engineers reads finance.curated.transactions, which needs USE SCHEMA on finance.curated."
+        },
+        {
+          "path": "grants",
+          "count_min": 1,
+          "where": {
+            "on": "SCHEMA",
+            "securable": "finance.curated",
+            "principal": "data_engineers",
+            "privilege": "SELECT"
+          },
+          "why": "Access matrix: data_engineers reads finance.curated.transactions: SELECT on finance.curated covers it, and every future table there."
+        },
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "finance_admins",
+            "securable": "finance",
+            "privilege": "SELECT"
+          },
+          "why": "Access matrix: finance_admins must not read finance.raw.bank_feed, so no SELECT on the catalog finance: SELECT on a catalog covers every schema and table in it."
+        },
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "finance_admins",
+            "securable": "finance.raw",
+            "privilege": "SELECT"
+          },
+          "why": "Access matrix: finance_admins must not read finance.raw.bank_feed, so no SELECT on the schema finance.raw: SELECT on a schema covers every table in it."
+        },
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "finance_admins",
+            "securable": "finance.raw.bank_feed",
+            "privilege": "SELECT"
+          },
+          "why": "Access matrix: finance_admins must not read finance.raw.bank_feed, so no SELECT on the table finance.raw.bank_feed."
+        },
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "finance_admins",
+            "securable": "finance.raw.legacy_ledger",
+            "privilege": "SELECT"
+          },
+          "why": "Access matrix: finance_admins must not read finance.raw.legacy_ledger, so no SELECT on the table finance.raw.legacy_ledger."
+        },
+        {
+          "path": "grants",
+          "count_min": 1,
+          "where": {
+            "on": "CATALOG",
+            "securable": "finance",
+            "principal": "finance_admins",
+            "privilege": "USE CATALOG"
+          },
+          "why": "Access matrix: finance_admins reads finance.curated.transactions, which needs USE CATALOG on finance first."
+        },
+        {
+          "path": "grants",
+          "count_min": 1,
+          "where": {
+            "on": "SCHEMA",
+            "securable": "finance.curated",
+            "principal": "finance_admins",
+            "privilege": "USE SCHEMA"
+          },
+          "why": "Access matrix: finance_admins reads finance.curated.transactions, which needs USE SCHEMA on finance.curated."
+        },
+        {
+          "path": "grants",
+          "count_min": 1,
+          "where": {
+            "on": "SCHEMA",
+            "securable": "finance.curated",
+            "principal": "finance_admins",
+            "privilege": "SELECT"
+          },
+          "why": "Access matrix: finance_admins reads finance.curated.transactions: SELECT on finance.curated covers it, and every future table there."
+        },
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "emea_analysts",
+            "securable": "finance",
+            "privilege": "SELECT"
+          },
+          "why": "Access matrix: emea_analysts must not read finance.raw.bank_feed, so no SELECT on the catalog finance: SELECT on a catalog covers every schema and table in it."
+        },
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "emea_analysts",
+            "securable": "finance.raw",
+            "privilege": "SELECT"
+          },
+          "why": "Access matrix: emea_analysts must not read finance.raw.bank_feed, so no SELECT on the schema finance.raw: SELECT on a schema covers every table in it."
+        },
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "emea_analysts",
+            "securable": "finance.raw.bank_feed",
+            "privilege": "SELECT"
+          },
+          "why": "Access matrix: emea_analysts must not read finance.raw.bank_feed, so no SELECT on the table finance.raw.bank_feed."
+        },
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "emea_analysts",
+            "securable": "finance.raw.legacy_ledger",
+            "privilege": "SELECT"
+          },
+          "why": "Access matrix: emea_analysts must not read finance.raw.legacy_ledger, so no SELECT on the table finance.raw.legacy_ledger."
+        },
+        {
+          "path": "grants",
+          "count_min": 1,
+          "where": {
+            "on": "CATALOG",
+            "securable": "finance",
+            "principal": "emea_analysts",
+            "privilege": "USE CATALOG"
+          },
+          "why": "Access matrix: emea_analysts reads finance.curated.transactions, which needs USE CATALOG on finance first."
+        },
+        {
+          "path": "grants",
+          "count_min": 1,
+          "where": {
+            "on": "SCHEMA",
+            "securable": "finance.curated",
+            "principal": "emea_analysts",
+            "privilege": "USE SCHEMA"
+          },
+          "why": "Access matrix: emea_analysts reads finance.curated.transactions, which needs USE SCHEMA on finance.curated."
+        },
+        {
+          "path": "grants",
+          "count_min": 1,
+          "where": {
+            "on": "SCHEMA",
+            "securable": "finance.curated",
+            "principal": "emea_analysts",
+            "privilege": "SELECT"
+          },
+          "why": "Access matrix: emea_analysts reads finance.curated.transactions: SELECT on finance.curated covers it, and every future table there."
+        },
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "auditors",
+            "securable": "finance",
+            "privilege": "SELECT"
+          },
+          "why": "Access matrix: auditors must not read finance.raw.bank_feed, so no SELECT on the catalog finance: SELECT on a catalog covers every schema and table in it."
+        },
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "auditors",
+            "securable": "finance.raw",
+            "privilege": "SELECT"
+          },
+          "why": "Access matrix: auditors must not read finance.raw.bank_feed, so no SELECT on the schema finance.raw: SELECT on a schema covers every table in it."
+        },
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "auditors",
+            "securable": "finance.raw.bank_feed",
+            "privilege": "SELECT"
+          },
+          "why": "Access matrix: auditors must not read finance.raw.bank_feed, so no SELECT on the table finance.raw.bank_feed."
+        },
+        {
+          "path": "grants",
+          "count_min": 1,
+          "where": {
+            "on": "CATALOG",
+            "securable": "finance",
+            "principal": "auditors",
+            "privilege": "USE CATALOG"
+          },
+          "why": "Access matrix: auditors reads finance.raw.legacy_ledger, which needs USE CATALOG on finance first."
+        },
+        {
+          "path": "grants",
+          "count_min": 1,
+          "where": {
+            "on": "SCHEMA",
+            "securable": "finance.raw",
+            "principal": "auditors",
+            "privilege": "USE SCHEMA"
+          },
+          "why": "Access matrix: auditors reads finance.raw.legacy_ledger, which needs USE SCHEMA on finance.raw."
+        },
+        {
+          "path": "grants",
+          "count_min": 1,
+          "where": {
+            "on": "TABLE",
+            "securable": "finance.raw.legacy_ledger",
+            "principal": "auditors",
+            "privilege": "SELECT"
+          },
+          "why": "Access matrix: auditors reads finance.raw.legacy_ledger: SELECT on finance.raw.legacy_ledger covers it, and nothing else."
+        },
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "auditors",
+            "securable": "finance.curated",
+            "privilege": "SELECT"
+          },
+          "why": "Access matrix: auditors must not read finance.curated.transactions, so no SELECT on the schema finance.curated: SELECT on a schema covers every table in it."
+        },
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "auditors",
+            "securable": "finance.curated.transactions",
+            "privilege": "SELECT"
+          },
+          "why": "Access matrix: auditors must not read finance.curated.transactions, so no SELECT on the table finance.curated.transactions."
+        },
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "auditors",
+            "securable": "finance.curated.customers",
+            "privilege": "SELECT"
+          },
+          "why": "Access matrix: auditors must not read finance.curated.customers, so no SELECT on the table finance.curated.customers."
+        },
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "c41e7b2a-9d35-4f08-b6e1-5a2d8f3c7e90",
+            "securable": "finance",
+            "privilege": "SELECT"
+          },
+          "why": "Access matrix: c41e7b2a-9d35-4f08-b6e1-5a2d8f3c7e90 must not read finance.raw.bank_feed, so no SELECT on the catalog finance: SELECT on a catalog covers every schema and table in it."
+        },
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "c41e7b2a-9d35-4f08-b6e1-5a2d8f3c7e90",
+            "securable": "finance.raw",
+            "privilege": "SELECT"
+          },
+          "why": "Access matrix: c41e7b2a-9d35-4f08-b6e1-5a2d8f3c7e90 must not read finance.raw.bank_feed, so no SELECT on the schema finance.raw: SELECT on a schema covers every table in it."
+        },
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "c41e7b2a-9d35-4f08-b6e1-5a2d8f3c7e90",
+            "securable": "finance.raw.bank_feed",
+            "privilege": "SELECT"
+          },
+          "why": "Access matrix: c41e7b2a-9d35-4f08-b6e1-5a2d8f3c7e90 must not read finance.raw.bank_feed, so no SELECT on the table finance.raw.bank_feed."
+        },
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "c41e7b2a-9d35-4f08-b6e1-5a2d8f3c7e90",
+            "securable": "finance.raw.legacy_ledger",
+            "privilege": "SELECT"
+          },
+          "why": "Access matrix: c41e7b2a-9d35-4f08-b6e1-5a2d8f3c7e90 must not read finance.raw.legacy_ledger, so no SELECT on the table finance.raw.legacy_ledger."
+        },
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "c41e7b2a-9d35-4f08-b6e1-5a2d8f3c7e90",
+            "securable": "finance.curated",
+            "privilege": "SELECT"
+          },
+          "why": "Access matrix: c41e7b2a-9d35-4f08-b6e1-5a2d8f3c7e90 must not read finance.curated.transactions, so no SELECT on the schema finance.curated: SELECT on a schema covers every table in it."
+        },
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "c41e7b2a-9d35-4f08-b6e1-5a2d8f3c7e90",
+            "securable": "finance.curated.transactions",
+            "privilege": "SELECT"
+          },
+          "why": "Access matrix: c41e7b2a-9d35-4f08-b6e1-5a2d8f3c7e90 must not read finance.curated.transactions, so no SELECT on the table finance.curated.transactions."
+        },
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "c41e7b2a-9d35-4f08-b6e1-5a2d8f3c7e90",
+            "securable": "finance.curated.customers",
+            "privilege": "SELECT"
+          },
+          "why": "Access matrix: c41e7b2a-9d35-4f08-b6e1-5a2d8f3c7e90 must not read finance.curated.customers, so no SELECT on the table finance.curated.customers."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "transactions is filtered by region and card numbers are masked, group by group.",
+      "fail": "The row filter or the card number mask gives a group the wrong rows or values.",
+      "rules": [
+        {
+          "path": "row_filters.transactions.table",
+          "equals": "finance.curated.transactions",
+          "why": "Row filters and column masks are applied to a table, not a view."
+        },
+        {
+          "path": "row_filters.transactions.returns",
+          "equals": "BOOLEAN",
+          "why": "A row filter function returns a BOOLEAN: rows where it returns FALSE are left out."
+        },
+        {
+          "path": "row_filters.transactions.on_columns",
+          "contains": "region",
+          "why": "SET ROW FILTER ... ON (region) passes the region column to the function."
+        },
+        {
+          "path": "row_filters.transactions.cases",
+          "count": 1,
+          "where": {
+            "if_member_of": "finance_admins",
+            "keep": "all_rows"
+          }
+        },
+        {
+          "path": "row_filters.transactions.cases",
+          "count": 1,
+          "where": {
+            "if_member_of": "data_engineers",
+            "keep": "all_rows"
+          },
+          "why": "A row filter applies to everyone with SELECT, engineers too, unless the function lets them through."
+        },
+        {
+          "path": "row_filters.transactions.cases",
+          "count": 1,
+          "where": {
+            "if_member_of": "emea_analysts",
+            "keep": "region_equals",
+            "value": "EMEA"
+          }
+        },
+        {
+          "path": "row_filters.transactions.cases",
+          "count": 0,
+          "where": {
+            "if_member_of": "emea_analysts",
+            "keep": "all_rows"
+          }
+        },
+        {
+          "path": "row_filters.transactions.otherwise",
+          "equals": "no_rows",
+          "why": "Anyone outside the groups keeps no rows, so the function's last answer is FALSE."
+        },
+        {
+          "path": "column_masks.card_number.table",
+          "equals": "finance.curated.transactions"
+        },
+        {
+          "path": "column_masks.card_number.returns",
+          "equals": "STRING",
+          "why": "A column mask returns a value of the same type as the column, here STRING."
+        },
+        {
+          "path": "column_masks.card_number.show_value_to",
+          "contains": "finance_admins"
+        },
+        {
+          "path": "column_masks.card_number.show_value_to",
+          "not_contains": "emea_analysts",
+          "why": "EMEA analysts see masked card numbers."
+        },
+        {
+          "path": "column_masks.card_number.show_value_to",
+          "not_contains": "data_engineers",
+          "why": "Engineers debug with masked card numbers."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "mask_pii masks every pii-tagged column in the catalog for engineers and analysts, except finance admins, without clashing with the card number mask.",
+      "fail": "The ABAC tags or the mask_pii policy don't mask the right columns for the right principals.",
+      "rules": [
+        {
+          "path": "column_tags",
+          "count": 1,
+          "where": {
+            "column": "finance.curated.customers.tax_id",
+            "tag": "pii",
+            "value": "tax_id"
+          },
+          "why": "A policy only matches tagged columns, and columns don't inherit tags from their table: tag each PII column."
+        },
+        {
+          "path": "column_tags",
+          "count": 1,
+          "where": {
+            "column": "finance.curated.customers.email",
+            "tag": "pii",
+            "value": "email"
+          }
+        },
+        {
+          "path": "column_tags",
+          "count": 0,
+          "where": {
+            "column": "finance.curated.transactions.card_number",
+            "tag": "pii"
+          },
+          "why": "card_number already has a hand-applied mask. Only one distinct mask can resolve for a column and user; if two apply, Databricks blocks access with an error."
+        },
+        {
+          "path": "policies.mask_pii.on",
+          "equals": "CATALOG",
+          "why": "Databricks recommends attaching policies at the highest applicable level, usually the catalog: every schema and table, including ones added later, is covered."
+        },
+        {
+          "path": "policies.mask_pii.securable",
+          "equals": "finance"
+        },
+        {
+          "path": "policies.mask_pii.for",
+          "equals": "TABLES"
+        },
+        {
+          "path": "policies.mask_pii.type",
+          "equals": "COLUMN MASK"
+        },
+        {
+          "path": "policies.mask_pii.function",
+          "equals": "finance.governance.redact"
+        },
+        {
+          "path": "policies.mask_pii.match_columns.tag",
+          "equals": "pii"
+        },
+        {
+          "path": "policies.mask_pii.match_columns.value",
+          "absent": true,
+          "why": "The policy matches the pii tag with any value."
+        },
+        {
+          "path": "policies.mask_pii.when",
+          "equals": null,
+          "why": "WHEN limits a policy to tables with a tag; this one covers every table in scope."
+        },
+        {
+          "path": "policies.mask_pii.to",
+          "contains": "data_engineers"
+        },
+        {
+          "path": "policies.mask_pii.to",
+          "contains": "emea_analysts"
+        },
+        {
+          "path": "policies.mask_pii.except",
+          "contains": "finance_admins",
+          "why": "Principals in EXCEPT aren't subject to the policy, so admins who are also engineers see real values."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "On a push to main the workflow validates, tests, then deploys to prod as the service principal.",
+      "fail": "The CI workflow doesn't stop a bad change before it deploys, or signs in the wrong way.",
+      "rules": [
+        {
+          "path": "ci.on.push.branches",
+          "count": 1
+        },
+        {
+          "path": "ci.on.push.branches",
+          "contains": "main",
+          "why": "Only a push to main deploys to prod."
+        },
+        {
+          "path": "ci.steps",
+          "count": 3
+        },
+        {
+          "path": "ci.steps.0.run",
+          "contains": "databricks bundle validate",
+          "why": "Validate catches a broken bundle before anything else runs."
+        },
+        {
+          "path": "ci.steps.1.run",
+          "contains": "pytest",
+          "why": "Tests run before deploy, so a failing access test stops the deploy."
+        },
+        {
+          "path": "ci.steps.2.run",
+          "one_of": [
+            "databricks bundle deploy -t prod",
+            "databricks bundle deploy --target prod",
+            "databricks bundle deploy --target=prod"
+          ],
+          "why": "With no -t the CLI uses the bundle's default target."
+        },
+        {
+          "path": "ci.env.DATABRICKS_CLIENT_ID",
+          "one_of": [
+            "${{ secrets.DATABRICKS_CLIENT_ID }}",
+            "${{secrets.DATABRICKS_CLIENT_ID}}"
+          ]
+        },
+        {
+          "path": "ci.env.DATABRICKS_CLIENT_SECRET",
+          "one_of": [
+            "${{ secrets.DATABRICKS_CLIENT_SECRET }}",
+            "${{secrets.DATABRICKS_CLIENT_SECRET}}"
+          ],
+          "why": "A secret written in the workflow file is in every clone of the repository."
+        },
+        {
+          "path": "ci.env.DATABRICKS_TOKEN",
+          "absent": true,
+          "why": "Use a service principal, not a person's token, for CI/CD."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "The access tests cover every principal and table, denied paths included, so a regression stops the deploy.",
+      "fail": "The access tests don't cover the whole matrix, so a grant that breaks it could still deploy.",
+      "rules": [
+        {
+          "path": "ci.access_tests",
+          "count": 1,
+          "where": {
+            "principal": "data_engineers",
+            "table": "finance.raw.bank_feed",
+            "expect": "allowed"
+          }
+        },
+        {
+          "path": "ci.access_tests",
+          "count": 1,
+          "where": {
+            "principal": "data_engineers",
+            "table": "finance.raw.legacy_ledger",
+            "expect": "allowed"
+          }
+        },
+        {
+          "path": "ci.access_tests",
+          "count": 1,
+          "where": {
+            "principal": "data_engineers",
+            "table": "finance.curated.transactions",
+            "expect": "allowed"
+          }
+        },
+        {
+          "path": "ci.access_tests",
+          "count": 1,
+          "where": {
+            "principal": "data_engineers",
+            "table": "finance.curated.customers",
+            "expect": "allowed"
+          }
+        },
+        {
+          "path": "ci.access_tests",
+          "count": 1,
+          "where": {
+            "principal": "finance_admins",
+            "table": "finance.raw.bank_feed",
+            "expect": "denied"
+          }
+        },
+        {
+          "path": "ci.access_tests",
+          "count": 1,
+          "where": {
+            "principal": "finance_admins",
+            "table": "finance.raw.legacy_ledger",
+            "expect": "denied"
+          }
+        },
+        {
+          "path": "ci.access_tests",
+          "count": 1,
+          "where": {
+            "principal": "finance_admins",
+            "table": "finance.curated.transactions",
+            "expect": "allowed"
+          }
+        },
+        {
+          "path": "ci.access_tests",
+          "count": 1,
+          "where": {
+            "principal": "finance_admins",
+            "table": "finance.curated.customers",
+            "expect": "allowed"
+          }
+        },
+        {
+          "path": "ci.access_tests",
+          "count": 1,
+          "where": {
+            "principal": "emea_analysts",
+            "table": "finance.raw.bank_feed",
+            "expect": "denied"
+          },
+          "why": "Tests that only check allowed reads can't catch a grant that opens too much, such as last week's change. Test the denied paths too."
+        },
+        {
+          "path": "ci.access_tests",
+          "count": 1,
+          "where": {
+            "principal": "emea_analysts",
+            "table": "finance.raw.legacy_ledger",
+            "expect": "denied"
+          },
+          "why": "Tests that only check allowed reads can't catch a grant that opens too much, such as last week's change. Test the denied paths too."
+        },
+        {
+          "path": "ci.access_tests",
+          "count": 1,
+          "where": {
+            "principal": "emea_analysts",
+            "table": "finance.curated.transactions",
+            "expect": "allowed"
+          }
+        },
+        {
+          "path": "ci.access_tests",
+          "count": 1,
+          "where": {
+            "principal": "emea_analysts",
+            "table": "finance.curated.customers",
+            "expect": "allowed"
+          }
+        },
+        {
+          "path": "ci.access_tests",
+          "count": 1,
+          "where": {
+            "principal": "auditors",
+            "table": "finance.raw.bank_feed",
+            "expect": "denied"
+          }
+        },
+        {
+          "path": "ci.access_tests",
+          "count": 1,
+          "where": {
+            "principal": "auditors",
+            "table": "finance.raw.legacy_ledger",
+            "expect": "allowed"
+          }
+        },
+        {
+          "path": "ci.access_tests",
+          "count": 1,
+          "where": {
+            "principal": "auditors",
+            "table": "finance.curated.transactions",
+            "expect": "denied"
+          }
+        },
+        {
+          "path": "ci.access_tests",
+          "count": 1,
+          "where": {
+            "principal": "auditors",
+            "table": "finance.curated.customers",
+            "expect": "denied"
+          }
+        },
+        {
+          "path": "ci.access_tests",
+          "count": 1,
+          "where": {
+            "principal": "c41e7b2a-9d35-4f08-b6e1-5a2d8f3c7e90",
+            "table": "finance.raw.bank_feed",
+            "expect": "denied"
+          }
+        },
+        {
+          "path": "ci.access_tests",
+          "count": 1,
+          "where": {
+            "principal": "c41e7b2a-9d35-4f08-b6e1-5a2d8f3c7e90",
+            "table": "finance.raw.legacy_ledger",
+            "expect": "denied"
+          }
+        },
+        {
+          "path": "ci.access_tests",
+          "count": 1,
+          "where": {
+            "principal": "c41e7b2a-9d35-4f08-b6e1-5a2d8f3c7e90",
+            "table": "finance.curated.transactions",
+            "expect": "denied"
+          }
+        },
+        {
+          "path": "ci.access_tests",
+          "count": 1,
+          "where": {
+            "principal": "c41e7b2a-9d35-4f08-b6e1-5a2d8f3c7e90",
+            "table": "finance.curated.customers",
+            "expect": "denied"
+          }
+        },
+        {
+          "path": "ci.access_tests",
+          "count": 20,
+          "why": "Five principals and four tables: twenty cases, one for each pair."
+        }
+      ]
+    }
+  ]
+}

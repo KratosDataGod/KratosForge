@@ -315,18 +315,104 @@ def test_a_stop_just_before_execute_still_cancels_on_the_warehouse(tmp_path: Any
     assert ws.n < 100, "it didn't poll on to the end"
 
 
+class CountingSession:
+    """Takes a Cancel after ``refuse`` refusals (or raises), counting each call."""
+
+    def __init__(self, refuse: int = 0, error: bool = False) -> None:
+        self.calls, self.refuse, self.error = 0, refuse, error
+
+    def cancel(self) -> bool:
+        self.calls += 1
+        if self.error:
+            raise RuntimeError("the warehouse didn't answer")
+        return self.calls > self.refuse
+
+
+def watch(run: Any, session: CountingSession, seconds: float) -> None:
+    import threading
+
+    from fabric_desktop import platform_sql_service as pss
+    done = threading.Event()
+    watcher = threading.Thread(target=pss._cancel_when_stopped, args=(run, session, done), daemon=True)
+    watcher.start()
+    watcher.join(seconds)
+    done.set()
+    watcher.join(1.0)
+
+
+def test_the_watcher_resends_until_the_session_takes_it_then_stops() -> None:
+    from types import SimpleNamespace
+    run, session = SimpleNamespace(stop_reason="cancel", cancel_sent=False), CountingSession(refuse=2)
+    watch(run, session, 1.0)
+    assert session.calls == 3 and run.cancel_sent, "two refusals, then taken once, and recorded"
+
+
+def test_the_watcher_sends_nothing_once_the_stop_was_taken_or_before_one() -> None:
+    from types import SimpleNamespace
+    for run in (SimpleNamespace(stop_reason="cancel", cancel_sent=True), SimpleNamespace(stop_reason="", cancel_sent=False)):
+        session = CountingSession()
+        watch(run, session, 0.35)
+        assert session.calls == 0
+
+
+def test_a_cancel_that_errors_is_not_retried() -> None:
+    from types import SimpleNamespace
+    run, session = SimpleNamespace(stop_reason="cancel", cancel_sent=False), CountingSession(error=True)
+    watch(run, session, 0.35)
+    assert session.calls == 1
+    run, session = SimpleNamespace(session=CountingSession(error=True), cancel_sent=False), None
+    sql_exec.SqlExecutions._cancel_platform(run)
+    assert run.cancel_sent, "Stop's own cancel that errors is not sent again by the watcher"
+
+
+def test_stops_own_cancel_records_whether_the_session_took_it() -> None:
+    from types import SimpleNamespace
+    for refuse, taken in ((0, True), (1, False)):
+        run = SimpleNamespace(session=CountingSession(refuse=refuse), cancel_sent=False)
+        sql_exec.SqlExecutions._cancel_platform(run)
+        assert run.cancel_sent is taken
+
+
 def test_a_stop_while_running_is_sent_once(tmp_path: Any) -> None:
-    ws = FakeWorkspace(polls=10_000)
-    ws.on_poll = lambda: time.sleep(0.005)
-    svc = Svc(tmp_path, DBX_CONN, ws=ws)
+    """A Stop the session takes is not sent again while the statement winds down."""
+    import threading
+    svc = Svc(tmp_path, DBX_CONN)
+    session = CountingSession()
+    started, release = threading.Event(), threading.Event()
+
+    class Running:
+        def execute(self, request: Any) -> Any:
+            started.set()
+            release.wait(5)
+            from fabric_desktop.engines.contract import CellResult
+            return CellResult("cancelled", [], 0.0, None, "databricks-sql")
+
+        def cancel(self) -> bool:
+            return session.cancel()
+
+        def close(self) -> None:
+            pass
+    adapter = svc._engine_adapter("databricks-sql")
+    adapter.open_session = lambda *a, **k: Running()
+    svc._engine_adapter = lambda engine_id: adapter  # type: ignore[method-assign]
     out = svc.platform_sql_start("profile:team:dev", "SELECT 1", confirmed=True)
-    for _ in range(400):
-        if ws.n:
-            break
-        time.sleep(0.01)
+    assert started.wait(5)
     svc.sql_runs.cancel(out["run"]["id"])
-    time.sleep(0.3)  # the watcher looks a few times
-    assert wait(svc, out["run"]["id"])["state"] == "cancelled" and ws.cancelled == ["s1"]
+    time.sleep(0.35)  # several of the watcher's looks
+    release.set()
+    assert wait(svc, out["run"]["id"])["state"] == "cancelled" and session.calls == 1
+
+
+@pytest.mark.parametrize("module, name", [("databricks_sql", "DatabricksSqlSession"), ("snowflake_warehouse", "SnowflakeSqlSession")])
+def test_a_cancel_cant_land_between_a_cell_starting_and_clearing_the_flag(module: str, name: str) -> None:
+    """The cell takes its lock and clears _cancelled under _flag, as Cancel checks and sets it."""
+    import inspect
+
+    from fabric_desktop.engines import databricks_sql, snowflake_warehouse
+    cls = getattr({"databricks_sql": databricks_sql, "snowflake_warehouse": snowflake_warehouse}[module], name)
+    execute, cancel = inspect.getsource(cls.execute), inspect.getsource(cls.cancel)
+    assert "with self._flag:" in execute and execute.index("with self._flag:") < execute.index("self._cancelled = False")
+    assert "with self._flag:" in cancel and cancel.index("with self._flag:") < cancel.index("self._cancelled = True")
 
 
 def test_a_warehouse_state_that_cant_be_read_still_asks(tmp_path: Any) -> None:

@@ -1962,7 +1962,7 @@ function renderQuery() {
   const asideTab = (id, label) => h("button", { role: "tab", class: `sql-view${asideView === id ? " on" : ""}`, "aria-selected": String(asideView === id),
     tabindex: asideView === id ? "0" : "-1",
     // renderQuery focuses the editor: give focus back to the view that was picked, as the result tabs do.
-    onclick: () => { p.whAside = id; renderQuery(); document.querySelector(".sql-views [role=tab][aria-selected=true]")?.focus(); } }, label);
+    onclick: () => { p.whAside = id; renderQuery(); document.querySelector(".sql-views[aria-label=\"Explorer views\"] [role=tab][aria-selected=true]")?.focus(); } }, label);
   p.whRedraw = plat ? () => { whSaved.draw(); whRuns.draw(); if (here()) editor.refresh(); } : wh ? () => { whTree.draw(); whSaved.draw(); whRuns.draw(); whProj?.draw(); if (here()) editor.refresh(); }
     : savedOn ? () => { whSaved.draw(); if (here()) editor.refresh(); } : null;
   const lhSaveButtons = () => savedOn ? [

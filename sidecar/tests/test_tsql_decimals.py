@@ -98,11 +98,9 @@ def test_every_decimal_operation_has_the_warehouse_type_and_value(engine, op):
         assert _type(r) == want, (x, op, y)
         got = Decimal(str(r["rows"][0][0]))
         expected = _expected(op, x, y, want[1])
-        if "w" in (x, y) and FLOAT_NOTE in _notes(r):
-            # 28 whole digits: too wide to work out exactly here, so floating point, and the run says so.
-            assert abs(got - expected) <= abs(expected) * Decimal("1e-14") + Decimal(1).scaleb(-want[1]), (x, op, y)
-        else:
-            assert got == expected, (x, op, y, got, expected)  # exact, to the last digit
+        # exact, to the last digit, 28 whole digits too (WR-1330: worked out exactly past DuckDB's 38 digits)
+        assert got == expected, (x, op, y, got, expected)
+        assert FLOAT_NOTE not in _notes(r), (x, op, y)
 
 
 def test_a_result_too_big_for_its_type_stops_as_the_warehouse_does(engine):
@@ -124,10 +122,10 @@ def test_dividing_a_decimal_by_zero_stops_as_the_warehouse_does(engine):
         tsql(engine, "SELECT a / (i - 3) AS v FROM dbo.n")
 
 
-def test_a_division_too_wide_to_do_exactly_says_so(engine):
-    r = tsql(engine, "SELECT c / a AS v FROM dbo.n")
-    assert _type(r) == (38, 6)
-    assert FLOAT_NOTE in _notes(r)
+def test_a_division_too_wide_for_native_decimals_is_still_exact(engine):
+    r = tsql(engine, "SELECT c / a AS v FROM dbo.n")  # WR-1330: it was divided in floating point
+    assert _type(r) == (38, 6) and Decimal(str(r["rows"][0][0])) == _expected("/", "c", "a", 6)
+    assert FLOAT_NOTE not in _notes(r)
 
 
 def test_integers_still_divide_as_integers(engine):
@@ -148,7 +146,7 @@ def test_sum_and_avg_of_a_decimal_have_the_warehouse_type(engine, column, sum_ty
     a = tsql(engine, f"SELECT AVG({column}) AS v FROM dbo.n")
     assert _type(a) == avg_type
     assert Decimal(str(a["rows"][0][0])) == Decimal(COLUMNS[column][1])
-    assert FLOAT_NOTE in _notes(a)  # the average itself is worked out in floating point
+    assert FLOAT_NOTE not in _notes(a)  # WR-1330: the average is its exact SUM divided by its COUNT
 
 
 def test_a_decimal_average_over_a_window_has_the_warehouse_type(engine):
@@ -174,15 +172,16 @@ def test_nested_math_literals_and_aggregates_get_the_warehouse_type(engine, expr
     assert r["rows"] == [[value]]
 
 
-def test_a_product_too_wide_to_work_out_exactly_says_so(engine):
+def test_a_product_too_wide_for_native_decimals_is_still_exact(engine):
     r = tsql(engine, "SELECT w * a AS v, a * d AS small FROM dbo.n")
     assert [c["type"].replace(" ", "") for c in r["columns"]] == ["decimal128(38,6)", "decimal128(38,6)"]
-    assert r["rows"][0][1] == "-15.375000"  # a small value in the same kind of product is still exact
-    assert FLOAT_NOTE in _notes(r)
+    assert Decimal(str(r["rows"][0][0])) == _expected("*", "w", "a", 6)  # WR-1330: it was floating point
+    assert r["rows"][0][1] == "-15.375000"
+    assert FLOAT_NOTE not in _notes(r)
 
 
 def test_scales_that_add_up_past_38_still_multiply(engine):
     # DuckDB can't type decimal(38,20) * decimal(38,20); T-SQL gives decimal(38,6).
     r = tsql(engine, "SELECT CAST(1.5 AS DECIMAL(38,20)) * CAST(2 AS DECIMAL(38,20)) AS v FROM dbo.n")
     assert _type(r) == (38, 6) and r["rows"] == [["3.000000"]]
-    assert FLOAT_NOTE in _notes(r)
+    assert FLOAT_NOTE not in _notes(r)  # WR-1330: worked out exactly

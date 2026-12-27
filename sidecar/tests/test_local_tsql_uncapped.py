@@ -7,6 +7,7 @@ import datetime as dt
 
 import pytest
 
+from fabric_desktop.duckdb_rows import keep_try_cast
 from fabric_desktop.localdata.tsql import translate
 
 UTC = dt.timezone.utc
@@ -92,7 +93,7 @@ import duckdb  # noqa: E402
 
 
 def run(sql: str) -> list[tuple]:
-    con = duckdb.connect()
+    con = keep_try_cast(duckdb.connect())  # WR-1330: as the engine's connections, with its functions
     try:
         return con.execute(translate(sql)[0][0]).fetchall()
     finally:
@@ -139,7 +140,7 @@ def test_only_the_target_after_update_or_delete_can_name_an_alias(sql):
 
 
 def run_on_t(sql: str, columns: dict[str, str], rows: str) -> list[tuple]:
-    con = duckdb.connect()
+    con = keep_try_cast(duckdb.connect())  # WR-1330: as the engine's connections, with its functions
     try:
         con.execute("CREATE SCHEMA dbo")
         con.execute(f"CREATE TABLE dbo.t ({', '.join(f'{c} {k}' for c, k in columns.items())})")
@@ -661,8 +662,11 @@ def test_a_modulo_by_a_value_of_unknown_type_is_left_to_duckdb():
 
 def test_a_decimal_avg_in_a_product_has_scale_6_and_precision_38():
     columns = {"dbo": {"t": {"d": "DECIMAL(10,2)"}}}
-    assert translate("SELECT AVG(d) * 2 FROM dbo.t", columns)[0] == [
-        "SELECT CAST(CAST(CAST(AVG(d) AS DECIMAL(38, 6)) AS DECIMAL(38, 6)) * 2 AS DECIMAL(38, 6)) FROM dbo.t"]
+    # WR-1330: the average is its SUM divided exactly by its COUNT at scale 6, not DuckDB's floating-point AVG
+    (text,), _notes = translate("SELECT AVG(d) * 2 FROM dbo.t", columns)
+    assert text.startswith("SELECT CAST(CAST(CASE WHEN (COUNT(d)) = 0 AND NOT (SUM(d)) IS NULL THEN ")
+    assert text.endswith(" AS DECIMAL(38, 6)) END AS DECIMAL(38, 6)) * 2 AS DECIMAL(38, 6)) FROM dbo.t")
+    assert "AVG(" not in text
 
 
 def test_isnumeric_runs():  # WR-265: mapped with SQL Server's rules (test_tsql_isnumeric.py)

@@ -189,6 +189,8 @@ def _statement(s: Stmt) -> Iterator[tuple[str, int]]:
         if t.kw == "WHERE":
             yield from (("SQ002", at) for at in _wrapped_columns(s, i))
         variable = i > 0 and toks[i - 1].raw.startswith("@") and toks[i - 1].end == t.start  # @from is a parameter
+        # EXTRACT(year FROM d), SUBSTRING(a FROM 1), TRIM(' ' FROM a): a function's argument, not a table
+        variable = variable or (t.kw == "FROM" and _function_from(s, i))
         if t.kw == "FROM" and not variable and (comma := _comma_join(s, i)) is not None:
             yield "SQ006", toks[comma].start
         if t.kw in _NAME_AFTER and nxt is not None and not variable and not (t.kw == "UPDATE" and _from_follows(s, i)):
@@ -264,6 +266,20 @@ def _insert_before(s: Stmt, i: int) -> bool:
         if t.depth == s.toks[i].depth and t.kw in {"INSERT"}:
             return True
         if t.depth == s.toks[i].depth and t.kw in {"SELECT", "FROM", "WHERE", "AS", "BEGIN", "VALUES"} | _CLAUSE_END:
+            return False
+    return False
+
+
+def _function_from(s: Stmt, i: int) -> bool:
+    """The FROM at ``i`` is inside a function's parentheses, with no SELECT before it there."""
+    toks = s.toks
+    d = toks[i].depth
+    if d == 0:
+        return False
+    for k in range(i - 1, -1, -1):
+        if toks[k].depth < d:
+            return True
+        if toks[k].depth == d and toks[k].kw in {"SELECT", "DELETE", "UPDATE"}:
             return False
     return False
 

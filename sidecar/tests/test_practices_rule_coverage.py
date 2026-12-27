@@ -161,3 +161,17 @@ def test_dm002_key_names(column, expected):
     assert sql(q) == expected
     alias = f"INSERT INTO dbo.dim SELECT ROW_NUMBER() OVER (ORDER BY a) AS {column}, a FROM stg.s"
     assert sql(alias) == expected
+
+
+# WR-1270: SQ005: the FROM in EXTRACT(year FROM d), SUBSTRING(a FROM 1) or TRIM(' ' FROM a) names no table.
+@pytest.mark.parametrize("query, expected", [
+    ("SELECT EXTRACT(year FROM order_date) AS y FROM dbo.orders", []),
+    ("SELECT SUBSTRING(name FROM 1 FOR 3) FROM dbo.t", []),
+    ("SELECT TRIM(' ' FROM name) FROM dbo.t", []),
+    ("SELECT a FROM dbo.t WHERE EXTRACT(month FROM d) = 1", []),
+    # a subquery's FROM is still a table
+    ("SELECT a FROM dbo.t WHERE b IN (SELECT b FROM u)", ["SQ005"]),
+    ("SELECT EXTRACT(year FROM d) FROM orders", ["SQ005"]),
+])
+def test_sq005_a_function_from_names_no_table(query, expected):
+    assert sql(query) == expected

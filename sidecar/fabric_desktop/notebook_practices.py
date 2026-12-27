@@ -199,7 +199,9 @@ def _chars(lines: list[str], line: int, byte_col: int | None) -> int:
 
 
 _CONN_PASSWORD = next(p for k, p, _ in _SECRET_PATTERNS if k == "Password in a connection string")
-_CODE_VALUE = re.compile(r"[A-Za-z_][\w.]*(?:\(|\[|$)")  # password = name, a.b.c(...) or x[...]
+# password = getSecret(...), os.environ[...] or a.b: a call, a lookup or an attribute. A bare name is kept as a
+# finding, since a pasted Password=value line reads as one.
+_CODE_VALUE = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*(?:\(|\[)|[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+$")
 _FSTRING_FIELD = re.compile(r"\{[A-Za-z_][\w.]*(?:\[[^\]]*\])*(?:![rsa])?(?::[^}]*)?\}")
 
 

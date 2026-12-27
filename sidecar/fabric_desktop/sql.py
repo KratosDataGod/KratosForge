@@ -123,12 +123,38 @@ _DIFF_UNITS = frozenset({"MICROSECOND", "MILLISECOND", "SECOND", "MINUTE", "HOUR
                          "QUARTER", "YEAR"})
 
 
+def _adjacent_strings(query: str, read: str) -> str:
+    """``query`` with adjacent string literals written as the one literal Spark's parser makes of them:
+    'yyyy-MM-dd''T''HH' is 'yyyy-MM-ddTHH' and 'it''s' is 'its' in Spark and Databricks SQL (WR-1305). sqlglot
+    reads them as a concat of the parts, so date_format took the parts for an expression, not a pattern, and
+    answered with the pattern's own text. Strings with anything but spaces between them are left as written."""
+    try:
+        tokens = sqlglot.tokenize(query, read=read)
+    except TokenError:
+        return query
+    runs: list[list[Any]] = []
+    for before, token in zip([None, *tokens], tokens, strict=False):
+        if token.token_type != TokenType.STRING:
+            continue
+        if (before is not None and before.token_type == TokenType.STRING and runs and runs[-1][-1] is before
+                and not query[before.end + 1:token.start].strip()):
+            runs[-1].append(token)
+        else:
+            runs.append([token])
+    edits = [(run[0].start, run[-1].end + 1, "'" + "".join(t.text for t in run).replace("\\", "\\\\")
+              .replace("'", "\\'") + "'") for run in runs if len(run) > 1]
+    for start, end, text in reversed(edits):
+        query = query[:start] + text + query[end:]
+    return query
+
+
 def diff_spellings(query: str, databricks: bool = False) -> str:
     """``query`` with datediff(unit, start, end) and date_diff(unit, start, end), and in Databricks SQL
     timediff(unit, start, end), written as timestampdiff: Spark and Databricks read all of them as
     timestampdiff, which counts whole units elapsed. sqlglot reads the two-argument datediff(end, start)
     (days between the dates) into the same node as the three-argument DAY form, so they are told apart
     here, by their spelling."""
+    query = _adjacent_strings(query, "databricks" if databricks else "spark")
     names = ("datediff", "date_diff", "timediff") if databricks else ("datediff", "date_diff")
     try:
         tokens = sqlglot.tokenize(query, read="databricks" if databricks else "spark")

@@ -646,7 +646,7 @@ Tables that read the entity but not this column are counted apart. Notebooks out
 
 ### Lineage from Unity Catalog and Snowflake (Preview)
 
-When an entity's source is a copy of a Databricks or Snowflake table, `[source] mirrors` names that table. Column lineage then carries on past the project, into the steps the platform itself recorded: Unity Catalog's lineage, or Snowflake's access history. Each of those steps is marked **platform**, with which platform recorded it and when it was last read. A read that stopped at one of its limits says there may be more.
+When an entity's source is a copy of a Databricks or Snowflake table, `[source] mirrors` names that table. Column lineage then carries on past the project, into the steps the platform itself recorded: Unity Catalog's lineage, or Snowflake's access history. Each of those steps is marked **platform** and labelled **recorded**, with which platform recorded it and when it was last read. A read that stopped at one of its limits says there may be more.
 
 What a read finds is kept on this PC beside the project's local tables, not in the project's files, because it is what one sign-in could see at one time. Reading changes nothing on either platform: Unity Catalog is read with GET requests only, and Snowflake with one SELECT per step back, with every name passed as a value, never written into the query. A Snowflake read is a query on a warehouse, so it uses credits. Reading from a live workspace or account isn't switched on yet.
 

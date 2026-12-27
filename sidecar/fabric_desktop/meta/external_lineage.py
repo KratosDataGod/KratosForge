@@ -31,6 +31,7 @@ import logging
 import os
 import re
 import tempfile
+from collections import deque
 from collections.abc import Callable, Iterable
 from datetime import datetime, timezone
 from pathlib import Path
@@ -297,6 +298,18 @@ def _same(platform: str, a: str, b: str) -> bool:
     return a.upper() == b.upper() if platform == "snowflake" else a == b
 
 
+def snapshot_loader() -> Callable[[Any, str], dict[str, Any] | None]:
+    """``load_snapshot`` that reads each platform's snapshot once, for one lineage answer that asks for it
+    several times (one source column after another)."""
+    seen: dict[str, dict[str, Any] | None] = {}
+
+    def load(project: Any, platform: str) -> dict[str, Any] | None:
+        if platform not in seen:
+            seen[platform] = load_snapshot(project, platform)
+        return seen[platform]
+    return load
+
+
 def platform_steps(project: Any, spec: dict[str, Any], column: str, *,
                    load: Callable[[Any, str], dict[str, Any] | None] = load_snapshot) -> list[dict[str, Any]]:
     """The steps back into the platform from ``column`` of the table ``spec``'s source mirrors, nearest first,
@@ -318,9 +331,9 @@ def platform_steps(project: Any, spec: dict[str, Any], column: str, *,
         note += "; that read stopped at a limit, so there may be more"
     steps: list[dict[str, Any]] = []
     seen: set[tuple[str, str]] = set()
-    todo = [norm(obj, column)]
+    todo = deque([norm(obj, column)])
     while todo and len(steps) < MAX_EDGES:
-        key = todo.pop(0)
+        key = todo.popleft()
         if key in seen:
             continue
         seen.add(key)
@@ -328,8 +341,8 @@ def platform_steps(project: Any, spec: dict[str, Any], column: str, *,
         if not ups:
             continue
         steps.append({"entity": ups[0]["object"], "column": ups[0]["column"], "how": "platform", "platform": platform,
-                      "label": "declared", "inputs": [{"origin": platform, "value": u["from_object"],
+                      "label": "recorded", "inputs": [{"origin": platform, "value": u["from_object"],
                                                        "column": u["from_column"]} for u in ups],
                       "note": note})
-        todo += [norm(u["from_object"], u["from_column"]) for u in ups]
+        todo.extend(norm(u["from_object"], u["from_column"]) for u in ups)
     return steps

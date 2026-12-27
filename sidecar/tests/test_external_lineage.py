@@ -182,7 +182,7 @@ def test_lineage_carries_on_into_the_platform_with_where_it_came_from(svc):
     up = svc.meta_lineage("silver.orders", "amount")["upstream"]
     plat = [s for s in up if s["how"] == "platform"]
     assert [(s["entity"], s["column"]) for s in plat] == [("main.sales.orders", "amount"), ("main.raw.orders", "amt")]
-    assert plat[0]["platform"] == "databricks" and plat[0]["label"] == "declared"
+    assert plat[0]["platform"] == "databricks" and plat[0]["label"] == "recorded"
     assert plat[0]["inputs"] == [{"origin": "databricks", "value": "main.raw.orders", "column": "amt"}]
     assert plat[0]["note"].startswith("Recorded by Unity Catalog lineage, read 20")
     assert plat[0]["note"].endswith("that read stopped at a limit, so there may be more")
@@ -205,3 +205,13 @@ def test_snowflake_steps_match_names_without_case(svc):
     plat = [s for s in svc.meta_lineage("silver.orders", "amount")["upstream"] if s["how"] == "platform"]
     assert [(s["entity"], s["column"], s["platform"]) for s in plat] == [("DB.S.ORDERS", "AMOUNT", "snowflake")]
     assert plat[0]["note"].startswith("Recorded by Snowflake access history")
+
+
+def test_one_lineage_answer_reads_each_snapshot_once(svc, monkeypatch):
+    mirrors(svc, "databricks:main.sales.orders")
+    xl.save_snapshot(svc._project(), "databricks", {"edges": [xl._edge("databricks", "main.sales.orders", "amount", "a.b.c", "x")]})
+    reads = []
+    real = xl.load_snapshot
+    monkeypatch.setattr(xl, "load_snapshot", lambda p, plat: reads.append(plat) or real(p, plat))
+    svc.meta_lineage("gold.fact_sales", "net_amount")  # reaches bronze.orders through amount and discount
+    assert reads == ["databricks"]

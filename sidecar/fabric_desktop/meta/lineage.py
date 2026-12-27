@@ -176,6 +176,7 @@ def upstream(project: Project, name: str, column: str) -> list[dict[str, Any]]:
     cols: dict[str, dict[str, dict[str, Any]]] = {}  # each entity's columns, worked out once per call
     seen: set[tuple[str, str]] = set()
     steps: list[dict[str, Any]] = []
+    snapshots = None  # platform lineage snapshots, read on first use (WR-1140)
     todo = [(name, column)]
     while todo:
         ent, col = todo.pop()
@@ -191,11 +192,12 @@ def upstream(project: Project, name: str, column: str) -> list[dict[str, Any]]:
             continue
         steps.append({"entity": ent, "column": col, **rec})
         if rec["how"] == "source" and "mirrors" in (project.entities[ent].spec.get("source") or {}):
-            from .external_lineage import platform_steps  # only for an entity that names a platform table (WR-1140)
+            from .external_lineage import platform_steps, snapshot_loader  # only for an entity that names a platform table (WR-1140)
 
+            snapshots = snapshots or snapshot_loader()  # each snapshot read once per answer
             for i in rec["inputs"]:
                 if "origin" in i:
-                    steps += platform_steps(project, project.entities[ent].spec, i["column"])
+                    steps += platform_steps(project, project.entities[ent].spec, i["column"], load=snapshots)
         todo += [(i["entity"], i["column"]) for i in reversed(rec["inputs"]) if not i.get("missing") and "entity" in i]
     return steps
 

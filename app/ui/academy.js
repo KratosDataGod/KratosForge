@@ -40,7 +40,7 @@ async function academyData() {
     rpc("academy_readiness", { pack_id: academyPage.pack }).catch(() => null)]);
   const pack = cat.packs.find((p) => p.pack.id === academyPage.pack);
   if (pack && ready) return { cat, ready: academyReady(ready), pack };
-  if (pack || !cat.packs.length) throw new Error("Could not load your readiness for this certification");
+  if (pack || !cat.packs.length) throw new Error("Couldn't load your readiness for this certification");
   // A saved certification this build no longer offers: open the first one and forget the old choice.
   try { localStorage.removeItem(ACADEMY_PACK_KEY); } catch { /* nothing kept */ }
   academyPage.pack = cat.packs.find((p) => p.pack.id === "dp-700")?.pack.id || cat.packs[0].pack.id;
@@ -270,7 +270,7 @@ function academyReadiness({ pack, ready }) {
     next ? [h("a", { href: "#", onclick: (e) => { e.preventDefault(); academyOpen(next.id); } }, `${next.id} ${next.title}`),
       h("span", { class: "muted-text small" }, `${next.objective} · ${academyMeta(next)}`)]
       : h("span", { class: "muted-text" }, Object.keys(live).length ? "You've passed every published exercise."
-        : "No published exercises yet: they're still drafts."));
+        : "No published exercises yet. They're still drafts."));
   const cell = (o, key) => {
     if (key === "knowledge") {
       const k = o.measures.knowledge;

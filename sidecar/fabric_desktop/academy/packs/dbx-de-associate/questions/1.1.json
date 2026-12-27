@@ -9,7 +9,7 @@
       "options": [
         {
           "id": "a",
-          "text": "A separate database server that stores the rows"
+          "text": "A separate database server that stores the rows while Parquet holds only the column statistics"
         },
         {
           "id": "b",
@@ -21,7 +21,7 @@
         },
         {
           "id": "d",
-          "text": "A columnar file format that replaces Parquet"
+          "text": "A new columnar file format that replaces Parquet, so existing Parquet files must be converted first"
         }
       ],
       "answer": [
@@ -29,9 +29,9 @@
       ],
       "explanation": "Delta Lake stores data as Parquet files plus a transaction log. The log makes writes atomic, each write creates a new table version, and writes are checked against the table's schema.",
       "source": "https://docs.databricks.com/aws/en/delta/",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "1.1-q2",
@@ -40,7 +40,7 @@
       "options": [
         {
           "id": "a",
-          "text": "A compute engine that runs Spark jobs"
+          "text": "A compute engine that runs Spark jobs and schedules them across the workspaces in a region, sized by usage"
         },
         {
           "id": "b",
@@ -48,7 +48,7 @@
         },
         {
           "id": "c",
-          "text": "A replacement for Delta Lake"
+          "text": "A replacement for Delta Lake that stores tables in its own format, with access control built into the files themselves"
         },
         {
           "id": "d",
@@ -60,9 +60,9 @@
       ],
       "explanation": "Unity Catalog governs data and AI assets in one place across workspaces: who can access what, with audit and lineage.",
       "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "1.1-q3",
@@ -142,11 +142,11 @@
         },
         {
           "id": "b",
-          "text": "Notebook-level permissions only"
+          "text": "Notebook-level permissions only, set again in each workspace that reads the tables"
         },
         {
           "id": "c",
-          "text": "A copy of the tables in each workspace"
+          "text": "A copy of the tables in each workspace, with workspace-local grants on each copy"
         },
         {
           "id": "d",
@@ -158,9 +158,9 @@
       ],
       "explanation": "Workspaces in a region share one Unity Catalog metastore, so the same grants apply in each of them (unless a catalog is bound to specific workspaces). Access is managed once.",
       "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/best-practices",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "1.1-q6",

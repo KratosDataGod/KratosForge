@@ -44,7 +44,7 @@
         },
         {
           "id": "b",
-          "text": "The new column is silently dropped forever"
+          "text": "The new column is silently dropped and never added, while the stream keeps running without any error"
         },
         {
           "id": "c",
@@ -61,9 +61,9 @@
       "explanation": "In the default addNewColumns mode, Auto Loader adds the new columns to the schema and the stream fails with an UnknownFieldException; restarting resumes processing with the updated schema.",
       "source": "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/schema",
       "case": "quarry-retail",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "2.3-q3",
@@ -72,7 +72,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Nowhere; it infers from scratch every time"
+          "text": "Nowhere; it infers the schema from scratch on every run of the stream"
         },
         {
           "id": "b",
@@ -84,7 +84,7 @@
         },
         {
           "id": "d",
-          "text": "In the cluster's driver log"
+          "text": "In the cluster's driver log, which is read back when the stream restarts"
         }
       ],
       "answer": [
@@ -92,9 +92,9 @@
       ],
       "explanation": "cloudFiles.schemaLocation stores the inferred schema and its evolution so later runs reuse it.",
       "source": "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/schema",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "2.3-q4",
@@ -103,11 +103,11 @@
       "options": [
         {
           "id": "a",
-          "text": "Data that didn't match the schema, such as unexpected fields or type mismatches, so it isn't lost"
+          "text": "Data that didn't match the schema, such as unexpected fields or type mismatches"
         },
         {
           "id": "b",
-          "text": "The file names that were skipped"
+          "text": "The names and full paths of files that were skipped because they couldn't be parsed"
         },
         {
           "id": "c",
@@ -123,9 +123,9 @@
       ],
       "explanation": "The rescued data column collects values that couldn't be parsed into the schema, so nothing is silently dropped.",
       "source": "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/schema",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "2.3-q5",

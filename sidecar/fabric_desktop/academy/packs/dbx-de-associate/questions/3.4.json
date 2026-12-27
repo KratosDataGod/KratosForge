@@ -137,15 +137,15 @@
         },
         {
           "id": "b",
-          "text": "groupBy(\"order_id\").max() on every column"
+          "text": "groupBy(\"order_id\").max() on every column, so each column takes its own highest value"
         },
         {
           "id": "c",
-          "text": "dropDuplicates([\"order_id\"]) with no ordering"
+          "text": "dropDuplicates([\"order_id\"]) with no ordering, keeping whichever row Spark happens to read first for each order"
         },
         {
           "id": "d",
-          "text": "Rank rows with row_number() over a window partitioned by order_id ordered by updated_at descending, and keep rank 1"
+          "text": "row_number() over a window partitioned by order_id ordered by updated_at descending; keep row 1"
         }
       ],
       "answer": [
@@ -153,9 +153,9 @@
       ],
       "explanation": "row_number numbers the rows in each partition in the window's order, so rank 1 is the newest; the other choices keep an arbitrary row or mix values from different versions.",
       "source": "https://docs.databricks.com/aws/en/sql/language-manual/functions/row_number",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "3.4-q6",

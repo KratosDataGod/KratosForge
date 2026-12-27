@@ -9,7 +9,7 @@
       "options": [
         {
           "id": "a",
-          "text": "The table is dropped and recreated"
+          "text": "The table is dropped and recreated from all the files currently in the folder"
         },
         {
           "id": "b",
@@ -21,7 +21,7 @@
         },
         {
           "id": "d",
-          "text": "Every file is loaded again, creating duplicates"
+          "text": "Every file in the folder is loaded again, creating duplicate rows in the target table"
         }
       ],
       "answer": [
@@ -29,9 +29,9 @@
       ],
       "explanation": "COPY INTO keeps track of loaded files and skips them on later runs, which makes it idempotent.",
       "source": "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/copy-into/",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "2.2-q2",
@@ -40,11 +40,11 @@
       "options": [
         {
           "id": "a",
-          "text": "MERGE FILES sales USING 's3://bucket/sales/'"
+          "text": "MERGE FILES INTO sales USING 's3://bucket/sales/' FORMAT = CSV"
         },
         {
           "id": "b",
-          "text": "INSERT FILES INTO sales FROM 's3://bucket/sales/'"
+          "text": "INSERT FILES INTO sales FROM 's3://bucket/sales/' FORMAT = CSV"
         },
         {
           "id": "c",
@@ -60,9 +60,9 @@
       ],
       "explanation": "COPY INTO with a source path and FILEFORMAT loads files into a Delta table.",
       "source": "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/copy-into/",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "2.2-q3",
@@ -133,7 +133,7 @@
       "options": [
         {
           "id": "a",
-          "text": "For continuously ingesting millions of files with schema evolution"
+          "text": "For continuously ingesting millions of files per hour with schema evolution and file notifications"
         },
         {
           "id": "b",
@@ -153,9 +153,9 @@
       ],
       "explanation": "COPY INTO suits files in the order of thousands over time. For millions of files or more, Auto Loader is the recommended choice.",
       "source": "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "2.2-q6",

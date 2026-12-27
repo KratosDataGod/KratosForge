@@ -17,7 +17,7 @@
         },
         {
           "id": "c",
-          "text": "File arrival watches Delta tables for new rows; a schedule watches a storage location"
+          "text": "File arrival watches Delta tables for new rows; a schedule watches a storage location for new files"
         },
         {
           "id": "d",
@@ -29,9 +29,9 @@
       ],
       "explanation": "Time-based triggers follow the clock; data-driven triggers follow new data.",
       "source": "https://docs.databricks.com/aws/en/jobs/triggers",
-      "version": 2,
+      "version": 3,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "4.4-q2",
@@ -40,11 +40,11 @@
       "options": [
         {
           "id": "a",
-          "text": "A schedule at midnight"
+          "text": "A schedule at midnight with retries until the table is there"
         },
         {
           "id": "b",
-          "text": "A schedule every hour"
+          "text": "A schedule every hour that checks the table"
         },
         {
           "id": "c",
@@ -60,9 +60,9 @@
       ],
       "explanation": "A table update trigger runs the job when the table is updated, rather than at a fixed time.",
       "source": "https://docs.databricks.com/aws/en/jobs/trigger-table-update",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "4.4-q3",
@@ -138,7 +138,7 @@
         },
         {
           "id": "b",
-          "text": "Make the job continuous"
+          "text": "Make the job continuous so it checks without pause"
         },
         {
           "id": "c",
@@ -154,9 +154,9 @@
       ],
       "explanation": "A file arrival trigger replaces polling on a schedule and only runs when files land.",
       "source": "https://docs.databricks.com/aws/en/jobs/file-arrival-triggers",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "4.4-q6",

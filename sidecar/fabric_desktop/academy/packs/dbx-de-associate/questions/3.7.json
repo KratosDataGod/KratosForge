@@ -13,7 +13,7 @@
         },
         {
           "id": "b",
-          "text": "VALIDATE NOT NULL order_id"
+          "text": "CONSTRAINT valid_id VALIDATE (order_id IS NOT NULL)"
         },
         {
           "id": "c",
@@ -29,9 +29,9 @@
       ],
       "explanation": "Expectations are declared with CONSTRAINT name EXPECT (condition).",
       "source": "https://docs.databricks.com/aws/en/ldp/expectations",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "3.7-q2",
@@ -83,7 +83,7 @@
         },
         {
           "id": "d",
-          "text": "ON VIOLATION WARN"
+          "text": "ON VIOLATION STOP PIPELINE"
         }
       ],
       "answer": [
@@ -91,9 +91,9 @@
       ],
       "explanation": "FAIL UPDATE fails the update when any row violates the expectation.",
       "source": "https://docs.databricks.com/aws/en/ldp/expectations",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "3.7-q4",
@@ -102,7 +102,7 @@
       "options": [
         {
           "id": "a",
-          "text": "They're moved to bronze"
+          "text": "They're moved to a quarantine table in bronze, and the target gets only valid rows"
         },
         {
           "id": "b",
@@ -122,9 +122,9 @@
       ],
       "explanation": "The default keeps invalid rows and reports how many failed.",
       "source": "https://docs.databricks.com/aws/en/ldp/expectations",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "3.7-q5",

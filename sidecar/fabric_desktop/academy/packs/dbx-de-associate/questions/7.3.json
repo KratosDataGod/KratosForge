@@ -21,7 +21,7 @@
         },
         {
           "id": "d",
-          "text": "Deletes rows from storage"
+          "text": "Deletes the rows the function rejects from storage, the next time OPTIMIZE runs on the table"
         }
       ],
       "answer": [
@@ -29,9 +29,9 @@
       ],
       "explanation": "A row filter is a SQL function evaluated per row at query time that decides which rows are returned.",
       "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "7.3-q2",
@@ -40,7 +40,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Removes the column from storage"
+          "text": "Removes the column from storage for users outside the function's group"
         },
         {
           "id": "b",
@@ -48,7 +48,7 @@
         },
         {
           "id": "c",
-          "text": "Encrypts the whole table file"
+          "text": "Encrypts the whole table file with a key that Unity Catalog keeps for the owner"
         },
         {
           "id": "d",
@@ -60,9 +60,9 @@
       ],
       "explanation": "A column mask is a function that returns either the real value or a masked one at query time.",
       "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "7.3-q3",
@@ -79,7 +79,7 @@
         },
         {
           "id": "c",
-          "text": "ALTER TABLE patients SET ROW FILTER mask_phone ON (phone)"
+          "text": "ALTER TABLE patients ALTER COLUMN phone SET ROW FILTER mask_phone"
         },
         {
           "id": "d",
@@ -92,9 +92,9 @@
       "explanation": "ALTER COLUMN ... SET MASK attaches a mask function to a column.",
       "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/",
       "case": "fernhill-health",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "7.3-q4",
@@ -107,7 +107,7 @@
         },
         {
           "id": "b",
-          "text": "A view per analyst in Excel"
+          "text": "A view per analyst, exported to Excel each night"
         },
         {
           "id": "c",
@@ -115,7 +115,7 @@
         },
         {
           "id": "d",
-          "text": "A column mask on the name column"
+          "text": "A column mask on the region column that blanks other regions' names"
         }
       ],
       "answer": [
@@ -124,9 +124,9 @@
       "explanation": "A row filter decides per user which rows they see, here based on region.",
       "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/",
       "case": "fernhill-health",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "7.3-q5",

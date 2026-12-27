@@ -13,7 +13,7 @@
         },
         {
           "id": "b",
-          "text": "Ingesting data from enterprise applications and databases into Unity Catalog tables through connectors"
+          "text": "Ingesting data from enterprise applications and databases into Unity Catalog tables with connectors"
         },
         {
           "id": "c",
@@ -21,7 +21,7 @@
         },
         {
           "id": "d",
-          "text": "Tuning Spark shuffles"
+          "text": "Tuning Spark shuffles across workspaces by linking their clusters through a shared private network connection"
         }
       ],
       "answer": [
@@ -29,9 +29,9 @@
       ],
       "explanation": "Lakeflow Connect provides connectors that ingest from sources such as SaaS applications and databases into Unity Catalog.",
       "source": "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "2.4-q2",
@@ -76,11 +76,11 @@
         },
         {
           "id": "b",
-          "text": "Into a notebook's output cells"
+          "text": "Into a notebook's output cells, where they're kept until the notebook is cleared"
         },
         {
           "id": "c",
-          "text": "Into the driver's local disk"
+          "text": "Into the driver's local disk, then copied to a volume when the pipeline ends"
         },
         {
           "id": "d",
@@ -92,9 +92,9 @@
       ],
       "explanation": "Connectors land data in Unity Catalog tables, so it's governed like any other table.",
       "source": "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "2.4-q4",
@@ -139,7 +139,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Custom notebooks can't write Delta tables"
+          "text": "Custom notebooks can't write Delta tables, only Parquet files in a volume"
         },
         {
           "id": "b",
@@ -159,9 +159,9 @@
       ],
       "explanation": "Managed connectors are the most automated option and ingest only what changed; custom code trades automation for broader source support.",
       "source": "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/",
-      "version": 2,
+      "version": 3,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "2.4-q6",

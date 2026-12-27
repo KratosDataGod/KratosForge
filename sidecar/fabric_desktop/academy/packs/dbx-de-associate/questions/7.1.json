@@ -9,7 +9,7 @@
       "options": [
         {
           "id": "a",
-          "text": "They move to an external location"
+          "text": "They move to the external location set on the catalog, and stay there until an admin deletes the folder by hand"
         },
         {
           "id": "b",
@@ -21,7 +21,7 @@
         },
         {
           "id": "d",
-          "text": "Unity Catalog deletes them after a recovery period (7 days by default), during which UNDROP can restore the table"
+          "text": "Unity Catalog deletes them after a recovery period (7 days by default), during which UNDROP restores the table"
         }
       ],
       "answer": [
@@ -29,9 +29,9 @@
       ],
       "explanation": "A dropped managed table is recoverable for 7 days by default; after that a purge deletes its data files.",
       "source": "https://docs.databricks.com/aws/en/tables/managed",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "7.1-q2",
@@ -52,7 +52,7 @@
         },
         {
           "id": "d",
-          "text": "They are moved to the metastore root"
+          "text": "They are moved to the metastore root storage and kept there for 30 days"
         }
       ],
       "answer": [
@@ -60,9 +60,9 @@
       ],
       "explanation": "External tables point at data you manage, so dropping the table leaves the files.",
       "source": "https://docs.databricks.com/aws/en/tables/external",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "7.1-q3",

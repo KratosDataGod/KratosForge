@@ -83,7 +83,7 @@
         },
         {
           "id": "d",
-          "text": "For each"
+          "text": "For each, over the row count"
         }
       ],
       "answer": [
@@ -91,9 +91,9 @@
       ],
       "explanation": "The If/else condition task compares two values and runs the true or the false branch.",
       "source": "https://docs.databricks.com/aws/en/jobs/tasks/if-else",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "4.1-q4",
@@ -102,7 +102,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Forty copies of a notebook task"
+          "text": "Forty copies of a notebook task, each with its own region parameter"
         },
         {
           "id": "b",
@@ -122,9 +122,9 @@
       ],
       "explanation": "A For each task loops a nested task over a list of inputs, with a setting for how many run at once.",
       "source": "https://docs.databricks.com/aws/en/jobs/tasks/for-each",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "4.1-q5",

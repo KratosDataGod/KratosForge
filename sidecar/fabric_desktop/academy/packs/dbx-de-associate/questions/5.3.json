@@ -140,11 +140,11 @@
         },
         {
           "id": "b",
-          "text": "Deletes all tables in the catalog"
+          "text": "Deletes all tables in the catalog the bundle's target points at"
         },
         {
           "id": "c",
-          "text": "Removes the CLI from your machine"
+          "text": "Removes the CLI and its configuration profiles from your machine"
         },
         {
           "id": "d",
@@ -156,9 +156,9 @@
       ],
       "explanation": "bundle destroy deletes the jobs, pipelines and artifacts the bundle deployed before.",
       "source": "https://docs.databricks.com/aws/en/dev-tools/bundles/work-tasks",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "5.3-q6",

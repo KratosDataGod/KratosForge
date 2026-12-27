@@ -17,7 +17,7 @@
         },
         {
           "id": "c",
-          "text": "The cluster has too many nodes"
+          "text": "The cluster has too many nodes, so tasks wait for executors to start"
         },
         {
           "id": "d",
@@ -29,9 +29,9 @@
       ],
       "explanation": "Skew is when one or a few tasks take much longer than the rest; a max duration 50% or more above the 75th percentile is the sign to look for.",
       "source": "https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/long-spark-stage-page",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "6.3-q2",
@@ -44,7 +44,7 @@
         },
         {
           "id": "b",
-          "text": "Rows dropped by a filter"
+          "text": "Rows dropped by a filter because they didn't fit the stage's schema"
         },
         {
           "id": "c",
@@ -52,7 +52,7 @@
         },
         {
           "id": "d",
-          "text": "Files deleted by VACUUM"
+          "text": "Files deleted by VACUUM during the task, once the retention period has passed"
         }
       ],
       "answer": [
@@ -60,9 +60,9 @@
       ],
       "explanation": "When Spark runs low on execution memory it writes data from memory to disk (spill), which can be expensive.",
       "source": "https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/long-spark-stage-page",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "6.3-q3",
@@ -138,7 +138,7 @@
         },
         {
           "id": "b",
-          "text": "The Unity Catalog explorer"
+          "text": "The Unity Catalog explorer, on the table's history tab"
         },
         {
           "id": "c",
@@ -146,7 +146,7 @@
         },
         {
           "id": "d",
-          "text": "The Environment tab only"
+          "text": "The Environment tab only, under the Spark properties list"
         }
       ],
       "answer": [
@@ -154,9 +154,9 @@
       ],
       "explanation": "Spill statistics appear in the stage details at the top of the stage page.",
       "source": "https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/long-spark-stage-page",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "6.3-q6",

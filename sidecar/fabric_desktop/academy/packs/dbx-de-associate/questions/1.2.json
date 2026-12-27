@@ -75,7 +75,7 @@
         },
         {
           "id": "b",
-          "text": "Moves its jobs to a SQL warehouse"
+          "text": "Moves its running jobs to a SQL warehouse once the cluster has been idle for an hour"
         },
         {
           "id": "c",
@@ -83,7 +83,7 @@
         },
         {
           "id": "d",
-          "text": "Deletes the notebooks attached to it"
+          "text": "Deletes the notebooks attached to it once the idle time you set has passed"
         }
       ],
       "answer": [
@@ -91,9 +91,9 @@
       ],
       "explanation": "With auto termination, Databricks terminates compute that has been inactive for the set number of minutes, so it doesn't run up cost.",
       "source": "https://docs.databricks.com/aws/en/compute/configure",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "1.2-q4",

@@ -21,7 +21,7 @@
         },
         {
           "id": "d",
-          "text": "In the cluster configuration"
+          "text": "In the cluster configuration's Git settings tab"
         }
       ],
       "answer": [
@@ -29,9 +29,9 @@
       ],
       "explanation": "The Git dialog of a Git folder lets you create and switch branches, then commit and push.",
       "source": "https://docs.databricks.com/aws/en/repos/git-operations-with-repos",
-      "version": 2,
+      "version": 3,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "5.1-q2",
@@ -117,7 +117,7 @@
         },
         {
           "id": "d",
-          "text": "A Unity Catalog schema"
+          "text": "A Unity Catalog schema or volume"
         }
       ],
       "answer": [
@@ -125,9 +125,9 @@
       ],
       "explanation": "Git folders are created by cloning a Git repository into the workspace, where you manage branches and commits.",
       "source": "https://docs.databricks.com/aws/en/repos/",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "5.1-q5",

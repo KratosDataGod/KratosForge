@@ -79,11 +79,11 @@
         },
         {
           "id": "c",
-          "text": "Configure a Lakeflow Connect gateway"
+          "text": "Configure a Lakeflow Connect gateway and an ingestion pipeline for the file"
         },
         {
           "id": "d",
-          "text": "Build an Auto Loader stream"
+          "text": "Build an Auto Loader stream with a trigger that runs once on the folder"
         }
       ],
       "answer": [
@@ -91,9 +91,9 @@
       ],
       "explanation": "Databricks provides a UI to create a Unity Catalog managed table from a file.",
       "source": "https://docs.databricks.com/aws/en/volumes/volume-files",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "2.6-q4",

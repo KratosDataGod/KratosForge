@@ -40,7 +40,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Write it to a global Python variable"
+          "text": "Write it to a global Python variable that the later task imports"
         },
         {
           "id": "b",
@@ -48,7 +48,7 @@
         },
         {
           "id": "c",
-          "text": "Store it in the cluster's environment variables"
+          "text": "Store it in the cluster's environment variables, which later tasks inherit"
         },
         {
           "id": "d",
@@ -60,9 +60,9 @@
       ],
       "explanation": "Task values let a task set a small value that downstream tasks in the same run can read.",
       "source": "https://docs.databricks.com/aws/en/jobs/task-values",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "4.2-q3",

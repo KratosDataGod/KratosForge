@@ -40,7 +40,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Pin the newer version in a cluster init script"
+          "text": "Pin the newer version in a cluster init script so both notebooks load it"
         },
         {
           "id": "b",
@@ -48,7 +48,7 @@
         },
         {
           "id": "c",
-          "text": "Install both cluster-wide"
+          "text": "Install both versions cluster-wide and pick one with an import alias"
         },
         {
           "id": "d",
@@ -60,9 +60,9 @@
       ],
       "explanation": "Notebook-scoped libraries keep each notebook's environment separate.",
       "source": "https://docs.databricks.com/aws/en/libraries/notebooks-python-libraries",
-      "version": 2,
+      "version": 3,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "6.5-q3",
@@ -79,7 +79,7 @@
         },
         {
           "id": "c",
-          "text": "The table's history"
+          "text": "The Spark UI's SQL / DataFrame tab"
         },
         {
           "id": "d",
@@ -91,9 +91,9 @@
       ],
       "explanation": "The compute event log records start-up steps and failures.",
       "source": "https://docs.databricks.com/aws/en/compute/troubleshooting/",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "6.5-q4",

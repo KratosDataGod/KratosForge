@@ -40,7 +40,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Edit the job's JSON"
+          "text": "Set the workspace URL in the job's JSON settings before running the command"
         },
         {
           "id": "b",
@@ -60,9 +60,9 @@
       ],
       "explanation": "Configuration profiles hold connection settings, and --profile picks one.",
       "source": "https://docs.databricks.com/aws/en/dev-tools/cli/authentication",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "5.4-q3",
@@ -134,11 +134,11 @@
       "options": [
         {
           "id": "a",
-          "text": "In a Unity Catalog volume"
+          "text": "In a Unity Catalog volume named after your user, under the default catalog"
         },
         {
           "id": "b",
-          "text": "In the workspace's Git folder"
+          "text": "In the workspace's Git folder, in a .databricks directory"
         },
         {
           "id": "c",
@@ -154,9 +154,9 @@
       ],
       "explanation": "Profiles live in .databrickscfg in your home folder.",
       "source": "https://docs.databricks.com/aws/en/dev-tools/cli/authentication",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "5.4-q6",

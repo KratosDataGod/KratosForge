@@ -13,7 +13,7 @@
         },
         {
           "id": "b",
-          "text": "The transaction log"
+          "text": "The transaction log and table versions"
         },
         {
           "id": "c",
@@ -29,9 +29,9 @@
       ],
       "explanation": "Liquid clustering replaces table partitioning and ZORDER for data layout.",
       "source": "https://docs.databricks.com/aws/en/delta/clustering",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "6.4-q2",
@@ -71,7 +71,7 @@
       "options": [
         {
           "id": "a",
-          "text": "They remove the need for a transaction log"
+          "text": "They remove the need for a transaction log, so writes skip the commit step"
         },
         {
           "id": "b",
@@ -91,9 +91,9 @@
       ],
       "explanation": "Clustering keys can be redefined later, and existing data need not be rewritten.",
       "source": "https://docs.databricks.com/aws/en/delta/clustering",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "6.4-q4",
@@ -106,11 +106,11 @@
         },
         {
           "id": "b",
-          "text": "Moves tables to external storage"
+          "text": "Moves tables to external storage when they aren't read for 30 days"
         },
         {
           "id": "c",
-          "text": "Grants privileges automatically"
+          "text": "Grants privileges automatically to users who often query the table"
         },
         {
           "id": "d",
@@ -122,9 +122,9 @@
       ],
       "explanation": "Predictive optimization decides when maintenance is worth running and runs it for you.",
       "source": "https://docs.databricks.com/aws/en/optimizations/predictive-optimization",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "6.4-q5",

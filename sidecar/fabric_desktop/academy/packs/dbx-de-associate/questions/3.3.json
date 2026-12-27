@@ -21,7 +21,7 @@
         },
         {
           "id": "d",
-          "text": "df.rename(\"cust\", \"customer_id\")"
+          "text": "df.withColumn(\"cust\", F.lit(\"customer_id\"))"
         }
       ],
       "answer": [
@@ -29,9 +29,9 @@
       ],
       "explanation": "withColumnRenamed returns a DataFrame with the column renamed.",
       "source": "https://docs.databricks.com/aws/en/getting-started/dataframes",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "3.3-q2",
@@ -40,7 +40,7 @@
       "options": [
         {
           "id": "a",
-          "text": "F.explode(\"full_name\")"
+          "text": "F.explode(\"full_name\", \" \")"
         },
         {
           "id": "b",
@@ -60,9 +60,9 @@
       ],
       "explanation": "split splits a string around matches of a pattern and returns an array.",
       "source": "https://docs.databricks.com/aws/en/sql/language-manual/functions/split",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "3.3-q3",

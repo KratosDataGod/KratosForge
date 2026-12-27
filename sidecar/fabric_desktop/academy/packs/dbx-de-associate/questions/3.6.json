@@ -17,7 +17,7 @@
         },
         {
           "id": "c",
-          "text": "A materialized view reruns its query on every read; a view refreshes on a schedule"
+          "text": "A materialized view reruns its query on every read; a view stores its results and refreshes them on a schedule"
         },
         {
           "id": "d",
@@ -29,9 +29,9 @@
       ],
       "explanation": "Materialized views keep results stored and are refreshed, so reads are fast; views are just saved queries.",
       "source": "https://docs.databricks.com/aws/en/sql/mv-st/materialized",
-      "version": 2,
+      "version": 3,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "3.6-q2",
@@ -40,7 +40,7 @@
       "options": [
         {
           "id": "a",
-          "text": "A table function"
+          "text": "A table-valued function"
         },
         {
           "id": "b",
@@ -60,9 +60,9 @@
       ],
       "explanation": "Streaming tables are designed for append-only sources and process each input only once.",
       "source": "https://docs.databricks.com/aws/en/ldp/concepts/streaming-tables",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "3.6-q3",
@@ -75,7 +75,7 @@
         },
         {
           "id": "b",
-          "text": "A view of the aggregation"
+          "text": "A view of the aggregation over the silver tables"
         },
         {
           "id": "c",
@@ -83,7 +83,7 @@
         },
         {
           "id": "d",
-          "text": "A temporary view"
+          "text": "A temporary view that the dashboard creates for each session"
         }
       ],
       "answer": [
@@ -91,9 +91,9 @@
       ],
       "explanation": "A materialized view stores the result, so every dashboard read doesn't recompute it.",
       "source": "https://docs.databricks.com/aws/en/sql/mv-st/materialized",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "3.6-q4",
@@ -106,7 +106,7 @@
         },
         {
           "id": "b",
-          "text": "CREATE VIEW sales_by_day MATERIALIZE AS SELECT ..."
+          "text": "CREATE VIEW sales_by_day WITH MATERIALIZATION AS SELECT ..."
         },
         {
           "id": "c",
@@ -122,9 +122,9 @@
       ],
       "explanation": "CREATE MATERIALIZED VIEW defines a materialized view.",
       "source": "https://docs.databricks.com/aws/en/sql/mv-st/materialized",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "3.6-q5",
@@ -141,7 +141,7 @@
         },
         {
           "id": "c",
-          "text": "When dashboards need the results to load quickly from stored data"
+          "text": "When dashboards need the results to load quickly from stored, precomputed data every time"
         },
         {
           "id": "d",
@@ -153,9 +153,9 @@
       ],
       "explanation": "Views compute results on demand, so they're always current; materialized views pay off for expensive or frequently used queries.",
       "source": "https://docs.databricks.com/aws/en/sql/mv-st/materialized",
-      "version": 2,
+      "version": 3,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "3.6-q6",

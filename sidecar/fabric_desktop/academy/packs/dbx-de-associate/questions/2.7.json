@@ -21,7 +21,7 @@
         },
         {
           "id": "d",
-          "text": "raw->customer->city"
+          "text": "raw->customer->address->city"
         }
       ],
       "answer": [
@@ -29,9 +29,9 @@
       ],
       "explanation": "The colon syntax `<column>:<path>` extracts fields from JSON strings, with dots for nested fields.",
       "source": "https://docs.databricks.com/aws/en/semi-structured/json",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "2.7-q2",
@@ -106,7 +106,7 @@
         },
         {
           "id": "b",
-          "text": "Drop records whose fields don't match"
+          "text": "Drop records whose fields don't match the schema of the first record received"
         },
         {
           "id": "c",
@@ -114,7 +114,7 @@
         },
         {
           "id": "d",
-          "text": "Convert everything to integers"
+          "text": "Convert everything to integers so each record fits one fixed schema"
         }
       ],
       "answer": [
@@ -122,9 +122,9 @@
       ],
       "explanation": "Databricks recommends VARIANT over JSON strings for semi-structured data; fields are extracted when queried.",
       "source": "https://docs.databricks.com/aws/en/semi-structured/variant",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "2.7-q5",
@@ -145,7 +145,7 @@
         },
         {
           "id": "d",
-          "text": "raw->store->bicycle"
+          "text": "raw->store->'bicycle'"
         }
       ],
       "answer": [
@@ -153,9 +153,9 @@
       ],
       "explanation": "After the colon, a path can use dots or brackets with the key in quotes.",
       "source": "https://docs.databricks.com/aws/en/semi-structured/json",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "2.7-q6",

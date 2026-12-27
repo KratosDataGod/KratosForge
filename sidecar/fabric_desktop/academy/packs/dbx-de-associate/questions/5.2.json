@@ -21,7 +21,7 @@
         },
         {
           "id": "d",
-          "text": "{{catalog}}"
+          "text": "$(var.catalog)"
         }
       ],
       "answer": [
@@ -29,9 +29,9 @@
       ],
       "explanation": "Custom variables are referenced as `${var.<name>}`.",
       "source": "https://docs.databricks.com/aws/en/dev-tools/bundles/variables",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "5.2-q2",
@@ -107,11 +107,11 @@
         },
         {
           "id": "b",
-          "text": "Runs them on the largest compute"
+          "text": "Runs them on the largest compute so development tests finish quickly"
         },
         {
           "id": "c",
-          "text": "Makes them visible to all workspace users"
+          "text": "Makes them visible to all workspace users so the team can review them"
         },
         {
           "id": "d",
@@ -123,9 +123,9 @@
       ],
       "explanation": "Development mode marks deployed resources with a prefix and pauses schedules and triggers.",
       "source": "https://docs.databricks.com/aws/en/dev-tools/bundles/deployment-modes",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "5.2-q5",

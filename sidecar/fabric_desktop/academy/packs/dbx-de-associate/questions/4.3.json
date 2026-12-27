@@ -79,7 +79,7 @@
         },
         {
           "id": "c",
-          "text": "Table update"
+          "text": "Table update on the reporting source table"
         },
         {
           "id": "d",
@@ -91,9 +91,9 @@
       ],
       "explanation": "A scheduled trigger runs the job on a time-based schedule, which you can edit in Quartz cron syntax.",
       "source": "https://docs.databricks.com/aws/en/jobs/scheduled",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "4.3-q4",

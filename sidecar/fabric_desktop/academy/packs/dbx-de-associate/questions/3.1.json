@@ -21,7 +21,7 @@
         },
         {
           "id": "d",
-          "text": "country = NULL OR 'Unknown'"
+          "text": "country IS NULL THEN 'Unknown'"
         }
       ],
       "answer": [
@@ -29,9 +29,9 @@
       ],
       "explanation": "coalesce returns its first argument that isn't null.",
       "source": "https://docs.databricks.com/aws/en/sql/language-manual/functions/coalesce",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "3.1-q2",
@@ -44,11 +44,11 @@
         },
         {
           "id": "b",
-          "text": "Cast it with to_timestamp (or CAST AS TIMESTAMP) into a timestamp column"
+          "text": "Cast it to a timestamp with to_timestamp or CAST AS TIMESTAMP"
         },
         {
           "id": "c",
-          "text": "Convert it to an integer of characters"
+          "text": "Convert it to an integer counting its characters with length()"
         },
         {
           "id": "d",
@@ -60,9 +60,9 @@
       ],
       "explanation": "to_timestamp parses a string into a timestamp; silver standardizes types so queries compare and filter correctly.",
       "source": "https://docs.databricks.com/aws/en/sql/language-manual/functions/to_timestamp",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "3.1-q3",
@@ -71,7 +71,7 @@
       "options": [
         {
           "id": "a",
-          "text": "SELECT * FROM bronze_orders WHERE order_id != NULL"
+          "text": "SELECT * FROM bronze_orders WHERE NOT (order_id = NULL)"
         },
         {
           "id": "b",
@@ -91,9 +91,9 @@
       ],
       "explanation": "A comparison with NULL returns NULL (unknown), not true, so WHERE drops it; use IS NOT NULL.",
       "source": "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-null-semantics",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "3.1-q4",
@@ -106,11 +106,11 @@
         },
         {
           "id": "b",
-          "text": "Bronze keeps the raw history, so silver can be rebuilt or corrected without going back to the source"
+          "text": "Bronze keeps the raw history, so silver can be rebuilt or corrected without re-reading the source"
         },
         {
           "id": "c",
-          "text": "Bronze is faster than any source"
+          "text": "Bronze is faster than any source, because Delta caches every bronze table in memory on the cluster"
         },
         {
           "id": "d",
@@ -122,9 +122,9 @@
       ],
       "explanation": "Keeping raw data in bronze lets you reprocess silver with new rules without re-ingesting.",
       "source": "https://docs.databricks.com/aws/en/lakehouse/medallion",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "3.1-q5",

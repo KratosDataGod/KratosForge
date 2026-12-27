@@ -13,7 +13,7 @@
         },
         {
           "id": "b",
-          "text": "spark.read.csv(\"jdbc://orders\")"
+          "text": "spark.read.format(\"jdbc\").option(\"path\", url).option(\"tableName\", \"orders\").load()"
         },
         {
           "id": "c",
@@ -29,9 +29,9 @@
       ],
       "explanation": "The jdbc source with url and dbtable options reads from a database; dbtable can also hold a subquery.",
       "source": "https://docs.databricks.com/aws/en/connect/external-systems/jdbc",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "2.5-q2",
@@ -44,7 +44,7 @@
         },
         {
           "id": "b",
-          "text": "A comment in the code"
+          "text": "A comment in the code, read at run time with dbutils.notebook.getContext"
         },
         {
           "id": "c",
@@ -52,7 +52,7 @@
         },
         {
           "id": "d",
-          "text": "A string typed into the notebook"
+          "text": "A string typed into the notebook's first cell, then hidden by collapsing it"
         }
       ],
       "answer": [
@@ -60,9 +60,9 @@
       ],
       "explanation": "Secrets keep credentials out of notebook code and results.",
       "source": "https://docs.databricks.com/aws/en/connect/external-systems/jdbc",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "2.5-q3",
@@ -106,7 +106,7 @@
         },
         {
           "id": "b",
-          "text": "header and inferSchema"
+          "text": "header and inferSchema, set to true so Spark samples the table first"
         },
         {
           "id": "c",
@@ -122,9 +122,9 @@
       ],
       "explanation": "With a partition column, bounds and a number of partitions, Spark splits the read into parallel queries.",
       "source": "https://docs.databricks.com/aws/en/connect/external-systems/jdbc",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "2.5-q5",

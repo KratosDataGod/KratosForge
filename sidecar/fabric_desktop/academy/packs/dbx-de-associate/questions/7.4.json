@@ -17,11 +17,11 @@
         },
         {
           "id": "c",
-          "text": "The cluster's node type"
+          "text": "The cluster's node type and the access mode of the compute reading the table"
         },
         {
           "id": "d",
-          "text": "The table's file size"
+          "text": "The table's file size and the number of files in its storage location"
         }
       ],
       "answer": [
@@ -29,9 +29,9 @@
       ],
       "explanation": "Attributes are governed tags, which can be set on catalogs, schemas, tables and columns, so one policy can cover many objects.",
       "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/core-concepts",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "7.4-q2",
@@ -48,7 +48,7 @@
         },
         {
           "id": "c",
-          "text": "ABAC deletes sensitive columns"
+          "text": "ABAC deletes the sensitive columns from every table that carries a matching tag"
         },
         {
           "id": "d",
@@ -60,9 +60,9 @@
       ],
       "explanation": "A policy takes effect on any object with the attributes it targets, like a future grant, so rules scale as tables are added.",
       "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/core-concepts",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "7.4-q3",
@@ -107,7 +107,7 @@
         },
         {
           "id": "b",
-          "text": "Only the notebook"
+          "text": "Only the notebook or job that reads the table"
         },
         {
           "id": "c",
@@ -123,9 +123,9 @@
       ],
       "explanation": "A policy set on a catalog or schema applies to matching objects inside it.",
       "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/policies",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "7.4-q5",

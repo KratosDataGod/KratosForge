@@ -13,7 +13,7 @@
         },
         {
           "id": "b",
-          "text": "The number of files in a Delta table"
+          "text": "The number of files in a Delta table after each write, before OPTIMIZE compacts them"
         },
         {
           "id": "c",
@@ -29,9 +29,9 @@
       ],
       "explanation": "It sets the default number of partitions after a shuffle. Adaptive query execution can coalesce them at run time.",
       "source": "https://docs.databricks.com/aws/en/optimizations/aqe",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "3.5-q2",
@@ -48,7 +48,7 @@
         },
         {
           "id": "c",
-          "text": "How long a broadcast variable lives"
+          "text": "How long a broadcast variable lives on each executor before Spark removes it from memory"
         },
         {
           "id": "d",
@@ -60,9 +60,9 @@
       ],
       "explanation": "It's the size threshold for switching a sort merge join to a broadcast hash join at run time (30MB by default).",
       "source": "https://docs.databricks.com/aws/en/optimizations/aqe",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "3.5-q3",
@@ -83,7 +83,7 @@
         },
         {
           "id": "d",
-          "text": "Delta time travel"
+          "text": "Delta time travel with VERSION AS OF"
         }
       ],
       "answer": [
@@ -91,9 +91,9 @@
       ],
       "explanation": "AQE re-optimizes at run time: it coalesces partitions, switches join strategies and handles skew.",
       "source": "https://docs.databricks.com/aws/en/optimizations/aqe",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "3.5-q4",

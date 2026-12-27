@@ -109,7 +109,7 @@
         },
         {
           "id": "b",
-          "text": "The workspace admin settings"
+          "text": "The workspace admin settings, under the job's audit log"
         },
         {
           "id": "c",
@@ -125,9 +125,9 @@
       ],
       "explanation": "The run's graph shows each task's status, so the first failed task stands out.",
       "source": "https://docs.databricks.com/aws/en/jobs/monitor",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "6.2-q5",
@@ -342,7 +342,7 @@
       "answer": [
         "c"
       ],
-      "explanation": "In the matrix view, pink is skipped, yellow is waiting for retry, red unsuccessful, green success, and grey pending, cancelled or timed out.",
+      "explanation": "In the matrix view, pink is skipped, yellow is waiting for retry, red unsuccessful, green success, and gray pending, cancelled or timed out. Hovering a cell also shows its status in words.",
       "source": "https://docs.databricks.com/aws/en/jobs/monitor",
       "version": 1,
       "status": "draft",

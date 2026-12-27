@@ -134,7 +134,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Only the views in the schema, not its tables"
+          "text": "Only the views in the schema, not its tables, unless SELECT is also granted on the catalog"
         },
         {
           "id": "b",
@@ -154,9 +154,9 @@
       ],
       "explanation": "A grant on a schema applies to its current and future objects; USE CATALOG and USE SCHEMA are needed to reach anything inside.",
       "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/privileges-reference",
-      "version": 2,
+      "version": 3,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "7.2-q6",

@@ -44,11 +44,11 @@
         },
         {
           "id": "b",
-          "text": "A full reload of every file each run"
+          "text": "A full reload of every file in the bucket on each run, overwriting the table"
         },
         {
           "id": "c",
-          "text": "Copying the bucket to a laptop"
+          "text": "Copying the bucket to a laptop and loading the files from there each run"
         },
         {
           "id": "d",
@@ -61,9 +61,9 @@
       "explanation": "Auto Loader, for example, keeps the metadata of discovered files in its checkpoint, so each file is processed exactly once and each run handles just the new arrivals.",
       "source": "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/",
       "case": "quarry-retail",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "2.1-q3",
@@ -72,11 +72,11 @@
       "options": [
         {
           "id": "a",
-          "text": "Streaming reads only from message buses such as Kafka; batch reads only from files"
+          "text": "Streaming reads only from message buses such as Kafka; batch reads only from files in cloud object storage"
         },
         {
           "id": "b",
-          "text": "Batch only reads CSV; streaming only reads JSON"
+          "text": "Batch only reads CSV and Parquet files; streaming only reads JSON records from message buses"
         },
         {
           "id": "c",
@@ -92,9 +92,9 @@
       ],
       "explanation": "Batch reads a bounded set at a time; streaming treats the source as unbounded and processes new data as it arrives, continuously or in triggered runs.",
       "source": "https://docs.databricks.com/aws/en/ingestion/",
-      "version": 2,
+      "version": 3,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "2.1-q4",

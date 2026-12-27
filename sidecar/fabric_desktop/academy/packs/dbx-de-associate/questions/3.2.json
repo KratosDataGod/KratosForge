@@ -133,11 +133,11 @@
       "options": [
         {
           "id": "a",
-          "text": "The rows in common"
+          "text": "The rows the two inputs have in common, compared across every column"
         },
         {
           "id": "b",
-          "text": "Rows from either side without duplicates"
+          "text": "Rows from either side without duplicates, matched on all columns with the same names"
         },
         {
           "id": "c",
@@ -153,9 +153,9 @@
       ],
       "explanation": "A cross join returns the Cartesian product of the two relations.",
       "source": "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-join",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "3.2-q6",

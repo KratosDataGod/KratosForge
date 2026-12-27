@@ -912,8 +912,10 @@ def isnan(col: Any) -> Column:
 
 
 # DuckDB 1.5 writes a column's lambda back as (lambda x: ...), in parentheses sqlglot doesn't read. Quoted
-# text is matched first and kept, so a string that holds "(lambda x: " is left as it is.
-_PAREN_LAMBDA = re.compile(r"""('(?:[^']|'')*'|"(?:[^"]|"")*")|\(lambda ([A-Za-z_]\w*(?:, [A-Za-z_]\w*)*): """)
+# text is matched first and kept, so a string that holds "(lambda x: " is left as it is. ("(lambda" is never
+# inside a quoted name's match: a quoted text alternative starts at a quote.)
+_LAMBDA_NAME = r"""(?:[A-Za-z_]\w*|"(?:[^"]|"")+")"""  # DuckDB quotes a name it made, such as "=t"
+_PAREN_LAMBDA = re.compile(rf"""('(?:[^']|'')*'|"(?:[^"]|"")*")|\(lambda ({_LAMBDA_NAME}(?:, {_LAMBDA_NAME})*): """)
 
 
 def _readable(text: str) -> str:
@@ -2876,7 +2878,7 @@ def _install_java_regex() -> None:
     setattr(Column, "like", escaped(like, "LIKE"))  # noqa: B010 - mypy: a method
     setattr(Column, "ilike", escaped(ilike, "ILIKE"))  # noqa: B010
     for name in ("length", "octet_length", "bit_length", "instr", "locate", "levenshtein"):
-        if hasattr(F, name):
+        if hasattr(F, name) and not getattr(getattr(F, name), "_fd_named", False):  # spark_functions_more's: an int
             setattr(F, name, _int_result(getattr(F, name)))
 
 
@@ -2897,6 +2899,10 @@ def install() -> None:
         vars(module)["ConstantExpression"] = _constant  # lit(x) and col == x build their constants with it
     from duckdb.experimental.spark.sql import type_utils, types as T
     spark_aggregates.wide_ints_as_long(type_utils._sqltype_to_spark_class, T.LongType)
+    from . import spark_functions_more
+    for name, fn in spark_functions_more.functions().items():  # PySpark's functions DuckDB's API lacks (WR-1051)
+        if not hasattr(F, name) and name not in FUNCTIONS:
+            setattr(F, name, fn)
     for name, fn in FUNCTIONS.items():
         if name in ("count", "substring", "concat", "initcap", "first", "last", "slice", "add_months",
                     "months_between", "element_at", "to_date", "to_timestamp", "ln", "log2", "pow", "factorial",

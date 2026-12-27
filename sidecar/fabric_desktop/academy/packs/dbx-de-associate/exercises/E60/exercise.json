@@ -1,0 +1,202 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "uc.json",
+  "reset": "Reset puts the original uc.json back.",
+  "id": "E60",
+  "title": "Privileges down the hierarchy: catalog, schema, table",
+  "objectives": [
+    "7.2"
+  ],
+  "mode": "guided",
+  "minutes": 25,
+  "difficulty": 2,
+  "prerequisites": [
+    "E59"
+  ],
+  "objective_text": "Configure access controls using the UI and SQL by applying GRANT, REVOKE, and DENY privileges to principals (users, groups, and service principals) at appropriate levels of the security hierarchy.",
+  "scenario": "Someone gave the analysts group ALL PRIVILEGES on the sales catalog to get a dashboard working, then granted SELECT table by table. Next week a returns table lands in sales.gold. Meanwhile the data_engineers group's MERGE jobs into sales.raw fail. Replace the grants with the least each group needs, at the right level of the catalog, schema and table hierarchy.",
+  "engine_label": "A model of Unity Catalog grants, checked on this PC",
+  "verifies": [
+    "Your grants give analysts read access to every current and future table in sales.gold and nothing in sales.raw, and give data_engineers what creating and changing tables in sales.raw needs, with no ALL PRIVILEGES, as the Unity Catalog privilege docs describe, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That the GRANT and REVOKE statements run, or who is in each group: no Unity Catalog metastore is used here.",
+    "Ownership, MANAGE, BROWSE, and DENY policies."
+  ],
+  "expected": {
+    "description": "analysts: USE CATALOG on sales, USE SCHEMA and SELECT on sales.gold, nothing else. data_engineers: USE CATALOG on sales, USE SCHEMA, CREATE TABLE, SELECT and MODIFY on sales.raw, nothing else."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "pass": "analysts read every current and future table in sales.gold, and nothing else.",
+      "fail": "analysts can't read sales.gold, won't see next week's table, or can still reach more than they need.",
+      "rules": [
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "analysts",
+            "privilege": "ALL PRIVILEGES"
+          },
+          "why": "ALL PRIVILEGES on the catalog lets analysts read and change everything in it, sales.raw included. Revoke it."
+        },
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "analysts",
+            "on": "CATALOG",
+            "privilege": "SELECT"
+          },
+          "why": "SELECT on the catalog applies to every table in every schema, so analysts could read sales.raw."
+        },
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "analysts",
+            "securable": "sales.raw"
+          },
+          "why": "analysts need nothing in sales.raw."
+        },
+        {
+          "path": "grants",
+          "count_min": 1,
+          "where": {
+            "on": "CATALOG",
+            "securable": "sales",
+            "principal": "analysts",
+            "privilege": "USE CATALOG"
+          },
+          "why": "Reading a table needs USE CATALOG on its catalog. SELECT alone is not enough."
+        },
+        {
+          "path": "grants",
+          "count_min": 1,
+          "where": {
+            "on": "SCHEMA",
+            "securable": "sales.gold",
+            "principal": "analysts",
+            "privilege": "USE SCHEMA"
+          },
+          "why": "Reading a table needs USE SCHEMA on its schema. SELECT alone is not enough."
+        },
+        {
+          "path": "grants",
+          "count_min": 1,
+          "where": {
+            "on": "SCHEMA",
+            "securable": "sales.gold",
+            "principal": "analysts",
+            "privilege": "SELECT"
+          },
+          "why": "SELECT on the schema applies to every current and future table in it, so next week's returns table needs no new grant."
+        },
+        {
+          "path": "grants",
+          "count_max": 3,
+          "where": {
+            "principal": "analysts"
+          },
+          "why": "Three grants cover analysts. Table-by-table SELECT grants are no longer needed once SELECT is on the schema."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "data_engineers can create tables in sales.raw and change their rows, and nothing more.",
+      "fail": "data_engineers still can't change rows in sales.raw, or has more than it needs.",
+      "rules": [
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "data_engineers",
+            "privilege": "ALL PRIVILEGES"
+          },
+          "why": "ALL PRIVILEGES gives more than the jobs need. Grant the privileges by name."
+        },
+        {
+          "path": "grants",
+          "count_min": 1,
+          "where": {
+            "on": "CATALOG",
+            "securable": "sales",
+            "principal": "data_engineers",
+            "privilege": "USE CATALOG"
+          }
+        },
+        {
+          "path": "grants",
+          "count_min": 1,
+          "where": {
+            "on": "SCHEMA",
+            "securable": "sales.raw",
+            "principal": "data_engineers",
+            "privilege": "USE SCHEMA"
+          }
+        },
+        {
+          "path": "grants",
+          "count_min": 1,
+          "where": {
+            "on": "SCHEMA",
+            "securable": "sales.raw",
+            "principal": "data_engineers",
+            "privilege": "CREATE TABLE"
+          }
+        },
+        {
+          "path": "grants",
+          "count_min": 1,
+          "where": {
+            "on": "SCHEMA",
+            "securable": "sales.raw",
+            "principal": "data_engineers",
+            "privilege": "MODIFY"
+          },
+          "why": "MODIFY lets a principal insert, update and delete rows. Granted on the schema, it covers current and future tables."
+        },
+        {
+          "path": "grants",
+          "count_min": 1,
+          "where": {
+            "on": "SCHEMA",
+            "securable": "sales.raw",
+            "principal": "data_engineers",
+            "privilege": "SELECT"
+          },
+          "why": "A principal with MODIFY must also have SELECT on the table, as well as USE SCHEMA and USE CATALOG."
+        },
+        {
+          "path": "grants",
+          "count_max": 5,
+          "where": {
+            "principal": "data_engineers"
+          },
+          "why": "Five grants cover data_engineers; it needs nothing in sales.gold."
+        }
+      ]
+    }
+  ],
+  "explanation": "Unity Catalog privileges flow down the hierarchy: a privilege granted on a catalog or schema applies to every current and future object inside it. So one SELECT on the sales.gold schema covers orders, customers and next week's returns table, where table-by-table grants would miss it. SELECT on the catalog would go too far: it covers sales.raw too. To read a table a principal also needs USE CATALOG on the catalog and USE SCHEMA on the schema; neither gives access to data on its own. MODIFY lets data_engineers insert, update and delete, and it needs SELECT on the table too, which is why their MERGE jobs failed. ALL PRIVILEGES gives everything that applies to an object and its children, so revoke it and grant privileges by name.",
+  "remediation": [
+    "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/permissions-concepts",
+    "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/privileges-reference",
+    "https://docs.databricks.com/aws/en/data-governance/unity-catalog/manage-privileges/"
+  ],
+  "hints": [
+    "Start with the analysts' ALL PRIVILEGES on the catalog: what does it let them do in sales.raw?",
+    "Which level covers tables that don't exist yet: the table, the schema, or the catalog? Which of those is small enough?",
+    "SELECT on a table is not enough to read it. Which two usage privileges does a reader also need?",
+    "The engineers' MERGE writes rows. Which privilege allows that, and what else does it need?"
+  ]
+}

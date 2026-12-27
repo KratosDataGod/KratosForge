@@ -1,0 +1,65 @@
+{
+  "_about": "A model of the grants on the finance catalog, as JSON. Each entry in grants is one privilege on one securable, the state that GRANT <privilege> ON <on> <securable> TO <principal> leaves behind. REVOKE removes the entry, so to revoke a privilege, delete its entry. on is CATALOG, SCHEMA, TABLE, FUNCTION or EXTERNAL LOCATION; securable is the full name (catalog, catalog.schema or catalog.schema.table); principal is the group, user or service principal as named in needs. Write privileges as Databricks SQL spells them, such as USE CATALOG, USE SCHEMA, SELECT, MODIFY, CREATE TABLE. cause is your diagnosis, one of the values listed in causes.",
+  "needs": {
+    "finance_analysts": "The finance_analysts group must read finance.reporting.revenue and nothing else in the catalog. finance.reporting also holds payroll, which they must not read.",
+    "data_engineers": "The data_engineers group maintains finance.reporting. Its grants work and must stay as they are.",
+    "fix": "Fix the analysts' access with the fewest, narrowest grants, change nothing else, and record the cause."
+  },
+  "catalog": "finance",
+  "tables": [
+    "finance.reporting.revenue",
+    "finance.reporting.payroll"
+  ],
+  "symptom": "A member of finance_analysts runs SELECT * FROM finance.reporting.revenue and gets a permission error, although SHOW GRANTS on the table lists SELECT for finance_analysts.",
+  "causes": {
+    "select_missing": "The group has no SELECT on the table.",
+    "missing_usage_privileges": "The group has SELECT on the table but lacks USE CATALOG on finance and USE SCHEMA on finance.reporting.",
+    "owner_must_share": "Only the table owner can read a table until it is shared with Delta Sharing.",
+    "row_filter_hides_rows": "A row filter on the table returns no rows for the group."
+  },
+  "cause": "select_missing",
+  "grants": [
+    {
+      "on": "CATALOG",
+      "securable": "finance",
+      "principal": "data_engineers",
+      "privilege": "USE CATALOG"
+    },
+    {
+      "on": "SCHEMA",
+      "securable": "finance.reporting",
+      "principal": "data_engineers",
+      "privilege": "USE SCHEMA"
+    },
+    {
+      "on": "SCHEMA",
+      "securable": "finance.reporting",
+      "principal": "data_engineers",
+      "privilege": "SELECT"
+    },
+    {
+      "on": "SCHEMA",
+      "securable": "finance.reporting",
+      "principal": "data_engineers",
+      "privilege": "MODIFY"
+    },
+    {
+      "on": "TABLE",
+      "securable": "finance.reporting.revenue",
+      "principal": "finance_analysts",
+      "privilege": "SELECT"
+    },
+    {
+      "on": "CATALOG",
+      "securable": "finance",
+      "principal": "finance_analysts",
+      "privilege": "USE CATALOG"
+    },
+    {
+      "on": "SCHEMA",
+      "securable": "finance.reporting",
+      "principal": "finance_analysts",
+      "privilege": "USE SCHEMA"
+    }
+  ]
+}

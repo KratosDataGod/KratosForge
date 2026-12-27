@@ -1,0 +1,269 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "uc.json",
+  "reset": "Reset puts the original uc.json back.",
+  "id": "E62",
+  "title": "Least privilege for a job's service principal and a group",
+  "objectives": [
+    "7.2"
+  ],
+  "mode": "challenge",
+  "minutes": 20,
+  "difficulty": 3,
+  "prerequisites": [
+    "E60"
+  ],
+  "objective_text": "Configure access controls using the UI and SQL by applying GRANT, REVOKE, and DENY privileges to principals (users, groups, and service principals) at appropriate levels of the security hierarchy.",
+  "scenario": "The orders_etl job is moving from an engineer's account to the service principal sp-orders-etl. The BI team's bi_readers group needs the gold layer. Write the grants from nothing: each principal gets exactly what its work needs, no more.",
+  "challenge": "From an empty grant list, give the job's service principal and the bi_readers group the least privileges that let each do its work, at the right level of the hierarchy.",
+  "engine_label": "A model of Unity Catalog grants, checked on this PC",
+  "verifies": [
+    "Your grants let the service principal, named by its application ID, read landing files and bronze tables and create and change silver tables, let bi_readers read every current and future object in ops.gold, and give neither principal anything broader, as the Unity Catalog privilege docs describe, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That the job runs as the service principal, or that the grants work: no workspace, job or Unity Catalog metastore is used here.",
+    "Compute permissions, the job's own permissions, and ownership of the tables the job creates."
+  ],
+  "expected": {
+    "description": "Service principal: USE CATALOG on ops; READ FILES on landing; USE SCHEMA and SELECT on ops.bronze; USE SCHEMA, CREATE TABLE, SELECT and MODIFY on ops.silver. bi_readers: USE CATALOG on ops, USE SCHEMA and SELECT on ops.gold. Nothing else."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "pass": "The service principal has no broad privileges.",
+      "fail": "The service principal has more than its work needs.",
+      "rules": [
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "8d3f6a21-5c4e-4b9a-a7d2-1e6f0c9b3a57",
+            "privilege": "ALL PRIVILEGES"
+          },
+          "why": "ALL PRIVILEGES gives every privilege on the object and its children. Grant by name."
+        },
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "8d3f6a21-5c4e-4b9a-a7d2-1e6f0c9b3a57",
+            "privilege": "MANAGE"
+          },
+          "why": "MANAGE lets a principal manage privileges, transfer ownership and drop objects. The job needs none of that."
+        },
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "8d3f6a21-5c4e-4b9a-a7d2-1e6f0c9b3a57",
+            "securable": "ops.bronze",
+            "privilege": "MODIFY"
+          },
+          "why": "The job only reads bronze."
+        },
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "8d3f6a21-5c4e-4b9a-a7d2-1e6f0c9b3a57",
+            "securable": "ops.gold"
+          },
+          "why": "The job never touches ops.gold."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "The service principal can read landing files and bronze, and build silver.",
+      "fail": "The service principal is missing a privilege its job needs.",
+      "rules": [
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "sp-orders-etl"
+          },
+          "why": "In SQL a service principal is named by its application ID, in backticks, not by its display name."
+        },
+        {
+          "path": "grants",
+          "count_min": 1,
+          "where": {
+            "on": "CATALOG",
+            "securable": "ops",
+            "principal": "8d3f6a21-5c4e-4b9a-a7d2-1e6f0c9b3a57",
+            "privilege": "USE CATALOG"
+          },
+          "why": "Every object in ops needs USE CATALOG first."
+        },
+        {
+          "path": "grants",
+          "count_min": 1,
+          "where": {
+            "on": "EXTERNAL LOCATION",
+            "securable": "landing",
+            "principal": "8d3f6a21-5c4e-4b9a-a7d2-1e6f0c9b3a57",
+            "privilege": "READ FILES"
+          },
+          "why": "READ FILES lets a principal read files directly from an external location."
+        },
+        {
+          "path": "grants",
+          "count_min": 1,
+          "where": {
+            "on": "SCHEMA",
+            "securable": "ops.bronze",
+            "principal": "8d3f6a21-5c4e-4b9a-a7d2-1e6f0c9b3a57",
+            "privilege": "USE SCHEMA"
+          }
+        },
+        {
+          "path": "grants",
+          "count_min": 1,
+          "where": {
+            "on": "SCHEMA",
+            "securable": "ops.bronze",
+            "principal": "8d3f6a21-5c4e-4b9a-a7d2-1e6f0c9b3a57",
+            "privilege": "SELECT"
+          },
+          "why": "SELECT on the schema covers every current and future bronze table."
+        },
+        {
+          "path": "grants",
+          "count_min": 1,
+          "where": {
+            "on": "SCHEMA",
+            "securable": "ops.silver",
+            "principal": "8d3f6a21-5c4e-4b9a-a7d2-1e6f0c9b3a57",
+            "privilege": "USE SCHEMA"
+          }
+        },
+        {
+          "path": "grants",
+          "count_min": 1,
+          "where": {
+            "on": "SCHEMA",
+            "securable": "ops.silver",
+            "principal": "8d3f6a21-5c4e-4b9a-a7d2-1e6f0c9b3a57",
+            "privilege": "CREATE TABLE"
+          },
+          "why": "The job creates new silver tables."
+        },
+        {
+          "path": "grants",
+          "count_min": 1,
+          "where": {
+            "on": "SCHEMA",
+            "securable": "ops.silver",
+            "principal": "8d3f6a21-5c4e-4b9a-a7d2-1e6f0c9b3a57",
+            "privilege": "MODIFY"
+          },
+          "why": "MERGE into tables someone else owns needs MODIFY."
+        },
+        {
+          "path": "grants",
+          "count_min": 1,
+          "where": {
+            "on": "SCHEMA",
+            "securable": "ops.silver",
+            "principal": "8d3f6a21-5c4e-4b9a-a7d2-1e6f0c9b3a57",
+            "privilege": "SELECT"
+          },
+          "why": "A principal with MODIFY must also have SELECT on the table."
+        },
+        {
+          "path": "grants",
+          "count_max": 8,
+          "where": {
+            "principal": "8d3f6a21-5c4e-4b9a-a7d2-1e6f0c9b3a57"
+          },
+          "why": "Eight grants cover the job."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "bi_readers reads every current and future object in ops.gold, and nothing else.",
+      "fail": "bi_readers can't read ops.gold, or can read more than it.",
+      "rules": [
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "bi_readers",
+            "on": "CATALOG",
+            "privilege": "SELECT"
+          },
+          "why": "SELECT on the catalog covers bronze and silver too."
+        },
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "bi_readers",
+            "privilege": "ALL PRIVILEGES"
+          },
+          "why": "Readers need SELECT, not ALL PRIVILEGES."
+        },
+        {
+          "path": "grants",
+          "count_min": 1,
+          "where": {
+            "on": "CATALOG",
+            "securable": "ops",
+            "principal": "bi_readers",
+            "privilege": "USE CATALOG"
+          }
+        },
+        {
+          "path": "grants",
+          "count_min": 1,
+          "where": {
+            "on": "SCHEMA",
+            "securable": "ops.gold",
+            "principal": "bi_readers",
+            "privilege": "USE SCHEMA"
+          }
+        },
+        {
+          "path": "grants",
+          "count_min": 1,
+          "where": {
+            "on": "SCHEMA",
+            "securable": "ops.gold",
+            "principal": "bi_readers",
+            "privilege": "SELECT"
+          },
+          "why": "SELECT on the schema covers every current and future table and view in it."
+        },
+        {
+          "path": "grants",
+          "count_max": 3,
+          "where": {
+            "principal": "bi_readers"
+          },
+          "why": "Three grants cover bi_readers."
+        }
+      ]
+    }
+  ],
+  "explanation": "Least privilege means each principal gets the named privileges its work needs, at the lowest level that still covers it. The job reads files straight from storage, so it needs READ FILES on the external location. It reads bronze, so USE SCHEMA and SELECT on ops.bronze. In silver it creates tables (CREATE TABLE) and MERGEs into tables another group owns, which needs MODIFY, and MODIFY needs SELECT as well. Everything inside ops needs USE CATALOG. Granting on the schema rather than on each table covers tables added later. bi_readers needs USE CATALOG, USE SCHEMA on ops.gold and SELECT on ops.gold; SELECT on the catalog would expose bronze and silver. ALL PRIVILEGES and MANAGE give far more than either needs. In SQL a service principal is named by its application ID in backticks.",
+  "remediation": [
+    "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/privileges-reference",
+    "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/permissions-concepts",
+    "https://docs.databricks.com/aws/en/data-governance/unity-catalog/manage-privileges/"
+  ],
+  "hints": [
+    "List what the job does: read files, read bronze, create silver tables, MERGE into silver. Each maps to one privilege.",
+    "Every principal needs USE CATALOG, and USE SCHEMA on each schema it works in.",
+    "MODIFY doesn't stand alone: what else must a principal with MODIFY hold?",
+    "How is a service principal named in a GRANT: display name or application ID?"
+  ]
+}

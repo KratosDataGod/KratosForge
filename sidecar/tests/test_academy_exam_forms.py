@@ -197,6 +197,15 @@ def test_a_pack_without_weights_reads_as_today():
     assert "weighted by the study guide" not in readiness.report(r, "DP-700", "2026-12-13")
 
 
+def test_readiness_of_a_pack_declaring_weights_returns_the_estimate(monkeypatch):
+    real = registry.pack
+    monkeypatch.setattr(registry, "pack", lambda pid, *a, **k: {**real(pid, *a, **k),
+                                                                "knowledge_weights": {"1": 30, "2": 35, "3": 35}})
+    est = readiness.readiness(progress.empty(), "dp-700")["knowledge_estimate"]
+    assert est is not None and est["label"] == readiness.ESTIMATE_LABEL
+    assert [d["id"] for d in est["domains"]] == ["1", "2", "3"] and est["share"] is None and est["weight_covered"] == 0.0
+
+
 def test_the_report_shows_the_weighted_estimate_when_there_is_one():
     r = readiness.readiness(progress.empty(), "dp-700")
     r["knowledge_estimate"] = {"label": readiness.ESTIMATE_LABEL, "share": 0.725, "weight_covered": 0.5, "domains": []}

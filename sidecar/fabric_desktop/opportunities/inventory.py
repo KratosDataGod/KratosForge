@@ -38,6 +38,16 @@ def _when(text: Any) -> dt.datetime | None:
     return parse_time(text) if isinstance(text, str) else None
 
 
+def _span_end(job: dict[str, Any], start: dt.datetime) -> dt.datetime | None:
+    """A run's end for its span: None (still running) only when Fabric says it's in progress. A run
+    that ended without an end time (failed, cancelled, deduped, never started) takes no time."""
+    end = _when(job.get("endTimeUtc"))
+    if end is not None:
+        return end
+    return None if str(job.get("status") or "").lower() in RUNNING else start
+
+
+RUNNING = ("inprogress", "running")
 SPANS_MAX = 2000  # scheduled runs kept with their times per item; past this, who started a run isn't worked out
 
 
@@ -62,7 +72,7 @@ def run_summary(jobs: list[dict[str, Any]] | None, now: dt.datetime, days: int) 
         if end is not None and end >= start and j.get("status") in ("Completed", "Failed", "Cancelled"):
             secs.append((end - start).total_seconds())
     starts = sorted(t for _, t in kept)
-    sched = sorted(((t, _when(j.get("endTimeUtc"))) for j, t in kept
+    sched = sorted(((t, _span_end(j, t)) for j, t in kept
                     if str(j.get("invokeType") or "").lower() == "scheduled"), key=lambda r: r[0])
     return {"read": True, "days": days, "runs": len(kept),
             "scheduled": sum(1 for j, _ in kept if str(j.get("invokeType") or "").lower() == "scheduled"),

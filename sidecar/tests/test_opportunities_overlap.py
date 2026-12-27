@@ -80,3 +80,33 @@ def test_past_the_listed_overlaps_the_rest_are_counted():
     (o,) = _over(_run([("p1", "DataPipeline", "P", _pl("P", []), _two_schedules(7))]))
     more = next(e for e in o["evidence"] if e["kind"] == "more_overlaps")
     assert more["text"] == "2 more overlapping runs weren't listed, because only the first 5 are."
+
+
+def test_a_run_that_ended_without_an_end_time_isnt_still_running():
+    for status in ("Failed", "Cancelled", "Deduped", "NotStarted"):
+        stuck = {"invokeType": "Scheduled", "status": status,
+                 "startTimeUtc": (NOW - dt.timedelta(days=20, hours=1)).isoformat()}
+        assert _over(_run([("p1", "DataPipeline", "P", _pl("P", []), [stuck] + _daily(19, 600))])) == []
+
+
+def test_only_notebooks_and_pipelines_are_judged():
+    assert _over(_run([("m1", "SemanticModel", "Model", None, _two_schedules(5))])) == []
+
+
+def test_a_run_starting_exactly_when_the_last_one_ends_doesnt_overlap():
+    jobs = [_job(NOW - dt.timedelta(hours=h), 3600) for h in range(1, 6)]
+    assert _over(_run([("p1", "DataPipeline", "P", _pl("P", []), jobs)])) == []
+
+
+def test_six_overlaps_list_five_and_count_one_more():
+    (o,) = _over(_run([("p1", "DataPipeline", "P", _pl("P", []), _two_schedules(6))]))
+    more = next(e for e in o["evidence"] if e["kind"] == "more_overlaps")
+    assert more["text"] == "1 more overlapping run wasn't listed, because only the first 5 are."
+
+
+def test_same_minute_is_measured_from_the_run_just_before_not_the_long_one():
+    t0 = NOW - dt.timedelta(days=2)
+    jobs = [_job(t0, 3 * 3600), _job(t0 + dt.timedelta(hours=1), 300),
+            _job(t0 + dt.timedelta(hours=1, seconds=30), 300)]
+    (o,) = _over(_run([("p1", "DataPipeline", "P", _pl("P", []), jobs)]))
+    assert o["evidence"][0]["detail"]["same_minute"] == 1

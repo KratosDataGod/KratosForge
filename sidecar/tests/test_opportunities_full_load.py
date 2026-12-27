@@ -28,7 +28,7 @@ def test_a_scheduled_copy_with_no_where_reads_the_whole_table_with_no_saving_cla
     assert (o["category"], o["action"], o["confidence"]) == ("full_refresh", "optimize_in_place", "low")
     ev = o["evidence"][0]
     assert ev["kind"] == "whole_table_read" and ev["detail"]["activity"] == "Copy sales"
-    assert ev["text"] == ("Copy activity Copy sales runs on every scheduled run, and its query has no WHERE: SELECT * "
+    assert ev["text"] == ("Copy activity Copy sales runs on every scheduled run, and its query has no WHERE or row limit: SELECT * "
                           "FROM dbo.sales. Its sink appends, so check that the table isn't getting the same rows "
                           "again on every run")
     assert o["impact"]["basis"] == "part of the workload" and o["impact"]["realizable"] is False
@@ -62,3 +62,19 @@ def test_an_overwriting_copy_is_left_to_full_refresh_and_unscheduled_pipelines_a
     assert _full(_run([("p1", "DataPipeline", "P", _pl("P", [_copy("C")]), None)])) == []
     inactive = _copy("C") | {"state": "Inactive"}
     assert _full(_one([inactive])) == []
+
+
+def test_api_and_non_sql_queries_and_row_limits_arent_judged():
+    def src(source: dict) -> dict:
+        c = _copy("C")
+        c["typeProperties"]["source"] = source
+        return c
+    fetch = "<fetch><entity name='account'><filter><condition attribute='x' operator='eq' value='1'/></filter></entity></fetch>"
+    assert _full(_one([src({"type": "CommonDataServiceForAppsSource", "query": fetch})])) == []
+    assert _full(_one([src({"type": "ODataSource", "query": "$filter=Modified gt 2026-01-01"})])) == []
+    assert _full(_one([src({"type": "CosmosDbMongoDbApiSource", "filter": "{}", "query": "{}"})])) == []
+    assert _full(_one([src({"type": "AzureDataExplorerSource", "query": "sales | take 100"})])) == []
+    assert _full(_one([src({"type": "SqlServerSource", "sqlReaderQuery": "SELECT TOP 100 * FROM t ORDER BY id"})])) == []
+    assert _full(_one([src({"type": "PostgreSqlV2Source", "query": "SELECT * FROM t LIMIT 10"})])) == []
+    assert _full(_one([src({"type": "SqlServerSource", "sqlReaderQuery": "EXEC dbo.load"})])) == []
+    assert len(_full(_one([src({"type": "AzureSqlSource", "sqlReaderQuery": "WITH a AS (SELECT * FROM t) SELECT * FROM a"})]))) == 1

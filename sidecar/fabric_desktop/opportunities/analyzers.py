@@ -887,6 +887,13 @@ def _overlap(w: dict[str, Any], hits: list[tuple[dt.datetime, dt.datetime, bool]
 # ---- 5 full loads that could be incremental: a scheduled Copy that reads a whole table every run (OE-024)
 
 QUERY_KEYS = ("sqlReaderQuery", "query", "oracleReaderQuery", "sqlReaderStoredProcedureName")
+# database sources whose query is SQL and whose table is read as a table; others (OData, FetchXML, Mongo, Kusto, files) aren't judged
+_SQL_SOURCE = re.compile(r"(?i)^(?:AzureSql|SqlServer|SqlMI|AzureSqlMI|AzureSqlDW|SqlDW|DataWarehouse|Warehouse|LakehouseTable|"
+                         r"AmazonRdsForSqlServer|AmazonRdsForOracle|Oracle|PostgreSql|AzurePostgreSql|MySql|AzureMySql|"
+                         r"MariaDB|Db2|Teradata|Snowflake|AmazonRedshift|Sybase|Informix|Netezza|Greenplum|Vertica|SapHana|"
+                         r"Odbc)(?:V2)?Source$")
+_SELECT = re.compile(r"(?is)^\s*(?:select|with)\b")
+_ROW_LIMIT = re.compile(r"(?i)\b(?:top|limit|fetch\s+(?:first|next)|tablesample|sample)\b")
 TABLE_KEYS = ("table", "tableName")
 _WHERE = re.compile(r"(?i)\bwhere\b")
 _TRUNCATE = re.compile(r"(?i)\b(truncate|delete)\b")
@@ -897,6 +904,8 @@ def _whole_read(src: dict[str, Any]) -> str | None:
     watermark) or isn't a table or query at all (files, APIs: what they read isn't known here)."""
     if "@" in _sig(src):
         return None  # an expression decides what's read at run time
+    if not isinstance(src.get("type"), str) or not _SQL_SOURCE.match(src["type"]):
+        return None
     queries = [k for k in QUERY_KEYS if src.get(k)]
     if queries:
         if queries[0] == "sqlReaderStoredProcedureName":
@@ -905,7 +914,9 @@ def _whole_read(src: dict[str, Any]) -> str | None:
         if not isinstance(q, str):
             return None
         bare = _SQL_QUOTED.sub("''", _SQL_COMMENT.sub(" ", q))
-        return None if _WHERE.search(bare) else f"its query has no WHERE: {_SPACE.sub(' ', q.strip())[:120]}"
+        if not _SELECT.match(bare) or _WHERE.search(bare) or _ROW_LIMIT.search(bare):
+            return None
+        return f"its query has no WHERE or row limit: {_SPACE.sub(' ', q.strip())[:120]}"
     tp = ((src.get("datasetSettings") or {}).get("typeProperties") or {})
     table = next((tp[k] for k in TABLE_KEYS if isinstance(tp.get(k), str) and tp[k]), None)
     if table is None:
@@ -916,7 +927,7 @@ def _whole_read(src: dict[str, Any]) -> str | None:
 
 def full_loads(workloads: list[dict[str, Any]], ctx: Context) -> list[dict[str, Any]]:
     """A pipeline that runs on a schedule with a Copy activity reading a whole database table every run
-    (no query, or a query with no WHERE and no expression) into a table it doesn't overwrite (a Copy
+    (no query, or a SELECT with no WHERE, row limit or expression) from a database source into a table it doesn't overwrite (a Copy
     that overwrites is OE-FULL-REFRESH). Small lookup tables are often loaded whole on purpose, and row
     counts aren't read, so confidence stays low."""
     out = []

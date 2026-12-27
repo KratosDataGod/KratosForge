@@ -737,6 +737,13 @@ preview only and changes nothing you can use. **Compare editions** lists what on
 another. Learning is free in every edition. A license never changes your Fabric, Databricks or Snowflake
 permissions. How editions work: [commercial foundation](product/commercial/README.md).
 
+**License** adds a license you bought. Open the license file from your purchase email (this works
+offline), or enter your order number. KratosForge checks the license on this PC and keeps it only if it
+checks out. If it can't use a file, it says why: the file was changed, it wasn't issued by KratosForge,
+or your PC's clock is behind. Offline, a license keeps working for 30 days from its last check, then 30
+more days with a reminder to reconnect. **Remove license** returns you to Community and doesn't touch
+your work. Licenses aren't on sale yet: order numbers start working once the license service is set up.
+
 ### KratosForge Environment (Preview)
 
 **Settings > Environment** shows where KratosForge keeps what your team shares: optimization history, savings and settings. Work still runs on this PC, and results wait on this PC until the environment can be reached. The environment is a workspace and a lakehouse in Fabric, with a small manifest file (`Files/_kratosforge/environment.json`) that holds ids and versions only, never a secret.

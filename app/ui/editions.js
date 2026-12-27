@@ -4,7 +4,7 @@
 // the different licensing types and see the features"). While KratosForge is in Community Preview every
 // capability that exists stays available, whatever the edition.
 
-const editionsView = { target: null, from: "community", to: "professional" };
+const editionsView = { target: null, from: "community", to: "professional", licenseResult: null };
 
 // Only Experimental is marked in View as: the whole tab is already Preview.
 const READINESS_TEXT = {
@@ -31,7 +31,7 @@ async function renderEditionsTab(box) {
   const names = Object.fromEntries(targets.map((t) => [t.id, t.name]));
   if (!editionsView.target || !names[editionsView.target]) editionsView.target = status.licence.edition;
   const refresh = () => renderEditionsTab(box);
-  const cards = [editionsMineCard(status, names), await editionsViewAsCard(targets, refresh),
+  const cards = [editionsMineCard(status, names), editionsLicenseCard(status, names, refresh), await editionsViewAsCard(targets, refresh),
     await editionsCompareCard(targets.filter((t) => t.kind === "edition"), refresh)];
   if (status.mode === "development") cards.push(await editionsMatrixCard());
   if (box.isConnected) box.replaceChildren(...cards.filter(Boolean));
@@ -58,6 +58,81 @@ function editionsMineCard(status, names) {
         "Founding Forger shows on your profile beside your rank. It never replaces an earned rank.")),
     h("p", { class: "muted-text small" }, `${status.features.included} capabilities are in your edition. `
       + `${status.features.preview_access} more are open to you during Community Preview.`));
+}
+
+// Settings > Editions > License (WR-913, mockup approved by Chris 2026-12-27). A license file is read
+// here and checked on this PC by the engine; it is kept only when it checks out. Order numbers need the
+// license service, which isn't set up yet, and the engine says so without going online.
+const LICENSE_RESULT = {
+  ok: ["ok", "License added", (s, names) => `${names[s.licence.edition] || s.licence.edition} is active${s.licence.ends ? ` until ${dateText(s.licence.ends)}` : ""}.`],
+  checked: ["ok", "License checked", (s, names) => `${names[s.licence.edition] || s.licence.edition} is active${s.licence.ends ? ` until ${dateText(s.licence.ends)}` : ""}.`],
+  untrusted_key: ["bad", "This license wasn't issued by KratosForge", () => "Check you opened the right file. Licenses come from KratosForge's reseller, Paddle."],
+  bad_signature: ["bad", "This license file has been changed and can't be used", () => "Open the original file from your email, or use your order number instead."],
+  malformed: ["bad", "This isn't a KratosForge license file", () => "Open the license file from your purchase email. It is a small .json file."],
+  unknown_format: ["bad", "This isn't a KratosForge license file", () => "Open the license file from your purchase email. It is a small .json file."],
+  bad_payload: ["bad", "This license file can't be used", () => "It was issued for something this version of KratosForge doesn't know. Update KratosForge, then try again."],
+  clock_rollback: ["bad", "Your PC's date and time look wrong", () => "The clock is behind the time on your license. Set the date and time automatically in Windows Settings, then try again."],
+  bad_order: ["bad", "That isn't an order number", () => "Order numbers start with txn_ and are on your receipt email."],
+  service_unavailable: ["warn", "Order numbers don't work yet", () => "KratosForge's license service isn't set up yet. Open the license file from your email instead."],
+  removed: ["ok", "License removed", () => "KratosForge is back to Community. Your notebooks, projects and data are not touched."],
+};
+
+function editionsLicenseMessage(status, names) {
+  const lic = status.licence || {};
+  const last = editionsView.licenseResult;
+  let kind, title, text;
+  if (last && LICENSE_RESULT[last.result]) {
+    const [k, t, f] = LICENSE_RESULT[last.result];
+    [kind, title, text] = [k, t, f({ licence: last.licence || lic }, names)];
+  } else if (lic.state === "grace") {
+    [kind, title, text] = lic.reconnect
+      ? ["warn", "Connect to the internet to renew your license check", `Everything keeps working until ${dateText(lic.grace_ends)}. KratosForge renews the check by itself the next time this PC is online.`]
+      : ["warn", "Your license has ended", `Everything keeps working until ${dateText(lic.grace_ends)}. Renew to keep ${names[lic.edition] || lic.edition}.`];
+  } else if (lic.state === "expired" && status.licence_kept) {
+    [kind, title, text] = ["warn", "Your license has ended", "KratosForge is back to Community. Your work is all still here. Renew to get your edition back."];
+  } else if (lic.state === "revoked") {
+    [kind, title, text] = ["warn", "This license was refunded", "KratosForge is back to Community. If that is a mistake, contact support with your order number."];
+  } else return null;
+  return h("div", { class: `license-msg ${kind}`, role: kind === "bad" ? "alert" : "status" }, h("b", {}, title), " ", text);
+}
+
+function editionsLicenseCard(status, names, refresh) {
+  const lic = status.licence || {};
+  const kept = status.licence_kept && status.licence_result === "ok";
+  const act = async (method, params) => {
+    const res = await attempt(() => rpc(method, params), "License not checked");
+    if (res) { editionsView.licenseResult = method === "commercial_licence_check" && res.result === "ok" ? { ...res, result: "checked" } : res; refresh(); }
+  };
+  const file = h("input", { type: "file", id: "license-file", accept: ".json,application/json", hidden: true, "aria-label": "License file",
+    onchange: async (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      if (f.size > 64 * 1024) { editionsView.licenseResult = { result: "malformed" }; refresh(); return; }
+      act("commercial_licence_add", { content: await f.text() });
+    } });
+  const order = h("input", { id: "license-order", autocomplete: "off", spellcheck: false, placeholder: "txn_01h..." });
+  const add = h("div", { class: "license-ways" },
+    h("div", { class: "license-way" }, h("b", {}, "Open a license file"),
+      h("p", { class: "muted-text small" }, "Works without an internet connection, for offline and locked-down PCs."),
+      file, btn("Open license file...", null, () => file.click(), "tool primary")),
+    h("div", { class: "license-way" }, h("b", {}, "Use my order number"),
+      h("p", { class: "muted-text small" }, "Gets your license from KratosForge's license service."),
+      h("label", { for: "license-order", class: "muted-text small" }, "Order number"),
+      h("div", { class: "row wrap" }, order, btn("Get license", null, () => act("commercial_licence_order", { order_ref: order.value.trim() })))));
+  const details = kept ? h("dl", { class: "license-details" },
+    [["Edition", names[lic.edition] || lic.edition], ["Type", `${lic.kind === "organization" ? "Organization" : "Individual"}, ${lic.seats} seat${lic.seats === 1 ? "" : "s"}`],
+      ["Order number", status.licence_order_ref || "—"], ["Ends", lic.perpetual ? "Doesn't end" : dateText(lic.ends)],
+      ["Last checked", status.licence_checked ? dateTimeText(status.licence_checked) : "—"]]
+      .flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)])) : null;
+  return h("section", { class: "card pad", id: "license-card" },
+    h("div", { class: "row" }, h("h2", {}, "License"), previewTag()),
+    editionsLicenseMessage(status, names),
+    kept ? [details, h("div", { class: "row wrap" },
+      btn("Check now", null, () => act("commercial_licence_check", {})),
+      btn("Remove license", null, () => act("commercial_licence_remove", {}))),
+    h("p", { class: "muted-text small" }, "Removing a license returns you to Community. Your notebooks, projects and data are not touched.")]
+      : [h("p", { class: "muted-text small" }, "After you buy, you get a license file by email and an order number. Either one works. A license never changes your Fabric, Databricks or Snowflake permissions."), add],
+    h("p", { class: "muted-text small" }, "KratosForge checks the license on this PC. Offline, a license keeps working for 30 days from the last check, then 30 more days with a reminder. A license check never stops a notebook, pipeline or job that is running, and if a license ends nothing you made is deleted or locked."));
 }
 
 async function editionsViewAsCard(targets, refresh) {

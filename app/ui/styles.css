@@ -4806,6 +4806,16 @@ html[data-motion="on"] .tree-ach.earned .tree-ach-badge { filter: drop-shadow(0 
 .edition-matrix tbody th, .edition-matrix thead th:first-child, .edition-matrix tfoot th { text-align: left; font-weight: normal; }
 .editions-tab .table-scroll { overflow-x: auto; }
 .page.settings .subtabs { flex-wrap: wrap; }
+.license-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin: 8px 0; }
+.license-way { border: 1px solid var(--border); border-radius: 6px; padding: 12px; }
+.license-way input:not([type=file]) { min-width: 0; flex: 1 1 180px; }
+.license-msg { border: 1px solid; border-radius: 6px; padding: 10px 12px; margin: 8px 0; }
+.license-msg.ok { border-color: var(--ok); }
+.license-msg.warn { border-color: var(--warn); }
+.license-msg.bad { border-color: var(--danger); }
+.license-details { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin: 8px 0; }
+.license-details dt { color: var(--muted); }
+.license-details dd { margin: 0; overflow-wrap: anywhere; }
 /* The SQL page on a Databricks or Snowflake warehouse (sqlplatform.js, WR-1091, Preview) */
 .sql-platform-about { padding: 4px 8px; }
 .sql-platform-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 4px 0 8px; font-size: 13px; }

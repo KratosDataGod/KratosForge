@@ -16,7 +16,8 @@ before(async () => {
   if (skip) return;
   app = await openApp({
     viewport: { width: 1280, height: 1000 },
-    engine: ["app_settings", "commercial_status", "commercial_view_as", "commercial_compare", "commercial_matrix"],
+    engine: ["app_settings", "commercial_status", "commercial_view_as", "commercial_compare", "commercial_matrix",
+      "commercial_licence_add", "commercial_licence_order", "commercial_licence_check", "commercial_licence_remove"],
   });
   await page().waitForFunction(() => typeof go === "function" && typeof renderEditionsTab === "function" && !!document.querySelector(".rail-item"));
   app.errors.length = 0;
@@ -26,7 +27,7 @@ beforeEach(() => { if (app) app.calls.length = 0; });
 
 const box = () => page().locator(".editions-tab");
 async function openTab() {
-  await page().evaluate(() => { editionsView.target = null; editionsView.from = "community"; editionsView.to = "professional";
+  await page().evaluate(() => { editionsView.target = null; editionsView.from = "community"; editionsView.to = "professional"; editionsView.licenseResult = null;
     go("home"); state.settingsTab = "editions"; go("settings"); });
   await box().getByRole("heading", { name: "Compare editions" }).waitFor({ timeout: 15000 });
 }
@@ -73,4 +74,52 @@ test("Compare lists what an edition adds over another, with proposed prices", { 
   assert.match(await box().textContent(), /Central savings tracking/);
   await box().getByLabel("From", { exact: true }).selectOption("enterprise");
   await box().getByText("Team adds nothing over Enterprise.").waitFor();
+});
+
+
+// License (WR-913 screen). The real engine trusts no issuer key yet, so every file is refused as not
+// from KratosForge, and order numbers say the license service isn't set up. Nothing is kept.
+const license = () => box().locator("#license-card");
+
+test("License: a file the engine can't trust is refused in plain words, and nothing is kept", { skip: noAxe }, async () => {
+  await openTab();
+  assert.match(await license().textContent(), /Open a license file.*Use my order number/);
+  const doc = JSON.stringify({ format: "kratosforge-licence@1", key_id: "kf-unknown", payload: "e30", signature: "AAAA" });
+  await page().locator("#license-file").setInputFiles({ name: "license.json", mimeType: "application/json", buffer: Buffer.from(doc) });
+  await license().getByText("This license wasn't issued by KratosForge").waitFor();
+  const call = app.calls.find((c) => c.method === "commercial_licence_add");
+  assert.ok(call && call.params.content === doc);
+  assert.match(await license().textContent(), /Open a license file/, "still offers to add a license");
+  assert.match(await box().textContent(), /No license needed/);
+  assert.deepStrictEqual(await axeFindings(page(), "#license-card"), []);
+  assert.deepStrictEqual(app.errors, []);
+});
+
+test("License: order numbers are checked and say the service isn't set up yet", { skip }, async () => {
+  await openTab();
+  await license().getByLabel("Order number").fill("12345");
+  await license().getByRole("button", { name: "Get license" }).click();
+  await license().getByText("That isn't an order number").waitFor();
+  await license().getByLabel("Order number").fill("txn_" + "a".repeat(26));
+  await license().getByRole("button", { name: "Get license" }).click();
+  await license().getByText("Order numbers don't work yet").waitFor();
+  assert.match(await license().textContent(), /Open the license file from your email instead/);
+});
+
+test("License: a kept license shows its details, a reconnect reminder, and plain Remove", { skip: noAxe }, async () => {
+  await openTab();
+  await page().evaluate(() => {
+    const status = { licence_kept: true, licence_result: "ok", licence_order_ref: "txn_01hvcc93znj3mpqt1tenkjb04y",
+      licence_checked: "2026-12-28T09:14:00+00:00",
+      licence: { state: "grace", edition: "professional", kind: "individual", seats: 1, ends: "2027-12-27T00:00:00+00:00",
+        perpetual: false, grace_ends: "2027-02-26T00:00:00+00:00", reconnect: true } };
+    document.querySelector("#license-card").replaceWith(editionsLicenseCard(status, { professional: "Professional" }, () => {}));
+  });
+  const text = await license().textContent();
+  assert.match(text, /Connect to the internet to renew your license check/);
+  assert.match(text, /Order number.*txn_01hvcc93znj3mpqt1tenkjb04y/);
+  assert.match(text, /Individual, 1 seat/);
+  await license().getByRole("button", { name: "Remove license" }).waitFor();
+  assert.ok(!/Open a license file/.test(text), "a kept license doesn't offer the add form");
+  assert.deepStrictEqual(await axeFindings(page(), "#license-card"), []);
 });

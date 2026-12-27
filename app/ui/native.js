@@ -10,6 +10,7 @@
 // ids and no priorities are shown: only what the command is and where it stands.
 const nativeState = { data: null, loading: null, open: null };
 const NATIVE_PLATFORMS = { fabric: "Microsoft Fabric", databricks: "Databricks", snowflake: "Snowflake" };
+const NATIVE_SHORT = { fabric: "Fabric", databricks: "Databricks", snowflake: "Snowflake" };
 
 // What each platform calls its New menu on the Create page.
 const NATIVE_NEW_MENU = { fabric: "New item", databricks: "+ New", snowflake: "Add New" };
@@ -170,7 +171,8 @@ function nativeNbRun(c) {
 }
 
 // The Run tab's buttons under the platform's names, where its command does what the button does
-// (mockup's rename table). Anything not listed keeps its own name.
+// (mockup's rename table). A button takes the platform's name only once the command is supported or
+// partly supported: a name we haven't checked would claim it works the same. Anything else keeps its own.
 const NATIVE_NB_RENAMES = {
   fabric: { "Run all above": "fabric.notebook.run_cells_above", "Run cell and below": "fabric.notebook.run_cells_below",
     Cancel: "fabric.notebook.cancel_all" },
@@ -182,7 +184,7 @@ function nativeLabel(label) {
   if (!nativeState.data) { nativeLoad(); return label; }
   const id = NATIVE_NB_RENAMES[nativePlatform()]?.[label];
   const c = id && (nativeState.data.commands || []).find((x) => x.id === id);
-  return c ? nativeName(c) : label;
+  return c && ["native_full", "native_partial"].includes(c.kf?.state) ? nativeName(c) : label;
 }
 
 // The menu's items, in order: [{ group }, ...commands]; a nested command has depth 1.
@@ -241,5 +243,5 @@ function nativeRunMenuButton() {
   return h("button", { class: "tool", "aria-haspopup": "menu", "aria-expanded": "false", "data-menu-key": "native-run-menu",
     title: `${NATIVE_PLATFORMS[platform]}'s notebook commands, in its own words and order (Preview)`,
     onclick: (e) => showMenu(e.currentTarget, items.map((it) => (it.group ? { info: it.group } : nativeNbMenuItem(it)))) },
-  icon("play", 16), `${NATIVE_PLATFORMS[platform]} menu`);
+  icon("apps", 16), `${NATIVE_SHORT[platform]} commands`, icon("chevronDown", 14));
 }

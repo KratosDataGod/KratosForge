@@ -166,11 +166,12 @@ test("KratosForge's Run tab keeps its own names and has no platform menu", { ski
   assert.strictEqual(await page().$('[data-menu-key="native-run-menu"]'), null);
 });
 
-test("Fabric's Run tab uses Fabric's names, and its menu follows Fabric's order", { skip }, async () => {
+test("Fabric's Run tab takes Fabric's name only for a checked command; its menu follows Fabric's order", { skip }, async () => {
   await notebookIn("fabric");
   const names = await runTab();
-  for (const n of ["Run cells above", "Run cells below", "Cancel all", "Microsoft Fabric menu"]) assert.ok(names.includes(n), `${n} in ${names.join()}`);
-  assert.ok(!names.includes("Run all above"));
+  // Cancel all is partly supported, so it takes Fabric's name; Run cells above/below aren't verified yet.
+  for (const n of ["Cancel all", "Fabric commands", "Run all above", "Run cell and below"]) assert.ok(names.includes(n), `${n} in ${names.join()}`);
+  assert.ok(!names.includes("Run cells above") && !names.includes("Cancel"));
   const menu = await openRunMenu();
   assert.deepStrictEqual(menu.slice(0, 8), ["Version history", "# Run", "Run all", "  Run cells above", "  Run cells below", "Cancel all", "Stop session", "# Cell"]);
   const k = menu.indexOf("# KratosForge");
@@ -200,10 +201,10 @@ test("a menu command runs what its button runs", { skip }, async () => {
   assert.deepStrictEqual(await page().evaluate(() => window.__ran), ["below"]);
 });
 
-test("Databricks: Interrupt execution and Run all below", { skip }, async () => {
+test("Databricks: Interrupt execution, and Run cell and below until it's checked", { skip }, async () => {
   await notebookIn("databricks");
   const names = await runTab();
-  for (const n of ["Interrupt execution", "Run all below", "Databricks menu"]) assert.ok(names.includes(n), `${n} in ${names.join()}`);
+  for (const n of ["Interrupt execution", "Run cell and below", "Databricks commands"]) assert.ok(names.includes(n), `${n} in ${names.join()}`);
   const menu = await openRunMenu();
   assert.ok(menu.includes("Clear state and run all") && menu.includes("Run all above"), menu.join());
   await page().keyboard.press("Escape");

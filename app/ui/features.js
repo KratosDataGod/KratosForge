@@ -523,7 +523,7 @@ function paletteFoot(redraw) {
       : "Tables show here once you've opened them in the OneLake catalog, Unity Catalog or Snowflake under Workspaces."),
     ...shown,
     again ? btn(findLists.reading ? "Reading…" : "Read lists again", null, () => findReadAgain(redraw), "tool outline small",
-      { disabled: findLists.reading || null, title: "Reads the Unity Catalog and Snowflake lists again, as their pages do. Nothing starts and nothing is billed." }) : null);
+      { disabled: findLists.reading || null, title: "Reads the Unity Catalog and Snowflake lists again, as their pages do. No cluster or warehouse starts." }) : null);
 }
 
 // A modal dialog: focus moves in, Tab stays in, Escape closes it and focus goes back to where it was.
@@ -561,7 +561,7 @@ function openPalette(initial = "") {
       const head = it.group !== group ? h("div", { class: "palette-group" }, (group = it.group)) : null;
       const row = h("button", { class: `palette-item${i === palette.selected ? " on" : ""}`, role: "option",
         id: `palette-item-${i}`, "aria-selected": String(i === palette.selected),
-        title: it.alt ? `Enter: open. Shift+Enter: ${it.alt.label.toLowerCase()}` : null,
+        title: it.alt ? `Enter: open. Shift+Enter: ${it.alt.label}` : null,
         onmousemove: () => { if (palette.selected !== i) { palette.selected = i; draw(); } },
         onclick: () => { close(); it.run(); } }, icon(it.icon, 16), h("span", { class: "palette-label" }, it.label),
       it.detail ? h("span", { class: "palette-detail" }, it.detail) : null,

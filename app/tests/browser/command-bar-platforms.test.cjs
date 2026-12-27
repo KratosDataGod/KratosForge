@@ -176,7 +176,7 @@ test("Enter opens a Unity Catalog table on its page; Shift+Enter opens a SQL tab
   // Pages and actions come first; move to the hit.
   const at = await page().evaluate(() => paletteItems(document.querySelector("#palette input").value).findIndex((i) => i.label === "main.sales.orders"));
   for (let i = 0; i < at; i++) await page().keyboard.press("ArrowDown");
-  assert.strictEqual(await page().locator("#palette .palette-item.on").getAttribute("title"), "Enter: open. Shift+Enter: query in sql editor");
+  assert.strictEqual(await page().locator("#palette .palette-item.on").getAttribute("title"), "Enter: open. Shift+Enter: Open in SQL editor");
   app.calls.length = 0;
   await page().keyboard.press("Enter");
   await page().locator(".uc-detail h2").waitFor();
@@ -195,14 +195,14 @@ test("Enter opens a Unity Catalog table on its page; Shift+Enter opens a SQL tab
   assert.strictEqual(await page().evaluate(() => sqlPage.tabs[sqlPage.active].sql), "SELECT * FROM main.sales.customers LIMIT 100;");
 });
 
-test("a volume has no SQL tab, and Query in SQL editor is a button beside a table for the mouse", { skip }, async () => {
+test("a volume has no SQL tab, and Open in SQL editor is a button beside a table for the mouse", { skip }, async () => {
   await find("landing");
   const hit = await page().evaluate(() => paletteItems("landing").find((i) => i.label === "main.sales.landing"));
   assert.ok(hit && !hit.alt, "a volume has no SQL action");
   await page().keyboard.press("Control+a");
   await page().keyboard.type("customers");
   const alt = page().locator("#palette .palette-row", { hasText: "main.sales.customers" }).locator(".palette-alt");
-  assert.strictEqual(await alt.textContent(), "Query in SQL editor");
+  assert.strictEqual(await alt.textContent(), "Open in SQL editor");
   assert.strictEqual(await alt.getAttribute("tabindex"), "-1");
   await close();
 });

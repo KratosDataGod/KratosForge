@@ -4,7 +4,7 @@
 // (Workspaces > Databricks > Catalog) and Snowflake (Workspaces > Snowflake). Typing sends nothing: the bar
 // searches what is already here. The lists are kept for this session only, in memory, never written to disk.
 // "Read lists again" sends the same reads the browsers sent (GETs on Unity Catalog, SHOW in Snowflake), so
-// nothing starts, no DBUs are billed and no credits are used. A list belongs to the connection, and to who that
+// no cluster or warehouse starts. A list belongs to the connection, and to who that
 // connection signs in as: Settings pointing a connection at another workspace, account or role drops what it
 // read, as the browsers do (ucWho, sfWho). The OneLake catalog's lists go with the Fabric account
 // (workspacesForAccount resets catalogPage).
@@ -112,7 +112,7 @@ function findDatabricksRow(l, t, parts) {
     where: ucHostShort(conn.host), role: "", warehouse: String(conn.warehouse_id) } : null;
   return { detail: `${type} · ${l.conn.name}`, icon: volume ? "folder" : "table",
     run: () => findRevealDatabricks(l.conn.key, { catalog: parts[0], schema: parts[1], name: t.name, volume, kind: t.kind }),
-    alt: ref && sqlPlatformsOn() ? { label: "Query in SQL editor", run: () => sqlPlatformOpenTable(ref, parts) } : null };
+    alt: ref && sqlPlatformsOn() ? { label: "Open in SQL editor", run: () => sqlPlatformOpenTable(ref, parts) } : null };
 }
 
 function findSnowflakeRow(l, t, parts) {
@@ -123,7 +123,7 @@ function findSnowflakeRow(l, t, parts) {
   const type = FIND_SF_KIND[t.kind] || (view ? "View" : "Table");
   return { detail: `${type} · ${l.conn.role ? `${l.conn.role} role` : l.conn.name}`, icon: "table",
     run: () => findRevealSnowflake(l.conn.key, { database: parts[0], schema: parts[1], name: t.name, view }),
-    alt: ref && sqlPlatformsOn() ? { label: "Query in SQL editor", run: () => sqlPlatformOpenTable(ref, parts) } : null };
+    alt: ref && sqlPlatformsOn() ? { label: "Open in SQL editor", run: () => sqlPlatformOpenTable(ref, parts) } : null };
 }
 
 // When each platform's lists were last read, for the bar's footer: { fabric: ms, databricks: ms, snowflake: ms }.

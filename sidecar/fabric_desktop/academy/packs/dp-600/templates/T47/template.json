@@ -1,0 +1,20 @@
+{
+  "schema": "kratosforge/academy-template@1",
+  "id": "T47",
+  "title": "Field parameter measure picker",
+  "objectives": [
+    "3.1.5"
+  ],
+  "files": [
+    "README.md",
+    "tables/Measure Picker.tmdl",
+    "tables/Sales.tmdl"
+  ],
+  "sources": [
+    "https://learn.microsoft.com/en-us/power-bi/create-reports/power-bi-field-parameters",
+    "https://learn.microsoft.com/en-us/power-bi/visuals/power-bi-visualization-conditional-formatting-chart-line-legends",
+    "https://learn.microsoft.com/en-us/power-bi/transform-model/desktop-tmdl-view",
+    "https://learn.microsoft.com/en-us/analysis-services/tmdl/tmdl-overview"
+  ],
+  "label": "Native local: TMDL files you copy into a Power BI project"
+}

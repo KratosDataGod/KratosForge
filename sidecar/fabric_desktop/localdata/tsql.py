@@ -1272,6 +1272,9 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
     for node, info in reversed(pairs):  # WR-275, inner first, before a rewrite around a value copies it
         if _text_or_number_date(node, info):
             done.add(id(node))
+    for node, info in reversed(pairs):  # WR-1035: before the decimal arithmetic around it copies it as written
+        if id(node) not in done and isinstance(node, exp.Div) and _integer_division(node, info):
+            done.add(id(node))
     # Decimal arithmetic first, and inner before outer: a rewrite copies its operands, which by then carry theirs.
     for node, info in reversed(pairs):
         if isinstance(node, tuple(_DECIMAL_OPS)) and (sides := _decimal_operands(info)) is not None:
@@ -1307,7 +1310,7 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
                 node.meta[_ORDER_TYPE] = ordered[0].this.type  # for _percentiles
         elif isinstance(node, exp.Div):
             a, b = info.this.type, info.expression.type
-            if _is(a, _INTEGERS) and _is(b, _INTEGERS):
+            if _is(a, _INTEGERS) and _is(b, _INTEGERS):  # a side typed by a rewrite above (CEILING(7 / 2) / 2)
                 _by_zero(node, "//")
                 assert a is not None and b is not None
                 wider = [k for k in (a, b) if k.this in _INT_RANK]
@@ -1763,6 +1766,32 @@ def _by_zero(node: exp.Expression, op: str) -> None:
         return
     # NULL / 0 is NULL in T-SQL: the error is only for a value divided by zero.
     _fill_in(node, f"CASE WHEN (__b) = 0 AND (__a) IS NOT NULL THEN error('{_BY_ZERO}') ELSE (__a) {op} (__b) END")
+
+
+def _integer_division(node: exp.Expression, info: exp.Expression) -> bool:
+    """WR-1035: ``a / b`` of two integers divided as integers, cut toward zero, as T-SQL divides them, and whether it
+    was. A side written as text ('2') meets the integer as an integer, since text ranks below every number
+    (data-types/data-type-precedence-transact-sql): ``7 / '2'`` is 3, where DuckDB gave 3.5, and ``7 / '2.5'`` is
+    T-SQL's conversion error. Done before the decimal arithmetic around it, which copies its sides as they stand
+    (``w * (7 / 2)`` of a decimal(28,10) multiplied by 3.5)."""
+    _no_bit_arithmetic(node, info)
+    a, b = info.this.type, info.expression.type
+    for side, other in (("this", b), ("expression", a)):
+        written = info.args[side]
+        if _is(other, _INTEGERS - _BITS) and isinstance(written, exp.Literal) and written.is_string:
+            assert other is not None
+            _text_converted(node.args[side], other)
+            written.type = other.copy()
+            a, b = info.this.type, info.expression.type
+    if not (_is(a, _INTEGERS) and _is(b, _INTEGERS)):
+        return False
+    _int_operands(node, info)
+    _by_zero(node, "//")
+    assert a is not None and b is not None
+    wider = [k for k in (a, b) if k.this in _INT_RANK]
+    if wider:  # an integer for the rewrite around it, as T-SQL gives (WR-711)
+        info.type = max(wider, key=lambda k: _INT_RANK.index(k.this)).copy()
+    return True
 
 
 _OVERFLOW = "Arithmetic overflow error converting expression to data type {kind}."

@@ -125,7 +125,7 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 
 | Function | Status | Note |
 | --- | --- | --- |
-| `CAST` | Runs | 72 value checks |
+| `CAST` | Runs | 76 value checks |
 | `CONVERT` | Runs | 42 value checks |
 | `PARSE` | Runs | 1 value check |
 | `TRY_CAST` | Runs | 3 value checks |
@@ -218,7 +218,7 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | `LIKE` | Runs |  | 4 value checks |
 | `LIKE with [ ] ranges` | Runs |  | 4 value checks |
 | `+ on text` | Runs |  | 1 value check |
-| `/ on integers` | Runs |  | 1 value check |
+| `/ on integers` | Runs |  | 5 value checks |
 | `% (modulo)` | Runs |  | 3 value checks |
 | `CROSS APPLY` | Runs |  | 1 value check |
 | `OUTER APPLY` | Runs |  | 2 value checks |

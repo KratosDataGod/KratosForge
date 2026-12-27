@@ -2,7 +2,7 @@
 
 This page is for IT and security teams. It covers what to allow so that antivirus, EDR and Windows reputation checks let KratosForge run. AppLocker and App Control for Business (WDAC) are covered in [Enterprise install: Application control](enterprise-install.md#application-control).
 
-> **What has been tested:** only one setup so far. On one PC with Trend Micro Maximum Security (a consumer product), a folder exception alone didn't stop new builds being blocked ([below](#trend-micro)). Nothing on this page has been tried with Microsoft Defender for Endpoint, CrowdStrike, SentinelOne or Trend Micro Apex One / Vision One yet. Pilot first, in audit or detect-only mode where your product has one.
+> **What has been tested:** only one setup so far. On one PC with Trend Micro Maximum Security (a consumer product), a folder exception alone didn't stop new builds being blocked: Behavior Monitoring refused them for low prevalence ([below](#trend-micro)). Nothing on this page has been tried with Microsoft Defender for Endpoint, CrowdStrike, SentinelOne or Trend Micro Apex One / Vision One yet. Pilot first, in audit or detect-only mode where your product has one.
 
 ## Why security tools stop it
 
@@ -87,7 +87,9 @@ What we saw on one test PC with Trend Micro Maximum Security and a folder except
 | 21 Dec | `26f4a64` | Downloaded from the release (hash matched) | "Access is denied" at every start |
 | 21 Dec | `97c5950` | Built on the PC | Started from its build folder. **The same file copied into the test folder was refused** |
 
-The same bytes started in one folder and were refused in the folder that had the exception. So this wasn't a scan finding on the file itself. Something other than the scan exception refused it: a behaviour, machine-learning or program-inspection engine, or an approved-program entry tied to one earlier file. **This is a reading of the evidence, not confirmed:** Trend Micro's own log names which feature blocked a file ([how to check](#find-out-what-blocked-it)).
+**Cause, confirmed from Trend Micro's log:** Behavior Monitoring blocked each process start. The log has an `AEGIS` 101/102 `PEM_REPORT` entry for each block, giving low prevalence (`PEM_PREVALENCE` 0 or 1) for that path. The folder exception doesn't reach Behavior Monitoring. The copy that started from its build folder has no entry, with the same SHA-256. The files had no Mark of the Web, and Defender and Code Integrity logged nothing.
+
+The exe was never judged on its content. Trend's behaviour engine refuses a new unsigned program that almost no PC has run, at least when another program has just written it into a new folder. Each new build is such a program. Building the exe straight into the excepted folder, so no other program copies it there, has started cleanly since. That's a workaround for a build PC, not for people who download the app. For them, the fixes are an approved-program entry in Behavior Monitoring for each build, or a signer rule once releases are signed.
 
 For Trend Micro business products (Apex One, Vision One endpoint, Worry-Free), Behavior Monitoring has its own Approved Program List, separate from the scan exclusions. Add `kratosforge.exe` there by full path, with the engine's `python.exe` and `pythonw.exe` (`%LOCALAPPDATA%\FabricDesktop\engine\*\python.exe` and the same for `pythonw.exe`, wildcards allowed). Add a Predictive Machine Learning exception too, where your policy has that engine on. Trend Micro documents [Behavior Monitoring exceptions](https://docs.trendmicro.com/en-us/documentation/article/worry-free-business-security-services-67-server-help-configuring-behavior_001).
 
@@ -99,7 +101,7 @@ For Trend Micro business products (Apex One, Vision One endpoint, Worry-Free), B
    - **Event Viewer > Microsoft > Windows > CodeIntegrity > Operational** (App Control, Smart App Control).
    - **AppLocker > EXE and DLL**.
    - Defender's **Operational** log (ASR, above).
-2. Read the antivirus product's own log for the time of the block. In Trend Micro consumer products, open the main window and go to **Security Report** (or **Logs**), then check **Threats** and **Suspicious programs** or similar. The entry names the feature: real-time scan, behaviour monitoring, machine learning, and so on. Add the exception to **that** feature.
+2. Read the antivirus product's own log for the time of the block. In Trend Micro consumer products, open the main window and go to **Security Report** (or **Logs**), then check **Threats** and **Suspicious programs** or similar. The entry names the feature: real-time scan, behaviour monitoring, machine learning, and so on. A Behavior Monitoring block of a new build reads as an `AEGIS` `PEM_REPORT` entry with low `PEM_PREVALENCE`. Add the exception to **that** feature.
 3. Record the file's identity, so an exception can be checked against it. In PowerShell:
 
    ```powershell

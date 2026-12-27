@@ -67,6 +67,7 @@
     "delta-rs refuses a 0-hour retention: pass enforce_retention_duration=False."
   ],
   "remediation": [
+    "https://docs.databricks.com/aws/en/delta/optimize",
     "https://docs.databricks.com/aws/en/tables/operations/vacuum",
     "https://docs.databricks.com/aws/en/optimizations/predictive-optimization"
   ],

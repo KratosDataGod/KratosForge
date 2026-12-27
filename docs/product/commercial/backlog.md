@@ -26,6 +26,8 @@ service, payment provider or price needs the product owner's explicit approval.
 | WR-917 | Enterprise value report: estimated vs observed vs realized savings, customer assumptions, export | 4 | P1 | Savings Intelligence | Enterprise Savings Intelligence | Mockup tap | Planned |
 | WR-918 | Marketplace fields in the Forge Blocks asset manifest (licence, price class, entitlement, integrity) | 5 | P3 | Forge Blocks manifest | Forge Blocks | Coordinate, no second manifest | Planned |
 | WR-919 | Commercial management dashboard (actual vs forecast vs scenario), outside the app | 5 | P3 | WR-914, WR-916 | Commercialization | Product owner go | Planned |
+| WR-1240 | Licence issuer hosting note: free-tier hosts compared, recommendation ([issuer-hosting.md](issuer-hosting.md)) | 3 | P1 | WR-913 | Commercialization | Product owner go on host | Proposed |
+| WR-1241 | Paddle issuer adapter behind the billing boundary (webhook check, idempotent, refund and cancel), sandbox only | 3 | P1 | WR-914, WR-1240 | Commercialization | Paddle sandbox (approved 2026-12-27), Security read | Planned |
 
 ## Acceptance criteria per Phase 1 item
 

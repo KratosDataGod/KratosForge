@@ -164,6 +164,7 @@ def test_payload_rules(issuer, change, needle):
     (b'{"format": "kratosforge-licence@1"}', "malformed"),
     (json.dumps({"format": "other@9", "key_id": "k", "payload": "", "signature": ""}).encode(), "unknown_format"),
     (b"x" * (lf.MAX_BYTES + 1), "malformed"),
+    (b"[" * 40_000, "malformed"),
 ])
 def test_envelope_rules(issuer, doc, reason):
     assert check(issuer, doc).reason == reason
@@ -233,3 +234,17 @@ def test_cli_verify(tmp_path, capsys, issuer):
     assert cli_main(["licence", "verify", str(path), "--key", "k=zz"]) == 2
     assert cli_main(["licence", "verify", str(tmp_path / "missing.json")]) == 1
     assert cli_main(["licence"]) == 2
+
+
+def test_a_deeply_nested_signed_payload_is_bad_payload_not_a_crash(issuer):
+    body = b"[" * 40_000
+    env = {"format": lf.FORMAT, "key_id": issuer.key_id, "payload": lf.b64e(body),
+           "signature": lf.b64e(issuer._key.sign(body))}
+    assert check(issuer, json.dumps(env)).reason == "bad_payload"
+
+
+def test_cli_verify_a_nested_file_prints_no_traceback(tmp_path, capsys):
+    path = tmp_path / "nested.json"
+    path.write_bytes(b"[" * 40_000)
+    assert cli_main(["licence", "verify", str(path)]) == 1
+    assert "malformed" in capsys.readouterr().out

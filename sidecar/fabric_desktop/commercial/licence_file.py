@@ -152,7 +152,7 @@ def verify(document: bytes | str, catalog: Catalog, now: dt.datetime, *,
         return Verification("malformed", problems=("document is empty, too large or not text",))
     try:
         envelope = json.loads(raw)
-    except (UnicodeDecodeError, ValueError):
+    except (UnicodeDecodeError, ValueError, RecursionError):
         return Verification("malformed", problems=("document is not JSON",))
     if not isinstance(envelope, dict) or set(envelope) != {"format", "key_id", "payload", "signature"}:
         return Verification("malformed", problems=("document needs exactly format, key_id, payload, signature",))
@@ -175,7 +175,7 @@ def verify(document: bytes | str, catalog: Catalog, now: dt.datetime, *,
         return Verification("bad_signature", key_id=key_id, problems=("signature does not match",))
     try:
         data = json.loads(payload_bytes)
-    except (UnicodeDecodeError, ValueError):
+    except (UnicodeDecodeError, ValueError, RecursionError):
         return Verification("bad_payload", key_id=key_id, problems=("payload is not JSON",))
     problems = _payload_problems(data, catalog)
     if problems:

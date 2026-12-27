@@ -58,7 +58,7 @@ Paddle sits behind that boundary on the issuer side: a Paddle sandbox webhook (t
 subscription updated or cancelled) leads an issuer service to sign a licence document, which the person
 downloads or the app fetches by order reference. The Paddle adapter, its webhook secret and the
 signing key live with the issuer, never in this repository or the desktop app. Hosting the issuer
-service is a separate cost decision.
+service is a separate cost decision: see [issuer-hosting.md](issuer-hosting.md).
 
 Sources: [Stripe Managed Payments pricing](https://support.stripe.com/questions/managed-payments-pricing),
 [MoR comparison, Sept 2026](https://alexcloudstar.com/blog/merchant-of-record-indie-saas-2026/),

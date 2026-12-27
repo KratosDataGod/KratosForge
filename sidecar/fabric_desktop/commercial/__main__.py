@@ -4,6 +4,7 @@
     matrix                                  print the feature-to-edition matrix
     readiness [capability-id] [--json]      readiness evidence per capability (read-only)
     licence verify FILE [--key KEY_ID=HEX]  verify a signed licence document offline (writes nothing)
+                                            (--key trusts that one key, sandbox- ids included: a dev tool)
     licence sandbox [EDITION]               simulated sale -> document -> verify, with an in-memory key
 """
 

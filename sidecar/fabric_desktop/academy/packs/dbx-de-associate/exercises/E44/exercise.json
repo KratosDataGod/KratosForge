@@ -1,0 +1,86 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E44",
+  "version": 1,
+  "status": "draft",
+  "title": "Git folder workflow: branch, change a notebook, commit",
+  "objectives": ["5.1"],
+  "objective_text": "Work the way a Databricks Git folder does: create a branch from main's latest commit, change a notebook saved as a source file, and commit it on the branch, ready to push and open a pull request.",
+  "scenario": "The orders repository is cloned in your Git folder. silver.orders keeps picking up duplicate orders, and you're asked to fix the clean_orders notebook. The team protects main: every change goes through a feature branch and a pull request. A teammate's test-order filter landed on main this morning, so start from main as it is now.",
+  "difficulty": 1,
+  "minutes": 25,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "git_lab",
+  "engine_label": "Git on this PC, in a repository made for this exercise",
+  "lesson": "lesson.md",
+  "starter": "session.git",
+  "files": ["clean-orders-v1.py", "clean-orders-main.py", "readme.md", "readme-release.md"],
+  "repo": {
+    "commits": [
+      {"branch": "main", "message": "Add the clean_orders notebook",
+       "files": {"notebooks/clean_orders.py": "clean-orders-v1.py", "README.md": "readme.md"}},
+      {"branch": "release/2026-02", "from": "main", "message": "Release 2026-02",
+       "files": {"README.md": "readme-release.md"}},
+      {"branch": "main", "message": "Filter out test orders",
+       "files": {"notebooks/clean_orders.py": "clean-orders-main.py"}}
+    ],
+    "head": "main"
+  },
+  "datasets": [],
+  "required": [
+    "A branch feature/dedupe-orders made from main's latest commit.",
+    "notebooks/clean_orders.py on that branch drops duplicate orders with dropDuplicates([\"order_id\"]) and keeps main's test-order filter, its first line and its cell separators.",
+    "The change is committed on the branch, with nothing left uncommitted; main is unchanged."
+  ],
+  "expected": {"description": "feature/dedupe-orders is one commit ahead of main, its notebook has a dropDuplicates cell, and main still has no dropDuplicates."},
+  "verifies": [
+    "Your Git session, run with Git on this PC, leaves feature/dedupe-orders made from main's latest commit with your notebook change committed on it, the work tree clean and main untouched."
+  ],
+  "does_not_verify": [
+    "The Git folder UI in a Databricks workspace: the Git dialog, Create Branch, or Commit & Push.",
+    "Pushing to the remote and opening the pull request in your Git provider: this lab has no remote.",
+    "That the notebook runs: only its text is checked."
+  ],
+  "validation": [
+    {"kind": "repo_matches", "fail": "Your change isn't committed on a branch made from main's latest commit.",
+     "pass": "feature/dedupe-orders comes from main's latest commit and holds your commit.",
+     "rules": [
+       {"clean": true, "why": "A change only reaches the remote, and a pull request, once it is committed."},
+       {"branch": "feature/dedupe-orders", "exists": true},
+       {"ancestor": "main", "of": "feature/dedupe-orders", "why": "Start the branch from main as it is now, so the pull request is reviewed against today's main."},
+       {"ref": "feature/dedupe-orders", "since": "main", "count_min": 1, "why": "Your commit belongs on feature/dedupe-orders."}
+     ]},
+    {"kind": "repo_matches", "fail": "The notebook on feature/dedupe-orders doesn't have the change, or lost something main has.",
+     "pass": "The notebook drops duplicate orders and keeps main's filter, its first line and its cells.",
+     "rules": [
+       {"file": "notebooks/clean_orders.py", "ref": "feature/dedupe-orders", "contains": "dropDuplicates([\"order_id\"])"},
+       {"file": "notebooks/clean_orders.py", "ref": "feature/dedupe-orders", "contains": "where(\"status <> 'test'\")",
+        "why": "Write your change on top of the file as main has it; an old copy undoes the test-order filter."},
+       {"file": "notebooks/clean_orders.py", "ref": "feature/dedupe-orders", "contains": "# Databricks notebook source",
+        "why": "Databricks treats a .py file as a notebook when its first line has this comment."},
+       {"file": "notebooks/clean_orders.py", "ref": "feature/dedupe-orders", "contains": "# COMMAND ----------"}
+     ]},
+    {"kind": "repo_matches", "fail": "main changed; your work belongs on its branch until the pull request is merged.",
+     "pass": "main is as it was.",
+     "rules": [
+       {"file": "notebooks/clean_orders.py", "ref": "main", "not_contains": "dropDuplicates"}
+     ]}
+  ],
+  "hints": [
+    "git switch -c feature/dedupe-orders main makes the branch from main and switches to it, like Create Branch with main as the base.",
+    "Write the whole notebook file as main has it, plus a new cell: orders = orders.dropDuplicates([\"order_id\"]). Cells are separated by a # COMMAND ---------- line.",
+    "git add notebooks/clean_orders.py, then git commit -m \"...\". In a Git folder, Commit & Push does both and pushes.",
+    "release/2026-02 is an old branch. A branch made from it misses this morning's filter."
+  ],
+  "explanation": "A Git folder is a clone of a remote repository in the workspace. You create a branch from a base branch, change notebooks and files, and commit and push them with a message; when you can't commit to the default branch, the change goes through a pull request in your Git provider. Starting from main's latest commit means the pull request is reviewed against what main really has. Notebooks saved as source files are plain text, so writing your change on an old copy of the file would quietly undo a teammate's work. The commit on the branch is what you push and open the pull request from.",
+  "troubleshooting": [
+    "Your commit is on main: switch to the new branch before you change the file.",
+    "main isn't in your branch: it was made from release/2026-02; make it from main.",
+    "The test-order filter is gone: you wrote the change on an old copy of the notebook.",
+    "The work isn't committed: git add the file and git commit."
+  ],
+  "remediation": ["https://docs.databricks.com/aws/en/repos/git-operations-with-repos",
+                  "https://docs.databricks.com/aws/en/notebooks/notebook-export-import"],
+  "reset": "Reset rebuilds the repository from the exercise's history and puts the starter session back."
+}

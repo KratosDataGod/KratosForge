@@ -89,9 +89,10 @@ cell shows:
 After **Stop**, nothing of the debugger is left behind: the next cell runs at full speed with the
 variables the stopped cell left.
 
-- **One command at a time.** A key pressed again, or held, while a step, **Continue** or
-  **Evaluate** is on its way does nothing until the next pause shows, so you never step past
-  lines you haven't seen.
+- **One command at a time.** A key pressed again, or held, while a step or **Continue** is on
+  its way does nothing until the next pause shows, so you never step past lines you haven't
+  seen. A step key or **Continue** pressed while an **Evaluate** is on its way runs once the
+  Evaluate finishes, if the cell is still paused at the same line.
 - **From the keyboard**, Tab moves through the panel's buttons and Enter or Space presses one.
   Focus stays on the button, or in the **Evaluate** box, as the panel updates. When the cell
   finishes, focus goes to the cell.

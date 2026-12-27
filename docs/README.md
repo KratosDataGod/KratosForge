@@ -38,6 +38,7 @@ Some files, folders and settings keep a legacy name so nothing breaks: [which on
 | [install.md](install.md) | Everyone | Requirements, download, first start, Windows blocking the engine, updates and channels, where files live, uninstalling |
 | [backup.md](backup.md) | Everyone | Backing up and restoring notebooks, settings, schedules and history on a PC |
 | [enterprise-install.md](enterprise-install.md) | Admins | Deploying with Intune or Configuration Manager, managed updates, hosting the engine on your own server, rollback, failed updates, network access |
+| [antivirus-and-edr.md](antivirus-and-edr.md) | Admins | What to allow so antivirus, EDR, ASR and SmartScreen let the app run: paths, hashes, the signer once releases are signed, and how to find what blocked it |
 | [azure-setup.md](azure-setup.md) | Admins | Fabric tenant settings, sign-in policies, the optional policy file, workspaces and capacity, access, optional extras, a check that it works |
 | [permissions.md](permissions.md) | Admins | How sign-in works with no app registration; what each feature uses; an optional own app registration and its permissions, in alphabetical order; what the agent needs |
 | [telemetry.md](telemetry.md) | Everyone, admins | Opt-in usage data: every field sent, what is never sent, where it goes, the policy keys |

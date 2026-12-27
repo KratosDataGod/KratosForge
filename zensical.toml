@@ -25,6 +25,7 @@ nav = [
     { "Back up and restore" = "backup.md" },
     { "Enterprise install" = "enterprise-install.md" },
     { "IT deployment checklist" = "it-deployment-checklist.md" },
+    { "Antivirus, EDR and SmartScreen" = "antivirus-and-edr.md" },
     { "Configure Azure and Fabric" = "azure-setup.md" },
     { "Permissions" = "permissions.md" },
     { "Security model" = "security.md" },

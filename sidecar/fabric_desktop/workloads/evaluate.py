@@ -89,6 +89,26 @@ def signals(project_name: str, entities: dict[str, dict[str, Any]], runs: list[d
     return out
 
 
+def runs_needed(entities: dict[str, dict[str, Any]]) -> int:
+    """How many of each entity's newest runs with a verdict signals() can use: the longest success
+    objective window any of ``entities`` declares, or the default one."""
+    windows = [objectives_mod.DEFAULT_RUNS]
+    for spec in entities.values():
+        o = spec.get("objectives")
+        try:
+            windows.append(int((o if isinstance(o, dict) else {}).get("runs") or 0))
+        except (TypeError, ValueError, OverflowError):
+            continue
+    return max(windows)
+
+
+def unseen(project_name: str, entities: dict[str, dict[str, Any]], runs: list[dict[str, Any]]) -> set[str]:
+    """The workloads of ``entities`` with no row at all in ``runs``: an evaluation says nothing about
+    them, so their incidents aren't taken as recovered (IncidentLog.sync's ``unseen``)."""
+    logged = {r.get("entity") for r in runs}
+    return {model.meta_id(project_name, name) for name in entities if name not in logged}
+
+
 def promise_signal(name: str, promised: list[dict[str, Any]], runs: list[dict[str, Any]], env: str,
                    now: dt.datetime, skip_late: bool = False) -> dict[str, Any] | None:
     """One "promise" signal for an entity whose data products broke their promise to readers in

@@ -238,7 +238,7 @@ review moves it to Accepted; a merge alone does neither.
 
 | Id | Item | Priority | Owner | Effort | State |
 | --- | --- | --- | --- | --- | --- |
-| [PB-020](#pb-020) | Local Warehouse simulation | P3 | SQL development sprint | XL | In review |
+| [PB-020](#pb-020) | Local Warehouse simulation | P3 | SQL development sprint | XL | Accepted |
 | [PB-021](#pb-021) | SQL editor with IntelliSense and formatting | P2 | SQL development sprint | M | Accepted |
 | [PB-022](#pb-022) | Fabric SQL dialect compatibility analyzer | P1 | SQL development sprint | M | Accepted |
 | [PB-023](#pb-023) | Managed SQL execution with cancel and streaming | P2 | SQL development sprint | M | Accepted |
@@ -257,11 +257,11 @@ review moves it to Accepted; a merge alone does neither.
 
 ### PB-020
 
-**Local Warehouse simulation** · P3 (score 1.21) · XL · confidence Low · In review
+**Local Warehouse simulation** · P3 (score 1.21) · XL · confidence Low · Accepted
 
 - **Problem:** Warehouse T-SQL can only be tested against Fabric compute.
 - **Proposed capability:** Owned and specified by the SQL development sprint (SQL-006).
-- **Current-state evidence:** No local T-SQL engine in the repo; Set-based warehouse T-SQL runs on this PC in a local data project with dialect = "tsql": TOP, brackets, APPLY, #temp tables, GO, CREATE TABLE, CTAS and views, INSERT, UPDATE, DELETE and MERGE, translated for DuckDB and following T-SQL where the answers differ; docs/tsql-functions.md lists 144 functions and statements that give T-SQL's answer, 23 refused by name and 11 not yet checked (on main at 5f1caa06); Limits: procedural T-SQL (DECLARE and variables, IF, WHILE, BEGIN ... END, CREATE PROCEDURE and FUNCTION, EXEC) is refused and runs in Fabric, filed as PB-153; the Warehouse page itself runs in Fabric; HASHBYTES (WR-1032) and JSON_MODIFY (WR-1033) are being built; OPENJSON is refused and not yet queued
+- **Current-state evidence:** No local T-SQL engine in the repo; Set-based warehouse T-SQL runs on this PC in a local data project with dialect = "tsql": TOP, brackets, APPLY, #temp tables, GO, CREATE TABLE, CTAS and views, INSERT, UPDATE, DELETE and MERGE, translated for DuckDB and following T-SQL where the answers differ; docs/tsql-functions.md lists 144 functions and statements that give T-SQL's answer, 23 refused by name and 11 not yet checked (on main at 5f1caa06); Limits: procedural T-SQL (DECLARE and variables, IF, WHILE, BEGIN ... END, CREATE PROCEDURE and FUNCTION, EXEC) is refused and runs in Fabric, filed as PB-153; the Warehouse page itself runs in Fabric; HASHBYTES (WR-1032) and JSON_MODIFY (WR-1033) are being built; OPENJSON is refused and not yet queued; Accepted with Documented Limitations (Chris 'Yes, accept with limits', 2026-12-27 12:35Z): set-based warehouse T-SQL runs on this PC; procedural T-SQL (PB-153), the Warehouse page's own runs, OPENJSON, and HASHBYTES and JSON_MODIFY (being built) stay in Fabric for now
 - **Inventory features:** [FEAT-FAB-11](FEATURE_INVENTORY.md#feat-fab-11)
 - **Dependencies:** [PB-022](#pb-022), Overlaps FD-LDE-004 T-SQL compatibility (LDE thread, on SQL-002's profiles) and FD-LDE-012 local TDS endpoint (LDE thread, only after Chris's go) (owners per docs/local-data-engine-plan.md section 3, PR #126)
 - **Owner:** SQL development sprint (SQL-006)
@@ -2275,7 +2275,7 @@ review moves it to Accepted; a merge alone does neither.
 
 - **Problem:** Almost every Fabric-facing feature has only been tested with Fabric faked; the live test harness has never run.
 - **Proposed capability:** A scripted ten-flow smoke test on the maintainer's non-production workspace, plus one live-test harness run, with results recorded in the inventory.
-- **Current-state evidence:** livetest.py never run; docs/README.md lists features tried on the maintainer's tenant; The ten-flow smoke-test harness merged (#884) on main at 188d5a93; the live run waits on Chris's yes; Run 10 on the non-production Trial workspace, 2026-11-13 at e9e8e3e8: flows 1 to 6, 9, 10 and 11 passed (schema v5, 37 tables), the 401 check passed and cleanup left the workspace as it was; flow 12 failed when Fabric refused the UDF library list on update (fixed in #2591), and flows 13 to 15 were skipped. Run 11 waits on the product owner's typed go; Run 11 (product owner's typed 'yes, run it' 2026-11-17 20:53Z): local T-SQL takes a Fabric Warehouse's answers from the live check (#2922) on main at 7be2906d
+- **Current-state evidence:** livetest.py never run; docs/README.md lists features tried on the maintainer's tenant; The ten-flow smoke-test harness merged (#884) on main at 188d5a93; the live run waits on Chris's yes; Run 10 on the non-production Trial workspace, 2026-11-13 at e9e8e3e8: flows 1 to 6, 9, 10 and 11 passed (schema v5, 37 tables), the 401 check passed and cleanup left the workspace as it was; flow 12 failed when Fabric refused the UDF library list on update (fixed in #2591), and flows 13 to 15 were skipped. Run 11 waits on the product owner's typed go; Run 11 (product owner's typed 'yes, run it' 2026-11-17 20:53Z): local T-SQL takes a Fabric Warehouse's answers from the live check (#2922) on main at 7be2906d; The product owner made the seven tier-1 live journeys the Stable release gate on a card, 2026-12-27 12:35Z: a fresh run on the test workspace on release management's next candidate, then the evidence PR for PB-002 and PB-052
 - **Inventory features:** [FEAT-SHL-01](FEATURE_INVENTORY.md#feat-shl-01), [FEAT-AUTH-01](FEATURE_INVENTORY.md#feat-auth-01), [FEAT-AUTH-04](FEATURE_INVENTORY.md#feat-auth-04), [FEAT-FAB-01](FEATURE_INVENTORY.md#feat-fab-01), [FEAT-FAB-06](FEATURE_INVENTORY.md#feat-fab-06), [FEAT-FAB-07](FEATURE_INVENTORY.md#feat-fab-07), [FEAT-ONE-05](FEATURE_INVENTORY.md#feat-one-05), [FEAT-META-14](FEATURE_INVENTORY.md#feat-meta-14), [FEAT-OPS-04](FEATURE_INVENTORY.md#feat-ops-04), [FEAT-PRV-01](FEATURE_INVENTORY.md#feat-prv-01)
 - **Dependencies:** Chris runs it on his non-production workspace, Overlaps HD-029 live harness run (Chris); HD-053 OneLake contract tests; HD-054 T-SQL harness and live job (Codebase audit and hardening backlog, PB-101)
 - **Owner:** PC live test (FD-101, FD-140)

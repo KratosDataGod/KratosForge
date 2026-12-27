@@ -81,7 +81,8 @@
         "docs/README.md lists features tried on the maintainer's tenant",
         "The ten-flow smoke-test harness merged (#884) on main at 188d5a93; the live run waits on Chris's yes",
         "Run 10 on the non-production Trial workspace, 2026-11-13 at e9e8e3e8: flows 1 to 6, 9, 10 and 11 passed (schema v5, 37 tables), the 401 check passed and cleanup left the workspace as it was; flow 12 failed when Fabric refused the UDF library list on update (fixed in #2591), and flows 13 to 15 were skipped. Run 11 waits on the product owner's typed go",
-        "Run 11 (product owner's typed 'yes, run it' 2026-11-17 20:53Z): local T-SQL takes a Fabric Warehouse's answers from the live check (#2922) on main at 7be2906d"
+        "Run 11 (product owner's typed 'yes, run it' 2026-11-17 20:53Z): local T-SQL takes a Fabric Warehouse's answers from the live check (#2922) on main at 7be2906d",
+        "The product owner made the seven tier-1 live journeys the Stable release gate on a card, 2026-12-27 12:35Z: a fresh run on the test workspace on release management's next candidate, then the evidence PR for PB-002 and PB-052"
       ],
       "features": [
         "FEAT-SHL-01",
@@ -962,7 +963,8 @@
       "evidence": [
         "No local T-SQL engine in the repo",
         "Set-based warehouse T-SQL runs on this PC in a local data project with dialect = \"tsql\": TOP, brackets, APPLY, #temp tables, GO, CREATE TABLE, CTAS and views, INSERT, UPDATE, DELETE and MERGE, translated for DuckDB and following T-SQL where the answers differ; docs/tsql-functions.md lists 144 functions and statements that give T-SQL's answer, 23 refused by name and 11 not yet checked (on main at 5f1caa06)",
-        "Limits: procedural T-SQL (DECLARE and variables, IF, WHILE, BEGIN ... END, CREATE PROCEDURE and FUNCTION, EXEC) is refused and runs in Fabric, filed as PB-153; the Warehouse page itself runs in Fabric; HASHBYTES (WR-1032) and JSON_MODIFY (WR-1033) are being built; OPENJSON is refused and not yet queued"
+        "Limits: procedural T-SQL (DECLARE and variables, IF, WHILE, BEGIN ... END, CREATE PROCEDURE and FUNCTION, EXEC) is refused and runs in Fabric, filed as PB-153; the Warehouse page itself runs in Fabric; HASHBYTES (WR-1032) and JSON_MODIFY (WR-1033) are being built; OPENJSON is refused and not yet queued",
+        "Accepted with Documented Limitations (Chris 'Yes, accept with limits', 2026-12-27 12:35Z): set-based warehouse T-SQL runs on this PC; procedural T-SQL (PB-153), the Warehouse page's own runs, OPENJSON, and HASHBYTES and JSON_MODIFY (being built) stay in Fabric for now"
       ],
       "features": [
         "FEAT-FAB-11"
@@ -989,7 +991,7 @@
       ],
       "effort": "XL",
       "confidence": "Low",
-      "state": "In review",
+      "state": "Accepted",
       "external_dependencies": [
         "Overlaps FD-LDE-004 T-SQL compatibility (LDE thread, on SQL-002's profiles) and FD-LDE-012 local TDS endpoint (LDE thread, only after Chris's go) (owners per docs/local-data-engine-plan.md section 3, PR #126)"
       ],

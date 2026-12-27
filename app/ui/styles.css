@@ -330,7 +330,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .tool.primary:hover:not(:disabled) { background: var(--accent-dark); }
 /* A primary button that can't be pressed looks like it: no accent, muted text, no hover. */
 .tool.primary:disabled { background: var(--border); border-color: var(--border); color: var(--muted); }
-/* A button with a chevron for its options (Publish to OneLake). */
+/* A button with a chevron for its options (Publish to Fabric workspace). */
 .split { display: inline-flex; gap: 1px; }
 .split > .tool:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .split > .split-more { border-top-left-radius: 0; border-bottom-left-radius: 0; padding-left: 6px; padding-right: 6px; }

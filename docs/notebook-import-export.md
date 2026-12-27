@@ -106,6 +106,6 @@ What `.py` source can't hold, so it changes on the way through (`.ipynb` keeps a
 - **What it writes:**
     - **Export** writes one new file in your Downloads folder. It never replaces a file, and it doesn't save or change the notebook.
     - **Import** writes one new notebook file (`.ipynb`) for each notebook in the picked file, in the app's own notebooks folder. Each name is reserved by creating the file, so a notebook that already has that name is never replaced: the new one gets the next free name, such as `Sales (2)`. The picked file is never changed.
-- **What it doesn't do:** nothing is sent to Fabric or Databricks, and no notebook runs. To put an imported notebook in a Fabric workspace, open it and use **Publish to OneLake** as usual.
+- **What it doesn't do:** nothing is sent to Fabric or Databricks, and no notebook runs. To put an imported notebook in a Fabric workspace, open it and use **Publish to Fabric workspace** as usual.
 
 Each import and export is a line in the [audit trail](user-guide.md#audit-trail), with the file or notebook name; the contents aren't recorded. Checking a file before import isn't recorded.

@@ -48,7 +48,7 @@ const mocks = {
   new_notebook: () => ({ name: "Notebook 7", cells: [] }),
   save_notebook: () => ({ saved: true }),
   rename_notebook: () => ({ renamed: true }),
-  catalog: () => { const c = copy(CATALOG); c.items.push(...copy(db.moreItems)); return { ...c, favorites: [...db.favorites] }; },
+  catalog: () => { const c = copy(CATALOG); if (db.noLakehouses) c.items = []; c.items.push(...copy(db.moreItems)); return { ...c, favorites: [...db.favorites] }; },
   catalog_tables: () => ({ pending: false, items: { lh1: ["orders", "customers"], lh2: ["sales_gold"], lh3: [] } }),
   meta_project: () => ({ layers: [{ name: "gold", lakehouse: "LH_Gold" }] }),
   endorsements: () => copy(db.endorsements),
@@ -247,6 +247,31 @@ test("Add data items lists lakehouses by scope, stars favorites, shows a lakehou
   // Remove lakehouse takes it off the notebook.
   await page().locator(".lh-head").getByRole("button", { name: "Remove lakehouse" }).click();
   await page().waitForFunction(() => state.notebook.lakehouse === null);
+  assert.deepStrictEqual(app.errors, []);
+});
+
+// WR-1169: with nothing typed, an empty catalog says there are none yet and offers New lakehouse in the
+// list, not "No lakehouses match." (kept for a filter that hides everything).
+test("an empty catalog says there are no lakehouses yet and offers New lakehouse where the list would be", { skip }, async () => {
+  db.noLakehouses = true;
+  await page().evaluate(() => { loadIntoState({ name: "Catalog empty", cells: [] }); state.ribbonTab = "home"; go("notebook"); });
+  await page().getByRole("button", { name: "Add data items" }).first().click();
+  const list = dialog().locator(".catalog-list");
+  await list.getByText("There are no lakehouses in your workspaces yet. Make one to hold this notebook's files and tables.").waitFor();
+  assert.strictEqual(await list.getByText("No lakehouses match.").count(), 0);
+  await dialog().locator(".catalog-scope", { hasText: "Ops" }).click();
+  await list.getByText("This workspace has no lakehouses yet. Make one to hold this notebook's files and tables.").waitFor();
+  await dialog().locator(".catalog-scope", { hasText: "Endorsed" }).click();
+  await list.getByText("No endorsed lakehouses yet.").waitFor();
+  assert.strictEqual(await list.getByRole("button", { name: "New lakehouse" }).count(), 0);
+  await dialog().getByLabel("Filter lakehouses").fill("bronze");
+  await list.getByText("No lakehouses match.").waitFor();
+  await dialog().getByLabel("Filter lakehouses").fill("");
+  await dialog().locator(".catalog-scope", { hasText: "Ops" }).click();
+  // The list's New lakehouse does what the footer's does: it creates in the workspace being looked at.
+  await list.getByRole("button", { name: "New lakehouse" }).click();
+  await dialog().getByLabel(/Name \(created in Ops with schemas enabled\)/).waitFor();
+  await dialog().getByRole("button", { name: "Cancel" }).click();
   assert.deepStrictEqual(app.errors, []);
 });
 

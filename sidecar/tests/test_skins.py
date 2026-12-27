@@ -284,7 +284,7 @@ def test_publish_keeps_its_own_name():
 
 @pytest.mark.parametrize("labels, problem", [
     # Another command's own name, in any case: Save would read as Publish.
-    ({"notebook.save": "publish to onelake"}, "commands.notebook.labels notebook.save can't take notebook.publish's name"),
+    ({"notebook.save": "publish to fabric workspace"}, "commands.notebook.labels notebook.save can't take notebook.publish's name"),
     ({"notebook.run_cell": "Run all"}, "commands.notebook.labels notebook.run_cell can't take notebook.run_all's name"),
     ({"notebook.run_cell": "Go", "notebook.save": "GO"}, "commands.notebook.labels gives notebook.run_cell and notebook.save the same name"),
 ])

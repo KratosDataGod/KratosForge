@@ -570,7 +570,7 @@ def _make_notebook(host: Host) -> types.SimpleNamespace:
 
     def item_change(*_a: Any, **_kw: Any) -> None:
         raise NotImplementedError("Creating, changing or deleting Fabric notebook items from a notebook runs in "
-                                  "Fabric. On this PC, use Publish to OneLake, which shows what it replaces first.")
+                                  "Fabric. On this PC, use Publish to Fabric workspace, which shows what it replaces first.")
 
     return types.SimpleNamespace(run=run, exit=exit, runMultiple=runMultiple, validateDAG=validateDAG, get=get, list=list,
                                  getDefinition=getDefinition, create=item_change, update=item_change,

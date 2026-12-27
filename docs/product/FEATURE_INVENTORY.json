@@ -1664,7 +1664,7 @@
         "docs/notebooks.md"
       ],
       "ui": {
-        "surface": "Notebook ribbon > Publish to OneLake",
+        "surface": "Notebook ribbon > Publish to Fabric workspace",
         "preview": false
       },
       "limitations": [

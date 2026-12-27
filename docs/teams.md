@@ -83,7 +83,7 @@ Surrogate keys and source systems are often shared by more than one project: Sal
 
 Notebooks are files on each person's PC until they're published.
 
-- **Keep notebooks you share in Git** next to the project, or publish them to a shared workspace with **Publish to OneLake**. Publishing remembers its workspace per notebook.
+- **Keep notebooks you share in Git** next to the project, or publish them to a shared workspace with **Publish to Fabric workspace**. Publishing remembers its workspace per notebook.
 - **Scratch work** that writes next to managed tables uses a `scratch_` table name. Managed tables can only be written by the framework, so a notebook can't overwrite a Gold table by accident.
 - **Schedules on a PC** run only while that PC is on and its owner is signed in to Windows. For anything a team depends on, use a Fabric schedule or the agent instead.
 

@@ -64,7 +64,7 @@ test("each action says why it can't run: no notebook, a run going, Fabric-only, 
   assert.deepStrictEqual(app.errors, []);
 });
 
-test("Run all, Save, Publish to OneLake and Run in Fabric each run their step", { skip }, async () => {
+test("Run all, Save, Publish to Fabric workspace and Run in Fabric each run their step", { skip }, async () => {
   for (const id of ["notebook.run_all", "notebook.save", "notebook.publish", "notebook.run_in_fabric"]) {
     await page().evaluate((i) => runAction(i), id);
   }

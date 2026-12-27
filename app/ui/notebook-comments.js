@@ -213,7 +213,7 @@ function commentsContent(nb) {
     reads: "The comments saved in this notebook's file, and who is signed in (your comments are the ones you can edit or delete).",
     more: [["Who wrote it", "Each comment keeps its author's account email (and account id) in the notebook file, so it goes into Git when the notebook is committed. Signed out, a comment has no name and shows as \"Someone on this PC\" to others."]],
     changes: "Adding, replying, editing, deleting, resolving and reopening write the comments into the notebook file on this PC (metadata.fabric_desktop.comments). Nothing else in the notebook changes.",
-    results: "The notebook file, so comments go with it through Git. Publish to OneLake doesn't send them to Fabric. @name only highlights the name: nobody is notified.",
+    results: "The notebook file, so comments go with it through Git. Publish to Fabric workspace doesn't send them to Fabric. @name only highlights the name: nobody is notified.",
     anchor: "notebook-comments" }))];
 }
 

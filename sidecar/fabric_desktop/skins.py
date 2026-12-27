@@ -99,7 +99,7 @@ NOTEBOOK_COMMANDS: dict[str, str | None] = {
 NOTEBOOK_LABELS: dict[str, str] = {
     "notebook.pin": "Pin to Home or unpin", "notebook.run_all": "Run all",
     "notebook.run_cell": "Run the selected cell", "notebook.restart_run_all": "Restart the kernel and run all",
-    "notebook.validate": "Validate", "notebook.save": "Save the notebook", "notebook.publish": "Publish to OneLake",
+    "notebook.validate": "Validate", "notebook.save": "Save the notebook", "notebook.publish": "Publish to Fabric workspace",
     "notebook.run_in_fabric": "Run in Fabric", "notebook.go_failed": "Go to the failed cell",
 }
 COMMAND_VIEWS = {"notebook": NOTEBOOK_COMMANDS}

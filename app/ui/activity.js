@@ -86,6 +86,28 @@ function friendlyError(err) {
   // The engine's error classes that write for people, with a next step (WR-537, see the pass-through below).
   const PEOPLE_ERRORS = "ValueError|LookupError|KeyError|RuntimeError|PermissionError|PlatformError|NotSetUp|NoMetadataProject|KernelGone|FileNotFoundError|GateError|GitError|Conflict|NotInInventory|Refused|FabricError|OneLakeBadReply|FileTooBig|DatabricksError|DatabricksAuthError|TokenRefused|SnowflakeError|Unsupported|SessionClosed|SignInRequired|LeaseBusy|ProdConfirmNeeded|RemoteNotAuthorized|FrameGone|BackupError|SyncError|BundleError|CliError|ProviderError|SpendLimitError|CredentialError|WriteFailed|RerunNeeded|FileProblem";
   const raw = String((err && typeof err === "object" ? err.message : err) || "").trim();  // new Error("") has no reason, not "Error"
+  // fabric_api._error writes "POST /workspaces/x/items failed with 409 Code: Fabric's message. Next step.
+  // Request id R." The request line is for support, so it goes under Details, and the next step comes
+  // first: "Next step. Fabric said: Fabric's message. Request id R." The next step is found by how
+  // fabric_api's hints begin (_HINTS, _NEXT_STEP, _UNSURE; ui.test.cjs keeps the two in step). Anything
+  // else, such as a request with no next step, is left as it is (null).
+  const FABRIC_HINT_STARTS = ["Your account doesn't have permission", "Pick a name", "Fabric is limiting requests",
+    "Fabric had a problem on its side", "Fabric didn't accept your sign-in", "Correct what Fabric's message names",
+    "Refresh the list", "Refresh, then try again", "Check Fabric's message", "Fabric may or may not have done it"];
+  function fabricRequestError(message) {
+    const m = /^(?:GET|POST|PUT|PATCH|DELETE|HEAD) \S+ failed with \d{3}(?: [A-Za-z][\w.]*)?: ([\s\S]*?)(?: (Request id [A-Za-z0-9-]+\.))?$/.exec(message);
+    if (!m) return null;
+    const rest = m[1].replace(/\.$/, "");
+    let at = -1;
+    for (const start of FABRIC_HINT_STARTS) {
+      for (let i = rest.indexOf(start); i >= 0; i = rest.indexOf(start, i + 1)) {
+        if ((i === 0 || rest.slice(i - 2, i) === ". ") && i > at) at = i;
+      }
+    }
+    if (at < 0) return null;
+    const said = rest.slice(0, Math.max(0, at - 2)).trim();
+    return `${rest.slice(at)}.${said ? ` Fabric said: ${said}.` : ""}${m[2] ? ` ${m[2]}` : ""}`;
+  }
   // Errors about files and folders on this PC, and the engine's own time limits ("TimeoutError: The
   // query ran longer than..."): Python's exception name dropped, "[Errno 2] No such file or
   // directory: 'x'" said in words, the raw text kept under Details.
@@ -170,7 +192,7 @@ function friendlyError(err) {
   const writes = new RegExp(`^(${PEOPLE_ERRORS})$`);
   if (said && (/^(WriteOutcomeUnknown|CommitOutcomeUnknown|UploadDropped|DataUploadDropped)$/.test(said[1])
       || (writes.test(said[1]) && /may or may not have|may have (started|been created)|wasn't sent again/.test(said[2])))) {
-    return { text: said[2], details: raw };
+    return { text: (said[1] === "FabricError" && fabricRequestError(said[2])) || said[2], details: raw };
   }
   // Databricks' and Snowflake's own errors name their platform and say what to do, so the Fabric patterns
   // below ("Couldn't reach Fabric", "Your sign-in expired", "a workspace admin can make you a Contributor")
@@ -187,7 +209,10 @@ function friendlyError(err) {
   // others. A Python crash (TypeError, AttributeError, ...) still gets the bug-report sentence below.
   const m = new RegExp(`^(${PEOPLE_ERRORS}): ([\\s\\S]*)$`).exec(raw)
     || /^(HTTPError): (OneLake didn't [\s\S]*)$/.exec(raw);  // onelake._onelake_error, not requests' own "404 Client Error: ... for url"
-  if (m) return { text: m[2].replace(/^'(.*)'$/, "$1"), details: m[1] === "GateError" || m[1] === "GitError" ? "" : raw };
+  if (m) {
+    const text = (m[1] === "FabricError" && fabricRequestError(m[2])) || m[2].replace(/^'(.*)'$/, "$1");
+    return { text, details: m[1] === "GateError" || m[1] === "GitError" ? "" : raw };
+  }
   if (/^[A-Z][A-Za-z]*(Error|Exception): /.test(raw)) {
     return { text: "Something went wrong inside the app. The details below help with a bug report.", details: raw };
   }

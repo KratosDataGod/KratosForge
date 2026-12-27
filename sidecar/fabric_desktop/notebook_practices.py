@@ -272,13 +272,15 @@ def _python(tree: ast.AST, source: str, scheduled: bool, counts: dict[str, list[
             decorators.update(id(d) for d in node.decorator_list)
             yield "NB018", node
         # pass, ... or continue (skips to the next item in a loop) with nothing else: the error is dropped
+        # (a bare string, like a comment, counts as nothing too)
         if isinstance(node, ast.ExceptHandler) and all(isinstance(s, (ast.Pass, ast.Continue)) or (isinstance(s, ast.Expr) and
-                                                                                  isinstance(s.value, ast.Constant) and s.value.value is Ellipsis)
+                                                                                  isinstance(s.value, ast.Constant) and (s.value.value is Ellipsis
+                                                                                                                         or isinstance(s.value.value, str)))
                                                         for s in node.body):
             yield "NB012", node
-        if isinstance(node, (ast.For, ast.AsyncFor, ast.While)):
+        if isinstance(node, (ast.For, ast.AsyncFor, ast.While, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
             for inner in ast.walk(node):
-                if isinstance(inner, ast.Call) and _called(inner) in _WRITES and id(inner) not in in_loop:
+                if isinstance(inner, ast.Call) and (_called(inner) in _WRITES or _sql_write(inner)) and id(inner) not in in_loop:
                     in_loop.add(id(inner))  # a write in nested loops is one finding
                     yield "NB010", inner
         if not isinstance(node, ast.Call):
@@ -421,6 +423,15 @@ def _sql_text(arg: ast.AST) -> str | None:
     if isinstance(arg, ast.JoinedStr):
         return "".join(v.value if isinstance(v, ast.Constant) and isinstance(v.value, str) else "x" for v in arg.values)
     return None
+
+
+_SQL_WRITE = re.compile(r"(?is)^\s*(?:insert|merge|update|delete)\b")
+
+
+def _sql_write(call: ast.Call) -> bool:
+    """spark.sql("INSERT ...") or MERGE, UPDATE, DELETE: a table write written as SQL."""
+    return _called(call) == "sql" and bool(call.args) \
+        and bool(_SQL_WRITE.match(_SQL_NOISE.sub(" ", _sql_text(call.args[0]) or "")))
 
 
 def _sql_limited(node: ast.AST) -> bool:

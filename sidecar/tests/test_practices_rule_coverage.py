@@ -183,6 +183,8 @@ def test_sq005_a_function_from_names_no_table(query, expected):
     ("while True:\n    try:\n        load()\n    except ValueError:\n        continue", ["NB012"]),
     ("for d in days:\n    try:\n        load(d)\n    except Exception as e:\n        log.warning(e)\n        continue", []),
     ("for d in days:\n    try:\n        load(d)\n    except Exception:\n        break", []),
+    # a bare string is a comment, not handling
+    ('try:\n    load()\nexcept Exception:\n    """the file may be missing"""', ["NB012"]),
 ])
 def test_nb012_except_continue_ignores_the_error(source, expected):
     assert nb(source) == expected
@@ -226,3 +228,18 @@ def test_sq012_a_null_fallback_drops_nulls(query, expected):
 ])
 def test_sq008_top_100_percent_is_every_row(query, expected):
     assert [r for r in sql(query) if r == "SQ008"] == expected
+
+
+# WR-1277: NB010: a write in a comprehension, or an INSERT/MERGE/UPDATE/DELETE through spark.sql, inside a loop is
+# still one write per pass.
+@pytest.mark.parametrize("source, expected", [
+    ("[d.write.saveAsTable(n) for n, d in frames.items()]", ["NB010"]),
+    ("list(d.write.mode('append').saveAsTable(n) for n, d in frames.items())", ["NB010"]),
+    ('for t in ts:\n    spark.sql(f"INSERT INTO {t} SELECT * FROM src")', ["NB010", "NB006"]),
+    ('for t in ts:\n    spark.sql(f"MERGE INTO {t} USING s ON s.k = {t}.k WHEN MATCHED THEN DELETE")', ["NB010"]),
+    ('for t in ts:\n    spark.sql(f"SELECT COUNT(*) FROM {t}").show()', []),
+    ('for t in ts:\n    spark.sql("-- INSERT is done elsewhere\\nSELECT 1")', []),
+    ("names = [n for n in frames]", []),
+])
+def test_nb010_writes_in_comprehensions_and_sql(source, expected):
+    assert sorted(nb(source)) == sorted(expected)

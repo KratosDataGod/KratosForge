@@ -34,7 +34,7 @@ built, and the panel says so. The panel doesn't check NB004 and NB008, which are
 | NB007 | Info | Whole table overwritten | Use `replaceWhere`, a dynamic partition overwrite (`partitionOverwriteMode` `dynamic`), or MERGE |
 | NB008 | Warning | `%pip install` in a scheduled notebook | Put the package in an environment |
 | NB009 | Warning | Package installed without a version | Pin it: `package==1.2.3` |
-| NB010 | Warning | Table written inside a loop | Collect the rows and write once |
+| NB010 | Warning | Table written inside a loop or comprehension, including `spark.sql("INSERT ...")` and `MERGE` | Collect the rows and write once |
 | NB011 | Info | `count()` called three or more times on one DataFrame | Keep the count in a variable, or cache |
 | NB012 | Warning | Error caught and ignored (`except ...: pass`, or `continue` in a loop) | Log the error, or let it fail |
 | NB014 | Warning | Row-by-row pandas loop (`iterrows()`, `itertuples()`, `apply(..., axis=1)`) | Write a column expression, or use Polars or DuckDB |

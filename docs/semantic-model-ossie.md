@@ -9,6 +9,13 @@ Its spec, version 0.2.0.dev0, is still a draft and may change.
 It lives on **Data mesh > Deploy > Semantic model**, in the Open Semantic Interchange
 card under the Direct Lake one. It shows only while Settings shows preview features.
 
+**What KratosForge covers for Power BI.** It builds and updates a Direct Lake model over a
+layer (`SM_<Layer>`, see the [metadata guide](metadata-guide.md)), reads and writes a model's
+TMDL and `model.bim`, converts models to and from Ossie, and checks them
+([Best practices](semantic-model-best-practices.md), [Direct Lake check](direct-lake-check.md)).
+It has no DAX query pane and no DAX or TMDL editor, and it doesn't edit reports: write measures
+and queries in Power BI Desktop or in Fabric, and KratosForge works alongside them.
+
 ## Export to Ossie
 
 Pick a semantic model in the environment's workspace (Test or Prod). KratosForge reads its

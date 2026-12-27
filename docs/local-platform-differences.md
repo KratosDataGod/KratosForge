@@ -1,15 +1,17 @@
-# Where this PC and Fabric differ
+# Where this PC and the platforms differ
 
-KratosForge lets you build and test Fabric work on this PC, then carry it to Fabric, where the same notebook or SQL runs on Fabric's own engines. The engines on this PC are different ones, so some answers and behaviour differ. This page brings those differences together in one place for four areas: the Spark API, T-SQL, Delta tables and V-Order. Each section links to the page with the full detail.
+KratosForge lets you build and test work for Microsoft Fabric, Azure Databricks and Snowflake on this PC, then carry it to the platform, where the same notebook or SQL runs on the platform's own engines. The engines on this PC are different ones, so some answers and behaviour differ. This page brings those differences together in one place. For Fabric it covers the Spark API, T-SQL, Delta tables and V-Order. For Databricks it covers Spark SQL and Photon, Unity Catalog and Lakeflow pipelines. For Snowflake it covers the SQL dialect, Snowpark and time travel. Each section links to the page with the full detail.
 
 ## How each claim is checked
 
-- **Checked on this PC.** A test in `sidecar/tests` compares this PC's answer with Spark's or T-SQL's documented answer, or with what Apache Spark returned for the same input. No Fabric workspace was used. Most claims on this page are of this kind.
-- **Checked live in Fabric.** A recorded run on a test workspace compared this PC's answer with Fabric's. These are listed under [What has been checked live](#what-has-been-checked-live).
+- **Checked on this PC.** A test in `sidecar/tests` compares this PC's answer with the platform's documented answer, or with what Apache Spark returned for the same input. No Fabric workspace, Databricks workspace or Snowflake account was used. Most claims on this page are of this kind.
+- **Checked live.** A recorded run on a test workspace compared this PC's answer with the platform's. Only Fabric has such runs so far. These are listed under [What has been checked live](#what-has-been-checked-live).
 
-This page doesn't say that this PC and Fabric give the same answer unless a live run showed it. When something matters for production, check it in Fabric before you publish.
+This page doesn't say that this PC and a platform give the same answer unless a live run showed it. When something matters for production, check it on the platform before you publish.
 
-## At a glance
+## Fabric
+
+### At a glance
 
 | Area | On this PC | In Fabric |
 | --- | --- | --- |
@@ -18,7 +20,7 @@ This page doesn't say that this PC and Fabric give the same answer unless a live
 | Delta tables | Written and read with delta-rs (the `deltalake` package) | Written by Fabric Spark's Delta writer |
 | V-Order | Never written. Settings that ask for it are kept for Fabric | Written by Fabric Spark when it's turned on, and by Fabric's table maintenance job |
 
-## Spark
+### Spark
 
 - **`spark` is not Apache Spark.** In a notebook on this PC, `spark` is DuckDB's PySpark-compatible API, wired to the attached lakehouse (`sidecar/fabric_desktop/spark_api.py`). `spark.version` says 3.5.0. That's the PySpark API it follows, not a Spark engine running here. When the notebook runs in Fabric, the same code runs on Fabric's Spark.
 - **One process, no cluster.** There are no executors, partitions, shuffles, adaptive query execution or Spark UI. `repartition`, `coalesce`, `cache`, `persist`, `checkpoint` and `hint` are accepted and do nothing. A time measured here says nothing about how long Spark would take.
@@ -31,7 +33,7 @@ This page doesn't say that this PC and Fabric give the same answer unless a live
 
 More: [Spark on this PC](notebook-spark-on-this-pc.md), [Spark DataFrame API](spark-dataframe-api.md), [Spark functions](spark-functions.md), [Spark read options](spark-read-options.md).
 
-## T-SQL
+### T-SQL
 
 - **Where T-SQL runs here.** A local data project with `dialect = "tsql"` runs T-SQL by translating it to DuckDB SQL. The SQL page and Spark SQL cells check T-SQL against Fabric's rules, but they don't run it on this PC ([T-SQL contract cases](live-testing.md#t-sql-contract-cases)).
 - **Where the two engines disagree, it follows T-SQL.** For example, `7 / 2` on integers is 3, `LEN` doesn't count trailing spaces, and `CAST(3.7 AS INT)` is 3. The full list is in [Local data: T-SQL](local-data.md#t-sql).
@@ -41,7 +43,7 @@ More: [Spark on this PC](notebook-spark-on-this-pc.md), [Spark DataFrame API](sp
 - **What Fabric would say.** Every T-SQL result carries `translation.fabric_check`, the [SQL compatibility check](sql-compatibility.md) of the same SQL against a Fabric Warehouse. A query that runs here can still be one a warehouse refuses.
 - **Nothing is verified in Fabric yet.** Every T-SQL contract case is `local_pinned`. The live job that would run them against a warehouse is built, but it isn't set up ([The live job](live-testing.md#the-live-job)).
 
-## Delta tables
+### Delta tables
 
 - **A different writer.** This PC writes Delta with delta-rs, not with Fabric Spark's Delta writer.
 - **Tables made here use plain Delta.** They're reader version 1 and writer version 2, with no table features, so every Fabric reader can read them. delta-rs never writes deletion vectors: a `DELETE` rewrites files instead.
@@ -55,7 +57,7 @@ More: [Spark on this PC](notebook-spark-on-this-pc.md), [Spark DataFrame API](sp
 
 More: [Delta reader matrix](delta-reader-matrix.md), [Local data: Delta tables](local-data.md#delta-tables).
 
-## V-Order
+### V-Order
 
 - **Nothing written from this PC is V-Ordered.** V-Order is a Parquet layout that Fabric Spark applies when it writes, and delta-rs has no V-Order writer (`sidecar/fabric_desktop/maintenance.py`). Microsoft says Direct Lake and the SQL analytics endpoint read V-Ordered tables fastest ([Delta Lake table optimization and V-Order](https://learn.microsoft.com/en-us/fabric/data-engineering/delta-optimization-and-v-order)).
 - **Settings are kept for Fabric.** `spark.sql.parquet.vorder.default` and `spark.sql.parquet.vorder.enabled` are kept, but they have no effect on this PC.
@@ -65,9 +67,74 @@ More: [Delta reader matrix](delta-reader-matrix.md), [Local data: Delta tables](
   - A publish or job with `v_order = true` queues Fabric's table maintenance job after the write, once the capacity check passes. It hasn't been run against a live tenant yet ([agent](agent.md)).
   - **Optimize** in X-ray and Data mesh **Table health** run Fabric's table maintenance job with V-Order ([metadata guide](metadata-guide.md)).
 
+## Databricks
+
+### At a glance
+
+| Area | On this PC | On Databricks |
+| --- | --- | --- |
+| Databricks SQL and Spark SQL | Translated by sqlglot and run on DuckDB | A SQL warehouse or Databricks Runtime, with Photon where it's on |
+| PySpark and `dbutils` | DuckDB's PySpark-compatible API. `dbutils` is answered on this PC | Databricks Runtime |
+| Unity Catalog | None. A local session catalog named `main`, and managed volumes as folders on this PC | Unity Catalog |
+| Lakeflow pipelines | Source files are read, and nothing runs | A Lakeflow pipeline |
+
+### Spark SQL and Photon
+
+- **ANSI mode.** A Databricks SQL cell on the DuckDB engine runs with ANSI mode on, as a SQL warehouse and Databricks Runtime 17.0 and later do. Spark SQL in a notebook on this PC runs with it off. A notebook meant for Runtime 17.0 or later still gets NULL here where Databricks stops, and the first use of `dbutils` in a session prints a note saying so ([ANSI mode on this PC](sql-compatibility.md#ansi-mode-on-this-pc)).
+- **Function status.** Of 589 Databricks SQL built-ins, 490 give Databricks' value for their example, 1 gives another value and 98 are refused by name. None fails with DuckDB's own error. The page is generated, and CI runs every check again ([Databricks SQL functions on this PC](databricks-functions.md)). No Databricks workspace was used: each check compares with the value Spark's or Databricks' reference documents.
+- **Functions that name the session.** `current_user()`, `user()`, `session_user()` and `version()` are refused, because DuckDB would name itself.
+- **Errors.** When more than one row would stop a query, it stops here too. The error named can differ, because DuckDB checks a batch of rows at a time.
+- **Tables.** A table a Databricks SQL cell makes on this PC is a DuckDB table, not a Delta table. Commands that only a Delta table can run are refused by name, for example `OPTIMIZE`, `VACUUM`, `CACHE TABLE`, `TBLPROPERTIES`, `LOCATION`, `INSERT OVERWRITE`, `REPLACE WHERE`, `MERGE WITH SCHEMA EVOLUTION` and session variables. `PARTITIONED BY` and `CLUSTER BY` are left out, since they don't change what a query reads. Identity columns here never skip numbers, where Databricks' may ([Databricks SQL table statements on this PC](engines.md#databricks-sql-table-statements-on-this-pc)).
+- **No Photon here.** This PC has no Photon, no SQL warehouse and no Databricks Runtime. **Plan** shows DuckDB's plan. A time measured here says nothing about Photon or a warehouse. A pass in the Databricks Academy says it ran on this PC, not on Databricks Runtime or Photon ([verification](academy/databricks/verification.md)).
+- **Running on Databricks.** The Databricks SQL warehouse engine and Databricks Connect run cells on your workspace (Preview). They're tested against fakes of Databricks' APIs, and no live run is recorded yet ([Platform experience parity](parity.md)).
+
+More: [Databricks SQL functions](databricks-functions.md), [Databricks notebook helpers](databricks-notebook-helpers.md), [Engines](engines.md#databricks-sql-warehouse-preview).
+
+### Unity Catalog
+
+- **There is no Unity Catalog on this PC.** In a notebook, tables are the attached lakehouse's. `catalog.schema.table`, `USE CATALOG`, `USE SCHEMA` and backticked names read or write the table they name there, or are refused by name. None resolves to another table ([Platform experience parity](parity.md)).
+- **Databricks SQL on the DuckDB engine.** The local session is the catalog `main` (`workspace`, `hive_metastore` and `spark_catalog` name it too), with the schema `default`. A name in any other catalog is refused by name.
+- **Volumes.** Managed volumes are folders in the app's data folder on this PC. Nothing in them is uploaded to Databricks ([Unity Catalog volumes on this PC](engines.md#unity-catalog-volumes-on-this-pc-preview)).
+- **Not listed.** Unity Catalog, AI, geospatial, file, stream and secret functions aren't on the functions page, because they need Databricks' own services.
+
+### Lakeflow pipelines
+
+- **Nothing runs on this PC.** An imported notebook keeps `import dlt`, `@dlt.` decorators, `CREATE STREAMING TABLE`, `CREATE OR REFRESH`, `APPLY CHANGES INTO` and `EXPECT` constraints, but only a Databricks pipeline runs them ([Notebook import and export](notebook-import-export.md)).
+- **Source files are read.** A bundle check finds the datasets and flows a pipeline's source files define, and what they read. It parses Python and scans SQL, and runs or sends nothing (`engines/databricks_pipeline_sources.py`).
+- **On Databricks.** Monitor reads job runs and pipeline updates with GET requests only. The engine can start a pipeline update behind a confirm, but no screen offers that yet. Both are tested against fakes ([Databricks jobs and Lakeflow in Monitor](engines.md#databricks-jobs-and-lakeflow-in-monitor-preview)).
+
+## Snowflake
+
+### At a glance
+
+| Area | On this PC | In Snowflake |
+| --- | --- | --- |
+| Snowflake SQL | Translated by sqlglot and run on DuckDB, with a label on each statement | A Snowflake warehouse |
+| Snowpark | Snowflake's own local testing framework (Snowpark Python 1.58), in a separate process with no network | Snowpark on Snowflake |
+| Time travel and clones | Refused by name | `AT`, `BEFORE`, `UNDROP` and zero-copy `CLONE` |
+
+### SQL dialect
+
+- **DuckDB is not Snowflake.** Nothing here has been compared with a Snowflake account. Every statement gets a label: **Translated** (no known difference applies), **Runs, with a difference** (the note says what differs) or **Runs only in Snowflake**. If any statement in a cell runs only in Snowflake, nothing in the cell runs ([Snowflake SQL on this PC](engines.md#snowflake-sql-on-this-pc-preview)).
+- **Function status.** Of 509 Snowflake functions, operators and statements, 414 give the value Snowflake documents, 5 run with a known difference, 89 are refused by name and 1 runs with no value check. None fails with DuckDB's own error. The page is generated, and CI runs every check again ([Snowflake functions on this PC](snowflake-functions.md)).
+- **Known differences.** Of 736 value checks on commonly used functions, 719 answer as Snowflake documents. The others include `APPROX_PERCENTILE` and `DATASKETCHES_HLL` estimates, the last digits of `SKEW` and `STDDEV_POP`, and the offset a `TIMESTAMP_TZ` value keeps.
+- **Runs only in Snowflake.** Streams, tasks, dynamic tables, Snowflake Scripting and stages. `CREATE TASK`, `CREATE STREAM`, `CREATE DYNAMIC TABLE`, `CREATE STAGE`, `CREATE FILE FORMAT` and `COPY INTO` are checked against Snowflake's documented syntax, but nothing runs, loads or refreshes here ([Engines](engines.md#snowflake-tasks-streams-and-dynamic-tables-preview)).
+- **Plan** shows DuckDB's plan for the translated SQL, not Snowflake's.
+
+### Snowpark
+
+- **Snowflake's local testing framework, not Snowflake.** Python cells that use Snowpark run in `snowflake-snowpark-python[localtest]` 1.58. It's installed from a hash-pinned lock file into its own folder and runs as a separate process. The process refuses every network connection, and Snowpark's telemetry is off. Tables live in the session's memory, and no result has been compared with Snowflake ([Snowpark on this PC](engines.md#snowpark-on-this-pc-preview)).
+- **Refused.** `session.sql` is refused, because the local testing framework can't run SQL. Any call that the framework doesn't implement comes back as **Refused**, and nothing is sent to Snowflake.
+- **Before you run it.** The [Snowpark API compatibility check](engines.md#snowpark-api-compatibility-check-preview) reads a cell's calls against Snowpark 1.58's signatures. It flags Cortex, external access, stages and pandas on Snowflake.
+
+### Time travel and clones
+
+- **Refused by name.** `AT` and `BEFORE` read an earlier version that Snowflake keeps, `UNDROP` uses Snowflake's Time Travel, and a zero-copy `CLONE` exists only in Snowflake. Each stops with a message, and nothing in the cell runs ([Snowflake functions on this PC](snowflake-functions.md)).
+- **Delta time travel is different.** `VERSION AS OF` and `TIMESTAMP AS OF` on a Delta table do run on this PC ([Local data: Delta tables](local-data.md#delta-tables)). That's Delta's own history, not Snowflake's.
+
 ## What has been checked live
 
-These are the only comparisons on this page that were made against Fabric itself:
+These are the only comparisons on this page that were made against a platform itself. All of them are Fabric. No Databricks or Snowflake result on this page has been compared live yet.
 
 - **Ten Spark SQL queries, run twice** (2026-10-29 and 2026-11-03), on this PC and in a Fabric Spark session. 9 of 10 matched. Decimal division differed: Fabric Spark gave 0.333333 and DuckDB gave 0.333333333. That run used the translated SQL on DuckDB directly. The local `spark.sql` has given Spark's decimal type since #1731, which wasn't run live ([Live runs](platforms.md#live-runs)).
 - **The Fabric step's V-Order check** reads Parquet footers because a live test showed that Fabric's Delta log alone can't tell (#570).

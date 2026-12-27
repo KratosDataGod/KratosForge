@@ -2219,6 +2219,8 @@ def _grouping_id(node: exp.Expression) -> exp.Expression | None:
             inner = item.expressions if isinstance(item, (exp.Cube, exp.Rollup, exp.GroupingSets)) else [item]
             for e in inner:
                 for c in (e.expressions if isinstance(e, exp.Tuple) else [e]):
+                    while isinstance(c, exp.Paren):  # a set of one column, (g), is g (WR-1300)
+                        c = c.this
                     if not any(c == seen for seen in columns):
                         columns.append(c)
     if not columns:

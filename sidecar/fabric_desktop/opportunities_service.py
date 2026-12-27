@@ -22,6 +22,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable
 
+from . import xray_service
 from .opportunities import assess, fixture, inventory, share
 from .redact import describe
 
@@ -112,13 +113,26 @@ class OpportunitiesMixin:
                  "source": "the price set in Optimize > Cost and savings" if saved.get("price_per_cu_hour")
                  else "the default list price, not your contract price"}
         result = assess.assess(sources, usage_imports=self._usage.all(), price=price,  # type: ignore[attr-defined]
-                               now=dt.datetime.now(dt.timezone.utc), days=days, scope=scope, inspect=inspect)
+                               now=dt.datetime.now(dt.timezone.utc), days=days, scope=scope, inspect=inspect,
+                               xray=self._assess_xray({str(w.get("id") or "").lower() for w in workspaces}))
         result["scope"]["workspaces_left_out"] = truncated
         result["scope"]["budget"] = budget.report()
         if budget.spent:
             result["scope"]["note"] = (f"The read budget ({MAX_CALLS} Fabric calls or {MAX_SECONDS:.0f} s) ran out; "
                                        "items past it are listed as not read. Assess fewer workspaces to cover them.")
         return result
+
+    def _assess_xray(self, workspace_ids: set[str]) -> dict[str, Any] | None:
+        """The last Estate X-ray scan's findings in the assessed workspaces, without the ones dismissed or
+        removed on this PC, so the assessment lists them without scanning again (OE-022). None without a scan."""
+        scan = self._xray_saved()  # type: ignore[attr-defined]
+        if not scan:
+            return None
+        gone = set(self._xray_kept("xray_dismissed")) | set(self._xray_kept("xray_removed", str))  # type: ignore[attr-defined]
+        return {"scanned": scan.get("scanned"),
+                "findings": [f for f in scan.get("findings") or []
+                             if str(f.get("workspace_id") or "").lower() in workspace_ids
+                             and xray_service._finding_id(f) not in gone]}
 
     def optimization_share(self, share_id: str, approve: bool = False, confirm: str = "") -> dict[str, Any]:
         """Add an assessment made on this PC (its ``share_id``) to the central Optimize lakehouse.

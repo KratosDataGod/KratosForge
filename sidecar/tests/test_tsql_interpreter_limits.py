@@ -104,3 +104,29 @@ def test_a_loop_that_catches_the_same_unnumbered_error_keeps_one_note(engine, mo
                       "BEGIN TRY SELECT REGEXP_LIKE('a', '(') END TRY BEGIN CATCH SELECT ERROR_NUMBER() END CATCH END")
     assert [list(r) for r in out["rows"]] == [[None]]
     assert sum("were NULL in a CATCH block" in n for n in kept[0]) == 1  # not once a pass
+
+
+def _compile_seconds(sql):
+    import time
+    start = time.perf_counter()
+    ts.compile_script(sql)
+    return time.perf_counter() - start
+
+
+@pytest.mark.parametrize("statement", ["SET @x = @x + 1;\n", "IF @x = 0 SET @x = 1;\n"])
+def test_a_long_flat_script_is_read_in_linear_time(statement):
+    """Parallel's pre-PR read: each statement was parsed after the whole script before it, blanked, so 2,000 SETs
+    took 44 s. Now it's parsed on its own: four times the statements take about four times as long."""
+    small = _compile_seconds("DECLARE @x INT = 0;\n" + statement * 500)
+    large = _compile_seconds("DECLARE @x INT = 0;\n" + statement * 2000)
+    assert large < 6 * small
+
+
+@pytest.mark.parametrize("sql, place", [
+    ("DECLARE @x INT = 1;\nSET @x = 2;\n\nSELECT FROM WHERE;", "line: 4, col: 17"),
+    ("DECLARE @x INT = 1;\nSET @x = 2;\nIF @x = 1\n  SELECT (;", "Line 4, Col: 10"),
+    ("DECLARE @x INT = 1;\n\n\nSET @x = (1;", "Line 4, Col: 18"),
+])
+def test_a_statement_that_cant_be_read_still_names_the_users_line(sql, place):
+    with pytest.raises(ValueError, match=re.escape(place)):
+        ts.compile_script(sql)

@@ -970,10 +970,19 @@ class _Checker:
         self.translate(exp.select(exp.Cast(this=exp.Null(), to=to.copy())), None)
         return to
 
+    def read(self, start: int, statement: str) -> list[exp.Expression]:
+        """``statement`` (from ``start`` in the batch) parsed on its own, so a script is read in linear time. Only
+        when it can't be read is it parsed again after the batch's text before it, blanked, so the error names the
+        user's line."""
+        try:
+            trees = tsql._parse(statement)
+        except (SqlglotError, ValueError):
+            trees = tsql._parse(_blank(self.text[:start]) + statement)  # raises, with the user's line
+        return [t for t in trees if not isinstance(t, exp.Semicolon)]
+
     def parse(self, span: Span, lead: str, tail: str = "") -> exp.Expression:
         """The span's text, after ``lead``, as one parsed T-SQL statement; lines are kept as in the user's text."""
-        text = _blank(self.text[:span.start]) + lead + self.text[span.start:span.end + 1] + tail
-        trees = [t for t in tsql._parse(text) if not isinstance(t, exp.Semicolon)]
+        trees = self.read(span.start, lead + self.text[span.start:span.end + 1] + tail)
         if len(trees) != 1:
             raise ValueError(f"Could not read the query as T-SQL: incorrect syntax on line {span.line}.")
         return trees[0]
@@ -1018,8 +1027,8 @@ class _Checker:
         return tree
 
     def leaf(self, node: Leaf) -> None:
-        text = _blank(self.text[:node.span.start]) + self.text[node.span.start:node.span.end + 1]
-        trees = [t for t in tsql._parse(text) if not isinstance(t, exp.Semicolon)]
+        text = self.text[node.span.start:node.span.end + 1]
+        trees = self.read(node.span.start, text)
         if trees:
             node.kind = tsql._statement_kind(trees[0])
             self.script.kinds[node.place] = node.kind

@@ -53,3 +53,15 @@ def test_past_ten_places_the_rest_are_counted(monkeypatch):
     (o,) = _slow(_run([("n1", "Notebook", "N", _nb([COLLECT, COLLECT, COLLECT, COLLECT]), _daily(30, 600))]))
     assert [e["kind"] for e in o["evidence"]][:3] == ["slow_code", "slow_code", "more_findings"]
     assert o["evidence"][2]["text"] == "2 more findings weren't listed, because only the first 2 are."
+
+
+def test_exactly_ten_places_are_all_listed_and_eleven_count_one_more():
+    assert analyzers.SLOW_SHOWN == 10
+    (o,) = _slow(_run([("n1", "Notebook", "N", _nb([COLLECT] * 10), _daily(30, 600))]))
+    assert [e["kind"] for e in o["evidence"]].count("slow_code") == 10
+    assert "more_findings" not in [e["kind"] for e in o["evidence"]]
+    (o,) = _slow(_run([("n1", "Notebook", "N", _nb([COLLECT] * 11), _daily(30, 600))]))
+    kinds = [e["kind"] for e in o["evidence"]]
+    assert kinds.count("slow_code") == 10 and kinds[10] == "more_findings"
+    assert o["evidence"][10]["text"] == "1 more finding wasn't listed, because only the first 10 are."
+    assert o["next_step"]["label"] == "Measure both versions of the notebook"

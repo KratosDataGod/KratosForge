@@ -786,7 +786,7 @@ def _slow(w: dict[str, Any], found: list[dict[str, Any]], ctx: Context) -> dict[
                     "Measure both runs' time and CU to record the real saving."],
         rollback="Put the previous version of the notebook back.",
         source="notebook code analyzer (OE-020)",
-        next_step={"kind": "run_benchmark", "label": "Measure the current and changed notebook",
+        next_step={"kind": "run_benchmark", "label": "Measure both versions of the notebook",
                    "items": [{"workspace_id": w.get("workspace_id"), "item_id": w["item_id"], "type": w["type"],
                               "name": w["name"]}]},
         impact=impact.avoidable([w], ctx.usage, ctx.now, price=ctx.price,
@@ -794,5 +794,95 @@ def _slow(w: dict[str, Any], found: list[dict[str, Any]], ctx: Context) -> dict[
                                                "isn't measured yet."))
 
 
+# ---- 4.4 a workload whose scheduled runs overlap each other (rest of OE-011)
+
+OVERLAP_MIN = 2  # scheduled runs that started while an earlier one was still running; one alone may be a slow day
+SAME_MINUTE = 60  # seconds: a scheduled run this close after another one's start points to a second schedule
+OVERLAP_SHOWN = 5  # overlapping starts listed per workload; the rest are counted
+
+
+def overlapping_runs(workloads: list[dict[str, Any]], ctx: Context) -> list[dict[str, Any]]:
+    """A notebook or pipeline whose scheduled runs started while an earlier scheduled run of the same
+    item was still running: two schedules on one item, or a schedule more frequent than a run takes.
+    Measured from Fabric's start and end times of the runs; a run still going counts as running until now."""
+    out = []
+    for w in workloads:
+        if w["type"] not in ("Notebook", "DataPipeline") or not w["runs"]["read"]:
+            continue
+        spans = w["runs"].get("scheduled_spans")
+        if not spans:
+            continue
+        hits = _overlaps(spans, ctx.now)
+        if len(hits) >= OVERLAP_MIN:
+            out.append(_overlap(w, hits, len(spans), ctx))
+    return out
+
+
+def _overlaps(spans: list[list[str | None]], now: dt.datetime) -> list[tuple[dt.datetime, dt.datetime, bool]]:
+    """Each scheduled run that started while an earlier one was running: its start, the start of the
+    run it overlapped (the latest-ending one so far), and whether it started within SAME_MINUTE of
+    the previous run's start."""
+    runs = sorted((dt.datetime.fromisoformat(a), dt.datetime.fromisoformat(b) if b else now)
+                  for a, b in spans if a)
+    hits = []
+    busy_start, busy_end = None, None
+    prev_start = None
+    for a, b in runs:
+        if busy_end is not None and busy_start is not None and prev_start is not None and a < busy_end:
+            hits.append((a, busy_start, (a - prev_start).total_seconds() <= SAME_MINUTE))
+        if busy_end is None or b > busy_end:
+            busy_start, busy_end = a, b
+        prev_start = a
+    return hits
+
+
+def _overlap(w: dict[str, Any], hits: list[tuple[dt.datetime, dt.datetime, bool]], total: int,
+             ctx: Context) -> dict[str, Any]:
+    days = w["runs"]["days"]
+    close = sum(1 for _, _, near in hits if near)
+    kind = "notebook" if w["type"] == "Notebook" else "pipeline"
+    ev = [model.evidence("overlapping_runs", f"{len(hits)} of its {total} scheduled runs in the last {days} days "
+                         "started while an earlier scheduled run was still running", impact.JOB_HISTORY,
+                         item_id=w["item_id"], overlapping=len(hits), scheduled=total, same_minute=close)]
+    for a, other, _near in hits[:OVERLAP_SHOWN]:
+        ev.append(model.evidence("overlap", f"A run started at {a.isoformat(timespec='seconds')} while the run "
+                                 f"started at {other.isoformat(timespec='seconds')} was still running",
+                                 impact.JOB_HISTORY, item_id=w["item_id"], start=a.isoformat(timespec="seconds"),
+                                 overlapped=other.isoformat(timespec="seconds")))
+    if len(hits) > OVERLAP_SHOWN:
+        left = len(hits) - OVERLAP_SHOWN
+        ev.append(model.evidence("more_overlaps", ("1 more overlapping run wasn't listed" if left == 1 else
+                                                   f"{left} more overlapping runs weren't listed")
+                                 + f", because only the first {OVERLAP_SHOWN} are.", impact.JOB_HISTORY, left=left))
+    if close:
+        ev.append(model.evidence("same_minute", (
+            "1 of them started within a minute of the run before it" if close == 1 else
+            f"{close} of them started within a minute of the run before them")
+            + ", which points to a second schedule on the same " + kind + ".", impact.JOB_HISTORY,
+            item_id=w["item_id"], runs=close))
+    ev += _run_evidence([w])
+    return model.make(
+        rule="OE-SCHED-OVERLAP", category="scheduling", action="eliminate" if close else "optimize_in_place",
+        title=f"{w['name']} starts scheduled runs while its last run is still going",
+        artifacts=[model.artifact(w, "change")],
+        current=(f"{len(hits)} of {w['name']}'s {total} scheduled runs in the last {days} days started while an "
+                 "earlier scheduled run was still running."),
+        problem=("Runs of the same " + kind + " at the same time can read and write the same data twice, and "
+                 "can get in each other's way."),
+        evidence=ev,
+        recommendation=(f"Look at the {kind}'s schedules. If it has more than one, keep one. If it has one, make "
+                        "it run less often than a run takes, or make the run shorter."),
+        alternatives=["Keep the schedules as they are if each run handles different data, and record why."],
+        effort="low", risk="low", confidence="medium" if close else "low",
+        validation=[f"Open the {kind}'s schedule settings in Fabric and count its schedules.",
+                    "After the change, check that its output is still as fresh as the people who use it need."],
+        rollback="Put the schedule back as it was.",
+        source="schedule analyzer (OE-011)", next_step=_open([w], f"Open the {kind}"),
+        affects=[w["item_id"]],
+        impact=impact.avoidable([w], ctx.usage, ctx.now, price=ctx.price,
+                                partial_reason="Which of the runs are redundant depends on whether the data changed "
+                                               "between them, and that isn't measured yet."))
+
+
 ANALYZERS = (duplicate_notebooks, near_duplicate_notebooks, repeated_copies, full_refreshes, notebooks_run_twice,
-             slow_code)
+             slow_code, overlapping_runs)

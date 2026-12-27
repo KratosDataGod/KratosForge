@@ -190,6 +190,8 @@ def _table(t: ModelTable, expression: str, about: dict[str, str] | None = None) 
     date_key = t.date_column if any(c == t.date_column and tmdl_type(d) == "dateTime" for c, d in t.columns) else None
     table = _set({"name": t.name}, description=_about(about.get("")), lineageTag=tag("table", t.entity),
                  dataCategory="Time" if date_key else None)  # a date table, with date_key as its key column
+    # One key column per table: a date table's date, else a dimension's surrogate key, which its facts join to.
+    key = date_key or (t.surrogate_key if t.is_dimension else None)
     measures = []
     if not t.is_dimension:
         measures.append(_set({"name": f"{t.name} rows"}, description=_about(f"Rows in {t.name}."),
@@ -207,7 +209,7 @@ def _table(t: ModelTable, expression: str, about: dict[str, str] | None = None) 
         if dtype is None:
             continue  # arrays, maps and structs, which Direct Lake can't read; reported by left_out
         columns.append(_set({"name": col}, description=_about(about.get(col)), dataType=dtype,
-                            isHidden=True if _hidden(t, col) else None, isKey=True if col == date_key else None,
+                            isHidden=True if _hidden(t, col) else None, isKey=True if col == key else None,
                             formatString="Short Date" if dtype == "dateTime" and delta_type.lower() == "date" else None,
                             lineageTag=tag("column", t.entity, col), summarizeBy="none", sourceColumn=col))
     # Measures before columns, as this model's files have always listed them.

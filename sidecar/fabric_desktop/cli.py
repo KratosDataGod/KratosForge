@@ -329,6 +329,10 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--search", default="", help="only blocks whose name, description or tags hold these words")
     p.add_argument("--category", default="", help="only this category (quality, keys, incremental, ...)")
     p.add_argument("--json", action="store_true", help="print the whole result as JSON")
+    p = fb_sub.add_parser("matrix", help="where each block's code runs: This PC, Microsoft Fabric, Databricks and "
+                                         "Snowflake (verified only where a recorded test run passed)")
+    p.add_argument("--json", action="store_true", help="print each platform's runtimes and notes as JSON")
+    p.add_argument("block", nargs="?", help="one block id (default: all)")
     p = fb_sub.add_parser("show", help="a block's parameters, inputs, outputs, limits and compatibility")
     p.add_argument("block", help="the block id, for example quality.required_fields")
     p = fb_sub.add_parser("generate", help="write a block's code for one engine from a configuration")
@@ -1257,6 +1261,21 @@ def _blocks(args: argparse.Namespace) -> int:
                 shown = ", ".join(f"{e} ({_compat_word(fb, b['compatibility'][e])})" for e in b["engines"])
                 print(f"{b['id']:<34} {b['name']}  [{shown}]")
             return 0
+        if args.blocks_command == "matrix":
+            if args.block:
+                print(json.dumps(fb.portability(args.block), indent=2))
+                return 0
+            rows = fb.matrix()
+            if args.json:
+                print(json.dumps(rows, indent=2))
+                return 0
+            plats = list(fb.PLATFORMS)
+            print(f"{'block':<34} " + " ".join(f"{fb.PLATFORMS[p]:<17}" for p in plats).rstrip())
+            for r in rows:
+                print(f"{r['id']:<34} " + " ".join(f"{r[p]:<17}" for p in plats).rstrip())
+            print("verified = a recorded test run passed there. unverified = the code is written for it but no run "
+                  "is recorded yet.")
+            return 0
         if args.blocks_command == "show":
             print(json.dumps(fb.describe(args.block), indent=2))
             return 0
@@ -1274,8 +1293,10 @@ def _blocks(args: argparse.Namespace) -> int:
             for a in library.list_assets(Path(args.folder), args.search):
                 flags = " ".join(f for f, on in (("favorite", a.get("favorite")), ("customized", a.get("customized")),
                                                  ("update available", a.get("upgrade_available")),
-                                                 ("untrusted", a.get("trusted") is False), ("damaged", a.get("damaged"))) if on)
-                print(f"{a['id']}  {a.get('name')}  v{a.get('version')}  {a.get('block') or ''}  {flags}".rstrip())
+                                                 ("untrusted", a.get("trusted") is False), ("damaged", a.get("damaged")),
+                                                 ("not read (listing size limit)", a.get("unread"))) if on)
+                version = f"v{a['version']}" if a.get("version") else ""
+                print("  ".join(str(x) for x in (a["id"], a.get("name"), version, a.get("block") or "", flags) if x))
             return 0
         if args.blocks_command == "verify":
             from .forge_blocks import verify as fv

@@ -74,11 +74,11 @@ def test_explain_output_is_put_back_as_it_was(spark, df):
     con.execute("SET explain_output = 'optimized_only'")
     try:
         _printed(df, True)
-        assert con.execute("SELECT current_setting('explain_output')").fetchone()[0].lower() == "optimized_only"
+        assert con.execute("SELECT current_setting('explain_output')").fetchall()[0][0].lower() == "optimized_only"
     finally:
         con.execute("SET explain_output = 'physical_only'")
     _printed(df, "cost")
-    assert con.execute("SELECT current_setting('explain_output')").fetchone()[0].lower() == "physical_only"
+    assert con.execute("SELECT current_setting('explain_output')").fetchall()[0][0].lower() == "physical_only"
 
 
 def test_codegen_is_refused_by_name(df):

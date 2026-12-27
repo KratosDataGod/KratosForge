@@ -36,7 +36,7 @@ function findRecord(platform, conn, who, params, items) {
   findLists.lists.delete(key);  // re-added last: the map's order is the order the lists were read
   findLists.lists.set(key, { platform, conn: { ...conn }, who, params: { ...params },
     items: (items || []).filter((t) => t?.name).map((t) => ({ name: String(t.name), kind: String(t.kind || ""),
-      type: String(t.table_type || t.volume_type || "") })),
+      type: String(t.table_type || t.volume_type || t.type || "") })),
     at: Date.now() });
   while (findLists.lists.size > FIND_LISTS_KEPT) findLists.lists.delete(findLists.lists.keys().next().value);
 }
@@ -152,7 +152,13 @@ async function findReadAgain(done) {
       const out = await rpc(method, { connection: l.conn.key, ...l.params, ...(l.platform === "snowflake" ? { after: "" } : {}) })
         .catch(() => ({ ok: false }));
       if (!out?.ok) { failed++; continue; }
-      findRecord(l.platform, l.conn, l.who, l.params, l.platform === "databricks" ? out.value : out.items);
+      let items = l.platform === "databricks" ? out.value : out.items;
+      // A Snowflake list read page by page comes back as its first page: the later pages read before are kept.
+      if (l.platform === "snowflake" && out.next) {
+        const fresh = new Set((items || []).map((t) => t.name));
+        items = [...(items || []), ...l.items.filter((t) => !fresh.has(t.name))];
+      }
+      findRecord(l.platform, l.conn, l.who, l.params, items);
     }
   } finally {
     findLists.reading = false;

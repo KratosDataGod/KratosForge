@@ -28,9 +28,13 @@ const sfConn = { id: "sf", platform: "snowflake", label: "acme", account: "acme-
 const PROFILES = () => ({ active: "team", profiles: [{ id: "team", name: "Team", kind: "hybrid", active: true, problems: [],
   connections: [{ ...sfConn, role: world.sfRole || "ANALYST" }] }],
 databricks_cli: { path: "", found: false, profiles: [] }, snowflake_cli: { path: "", found: false, default: null, connections: [] } });
-const sfObjects = (p) => ({ ok: true, schema: "snowflake-objects@1", role: "ANALYST", next: "", limit: 200,
-  items: (p.kind === "databases" ? ["SALES"] : p.kind === "schemas" ? ["RAW"] : p.kind === "tables" ? ["ORDERS", "LINEITEM"] : ["V_ORDERS"])
-    .map((name) => ({ name, kind: p.kind === "tables" ? "TABLE" : "" })) });
+function sfObjects(p) {
+  // world.paged: the tables come in two pages, the second after "More…".
+  const paged = world.paged && p.kind === "tables";
+  const names = p.kind === "databases" ? ["SALES"] : p.kind === "schemas" ? ["RAW"] : p.kind === "tables" ? (paged && p.after === "p2" ? ["PART_ORDERS"] : ["ORDERS", "LINEITEM"]) : ["V_ORDERS"];
+  return { ok: true, schema: "snowflake-objects@1", role: "ANALYST", next: paged && p.after !== "p2" ? "p2" : "", limit: 200,
+    items: names.map((name) => ({ name, kind: p.kind === "tables" ? "TABLE" : "" })) };
+}
 
 let app;
 let world = {};
@@ -254,6 +258,23 @@ test("Read lists again sends the same reads, keeps a list that fails, and finds 
   await page().waitForFunction(() => !findLists.reading);
   await page().waitForFunction(() => /couldn't be read again\. They keep what was read before\./.test(document.getElementById("announce").textContent));
   assert.ok((await rows()).some((r) => r.startsWith("main.sales.orders_daily")), "a failed read keeps the list");
+  await close();
+});
+
+test("Read lists again keeps the later pages of a Snowflake list read page by page", { skip }, async () => {
+  await page().evaluate(() => findLists.lists.clear());
+  world.paged = true;
+  await readSnowflake();
+  await page().locator(".sf-tree .sf-node-btn", { hasText: /^More…$/ }).first().click();
+  await page().locator(".sf-tree .sf-node-btn", { hasText: /^PART_ORDERS$/ }).waitFor();
+  await page().evaluate(() => go("home"));
+  await find("PART_ORDERS");
+  assert.ok((await rows()).some((r) => r.startsWith("SALES.RAW.PART_ORDERS")), "the second page is found");
+  app.calls.length = 0;
+  await page().locator("#palette .palette-foot button", { hasText: "Read lists again" }).click();
+  await page().waitForFunction(() => !findLists.reading && document.querySelector("#palette .palette-foot button")?.textContent === "Read lists again");
+  assert.ok(calls("snowflake_objects").every((p) => p.after === ""), "Read lists again reads each list's first page");
+  assert.ok((await rows()).some((r) => r.startsWith("SALES.RAW.PART_ORDERS")), "the second page read before is kept");
   await close();
 });
 

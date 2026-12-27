@@ -5,6 +5,7 @@ of the inner one, which was then never rewritten, and sqlglot writes that copy w
 
 from __future__ import annotations
 
+import gc
 import time
 
 import duckdb
@@ -40,13 +41,21 @@ def test_the_sql_grows_linearly_with_nesting(form: str) -> None:
 def test_the_time_to_rewrite_grows_linearly_with_nesting(form: str) -> None:
     # Each sample times 8 rewrites, so even depth 4 (6 to 15 ms a rewrite) spans several of Windows' 15.6 ms
     # thread_time ticks and never reads 0. Linear growth takes 4 to 6 times as long at four times the depth; the
-    # old growth took 4 to the 12th times as long. The 0.1 s added covers a loaded runner's noise.
+    # old growth took 4 to the 12th times as long. The 0.1 s added covers a loaded runner's noise. Collection is
+    # paused while it times: a full collection of a long test run's heap counts as this thread's CPU time, and
+    # landed more often in the longer depth-16 samples (8.6 times as long on CI; 10.5 here beside 10M objects).
     def took(depth: int) -> float:
         code = _nested(form, depth)
-        start = time.thread_time()
-        for _ in range(8):
-            sf.translate(code)
-        return time.thread_time() - start
+        collecting = gc.isenabled()
+        gc.disable()
+        try:
+            start = time.thread_time()
+            for _ in range(8):
+                sf.translate(code)
+            return time.thread_time() - start
+        finally:
+            if collecting:
+                gc.enable()
     four, sixteen = min(took(4) for _ in range(2)), min(took(16) for _ in range(2))
     assert sixteen < 8 * four + 0.1
 

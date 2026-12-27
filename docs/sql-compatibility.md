@@ -533,7 +533,8 @@ When a project runs T-SQL on this PC, `MERGE`, `UPDATE`, `DELETE` and `INSERT` o
 | --- | --- |
 | `MERGE` with `WHEN MATCHED`, `WHEN NOT MATCHED [BY TARGET]` and `WHEN NOT MATCHED BY SOURCE` | The same rows. The result is the number of rows inserted, updated and deleted, as `@@ROWCOUNT` would be |
 | A `MERGE` in which more than one source row would update or delete the same row | Refused with T-SQL's words, "The MERGE statement attempted to UPDATE or DELETE the same row more than once", and nothing changes. A source row that a `WHEN MATCHED ... AND` condition leaves out doesn't count, and source rows that are inserted can repeat. See [Local T-SQL MERGE](#local-t-sql-merge) |
-| `UPDATE t SET ... FROM dbo.a AS t JOIN dbo.b AS s ON ...` and `DELETE t FROM dbo.a AS t JOIN ...` | The table named in `FROM` is the one changed, and each inner join is a filter on it, so only the rows that join change |
+| `UPDATE t SET ... FROM dbo.a AS t JOIN dbo.b AS s ON ...` | The table named in `FROM` is the one changed, and each inner join is a filter on it, so only the rows that join change |
+| `DELETE t FROM dbo.a AS t JOIN ...`, or any `DELETE` with a second `FROM` | Refused by name, as a Fabric Warehouse doesn't take a `FROM` clause in `DELETE` ([DELETE (Transact-SQL)](https://learn.microsoft.com/sql/t-sql/statements/delete-transact-sql), read 2026-12-19), and nothing changes. Name the rows in the `WHERE` instead: `DELETE FROM dbo.a WHERE EXISTS (SELECT 1 FROM dbo.b WHERE b.id = dbo.a.id)` or `WHERE id IN (SELECT id FROM dbo.b)`. It ran here before (WR-1031) |
 | `UPDATE dbo.a SET ... FROM dbo.a JOIN dbo.b ON ...` | The `dbo.a` in `FROM` is the table being changed, not a second copy of it, so rows that don't join stay as they are |
 | `INSERT`, `UPDATE`, `DELETE` | The result is the number of rows changed |
 

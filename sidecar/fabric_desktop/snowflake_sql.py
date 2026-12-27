@@ -4761,7 +4761,25 @@ def _column_kind(kind: object) -> str:
         return _DATE_KIND
     if isinstance(kind, exp.DataType) and kind.this == exp.DataType.Type.ARRAY and not kind.expressions:
         return _ARRAY_KIND
+    shape = _decimal_shape(kind)
+    if shape is not None:  # WR-1171: NUMBER(p, s), so a branch beside a decimal keeps its scale
+        return f"NUMBER({shape[0]},{shape[1]})"
     return _OTHER_KIND
+
+
+def _decimal_shape(kind: object) -> tuple[int, int] | None:
+    """(precision, scale) of a DECIMAL type (NUMBER(p, s); NUMBER alone is NUMBER(38, 0)), else None."""
+    if not isinstance(kind, exp.DataType) or kind.this != exp.DataType.Type.DECIMAL:
+        return None
+    params = [e.name for e in kind.expressions]
+    if not all(p.isdigit() for p in params) or len(params) > 2:
+        return None
+    precision = int(params[0]) if params else 38
+    return precision, int(params[1]) if len(params) == 2 else 0
+
+
+_NUMBER_KIND = re.compile(r"NUMBER\((\d+),(\d+)\)")
+_DECIMAL_TEXT = re.compile(r"DECIMAL\((\d+),\s*(\d+)\)")
 
 
 def _refuse_number_date_forms(statement: exp.Expression) -> None:
@@ -4826,11 +4844,85 @@ def _mark_column_kinds(statement: exp.Expression, tables: Tables) -> None:
                     column.meta[_COLUMN_KIND] = kind
                 elif kind == _DATE_KIND and column.type is None:
                     column.type = exp.DataType.build("DATE")  # WR-1074: _plainly_a_date reads it
+                elif kind and (number := _NUMBER_KIND.fullmatch(kind)):
+                    column.meta[_NUMBER_SHAPE] = (int(number[1]), int(number[2]))  # WR-1171
 
 
 # WR-1075: the cap keeps index + 1 inside BIGINT; an index at or past it is past every array's end, as in
 # Snowflake, so it reads NULL either way.
 _INDEX_CAP = 2**61
+
+
+_NUMBER_SHAPE = "sf_number_shape"
+
+
+def _number_shape_of(node: exp.Expression) -> tuple[int, int] | None:
+    """(precision, scale) of a NUMBER value it is plain to see: a NUMBER column of a known table, a cast to
+    NUMBER(p, s), or a number literal (1.25 is NUMBER(3, 2)); else None."""
+    while isinstance(node, exp.Paren):
+        node = node.this
+    if isinstance(node, exp.Column):
+        return node.meta.get(_NUMBER_SHAPE)
+    if isinstance(node, (exp.Cast, exp.TryCast)):
+        return _decimal_shape(node.to)
+    if isinstance(node, (exp.Add, exp.Sub, exp.Mul)):  # Snowflake's rules for + - * of NUMBERs, to 38 digits
+        left, right = _number_shape_of(node.this), _number_shape_of(node.expression)
+        if left is None or right is None:
+            return None
+        if isinstance(node, exp.Mul):
+            return min(left[0] + right[0], 38), min(left[1] + right[1], 37)
+        scale = max(left[1], right[1])
+        return min(max(left[0] - left[1], right[0] - right[1]) + scale + 1, 38), scale
+    if isinstance(node, exp.Neg):
+        node = node.this
+    if isinstance(node, exp.Literal) and not node.is_string and node.name.replace(".", "", 1).isdigit():
+        whole, _, fraction = node.name.partition(".")
+        return max(len(whole.lstrip("0")) + len(fraction), 1), len(fraction)
+    return None
+
+
+def _branches(node: exp.Expression) -> list[exp.Expression]:
+    if isinstance(node, (exp.Coalesce, exp.Greatest, exp.Least)):
+        return [node.this, *node.expressions]
+    if isinstance(node, exp.If):
+        return [v for v in (node.args.get("true"), node.args.get("false")) if isinstance(v, exp.Expression)]
+    if isinstance(node, exp.Case):
+        return [i.args["true"] for i in node.args.get("ifs") or []] + (
+            [node.args["default"]] if isinstance(node.args.get("default"), exp.Expression) else [])
+    return []
+
+
+def _widen_to_scale(values: list[exp.Expression]) -> None:
+    """Each of ``values`` whose NUMBER type can't hold the largest scale among them beside its whole digits in
+    38 digits (NUMBER(38, 0) beside 1.25) is cast to NUMBER(38, that scale) first."""
+    shapes = [_number_shape_of(v) for v in values]
+    scale = max((s for _, s in filter(None, shapes)), default=0)
+    if scale == 0:
+        return
+    for value, shape in zip(values, shapes, strict=True):
+        if shape is not None and shape[0] - shape[1] + scale > 38:
+            holder = exp.Null()
+            value.replace(holder)
+            holder.replace(exp.Cast(this=value, to=exp.DataType.build(f"DECIMAL(38, {scale})")))
+
+
+def _common_number_scale(statement: exp.Expression) -> None:
+    """WR-1171: Snowflake gives the branches of CASE, IFF, COALESCE, NVL, GREATEST and LEAST, and the columns of
+    a UNION, INTERSECT or MINUS, one NUMBER type that keeps the largest scale. DuckDB's common type of
+    DECIMAL(38, 0) (a plain NUMBER column) and DECIMAL(10, 2) has no room for the scale, so it rounded the decimal
+    to a whole number (COALESCE(k, d) gave 1 for 1.25). Such a branch is cast to NUMBER(38, scale) first."""
+    branched: list[exp.Expression] = list(statement.find_all(exp.Coalesce, exp.Greatest, exp.Least, exp.If, exp.Case))
+    for node in branched:
+        _widen_to_scale(_branches(node))
+    for operation in list(statement.find_all(exp.SetOperation)):
+        if not isinstance(operation.parent, exp.SetOperation):
+            leaves = _set_leaves(operation)
+            widths = {len(leaf.expressions) for leaf in leaves}
+            if len(widths) != 1 or any(isinstance(e, exp.Star) for leaf in leaves for e in leaf.expressions):
+                continue
+            for i in range(widths.pop()):
+                _widen_to_scale([leaf.expressions[i].this if isinstance(leaf.expressions[i], exp.Alias)
+                                 else leaf.expressions[i] for leaf in leaves])
 
 
 def _rewrite_kind_brackets(statement: exp.Expression) -> None:
@@ -4889,6 +4981,15 @@ def _track_tables(statement: exp.Expression, tables: dict[tuple[str, str], tuple
                 tables.pop(key, None)
 
 
+def _catalog_kind(data_type: str) -> str:
+    """A column's kind from DuckDB's catalog type: ZONED for TIMESTAMP WITH TIME ZONE, NUMBER(p,s) for a DECIMAL
+    (WR-1171), else OTHER."""
+    if data_type == "TIMESTAMP WITH TIME ZONE":
+        return _ZONED_KIND
+    decimal = _DECIMAL_TEXT.fullmatch(data_type)
+    return f"NUMBER({decimal[1]},{decimal[2]})" if decimal else _OTHER_KIND
+
+
 def session_tables(con: Any, made: Tables | None = None) -> dict[tuple[str, str], tuple[tuple[str, str], ...]]:
     """SFX-074: the session's tables, from DuckDB's catalog (the session's database and its temporary
     tables, which hide one of the same name). A TIMESTAMPTZ column is TIMESTAMP_TZ or TIMESTAMP_LTZ as ``made``
@@ -4901,7 +5002,7 @@ def session_tables(con: Any, made: Tables | None = None) -> dict[tuple[str, str]
     by_database: tuple[dict[tuple[str, str], list[tuple[str, str]]], ...] = ({}, {})
     for temporary, schema, table, column, kind in rows:
         by_database[bool(temporary)].setdefault((str(schema).lower(), str(table).lower()), []).append(
-            (str(column).lower(), _ZONED_KIND if str(kind) == "TIMESTAMP WITH TIME ZONE" else _OTHER_KIND))
+            (str(column).lower(), _catalog_kind(str(kind))))
     found = {**by_database[0], **by_database[1]}
     tables: dict[tuple[str, str], tuple[tuple[str, str], ...]] = {}
     for key, columns in found.items():
@@ -5873,6 +5974,7 @@ def _statement(n: int, statement: exp.Expression, tables: Tables | None = None) 
         _refuse_written_lambda_names(tree)
         _refuse_number_date_forms(tree)
         _mark_column_kinds(tree, tables or {})
+        _common_number_scale(tree)
         _rewrite_kind_brackets(tree)
         as_text = list(tree.find_all(*_TEXT_NODES))
         _mark_result_names(tree)

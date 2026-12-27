@@ -1,6 +1,10 @@
 """Fuzz round 8 (/mnt/project-files/fuzz/round8-snowflake.md): NUMBER values that DuckDB widened, rounded or
 turned to floating point where Snowflake keeps a fixed-point NUMBER.
 
+WR-1171: a NUMBER(38, 0) value (a plain NUMBER column) beside a decimal in CASE, IFF, COALESCE, NVL, GREATEST,
+LEAST or a UNION keeps the decimal's scale. DuckDB's common type of DECIMAL(38, 0) and DECIMAL(10, 2) has no
+room for it, so COALESCE(k, d) gave 1 for 1.25.
+
 WR-1174: FLOOR and CEIL keep their input's type. DuckDB's FLOOR of a whole number is a DOUBLE, so
 FLOOR(9007199254740993) lost its last digit and arithmetic after it went floating point."""
 
@@ -64,3 +68,40 @@ def test_nested_floor_grows_linearly() -> None:
             sf.translate(f"SELECT {code} FROM t")
         return time.thread_time() - start
     assert min(took(16) for _ in range(2)) < 8 * min(took(4) for _ in range(2)) + 0.1
+
+
+_TABLE = "CREATE TEMP TABLE t (n NUMBER, d NUMBER(10,2), k NUMBER(38,0), i INT); INSERT INTO t VALUES (5, 1.25, NULL, 7);"
+
+
+@pytest.fixture(scope="module")
+def table() -> tuple[duckdb.DuckDBPyConnection, dict]:
+    con = duckdb.connect()
+    snowflake_udf.register(con)
+    made = sf.translate(_TABLE)
+    con.execute(made.duckdb_sql)
+    return con, dict(made.tables)
+
+
+@pytest.mark.parametrize("code, want", [
+    ("SELECT COALESCE(k, d) FROM t", [Decimal("1.25")]),
+    ("SELECT NVL(k, d) FROM t", [Decimal("1.25")]),
+    ("SELECT IFF(n > 9, n, d) FROM t", [Decimal("1.25")]),
+    ("SELECT CASE WHEN n > 9 THEN n ELSE d END FROM t", [Decimal("1.25")]),
+    ("SELECT LEAST(n, d) FROM t", [Decimal("1.25")]),
+    ("SELECT d FROM t UNION ALL SELECT n FROM t", [Decimal("1.25"), Decimal("5.00")]),
+    ("SELECT MAX(x) FROM (SELECT n x FROM t UNION ALL SELECT d * 10 FROM t)", [Decimal("12.50")]),
+    ("SELECT IFF(1 > 2, CAST(10.39 AS NUMBER(38,0)), 10.965)", [Decimal("10.965")]),
+    ("SELECT GREATEST(CAST(1 AS NUMBER(38,0)), 1.25)", [Decimal("1.25")]),
+    ("SELECT COALESCE(n, k) FROM t", [Decimal("5")]),  # no scale: left as it is
+    ("SELECT COALESCE(i, d) FROM t", [Decimal("7.00")]),
+])
+def test_a_whole_number_beside_a_decimal_keeps_the_scale(table, code: str, want: list[object]) -> None:
+    con, tables = table
+    translation = sf.translate(code, tables=tables)
+    assert translation.runnable, translation.first_refusal()
+    assert [row[0] for row in con.execute(translation.duckdb_sql).fetchall()] == want
+
+
+def test_the_session_catalog_gives_number_kinds(table) -> None:
+    con, _ = table
+    assert dict(sf.session_tables(con)[("main", "t")])["d"] == "NUMBER(10,2)"

@@ -83,17 +83,24 @@ python -m fabric_desktop.commercial check     # validate the catalog
 The matrix started from the product owner's Product Edition Manager concept (2026-12-11), with
 one change he asked for: training is part of the free edition.
 
+Two changes from the persona audit (PF-23, 2026-12-27). First, a capability at Concept is in no edition:
+it lists where it is meant to go under `planned_editions`, and Compare shows it apart as planned.
+Second, Workspace assessment (FEA) moved from Enterprise to Team and up, so Team has a built reason
+to buy. Academy Plus has nothing built of its own yet, because its certificates and coaching are both
+concepts. It is a known gap until one of them is built or the product owner decides how Academy Plus
+is shown before then.
+
 ## 4. The feature registry
 
 Each capability in `catalog.json` has a stable id (`family.area.capability`, for example
 `enterprise.capacity.f64_elimination`) and: name, description, family, category, platforms,
-status (implemented, partial, planned), readiness class, editions, always_available, inventory
+status (implemented, partial, planned), readiness class, editions (or planned_editions for a concept), always_available, inventory
 FEAT- ids, source paths, dependencies, owning lane, value proposition, docs, optional trial days and
 usage limits, and readiness evidence.
 
 `catalog.validate` refuses, among other things: an unknown family or edition, a duplicate id, a
 price that is not a hypothesis, a planned capability claiming Preview, an always_available
-capability missing from any edition, and a sellable readiness class without evidence.
+capability missing from any edition, a concept in an edition, and a sellable readiness class without evidence.
 
 ## 5. Entitlement architecture
 

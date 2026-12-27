@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import datetime as dt
+import itertools
 import json
 from pathlib import Path
 
@@ -71,7 +72,7 @@ def test_training_is_free():
     not_training = {"academy.enterprise.learning_dashboard", "academy.certificates.completion", "academy.coaching.sessions"}
     for feature in cat.load().features:
         if feature.family == "academy" and feature.id not in not_training:
-            assert "community" in feature.editions, feature.id
+            assert "community" in (*feature.editions, *feature.planned_editions), feature.id
 
 
 def test_chris_concept_mockup_rows_are_in_the_registry():
@@ -92,10 +93,36 @@ def test_nothing_is_sold_as_ready_yet():
     assert not [f.id for f in cat.load().features if f.readiness in sellable]
 
 
-def test_academy_plus_sells_certificates_and_coaching():
+def test_academy_plus_is_planned_as_certificates_and_coaching():
     catalog = cat.load()
-    own = {f.id for f in catalog.features if "academy_plus" in f.editions and "community" not in f.editions}
+    own = {f.id for f in catalog.features if "academy_plus" in f.planned_editions and "community" not in f.planned_editions}
     assert own == {"academy.certificates.completion", "academy.coaching.sessions"}
+
+
+# PF-23 (persona audit 2026-12-27): before any paid edition is shown, no edition may offer a capability that
+# isn't at least Preview-built, and each paid edition needs at least one built reason to buy it.
+PAID_LADDER = ["community", "academy_plus", "professional", "team", "enterprise"]
+# Academy Plus has nothing built of its own yet: its certificates and coaching are concepts. It stays a
+# known gap until one is built, or Chris decides how Academy Plus is shown before then.
+NO_BUILT_REASON_YET = {"academy_plus"}
+
+
+def test_no_edition_offers_a_concept():
+    catalog = cat.load()
+    assert not [f.id for f in catalog.features if f.readiness == "concept" and f.editions]
+    assert catalog.compare("community", "team")["planned"], "concepts still show apart as planned"
+    assert not [f for fam in catalog.compare("community", "team")["adds"].values() for f in fam if f["readiness"] == "concept"]
+
+
+def test_each_paid_edition_has_a_built_reason_to_buy():
+    catalog = cat.load()
+    for lower, edition in itertools.pairwise(PAID_LADDER):
+        built = [f.id for f in catalog.features if edition in f.editions and lower not in f.editions
+                 and f.implemented and f.readiness not in ("concept", "experimental")]
+        if edition in NO_BUILT_REASON_YET:
+            assert not built, f"{edition} now has a built reason to buy: drop it from NO_BUILT_REASON_YET"
+        else:
+            assert built, f"{edition} offers nothing built over {lower}"
 
 
 def test_every_price_is_a_hypothesis():
@@ -134,6 +161,11 @@ def test_founding_forger_is_an_attribute_not_a_rank():
     (lambda d: d["features"][0].update(owner=""), "owning lane"),
     (lambda d: d["features"][0].update(trial=365), "1 to 90 days"),
     (lambda d: d["features"][0].update(depends_on=["platform.none.here"]), "depends on unknown"),
+    (lambda d: next(f for f in d["features"] if f["readiness"] == "concept").update(editions=["enterprise"]),
+     "concept capability can't be in an edition"),
+    (lambda d: d["features"][0].update(planned_editions=["team"]), "only a concept capability has planned_editions"),
+    (lambda d: next(f for f in d["features"] if f["readiness"] == "concept").update(planned_editions=["gold"]),
+     "unknown edition 'gold'"),
 ])
 def test_validate_refuses(change, message):
     data = raw()

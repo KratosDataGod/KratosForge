@@ -77,6 +77,7 @@ test("Compare lists what an edition adds over another, with proposed prices", { 
   await box().getByLabel("to", { exact: true }).selectOption("team");
   await box().getByText(/Team: \$2,499 a year, proposed/).waitFor();
   assert.match(await box().textContent(), /Central savings tracking/);
+  assert.match(await box().locator("#editions-planned").textContent(), /^Planned for Team once built, and not part of any edition yet: .*Shared team assets/);
   await box().getByLabel("From", { exact: true }).selectOption("enterprise");
   await box().getByText("Team adds nothing over Enterprise.").waitFor();
   assert.strictEqual(await page().evaluate(() => document.activeElement.id), "editions-from", "focus stays on From");

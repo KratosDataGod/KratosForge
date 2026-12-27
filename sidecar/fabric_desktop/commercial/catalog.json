@@ -1,6 +1,6 @@
 {
  "schema_version": 1,
- "catalog_version": "2026.12.11-2",
+ "catalog_version": "2026.12.27-1",
  "about": "KratosForge commercial catalog: product families, editions, plans and the commercial feature registry. Data, not code: change packaging here, never in the app. Every price is a hypothesis until the product owner approves it. Each feature lists the FEAT- ids of docs/product/FEATURE_INVENTORY.json that implement it; the inventory stays the evidence source.",
  "operating_mode": "community_preview",
  "commercial_mode_approval": null,
@@ -120,7 +120,7 @@
     "included": 1,
     "per_seat": false
    },
-   "note": "Training stays free in every edition. Academy Plus adds completion certificates and coaching sessions (Chris, 2026-12-11)."
+   "note": "Training stays free in every edition. Academy Plus is planned to add completion certificates and coaching sessions (Chris, 2026-12-11); it isn't offered until one of them is built."
   },
   {
    "id": "professional",
@@ -688,7 +688,8 @@
    ],
    "status": "planned",
    "readiness": "concept",
-   "editions": [
+   "editions": [],
+   "planned_editions": [
     "community",
     "academy_plus",
     "professional",
@@ -803,7 +804,8 @@
    ],
    "status": "planned",
    "readiness": "concept",
-   "editions": [
+   "editions": [],
+   "planned_editions": [
     "community",
     "academy_plus",
     "professional",
@@ -892,7 +894,8 @@
    ],
    "status": "planned",
    "readiness": "concept",
-   "editions": [
+   "editions": [],
+   "planned_editions": [
     "team",
     "enterprise"
    ],
@@ -915,7 +918,8 @@
    ],
    "status": "planned",
    "readiness": "concept",
-   "editions": [
+   "editions": [],
+   "planned_editions": [
     "academy_plus",
     "professional",
     "team",
@@ -940,7 +944,8 @@
    "platforms": [],
    "status": "planned",
    "readiness": "concept",
-   "editions": [
+   "editions": [],
+   "planned_editions": [
     "academy_plus",
     "professional",
     "team",
@@ -1072,7 +1077,8 @@
    ],
    "status": "planned",
    "readiness": "concept",
-   "editions": [
+   "editions": [],
+   "planned_editions": [
     "professional",
     "team",
     "enterprise"
@@ -1788,7 +1794,8 @@
    ],
    "status": "planned",
    "readiness": "concept",
-   "editions": [
+   "editions": [],
+   "planned_editions": [
     "community",
     "academy_plus",
     "professional",
@@ -1843,7 +1850,8 @@
    ],
    "status": "planned",
    "readiness": "concept",
-   "editions": [
+   "editions": [],
+   "planned_editions": [
     "team",
     "enterprise"
    ],
@@ -1949,6 +1957,7 @@
    "status": "implemented",
    "readiness": "community_preview",
    "editions": [
+    "team",
     "enterprise"
    ],
    "always_available": false,
@@ -2141,7 +2150,8 @@
    ],
    "status": "planned",
    "readiness": "concept",
-   "editions": [
+   "editions": [],
+   "planned_editions": [
     "enterprise"
    ],
    "always_available": false,
@@ -2189,7 +2199,8 @@
    ],
    "status": "planned",
    "readiness": "concept",
-   "editions": [
+   "editions": [],
+   "planned_editions": [
     "enterprise"
    ],
    "always_available": false,
@@ -2211,7 +2222,8 @@
    ],
    "status": "planned",
    "readiness": "concept",
-   "editions": [
+   "editions": [],
+   "planned_editions": [
     "enterprise"
    ],
    "always_available": false,
@@ -2233,7 +2245,8 @@
    ],
    "status": "planned",
    "readiness": "concept",
-   "editions": [
+   "editions": [],
+   "planned_editions": [
     "team",
     "enterprise"
    ],
@@ -2256,7 +2269,8 @@
    ],
    "status": "planned",
    "readiness": "concept",
-   "editions": [
+   "editions": [],
+   "planned_editions": [
     "community",
     "academy_plus",
     "professional",
@@ -2282,7 +2296,8 @@
    ],
    "status": "planned",
    "readiness": "concept",
-   "editions": [
+   "editions": [],
+   "planned_editions": [
     "professional",
     "team",
     "enterprise"
@@ -2306,7 +2321,8 @@
    ],
    "status": "planned",
    "readiness": "concept",
-   "editions": [
+   "editions": [],
+   "planned_editions": [
     "community",
     "academy_plus",
     "professional",
@@ -2332,7 +2348,8 @@
    ],
    "status": "planned",
    "readiness": "concept",
-   "editions": [
+   "editions": [],
+   "planned_editions": [
     "enterprise"
    ],
    "always_available": false,

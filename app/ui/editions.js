@@ -204,7 +204,10 @@ async function editionsCompareCard(editions, refresh) {
       h("label", { for: "editions-to", class: "muted-text small" }, "to"), select("to")),
     out.error ? null : h("p", { class: "muted-text small" },
       `${out.current.name}: ${editionPrice(out.current)}. ${out.other.name}: ${editionPrice(out.other)}. Learning is free in every edition.`),
-    body);
+    body,
+    // Concepts are never part of an edition (PF-23): they show apart, so nobody reads them as on offer.
+    out.error || !(out.planned || []).length ? null : h("p", { class: "muted-text small", id: "editions-planned" },
+      `Planned for ${out.other.name} once built, and not part of any edition yet: ${out.planned.map((f) => f.name).join(", ")}.`));
 }
 
 // The product owner's matrix: only when the engine runs in Development Mode (an environment variable,

@@ -144,8 +144,8 @@
       "thread": "Build Forge Blocks quality checks",
       "workstream": "devex",
       "blocks": [{"first": "WR-1290", "last": "WR-1299"}],
-      "next": "WR-1291",
-      "note": "Granted 2026-12-27 by the Orchestrator. WR-1290 = a local pipeline run says how many of its activities ran for real and names the mocked ones."
+      "next": "WR-1292",
+      "note": "Granted 2026-12-27 by the Orchestrator. WR-1290 = a local pipeline run says how many of its activities ran for real and names the mocked ones. WR-1291 = a mock for a parent's step no longer refuses a child pipeline."
     }
   ],
   "exceptions": [

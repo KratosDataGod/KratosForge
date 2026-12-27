@@ -34,7 +34,7 @@ test("a workspace without a capacity is listed, marked and can't be chosen", { s
   assert.deepStrictEqual(await option("ws-none"), { text: "Team Sandbox (no capacity)", disabled: true });
   assert.deepStrictEqual(await option("ws-cap"), { text: "Sales Dev", disabled: false }, "a workspace on a capacity is listed as before");
   assert.strictEqual(await dialog().locator("select").inputValue(), "ws-cap", "the first workspace that can hold one is chosen");
-  await dialog().getByText("Workspaces marked (no capacity) can't hold a lakehouse until a Fabric capacity is assigned to them.").waitFor();
+  await dialog().getByText("Workspaces marked (no capacity) can't hold a lakehouse yet. Pick another, or assign a capacity to that workspace in Fabric.").waitFor();
   await dialog().getByRole("button", { name: "Next" }).click();
   await dialog().getByText("Name (created in Sales Dev with schemas enabled)").waitFor();  // the name comes next, for Sales Dev
   await dialog().getByRole("button", { name: "Cancel" }).click();

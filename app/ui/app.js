@@ -2252,7 +2252,7 @@ function pickWorkspace(workspaces, { title = "Choose a workspace", selected = nu
     const none = !workspaces.some(usable);
     const capacityNote = workspaces.every(usable) ? null : h("p", { class: "text muted-text" }, none
       ? "None of your workspaces is on a Fabric capacity, so a lakehouse can't be created yet. Assign a capacity to a workspace in Fabric, then try again."
-      : "Workspaces marked (no capacity) can't hold a lakehouse until a Fabric capacity is assigned to them.");
+      : "Workspaces marked (no capacity) can't hold a lakehouse yet. Pick another, or assign a capacity to that workspace in Fabric.");
     const next = btn(okLabel, null, () => { resolve(workspaces.find((w) => w.id === select.value && usable(w)) || null); closeDialog(); }, "tool primary");
     if (none) next.disabled = true;
     showDialog(title, h("div", {}, note ? h("p", { class: "text" }, note) : null, h("label", { class: "field" }, "Workspace", select), capacityNote), [

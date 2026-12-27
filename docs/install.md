@@ -110,6 +110,16 @@ These prove where a file came from; they don't replace code signing, which is st
 | `%USERPROFILE%\KratosForge\metadata` | The default folder for a new metadata project. You can pick another, outside OneDrive, and you should keep it in Git. Earlier versions used `Documents\FabricDesktop\metadata`, and a project still there in OneDrive is copied here on first use ([Files in OneDrive](troubleshooting.md#files-in-onedrive)). |
 | `%USERPROFILE%\KratosForge\Exports` | Exports, only when Windows has moved Downloads into OneDrive. Otherwise they go to Downloads. |
 
+## Use the command line
+
+Some tasks are commands rather than screens, such as `fabric-desktop pipeline schedule` and `fabric-desktop clean-local`. On a PC with the app, run them with the engine the app installed, from PowerShell:
+
+```powershell
+& "$env:LOCALAPPDATA\FabricDesktop\engine\python.exe" -P -m fabric_desktop.cli --help
+```
+
+Put the command after `fabric_desktop.cli` in place of `--help`, for example `... fabric_desktop.cli clean-local`. Each command takes `--help` too. Where these pages write `fabric-desktop <command>`, this is how to run it on a PC. In a CI pipeline, install the engine with pip and call the `fabric-desktop` command instead ([Project checks in your CI pipeline](ci.md)).
+
 ## Uninstall
 
 1. If you added schedules on this PC, remove them in **Monitor > KratosForge > Schedules** first, or let the script below remove them. They live in Windows Task Scheduler under the `FabricDesktop` folder.

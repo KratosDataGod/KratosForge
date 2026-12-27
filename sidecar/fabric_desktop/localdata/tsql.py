@@ -1272,6 +1272,9 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
     for node, info in reversed(pairs):  # WR-275, inner first, before a rewrite around a value copies it
         if _text_or_number_date(node, info):
             done.add(id(node))
+    for node, info in reversed(pairs):  # WR-1039: a decimal's cut to an integer, before arithmetic around it copies it
+        if isinstance(node, (exp.Cast, exp.TryCast)) and id(node) not in done:
+            _cut_decimal(node, info)
     # Decimal arithmetic first, and inner before outer: a rewrite copies its operands, which by then carry theirs.
     for node, info in reversed(pairs):
         if isinstance(node, tuple(_DECIMAL_OPS)) and (sides := _decimal_operands(info)) is not None:
@@ -1338,7 +1341,7 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
                 # WR-748: language-elements/modulo-transact-sql takes integers, money and numeric only
                 raise ValueError(_NOT_YET + _MODULO_FLOAT)
             _float_columns_stop(node, info)
-            if _is(info.this.type, _NUMBERS) and _is(info.expression.type, _NUMBERS):
+            if _numeric(info.this) and _numeric(info.expression):
                 _by_zero(node, "%")
         elif isinstance(node, exp.Round):
             _round_keeps_type(node, info)
@@ -2282,6 +2285,14 @@ def _tsql_number(node: exp.Expression) -> tuple[int, int, bool] | None:
     ``SUM`` or ``AVG`` of a decimal as its argument, so those are worked out here by T-SQL's rules."""
     if isinstance(node, (exp.Paren, exp.Neg)):
         return _tsql_number(node.this)
+    if isinstance(node, (exp.Ceil, exp.Floor, exp.Round)) and not node.args.get("decimals" if isinstance(
+            node, (exp.Ceil, exp.Floor)) else "truncate"):
+        # WR-1039: CEILING, FLOOR and ROUND give their argument's type (functions/ceiling-transact-sql,
+        # floor-transact-sql, round-transact-sql); CEILING and FLOOR of a decimal have no places left
+        inner = _tsql_number(node.this)
+        if inner is not None and not isinstance(node, exp.Round):
+            return inner[0], 0, inner[2]
+        return inner
     if isinstance(node, exp.Literal) and node.is_number:
         text = node.name.lstrip("-+")
         if "e" in text.lower():
@@ -2544,11 +2555,31 @@ def _empty_text(node: exp.Expression, source: exp.DataType | None) -> None:
     node.set("this", _once([value], build))
 
 
+def _numeric(typed: exp.Expression) -> bool:
+    """Whether ``typed`` is a number: by sqlglot's type, or by T-SQL's rules where sqlglot can't tell (WR-1039:
+    sqlglot types CEILING and FLOOR of a decimal, and arithmetic on them, as unknown)."""
+    return _is(typed.type, _NUMBERS) or _tsql_number(typed) is not None
+
+
+def _cut_decimal(node: exp.Expression, info: exp.Expression) -> bool:
+    """WR-1039: ``CAST(x AS INT)`` of a decimal cut toward zero before the decimal arithmetic around it copies it
+    (``CAST(w AS INT) * w`` of a decimal(28,10) 99.5 multiplied 100 by it), and whether it was."""
+    to = node.args.get("to")
+    if not (isinstance(to, exp.DataType) and to.this in _INTEGERS - {exp.DataType.Type.BIT}):
+        return False
+    number = _tsql_number(info.this)
+    if number is None or not number[2]:
+        return False
+    node.set("this", exp.Trunc(this=node.this))
+    node.meta["kf_cut"] = True
+    return True
+
+
 def _truncated(node: exp.Expression, source: exp.DataType | None) -> None:
     """``CAST(3.7 AS INT)`` is 3 in T-SQL, which cuts a decimal or float toward zero on the way to an
     integer type; DuckDB rounds it to 4. TRUNC first, so -3.7 is -3 as well."""
     to = node.args.get("to")
-    if not (isinstance(to, exp.DataType) and to.this in _INTEGERS - {exp.DataType.Type.BIT}):
+    if not (isinstance(to, exp.DataType) and to.this in _INTEGERS - {exp.DataType.Type.BIT}) or node.meta.get("kf_cut"):
         return
     if _is(source, _NUMBERS - _INTEGERS):
         node.set("this", exp.Trunc(this=node.this))

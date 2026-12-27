@@ -72,19 +72,19 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | `ASIN` | Runs | 2 value checks |
 | `ATAN` | Runs | 5 value checks |
 | `ATN2` | Runs | 1 value check |
-| `CEILING` | Runs | 3 value checks |
+| `CEILING` | Runs | 7 value checks |
 | `COS` | Runs | 1 value check |
 | `COT` | Runs | 1 value check |
 | `DEGREES` | Runs | 4 value checks |
 | `EXP` | Runs | 1 value check |
-| `FLOOR` | Runs | 3 value checks |
+| `FLOOR` | Runs | 4 value checks |
 | `LOG` | Runs | 1 value check |
 | `LOG10` | Runs | 1 value check |
 | `PI` | Runs | 2 value checks |
 | `POWER` | Runs | 7 value checks |
 | `RADIANS` | Runs | 2 value checks |
 | `RAND` | Runs | 1 value check |
-| `ROUND` | Runs | 4 value checks |
+| `ROUND` | Runs | 5 value checks |
 | `SIGN` | Runs | 1 value check |
 | `SIN` | Runs | 1 value check |
 | `SQRT` | Runs | 1 value check |
@@ -125,7 +125,7 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 
 | Function | Status | Note |
 | --- | --- | --- |
-| `CAST` | Runs | 72 value checks |
+| `CAST` | Runs | 79 value checks |
 | `CONVERT` | Runs | 42 value checks |
 | `PARSE` | Runs | 1 value check |
 | `TRY_CAST` | Runs | 3 value checks |

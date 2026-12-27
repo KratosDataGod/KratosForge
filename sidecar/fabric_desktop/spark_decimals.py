@@ -406,7 +406,7 @@ def spark_decimal_types(statement: exp.Expr, conn: Any, ansi: bool = False) -> e
     from .spark_builtins_sql import WINDOW_STRUCT, window_time_types
     statement = interval_quantiles(statement, conn)
     if any(n.meta.get(WINDOW_STRUCT) for n in statement.find_all(exp.Struct)):
-        statement = window_time_types(statement, _schema(conn))
+        statement = window_time_types(statement, _schema(conn))  # type: ignore[arg-type]  # Expr is Expression here
     targets = _targets(statement)
     if not targets or _too_nested(targets):
         return statement
@@ -644,7 +644,7 @@ DAY_INTERVAL = "kf_day_interval"
 
 def _is_date(node: exp.Expr, annotated: dict[int, exp.Expr]) -> bool:
     from .sql import _known_date
-    if _known_date(node):
+    if _known_date(node):  # type: ignore[arg-type]  # sql's helper is typed for Expression, the same nodes
         return True
     while isinstance(node, exp.Paren):
         node = node.this
@@ -658,7 +658,7 @@ def _spark_cast_operand(node: exp.Expr) -> bool:
     array = node.parent
     call = array.parent if isinstance(array, exp.Array) else None
     lam = call.args.get("expression") if isinstance(call, exp.Transform) and call.this is array else None
-    return (isinstance(lam, exp.Lambda) and len(array.expressions) == 1
+    return (isinstance(lam, exp.Lambda) and isinstance(array, exp.Array) and len(array.expressions) == 1
             and any(i.name.startswith(("=", "kf_")) for i in lam.expressions))
 
 

@@ -1502,28 +1502,26 @@ def window_time_types(statement: exp.Expression, schema: Any) -> exp.Expression:
         return statement
     from sqlglot.optimizer.annotate_types import annotate_types
     from sqlglot.optimizer.qualify import qualify
-    times: dict[int, exp.Expression] = {}
+    times: dict[int, exp.Struct] = {}
     for i, window in enumerate(windows):
         cast_in = next((c for c in window.find_all(exp.Cast, exp.TryCast)
                         if c.to.is_type(exp.DataType.Type.TIMESTAMPTZ) and not isinstance(c.this, exp.Literal)), None)
         if cast_in is None:
             continue
-        cast_in.this.meta[WINDOW_STRUCT] = i
+        cast_in.this.meta[_WINDOW_TIME] = i
         times[i] = window
     try:
         copy = qualify(statement.copy(), schema=schema, dialect="duckdb", validate_qualify_columns=False,
                        quote_identifiers=False, identify=False, expand_stars=False)
         annotate_types(copy, schema=schema, dialect="duckdb")
-        typed = {n.meta[WINDOW_STRUCT]: n.type for n in copy.walk()
-                 if isinstance(n.meta.get(WINDOW_STRUCT), int) and not isinstance(n, exp.Struct)}
+        typed = {n.meta[_WINDOW_TIME]: n.type for n in copy.walk() if _WINDOW_TIME in n.meta}
     except Exception as exc:  # noqa: BLE001 - a type fix only: the windows keep TIMESTAMP; logged
         log.info("Spark window types not applied: %s: %s", type(exc).__name__, exc)
         typed = {}
     finally:
         for window in windows:
             for node in window.walk():
-                if isinstance(node.meta.get(WINDOW_STRUCT), int):
-                    node.meta.pop(WINDOW_STRUCT)
+                node.meta.pop(_WINDOW_TIME, None)
     for i, window in times.items():
         kind = typed.get(i)
         if not isinstance(kind, exp.DataType) or kind.this in _NTZ or kind.this == exp.DataType.Type.UNKNOWN:

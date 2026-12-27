@@ -98,9 +98,10 @@ def test_a_finished_step_whose_output_and_tables_cant_be_read_still_shows(svc, m
 
     monkeypatch.setattr(cloud_service.FileStore, "read_bytes", unreadable)
 
-    def no_health(uri, options):
+    def no_health(uri, options, **_):
         raise RuntimeError("delta log unreadable")
 
+    monkeypatch.setattr(maintenance, "load", lambda uri, options: object())
     monkeypatch.setattr(maintenance, "health", no_health)
     out = svc.notebook_fabric_step_result("fds-1")
     assert out["status"] == "Completed" and out["output"] is None

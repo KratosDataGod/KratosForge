@@ -35,6 +35,8 @@ _FABRIC_GIT = "Fabric workspace Git (Git-native Phase 2): engine first, the item
 # Dropping a name from METHODS? Also drop it from the timeout list in app/src-tauri/src/watchdog.rs.
 
 NO_UI_CALLER: dict[str, str] = {
+    # PB-041: the deployment preview engine; Source control > Deploy calls it in the next PR (WR-530).
+    "deploy_preview": "PB-041 engine call; its Deploy tab (WR-530) comes in the next PR",
     # CP-011: the environment's cost, apart from savings. The approved Settings > Environment mockup has no cost panel.
     "cp_cost": "CP-011 engine call; its panel waits on a mockup (the CP-010 screen shows no cost)",
     # CP-015: the service registry and inventory. Its panel isn't in an approved mockup yet.

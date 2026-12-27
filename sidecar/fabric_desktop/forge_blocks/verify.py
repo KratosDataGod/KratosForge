@@ -21,6 +21,7 @@ import io
 import hashlib
 import json
 import math
+import os
 from decimal import Decimal
 from typing import Any
 
@@ -146,7 +147,7 @@ class _PySpark(_Engine):
 
     def __init__(self) -> None:
         try:
-            import pyspark  # noqa: F401
+            import pyspark
             from pyspark.sql import SparkSession
         except ImportError as exc:
             raise Unavailable("PySpark isn't installed here") from exc
@@ -156,9 +157,17 @@ class _PySpark(_Engine):
                 or getattr(getattr(pyspark, "version", None), "__version__", None) is None):
             raise Unavailable("pyspark here is a KratosForge stand-in, not Apache Spark")
         if _PySpark._session is None:
-            _PySpark._session = (SparkSession.builder.master("local[1]").appName("forge-blocks-verify")
-                                 .config("spark.ui.enabled", "false").config("spark.sql.session.timeZone", "UTC")
-                                 .config("spark.sql.shuffle.partitions", "1").getOrCreate())
+            # Starting Spark writes SPARK_* variables into this process's environment; put them back so
+            # nothing else in the process sees them (Spark falls back to its defaults without them).
+            before = {k: v for k, v in os.environ.items() if k.startswith(("SPARK_", "PYSPARK_"))}
+            try:
+                _PySpark._session = (SparkSession.builder.master("local[1]").appName("forge-blocks-verify")
+                                     .config("spark.ui.enabled", "false").config("spark.sql.session.timeZone", "UTC")
+                                     .config("spark.sql.shuffle.partitions", "1").getOrCreate())
+            finally:
+                for k in [k for k in os.environ if k.startswith(("SPARK_", "PYSPARK_")) and k not in before]:
+                    del os.environ[k]
+                os.environ.update(before)
         self.spark = _PySpark._session
 
     def version(self) -> str:

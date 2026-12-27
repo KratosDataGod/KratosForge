@@ -89,6 +89,7 @@ COMMANDS: dict[str, dict[str, tuple[str | None, str]]] = {
                       "save_name": ("folder_pick::pick_sql(owner, start, save_name)",
                                     "only the name the Save dialog suggests; the dialog keeps it to a .sql file")},
     "take_pending_link": NONE,
+    "close_ready": NONE,
     "pop_out_open": {"section": SECTION},
     "pop_out_close": {"section": SECTION},
     "pop_out_on_top": NONE,

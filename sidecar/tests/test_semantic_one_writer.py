@@ -14,7 +14,7 @@ from fabric_desktop import semantic, tmdl
 from fabric_desktop.semantic import ModelTable, Relationship, quote, tag, tmdl_type
 
 
-# ---- the hand-written writer this story removed, frozen as it was, to compare against
+# ---- the hand-written writer this story removed, frozen as it was (plus the surrogate key's isKey), to compare against
 
 def _old_about(text, indent):
     return [f"{indent}/// {line}".rstrip() for line in str(text or "").strip().splitlines()] if str(text or "").strip() else []
@@ -42,7 +42,8 @@ def _old_table(t, expression, about=None):
         lines += [*_old_about(about.get(col), "\t"), f"\tcolumn {quote(col)}", f"\t\tdataType: {dtype}"]
         if semantic._hidden(t, col):
             lines.append("\t\tisHidden")
-        if col == date_key:
+        # Later change, not in the frozen writer: a dimension's surrogate key is its key column when it isn't a date table.
+        if col == (date_key or (t.surrogate_key if t.is_dimension else None)):
             lines.append("\t\tisKey")
         if dtype == "dateTime" and delta_type.lower() == "date":
             lines.append("\t\tformatString: Short Date")

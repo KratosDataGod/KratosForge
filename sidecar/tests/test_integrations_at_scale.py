@@ -6,7 +6,7 @@ Every call, made through ``Registry.invoke`` with the MCP server's own size chec
 
 - return a result within MAX_RESULT_BYTES, or a clean ``too_large`` whose hint says how to page;
 - page consistently: pages that don't overlap or skip, and a total that matches what was paged;
-- finish within BUDGET seconds;
+- finish within BUDGET seconds of the process's CPU time;
 - not read what it doesn't show (listing notebooks reads no notebook's cells, unless a tool limited to
   some workspaces needs each one's lakehouse to filter it);
 - never open a project's DuckDB file (one writer: the app keeps it open).
@@ -44,6 +44,9 @@ from fabric_desktop.service import Service
 # A shared CI runner is much slower than a developer's machine, and busier: 3x there. Validating 20,000
 # cells takes about 3.5 s alone, nearly 5 s on a busy machine, and 7.6 s on the Linux DuckDB-compat
 # lane. The budget catches a call that went quadratic (minutes, as before #3641), not a slow runner.
+# Counted in CPU time (time.process_time, every thread of this process: the call runs on a worker thread,
+# integrations.core.run_call), not wall time: a busy machine made the 20,000-cell validation take more than
+# 5 s of wall time alone, once in 5 runs (WR-1001), while quadratic work still costs minutes of CPU.
 BUDGET = 5.0 * (3 if os.environ.get("CI") else 1)
 
 NOTEBOOKS = 5_000
@@ -59,7 +62,7 @@ TOKEN = "ghp_" + "a" * 36  # in every 1,000th cell of the long notebook: secret 
 WORKSPACES = ("ws-0", "ws-1", "ws-2", "ws-3")
 LIMITED = frozenset({"ws-0"})  # a tool limited to one of the four workspaces
 
-TIMES: dict[str, tuple[float, str]] = {}  # each call's slowest time, and its result's size, for the report
+TIMES: dict[str, tuple[float, float, str]] = {}  # each call's most CPU, its wall time and its result's size
 
 
 # ---- calling, as the MCP server does
@@ -96,30 +99,29 @@ def sized(result: Any) -> Any:
 
 def call(reg: Registry, svc: Any, cap_id: str, **args: Any) -> Any:
     """The tool's result (or its too_large refusal), held to the time budget and the size cap."""
-    started = time.monotonic()
+    started, cpu = time.monotonic(), time.process_time()
     try:
         out = reg.invoke(svc, cap_id, args, CallContext(Caller("t", "test"), timeout=60), finish=sized)
     except IntegrationError as err:
-        took = time.monotonic() - started
-        _timed(cap_id, args, took, "too_large")
+        _timed(cap_id, args, time.monotonic() - started, time.process_time() - cpu, "too_large")
         assert err.code == "too_large", f"{cap_id}: {err.code}: {err.message}"
         # Only a tool that pages may answer too_large: its hint (ask for a smaller page) can be followed.
         assert "limit" in reg.get(cap_id).input_schema["properties"], f"{cap_id} is too large and can't be paged"
         assert "limit" in (err.hint or ""), err.hint
         return err
-    took = time.monotonic() - started
+    took, cpu = time.monotonic() - started, time.process_time() - cpu
     size = len(_text(out).encode())
-    _timed(cap_id, args, took, f"{size // 1000} KB")
+    _timed(cap_id, args, took, cpu, f"{size // 1000} KB")
     assert validate(reg.get(cap_id).output_schema, out) is not None
     assert size <= MAX_RESULT_BYTES
     return out
 
 
-def _timed(cap_id: str, args: dict[str, Any], took: float, size: str) -> None:
+def _timed(cap_id: str, args: dict[str, Any], took: float, cpu: float, size: str) -> None:
     key = f"{cap_id.removeprefix('fabric_desktop_')}({', '.join(f'{k}={v}' for k, v in args.items() if k != 'name')})"
-    if took >= TIMES.get(key, (0.0, ""))[0]:
-        TIMES[key] = (took, size)
-    assert took < BUDGET, f"{key} took {took:.2f} s, more than {BUDGET} s"
+    if cpu >= TIMES.get(key, (0.0, 0.0, ""))[0]:
+        TIMES[key] = (cpu, took, size)
+    assert cpu < BUDGET, f"{key} took {cpu:.2f} s of CPU ({took:.2f} s), more than {BUDGET} s"
 
 
 def ok(result: Any) -> dict[str, Any]:
@@ -157,8 +159,8 @@ def report():
     if TIMES:
         width = max(map(len, TIMES))
         print("\nslowest call of each tool at scale:")
-        for key, (took, size) in sorted(TIMES.items(), key=lambda kv: -kv[1][0]):
-            print(f"  {key:<{width}}  {took:6.2f} s  {size}")
+        for key, (cpu, took, size) in sorted(TIMES.items(), key=lambda kv: -kv[1][0]):
+            print(f"  {key:<{width}}  {cpu:6.2f} s CPU  {took:6.2f} s  {size}")
 
 
 @pytest.fixture(autouse=True)

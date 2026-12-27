@@ -148,8 +148,9 @@ CASES: tuple[Case, ...] = (
                 "INSERT INTO {s}.la VALUES (1, 0), (2, 0)", "INSERT INTO {s}.lb VALUES (1, 10)"),
          statements=("UPDATE t SET v = COALESCE(b.v, 1) FROM {s}.la AS t LEFT JOIN {s}.lb AS b ON t.id = b.id",)),
     # WR-214 scripts
-    Case("SCR-01", "WR-214", "scripts", "A divide by zero ends its statement, and the batch goes on (differs locally)",
-         "SELECT COUNT(*) FROM {s}.sc", "2",
+    # WR-790: live run 12-07 (FEAT-FAB-11 flow 17) found the batch stops at the error, as the local engine does
+    Case("SCR-01", "WR-214", "scripts", "A divide by zero stops the batch: what ran before it is kept, the rest doesn't run",
+         "SELECT COUNT(*) FROM {s}.sc", "1", basis="live run",
          setup=("CREATE TABLE {s}.sc (id INT)",),
          statements=("INSERT INTO {s}.sc VALUES (1); SELECT 1 / 0; INSERT INTO {s}.sc VALUES (2)",),
          autocommit=True),
@@ -162,7 +163,7 @@ CASES: tuple[Case, ...] = (
     Case("SET-01", "WR-217", "settings", "A warehouse's DATEFIRST is 7", "SELECT @@DATEFIRST", "7"),
     Case("SET-02", "WR-217", "settings", "ANSI_NULLS is on: NULL = NULL isn't true",
          "SELECT CASE WHEN NULL = NULL THEN 1 ELSE 0 END", "0"),
-    # WR-229 formatting: .NET's answers; the unverified ones are refused locally until a live run gives them
+    # WR-229 formatting: .NET's answers
     Case("FMT-01", "WR-229", "formatting", "FORMAT with a custom number format in de-DE",
          "SELECT FORMAT(1234567.891, '#,##0.00', 'de-DE')", "1.234.567,89"),
     Case("FMT-02", "WR-229", "formatting", "FORMAT with digits between text, and a section for below zero",
@@ -171,16 +172,17 @@ CASES: tuple[Case, ...] = (
     # PARSE's "AS type(n) USING culture" can't pass the guard's reader, so this one has neither
     Case("FMT-03", "WR-229", "formatting", "PARSE reads thousands separators", "SELECT PARSE(' -1,234 ' AS INT)",
          "-1234"),
-    Case("FMT-04", "WR-229", "formatting", "FORMAT 'P' (refused locally)", "SELECT FORMAT(0.1234, 'P')", None,
-         "unverified"),
-    Case("FMT-05", "WR-229", "formatting", "FORMAT 'C' below zero (refused locally)", "SELECT FORMAT(-1234.5, 'C')",
-         None, "unverified"),
-    Case("FMT-06", "WR-229", "formatting", "FORMAT of a negative number that rounds to zero (refused locally)",
-         "SELECT FORMAT(-0.001, '0.00')", None, "unverified"),
-    Case("FMT-07", "WR-229", "formatting", "TRY_PARSE of '12.0' as an int (refused locally)",
-         "SELECT TRY_PARSE('12.0' AS INT)", None, "unverified"),
-    Case("FMT-08", "WR-229", "formatting", "FORMAT 'N2' of a negative number that rounds to zero (refused locally)",
-         "SELECT FORMAT(-0.001, 'N2')", None, "unverified"),
+    # FMT-04..08: a warehouse's answers, from the live run of 12-07 (WR-792, WR-793)
+    Case("FMT-04", "WR-229", "formatting", "FORMAT 'P' writes the percent with no space", "SELECT FORMAT(0.1234, 'P')",
+         "12.34%", "live run"),
+    Case("FMT-05", "WR-229", "formatting", "FORMAT 'C' below zero is in parentheses", "SELECT FORMAT(-1234.5, 'C')",
+         "($1,234.50)", "live run"),
+    Case("FMT-06", "WR-229", "formatting", "FORMAT of a negative number that rounds to zero has no sign",
+         "SELECT FORMAT(-0.001, '0.00')", "0.00", "live run"),
+    Case("FMT-07", "WR-229", "formatting", "TRY_PARSE reads '12.0' as an int",
+         "SELECT TRY_PARSE('12.0' AS INT)", "12", "live run"),
+    Case("FMT-08", "WR-229", "formatting", "FORMAT 'N2' of a negative number that rounds to zero has no sign",
+         "SELECT FORMAT(-0.001, 'N2')", "0.00", "live run"),
 )
 
 
@@ -310,7 +312,11 @@ def local_answers(cases: tuple[Case, ...], scratch: str, root: Path | None = Non
                     engine.execute(f"CREATE SCHEMA {scratch}", dialect="tsql")
                     *before, query = sql_for(case, scratch)
                     for sql in before:
-                        engine.execute(sql, dialect="tsql")
+                        try:
+                            engine.execute(sql, dialect="tsql")
+                        except Exception:  # noqa: BLE001 - autocommit: what ran is kept, and the query still answers
+                            if not case.autocommit or sql in [t.replace("{s}", scratch) for t in case.setup]:
+                                raise
                     rows = engine.execute(query, dialect="tsql")["rows"]
                     out[case.id] = answer(rows[0][0]) if rows else "no rows"
                 except Exception as exc:  # noqa: BLE001 - an error is the local answer
@@ -442,8 +448,8 @@ class WarehouseCheck:
                 if failed:
                     return failed[0]  # the setup didn't run, so the case has no answer of its own
             for sql in statements:
-                # A run-time error can end one statement of a batch while the rest runs on (SCR-01), so an
-                # error here is noted and the batch's other results are still read.
+                # A run-time error stops the batch at that statement (SCR-01, live run 12-07); what ran before
+                # it is kept, so the error is noted and the batch's other results are still read.
                 errors: list[str] = []
                 try:
                     cur.execute(sql)

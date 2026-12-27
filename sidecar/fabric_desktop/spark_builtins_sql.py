@@ -199,10 +199,11 @@ _UNBASE64 = ("(LIST_TRANSFORM([CAST(fj_arg0 AS VARCHAR)], kf_t -> CASE WHEN kf_t
              "ELSE FROM_BASE64(kf_u.s || REPEAT('=', (4 - LENGTH(kf_u.s) % 4) % 4)) END))[1] END))[1]")
 # hex takes a whole number (a double or decimal is cut toward zero first, as Spark casts it to a long), text
 # (its UTF-8 bytes) or binary.
-_HEX = ("CASE WHEN TYPEOF(fj_arg0) = 'BLOB' THEN HEX(TRY_CAST(fj_arg0 AS BLOB)) "
-        "WHEN TYPEOF(fj_arg0) = 'VARCHAR' THEN HEX(TRY_CAST(fj_arg0 AS VARCHAR)) "
-        "WHEN TYPEOF(fj_arg0) IN ('DOUBLE', 'FLOAT') OR TYPEOF(fj_arg0) LIKE 'DECIMAL%' "
-        "THEN HEX(kf_spark_whole) ELSE HEX(TRY_CAST(fj_arg0 AS BIGINT)) END")
+# The value is read once, through a lambda, so hex(hex(x)) grows linearly with nesting (WR-1218).
+_HEX = ("(LIST_TRANSFORM([fj_arg0], kf_h -> CASE WHEN TYPEOF(kf_h) = 'BLOB' THEN HEX(TRY_CAST(kf_h AS BLOB)) "
+        "WHEN TYPEOF(kf_h) = 'VARCHAR' THEN HEX(TRY_CAST(kf_h AS VARCHAR)) "
+        "WHEN TYPEOF(kf_h) IN ('DOUBLE', 'FLOAT') OR TYPEOF(kf_h) LIKE 'DECIMAL%' "
+        "THEN HEX(kf_spark_whole) ELSE HEX(TRY_CAST(kf_h AS BIGINT)) END))[1]")
 # unhex: an odd number of digits has a 0 put before them; anything that isn't all hex digits is NULL.
 _UNHEX = ("(LIST_TRANSFORM([CAST(fj_arg0 AS VARCHAR)], kf_x -> CASE WHEN REGEXP_FULL_MATCH(kf_x, '[0-9A-Fa-f]*') "
           "THEN UNHEX(CASE WHEN LENGTH(kf_x) % 2 = 1 THEN '0' || kf_x ELSE kf_x END) END))[1]")
@@ -1789,7 +1790,7 @@ def _typed() -> list[tuple[type, Callable[..., exp.Expression | None]]]:
         ("Replace", _replace),
         ("ToBase64", _base64),
         ("FromBase64", lambda n, a: None if _ANSI.get() else _with_args(_UNBASE64, [n.this])),
-        ("Hex", lambda n, a: _with_args(_HEX.replace("kf_spark_whole", _spark_whole("fj_arg0", "BIGINT")), [n.this])),
+        ("Hex", lambda n, a: _with_args(_HEX.replace("kf_spark_whole", _spark_whole("kf_h", "BIGINT")), [n.this])),
         ("Unhex", _template(_UNHEX, 1)),
         ("SHA2", _sha2),
         ("Minute", _time_field("MINUTE")),

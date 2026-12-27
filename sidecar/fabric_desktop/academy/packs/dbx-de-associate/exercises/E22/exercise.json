@@ -120,7 +120,7 @@
   "explanation": "A broadcast join sends a copy of the small table to every executor, so the big table is joined where it already is, with no shuffle. Spark broadcasts a table automatically when its size is under spark.sql.autoBroadcastJoinThreshold, 10 MB by default; -1 turns that off. stores (6 MB) is under it. products (45 MB) isn't, so a BROADCAST hint on its alias tells Spark to prioritize broadcasting it even though it's over the threshold; BROADCASTJOIN and MAPJOIN are the same hint. Hinting the one join is safer than raising the threshold for the whole session, which changes every other join too. customers (2.6 GB) shouldn't be broadcast at all: each executor would hold a copy, and a large broadcast is one of the common causes of memory errors. Without a broadcast, Spark plans an equi-join of two large tables as a SortMergeJoin, which you see in EXPLAIN or the SQL tab of the Spark UI. On Databricks, adaptive query execution can still switch a sort merge join to a broadcast hash join at run time when the measured size of a side is under spark.databricks.adaptive.autoBroadcastJoinThreshold, 30 MB by default.",
   "remediation": [
     "https://docs.databricks.com/aws/en/optimizations/aqe",
-    "https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/"
+    "https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/spark-memory-issues"
   ],
   "hints": [
     "Compare each small table's size with spark.sql.autoBroadcastJoinThreshold. Its default is 10485760 bytes, 10 MB.",

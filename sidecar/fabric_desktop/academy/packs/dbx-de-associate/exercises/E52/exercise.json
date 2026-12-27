@@ -57,8 +57,7 @@
   "explanation": "Lakeflow Jobs decides a run's status from its leaf tasks, the tasks nothing depends on. If a leaf fails, the run is Failed; if some task failed but every leaf succeeded, the run is Succeeded with failures. hourly_clicks ends with a cleanup task whose Run if condition is All done, so it runs and succeeds even when sessionize fails: five runs lost their sessions while the run status stayed green. That's why the report counts runs with failed tasks separately from failed runs. In nightly_orders, the silver task fails and the tasks after it are marked Upstream failed because the default Run if condition, All succeeded, wasn't met. They never ran, so blaming them hides the real blocker. Canceled runs say nothing about health, so they stay out of the rate, and a run that times out has failed as surely as one that errors.",
   "remediation": [
     "https://docs.databricks.com/aws/en/jobs/monitor",
-    "https://docs.databricks.com/aws/en/jobs/run-if",
-    "https://docs.databricks.com/aws/en/jobs/repair-job-failures"
+    "https://docs.databricks.com/aws/en/jobs/run-if"
   ],
   "reset": "Reset rebuilds the two tables from setup.sql and puts the starter query back.",
   "cleanup": "Remove the exercise's workspace folder. Nothing was created outside it.",

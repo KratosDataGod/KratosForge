@@ -722,7 +722,9 @@
     "enterprise"
    ],
    "always_available": false,
-   "inventory": [],
+   "inventory": [
+    "FEAT-DEV-05"
+   ],
    "source": [
     "sidecar/fabric_desktop/academy/lab.py",
     "sidecar/fabric_desktop/academy/sandbox.py"
@@ -838,7 +840,8 @@
    ],
    "always_available": false,
    "inventory": [
-    "FEAT-DEV-01"
+    "FEAT-DEV-01",
+    "FEAT-DEV-06"
    ],
    "source": [
     "sidecar/fabric_desktop/ranks.py",
@@ -1476,7 +1479,7 @@
     "local",
     "fabric"
    ],
-   "status": "implemented",
+   "status": "partial",
    "readiness": "community_preview",
    "editions": [
     "professional",
@@ -1484,7 +1487,9 @@
     "enterprise"
    ],
    "always_available": false,
-   "inventory": [],
+   "inventory": [
+    "FEAT-META-20"
+   ],
    "source": [
     "sidecar/fabric_desktop/model_bpa.py",
     "sidecar/fabric_desktop/semantic_parity.py"
@@ -1512,7 +1517,9 @@
     "enterprise"
    ],
    "always_available": false,
-   "inventory": [],
+   "inventory": [
+    "FEAT-FAB-14"
+   ],
    "source": [
     "sidecar/fabric_desktop/appstudio/",
     "sidecar/fabric_desktop/fabricapps/"
@@ -1864,7 +1871,9 @@
     "enterprise"
    ],
    "always_available": false,
-   "inventory": [],
+   "inventory": [
+    "FEAT-ADM-13"
+   ],
    "source": [
     "sidecar/fabric_desktop/savings/records.py",
     "sidecar/fabric_desktop/savings/realized.py"
@@ -1943,7 +1952,9 @@
     "enterprise"
    ],
    "always_available": false,
-   "inventory": [],
+   "inventory": [
+    "FEAT-ADM-12"
+   ],
    "source": [
     "sidecar/fabric_desktop/excellence/"
    ],

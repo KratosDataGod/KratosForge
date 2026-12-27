@@ -358,6 +358,18 @@ def expand_datetimes(tree: exp.Expression) -> None:
             elif spot.name == "KF_FAIL":
                 spot.replace(_fail(message.name))
         mark.replace(wrapper)
+    _microseconds(tree)
+
+
+def _microseconds(tree: exp.Expression) -> None:
+    """WR-799: ``datetime2(7)`` and ``datetimeoffset(7)`` written with their 7 are the same types as ``datetime2`` and
+    ``datetimeoffset`` written without it, and are run as DuckDB's TIMESTAMP, which keeps microseconds (a 7th digit
+    of a second is refused by name above). Left as written, DuckDB read the 7 as TIMESTAMP_NS, which holds only
+    1677-09-21 to 2262-04-11: CAST('9999-06-01' AS datetime2(7)) stopped as a bigint conversion (Msg 245), and
+    DATEADD past 9999-12-31 on one gave 245, not T-SQL's 517."""
+    for kind in list(tree.find_all(exp.DataType)):
+        if kind.this in (T.DATETIME2, T.TIMESTAMPTZ) and _size(kind) == 7:
+            kind.set("expressions", [])
 
 
 def _fail(message: str) -> exp.Expression:

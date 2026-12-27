@@ -140,11 +140,17 @@ test("a Fabric view the shell couldn't show says why, and Open Fabric here asks 
   await failed.waitFor();
   assert.match(await failed.locator("p").innerText(), /^The Fabric view couldn't open\. /);
   assert.match(await failed.locator("p").innerText(), /The page took too long to load/);
-  await page().evaluate(() => { window.__showFail = null; window.__fdShellCalls.length = 0; });
+  // Still failing while the button is clicked: a placement that succeeded first (a redraw or resize) would take the
+  // panel and its button away before the click.
+  await page().evaluate(() => { window.__fdShellCalls.length = 0; });
   await failed.getByRole("button", { name: "Open Fabric here" }).click();
-  await failed.waitFor({ state: "detached" });
+  await page().waitForFunction(() => window.__fdShellCalls.some((c) => c.cmd === "fabric_view_show" && c.args.open === true));
+  // A resize can place the view on its own too (open false); the click's own ask is the one with open set, once.
   const shows = await page().evaluate(() => window.__fdShellCalls.filter((c) => c.cmd === "fabric_view_show").map((c) => c.args.open));
-  assert.strictEqual(shows[0], true, "the next ask starts the view even if the shell held it back");
+  assert.strictEqual(shows.filter((o) => o === true).length, 1, "the click asks once with open set, even if the shell held the view back");
+  // Once the shell shows the view, the next placement takes the failure away.
+  await page().evaluate(() => { window.__showFail = null; placeFabricView(); });
+  await failed.waitFor({ state: "detached" });
 });
 
 test("the shell's own sentence about the Fabric view is shown as it is, with no lead-in", { skip }, async () => {
@@ -155,6 +161,36 @@ test("the shell's own sentence about the Fabric view is shown as it is, with no 
     await failed.waitFor();
     assert.strictEqual(await failed.innerText(), said);
   } finally { await page().evaluate(() => { window.__showFail = null; }); }
+});
+
+test("a failed Fabric view asked again keeps the focus on Open Fabric here", { skip }, async () => {
+  // A resize asks the shell again. Failing the same way used to redraw the message and drop a keyboard
+  // user's focus on the button. The shell fails throughout, so no ask can take the panel away.
+  await page().evaluate(() => { window.__showFail = "The page took too long to load."; go("fabric"); });
+  const failed = page().locator(".fabric-view-failed");
+  const answered = () => page().evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 0))));
+  try {
+    await failed.waitFor();
+    await failed.getByRole("button", { name: "Open Fabric here" }).focus();
+    await page().evaluate(() => { window.__focused = document.activeElement; window.__fdShellCalls.length = 0;
+      document.getElementById("announce").textContent = ""; placeFabricView(); });
+    await page().waitForFunction(() => window.__fdShellCalls.some((c) => c.cmd === "fabric_view_show"));
+    await answered();
+    await page().waitForTimeout(100);  // announce() writes a moment later; nothing may come
+    assert.ok(await page().evaluate(() => document.activeElement === window.__focused && window.__focused.isConnected),
+      "the same message stays as it was, focus and all");
+    assert.strictEqual(await page().locator("#announce").textContent(), "", "an ask the person didn't make says nothing");
+    // Pressing Open Fabric here and failing the same way reads the message again.
+    await page().keyboard.press("Enter");
+    await page().waitForFunction(() => document.getElementById("announce").textContent.startsWith("The Fabric view couldn't open."));
+    assert.ok(await page().evaluate(() => document.activeElement === window.__focused), "the focus stays on the button");
+    // A different failure redraws the message, and the focus moves to its new button.
+    await page().evaluate(() => { window.__showFail = "The Fabric view was held back after it froze."; placeFabricView(); });
+    await page().waitForFunction(() => document.querySelector(".fabric-view-failed p")?.textContent.startsWith("The Fabric view was held back"));
+    assert.deepStrictEqual(await page().evaluate(() => [document.activeElement === window.__focused,
+      !!document.activeElement.closest(".fabric-view-failed"), document.activeElement.textContent.trim()]),
+    [false, true, "Open Fabric here"], "a new message keeps the focus on its button");
+  } finally { await page().evaluate(() => { window.__showFail = null; window.__focused = null; }); }
 });
 
 test("no page errors", { skip }, () => {

@@ -10,7 +10,7 @@ service, payment provider or price needs the product owner's explicit approval.
 | WR-901 | Licence states (none, active, trial, grace, expired, revoked) | 1 | P0 | - | Commercialization | Security read | Built (PR #3880) |
 | WR-902 | Entitlement interface and operating modes | 1 | P0 | WR-900, WR-901 | Commercialization | Security read | Built (PR #3880) |
 | WR-903 | Program docs (this folder) | 1 | P0 | - | Commercialization | - | Built (PR #3880) |
-| WR-904 | FEAT- rows for Academy, App Studio, FEA, Savings, semantic analysis, ranks | 1 | P1 | WR-900 | Product check | - | Planned |
+| WR-904 | FEAT- rows for Academy, App Studio, FEA, Savings, semantic analysis, ranks | 1 | P1 | WR-900 | Product check | - | Built (PR #3899) |
 | WR-905 | Read-only engine calls: status, View as, compare, owner matrix (development only) | 2 | P0 | WR-902 | Commercialization | Security read (inbound surface) | Built (Editions PR) |
 | WR-906 | My KratosForge in Settings > Editions, with the always-available View as switcher | 2 | P0 | WR-905 | Commercialization | Mockup tap (approved 2026-12-11), UX copy | Built (Editions PR) |
 | WR-907 | Compare editions, generated from the catalog | 2 | P1 | WR-905 | Commercialization | Mockup tap (approved 2026-12-11), UX copy | Built (Editions PR) |
@@ -18,7 +18,7 @@ service, payment provider or price needs the product owner's explicit approval.
 | WR-909 | Founding Forger profile badge (attribute, never a rank) | 2 | P2 | WR-906 | Mastery | Mockup tap, Chris art | Planned |
 | WR-910 | Product owner matrix: feature x edition (read-only in Development Mode now; editing as a catalog diff later) | 2 | P1 | WR-905 | Commercialization | Mockup tap | Partly built (Editions PR) |
 | WR-911 | Simulated trial and upgrade flow (Development Mode, no payments) | 2 | P2 | WR-906 | Commercialization | Mockup tap | Planned |
-| WR-912 | Readiness evidence in release management (15 criteria per capability) | 2 | P1 | WR-900 | Release management | - | Planned |
+| WR-912 | Readiness evidence in release management (15 criteria per capability) | 2 | P1 | WR-900 | Release management | - | Report built (`commercial readiness`); evidence recording is release management's |
 | WR-913 | Signed licence documents and offline activation (established library, public key only in app) | 3 | P1 | WR-902 | Commercialization | Security read, product owner go | Planned |
 | WR-914 | Provider-independent billing boundary with a sandbox adapter | 3 | P1 | WR-913 | Commercialization | Product owner go on provider | Planned |
 | WR-915 | Organization licences and seat assignment (Entra object ids, no tenant-wide consent) | 3 | P2 | WR-913 | Commercialization | Security read | Planned |

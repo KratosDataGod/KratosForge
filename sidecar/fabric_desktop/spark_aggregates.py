@@ -9,7 +9,9 @@ gives in Fabric, where DuckDB's own aggregate answers differently.
 - percentile, median and percentile_cont give a double (an array of doubles for an array of
   percentages), from the values read as doubles, as Spark does; percentile_approx and percentile_disc keep the column's type, as
   Databricks documents (percentile_disc(0.5) of ints is 6).
-- grouping() is a tinyint, count_if() and regr_count() a bigint.
+- percentile and percentile_approx of an empty array of percentages, array(), give NULL, as Spark 3.5.3 and 4.0.1
+  do, as aggregates and over a window; DuckDB's quantile gave an empty array (WR-199).
+- grouping() is a tinyint, count_if() and regr_count() a bigint, 0 (not NULL) where no row counts.
 - max_by(x, y) and min_by(x, y) give x from the row with the largest (smallest) y even when that x is
   NULL, as aggregates and over a window; DuckDB's arg_max and arg_min skip a row whose x is NULL. Rows
   whose y is NULL are skipped in both. A third argument (DuckDB's count, which gives an array) is refused, as
@@ -47,6 +49,40 @@ def _cast(node: exp.Expr, to: str) -> None:
     written = exp.Cast(this=outer, to=exp.DataType.build(to))
     written.meta[IMPLICIT] = True
     hold.replace(written)
+
+
+def _no_percentages(node: exp.Expr) -> None:
+    """percentile(x, array()) or percentile_approx(x, array()) as Spark answers it: NULL, for every group and over a
+    window (WR-199). The call keeps its place and its array type; FILTER (WHERE FALSE) leaves it no rows, and DuckDB's
+    quantile of no rows is NULL, where of rows it was an empty array."""
+    parent = node.parent
+    if isinstance(parent, exp.Filter) and parent.this is node:  # the user's own FILTER: NULL whatever it keeps
+        parent.set("expression", exp.Where(this=exp.false()))
+        return
+    hold = exp.Null()
+    node.replace(hold)
+    hold.replace(exp.Filter(this=node, expression=exp.Where(this=exp.false())))
+
+
+def _counted(node: exp.Expr) -> None:
+    """count_if or regr_count as Spark counts: 0 where no row counts (no rows, or none where the condition is true,
+    or only NULL pairs), as an aggregate and over a window. DuckDB gives NULL there (WR-923). COALESCE of the BIGINT
+    _cast then writes and the literal 0 is a BIGINT too."""
+    outer = _outer(node)
+    parent = outer.parent
+    if isinstance(parent, exp.Coalesce) and parent.this is outer and _zero_only(parent):
+        # written once already (F.count_if writes coalesce(count_if(x), 0) itself), or the user's own with the same
+        # answer; any other fallback, coalesce(count_if(x), 7), is the user's and needs the 0 (WR-930)
+        return
+    hold = exp.Null()
+    outer.replace(hold)
+    hold.replace(exp.Coalesce(this=outer, expressions=[exp.Literal.number(0)]))
+
+
+def _zero_only(coalesce: exp.Coalesce) -> bool:
+    """Whether ``coalesce``'s only fallback is the number 0."""
+    rest = coalesce.expressions
+    return len(rest) == 1 and isinstance(rest[0], exp.Literal) and not rest[0].is_string and rest[0].this == "0"
 
 
 AS_DOUBLE = "kf_spark_as_double"
@@ -192,6 +228,10 @@ def spark_aggregate_results(statement: exp.Expression) -> exp.Expression:
         hold = exp.Null()
         outer.replace(hold)
         hold.replace(exp.Coalesce(this=outer, expressions=[exp.Array(expressions=[])]))
+    for node in list(statement.find_all(exp.Quantile)):  # ApproxQuantile is a Quantile too
+        percentages = node.args.get("quantile")
+        if isinstance(percentages, exp.Array) and not percentages.expressions:
+            _no_percentages(node)
     for node in list(statement.find_all(exp.Quantile, exp.Median, exp.PercentileCont)):
         if isinstance(node, exp.ApproxQuantile):
             continue  # percentile_approx: a value from the column, in its type
@@ -211,6 +251,7 @@ def spark_aggregate_results(statement: exp.Expression) -> exp.Expression:
     for node in list(statement.find_all(exp.Grouping)):
         _cast(node, "TINYINT")
     for node in list(statement.find_all(exp.CountIf, exp.RegrCount)):
+        _counted(node)
         _cast(node, "BIGINT")
     return statement
 
@@ -269,6 +310,10 @@ def _quantile_argument(node: exp.Expr) -> exp.Expr | None:
     return _inside_double(value)
 
 
+# the cast's lambda variable, as parsed and as DuckDB writes back what sql.duckdb_sql wrote (WR-385)
+_CAST_PARAMS = (["kf_cast"], ["=cast"])
+
+
 def _inside_double(value: exp.Expr | None) -> exp.Expr | None:
     """``value`` inside the cast to DOUBLE _as_double put on it, as sql.parse wrote it (a CAST, or
     LIST_TRANSFORM([value], kf_cast -> ...)[1]), and inside Databricks' stop on a VARIANT there (an INTERVAL is
@@ -293,7 +338,7 @@ def _inside_double_cast(value: exp.Expr | None) -> exp.Expr | None:
     if isinstance(call, exp.Anonymous) and call.name.upper() == "LIST_TRANSFORM" and len(call.expressions) == 2:
         items, lam = call.expressions
         if (isinstance(items, exp.Array) and len(items.expressions) == 1 and isinstance(lam, exp.Lambda)
-                and [p.name for p in lam.expressions] == ["kf_cast"]):
+                and [p.name for p in lam.expressions] in _CAST_PARAMS):
             return items.expressions[0]
     return _inside_list_cast(value)
 
@@ -308,7 +353,7 @@ def _inside_list_cast(value: exp.Expr | None) -> exp.Expr | None:
         return value
     items, lam = transform.this, transform.expression
     lam = lam.this if isinstance(lam, exp.Paren) else lam
-    if not (isinstance(lam, exp.Lambda) and [p.name for p in lam.expressions] == ["kf_cast"]):
+    if not (isinstance(lam, exp.Lambda) and [p.name for p in lam.expressions] in _CAST_PARAMS):
         return value
     items = items.expression if isinstance(items, exp.Dot) and items.this.name.lower() == "main" else items
     if isinstance(items, exp.Array) or (isinstance(items, exp.Anonymous) and items.name.lower() == "list_value"):
@@ -352,7 +397,7 @@ def _list_double_wrapper(top: exp.Expr) -> exp.Expr:
     if not (isinstance(transform, exp.Transform) and transform.this is holder):
         return top
     lam = transform.expression.this if isinstance(transform.expression, exp.Paren) else transform.expression
-    if not (isinstance(lam, exp.Lambda) and [p.name for p in lam.expressions] == ["kf_cast"]):
+    if not (isinstance(lam, exp.Lambda) and [p.name for p in lam.expressions] in _CAST_PARAMS):
         return top
     outer = transform.parent if isinstance(transform.parent, exp.Paren) else transform
     bracket = outer.parent

@@ -26,6 +26,7 @@ from .auth import FABRIC_SCOPES, STORAGE_SCOPES
 from .errors import NotSetUp
 from .fabric_api import MAINTENANCE_BUSY, FabricClient, FabricError, definition_text
 from .fabric_compute import BUNDLE_DIR, RESULTS_DIR, RUNNER, bundle_files, bundle_hash, run_parameters, runner_ipynb
+from .leases import LeaseBusy
 from .fabric_run import TERMINAL, describe_schedule, fabric_ipynb, schedule_configuration, uses_local_module, uses_spark
 from .meta.engine import Engine, RunResult, apply_clean
 from .meta.project import ENVIRONMENTS, GateError, validate
@@ -454,14 +455,18 @@ class CloudMixin:
                 schema, _, name = table.rpartition(".")
                 try:
                     uri = TableRef(run["workspace_id"], run["lakehouse_id"], schema or "dbo", name, flat=flat).uri
+                    options = storage_options(token)
+                    loaded = maintenance.load(uri, options)  # its log, read once for health and the footers
+                    if loaded is None:  # not written yet
+                        out["tables"].append({"table": table, "v_ordered": None, "files": None, "last_optimize": None})
+                        continue
                     # Its footers are read below, all of them, so health doesn't read a one-file table's too.
-                    h = maintenance.health(uri, storage_options(token), read_footer=False)
+                    h = maintenance.health(uri, options, table=loaded, read_footer=False)
                     entry = {"table": table, "v_ordered": None, "files": h.get("files"), "last_optimize": h.get("last_optimize")}
-                    if h["exists"]:
-                        # The files' footers say whether they're V-Ordered; the Delta log only hints.
-                        f = maintenance.vorder_files(uri, storage_options(token))
-                        entry |= {"v_ordered": f["files"] > 0 and f["v_ordered"] == f["checked"],
-                                  "files": f["files"], "checked": f["checked"], "v_ordered_files": f["v_ordered"]}
+                    # The files' footers say whether they're V-Ordered; the Delta log only hints.
+                    f = maintenance.vorder_files(uri, options, table=loaded)
+                    entry |= {"v_ordered": f["files"] > 0 and f["v_ordered"] == f["checked"],
+                              "files": f["files"], "checked": f["checked"], "v_ordered_files": f["v_ordered"]}
                     out["tables"].append(entry)
                 except Exception as exc:  # noqa: BLE001 - one table not readable doesn't hide the others
                     out["tables"].append({"table": table, "v_ordered": None, "message": describe(exc)})
@@ -609,16 +614,17 @@ class CloudMixin:
                 ws = store.workspace_of(t["lakehouse"])
                 if ws not in stop:
                     stop[ws] = self._maintenance_gate(ws, env, risk_ids or {})
-                if stop[ws]:
-                    out.append({"table": label, "status": "Failed", **stop[ws]})  # type: ignore[dict-item]
+                gate = stop[ws]
+                if gate:  # nothing was started: Skipped, not Failed (UX, WR-957), unless an error stopped it
+                    out.append({"table": label, "status": "Failed" if gate.get("error") else "Skipped", **gate})
                     continue
                 maintenance.check_retention(days)  # before the retention below, which only warns when it fails
                 uri = store.uri(t["lakehouse"], t["schema"], t["table"])
                 try:  # the table's own longer retention wins, and a clock out of step keeps more (the job keeps days only)
                     kept, keep = maintenance.fabric_keep_days(uri, days, store.options())
                 except TableNotFoundError:  # not written in this environment yet: no job for a table that isn't there
-                    out.append({"table": label, "status": "Failed", "message": (
-                        f"{label} isn't in OneLake yet, so there's nothing to optimize. Nothing was started.")})
+                    out.append({"table": label, "status": "Skipped", "message": (  # nothing ran, nothing is wrong (WR-960)
+                        f"{label} isn't in OneLake yet, so there's nothing to optimize. Load it first, then run Optimize again.")})
                     continue
                 except RuntimeError as exc:  # its log can't be read, or the skew is past the bound: start nothing
                     out.append({"table": label, "status": "Failed", "message": str(exc)})
@@ -635,8 +641,9 @@ class CloudMixin:
                     "kind": "Table maintenance", "name": f"{t['lakehouse']} {label}", "env": env, "table": label,
                     "workspace_id": ws, "item_id": lh_id, "job_id": job_id}))
             except Exception as exc:  # noqa: BLE001 - one table failing doesn't stop the rest
-                if getattr(exc, "code", None) == MAINTENANCE_BUSY:  # its own plain message: nothing was started
-                    out.append({"table": label, "status": "Failed", "busy": True, "message": str(exc)})
+                if getattr(exc, "code", None) == MAINTENANCE_BUSY or isinstance(exc, LeaseBusy):
+                    # another run has the table and nothing was started: Skipped, with its own plain message
+                    out.append({"table": label, "status": "Skipped", "busy": True, "message": str(exc)})
                     continue
                 out.append({"table": label, "status": "Failed", "message": f"{type(exc).__name__}: {exc}"})
         return out
@@ -665,7 +672,7 @@ class CloudMixin:
         try:
             self._risk_ack_write(record)  # type: ignore[attr-defined]
         except Exception as exc:  # noqa: BLE001 - an acceptance that isn't recorded starts nothing
-            return {"warning": True, "risk_id": found["risk_id"],
+            return {"warning": True, "error": True, "risk_id": found["risk_id"],
                     "message": ("Not optimized, because accepting the capacity warning couldn't be recorded "
                                 f"({describe(exc)}), so nothing started. Try Optimize again.")}
         return None
@@ -722,8 +729,11 @@ class CloudMixin:
             e = project.entities.get(r["entity"])
             job = jobs.get(f"{e.schema}.{e.table}") if e else None
             if job:
-                r["maintenance"] = ("skipped" if job.get("warning") else job.get("status")
-                                    if job.get("status") == "Failed" else "queued")
+                # "skipped": a capacity warning nobody accepted; "not_started": nothing was started for another
+                # reason (busy, Blocked, not in OneLake yet; WR-960); "Failed": an error stopped it
+                r["maintenance"] = ("skipped" if job.get("warning") and not job.get("error") else
+                                    "not_started" if job.get("status") == "Skipped" else
+                                    "Failed" if job.get("status") == "Failed" else "queued")
                 r["maintenance_message"] = job.get("message", "")
 
     # ---- metadata runs on Fabric capacity (compute = "fabric" in environments.toml)

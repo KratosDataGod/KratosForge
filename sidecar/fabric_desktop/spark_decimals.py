@@ -103,11 +103,16 @@ def _zero_guard(node: Any) -> bool:
 
 
 ZERO_GUARD = "kf_zero_guard"
+# sql._read_once_forms' marks on a division's operands and on pmod's: an operand rewritten here keeps them,
+# so the form can still find it.
+READ_ONCE_MARKS = ("kf_dividend", "kf_divisor", "kf_pmod_n", "kf_pmod_a")
 
 
 def _operands(node: exp.Expr) -> list[Any]:
     if _written(node):
         last = node.args.get("default")  # ELSE (a) % (b), or ELSE ROUND(x, places)
+        while last is not None and _zero_guard(last):  # Databricks SQL's check of pmod's % (sql._ansi_divisions)
+            last = last.args.get("default")
         if isinstance(last, exp.Mod):
             return [last.this, last.expression]
         if isinstance(last, exp.Round):
@@ -364,7 +369,9 @@ def _schema(conn: Any) -> MappingSchema:
     rows = conn.execute("SELECT table_name, column_name, data_type FROM duckdb_columns() "
                         "WHERE NOT internal ORDER BY database_name = 'temp' DESC, column_index").fetchall()
     for table, column, kind in rows:
-        tables.setdefault(table.lower(), {}).setdefault(column.lower(), kind)
+        # DuckDB names the type of an untyped NULL "NULL", quoted (a view's array() column is "NULL"[]), which
+        # sqlglot can't read, so the column was of no known type: an array, map or struct of it is one (WR-398)
+        tables.setdefault(table.lower(), {}).setdefault(column.lower(), kind.replace('"NULL"', "NULL"))
     return MappingSchema(cast(dict[str, object], tables), dialect="duckdb", normalize=False)
 
 
@@ -403,7 +410,8 @@ def spark_decimal_types(statement: exp.Expr, conn: Any, ansi: bool = False) -> e
 
 _FRAME = "kf_frame"
 # DuckDB writes a column's lambda back as (lambda x: ...); quoted text is matched first and kept
-_PAREN_LAMBDA = re.compile(r"""'(?:[^']|'')*'|"(?:[^"]|"")*"|\(lambda [A-Za-z_]\w*(?:, [A-Za-z_]\w*)*: """)
+# a variable is a name, or one in quotes as sql.duckdb_sql writes this PC's own, "=cast" (WR-385)
+_PAREN_LAMBDA = re.compile(r"""'(?:[^']|'')*'|"(?:[^"]|"")*"|\(lambda (?:[A-Za-z_]\w*|"[^"]+")(?:, (?:[A-Za-z_]\w*|"[^"]+"))*: """)
 _QUOTED_OR_PAREN = re.compile(r"""'(?:[^']|'')*'|"(?:[^"]|"")*"|[()]""")
 
 
@@ -581,8 +589,16 @@ def _retype(statement: exp.Expr, targets: list[Any], schema: MappingSchema, ansi
             continue
         top = replacement[1]
         new = exp.paren(replacement[0])
+        new.meta.update({key: top.meta[key] for key in READ_ONCE_MARKS if key in top.meta})
         typed[id(new)] = replacement[2]
         typed[id(new.this)] = replacement[2]
+        written_as = new.this.to if isinstance(new.this, exp.Cast) else None
+        if replacement[2] is None and written_as is not None and written_as.this in (
+                exp.DataType.Type.DOUBLE, exp.DataType.Type.FLOAT):
+            # a double's round or bround is still one to the call around it (WR-938: round(round(x, 0), -1) of
+            # NaN was DuckDB's ROUND of the rewrite, 0.0)
+            new.this.type = written_as
+            annotated[id(new.this)] = new.this
         if top is root:
             root = new
         else:
@@ -961,6 +977,10 @@ def _float_kind(node: exp.Expr, annotated: dict[int, exp.Expr]) -> Any:
     kind = copy.type if copy is not None else None
     if isinstance(kind, exp.DataType) and kind.this in (exp.DataType.Type.DOUBLE, exp.DataType.Type.FLOAT):
         return kind.this
+    from .spark_complex import TYPED
+    given = node.type if node.meta.get(TYPED) else None  # a rewrite typed as Spark's (WR-938: ceil(rint(x)))
+    if isinstance(given, exp.DataType) and given.this in (exp.DataType.Type.DOUBLE, exp.DataType.Type.FLOAT):
+        return given.this
     return None
 
 

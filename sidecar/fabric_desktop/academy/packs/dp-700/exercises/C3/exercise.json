@@ -282,6 +282,6 @@
   "review_notes": [
     "SIMULATED: a settings model checked against rules; nothing is set in Fabric.",
     "Learn facts (2026-11-09): RLS uses CREATE SECURITY POLICY with an inline table-valued predicate and applies to all users, so Admin, Member and Contributor need the predicate to allow them; DDM functions default(), email(), random() and partial(); Admin, Member and Contributor have CONTROL and see unmasked data; UNMASK grants unmasked reads; sharing Read only connects, ReadData reads all tables and views, ReadAll gives the files to Spark; deployment rules are data source, parameter and default lakehouse rules, set on the target stage, never in Development, and the rules table lists no warehouse; only Admin and Member manage access.",
-    "Planned objectives not claimed: 1.2.2 (database projects), 3.1.1 (monitoring), 3.2.6 (T-SQL errors) and 3.3.3 (warehouse optimisation). A settings model can't grade them; they stay with E08, E44, E55 and E61."
+    "Planned objectives not claimed: 1.2.2 (database projects), 3.1.1 (monitoring), 3.2.6 (T-SQL errors) and 3.3.3 (warehouse optimization). A settings model can't grade them; they stay with E08, E44, E55 and E61."
   ]
 }

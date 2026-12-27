@@ -294,6 +294,11 @@ def _typed_sql(df: DataFrame, kind: str, args: tuple[str, ...]) -> str | None:
         return f"CASE WHEN {a} IS NULL THEN -1 ELSE CAST(cardinality({a}) AS INTEGER) END"
     if kind == "reverse" and types[0].endswith("[]"):
         return f"list_reverse({a})"
+    if kind.startswith("date_interval_") and types[0] == "DATE":
+        # a date plus or minus days, months or years is a date in Spark (date_add, add_months), where DuckDB gives a
+        # timestamp without a time zone; plus hours, minutes or seconds it is Spark's timestamp (WR-1314)
+        _, _, sign, result = kind.split("_")
+        return f"CAST({a} {'+' if sign == 'plus' else '-'} {args[1]} AS {'DATE' if result == 'date' else 'TIMESTAMPTZ'})"
     if kind == "sequence" and all(t in _WHOLE_TYPES for t in types):
         whole = "BIGINT" if "BIGINT" in types else "INTEGER"
         s, e = args[:2]
@@ -2741,6 +2746,36 @@ def _time_cast(original: Any) -> Any:
     return cast
 
 
+_DATE_UNITS = {"DAY", "DAYS", "MONTH", "MONTHS", "YEAR", "YEARS"}
+_TIME_UNITS = {"HOUR", "HOURS", "MINUTE", "MINUTES", "SECOND", "SECONDS"}
+
+
+def _interval_result(value: Any) -> str | None:
+    """For F.expr's INTERVAL n <unit> (one unit): "date" when a date plus it is a date in Spark (days, months,
+    years), "time" when it is a timestamp; None for anything else."""
+    read = vars(value).get("_fd_spark") if isinstance(value, Column) else None
+    unit = read.args.get("unit") if isinstance(read, exp.Interval) else None
+    name = unit.name.upper() if isinstance(unit, exp.Var) else ""
+    return "date" if name in _DATE_UNITS else "time" if name in _TIME_UNITS else None
+
+
+def _date_interval(name: str) -> Any:
+    """Column + or - F.expr("INTERVAL n DAY") (or months, years, hours...), noted so a select types it as Spark
+    does when the column is a date: a date plus days stays a date (WR-1314)."""
+    original = getattr(Column, name)
+
+    def arithmetic(self: Column, other: Any) -> Column:
+        out = original(self, other)
+        sign = "minus" if name == "__sub__" else "plus"
+        if name in ("__add__", "__sub__") and (result := _interval_result(other)):
+            return _typed(f"date_interval_{sign}_{result}", out, self, other)
+        if name in ("__add__", "__radd__") and isinstance(other, Column) and (result := _interval_result(self)):
+            return _typed(f"date_interval_plus_{result}", out, other, self)
+        return cast(Column, out)
+    arithmetic.__doc__ = original.__doc__
+    return arithmetic
+
+
 def _spark_divide(reverse: bool) -> Any:
     """Column division as Spark's (ANSI off): dividing by zero gives NULL (EA-012); DuckDB gives inf,
     -inf or NaN. Spark's ``/`` is a double division, as DuckDB's is."""
@@ -2930,6 +2965,8 @@ def install() -> None:
     Column.withField = with_field  # type: ignore[attr-defined]
     Column.dropFields = drop_fields  # type: ignore[attr-defined]
     Column.__getitem__ = _getitem(Column.__getitem__)  # type: ignore[method-assign]
+    for name in ("__add__", "__sub__", "__radd__"):
+        setattr(Column, name, _date_interval(name))
     Column.__truediv__ = Column.__div__ = _spark_divide(False)
     Column.__rtruediv__ = Column.__rdiv__ = _spark_divide(True)
     # Each wraps the other: a whole-number target goes to _int_cast, a date or timestamp to _time_cast.

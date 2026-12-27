@@ -2484,6 +2484,9 @@ def concat_part(value: str) -> str:
             f"ELSE {v} END))[1]")
 
 
+DAYS_AS_TEXT = "kf_days_as_text"
+
+
 def _time_difference_text(source: exp.Expression) -> exp.Expression | None:
     """CAST(a - b AS STRING) of timestamps or dates, as Spark writes the interval it is: a timestamp minus a
     timestamp or a date is DAY TO SECOND (INTERVAL '1 03:04:05' DAY TO SECOND), a date minus a date is DAY
@@ -2494,6 +2497,7 @@ def _time_difference_text(source: exp.Expression) -> exp.Expression | None:
         source = source.this
     if not isinstance(source, exp.Sub):
         return None
+    source.meta[DAYS_AS_TEXT] = True  # its days are written out here, so spark_decimals leaves them a number
     operands = [source.this, source.expression]
     found = [spark_intervals.time_operand(o) for o in operands]
     if "other" in found:

@@ -594,6 +594,14 @@ def _retype(statement: exp.Expr, targets: list[Any], schema: MappingSchema, ansi
     root = statement
     # Innermost first, so an operand that is itself rewritten has its Spark type.
     for node in reversed(targets):
+        if isinstance(node, exp.Sub) and _date_difference(node, annotated):
+            days = _with_args("TO_DAYS(CAST(fj_arg0 AS INTEGER))", [exp.paren(node.copy())])
+            days.meta[DAY_INTERVAL] = True
+            if node is root:
+                root = days
+            else:
+                node.replace(days)
+            continue
         if isinstance(node, (exp.Add, exp.Sub)) and _date_sum(node, annotated):
             day = exp.cast(exp.paren(node.copy()), exp.DataType.Type.DATE)
             if node is root:
@@ -623,6 +631,46 @@ def _retype(statement: exp.Expr, targets: list[Any], schema: MappingSchema, ansi
     return root
 
 
+DAY_INTERVAL = "kf_day_interval"
+
+
+def _is_date(node: exp.Expr, annotated: dict[int, exp.Expr]) -> bool:
+    from .sql import _known_date
+    if _known_date(node):
+        return True
+    while isinstance(node, exp.Paren):
+        node = node.this
+    copy = annotated.get(id(node))
+    return copy is not None and copy.is_type(exp.DataType.Type.DATE)
+
+
+def _spark_cast_operand(node: exp.Expr) -> bool:
+    """Whether ``node`` is what one of sql.py's Spark casts reads: LIST_TRANSFORM([node], LAMBDA "=cast": ...),
+    with the engine's own lambda name: kf_cast as it is built, "=cast" once written out (one a query can't write)."""
+    array = node.parent
+    call = array.parent if isinstance(array, exp.Array) else None
+    lam = call.args.get("expression") if isinstance(call, exp.Transform) and call.this is array else None
+    return (isinstance(lam, exp.Lambda) and len(array.expressions) == 1
+            and any(i.name.startswith(("=", "kf_")) for i in lam.expressions))
+
+
+def _date_difference(node: exp.Sub, annotated: dict[int, exp.Expr]) -> bool:
+    """A date minus a date, which is an interval of days in Spark (INTERVAL '30' DAY) and a BIGINT count of days
+    in DuckDB (WR-1303). A cast of the difference to a number or to text keeps DuckDB's count: Spark's cast of an
+    interval of days to a whole number is that count, and sql._time_difference_text writes the text."""
+    from .sql import DAYS_AS_TEXT
+    if node.meta.get(DAYS_AS_TEXT):
+        return False
+    parent = node.parent
+    while isinstance(parent, exp.Paren):
+        parent = parent.parent
+    if isinstance(parent, (exp.Cast, exp.TryCast)) and not parent.to.is_type(exp.DataType.Type.INTERVAL):
+        return False
+    if _spark_cast_operand(node):
+        return False
+    return _is_date(node.this, annotated) and _is_date(node.expression, annotated)
+
+
 def _date_sum(node: exp.Add | exp.Sub, annotated: dict[int, exp.Expr]) -> bool:
     """A DATE column plus or minus an interval of years, months, weeks or days, which is a date in Spark
     and a timestamp in DuckDB (sql._date_plus_days gives a date written as one, DATE'...', its type)."""
@@ -631,7 +679,7 @@ def _date_sum(node: exp.Add | exp.Sub, annotated: dict[int, exp.Expr]) -> bool:
         return False
     pairs = [(node.this, node.expression)] + ([(node.expression, node.this)] if isinstance(node, exp.Add) else [])
     for value, interval in pairs:
-        if not _whole_days(interval):
+        if not _whole_days(interval) and not interval.unnest().meta.get(DAY_INTERVAL):
             continue
         if _known_date(value):  # DATE'...', or a sum given its date type just before this one
             return True

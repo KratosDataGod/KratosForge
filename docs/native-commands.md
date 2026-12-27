@@ -1,0 +1,52 @@
+# Native commands: where KratosForge stands on each platform's own commands
+
+A developer who knows Microsoft Fabric, Databricks or Snowflake should find the commands they know in the
+places they know, under the names they know. `sidecar/fabric_desktop/native_commands.json` lists each
+platform's own commands (navigation, the New menu, notebook and SQL editor commands) with the menu path
+and order the platform uses, the platform's own documentation page, when it was checked and how sure the
+record is. Each record carries one availability state for KratosForge. The module
+`fabric_desktop/native_commands.py` checks every record when it loads.
+
+This is reference data: it reads no tenant and changes no screen yet. The screens that will read it come
+after their mockup is approved. It sits beside the other registries and doesn't replace any:
+[capabilities.md](capabilities.md) says where code runs on each engine, [parity.md](parity.md) rates each
+area at five levels, `docs/product/FEATURE_INVENTORY.json` holds the evidence for each feature, and a native
+command record points at those feature ids rather than repeating their evidence.
+
+## States
+
+| State | Letter | Meaning | How a screen will show it |
+|---|---|---|---|
+| `native_full` | A | The platform has it; KratosForge's version is built and independently verified (the record says by what, and when) | As the platform shows it |
+| `native_partial` | B | The platform has it; KratosForge does some of it (`limits` says what it doesn't) | Enabled for what works, with a small limit mark and the limit in its tooltip |
+| `native_missing` | C | The platform has it; KratosForge doesn't yet. Always names a parity gap (`NPG-nnnn`) | Greyed out, where the platform puts it, with "Not yet in KratosForge" when focused |
+| `exclusive` | D | KratosForge's own, with no platform command behind it (`value` says what it adds) | The KratosForge mark beside it |
+| `cloud` | E | Works, but needs a connection to the platform (`connection`) | A connection mark; when signed out, how to connect |
+| `contextual` | F | Never stored: worked out while the app runs, for a missing selection, sign-in or permission | Standard disabled, with what is missing |
+| `unverified` | G | Built, or the platform's side unconfirmed, but not yet verified (`verify` says what is left) | Never as fully supported |
+
+A command isn't supported because a button or a function exists: `native_full` needs an independent check
+with a date. Built commands start as `unverified` until a reviewer verifies them.
+
+## Research confidence
+
+- `hands_on`: seen in the platform's product.
+- `documented`: the platform's documentation page says so.
+- `inferred`: the page implies it, such as an item's category in the New item panel or a menu's order.
+
+Where the current interface couldn't be checked, the record says `inferred`, or the command is left out,
+rather than guessed.
+
+## Scorecard
+
+Each number is kept apart: a greyed-out command counts as placed, never as working, and a built but
+unverified command never counts as supported. The denominator is the commands in this inventory, not
+everything the platform has.
+
+<!-- BEGIN GENERATED: native-commands -->
+| Platform | Commands inventoried | Supported (verified) | Partly | Built, not verified | Not yet (greyed out) | Needs a connection | Exclusive | Name differs | Gaps | Research: documented / inferred / hands-on |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Microsoft Fabric | 41 | 0 | 5 | 15 | 19 | 3 | 4 | 7 | 17 | 17 / 24 / 0 |
+| Databricks | 42 | 0 | 6 | 11 | 24 | 1 | 2 | 4 | 12 | 29 / 13 / 0 |
+| Snowflake | 22 | 0 | 6 | 4 | 12 | 0 | 1 | 3 | 9 | 22 / 0 / 0 |
+<!-- END GENERATED: native-commands -->

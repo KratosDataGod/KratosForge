@@ -1054,7 +1054,8 @@ class CloudMixin:
         try:  # what was added to the model in Fabric is carried into the new definition, or nothing is written
             parts = semantic.build(tables, rels, endpoint["connectionString"], endpoint["id"],
                                    self.model_descriptions(project, layer),  # type: ignore[attr-defined]
-                                   existing=definition, kept=from_fabric)
+                                   existing=definition, kept=from_fabric,
+                                   entities=list(project.entities))
         except semantic.WouldDrop as exc:
             shown = "; ".join(exc.objects[:10]) + (f"; and {len(exc.objects) - 10} more" if len(exc.objects) > 10 else "")
             raise RuntimeError(f"{name} wasn't updated: these were added to it in Fabric and would be lost: {shown}. "

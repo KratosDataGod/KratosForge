@@ -82,7 +82,7 @@ def test_a_measure_in_a_table_this_update_leaves_out_is_named():
     existing = _edit(_built(), FACT, MEASURE)
     dim, _ = _tables()[0]
     with pytest.raises(semantic.WouldDrop) as e:
-        semantic.build([dim], [], "srv", "ep", existing=existing)
+        semantic.build([dim], [], "srv", "ep", existing=existing, entities=["gold.dim_customer", "gold.fact_sales"])
     assert e.value.objects == ["measure 'Net margin' in 'fact_sales' (this update leaves 'fact_sales' out)"]
 
 
@@ -112,3 +112,46 @@ def test_with_nothing_added_the_update_is_exactly_what_is_generated():
     kept: list[str] = []
     assert semantic.build(t, r, "srv", "ep", existing=first, kept=kept) == first
     assert kept == []
+
+
+V5_OTHER = "c0a8e3b1-1f2d-5a3b-8c4d-5e6f7a8b9c0d"  # name-based, as some tools write, but not one this app makes
+
+
+def test_a_name_based_tag_this_app_doesn_t_make_is_not_taken_for_its_own():
+    existing = _edit(_built(), FACT, MEASURE.replace(PBI_TAG, V5_OTHER))
+    kept: list[str] = []
+    t, r = _tables()
+    assert "measure 'Net margin'" in semantic.build(t, r, "srv", "ep", existing=existing, kept=kept)[FACT]
+    assert kept == ["measure 'Net margin' in 'fact_sales'"]
+
+
+def test_a_table_with_a_name_based_tag_this_project_doesn_t_make_is_named_not_dropped():
+    existing = {**_built(), "definition/tables/Old.tmdl": (f"table Old\n\tlineageTag: {semantic.tag('table', 'gold.old')}\n"
+                                                           "\tcolumn a\n\t\tdataType: int64\n\t\tsourceColumn: a\n")}
+    t, r = _tables()
+    with pytest.raises(semantic.WouldDrop) as e:
+        semantic.build(t, r, "srv", "ep", existing=existing)
+    assert e.value.objects == [("table 'Old' (KratosForge doesn't make it from this project; delete it in Fabric if it "
+                                "isn't used)")]
+
+
+def test_a_role_that_wouldn_t_be_written_as_read_is_refused(monkeypatch):
+    existing = {**_built(), "definition/roles/R.tmdl": "role R\n\tmodelPermission: read\n"
+                                                        "\ttablePermission fact_sales = [amount] > 0\n"}
+    real = tmdl.from_bim
+
+    def weaker(bim):  # a writer that loses a role's filter without saying so
+        for role in bim["model"].get("roles") or []:
+            for p in role.get("tablePermissions") or []:
+                p.pop("filterExpression", None)
+        return real(bim)
+    monkeypatch.setattr(semantic.tmdl, "from_bim", weaker)
+    t, r = _tables()
+    with pytest.raises(semantic.WouldDrop) as e:
+        semantic.build(t, r, "srv", "ep", existing=existing)
+    assert e.value.objects == ["role 'R' (its permissions wouldn't be written as read)"]
+    monkeypatch.setattr(semantic.tmdl, "from_bim", real)
+    kept: list[str] = []
+    assert "tablePermission fact_sales = [amount] > 0" in semantic.build(
+        t, r, "srv", "ep", existing=existing, kept=kept)["definition/roles/R.tmdl"]
+    assert kept == ["role 'R'"]

@@ -27,7 +27,7 @@ four original exam questions (ACD-013).
 | 1.1.3 | Configure OneLake workspace settings | E04, E86 | SIM | Yes | LM-07 |
 | 1.1.4 | Configure data workflow workspace settings | E05, E87 | SIM | Yes | |
 | 1.2.1 | Configure version control | E06, E07, C3 | LV | Yes | |
-| 1.2.2 | Implement database projects | E08, E77 | LV | Yes | LM-23 |
+| 1.2.2 | Implement database projects | E08, E77, E105 | LV | Yes | LM-23 |
 | 1.2.3 | Create and configure deployment pipelines | E09, E88, C3 | SIM | Yes | |
 | 1.3.1 | Implement workspace-level access controls | E10, E81, C3 | SIM | Yes | |
 | 1.3.2 | Implement item-level access controls | E11, E82, C3 | SIM | Yes | LM-24 |
@@ -74,13 +74,13 @@ four original exam questions (ACD-013).
 | 3.2.3 | Identify and resolve notebook errors | E51, E52, E68 | LV | No | |
 | 3.2.4 | Identify and resolve eventhouse errors | E53, E98 | SIM | Yes | |
 | 3.2.5 | Identify and resolve eventstream errors | E54, E99 | SIM | Yes | |
-| 3.2.6 | Identify and resolve T-SQL errors | E55, E65 | LV | Yes | LAB-09 |
+| 3.2.6 | Identify and resolve T-SQL errors | E55, E65, E106 | LV | Yes | LAB-09 |
 | 3.3.1 | Optimize a lakehouse table | E56, E80 | LV (OPTIMIZE, Z-order, VACUUM); KO (V-Order) | Yes | LM-25 |
 | 3.3.2 | Optimize a pipeline | E60, E92 | SIM | Yes | |
-| 3.3.3 | Optimize a data warehouse | E61, E66 | LV | Yes | |
+| 3.3.3 | Optimize a data warehouse | E61, E66, E107 | LV | Yes | |
 | 3.3.4 | Optimize eventstreams and eventhouses | E62, E100 | SIM | Yes | |
 | 3.3.5 | Optimize Spark performance | E52, E63 | LV (file layout and pruning on Delta); KO (Spark settings) | Yes | LM-27 |
-| 3.3.6 | Optimize query performance | E59, E64 | LV | No | LM-18, LAB-02 |
+| 3.3.6 | Optimize query performance | E59, E64, E108 | LV | No | LM-18, LAB-02 |
 
 ## Totals
 

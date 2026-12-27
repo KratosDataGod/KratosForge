@@ -55,6 +55,7 @@ columns), `runs` (new: recorded pipeline, notebook, refresh and capacity histori
 | E73 | Pipeline, notebook or something else: choose the tool for five jobs | 1.4.1 | C | SIM | config | 20 | LM-08 |
 | E76 | Govern a workspace: who can endorse, and where labels end up | 1.3.5, 1.3.6 | C | SIM +FV | config | 20 | Governance |
 | E77 | A new column and a reporting schema in a warehouse database project | 1.2.2 | C | LV | sqlproj | 25 | LM-23 |
+| E105 | Retire a view on purpose: one approved drop in a warehouse project | 1.2.2 | G | LV | sqlproj | 25 | LM-23 |
 | E81 | The least workspace role for four groups and two apps | 1.3.1 | C | SIM +FV | config | 20 | |
 | E82 | Share a warehouse and a semantic model: ReadData, ReadAll and Build | 1.3.2 | C | SIM +FV | config | 20 | |
 | E83 | A schedule or a storage event trigger for six pipelines | 1.4.2 | C | SIM +FV | config | 25 | |
@@ -116,6 +117,7 @@ columns), `runs` (new: recorded pipeline, notebook, refresh and capacity histori
 | E62 | Optimize an eventhouse: caching, retention, materialized views and query shape | 3.3.4 | G | KO +FV | quiz | 15 | |
 | E63 | File layout for Spark: partitioning and file pruning on a Delta table | 3.3.5 | C | LV +FV | delta | 25 | LM-27 |
 | E64 | Read a query plan and fix the expensive step | 3.3.6 | G | LV | duckdb | 20 | LM-18 |
+| E107 | Speed up a warehouse view: a sargable date range, named columns and no per-row subquery | 3.3.3 | G | LV | duckdb | 25 | LAB-02 |
 | E72 | Monitor ingestion: the Copy runs that succeeded but didn't load what they should | 3.1.1 | C | SIM +FV | duckdb (`runs`) | 20 | |
 | E80 | Compact a partitioned Delta table and keep time travel | 3.3.1 | C | LV | delta | 25 | LM-25 |
 | E90 | Refresh history: failures in a row, a schedule turned off and slow refreshes | 3.1.3 | C | SIM +FV | duckdb (`runs`) | 20 | LM-09 |
@@ -153,6 +155,8 @@ validation checks both the fix and that nothing else changed.
 | E102 | A wide sales table that loses some sales and repeats others | 2.2.7 | LV | duckdb | 20 | LM-04 |
 | E103 | Door alerts in the wrong five-minute window | 2.3.5 | LV | duckdb | 20 | LM-15 |
 | E104 | Fact rows whose keys don't line up with their dimensions | 2.1.2 | LV | duckdb | 20 | LAB-03 |
+| E106 | A returns report that stops on an ambiguous column, a bad date and a zero quantity | 3.2.6 | LV | duckdb | 20 | |
+| E108 | A win-back list that comes back empty: NOT IN meets a NULL | 3.3.6 | LV | duckdb | 20 | |
 
 ## Capstone projects
 
@@ -166,13 +170,13 @@ validation checks both the fix and that nothing else changed.
 
 | | Count |
 | --- | --- |
-| Exercises | 104 (81 Guided or Challenge, 23 Troubleshoot) |
-| LOCAL VERIFIED | 46 |
+| Exercises | 108 (83 Guided or Challenge, 25 Troubleshoot) |
+| LOCAL VERIFIED | 50 |
 | SIMULATED | 48 |
 | KNOWLEDGE ONLY | 10 |
 | With a planned FABRIC VERIFIED version | 53 |
 | Capstones | 3 |
-| Built from existing Learn lessons or labs | 30 |
+| Built from existing Learn lessons or labs | 32 |
 
 Exam questions are separate from exercises (ACD-013): at least four original questions per
 objective (196 or more), in the five types the directive names.

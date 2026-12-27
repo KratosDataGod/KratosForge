@@ -127,8 +127,19 @@ def test_a_backup_cut_short_is_refused(pc, tmp_path):
     data = zip_path.read_bytes()
     cut = tmp_path / "cut.zip"
     cut.write_bytes(data[: len(data) // 2])
-    result = _cli(la, "restore", str(cut))
-    assert result.returncode != 0
+    def files() -> dict:
+        # The audit trail gains its started/refused lines, and data-format.json is the data folder's
+        # version mark that every data command writes; neither is restored data.
+        return {p: p.read_bytes() for p in _root.rglob("*")
+                if p.is_file() and "audit" not in p.parts and p.name != "data-format.json"}
+
+    before = files()
+    for argv in ((), ("--yes",)):
+        result = _cli(la, "restore", str(cut), *argv)
+        assert result.returncode != 0
+        assert "This backup can't be restored" in result.stdout + result.stderr, result.stdout + result.stderr
+    assert files() == before
+    assert not (_root / "restore-safety").exists()
 
 
 def _find_python_line() -> str:

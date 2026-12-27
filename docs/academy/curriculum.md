@@ -7,7 +7,7 @@ the app generates on this PC, so the same seed always gives the same data and th
 **This is an inventory, not finished content.** An exercise is done only when it has a lesson, a
 starter, an independently runnable reference solution, validation rules, and a CI test that runs
 the solution and the validation. Status today: planned, unless the *Reuse* column names Learn
-content it is built from. Built as drafts in the `dp-700` pack, with CI running each reference
+content it is built from. Built in the `dp-700` pack, all live after review, with CI running each reference
 solution and planted wrong answers: one file per built exercise in `sidecar/tests/academy_pins/dp-700`, which a
 test keeps equal to the pack.
 

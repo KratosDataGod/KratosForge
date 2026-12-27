@@ -90,6 +90,8 @@ beforeEach(async () => {
 async function open(name, { on = true, lakehouse = LAKEHOUSE } = {}) {
   await page().evaluate(({ name, on, cells, lakehouse }) => {
     localStorage.setItem(`fd.sbs.${name}`, on ? "1" : "0");
+    // Side by side is offered only on the TPC-H notebooks (PB-076); these cases name their own runs.
+    if (!SBS_NOTEBOOKS.includes(name)) SBS_NOTEBOOKS.push(name);
     loadIntoState({ name, cells, lakehouse });
     state.ribbonTab = "run";
     go("notebook");
@@ -121,8 +123,8 @@ test("The ribbon toggle turns Side by side on for this notebook, shows the card,
   assert.strictEqual(await page().evaluate(() => localStorage.getItem("fd.sbs.Toggle me")), "0");
   // The command bar's command flips it too.
   await page().keyboard.press("Control+k");
-  await page().keyboard.type("Side by side: compare");
-  await page().locator("#palette .palette-item", { hasText: "Side by side: compare this notebook" }).click();
+  await page().keyboard.type("Side by side: run");
+  await page().locator("#palette .palette-item", { hasText: "Side by side: run the TPC-H benchmark" }).click();
   await card().getByText("Side by side is on").waitFor();
   assert.strictEqual(await page().evaluate(() => localStorage.getItem("fd.sbs.Toggle me")), "1");
   assert.deepStrictEqual(app.errors, []);
@@ -323,5 +325,23 @@ test("The benchmark link adds the TPC-H notebooks and opens the first; the guide
   await page().waitForFunction(() => window.__fdShellCalls.some((c) => c.cmd === "open_doc"));
   assert.deepStrictEqual(await page().evaluate(() => window.__fdShellCalls.filter((c) => c.cmd === "open_doc").map((c) => c.args)),
     [{ page: "side-by-side.md" }]);
+  assert.deepStrictEqual(app.errors, []);
+});
+
+test("a notebook of your own has no Side by side button or command: Prove checks it (PB-076)", { skip }, async () => {
+  await page().evaluate(({ cells, lakehouse }) => {
+    localStorage.setItem("fd.sbs.My sales", "1");  // turned on before PB-076: no longer runs it
+    loadIntoState({ name: "My sales", cells, lakehouse });
+    state.ribbonTab = "run";
+    go("notebook");
+  }, { cells: CELLS, lakehouse: LAKEHOUSE });
+  await page().getByRole("button", { name: /^Prove/ }).waitFor();
+  assert.strictEqual(await toggle().count(), 0);
+  assert.strictEqual(await card().count(), 0);
+  assert.strictEqual(await page().evaluate(() => sbsOn(state.notebook)), false);
+  await page().keyboard.press("Control+k");
+  await page().keyboard.type("Side by side: run");
+  assert.strictEqual(await page().locator("#palette .palette-item", { hasText: "Side by side: run the TPC-H benchmark" }).count(), 0);
+  await page().keyboard.press("Escape");
   assert.deepStrictEqual(app.errors, []);
 });

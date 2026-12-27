@@ -1,15 +1,16 @@
-# Competitive capability matrix
+# Platform capability matrix
 
-Where KratosForge stands against the tools Fabric developers already use, and what
-that means for the backlog. The aim is not to match every competitor: a capability belongs in the
-backlog only when it serves the mission (develop and run data work on the PC instead of Fabric
-compute, then create Fabric items and write to OneLake) or the enterprise services built on it.
+How KratosForge works alongside the tools Fabric, Databricks and Snowflake developers already use,
+and what that means for the backlog. KratosForge is built to work with those
+platforms. The aim is not to match every other tool. A capability belongs in the backlog only when it
+serves the mission (build, test and run data work on the PC, and carry it to Fabric by creating Fabric
+items and writing to OneLake) or the enterprise services built on it.
 
 ## How to read it
 
 - **KratosForge** status and verification come from [the feature inventory](FEATURE_INVENTORY.md)
   (main at `b7b04cc`). Partially Verified means tested with Fabric faked; nothing was run on a tenant.
-- **Competitor** claims come only from the sources listed at the end, read on 2026-10-17. A claim
+- **Other tools'** capabilities come only from the sources listed at the end, read on 2026-10-17. A claim
   marked *(search result only)* came from a search snippet, not a page that was opened. Nothing was
   installed or tried.
 - **Classification:**
@@ -21,7 +22,7 @@ compute, then create Fabric items and write to OneLake) or the enterprise servic
 | Available through integration | Better reached through another tool Fabric developers already have; integrate or link, don't rebuild |
 | Genuine gap | Missing, and the mission needs it |
 | Potential differentiator | KratosForge has, or can uniquely have, something the others don't offer for Fabric |
-| Not strategically relevant | Competitors have it, but it is off mission or against a standing decision |
+| Not strategically relevant | Other tools have it, but it is off mission or against a standing decision |
 
 ## Matrix
 
@@ -73,7 +74,7 @@ compute, then create Fabric items and write to OneLake) or the enterprise servic
 
 ## What this changes in the backlog
 
-- Nothing new was added only because a competitor has it.
+- Nothing new was added only because another tool has it.
 - Two recommendations go to owning programs: the Git-native program should consider fabric-cicd for
   item deployment (PB-041), and the AI integration program should keep its MCP surface to local
   capabilities and point at Microsoft's Fabric MCP servers for item operations (PB-095).
@@ -102,4 +103,4 @@ All read on 2026-10-17 unless marked otherwise. "Page date" is the date the page
 | S13 | Microsoft Learn, VS Code MSSQL extension Fabric integration: https://learn.microsoft.com/sql/tools/visual-studio-code-extensions/mssql/mssql-fabric-integration | 2026-08-27 | Browse Fabric, SQL database and SQL endpoints; Warehouse not mentioned |
 | S14 | Microsoft Learn, What is the Fabric MCP server: https://learn.microsoft.com/en-us/rest/api/fabric/articles/mcp-servers/what-is-fabric-mcp-server | about 2026-09-23 | Core remote, Fabric IQ and local MCP servers |
 
-Re-verify every source at the start of each development cycle; competitor tools change monthly.
+Re-verify every source at the start of each development cycle. Other tools change monthly.

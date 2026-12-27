@@ -156,6 +156,317 @@
       "version": 1,
       "status": "live",
       "reviewed": "2026-11-03"
+    },
+    {
+      "id": "2.5-q6",
+      "type": "single",
+      "stem": "A JDBC read on a small cluster sets `partitionColumn`, `lowerBound` and `upperBound`. What does Databricks suggest for `numPartitions`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Set it to the number of rows divided by 1,000, with no upper limit"
+        },
+        {
+          "id": "b",
+          "text": "Set it to 1, because more partitions overload the source database"
+        },
+        {
+          "id": "c",
+          "text": "Leave it unset, because Spark then reads with one task per core"
+        },
+        {
+          "id": "d",
+          "text": "Set it to the number of executor cores, and be wary of values above 50"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "For small clusters, setting numPartitions to the number of executor cores makes all nodes query in parallel. Databricks advises being wary of values above 50, which can overload the source database.",
+      "source": "https://docs.databricks.com/aws/en/connect/external-systems/jdbc",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.5-q7",
+      "type": "single",
+      "stem": "Only orders from the last 7 days are needed from a large database table. How can a JDBC read return just that result instead of the whole table?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Pass a parenthesized subquery with an alias as `dbtable`, so the database runs the filter"
+        },
+        {
+          "id": "b",
+          "text": "Read the whole table with `dbtable` and call `.limit(7)` on the DataFrame"
+        },
+        {
+          "id": "c",
+          "text": "Set `fetchSize` to 7 so only seven days of rows are fetched"
+        },
+        {
+          "id": "d",
+          "text": "Set `numPartitions` to 7 so each partition reads one day"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Passing a subquery with an alias as dbtable pushes the query to the database, which returns only the query result.",
+      "source": "https://docs.databricks.com/aws/en/connect/external-systems/jdbc",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.5-q8",
+      "type": "single",
+      "stem": "A JDBC read from Oracle is slow because of many network round trips. Which change helps, and what is the risk?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Lower `fetchSize` from its default of 10 to 1; very small values can cause out-of-memory errors"
+        },
+        {
+          "id": "b",
+          "text": "Raise `fetchSize` from its default of 10, for example to 100; very large values can cause out-of-memory errors"
+        },
+        {
+          "id": "c",
+          "text": "Raise `numPartitions` to 1,000; very large values have no risk for the database"
+        },
+        {
+          "id": "d",
+          "text": "Remove `partitionColumn`; a single thread makes fewer round trips"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Oracle's default fetchSize is 10. Raising it to 100 cuts round trips by about a factor of 10, but very large values can cause out-of-memory errors.",
+      "source": "https://docs.databricks.com/aws/en/connect/external-systems/jdbc",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.5-q9",
+      "type": "single",
+      "stem": "Analysts want to query an external PostgreSQL database from Databricks without copying data, with full query federation. What does the JDBC documentation point to?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A JDBC notebook with numPartitions set high, since it is the supported federation path"
+        },
+        {
+          "id": "b",
+          "text": "COPY INTO with FILEFORMAT = JDBC, since it federates queries to the database"
+        },
+        {
+          "id": "c",
+          "text": "Lakehouse Federation, since the JDBC configurations are marked experimental"
+        },
+        {
+          "id": "d",
+          "text": "Auto Loader in file notification mode pointed at the database host"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The JDBC article says its configurations are experimental and that full query federation support comes from Lakehouse Federation.",
+      "source": "https://docs.databricks.com/aws/en/connect/external-systems/jdbc",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.5-q10",
+      "type": "single",
+      "stem": "A notebook pulls data from a REST API and should run whenever new export files land in cloud storage, not on a fixed clock. How should it be orchestrated?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A Lakeflow Job with a time-based trigger every minute that checks for files"
+        },
+        {
+          "id": "b",
+          "text": "A notebook cell that loops forever with time.sleep between checks"
+        },
+        {
+          "id": "c",
+          "text": "A SQL warehouse query with auto stop set to one minute"
+        },
+        {
+          "id": "d",
+          "text": "A Lakeflow Job with an event-based trigger for new data arriving in cloud storage"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Lakeflow Jobs support time-based triggers (such as every day at 2 AM) and event-based triggers, such as new data arriving in cloud storage.",
+      "source": "https://docs.databricks.com/aws/en/jobs/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.5-q11",
+      "type": "single",
+      "stem": "A job must first land API data with a notebook, then build tables with a pipeline only if the landing step succeeded. How is this modelled in Lakeflow Jobs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Two tasks, with the pipeline task depending on the notebook task, forming a DAG"
+        },
+        {
+          "id": "b",
+          "text": "Two separate jobs on the same schedule, started one minute apart"
+        },
+        {
+          "id": "c",
+          "text": "One notebook task that calls the pipeline's tables in a loop"
+        },
+        {
+          "id": "d",
+          "text": "Two tasks with no dependency, because jobs always run tasks in the order created"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A job has one or more tasks, and tasks can depend on other tasks; together they form a directed acyclic graph.",
+      "source": "https://docs.databricks.com/aws/en/jobs/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.5-q12",
+      "type": "single",
+      "stem": "Each run of a REST ingestion notebook needs the date range to request from the API. How should the job give it this value?",
+      "options": [
+        {
+          "id": "a",
+          "text": "As a hard-coded date in the notebook, edited before each run"
+        },
+        {
+          "id": "b",
+          "text": "As job parameters, which are passed automatically to the job's tasks at run time"
+        },
+        {
+          "id": "c",
+          "text": "As a cluster environment variable, changed by an admin each day"
+        },
+        {
+          "id": "d",
+          "text": "As a comment in the job description, which the notebook parses"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Run-time job parameters are automatically passed to the tasks within the job.",
+      "source": "https://docs.databricks.com/aws/en/jobs/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.5-q13",
+      "type": "single",
+      "stem": "The on-call team must hear about it when a nightly JDBC ingestion job fails or runs much longer than usual. What should the data engineer configure?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A second job that runs every hour and checks the first job's cluster logs"
+        },
+        {
+          "id": "b",
+          "text": "An expectation on the target table with ON VIOLATION FAIL UPDATE"
+        },
+        {
+          "id": "c",
+          "text": "Job notifications by email or webhook for failure and for runs that take too long"
+        },
+        {
+          "id": "d",
+          "text": "Auto termination on the cluster, which emails the team when it stops"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Lakeflow Jobs can send emails or webhooks when a job fails or takes too long.",
+      "source": "https://docs.databricks.com/aws/en/jobs/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.5-q14",
+      "type": "single",
+      "stem": "A notebook saves each API response as a JSON file before tables are built. Which path writes the file into the Unity Catalog volume `landing` in catalog `main`, schema `raw`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`/Workspace/main/raw/landing/api/2026-12-27.json`"
+        },
+        {
+          "id": "b",
+          "text": "`main.raw.landing/api/2026-12-27.json`"
+        },
+        {
+          "id": "c",
+          "text": "`/tmp/main/raw/landing/api/2026-12-27.json`"
+        },
+        {
+          "id": "d",
+          "text": "`/Volumes/main/raw/landing/api/2026-12-27.json`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Files in volumes are accessed at /Volumes/catalog/schema/volume/path/file-name.",
+      "source": "https://docs.databricks.com/aws/en/volumes/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.5-q15",
+      "type": "multiple",
+      "stem": "A JDBC notebook can't reach a database inside the company network. Which two steps does the Databricks JDBC article suggest? Each correct answer is part of the solution.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Set up network connectivity, such as VPC peering, to the database's network"
+        },
+        {
+          "id": "b",
+          "text": "Test reachability from the notebook with `nc -vz` and the host and port"
+        },
+        {
+          "id": "c",
+          "text": "Put the username and password in the JDBC URL so the driver can connect"
+        },
+        {
+          "id": "d",
+          "text": "Raise `fetchSize` so the driver waits longer for the connection"
+        }
+      ],
+      "answer": [
+        "a",
+        "b"
+      ],
+      "explanation": "Databricks recommends VPC peering to reach external infrastructure and shows testing reachability with nc -vz host port. Credentials belong in secrets, not in the URL.",
+      "source": "https://docs.databricks.com/aws/en/connect/external-systems/jdbc",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
     }
   ]
 }

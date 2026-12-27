@@ -161,6 +161,317 @@
       "version": 2,
       "status": "live",
       "reviewed": "2026-11-03"
+    },
+    {
+      "id": "1.2-q6",
+      "type": "single",
+      "stem": "A data scientist must run an existing R notebook on Databricks. Which compute choice works?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Serverless compute for notebooks, because it supports Python, SQL, Scala and R"
+        },
+        {
+          "id": "b",
+          "text": "Classic compute in dedicated access mode, because serverless compute does not support R"
+        },
+        {
+          "id": "c",
+          "text": "Classic compute in standard access mode, because it is the only mode that supports R"
+        },
+        {
+          "id": "d",
+          "text": "A serverless SQL warehouse, because it runs R through the SQL editor"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Serverless compute does not support R. On classic compute, dedicated access mode supports Python, SQL, Scala and R, while standard access mode supports Python, SQL and Scala.",
+      "source": "https://docs.databricks.com/aws/en/compute/serverless/limitations",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "1.2-q7",
+      "type": "single",
+      "stem": "A streaming notebook uses `.trigger(processingTime='1 minute')` and fails when moved to serverless compute. What should the data engineer change?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Use `.trigger(continuous='1 second')`, the trigger serverless supports and recommends"
+        },
+        {
+          "id": "b",
+          "text": "Increase the interval to `processingTime='10 minutes'`, the minimum serverless allows"
+        },
+        {
+          "id": "c",
+          "text": "Use `.trigger(availableNow=True)`, the trigger serverless supports and recommends"
+        },
+        {
+          "id": "d",
+          "text": "Remove the trigger, because serverless picks a processing-time trigger by default"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "On serverless compute, Trigger.AvailableNow (recommended) and Trigger.Once (deprecated) are supported. Trigger.ProcessingTime and Trigger.Continuous are not, and a supported trigger must be set.",
+      "source": "https://docs.databricks.com/aws/en/compute/serverless/limitations",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "1.2-q8",
+      "type": "single",
+      "stem": "A BI team wants a SQL warehouse whose resources are managed by Intelligent Workload Management. Which warehouse type must they choose?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Pro"
+        },
+        {
+          "id": "b",
+          "text": "Classic"
+        },
+        {
+          "id": "c",
+          "text": "Any type, after enabling Photon"
+        },
+        {
+          "id": "d",
+          "text": "Serverless"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Intelligent Workload Management is available only on serverless SQL warehouses. Photon is on all three types, and Predictive IO on serverless and pro.",
+      "source": "https://docs.databricks.com/aws/en/compute/sql-warehouse/warehouse-types",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "1.2-q9",
+      "type": "single",
+      "stem": "Dashboard traffic is quiet most of the day and spikes at 9 a.m. Users complain about waiting minutes for the warehouse to start. Which choice fits best?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A serverless SQL warehouse, which typically starts in 2 to 6 seconds and scales quickly"
+        },
+        {
+          "id": "b",
+          "text": "A classic SQL warehouse, which typically starts in 2 to 6 seconds and scales quickly"
+        },
+        {
+          "id": "c",
+          "text": "A pro SQL warehouse with auto stop disabled, so it never needs to start again"
+        },
+        {
+          "id": "d",
+          "text": "An all-purpose cluster with a large fixed size, shared with the ETL notebooks"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Serverless warehouses start in about 2 to 6 seconds and suit demand that varies a lot. Pro and classic warehouses take about 4 minutes to start and scale less responsively.",
+      "source": "https://docs.databricks.com/aws/en/compute/sql-warehouse/warehouse-types",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "1.2-q10",
+      "type": "single",
+      "stem": "A security team asks where the compute for each SQL warehouse type runs. Which statement is correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Pro warehouse compute runs in the Databricks account; serverless and classic run in the customer's cloud account"
+        },
+        {
+          "id": "b",
+          "text": "Serverless warehouse compute runs in the Databricks account; pro and classic run in the customer's cloud account"
+        },
+        {
+          "id": "c",
+          "text": "All three warehouse types run their compute in the customer's cloud account"
+        },
+        {
+          "id": "d",
+          "text": "All three warehouse types run their compute in the Databricks account"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Serverless SQL warehouse compute runs in the Databricks account. Pro and classic warehouses run in the customer's own cloud account.",
+      "source": "https://docs.databricks.com/aws/en/compute/sql-warehouse/warehouse-types",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "1.2-q11",
+      "type": "single",
+      "stem": "A team processes a 200 MB CSV once a day with pandas and plain Python. They want the cheapest classic compute that fits. Which configuration fits best?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Multi-node compute with autoscaling down to 0 workers when idle"
+        },
+        {
+          "id": "b",
+          "text": "Multi-node compute with a fixed size of 8 workers and Photon enabled"
+        },
+        {
+          "id": "c",
+          "text": "Single node compute, where the driver runs Spark locally with no worker nodes"
+        },
+        {
+          "id": "d",
+          "text": "A pro SQL warehouse, because it runs Python scripts on the driver"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Single node compute runs Spark locally on the driver with no workers and suits small or non-distributed workloads. Multi-node compute can't scale to 0 workers.",
+      "source": "https://docs.databricks.com/aws/en/compute/configure",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "1.2-q12",
+      "type": "single",
+      "stem": "A finance analyst needs the cost of one serverless job over the last month. Where should the data engineer look?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Open the Spark UI for each run, which shows the DBUs the job used"
+        },
+        {
+          "id": "b",
+          "text": "Read the cloud provider's VM bill for the workspace's own cloud account"
+        },
+        {
+          "id": "c",
+          "text": "Check the compute event log, which lists the DBUs for each serverless run"
+        },
+        {
+          "id": "d",
+          "text": "Query the `system.billing.usage` system table, which records serverless usage in DBUs"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Serverless usage is billed in DBUs, and the cost of a workload can be found by querying the system.billing.usage system table. The compute runs in the Databricks account, so it isn't on the customer's VM bill.",
+      "source": "https://docs.databricks.com/aws/en/compute/serverless/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "1.2-q13",
+      "type": "single",
+      "stem": "To cut classic compute costs, a team enables spot instances for a job's compute. How does Databricks place the nodes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The first instance (the driver) is always on-demand and the remaining instances are spot"
+        },
+        {
+          "id": "b",
+          "text": "Every instance, including the driver, is spot so that the job costs as little as possible"
+        },
+        {
+          "id": "c",
+          "text": "The driver is spot and the workers are on-demand so that the job keeps its results"
+        },
+        {
+          "id": "d",
+          "text": "Half of the workers are spot and half are on-demand, chosen at random for each run"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With 'Use spot instance' enabled, the first instance is always on-demand and the remaining instances are spot.",
+      "source": "https://docs.databricks.com/aws/en/compute/configure",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "1.2-q14",
+      "type": "single",
+      "stem": "An engineer wants a classic all-purpose cluster to grow with load and shrink when idle, and also turns on Spark dynamic allocation in the Spark config. What is the guidance?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Use Spark dynamic allocation with a fixed worker count, and don't enable Databricks autoscaling with it"
+        },
+        {
+          "id": "b",
+          "text": "Use Databricks autoscaling with a minimum and maximum worker count, and don't enable Spark dynamic allocation with it"
+        },
+        {
+          "id": "c",
+          "text": "Enable both, because dynamic allocation adds workers and autoscaling adds executors"
+        },
+        {
+          "id": "d",
+          "text": "Enable neither, because all-purpose compute always runs at its maximum size"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Autoscaling is set with a minimum and maximum number of workers. Databricks advises against enabling Spark dynamic allocation alongside Databricks autoscaling.",
+      "source": "https://docs.databricks.com/aws/en/compute/configure",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "1.2-q15",
+      "type": "multiple",
+      "stem": "A team is moving notebooks from classic compute to serverless compute. Which two features they rely on are not available on serverless? Each correct answer is a complete solution.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Reading and writing Unity Catalog tables"
+        },
+        {
+          "id": "b",
+          "text": "The Spark UI (the query profile is used instead)"
+        },
+        {
+          "id": "c",
+          "text": "Running SQL and Python cells in notebooks"
+        },
+        {
+          "id": "d",
+          "text": "Compute-scoped init scripts"
+        }
+      ],
+      "answer": [
+        "b",
+        "d"
+      ],
+      "explanation": "Serverless compute has no Spark UI (use the query profile) and doesn't support compute-scoped init scripts. It runs Python and SQL notebooks against Unity Catalog data.",
+      "source": "https://docs.databricks.com/aws/en/compute/serverless/limitations",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
     }
   ]
 }

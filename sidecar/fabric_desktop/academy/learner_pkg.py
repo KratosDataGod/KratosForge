@@ -48,6 +48,7 @@ SOURCES: dict[str, Path] = {
     "spark_branch_types.py": _ENGINE / "spark_branch_types.py",
     "spark_float_keys.py": _ENGINE / "spark_float_keys.py",
     "spark_replace_where.py": _ENGINE / "spark_replace_where.py",
+    "spark_functions_more.py": _ENGINE / "spark_functions_more.py",  # F functions spark_compat.install adds (WR-1051)
     "notebook_dag.py": _ENGINE / "notebook_dag.py",
     "pyspark_shim.py": _HERE / "pyspark_shim.py",
     "pyspark_stream.py": _HERE / "pyspark_stream.py",

@@ -76,6 +76,17 @@ _VARIABLE_TYPES = {_T.INT, _T.BIGINT, _T.SMALLINT, _T.UTINYINT, _T.TINYINT, _T.B
 _TEXTS = {_T.CHAR, _T.VARCHAR, _T.NCHAR, _T.NVARCHAR}
 _NATIONAL = {_T.NCHAR, _T.NVARCHAR}
 _PRINT_MOST = 8000  # PRINT shows at most 8,000 bytes of varchar (4,000 characters of nvarchar)
+# What a run keeps of PRINT and RAISERROR, so a long loop can't grow one answer without end (a warehouse streams
+# them to the client instead); the rest are counted in a note.
+_MESSAGES_MOST = 1000
+_MESSAGES_BYTES = 1_000_000
+_MESSAGES_CUT = ("The local engine keeps the first 1,000 PRINT and RAISERROR messages of a run, up to 1 MB, so "
+                 "{n} later ones weren't kept. A Fabric Warehouse sends them all.")
+# IF, WHILE, BEGIN ... END and TRY ... CATCH nested deeper than this are refused before anything runs, well inside
+# Python's own recursion limit.
+_NESTING_MOST = 200
+_TOO_DEEP = ("This script nests IF, WHILE, BEGIN ... END and TRY ... CATCH blocks more than 200 deep, so the local "
+             "engine didn't run any of it. Flatten the deepest blocks, or run the script in a Fabric Warehouse.")
 _RAISERROR_MOST = 2047  # RAISERROR's message, after its arguments are put in
 
 
@@ -205,6 +216,7 @@ class _Parser:
     def __init__(self, text: str, tokens: list[Token], counter: list[int]) -> None:
         self.text, self.toks, self.counter = text, tokens, counter
         self.words = []
+        self.depth = 0
         for i, tok in enumerate(tokens):
             before = tokens[i - 1].token_type if i else None
             plain = tok.token_type not in _NOT_WORDS and before not in (TokenType.DOT, TokenType.PARAMETER)
@@ -376,6 +388,15 @@ class _Parser:
         return self.statement()
 
     def statement(self) -> Node:
+        self.depth += 1
+        try:
+            if self.depth > _NESTING_MOST + 1:  # a statement inside 200 blocks is the 201st
+                raise ValueError(_TOO_DEEP)
+            return self._statement()
+        finally:
+            self.depth -= 1
+
+    def _statement(self) -> Node:
         w, line = self.word(), self.line()
         nxt = self.word(1)
         if w == "BEGIN":
@@ -1180,6 +1201,7 @@ class _Run:
     def __init__(self, script: Script, runner: Runner) -> None:
         self.script, self.runner = script, runner
         self.messages: list[str] = []
+        self.kept_bytes = self.dropped = 0
         self.notes: list[str] = []
         self.result: Any = None
         self.changed: list[tuple[str, int]] = []  # (kind, line) of each statement that changed data, in order
@@ -1222,7 +1244,18 @@ class _Run:
                 pass
             except TsqlError as exc:
                 raise self.stopped(exc.shown, self.failed_at) from None
+        if self.dropped:
+            self.notes.append(_MESSAGES_CUT.format(n=f"{self.dropped:,}"))
         return Outcome(self.result, self.messages, list(dict.fromkeys(self.notes)), self.runs)
+
+    def say(self, text: str) -> None:
+        """Keep a PRINT or RAISERROR message, while there is room (_MESSAGES_MOST, _MESSAGES_BYTES)."""
+        size = len(text.encode("utf-8"))
+        if len(self.messages) >= _MESSAGES_MOST or self.kept_bytes + size > _MESSAGES_BYTES:
+            self.dropped += 1
+            return
+        self.kept_bytes += size
+        self.messages.append(text)
 
     def stopped(self, message: str, node: Node, refused: bool = False) -> Stopped:
         if self.script.count < 2:
@@ -1315,7 +1348,7 @@ class _Run:
             self.count = 1
         elif isinstance(node, Print):
             shown = self.evaluate(node, node.value)
-            self.messages.append("" if shown is None else str(shown)[:_PRINT_MOST])
+            self.say("" if shown is None else str(shown)[:_PRINT_MOST])
             self.count = 0
         elif isinstance(node, Throw):
             self.throw(node)
@@ -1415,12 +1448,12 @@ class _Run:
         if len(text) > _RAISERROR_MOST:
             text = text[:_RAISERROR_MOST - 3] + "..."
         if severity <= 10:
-            self.messages.append(text)
+            self.say(text)
             return
         if not self.trying:
             # A warehouse sends the error to the client and goes on with the batch: RAISERROR doesn't end it.
             line = node.line - self.batch.before
-            self.messages.append(f"Msg 50000, Level {severity}, State {state}, Line {line}\n{text}")
+            self.say(f"Msg 50000, Level {severity}, State {state}, Line {line}\n{text}")
             return
         self.raise_error(node, f"Msg 50000, Level {severity}: {text}", 50000, severity, state, text)
 

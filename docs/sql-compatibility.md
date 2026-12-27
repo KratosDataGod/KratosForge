@@ -1401,6 +1401,7 @@ What can still differ:
 - A variable of `binary` or `varbinary`, `money`, `smallmoney`, `datetimeoffset`, `sql_variant` or `xml` is refused by name, and so are table variables and cursor variables. `text`, `ntext` and `image` are Msg 2739, as in SQL Server. `RAISERROR` with a message number (from `sys.messages`), `WITH LOG` or `WITH SETERROR`, and `@@ERROR` are refused by name. A `RAISERROR` state over 255 and a `THROW` with a `NULL` argument stop with the local engine's words.
 - In a script with variables or control flow, a statement's first word (such as the `SELECT` after an `UPDATE`) starts a new statement, as in T-SQL, so a `;` between them isn't needed. In other scripts the local engine still needs one (see [Local T-SQL errors](#local-t-sql-errors)).
 - Each statement is translated again each time it runs, with the variables' values in place, so a loop of many short statements is slower than in a warehouse: a few milliseconds a statement.
+- A run keeps the first 1,000 `PRINT` and `RAISERROR` messages, up to 1 MB, and a note says how many later ones weren't kept. A warehouse sends them all. Blocks (`IF`, `WHILE`, `BEGIN ... END`, `TRY ... CATCH`) nested more than 200 deep are refused before anything runs.
 
 Still refused by name: cursors, transactions, `EXEC` of a procedure, procedures and functions (see [Local T-SQL procedures, functions and system procedures](#local-t-sql-procedures-functions-and-system-procedures)), `sp_executesql` and `EXEC ('...')`, `GOTO` and labels, `WAITFOR`, `CHECKPOINT` and table variables.
 

@@ -25,6 +25,28 @@ The deploy plan lists the items that would deploy, the order they would go in, w
 - **Ids it can't check.** If an item needs an id that is in neither the source nor the plan, the plan shows a note, not an error, because checking it means reading the workspace.
 - **Other workspaces.** Pass `--workspace-id` with the target workspace's id and an item that points at a different workspace fails the plan. Without the id, that check is a note too.
 
+## More checks you can add
+
+Other `fabric-desktop` commands check files without signing in, calling Fabric or running anything from the pull request. Add them as steps after `ci check` in the policy job. Each prints `--help`, and each exits 1 when it finds a problem.
+
+| Command | Checks | Fails (exit 1) when |
+| --- | --- | --- |
+| `fabric-desktop nb validate <notebook.ipynb>` | What Validate finds in the app, one line per finding (`file:line:column: severity: message`) | A finding is an error |
+| `fabric-desktop pipeline validate <pipeline-content.json>` | A Fabric pipeline definition (or a `<name>.DataPipeline` folder), with each problem's JSON path | A problem is an error |
+| `fabric-desktop templates check <notebook.ipynb>` | Whether a notebook made from a template still conforms to it, listing each change | It doesn't conform |
+| `fabric-desktop directlake-check --model <TMDL folder> --table NAME=PATH` | Whether a semantic model will fall back to DirectQuery, from its definition and the Delta tables in the checkout | It will or might fall back. Exit 2 means it couldn't check |
+
+For example, to check every notebook and pipeline in the repository, in a `pwsh` step:
+
+```powershell
+$failed = 0
+foreach ($nb in (git ls-files -- '*.ipynb')) { fabric-desktop nb validate -- $nb; if ($LASTEXITCODE) { $failed = 1 } }
+foreach ($p in (git ls-files -- '*pipeline-content.json')) { fabric-desktop pipeline validate -- $p; if ($LASTEXITCODE) { $failed = 1 } }
+exit $failed
+```
+
+PowerShell passes each file name as one argument, so names with spaces work, and `--` keeps a name that starts with `-` from being read as an option. For governance, use `ci check --require-pin` rather than `governance check` on its own: the pin is what stops a pull request from changing the policy package it is checked against.
+
 ## Exit codes and the report
 
 | Exit | Status | Meaning |

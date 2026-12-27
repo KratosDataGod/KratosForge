@@ -2314,6 +2314,9 @@ def _keys_first(df: DataFrame, keys: list[str]) -> DataFrame:
     return DataFrame(rel, df.session)
 
 
+_SEMI_ANTI = {"semi", "leftsemi", "left_semi", "anti", "leftanti", "left_anti"}
+
+
 def _same_self(fn: Any) -> Any:
     """A join of a DataFrame with itself: DuckDB needs the two sides named apart. A join with no
     condition pairs every row with every row, as in Spark (``df.join(df2)``, any ``how``), and
@@ -2333,6 +2336,11 @@ def _same_self(fn: Any) -> Any:
             keys = [on] if isinstance(on, str) else on if isinstance(on, list) and all(isinstance(k, str) for k in on) else []
             if keys:  # a semi or anti join too: the left's keys, then the rest of its columns
                 self = _keys_first(self, keys)
+                if isinstance(how, str) and how.lower() in _SEMI_ANTI:
+                    # DuckDB 1.5 dropped the left's columns that came from a join with the same frame as the right
+                    # (a.join(b.select('id', 'k'), 'id').join(b, 'id', 'left_semi') lost k); joined on names, the
+                    # right is named apart (WR-1311)
+                    other = DataFrame(other.relation.set_alias(f"fd_right_{next(_ids)}"), other.session)
             return fn(self, other, on, how, *args[2:], **kwargs)
         return fn(self, other, *args, **kwargs)
     join.__doc__ = fn.__doc__

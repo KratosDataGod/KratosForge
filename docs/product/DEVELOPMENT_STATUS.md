@@ -7,6 +7,7 @@ cycle, and the history is in Git. The counts come from `python docs/product/tool
 
 ## Summary
 
+- Backlog update, 2026-12-27 (no merges since 5f1caa06): PB-020 Local Warehouse simulation moves to In review, since set-based warehouse T-SQL now runs on this PC in a local data project; procedural T-SQL is split out as PB-153 (Proposed). PB-002 and PB-052 are owned by the PC live test lane.
 - Evening check, 2026-12-21: 15 PRs merged after 9df5898b, all linked by title.
   PB-144 moves to In progress as its build opened (#4105, Preview), out of draft on the product owner's card. The SQL page now runs reads on Databricks SQL and Snowflake warehouses (PB-140, Preview). More Spark and T-SQL answers match the platforms (PB-103, PB-106), incident checks read each table's own runs (PB-105), and lineage holds back sends while IT's host list can't be read (PB-081).
 - Morning check, 2026-12-21: 2 PRs merged after f1ad9e11, both linked by title.

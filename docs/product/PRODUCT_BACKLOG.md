@@ -65,7 +65,7 @@ from, and keep the stricter acceptance criteria. In this first pass:
 | Category | P0 | P1 | P2 | P3 | Total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [Local Development and Execution](#local-development-and-execution) | 1 | 3 | 2 | 2 | 8 |
-| [SQL, Python, and Notebook Development](#sql-python-and-notebook-development) | 0 | 1 | 9 | 5 | 15 |
+| [SQL, Python, and Notebook Development](#sql-python-and-notebook-development) | 0 | 1 | 9 | 6 | 16 |
 | [Data Engineering and Transformation](#data-engineering-and-transformation) | 0 | 0 | 5 | 0 | 5 |
 | [Pipelines and Orchestration](#pipelines-and-orchestration) | 0 | 1 | 5 | 4 | 10 |
 | [Fabric Integration and Deployment](#fabric-integration-and-deployment) | 1 | 1 | 7 | 5 | 14 |
@@ -76,7 +76,7 @@ from, and keep the stricter acceptance criteria. In this first pass:
 | [Extensibility, APIs, CLI, and MCP](#extensibility-apis-cli-and-mcp) | 0 | 4 | 2 | 3 | 9 |
 | [Security and Enterprise Readiness](#security-and-enterprise-readiness) | 3 | 8 | 2 | 0 | 13 |
 | [Reliability, Testing, and Performance](#reliability-testing-and-performance) | 2 | 5 | 6 | 0 | 13 |
-| **Total** | **7** | **34** | **68** | **31** | **140** |
+| **Total** | **7** | **34** | **68** | **32** | **141** |
 <!-- END GENERATED: summary -->
 
 States: Proposed (not yet approved), Approved (the product owner said go), In progress, In review
@@ -238,7 +238,7 @@ review moves it to Accepted; a merge alone does neither.
 
 | Id | Item | Priority | Owner | Effort | State |
 | --- | --- | --- | --- | --- | --- |
-| [PB-020](#pb-020) | Local Warehouse simulation | P3 | SQL development sprint | XL | Proposed |
+| [PB-020](#pb-020) | Local Warehouse simulation | P3 | SQL development sprint | XL | In review |
 | [PB-021](#pb-021) | SQL editor with IntelliSense and formatting | P2 | SQL development sprint | M | Accepted |
 | [PB-022](#pb-022) | Fabric SQL dialect compatibility analyzer | P1 | SQL development sprint | M | Accepted |
 | [PB-023](#pb-023) | Managed SQL execution with cancel and streaming | P2 | SQL development sprint | M | Accepted |
@@ -253,14 +253,15 @@ review moves it to Accepted; a merge alone does neither.
 | [PB-150](#pb-150) | See running warehouse queries and stop one | P2 | Warehouse | M | Proposed |
 | [PB-151](#pb-151) | Query history and templates on the lakehouse SQL page | P2 | SQL parity | S | Proposed |
 | [PB-152](#pb-152) | Show the platform's query profile in the SQL editor | P2 | SQL editor platforms | M | Proposed |
+| [PB-153](#pb-153) | Procedural T-SQL on this PC | P3 | Warehouse | L | Proposed |
 
 ### PB-020
 
-**Local Warehouse simulation** · P3 (score 1.21) · XL · confidence Low · Proposed
+**Local Warehouse simulation** · P3 (score 1.21) · XL · confidence Low · In review
 
 - **Problem:** Warehouse T-SQL can only be tested against Fabric compute.
 - **Proposed capability:** Owned and specified by the SQL development sprint (SQL-006).
-- **Current-state evidence:** No local T-SQL engine in the repo
+- **Current-state evidence:** No local T-SQL engine in the repo; Set-based warehouse T-SQL runs on this PC in a local data project with dialect = "tsql": TOP, brackets, APPLY, #temp tables, GO, CREATE TABLE, CTAS and views, INSERT, UPDATE, DELETE and MERGE, translated for DuckDB and following T-SQL where the answers differ; docs/tsql-functions.md lists 144 functions and statements that give T-SQL's answer, 23 refused by name and 11 not yet checked (on main at 5f1caa06); Limits: procedural T-SQL (DECLARE and variables, IF, WHILE, BEGIN ... END, CREATE PROCEDURE and FUNCTION, EXEC) is refused and runs in Fabric, filed as PB-153; the Warehouse page itself runs in Fabric; HASHBYTES (WR-1032) and JSON_MODIFY (WR-1033) are being built; OPENJSON is refused and not yet queued
 - **Inventory features:** [FEAT-FAB-11](FEATURE_INVENTORY.md#feat-fab-11)
 - **Dependencies:** [PB-022](#pb-022), Overlaps FD-LDE-004 T-SQL compatibility (LDE thread, on SQL-002's profiles) and FD-LDE-012 local TDS endpoint (LDE thread, only after Chris's go) (owners per docs/local-data-engine-plan.md section 3, PR #126)
 - **Owner:** SQL development sprint (SQL-006)
@@ -473,6 +474,21 @@ review moves it to Accepted; a merge alone does neither.
     - A finished platform query shows its operators, rows and time in the plan view
     - Reading the profile runs no new query on the warehouse beyond the documented profile call
     - A live read needs the product owner's go
+
+### PB-153
+
+**Procedural T-SQL on this PC** · P3 (score 1.75) · L · confidence Medium · Proposed
+
+- **Problem:** Set-based warehouse T-SQL runs on this PC, but variables, IF, WHILE, BEGIN ... END, stored procedures, functions and EXEC are refused, so warehouse loads written as procedures still need Fabric to test.
+- **Proposed capability:** Run T-SQL control flow and variables in a local data project, then CREATE PROCEDURE, CREATE FUNCTION and EXEC with parameters, following T-SQL where its answers differ and refusing by name what isn't mapped.
+- **Current-state evidence:** Split from PB-020's re-check, 2026-12-27: docs/tsql-functions.md lists DECLARE, IF, WHILE, BEGIN ... END, CREATE PROCEDURE, CREATE FUNCTION and EXEC as refused; new feature, so building it needs the product owner's card
+- **Inventory features:** [FEAT-FAB-11](FEATURE_INVENTORY.md#feat-fab-11)
+- **Dependencies:** [PB-020](#pb-020)
+- **Owner:** Warehouse (PB-020 re-check 2026-12-27)
+- **Acceptance criteria:**
+    - A procedure with parameters, variables, IF and WHILE runs on this PC and gives the answers a Fabric Warehouse documents
+    - Anything not mapped is refused by name, so nothing runs with another answer
+    - docs/tsql-functions.md shows the statements as Runs
 
 ## Data Engineering and Transformation
 
@@ -977,7 +993,7 @@ review moves it to Accepted; a merge alone does neither.
 
 | Id | Item | Priority | Owner | Effort | State |
 | --- | --- | --- | --- | --- | --- |
-| [PB-052](#pb-052) | Verify the central platform on a tenant | P1 | Master product (unassigned) | M | In progress |
+| [PB-052](#pb-052) | Verify the central platform on a tenant | P1 | PC live test | M | In progress |
 | [PB-053](#pb-053) | Scheduled shortcut health check with alerts | P2 | Master product (unassigned) | S | Accepted |
 | [PB-054](#pb-054) | Screens for platform revoke and source list | P2 | Master product (unassigned) | S | Accepted |
 | [PB-105](#pb-105) | Simplified incident management | P3 | Simplified incident management | L | In progress |
@@ -992,7 +1008,7 @@ review moves it to Accepted; a merge alone does neither.
 - **Current-state evidence:** docs/platform.md lists the unverified points; central/setup.py setup() and join() have no tests; Smoke flows 11 to 16 merged (#919); upgrade, retry and role proofs with Fabric faked (#1036, #1038, #1041, #1045) on main at 188d5a93; A test runs every role write in the role matrix and requires an audit row naming the caller; three unaudited writes are now audited (#1200) on main at f3750b9d; Requests record what their approval made, declines and withdrawals say what stays in Fabric, deletes refuse while something still uses the domain, landing zone or source, and changes anyone may make are on the audit trail (#1205 to #1354, with Fabric faked) on main at b3c5b223; not run on a tenant; UDF_Platform's connected data source names SqlDbNative too (#1754) on main at 9b7848eb; UDF_Platform: the SQL connection's type in artifactType as Fabric documents, and parameter names without underscores (#1813, #1819) on main at 03d2b53a; Central platform dry run with Fabric faked, plus the live check plan (#3662); no tenant run yet on main at d126dc08; Live harness checks the caller, concurrent keys, join and domain import (#3695); UDF_Platform 500s retried and unchanged builds not republished (#3784, WR-675) on main at c4b71696; issue_keys works inside UDF_Platform again (#3811, WR-826) on main at aff1deb3
 - **Inventory features:** [FEAT-MESH-01](FEATURE_INVENTORY.md#feat-mesh-01), [FEAT-MESH-02](FEATURE_INVENTORY.md#feat-mesh-02), [FEAT-MESH-04](FEATURE_INVENTORY.md#feat-mesh-04)
 - **Dependencies:** [PB-002](#pb-002), Direction changes (Chris's unit testing, 2026-10-18, item 24 and 25): shared landing workspace and a keys database in a dedicated workspace change what the tenant check sets up
-- **Owner:** Master product (unassigned)
+- **Owner:** PC live test
 - **Mandatory (required):** Central business keys are shared data; a defect would corrupt keys across every domain.
 - **Pull requests:** [#919](https://github.com/KratosDataGod/KratosForge/pull/919), [#1036](https://github.com/KratosDataGod/KratosForge/pull/1036), [#1038](https://github.com/KratosDataGod/KratosForge/pull/1038), [#1041](https://github.com/KratosDataGod/KratosForge/pull/1041), [#1045](https://github.com/KratosDataGod/KratosForge/pull/1045), [#1166](https://github.com/KratosDataGod/KratosForge/pull/1166), [#1200](https://github.com/KratosDataGod/KratosForge/pull/1200), [#1205](https://github.com/KratosDataGod/KratosForge/pull/1205), [#1213](https://github.com/KratosDataGod/KratosForge/pull/1213), [#1239](https://github.com/KratosDataGod/KratosForge/pull/1239), [#1241](https://github.com/KratosDataGod/KratosForge/pull/1241), [#1243](https://github.com/KratosDataGod/KratosForge/pull/1243), [#1244](https://github.com/KratosDataGod/KratosForge/pull/1244), [#1255](https://github.com/KratosDataGod/KratosForge/pull/1255), [#1259](https://github.com/KratosDataGod/KratosForge/pull/1259), [#1265](https://github.com/KratosDataGod/KratosForge/pull/1265), [#1267](https://github.com/KratosDataGod/KratosForge/pull/1267), [#1308](https://github.com/KratosDataGod/KratosForge/pull/1308), [#1309](https://github.com/KratosDataGod/KratosForge/pull/1309), [#1322](https://github.com/KratosDataGod/KratosForge/pull/1322), [#1328](https://github.com/KratosDataGod/KratosForge/pull/1328), [#1335](https://github.com/KratosDataGod/KratosForge/pull/1335), [#1348](https://github.com/KratosDataGod/KratosForge/pull/1348), [#1351](https://github.com/KratosDataGod/KratosForge/pull/1351), [#1353](https://github.com/KratosDataGod/KratosForge/pull/1353), [#1354](https://github.com/KratosDataGod/KratosForge/pull/1354), [#1716](https://github.com/KratosDataGod/KratosForge/pull/1716), [#1754](https://github.com/KratosDataGod/KratosForge/pull/1754), [#1813](https://github.com/KratosDataGod/KratosForge/pull/1813), [#1819](https://github.com/KratosDataGod/KratosForge/pull/1819), [#3662](https://github.com/KratosDataGod/KratosForge/pull/3662), [#3695](https://github.com/KratosDataGod/KratosForge/pull/3695), [#3784](https://github.com/KratosDataGod/KratosForge/pull/3784), [#3811](https://github.com/KratosDataGod/KratosForge/pull/3811)
 - **Story issues:** [#909](https://github.com/KratosDataGod/KratosForge/issues/909)
@@ -2239,7 +2255,7 @@ review moves it to Accepted; a merge alone does neither.
 
 | Id | Item | Priority | Owner | Effort | State |
 | --- | --- | --- | --- | --- | --- |
-| [PB-002](#pb-002) | Tenant smoke test of ten core flows | P0 | Master product (unassigned) | M | In progress |
+| [PB-002](#pb-002) | Tenant smoke test of ten core flows | P0 | PC live test | M | In progress |
 | [PB-003](#pb-003) | Prove OneLake leases and MERGE writes live | P1 | Enterprise readiness | S | In progress |
 | [PB-064](#pb-064) | Per-build release assets, pinning and rollback | P1 | Enterprise readiness | M | Accepted |
 | [PB-066](#pb-066) | Backup and restore of local state | P2 | Enterprise readiness | S | Accepted |
@@ -2262,7 +2278,7 @@ review moves it to Accepted; a merge alone does neither.
 - **Current-state evidence:** livetest.py never run; docs/README.md lists features tried on the maintainer's tenant; The ten-flow smoke-test harness merged (#884) on main at 188d5a93; the live run waits on Chris's yes; Run 10 on the non-production Trial workspace, 2026-11-13 at e9e8e3e8: flows 1 to 6, 9, 10 and 11 passed (schema v5, 37 tables), the 401 check passed and cleanup left the workspace as it was; flow 12 failed when Fabric refused the UDF library list on update (fixed in #2591), and flows 13 to 15 were skipped. Run 11 waits on the product owner's typed go; Run 11 (product owner's typed 'yes, run it' 2026-11-17 20:53Z): local T-SQL takes a Fabric Warehouse's answers from the live check (#2922) on main at 7be2906d
 - **Inventory features:** [FEAT-SHL-01](FEATURE_INVENTORY.md#feat-shl-01), [FEAT-AUTH-01](FEATURE_INVENTORY.md#feat-auth-01), [FEAT-AUTH-04](FEATURE_INVENTORY.md#feat-auth-04), [FEAT-FAB-01](FEATURE_INVENTORY.md#feat-fab-01), [FEAT-FAB-06](FEATURE_INVENTORY.md#feat-fab-06), [FEAT-FAB-07](FEATURE_INVENTORY.md#feat-fab-07), [FEAT-ONE-05](FEATURE_INVENTORY.md#feat-one-05), [FEAT-META-14](FEATURE_INVENTORY.md#feat-meta-14), [FEAT-OPS-04](FEATURE_INVENTORY.md#feat-ops-04), [FEAT-PRV-01](FEATURE_INVENTORY.md#feat-prv-01)
 - **Dependencies:** Chris runs it on his non-production workspace, Overlaps HD-029 live harness run (Chris); HD-053 OneLake contract tests; HD-054 T-SQL harness and live job (Codebase audit and hardening backlog, PB-101)
-- **Owner:** Master product (unassigned) (FD-101, FD-140)
+- **Owner:** PC live test (FD-101, FD-140)
 - **Mandatory (blocker):** Launch to about 5,000 people needs evidence the core flows work on a real tenant.
 - **Merged duplicates:** Ten-flow smoke test (honest review, 2026-10-16); Running the FD-101 harness once (enterprise readiness)
 - **Pull requests:** [#884](https://github.com/KratosDataGod/KratosForge/pull/884), [#2922](https://github.com/KratosDataGod/KratosForge/pull/2922)

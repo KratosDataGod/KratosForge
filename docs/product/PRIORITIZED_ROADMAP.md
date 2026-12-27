@@ -146,7 +146,7 @@ are sequenced by those programs; the order here is what the master product view 
 
 | Id | Item | Dev | CU | Ent | Diff | Align | Cplx | Risk | Benefit | Cost | Score | Mandatory | Effort | Confidence | Depends on | Owner |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- | --- | --- |
-| [PB-002](PRODUCT_BACKLOG.md#pb-002) | Tenant smoke test of ten core flows | 3 | 2 | 5 | 2 | 5 | 2 | 2 | 3.45 | 2.0 | 2.76 | blocker | M | High | none | Master product (unassigned) |
+| [PB-002](PRODUCT_BACKLOG.md#pb-002) | Tenant smoke test of ten core flows | 3 | 2 | 5 | 2 | 5 | 2 | 2 | 3.45 | 2.0 | 2.76 | blocker | M | High | none | PC live test |
 | [PB-001](PRODUCT_BACKLOG.md#pb-001) | Sign the app and engine | 3 | 1 | 5 | 1 | 5 | 2 | 2 | 3.1 | 2.0 | 2.48 | blocker | S | High | none | Enterprise readiness |
 | [PB-099](PRODUCT_BACKLOG.md#pb-099) | Local data engine and OneLake publishing program | 5 | 5 | 4 | 4 | 5 | 4 | 3 | 4.6 | 3.5 | 2.3 | none | XL | Low | none | Local data engine and OneLake publishing |
 | [PB-103](PRODUCT_BACKLOG.md#pb-103) | Engineering quality program | 4 | 2 | 5 | 2 | 5 | 4 | 3 | 3.7 | 3.5 | 1.85 | blocker | XL | Medium | none | Engineering quality review |
@@ -186,7 +186,7 @@ are sequenced by those programs; the order here is what the master product view 
 | [PB-005](PRODUCT_BACKLOG.md#pb-005) | Encrypt the token cache | 1 | 1 | 5 | 1 | 4 | 2 | 2 | 2.45 | 2.0 | 1.96 | required | S | High | none | Enterprise readiness |
 | [PB-008](PRODUCT_BACKLOG.md#pb-008) | Keep the embedded Fabric view on Fabric hosts | 1 | 1 | 4 | 1 | 3 | 1 | 2 | 2.05 | 1.5 | 1.84 | required | S | Medium | PB-071 | Enterprise readiness |
 | [PB-131](PRODUCT_BACKLOG.md#pb-131) | Let people remove Academy's runtime access grants | 2 | 1 | 4 | 1 | 3 | 2 | 2 | 2.3 | 2.0 | 1.84 | required | S | Medium | none | Academy |
-| [PB-052](PRODUCT_BACKLOG.md#pb-052) | Verify the central platform on a tenant | 2 | 1 | 5 | 3 | 4 | 3 | 3 | 3.0 | 3.0 | 1.8 | required | M | Medium | PB-002 | Master product (unassigned) |
+| [PB-052](PRODUCT_BACKLOG.md#pb-052) | Verify the central platform on a tenant | 2 | 1 | 5 | 3 | 4 | 3 | 3 | 3.0 | 3.0 | 1.8 | required | M | Medium | PB-002 | PC live test |
 | [PB-009](PRODUCT_BACKLOG.md#pb-009) | Local data retention | 1 | 1 | 5 | 1 | 4 | 2 | 3 | 2.45 | 2.5 | 1.72 | required | S | High | none | Enterprise readiness |
 | [PB-064](PRODUCT_BACKLOG.md#pb-064) | Per-build release assets, pinning and rollback | 1 | 1 | 5 | 1 | 4 | 3 | 2 | 2.45 | 2.5 | 1.72 | required | M | Medium | none | Enterprise readiness |
 | [PB-072](PRODUCT_BACKLOG.md#pb-072) | Long engine calls stop blocking the app | 4 | 1 | 4 | 1 | 4 | 4 | 3 | 2.95 | 3.5 | 1.48 | required | L | Medium | PB-071 | Master product (unassigned) |
@@ -266,13 +266,14 @@ are sequenced by those programs; the order here is what the master product view 
 | [PB-116](PRODUCT_BACKLOG.md#pb-116) | Fabric Spark interactive sessions (Livy) as a Preview engine | 4 | 1 | 3 | 3 | 4 | 3 | 3 | 3.0 | 3.0 | 1.8 | none | M | Medium | none | Fabric and Databricks unified development |
 | [PB-143](PRODUCT_BACKLOG.md#pb-143) | Plan and deploy Snowflake object changes from a project | 4 | 2 | 4 | 3 | 5 | 3 | 4 | 3.6 | 3.5 | 1.8 | none | L | Medium | PB-140 | Databricks and Snowflake parity |
 
-### P3 (31 items)
+### P3 (32 items)
 
 | Id | Item | Dev | CU | Ent | Diff | Align | Cplx | Risk | Benefit | Cost | Score | Mandatory | Effort | Confidence | Depends on | Owner |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- | --- | --- |
 | [PB-118](PRODUCT_BACKLOG.md#pb-118) | Databricks notebook conversion says what it could not carry over | 3 | 1 | 2 | 2 | 3 | 2 | 2 | 2.2 | 2.0 | 1.76 | none | S | Medium | none | Fabric and Databricks unified development |
 | [PB-132](PRODUCT_BACKLOG.md#pb-132) | Choose a skin's colors and rail separately | 3 | 1 | 2 | 3 | 4 | 3 | 2 | 2.5 | 2.5 | 1.75 | none | M | Medium | none | Platform skins |
 | [PB-133](PRODUCT_BACKLOG.md#pb-133) | Import and export skins in Settings | 3 | 1 | 2 | 3 | 4 | 3 | 2 | 2.5 | 2.5 | 1.75 | none | S | Medium | none | Platform skins |
+| [PB-153](PRODUCT_BACKLOG.md#pb-153) | Procedural T-SQL on this PC | 4 | 3 | 4 | 2 | 4 | 4 | 3 | 3.5 | 3.5 | 1.75 | none | L | Medium | PB-020 | Warehouse |
 | [PB-092](PRODUCT_BACKLOG.md#pb-092) | Shared workload ownership | 2 | 1 | 4 | 2 | 3 | 3 | 2 | 2.45 | 2.5 | 1.72 | none | M | Medium | none | Workload management |
 | [PB-135](PRODUCT_BACKLOG.md#pb-135) | KratosForge Academy: Databricks Data Engineer Associate track | 3 | 2 | 3 | 3 | 3 | 3 | 3 | 2.8 | 3.0 | 1.68 | none | L | Medium | none | Academy |
 | [PB-107](PRODUCT_BACKLOG.md#pb-107) | Data Factory program | 4 | 4 | 4 | 4 | 5 | 5 | 3 | 4.15 | 4.0 | 1.66 | none | XL | Medium | PB-037 | Build full Data Factory experience |

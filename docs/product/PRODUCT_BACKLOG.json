@@ -114,7 +114,7 @@
         "risk": 2
       },
       "mandatory": "blocker",
-      "owner": "Master product (unassigned)",
+      "owner": "PC live test",
       "source_refs": [
         "FD-101",
         "FD-140"
@@ -960,7 +960,9 @@
       "problem": "Warehouse T-SQL can only be tested against Fabric compute.",
       "capability": "Owned and specified by the SQL development sprint (SQL-006).",
       "evidence": [
-        "No local T-SQL engine in the repo"
+        "No local T-SQL engine in the repo",
+        "Set-based warehouse T-SQL runs on this PC in a local data project with dialect = \"tsql\": TOP, brackets, APPLY, #temp tables, GO, CREATE TABLE, CTAS and views, INSERT, UPDATE, DELETE and MERGE, translated for DuckDB and following T-SQL where the answers differ; docs/tsql-functions.md lists 144 functions and statements that give T-SQL's answer, 23 refused by name and 11 not yet checked (on main at 5f1caa06)",
+        "Limits: procedural T-SQL (DECLARE and variables, IF, WHILE, BEGIN ... END, CREATE PROCEDURE and FUNCTION, EXEC) is refused and runs in Fabric, filed as PB-153; the Warehouse page itself runs in Fabric; HASHBYTES (WR-1032) and JSON_MODIFY (WR-1033) are being built; OPENJSON is refused and not yet queued"
       ],
       "features": [
         "FEAT-FAB-11"
@@ -987,7 +989,7 @@
       ],
       "effort": "XL",
       "confidence": "Low",
-      "state": "Proposed",
+      "state": "In review",
       "external_dependencies": [
         "Overlaps FD-LDE-004 T-SQL compatibility (LDE thread, on SQL-002's profiles) and FD-LDE-012 local TDS endpoint (LDE thread, only after Chris's go) (owners per docs/local-data-engine-plan.md section 3, PR #126)"
       ],
@@ -2290,7 +2292,7 @@
         "risk": 3
       },
       "mandatory": "required",
-      "owner": "Master product (unassigned)",
+      "owner": "PC live test",
       "effort": "M",
       "confidence": "Medium",
       "state": "In progress",
@@ -10133,6 +10135,52 @@
         "cost": 2.5,
         "score": 2.24,
         "priority": "P2"
+      }
+    },
+    {
+      "id": "PB-153",
+      "title": "Procedural T-SQL on this PC",
+      "state": "Proposed",
+      "category": "SQL, Python, and Notebook Development",
+      "mandatory": "none",
+      "confidence": "Medium",
+      "scores": {
+        "developer_value": 4,
+        "cu_reduction": 3,
+        "enterprise_value": 4,
+        "differentiation": 2,
+        "strategic_alignment": 4,
+        "complexity": 4,
+        "risk": 3
+      },
+      "owner": "Warehouse",
+      "effort": "L",
+      "problem": "Set-based warehouse T-SQL runs on this PC, but variables, IF, WHILE, BEGIN ... END, stored procedures, functions and EXEC are refused, so warehouse loads written as procedures still need Fabric to test.",
+      "capability": "Run T-SQL control flow and variables in a local data project, then CREATE PROCEDURE, CREATE FUNCTION and EXEC with parameters, following T-SQL where its answers differ and refusing by name what isn't mapped.",
+      "evidence": [
+        "Split from PB-020's re-check, 2026-12-27: docs/tsql-functions.md lists DECLARE, IF, WHILE, BEGIN ... END, CREATE PROCEDURE, CREATE FUNCTION and EXEC as refused; new feature, so building it needs the product owner's card"
+      ],
+      "features": [
+        "FEAT-FAB-11"
+      ],
+      "external_dependencies": [],
+      "acceptance": [
+        "A procedure with parameters, variables, IF and WHILE runs on this PC and gives the answers a Fabric Warehouse documents",
+        "Anything not mapped is refused by name, so nothing runs with another answer",
+        "docs/tsql-functions.md shows the statements as Runs"
+      ],
+      "source_refs": [
+        "PB-020 re-check 2026-12-27"
+      ],
+      "prs": [],
+      "depends_on": [
+        "PB-020"
+      ],
+      "computed": {
+        "benefit": 3.5,
+        "cost": 3.5,
+        "score": 1.75,
+        "priority": "P3"
       }
     }
   ]

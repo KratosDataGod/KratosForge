@@ -20,7 +20,7 @@ Preview.
 
 | Assessment | Questions | Time |
 | --- | --- | --- |
-| Practice exam | The certification's published length when it has one (Databricks: 45 in 90 minutes), otherwise 50 in 100 minutes; spread evenly over every objective | That time, or untimed |
+| Practice exam | The certification's published length when it has one (Databricks: 45 in 90 minutes), otherwise 50 in 100 minutes; shared out between domains by their published weights (the midpoint of each range), then spread evenly over each domain's objectives | That time, or untimed |
 | Diagnostic | 2 for each objective in the domain you pick, or in all of them | Untimed |
 | Objective drill | Every question for the objectives you pick, with the answer and why after each one | Untimed |
 

@@ -134,8 +134,14 @@ class AcademyExamMixin:
         seen = exam.history(self._exam_store().finished(pid))   # retakes draw unseen, then missed, questions first
         if kind == "practice":
             count, minutes = _practice(cert, len(bank["questions"]))
+            # The pack's own knowledge_weights where it declares them (registry checks each is inside the
+            # study guide's range), otherwise the midpoints of the published ranges.
+            weights = registry.pack(pid).get("knowledge_weights") or {
+                d["id"]: (d["weight"]["min"] + d["weight"]["max"]) / 2 for d in cert.get("domains") or []
+                if isinstance(d.get("weight"), dict)}
             session = exam.build(bank, cert_version=cert["version"], count=count,
-                                 minutes=minutes if timed else None, kind="practice", history=seen)
+                                 minutes=minutes if timed else None, kind="practice", history=seen,
+                                 domain_weights=weights or None)
         elif kind == "diagnostic":
             ids = [o["id"] for o in known.values() if str(domain) in (ALL_DOMAINS, o["domain"])]
             if not ids:

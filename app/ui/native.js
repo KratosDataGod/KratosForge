@@ -199,6 +199,9 @@ function nativeNbItems(platform) {
   const byPlace = (a, b) => { const [pa, sa] = parentOrder(a), [pb, sb] = parentOrder(b); return pa - pb || sa - sb || nativeName(a).localeCompare(nativeName(b)); };
   const groups = [];
   for (const c of own) { const g = c.menu.length > 1 ? c.menu[0] : ""; if (!groups.includes(g)) groups.push(g); }
+  // Commands with no top menu (a toolbar button of their own, like Version history) come first, so none
+  // reads as part of the group above it.
+  groups.sort((a, b) => (a !== "") - (b !== ""));
   const out = [];
   for (const g of groups) {
     if (g) out.push({ group: g });

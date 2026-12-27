@@ -49,7 +49,13 @@ from this inventory.
   that it isn't in KratosForge yet, with a link to the platform's own page about it. Press Esc to close.
 - A command only KratosForge has carries the wolf-and-forge mark.
 
-It shows while preview features are shown (Settings > Preview features), which is the default.
+In a notebook, the Run tab uses the platform's names where its command does the same thing: Run cells
+above, Run cells below and Cancel all in Fabric, and Interrupt execution and Run all below in Databricks.
+The tab also starts with a menu of the platform's notebook commands, in its order: its own commands
+first, then KratosForge's own and the ones that need a connection. Choosing a greyed-out command says
+why, with a link to the platform's page.
+
+It shows while **Settings > Preview features** is on.
 
 ## Scorecard
 

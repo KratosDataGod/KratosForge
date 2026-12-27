@@ -172,7 +172,7 @@ test("Fabric's Run tab uses Fabric's names, and its menu follows Fabric's order"
   for (const n of ["Run cells above", "Run cells below", "Cancel all", "Microsoft Fabric menu"]) assert.ok(names.includes(n), `${n} in ${names.join()}`);
   assert.ok(!names.includes("Run all above"));
   const menu = await openRunMenu();
-  assert.deepStrictEqual(menu.slice(0, 7), ["# Run", "Run all", "  Run cells above", "  Run cells below", "Cancel all", "Stop session", "# Cell"]);
+  assert.deepStrictEqual(menu.slice(0, 8), ["Version history", "# Run", "Run all", "  Run cells above", "  Run cells below", "Cancel all", "Stop session", "# Cell"]);
   const k = menu.indexOf("# KratosForge");
   assert.deepStrictEqual(menu.slice(k), ["# KratosForge", "Validate", "Prove", "Publish to OneLake", "Run in Fabric"].filter((n) => menu.includes(n)), "KratosForge's own and connected commands come last");
   assert.ok(await page().$('#menu [data-native="fabric.notebook.validate"] img.native-wolf'));

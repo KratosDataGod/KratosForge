@@ -125,7 +125,8 @@ class ModelBpaMixin:
                                   f"({type(exc).__name__}). Check the model again.")
                 if found is not None:
                     # The file is named for the check, so it is this check's findings whatever it says inside.
-                    last = found | {"request_id": newest["request_id"]}
+                    last = found | {"request_id": newest["request_id"], "workspace_id": t["workspace_id"],
+                                    "model_id": t["model_id"], "model": t["name"]}  # who it's about, for the assessment
                     write_json(path, last)
         running = newest if newest and newest.get("status") not in TERMINAL else None
         failed = newest if newest and newest.get("status") in TERMINAL and (last or {}).get("request_id") != newest["request_id"] else None

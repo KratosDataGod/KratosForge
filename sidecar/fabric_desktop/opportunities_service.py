@@ -16,15 +16,18 @@ rows are rebuilt here from the assessment this PC kept, never taken from the app
 from __future__ import annotations
 
 import datetime as dt
+import logging
 import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable
 
-from . import xray_service
+from . import jsonfile, xray_service
 from .opportunities import assess, fixture, inventory, share
 from .redact import describe
+
+_log = logging.getLogger(__name__)
 
 _GUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 MAX_WORKSPACES = 25  # per capacity assessment; the result says when more were left out
@@ -114,7 +117,8 @@ class OpportunitiesMixin:
                  else "the default list price, not your contract price"}
         result = assess.assess(sources, usage_imports=self._usage.all(), price=price,  # type: ignore[attr-defined]
                                now=dt.datetime.now(dt.timezone.utc), days=days, scope=scope, inspect=inspect,
-                               xray=self._assess_xray({str(w.get("id") or "").lower() for w in workspaces}))
+                               xray=self._assess_xray(ids := {str(w.get("id") or "").lower() for w in workspaces}),
+                               models=self._assess_models(ids))
         result["scope"]["workspaces_left_out"] = truncated
         result["scope"]["budget"] = budget.report()
         if budget.spent:
@@ -137,6 +141,21 @@ class OpportunitiesMixin:
                 "table_stats": [t for t in stats if isinstance(t, dict)
                                 and str(t.get("workspace_id") or "").lower() in workspace_ids]
                 if isinstance(stats, list) else []}
+
+    def _assess_models(self, workspace_ids: set[str]) -> list[dict[str, Any]]:
+        """The last best practices check of each semantic model in the assessed workspaces, as kept on this PC
+        (model_bpa_service). A file that can't be read, or doesn't say which model it's about, is left out."""
+        folder = self._bpa_dir  # type: ignore[attr-defined]
+        out = []
+        for path in sorted(folder.glob("*.json")) if folder.is_dir() else []:
+            try:
+                got = jsonfile.read_json(path, None)
+            except (OSError, ValueError) as exc:
+                _log.info("A best practices check kept on this PC couldn't be read (%s): %s", path.name, describe(exc))
+                continue
+            if isinstance(got, dict) and str(got.get("workspace_id") or "").lower() in workspace_ids:
+                out.append(got)
+        return out
 
     def optimization_share(self, share_id: str, approve: bool = False, confirm: str = "") -> dict[str, Any]:
         """Add an assessment made on this PC (its ``share_id``) to the central Optimize lakehouse.

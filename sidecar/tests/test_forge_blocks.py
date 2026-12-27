@@ -379,7 +379,7 @@ def test_cli_library_names_unread_files(tmp_path, monkeypatch, capsys):
         cli.main(["blocks", "library", str(tmp_path)])
     assert e.value.code == 0
     out = capsys.readouterr().out
-    assert "not read: the listing reached its size limit" in out and "vNone" not in out
+    assert "not read (listing size limit)" in out and "vNone" not in out
 
 
 def test_an_oversized_file_costs_no_budget(tmp_path, monkeypatch):

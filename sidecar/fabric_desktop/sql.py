@@ -3684,6 +3684,26 @@ class KfDuckDB(DuckDB):
             return super()._parse_expression()
 
     class Generator(DuckDB.Generator):  # type: ignore[misc,valid-type]  # sqlglot sets Generator per dialect at run time
+        TRANSFORMS = {**DuckDB.Generator.TRANSFORMS, exp.Lateral: lambda self, e: self.kf_lateral_sql(e)}
+
+        def kf_lateral_sql(self, expression: exp.Lateral) -> str:
+            """LATERAL VIEW [OUTER] posexplode(array) t AS pos, col: the position is Spark's int, and OUTER is a LEFT
+            JOIN, so an empty or NULL array gives one row with the position NULL too, as in Spark (WR-1301).
+            sqlglot's own form numbers that row 0 and types the position as a bigint."""
+            this, alias = expression.this, expression.args.get("alias")
+            if not (expression.args.get("view") and type(this) is exp.Posexplode and alias is not None
+                    and len(alias.columns) == 2):
+                base = DuckDB.Generator.TRANSFORMS.get(exp.Lateral)  # sqlglot's own LATERAL VIEW forms
+                return base(self, expression) if base else super().lateral_sql(expression)
+            pos, col = alias.columns
+            rows = exp.select(exp.alias_(exp.cast(exp.column(pos.copy()) - 1, "INT"), pos.copy()), exp.column(col.copy())) \
+                .from_(exp.Unnest(expressions=[this.this], offset=True,
+                                  alias=exp.TableAlias(this=exp.to_identifier("kf_px"), columns=[col.copy(), pos.copy()])))
+            joined = exp.Lateral(this=rows.subquery(alias.this.copy() if alias.this else None))  # v.pos reads it
+            if expression.args.get("outer"):
+                return self.sql(exp.Join(this=joined, side="LEFT", on=exp.true()))
+            return self.sql(exp.Join(this=joined, kind="CROSS"))
+
         def lambda_sql(self, expression: exp.Lambda, arrow_sep: str = "->", wrap: bool = True) -> str:
             if not expression.args.get("colon"):
                 expression = expression.copy()

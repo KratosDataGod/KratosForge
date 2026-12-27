@@ -238,12 +238,15 @@ def spark_complex_results(statement: exp.Expression, ansi: bool = False) -> exp.
             lateral.meta[_KEY] = "lateral"
             lateral.meta["kf_complex_source"] = call.this.copy()
             lateral.meta[_POS] = isinstance(call, exp.Posexplode)
-            if lateral.args.get("outer"):
+            # LATERAL VIEW OUTER posexplode(array) is written as a LEFT JOIN (sql.py's KfDuckDB, WR-1301): its
+            # array stays as it is, so an empty or NULL one gives a row whose position is NULL too
+            outer_rows = lateral.args.get("outer") and not isinstance(call, exp.Posexplode)
+            if outer_rows:
                 # placed, read once when it holds a call written later (array(size(m)), WR-387)
                 later = any(n.meta.get(_WRITTEN) for n in call.this.walk())
                 call.set("this", _placed("CASE WHEN {a} IS NULL OR ARRAY_LENGTH({a}) = 0 THEN [NULL] ELSE {a} END",
                                          read_once=later or bool(call.this.find(*_VOLATILE)), a=call.this))
-            source = (_once_arg(call.this) or call.this.find(exp.Is).this) if lateral.args.get("outer") else call.this
+            source = (_once_arg(call.this) or call.this.find(exp.Is).this) if outer_rows else call.this
             source.meta[_ARG] = True
     for node in _mine(list(statement.find_all(exp.Explode))):
         if not isinstance(node.parent, exp.Lateral) and type(node) in (exp.Explode, exp.Posexplode):

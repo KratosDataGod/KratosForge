@@ -312,6 +312,11 @@ _KURTOSIS = "CASE WHEN COUNT(fj_arg0) < 1 OR VAR_POP(fj_arg0) = 0 THEN NULL ELSE
 # Spark's corr is NULL for fewer than two pairs or no spread on either side; DuckDB's is NaN there
 _CORR = ("CASE WHEN REGR_SXX(fj_arg0, fj_arg1) = 0 OR REGR_SYY(fj_arg0, fj_arg1) = 0 THEN NULL "
          "ELSE CORR(fj_arg0, fj_arg1) END")
+# Spark's regr_slope(y, x) is NULL when x has no spread (DuckDB's NaN), and regr_r2(y, x) NULL when y has none
+# and 1.0 when only x has none (DuckDB's are the other way round) (WR-1159)
+_REGR_SLOPE = "CASE WHEN REGR_SXX(fj_arg0, fj_arg1) = 0 THEN NULL ELSE REGR_SLOPE(fj_arg0, fj_arg1) END"
+_REGR_R2 = ("CASE WHEN REGR_SYY(fj_arg0, fj_arg1) = 0 THEN NULL WHEN REGR_SXX(fj_arg0, fj_arg1) = 0 THEN 1.0 "
+            "ELSE REGR_R2(fj_arg0, fj_arg1) END")
 
 # Generators in a select list: one row per element, columns named as Spark names them. An empty or
 # NULL array gives one row of NULLs for the _outer forms.
@@ -1799,6 +1804,8 @@ def _typed() -> list[tuple[type, Callable[..., exp.Expression | None]]]:
         ("Kurtosis", _template(_KURTOSIS, 1)),
         ("Skewness", _template(_SKEWNESS, 1)),
         ("Corr", _template(_CORR, 2)),
+        ("RegrSlope", _template(_REGR_SLOPE, 2)),
+        ("RegrR2", _template(_REGR_R2, 2)),
         ("Nanvl", _template("CASE WHEN ISNAN(CAST(fj_arg0 AS DOUBLE)) THEN CAST(fj_arg1 AS DOUBLE) "
                             "ELSE CAST(fj_arg0 AS DOUBLE) END", 2)),
         ("Negative", _template("(-fj_arg0)", 1)),

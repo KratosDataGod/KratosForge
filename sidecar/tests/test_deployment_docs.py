@@ -92,3 +92,18 @@ def test_every_restriction_is_named_where_the_page_says_what_fails_closed():
     bullet = SETUP.split("**A restriction has the wrong kind of value**", 1)[1].split("\n", 1)[0]
     named = set(re.findall(r"`([a-z_]+)`", bullet))
     assert sorted(set(app_settings.RESTRICTED) - named) == []
+
+
+def test_the_shell_keys_the_pages_say_group_policy_sets_are_the_ones_the_shell_reads_from_it():
+    """The updater's settings come from Group Policy too (policy_registry.rs SHELL_KEYS, laid over the
+    policy file by main.rs policy_text and passed to updater.py), so no page may tell IT to set one only
+    in the file."""
+    registry = (ROOT / "app" / "src-tauri" / "src" / "policy_registry.rs").read_text(encoding="utf-8")
+    shell = registry.split("pub const SHELL_KEYS", 1)[1].split("];", 1)[0]
+    shell_keys = set(re.findall(r'\("([a-z_]+)", Kind::', shell))
+    assert {"auto_update", "channel"} <= shell_keys, shell_keys
+    main = (ROOT / "app" / "src-tauri" / "src" / "main.rs").read_text(encoding="utf-8")
+    assert 'cmd.env("FABRIC_DESKTOP_CHANNEL", channel())' in main and "channel_name(&policy_text()" in main
+    for page, text in (("azure-setup.md", SETUP), ("enterprise-install.md", INSTALL)):
+        for key in sorted(shell_keys):
+            assert not re.search(rf"`{key}` only from (this|the) file", text), f"{page} says {key} is read only from the file"

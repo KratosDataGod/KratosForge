@@ -191,6 +191,14 @@ function ucWhen(iso) {
   return days === 0 ? `Today ${timeText(d)}` : days === 1 ? `Yesterday ${timeText(d)}` : dateTimeText(d);
 }
 
+// The SQL page's ref for the connection on screen (sqlplatform.js, WR-1091): its SQL warehouse, if it names one.
+function ucSqlRef() {
+  const c = (ucState.conns || []).find((x) => x.key === ucState.connection);
+  if (!c?.warehouse_id) return null;
+  return { kind: "databricks", connection: c.key, name: ucConnName(c), conn_name: String(c.label || c.key), where: ucHostShort(c.host),
+    role: "", warehouse: String(c.warehouse_id) };
+}
+
 function ucDetail(body) {
   const notice = ucState.notice;
   if (notice) return h("section", { class: "card pad uc-detail" }, ucStatus(notice.tone, notice.pill, notice.text));
@@ -228,7 +236,9 @@ function ucDetail(body) {
       h("thead", {}, h("tr", {}, h("th", {}, "Name"), h("th", {}, "Type"), h("th", {}, "Comment"))),
       h("tbody", {}, shown.map((c) => h("tr", {}, h("td", { class: "mono" }, c.name), h("td", { class: "mono" }, c.type), h("td", {}, c.comment))),
         cols.length > shown.length ? h("tr", {}, h("td", { colspan: 3, class: "muted-text small" }, `… ${(cols.length - shown.length).toLocaleString()} more`)) : null))),
+    sqlPlatformTablePreview(ucState, ucSqlRef(), [pick.catalog, pick.schema, pick.name]),
     h("div", { class: "uc-btns" },
+      sqlPlatformOpenButton(ucSqlRef(), [pick.catalog, pick.schema, pick.name]),
       btn("Copy name", null, () => copyText(sql, "Name"), "tool outline"),
       btn("Copy a SELECT", null, () => copySelect(`SELECT * FROM ${sql} LIMIT 100;`, "a Databricks SQL editor"), "tool outline")));
 }

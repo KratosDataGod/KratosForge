@@ -8,6 +8,7 @@ is stored, run or sent to Fabric. See docs/orchestration/plan.md.
 
 from __future__ import annotations
 
+import logging
 import threading
 import time
 import uuid
@@ -24,7 +25,9 @@ from .orchestration.runs import RunStore
 from .orchestration.validate import own_json, summary, validate
 from .pipeline_data import LocalData
 from .pipeline_notebooks import LocalNotebooks
+from .redact import describe as describe_error
 
+_log = logging.getLogger(__name__)
 HIDDEN = "(hidden)"
 
 
@@ -279,6 +282,9 @@ class PipelineRunMixin:
                 run.run()
             except RunRefused:
                 pass
+            except Exception as exc:  # noqa: BLE001 - the run ends as failed, not "running" until a restart
+                _log.warning("Pipeline run %s stopped on an unexpected error: %s", run.id, describe_error(exc))
+                run.end_on_error(exc)
             finally:
                 if run.notebooks is not None:
                     run.notebooks.stop()

@@ -167,7 +167,7 @@ KratosForge is new, and it's honest about what has been proven.
 
 **Used on the maintainer's own Fabric tenant (with an own app registration):** sign-in and admin consent, listing workspaces and items, the OneLake catalog, the embedded Fabric pages (Fabric and the Monitoring hub) and their saved sign-in, and writing tables to OneLake from the PC. That is one tenant; yours may differ in settings and permissions.
 
-**Preview features.** Every feature tagged **Preview** in the app is in this table, which a test keeps the same as the app's own list. Most are built to Fabric's documented APIs but not yet tried on a live tenant. **Settings > Preview features** hides them, except the ones marked "always shown": those are core steps, so they stay visible with their Preview tag.
+**Preview features.** Every feature tagged **Preview** in the app is in this table, which a test keeps the same as the app's own list. Most are built to Fabric's documented APIs but not yet tried on a live tenant. **Settings > Preview features** hides them, except the ones marked "always shown": those are core steps, so they stay visible with their Preview tag. A new install starts with preview features hidden, and Home's **Getting started** offers **Show them**; an install that started before keeps showing them.
 
 | Preview feature | Where |
 | --- | --- |
@@ -177,7 +177,7 @@ KratosForge is new, and it's honest about what has been proven.
 | Skins | Settings > Appearance > Skin: the KratosForge and Fabric-familiar skins ([skins.md](skins.md#choosing-a-skin-preview)) |
 | Schedules | Notebook ribbon, Data mesh, Monitor (on this PC and in Fabric) |
 | Side by side | Notebook ribbon (this PC and Fabric, and the TPC-H benchmark) |
-| Prove this notebook | Notebook ribbon (isolated runs on this PC and in Fabric, verification, receipts) |
+| Prove this notebook | Notebook ribbon (isolated runs on this PC and in Fabric, verification, receipts; always shown) |
 | Validate notebook | Notebook ribbon |
 | Notebook runs | Notebook ribbon > Schedule > Recent runs, or the Run tab ([notebooks.md](notebooks.md#recent-runs-preview)) |
 | Profile | Account menu (private record of verified work, levels, achievements, skill trees and the professional report) |
@@ -191,14 +191,14 @@ KratosForge is new, and it's honest about what has been proven.
 | Forge Activity view in Monitor | Monitor > Runs, today's counts and a lane for each running run beside the forge ([user-guide.md](user-guide.md#forge-activity-view-preview)) |
 | Cancel a Fabric run | Monitor > Runs and the bell, Cancel on a running Fabric job this app started ([user-guide.md](user-guide.md#cancel-a-fabric-run-preview)) |
 | Publishing notebooks from folders | All notebooks > Move to folder; Publish names the item without its folder ([notebook-folders.md](notebook-folders.md)) |
-| New notebook wizard | Create > Notebook from a template |
+| New notebook wizard | Create > Notebook from a template (always shown) |
 | Notebook import and export formats | Home > Import from Fabric or Databricks; a notebook's Home tab > Share > Export ([notebook-import-export.md](notebook-import-export.md)) |
 | Cell dependencies | Notebook ribbon, View and Run tabs (with Run stale cells) |
 | Notebook best practices | Notebook ribbon, View tab > Best practices ([notebook-best-practices.md](notebook-best-practices.md)) |
 | Parameters and widgets bar | Notebook, above the cells (parameter cell values and Databricks widgets) |
 | Failure replay bundles | Under a cell that failed on this PC; Create > Open replay bundle |
 | Notebook sessions | Notebook status bar > Sessions (a session per notebook, several running at once; limits in Settings > Preview features) |
-| Notebook environments | Notebook status bar > Environment (extra Python packages per notebook) |
+| Notebook environments | Notebook status bar > Environment (extra Python packages per notebook; always shown) |
 | Cost | Monitor |
 | Capacity status | Optimize > Cost and savings, Data mesh > Environments |
 | Measured usage import | Optimize > Cost and savings |
@@ -249,7 +249,7 @@ KratosForge is new, and it's honest about what has been proven.
 | Create workspace | Data mesh > Environments and Domains, Platform > Settings: Create workspace, Create platform and Finish setup (always shown) |
 | Sync keys | Data mesh > Surrogate keys, Sync to LH_Keys (always shown) |
 | Variable library | Data mesh > Source systems (always shown) |
-| Warehouse queries | Workspaces > a Warehouse or SQL analytics endpoint row > SQL query (the Warehouse page), and its Monitoring tab ([warehouse.md](warehouse.md#monitoring-preview)) |
+| Warehouse queries | Workspaces > a Warehouse or SQL analytics endpoint row > SQL query (the Warehouse page), and its Monitoring tab ([warehouse.md](warehouse.md#monitoring-preview); always shown) |
 | Messages and Chart on the SQL page | SQL query > Messages, Chart above the result ([warehouse.md](warehouse.md#results-messages-and-chart)) |
 | Several SQL statements per run, a result for each | SQL query or Warehouse page, Run with several statements: a tab per statement above the result ([sql-execution.md](sql-execution.md#several-statements-in-one-run-preview)) |
 | Query parameters (:name and {{name}}) on the SQL page | SQL query or Warehouse page, Run on a query with parameters ([sql-execution.md](sql-execution.md#query-parameters-preview)) |
@@ -272,7 +272,7 @@ KratosForge is new, and it's honest about what has been proven.
 | Databricks compute | Workspaces > Databricks > Compute: clusters and SQL warehouses, read only ([engines.md](engines.md#databricks-compute-preview)) |
 | Unity Catalog volumes on this PC | Workspaces > Databricks > Volumes on this PC ([engines.md](engines.md#unity-catalog-volumes-on-this-pc-preview)) |
 | VS Code pairing | Settings > Integrations > VS Code ([vscode.md](vscode.md); always shown, so a pairing that is on can always be turned off) |
-| Academy | Academy at the bottom of the left rail: certification prep for DP-700 with exercises on this PC, readiness by objective ([academy-guide.md](academy-guide.md)) |
+| Academy | Academy at the bottom of the left rail: certification prep for DP-700 with exercises on this PC, readiness by objective ([academy-guide.md](academy-guide.md); always shown, with its link on Home's Getting started) |
 | Learn | Lessons, practice labs on this PC and the best-practice rules, opened from Academy > Practice ([learn.md](learn.md)) |
 | App Studio | Create > Applications: build an app from a template, preview it on sample data on this PC, and keep every version ([app-studio.md](app-studio.md)) |
 

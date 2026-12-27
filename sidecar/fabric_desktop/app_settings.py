@@ -19,7 +19,8 @@ Keys:
     client_id        the Microsoft Entra app (client) ID the app signs in with; only for an
                      organization that wants its own app registration
     channel          "stable" (default) or "preview": which release the app updates to
-    show_preview     true to show features still in preview (default true)
+    show_preview     true to show features still in preview (default true; the app saves false on a
+                     new install's first start, WR-1187, so only installs that started before keep true)
     forge_animations  the first motion switch, kept so older settings and policy files still work:
                      false means motion_level 0 unless motion_level itself is set
     motion_level     experience mode (docs/forge-animations.md): 0 Professional, 1 Subtle (functional

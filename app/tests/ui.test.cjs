@@ -1788,7 +1788,8 @@ test("promote, sync keys, the variable library and quarantine replay carry the P
   assert.deepStrictEqual(ctx.previewMarked("promote", node()).kids, ["tag"]);
   // and Settings names them as staying
   const always = JSON.parse(features.match(/const PREVIEW_ALWAYS_SHOWN = (\[[^\]]*\])/)[1].replace(/'/g, '"'));
-  assert.deepStrictEqual(always, ["promote", "syncKeys", "varlib", "quarantineReplay", "risk", "vscode", "createWorkspace"]);
+  assert.deepStrictEqual(always, ["promote", "syncKeys", "varlib", "quarantineReplay", "risk", "vscode", "createWorkspace",
+    "prove", "wizard", "warehouse", "environments", "academy"]);
   assert.ok(read("settings.js").includes("PREVIEW_ALWAYS_SHOWN"), "Settings explains the steps that stay");
 });
 
@@ -3273,7 +3274,7 @@ test("notebook environments confirm installs and close their dialog before askin
   const del = /async function del\(\) \{[\s\S]*?\n  \}\n/.exec(e)[0];
   assert.ok(del.indexOf("closeDialog();") < del.indexOf("confirmDialog("));
   assert.match(del, /\{ danger: true \}/);
-  assert.match(e, /return preview\("environments",/);
+  assert.match(e, /return previewMarked\("environments",/);
   assert.match(fs.readFileSync(path.join(ui, "notebook.js"), "utf8"), /sessionsButton\(\), environmentButton\(nb\),/);
   assert.match(fs.readFileSync(path.join(ui, "index.html"), "utf8"), /<script src="sessions\.js"><\/script>\s*<script src="nbenv\.js"><\/script>/);
 });
@@ -7573,7 +7574,7 @@ function startupHarness(popOut) {
     attempt: (f) => f(), checkComponents: () => Promise.resolve(), invoke: () => Promise.resolve(),
     logActivity: (item) => activity.push(item), toast: (text, isError) => toasts.push([text, isError]),
     addEventListener: (ev, f) => listeners.push(f), setInterval: noop, setTimeout: noop, friendlyError: (e) => ({ text: String(e) }),
-    navShown: () => true, showRenameSplash: () => false, loadSettings: () => Promise.resolve(), setSignedIn: () => {},
+    navShown: () => true, showRenameSplash: () => false, whatsNewSeen: () => true, loadSettings: () => Promise.resolve(), setSignedIn: () => {},
     document: { body: { classList: { add: noop } }, querySelector: () => null },
   };
   for (const name of ["renderHome", "listenForPopOuts", "listenForLinks", "navRestore", "render", "showWhatsNew",

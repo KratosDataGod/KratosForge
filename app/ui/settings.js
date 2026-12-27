@@ -1657,7 +1657,9 @@ function gettingStarted() {
     ["platform", "building", "Set up the platform", "For admins: workspaces, environments, access and governance.", "Platform", () => go("platform")],
   ];
   const tiles = new Map();
-  const grid = h("div", { class: "gs-grid" }, points.map(([key, ic, title, text, verb, run, also]) => {
+  // Optimize and Platform are preview pages: with preview features hidden their tiles would open nothing.
+  const pageOf = { optimize: "optimize", platform: "platform" };
+  const grid = h("div", { class: "gs-grid" }, points.filter(([key]) => !pageOf[key] || navShown(pageOf[key])).map(([key, ic, title, text, verb, run, also]) => {
     const tile = h("div", { class: `gs-tile${key === "lakehouse" && done("lakehouse") ? " done" : ""}` },
       h("div", { class: "row gs-title" }, icon(ic, 16), h("b", { class: "grow" }, title), h("span", { class: "gs-tick", title: "Tried" }, icon("ok", 14))),
       h("div", { class: "muted-text small" }, text),
@@ -1665,13 +1667,18 @@ function gettingStarted() {
     tiles.set(key, tile);
     return tile;
   }));
-  const learn = PREVIEW_FEATURES.academy && previewShown()
-    ? btn("New to SQL or data work? Try the lessons in Academy", "beaker", () => { if (typeof academyPage === "object") academyPage.open = null; go("academy"); }, "tool link small") : null;
+  // Academy stays with preview features hidden (PREVIEW_ALWAYS_SHOWN), tagged Preview.
+  const learn = previewMarked("academy",
+    btn("New to SQL or data work? Try the lessons in Academy", "beaker", () => { if (typeof academyPage === "object") academyPage.open = null; go("academy"); }, "tool link small"));
+  // New installs start with preview features hidden (WR-1187): say so, and offer them, unless policy decides.
+  const previews = previewShown() || state.settings?.show_preview?.source === "policy" ? null
+    : h("span", { class: "row gs-previews" }, h("span", { class: "muted-text small" }, "Preview features are hidden."),
+      btn("Show them", null, async () => { if (await saveSettings({ show_preview: true }, "Couldn't show preview features")) render(); }, "tool link small"));
   const el = foldable("home.getstarted",
     h("span", { class: "row gs-head" }, h("h2", {}, "Getting started with KratosForge"),
       h("span", { class: "muted-text small gs-again" }, "Open it again any time.")),
     h("div", { class: "gs-body" }, grid,
-      h("div", { class: "row wrap gs-foot" }, learn, learnMore("get-started", "Read the user guide"))),
+      h("div", { class: "row wrap gs-foot" }, learn, learnMore("get-started", "Read the user guide"), previews)),
     { cls: "card pad get-started", start: hidden || !first });
   const mark = (project, notebookCount) => {
     if (notebookCount > 0) markDone("notebook");  // the next Home folds this card below the list

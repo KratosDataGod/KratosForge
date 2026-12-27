@@ -4,7 +4,7 @@
 // in their own process (Settings).
 
 function environmentButton(nb) {
-  return preview("environments", h("button", { class: "status-link", title: "Extra Python packages for this notebook",
+  return previewMarked("environments", h("button", { class: "status-link", title: "Extra Python packages for this notebook",
     onclick: () => environmentDialog(nb) }, nb.environment ? `Environment: ${nb.environment}` : "Environment"));
 }
 

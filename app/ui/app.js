@@ -574,7 +574,7 @@ function navFeature(view) {
 }
 function navShown(view) {
   const f = navFeature(view);
-  return !!f && (!f.preview || previewShown());
+  return !!f && featureShown(f);
 }
 
 // Whether an entry can be opened again: its page is shown, and what it showed is still there.
@@ -1142,7 +1142,7 @@ function renderCreate() {
     h("h2", {}, "Data engineering"),
     h("div", { class: "tiles" },
       tile("notebook", "Notebook", "Explore, transform and write Delta tables with Python", newNotebook),
-      preview("wizard", tile("notebook", "Notebook from a template", "Templates to load, clean, check, model and compare data, with checks and a proof contract", openWizard)),
+      previewMarked("wizard", tile("notebook", "Notebook from a template", "Templates to load, clean, check, model and compare data, with checks and a proof contract", openWizard)),
       preview("replay", tile("history", "Open replay bundle", "Run a notebook that failed again, up to the failed cell, against the same table versions", replayOpenDialog)),
       tile("lakehouse", "Lakehouse", "Store tables and files in OneLake, organized by schema", () => newLakehouse()),
       preview("pipelines", tile("flow", "Pipeline", "Open a Fabric pipeline, check what can run here, and run it on this PC", pipelineOpenDialog))),
@@ -1605,7 +1605,7 @@ async function renderWorkspaces() {
         h("td", { class: "actions" },
           lh ? btn("Open", null, stop(() => openLakehouse(lh)), "tool small link") : null,
           lh ? btn("SQL query", null, stop(() => openSqlQuery(lh)), "tool small link") : null,
-          whRef && !whOpensHere() ? preview("warehouse", btn("SQL query", null, stop(() => openWarehouseQuery(whRef)), "tool small link",
+          whRef && !whOpensHere() ? previewMarked("warehouse", btn("SQL query", null, stop(() => openWarehouseQuery(whRef)), "tool small link",
             { title: "Query it with T-SQL in Fabric (uses capacity)" })) : null,
           pbiEmbeddable(it.type) ? btn("Open in Embed Studio", null, stop(() => openEmbedStudio(target.item)), "tool small link") : null,
           btn("Open in Fabric", "open", stop(() => openInFabric(fabricItemLink(r))), "tool small link")));
@@ -1746,7 +1746,7 @@ function renderFabric() {
       h("div", { class: "monitor-band" },
         h("h2", {}, "Fabric"),
         h("span", { class: "spacer" }),
-        preview("warehouse", btn("Open in KratosForge", "database", openFabricPageHere, "tool outline",
+        previewMarked("warehouse", btn("Open in KratosForge", "database", openFabricPageHere, "tool outline",
           { title: "Open the warehouse or SQL analytics endpoint Fabric shows on the Warehouse page" })),
         btn(full ? "Exit full screen" : "Full screen", null, () => setFabricFullScreen(!full), "tool outline"),
         btn("Back", null, () => action("back"), "tool outline"),
@@ -3553,6 +3553,9 @@ function startMain() {
       state.python = env.python;
       setSignedIn(env);  // settings.js
       await loadSettings();
+      // A new install starts with preview features hidden (WR-1187). Only the built-in default changes: a choice
+      // made in Settings or set by policy stays, and every earlier start (fd.whatsnew.seen) keeps showing them.
+      if (!whatsNewSeen() && state.settings?.show_preview?.source === "default") await saveSettings({ show_preview: false }, "Couldn't hide preview features");
       if (typeof profileLoadAvatar === "function") profileLoadAvatar();  // profile.js; the account button's picture
       if (!navShown(state.view)) state.view = "home";  // a preview page reopened while preview features are now hidden
       showRenameSplash(() => showWhatsNew()) || showUpdateSplash();

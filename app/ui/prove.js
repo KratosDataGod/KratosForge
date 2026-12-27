@@ -116,7 +116,7 @@ function proveRunning(nb) {
 
 function proveToggle(nb) {
   const on = proveOpen(nb);
-  return preview("prove", btn("Prove", "shield", () => (on ? closeProve(nb) : openProve(nb)), `tool${on ? " toggled" : ""}`,
+  return previewMarked("prove", btn("Prove", "shield", () => (on ? closeProve(nb) : openProve(nb)), `tool${on ? " toggled" : ""}`,
     { "aria-pressed": String(on), title: "Run this notebook on this PC and in Fabric from the same inputs, and check the results match" }));
 }
 

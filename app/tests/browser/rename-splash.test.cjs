@@ -39,7 +39,7 @@ test("the first start after the update shows the new name, once, and Escape clos
 });
 
 test("a new install shows neither the old name nor What's new: there is nothing to announce", { skip }, async () => {
-  const app = await openApp({ storage: { "fd.rename.kratosforge.seen": "" } });
+  const app = await openApp({ storage: { "fd.rename.kratosforge.seen": "", "fd.whatsnew.seen": "" } });
   try {
     const { page } = app;
     await page.waitForFunction(() => localStorage.getItem("fd.rename.kratosforge.seen") === "1");

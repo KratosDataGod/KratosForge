@@ -1747,6 +1747,7 @@ input.days { width: 64px; min-height: 28px; padding: 0 6px; border: 1px solid va
 .get-started .gs-tile.done .gs-tick { display: inline-flex; }
 .get-started .gs-tile > .tool { padding-left: 0; }
 .get-started .gs-foot { gap: 12px; margin-top: 8px; align-items: center; }
+.get-started .gs-previews { gap: 6px; align-items: center; margin-left: auto; }
 .seg.meta-tabs { padding: 0; min-height: 0; border-right: 1px solid var(--border-input); }
 
 /* Item preview: what you click on the Workspaces pages, in a panel on the right (item-preview.js). */

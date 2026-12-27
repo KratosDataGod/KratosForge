@@ -32,13 +32,13 @@ function sameAccount() {
 function registerFeature(f) {
   features.list.push(f);
   Object.assign(features.views, f.views || {});
-  for (const c of f.commands || []) features.commands.push({ preview: f.preview, ...c, feature: f.id });
+  for (const c of f.commands || []) features.commands.push({ preview: f.preview && !PREVIEW_ALWAYS_SHOWN.includes(f.id), ...c, feature: f.id });
   const main = features.list.filter((x) => x.rail && !x.rail.bottom).length;
   if (main > RAIL_LIMIT) console.warn(`The left rail has ${main} pages; the limit is ${RAIL_LIMIT}. Put ${f.id} inside an existing page.`);
 }
 
 function railFeatures(bottom = false) {
-  const list = features.list.filter((f) => f.rail && !!f.rail.bottom === bottom && (!f.preview || previewShown()))
+  const list = features.list.filter((f) => f.rail && !!f.rail.bottom === bottom && featureShown(f))
     .sort((a, b) => a.rail.order - b.rail.order);
   return typeof skinRailSort === "function" ? skinRailSort(list) : list;  // skins.js: the skin's order, when it gives one
 }
@@ -166,6 +166,12 @@ function previewShown() {
   return state.settings?.show_preview?.value !== false;
 }
 
+// A page (registerFeature) shows unless it is a preview page and preview features are hidden; a page in
+// PREVIEW_ALWAYS_SHOWN shows either way.
+function featureShown(f) {
+  return !f.preview || previewShown() || PREVIEW_ALWAYS_SHOWN.includes(f.id);
+}
+
 function previewTag() {
   return h("span", { class: "preview-tag", title: "In preview: this may change as it's tried on more tenants. Settings can hide preview features." }, "Preview");
 }
@@ -180,7 +186,10 @@ function preview(id, node) {
 
 // Core steps that are untested on a tenant but must not disappear when preview features are hidden:
 // they always show, always with the Preview tag (previewMarked).
-const PREVIEW_ALWAYS_SHOWN = ["promote", "syncKeys", "varlib", "quarantineReplay", "risk", "vscode", "createWorkspace"];
+// Prove, Notebook from a template, Warehouse queries, notebook environments and Academy joined them for new
+// installs, which start with preview features hidden (WR-1187).
+const PREVIEW_ALWAYS_SHOWN = ["promote", "syncKeys", "varlib", "quarantineReplay", "risk", "vscode", "createWorkspace",
+  "prove", "wizard", "warehouse", "environments", "academy"];
 
 // The node with a Preview tag, whatever the Settings switch says.
 function previewMarked(id, node) {

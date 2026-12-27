@@ -125,8 +125,10 @@ async function openApp({ mocks = {}, engine = [], storage = {}, viewport = { wid
       return { error: String(err.message || err) };
     }
   });
-  // The one-time KratosForge announcement covers the window; only its own test wants it.
-  storage = { "fd.rename.kratosforge.seen": "1", ...storage };
+  // The one-time KratosForge announcement covers the window; only its own test wants it. Every page opens
+  // as an install that has started before (fd.whatsnew.seen), so a first start doesn't hide preview
+  // features (WR-1187); a test of a new install sets it to "".
+  storage = { "fd.rename.kratosforge.seen": "1", "fd.whatsnew.seen": "harness", ...storage };
   await page.addInitScript(({ storage, holdCheck }) => {
     for (const [k, v] of Object.entries(storage)) localStorage.setItem(k, v);
     const shell = {

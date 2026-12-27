@@ -1,7 +1,7 @@
 """The calls behind Workspaces > Databricks > Jobs (DBX-003), against the Jobs API fake: validate sends
 nothing and names a JSON mistake by line; create and run need the app's confirm, are sent once, and a bad
-spec or id never spends it; one JobAuthoring is kept per workspace, so a confirm isn't spent twice; the
-writes are audited and the reads aren't; and no answer carries the token."""
+spec or id never spends it; one JobAuthoring is kept per workspace (each confirmed call brings its own
+grant, so the single-use step is the app's dialog, as for other confirmed actions); the writes are audited and the reads aren't; and no answer carries the token."""
 from __future__ import annotations
 
 import datetime as dt

@@ -86,8 +86,9 @@ METHODS = {"engine_catalog", "engine_connections", "engine_prepare", "engine_sel
            "databricks_job_validate", "databricks_job_create", "databricks_job_run", "databricks_jobs_named",
            "snowflake_query_credits", "snowpark_api_check",
            "snowflake_objects", "snowflake_object", "snowflake_history", "snowflake_credits"}
-# One JobAuthoring per workspace and sign-in for the life of the process: it holds the set of spent
-# confirms (databricks_job_authoring.JobAuthoring), so a new one per call would let a confirm be used twice.
+# One JobAuthoring per workspace and sign-in for the life of the process. Each confirmed call makes its own
+# grant (authorization.confirmed), so the single-use step is the app's confirm dialog with its busy guard,
+# as for every confirmed action; JobAuthoring's spent set only stops one grant object being used twice.
 _JOB_AUTHORING: dict[str, Any] = {}
 _JOB_AUTHORING_LOCK = threading.Lock()
 # Answered at once even while a cell or a session start runs (server.QUICK).
@@ -367,7 +368,8 @@ class EnginesMixin:
 
     def _job_authoring(self, connection: str) -> Any:
         """The one JobAuthoring for this connection's workspace and sign-in, kept for the life of the
-        process (module scope), so a confirm spent once can't be spent again within its 120 seconds."""
+        process (module scope). Each confirmed call brings a fresh grant, so the confirm the person makes
+        once is the app's dialog, not this cache."""
         conn, _, _ = self._connection(connection)
         if not conn.get("host"):
             raise ValueError("That connection isn't a Databricks workspace connection. Pick a Databricks workspace above.")

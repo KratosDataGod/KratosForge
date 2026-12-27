@@ -561,7 +561,7 @@ function openPalette(initial = "") {
       const head = it.group !== group ? h("div", { class: "palette-group" }, (group = it.group)) : null;
       const row = h("button", { class: `palette-item${i === palette.selected ? " on" : ""}`, role: "option",
         id: `palette-item-${i}`, "aria-selected": String(i === palette.selected),
-        title: it.alt ? `Enter: open. Shift+Enter: ${it.alt.label}` : null,
+        title: it.alt ? `Enter: Open. Shift+Enter: ${it.alt.label}` : null,
         onmousemove: () => { if (palette.selected !== i) { palette.selected = i; draw(); } },
         onclick: () => { close(); it.run(); } }, icon(it.icon, 16), h("span", { class: "palette-label" }, it.label),
       it.detail ? h("span", { class: "palette-detail" }, it.detail) : null,

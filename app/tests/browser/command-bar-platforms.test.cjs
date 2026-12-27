@@ -176,7 +176,7 @@ test("Enter opens a Unity Catalog table on its page; Shift+Enter opens a SQL tab
   // Pages and actions come first; move to the hit.
   const at = await page().evaluate(() => paletteItems(document.querySelector("#palette input").value).findIndex((i) => i.label === "main.sales.orders"));
   for (let i = 0; i < at; i++) await page().keyboard.press("ArrowDown");
-  assert.strictEqual(await page().locator("#palette .palette-item.on").getAttribute("title"), "Enter: open. Shift+Enter: Open in SQL editor");
+  assert.strictEqual(await page().locator("#palette .palette-item.on").getAttribute("title"), "Enter: Open. Shift+Enter: Open in SQL editor");
   app.calls.length = 0;
   await page().keyboard.press("Enter");
   await page().locator(".uc-detail h2").waitFor();

@@ -2005,6 +2005,13 @@ def _plain_digits(parts: str, scale: int) -> str:
             f"ELSE {parts}.sign || left({digits}, length({digits}) - {after}) || '.' || right({digits}, {after}) END")
 
 
+def _stamp_seconds(value: str) -> str:
+    """DuckDB SQL for the timestamp ``value``'s seconds since 1970 (UTC) as a DOUBLE, with the microseconds as a
+    fraction, as Spark's Cast reads a timestamp as a number. Read through text, so a CASE arm binds whatever the
+    value's type."""
+    return f"(CAST(epoch_us(TRY_CAST(CAST({value} AS VARCHAR) AS TIMESTAMPTZ)) AS DOUBLE) / 1000000.0)"
+
+
 def spark_decimal_cast(value: str, precision: int, scale: int, mode: str) -> str:
     """DuckDB SQL casting ``value`` to DECIMAL(precision, scale) as Spark does (WR-158). Text with an
     exponent is read exactly, as Java's BigDecimal reads it, then rounded half up: DuckDB's own cast gave
@@ -2022,8 +2029,12 @@ def spark_decimal_cast(value: str, precision: int, scale: int, mode: str) -> str
     double = (f"CASE WHEN NOT isfinite(TRY_CAST({value} AS DOUBLE)) THEN NULL ELSE (LIST_TRANSFORM([{java}], "
               f"lambda kf_dt: {_decimal_text_read('kf_dt', precision, scale, mode, number=True)}))[1] END")
     other = f"CAST({value} AS {duck})" if mode == "ansi" else f"TRY_CAST({value} AS {duck})"
+    # a timestamp is its seconds as a double, read as that double is (Spark's Cast; DuckDB gave NULL, WR-1059)
+    stamp = (f"(LIST_TRANSFORM([{_stamp_seconds(value)}], lambda kf_ts: "
+             f"{_decimal_text_read(spark_builtins_sql.java_double_text('kf_ts', kind='DOUBLE'), precision, scale, mode, number=True)}))[1]")
     return (f"CASE WHEN typeof({value}) = 'VARCHAR' THEN {string} "
-            f"WHEN typeof({value}) IN ('DOUBLE', 'FLOAT') THEN {double} ELSE {other} END")
+            f"WHEN typeof({value}) IN ('DOUBLE', 'FLOAT') THEN {double} "
+            f"WHEN typeof({value}) IN ({_TIMESTAMP_TYPES}) THEN {stamp} ELSE {other} END")
 
 
 def _decimal_text_read(text: str, precision: int, scale: int, mode: str, number: bool) -> str:
@@ -2119,9 +2130,12 @@ def spark_boolean_cast(value: str, mode: str, refuse_binary: bool = True) -> str
     cast."""
     cast = "CAST" if mode == "ansi" else "TRY_CAST"
     binary = f"WHEN typeof({value}) = 'BLOB' THEN ERROR({_BINARY_BOOLEAN}) " if refuse_binary else ""
+    # a timestamp is true unless it is 1970-01-01 00:00:00 UTC, as Spark's Cast with ANSI off gives (WR-1059)
+    stamp = (f"WHEN typeof({value}) IN ({_TIMESTAMP_TYPES}) THEN "
+             f"epoch_us(TRY_CAST(CAST({value} AS VARCHAR) AS TIMESTAMPTZ)) <> 0 ")
     return (f"CASE WHEN typeof({value}) = 'VARCHAR' THEN COALESCE(TRY_CAST(regexp_replace(CAST({value} AS VARCHAR), "
             f"'^[[:cntrl:] ]+|[[:cntrl:] ]+$', '', 'g') AS BOOLEAN), {cast}({value} AS BOOLEAN)) "
-            f"{binary}ELSE {cast}({value} AS BOOLEAN) END")
+            f"{binary}{stamp}ELSE {cast}({value} AS BOOLEAN) END")
 
 
 def _text_to_boolean(source: Any, to: Any, kinds: tuple[Any, ...] | None = None) -> bool:
@@ -2234,7 +2248,10 @@ def spark_double_cast(value: str, duck_type: str, mode: str, float_from_double: 
                    f"input and return NULL instead.') AS {duck_type})")
     cast_ = "CAST" if mode == "ansi" else "TRY_CAST"
     other = spark_float_cast(value, mode) if float_from_double else f"{cast_}({value} AS {duck_type})"
-    return f"CASE WHEN typeof({value}) = 'VARCHAR' THEN {double_text(value, duck_type, invalid)} ELSE {other} END"
+    # a timestamp is its seconds since 1970 (WR-1059; the SQL path writes it in _timestamp_seconds)
+    stamp = f"WHEN typeof({value}) IN ({_TIMESTAMP_TYPES}) THEN CAST({_stamp_seconds(value)} AS {duck_type}) "
+    return (f"CASE WHEN typeof({value}) = 'VARCHAR' THEN {double_text(value, duck_type, invalid)} "
+            f"{stamp}ELSE {other} END")
 
 
 def _java_narrowed(number: str, duck_type: str, from_double: bool = False) -> str:
@@ -2686,6 +2703,15 @@ def _may_be_a_timestamp(source: exp.Expression) -> bool:
                 and inner.to.this not in _TIMESTAMP_CASTS)
 
 
+def _plainly_timestamp(source: exp.Expression) -> bool:
+    """``source`` is a timestamp as written: TIMESTAMP '...', a cast to one, or typed one. Its cast to a boolean or
+    decimal reads its seconds (WR-1059); a column is already read that way, as it may be text."""
+    inner = source.unnest()
+    if isinstance(inner, (exp.Cast, exp.TryCast)) and isinstance(inner.to, exp.DataType):
+        return inner.to.this in _TIMESTAMP_CASTS
+    return isinstance(inner.type, exp.DataType) and inner.type.this in _TIMESTAMP_CASTS
+
+
 def _timestamp_seconds(node: exp.Expression, mode: str = "legacy") -> None:
     """CAST(a_timestamp AS DOUBLE) (or FLOAT) as Spark casts it: its seconds since 1970 with the microseconds
     as a fraction (WR-258). DuckDB has no such cast, and Spark's CAST with ANSI off (a TRY_CAST) gave NULL.
@@ -2775,7 +2801,8 @@ def spark_integer_casts(statement: exp.Expression) -> exp.Expression:
         elif kind in _INT_CASTS and not _whole_number(source):
             write = functools.partial(spark_integer_cast, duck_type=_INT_CASTS[kind][0],
                                       spark_type=_INT_CASTS[kind][1], mode=mode)
-        elif kind == exp.DataType.Type.DECIMAL and (target := _decimal_target(node.to)) and _may_be_text(source):
+        elif kind == exp.DataType.Type.DECIMAL and (target := _decimal_target(node.to)) and (
+                _may_be_text(source) or _plainly_timestamp(source)):
             write = functools.partial(spark_decimal_cast, precision=target[0], scale=target[1], mode=mode)
         elif kind in _TIMESTAMP_CASTS and isinstance(source, exp.Literal) and source.is_string:
             if (written := spark_stamp_text(source.this)) is not None:  # CAST('2024-02' AS TIMESTAMP) (WR-939)
@@ -2843,7 +2870,7 @@ def spark_integer_casts(statement: exp.Expression) -> exp.Expression:
             if trimmed != source.this and trimmed.lower() in _BOOLEAN_WORDS:
                 node.set("this", exp.Literal.string(trimmed))  # text written in the query is trimmed here once
             continue
-        elif kind == exp.DataType.Type.BOOLEAN and _may_be_text(source):
+        elif kind == exp.DataType.Type.BOOLEAN and (_may_be_text(source) or _plainly_timestamp(source)):
             write = functools.partial(spark_boolean_cast, mode=mode, refuse_binary=not _inside_try(node))
         elif kind in _NESTED_CASTS and any(t.this == exp.DataType.Type.BOOLEAN for t in node.to.find_all(exp.DataType)):
             # text inside an array, map or struct cast to a boolean is trimmed too, once its type is worked out

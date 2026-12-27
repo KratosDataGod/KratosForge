@@ -1,6 +1,6 @@
 # Broken: a daily sales summary that double counts after a join
 
-Finance says the daily sales dashboard shows more shipping than the carrier billed, more orders than the order system has, and two rows called 'All regions' on 1 May. The summary is the SQL in your workspace.
+Finance says the daily sales dashboard shows more shipping than the carrier billed, more orders than the order system has, and two rows called 'All regions' on 1 May. The summary is the SQL in your workspace. The dashboard expects the day's subtotal to read 'All regions' and a sale with no region to read exactly 'Unknown'.
 
 ## What you'll do
 

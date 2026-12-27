@@ -14,7 +14,7 @@ An average hides the problem a dashboard promise is about. The worst lag and the
 
 ## Steps
 
-1. Work out each event's lag in seconds from event_time to ingested_at.
+1. Work out each event's lag in whole seconds from event_time to ingested_at.
 2. Group by the hour the event was ingested (hour_start).
 3. Return hour_start, events, late_events (lag over 300 seconds) and max_lag_seconds, ordered by hour_start.
 

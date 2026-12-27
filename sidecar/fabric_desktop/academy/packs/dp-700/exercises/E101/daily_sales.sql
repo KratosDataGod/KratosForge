@@ -1,4 +1,5 @@
 -- Builds the daily sales summary the finance dashboard reads.
+-- The dashboard expects the day's subtotal row to read 'All regions' and a sale with no region to read exactly 'Unknown'.
 CREATE OR REPLACE TABLE gold_daily_sales AS
 SELECT o.order_date AS sales_date,
        COALESCE(o.region, 'All regions') AS region_label,

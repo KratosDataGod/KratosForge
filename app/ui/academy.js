@@ -7,7 +7,10 @@
 // The chosen certification is kept on this PC, so the next start opens the same one (a pack no longer
 // offered falls back to the first in the catalog, academyData).
 const ACADEMY_PACK_KEY = "academy.pack";
-const academyPage = { tab: "home", pack: localStorage.getItem(ACADEMY_PACK_KEY) || "dp-700", open: null, panel: "task", left: false, open2: {},
+function academySavedPack() {
+  try { return localStorage.getItem(ACADEMY_PACK_KEY); } catch { return null; /* storage blocked: DP-700 */ }
+}
+const academyPage = { tab: "home", pack: academySavedPack() || "dp-700", open: null, panel: "task", left: false, open2: {},
   run: null, check: null, hint: null, busy: false };
 const ACADEMY_TABS = [["home", "Home"], ["path", "Path"], ["practice", "Practice"], ["assessments", "Assessments"],
   ["readiness", "Readiness"], ["portfolio", "Portfolio"]];
@@ -39,7 +42,7 @@ async function academyData() {
   if (pack && ready) return { cat, ready: academyReady(ready), pack };
   if (pack || !cat.packs.length) throw new Error("Could not load your readiness for this certification");
   // A saved certification this build no longer offers: open the first one and forget the old choice.
-  localStorage.removeItem(ACADEMY_PACK_KEY);
+  try { localStorage.removeItem(ACADEMY_PACK_KEY); } catch { /* nothing kept */ }
   academyPage.pack = cat.packs.find((p) => p.pack.id === "dp-700")?.pack.id || cat.packs[0].pack.id;
   return { cat, ready: academyReady(await rpc("academy_readiness", { pack_id: academyPage.pack })),
     pack: cat.packs.find((p) => p.pack.id === academyPage.pack) };
@@ -166,7 +169,7 @@ function academyLegend() {
 // ---------- Path ----------
 
 function academyPath({ cat, pack, ready }) {
-  const picker = h("select", { "aria-label": "Certification", onchange: (e) => { academyPage.pack = e.target.value; localStorage.setItem(ACADEMY_PACK_KEY, e.target.value); render(); } },
+  const picker = h("select", { "aria-label": "Certification", onchange: (e) => { academyPage.pack = e.target.value; try { localStorage.setItem(ACADEMY_PACK_KEY, e.target.value); } catch { /* this session only */ } render(); } },
     cat.packs.map((p) => h("option", { value: p.pack.id, selected: p.pack.id === pack.pack.id ? "" : null }, p.certification.title || p.pack.id)));
   const leftBox = h("input", { type: "checkbox", onchange: (e) => { academyPage.left = e.target.checked; render(); } });
   leftBox.checked = academyPage.left;

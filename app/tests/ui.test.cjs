@@ -6650,6 +6650,7 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
       "Unity Catalog browser", "Unity Catalog in Workspaces"],
     embedStudio: ["Embed Studio"], sqlStatements: ["Several statements in one run"], sqlParams: ["Query parameters"], sqlCompare: ["Compare data"],
     sqlHistory: ["Result history and pinned results"], sqlFiles: [".sql files on this PC"],
+    sqlPlatforms: ["SQL on Databricks and Snowflake", "Runs on a Databricks or Snowflake warehouse"],
     semanticView: ["Semantic View files", "Publish the view in Fabric"], ossie: ["Ossie file to TMDL"],
     kfEnvironment: ["KratosForge Environment"], deltaPerTable: ["Each table's own choice"], ucVolumes: ["Unity Catalog volumes on this PC"], ucCatalog: ["Unity Catalog in Workspaces"],
     dbxCompute: ["Databricks compute"], platformParity: ["Platform parity in Settings"],
@@ -7521,7 +7522,9 @@ test("saved queries keep to the lakehouse they were saved on (S37)", () => {
   vm.createContext(ctx);
   const q = fs.readFileSync(path.join(ui, "query.js"), "utf8");
   const s = fs.readFileSync(path.join(ui, "sqlqueries.js"), "utf8");
-  vm.runInContext(/function isWarehouseRef\(ref\) \{[\s\S]*?\n}\n/.exec(q)[0] + /function sqlQueriesFor\([\s\S]*?\n}\n/.exec(s)[0] + "\nthis.f = sqlQueriesFor;", ctx);
+  const sp = fs.readFileSync(path.join(ui, "sqlplatform.js"), "utf8");
+  vm.runInContext(/const SQL_PLATFORMS = \{[\s\S]*?\n};\n/.exec(sp)[0] + /function isPlatformRef\(ref\) \{[\s\S]*?\n}\n/.exec(sp)[0]
+    + /function isWarehouseRef\(ref\) \{[\s\S]*?\n}\n/.exec(q)[0] + /function sqlQueriesFor\([\s\S]*?\n}\n/.exec(s)[0] + "\nthis.f = sqlQueriesFor;", ctx);
   const qs = [{ name: "wh.sql", warehouse: "WH_Gold" }, { name: "plain.sql" }, { name: "lh1.sql", lakehouse_id: "lh1" }, { name: "lh2.sql", lakehouse_id: "lh2" }];
   const names = (ref) => ctx.f(ref, qs).map((x) => x.name);
   assert.deepStrictEqual(names({ workspace_id: "ws1", lakehouse_id: "lh1", name: "Sales" }), ["lh1.sql"]);
@@ -7530,6 +7533,12 @@ test("saved queries keep to the lakehouse they were saved on (S37)", () => {
   assert.deepStrictEqual(names({ workspace_id: "ws1", name: "No id" }), [], "a lakehouse without an id lists nothing");
   assert.deepStrictEqual(names({ kind: "warehouse", item_id: "wh1", name: "WH_Gold" }), ["wh.sql", "plain.sql"]);
   assert.deepStrictEqual(names({ kind: "endpoint", item_id: "lh1", name: "Sales" }), ["wh.sql", "plain.sql"]);
+  // WR-1091: a platform warehouse lists its own platform's queries, and a Fabric warehouse leaves them out.
+  qs.push({ name: "sf.sql", warehouse: "ANALYST_WH", platform: "snowflake" }, { name: "dbx.sql", warehouse: "Shared", platform: "databricks" });
+  assert.deepStrictEqual(names({ kind: "snowflake", connection: "profile:p:sf", name: "ANALYST_WH" }), ["sf.sql"]);
+  assert.deepStrictEqual(names({ kind: "databricks", connection: "profile:p:dbx", name: "Shared" }), ["dbx.sql"]);
+  assert.deepStrictEqual(names({ kind: "warehouse", item_id: "wh1", name: "WH_Gold" }), ["wh.sql", "plain.sql"]);
+  assert.deepStrictEqual(names({ kind: "snowflake", name: "no connection" }), [], "a ref without a connection isn't a platform's");
 });
 
 // MC-006: the pairing QR code (qr.js) matches python-qrcode's matrix for the same text and mask, for

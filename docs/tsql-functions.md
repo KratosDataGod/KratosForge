@@ -76,12 +76,12 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | `COS` | Runs | 1 value check |
 | `COT` | Runs | 1 value check |
 | `DEGREES` | Runs | 4 value checks |
-| `EXP` | Runs | 1 value check |
+| `EXP` | Runs | 2 value checks |
 | `FLOOR` | Runs | 3 value checks |
 | `LOG` | Runs | 1 value check |
 | `LOG10` | Runs | 1 value check |
 | `PI` | Runs | 2 value checks |
-| `POWER` | Runs | 7 value checks |
+| `POWER` | Runs | 8 value checks |
 | `RADIANS` | Runs | 2 value checks |
 | `RAND` | Runs | 1 value check |
 | `ROUND` | Runs | 4 value checks |
@@ -125,11 +125,11 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 
 | Function | Status | Note |
 | --- | --- | --- |
-| `CAST` | Runs | 72 value checks |
+| `CAST` | Runs | 73 value checks |
 | `CONVERT` | Runs | 42 value checks |
 | `PARSE` | Runs | 1 value check |
-| `TRY_CAST` | Runs | 3 value checks |
-| `TRY_CONVERT` | Runs | 1 value check |
+| `TRY_CAST` | Runs | 7 value checks |
+| `TRY_CONVERT` | Runs | 2 value checks |
 | `TRY_PARSE` | Runs | 1 value check |
 
 ## Logical and NULLs

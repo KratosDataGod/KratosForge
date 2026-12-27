@@ -1209,7 +1209,7 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
              exp.Ceil, exp.Floor, exp.Degrees, exp.Radians,
              tsql_format.TsqlFormat, exp.Concat, exp.ConcatWs, exp.Mod, exp.Round, exp.Coalesce, exp.WithinGroup,
              exp.Case, exp.If, exp.TsOrDsToDate, exp.TimeStrToTime, exp.Min, exp.Max, exp.Sum, exp.Lag, exp.Lead,
-             exp.GroupConcat, *_ARGUMENT_KINDS, *_WHOLE_ARGUMENTS, exp.Sign)
+             exp.GroupConcat, *_ARGUMENT_KINDS, *_WHOLE_ARGUMENTS, exp.Sign, exp.Exp)
     here = _typed_calls(_in_order(tree, kinds))
     compared = _in_order(tree, _COMPARISONS)
     sized_ints = _sized_ints(tree)
@@ -1290,6 +1290,7 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
             # Before the arithmetic around it copies it: COALESCE(s, i) + 1 took the text and int as they were.
             _values_by_precedence(_branch_values(node), _branch_values(info))
             done.add(id(node))
+    _finite_floats([(node, info) for node, info in pairs if id(node) not in done])
     for node, info in reversed(pairs):
         if id(node) in done:
             continue
@@ -1418,6 +1419,7 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
             _empty_text(node, info.this.type)
             _truncated(node, info.this.type)
             _sized_text(node, source)  # a no-op for the integer casts _truncated may replace
+            _finite_text(node, info.this.type)
     _set_operation_types(tree, typed)
     for again in later:
         again()
@@ -1763,6 +1765,74 @@ def _by_zero(node: exp.Expression, op: str) -> None:
         return
     # NULL / 0 is NULL in T-SQL: the error is only for a value divided by zero.
     _fill_in(node, f"CASE WHEN (__b) = 0 AND (__a) IS NOT NULL THEN error('{_BY_ZERO}') ELSE (__a) {op} (__b) END")
+
+
+_FLOAT_OPS = (exp.Add, exp.Sub, exp.Mul, exp.Div, exp.Pow, exp.Exp, exp.Sum)
+_FLOAT_TYPES = {exp.DataType.Type.DOUBLE, exp.DataType.Type.FLOAT}
+_INVALID_FLOAT = "An invalid floating point operation occurred."
+
+
+def _float_result(node: exp.Expression, info: exp.Expression) -> bool:
+    """Whether ``node`` is float arithmetic, POWER, EXP or SUM whose result is a float in T-SQL. POWER of an integer
+    or decimal keeps its argument's type, a windowed SUM is left as it is, and an operand of % is left to %'s own
+    refusal of floats (WR-748)."""
+    up = info.parent
+    while isinstance(up, exp.Paren):
+        up = up.parent
+    return (isinstance(node, _FLOAT_OPS) and _is(info.type, _FLOAT_TYPES) and _tsql_number(info) is None
+            and not (isinstance(node, exp.Sum) and isinstance(node.parent, exp.Window))
+            and not (isinstance(node, exp.Pow) and not _is(info.this.type, _FLOAT_TYPES))
+            and not isinstance(up, exp.Mod))
+
+
+def _finite_floats(pairs: list[tuple[exp.Expression, exp.Expression]]) -> None:
+    """WR-1038: a float result past float's range stops, as in T-SQL, which has no infinity or NaN: arithmetic, POWER
+    and SUM with error 8115 ("Arithmetic overflow error converting expression to data type float."), and EXP with
+    3623. DuckDB gave inf or nan. Only the outermost of a chain of float arithmetic is checked, since inf and nan
+    carry through the rest; the value is read once, from a one-element list, and the node stays in the tree for the
+    rewrites after this one (a zero divisor's error, say)."""
+    floats = [(node, info) for node, info in pairs if _float_result(node, info)]
+    inner = {id(info) for _, info in floats}
+    for node, info in floats:
+        up = info.parent
+        while isinstance(up, exp.Paren):
+            up = up.parent
+        if id(up) in inner and not isinstance(node, exp.Exp):
+            continue
+        kind = "real" if _is(info.type, {exp.DataType.Type.FLOAT}) else "float"
+        message = _INVALID_FLOAT if isinstance(node, exp.Exp) else _OVERFLOW.format(kind=kind)
+        _finite(node, exp.func("ERROR", exp.Literal.string(message)))
+
+
+def _finite(node: exp.Expression, otherwise: exp.Expr) -> None:
+    """``node`` (a float) as it is, or ``otherwise`` when it is infinite or NaN. ``node`` is read once, from a
+    one-element list, and stays in the tree."""
+    v = exp.to_identifier("kf_float")
+    bad = exp.or_(exp.func("ISINF", v.copy()), exp.func("ISNAN", v.copy()))
+    check = exp.Case(ifs=[exp.If(this=bad, true=exp.Cast(this=otherwise, to=exp.DataType.build("DOUBLE")))],
+                     default=v.copy())
+    bound = exp.Bracket(this=exp.func("LIST_TRANSFORM", exp.Array(expressions=[]), exp.Lambda(this=check,
+                                                                                               expressions=[v])),
+                        expressions=[exp.Literal.number(1)], offset=1)
+    listed = bound.find(exp.Array)  # exp.func copies its arguments, so the list is found in the result
+    assert listed is not None
+    node.replace(bound)
+    listed.append("expressions", node)
+
+
+def _finite_text(node: exp.Expression, source: exp.DataType | None) -> None:
+    """WR-1038: text to FLOAT or REAL that names infinity or NaN ('inf', 'NaN'), or overflows ('1e400'), isn't a
+    float in T-SQL, which has neither: CAST and CONVERT stop with error 8114, and TRY_CAST and TRY_CONVERT give
+    NULL. DuckDB gave inf or nan."""
+    to = node.args.get("to")
+    if not isinstance(to, exp.DataType) or to.this not in _FLOAT_TYPES or not _is(source, _TEXT):
+        return
+    if isinstance(node.this, exp.Literal) and node.this.is_string and re.fullmatch(
+            r" *[+-]?[0-9]{0,30}(?:\.[0-9]*)? *", node.this.name):
+        return  # plain text, which can't be past float's range or name infinity or NaN
+    name = "real" if to.this == exp.DataType.Type.FLOAT else "float"
+    _finite(node, exp.Null() if isinstance(node, exp.TryCast) else exp.func(
+        "ERROR", exp.Literal.string(f"Error converting data type varchar to {name}.")))
 
 
 _OVERFLOW = "Arithmetic overflow error converting expression to data type {kind}."

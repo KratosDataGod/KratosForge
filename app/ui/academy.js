@@ -211,7 +211,8 @@ function academyCertCard(c) {
       h("p", { class: "small" }, `${c.objectives} objectives listed. No exercises yet.` +
         (shared ? ` ${shared[1]} objectives share skills with ${academyCode(shared[0])}.` : "")),
       h("div", { class: "row" }, btn(open ? "Hide objectives" : "See objectives", null, () => {
-        academyPage.planned = open ? null : c.id; render(); }, "tool outline", { "aria-expanded": open ? "true" : "false" })));
+        // Opening redraws Path: focus goes to the panel's heading once it's filled, so it's announced.
+        academyPage.planned = open ? null : c.id; academyPage.focusPlanned = !open; render(); }, "tool outline", { "aria-expanded": open ? "true" : "false" })));
   }
   const pct = c.objectives ? Math.round((100 * c.proved) / c.objectives) : 0;
   const counts = [`${c.proved} of ${c.objectives} objectives proved`, c.exercises ? `${c.exercises} exercises` : "Exercises are still being written",
@@ -235,7 +236,7 @@ function academyPlannedPanel(pid) {
     for (const l of links) (byPack[l.pack] = byPack[l.pack] || []).push(l);
     const showAll = academyPage.open2[`planned-all-${pid}`];
     fill(host, h("div", { class: "row academy-card-head" },
-      h("div", {}, h("div", { class: "learn-eyebrow" }, "Planned path"), h("h2", { id: "academy-planned-title" }, `${code}: ${d.title}`)),
+      h("div", {}, h("div", { class: "learn-eyebrow" }, "Planned path"), h("h2", { id: "academy-planned-title", tabindex: "-1" }, `${code}: ${d.title}`)),
       h("span", { class: "spacer" }), btn("Close", null, () => { academyPage.planned = null; render(); }, "tool outline")),
     h("p", { class: "academy-note" }, "This path is planned. Its objectives are listed so you can see what's coming, but there's nothing to practice yet." +
       (byPack[academyPage.pack] ? ` Skills it shares with ${academyCode(academyPage.pack)} already count when you practice them there.` : "")),
@@ -263,6 +264,7 @@ function academyPlannedPanel(pid) {
       h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Id"), h("th", { scope: "col" }, "Objective"), h("th", { scope: "col" }, "Shared with"))),
       h("tbody", {}, dm.objectives.map((o) => h("tr", {}, h("td", {}, o.id), h("th", { scope: "row" }, o.text),
         h("td", { class: "small" }, o.shared.length ? o.shared.map((s) => `${academyCode(s.pack)} ${s.objective}`).join(", ") : "")))))) : null);
+    if (academyPage.focusPlanned) { academyPage.focusPlanned = false; host.querySelector("#academy-planned-title")?.focus(); }
   }).catch((err) => { if (host.isConnected) fill(host, errorPanel(err, { label: "Couldn't load the objectives", retry: () => render() })); });
   return host;
 }

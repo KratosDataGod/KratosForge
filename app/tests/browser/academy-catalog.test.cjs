@@ -50,8 +50,10 @@ test("Path starts with a card for every certification, DP-700 as your path and p
 
 test("See objectives opens the planned panel with domains, shared skills and the hours estimate", { skip }, async () => {
   await openPath();
-  await card("DP-600").locator("button", { hasText: "See objectives" }).click();
+  await card("DP-600").locator("button", { hasText: "See objectives" }).focus();
+  await page().keyboard.press("Enter");
   await page().locator("#academy-planned-title").waitFor();
+  await page().waitForFunction(() => document.activeElement?.id === "academy-planned-title");
   const panel = page().locator(".academy-planned");
   const text = await panel.textContent();
   assert.match(text, /DP-600: Implementing Analytics Solutions Using Microsoft Fabric/);

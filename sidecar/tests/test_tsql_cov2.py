@@ -50,10 +50,13 @@ def test_create_view_with_schemabinding_is_refused_by_name():
         translate("CREATE VIEW v WITH SCHEMABINDING AS SELECT 1")
 
 
-def test_delete_from_a_join_deletes_the_matching_rows(engine):
+def test_delete_from_a_join_is_refused_and_exists_deletes_the_matching_rows(engine):
     tsql(engine, "CREATE TABLE dbo.s (id INT)")
     tsql(engine, "INSERT INTO dbo.s VALUES (2)")
-    tsql(engine, "DELETE t FROM dbo.t AS t JOIN dbo.s AS s ON t.id = s.id")
+    with pytest.raises(ValueError, match="DELETE with a second FROM"):  # WR-1031
+        tsql(engine, "DELETE t FROM dbo.t AS t JOIN dbo.s AS s ON t.id = s.id")
+    assert tsql(engine, "SELECT id FROM dbo.t ORDER BY id")["rows"] == [[1], [2]]
+    tsql(engine, "DELETE FROM dbo.t WHERE EXISTS (SELECT 1 FROM dbo.s WHERE s.id = dbo.t.id)")
     assert tsql(engine, "SELECT id FROM dbo.t")["rows"] == [[1]]
 
 

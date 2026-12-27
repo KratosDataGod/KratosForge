@@ -60,10 +60,12 @@ def test_a_frame_s_column_cast(spark):
     assert df.withColumn("t", F.col("a").cast("string")).select("t").collect()[0][0] == "[1, null]"
 
 
-def test_a_lambda_s_cast_is_duckdb_s_as_before(spark):
-    # a lambda's variable isn't typed here: with no decimal inside, the cast is DuckDB's, as before WR-165
+def test_a_lambda_s_cast_is_typed_from_its_array(spark):
+    # a lambda's variable is typed from the array it runs over (WR-392), so its cast is Spark's (PySpark 3.5.5)
     assert spark.sql("SELECT transform(array(array(1, NULL)), v -> CAST(v AS STRING)) t").collect()[0][0] \
-        == ["[1, NULL]"]
+        == ["[1, null]"]
+    assert spark.sql("SELECT transform(array(map('a', 1)), v -> CAST(v AS STRING)) t").collect()[0][0] \
+        == ["{a -> 1}"]
 
 
 # sql.spark_text_cast's first branch, as DuckDB 1.5 writes the cast back, with a ")" in a literal
@@ -110,7 +112,7 @@ def test_a_cast_beside_a_changed_column_is_written_again_around_its_value():
     out = spark_text_compare.spark_text_comparison_columns([f"concat(d, {CAST.format('s')}, 'x')"], columns)
     assert out[0] is not None and "kf_frame_text" not in out[0][0]
     assert out[0][0].startswith("CONCAT(") and "LIST_TRANSFORM([s], " in out[0][0]
-    assert "TYPEOF(kf_text) = 'TIMESTAMP WITH TIME ZONE'" in out[0][0]
+    assert "TYPEOF(\"=text\") = 'TIMESTAMP WITH TIME ZONE'" in out[0][0]
 
 
 def test_a_frame_s_scalar_cast_beside_another_fix_runs(spark):

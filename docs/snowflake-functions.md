@@ -23,8 +23,8 @@ the known differences in more detail.
 | Status | Functions |
 | --- | ---: |
 | Runs | 414 |
-| Differs | 4 |
-| Refused | 90 |
+| Differs | 5 |
+| Refused | 89 |
 | Fails | 0 |
 | Not checked | 1 |
 | **All** | **509** |
@@ -570,7 +570,7 @@ the known differences in more detail.
 | `CREATE TEMPORARY TABLE` | Runs |  | 1 value check |
 | `CREATE TRANSIENT TABLE` | Runs |  | 1 value check |
 | `INSERT INTO` | Runs |  | 2 value checks |
-| `INSERT OVERWRITE` | Refused | `INSERT OVERWRITE INTO t SELECT * FROM s` | INSERT OVERWRITE. Snowflake empties the table and inserts in one statement inside the current transaction; DuckDB has no INSERT OVERWRITE, and a DELETE then INSERT written here wouldn't be one statement. |
+| `INSERT OVERWRITE` | Differs | `INSERT OVERWRITE INTO t SELECT * FROM s` | SFD-015 INSERT OVERWRITE counts the rows it removed too; it stays: the table's rows are Snowflake's, and only the count differs, as DuckDB's MERGE counts the rows it removed too. |
 | `UPDATE` | Runs |  | 1 value check |
 | `UPDATE FROM` | Runs |  | 1 value check |
 | `DELETE` | Runs |  | 1 value check |

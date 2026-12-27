@@ -191,7 +191,7 @@ def run_bundle(bundle: str | Path, entities: str = "", backfill: str = "", casca
 
 def _optimize(project: Any, config: dict[str, Any], results: list[dict[str, Any]],
               fabric_token: Callable[[], str], store: Any) -> None:
-    from .fabric_api import FabricClient
+    from .fabric_api import MAINTENANCE_BUSY, FabricClient
     from .maintenance import check_retention, fabric_keep_days, fabric_retention
     from deltalake.exceptions import TableNotFoundError
     fabric = FabricClient(fabric_token)
@@ -217,7 +217,9 @@ def _optimize(project: Any, config: dict[str, Any], results: list[dict[str, Any]
             r["maintenance_job"] = {"id": str(job_id), "workspace_id": ws, "lakehouse_id": lakehouse_id,
                                     "schema": e.schema, "table": e.table}
         except TableNotFoundError:  # not in OneLake yet: no job for a table that isn't there
-            r["maintenance"], r["maintenance_message"] = "Failed", (
-                f"{e.schema}.{e.table} isn't in OneLake yet, so there's nothing to optimize. Nothing was started.")
+            r["maintenance"], r["maintenance_message"] = "not_started", (  # nothing ran, nothing is wrong (WR-960)
+                f"{e.schema}.{e.table} isn't in OneLake yet, so there's nothing to optimize. Load it first, then run Optimize again.")
         except Exception as exc:  # noqa: BLE001 - the run itself succeeded; say why the optimize didn't start
-            r["maintenance"], r["maintenance_message"] = "Failed", str(exc)
+            # another maintenance run has the table: nothing was started, and nothing is wrong (WR-960)
+            busy = getattr(exc, "code", None) == MAINTENANCE_BUSY
+            r["maintenance"], r["maintenance_message"] = ("not_started" if busy else "Failed"), str(exc)

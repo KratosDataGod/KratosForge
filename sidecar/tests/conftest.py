@@ -15,6 +15,16 @@ import msal
 import pytest
 
 
+@pytest.fixture(scope="module", autouse=True)
+def no_background_threads_left_running():
+    """A module stops the kernels, awake clocks and timers it starts (tests/thread_guard.py, WR-967)."""
+    from tests import thread_guard
+    before = thread_guard.watched()
+    yield
+    left = thread_guard.leftovers(before)
+    assert not left, f"this module left background threads running: {left}; close what started them at teardown"
+
+
 @pytest.fixture(autouse=True)
 def no_real_event_log(monkeypatch):
     """Audit writes also record the trail's end in the Windows event log (audit_anchor.py). Tests don't

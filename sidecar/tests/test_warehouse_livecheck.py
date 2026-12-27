@@ -190,12 +190,13 @@ def test_the_dry_run_gives_local_answers_and_connects_nowhere(tmp_path):
     assert {id: by[id]["local"] for id in ("TXT-06", "TBL-01", "TBL-02", "TBL-03", "VW-01")} == {
         "TXT-06": "2", "TBL-01": "YES", "TBL-02": "2", "TBL-03": "5", "VW-01": "2"}
     # TXT-01 runs since WR-276 carries NCHAR: a no-break space isn't a trailing blank, as the docs say
-    for id in ("ORD-02", "CHG-01", "CHG-02", "SCR-01", "SET-01"):
+    assert by["SCR-01"]["local"] == "1"  # WR-790: the batch stops at the error, and what ran before it is kept
+    for id in ("ORD-02", "CHG-01", "CHG-02", "SET-01"):
         assert by[id]["local"].startswith("error: "), id
-    # live run 11 settled every case the reference doesn't; WR-229's .NET splits wait for the next live run
-    assert [c.id for c in w.CASES if c.documented is None] == ["FMT-04", "FMT-05", "FMT-06", "FMT-07", "FMT-08"]
+    # live run 11 settled every case the reference doesn't, and the 12-07 run WR-229's .NET splits (WR-792, WR-793)
+    assert [c.id for c in w.CASES if c.documented is None] == []
     for id in ("FMT-04", "FMT-05", "FMT-06", "FMT-07", "FMT-08"):
-        assert by[id]["local"].startswith("error: "), id
+        assert w.same(by[id]["local"], by[id]["documented"]), (id, by[id]["local"])
 
 
 # ---- the run, against a fake warehouse
@@ -241,7 +242,7 @@ def test_an_error_part_way_through_a_batch_is_noted_and_the_rest_is_read(tmp_pat
     def answers(sql):
         if sql.startswith("INSERT INTO") and "VALUES (1)" in sql:
             con.pending = [True, RuntimeError("Divide by zero error encountered."), True]
-        return (2,) if sql.startswith("SELECT COUNT(*)") else None
+        return (1,) if sql.startswith("SELECT COUNT(*)") else None  # WR-790: the batch stops at the error
 
     con = Connection(answers)
     switched = []
@@ -252,7 +253,7 @@ def test_an_error_part_way_through_a_batch_is_noted_and_the_rest_is_read(tmp_pat
     finally:
         del Connection.autocommit
     got = result["cases"][0]
-    assert got["warehouse"] == "2" and got["verdict"] == "documented difference"
+    assert got["warehouse"] == "1" and got["verdict"] == "as documented"
     assert got["notes"] == ["error: Divide by zero error encountered."] and con.pending == []
     # outside a transaction: an error in one dooms a warehouse's whole transaction, and took the table with it
     assert switched == [True, False]

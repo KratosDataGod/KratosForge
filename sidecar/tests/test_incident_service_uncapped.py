@@ -34,7 +34,7 @@ def test_a_criticality_is_keyed_by_the_whole_name_after_the_project(svc, monkeyp
         seen.update(criticality or {})
         return []
 
-    monkeypatch.setattr(svc, "meta_runs", lambda env, limit: [])
+    monkeypatch.setattr(svc, "meta_runs_by_entity", lambda env, limit: [])
     monkeypatch.setattr(evaluate, "signals", signals)
     svc.incidents_evaluate("dev")
     assert seen == {"silver.orders:eu": "high"}

@@ -1416,6 +1416,7 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
             if (unchecked := node.meta.pop("tsql_unchecked_style", None)) is not None:
                 notes.append(_unchecked_style(unchecked))
             _empty_text(node, info.this.type)
+            _no_exponent_decimal(node, info.this.type)
             _truncated(node, info.this.type)
             _sized_text(node, source)  # a no-op for the integer casts _truncated may replace
     _set_operation_types(tree, typed)
@@ -2540,6 +2541,31 @@ def _empty_text(node: exp.Expression, source: exp.DataType | None) -> None:
     def build(v: exp.Expression) -> exp.Expression:  # the value read once, so nesting grows linearly
         empty = exp.EQ(this=exp.func("TRIM", v.copy(), exp.Literal.string(" ")), expression=exp.Literal.string(""))
         return exp.Case(ifs=[exp.If(this=empty, true=stop.copy())], default=v.copy())
+
+    node.set("this", _once([value], build))
+
+
+def _no_exponent_decimal(node: exp.Expression, source: exp.DataType | None) -> None:
+    """WR-1037: text in scientific notation ('1e3') doesn't convert to a decimal in T-SQL, which converts it only to a
+    float or real: CAST and CONVERT stop with error 8114, and TRY_CAST and TRY_CONVERT give NULL. DuckDB read it as
+    1000. The text is read once, so nesting grows linearly."""
+    to = node.args.get("to")
+    if not isinstance(to, exp.DataType) or to.this != exp.DataType.Type.DECIMAL or not _is(source, _TEXT):
+        return
+    value = node.this
+    if not isinstance(value, exp.Expression) or isinstance(value, exp.Null) or _volatile(value):
+        return
+    if isinstance(value, exp.Literal) and value.is_string and not re.search("[eE]", value.name):
+        return
+    text = "nvarchar" if any(n.meta.get(_NATIONAL) for n in value.walk()) else "varchar"
+    other: exp.Expression = exp.Null() if isinstance(node, exp.TryCast) else exp.Cast(
+        this=exp.func("ERROR", exp.Literal.string(f"Error converting data type {text} to numeric.")),
+        to=exp.DataType.build("VARCHAR"))
+
+    def build(v: exp.Expression) -> exp.Expression:
+        exponent = exp.func("REGEXP_MATCHES", exp.Cast(this=v.copy(), to=exp.DataType.build("VARCHAR")),
+                            exp.Literal.string("[eE]"))
+        return exp.Case(ifs=[exp.If(this=exponent, true=other.copy())], default=v.copy())
 
     node.set("this", _once([value], build))
 

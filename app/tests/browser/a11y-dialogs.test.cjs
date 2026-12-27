@@ -14,7 +14,7 @@ const { playwright, openApp, axeSource, axeFindings } = require("./harness.cjs")
 // axe covers dialogs: notebook-versions.js:nbVersionView, notebook-versions.js:nbVersionCompare, app.js:nbDiskConflict
 // axe covers dialogs: notebook-files.js:nbRenameWarning, notebook-files.js:nbFolderRefusal, notebook-files.js:nbFabricChangeGate
 // axe covers dialogs: notebook-files.js:nbOpenFileDialog, notebook-files.js:nbEditFromFabric, engines.js:engineSwitchDialog
-// axe covers dialogs: engines.js:engineRemoteDialog, home-notebooks.js:homeRunNotebooks, sqlqueries.js:saveSqlQuery
+// axe covers dialogs: engines.js:engineRemoteDialog, home-notebooks.js:homeRunNotebooks, sqlplatform.js:sqlPlatformConfirm, sqlqueries.js:saveSqlQuery
 // axe covers dialogs: schedules.js:editScheduleDialog, incidents.js:priorityIncident, meta.js:showGateError
 // axe covers dialogs: workloads.js:confirmWorkloadAction, platform.js:requestDialog, settings.js:usageDialog, settings.js:writeTestDialog
 // axe covers dialogs: settings.js:showMotionGallery, meta.js:newKeyTableDialog, meta.js:useKeyTableDialog, meta.js:pickEnvWorkspace
@@ -193,6 +193,9 @@ const CASES = [
     engineRemoteDialog(state.notebook, { id: "fabric-spark", label: "Fabric Spark" },
       { target: { name: "Sales Dev", id: "w1", state: "Active" }, risk: { outcome: "warning", lines: ["The capacity is 80% used this hour."] } }); }],
   ["home-notebooks.js:homeRunNotebooks", "Run 2 notebooks?", () => { homeRunNotebooks(["Daily sales", "Orders"]); }],
+  ["sqlplatform.js:sqlPlatformConfirm", "Run on ANALYST_WH?", () => {
+    sqlPlatformConfirm({ kind: "snowflake", connection: "profile:p:sf", name: "ANALYST_WH", where: "acme-dev", role: "ANALYST", warehouse: "ANALYST_WH" },
+      { account: "acme-dev", role: "ANALYST", remember: true, warehouse: { name: "ANALYST_WH", state: "suspended", auto_suspend: 600 } }); }],
   ["sqlqueries.js:saveSqlQuery", "Save query", () => { saveSqlQuery({ kind: "lakehouse", name: "LH_Bronze" }, { name: "Query 1", sql: "SELECT 1" }, true); }],
   ["schedules.js:editScheduleDialog", "Edit the schedule for Daily sales", () => {
     editScheduleDialog({ title: "Edit the schedule for Daily sales", text: "Every day at 06:00", fabric: false, signedOut: false,

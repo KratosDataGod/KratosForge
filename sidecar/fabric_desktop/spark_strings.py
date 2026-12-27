@@ -617,8 +617,9 @@ def _concat_ws(node: exp.Expression) -> exp.Expression | None:
              for k, a in enumerate(args) if k]
     joined = parts[0] if len(parts) == 1 else f"LIST_CONCAT({', '.join(parts)})"
     if isinstance(args[0], exp.Literal) and args[0].is_string:
-        return _swap(node, _with(f"CASE WHEN fj_arg0 IS NULL THEN NULL ELSE ARRAY_TO_STRING({joined}, fj_arg0) END",
-                                 args))
+        # NULLs left out first: DuckDB's ARRAY_TO_STRING of only NULLs is NULL, Spark's concat_ws '' (WR-1157)
+        return _swap(node, _with("CASE WHEN fj_arg0 IS NULL THEN NULL ELSE ARRAY_TO_STRING("
+                                 f"LIST_FILTER({joined}, kf_cws_x -> kf_cws_x IS NOT NULL), fj_arg0) END", args))
     # DuckDB's ARRAY_TO_STRING takes only a constant separator: one from the data joins the parts itself,
     # read once with them.
     return _swap(node, _with(

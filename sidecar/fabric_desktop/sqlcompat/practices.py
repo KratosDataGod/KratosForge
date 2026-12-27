@@ -218,7 +218,7 @@ def _statement(s: Stmt) -> Iterator[tuple[str, int]]:
         if t.kw == "ROW_NUMBER" and _writes(s) and _numbers_a_key(s, i):
             yield "DM002", t.start
         if t.kw == "LIKE" and i + 1 < len(toks) and toks[i + 1].type in {TokenType.STRING, TokenType.NATIONAL_STRING} \
-                and toks[i + 1].text.startswith("%") and _clause_of(s, i) == "WHERE":
+                and toks[i + 1].text.startswith(("%", "_")) and _clause_of(s, i) == "WHERE":  # _ is a wildcard too
             yield "SQ016", t.start
     depth0 = [i for i, t in enumerate(toks) if t.depth == toks[0].depth]
     order_by = [i for i in depth0 if toks[i].kw == "ORDER" and i + 1 < len(toks) and toks[i + 1].kw == "BY"]
@@ -592,7 +592,8 @@ def _insert_column_for(s: Stmt, i: int) -> str | None:
 
 
 def _reloads(stmts: list[Stmt]) -> Iterator[tuple[str, int, int]]:
-    """TRUNCATE TABLE t followed later in the script by INSERT INTO t: a full reload (WH001)."""
+    """TRUNCATE TABLE t (or DELETE FROM t with no WHERE) followed later in the script by INSERT INTO t: a full
+    reload (WH001)."""
     truncated: dict[str, tuple[int, int]] = {}
     for s in stmts:
         toks = s.toks
@@ -600,6 +601,11 @@ def _reloads(stmts: list[Stmt]) -> Iterator[tuple[str, int, int]]:
             if t.kw == "TRUNCATE" and i + 1 < len(toks) and toks[i + 1].kw == "TABLE":
                 parts, _after = _name_at(s, i + 2)
                 if parts:
+                    truncated.setdefault(".".join(p.text.lower() for p in parts), (t.start, s.index + 1))
+            if t.kw == "DELETE" and i == 0:  # DELETE [FROM] t with nothing after it empties the table too
+                j = 1 + (len(toks) > 1 and toks[1].kw == "FROM")
+                parts, after = _name_at(s, j)
+                if parts and all(x.type == TokenType.SEMICOLON for x in toks[after:]):
                     truncated.setdefault(".".join(p.text.lower() for p in parts), (t.start, s.index + 1))
             if t.kw == "INSERT" and truncated:
                 j = i + 1 + (i + 1 < len(toks) and toks[i + 1].kw == "INTO")

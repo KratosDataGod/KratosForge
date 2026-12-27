@@ -42,9 +42,9 @@ and the panel says so. Like the other Preview features, the chip is hidden when 
 | SQ010 | Warning | `INSERT ... SELECT *` | List the columns on both sides |
 | SQ012 | Warning | `NOT IN (SELECT ...)` | `NOT EXISTS`, or filter the `NULL`s out in the subquery |
 | SQ015 | Info | Correlated subquery in the `SELECT` list | A `JOIN` or a window function may read the table once |
-| SQ016 | Info | `LIKE '%text'` in `WHERE` | Match the start of the value when you can |
+| SQ016 | Info | `LIKE '%text'` (or `'_text'`) in `WHERE` | Match the start of the value when you can |
 | DM002 | Warning | `ROW_NUMBER()` stored in a key column (`_key`, `_sk`, `CustomerKey`) | Keep keys in a key table; number only new business keys |
-| WH001 | Info | `TRUNCATE TABLE t` and a reload of `t` in one script | Load only the rows after the last one loaded, when the source allows |
+| WH001 | Info | `TRUNCATE TABLE t` (or `DELETE FROM t` with no `WHERE`) and a reload of `t` in one script | Load only the rows after the last one loaded, when the source allows |
 | SE001 | Error | Password or connection string in the script | Microsoft Entra sign-in, or Key Vault |
 
 A plain `SELECT *` to look at a table is fine and isn't reported. CTE names, `#temp` tables,

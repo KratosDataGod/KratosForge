@@ -582,7 +582,7 @@ def _row_by_row(call: ast.Call, name: str) -> bool:
 
 
 _POLARS_LAZY = {"scan_csv", "scan_parquet", "scan_ndjson", "scan_ipc", "scan_delta", "lazy"}
-_POLARS_READS = {"read_csv", "read_parquet", "read_ndjson", "read_ipc"}
+_POLARS_READS = {"read_csv", "read_parquet", "read_ndjson", "read_ipc", "read_delta"}  # each has a scan_ twin
 
 
 def _is_eager_polars_read(node: ast.AST) -> bool:

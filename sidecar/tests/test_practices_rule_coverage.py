@@ -316,3 +316,34 @@ def test_nb007_other_whole_table_overwrites(source, expected):
 ])
 def test_nb001_a_password_read_at_run_time_isnt_a_secret(source, expected):
     assert nb(source) == expected
+
+
+# WR-1341: WH001: DELETE FROM t with no WHERE, then INSERT INTO t, is a full reload just like TRUNCATE.
+@pytest.mark.parametrize("query, expected", [
+    ("DELETE FROM dbo.t; INSERT INTO dbo.t SELECT a FROM dbo.s", ["WH001"]),
+    ("DELETE dbo.t; INSERT INTO dbo.t SELECT a FROM dbo.s", ["WH001"]),
+    ("DELETE FROM dbo.t WHERE d >= '2026-01-01'; INSERT INTO dbo.t SELECT a FROM dbo.s", []),
+    ("DELETE t FROM dbo.t t JOIN dbo.s s ON s.k = t.k; INSERT INTO dbo.t SELECT a FROM dbo.s", []),
+    ("DELETE FROM dbo.t; INSERT INTO dbo.u SELECT a FROM dbo.s", []),
+])
+def test_wh001_delete_without_where_then_reload(query, expected):
+    assert [r for r in sql(query) if r == "WH001"] == expected
+
+
+# WR-1342: SQ016: LIKE '_abc%' starts with a wildcard too (one character, any value), so no prefix can be used.
+@pytest.mark.parametrize("query, expected", [
+    ("SELECT a FROM dbo.t WHERE code LIKE '_X%'", ["SQ016"]),
+    ("SELECT a FROM dbo.t WHERE code LIKE 'X_%'", []),
+    ("SELECT a FROM dbo.t WHERE code LIKE '%X'", ["SQ016"]),
+])
+def test_sq016_underscore_is_a_leading_wildcard(query, expected):
+    assert [r for r in sql(query) if r == "SQ016"] == expected
+
+
+# WR-1343: NB015: pl.read_delta(...).filter(...) loads the whole table; pl.scan_delta can push the filter down.
+@pytest.mark.parametrize("source, expected", [
+    ('pl.read_delta("Tables/sales").filter(pl.col("year") == 2026)', ["NB015"]),
+    ('pl.scan_delta("Tables/sales").filter(pl.col("year") == 2026).collect()', []),
+])
+def test_nb015_read_delta(source, expected):
+    assert nb(source) == expected

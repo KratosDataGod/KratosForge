@@ -38,7 +38,7 @@ built, and the panel says so. The panel doesn't check NB004 and NB008, which are
 | NB011 | Info | `count()` called three or more times on one DataFrame | Keep the count in a variable, or cache |
 | NB012 | Warning | Error caught and ignored (`except ...: pass`, or `continue` in a loop) | Log the error, or let it fail |
 | NB014 | Warning | Row-by-row pandas loop (`iterrows()`, `itertuples()`, `apply(..., axis=1)`) | Write a column expression, or use Polars or DuckDB |
-| NB015 | Info | Polars `read_csv` or `read_parquet` followed by `.filter()` | `scan_csv` or `scan_parquet`, then `.filter()` and `.collect()` |
+| NB015 | Info | Polars `read_csv`, `read_parquet` or `read_delta` (or another eager read) followed by `.filter()` | `scan_csv`, `scan_parquet` or `scan_delta`, then `.filter()` and `.collect()` |
 | NB017 | Info | `print()` for logging in a scheduled notebook | The `logging` module, or a table of run facts |
 | NB018 | Info | Python UDF in Spark code (`udf`, `@udf`, `spark.udf.register`) | Use a built-in function, or a `pandas_udf` |
 | NB019 | Warning | Spark reads straight from an `http(s)` address | Copy the file into the lakehouse's `Files` first |

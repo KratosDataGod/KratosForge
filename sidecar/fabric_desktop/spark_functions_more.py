@@ -203,9 +203,10 @@ _NOT_CSV_SCHEMA = ("from_csv()'s schema takes DDL text such as 'a INT, b STRING'
                    "{value!r}, so nothing ran. PySpark stops on it too ([NOT_COLUMN_OR_STR]). Write the schema as "
                    "DDL text.")
 _NOT_SCHEMA = ("{fn}()'s schema takes a DataType (such as StructType), DDL text such as 'a INT, b STRING' or a "
-               "Column, and this call gives it {value!r}, so nothing ran. Spark stops on it too.")
+               "Column, and this call gives it {value!r}, so nothing ran. Spark stops on it too. Pass a StructType "
+               "or DDL text.")
 _NOT_OPTIONS = ("{fn}()'s options takes a dict of option names and values, and this call gives it {value!r}, so "
-                "nothing ran. Spark stops on it too.")
+                "nothing ran. Spark stops on it too. Pass a dict, such as {{'sep': ';'}}.")
 
 
 def _ddl(fn_name: str, data_type: Any) -> str:
@@ -430,7 +431,7 @@ def higher_order(array_sort: Callable[..., Column]) -> dict[str, Callable[..., C
 
 
 # Higher-order functions over a Python lambda (WR-1053): PySpark's F.transform(col, lambda x: ...) and the rest.
-# The lambda is called with a Column for each of its variables (a DuckDB lambda variable named fdl<n>, shown in
+# The lambda is called with a Column for each of its variables (a DuckDB lambda variable named fdl<n>_<salt>, shown in
 # the column's name as Spark shows a lambda variable, namedlambdavariable()); what it gives is the body. The call
 # goes through the Spark SQL translation as spark.sql's transform(col, x -> ...) does, with the body as a column.
 # Name: the Spark SQL function, then (number of the lambda's arguments allowed, in order).
@@ -459,17 +460,24 @@ _HOF_PARAMS = {
 }
 _LAMBDA_ARGS = ("{fn}()'s {arg} takes a function of {allowed} argument(s), and this one takes {given}, so nothing "
                 "ran. Spark stops on it too.")
-_NOT_A_FUNCTION = "{fn}()'s {arg} takes a Python function, such as lambda x: x + 1, and this call gives it {value!r}."
+_NOT_A_FUNCTION = ("{fn}()'s {arg} takes a Python function, such as lambda x: x + 1, and this call gives it "
+                   "{value!r}, so nothing ran.")
 _NOT_A_COLUMN_BODY = ("{fn}()'s {arg} must give a Column, built from its arguments with Column methods and F "
                       "functions, and it gave {value!r}, so nothing ran. Spark stops on it too.")
 _lambda_names = iter(range(1 << 62))
+_LAMBDA_SALT = secrets.token_hex(4)  # so a lambda variable never shadows a user's column named like fdl0
+
+
+_LAMBDA_VARARGS = ("{fn}()'s {arg} can't take *args or **kwargs, so nothing ran. PySpark stops on it too. Name each "
+                   "argument, such as lambda x, i: ...")
 
 
 def _lambda_arity(fn_name: str, arg: str, f: Any, allowed: tuple[int, ...]) -> int:
     if not callable(f):
         raise TypeError(_NOT_A_FUNCTION.format(fn=fn_name, arg=arg, value=f))
-    params = [p for p in inspect.signature(f).parameters.values()
-              if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD) and p.default is p.empty]
+    params = list(inspect.signature(f).parameters.values())  # every one, defaults too, as PySpark counts them
+    if any(p.kind in (p.VAR_POSITIONAL, p.VAR_KEYWORD) for p in params):
+        raise ValueError(_LAMBDA_VARARGS.format(fn=fn_name, arg=arg))
     if len(params) not in allowed:
         raise ValueError(_LAMBDA_ARGS.format(fn=fn_name, arg=arg, allowed=" or ".join(map(str, allowed)),
                                              given=len(params)))
@@ -479,7 +487,7 @@ def _lambda_arity(fn_name: str, arg: str, f: Any, allowed: tuple[int, ...]) -> i
 def _lambda(fn_name: str, arg: str, f: Any, allowed: tuple[int, ...], cols: list[Any]) -> tuple[str, str]:
     """``f`` as a Spark SQL lambda over a hole for its body; and as Spark names it."""
     from . import spark_compat
-    names = [f"fdl{next(_lambda_names)}" for _ in range(_lambda_arity(fn_name, arg, f, allowed))]
+    names = [f"fdl{next(_lambda_names)}_{_LAMBDA_SALT}" for _ in range(_lambda_arity(fn_name, arg, f, allowed))]
     variables = []
     for i, name in enumerate(names):
         # transform's and filter's second variable is the element's 0-based position, an INT in Spark (DuckDB's

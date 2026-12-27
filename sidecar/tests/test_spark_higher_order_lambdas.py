@@ -143,3 +143,46 @@ def test_each_higher_order_function_keeps_pyspark_parameter_names(F):
                 "array_sort": ["col", "comparator"]}
     for name, params in expected.items():
         assert list(inspect.signature(getattr(F, name)).parameters) == params, name
+
+
+def test_a_user_column_named_like_a_lambda_variable_is_not_shadowed(F, spark):
+    frame = spark.sql("SELECT array(1, 2) AS a, 10 AS fdl0, 20 AS fdl1")
+    got = frame.select(F.transform("a", lambda x: x + F.col("fdl0") + F.col("fdl1")).alias("r")).collect()
+    assert got[0][0] == [31, 32]
+
+
+def test_a_parameter_with_a_default_counts_as_pyspark_counts_it(F, spark):
+    frame = spark.sql("SELECT array(1, 2, 3) AS a")
+    assert frame.select(F.transform("a", lambda x, y=3: x + y)).collect()[0][0] == [1, 3, 5]  # PySpark 4.0.1
+
+
+def test_varargs_lambda_is_refused_as_pyspark(F):
+    with pytest.raises(ValueError, match=r"can't take \*args or \*\*kwargs"):
+        F.transform("a", lambda *xs: xs[0])
+
+
+def test_nested_transforms_each_with_an_index(F, spark):
+    frame = spark.sql("SELECT array(array(1, 2), array(3)) AS n")
+    got = frame.select(F.transform("n", lambda r, i: F.transform(r, lambda x, j: x * 100 + i * 10 + j))).collect()
+    assert got[0][0] == [[100, 201], [310]]  # PySpark 4.0.1
+
+
+@pytest.mark.parametrize(("make", "want"), [
+    (lambda F: F.transform("a", lambda x, i: x * 100 + i * 10), [100, 210, 320]),
+    (lambda F: F.filter("a", lambda x, i: x * 2 > i * 3), [1, 2]),
+])
+def test_an_index_in_arithmetic_beside_a_decimal_column(F, spark, make, want):
+    """A frame with a DECIMAL column runs Spark's decimal and int arithmetic rules over the select, which read the
+    two-variable lambda: it stopped with a parser error (Fifth's review)."""
+    frame = spark.sql("SELECT 1.5 AS d, array(1, 2, 3) AS a")
+    assert frame.select(make(F).alias("r")).collect()[0][0] == want  # PySpark 4.0.1's answers
+
+
+def test_a_two_variable_lambda_beside_a_decimal_column_keeps_the_rest_of_the_select(F, spark):
+    """The decimal rules leave a column with a two-variable lambda as DuckDB wrote it (sqlglot's read and write
+    lost struct and cast names in it) and still retype the frame's other columns."""
+    frame = spark.sql("SELECT 1.5 AS d, 7 AS i, array(1, 2, 3) AS a").select(
+        F.array(F.col("d").cast("string"), F.transform("a", lambda x, i: x + i).cast("string")).alias("r"),
+        (F.col("d") * F.col("d")).alias("dd"))
+    assert frame.dtypes == [("r", "array<string>"), ("dd", "decimal(5,2)")]  # PySpark 4.0.1's types
+    assert [tuple(r) for r in frame.collect()] == [(["1.5", "[1, 3, 5]"], __import__("decimal").Decimal("2.25"))]

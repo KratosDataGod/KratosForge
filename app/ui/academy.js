@@ -37,10 +37,11 @@ function academyOpen(eid) {
 
 async function academyData() {
   const [cat, ready] = await Promise.all([rpc("academy_catalog"),
-    rpc("academy_readiness", { pack_id: academyPage.pack }).catch(() => null)]);
+    rpc("academy_readiness", { pack_id: academyPage.pack }).catch((err) => ({ failed: err }))]);
   const pack = cat.packs.find((p) => p.pack.id === academyPage.pack);
-  if (pack && ready) return { cat, ready: academyReady(ready), pack };
-  if (pack || !cat.packs.length) throw new Error("Couldn't load your readiness for this certification");
+  if (pack && !ready?.failed) return { cat, ready: academyReady(ready), pack };
+  if (pack) throw ready.failed;   // the engine's own message
+  if (!cat.packs.length) throw new Error("Couldn't load your readiness for this certification");
   // A saved certification this build no longer offers: open the first one and forget the old choice.
   try { localStorage.removeItem(ACADEMY_PACK_KEY); } catch { /* nothing kept */ }
   academyPage.pack = cat.packs.find((p) => p.pack.id === "dp-700")?.pack.id || cat.packs[0].pack.id;

@@ -214,3 +214,16 @@ test("a certification with no published exercise says they're drafts, not that e
   await page().locator(".academy-next h2").waitFor();
   assert.strictEqual(await page().evaluate(() => [academyPage.pack, localStorage.getItem("academy.pack")].join()), "dp-700,");
 });
+
+test("a certification saved on this PC is the one Academy opens with at the next start", { skip }, async () => {
+  const again = await openApp({ engine: ENGINE, mocks: { readiness_check: () => [] }, storage: { "academy.pack": "dbx-de-associate" } });
+  try {
+    await again.page.waitForFunction(() => state.settings && "show_preview" in state.settings);
+    assert.strictEqual(await again.page.evaluate(() => academyPage.pack), "dbx-de-associate");
+    await again.page.evaluate(() => { academyPage.tab = "path"; go("academy"); });
+    await again.page.locator("select[aria-label=Certification]").waitFor();
+    assert.strictEqual(await again.page.locator("select[aria-label=Certification]").inputValue(), "dbx-de-associate");
+  } finally {
+    await again.close();
+  }
+});

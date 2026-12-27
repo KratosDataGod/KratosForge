@@ -2846,7 +2846,7 @@ function bpaNotEvaluated(items) {
   if (!Array.isArray(items) || !items.length) return null;
   const n = items.length;
   return h("div", { class: "muted-text bpa-not-evaluated" },
-    h("p", {}, `${n} ${n === 1 ? "rule" : "rules"} couldn't be checked on this model, so ${n === 1 ? "it isn't" : "they aren't"} in the findings:`),
+    h("p", {}, `${n} ${n === 1 ? "rule" : "rules"} couldn't be checked on every object, so ${n === 1 ? "its" : "their"} findings may be incomplete:`),
     h("ul", {}, items.map((i) => h("li", {}, i.rule, i.error ? h("span", { class: "small" }, ` (${i.error})`) : null))),
     h("p", {}, "Fix what the error names, such as refreshing a Direct Lake model in Fabric, then run the check again."));
 }

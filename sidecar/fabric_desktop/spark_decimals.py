@@ -147,6 +147,21 @@ def _literal_type(node: exp.Literal) -> tuple[int, int] | None:
     return max(digits, len(fraction)), len(fraction)
 
 
+def _suffixed_literal(node: exp.Expr) -> tuple[str, int] | None:
+    """A whole number written with Spark's L, S or Y suffix (7L): a literal still, which Spark sizes by its digits
+    beside a decimal (DecimalType.fromLiteral), so 7L is decimal(1, 0), not a bigint's decimal(20, 0) (WR-1302).
+    sqlglot reads 7L as TRY_CAST(7 AS BIGINT) with no other argument; a cast the query writes carries them all."""
+    if (isinstance(node, exp.TryCast) and set(node.args) <= {"this", "to", "requires_string"}
+            and node.to.this in _INTEGERS):
+        number = node.this.this if isinstance(node.this, exp.Neg) else node.this  # -7L, folded to TRY_CAST(-7 ...)
+        if not isinstance(number, exp.Literal) or number.is_string:
+            return None
+        found = _literal_type(number)
+        if found is not None and not found[1]:
+            return ("int", found[0])
+    return None
+
+
 def _decimal(node: exp.Expr, typed: dict[int, tuple[int, int] | tuple[str, int]], annotated: dict[int, exp.Expr]
              ) -> tuple[int, int] | tuple[str, int] | None:
     """Spark's (precision, scale) for ``node`` as a decimal operand, "int" for a whole-number column,
@@ -174,6 +189,8 @@ def _decimal(node: exp.Expr, typed: dict[int, tuple[int, int] | tuple[str, int]]
         return found if found[1] else ("int", found[0])
     if isinstance(node, exp.Neg):
         return _decimal(node.this, typed, annotated)
+    if (suffixed := _suffixed_literal(node)) is not None:
+        return suffixed
     copy = annotated.get(id(node))
     kind = copy.type if copy is not None else None
     if not isinstance(kind, exp.DataType):

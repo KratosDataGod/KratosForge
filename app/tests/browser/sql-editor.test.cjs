@@ -479,7 +479,7 @@ test("Tab indents, and Ctrl+S saves the query tabs", { skip }, async () => {
 
 test("T-SQL is formatted but not run on this PC, and the dialect is kept with the tab", { skip }, async () => {
   await page().locator("select.sql-dialect").selectOption("warehouse");
-  assert.ok(await page().getByRole("button", { name: "Run" }).isDisabled());
+  assert.ok(await page().getByRole("button", { name: "Run", exact: true }).isDisabled());
   assert.match(await page().locator(".sql-actions").textContent(), /formatted here, not run/);
   await setDoc("select top 5 [Order Id], @cutoff from dbo.sales");
   await page().getByRole("button", { name: "Format SQL" }).click();

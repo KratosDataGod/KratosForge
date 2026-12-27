@@ -45,7 +45,7 @@ import pyarrow as pa
 from .. import delta_dml, delta_profile, delta_read, durable, free_memory, maintenance, retrying, sql_dialects, win_paths
 from ..awake_timer import AwakeTimer
 from ..tmdl import _RESERVED as _DEVICE_NAMES  # Windows device names; a read of one waits on the device
-from . import delta, tsql, tsql_errors, tsql_json_modify, tsql_merge, tsql_precision
+from . import delta, tsql, tsql_errors, tsql_merge, tsql_precision
 from .discovery import Found, Source, discover
 from .projects import Project, ProjectStore
 from ..duckdb_rows import arrow_reader, first_row, for_arrow, keep_try_cast, one_row, run_through
@@ -553,8 +553,7 @@ class LocalEngine:
                 raise _friendly_open_error(exc, p.database) from None
             # UTC, like Fabric. SET, not connect's config: that tries to download ICU, which fails offline.
             con.execute("SET TimeZone = 'UTC'")
-            keep_try_cast(con)
-            tsql_json_modify.register(con)  # WR-1033: T-SQL's JSON_MODIFY, an edit in the JSON text
+            keep_try_cast(con)  # also registers WR-1033's JSON_MODIFY function
             if p.storage != "memory":
                 _remove_leftover_spill(p.temp_dir)
             con.execute(f"SET temp_directory = {lit(str(p.temp_dir))}")

@@ -157,3 +157,33 @@ def test_nested_calls_grow_linearly():
         sizes.append(len(translate(f"SELECT {sql}", {})[0][0]))
     steps = [b - a for a, b in zip(sizes, sizes[1:], strict=False)]
     assert steps[1] <= 2 * steps[0] + 8 and steps[2] <= 4 * steps[0] + 16
+
+
+# The function is registered by keep_try_cast, the hook every engine connection runs, so the Academy's SQL
+# lab and the parity harness have it too, not only the app's engine.
+def _modified(con):
+    from fabric_desktop.localdata import tsql
+    sql = tsql.translate("SELECT JSON_MODIFY('{\"a\":1}', '$.a', 2)", {})[0][0]
+    return con.execute(sql).fetchone()[0]
+
+
+def test_keep_try_cast_gives_a_connection_json_modify_once():
+    import duckdb
+
+    from fabric_desktop.duckdb_rows import keep_try_cast
+    con = keep_try_cast(keep_try_cast(duckdb.connect()))  # twice: the second is a no-op, not an error
+    assert _modified(con) == '{"a":2}'
+
+
+def test_the_academy_sql_lab_has_json_modify():
+    from fabric_desktop.academy import sqlprojlab
+    assert _modified(sqlprojlab._connect()) == '{"a":2}'
+
+
+def test_the_parity_harness_has_json_modify():
+    from fabric_desktop import parity_harness
+    case = {"dataset": {"table": "t", "columns": [["j", "string"]], "rows": [['{"a":1}']]},
+            "dialects": {"tsql": {"statement": "SELECT JSON_MODIFY(j, '$.a', 2) AS j FROM t"}}}
+    outcome, table = parity_harness._on_tsql(case)
+    assert outcome == "ok", table
+    assert table.column("j").to_pylist() == ['{"a":2}']

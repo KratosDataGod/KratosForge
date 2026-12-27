@@ -20,10 +20,30 @@ def duckdb_major() -> int:
 def keep_try_cast(con: duckdb.DuckDBPyConnection) -> duckdb.DuckDBPyConnection:
     """``con`` with DuckDB 2.0's type_pushdown optimizer off. It pushes a TRY_CAST over a file's
     column into the scan as a strict type, so ``SELECT TRY_CAST(x AS DOUBLE) FROM read_csv(...)`` fails
-    on a value that doesn't fit instead of giving NULL. DuckDB 1.x has no such optimizer (nor the name)."""
+    on a value that doesn't fit instead of giving NULL. DuckDB 1.x has no such optimizer (nor the name).
+
+    WR-1033: it also registers JSON_MODIFY's function, which translated T-SQL calls, so each connection that
+    runs it, in the app, an Academy lab or the parity harness, has it."""
     if duckdb_major() >= 2:
         con.execute("SET disabled_optimizers = 'type_pushdown'")
+    _tsql_functions(con)
     return con
+
+
+def _tsql_functions(con: Any) -> None:
+    """The engine's own functions that translated T-SQL calls. A learner's package has no T-SQL translator,
+    so nothing calls them there; an object that only stands in for a connection is left as it is."""
+    if getattr(con, "create_function", None) is None:
+        return
+    try:
+        from .localdata import tsql_json_modify
+    except ImportError:  # the learner's package
+        return
+    try:
+        tsql_json_modify.register(con)
+    except duckdb.Error as exc:  # registered on this connection already
+        if "already" not in str(exc).lower():
+            raise
 
 
 def first_row(result: Any) -> tuple[Any, ...] | None:

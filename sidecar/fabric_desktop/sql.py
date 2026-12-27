@@ -1413,10 +1413,11 @@ def _written_text(arg: str) -> str | None:
 # Text that isn't one JSON document is read as Spark's Jackson reads it: its first value (an object or
 # array ending at the earliest closing bracket that makes it valid), any text after that ignored; text with
 # no such value is NULL.
-_FIRST_JSON = ("CASE WHEN JSON_VALID(fj_arg0) THEN fj_arg0 ELSE (LIST_TRANSFORM(LIST_FILTER("
-               "RANGE(1, LENGTH(fj_arg0) + 1), fj_i -> SUBSTRING(fj_arg0, fj_i, 1) IN ('}', ']') "
-               "AND JSON_VALID(LEFT(fj_arg0, fj_i)) AND REGEXP_MATCHES(fj_arg0, '^\\s*[\\{\\[]')), "
-               "fj_i -> LEFT(fj_arg0, fj_i)))[1] END")
+# The text is read once (kf_fj), so get_json_object of get_json_object grows linearly (WR-1308).
+_FIRST_JSON = ("(LIST_TRANSFORM([fj_arg0], kf_fj -> CASE WHEN JSON_VALID(kf_fj) THEN kf_fj ELSE (LIST_TRANSFORM("
+               "LIST_FILTER(RANGE(1, LENGTH(kf_fj) + 1), fj_i -> SUBSTRING(kf_fj, fj_i, 1) IN ('}', ']') "
+               "AND JSON_VALID(LEFT(kf_fj, fj_i)) AND REGEXP_MATCHES(kf_fj, '^\\s*[\\{\\[]')), "
+               "fj_i -> LEFT(kf_fj, fj_i)))[1] END))[1]")
 
 
 # get_json_object with one [*] in its path, as Spark's JsonPathParser writes what it matches: nothing is NULL,
@@ -1432,11 +1433,18 @@ _JSON_WILDCARD = ("(LIST_TRANSFORM([json_extract(fj_arg0, kf_path)], kf_m -> CAS
                   "ELSE '[' || ARRAY_TO_STRING(LIST_TRANSFORM(kf_m, kf_x -> CAST(kf_x AS VARCHAR)), ',') || ']' END))[1]")
 
 
+# A JSON null that is the whole document, or an array's element, is the text 'null' in Spark's get_json_object
+# (an object's null field is NULL); DuckDB's ->> gives NULL for each (WR-1308). The text is read once.
+_JSON_NULL_AS_TEXT = ("(LIST_TRANSFORM([fj_arg0], kf_gj -> CASE WHEN json_type(kf_gj, kf_path) = 'NULL' THEN 'null' "
+                      "ELSE kf_gj ->> kf_path END))[1]")
+
+
 def _spark_json_paths(statement: exp.Expression, databricks: bool = False) -> None:
     """get_json_object(json, path) with a path written as text, as Spark reads both: the path by Spark's
     rules (one Spark doesn't read, such as 'a' or '', is NULL, where DuckDB reads its own way), and the
     text through _FIRST_JSON (DuckDB stops on text that isn't JSON; Spark gives NULL)."""
-    for node in list(statement.find_all(exp.JSONExtractScalar)):
+    # innermost first: an outer call copies its argument, so an inner call must be rewritten before (WR-1308)
+    for node in reversed(list(statement.find_all(exp.JSONExtractScalar))):
         args = node.meta.get("fd_spark_args")
         if node.meta.get("fd_spark_name") != "get_json_object" or not args or len(args) != 2:
             continue
@@ -1452,6 +1460,8 @@ def _spark_json_paths(statement: exp.Expression, databricks: bool = False) -> No
             new = _with_args(_JSON_WILDCARD.replace("kf_path", _sql_string(path)), [text])
         elif path is None:
             new = exp.Cast(this=exp.Null(), to=exp.DataType.build("VARCHAR"))
+        elif path == "$" or path.endswith("]"):
+            new = _with_args(_JSON_NULL_AS_TEXT.replace("kf_path", _sql_string(path)), [text])
         else:
             new = exp.JSONExtractScalar(this=text, expression=exp.Literal.string(path))
         new.meta.update(spark_sql_names.kept(node))

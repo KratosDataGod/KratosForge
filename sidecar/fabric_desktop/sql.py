@@ -2260,6 +2260,9 @@ def _java_narrowed(number: str, duck_type: str, from_double: bool = False) -> st
 _TEXT_YEAR_MONTH = re.compile(r"\+?([0-9]{4})(?:-([0-9]{1,2}))?")
 _TEXT_HOUR = re.compile(r"\+?([0-9]{4}-[0-9]{1,2}-[0-9]{1,2})[ T]([0-9]{1,2})")
 _TEXT_EDGES = r"^[\x00-\x20]+|[\x00-\x20]+$"
+# 'infinity', '-infinity' and 'epoch' are dates and timestamps to DuckDB's cast (9999-12-31, 0001-01-01, 1970-01-01),
+# where Spark's cast of a column's text gives NULL (WR-1315; a literal 'epoch' is folded to 1970-01-01 in Spark too)
+_INFINITY_WORDS = "'infinity', '-infinity', 'epoch'"
 
 
 def spark_stamp_text(text: str) -> str | None:
@@ -2290,6 +2293,7 @@ def spark_stamp_text_sql(value: str) -> str:
     year_month = _TEXT_YEAR_MONTH.pattern
     hour = _TEXT_HOUR.pattern
     return (f"(LIST_TRANSFORM([{trimmed}], lambda kf_tt: CASE "
+            f"WHEN lower(kf_tt) IN ({_INFINITY_WORDS}) THEN NULL "  # DuckDB's own words, not Spark's (WR-1315)
             f"WHEN regexp_full_match(kf_tt, '{year_month}') THEN regexp_extract(kf_tt, '{year_month}', 1) || '-' || "
             f"lpad(COALESCE(NULLIF(regexp_extract(kf_tt, '{year_month}', 2), ''), '1'), 2, '0') || '-01' "
             f"WHEN regexp_full_match(kf_tt, '{hour}') THEN regexp_extract(kf_tt, '{hour}', 1) || ' ' || "
@@ -2778,7 +2782,9 @@ def spark_integer_casts(statement: exp.Expression) -> exp.Expression:
         elif kind == exp.DataType.Type.DECIMAL and (target := _decimal_target(node.to)) and _may_be_text(source):
             write = functools.partial(spark_decimal_cast, precision=target[0], scale=target[1], mode=mode)
         elif kind in _TIMESTAMP_CASTS and isinstance(source, exp.Literal) and source.is_string:
-            if (written := spark_stamp_text(source.this)) is not None:  # CAST('2024-02' AS TIMESTAMP) (WR-939)
+            if mode != "ansi" and re.sub(_TEXT_EDGES, "", source.this).lower() in ("infinity", "-infinity"):
+                node.set("this", exp.Null())  # NULL in Spark; DuckDB's cast reads it as its own infinity (WR-1315)
+            elif (written := spark_stamp_text(source.this)) is not None:  # CAST('2024-02' AS TIMESTAMP) (WR-939)
                 node.set("this", exp.Literal.string(written))
             continue
         elif kind in _TIMESTAMP_CASTS:

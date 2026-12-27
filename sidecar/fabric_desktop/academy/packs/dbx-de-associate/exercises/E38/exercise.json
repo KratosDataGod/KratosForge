@@ -1,0 +1,105 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "job.json",
+  "reset": "Reset puts the original job.json back.",
+  "id": "E38",
+  "title": "Loop over regions with a for-each task",
+  "objectives": [
+    "4.1"
+  ],
+  "mode": "challenge",
+  "minutes": 20,
+  "prerequisites": [
+    "E35"
+  ],
+  "objective_text": "Implement control flows, such as retries and conditional tasks for branching and looping, in Lakeflow Jobs.",
+  "scenario": "The regional sales job loads each region with the same notebook. Someone typed three regions into the loop, so latam, opened last month, was never loaded, and every iteration loads emea anyway. Make the loop run once per region from the list list_regions builds, without overloading the regional API.",
+  "engine_label": "A model of a Lakeflow Jobs job definition, checked on this PC",
+  "verifies": [
+    "Your job loops with a For each task over a task value array, passes each element to the nested notebook task with {{input}} and limits how many iterations run at once, in the shape the Jobs API uses, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That the job runs or saves: no workspace, cluster or warehouse is used here, the notebooks, queries and pipelines it names don't exist on this PC, and only the fields this exercise is about are checked.",
+    "That list_regions sets a valid JSON array, or the size limits on inputs and task values."
+  ],
+  "expected": {
+    "description": "load_regions depends on list_regions; for_each_task.inputs is {{tasks.list_regions.values.regions}}, concurrency 2, and the nested task passes region {{input}}."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "pass": "The loop reads the regions list after list_regions sets it.",
+      "fail": "The loop doesn't run over the list list_regions sets.",
+      "rules": [
+        {
+          "path": "tasks",
+          "count": 2
+        },
+        {
+          "path": "tasks",
+          "count": 1,
+          "where": {
+            "task_key": "load_regions",
+            "depends_on": [
+              {
+                "task_key": "list_regions"
+              }
+            ]
+          },
+          "why": "The loop reads a value list_regions sets, so it depends on list_regions."
+        },
+        {
+          "path": "tasks.1.task_key",
+          "equals": "load_regions",
+          "why": "These checks read the For each task as the second task, as in the starter. Keep the tasks in that order."
+        },
+        {
+          "path": "tasks.1.for_each_task.inputs",
+          "equals": "{{tasks.list_regions.values.regions}}",
+          "why": "inputs can be a JSON array or a reference to one. A typed-in list misses the next region the business opens."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "Each iteration loads its own region, 2 at a time.",
+      "fail": "The iterations don't each get one region, or too many run at once.",
+      "rules": [
+        {
+          "path": "tasks.1.for_each_task.task.notebook_task.base_parameters.region",
+          "equals": "{{input}}",
+          "why": "{{input}} is the current element of the array in each iteration."
+        },
+        {
+          "path": "tasks.1.for_each_task.task.notebook_task.notebook_path",
+          "equals": "/Workspace/Shared/sales/load_region"
+        },
+        {
+          "path": "tasks.1.for_each_task.concurrency",
+          "equals": 2,
+          "why": "concurrency is the most iterations that run at the same time. The API allows 2 connections."
+        }
+      ]
+    }
+  ],
+  "explanation": "A For each task (for_each_task) runs its nested task once per element of inputs, which is a JSON array or a reference to one, such as a task value: {{tasks.list_regions.values.regions}}. Reading the list from the task that builds it means a new region is picked up with no edit. Inside the nested task, {{input}} is the current element (and {{input.<key>}} a field of it when the elements are objects). concurrency sets the most iterations that run at the same time, so it is the setting that protects a source with a connection limit.",
+  "remediation": [
+    "https://docs.databricks.com/aws/en/jobs/tasks/for-each",
+    "https://docs.databricks.com/aws/en/dev-tools/bundles/job-task-types",
+    "https://docs.databricks.com/aws/en/jobs/task-values",
+    "https://docs.databricks.com/api/jobs/v2/submit-run"
+  ],
+  "hints": [
+    "Where does the list of regions come from? Read it with a task value reference instead of typing it.",
+    "The loop must wait for the task that sets the list.",
+    "Inside the loop, which reference is the current region?",
+    "Which for_each_task field limits how many iterations run at once?"
+  ]
+}

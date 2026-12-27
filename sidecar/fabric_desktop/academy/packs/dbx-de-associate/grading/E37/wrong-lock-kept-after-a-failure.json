@@ -1,0 +1,78 @@
+{
+  "_about": "A model of a Lakeflow Jobs job's settings as JSON, in the shape the Jobs API uses. tasks lists each task: task_key, depends_on (each entry a task_key, plus outcome when it depends on an If/else task), run_if, one task type (notebook_task, sql_task, pipeline_task, condition_task or for_each_task) and retry settings (max_retries, min_retry_interval_millis, retry_on_timeout, timeout_seconds). parameters are job parameters; schedule and trigger start runs. The needs block says what the team wants; it isn't part of the job.",
+  "needs": {
+    "check_rows": "ingest_orders sets the task value row_count. check_rows is an If/else task that is true when row_count is greater than 0.",
+    "branches": "When it's true, build_gold runs. When it's false, notify_empty runs instead and build_gold doesn't.",
+    "release_lock": "build_gold takes a lock on the gold tables. release_lock must run after build_gold, whether build_gold succeeded or failed.",
+    "alert_gold_failed": "Pages the on-call engineer. It runs only when build_gold failed."
+  },
+  "name": "orders_gold",
+  "tasks": [
+    {
+      "task_key": "ingest_orders",
+      "notebook_task": {
+        "notebook_path": "/Workspace/Shared/orders/ingest_orders"
+      }
+    },
+    {
+      "task_key": "check_rows",
+      "depends_on": [
+        {
+          "task_key": "ingest_orders"
+        }
+      ],
+      "condition_task": {
+        "op": "GREATER_THAN",
+        "left": "{{tasks.ingest_orders.values.row_count}}",
+        "right": "0"
+      }
+    },
+    {
+      "task_key": "build_gold",
+      "depends_on": [
+        {
+          "task_key": "check_rows",
+          "outcome": "true"
+        }
+      ],
+      "notebook_task": {
+        "notebook_path": "/Workspace/Shared/orders/build_gold"
+      }
+    },
+    {
+      "task_key": "notify_empty",
+      "depends_on": [
+        {
+          "task_key": "check_rows",
+          "outcome": "false"
+        }
+      ],
+      "notebook_task": {
+        "notebook_path": "/Workspace/Shared/orders/notify_empty"
+      }
+    },
+    {
+      "task_key": "release_lock",
+      "depends_on": [
+        {
+          "task_key": "build_gold"
+        }
+      ],
+      "notebook_task": {
+        "notebook_path": "/Workspace/Shared/orders/release_lock"
+      }
+    },
+    {
+      "task_key": "alert_gold_failed",
+      "depends_on": [
+        {
+          "task_key": "build_gold"
+        }
+      ],
+      "notebook_task": {
+        "notebook_path": "/Workspace/Shared/orders/alert_gold_failed"
+      },
+      "run_if": "AT_LEAST_ONE_FAILED"
+    }
+  ]
+}

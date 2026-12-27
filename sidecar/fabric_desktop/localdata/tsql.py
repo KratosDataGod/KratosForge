@@ -2626,6 +2626,10 @@ def _numeric_style(node: exp.Expression, info: exp.Expression) -> exp.DataType |
     if style is None or not isinstance(node.this, exp.TimeToStr) or not isinstance(info.this, exp.TimeToStr):
         return None
     kind = info.this.this.type
+    if _is(kind, _TEXT):
+        # Text converted to text: T-SQL ignores the style (WR-1116); DuckDB's STRFTIME of text failed.
+        node.set("this", node.this.this)
+        return kind
     if not _is(kind, _NUMBERS):
         _date_style(node.this, node.meta.get("kf_written") or kind, style)
         if style not in CHECKED_DATE_STYLES:
@@ -2695,6 +2699,9 @@ def _lettered_style(node: exp.Expression) -> exp.Expression | None:
     fmt = node.args.get("format")
     if isinstance(fmt, exp.Literal) and fmt.name in _LETTERED_STYLES:
         fmt = exp.Literal.string(_LETTERED_STYLES[fmt.name])
+        node.set("format", fmt)
+    elif isinstance(fmt, exp.Literal) and isinstance(node, exp.StrToTime) and ":%M:ss:" in fmt.name:
+        fmt = exp.Literal.string(fmt.name.replace(":%M:ss:", ":%M:%S:"))  # style 13 read: its seconds, not "ss"
         node.set("format", fmt)
     return fmt
 
@@ -3016,11 +3023,20 @@ def _converts(tree: exp.Expression) -> list[str]:
     which gives NULL instead. Write it as sqlglot does, then make the outer conversion strict. A date
     style that hasn't been checked against T-SQL runs as sqlglot maps it, and the notes say so."""
     notes: list[str] = []
-    for node in list(tree.find_all(exp.Convert)):
+    done: dict[str, exp.Expr] = {}
+    # Innermost first (WR-1116): a styled CONVERT inside another one is converted on its own, with its style's
+    # fixes, and the outer one is written with it held in place, so writing the outer doesn't rewrite it again.
+    for node in reversed(list(tree.find_all(exp.Convert))):
+        held = [n for n in node.walk() if id(n) in {id(v) for v in done.values()}]
+        for n in held:
+            n.replace(exp.column(next(k for k, v in done.items() if v is n)))
         try:
             new = sqlglot.parse_one(node.sql(dialect=KfDuckDB, unsupported_level=ErrorLevel.RAISE), read="duckdb")
         except SqlglotError as exc:
             raise ValueError(f"This T-SQL can't be run on the local engine: {_first_line(exc)}") from None
+        for column in list(new.find_all(exp.Column)):
+            if column.name in done and not column.table:
+                column.replace(done.pop(column.name))
         if isinstance(new, exp.StrToTime):
             # To a datetime or datetime2 sqlglot writes the bare STRPTIME; wrap it as for a date, so
             # TRY_CONVERT's NULL and the ISO styles' optional parts apply there too (WR-208).
@@ -3054,6 +3070,7 @@ def _converts(tree: exp.Expression) -> list[str]:
             if isinstance(new.this, exp.StrToTime):
                 new.set("this", _two_digit_years(new.this))  # WR-1116
         node.replace(new)
+        done[f"__kf_convert_{len(done)}_{id(new)}"] = new
     return notes
 
 

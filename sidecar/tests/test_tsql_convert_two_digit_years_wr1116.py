@@ -73,3 +73,38 @@ def test_a_column_is_read_once_and_nulls_stay_null(engine):
 def test_a_date_column_written_with_style_12(engine):
     rows = engine.execute("SELECT CONVERT(VARCHAR(6), d, 12) FROM dbo.t", dialect="tsql")["rows"]
     assert [r[0] for r in rows] == ["241230", "990102", None]
+
+
+# ---- re-fuzz of round 8: a styled CONVERT inside another one, style 13 read, and text converted to text
+
+DT = "CAST('2024-12-30 16:05:07.003' AS DATETIME)"
+
+
+@pytest.mark.parametrize("outer", [13, 113])
+def test_a_styled_convert_inside_another_keeps_its_own_style(engine, outer):
+    out = one(engine, f"SELECT CONVERT(DATETIME, CONVERT(VARCHAR(40), {DT}, 13), {outer})")
+    assert out.startswith("2024-12-30 16:05:07.003")  # the seconds were lost: the inner one wrote "ss"
+
+
+@pytest.mark.parametrize("style", [10, 11, 12])
+def test_a_date_written_and_read_back_with_the_same_style(engine, style):
+    rows = engine.execute(f"SELECT CONVERT(DATE, CONVERT(VARCHAR(30), d, {style}), {style}) FROM dbo.t "
+                          "WHERE d IS NOT NULL", dialect="tsql")["rows"]
+    assert [str(r[0]) for r in rows] == ["2024-12-30", "1999-01-02"]
+
+
+def test_three_converts_deep(engine):
+    sql = f"SELECT CONVERT(VARCHAR(40), CONVERT(DATETIME, CONVERT(VARCHAR(40), {DT}, 9), 9), 9)"
+    assert one(engine, sql) == "Dec 30 2024  4:05:07:003PM"
+
+
+@pytest.mark.parametrize("style", [13, 113])
+def test_style_13_reads_its_seconds(engine, style):
+    out = one(engine, f"SELECT CONVERT(DATETIME, '26 Dec 1964 18:11:43:860', {style})")
+    assert out.startswith("1964-12-26 18:11:43.86")
+
+
+@pytest.mark.parametrize("sql", ["SELECT CONVERT(VARCHAR(30), s, 0) FROM dbo.t WHERE s = '12/30/55'",
+                                 "SELECT CONVERT(VARCHAR(30), '12/30/55', 101)"])
+def test_text_converted_to_text_ignores_the_style(engine, sql):
+    assert one(engine, sql) == "12/30/55"

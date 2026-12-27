@@ -39,6 +39,7 @@ nav = [
     { "Spark on this PC" = "notebook-spark-on-this-pc.md" },
     { "Local data projects" = "local-data.md" },
     { "SQL compatibility check" = "sql-compatibility.md" },
+    { "Where this PC and Fabric differ" = "local-fabric-differences.md" },
     { "SQL best practices" = "sql-best-practices.md" },
     { "Semantic model rules" = "semantic-model-rules.md" },
     { "Running SQL queries" = "sql-execution.md" },

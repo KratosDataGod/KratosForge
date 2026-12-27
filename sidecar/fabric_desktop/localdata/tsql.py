@@ -2545,7 +2545,7 @@ def _date_style(text: exp.TimeToStr, kind: exp.DataType | None, style: str) -> N
     takes no time alone, and a style with a date writes that date in T-SQL."""
     if _is(kind, {exp.DataType.Type.TIME}):
         text.set("this", exp.Add(this=exp.cast(exp.Literal.string("1900-01-01"), "DATE"), expression=text.this))
-    fmt = text.args.get("format")
+    fmt = _lettered_style(text)
     if isinstance(fmt, exp.Literal) and fmt.name.endswith(":%f") and fmt.name.startswith(("%H", "%d %b %Y")):
         # WR-809: styles 13/113 (dd mon yyyy hh:mi:ss:mmm) and 14/114 (hh:mi:ss:mmm) write milliseconds, 3 digits
         # (functions/cast-and-convert-transact-sql); sqlglot wrote 6, and 13's seconds as the letters "ss".
@@ -2579,6 +2579,39 @@ def _date_style(text: exp.TimeToStr, kind: exp.DataType | None, style: str) -> N
         written = exp.func("REGEXP_REPLACE", written.copy(), exp.Literal.string(r"\.0*$"), exp.Literal.string(""))
     if written is not text:
         text.replace(written)
+
+
+# WR-1116: sqlglot's patterns for CONVERT styles 10, 11 and 12 are T-SQL's letters, not STRFTIME's, so a date
+# written with them came out as the letters themselves ("mm-dd-yy"), and text read with them failed to parse.
+_LETTERED_STYLES = {"mm-dd-yy": "%m-%d-%y", "yy/mm/dd": "%y/%m/%d", "yymmdd": "%y%m%d"}
+# T-SQL reads a two-digit year by its two digit year cutoff, 2049 (server-configuration-options/configure-the-two-
+# digit-year-cutoff-server-configuration-option): 00 to 49 are 2000 to 2049, 50 to 99 are 1950 to 1999. DuckDB's %y
+# makes 00 to 68 2000 to 2068.
+_YEAR_CUTOFF = 2049
+
+
+def _lettered_style(node: exp.Expression) -> exp.Expression | None:
+    """``node``'s format (a TimeToStr's or StrToTime's), with styles 10, 11 and 12 written as STRFTIME patterns."""
+    fmt = node.args.get("format")
+    if isinstance(fmt, exp.Literal) and fmt.name in _LETTERED_STYLES:
+        fmt = exp.Literal.string(_LETTERED_STYLES[fmt.name])
+        node.set("format", fmt)
+    return fmt
+
+
+def _two_digit_years(read: exp.StrToTime) -> exp.Expression:
+    """Text read with a two-digit-year style (1 to 7, 10, 11, 12, 22): a year past 2049 is a century earlier, as
+    T-SQL's cutoff reads it. The value read is bound once."""
+    fmt = _lettered_style(read)
+    if not isinstance(fmt, exp.Literal) or "%y" not in fmt.name:
+        return read
+
+    def build(r: exp.Expression) -> exp.Expression:
+        late = exp.GT(this=exp.func("YEAR", r.copy()), expression=exp.Literal.number(_YEAR_CUTOFF))
+        earlier = exp.Sub(this=r.copy(), expression=exp.Interval(this=exp.Literal.string("100"),
+                                                                  unit=exp.var("YEAR")))
+        return exp.Case(ifs=[exp.If(this=late, true=earlier)], default=r.copy())
+    return _once([read], build)
 
 
 # sqlglot's pattern for CONVERT style 0 and 100, and CAST's for a datetime: mon dd yyyy hh:miAM.
@@ -2918,6 +2951,8 @@ def _converts(tree: exp.Expression) -> list[str]:
                 notes.append(_unchecked_style(style.name))  # text read as a date; a date written as text: _types
             if isinstance(new.this, exp.TimeToStr) and isinstance(style, exp.Literal):
                 new.meta["tsql_style"] = style.name  # a date style, unless _types finds a number (_numeric_style)
+            if isinstance(new.this, exp.StrToTime):
+                new.set("this", _two_digit_years(new.this))  # WR-1116
         node.replace(new)
     return notes
 

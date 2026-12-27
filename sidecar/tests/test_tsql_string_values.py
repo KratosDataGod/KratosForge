@@ -97,7 +97,8 @@ def test_ascii_is_an_int(engine):
 
 
 @pytest.mark.parametrize("text, first_byte", [("A", 65), ("é", 195), ("€", 226), ("😀", 240), ("߿", 223),
-                                              ("ࠀ", 224), ("\U00010000", 240)])
+                                              ("ࠀ", 224), ("\U00010000", 240), ("\x80", 194),
+                                              ("\U000E0001", 243), ("\U0010FFFF", 244)])
 def test_ascii_is_the_first_utf8_byte_of_any_character(engine, text, first_byte):
     assert text.encode("utf-8")[0] == first_byte
     assert first(engine, f"SELECT ASCII(x) FROM (VALUES (N'{text}')) v(x)") == first_byte

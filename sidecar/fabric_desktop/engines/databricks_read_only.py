@@ -57,6 +57,12 @@ def _refused(name: str) -> Unsupported:
                        "Run it in Databricks, or in a notebook on this warehouse.")
 
 
+def _locks_refused(name: str) -> Unsupported:
+    """A row lock reads too, so it isn't called a write: it's refused because it locks what it reads."""
+    return Unsupported(f"{name} locks the rows it reads, so it isn't a plain read. KratosForge sends only queries "
+                       f"that just read here ({READ_ONLY}). Run it in Databricks, or in a notebook on this warehouse.")
+
+
 def _writes() -> tuple[type, ...]:
     from sqlglot import exp
     return tuple(getattr(exp, n) for n in ("Insert", "Update", "Delete", "Merge", "Copy", "Create", "Drop",
@@ -93,7 +99,7 @@ def check_statement(text: str) -> None:
         raise _refused("SELECT ... INTO")
     locks = tree.args.get("locks")
     if locks:
-        raise _refused("SELECT ... FOR UPDATE" if any(lock.args.get("update") for lock in locks)
+        raise _locks_refused("SELECT ... FOR UPDATE" if any(lock.args.get("update") for lock in locks)
                        else "SELECT ... FOR SHARE")
     inner = tree.find(*_writes())
     if inner is not None:

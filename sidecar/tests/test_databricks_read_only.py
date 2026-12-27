@@ -117,8 +117,11 @@ def test_a_write_nested_inside_a_query_is_refused(sql):
 @pytest.mark.parametrize("sql, name", [("SELECT * FROM t FOR UPDATE", "FOR UPDATE"),
                                        ("SELECT * FROM t FOR SHARE", "FOR SHARE")])
 def test_row_locks_are_refused_by_their_own_name(sql, name):
-    with pytest.raises(Unsupported, match=name):
+    with pytest.raises(Unsupported) as refused:
         ro.check_statement(sql)
+    assert str(refused.value).startswith(f"SELECT ... {name} locks the rows it reads, so it isn't a plain read. "
+                                         "KratosForge sends only queries that just read here (")
+    assert "isn't a read," not in str(refused.value)
 
 
 def test_every_statement_of_a_cell_is_checked():

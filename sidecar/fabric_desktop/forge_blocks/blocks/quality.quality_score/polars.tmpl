@@ -9,14 +9,16 @@ for result in results:
         scores.append(max(0.0, 100.0 - float(result["failed_pct"])))
     else:
         scores.append(100.0 if result["passed"] else 0.0)
-score = round(sum(scores) / len(scores), 2)
+overall = round(sum(scores) / len(scores), 2)
 failed_checks = [r.get("check", f"check {i + 1}") for i, r in enumerate(results) if not r["passed"]]
-{{score_name|py_ident}} = {"check": "quality_score", "score": score, "checks": len(results),
+{{score_name|py_ident}} = {"check": "quality_score", "score": overall, "checks": len(results),
     "failed_checks": failed_checks,
-    "min_score": min_score, "passed": score >= min_score}
+    "min_score": min_score, "passed": overall >= min_score}
 print({{score_name|py_ident}})
 if not {{score_name|py_ident}}["passed"]:
-    message = f"Quality score {score} is below {min_score} (failed: {failed_checks or 'none'})."
+    # From the result itself: its name can be one of the names above.
+    message = (f"Quality score { {{score_name|py_ident}}['score'] } is below { {{score_name|py_ident}}['min_score'] } "
+               f"(failed: { {{score_name|py_ident}}['failed_checks'] or 'none' }).")
 {% if severity == "error" %}    raise ValueError(message)
 {% else %}    print("Warning:", message)
 {% endif %}

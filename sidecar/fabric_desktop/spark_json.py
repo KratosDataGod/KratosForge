@@ -137,13 +137,19 @@ def options_of(node: exp.Expr) -> dict[str, str]:
         if isinstance(keys, exp.Array) and isinstance(values, exp.Array) else None
     if pairs is None or not all(isinstance(p, exp.Literal) and p.is_string for pair in pairs for p in pair):
         raise Refused("to_json's options must be written out as map('name', 'value', ...), so nothing ran.")
+    return named_options({key.name: value.name for key, value in pairs})
+
+
+def named_options(given: dict[str, str]) -> dict[str, str]:
+    """to_json's options by the names this module reads (any case, as Spark reads them); one it doesn't read is
+    refused."""
     out = {}
-    for key, value in pairs:
-        name = next((o for o in OPTIONS if o.lower() == key.name.lower()), None)
+    for key, value in given.items():
+        name = next((o for o in OPTIONS if o.lower() == key.lower()), None)
         if name is None:
-            raise Refused(f"to_json's {key.name!r} option isn't read on this PC, so nothing ran. Leave it out, or run "
+            raise Refused(f"to_json's {key!r} option isn't read on this PC, so nothing ran. Leave it out, or run "
                           "the cell in Fabric.")
-        out[name] = value.name
+        out[name] = value
     return out
 
 

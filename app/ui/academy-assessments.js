@@ -182,6 +182,9 @@ async function renderAssessments(container, pack) {
   if (!home || assess.container !== container || !container.isConnected) return;
   assess.home = home;
   assessDraw();
+  // Back to assessments from a result: focus goes to the Assessments tab instead of being left on nothing.
+  if (assess.focusHome) document.querySelector(".page.academy .subtabs [role=tab][aria-selected=true]")?.focus();
+  assess.focusHome = false;
 }
 
 function assessDraw() {
@@ -843,7 +846,7 @@ function assessResults() {
 }
 
 function assessHomeAgain() {
-  Object.assign(assess, { mode: "home", view: null, result: null, answers: null });
+  Object.assign(assess, { mode: "home", view: null, result: null, answers: null, focusHome: true });
   render();
 }
 

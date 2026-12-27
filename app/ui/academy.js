@@ -529,9 +529,9 @@ function academyHints(aside, ex, ws) {
 // Check names in plain words. Learn's names cover its SQL checks; the Academy's other graders (Python,
 // configuration, Git, database projects, pipelines, quizzes) name theirs here, so no raw id is shown.
 const ACADEMY_CHECKS = { idempotent: "Same result when run again", config_matches: "Settings match", repo_matches: "Repository matches",
-  quiz_score: "Score", project_builds: "Project builds", objects_present: "Objects are there", deploy_safe: "Safe to deploy",
-  pipeline_outcome: "Pipeline outcome", dag_matches: "Steps in the right order", notebook_ran: "Notebook ran",
-  artifact_present: "Output is there", schema_matches: "Schema matches", data_quality: "Data quality", delta_table: "Delta table" };
+  quiz_score: "Score high enough", project_builds: "Project builds", objects_present: "Objects exist", deploy_safe: "Safe to deploy",
+  pipeline_outcome: "Pipeline did what it should", dag_matches: "Steps in the right order", notebook_ran: "Notebook ran",
+  artifact_present: "Output exists", schema_matches: "Schema matches", data_quality: "Data passes quality checks", delta_table: "Saved as a Delta table" };
 function academyCheckName(kind) {
   return LEARN_CHECKS[kind] || ACADEMY_CHECKS[kind] || kind;
 }
@@ -556,7 +556,7 @@ function academyCheck(aside, ex, ws) {
   h("div", {}, h("div", { class: "learn-eyebrow" }, "What it doesn't"), v.does_not_verify.join(" ")),
   c.passed ? h("div", {}, h("div", { class: "learn-eyebrow" }, "Explanation"), btn("Read why this works", null, async () => {
     const e = await rpc("academy_explanation", { pack_id: academyPage.pack, exercise_id: ex.id }).catch((err) => { toast(friendlyError(err).text, true); return null; });
-    if (e && aside.isConnected) aside.querySelector(".academy-explain")?.replaceChildren(h("p", {}, e.text));
+    if (e && aside.isConnected) { aside.querySelector(".academy-explain")?.replaceChildren(h("p", {}, e.text)); announce(e.text); }
   }, "tool link"), h("div", { class: "academy-explain" })) : null,
   c.passed ? h("div", { class: "academy-recorded" }, h("b", {}, "Progress"),
     c.recorded ? ` · Recorded for ${ex.objectives.join(", ")} as ${(ACADEMY_MODES[ex.mode] || ex.mode).toLowerCase()} practice${c.hints_used ? `, ${c.hints_used} hint${c.hints_used > 1 ? "s" : ""} used` : ""}. `

@@ -1415,7 +1415,8 @@ function monitorRowNamed(tr, r) {
   const status = cells[0]?.textContent.trim();
   const ranOn = cells[3]?.textContent.trim();
   const at = cells[4]?.textContent.trim();
-  const does = r.open ? `Enter opens ${r.openLabel || "Details"}` : "Enter shows its activities";
+  const does = !r.open ? "Enter shows its activities" : r.openLabel === "Open in Fabric" ? "Enter opens it in Fabric"
+    : r.openLabel ? `Enter: ${r.openLabel}` : "Enter opens its details";
   tr.setAttribute("aria-label", [`${r.activity}: ${status}`, ranOn, at].filter(Boolean).join(", ") + `. ${does}.`);
   return tr;
 }

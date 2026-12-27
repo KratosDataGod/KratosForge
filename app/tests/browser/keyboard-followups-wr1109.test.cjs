@@ -74,7 +74,7 @@ test("a run row that opens Details is read by its activity, status, where and wh
   await openRuns();
   const row = page().locator(".page.monitor tr.click", { hasText: "silver.orders" });
   const name = await row.getAttribute("aria-label");
-  assert.match(name, /^silver\.orders: Failed, .+, .+\. Enter opens Details\.$/);
+  assert.match(name, /^silver\.orders: Failed, .+, .+\. Enter opens its details\.$/);
   await row.focus();
   assert.strictEqual((await active()).tag, "TR");
   // Every focusable row has a name; a row with nothing to open isn't named (its cells read as they are).

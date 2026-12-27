@@ -2,7 +2,8 @@
 // sections and filter keep focus, an exercise opens on its heading, Start lands in the editor, Run and Check my
 // work say their result, a hint is read with focus kept, and the crumb returns to the link that opened the
 // exercise. In Assessments, Review and finish, Finish exam, See answers and why and Back to results put focus
-// on the new view's heading, and the Show filters and Next keep it. Check names are words, never raw ids.
+// on the new view's heading, and the Show filters and Next keep it; Back to assessments returns to the tab. A pass's
+// explanation is read aloud. Check names are words, never raw ids.
 // The real engine throughout, as in academy.test.cjs.
 const { test, before, after } = require("node:test");
 const assert = require("node:assert");
@@ -14,6 +15,16 @@ const ENGINE = ["app_settings", "save_app_settings", "academy_catalog", "academy
   "profile_get", "learn_catalog", "academy_exam_home", "academy_exam_start", "academy_exam_open", "academy_exam_answer",
   "academy_exam_flag", "academy_exam_check", "academy_exam_heartbeat", "academy_exam_pause", "academy_exam_finish",
   "academy_exam_review"];
+
+const SOLUTION = `CREATE OR REPLACE TABLE silver_orders AS
+SELECT order_id, status, amount, loaded_at
+FROM (
+    SELECT *, row_number() OVER (PARTITION BY order_id ORDER BY loaded_at DESC) AS load_rank
+    FROM silver_orders
+) AS ranked
+WHERE load_rank = 1;
+
+SELECT order_id, status, amount FROM silver_orders ORDER BY order_id;`;
 
 let app;
 const page = () => app.page;
@@ -107,6 +118,15 @@ test("An exercise: Start lands in the editor, Run and Check my work are read, a 
   await page().waitForFunction(() => window.__said.some((t) => t.startsWith("Hint 1 of")));
   const a = await active();
   assert.ok(a.text === "Show the next hint" || a.tag === "BUTTON", JSON.stringify(a));
+  // A pass: Read why this works reads the explanation aloud.
+  await page().locator(".learn-editor").fill(SOLUTION);
+  await press(page().locator("button", { hasText: "Check my work" }));
+  await page().waitForFunction(() => academyPage.check?.passed, null, { timeout: 60000 });
+  await heard();
+  await press(page().locator(".academy-panel button", { hasText: "Read why this works" }));
+  await page().waitForFunction(() => document.querySelector(".academy-explain p")?.textContent);
+  const why = await page().locator(".academy-explain p").textContent();
+  await page().waitForFunction((t) => window.__said.includes(t), why);
 });
 
 test("Check names are plain words for every grader, never a raw id", { skip }, async () => {
@@ -124,6 +144,7 @@ test("Check names are plain words for every grader, never a raw id", { skip }, a
   await press(page().locator("button", { hasText: "Check my work" }));
   await page().waitForFunction(() => academyPage.check && !academyPage.check.running, null, { timeout: 60000 });
   assert.doesNotMatch(await page().locator(".academy-panel-body .learn-checks").innerText(), /config_matches/);
+  for (const n of names.slice(1)) assert.notStrictEqual(n, "Score", "a check name reads as a claim");
   assert.match(await page().locator(".academy-panel-body .learn-checks").innerText(), /Settings match/);
 });
 
@@ -161,5 +182,9 @@ test("Assessments: each new view puts focus on its heading; Show filters and Nex
   await press(page().locator(".assess button", { hasText: "Back to results" }));
   await page().waitForFunction(() => assess.mode === "results");
   assert.ok((await active()).head);
+  // Back to assessments puts focus on the Assessments tab.
+  await press(page().locator(".assess button", { hasText: "Back to assessments" }));
+  await page().waitForFunction(() => document.activeElement?.getAttribute("role") === "tab" && document.activeElement.textContent.trim() === "Assessments");
+  await page().locator(".assess-cards").waitFor();
   if (axeSource) assert.deepStrictEqual(await axeFindings(page(), ".page.academy"), []);
 });

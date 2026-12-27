@@ -1647,7 +1647,7 @@ async function renderModelTab(body) {
     if (res.confirm) {  // the model exists: nothing is written until the user says to replace it
       const c = res.confirm;
       if (await confirmDialog(`Replace ${c.name}?`,
-        `${c.name} already exists in ${c.workspace_name || plan.workspace_name || "the workspace"}. Its definition will be replaced by this layer's tables and relationships; measures, tables and relationships added to it in Fabric are lost.`,
+        `${c.name} already exists in ${c.workspace_name || plan.workspace_name || "the workspace"}. The tables, columns, measures and relationships KratosForge made are rebuilt from this layer, so changes made to them in Fabric are replaced. Measures, tables, relationships and roles added in Fabric are kept; if any can't be kept, nothing is written and you'll see which.`,
         `Replace ${c.name}`, { danger: true })) build(true);
       return;
     }
@@ -1657,6 +1657,7 @@ async function renderModelTab(body) {
       res.skipped.length ? ` Not written yet, so left out: ${res.skipped.join(", ")}.` : "",
       res.columns_left_out?.length ? ` Direct Lake can't read these column types, so they were left out: ${res.columns_left_out.map((c) => `${c.table}.${c.column} (${c.type})`).join(", ")}.` : "",
       res.relationships_left_out?.length ? ` Relationships left out because their column isn't in the model: ${res.relationships_left_out.join(", ")}.` : "",
+      res.kept_from_fabric?.length ? ` Kept from Fabric: ${res.kept_from_fabric.join(", ")}.` : "",
       res.endpoint_refreshed ? "" : " The SQL endpoint refresh didn't run; if a table is missing, refresh the lakehouse in Fabric and build again.",
       res.url ? btn("Open in Fabric", "open", () => openInFabric(res.url), "tool link small") : null));
     forgeEvent("model.built", result.firstChild);  // Forge Spark once Fabric has the model (motion.js)

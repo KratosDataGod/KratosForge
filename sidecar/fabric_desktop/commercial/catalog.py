@@ -111,6 +111,7 @@ class Catalog:
     readiness_criteria: tuple[str, ...]
     membership_attributes: tuple[dict[str, Any], ...]
     features: tuple[Feature, ...]
+    licence_kinds: tuple[str, ...] = ()
 
     def feature(self, feature_id: str) -> Feature | None:
         return self._by_id().get(feature_id)
@@ -244,7 +245,8 @@ def from_dict(data: dict[str, Any]) -> Catalog:
                    readiness_classes=tuple(data["readiness_classes"]),
                    readiness_criteria=tuple(data["readiness_criteria"]),
                    membership_attributes=tuple(data.get("membership_attributes", ())),
-                   features=tuple(_feature(r) for r in data["features"]))
+                   features=tuple(_feature(r) for r in data["features"]),
+                   licence_kinds=tuple(data.get("licence_kinds", ())))
 
 
 @lru_cache(maxsize=1)

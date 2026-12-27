@@ -154,14 +154,24 @@ simulates real decisions for developers and is off in customer builds.
 | expired | Past grace | Falls back to Community. Nothing is deleted or locked |
 | revoked | Withdrawn by the issuer | Falls back to Community |
 
-Planned design for Phase 3 (needs Security read and product owner approval):
+Licence documents (WR-913, built):
 
-- Signed licence documents (Ed25519 via an established library, or a provider's signed licence
-  files). No custom cryptography. The public key ships in the app; the private signing key never does.
-- Cached entitlements with periodic validation; a validation outage means grace, never a block.
-- Offline activation by file for air-gapped enterprises.
-- A licence check never interrupts a running notebook, pipeline or job: it is read at start-up and at
-  capability entry only.
+- A licence document is signed with Ed25519 through an established library (`cryptography`). No custom
+  cryptography. The app holds public keys only; the private signing key never reaches the desktop. No
+  trusted key ships until the issuer is approved, so today every document reads `untrusted_key` and the
+  edition is Community (which, in Community Preview, blocks nothing).
+- `last_validated` comes only from the signed `validated_at`, capped at now. A local clock more than 10
+  minutes behind the signed time, or behind the latest signed time already accepted (the caller's
+  high-water mark), is refused as a clock rollback. The 30-day offline window counts from the signed
+  time, so winding the clock back can't extend a licence.
+- Offline activation by file works the same way: `python -m fabric_desktop.commercial licence verify
+  FILE` checks a document without a network. `licence sandbox [EDITION]` walks a simulated sale through
+  the billing boundary with an in-memory key.
+- A validation outage means grace, never a block. A licence check never interrupts a running notebook,
+  pipeline or job: it is read at start-up and at capability entry only.
+
+The billing boundary (WR-914, built) is described in [providers.md](providers.md): the app knows only
+"licence document", never a payment provider.
 
 ## 8. Privacy and data separation
 

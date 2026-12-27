@@ -663,6 +663,13 @@ _ANON_TEMPLATES = {
                "kf_c -> RPAD(LEFT(ARRAY_TO_STRING(LIST_FILTER(kf_c[2:], (kf_v, kf_i) -> kf_v <> '0' AND kf_v <> kf_c[kf_i]), "
                "''), 3), 3, '0')))[1] END))[1]",
 }
+# Spark's soundex reads a character after the first that isn't a letter A to Z (a digit too) as a separator, as a
+# vowel is: 'a1' is A000 (WR-1312); the template kept a digit as its own code (A100). Snowflake keeps SOUNDEX.
+_SOUNDEX_REST = "TRANSLATE(UPPER(SUBSTR(kf_s, 2)),"
+_SPARK_SOUNDEX = _ANON_TEMPLATES["SOUNDEX"].replace(
+    _SOUNDEX_REST, "TRANSLATE(REGEXP_REPLACE(UPPER(SUBSTR(kf_s, 2)), '[^A-Z]', 'A', 'g'),")
+if _SPARK_SOUNDEX == _ANON_TEMPLATES["SOUNDEX"]:  # the template changed: fail loudly rather than keep digits
+    raise RuntimeError("Spark's soundex can't be built from the SOUNDEX template")
 _BROUND_PLACES = 400  # past this many places either way, a DOUBLE or DECIMAL rounds to itself or to 0
 
 
@@ -1283,7 +1290,7 @@ def _spark_functions(databricks: bool, statement: exp.Expression) -> exp.Express
         elif isinstance(node, (exp.LastDay, exp.NextDay)):
             node.set("this", exp.cast(node.this, exp.DataType.Type.DATE))
         elif isinstance(node, exp.Soundex):
-            node.replace(_from_template(_ANON_TEMPLATES["SOUNDEX"], [node.this]))
+            node.replace(_from_template(_SPARK_SOUNDEX, [node.this]))
         elif isinstance(node, exp.Exists) and isinstance(node.expression, exp.Lambda):
             node.replace(_from_template(_EXISTS, [node.this, node.expression]))
         elif isinstance(node, exp.Reduce):

@@ -168,6 +168,320 @@
       "version": 1,
       "status": "live",
       "reviewed": "2026-11-03"
+    },
+    {
+      "id": "7.4-q6",
+      "type": "single",
+      "stem": "A governance team writes the ABAC policy shown. What does it do?",
+      "snippet": "spark.sql(\"\"\"\nCREATE POLICY mask_ssn ON CATALOG hr\nCOLUMN MASK hr.sec.mask_last4\nTO `account users` EXCEPT `hr_admins`\nFOR TABLES\nMATCH COLUMNS has_tag_value('pii', 'ssn') AS ssn\nON COLUMN ssn\nUSING COLUMNS (4)\n\"\"\")",
+      "language": "pyspark",
+      "snippet_label": "ABAC policy",
+      "options": [
+        {
+          "id": "a",
+          "text": "Masks only a column literally named ssn in one table, for members of hr_admins only"
+        },
+        {
+          "id": "b",
+          "text": "Masks every column tagged pii=ssn in tables of the hr catalog for all users except members of hr_admins"
+        },
+        {
+          "id": "c",
+          "text": "Grants hr_admins SELECT on every column tagged pii=ssn in the hr catalog"
+        },
+        {
+          "id": "d",
+          "text": "Tags every column named ssn with pii=ssn, so later masks can find them"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A column mask policy attached to a catalog applies to matching tagged columns in all its tables. TO lists who it applies to, EXCEPT exempts principals, and MATCH COLUMNS selects columns by governed tag.",
+      "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/policies",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "7.4-q7",
+      "type": "single",
+      "stem": "A row filter policy is attached to the `sales` catalog. A user who has no SELECT on a table in that catalog runs a query against it. What happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It returns the filtered rows, because the policy also grants read access"
+        },
+        {
+          "id": "b",
+          "text": "It returns all rows, because the policy applies only to users with SELECT"
+        },
+        {
+          "id": "c",
+          "text": "It fails for lack of SELECT, because the policy doesn't grant access on its own"
+        },
+        {
+          "id": "d",
+          "text": "It returns no rows and no error, because the user is outside the policy"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Row filter and column mask policies do not grant permissions on their own; users still need a direct grant such as SELECT on the table.",
+      "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/core-concepts",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "7.4-q8",
+      "type": "single",
+      "stem": "The `crm` catalog carries the tag `pii=email`, and a new table in it inherits that tag. A column mask policy that matches columns tagged `pii=email` doesn't mask the new table's `email` column. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Policies apply only to tables that existed when the policy was created"
+        },
+        {
+          "id": "b",
+          "text": "Catalog-level policies reach schemas, but not the tables inside them"
+        },
+        {
+          "id": "c",
+          "text": "Inherited tags expire after 30 days unless someone renews them"
+        },
+        {
+          "id": "d",
+          "text": "Column tags don't inherit from the table; they must be set on the column"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Securables inherit tags from their parent catalog or schema, but column tags do not inherit from the parent table and must be applied directly.",
+      "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/core-concepts",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "7.4-q9",
+      "type": "multiple",
+      "stem": "Which privileges does a user need to apply an existing governed tag to a table? Choose two.",
+      "options": [
+        {
+          "id": "a",
+          "text": "`MANAGE` on the metastore"
+        },
+        {
+          "id": "b",
+          "text": "`ASSIGN` on the governed tag"
+        },
+        {
+          "id": "c",
+          "text": "`APPLY TAG` on the table"
+        },
+        {
+          "id": "d",
+          "text": "`CREATE` on the catalog"
+        }
+      ],
+      "answer": [
+        "b",
+        "c"
+      ],
+      "explanation": "Applying a governed tag needs ASSIGN on the tag and APPLY TAG on the object. Creators of an object get APPLY TAG on it automatically.",
+      "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/core-concepts",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "7.4-q10",
+      "type": "single",
+      "stem": "A team is deciding where to attach an ABAC policy that must cover all of its schemas. What does Databricks recommend?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Attach it at the highest level that applies, usually the catalog"
+        },
+        {
+          "id": "b",
+          "text": "Attach a copy to each table so each owner can change it"
+        },
+        {
+          "id": "c",
+          "text": "Attach it at the metastore, which is required for any tag-based policy"
+        },
+        {
+          "id": "d",
+          "text": "Attach it to each schema, because catalog-level policies don't reach tables"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A policy applies to matching objects in the object it is attached to and its descendants. Databricks recommends attaching policies at the highest applicable level, usually the catalog.",
+      "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/core-concepts",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "7.4-q11",
+      "type": "single",
+      "stem": "Which privilege does a user need on a schema to create an ABAC policy on it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`APPLY TAG` on the schema"
+        },
+        {
+          "id": "b",
+          "text": "`MANAGE` on the schema, or ownership of it"
+        },
+        {
+          "id": "c",
+          "text": "`SELECT` on every table in the schema"
+        },
+        {
+          "id": "d",
+          "text": "`USE SCHEMA` with `CREATE FUNCTION`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Creating, editing and deleting a policy require MANAGE on the securable or ownership of it. Creating also needs EXECUTE on the UDF.",
+      "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/policies",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "7.4-q12",
+      "type": "single",
+      "stem": "An auditor wants to list every ABAC policy that applies to `hr.core.employees`, including those attached to its catalog and schema. Which statement fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`SHOW POLICIES ON TABLE hr.core.employees`"
+        },
+        {
+          "id": "b",
+          "text": "`SHOW GRANTS ON TABLE hr.core.employees`"
+        },
+        {
+          "id": "c",
+          "text": "`SHOW EFFECTIVE POLICIES ON TABLE hr.core.employees`"
+        },
+        {
+          "id": "d",
+          "text": "`DESCRIBE TABLE EXTENDED hr.core.employees`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "SHOW EFFECTIVE POLICIES includes policies from parent scopes. SHOW POLICIES lists the policies attached to that object.",
+      "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/policies",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "7.4-q13",
+      "type": "single",
+      "stem": "A data engineer wants to rename an existing ABAC policy and move it from a schema to its catalog. What is possible?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both, with `ALTER POLICY ... RENAME TO ... SET ON CATALOG`"
+        },
+        {
+          "id": "b",
+          "text": "Renaming only, because moving it needs a metastore admin"
+        },
+        {
+          "id": "c",
+          "text": "Moving only, because names are fixed once the policy exists"
+        },
+        {
+          "id": "d",
+          "text": "Neither, because a policy's name and securable can't be changed"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "When editing a policy, its name and securable object can't be changed. DROP POLICY and CREATE POLICY are available.",
+      "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/policies",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "7.4-q14",
+      "type": "single",
+      "stem": "A row filter policy uses MATCH COLUMNS. How many column conditions can it have, and when does the policy apply?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Up to six, and the policy applies only when all of them match"
+        },
+        {
+          "id": "b",
+          "text": "Up to three, and the policy applies when any of them matches"
+        },
+        {
+          "id": "c",
+          "text": "Only one, and extra conditions are ignored"
+        },
+        {
+          "id": "d",
+          "text": "Unlimited, and each match applies the filter again"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A row filter policy can have up to six MATCH COLUMNS expressions, and a column mask policy up to three. All must match for the policy to apply.",
+      "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/policies",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "7.4-q15",
+      "type": "single",
+      "stem": "A steward removes a tag from the list of governed tags, but an ABAC policy still refers to it. What happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The policy is dropped automatically"
+        },
+        {
+          "id": "b",
+          "text": "Queries on the policy's target tables fail at runtime"
+        },
+        {
+          "id": "c",
+          "text": "The policy keeps working with the last known tag values"
+        },
+        {
+          "id": "d",
+          "text": "The tables become readable by all users without the policy"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "If a tag referenced by a policy is no longer governed, queries against the policy's target tables fail at runtime. Tagging is a security boundary.",
+      "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/core-concepts",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
     }
   ]
 }

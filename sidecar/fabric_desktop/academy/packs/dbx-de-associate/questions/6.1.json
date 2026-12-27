@@ -158,6 +158,317 @@
       "version": 1,
       "status": "live",
       "reviewed": "2026-11-03"
+    },
+    {
+      "id": "6.1-q6",
+      "type": "single",
+      "stem": "A data engineer wants to compare this month's run times for a job with its run times six months ago. The job's Runs tab shows only recent runs. Where can they get the older history?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Open the matrix view and scroll further back in time"
+        },
+        {
+          "id": "b",
+          "text": "Query the job run system tables in the `system.lakeflow` schema"
+        },
+        {
+          "id": "c",
+          "text": "Export the run list from the Runs tab as HTML"
+        },
+        {
+          "id": "d",
+          "text": "Read the job's driver logs on the most recent cluster"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The runs list covers the last 60 days, and runs are kept for 60 days. System tables in system.lakeflow hold job runs and tasks that can be queried account-wide.",
+      "source": "https://docs.databricks.com/aws/en/jobs/monitor",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.1-q7",
+      "type": "single",
+      "stem": "In a job's matrix view, which row shows how long each whole run took, so runs can be compared side by side?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The row of the job's first task"
+        },
+        {
+          "id": "b",
+          "text": "The leaf task's row"
+        },
+        {
+          "id": "c",
+          "text": "The Run total duration row"
+        },
+        {
+          "id": "d",
+          "text": "The Trigger row"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The matrix view shows run history with a Run total duration row and one cell per task. Hovering a cell shows start time, duration, cluster and status.",
+      "source": "https://docs.databricks.com/aws/en/jobs/monitor",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.1-q8",
+      "type": "single",
+      "stem": "A job run took 40 minutes instead of the usual 25. A data engineer wants to see which tasks ran longest in that run and whether tasks that could overlap actually did. Which view of the run fits best?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The Graph view in the job run details"
+        },
+        {
+          "id": "b",
+          "text": "The Jobs & Pipelines list"
+        },
+        {
+          "id": "c",
+          "text": "The job's Permissions page"
+        },
+        {
+          "id": "d",
+          "text": "The Timeline view in the job run details"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Job run details have Graph, Timeline and List views. The Timeline helps spot long-running tasks and overlaps.",
+      "source": "https://docs.databricks.com/aws/en/jobs/monitor",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.1-q9",
+      "type": "single",
+      "stem": "On the Runs tab, a failed run that was later repaired twice shows a much longer duration than other runs. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Its duration counts from the start of the first run to the finish of the latest repair"
+        },
+        {
+          "id": "b",
+          "text": "Each repair reruns every task, so the work is done three times"
+        },
+        {
+          "id": "c",
+          "text": "Repaired runs always add the cluster start-up time of every attempt twice"
+        },
+        {
+          "id": "d",
+          "text": "The duration includes the time the job waited in the queue for the next schedule"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Duration in the Runs tab covers the time from the first run's start to the latest repair's finish, so repaired runs look long when compared with baselines.",
+      "source": "https://docs.databricks.com/aws/en/jobs/repair-job-failures",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.1-q10",
+      "type": "single",
+      "stem": "In a job's matrix view, one task shows yellow cells in the last several runs, and those runs are longer than usual. What do the yellow cells mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The task succeeded but was slower than its duration warning threshold"
+        },
+        {
+          "id": "b",
+          "text": "The task was waiting for a retry, so retries are adding to the run time"
+        },
+        {
+          "id": "c",
+          "text": "The task was skipped because an upstream task was excluded"
+        },
+        {
+          "id": "d",
+          "text": "The task ran on a different cluster than in earlier runs"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In the matrix view, green is success, red unsuccessful, pink skipped, yellow waiting for retry, and grey pending, cancelled or timed out.",
+      "source": "https://docs.databricks.com/aws/en/jobs/monitor",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.1-q11",
+      "type": "single",
+      "stem": "A lead wants a quick look across all jobs at how each one did in its last few runs, without opening each job. Where is that?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The matrix view of any one job, which also lists the other jobs"
+        },
+        {
+          "id": "b",
+          "text": "The compute page, which lists the jobs each cluster ran"
+        },
+        {
+          "id": "c",
+          "text": "The Jobs & Pipelines list, which shows the results of the last five runs for each job"
+        },
+        {
+          "id": "d",
+          "text": "The Catalog Explorer lineage tab for the jobs' tables"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The Jobs & Pipelines page lists the jobs and pipelines you can access, with creator, trigger and the results of the last five runs.",
+      "source": "https://docs.databricks.com/aws/en/jobs/monitor",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.1-q12",
+      "type": "single",
+      "stem": "A team wants to track how much its jobs cost over time next to their run history. What does the monitoring documentation suggest?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Add a cost column to the job's matrix view"
+        },
+        {
+          "id": "b",
+          "text": "Turn on the duration warning threshold, which reports cost per run"
+        },
+        {
+          "id": "c",
+          "text": "Read the cost from each run's Spark UI"
+        },
+        {
+          "id": "d",
+          "text": "Join the job run system tables with the billing system tables"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "System tables let you query job runs and tasks account-wide, and joining them with billing tables allows cost monitoring.",
+      "source": "https://docs.databricks.com/aws/en/jobs/monitor",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.1-q13",
+      "type": "single",
+      "stem": "A serverless job's main notebook task got slower over the past week. Which run details help find where in the task the time now goes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Query metrics, performance insights and query profiles for the task"
+        },
+        {
+          "id": "b",
+          "text": "The task's cluster event log, which lists each query's run time"
+        },
+        {
+          "id": "c",
+          "text": "The Finished runs count graph on the Runs tab"
+        },
+        {
+          "id": "d",
+          "text": "The job's Permissions page, which shows who changed the task"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Serverless jobs add query metrics, performance insights and query profiles to the run details, and a phase breakdown helps find where time is spent.",
+      "source": "https://docs.databricks.com/aws/en/jobs/monitor",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.1-q14",
+      "type": "multiple",
+      "stem": "The matrix view shows that the `silver` task's duration jumped from 5 to 25 minutes starting with one run, while the other tasks stayed steady. Which conclusions or next steps fit? Choose two.",
+      "options": [
+        {
+          "id": "a",
+          "text": "All tasks need larger compute, because the run total duration rose"
+        },
+        {
+          "id": "b",
+          "text": "The regression is in the `silver` task, not in the job as a whole"
+        },
+        {
+          "id": "c",
+          "text": "The scheduler delayed the job, so the trigger time should move earlier"
+        },
+        {
+          "id": "d",
+          "text": "Compare the `silver` task's run details before and after the change, such as its source and compute"
+        }
+      ],
+      "answer": [
+        "b",
+        "d"
+      ],
+      "explanation": "The matrix view shows a duration per task across runs, so a jump in one task's cells points at that task. Clicking a task in a run shows its source code, cluster, query history, logs and metrics to compare.",
+      "source": "https://docs.databricks.com/aws/en/jobs/monitor",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.1-q15",
+      "type": "single",
+      "stem": "An on-call engineer wants to see how many job runs failed, were skipped or succeeded in the last 48 hours, and the most common error types. Where is that?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The matrix view of each job, with the failed cells added up by hand"
+        },
+        {
+          "id": "b",
+          "text": "The Finished runs count graph and Top 5 error types on the Runs tab"
+        },
+        {
+          "id": "c",
+          "text": "The Timeline view of the latest run, which marks each failed run"
+        },
+        {
+          "id": "d",
+          "text": "The compute event log of the job cluster, filtered to the last 48 hours"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The Runs tab's Finished runs count graph counts runs finished in the last 48 hours, showing failed, skipped and successful runs, with a Top 5 error types table. It appears when filtered to Jobs or Pipelines.",
+      "source": "https://docs.databricks.com/aws/en/jobs/monitor",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
     }
   ]
 }

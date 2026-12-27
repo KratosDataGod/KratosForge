@@ -43,6 +43,11 @@ async function renderAcademyPlan(body) {
   });
   if (!view || !body.isConnected) return;
   fill(body, ...academyPlanPage(view));
+  // Choosing a week redraws the page; give focus back to that week's button so the change is heard.
+  if (academyPlanUi.focusWeek != null) {
+    body.querySelector(`.academy-weeks button[data-week="${Number(academyPlanUi.focusWeek)}"]`)?.focus();
+    academyPlanUi.focusWeek = null;
+  }
 }
 
 function academyPlanPage({ plan, passed, today }) {
@@ -134,8 +139,8 @@ function academyPlanWeeks(plan, passed, today) {
   const strip = h("div", { class: "academy-weeks", role: "group", "aria-label": "Weeks" }, plan.weeks.map((w) => {
     const used = w.items.reduce((t, i) => t + i.minutes, 0);
     const exam = w.items.some((i) => i.kind === "practice_exam");
-    return h("button", { type: "button", "aria-pressed": w.week === wk.week ? "true" : "false",
-      onclick: () => { Object.assign(ui, { week: w.week, more: false }); render(); } },
+    return h("button", { type: "button", "aria-pressed": w.week === wk.week ? "true" : "false", "data-week": String(w.week),
+      onclick: () => { Object.assign(ui, { week: w.week, more: false, focusWeek: w.week }); render(); } },
     `Week ${w.week}`, h("small", {}, [academyRange(w.start, w.end), used ? academyMinutes(used) : null, exam ? "exam" : null].filter(Boolean).join(" · ")));
   }));
   const study = wk.items.reduce((t, i) => t + i.minutes, 0);

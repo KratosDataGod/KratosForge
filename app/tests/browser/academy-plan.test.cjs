@@ -59,7 +59,9 @@ test("a plan to a date that doesn't fit says so, lists what's left and Use fits 
   await page().locator(".academy-notice .tool", { hasText: "See what doesn't fit" }).click();
   await page().locator(".academy-plan-left li").first().waitFor();
   if (SHOTS) await page().screenshot({ path: path.join(SHOTS, "academy-plan.png"), fullPage: true });
-  await page().locator(".academy-weeks button", { hasText: "Week 3" }).click();
+  await page().locator(".academy-weeks button", { hasText: "Week 3" }).focus();
+  await page().keyboard.press("Enter");
+  await page().waitForFunction(() => document.activeElement?.dataset.week === "3" && document.activeElement.getAttribute("aria-pressed") === "true");
   assert.match(await page().locator(".academy-plan-week").textContent(), /^Week 3 /);
   await page().locator(".academy-notice .tool", { hasText: /^Use / }).click();
   await page().locator(".academy-notice.ok").waitFor();

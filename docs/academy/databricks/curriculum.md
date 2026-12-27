@@ -31,7 +31,7 @@ service principals, catalogs, tables with sensitivity tags).
 
 ## Build status (2026-12-27, WR-1230)
 
-All 64 exercises are built as drafts; capstones C1 to C3 and supplementary X01, X02 are not. The
+All 64 exercises and capstones C1 to C3 are built as drafts; supplementary X01 and X02 are not. The
 engines planned above as `copyinto`, `autoloader`, `ldp`, `jobs`, `uc`, `bundle`, `sparkmetrics` and
 `logs` were not built. Those exercises use existing adapters instead, and each says what is modelled
 in its `engine_label`, `verifies` and `does_not_verify`:

@@ -199,32 +199,43 @@ def _chars(lines: list[str], line: int, byte_col: int | None) -> int:
 
 
 _CONN_PASSWORD = next(p for k, p, _ in _SECRET_PATTERNS if k == "Password in a connection string")
+_CODE_VALUE = re.compile(r"[A-Za-z_][\w.]*(?:\(|\[|$)")  # password = name, a.b.c(...) or x[...]
 _FSTRING_FIELD = re.compile(r"\{[A-Za-z_][\w.]*(?:\[[^\]]*\])*(?:![rsa])?(?::[^}]*)?\}")
 
 
-def _string_spans(line: str) -> list[tuple[int, int]] | None:
-    """Where the line's Python string literals are (f-string parts included), or None when it doesn't tokenize."""
+def _text_spans(source: str) -> dict[int, list[tuple[int, int]]] | None:
+    """Where the cell's string literals and comments are, by 1-based line: (start, end) columns, with a line
+    inside a multi-line string covered whole. None when the cell doesn't tokenize as Python, or starts with a
+    magic (%%sql, %%configure, %pip...): then nothing in it can be read as code."""
     import io
     import tokenize
-    spans: list[tuple[int, int]] = []
-    kinds = {tokenize.STRING} | {getattr(tokenize, k) for k in ("FSTRING_START", "FSTRING_MIDDLE", "FSTRING_END") if hasattr(tokenize, k)}
+    if source.lstrip().startswith("%"):
+        return None
+    kinds = {tokenize.STRING, tokenize.COMMENT} | {getattr(tokenize, k) for k in ("FSTRING_START", "FSTRING_MIDDLE", "FSTRING_END")
+                                                   if hasattr(tokenize, k)}
+    spans: dict[int, list[tuple[int, int]]] = {}
+    lines = source.splitlines()
     try:
-        for tok in tokenize.generate_tokens(io.StringIO(line).readline):
-            if tok.type in kinds and tok.start[0] == 1:
-                spans.append((tok.start[1], tok.end[1] if tok.end[0] == 1 else len(line)))
+        for tok in tokenize.generate_tokens(io.StringIO(source).readline):
+            if tok.type not in kinds:
+                continue
+            (r0, c0), (r1, c1) = tok.start, tok.end
+            for r in range(r0, r1 + 1):
+                start = c0 if r == r0 else 0
+                end = c1 if r == r1 else len(lines[r - 1]) if r - 1 < len(lines) else 0
+                spans.setdefault(r, []).append((start, end))
     except (tokenize.TokenError, SyntaxError, IndentationError):
         return None
     return spans
 
 
-def _code_not_secret(kind: str, line: str) -> bool:
+def _code_not_secret(kind: str, line: str, spans: list[tuple[int, int]] | None) -> bool:
     """The connection-string password pattern matched Python code, not text: password = getSecret(...) names
-    where the value comes from, and f"...Pwd={pw}" fills it in at run time. A literal password
-    (password = "...") is the scanner's "Password in code" finding, which this never drops."""
-    if kind != "Password in a connection string":
-        return False
-    spans = _string_spans(line)
-    if spans is None:
+    where the value comes from, and f"...Pwd={pw}" fills it in at run time. Only that pattern, only in a cell
+    that tokenizes as Python (``spans`` from _text_spans, None otherwise), and never in a string or a comment
+    unless it is an f-string field. A literal password (password = "...") is the scanner's "Password in code"
+    finding, which this never drops."""
+    if kind != "Password in a connection string" or spans is None:
         return False
     matches = list(_CONN_PASSWORD.finditer(line))
     if not matches:
@@ -232,15 +243,21 @@ def _code_not_secret(kind: str, line: str) -> bool:
     for m in matches:
         inside = any(a <= m.start() < b for a, b in spans)
         if inside and not _FSTRING_FIELD.match(line, m.start("s")):
-            return False  # Password=... written in a string: a real finding
+            return False  # Password=... written in a string or a comment: a real finding
+        if not inside and not _CODE_VALUE.match(m.group("s")):
+            return False  # not a name or a call: keep it
     return True
 
 
 def _cell(source: str, scheduled: bool, counts: dict[str, list[tuple[int, int]]], n: int,
           trees: list[tuple[int, ast.AST]] | None = None, dynamic: bool = False) -> Iterator[tuple[str, _At]]:
     lines = source.splitlines()
-    for f in scan_text(source):
-        if not _code_not_secret(f["kind"], lines[f["line"] - 1] if f["line"] <= len(lines) else ""):
+    secrets = scan_text(source)
+    # Read as Python only when a connection-string password was found: most cells have none.
+    text_spans = _text_spans(source) if any(f["kind"] == "Password in a connection string" for f in secrets) else None
+    for f in secrets:
+        spans = None if text_spans is None else text_spans.get(f["line"], [])
+        if not _code_not_secret(f["kind"], lines[f["line"] - 1] if f["line"] <= len(lines) else "", spans):
             yield "NB001", f["line"]
     for m in _ONELAKE_ID_PATH.finditer(source):
         yield "NB002", m.span()

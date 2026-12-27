@@ -310,9 +310,20 @@ def test_nb007_other_whole_table_overwrites(source, expected):
     ('conn = f"Server=x;Uid=a;Pwd={secrets[\'sql\']}"', []),
     ('conn = "Server=x;Password=Secret123"', ["NB001"]),
     ('conn = f"Server={host};Pwd=Secret123"', ["NB001"]),
-    ('password = "hunter2abc"', ["NB001"]),
-    ('connect(password="hunter2abc")', ["NB001"]),
+    ('password = "hunter2abc"', ["NB001"]),  # pragma: allowlist secret
+    ('connect(password="hunter2abc")', ["NB001"]),  # pragma: allowlist secret
     ('conn = """Server=x\nPassword=Secret123"""', ["NB001"]),
+    # a comment, the middle of a triple-quoted string, and a magic cell are text, not code
+    ("# conn: Server=x;Password=Secr3t!\npw = getSecret('kv', 'pw')", ["NB001"]),
+    ('conn = """\nServer=x\nPassword=S3cretValue;Server=x\n"""', ["NB001"]),
+    ("%%sql\nCREATE CONNECTION c OPTIONS (Password=Secret123)", ["NB001"]),
+    ("%%configure\n{\"conf\": \"Password=Secret123\"}", ["NB001"]),
+    ('conn = """Server=x;\nPassword=Pa55wordValue;\nUser ID=sa"""', ["NB001"]),  # pragma: allowlist secret
+    ('q = """\nDriver={ODBC};Server=x;Pwd=Pa55wordValue;\n"""', ["NB001"]),  # pragma: allowlist secret
+    ("# Password=Pa55wordValue", ["NB001"]),  # pragma: allowlist secret
+    ("Password=Pa55wordValue", ["NB001"]),  # pragma: allowlist secret
+    # a cell that doesn't tokenize keeps the finding
+    ('password = getSecret("kv", "pw"\nx = (', ["NB001"]),
 ])
 def test_nb001_a_password_read_at_run_time_isnt_a_secret(source, expected):
     assert nb(source) == expected

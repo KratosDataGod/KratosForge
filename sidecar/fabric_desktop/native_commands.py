@@ -81,6 +81,7 @@ DOC_HOSTS = {
     "snowflake": ("docs.snowflake.com",),
 }
 CONNECTIONS = tuple(PLATFORMS)
+MAX_URL = 300
 KEYS = {"id", "platform", "surface", "menu", "order", "shortcut", "native", "kf"}
 NATIVE_KEYS = {"status", "doc", "checked", "confidence"}
 KF_KEYS = {"state", "feature", "page", "action", "where", "label", "limits", "gap", "value", "connection",
@@ -127,11 +128,11 @@ def _native(rec: dict[str, Any], where: str, problems: list[str]) -> None:
     if not isinstance(native.get("checked"), str) or not _DATE.fullmatch(native["checked"]):
         problems.append(f"{where}: native.checked must be a date, YYYY-MM-DD")
     doc = native.get("doc")
-    url = urlparse(doc) if isinstance(doc, str) else None
+    url = urlparse(doc) if isinstance(doc, str) and len(doc) <= MAX_URL else None
     allowed = DOC_HOSTS.get(str(rec.get("platform")), ())
     if not url or url.scheme != "https" or url.hostname not in allowed:
         hosts = ", ".join(allowed) or "the platform's documentation site"
-        problems.append(f"{where}: native.doc must be an https page on {hosts}")
+        problems.append(f"{where}: native.doc must be an https page on {hosts}, at most {MAX_URL} characters")
 
 
 def _kf(rec: dict[str, Any], where: str, problems: list[str]) -> None:
@@ -175,6 +176,8 @@ def _kf(rec: dict[str, Any], where: str, problems: list[str]) -> None:
         verified = kf.get("verified")
         if not isinstance(verified, str) or not _DATE.search(verified):
             problems.append(f"{where}: a supported command needs verified: the independent check, with its date")
+        else:
+            _text(verified, f"{where}: kf.verified", problems)
     elif "verified" in kf:
         problems.append(f"{where}: only a supported command carries verified")
     if state == "unverified" and "verify" not in kf:
@@ -319,4 +322,6 @@ def docs_table() -> str:
         rows.append(f"| {PLATFORMS[p]} | {c['inventoried']} | {s['native_full']} | {s['native_partial']} | {s['unverified']} | "
                     f"{s['native_missing']} | {s['cloud']} | {s['exclusive']} | {c['terminology_differences']} | {c['gaps']} | "
                     f"{r['documented']} / {r['inferred']} / {r['hands_on']} |")
-    return head + "\n".join(rows) + "\n"
+    note = ("\nThe state columns count every record, including KratosForge's own extras and connected commands with "
+            "no platform command behind them; Commands inventoried counts only the platform's own commands.\n")
+    return head + "\n".join(rows) + "\n" + note

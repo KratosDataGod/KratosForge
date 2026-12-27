@@ -46,7 +46,9 @@ everything the platform has.
 <!-- BEGIN GENERATED: native-commands -->
 | Platform | Commands inventoried | Supported (verified) | Partly | Built, not verified | Not yet (greyed out) | Needs a connection | Exclusive | Name differs | Gaps | Research: documented / inferred / hands-on |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Microsoft Fabric | 41 | 0 | 5 | 15 | 19 | 3 | 4 | 7 | 17 | 17 / 24 / 0 |
-| Databricks | 42 | 0 | 6 | 11 | 24 | 1 | 2 | 4 | 12 | 29 / 13 / 0 |
+| Microsoft Fabric | 41 | 0 | 5 | 15 | 19 | 3 | 3 | 7 | 17 | 17 / 24 / 0 |
+| Databricks | 42 | 0 | 6 | 11 | 25 | 0 | 2 | 4 | 13 | 29 / 13 / 0 |
 | Snowflake | 22 | 0 | 6 | 4 | 12 | 0 | 1 | 3 | 9 | 22 / 0 / 0 |
+
+The state columns count every record, including KratosForge's own extras and connected commands with no platform command behind them; Commands inventoried counts only the platform's own commands.
 <!-- END GENERATED: native-commands -->

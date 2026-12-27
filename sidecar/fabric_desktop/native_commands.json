@@ -66,7 +66,7 @@
      "FEAT-ONE-01"
     ],
     "label": "OneLake",
-    "limits": "Explore only: the catalog's Govern and Secure tabs aren't there"
+    "limits": "Explore only: the catalog's Govern and Secure tabs aren't there."
    }
   },
   {
@@ -151,7 +151,7 @@
      "FEAT-FAB-03",
      "FEAT-NB-01"
     ],
-    "limits": "Offers 4 of Fabric's item types (Notebook, Lakehouse, Pipeline, App Studio)"
+    "limits": "Offers 4 of Fabric's item types (Notebook, Lakehouse, Pipeline, App Studio)."
    }
   },
   {
@@ -260,7 +260,7 @@
     "feature": [
      "FEAT-ORC-07"
     ],
-    "limits": "Opens a pipeline that exists in Fabric; it can't create a new one"
+    "limits": "Opens a pipeline that exists in Fabric. It can't create a new one."
    }
   },
   {
@@ -631,24 +631,6 @@
    }
   },
   {
-   "id": "fabric.new_item.local_data_project",
-   "platform": "fabric",
-   "surface": "new_item",
-   "menu": [
-    "Store data",
-    "Local data project"
-   ],
-   "order": 10,
-   "native": null,
-   "kf": {
-    "state": "exclusive",
-    "feature": [
-     "FEAT-LDE-01"
-    ],
-    "value": "Tables and SQL on this PC, with no Fabric job"
-   }
-  },
-  {
    "id": "fabric.notebook.run_all",
    "platform": "fabric",
    "surface": "notebook",
@@ -743,7 +725,7 @@
      "FEAT-NB-02"
     ],
     "label": "Cancel",
-    "limits": "Stops the running cell; cells waiting in the queue aren't listed"
+    "limits": "Stops the running cell. Cells waiting in the queue aren't listed."
    }
   },
   {
@@ -767,7 +749,7 @@
      "FEAT-NB-22"
     ],
     "label": "Restart kernel",
-    "limits": "Restarts this PC's kernel; there is no Spark session to stop"
+    "limits": "Restarts this PC's kernel. There is no Spark session to stop."
    }
   },
   {
@@ -1006,7 +988,7 @@
     "state": "native_partial",
     "page": "workspaces",
     "label": "Workspace",
-    "limits": "Opens KratosForge's Workspaces page; the Databricks workspace browser isn't there"
+    "limits": "Opens KratosForge's Workspaces page. The Databricks workspace browser isn't there."
    }
   },
   {
@@ -1026,7 +1008,7 @@
    "kf": {
     "state": "unverified",
     "page": "home",
-    "verify": "Home is relabelled Recents; it isn't a recents list"
+    "verify": "Home is relabeled Recents; it isn't a recents list"
    }
   },
   {
@@ -1049,7 +1031,7 @@
     "feature": [
      "FEAT-ONE-01"
     ],
-    "limits": "Unity Catalog names are browsed in Preview; Catalog Explorer's tabs aren't there"
+    "limits": "Unity Catalog names are browsed in Preview. Catalog Explorer's tabs aren't there."
    }
   },
   {
@@ -1070,7 +1052,7 @@
     "state": "native_partial",
     "page": "monitor",
     "label": "Jobs and pipelines",
-    "limits": "Job runs and pipeline updates read in Monitor > Databricks (Preview)"
+    "limits": "Job runs and pipeline updates are read in Monitor > Databricks (Preview)."
    }
   },
   {
@@ -1090,7 +1072,7 @@
    "kf": {
     "state": "native_partial",
     "where": "Workspaces > Compute",
-    "limits": "Read only, and under Workspaces instead of the sidebar"
+    "limits": "Read only, and under Workspaces instead of the sidebar."
    }
   },
   {
@@ -1255,7 +1237,7 @@
     "feature": [
      "FEAT-SQL-01"
     ],
-    "limits": "Saved queries are kept on this PC per connection"
+    "limits": "Saved queries are kept on this PC per connection."
    }
   },
   {
@@ -1579,9 +1561,8 @@
     "confidence": "inferred"
    },
    "kf": {
-    "state": "cloud",
-    "where": "Workspaces > Jobs (Preview)",
-    "connection": "databricks"
+    "state": "native_missing",
+    "gap": "NPG-0054"
    }
   },
   {
@@ -1851,7 +1832,7 @@
      "FEAT-NB-26"
     ],
     "label": "Cancel",
-    "limits": "Stops the running cell; the I I shortcut isn't there"
+    "limits": "Stops the running cell. The I I shortcut isn't there."
    }
   },
   {
@@ -1915,7 +1896,7 @@
     "state": "native_partial",
     "page": "home",
     "label": "Worksheets",
-    "limits": "Labelled Worksheets; Snowsight now calls it Projects > Workspaces"
+    "limits": "Labeled Worksheets. Snowsight now calls it Projects > Workspaces."
    }
   },
   {
@@ -1937,7 +1918,7 @@
     "state": "native_partial",
     "page": "create",
     "label": "Load and create",
-    "limits": "Opens Create; Add data, Openflow and Copy history aren't there"
+    "limits": "Opens Create. Add data, Openflow and Copy history aren't there."
    }
   },
   {
@@ -2040,7 +2021,7 @@
     "state": "native_partial",
     "page": "onelake",
     "label": "Data",
-    "limits": "Labelled Data; Snowsight now calls it Catalog"
+    "limits": "Labeled Data. Snowsight now calls it Catalog."
    }
   },
   {
@@ -2269,7 +2250,7 @@
     "feature": [
      "FEAT-SQL-01"
     ],
-    "limits": "Ctrl+Shift+Enter runs only the current statement in KratosForge, not all"
+    "limits": "Ctrl+Shift+Enter runs only the current statement in KratosForge, not all."
    }
   },
   {
@@ -2293,7 +2274,7 @@
     "feature": [
      "FEAT-SQL-01"
     ],
-    "limits": "Format SQL is Shift+Alt+F in KratosForge"
+    "limits": "Format SQL is Shift+Alt+F in KratosForge."
    }
   },
   {
@@ -2316,7 +2297,7 @@
     "feature": [
      "FEAT-SQL-01"
     ],
-    "limits": "History is this PC's, without the shortcut"
+    "limits": "History is this PC's, without the shortcut."
    }
   },
   {

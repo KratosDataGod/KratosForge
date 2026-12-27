@@ -132,6 +132,8 @@ def test_a_good_record_passes():
     ({"native": {"status": "rumour", "doc": DOC_URL, "checked": "2026-12-27", "confidence": "guess"}}, "native.status"),
     ({"native": {"status": "ga", "doc": DOC_URL, "checked": "Dec 27", "confidence": "documented"}}, "YYYY-MM-DD"),
     ({"native": None}, "where the platform documents it"),
+    ({"native": {"status": "ga", "doc": DOC_URL + "?" + "x" * 300, "checked": "2026-12-27", "confidence": "documented"}}, "at most 300"),
+    ({"kf": {"state": "native_full", "feature": ["FEAT-NB-02"], "verified": "CPC check <b> 2026-12-27"}}, "control characters"),
     ({"id": "Fabric.Notebook.X"}, "lower case"),
     ({"id": "databricks.notebook.thing"}, "start with its platform"),
     ({"surface": "ribbon", "id": "fabric.ribbon.thing"}, "surface must be one of"),

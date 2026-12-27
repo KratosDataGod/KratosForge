@@ -38,6 +38,28 @@ signing key stays off the desktop.
 4. Enterprise contracts of $15,000 and up can be invoiced directly at first; a provider is most useful
    for the $99 to $2,499 self-service editions.
 
+## Decision and what is built (2026-12-27)
+
+The product owner chose Paddle as merchant of record, starting with Paddle's free sandbox: no live
+account, no charges and no published prices. Going live needs a new decision.
+
+Built (WR-913, WR-914), provider-neutral:
+
+- `commercial/licence_file.py` verifies a signed licence document offline: Ed25519 through the
+  `cryptography` package, the signature over the exact payload bytes, strict payload fields checked
+  against the catalog, and a refusal when the local clock is behind the signed time. The app ships no
+  trusted key yet (`TRUSTED_KEYS` is empty), so no document is accepted in a customer build until an
+  issuer key is approved and added in a reviewed PR.
+- `commercial/billing.py` is the boundary: a `LicenceSource` returns a licence document and nothing
+  else. The only source in the app is `SandboxIssuer`, whose key exists in memory only and whose
+  `sandbox-` key ids are never accepted from the app's trusted keys.
+
+Paddle sits behind that boundary on the issuer side: a Paddle sandbox webhook (transaction completed,
+subscription updated or cancelled) leads an issuer service to sign a licence document, which the person
+downloads or the app fetches by order reference. The Paddle adapter, its webhook secret and the
+signing key live with the issuer, never in this repository or the desktop app. Hosting the issuer
+service is a separate cost decision.
+
 Sources: [Stripe Managed Payments pricing](https://support.stripe.com/questions/managed-payments-pricing),
 [MoR comparison, Sept 2026](https://alexcloudstar.com/blog/merchant-of-record-indie-saas-2026/),
 [Keygen pricing](https://keygen.sh/pricing).

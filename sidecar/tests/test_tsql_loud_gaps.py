@@ -85,6 +85,14 @@ MAPPED = [  # decimals come back as text, as the engine sends them
     ("JSON_QUERY of a scalar, lax", "SELECT JSON_QUERY('{" + DQ + "a" + DQ + ": 1}', '$.a')", None),
     ("JSON_OBJECT keeps NULL", "SELECT JSON_OBJECT('name':'value', 'type':NULL)", '{"name":"value","type":null}'),
     ("JSON_ARRAY leaves NULL out", "SELECT JSON_ARRAY('a', 1, 'b', NULL)", '["a",1,"b"]'),
+    # WR-241: datetimeoffset, as T-SQL's reference gives it (more in test_tsql_datetimeoffset.py)
+    ("SWITCHOFFSET", ("SELECT CAST(SWITCHOFFSET(CAST('1998-09-20 7:45:50.71345 -5:00' AS DATETIMEOFFSET), '-08:00') "
+                      "AS VARCHAR(34))"), "1998-09-20 04:45:50.7134500 -08:00"),
+    ("TODATETIMEOFFSET in minutes", ("SELECT CAST(TODATETIMEOFFSET(CAST('2019-04-22 11:39:21.698681' AS DATETIME2), "
+                                     "-120) AS VARCHAR(34))"), "2019-04-22 11:39:21.6986810 -02:00"),
+    ("AT TIME ZONE, a time that happens twice", ("SELECT CAST(CONVERT(DATETIME2(0), "
+     "'2022-10-30T02:00:00', 126) AT TIME ZONE 'Central European Standard Time' AS VARCHAR(26))"), "2022-10-30 02:00:00 +02:00"),
+    ("DATENAME of the hour", "SELECT DATENAME(hour, CAST('2024-03-05 07:08:09' AS DATETIME2))", "7"),
     # WR-276: functions/nchar-transact-sql (example A: 248 is 'ø'; 0 to 1114111, NULL outside) and
     # functions/string-escape-transact-sql (example A, with its tabs and new line written as CHAR)
     ("NCHAR", "SELECT NCHAR(65)", "A"),
@@ -171,7 +179,7 @@ def test_top_with_ties_keeps_the_tied_rows(engine):
     "SELECT TIMEFROMPARTS(13, 45, 30, 1234567, 7)",
     "SELECT TIMEFROMPARTS(13, 45, 30, 0, boxes) FROM dbo.orders",
     "SELECT FORMAT(boxes, '#,##0', 'fr-FR')  FROM dbo.orders",
-    "SELECT FORMAT(boxes, 'P')  FROM dbo.orders",
+    "SELECT FORMAT(boxes, 'P', 'de-DE')  FROM dbo.orders",
 ])
 def test_what_isnt_mapped_faithfully_is_refused(engine, sql):
     with pytest.raises(Exception, match="on the local engine"):
@@ -264,11 +272,17 @@ def test_a_macro_in_the_database_is_a_known_function(engine):
 # list has a query here that the local engine must refuse; an item added to the list without one, or a query here
 # whose item left the list, fails. The other backticked text in the list is advice or a skipped option.
 REFUSED_IN_THE_DOCS = {
+    "DELETE": "DELETE t FROM dbo.t AS t JOIN dbo.u AS u ON t.s = u.s",  # WR-1031
+    "DELETE t FROM dbo.t AS t JOIN ...": "DELETE t FROM dbo.t AS t JOIN dbo.u AS u ON t.s = u.s",  # WR-1031
     "CREATE TABLE ... AS CLONE OF": "CREATE TABLE dbo.c AS CLONE OF dbo.t",
     "ALTER DATABASE ... SET TIMESTAMP": "ALTER DATABASE s SET TIMESTAMP = CURRENT_TIMESTAMP",
     "JOIN ... USING": "SELECT * FROM dbo.t JOIN dbo.u USING (s)",
     "REGEXP_INSTR": "SELECT REGEXP_INSTR('abc', 'b(c)', 1, 1, 0, 'i', 1)",
     "POWER": "SELECT POWER(2.5, 2)",
+    "%": "SELECT 5.5E0 % 2",  # WR-748: a float, which language-elements/modulo-transact-sql doesn't take
+    "DELETE TOP (n)": "DELETE TOP (1) FROM dbo.t",  # WR-748
+    "UPDATE TOP (n)": "UPDATE TOP (1) dbo.t SET a = 1",  # WR-748
+    "INSERT TOP (n)": "INSERT TOP (1) INTO dbo.t SELECT 1",  # WR-748
     "DEGREES": "SELECT DEGREES(1.0)",
     "RADIANS": "SELECT RADIANS(-45.01)",
     "SYSDATETIMEOFFSET": "SELECT SYSDATETIMEOFFSET()",
@@ -351,7 +365,7 @@ REFUSED_IN_THE_DOCS = {
 ADVICE_IN_THE_DOCS = {"&", "|", "JSON_VALUE", "JSON_QUERY", "JSON_OBJECT", "JSON_ARRAY", "TRY_CAST(x AS FLOAT) IS NOT NULL", "POWER(2.5, 2)", "FLOAT", "SYSUTCDATETIME()",
                       "DECIMAL(19, 4)", "DECIMAL(10, 4)",
                       "SET NOCOUNT ON", "SET DATEFIRST 7", "SET ANSI_NULLS ON", "SELECT", "INSERT", "#temp",
-                      "OPTION (FOR TIMESTAMP AS OF ...)"}
+                      "OPTION (FOR TIMESTAMP AS OF ...)", "DECIMAL", "WHERE"}
 
 
 def _docs_refused_list() -> str:

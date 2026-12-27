@@ -15,6 +15,7 @@ import threading
 import pytest
 from deltalake import DeltaTable, write_deltalake
 
+from fabric_desktop import delta_history
 from fabric_desktop import delta_dml
 from fabric_desktop.localdata import LocalData
 
@@ -114,7 +115,7 @@ def test_a_change_that_loses_to_another_writer_is_refused_by_name_and_commits_no
     assert "Help:" not in text and "isolation level can" not in text  # delta-rs's own advice isn't ours
     table = DeltaTable(str(folder(engine)))
     assert table.version() == before + 1  # only the other writer's commit
-    assert "fabric_desktop.query" not in str(table.history(1)[0])
+    assert "fabric_desktop.query" not in str(delta_history.history(table, 1)[0])
 
 
 def test_after_a_conflict_the_table_shows_the_winners_change(engine):

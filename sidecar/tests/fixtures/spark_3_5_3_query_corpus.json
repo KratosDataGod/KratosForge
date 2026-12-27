@@ -1,0 +1,7517 @@
+{
+ "spark": "3.5.3",
+ "time_zone": "UTC",
+ "seed": 171,
+ "count": 3000,
+ "data": "VALUES\n (1, 'a', 3, CAST(1.25 AS DECIMAL(10,2)), '1', 1.5D),\n (2, 'a', 1, CAST(-0.50 AS DECIMAL(10,2)), '2', -0.0D),\n (3, 'a', NULL, NULL, '10', NULL),\n (4, 'b', 1, CAST(99999999.99 AS DECIMAL(10,2)), ' 3', 1e20D),\n (5, 'b', 2, CAST(0.00 AS DECIMAL(10,2)), NULL, 2.5D),\n (6, NULL, 2, CAST(3.33 AS DECIMAL(10,2)), 'x', CAST('NaN' AS DOUBLE)),\n (7, NULL, NULL, CAST(-7.10 AS DECIMAL(10,2)), '-4', -1.0D),\n (8, 'c', 3, CAST(0.01 AS DECIMAL(10,2)), '2.5', 0.1D),\n (9, 'a', 1, CAST(1.25 AS DECIMAL(10,2)), '1e2', 3.0D),\n (10, 'b', NULL, CAST(-0.01 AS DECIMAL(10,2)), '', -2.5D)\n AS t(id, p, g, d, s, f)",
+ "cases": [
+  {
+   "n": 19,
+   "ansi": true,
+   "sql": "SELECT g AS k, variance(g) AS c0, avg(d) AS c1 FROM {t} GROUP BY g ORDER BY k NULLS FIRST",
+   "rows": [
+    [
+     null,
+     null,
+     {
+      "decimal": "-3.555000"
+     }
+    ],
+    [
+     1,
+     0.0,
+     {
+      "decimal": "33333333.580000"
+     }
+    ],
+    [
+     2,
+     0.0,
+     {
+      "decimal": "1.665000"
+     }
+    ],
+    [
+     3,
+     0.0,
+     {
+      "decimal": "0.630000"
+     }
+    ]
+   ],
+   "types": [
+    "int",
+    "double",
+    "decimal(14,6)"
+   ]
+  },
+  {
+   "n": 76,
+   "ansi": false,
+   "sql": "SELECT id, cume_dist() OVER (ORDER BY CAST(s AS INT) NULLS LAST, g DESC NULLS LAST) AS c0, lag(g, 1, 0) OVER (PARTITION BY d > 0 ORDER BY s NULLS FIRST, id) AS c1 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     0.2,
+     1
+    ],
+    [
+     2,
+     0.4,
+     null
+    ],
+    [
+     3,
+     0.6,
+     0
+    ],
+    [
+     4,
+     0.5,
+     0
+    ],
+    [
+     5,
+     0.8,
+     0
+    ],
+    [
+     6,
+     0.8,
+     3
+    ],
+    [
+     7,
+     0.1,
+     null
+    ],
+    [
+     8,
+     0.3,
+     1
+    ],
+    [
+     9,
+     0.9,
+     3
+    ],
+    [
+     10,
+     1.0,
+     2
+    ]
+   ],
+   "types": [
+    "int",
+    "double",
+    "int"
+   ]
+  },
+  {
+   "n": 123,
+   "ansi": false,
+   "sql": "SELECT id, last_value(CAST(s AS DECIMAL(6,2))) IGNORE NULLS OVER (PARTITION BY CAST(s AS INT) IS NULL ORDER BY CAST(f AS DECIMAL(12,3)) DESC, id) AS c0 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     {
+      "decimal": "1.00"
+     }
+    ],
+    [
+     2,
+     {
+      "decimal": "2.00"
+     }
+    ],
+    [
+     3,
+     {
+      "decimal": "10.00"
+     }
+    ],
+    [
+     4,
+     {
+      "decimal": "3.00"
+     }
+    ],
+    [
+     5,
+     {
+      "decimal": "100.00"
+     }
+    ],
+    [
+     6,
+     {
+      "decimal": "100.00"
+     }
+    ],
+    [
+     7,
+     {
+      "decimal": "-4.00"
+     }
+    ],
+    [
+     8,
+     {
+      "decimal": "2.50"
+     }
+    ],
+    [
+     9,
+     {
+      "decimal": "100.00"
+     }
+    ],
+    [
+     10,
+     {
+      "decimal": "100.00"
+     }
+    ]
+   ],
+   "types": [
+    "int",
+    "decimal(6,2)"
+   ]
+  },
+  {
+   "n": 133,
+   "ansi": false,
+   "sql": "SELECT id, concat(d, s) AS c0, d / 0 AS c1, CAST(s AS DECIMAL(5,1)) AS c2 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     "1.251",
+     null,
+     {
+      "decimal": "1.0"
+     }
+    ],
+    [
+     2,
+     "-0.502",
+     null,
+     {
+      "decimal": "2.0"
+     }
+    ],
+    [
+     3,
+     null,
+     null,
+     {
+      "decimal": "10.0"
+     }
+    ],
+    [
+     4,
+     "99999999.99 3",
+     null,
+     {
+      "decimal": "3.0"
+     }
+    ],
+    [
+     5,
+     null,
+     null,
+     null
+    ],
+    [
+     6,
+     "3.33x",
+     null,
+     null
+    ],
+    [
+     7,
+     "-7.10-4",
+     null,
+     {
+      "decimal": "-4.0"
+     }
+    ],
+    [
+     8,
+     "0.012.5",
+     null,
+     {
+      "decimal": "2.5"
+     }
+    ],
+    [
+     9,
+     "1.251e2",
+     null,
+     {
+      "decimal": "100.0"
+     }
+    ],
+    [
+     10,
+     "-0.01",
+     null,
+     null
+    ]
+   ],
+   "types": [
+    "int",
+    "string",
+    "decimal(14,6)",
+    "decimal(5,1)"
+   ]
+  },
+  {
+   "n": 142,
+   "ansi": false,
+   "sql": "SELECT id, first_value(CAST(s AS DOUBLE)) OVER w AS c0 FROM {t} WINDOW w AS (ORDER BY f DESC NULLS LAST, id ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING) ORDER BY id",
+   "rows": [
+    [
+     1,
+     1.0
+    ],
+    [
+     2,
+     2.0
+    ],
+    [
+     3,
+     10.0
+    ],
+    [
+     4,
+     3.0
+    ],
+    [
+     5,
+     null
+    ],
+    [
+     6,
+     null
+    ],
+    [
+     7,
+     -4.0
+    ],
+    [
+     8,
+     2.5
+    ],
+    [
+     9,
+     100.0
+    ],
+    [
+     10,
+     null
+    ]
+   ],
+   "types": [
+    "int",
+    "double"
+   ]
+  },
+  {
+   "n": 151,
+   "ansi": false,
+   "sql": "SELECT id, dense_rank() OVER (PARTITION BY g % 2 ORDER BY CAST(d AS STRING) ASC, CAST(s AS INT) DESC) AS c0 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     3
+    ],
+    [
+     2,
+     1
+    ],
+    [
+     3,
+     1
+    ],
+    [
+     4,
+     5
+    ],
+    [
+     5,
+     1
+    ],
+    [
+     6,
+     2
+    ],
+    [
+     7,
+     3
+    ],
+    [
+     8,
+     2
+    ],
+    [
+     9,
+     4
+    ],
+    [
+     10,
+     2
+    ]
+   ],
+   "types": [
+    "int",
+    "int"
+   ]
+  },
+  {
+   "n": 187,
+   "ansi": true,
+   "sql": "SELECT CAST(s AS INT) AS k, max(f) AS c0, avg(d) AS c1 FROM {t} GROUP BY CAST(s AS INT) ORDER BY k NULLS FIRST",
+   "error": "NumberFormatException: [CAST_INVALID_INPUT] The value 'x' of the type \"STRING\" cannot be cast to \"INT\" because it is malformed. Correct the value as per the syntax, or change its target type. Use `try_cast` to tolerate malf"
+  },
+  {
+   "n": 197,
+   "ansi": false,
+   "sql": "SELECT id, CAST(CAST(d AS DOUBLE) AS DECIMAL(12,4)) AS c0, CAST(f AS INT) AS c1, CAST(d AS DECIMAL(4,1)) AS c2 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     {
+      "decimal": "1.2500"
+     },
+     1,
+     {
+      "decimal": "1.3"
+     }
+    ],
+    [
+     2,
+     {
+      "decimal": "-0.5000"
+     },
+     0,
+     {
+      "decimal": "-0.5"
+     }
+    ],
+    [
+     3,
+     null,
+     null,
+     null
+    ],
+    [
+     4,
+     {
+      "decimal": "99999999.9900"
+     },
+     2147483647,
+     null
+    ],
+    [
+     5,
+     {
+      "decimal": "0.0000"
+     },
+     2,
+     {
+      "decimal": "0.0"
+     }
+    ],
+    [
+     6,
+     {
+      "decimal": "3.3300"
+     },
+     0,
+     {
+      "decimal": "3.3"
+     }
+    ],
+    [
+     7,
+     {
+      "decimal": "-7.1000"
+     },
+     -1,
+     {
+      "decimal": "-7.1"
+     }
+    ],
+    [
+     8,
+     {
+      "decimal": "0.0100"
+     },
+     0,
+     {
+      "decimal": "0.0"
+     }
+    ],
+    [
+     9,
+     {
+      "decimal": "1.2500"
+     },
+     3,
+     {
+      "decimal": "1.3"
+     }
+    ],
+    [
+     10,
+     {
+      "decimal": "-0.0100"
+     },
+     -2,
+     {
+      "decimal": "0.0"
+     }
+    ]
+   ],
+   "types": [
+    "int",
+    "decimal(12,4)",
+    "int",
+    "decimal(4,1)"
+   ]
+  },
+  {
+   "n": 201,
+   "ansi": true,
+   "sql": "SELECT id, rank() OVER (PARTITION BY g % 2 ORDER BY CAST(d AS STRING) NULLS LAST) AS c0 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     3
+    ],
+    [
+     2,
+     1
+    ],
+    [
+     3,
+     3
+    ],
+    [
+     4,
+     5
+    ],
+    [
+     5,
+     1
+    ],
+    [
+     6,
+     2
+    ],
+    [
+     7,
+     2
+    ],
+    [
+     8,
+     2
+    ],
+    [
+     9,
+     3
+    ],
+    [
+     10,
+     1
+    ]
+   ],
+   "types": [
+    "int",
+    "int"
+   ]
+  },
+  {
+   "n": 214,
+   "ansi": true,
+   "sql": "SELECT id, lag(g, 1, 0) OVER (PARTITION BY g % 2 ORDER BY p DESC, id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 FOLLOWING) AS c0, min(d) OVER (PARTITION BY CAST(s AS INT) % 2 ORDER BY p ASC NULLS FIRST, s DESC NULLS FIRST, id ROWS UNBOUNDED PRECEDING) AS c1, avg(CAST(d AS DOUBLE)) OVER (PARTITION BY p ORDER BY CAST(f AS DECIMAL(12,3)) ASC NULLS FIRST, CAST(d AS STRING), id) AS c2 FROM {t} ORDER BY id",
+   "error": "AnalysisException: Cannot specify window frame for lag function."
+  },
+  {
+   "n": 264,
+   "ansi": false,
+   "sql": "SELECT id FROM {t} ORDER BY g % 2 DESC, CAST(d AS STRING) ASC, id",
+   "rows": [
+    [
+     2
+    ],
+    [
+     8
+    ],
+    [
+     1
+    ],
+    [
+     9
+    ],
+    [
+     4
+    ],
+    [
+     5
+    ],
+    [
+     6
+    ],
+    [
+     3
+    ],
+    [
+     10
+    ],
+    [
+     7
+    ]
+   ],
+   "types": [
+    "int"
+   ]
+  },
+  {
+   "n": 291,
+   "ansi": false,
+   "sql": "SELECT p AS k, sort_array(collect_list(d)) AS c0, sum(d) AS c1, avg(d) AS c2 FROM {t} GROUP BY p ORDER BY k NULLS FIRST",
+   "rows": [
+    [
+     null,
+     [
+      {
+       "decimal": "-7.10"
+      },
+      {
+       "decimal": "3.33"
+      }
+     ],
+     {
+      "decimal": "-3.77"
+     },
+     {
+      "decimal": "-1.885000"
+     }
+    ],
+    [
+     "a",
+     [
+      {
+       "decimal": "-0.50"
+      },
+      {
+       "decimal": "1.25"
+      },
+      {
+       "decimal": "1.25"
+      }
+     ],
+     {
+      "decimal": "2.00"
+     },
+     {
+      "decimal": "0.666667"
+     }
+    ],
+    [
+     "b",
+     [
+      {
+       "decimal": "-0.01"
+      },
+      {
+       "decimal": "0.00"
+      },
+      {
+       "decimal": "99999999.99"
+      }
+     ],
+     {
+      "decimal": "99999999.98"
+     },
+     {
+      "decimal": "33333333.326667"
+     }
+    ],
+    [
+     "c",
+     [
+      {
+       "decimal": "0.01"
+      }
+     ],
+     {
+      "decimal": "0.01"
+     },
+     {
+      "decimal": "0.010000"
+     }
+    ]
+   ],
+   "types": [
+    "string",
+    "array<decimal(10,2)>",
+    "decimal(20,2)",
+    "decimal(14,6)"
+   ]
+  },
+  {
+   "n": 308,
+   "ansi": true,
+   "sql": "SELECT f AS k, bool_and(d > 0) AS c0 FROM {t} GROUP BY f ORDER BY k NULLS FIRST",
+   "rows": [
+    [
+     null,
+     null
+    ],
+    [
+     -2.5,
+     false
+    ],
+    [
+     -1.0,
+     false
+    ],
+    [
+     0.0,
+     false
+    ],
+    [
+     0.1,
+     true
+    ],
+    [
+     1.5,
+     true
+    ],
+    [
+     2.5,
+     false
+    ],
+    [
+     3.0,
+     true
+    ],
+    [
+     1e+20,
+     true
+    ],
+    [
+     {
+      "double": "NaN"
+     },
+     true
+    ]
+   ],
+   "types": [
+    "double",
+    "boolean"
+   ]
+  },
+  {
+   "n": 310,
+   "ansi": true,
+   "sql": "SELECT id, CAST(CAST(d AS DOUBLE) AS DECIMAL(12,4)) AS c0, try_cast(s AS DECIMAL(3,1)) AS c1 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     {
+      "decimal": "1.2500"
+     },
+     {
+      "decimal": "1.0"
+     }
+    ],
+    [
+     2,
+     {
+      "decimal": "-0.5000"
+     },
+     {
+      "decimal": "2.0"
+     }
+    ],
+    [
+     3,
+     null,
+     {
+      "decimal": "10.0"
+     }
+    ],
+    [
+     4,
+     {
+      "decimal": "99999999.9900"
+     },
+     {
+      "decimal": "3.0"
+     }
+    ],
+    [
+     5,
+     {
+      "decimal": "0.0000"
+     },
+     null
+    ],
+    [
+     6,
+     {
+      "decimal": "3.3300"
+     },
+     null
+    ],
+    [
+     7,
+     {
+      "decimal": "-7.1000"
+     },
+     {
+      "decimal": "-4.0"
+     }
+    ],
+    [
+     8,
+     {
+      "decimal": "0.0100"
+     },
+     {
+      "decimal": "2.5"
+     }
+    ],
+    [
+     9,
+     {
+      "decimal": "1.2500"
+     },
+     null
+    ],
+    [
+     10,
+     {
+      "decimal": "-0.0100"
+     },
+     null
+    ]
+   ],
+   "types": [
+    "int",
+    "decimal(12,4)",
+    "decimal(3,1)"
+   ]
+  },
+  {
+   "n": 345,
+   "ansi": false,
+   "sql": "SELECT id, coalesce(d, g, f) AS c0, floor(d) AS c1, abs(d) AS c2 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     1.25,
+     {
+      "decimal": "1"
+     },
+     {
+      "decimal": "1.25"
+     }
+    ],
+    [
+     2,
+     -0.5,
+     {
+      "decimal": "-1"
+     },
+     {
+      "decimal": "0.50"
+     }
+    ],
+    [
+     3,
+     null,
+     null,
+     null
+    ],
+    [
+     4,
+     99999999.99,
+     {
+      "decimal": "99999999"
+     },
+     {
+      "decimal": "99999999.99"
+     }
+    ],
+    [
+     5,
+     0.0,
+     {
+      "decimal": "0"
+     },
+     {
+      "decimal": "0.00"
+     }
+    ],
+    [
+     6,
+     3.33,
+     {
+      "decimal": "3"
+     },
+     {
+      "decimal": "3.33"
+     }
+    ],
+    [
+     7,
+     -7.1,
+     {
+      "decimal": "-8"
+     },
+     {
+      "decimal": "7.10"
+     }
+    ],
+    [
+     8,
+     0.01,
+     {
+      "decimal": "0"
+     },
+     {
+      "decimal": "0.01"
+     }
+    ],
+    [
+     9,
+     1.25,
+     {
+      "decimal": "1"
+     },
+     {
+      "decimal": "1.25"
+     }
+    ],
+    [
+     10,
+     -0.01,
+     {
+      "decimal": "-1"
+     },
+     {
+      "decimal": "0.01"
+     }
+    ]
+   ],
+   "types": [
+    "int",
+    "double",
+    "decimal(9,0)",
+    "decimal(10,2)"
+   ]
+  },
+  {
+   "n": 348,
+   "ansi": true,
+   "sql": "SELECT id, CAST(d AS INT) AS c0, g / 2 AS c1 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     1,
+     1.5
+    ],
+    [
+     2,
+     0,
+     0.5
+    ],
+    [
+     3,
+     null,
+     null
+    ],
+    [
+     4,
+     99999999,
+     0.5
+    ],
+    [
+     5,
+     0,
+     1.0
+    ],
+    [
+     6,
+     3,
+     1.0
+    ],
+    [
+     7,
+     -7,
+     null
+    ],
+    [
+     8,
+     0,
+     1.5
+    ],
+    [
+     9,
+     1,
+     0.5
+    ],
+    [
+     10,
+     0,
+     null
+    ]
+   ],
+   "types": [
+    "int",
+    "int",
+    "double"
+   ]
+  },
+  {
+   "n": 369,
+   "ansi": false,
+   "sql": "SELECT id, count(*) OVER (ORDER BY g NULLS FIRST RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS c0, dense_rank() OVER (PARTITION BY d > 0 ORDER BY CAST(d AS STRING) ASC NULLS FIRST) AS c1 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     10,
+     2
+    ],
+    [
+     2,
+     6,
+     2
+    ],
+    [
+     3,
+     3,
+     1
+    ],
+    [
+     4,
+     6,
+     4
+    ],
+    [
+     5,
+     8,
+     4
+    ],
+    [
+     6,
+     8,
+     3
+    ],
+    [
+     7,
+     3,
+     3
+    ],
+    [
+     8,
+     10,
+     1
+    ],
+    [
+     9,
+     6,
+     2
+    ],
+    [
+     10,
+     3,
+     1
+    ]
+   ],
+   "types": [
+    "int",
+    "bigint",
+    "int"
+   ]
+  },
+  {
+   "n": 436,
+   "ansi": true,
+   "sql": "SELECT f AS k, sum(d) AS c0 FROM {t} GROUP BY f ORDER BY k NULLS FIRST",
+   "rows": [
+    [
+     null,
+     null
+    ],
+    [
+     -2.5,
+     {
+      "decimal": "-0.01"
+     }
+    ],
+    [
+     -1.0,
+     {
+      "decimal": "-7.10"
+     }
+    ],
+    [
+     0.0,
+     {
+      "decimal": "-0.50"
+     }
+    ],
+    [
+     0.1,
+     {
+      "decimal": "0.01"
+     }
+    ],
+    [
+     1.5,
+     {
+      "decimal": "1.25"
+     }
+    ],
+    [
+     2.5,
+     {
+      "decimal": "0.00"
+     }
+    ],
+    [
+     3.0,
+     {
+      "decimal": "1.25"
+     }
+    ],
+    [
+     1e+20,
+     {
+      "decimal": "99999999.99"
+     }
+    ],
+    [
+     {
+      "double": "NaN"
+     },
+     {
+      "decimal": "3.33"
+     }
+    ]
+   ],
+   "types": [
+    "double",
+    "decimal(20,2)"
+   ]
+  },
+  {
+   "n": 463,
+   "ansi": true,
+   "sql": "SELECT id, CAST(CAST(d AS DOUBLE) AS DECIMAL(12,4)) AS c0, round(d, 1) AS c1, CAST(s AS DOUBLE) AS c2 FROM {t} ORDER BY id",
+   "error": "NumberFormatException: [CAST_INVALID_INPUT] The value 'x' of the type \"STRING\" cannot be cast to \"DOUBLE\" because it is malformed. Correct the value as per the syntax, or change its target type. Use `try_cast` to tolerate m"
+  },
+  {
+   "n": 479,
+   "ansi": false,
+   "sql": "SELECT id, avg(CAST(s AS DOUBLE)) OVER (ORDER BY s ASC, id ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING) AS c0, ntile(3) OVER (PARTITION BY p ORDER BY f NULLS LAST, g DESC NULLS FIRST, id) AS c1, first_value(d / 3) OVER (ORDER BY CAST(d AS STRING) NULLS LAST, s DESC, id) AS c2 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     23.1,
+     1,
+     {
+      "decimal": "-0.003333"
+     }
+    ],
+    [
+     2,
+     2.25,
+     1,
+     {
+      "decimal": "-0.003333"
+     }
+    ],
+    [
+     3,
+     28.625,
+     3,
+     {
+      "decimal": "-0.003333"
+     }
+    ],
+    [
+     4,
+     16.357142857142858,
+     3,
+     {
+      "decimal": "-0.003333"
+     }
+    ],
+    [
+     5,
+     16.357142857142858,
+     2,
+     {
+      "decimal": "-0.003333"
+     }
+    ],
+    [
+     6,
+     null,
+     2,
+     {
+      "decimal": "-0.003333"
+     }
+    ],
+    [
+     7,
+     18.583333333333332,
+     1,
+     {
+      "decimal": "-0.003333"
+     }
+    ],
+    [
+     8,
+     2.5,
+     1,
+     {
+      "decimal": "-0.003333"
+     }
+    ],
+    [
+     9,
+     34.833333333333336,
+     2,
+     {
+      "decimal": "-0.003333"
+     }
+    ],
+    [
+     10,
+     16.357142857142858,
+     1,
+     {
+      "decimal": "-0.003333"
+     }
+    ]
+   ],
+   "types": [
+    "int",
+    "double",
+    "int",
+    "decimal(14,6)"
+   ]
+  },
+  {
+   "n": 497,
+   "ansi": false,
+   "sql": "SELECT id, dense_rank() OVER (PARTITION BY p ORDER BY g % 2 ASC NULLS LAST) AS c0, first_value(g) IGNORE NULLS OVER (ORDER BY s DESC, p ASC, id ROWS UNBOUNDED PRECEDING) AS c1 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     1,
+     2
+    ],
+    [
+     2,
+     1,
+     2
+    ],
+    [
+     3,
+     2,
+     2
+    ],
+    [
+     4,
+     2,
+     2
+    ],
+    [
+     5,
+     1,
+     2
+    ],
+    [
+     6,
+     1,
+     2
+    ],
+    [
+     7,
+     2,
+     2
+    ],
+    [
+     8,
+     1,
+     2
+    ],
+    [
+     9,
+     1,
+     2
+    ],
+    [
+     10,
+     3,
+     2
+    ]
+   ],
+   "types": [
+    "int",
+    "int",
+    "int"
+   ]
+  },
+  {
+   "n": 509,
+   "ansi": false,
+   "sql": "SELECT id, lead(CAST(f AS DECIMAL(12,3)), 2) OVER (PARTITION BY CAST(s AS INT) IS NULL ORDER BY p ASC, id) AS c0, lag(CAST(s AS DOUBLE), 1, 0) OVER (PARTITION BY g % 2 ORDER BY d DESC NULLS FIRST, id) AS c1, avg(CAST(s AS INT)) OVER (PARTITION BY p, g ORDER BY p, g, id ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING) AS c2 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     null,
+     3.0,
+     1.0
+    ],
+    [
+     2,
+     null,
+     2.5,
+     2.0
+    ],
+    [
+     3,
+     {
+      "decimal": "0.100"
+     },
+     0.0,
+     10.0
+    ],
+    [
+     4,
+     null,
+     0.0,
+     3.0
+    ],
+    [
+     5,
+     null,
+     null,
+     null
+    ],
+    [
+     6,
+     {
+      "decimal": "2.500"
+     },
+     0.0,
+     null
+    ],
+    [
+     7,
+     {
+      "decimal": "0.000"
+     },
+     null,
+     -4.0
+    ],
+    [
+     8,
+     null,
+     100.0,
+     2.0
+    ],
+    [
+     9,
+     {
+      "decimal": "-2.500"
+     },
+     1.0,
+     null
+    ],
+    [
+     10,
+     null,
+     10.0,
+     null
+    ]
+   ],
+   "types": [
+    "int",
+    "decimal(12,3)",
+    "double",
+    "double"
+   ]
+  },
+  {
+   "n": 521,
+   "ansi": false,
+   "sql": "SELECT p AS k, sort_array(collect_list(d)) AS c0, sum(CAST(s AS INT)) AS c1, sum(d) AS c2 FROM {t} GROUP BY p ORDER BY k NULLS FIRST",
+   "rows": [
+    [
+     null,
+     [
+      {
+       "decimal": "-7.10"
+      },
+      {
+       "decimal": "3.33"
+      }
+     ],
+     -4,
+     {
+      "decimal": "-3.77"
+     }
+    ],
+    [
+     "a",
+     [
+      {
+       "decimal": "-0.50"
+      },
+      {
+       "decimal": "1.25"
+      },
+      {
+       "decimal": "1.25"
+      }
+     ],
+     13,
+     {
+      "decimal": "2.00"
+     }
+    ],
+    [
+     "b",
+     [
+      {
+       "decimal": "-0.01"
+      },
+      {
+       "decimal": "0.00"
+      },
+      {
+       "decimal": "99999999.99"
+      }
+     ],
+     3,
+     {
+      "decimal": "99999999.98"
+     }
+    ],
+    [
+     "c",
+     [
+      {
+       "decimal": "0.01"
+      }
+     ],
+     2,
+     {
+      "decimal": "0.01"
+     }
+    ]
+   ],
+   "types": [
+    "string",
+    "array<decimal(10,2)>",
+    "bigint",
+    "decimal(20,2)"
+   ]
+  },
+  {
+   "n": 524,
+   "ansi": false,
+   "sql": "SELECT p AS k, avg(f) AS c0 FROM {t} GROUP BY p ORDER BY k NULLS FIRST",
+   "rows": [
+    [
+     null,
+     {
+      "double": "NaN"
+     }
+    ],
+    [
+     "a",
+     1.5
+    ],
+    [
+     "b",
+     3.333333333333333e+19
+    ],
+    [
+     "c",
+     0.1
+    ]
+   ],
+   "types": [
+    "string",
+    "double"
+   ]
+  },
+  {
+   "n": 526,
+   "ansi": false,
+   "sql": "SELECT id, first_value(d / 3) IGNORE NULLS OVER (ORDER BY p ASC, id) AS c0, nth_value(CAST(d AS DOUBLE), 2) OVER (PARTITION BY CAST(s AS INT) % 2 ORDER BY CAST(s AS INT) DESC, id ROWS UNBOUNDED PRECEDING) AS c1, count(*) OVER (PARTITION BY d > 0 ORDER BY p DESC, id) AS c2 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     {
+      "decimal": "1.110000"
+     },
+     1.25,
+     3
+    ],
+    [
+     2,
+     {
+      "decimal": "1.110000"
+     },
+     -0.5,
+     3
+    ],
+    [
+     3,
+     {
+      "decimal": "1.110000"
+     },
+     null,
+     1
+    ],
+    [
+     4,
+     {
+      "decimal": "1.110000"
+     },
+     null,
+     2
+    ],
+    [
+     5,
+     {
+      "decimal": "1.110000"
+     },
+     null,
+     1
+    ],
+    [
+     6,
+     {
+      "decimal": "1.110000"
+     },
+     3.33,
+     5
+    ],
+    [
+     7,
+     {
+      "decimal": "1.110000"
+     },
+     -0.5,
+     4
+    ],
+    [
+     8,
+     {
+      "decimal": "1.110000"
+     },
+     -0.5,
+     1
+    ],
+    [
+     9,
+     {
+      "decimal": "1.110000"
+     },
+     3.33,
+     4
+    ],
+    [
+     10,
+     {
+      "decimal": "1.110000"
+     },
+     3.33,
+     2
+    ]
+   ],
+   "types": [
+    "int",
+    "decimal(14,6)",
+    "double",
+    "bigint"
+   ]
+  },
+  {
+   "n": 550,
+   "ansi": false,
+   "sql": "SELECT id, CAST(f AS INT) AS c0, d / g AS c1 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     1,
+     {
+      "decimal": "0.4166666666667"
+     }
+    ],
+    [
+     2,
+     0,
+     {
+      "decimal": "-0.5000000000000"
+     }
+    ],
+    [
+     3,
+     null,
+     null
+    ],
+    [
+     4,
+     2147483647,
+     {
+      "decimal": "99999999.9900000000000"
+     }
+    ],
+    [
+     5,
+     2,
+     {
+      "decimal": "0E-13"
+     }
+    ],
+    [
+     6,
+     0,
+     {
+      "decimal": "1.6650000000000"
+     }
+    ],
+    [
+     7,
+     -1,
+     null
+    ],
+    [
+     8,
+     0,
+     {
+      "decimal": "0.0033333333333"
+     }
+    ],
+    [
+     9,
+     3,
+     {
+      "decimal": "1.2500000000000"
+     }
+    ],
+    [
+     10,
+     -2,
+     null
+    ]
+   ],
+   "types": [
+    "int",
+    "int",
+    "decimal(21,13)"
+   ]
+  },
+  {
+   "n": 561,
+   "ansi": true,
+   "sql": "SELECT id, rank() OVER w AS c0 FROM {t} WINDOW w AS (PARTITION BY g % 2 ORDER BY d ASC) ORDER BY id",
+   "rows": [
+    [
+     1,
+     3
+    ],
+    [
+     2,
+     1
+    ],
+    [
+     3,
+     1
+    ],
+    [
+     4,
+     5
+    ],
+    [
+     5,
+     1
+    ],
+    [
+     6,
+     2
+    ],
+    [
+     7,
+     2
+    ],
+    [
+     8,
+     2
+    ],
+    [
+     9,
+     3
+    ],
+    [
+     10,
+     3
+    ]
+   ],
+   "types": [
+    "int",
+    "int"
+   ]
+  },
+  {
+   "n": 580,
+   "ansi": false,
+   "sql": "SELECT id, CAST(s AS INT) AS c0 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     1
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     3,
+     10
+    ],
+    [
+     4,
+     3
+    ],
+    [
+     5,
+     null
+    ],
+    [
+     6,
+     null
+    ],
+    [
+     7,
+     -4
+    ],
+    [
+     8,
+     2
+    ],
+    [
+     9,
+     null
+    ],
+    [
+     10,
+     null
+    ]
+   ],
+   "types": [
+    "int",
+    "int"
+   ]
+  },
+  {
+   "n": 596,
+   "ansi": false,
+   "sql": "SELECT CAST(s AS INT) AS k, sum(d) AS c0 FROM {t} GROUP BY CAST(s AS INT) ORDER BY k NULLS FIRST",
+   "rows": [
+    [
+     null,
+     {
+      "decimal": "4.57"
+     }
+    ],
+    [
+     -4,
+     {
+      "decimal": "-7.10"
+     }
+    ],
+    [
+     1,
+     {
+      "decimal": "1.25"
+     }
+    ],
+    [
+     2,
+     {
+      "decimal": "-0.49"
+     }
+    ],
+    [
+     3,
+     {
+      "decimal": "99999999.99"
+     }
+    ],
+    [
+     10,
+     null
+    ]
+   ],
+   "types": [
+    "int",
+    "decimal(20,2)"
+   ]
+  },
+  {
+   "n": 597,
+   "ansi": true,
+   "sql": "SELECT id FROM {t} ORDER BY g ASC, id",
+   "rows": [
+    [
+     3
+    ],
+    [
+     7
+    ],
+    [
+     10
+    ],
+    [
+     2
+    ],
+    [
+     4
+    ],
+    [
+     9
+    ],
+    [
+     5
+    ],
+    [
+     6
+    ],
+    [
+     1
+    ],
+    [
+     8
+    ]
+   ],
+   "types": [
+    "int"
+   ]
+  },
+  {
+   "n": 600,
+   "ansi": false,
+   "sql": "SELECT id, lead(CAST(s AS DECIMAL(6,2)), 2) OVER (PARTITION BY CAST(s AS INT) IS NULL ORDER BY g, g % 2 DESC NULLS FIRST, id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 FOLLOWING) AS c0 FROM {t} ORDER BY id",
+   "error": "AnalysisException: Cannot specify window frame for lead function."
+  },
+  {
+   "n": 612,
+   "ansi": false,
+   "sql": "SELECT id, last_value(CAST(s AS DECIMAL(6,2))) OVER (PARTITION BY p, g ORDER BY g ASC NULLS LAST, CAST(d AS STRING) DESC, id) AS c0, avg(g) OVER (PARTITION BY p, g) AS c1, ntile(3) OVER (ORDER BY CAST(d AS STRING) DESC NULLS LAST, g % 2, id) AS c2 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     {
+      "decimal": "1.00"
+     },
+     3.0,
+     1
+    ],
+    [
+     2,
+     {
+      "decimal": "2.00"
+     },
+     1.0,
+     3
+    ],
+    [
+     3,
+     {
+      "decimal": "10.00"
+     },
+     null,
+     3
+    ],
+    [
+     4,
+     {
+      "decimal": "3.00"
+     },
+     1.0,
+     1
+    ],
+    [
+     5,
+     null,
+     2.0,
+     2
+    ],
+    [
+     6,
+     null,
+     2.0,
+     1
+    ],
+    [
+     7,
+     {
+      "decimal": "-4.00"
+     },
+     null,
+     2
+    ],
+    [
+     8,
+     {
+      "decimal": "2.50"
+     },
+     3.0,
+     2
+    ],
+    [
+     9,
+     {
+      "decimal": "100.00"
+     },
+     1.0,
+     1
+    ],
+    [
+     10,
+     null,
+     null,
+     3
+    ]
+   ],
+   "types": [
+    "int",
+    "decimal(6,2)",
+    "double",
+    "int"
+   ]
+  },
+  {
+   "n": 636,
+   "ansi": true,
+   "sql": "SELECT d > 0 AS k, min(s) AS c0 FROM {t} GROUP BY d > 0 ORDER BY k NULLS FIRST",
+   "rows": [
+    [
+     null,
+     "10"
+    ],
+    [
+     false,
+     ""
+    ],
+    [
+     true,
+     " 3"
+    ]
+   ],
+   "types": [
+    "boolean",
+    "string"
+   ]
+  },
+  {
+   "n": 665,
+   "ansi": false,
+   "sql": "SELECT CAST(s AS INT) AS k, bool_and(d > 0) AS c0 FROM {t} GROUP BY CAST(s AS INT) ORDER BY k NULLS FIRST",
+   "rows": [
+    [
+     null,
+     false
+    ],
+    [
+     -4,
+     false
+    ],
+    [
+     1,
+     true
+    ],
+    [
+     2,
+     false
+    ],
+    [
+     3,
+     true
+    ],
+    [
+     10,
+     null
+    ]
+   ],
+   "types": [
+    "int",
+    "boolean"
+   ]
+  },
+  {
+   "n": 676,
+   "ansi": false,
+   "sql": "SELECT id, sum(d / 3) OVER (PARTITION BY CAST(s AS INT) IS NULL) AS c0, min(CAST(s AS INT)) OVER (PARTITION BY p ORDER BY g % 2 DESC, f, id ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS c1, count(*) OVER (PARTITION BY CAST(s AS INT) % 2 ORDER BY g DESC NULLS LAST RANGE BETWEEN 1 PRECEDING AND CURRENT ROW) AS c2 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     {
+      "decimal": "33333331.216666"
+     },
+     1,
+     1
+    ],
+    [
+     2,
+     {
+      "decimal": "33333331.216666"
+     },
+     2,
+     1
+    ],
+    [
+     3,
+     {
+      "decimal": "33333331.216666"
+     },
+     10,
+     2
+    ],
+    [
+     4,
+     {
+      "decimal": "33333331.216666"
+     },
+     3,
+     1
+    ],
+    [
+     5,
+     {
+      "decimal": "1.523334"
+     },
+     3,
+     2
+    ],
+    [
+     6,
+     {
+      "decimal": "1.523334"
+     },
+     null,
+     2
+    ],
+    [
+     7,
+     {
+      "decimal": "33333331.216666"
+     },
+     -4,
+     2
+    ],
+    [
+     8,
+     {
+      "decimal": "33333331.216666"
+     },
+     2,
+     1
+    ],
+    [
+     9,
+     {
+      "decimal": "1.523334"
+     },
+     1,
+     3
+    ],
+    [
+     10,
+     {
+      "decimal": "1.523334"
+     },
+     null,
+     1
+    ]
+   ],
+   "types": [
+    "int",
+    "decimal(24,6)",
+    "int",
+    "bigint"
+   ]
+  },
+  {
+   "n": 684,
+   "ansi": false,
+   "sql": "SELECT id, concat(d, '|', f) AS c0, bround(d, 1) AS c1 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     "1.25|1.5",
+     {
+      "decimal": "1.2"
+     }
+    ],
+    [
+     2,
+     "-0.50|-0.0",
+     {
+      "decimal": "-0.5"
+     }
+    ],
+    [
+     3,
+     null,
+     null
+    ],
+    [
+     4,
+     "99999999.99|1.0E20",
+     {
+      "decimal": "100000000.0"
+     }
+    ],
+    [
+     5,
+     "0.00|2.5",
+     {
+      "decimal": "0.0"
+     }
+    ],
+    [
+     6,
+     "3.33|NaN",
+     {
+      "decimal": "3.3"
+     }
+    ],
+    [
+     7,
+     "-7.10|-1.0",
+     {
+      "decimal": "-7.1"
+     }
+    ],
+    [
+     8,
+     "0.01|0.1",
+     {
+      "decimal": "0.0"
+     }
+    ],
+    [
+     9,
+     "1.25|3.0",
+     {
+      "decimal": "1.2"
+     }
+    ],
+    [
+     10,
+     "-0.01|-2.5",
+     {
+      "decimal": "0.0"
+     }
+    ]
+   ],
+   "types": [
+    "int",
+    "string",
+    "decimal(10,1)"
+   ]
+  },
+  {
+   "n": 696,
+   "ansi": false,
+   "sql": "SELECT id, percent_rank() OVER (PARTITION BY p, g ORDER BY p ASC NULLS FIRST, f ASC NULLS LAST) AS c0, percent_rank() OVER (PARTITION BY p ORDER BY CAST(f AS DECIMAL(12,3)) ASC) AS c1, lag(CAST(s AS INT)) OVER (PARTITION BY g % 2 ORDER BY CAST(s AS INT) DESC NULLS FIRST, CAST(f AS DECIMAL(12,3)) ASC, id) AS c2 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     0.0,
+     0.6666666666666666,
+     2
+    ],
+    [
+     2,
+     0.0,
+     0.3333333333333333,
+     3
+    ],
+    [
+     3,
+     0.0,
+     0.0,
+     null
+    ],
+    [
+     4,
+     0.0,
+     0.0,
+     null
+    ],
+    [
+     5,
+     0.0,
+     1.0,
+     null
+    ],
+    [
+     6,
+     0.0,
+     0.0,
+     null
+    ],
+    [
+     7,
+     0.0,
+     1.0,
+     10
+    ],
+    [
+     8,
+     0.0,
+     0.0,
+     2
+    ],
+    [
+     9,
+     1.0,
+     1.0,
+     null
+    ],
+    [
+     10,
+     0.0,
+     0.5,
+     null
+    ]
+   ],
+   "types": [
+    "int",
+    "double",
+    "double",
+    "int"
+   ]
+  },
+  {
+   "n": 703,
+   "ansi": true,
+   "sql": "SELECT id, concat(d, s) AS c0 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     "1.251"
+    ],
+    [
+     2,
+     "-0.502"
+    ],
+    [
+     3,
+     null
+    ],
+    [
+     4,
+     "99999999.99 3"
+    ],
+    [
+     5,
+     null
+    ],
+    [
+     6,
+     "3.33x"
+    ],
+    [
+     7,
+     "-7.10-4"
+    ],
+    [
+     8,
+     "0.012.5"
+    ],
+    [
+     9,
+     "1.251e2"
+    ],
+    [
+     10,
+     "-0.01"
+    ]
+   ],
+   "types": [
+    "int",
+    "string"
+   ]
+  },
+  {
+   "n": 741,
+   "ansi": true,
+   "sql": "SELECT id, ceil(d * 10) AS c0, CAST(d AS INT) AS c1 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     {
+      "decimal": "13"
+     },
+     1
+    ],
+    [
+     2,
+     {
+      "decimal": "-5"
+     },
+     0
+    ],
+    [
+     3,
+     null,
+     null
+    ],
+    [
+     4,
+     {
+      "decimal": "1000000000"
+     },
+     99999999
+    ],
+    [
+     5,
+     {
+      "decimal": "0"
+     },
+     0
+    ],
+    [
+     6,
+     {
+      "decimal": "34"
+     },
+     3
+    ],
+    [
+     7,
+     {
+      "decimal": "-71"
+     },
+     -7
+    ],
+    [
+     8,
+     {
+      "decimal": "1"
+     },
+     0
+    ],
+    [
+     9,
+     {
+      "decimal": "13"
+     },
+     1
+    ],
+    [
+     10,
+     {
+      "decimal": "0"
+     },
+     0
+    ]
+   ],
+   "types": [
+    "int",
+    "decimal(12,0)",
+    "int"
+   ]
+  },
+  {
+   "n": 754,
+   "ansi": false,
+   "sql": "SELECT id, nth_value(CAST(f AS DECIMAL(12,3)), 2) OVER (PARTITION BY g % 2 ORDER BY g % 2 ASC, p ASC, id) AS c0, avg(CAST(s AS DOUBLE)) OVER (PARTITION BY CAST(s AS INT) IS NULL ORDER BY f DESC NULLS LAST RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS c1, lead(CAST(s AS INT), 2) OVER (PARTITION BY d > 0 ORDER BY f, id ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING) AS c2 FROM {t} ORDER BY id",
+   "error": "AnalysisException: Cannot specify window frame for lead function."
+  },
+  {
+   "n": 797,
+   "ansi": false,
+   "sql": "SELECT p AS k, sum(CAST(s AS INT)) AS c0 FROM {t} GROUP BY p ORDER BY k NULLS FIRST",
+   "rows": [
+    [
+     null,
+     -4
+    ],
+    [
+     "a",
+     13
+    ],
+    [
+     "b",
+     3
+    ],
+    [
+     "c",
+     2
+    ]
+   ],
+   "types": [
+    "string",
+    "bigint"
+   ]
+  },
+  {
+   "n": 803,
+   "ansi": false,
+   "sql": "SELECT id FROM {t} ORDER BY p NULLS LAST, CAST(f AS DECIMAL(12,3)) ASC NULLS FIRST, id",
+   "rows": [
+    [
+     3
+    ],
+    [
+     2
+    ],
+    [
+     1
+    ],
+    [
+     9
+    ],
+    [
+     4
+    ],
+    [
+     10
+    ],
+    [
+     5
+    ],
+    [
+     8
+    ],
+    [
+     6
+    ],
+    [
+     7
+    ]
+   ],
+   "types": [
+    "int"
+   ]
+  },
+  {
+   "n": 873,
+   "ansi": true,
+   "sql": "SELECT id, count(*) OVER w AS c0 FROM {t} WINDOW w AS (PARTITION BY CAST(s AS INT) % 2 ORDER BY d ASC NULLS LAST, id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 FOLLOWING) ORDER BY id",
+   "error": "NumberFormatException: [CAST_INVALID_INPUT] The value 'x' of the type \"STRING\" cannot be cast to \"INT\" because it is malformed. Correct the value as per the syntax, or change its target type. Use `try_cast` to tolerate malf"
+  },
+  {
+   "n": 885,
+   "ansi": false,
+   "sql": "SELECT id FROM {t} ORDER BY d, id LIMIT 3 OFFSET 2",
+   "rows": [
+    [
+     2
+    ],
+    [
+     10
+    ],
+    [
+     5
+    ]
+   ],
+   "types": [
+    "int"
+   ]
+  },
+  {
+   "n": 886,
+   "ansi": false,
+   "sql": "SELECT id, g / 2 AS c0, CAST(f AS STRING) || s AS c1, d / g AS c2 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     1.5,
+     "1.51",
+     {
+      "decimal": "0.4166666666667"
+     }
+    ],
+    [
+     2,
+     0.5,
+     "-0.02",
+     {
+      "decimal": "-0.5000000000000"
+     }
+    ],
+    [
+     3,
+     null,
+     null,
+     null
+    ],
+    [
+     4,
+     0.5,
+     "1.0E20 3",
+     {
+      "decimal": "99999999.9900000000000"
+     }
+    ],
+    [
+     5,
+     1.0,
+     null,
+     {
+      "decimal": "0E-13"
+     }
+    ],
+    [
+     6,
+     1.0,
+     "NaNx",
+     {
+      "decimal": "1.6650000000000"
+     }
+    ],
+    [
+     7,
+     null,
+     "-1.0-4",
+     null
+    ],
+    [
+     8,
+     1.5,
+     "0.12.5",
+     {
+      "decimal": "0.0033333333333"
+     }
+    ],
+    [
+     9,
+     0.5,
+     "3.01e2",
+     {
+      "decimal": "1.2500000000000"
+     }
+    ],
+    [
+     10,
+     null,
+     "-2.5",
+     null
+    ]
+   ],
+   "types": [
+    "int",
+    "double",
+    "string",
+    "decimal(21,13)"
+   ]
+  },
+  {
+   "n": 947,
+   "ansi": false,
+   "sql": "SELECT id, lead(CAST(s AS DOUBLE), 2) OVER w AS c0 FROM {t} WINDOW w AS (ORDER BY CAST(s AS INT) DESC NULLS LAST, id ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING) ORDER BY id",
+   "error": "AnalysisException: Cannot specify window frame for lead function."
+  },
+  {
+   "n": 960,
+   "ansi": false,
+   "sql": "SELECT id, count(*) OVER w AS c0 FROM {t} WINDOW w AS (ORDER BY g ASC, id ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) ORDER BY id",
+   "rows": [
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     3,
+     1
+    ],
+    [
+     4,
+     2
+    ],
+    [
+     5,
+     2
+    ],
+    [
+     6,
+     2
+    ],
+    [
+     7,
+     2
+    ],
+    [
+     8,
+     2
+    ],
+    [
+     9,
+     2
+    ],
+    [
+     10,
+     2
+    ]
+   ],
+   "types": [
+    "int",
+    "bigint"
+   ]
+  },
+  {
+   "n": 961,
+   "ansi": false,
+   "sql": "SELECT id, bround(d, 1) AS c0, CAST(d * 1000000 AS DECIMAL(38,10)) AS c1, CAST(d AS BOOLEAN) AS c2 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     {
+      "decimal": "1.2"
+     },
+     {
+      "decimal": "1250000.0000000000"
+     },
+     true
+    ],
+    [
+     2,
+     {
+      "decimal": "-0.5"
+     },
+     {
+      "decimal": "-500000.0000000000"
+     },
+     true
+    ],
+    [
+     3,
+     null,
+     null,
+     null
+    ],
+    [
+     4,
+     {
+      "decimal": "100000000.0"
+     },
+     {
+      "decimal": "99999999990000.0000000000"
+     },
+     true
+    ],
+    [
+     5,
+     {
+      "decimal": "0.0"
+     },
+     {
+      "decimal": "0E-10"
+     },
+     false
+    ],
+    [
+     6,
+     {
+      "decimal": "3.3"
+     },
+     {
+      "decimal": "3330000.0000000000"
+     },
+     true
+    ],
+    [
+     7,
+     {
+      "decimal": "-7.1"
+     },
+     {
+      "decimal": "-7100000.0000000000"
+     },
+     true
+    ],
+    [
+     8,
+     {
+      "decimal": "0.0"
+     },
+     {
+      "decimal": "10000.0000000000"
+     },
+     true
+    ],
+    [
+     9,
+     {
+      "decimal": "1.2"
+     },
+     {
+      "decimal": "1250000.0000000000"
+     },
+     true
+    ],
+    [
+     10,
+     {
+      "decimal": "0.0"
+     },
+     {
+      "decimal": "-10000.0000000000"
+     },
+     true
+    ]
+   ],
+   "types": [
+    "int",
+    "decimal(10,1)",
+    "decimal(38,10)",
+    "boolean"
+   ]
+  },
+  {
+   "n": 983,
+   "ansi": false,
+   "sql": "SELECT f AS k, min(s) AS c0 FROM {t} GROUP BY f ORDER BY k NULLS FIRST",
+   "rows": [
+    [
+     null,
+     "10"
+    ],
+    [
+     -2.5,
+     ""
+    ],
+    [
+     -1.0,
+     "-4"
+    ],
+    [
+     0.0,
+     "2"
+    ],
+    [
+     0.1,
+     "2.5"
+    ],
+    [
+     1.5,
+     "1"
+    ],
+    [
+     2.5,
+     null
+    ],
+    [
+     3.0,
+     "1e2"
+    ],
+    [
+     1e+20,
+     " 3"
+    ],
+    [
+     {
+      "double": "NaN"
+     },
+     "x"
+    ]
+   ],
+   "types": [
+    "double",
+    "string"
+   ]
+  },
+  {
+   "n": 1012,
+   "ansi": true,
+   "sql": "SELECT id, CAST(f AS BIGINT) AS c0, CAST(g AS DECIMAL(3,1)) / 7 AS c1, least(g, d) AS c2 FROM {t} ORDER BY id",
+   "error": "ArithmeticException: [CAST_OVERFLOW] The value 1.0E20D of the type \"DOUBLE\" cannot be cast to \"BIGINT\" due to an overflow. Use `try_cast` to tolerate overflow and return NULL instead. If necessary set \"spark.sql.ansi.enab"
+  },
+  {
+   "n": 1046,
+   "ansi": true,
+   "sql": "SELECT id, CAST(CAST(d AS DOUBLE) AS DECIMAL(12,4)) AS c0 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     {
+      "decimal": "1.2500"
+     }
+    ],
+    [
+     2,
+     {
+      "decimal": "-0.5000"
+     }
+    ],
+    [
+     3,
+     null
+    ],
+    [
+     4,
+     {
+      "decimal": "99999999.9900"
+     }
+    ],
+    [
+     5,
+     {
+      "decimal": "0.0000"
+     }
+    ],
+    [
+     6,
+     {
+      "decimal": "3.3300"
+     }
+    ],
+    [
+     7,
+     {
+      "decimal": "-7.1000"
+     }
+    ],
+    [
+     8,
+     {
+      "decimal": "0.0100"
+     }
+    ],
+    [
+     9,
+     {
+      "decimal": "1.2500"
+     }
+    ],
+    [
+     10,
+     {
+      "decimal": "-0.0100"
+     }
+    ]
+   ],
+   "types": [
+    "int",
+    "decimal(12,4)"
+   ]
+  },
+  {
+   "n": 1087,
+   "ansi": false,
+   "sql": "SELECT CAST(s AS INT) AS k, percentile_approx(d, 0.5) AS c0, sum(DISTINCT d) AS c1, sort_array(collect_set(s), false) AS c2 FROM {t} GROUP BY CAST(s AS INT) ORDER BY k NULLS FIRST",
+   "rows": [
+    [
+     null,
+     {
+      "decimal": "0.00"
+     },
+     {
+      "decimal": "4.57"
+     },
+     [
+      "x",
+      "1e2",
+      ""
+     ]
+    ],
+    [
+     -4,
+     {
+      "decimal": "-7.10"
+     },
+     {
+      "decimal": "-7.10"
+     },
+     [
+      "-4"
+     ]
+    ],
+    [
+     1,
+     {
+      "decimal": "1.25"
+     },
+     {
+      "decimal": "1.25"
+     },
+     [
+      "1"
+     ]
+    ],
+    [
+     2,
+     {
+      "decimal": "-0.50"
+     },
+     {
+      "decimal": "-0.49"
+     },
+     [
+      "2.5",
+      "2"
+     ]
+    ],
+    [
+     3,
+     {
+      "decimal": "99999999.99"
+     },
+     {
+      "decimal": "99999999.99"
+     },
+     [
+      " 3"
+     ]
+    ],
+    [
+     10,
+     null,
+     null,
+     [
+      "10"
+     ]
+    ]
+   ],
+   "types": [
+    "int",
+    "decimal(10,2)",
+    "decimal(20,2)",
+    "array<string>"
+   ]
+  },
+  {
+   "n": 1143,
+   "ansi": false,
+   "sql": "SELECT id FROM {t} ORDER BY -f, g % 2 DESC NULLS FIRST, id LIMIT 3 OFFSET 2",
+   "rows": [
+    [
+     9
+    ],
+    [
+     5
+    ],
+    [
+     1
+    ]
+   ],
+   "types": [
+    "int"
+   ]
+  },
+  {
+   "n": 1145,
+   "ansi": true,
+   "sql": "SELECT id, avg(d / 3) OVER (PARTITION BY d > 0) AS c0, sum(g) OVER (PARTITION BY p, g ORDER BY d, f, id ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING) AS c1 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     {
+      "decimal": "6666667.0553334000"
+     },
+     3
+    ],
+    [
+     2,
+     {
+      "decimal": "-0.6341667500"
+     },
+     2
+    ],
+    [
+     3,
+     null,
+     null
+    ],
+    [
+     4,
+     {
+      "decimal": "6666667.0553334000"
+     },
+     1
+    ],
+    [
+     5,
+     {
+      "decimal": "-0.6341667500"
+     },
+     2
+    ],
+    [
+     6,
+     {
+      "decimal": "6666667.0553334000"
+     },
+     2
+    ],
+    [
+     7,
+     {
+      "decimal": "-0.6341667500"
+     },
+     null
+    ],
+    [
+     8,
+     {
+      "decimal": "6666667.0553334000"
+     },
+     3
+    ],
+    [
+     9,
+     {
+      "decimal": "6666667.0553334000"
+     },
+     1
+    ],
+    [
+     10,
+     {
+      "decimal": "-0.6341667500"
+     },
+     null
+    ]
+   ],
+   "types": [
+    "int",
+    "decimal(18,10)",
+    "bigint"
+   ]
+  },
+  {
+   "n": 1150,
+   "ansi": true,
+   "sql": "SELECT id, ntile(3) OVER w AS c0 FROM {t} WINDOW w AS (ORDER BY s DESC, id) ORDER BY id",
+   "rows": [
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     1
+    ],
+    [
+     3,
+     2
+    ],
+    [
+     4,
+     3
+    ],
+    [
+     5,
+     3
+    ],
+    [
+     6,
+     1
+    ],
+    [
+     7,
+     2
+    ],
+    [
+     8,
+     1
+    ],
+    [
+     9,
+     1
+    ],
+    [
+     10,
+     3
+    ]
+   ],
+   "types": [
+    "int",
+    "int"
+   ]
+  },
+  {
+   "n": 1166,
+   "ansi": true,
+   "sql": "SELECT id, greatest(d, f) AS c0, -d AS c1 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     1.5,
+     {
+      "decimal": "-1.25"
+     }
+    ],
+    [
+     2,
+     -0.0,
+     {
+      "decimal": "0.50"
+     }
+    ],
+    [
+     3,
+     null,
+     null
+    ],
+    [
+     4,
+     1e+20,
+     {
+      "decimal": "-99999999.99"
+     }
+    ],
+    [
+     5,
+     2.5,
+     {
+      "decimal": "0.00"
+     }
+    ],
+    [
+     6,
+     {
+      "double": "NaN"
+     },
+     {
+      "decimal": "-3.33"
+     }
+    ],
+    [
+     7,
+     -1.0,
+     {
+      "decimal": "7.10"
+     }
+    ],
+    [
+     8,
+     0.1,
+     {
+      "decimal": "-0.01"
+     }
+    ],
+    [
+     9,
+     3.0,
+     {
+      "decimal": "-1.25"
+     }
+    ],
+    [
+     10,
+     -0.01,
+     {
+      "decimal": "0.01"
+     }
+    ]
+   ],
+   "types": [
+    "int",
+    "double",
+    "decimal(10,2)"
+   ]
+  },
+  {
+   "n": 1168,
+   "ansi": false,
+   "sql": "SELECT id, percent_rank() OVER (ORDER BY p ASC NULLS LAST) AS c0 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     0.0
+    ],
+    [
+     2,
+     0.0
+    ],
+    [
+     3,
+     0.0
+    ],
+    [
+     4,
+     0.4444444444444444
+    ],
+    [
+     5,
+     0.4444444444444444
+    ],
+    [
+     6,
+     0.8888888888888888
+    ],
+    [
+     7,
+     0.8888888888888888
+    ],
+    [
+     8,
+     0.7777777777777778
+    ],
+    [
+     9,
+     0.0
+    ],
+    [
+     10,
+     0.4444444444444444
+    ]
+   ],
+   "types": [
+    "int",
+    "double"
+   ]
+  },
+  {
+   "n": 1173,
+   "ansi": true,
+   "sql": "SELECT p AS k, array_sort(collect_list(f)) AS c0 FROM {t} GROUP BY p ORDER BY k NULLS FIRST",
+   "rows": [
+    [
+     null,
+     [
+      -1.0,
+      {
+       "double": "NaN"
+      }
+     ]
+    ],
+    [
+     "a",
+     [
+      -0.0,
+      1.5,
+      3.0
+     ]
+    ],
+    [
+     "b",
+     [
+      -2.5,
+      2.5,
+      1e+20
+     ]
+    ],
+    [
+     "c",
+     [
+      0.1
+     ]
+    ]
+   ],
+   "types": [
+    "string",
+    "array<double>"
+   ]
+  },
+  {
+   "n": 1233,
+   "ansi": true,
+   "sql": "SELECT p AS k, bool_and(d > 0) AS c0 FROM {t} GROUP BY p ORDER BY k NULLS FIRST",
+   "rows": [
+    [
+     null,
+     false
+    ],
+    [
+     "a",
+     false
+    ],
+    [
+     "b",
+     false
+    ],
+    [
+     "c",
+     true
+    ]
+   ],
+   "types": [
+    "string",
+    "boolean"
+   ]
+  },
+  {
+   "n": 1242,
+   "ansi": false,
+   "sql": "SELECT d > 0 AS k, sum(DISTINCT d) AS c0 FROM {t} GROUP BY d > 0 ORDER BY k NULLS FIRST",
+   "rows": [
+    [
+     null,
+     null
+    ],
+    [
+     false,
+     {
+      "decimal": "-7.61"
+     }
+    ],
+    [
+     true,
+     {
+      "decimal": "100000004.58"
+     }
+    ]
+   ],
+   "types": [
+    "boolean",
+    "decimal(20,2)"
+   ]
+  },
+  {
+   "n": 1254,
+   "ansi": false,
+   "sql": "SELECT d > 0 AS k, median(d) AS c0, max(f) AS c1 FROM {t} GROUP BY d > 0 ORDER BY k NULLS FIRST",
+   "rows": [
+    [
+     null,
+     null,
+     null
+    ],
+    [
+     false,
+     -0.255,
+     2.5
+    ],
+    [
+     true,
+     1.25,
+     {
+      "double": "NaN"
+     }
+    ]
+   ],
+   "types": [
+    "boolean",
+    "double",
+    "double"
+   ]
+  },
+  {
+   "n": 1291,
+   "ansi": false,
+   "sql": "SELECT id, sum(g * d) OVER (PARTITION BY CAST(s AS INT) IS NULL ORDER BY CAST(s AS INT) NULLS LAST RANGE BETWEEN 1 PRECEDING AND CURRENT ROW) AS c0, rank() OVER (PARTITION BY p, g ORDER BY CAST(f AS DECIMAL(12,3)) ASC, s DESC NULLS LAST) AS c1 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     {
+      "decimal": "3.75"
+     },
+     1
+    ],
+    [
+     2,
+     {
+      "decimal": "3.28"
+     },
+     1
+    ],
+    [
+     3,
+     null,
+     1
+    ],
+    [
+     4,
+     {
+      "decimal": "99999999.52"
+     },
+     1
+    ],
+    [
+     5,
+     {
+      "decimal": "7.91"
+     },
+     1
+    ],
+    [
+     6,
+     {
+      "decimal": "7.91"
+     },
+     1
+    ],
+    [
+     7,
+     null,
+     1
+    ],
+    [
+     8,
+     {
+      "decimal": "3.28"
+     },
+     1
+    ],
+    [
+     9,
+     {
+      "decimal": "7.91"
+     },
+     2
+    ],
+    [
+     10,
+     {
+      "decimal": "7.91"
+     },
+     1
+    ]
+   ],
+   "types": [
+    "int",
+    "decimal(31,2)",
+    "int"
+   ]
+  },
+  {
+   "n": 1324,
+   "ansi": false,
+   "sql": "SELECT id, lead(g * d, 2) OVER (ORDER BY f ASC NULLS FIRST, id ROWS BETWEEN 2 PRECEDING AND 1 PRECEDING) AS c0, count(CAST(s AS DECIMAL(6,2))) OVER (PARTITION BY CAST(s AS INT) % 2 ORDER BY g % 2 ASC NULLS LAST, d DESC NULLS FIRST, id) AS c1 FROM {t} ORDER BY id",
+   "error": "AnalysisException: Cannot specify window frame for lead function."
+  },
+  {
+   "n": 1359,
+   "ansi": false,
+   "sql": "SELECT id FROM {t} ORDER BY p DESC NULLS LAST, CAST(f AS DECIMAL(12,3)) NULLS FIRST, id LIMIT 4",
+   "rows": [
+    [
+     8
+    ],
+    [
+     4
+    ],
+    [
+     10
+    ],
+    [
+     5
+    ]
+   ],
+   "types": [
+    "int"
+   ]
+  },
+  {
+   "n": 1386,
+   "ansi": true,
+   "sql": "SELECT id, cume_dist() OVER w AS c0 FROM {t} WINDOW w AS (ORDER BY g % 2 ASC NULLS FIRST) ORDER BY id",
+   "rows": [
+    [
+     1,
+     1.0
+    ],
+    [
+     2,
+     1.0
+    ],
+    [
+     3,
+     0.3
+    ],
+    [
+     4,
+     1.0
+    ],
+    [
+     5,
+     0.5
+    ],
+    [
+     6,
+     0.5
+    ],
+    [
+     7,
+     0.3
+    ],
+    [
+     8,
+     1.0
+    ],
+    [
+     9,
+     1.0
+    ],
+    [
+     10,
+     0.3
+    ]
+   ],
+   "types": [
+    "int",
+    "double"
+   ]
+  },
+  {
+   "n": 1392,
+   "ansi": true,
+   "sql": "SELECT id, max(d) OVER (PARTITION BY p, g) AS c0 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     {
+      "decimal": "1.25"
+     }
+    ],
+    [
+     2,
+     {
+      "decimal": "1.25"
+     }
+    ],
+    [
+     3,
+     null
+    ],
+    [
+     4,
+     {
+      "decimal": "99999999.99"
+     }
+    ],
+    [
+     5,
+     {
+      "decimal": "0.00"
+     }
+    ],
+    [
+     6,
+     {
+      "decimal": "3.33"
+     }
+    ],
+    [
+     7,
+     {
+      "decimal": "-7.10"
+     }
+    ],
+    [
+     8,
+     {
+      "decimal": "0.01"
+     }
+    ],
+    [
+     9,
+     {
+      "decimal": "1.25"
+     }
+    ],
+    [
+     10,
+     {
+      "decimal": "-0.01"
+     }
+    ]
+   ],
+   "types": [
+    "int",
+    "decimal(10,2)"
+   ]
+  },
+  {
+   "n": 1394,
+   "ansi": false,
+   "sql": "SELECT id, dense_rank() OVER (PARTITION BY p, g ORDER BY CAST(f AS DECIMAL(12,3)) DESC) AS c0, lag(CAST(d AS DOUBLE)) OVER (ORDER BY CAST(f AS DECIMAL(12,3)), g DESC NULLS FIRST, id ROWS BETWEEN 2 PRECEDING AND 1 PRECEDING) AS c1 FROM {t} ORDER BY id",
+   "error": "AnalysisException: Cannot specify window frame for lag function."
+  },
+  {
+   "n": 1417,
+   "ansi": false,
+   "sql": "SELECT CAST(s AS INT) AS k, min(s) AS c0, count_if(d > 0) AS c1 FROM {t} GROUP BY CAST(s AS INT) ORDER BY k NULLS FIRST",
+   "rows": [
+    [
+     null,
+     "",
+     2
+    ],
+    [
+     -4,
+     "-4",
+     0
+    ],
+    [
+     1,
+     "1",
+     1
+    ],
+    [
+     2,
+     "2",
+     1
+    ],
+    [
+     3,
+     " 3",
+     1
+    ],
+    [
+     10,
+     "10",
+     0
+    ]
+   ],
+   "types": [
+    "int",
+    "string",
+    "bigint"
+   ]
+  },
+  {
+   "n": 1423,
+   "ansi": false,
+   "sql": "SELECT id, nth_value(f, 2) OVER (PARTITION BY CAST(s AS INT) % 2 ORDER BY CAST(s AS INT) NULLS FIRST, CAST(d AS STRING) DESC, id ROWS BETWEEN 2 PRECEDING AND 1 PRECEDING) AS c0, last_value(CAST(s AS DOUBLE)) OVER (ORDER BY p ASC NULLS LAST, CAST(d AS STRING) ASC, id) AS c1 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     null,
+     1.0
+    ],
+    [
+     2,
+     0.1,
+     2.0
+    ],
+    [
+     3,
+     -0.0,
+     10.0
+    ],
+    [
+     4,
+     null,
+     3.0
+    ],
+    [
+     5,
+     3.0,
+     null
+    ],
+    [
+     6,
+     null,
+     null
+    ],
+    [
+     7,
+     null,
+     -4.0
+    ],
+    [
+     8,
+     null,
+     2.5
+    ],
+    [
+     9,
+     null,
+     100.0
+    ],
+    [
+     10,
+     2.5,
+     null
+    ]
+   ],
+   "types": [
+    "int",
+    "double",
+    "double"
+   ]
+  },
+  {
+   "n": 1487,
+   "ansi": false,
+   "sql": "SELECT id, count(CAST(s AS DECIMAL(6,2))) OVER w AS c0 FROM {t} WINDOW w AS (PARTITION BY g % 2 ORDER BY f DESC NULLS FIRST RANGE BETWEEN CURRENT ROW AND 2 FOLLOWING) ORDER BY id",
+   "rows": [
+    [
+     1,
+     3
+    ],
+    [
+     2,
+     1
+    ],
+    [
+     3,
+     1
+    ],
+    [
+     4,
+     1
+    ],
+    [
+     5,
+     0
+    ],
+    [
+     6,
+     0
+    ],
+    [
+     7,
+     1
+    ],
+    [
+     8,
+     2
+    ],
+    [
+     9,
+     2
+    ],
+    [
+     10,
+     0
+    ]
+   ],
+   "types": [
+    "int",
+    "bigint"
+   ]
+  },
+  {
+   "n": 1522,
+   "ansi": true,
+   "sql": "SELECT id, rank() OVER (ORDER BY f DESC) AS c0 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     5
+    ],
+    [
+     2,
+     7
+    ],
+    [
+     3,
+     10
+    ],
+    [
+     4,
+     2
+    ],
+    [
+     5,
+     4
+    ],
+    [
+     6,
+     1
+    ],
+    [
+     7,
+     8
+    ],
+    [
+     8,
+     6
+    ],
+    [
+     9,
+     3
+    ],
+    [
+     10,
+     9
+    ]
+   ],
+   "types": [
+    "int",
+    "int"
+   ]
+  },
+  {
+   "n": 1546,
+   "ansi": true,
+   "sql": "SELECT id, rank() OVER (PARTITION BY CAST(s AS INT) IS NULL ORDER BY g DESC NULLS LAST) AS c0, last_value(CAST(s AS DECIMAL(6,2))) IGNORE NULLS OVER (PARTITION BY p, g ORDER BY g, id ROWS BETWEEN 2 PRECEDING AND 1 PRECEDING) AS c1, last_value(d / 3) OVER (ORDER BY d DESC, id ROWS UNBOUNDED PRECEDING) AS c2 FROM {t} ORDER BY id",
+   "error": "NumberFormatException: [CAST_INVALID_INPUT] The value 'x' of the type \"STRING\" cannot be cast to \"INT\" because it is malformed. Correct the value as per the syntax, or change its target type. Use `try_cast` to tolerate malf"
+  },
+  {
+   "n": 1575,
+   "ansi": false,
+   "sql": "SELECT id, nullif(g, 1) * d AS c0, f = f AS c1 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     {
+      "decimal": "3.75"
+     },
+     true
+    ],
+    [
+     2,
+     null,
+     true
+    ],
+    [
+     3,
+     null,
+     null
+    ],
+    [
+     4,
+     null,
+     true
+    ],
+    [
+     5,
+     {
+      "decimal": "0.00"
+     },
+     true
+    ],
+    [
+     6,
+     {
+      "decimal": "6.66"
+     },
+     true
+    ],
+    [
+     7,
+     null,
+     true
+    ],
+    [
+     8,
+     {
+      "decimal": "0.03"
+     },
+     true
+    ],
+    [
+     9,
+     null,
+     true
+    ],
+    [
+     10,
+     null,
+     true
+    ]
+   ],
+   "types": [
+    "int",
+    "decimal(21,2)",
+    "boolean"
+   ]
+  },
+  {
+   "n": 1585,
+   "ansi": true,
+   "sql": "SELECT id, count(f) OVER (PARTITION BY d > 0 ORDER BY f DESC, g % 2 ASC, id) AS c0, row_number() OVER (PARTITION BY p, g ORDER BY f, d NULLS LAST, id) AS c1, dense_rank() OVER (ORDER BY g DESC) AS c2 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     4,
+     1,
+     1
+    ],
+    [
+     2,
+     2,
+     1,
+     3
+    ],
+    [
+     3,
+     0,
+     1,
+     4
+    ],
+    [
+     4,
+     2,
+     1,
+     3
+    ],
+    [
+     5,
+     1,
+     1,
+     2
+    ],
+    [
+     6,
+     1,
+     1,
+     2
+    ],
+    [
+     7,
+     3,
+     1,
+     4
+    ],
+    [
+     8,
+     5,
+     1,
+     1
+    ],
+    [
+     9,
+     3,
+     2,
+     3
+    ],
+    [
+     10,
+     4,
+     1,
+     4
+    ]
+   ],
+   "types": [
+    "int",
+    "bigint",
+    "int",
+    "int"
+   ]
+  },
+  {
+   "n": 1611,
+   "ansi": false,
+   "sql": "SELECT id FROM {t} ORDER BY p || s ASC, s ASC, id",
+   "rows": [
+    [
+     5
+    ],
+    [
+     7
+    ],
+    [
+     6
+    ],
+    [
+     1
+    ],
+    [
+     3
+    ],
+    [
+     9
+    ],
+    [
+     2
+    ],
+    [
+     10
+    ],
+    [
+     4
+    ],
+    [
+     8
+    ]
+   ],
+   "types": [
+    "int"
+   ]
+  },
+  {
+   "n": 1619,
+   "ansi": false,
+   "sql": "SELECT id, count(*) OVER (PARTITION BY d > 0 ORDER BY CAST(f AS DECIMAL(12,3)) DESC, g, id) AS c0, row_number() OVER (PARTITION BY CAST(s AS INT) % 2 ORDER BY g ASC NULLS LAST, f NULLS FIRST, id) AS c1 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     2,
+     2
+    ],
+    [
+     2,
+     2,
+     1
+    ],
+    [
+     3,
+     1,
+     3
+    ],
+    [
+     4,
+     4,
+     1
+    ],
+    [
+     5,
+     1,
+     2
+    ],
+    [
+     6,
+     5,
+     3
+    ],
+    [
+     7,
+     3,
+     4
+    ],
+    [
+     8,
+     3,
+     2
+    ],
+    [
+     9,
+     1,
+     1
+    ],
+    [
+     10,
+     4,
+     4
+    ]
+   ],
+   "types": [
+    "int",
+    "bigint",
+    "int"
+   ]
+  },
+  {
+   "n": 1630,
+   "ansi": false,
+   "sql": "SELECT id, CAST(f AS DECIMAL(10,3)) AS c0, ceil(d * 10) AS c1 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     {
+      "decimal": "1.500"
+     },
+     {
+      "decimal": "13"
+     }
+    ],
+    [
+     2,
+     {
+      "decimal": "0.000"
+     },
+     {
+      "decimal": "-5"
+     }
+    ],
+    [
+     3,
+     null,
+     null
+    ],
+    [
+     4,
+     null,
+     {
+      "decimal": "1000000000"
+     }
+    ],
+    [
+     5,
+     {
+      "decimal": "2.500"
+     },
+     {
+      "decimal": "0"
+     }
+    ],
+    [
+     6,
+     null,
+     {
+      "decimal": "34"
+     }
+    ],
+    [
+     7,
+     {
+      "decimal": "-1.000"
+     },
+     {
+      "decimal": "-71"
+     }
+    ],
+    [
+     8,
+     {
+      "decimal": "0.100"
+     },
+     {
+      "decimal": "1"
+     }
+    ],
+    [
+     9,
+     {
+      "decimal": "3.000"
+     },
+     {
+      "decimal": "13"
+     }
+    ],
+    [
+     10,
+     {
+      "decimal": "-2.500"
+     },
+     {
+      "decimal": "0"
+     }
+    ]
+   ],
+   "types": [
+    "int",
+    "decimal(10,3)",
+    "decimal(12,0)"
+   ]
+  },
+  {
+   "n": 1642,
+   "ansi": false,
+   "sql": "SELECT id, count(CAST(s AS DOUBLE)) OVER (ORDER BY f ASC, p ASC NULLS FIRST, id ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING) AS c0 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     3
+    ],
+    [
+     2,
+     5
+    ],
+    [
+     3,
+     7
+    ],
+    [
+     4,
+     1
+    ],
+    [
+     5,
+     2
+    ],
+    [
+     6,
+     0
+    ],
+    [
+     7,
+     6
+    ],
+    [
+     8,
+     4
+    ],
+    [
+     9,
+     2
+    ],
+    [
+     10,
+     6
+    ]
+   ],
+   "types": [
+    "int",
+    "bigint"
+   ]
+  },
+  {
+   "n": 1670,
+   "ansi": true,
+   "sql": "SELECT id FROM {t} ORDER BY g % 2 ASC NULLS LAST, g ASC, id LIMIT 3 OFFSET 2",
+   "rows": [
+    [
+     2
+    ],
+    [
+     4
+    ],
+    [
+     9
+    ]
+   ],
+   "types": [
+    "int"
+   ]
+  },
+  {
+   "n": 1692,
+   "ansi": false,
+   "sql": "SELECT id, count(*) OVER w AS c0 FROM {t} WINDOW w AS (PARTITION BY p, g ORDER BY p ASC NULLS FIRST, id) ORDER BY id",
+   "rows": [
+    [
+     1,
+     1
+    ],
+    [
+     2,
+     1
+    ],
+    [
+     3,
+     1
+    ],
+    [
+     4,
+     1
+    ],
+    [
+     5,
+     1
+    ],
+    [
+     6,
+     1
+    ],
+    [
+     7,
+     1
+    ],
+    [
+     8,
+     1
+    ],
+    [
+     9,
+     2
+    ],
+    [
+     10,
+     1
+    ]
+   ],
+   "types": [
+    "int",
+    "bigint"
+   ]
+  },
+  {
+   "n": 1697,
+   "ansi": false,
+   "sql": "SELECT g AS k, sort_array(collect_set(s), false) AS c0, sum(d) AS c1 FROM {t} GROUP BY g ORDER BY k NULLS FIRST",
+   "rows": [
+    [
+     null,
+     [
+      "10",
+      "-4",
+      ""
+     ],
+     {
+      "decimal": "-7.11"
+     }
+    ],
+    [
+     1,
+     [
+      "2",
+      "1e2",
+      " 3"
+     ],
+     {
+      "decimal": "100000000.74"
+     }
+    ],
+    [
+     2,
+     [
+      "x"
+     ],
+     {
+      "decimal": "3.33"
+     }
+    ],
+    [
+     3,
+     [
+      "2.5",
+      "1"
+     ],
+     {
+      "decimal": "1.26"
+     }
+    ]
+   ],
+   "types": [
+    "int",
+    "array<string>",
+    "decimal(20,2)"
+   ]
+  },
+  {
+   "n": 1721,
+   "ansi": true,
+   "sql": "SELECT id, abs(d) AS c0, isnan(f) AS c1 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     {
+      "decimal": "1.25"
+     },
+     false
+    ],
+    [
+     2,
+     {
+      "decimal": "0.50"
+     },
+     false
+    ],
+    [
+     3,
+     null,
+     false
+    ],
+    [
+     4,
+     {
+      "decimal": "99999999.99"
+     },
+     false
+    ],
+    [
+     5,
+     {
+      "decimal": "0.00"
+     },
+     false
+    ],
+    [
+     6,
+     {
+      "decimal": "3.33"
+     },
+     true
+    ],
+    [
+     7,
+     {
+      "decimal": "7.10"
+     },
+     false
+    ],
+    [
+     8,
+     {
+      "decimal": "0.01"
+     },
+     false
+    ],
+    [
+     9,
+     {
+      "decimal": "1.25"
+     },
+     false
+    ],
+    [
+     10,
+     {
+      "decimal": "0.01"
+     },
+     false
+    ]
+   ],
+   "types": [
+    "int",
+    "decimal(10,2)",
+    "boolean"
+   ]
+  },
+  {
+   "n": 1722,
+   "ansi": false,
+   "sql": "SELECT id FROM {t} ORDER BY d NULLS FIRST, id LIMIT 3 OFFSET 2",
+   "rows": [
+    [
+     2
+    ],
+    [
+     10
+    ],
+    [
+     5
+    ]
+   ],
+   "types": [
+    "int"
+   ]
+  },
+  {
+   "n": 1738,
+   "ansi": false,
+   "sql": "SELECT id, avg(CAST(s AS DOUBLE)) OVER (PARTITION BY p ORDER BY p ASC, f DESC, id) AS c0, cume_dist() OVER (PARTITION BY CAST(s AS INT) % 2 ORDER BY d ASC NULLS FIRST, s ASC) AS c1 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     50.5,
+     0.5
+    ],
+    [
+     2,
+     34.333333333333336,
+     0.75
+    ],
+    [
+     3,
+     28.25,
+     0.25
+    ],
+    [
+     4,
+     3.0,
+     1.0
+    ],
+    [
+     5,
+     3.0,
+     0.5
+    ],
+    [
+     6,
+     null,
+     1.0
+    ],
+    [
+     7,
+     -4.0,
+     0.5
+    ],
+    [
+     8,
+     2.5,
+     1.0
+    ],
+    [
+     9,
+     100.0,
+     0.75
+    ],
+    [
+     10,
+     3.0,
+     0.25
+    ]
+   ],
+   "types": [
+    "int",
+    "double",
+    "double"
+   ]
+  },
+  {
+   "n": 1784,
+   "ansi": true,
+   "sql": "SELECT id FROM {t} ORDER BY CAST(f AS DECIMAL(12,3)), id LIMIT 3 OFFSET 2",
+   "error": "Py4JJavaError: An error occurred while calling o8151.collectToPython."
+  },
+  {
+   "n": 1788,
+   "ansi": true,
+   "sql": "SELECT id FROM {t} ORDER BY p ASC, g % 2, id LIMIT 3 OFFSET 2",
+   "rows": [
+    [
+     3
+    ],
+    [
+     1
+    ],
+    [
+     2
+    ]
+   ],
+   "types": [
+    "int"
+   ]
+  },
+  {
+   "n": 1830,
+   "ansi": true,
+   "sql": "SELECT id, lag(f, 1, 0) OVER (PARTITION BY p, g ORDER BY g % 2 DESC, id ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING) AS c0 FROM {t} ORDER BY id",
+   "error": "AnalysisException: Cannot specify window frame for lag function."
+  },
+  {
+   "n": 1838,
+   "ansi": true,
+   "sql": "SELECT id, row_number() OVER (ORDER BY CAST(f AS DECIMAL(12,3)), id) AS c0, ntile(3) OVER (PARTITION BY CAST(s AS INT) % 2 ORDER BY f DESC, id) AS c1 FROM {t} ORDER BY id",
+   "error": "ArithmeticException: [NUMERIC_VALUE_OUT_OF_RANGE] 100000000000000000000 cannot be represented as Decimal(12, 3). If necessary set \"spark.sql.ansi.enabled\" to \"false\" to bypass this error, and return NULL instead."
+  },
+  {
+   "n": 1848,
+   "ansi": true,
+   "sql": "SELECT id, row_number() OVER w AS c0 FROM {t} WINDOW w AS (ORDER BY CAST(d AS STRING) DESC NULLS FIRST, id) ORDER BY id",
+   "rows": [
+    [
+     1,
+     4
+    ],
+    [
+     2,
+     9
+    ],
+    [
+     3,
+     1
+    ],
+    [
+     4,
+     2
+    ],
+    [
+     5,
+     7
+    ],
+    [
+     6,
+     3
+    ],
+    [
+     7,
+     8
+    ],
+    [
+     8,
+     6
+    ],
+    [
+     9,
+     5
+    ],
+    [
+     10,
+     10
+    ]
+   ],
+   "types": [
+    "int",
+    "int"
+   ]
+  },
+  {
+   "n": 1867,
+   "ansi": true,
+   "sql": "SELECT id, percent_rank() OVER w AS c0 FROM {t} WINDOW w AS (ORDER BY p ASC NULLS LAST) ORDER BY id",
+   "rows": [
+    [
+     1,
+     0.0
+    ],
+    [
+     2,
+     0.0
+    ],
+    [
+     3,
+     0.0
+    ],
+    [
+     4,
+     0.4444444444444444
+    ],
+    [
+     5,
+     0.4444444444444444
+    ],
+    [
+     6,
+     0.8888888888888888
+    ],
+    [
+     7,
+     0.8888888888888888
+    ],
+    [
+     8,
+     0.7777777777777778
+    ],
+    [
+     9,
+     0.0
+    ],
+    [
+     10,
+     0.4444444444444444
+    ]
+   ],
+   "types": [
+    "int",
+    "double"
+   ]
+  },
+  {
+   "n": 1868,
+   "ansi": true,
+   "sql": "SELECT id, row_number() OVER w AS c0 FROM {t} WINDOW w AS (ORDER BY g DESC NULLS LAST, id) ORDER BY id",
+   "rows": [
+    [
+     1,
+     1
+    ],
+    [
+     2,
+     5
+    ],
+    [
+     3,
+     8
+    ],
+    [
+     4,
+     6
+    ],
+    [
+     5,
+     3
+    ],
+    [
+     6,
+     4
+    ],
+    [
+     7,
+     9
+    ],
+    [
+     8,
+     2
+    ],
+    [
+     9,
+     7
+    ],
+    [
+     10,
+     10
+    ]
+   ],
+   "types": [
+    "int",
+    "int"
+   ]
+  },
+  {
+   "n": 1869,
+   "ansi": false,
+   "sql": "SELECT id, rank() OVER (PARTITION BY g % 2 ORDER BY CAST(s AS INT) NULLS FIRST) AS c0 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     3,
+     3
+    ],
+    [
+     4,
+     5
+    ],
+    [
+     5,
+     1
+    ],
+    [
+     6,
+     1
+    ],
+    [
+     7,
+     2
+    ],
+    [
+     8,
+     3
+    ],
+    [
+     9,
+     1
+    ],
+    [
+     10,
+     1
+    ]
+   ],
+   "types": [
+    "int",
+    "int"
+   ]
+  },
+  {
+   "n": 1929,
+   "ansi": false,
+   "sql": "SELECT id, d * 1e-3 AS c0, coalesce(d, g, f) AS c1 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     0.00125,
+     1.25
+    ],
+    [
+     2,
+     -0.0005,
+     -0.5
+    ],
+    [
+     3,
+     null,
+     null
+    ],
+    [
+     4,
+     99999.99999,
+     99999999.99
+    ],
+    [
+     5,
+     0.0,
+     0.0
+    ],
+    [
+     6,
+     0.00333,
+     3.33
+    ],
+    [
+     7,
+     -0.0070999999999999995,
+     -7.1
+    ],
+    [
+     8,
+     1e-05,
+     0.01
+    ],
+    [
+     9,
+     0.00125,
+     1.25
+    ],
+    [
+     10,
+     -1e-05,
+     -0.01
+    ]
+   ],
+   "types": [
+    "int",
+    "double",
+    "double"
+   ]
+  },
+  {
+   "n": 1931,
+   "ansi": false,
+   "sql": "SELECT id, last_value(f) OVER w AS c0 FROM {t} WINDOW w AS (ORDER BY d ASC, id ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) ORDER BY id",
+   "rows": [
+    [
+     1,
+     1.5
+    ],
+    [
+     2,
+     -0.0
+    ],
+    [
+     3,
+     null
+    ],
+    [
+     4,
+     1e+20
+    ],
+    [
+     5,
+     2.5
+    ],
+    [
+     6,
+     {
+      "double": "NaN"
+     }
+    ],
+    [
+     7,
+     -1.0
+    ],
+    [
+     8,
+     0.1
+    ],
+    [
+     9,
+     3.0
+    ],
+    [
+     10,
+     -2.5
+    ]
+   ],
+   "types": [
+    "int",
+    "double"
+   ]
+  },
+  {
+   "n": 1946,
+   "ansi": false,
+   "sql": "SELECT id, rank() OVER (PARTITION BY d > 0 ORDER BY f NULLS FIRST, d ASC NULLS FIRST) AS c0, count(*) OVER (PARTITION BY d > 0 ORDER BY d RANGE BETWEEN 1 PRECEDING AND CURRENT ROW) AS c1 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     2,
+     2
+    ],
+    [
+     2,
+     3,
+     1
+    ],
+    [
+     3,
+     1,
+     1
+    ],
+    [
+     4,
+     4,
+     1
+    ],
+    [
+     5,
+     4,
+     3
+    ],
+    [
+     6,
+     5,
+     1
+    ],
+    [
+     7,
+     2,
+     1
+    ],
+    [
+     8,
+     1,
+     1
+    ],
+    [
+     9,
+     3,
+     2
+    ],
+    [
+     10,
+     1,
+     2
+    ]
+   ],
+   "types": [
+    "int",
+    "int",
+    "bigint"
+   ]
+  },
+  {
+   "n": 1948,
+   "ansi": true,
+   "sql": "SELECT g AS k, min(s) AS c0, sum(d) / count(*) AS c1, sum(DISTINCT d) AS c2 FROM {t} GROUP BY g ORDER BY k NULLS FIRST",
+   "rows": [
+    [
+     null,
+     "",
+     {
+      "decimal": "-2.37000000000000000000"
+     },
+     {
+      "decimal": "-7.11"
+     }
+    ],
+    [
+     1,
+     " 3",
+     {
+      "decimal": "33333333.58000000000000000000"
+     },
+     {
+      "decimal": "100000000.74"
+     }
+    ],
+    [
+     2,
+     "x",
+     {
+      "decimal": "1.66500000000000000000"
+     },
+     {
+      "decimal": "3.33"
+     }
+    ],
+    [
+     3,
+     "1",
+     {
+      "decimal": "0.63000000000000000000"
+     },
+     {
+      "decimal": "1.26"
+     }
+    ]
+   ],
+   "types": [
+    "int",
+    "string",
+    "decimal(38,20)",
+    "decimal(20,2)"
+   ]
+  },
+  {
+   "n": 2001,
+   "ansi": true,
+   "sql": "SELECT d > 0 AS k, median(d) AS c0 FROM {t} GROUP BY d > 0 ORDER BY k NULLS FIRST",
+   "rows": [
+    [
+     null,
+     null
+    ],
+    [
+     false,
+     -0.255
+    ],
+    [
+     true,
+     1.25
+    ]
+   ],
+   "types": [
+    "boolean",
+    "double"
+   ]
+  },
+  {
+   "n": 2040,
+   "ansi": false,
+   "sql": "SELECT p AS k, sum(d) / count(*) AS c0, sort_array(collect_list(d)) AS c1, sum(CAST(s AS INT)) AS c2 FROM {t} GROUP BY p ORDER BY k NULLS FIRST",
+   "rows": [
+    [
+     null,
+     {
+      "decimal": "-1.88500000000000000000"
+     },
+     [
+      {
+       "decimal": "-7.10"
+      },
+      {
+       "decimal": "3.33"
+      }
+     ],
+     -4
+    ],
+    [
+     "a",
+     {
+      "decimal": "0.50000000000000000000"
+     },
+     [
+      {
+       "decimal": "-0.50"
+      },
+      {
+       "decimal": "1.25"
+      },
+      {
+       "decimal": "1.25"
+      }
+     ],
+     13
+    ],
+    [
+     "b",
+     {
+      "decimal": "33333333.32666666666666666667"
+     },
+     [
+      {
+       "decimal": "-0.01"
+      },
+      {
+       "decimal": "0.00"
+      },
+      {
+       "decimal": "99999999.99"
+      }
+     ],
+     3
+    ],
+    [
+     "c",
+     {
+      "decimal": "0.01000000000000000000"
+     },
+     [
+      {
+       "decimal": "0.01"
+      }
+     ],
+     2
+    ]
+   ],
+   "types": [
+    "string",
+    "decimal(38,20)",
+    "array<decimal(10,2)>",
+    "bigint"
+   ]
+  },
+  {
+   "n": 2069,
+   "ansi": true,
+   "sql": "SELECT id, rank() OVER (PARTITION BY p ORDER BY g, f ASC) AS c0 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     4
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     3,
+     1
+    ],
+    [
+     4,
+     2
+    ],
+    [
+     5,
+     3
+    ],
+    [
+     6,
+     2
+    ],
+    [
+     7,
+     1
+    ],
+    [
+     8,
+     1
+    ],
+    [
+     9,
+     3
+    ],
+    [
+     10,
+     1
+    ]
+   ],
+   "types": [
+    "int",
+    "int"
+   ]
+  },
+  {
+   "n": 2096,
+   "ansi": false,
+   "sql": "SELECT id, count(*) OVER w AS c0 FROM {t} WINDOW w AS (ORDER BY CAST(f AS DECIMAL(12,3)) ASC NULLS FIRST, id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 FOLLOWING) ORDER BY id",
+   "rows": [
+    [
+     1,
+     9
+    ],
+    [
+     2,
+     7
+    ],
+    [
+     3,
+     2
+    ],
+    [
+     4,
+     3
+    ],
+    [
+     5,
+     10
+    ],
+    [
+     6,
+     4
+    ],
+    [
+     7,
+     6
+    ],
+    [
+     8,
+     8
+    ],
+    [
+     9,
+     10
+    ],
+    [
+     10,
+     5
+    ]
+   ],
+   "types": [
+    "int",
+    "bigint"
+   ]
+  },
+  {
+   "n": 2112,
+   "ansi": true,
+   "sql": "SELECT id, row_number() OVER (ORDER BY f DESC, g NULLS LAST, id) AS c0 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     5
+    ],
+    [
+     2,
+     7
+    ],
+    [
+     3,
+     10
+    ],
+    [
+     4,
+     2
+    ],
+    [
+     5,
+     4
+    ],
+    [
+     6,
+     1
+    ],
+    [
+     7,
+     8
+    ],
+    [
+     8,
+     6
+    ],
+    [
+     9,
+     3
+    ],
+    [
+     10,
+     9
+    ]
+   ],
+   "types": [
+    "int",
+    "int"
+   ]
+  },
+  {
+   "n": 2114,
+   "ansi": true,
+   "sql": "SELECT id, row_number() OVER w AS c0 FROM {t} WINDOW w AS (PARTITION BY g % 2 ORDER BY d ASC NULLS LAST, id) ORDER BY id",
+   "rows": [
+    [
+     1,
+     3
+    ],
+    [
+     2,
+     1
+    ],
+    [
+     3,
+     3
+    ],
+    [
+     4,
+     5
+    ],
+    [
+     5,
+     1
+    ],
+    [
+     6,
+     2
+    ],
+    [
+     7,
+     1
+    ],
+    [
+     8,
+     2
+    ],
+    [
+     9,
+     4
+    ],
+    [
+     10,
+     2
+    ]
+   ],
+   "types": [
+    "int",
+    "int"
+   ]
+  },
+  {
+   "n": 2140,
+   "ansi": false,
+   "sql": "SELECT id, min(CAST(s AS DECIMAL(6,2))) OVER (PARTITION BY CAST(s AS INT) % 2 ORDER BY f ASC NULLS LAST, id) AS c0, rank() OVER (ORDER BY s ASC NULLS FIRST) AS c1, avg(g * d) OVER (PARTITION BY CAST(s AS INT) IS NULL ORDER BY g NULLS FIRST, id ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING) AS c2 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     {
+      "decimal": "1.00"
+     },
+     5,
+     {
+      "decimal": "1.890000"
+     }
+    ],
+    [
+     2,
+     {
+      "decimal": "-4.00"
+     },
+     8,
+     {
+      "decimal": "25000000.817500"
+     }
+    ],
+    [
+     3,
+     {
+      "decimal": "-4.00"
+     },
+     6,
+     {
+      "decimal": "25000000.817500"
+     }
+    ],
+    [
+     4,
+     {
+      "decimal": "1.00"
+     },
+     3,
+     {
+      "decimal": "33333334.590000"
+     }
+    ],
+    [
+     5,
+     null,
+     1,
+     {
+      "decimal": "3.330000"
+     }
+    ],
+    [
+     6,
+     {
+      "decimal": "100.00"
+     },
+     10,
+     {
+      "decimal": "6.660000"
+     }
+    ],
+    [
+     7,
+     {
+      "decimal": "-4.00"
+     },
+     4,
+     {
+      "decimal": "25000000.817500"
+     }
+    ],
+    [
+     8,
+     {
+      "decimal": "-4.00"
+     },
+     9,
+     {
+      "decimal": "0.030000"
+     }
+    ],
+    [
+     9,
+     {
+      "decimal": "100.00"
+     },
+     7,
+     {
+      "decimal": "2.636667"
+     }
+    ],
+    [
+     10,
+     null,
+     2,
+     {
+      "decimal": "2.636667"
+     }
+    ]
+   ],
+   "types": [
+    "int",
+    "decimal(6,2)",
+    "int",
+    "decimal(25,6)"
+   ]
+  },
+  {
+   "n": 2156,
+   "ansi": true,
+   "sql": "SELECT id, rank() OVER w AS c0 FROM {t} WINDOW w AS (PARTITION BY p ORDER BY CAST(d AS STRING) DESC NULLS FIRST, f ASC NULLS FIRST) ORDER BY id",
+   "rows": [
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     4
+    ],
+    [
+     3,
+     1
+    ],
+    [
+     4,
+     1
+    ],
+    [
+     5,
+     2
+    ],
+    [
+     6,
+     1
+    ],
+    [
+     7,
+     2
+    ],
+    [
+     8,
+     1
+    ],
+    [
+     9,
+     3
+    ],
+    [
+     10,
+     3
+    ]
+   ],
+   "types": [
+    "int",
+    "int"
+   ]
+  },
+  {
+   "n": 2168,
+   "ansi": false,
+   "sql": "SELECT id, lead(g, 2) OVER (ORDER BY g % 2 NULLS FIRST, id ROWS UNBOUNDED PRECEDING) AS c0, percent_rank() OVER (PARTITION BY p ORDER BY CAST(f AS DECIMAL(12,3)) NULLS LAST) AS c1 FROM {t} ORDER BY id",
+   "error": "AnalysisException: Cannot specify window frame for lead function."
+  },
+  {
+   "n": 2182,
+   "ansi": false,
+   "sql": "SELECT p AS k, sum(CAST(s AS INT)) AS c0, array_sort(collect_list(f)) AS c1 FROM {t} GROUP BY p ORDER BY k NULLS FIRST",
+   "rows": [
+    [
+     null,
+     -4,
+     [
+      -1.0,
+      {
+       "double": "NaN"
+      }
+     ]
+    ],
+    [
+     "a",
+     13,
+     [
+      -0.0,
+      1.5,
+      3.0
+     ]
+    ],
+    [
+     "b",
+     3,
+     [
+      -2.5,
+      2.5,
+      1e+20
+     ]
+    ],
+    [
+     "c",
+     2,
+     [
+      0.1
+     ]
+    ]
+   ],
+   "types": [
+    "string",
+    "bigint",
+    "array<double>"
+   ]
+  },
+  {
+   "n": 2191,
+   "ansi": false,
+   "sql": "SELECT id FROM {t} ORDER BY p, -f DESC, id",
+   "rows": [
+    [
+     6
+    ],
+    [
+     7
+    ],
+    [
+     2
+    ],
+    [
+     1
+    ],
+    [
+     9
+    ],
+    [
+     3
+    ],
+    [
+     10
+    ],
+    [
+     5
+    ],
+    [
+     4
+    ],
+    [
+     8
+    ]
+   ],
+   "types": [
+    "int"
+   ]
+  },
+  {
+   "n": 2193,
+   "ansi": false,
+   "sql": "SELECT id, dense_rank() OVER w AS c0 FROM {t} WINDOW w AS (PARTITION BY p, g ORDER BY CAST(d AS STRING) NULLS FIRST, g ASC NULLS FIRST) ORDER BY id",
+   "rows": [
+    [
+     1,
+     1
+    ],
+    [
+     2,
+     1
+    ],
+    [
+     3,
+     1
+    ],
+    [
+     4,
+     1
+    ],
+    [
+     5,
+     1
+    ],
+    [
+     6,
+     1
+    ],
+    [
+     7,
+     1
+    ],
+    [
+     8,
+     1
+    ],
+    [
+     9,
+     2
+    ],
+    [
+     10,
+     1
+    ]
+   ],
+   "types": [
+    "int",
+    "int"
+   ]
+  },
+  {
+   "n": 2219,
+   "ansi": false,
+   "sql": "SELECT id, nth_value(CAST(d AS DOUBLE), 2) OVER (PARTITION BY p ORDER BY p DESC NULLS LAST, s NULLS FIRST, id ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING) AS c0, nth_value(f, 2) OVER (PARTITION BY p ORDER BY CAST(f AS DECIMAL(12,3)) NULLS FIRST, f, id) AS c1, min(d) OVER (ORDER BY s DESC NULLS FIRST, CAST(d AS STRING) ASC, id ROWS BETWEEN 2 PRECEDING AND 1 PRECEDING) AS c2 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     null,
+     -0.0,
+     {
+      "decimal": "1.25"
+     }
+    ],
+    [
+     2,
+     null,
+     -0.0,
+     {
+      "decimal": "0.01"
+     }
+    ],
+    [
+     3,
+     1.25,
+     null,
+     {
+      "decimal": "-0.50"
+     }
+    ],
+    [
+     4,
+     null,
+     null,
+     {
+      "decimal": "-7.10"
+     }
+    ],
+    [
+     5,
+     -0.01,
+     -2.5,
+     null
+    ],
+    [
+     6,
+     null,
+     null,
+     {
+      "decimal": "0.00"
+     }
+    ],
+    [
+     7,
+     3.33,
+     -1.0,
+     {
+      "decimal": "1.25"
+     }
+    ],
+    [
+     8,
+     null,
+     null,
+     {
+      "decimal": "0.00"
+     }
+    ],
+    [
+     9,
+     -0.5,
+     -0.0,
+     {
+      "decimal": "-0.50"
+     }
+    ],
+    [
+     10,
+     99999999.99,
+     -2.5,
+     {
+      "decimal": "-7.10"
+     }
+    ]
+   ],
+   "types": [
+    "int",
+    "double",
+    "double",
+    "decimal(10,2)"
+   ]
+  },
+  {
+   "n": 2256,
+   "ansi": true,
+   "sql": "SELECT CAST(s AS INT) AS k, min(s) AS c0 FROM {t} GROUP BY CAST(s AS INT) ORDER BY k NULLS FIRST",
+   "error": "NumberFormatException: [CAST_INVALID_INPUT] The value 'x' of the type \"STRING\" cannot be cast to \"INT\" because it is malformed. Correct the value as per the syntax, or change its target type. Use `try_cast` to tolerate malf"
+  },
+  {
+   "n": 2268,
+   "ansi": false,
+   "sql": "SELECT id, cume_dist() OVER (ORDER BY g % 2 DESC) AS c0 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     0.5
+    ],
+    [
+     2,
+     0.5
+    ],
+    [
+     3,
+     1.0
+    ],
+    [
+     4,
+     0.5
+    ],
+    [
+     5,
+     0.7
+    ],
+    [
+     6,
+     0.7
+    ],
+    [
+     7,
+     1.0
+    ],
+    [
+     8,
+     0.5
+    ],
+    [
+     9,
+     0.5
+    ],
+    [
+     10,
+     1.0
+    ]
+   ],
+   "types": [
+    "int",
+    "double"
+   ]
+  },
+  {
+   "n": 2279,
+   "ansi": false,
+   "sql": "SELECT id, count(d / 3) OVER w AS c0 FROM {t} WINDOW w AS (PARTITION BY p, g) ORDER BY id",
+   "rows": [
+    [
+     1,
+     1
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     3,
+     0
+    ],
+    [
+     4,
+     1
+    ],
+    [
+     5,
+     1
+    ],
+    [
+     6,
+     1
+    ],
+    [
+     7,
+     1
+    ],
+    [
+     8,
+     1
+    ],
+    [
+     9,
+     2
+    ],
+    [
+     10,
+     1
+    ]
+   ],
+   "types": [
+    "int",
+    "bigint"
+   ]
+  },
+  {
+   "n": 2290,
+   "ansi": true,
+   "sql": "SELECT id, avg(d / 3) OVER w AS c0 FROM {t} WINDOW w AS (ORDER BY d NULLS FIRST RANGE BETWEEN 1 PRECEDING AND CURRENT ROW) ORDER BY id",
+   "rows": [
+    [
+     1,
+     {
+      "decimal": "0.4166670000"
+     }
+    ],
+    [
+     2,
+     {
+      "decimal": "-0.1666670000"
+     }
+    ],
+    [
+     3,
+     null
+    ],
+    [
+     4,
+     {
+      "decimal": "33333333.3300000000"
+     }
+    ],
+    [
+     5,
+     {
+      "decimal": "-0.0566666667"
+     }
+    ],
+    [
+     6,
+     {
+      "decimal": "1.1100000000"
+     }
+    ],
+    [
+     7,
+     {
+      "decimal": "-2.3666670000"
+     }
+    ],
+    [
+     8,
+     {
+      "decimal": "-0.0416667500"
+     }
+    ],
+    [
+     9,
+     {
+      "decimal": "0.4166670000"
+     }
+    ],
+    [
+     10,
+     {
+      "decimal": "-0.0850000000"
+     }
+    ]
+   ],
+   "types": [
+    "int",
+    "decimal(18,10)"
+   ]
+  },
+  {
+   "n": 2306,
+   "ansi": true,
+   "sql": "SELECT id, nth_value(d, 2) OVER (ORDER BY f DESC NULLS LAST, d ASC, id ROWS UNBOUNDED PRECEDING) AS c0 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     {
+      "decimal": "99999999.99"
+     }
+    ],
+    [
+     2,
+     {
+      "decimal": "99999999.99"
+     }
+    ],
+    [
+     3,
+     {
+      "decimal": "99999999.99"
+     }
+    ],
+    [
+     4,
+     {
+      "decimal": "99999999.99"
+     }
+    ],
+    [
+     5,
+     {
+      "decimal": "99999999.99"
+     }
+    ],
+    [
+     6,
+     null
+    ],
+    [
+     7,
+     {
+      "decimal": "99999999.99"
+     }
+    ],
+    [
+     8,
+     {
+      "decimal": "99999999.99"
+     }
+    ],
+    [
+     9,
+     {
+      "decimal": "99999999.99"
+     }
+    ],
+    [
+     10,
+     {
+      "decimal": "99999999.99"
+     }
+    ]
+   ],
+   "types": [
+    "int",
+    "decimal(10,2)"
+   ]
+  },
+  {
+   "n": 2330,
+   "ansi": false,
+   "sql": "SELECT d > 0 AS k, bool_and(d > 0) AS c0, max(f) AS c1, percentile_approx(d, 0.5) AS c2 FROM {t} GROUP BY d > 0 ORDER BY k NULLS FIRST",
+   "rows": [
+    [
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     false,
+     false,
+     2.5,
+     {
+      "decimal": "-0.50"
+     }
+    ],
+    [
+     true,
+     true,
+     {
+      "double": "NaN"
+     },
+     {
+      "decimal": "1.25"
+     }
+    ]
+   ],
+   "types": [
+    "boolean",
+    "boolean",
+    "double",
+    "decimal(10,2)"
+   ]
+  },
+  {
+   "n": 2345,
+   "ansi": false,
+   "sql": "SELECT id, lag(d / 3) OVER w AS c0 FROM {t} WINDOW w AS (ORDER BY p ASC, id ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) ORDER BY id",
+   "error": "AnalysisException: Cannot specify window frame for lag function."
+  },
+  {
+   "n": 2347,
+   "ansi": false,
+   "sql": "SELECT id, concat(d, '|', f) AS c0, round(d, 1) AS c1 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     "1.25|1.5",
+     {
+      "decimal": "1.3"
+     }
+    ],
+    [
+     2,
+     "-0.50|-0.0",
+     {
+      "decimal": "-0.5"
+     }
+    ],
+    [
+     3,
+     null,
+     null
+    ],
+    [
+     4,
+     "99999999.99|1.0E20",
+     {
+      "decimal": "100000000.0"
+     }
+    ],
+    [
+     5,
+     "0.00|2.5",
+     {
+      "decimal": "0.0"
+     }
+    ],
+    [
+     6,
+     "3.33|NaN",
+     {
+      "decimal": "3.3"
+     }
+    ],
+    [
+     7,
+     "-7.10|-1.0",
+     {
+      "decimal": "-7.1"
+     }
+    ],
+    [
+     8,
+     "0.01|0.1",
+     {
+      "decimal": "0.0"
+     }
+    ],
+    [
+     9,
+     "1.25|3.0",
+     {
+      "decimal": "1.3"
+     }
+    ],
+    [
+     10,
+     "-0.01|-2.5",
+     {
+      "decimal": "0.0"
+     }
+    ]
+   ],
+   "types": [
+    "int",
+    "string",
+    "decimal(10,1)"
+   ]
+  },
+  {
+   "n": 2352,
+   "ansi": true,
+   "sql": "SELECT id FROM {t} ORDER BY CAST(d AS STRING) ASC NULLS FIRST, f ASC NULLS FIRST, id",
+   "rows": [
+    [
+     3
+    ],
+    [
+     10
+    ],
+    [
+     2
+    ],
+    [
+     7
+    ],
+    [
+     5
+    ],
+    [
+     8
+    ],
+    [
+     1
+    ],
+    [
+     9
+    ],
+    [
+     6
+    ],
+    [
+     4
+    ]
+   ],
+   "types": [
+    "int"
+   ]
+  },
+  {
+   "n": 2353,
+   "ansi": false,
+   "sql": "SELECT g AS k, avg(d) AS c0, stddev(d) AS c1, max(f) AS c2 FROM {t} GROUP BY g ORDER BY k NULLS FIRST",
+   "rows": [
+    [
+     null,
+     {
+      "decimal": "-3.555000"
+     },
+     5.013387078612622,
+     -1.0
+    ],
+    [
+     1,
+     {
+      "decimal": "33333333.580000"
+     },
+     57735026.69668273,
+     1e+20
+    ],
+    [
+     2,
+     {
+      "decimal": "1.665000"
+     },
+     2.3546655813512034,
+     {
+      "double": "NaN"
+     }
+    ],
+    [
+     3,
+     {
+      "decimal": "0.630000"
+     },
+     0.8768124086713189,
+     1.5
+    ]
+   ],
+   "types": [
+    "int",
+    "decimal(14,6)",
+    "double",
+    "double"
+   ]
+  },
+  {
+   "n": 2383,
+   "ansi": false,
+   "sql": "SELECT d > 0 AS k, stddev(d) AS c0, max(f) AS c1 FROM {t} GROUP BY d > 0 ORDER BY k NULLS FIRST",
+   "rows": [
+    [
+     null,
+     null,
+     null
+    ],
+    [
+     false,
+     3.4728506542416513,
+     2.5
+    ],
+    [
+     true,
+     44721358.89259182,
+     {
+      "double": "NaN"
+     }
+    ]
+   ],
+   "types": [
+    "boolean",
+    "double",
+    "double"
+   ]
+  },
+  {
+   "n": 2398,
+   "ansi": false,
+   "sql": "SELECT id, min(d / 3) OVER (ORDER BY f ASC NULLS LAST, id ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS c0 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     {
+      "decimal": "0.003333"
+     }
+    ],
+    [
+     2,
+     {
+      "decimal": "-2.366667"
+     }
+    ],
+    [
+     3,
+     {
+      "decimal": "1.110000"
+     }
+    ],
+    [
+     4,
+     {
+      "decimal": "0.416667"
+     }
+    ],
+    [
+     5,
+     {
+      "decimal": "0.000000"
+     }
+    ],
+    [
+     6,
+     {
+      "decimal": "1.110000"
+     }
+    ],
+    [
+     7,
+     {
+      "decimal": "-2.366667"
+     }
+    ],
+    [
+     8,
+     {
+      "decimal": "-0.166667"
+     }
+    ],
+    [
+     9,
+     {
+      "decimal": "0.000000"
+     }
+    ],
+    [
+     10,
+     {
+      "decimal": "-0.003333"
+     }
+    ]
+   ],
+   "types": [
+    "int",
+    "decimal(14,6)"
+   ]
+  },
+  {
+   "n": 2457,
+   "ansi": true,
+   "sql": "SELECT f AS k, max(f) AS c0 FROM {t} GROUP BY f ORDER BY k NULLS FIRST",
+   "rows": [
+    [
+     null,
+     null
+    ],
+    [
+     -2.5,
+     -2.5
+    ],
+    [
+     -1.0,
+     -1.0
+    ],
+    [
+     0.0,
+     -0.0
+    ],
+    [
+     0.1,
+     0.1
+    ],
+    [
+     1.5,
+     1.5
+    ],
+    [
+     2.5,
+     2.5
+    ],
+    [
+     3.0,
+     3.0
+    ],
+    [
+     1e+20,
+     1e+20
+    ],
+    [
+     {
+      "double": "NaN"
+     },
+     {
+      "double": "NaN"
+     }
+    ]
+   ],
+   "types": [
+    "double",
+    "double"
+   ]
+  },
+  {
+   "n": 2472,
+   "ansi": false,
+   "sql": "SELECT CAST(s AS INT) AS k, count(DISTINCT g) AS c0, stddev(d) AS c1 FROM {t} GROUP BY CAST(s AS INT) ORDER BY k NULLS FIRST",
+   "rows": [
+    [
+     null,
+     2,
+     1.5737720080536866
+    ],
+    [
+     -4,
+     0,
+     null
+    ],
+    [
+     1,
+     1,
+     null
+    ],
+    [
+     2,
+     2,
+     0.36062445840513924
+    ],
+    [
+     3,
+     1,
+     null
+    ],
+    [
+     10,
+     0,
+     null
+    ]
+   ],
+   "types": [
+    "int",
+    "bigint",
+    "double"
+   ]
+  },
+  {
+   "n": 2481,
+   "ansi": false,
+   "sql": "SELECT id, CAST(f AS STRING) || s AS c0, isnan(f) AS c1 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     "1.51",
+     false
+    ],
+    [
+     2,
+     "-0.02",
+     false
+    ],
+    [
+     3,
+     null,
+     false
+    ],
+    [
+     4,
+     "1.0E20 3",
+     false
+    ],
+    [
+     5,
+     null,
+     false
+    ],
+    [
+     6,
+     "NaNx",
+     true
+    ],
+    [
+     7,
+     "-1.0-4",
+     false
+    ],
+    [
+     8,
+     "0.12.5",
+     false
+    ],
+    [
+     9,
+     "3.01e2",
+     false
+    ],
+    [
+     10,
+     "-2.5",
+     false
+    ]
+   ],
+   "types": [
+    "int",
+    "string",
+    "boolean"
+   ]
+  },
+  {
+   "n": 2497,
+   "ansi": true,
+   "sql": "SELECT CAST(s AS INT) AS k, count_if(d > 0) AS c0, avg(CAST(s AS DECIMAL(5,1))) AS c1 FROM {t} GROUP BY CAST(s AS INT) ORDER BY k NULLS FIRST",
+   "error": "NumberFormatException: [CAST_INVALID_INPUT] The value 'x' of the type \"STRING\" cannot be cast to \"INT\" because it is malformed. Correct the value as per the syntax, or change its target type. Use `try_cast` to tolerate malf"
+  },
+  {
+   "n": 2539,
+   "ansi": false,
+   "sql": "SELECT id, sum(g) OVER (PARTITION BY CAST(s AS INT) % 2) AS c0, dense_rank() OVER (PARTITION BY CAST(s AS INT) IS NULL ORDER BY CAST(f AS DECIMAL(12,3)) DESC NULLS FIRST, f NULLS LAST) AS c1, percent_rank() OVER (PARTITION BY p, g ORDER BY f ASC, CAST(s AS INT) ASC NULLS FIRST) AS c2 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     4,
+     3,
+     0.0
+    ],
+    [
+     2,
+     4,
+     5,
+     0.0
+    ],
+    [
+     3,
+     4,
+     2,
+     0.0
+    ],
+    [
+     4,
+     4,
+     1,
+     0.0
+    ],
+    [
+     5,
+     5,
+     3,
+     0.0
+    ],
+    [
+     6,
+     5,
+     1,
+     0.0
+    ],
+    [
+     7,
+     4,
+     6,
+     0.0
+    ],
+    [
+     8,
+     4,
+     4,
+     0.0
+    ],
+    [
+     9,
+     5,
+     2,
+     1.0
+    ],
+    [
+     10,
+     5,
+     4,
+     0.0
+    ]
+   ],
+   "types": [
+    "int",
+    "bigint",
+    "int",
+    "double"
+   ]
+  },
+  {
+   "n": 2563,
+   "ansi": false,
+   "sql": "SELECT id, avg(g) OVER (ORDER BY s ASC, CAST(s AS INT) DESC NULLS LAST, id ROWS BETWEEN 2 PRECEDING AND 1 PRECEDING) AS c0, lag(CAST(f AS DECIMAL(12,3)), 1, 0) OVER (PARTITION BY p, g ORDER BY d DESC NULLS LAST, CAST(d AS STRING) ASC NULLS FIRST, id ROWS UNBOUNDED PRECEDING) AS c1, rank() OVER (PARTITION BY CAST(s AS INT) IS NULL ORDER BY f DESC, CAST(d AS STRING) DESC) AS c2 FROM {t} ORDER BY id",
+   "error": "AnalysisException: Cannot specify window frame for lag function."
+  },
+  {
+   "n": 2590,
+   "ansi": false,
+   "sql": "SELECT d > 0 AS k, avg(d) AS c0, min(s) AS c1 FROM {t} GROUP BY d > 0 ORDER BY k NULLS FIRST",
+   "rows": [
+    [
+     null,
+     null,
+     "10"
+    ],
+    [
+     false,
+     {
+      "decimal": "-1.902500"
+     },
+     ""
+    ],
+    [
+     true,
+     {
+      "decimal": "20000001.166000"
+     },
+     " 3"
+    ]
+   ],
+   "types": [
+    "boolean",
+    "decimal(14,6)",
+    "string"
+   ]
+  },
+  {
+   "n": 2594,
+   "ansi": true,
+   "sql": "SELECT id, rank() OVER w AS c0 FROM {t} WINDOW w AS (PARTITION BY p ORDER BY g DESC, g % 2) ORDER BY id",
+   "rows": [
+    [
+     1,
+     1
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     3,
+     4
+    ],
+    [
+     4,
+     2
+    ],
+    [
+     5,
+     1
+    ],
+    [
+     6,
+     1
+    ],
+    [
+     7,
+     2
+    ],
+    [
+     8,
+     1
+    ],
+    [
+     9,
+     2
+    ],
+    [
+     10,
+     3
+    ]
+   ],
+   "types": [
+    "int",
+    "int"
+   ]
+  },
+  {
+   "n": 2693,
+   "ansi": false,
+   "sql": "SELECT id, ntile(3) OVER (PARTITION BY CAST(s AS INT) % 2 ORDER BY CAST(f AS DECIMAL(12,3)), g % 2 ASC NULLS LAST, id) AS c0 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     3,
+     1
+    ],
+    [
+     4,
+     1
+    ],
+    [
+     5,
+     2
+    ],
+    [
+     6,
+     1
+    ],
+    [
+     7,
+     1
+    ],
+    [
+     8,
+     3
+    ],
+    [
+     9,
+     3
+    ],
+    [
+     10,
+     1
+    ]
+   ],
+   "types": [
+    "int",
+    "int"
+   ]
+  },
+  {
+   "n": 2710,
+   "ansi": true,
+   "sql": "SELECT p AS k, percentile_approx(d, 0.5) AS c0 FROM {t} GROUP BY p ORDER BY k NULLS FIRST",
+   "rows": [
+    [
+     null,
+     {
+      "decimal": "-7.10"
+     }
+    ],
+    [
+     "a",
+     {
+      "decimal": "1.25"
+     }
+    ],
+    [
+     "b",
+     {
+      "decimal": "0.00"
+     }
+    ],
+    [
+     "c",
+     {
+      "decimal": "0.01"
+     }
+    ]
+   ],
+   "types": [
+    "string",
+    "decimal(10,2)"
+   ]
+  },
+  {
+   "n": 2724,
+   "ansi": false,
+   "sql": "SELECT id, row_number() OVER w AS c0 FROM {t} WINDOW w AS (ORDER BY g % 2 ASC, id) ORDER BY id",
+   "rows": [
+    [
+     1,
+     6
+    ],
+    [
+     2,
+     7
+    ],
+    [
+     3,
+     1
+    ],
+    [
+     4,
+     8
+    ],
+    [
+     5,
+     4
+    ],
+    [
+     6,
+     5
+    ],
+    [
+     7,
+     2
+    ],
+    [
+     8,
+     9
+    ],
+    [
+     9,
+     10
+    ],
+    [
+     10,
+     3
+    ]
+   ],
+   "types": [
+    "int",
+    "int"
+   ]
+  },
+  {
+   "n": 2748,
+   "ansi": false,
+   "sql": "SELECT id, lag(CAST(s AS DECIMAL(6,2))) OVER (PARTITION BY CAST(s AS INT) % 2 ORDER BY CAST(s AS INT) ASC, g DESC, id ROWS UNBOUNDED PRECEDING) AS c0, max(g * d) OVER (PARTITION BY p ORDER BY CAST(d AS STRING) NULLS LAST, p ASC, id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 FOLLOWING) AS c1, percent_rank() OVER (PARTITION BY d > 0 ORDER BY s DESC) AS c2 FROM {t} ORDER BY id",
+   "error": "AnalysisException: Cannot specify window frame for lag function."
+  },
+  {
+   "n": 2760,
+   "ansi": false,
+   "sql": "SELECT id, CAST(s AS DOUBLE) AS c0, nullif(g, 1) * d AS c1, coalesce(d, g, f) AS c2 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     1.0,
+     {
+      "decimal": "3.75"
+     },
+     1.25
+    ],
+    [
+     2,
+     2.0,
+     null,
+     -0.5
+    ],
+    [
+     3,
+     10.0,
+     null,
+     null
+    ],
+    [
+     4,
+     3.0,
+     null,
+     99999999.99
+    ],
+    [
+     5,
+     null,
+     {
+      "decimal": "0.00"
+     },
+     0.0
+    ],
+    [
+     6,
+     null,
+     {
+      "decimal": "6.66"
+     },
+     3.33
+    ],
+    [
+     7,
+     -4.0,
+     null,
+     -7.1
+    ],
+    [
+     8,
+     2.5,
+     {
+      "decimal": "0.03"
+     },
+     0.01
+    ],
+    [
+     9,
+     100.0,
+     null,
+     1.25
+    ],
+    [
+     10,
+     null,
+     null,
+     -0.01
+    ]
+   ],
+   "types": [
+    "int",
+    "double",
+    "decimal(21,2)",
+    "double"
+   ]
+  },
+  {
+   "n": 2769,
+   "ansi": false,
+   "sql": "SELECT id, dense_rank() OVER (PARTITION BY d > 0 ORDER BY CAST(s AS INT) DESC) AS c0 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     3
+    ],
+    [
+     2,
+     1
+    ],
+    [
+     3,
+     1
+    ],
+    [
+     4,
+     1
+    ],
+    [
+     5,
+     3
+    ],
+    [
+     6,
+     4
+    ],
+    [
+     7,
+     2
+    ],
+    [
+     8,
+     2
+    ],
+    [
+     9,
+     4
+    ],
+    [
+     10,
+     3
+    ]
+   ],
+   "types": [
+    "int",
+    "int"
+   ]
+  },
+  {
+   "n": 2807,
+   "ansi": false,
+   "sql": "SELECT g AS k, sum(DISTINCT d) AS c0, median(d) AS c1 FROM {t} GROUP BY g ORDER BY k NULLS FIRST",
+   "rows": [
+    [
+     null,
+     {
+      "decimal": "-7.11"
+     },
+     -3.5549999999999997
+    ],
+    [
+     1,
+     {
+      "decimal": "100000000.74"
+     },
+     1.25
+    ],
+    [
+     2,
+     {
+      "decimal": "3.33"
+     },
+     1.665
+    ],
+    [
+     3,
+     {
+      "decimal": "1.26"
+     },
+     0.63
+    ]
+   ],
+   "types": [
+    "int",
+    "decimal(20,2)",
+    "double"
+   ]
+  },
+  {
+   "n": 2862,
+   "ansi": true,
+   "sql": "SELECT id, count(f) OVER w AS c0 FROM {t} WINDOW w AS (PARTITION BY g % 2 ORDER BY CAST(d AS STRING) DESC NULLS FIRST, id) ORDER BY id",
+   "rows": [
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     5
+    ],
+    [
+     3,
+     0
+    ],
+    [
+     4,
+     1
+    ],
+    [
+     5,
+     2
+    ],
+    [
+     6,
+     1
+    ],
+    [
+     7,
+     1
+    ],
+    [
+     8,
+     4
+    ],
+    [
+     9,
+     3
+    ],
+    [
+     10,
+     2
+    ]
+   ],
+   "types": [
+    "int",
+    "bigint"
+   ]
+  },
+  {
+   "n": 2863,
+   "ansi": true,
+   "sql": "SELECT f AS k, avg(d) AS c0, sum(d) / count(*) AS c1 FROM {t} GROUP BY f ORDER BY k NULLS FIRST",
+   "rows": [
+    [
+     null,
+     null,
+     null
+    ],
+    [
+     -2.5,
+     {
+      "decimal": "-0.010000"
+     },
+     {
+      "decimal": "-0.01000000000000000000"
+     }
+    ],
+    [
+     -1.0,
+     {
+      "decimal": "-7.100000"
+     },
+     {
+      "decimal": "-7.10000000000000000000"
+     }
+    ],
+    [
+     0.0,
+     {
+      "decimal": "-0.500000"
+     },
+     {
+      "decimal": "-0.50000000000000000000"
+     }
+    ],
+    [
+     0.1,
+     {
+      "decimal": "0.010000"
+     },
+     {
+      "decimal": "0.01000000000000000000"
+     }
+    ],
+    [
+     1.5,
+     {
+      "decimal": "1.250000"
+     },
+     {
+      "decimal": "1.25000000000000000000"
+     }
+    ],
+    [
+     2.5,
+     {
+      "decimal": "0.000000"
+     },
+     {
+      "decimal": "0E-20"
+     }
+    ],
+    [
+     3.0,
+     {
+      "decimal": "1.250000"
+     },
+     {
+      "decimal": "1.25000000000000000000"
+     }
+    ],
+    [
+     1e+20,
+     {
+      "decimal": "99999999.990000"
+     },
+     {
+      "decimal": "99999999.99000000000000000000"
+     }
+    ],
+    [
+     {
+      "double": "NaN"
+     },
+     {
+      "decimal": "3.330000"
+     },
+     {
+      "decimal": "3.33000000000000000000"
+     }
+    ]
+   ],
+   "types": [
+    "double",
+    "decimal(14,6)",
+    "decimal(38,20)"
+   ]
+  },
+  {
+   "n": 2865,
+   "ansi": false,
+   "sql": "SELECT p AS k, sum(DISTINCT d) AS c0 FROM {t} GROUP BY p ORDER BY k NULLS FIRST",
+   "rows": [
+    [
+     null,
+     {
+      "decimal": "-3.77"
+     }
+    ],
+    [
+     "a",
+     {
+      "decimal": "0.75"
+     }
+    ],
+    [
+     "b",
+     {
+      "decimal": "99999999.98"
+     }
+    ],
+    [
+     "c",
+     {
+      "decimal": "0.01"
+     }
+    ]
+   ],
+   "types": [
+    "string",
+    "decimal(20,2)"
+   ]
+  },
+  {
+   "n": 2907,
+   "ansi": true,
+   "sql": "SELECT f AS k, median(d) AS c0 FROM {t} GROUP BY f ORDER BY k NULLS FIRST",
+   "rows": [
+    [
+     null,
+     null
+    ],
+    [
+     -2.5,
+     -0.01
+    ],
+    [
+     -1.0,
+     -7.1
+    ],
+    [
+     0.0,
+     -0.5
+    ],
+    [
+     0.1,
+     0.01
+    ],
+    [
+     1.5,
+     1.25
+    ],
+    [
+     2.5,
+     0.0
+    ],
+    [
+     3.0,
+     1.25
+    ],
+    [
+     1e+20,
+     99999999.99
+    ],
+    [
+     {
+      "double": "NaN"
+     },
+     3.33
+    ]
+   ],
+   "types": [
+    "double",
+    "double"
+   ]
+  },
+  {
+   "n": 2931,
+   "ansi": false,
+   "sql": "SELECT f AS k, percentile_approx(d, 0.5) AS c0 FROM {t} GROUP BY f ORDER BY k NULLS FIRST",
+   "rows": [
+    [
+     null,
+     null
+    ],
+    [
+     -2.5,
+     {
+      "decimal": "-0.01"
+     }
+    ],
+    [
+     -1.0,
+     {
+      "decimal": "-7.10"
+     }
+    ],
+    [
+     0.0,
+     {
+      "decimal": "-0.50"
+     }
+    ],
+    [
+     0.1,
+     {
+      "decimal": "0.01"
+     }
+    ],
+    [
+     1.5,
+     {
+      "decimal": "1.25"
+     }
+    ],
+    [
+     2.5,
+     {
+      "decimal": "0.00"
+     }
+    ],
+    [
+     3.0,
+     {
+      "decimal": "1.25"
+     }
+    ],
+    [
+     1e+20,
+     {
+      "decimal": "99999999.99"
+     }
+    ],
+    [
+     {
+      "double": "NaN"
+     },
+     {
+      "decimal": "3.33"
+     }
+    ]
+   ],
+   "types": [
+    "double",
+    "decimal(10,2)"
+   ]
+  },
+  {
+   "n": 2932,
+   "ansi": false,
+   "sql": "SELECT id, CAST(f AS STRING) || s AS c0, CAST(g AS DECIMAL(3,1)) / 7 AS c1, CAST(f AS BIGINT) AS c2 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     "1.51",
+     {
+      "decimal": "0.428571"
+     },
+     1
+    ],
+    [
+     2,
+     "-0.02",
+     {
+      "decimal": "0.142857"
+     },
+     0
+    ],
+    [
+     3,
+     null,
+     null,
+     null
+    ],
+    [
+     4,
+     "1.0E20 3",
+     {
+      "decimal": "0.142857"
+     },
+     9223372036854775807
+    ],
+    [
+     5,
+     null,
+     {
+      "decimal": "0.285714"
+     },
+     2
+    ],
+    [
+     6,
+     "NaNx",
+     {
+      "decimal": "0.285714"
+     },
+     0
+    ],
+    [
+     7,
+     "-1.0-4",
+     null,
+     -1
+    ],
+    [
+     8,
+     "0.12.5",
+     {
+      "decimal": "0.428571"
+     },
+     0
+    ],
+    [
+     9,
+     "3.01e2",
+     {
+      "decimal": "0.142857"
+     },
+     3
+    ],
+    [
+     10,
+     "-2.5",
+     null,
+     -2
+    ]
+   ],
+   "types": [
+    "int",
+    "string",
+    "decimal(8,6)",
+    "bigint"
+   ]
+  },
+  {
+   "n": 2935,
+   "ansi": false,
+   "sql": "SELECT p AS k, median(d) AS c0, stddev(d) AS c1 FROM {t} GROUP BY p ORDER BY k NULLS FIRST",
+   "rows": [
+    [
+     null,
+     -1.8849999999999998,
+     7.375123727775691
+    ],
+    [
+     "a",
+     1.25,
+     1.0103629710818451
+    ],
+    [
+     "b",
+     0.0,
+     57735026.91607582
+    ],
+    [
+     "c",
+     0.01,
+     null
+    ]
+   ],
+   "types": [
+    "string",
+    "double",
+    "double"
+   ]
+  },
+  {
+   "n": 2954,
+   "ansi": false,
+   "sql": "SELECT id, percent_rank() OVER (PARTITION BY CAST(s AS INT) % 2 ORDER BY p DESC) AS c0, row_number() OVER (ORDER BY g % 2, id) AS c1 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     1.0,
+     6
+    ],
+    [
+     2,
+     0.3333333333333333,
+     7
+    ],
+    [
+     3,
+     0.3333333333333333,
+     1
+    ],
+    [
+     4,
+     0.0,
+     8
+    ],
+    [
+     5,
+     0.0,
+     4
+    ],
+    [
+     6,
+     1.0,
+     5
+    ],
+    [
+     7,
+     1.0,
+     2
+    ],
+    [
+     8,
+     0.0,
+     9
+    ],
+    [
+     9,
+     0.6666666666666666,
+     10
+    ],
+    [
+     10,
+     0.0,
+     3
+    ]
+   ],
+   "types": [
+    "int",
+    "double",
+    "int"
+   ]
+  },
+  {
+   "n": 2958,
+   "ansi": true,
+   "sql": "SELECT id, lag(d, 1, 0) OVER (PARTITION BY p, g ORDER BY f DESC NULLS LAST, s, id) AS c0 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     {
+      "decimal": "0.00"
+     }
+    ],
+    [
+     2,
+     {
+      "decimal": "1.25"
+     }
+    ],
+    [
+     3,
+     {
+      "decimal": "0.00"
+     }
+    ],
+    [
+     4,
+     {
+      "decimal": "0.00"
+     }
+    ],
+    [
+     5,
+     {
+      "decimal": "0.00"
+     }
+    ],
+    [
+     6,
+     {
+      "decimal": "0.00"
+     }
+    ],
+    [
+     7,
+     {
+      "decimal": "0.00"
+     }
+    ],
+    [
+     8,
+     {
+      "decimal": "0.00"
+     }
+    ],
+    [
+     9,
+     {
+      "decimal": "0.00"
+     }
+    ],
+    [
+     10,
+     {
+      "decimal": "0.00"
+     }
+    ]
+   ],
+   "types": [
+    "int",
+    "decimal(10,2)"
+   ]
+  },
+  {
+   "n": 2968,
+   "ansi": true,
+   "sql": "SELECT d > 0 AS k, bool_and(d > 0) AS c0, sum(d) AS c1 FROM {t} GROUP BY d > 0 ORDER BY k NULLS FIRST",
+   "rows": [
+    [
+     null,
+     null,
+     null
+    ],
+    [
+     false,
+     false,
+     {
+      "decimal": "-7.61"
+     }
+    ],
+    [
+     true,
+     true,
+     {
+      "decimal": "100000005.83"
+     }
+    ]
+   ],
+   "types": [
+    "boolean",
+    "boolean",
+    "decimal(20,2)"
+   ]
+  },
+  {
+   "n": 2981,
+   "ansi": false,
+   "sql": "SELECT id, g / 2 AS c0, CAST(s AS INT) AS c1, CAST(f AS INT) AS c2 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     1.5,
+     1,
+     1
+    ],
+    [
+     2,
+     0.5,
+     2,
+     0
+    ],
+    [
+     3,
+     null,
+     10,
+     null
+    ],
+    [
+     4,
+     0.5,
+     3,
+     2147483647
+    ],
+    [
+     5,
+     1.0,
+     null,
+     2
+    ],
+    [
+     6,
+     1.0,
+     null,
+     0
+    ],
+    [
+     7,
+     null,
+     -4,
+     -1
+    ],
+    [
+     8,
+     1.5,
+     2,
+     0
+    ],
+    [
+     9,
+     0.5,
+     null,
+     3
+    ],
+    [
+     10,
+     null,
+     null,
+     -2
+    ]
+   ],
+   "types": [
+    "int",
+    "double",
+    "int",
+    "int"
+   ]
+  },
+  {
+   "n": 2990,
+   "ansi": true,
+   "sql": "SELECT id, f = f AS c0 FROM {t} ORDER BY id",
+   "rows": [
+    [
+     1,
+     true
+    ],
+    [
+     2,
+     true
+    ],
+    [
+     3,
+     null
+    ],
+    [
+     4,
+     true
+    ],
+    [
+     5,
+     true
+    ],
+    [
+     6,
+     true
+    ],
+    [
+     7,
+     true
+    ],
+    [
+     8,
+     true
+    ],
+    [
+     9,
+     true
+    ],
+    [
+     10,
+     true
+    ]
+   ],
+   "types": [
+    "int",
+    "boolean"
+   ]
+  }
+ ]
+}

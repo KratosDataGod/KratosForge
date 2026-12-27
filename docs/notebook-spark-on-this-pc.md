@@ -49,6 +49,24 @@ groups by column names, so add an expression as a column with `withColumn` first
 PC is one partition. They run in the notebook's process, and the output is held in memory before it
 becomes a DataFrame, so a function that turns a large table into a larger one needs the memory for it.
 
+## Functions from `pyspark.sql.functions`
+
+Each of these `F.` functions runs the Spark SQL function of the same name, as a `spark.sql` cell on this PC does
+(WR-1051), so each gives Spark's values, types and column names, checked against Apache Spark 3.5.3 and 4.0.1:
+`create_map`, `named_struct`, `map_keys`, `map_values`, `map_entries`, `map_from_arrays`, `map_from_entries`,
+`map_contains_key`, `str_to_map`, `array_except`, `typeof`, `make_date`, `make_timestamp_ntz`,
+`date_from_unix_date`, `dateadd`, `to_unix_timestamp`, `current_timezone`, `try_add`, `try_subtract`,
+`try_multiply`, `try_divide`, `try_sum`, `try_avg`, `try_element_at`, `try_to_number`, `to_number`, `to_char`,
+`to_varchar`, `position`, `replace`, `overlay`, `regexp_instr`, `elt`, `url_encode`, `url_decode`, `sha`, `decode`,
+`soundex`, `rlike`, `parse_url`, `json_array_length`, `json_object_keys`, `pmod`, `hypot`, `acosh`, `asinh`, `atanh`,
+`cosh`, `sinh`, `tanh`, `sec`, `csc`, `expm1`, `rint`, `toDegrees`, `toRadians`, `negate`, `bitwise_not`,
+`bitwiseNOT`, `bit_count`, `bit_get`, `getbit`, `bit_length`, `width_bucket`, `approx_percentile` and the
+`regr_` aggregates. A column argument takes a Column or a column name, as in PySpark; give a value with
+`F.lit(...)`. `xpath` and its typed forms, `reflect` and `java_method` stop with the reason their SQL function
+gives on this PC. A window or aggregate argument that a function reads more than once (`hypot(c, c)`,
+`width_bucket`) is written out at each place, so nesting such calls a few levels deep stops by name. Add the
+inner column first with `withColumn`, then pass its name.
+
 ## DataFrame methods
 
 `freqItems` (and `df.stat.freqItems`) lists, for each column, the values in at least `support` of the
@@ -92,7 +110,7 @@ isn't read back as written, so such a pattern gives NULL; keep quoted text to wo
 `first(x, true)` in SQL, in a window too) skip NULLs, as in Spark. `slice(arr, start, length)` takes a length and counts a
 negative start from the end, and `add_months` returns a date, as in Spark. `slice` refuses index 0 and a negative
 length with Spark's error, and `add_months` reads text as a date (text that isn't a date gives NULL).
-`element_at` refuses an array's index 0, and `months_between` counts the time of day and rounds to 8 digits
+`element_at` refuses an array's index 0, and `months_between` counts the time of day in whole seconds and rounds to 8 digits
 (unless `roundOff` is false), as in Spark. An empty `struct<>` isn't supported here,
 since DuckDB can't store a struct with no fields; give it at least one. `NOT NULL` on a field inside a struct
 is accepted in SQL but not checked, since DuckDB has no such constraint. In SQL, a selected `add_months`,
@@ -164,7 +182,7 @@ Temp views work as in Spark: `createTempView` refuses a name a view already has 
 `spark.catalog.dropTempView` and `dropGlobalTempView` say whether they dropped one, and a global temp view
 (`createGlobalTempView`) is read as `global_temp.name` in `spark.sql` and `spark.table`. Text functions take numbers,
 booleans and dates as Spark's implicit cast writes them: `upper(14)` is `'14'` and a double reads as Java writes it
-(`1.0E20`), in the DataFrame API and Spark SQL; a binary, array, map or struct argument is refused by name.
+(`1.0E20`), in the DataFrame API and Spark SQL; a binary, array, map, struct or interval argument is refused by name.
 `spark.createDataFrame(["a"], "string")`, or with a type such as `IntegerType()`, makes one column named `value`.
 
 `drop` works as Spark's: a name drops every column called that (`drop("a.b.c")` drops the column named `a.b.c`), and a

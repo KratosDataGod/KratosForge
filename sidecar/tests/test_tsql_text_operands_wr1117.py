@@ -78,6 +78,12 @@ def test_null_with_a_number_is_left_alone(engine):
     assert rows(engine, "SELECT NULL * 2, 2 - NULL") == [[None, None]]
 
 
+@pytest.mark.parametrize("sql", ["SELECT NULL * '3'", "SELECT '3' * NULL", "SELECT NULL / '3'", "SELECT '3' - NULL",
+                                 "SELECT NULL % s FROM dbo.t WHERE id = 1"])
+def test_null_with_text_is_null(engine, sql):
+    assert rows(engine, sql) == [[None]]
+
+
 @pytest.mark.parametrize("sql, want", [
     ("SELECT 100.0 * (d - CASE WHEN id = 1 THEN CAST(3000000000 AS BIGINT) ELSE d2 END) FROM dbo.t WHERE id = 1",
      [["-299999998765.0000"]]),

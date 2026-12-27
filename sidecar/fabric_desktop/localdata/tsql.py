@@ -2430,9 +2430,14 @@ def _text_operand(node: exp.Expression, info: exp.Expression) -> None:
     ``'2.5'`` there is T-SQL's conversion error. DuckDB had no such operator for text (a Binder Error), or divided
     as real numbers. The converted side is typed as the number, for the rewrites around it."""
     a, b = info.this.type, info.expression.type
+    for side, other in (("this", "expression"), ("expression", "this")):
+        if _null(node.args[other]) and _is(info.args[side].type, _TEXT):
+            # NULL is an int in T-SQL, so NULL * '3' is NULL (DuckDB couldn't choose a * for NULL and text)
+            node.set(other, exp.cast(exp.null(), "INT"))
+            _text_as_number(node, side, exp.DataType.build("INT"))
+            return
     for side, text, number in (("this", a, b), ("expression", b, a)):
-        if _is(text, _TEXT) and _is(number, _NUMBERS) and not _null(node.args[side]):
-            assert number is not None
+        if number is not None and _is(text, _TEXT) and _is(number, _NUMBERS) and not _null(node.args[side]):
             other = node.args["expression" if side == "this" else "this"]
             if number.this not in _INTEGERS - {exp.DataType.Type.BIT} and number.this not in _FLOATS \
                     or _written_decimal(other):  # sqlglot types 7.0 as a float; T-SQL's is a decimal

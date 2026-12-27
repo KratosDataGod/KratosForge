@@ -34,8 +34,9 @@
       "name": "Warehouse",
       "thread": "Build full warehouse development experience",
       "workstream": "fabric",
-      "blocks": [{"first": "WR-200", "last": "WR-269"}, {"first": "WR-700", "last": "WR-749"}, {"first": "WR-790", "last": "WR-809"}],
-      "next": "WR-798"
+      "blocks": [{"first": "WR-200", "last": "WR-269"}, {"first": "WR-700", "last": "WR-749"}, {"first": "WR-790", "last": "WR-809"}, {"first": "WR-1320", "last": "WR-1329"}],
+      "next": "WR-1323",
+      "note": "WR-1320 to WR-1329 granted by the Orchestrator 2026-12-27 for fuzz round 8: WR-1320 a date or time cast to a number, WR-1321 a date or time compared with a number, WR-1322 a float too big for a real."
     },
     {
       "key": "warehouse-b",

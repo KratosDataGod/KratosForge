@@ -62,6 +62,28 @@ _COLUMN_CAST = re.compile(r"^Conversion Error: Type (?:U?INT\d+|DECIMAL\(\d+,\d+
 _TEXT_TO = re.compile(r"""^Conversion Error: Could not convert string (?P<q>["'])(?P<value>.*)(?P=q) to """
                       r"(?P<kind>INT32|INT64|INT16|UINT8|DECIMAL\(\d+,\d+\)|DOUBLE|FLOAT)"
                       r"(?: when casting from source column \S+)?$")  # WR-738: a column's text too
+# WR-1322: a float too big for a real (CAST(1e39 AS REAL)) is T-SQL's overflow, 8115
+_REAL_RANGE = re.compile(r"^Conversion Error: Type DOUBLE with value \S+ can't be cast because the value is out of "
+                         r"range for the destination type FLOAT(?: when casting from source column \S+)?$")
+# WR-1320: a date and time cast to a number; WR-1321: a date and time compared with a number. DuckDB has neither.
+_TIME_TO_NUMBER = re.compile(r"^Conversion Error: Unimplemented type for cast \((?:TIMESTAMP(?:_MS|_S|_NS)?|DATE|TIME)"
+                             r" -> (?:DOUBLE|FLOAT|INTEGER|BIGINT|SMALLINT|TINYINT|DECIMAL\(\d+,\d+\))\)")
+_TIME_TO_NUMBER_TEXT = (_REFUSED + "a CAST of a date or time to a number isn't mapped yet. T-SQL gives a datetime's "
+                        "days since 1900-01-01 and refuses a date, datetime2 or time (Msg 529). Use DATEDIFF from "
+                        "'1900-01-01' instead.")
+_TIME_AND_NUMBER = re.compile(r"^Binder Error: Cannot compare values of type (?:TIMESTAMP(?:_MS|_S|_NS)?|DATE|TIME) "
+                              r"and type (?:INTEGER|BIGINT|SMALLINT|TINYINT|DOUBLE|FLOAT|DECIMAL\(\d+,\d+\))"
+                              r"(?:_LITERAL)?|^Binder Error: Cannot compare values of type (?:INTEGER|BIGINT|SMALLINT|"
+                              r"TINYINT|DOUBLE|FLOAT|DECIMAL\(\d+,\d+\))(?:_LITERAL)? and type "
+                              r"(?:TIMESTAMP(?:_MS|_S|_NS)?|DATE|TIME)\b")
+_TIME_AND_NUMBER_TEXT = (_REFUSED + "a date or time compared with a number isn't mapped yet. T-SQL refuses it for a "
+                         "date, datetime2 or time (Msg 206, operand type clash) and reads the number as days since "
+                         "1900-01-01 for a datetime. Compare with a date written as text, such as '20240101'.")
+_NUMBER_TO_TIME = re.compile(r"^Conversion Error: Unimplemented type for cast \((?:DOUBLE|FLOAT|INTEGER|BIGINT|SMALLINT|"
+                             r"TINYINT|DECIMAL\(\d+,\d+\)) -> (?:TIMESTAMP(?:_MS|_S|_NS)?|DATE|TIME)\)")
+_NUMBER_TO_TIME_TEXT = (_REFUSED + "a number used as a date or time isn't mapped yet. T-SQL refuses it for a date, "
+                        "datetime2 or time (Msg 206 or 529) and reads the number as days since 1900-01-01 for a "
+                        "datetime. Write the date as text, such as '20240101'.")
 _A_NUMBER = re.compile(r"^\s*[+-]?(?:\d+\.?\d*|\.\d+)\s*$")
 _DATE_TIME = re.compile(r"^Conversion Error: (?:invalid (?:date|time|timestamp) field format|"
                         r"(?P<range>(?:date|time|timestamp) field value out of range)): \"")
@@ -198,6 +220,14 @@ def _arithmetic(first: str, sql: str) -> str | None:
         return overflow.format(_ABS_KINDS[found["value"]])
     if found := _COLUMN_CAST.match(first):
         return overflow.format(_INTEGERS[found["kind"]])
+    if _REAL_RANGE.fullmatch(first):
+        return overflow.format("real")
+    if _TIME_TO_NUMBER.match(first):
+        return _TIME_TO_NUMBER_TEXT
+    if _TIME_AND_NUMBER.match(first):
+        return _TIME_AND_NUMBER_TEXT
+    if _NUMBER_TO_TIME.match(first):
+        return _NUMBER_TO_TIME_TEXT
     if found := _TEXT_TO.fullmatch(first):
         kind, value = found["kind"], found["value"]
         if kind in _INTEGERS:

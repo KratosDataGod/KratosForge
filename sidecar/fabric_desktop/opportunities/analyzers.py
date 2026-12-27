@@ -884,5 +884,96 @@ def _overlap(w: dict[str, Any], hits: list[tuple[dt.datetime, dt.datetime, bool]
                                                "between them, and that isn't measured yet."))
 
 
+# ---- 5 full loads that could be incremental: a scheduled Copy that reads a whole table every run (OE-024)
+
+QUERY_KEYS = ("sqlReaderQuery", "query", "oracleReaderQuery", "sqlReaderStoredProcedureName")
+TABLE_KEYS = ("table", "tableName")
+_WHERE = re.compile(r"(?i)\bwhere\b")
+_TRUNCATE = re.compile(r"(?i)\b(truncate|delete)\b")
+
+
+def _whole_read(src: dict[str, Any]) -> str | None:
+    """How a Copy source reads a whole table, or None when it filters, uses an expression (often a
+    watermark) or isn't a table or query at all (files, APIs: what they read isn't known here)."""
+    if "@" in _sig(src):
+        return None  # an expression decides what's read at run time
+    queries = [k for k in QUERY_KEYS if src.get(k)]
+    if queries:
+        if queries[0] == "sqlReaderStoredProcedureName":
+            return None  # what a stored procedure reads isn't known from the definition
+        q = src[queries[0]]
+        if not isinstance(q, str):
+            return None
+        bare = _SQL_QUOTED.sub("''", _SQL_COMMENT.sub(" ", q))
+        return None if _WHERE.search(bare) else f"its query has no WHERE: {_SPACE.sub(' ', q.strip())[:120]}"
+    tp = ((src.get("datasetSettings") or {}).get("typeProperties") or {})
+    table = next((tp[k] for k in TABLE_KEYS if isinstance(tp.get(k), str) and tp[k]), None)
+    if table is None:
+        return None
+    schema = tp.get("schema")
+    return f"it reads table {schema + '.' if isinstance(schema, str) and schema else ''}{table} whole"
+
+
+def full_loads(workloads: list[dict[str, Any]], ctx: Context) -> list[dict[str, Any]]:
+    """A pipeline that runs on a schedule with a Copy activity reading a whole database table every run
+    (no query, or a query with no WHERE and no expression) into a table it doesn't overwrite (a Copy
+    that overwrites is OE-FULL-REFRESH). Small lookup tables are often loaded whole on purpose, and row
+    counts aren't read, so confidence stays low."""
+    out = []
+    for w in workloads:
+        if w["type"] != "DataPipeline" or w["definition"] != "read" or not w["runs"]["read"] or not w["runs"]["scheduled"]:
+            continue
+        found = []
+        for a in _copies(w):
+            src, sink = a["type_properties"].get("source"), a["type_properties"].get("sink")
+            if not isinstance(src, dict) or not isinstance(sink, dict):
+                continue
+            if str(sink.get("tableActionOption") or "").lower() == "overwrite":
+                continue
+            how = _whole_read(src)
+            if how:
+                found.append((a, how, sink))
+        if found:
+            out.append(_full_load(w, found, ctx))
+    return out
+
+
+def _full_load(w: dict[str, Any], found: list[tuple[dict[str, Any], str, dict[str, Any]]], ctx: Context) -> dict[str, Any]:
+    ev = []
+    for a, how, sink in found:
+        text = f"Copy activity {a['name']} runs on every scheduled run, and {how}"
+        pre = sink.get("preCopyScript")
+        if isinstance(pre, str) and _TRUNCATE.search(pre):
+            text += ". Its sink empties the table first, so each run reloads every row"
+        elif str(sink.get("tableActionOption") or "").lower() == "append" or not sink.get("tableActionOption"):
+            text += ". Its sink appends, so check that the table isn't getting the same rows again on every run"
+        ev.append(model.evidence("whole_table_read", text, "pipeline definition", activity=a["name"], path=a["path"],
+                                 action=sink.get("tableActionOption")))
+    ev += _run_evidence([w])
+    many = len(found) > 1
+    return model.make(
+        rule="OE-FULL-LOAD", category="full_refresh", action="optimize_in_place",
+        title=f"{w['name']} reads whole tables on every scheduled run",
+        artifacts=[model.artifact(w, "change")],
+        current=(f"{w['name']} ran {_times(w['runs']['scheduled'])} on a schedule in the last {w['runs']['days']} days, "
+                 + (f"and {len(found)} of its Copy activities read a whole table each time." if many else
+                    f"and its Copy activity {found[0][0]['name']} reads a whole table each time.")),
+        problem="Rows that haven't changed are read from the source and moved again on every run.",
+        evidence=ev,
+        recommendation=("Copy only what changed since the last run: filter the query on a change column (a modified "
+                        "time or an increasing key) and keep the last value as a watermark."),
+        alternatives=["Keep the full load if the table is small or has no reliable change column, and record why."],
+        effort="medium", risk="medium", confidence="low",
+        validation=["Check the source table has a reliable change column, and how many rows it has.",
+                    "Run the incremental copy beside the full one and compare the target tables before switching.",
+                    "Measure both runs' time and CU to record the real saving."],
+        rollback="Put the full-load query back in the Copy activity; a full load rebuilds the table.",
+        source="pipeline copy analyzer (OE-024)", next_step=_open([w], "Open the pipeline"),
+        affects=[w["item_id"]],
+        impact=impact.avoidable([w], ctx.usage, ctx.now, price=ctx.price,
+                                partial_reason="How much an incremental copy saves depends on how much of the table "
+                                               "changes between runs, and that isn't measured yet."))
+
+
 ANALYZERS = (duplicate_notebooks, near_duplicate_notebooks, repeated_copies, full_refreshes, notebooks_run_twice,
-             slow_code, overlapping_runs)
+             slow_code, overlapping_runs, full_loads)

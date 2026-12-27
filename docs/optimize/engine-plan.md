@@ -82,7 +82,7 @@ Phase 3, performance
 - OE-021 SQL: repeated queries and heavy scans from warehouse query insights (where monitoring is on), SQ rules.
 - OE-022 X-ray Delta findings into the opportunity shape (no duplicate scanning).
 - OE-023 BPA and Direct Lake results into opportunities.
-- OE-024 full loads that could be incremental: Copy activities without a watermark, dataflow full refresh.
+- OE-024 full loads that could be incremental: Copy activities without a watermark, dataflow full refresh. Started: a scheduled Copy that reads a whole table every run (OE-FULL-LOAD); dataflow full refresh still to do.
 
 Phase 4, local execution
 - OE-030 six placement classes for every notebook (advisor + proof.check compatibility).

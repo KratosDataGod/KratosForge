@@ -1,6 +1,7 @@
 """Notebook files in the formats Fabric, Databricks and Jupyter tools write, both ways.
 
-Export (``export_text``): Jupyter .ipynb with or without the outputs shown on screen; .py source in
+Export (``export_text``): Jupyter .ipynb with or without the outputs shown on screen; a Fabric Spark
+notebook (.ipynb) that needs nothing from KratosForge (``to_fabric_ipynb``); .py source in
 Fabric's Git format (``# Fabric notebook source``, ``# CELL ********************``) or Databricks'
 (``# Databricks notebook source``, ``# COMMAND ----------``); and a static HTML page of the cells
 and their outputs, every text escaped and no script in it.
@@ -32,8 +33,9 @@ from typing import Any
 
 from .notebook import breakpoints_meta, check_notebook_name, from_ipynb, ipynb_cell_problem, other_cell_type_note, to_ipynb
 
-FORMATS = ("ipynb", "ipynb_outputs", "fabric_py", "databricks_py", "html")
-EXTENSIONS = {"ipynb": ".ipynb", "ipynb_outputs": ".ipynb", "fabric_py": ".py", "databricks_py": ".py", "html": ".html"}
+FORMATS = ("ipynb", "ipynb_outputs", "fabric_ipynb", "fabric_py", "databricks_py", "html")
+EXTENSIONS = {"ipynb": ".ipynb", "ipynb_outputs": ".ipynb", "fabric_ipynb": ".ipynb", "fabric_py": ".py",
+              "databricks_py": ".py", "html": ".html"}
 
 MAX_TEXT = 32 * 1024 * 1024      # a source file or .ipynb to import
 MAX_DBC = 64 * 1024 * 1024       # a .dbc archive, as given
@@ -452,11 +454,37 @@ def to_html(name: str, cells: list[dict[str, Any]], report: str | None = None) -
     return "\n".join(out) + "\n"
 
 
+def to_fabric_ipynb(cells: list[dict[str, Any]], lakehouse: dict[str, Any] | None = None) -> str:
+    """The notebook as a Fabric Spark notebook that needs nothing from KratosForge: Spark and notebookutils only.
+
+    Unlike Publish (fabric_run.fabric_ipynb), no setup cell is added, so a cell that imports the fabric_desktop
+    module stops the export. The cells are the notebook's own, with what Fabric reads differently written as
+    Fabric's: Databricks cell headers (``%sql`` to ``%%sql``), and ``df = %sql ...`` or a later cell's ``_sqldf``
+    as ``spark.sql`` calls."""
+    from . import magics
+    from .fabric_run import fabric_sql_magics, uses_local_module  # fabric_run imports the notebook module too
+
+    local = [n for n, c in enumerate((c for c in cells if c.get("type") != "markdown"), 1) if uses_local_module([c])]
+    if local:
+        which = (f"code cell {local[0]} imports" if len(local) == 1
+                 else "code cells " + ", ".join(map(str, local[:-1])) + f" and {local[-1]} import")
+        raise ValueError(f"The notebook wasn't exported as a Fabric notebook (Spark only), because {which} "
+                         "fabric_desktop, which runs in Fabric only with the setup cell Publish adds. Read and "
+                         "write tables there with Spark (spark.read.table, df.write.saveAsTable), or publish the notebook.")
+    nb = to_ipynb(fabric_sql_magics([magics.fabric_cell(c) for c in cells], spark=True), lakehouse)
+    nb["metadata"].pop("fabric_desktop", None)  # KratosForge's own: which engine and workspace it ran with here
+    nb["metadata"]["kernel_info"] = {"name": "synapse_pyspark"}
+    nb["metadata"]["language_info"] = {"name": "python"}
+    return json.dumps(nb, indent=1) + "\n"
+
+
 def export_text(fmt: str, name: str, cells: list[dict[str, Any]], lakehouse: dict[str, Any] | None = None) -> str:
     if fmt not in FORMATS:
         raise ValueError(f"format is one of {', '.join(FORMATS)}")
     if fmt in ("ipynb", "ipynb_outputs"):
         return to_ipynb_text(cells, fmt == "ipynb_outputs", lakehouse)
+    if fmt == "fabric_ipynb":
+        return to_fabric_ipynb(cells, lakehouse)
     if fmt == "fabric_py":
         return to_fabric_py(cells, lakehouse)
     if fmt == "databricks_py":

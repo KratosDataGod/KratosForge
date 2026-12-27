@@ -37,6 +37,20 @@ with a date. Built commands start as `unverified` until a reviewer verifies them
 Where the current interface couldn't be checked, the record says `inferred`, or the command is left out,
 rather than guessed.
 
+## Native menus (Preview)
+
+Under the Fabric, Databricks or Snowflake skin, the Create page also shows that platform's own New menu,
+in its words and order: New item in Fabric, + New in Databricks and Add New in Snowflake. It is drawn
+from this inventory.
+
+- A command KratosForge has runs from the menu. A mark beside it says how far it goes: Partly supported,
+  Not yet verified, or Needs a connection. Select the mark to read what that means for the command.
+- A command KratosForge doesn't have yet is greyed out. It stays reachable with Tab; select it to read
+  that it isn't in KratosForge yet, with a link to the platform's own page about it. Press Esc to close.
+- A command only KratosForge has carries the wolf-and-forge mark.
+
+Turn it on in Settings > Preview features > Native menus for the platform skins.
+
 ## Scorecard
 
 Each number is kept apart: a greyed-out command counts as placed, never as working, and a built but

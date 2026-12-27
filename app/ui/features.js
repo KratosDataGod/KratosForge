@@ -57,6 +57,7 @@ function railItem(f) {
 // Features not yet tried on a live Fabric tenant. Each loses its tag once it has been.
 const PREVIEW_FEATURES = {
   skins: "Skins",
+  nativeMenus: "Native menus for the platform skins",
   fabricRun: "Run in Fabric",
   schedules: "Schedules",
   sideBySide: "Side by side",

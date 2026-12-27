@@ -1139,6 +1139,7 @@ function renderCreate() {
       btn("New lakehouse", "lakehouse", () => newLakehouse(), "tool hero-outline")] }) : null;
   setView(h("div", { class: hero ? "page living-head" : "page" },
     hero || h("h1", {}, "Create"), pageIntro("Items you create here run on this PC and store their data in OneLake. ", learnMore("create")),
+    typeof nativeNewMenu === "function" ? nativeNewMenu() : null,
     h("h2", {}, "Data engineering"),
     h("div", { class: "tiles" },
       tile("notebook", "Notebook", "Explore, transform and write Delta tables with Python", newNotebook),

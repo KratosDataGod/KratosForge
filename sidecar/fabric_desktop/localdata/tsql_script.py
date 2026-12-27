@@ -81,7 +81,7 @@ _PRINT_MOST = 8000  # PRINT shows at most 8,000 bytes of varchar (4,000 characte
 _MESSAGES_MOST = 1000
 _MESSAGES_BYTES = 1_000_000
 _MESSAGES_CUT = ("The local engine keeps the first 1,000 PRINT and RAISERROR messages of a run, up to 1 MB, so "
-                 "{n} later ones weren't kept. A Fabric Warehouse sends them all.")
+                 "{n} later {one} kept. A Fabric Warehouse sends them all.")
 # IF, WHILE, BEGIN ... END and TRY ... CATCH nested deeper than this are refused before anything runs, well inside
 # Python's own recursion limit.
 _NESTING_MOST = 200
@@ -1245,7 +1245,8 @@ class _Run:
             except TsqlError as exc:
                 raise self.stopped(exc.shown, self.failed_at) from None
         if self.dropped:
-            self.notes.append(_MESSAGES_CUT.format(n=f"{self.dropped:,}"))
+            self.notes.append(_MESSAGES_CUT.format(n=f"{self.dropped:,}",
+                                                   one="one wasn't" if self.dropped == 1 else "ones weren't"))
         return Outcome(self.result, self.messages, list(dict.fromkeys(self.notes)), self.runs)
 
     def say(self, text: str) -> None:
@@ -1310,9 +1311,10 @@ class _Run:
                 exc = caught
                 del self.caught[depth:]
                 if exc.number is None:
-                    self.notes.append("ERROR_NUMBER(), ERROR_SEVERITY() and ERROR_STATE() were NULL in a CATCH "
-                                      "block, because the local engine has no SQL Server number for the error it "
-                                      f"caught: {exc.text}")
+                    note = ("ERROR_NUMBER(), ERROR_SEVERITY() and ERROR_STATE() were NULL in a CATCH block, because "
+                            f"the local engine has no SQL Server number for the error it caught: {exc.text}")
+                    if note not in self.notes:  # once, however many times a loop catches it
+                        self.notes.append(note)
                 self.caught.append(exc)
                 self.count = 0
                 try:

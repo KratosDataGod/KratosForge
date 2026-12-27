@@ -83,3 +83,24 @@ def test_raiserror_messages_share_the_cap(engine):
 def test_a_short_script_has_no_note(engine):
     out = run(engine, "PRINT 'a'")
     assert out["messages"] == ["a"] and not any("weren't kept" in n for n in notes(out))
+
+
+def test_one_dropped_message_is_named_in_the_singular(engine):
+    out = run(engine, "DECLARE @i INT = 0; WHILE @i < 1001 BEGIN SET @i += 1; PRINT @i END")
+    assert any("so 1 later one wasn't kept." in n for n in notes(out))
+
+
+def test_a_loop_that_catches_the_same_unnumbered_error_keeps_one_note(engine, monkeypatch):
+    kept = []
+    real = ts._Run.run
+
+    def spy(self):
+        out = real(self)
+        kept.append(list(self.notes))
+        return out
+
+    monkeypatch.setattr(ts._Run, "run", spy)
+    out = run(engine, "DECLARE @i INT = 0; WHILE @i < 50 BEGIN SET @i += 1; "
+                      "BEGIN TRY SELECT REGEXP_LIKE('a', '(') END TRY BEGIN CATCH SELECT ERROR_NUMBER() END CATCH END")
+    assert [list(r) for r in out["rows"]] == [[None]]
+    assert sum("were NULL in a CATCH block" in n for n in kept[0]) == 1  # not once a pass

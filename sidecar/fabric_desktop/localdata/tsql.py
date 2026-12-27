@@ -58,8 +58,8 @@ from sqlglot.helper import seq_get
 from sqlglot.tokens import Token, TokenType
 
 from ..sql import KfDuckDB, duckdb_sql
-from . import (tsql_arity, tsql_ctes, tsql_dates, tsql_format, tsql_hints, tsql_math, tsql_merge, tsql_offsets, tsql_parts,
-               tsql_precision, tsql_routines, tsql_shapes, tsql_tables, tsql_types, tsql_windows)
+from . import (tsql_arity, tsql_ctes, tsql_dates, tsql_format, tsql_hints, tsql_json_modify, tsql_math, tsql_merge,
+               tsql_offsets, tsql_parts, tsql_precision, tsql_routines, tsql_shapes, tsql_tables, tsql_types, tsql_windows)
 from .. import sql_dialects, tsql_clone
 
 _GO = re.compile(r"^[ \t]*GO[ \t]*(?:--[^\n]*)?\r?$", re.IGNORECASE | re.MULTILINE)
@@ -244,6 +244,7 @@ def _one(batch: str, tree: exp.Expression, columns: dict[str, dict[str, dict[str
     _top_in_a_change(tree)  # WR-748: before any rewrite reads the TOP as a table
     _refuse(tree)
     tsql_merge.check(tree, columns)  # WR-244: MERGE's clauses as a warehouse takes them
+    tsql_json_modify.rewrite(tree)  # WR-1033: before N'' text and JSON_QUERY are rewritten
     notes += _collations(tree)
     _replicate_inputs(tree)  # WR-235: before N'' text and CONVERT's (MAX) are rewritten
     _national_text(tree)
@@ -4284,7 +4285,7 @@ _NOT_CARRIED = frozenset("""
     FORMATMESSAGE FULLTEXTCATALOGPROPERTY FULLTEXTSERVICEPROPERTY GET_FILESTREAM_TRANSACTION_CONTEXT GETANSINULL
     HAS_DBACCESS HAS_PERMS_BY_NAME HASHBYTES HOST_ID HOST_NAME IDENT_CURRENT IDENT_INCR IDENT_SEED INDEX_COL
     INDEXKEY_PROPERTY INDEXPROPERTY IS_MEMBER IS_OBJECTSIGNED IS_ROLEMEMBER IS_SRVROLEMEMBER
-    JARO_WINKLER_DISTANCE JARO_WINKLER_SIMILARITY JSON_MODIFY JSON_PATH_EXISTS KEY_GUID KEY_ID KEY_NAME LEFT_SHIFT
+    JARO_WINKLER_DISTANCE JARO_WINKLER_SIMILARITY JSON_PATH_EXISTS KEY_GUID KEY_ID KEY_NAME LEFT_SHIFT
     LOGINPROPERTY MIN_ACTIVE_ROWVERSION NEWSEQUENTIALID OBJECT_DEFINITION OBJECT_NAME OBJECT_SCHEMA_NAME OBJECTPROPERTY
     OBJECTPROPERTYEX ORIGINAL_DB_NAME ORIGINAL_LOGIN PERMISSIONS PWDCOMPARE PWDENCRYPT RIGHT_SHIFT ROWCOUNT_BIG
     SCHEMA_ID SCOPE_IDENTITY SERVERPROPERTY SESSION_CONTEXT SESSIONPROPERTY SIGNBYASYMKEY SIGNBYCERT

@@ -21,9 +21,9 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 
 | Status | Functions |
 | --- | ---: |
-| Runs | 144 |
+| Runs | 145 |
 | Differs | 0 |
-| Refused | 23 |
+| Refused | 22 |
 | Fails | 0 |
 | Not checked | 11 |
 | **All** | **178** |
@@ -125,7 +125,7 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 
 | Function | Status | Note |
 | --- | --- | --- |
-| `CAST` | Runs | 72 value checks |
+| `CAST` | Runs | 74 value checks |
 | `CONVERT` | Runs | 42 value checks |
 | `PARSE` | Runs | 1 value check |
 | `TRY_CAST` | Runs | 3 value checks |
@@ -189,10 +189,10 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | --- | --- | --- | --- |
 | `ISJSON` | Runs |  | 2 value checks |
 | `JSON_ARRAY` | Runs |  | 1 value check |
-| `JSON_MODIFY` | Refused | `SELECT JSON_MODIFY('{"a": 1}', '$.a', 2)` | JSON_MODIFY isn't mapped yet. |
+| `JSON_MODIFY` | Runs |  | 16 value checks |
 | `JSON_OBJECT` | Runs |  | 1 value check |
-| `JSON_QUERY` | Runs |  | 2 value checks |
-| `JSON_VALUE` | Runs |  | 2 value checks |
+| `JSON_QUERY` | Runs |  | 3 value checks |
+| `JSON_VALUE` | Runs |  | 4 value checks |
 | `OPENJSON` | Refused | `SELECT [key], value FROM OPENJSON('{"a": 1}')` | OPENJSON isn't mapped yet. JSON_VALUE and JSON_QUERY read one value or object from JSON text. |
 
 ## Other

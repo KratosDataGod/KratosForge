@@ -28,19 +28,19 @@ const FINDINGS = [
     description: "Set IsKey on the primary key column.", url: "" },
   { severity: "Info", category: "Maintenance", rule: "Add descriptions", object_type: "Table", object: "'FactSales'",
     description: "Visible objects should have a description.", url: "" }];
-const last = (requestId, findings = FINDINGS) => ({ request_id: requestId, checked_at: new Date().toISOString(), package: "semantic-link-labs",
-  version: "0.17.1", no_tables: false, counts: { Error: 1, Warning: 1, Info: 1 }, findings });
-const status = (requestId, findings) => ({ model: "SM_Gold", model_id: "m1", env: "test", workspace_id: "ws", workspace_name: "Sales Test",
-  version: "0.17.1", last: last(requestId, findings), running: null, failed: null });
+const last = (requestId, findings = FINDINGS, extra = {}) => ({ request_id: requestId, checked_at: new Date().toISOString(), package: "semantic-link-labs",
+  version: "0.17.1", no_tables: false, counts: { Error: 1, Warning: 1, Info: 1 }, findings, ...extra });
+const status = (requestId, findings, extra) => ({ model: "SM_Gold", model_id: "m1", env: "test", workspace_id: "ws", workspace_name: "Sales Test",
+  version: "0.17.1", last: last(requestId, findings, extra), running: null, failed: null });
 
 const apps = [];
 // Each test opens the app with its own mocks and its own check id, so what one test shared doesn't show in the next.
-async function open({ requestId, findings, optimize = CONNECTED, preview = () => WOULD, share = () => ({ ...WOULD, shared: 2, queued: 0 }) }) {
+async function open({ requestId, findings, lastExtra, optimize = CONNECTED, preview = () => WOULD, share = () => ({ ...WOULD, shared: 2, queued: 0 }) }) {
   const calls = [];
   const app = await openApp({ mocks: { meta_model_plan: () => PLAN,
     meta_model_ossie_models: () => ({ env: "test", models: [{ id: "m1", name: "SM_Gold" }] }),
     meta_model_directlake_setup: () => ({ env: "test", sku: "F32", capacity_sku: "F32", skus: ["F32"] }),
-    model_bpa_status: () => status(requestId, findings),
+    model_bpa_status: () => status(requestId, findings, lastExtra),
     optimize_status: () => optimize,
     model_bpa_share_preview: (p) => { calls.push(["preview", p]); return preview(p); },
     model_bpa_share: (p) => { calls.push(["share", p]); return share(p); } } });
@@ -174,4 +174,23 @@ test("a check with Info findings only shows Share off with a reason, and a check
   const clean = await open({ requestId: "bpa-share-9", findings: [] });
   assert.equal(await clean.button.count(), 0);
   assert.equal(await clean.line.count(), 0);
+});
+
+// WR-1271: a rule that failed inside semantic-link-labs is named under the findings, so a short list isn't read as a pass.
+test("rules the check couldn't evaluate are named under the tiles", { skip }, async () => {
+  const VIEWS = "Avoid using views when using Direct Lake mode";
+  const { app, card } = await open({ requestId: "bpa-share-not-evaluated", findings: [],
+    lastExtra: { counts: { Error: 0, Warning: 0, Info: 0 },
+      not_evaluated: [{ rule: VIEWS, error: "ValueError: cannot call `vectorize` on size 0 inputs unless `otypes` is set" }] } });
+  const note = card.locator(".bpa-not-evaluated");
+  assert.equal(await note.locator("p").textContent(), "1 rule couldn't be checked on this model, so it isn't in the findings:");
+  assert.equal(await note.locator("li").textContent(), `${VIEWS} (ValueError: cannot call \`vectorize\` on size 0 inputs unless \`otypes\` is set)`);
+  assert.equal((await card.locator(".pass-box").textContent()).trim(), "No other rule found anything.");
+  assert.deepStrictEqual(app.errors, []);
+  await shot(app.page, "bpa-not-evaluated");
+});
+
+test("a check where every rule ran shows no not-evaluated note", { skip }, async () => {
+  const { card } = await open({ requestId: "bpa-share-all-evaluated", lastExtra: { not_evaluated: [] } });
+  assert.equal(await card.locator(".bpa-not-evaluated").count(), 0);
 });

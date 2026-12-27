@@ -10,6 +10,7 @@ const { playwright, openApp, startupReads, axeSource, axeFindings } = require(".
 
 let app;
 const skip = !playwright && "Playwright is not installed";
+const noAxe = skip || (!axeSource && "axe-core is not installed");  // the cases that run axe
 const page = () => app.page;
 const RULE = { baseline: 20, minimum: 10, spreads: 3, floor: 0.1, text: "Usual is the median rows written by the last 20 loads." };
 
@@ -125,7 +126,7 @@ test("an acknowledged alert shows as acknowledged, with no actions", { skip }, a
   assert.match(tiles[2], /^Can't tell/);
 });
 
-test("Watch a table... offers only tables not watched yet", { skip }, async () => {
+test("Watch a table... offers only tables not watched yet", { skip: noAxe }, async () => {
   await rows();
   await page().locator(".page.monitor .dh-panel button", { hasText: "Watch a table..." }).click();
   const options = await page().locator(".dialog select option").allTextContents();
@@ -151,7 +152,7 @@ test("an empty list and an engine error each show a plain message", { skip }, as
   }
 });
 
-test("a list started again says so, and a table gone from the project says why", { skip }, async () => {
+test("a list started again says so, and a table gone from the project says why", { skip: noAxe }, async () => {
   mode = "reset";
   try {
     await open();

@@ -257,6 +257,7 @@ def test_cancel_ends_a_running_command():
     # poll(-1) answers at once, so poll until the cancel lands: on a busy runner that takes a moment.
     while (snap := k.poll(-1))["status"] == "running" and time.monotonic() - started < 6:
         time.sleep(0.05)
+    # wall clock: waits on a shell process
     assert snap["status"] == "cancelled" and time.monotonic() - started < 6
 
 

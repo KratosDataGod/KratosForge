@@ -15,6 +15,7 @@ from fabric_desktop.meta.project import Layer
 from fabric_desktop.notebookutils_local import Host, build
 from fabric_desktop.service import Service
 from test_fabric_api import Resp, client
+from tests.module_time import own_time
 
 
 @pytest.fixture
@@ -373,7 +374,7 @@ def _adding(svc, monkeypatch, answers):
             raise a
         return a
     monkeypatch.setattr(estate_service.http_session, "session", lambda: types.SimpleNamespace(post=post))
-    monkeypatch.setattr(retrying.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, retrying), "sleep", lambda s: None)
     svc._auth = types.SimpleNamespace(_token=lambda scopes: "tok")
     return sent
 

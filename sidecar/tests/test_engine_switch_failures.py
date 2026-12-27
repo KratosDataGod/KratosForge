@@ -47,14 +47,18 @@ def sql(code):
     return CellRequest(code, "sql")
 
 
-OK = auth.confirmed("fake-remote", "wh-1", "chris")
+def ok():
+    """A fresh approval for each switch. One built when the file is imported
+    runs out after its 60 minutes, which a long CI job can pass before these
+    tests run."""
+    return auth.confirmed("fake-remote", "wh-1", "chris")
 
 
 def test_a_session_that_cant_open_leaves_the_old_one_running(manager):
     s1 = manager.switch("nb", "local-duckdb")
     manager.execute("nb", sql("CREATE TABLE t AS SELECT 7 AS x"))
     with pytest.raises(DatabricksAuthError, match="couldn't give a token"):
-        manager.switch("nb", "fake-remote", decision="close", target="wh-1", authorization=OK)
+        manager.switch("nb", "fake-remote", decision="close", target="wh-1", authorization=ok())
     assert manager.engine_of("nb") == "local-duckdb" and manager.session("nb") is s1 and not s1.closed
     assert manager.execute("nb", sql("SELECT x FROM t")).outputs[0]["rows"] == [[7]]
 
@@ -77,7 +81,7 @@ def test_a_local_switch_that_cant_open_keeps_the_old_one_too(monkeypatch):
 def test_switching_closes_the_old_session_once_the_new_one_is_open(manager):
     manager.remote.fail = False
     s1 = manager.switch("nb", "local-duckdb")
-    s2 = manager.switch("nb", "fake-remote", decision="close", target="wh-1", authorization=OK)
+    s2 = manager.switch("nb", "fake-remote", decision="close", target="wh-1", authorization=ok())
     assert s1.closed and not s2.closed and manager.engine_of("nb") == "fake-remote"
     assert manager.open_sessions() == [{"notebook": "nb", "engine": "fake-remote", "active": True}]
 
@@ -85,13 +89,13 @@ def test_switching_closes_the_old_session_once_the_new_one_is_open(manager):
 def test_a_kept_session_stays_kept_when_the_new_one_cant_open(manager):
     s1 = manager.switch("nb", "local-duckdb")
     with pytest.raises(DatabricksAuthError):
-        manager.switch("nb", "fake-remote", decision="keep", target="wh-1", authorization=OK)
+        manager.switch("nb", "fake-remote", decision="keep", target="wh-1", authorization=ok())
     assert manager.session("nb") is s1 and not s1.closed
 
 
 def test_a_first_session_that_cant_open_leaves_no_engine(manager):
     with pytest.raises(DatabricksAuthError):
-        manager.switch("nb", "fake-remote", target="wh-1", authorization=OK)
+        manager.switch("nb", "fake-remote", target="wh-1", authorization=ok())
     assert manager.engine_of("nb") is None and manager.open_sessions() == []
     with pytest.raises(Unsupported, match="Pick an engine"):
         manager.execute("nb", sql("SELECT 1"))
@@ -127,7 +131,7 @@ def test_a_switch_that_happened_isnt_reported_as_failed_when_the_old_close_fails
     manager.switch("nb", "local-duckdb")
     manager._notebooks["nb"].sessions["local-duckdb"] = stuck = _Stuck()
     with caplog.at_level("WARNING", logger="fabric_desktop.engines.sessions"):
-        s2 = manager.switch("nb", "fake-remote", decision="close", target="wh-1", authorization=OK)
+        s2 = manager.switch("nb", "fake-remote", decision="close", target="wh-1", authorization=ok())
     assert stuck.close_calls == 1 and manager.session("nb") is s2 and manager.engine_of("nb") == "fake-remote"
     assert "Closing a local-duckdb session failed (RuntimeError): worker wouldn't stop" in caplog.text
 
@@ -165,7 +169,7 @@ def test_a_close_failure_is_logged_on_one_line(manager, caplog):
 
 def test_a_remote_session_that_couldnt_close_is_noted_once_for_the_person(manager):
     manager.remote.fail = False
-    manager.switch("nb", "fake-remote", target="wh-1", authorization=OK)
+    manager.switch("nb", "fake-remote", target="wh-1", authorization=ok())
     manager._notebooks["nb"].sessions["fake-remote"] = _Stuck()
     manager.switch("nb", "local-duckdb", decision="close")
     assert manager.engine_of("nb") == "local-duckdb"

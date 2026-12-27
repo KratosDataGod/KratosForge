@@ -110,10 +110,10 @@ def test_sqldf_reads_an_unclosed_quote_in_linear_time(quote):
 
     from fabric_desktop import notebook
     text = "SELECT 1 " + (quote + "\\") * 50_000  # an unclosed quote ending in a backslash, 100 KB
-    started = time.perf_counter()
+    started = time.thread_time()
     assert notebook._with_sqldf(text + " _sqldf", {"_sqldf": object()}) == text + " _sqldf"
     assert notebook._SQLDF.sub(lambda m: "X" if m["name"] else m.group(0), text + " _sqldf") == text + " _sqldf"
-    assert time.perf_counter() - started < 2
+    assert time.thread_time() - started < 2
 
 
 # ---- %python in a notebook whose default language isn't Python. "commands of the previous default

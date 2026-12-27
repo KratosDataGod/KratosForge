@@ -13,6 +13,7 @@ import requests
 from fabric_desktop import dataops_service
 from fabric_desktop.meta import freshness
 from fabric_desktop.service import Service
+from tests.module_time import own_time
 
 
 @pytest.fixture
@@ -427,7 +428,7 @@ def _teams(monkeypatch, answers):
             raise a
         return a
     monkeypatch.setattr(dataops_service.http_session, "session", lambda: types.SimpleNamespace(post=post))
-    monkeypatch.setattr(retrying.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, retrying), "sleep", lambda s: None)
     return sent
 
 

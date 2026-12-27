@@ -7,6 +7,7 @@ const fs = require("node:fs");
 const { playwright, openApp, sqlRunMocks, axeSource, axeFindings } = require("./harness.cjs");
 
 const skip = !playwright && "Playwright is not installed";
+const noAxe = skip || (!axeSource && "axe-core is not installed");  // the cases that run axe
 const WH = { kind: "warehouse", workspace_id: "ws1", workspace_name: "Sales Dev", item_id: "wh1", name: "SalesWH" };
 const LH = { workspace_id: "ws1", lakehouse_id: "lh1", name: "sales_lh" };
 const OBJECTS = [["gold", "dim_customer", "U"], ["gold", "fact_sales", "U"], ["gold", "dim_product", "U"], ["gold", "dim_store", "U"],
@@ -46,7 +47,7 @@ before(async () => {
 
 after(async () => { await app?.close(); });
 
-test("a warehouse's diagram draws its keys solid and a guess dashed, and a click opens the table", { skip }, async () => {
+test("a warehouse's diagram draws its keys solid and a guess dashed, and a click opens the table", { skip: noAxe }, async () => {
   await page().evaluate((wh) => { sqlWarehouseOk.add(sqlRefKey(wh)); openWarehouseQuery(wh); }, WH);
   await page().getByRole("button", { name: "Diagram" }).click();
   const dialog = page().getByRole("dialog", { name: "Diagram: SalesWH" });
@@ -66,7 +67,8 @@ test("a warehouse's diagram draws its keys solid and a guess dashed, and a click
   await page().waitForFunction(() => document.activeElement?.dataset.tid === "o:gold.dim_store");
 });
 
-test("Export as SVG writes a new file in Downloads that matches the drawing", { skip }, async () => {
+// Without axe-core the case above is skipped, and this one carries on from the state it leaves, so it is skipped too.
+test("Export as SVG writes a new file in Downloads that matches the drawing", { skip: noAxe }, async () => {
   await page().getByRole("button", { name: "Diagram" }).click();
   const dialog = page().getByRole("dialog", { name: "Diagram: SalesWH" });
   await dialog.getByText("2 from keys", { exact: false }).waitFor();

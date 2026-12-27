@@ -73,7 +73,8 @@ then says, for example, "Crosses F32's Parquet file limit in about 11 days at th
 ### Which capacity fits
 
 Under the verdict, the card names the smallest capacity whose limits every table fits today,
-and at the current rate in 90 days. Pick another capacity in **Limits for capacity** to judge
+and at the current rate in 90 days. When a table wasn't read, it says that's not known until
+every table is read; **none** means every table was read and no capacity fits. Pick another capacity in **Limits for capacity** to judge
 the same numbers against it; nothing is read again. A view or the endpoint's security doesn't
 depend on the capacity, so the card names those tables instead. The card shows no cost or
 capacity unit figure.
@@ -84,7 +85,33 @@ capacity unit figure.
 security on a model on the SQL analytics endpoint, how busy the capacity's memory is when people
 query (Fabric can page tables out under pressure), and changes Microsoft makes to the limits
 after this app's table of them was last reviewed. Without a OneLake sign-in on this PC, no table
-is read and each says **Not checked**, with the next step.
+is read and each says **Not checked**, with the next step. When one table's Delta log or Parquet
+footers can't be read, that table says **Not checked** (check again, or see why in Table health),
+the others keep their verdicts, and the model is **Not checked** unless another table already
+decides it. If a check fails outright, the card says so with **Retry**, keeps your picks, and
+shows no verdict from an earlier check.
+
+### From the command line
+
+`fabric-desktop directlake-check` makes the same prediction on this PC, with no network, OneLake
+or Fabric. Give it the model and a local copy of each table's Delta folder:
+
+```
+fabric-desktop directlake-check --model Sales.SemanticModel --table FactSales=D:\copies\fact_sales --table DimCustomer=D:\copies\dim_customer --sku F64
+```
+
+- `--model` is a TMDL folder (with `definition/`) or a `model.bim` file.
+- `--table NAME=PATH` names a model table, or the entity its Direct Lake partition reads, and
+  its Delta folder. Repeat it for each table. A table with no `--table` is **Not checked**, and
+  the model is then never **Within limits**.
+- `--sku` is the capacity (default F64; P1 to P5 and FT1 read as their F SKU), and
+  `--horizon-days` how far the forecast looks (default 90). `--json` prints the whole prediction.
+
+It prints the verdict first, the deciding table, a line for each table with its status, forecast
+and fix, the smallest capacity that fits today and at the horizon, then what it can't see. Only
+paths on this PC are read, so a URI (`abfss://`, `https://`) or a network share is refused. The exit
+code is 0 for **Within limits**, 1 for **Will fall back** (or **Will fail**) and **Might fall
+back**, and 2 for **Not checked** or input it can't use.
 
 ## Other checks
 

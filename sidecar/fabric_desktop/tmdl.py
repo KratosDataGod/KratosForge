@@ -21,6 +21,8 @@ import re
 from pathlib import PurePosixPath
 from typing import Any
 
+from .filenames import WINDOWS_DEVICES
+
 MAX_CHARS = 20_000_000
 # Levels of nesting a model may have: a model.bim nests about ten (a culture's translations), an Ossie file about
 # eight. Deeper is refused before a converter or a writer recurses into it (model_ossie and the schema check use it).
@@ -501,8 +503,7 @@ _EXPRESSION_KEYS = {"expression", "filterExpression", "query", "description"}
 # Model collections that get files of their own, as Fabric and Power BI projects lay them out.
 _FILES = {"tables": "tables", "roles": "roles", "perspectives": "perspectives"}
 _ONE_FILE = {"relationships": "relationships.tmdl", "expressions": "expressions.tmdl", "dataSources": "dataSources.tmdl"}
-_RESERVED = {"CON", "PRN", "AUX", "NUL", "CLOCK$", "CONIN$", "CONOUT$", *(f"COM{i}" for i in "123456789¹²³"),
-             *(f"LPT{i}" for i in "123456789¹²³")}
+_RESERVED = WINDOWS_DEVICES  # Windows device names (filenames.WINDOWS_DEVICES, the one list)
 
 
 class _Unwritable(ValueError):
@@ -953,10 +954,14 @@ def _named(item: Any) -> str | None:
 
 def differences(before: dict[str, Any], after: dict[str, Any]) -> list[str]:
     """Where ``after`` differs from ``before`` (two parsed ``model.bim``), each as a readable path such as
-    ``table 'Sales' measure 'Net'`` or ``table 'Sales' column 'amount' formatString``. Empty when they match."""
-    a, b = canonical(before.get("model") or {}), canonical(after.get("model") or {})
+    ``table 'Sales' measure 'Net'`` or ``table 'Sales' column 'amount' formatString``. Empty when they match.
+    A model nested deeper than Python's stack is refused with a plain reason."""
     out: list[str] = []
-    _diff(a, b, "", out, "model")
+    try:
+        a, b = canonical(before.get("model") or {}), canonical(after.get("model") or {})
+        _diff(a, b, "", out, "model")
+    except RecursionError:
+        raise ValueError("This model is nested too deeply to compare") from None
     level_a, level_b = before.get("compatibilityLevel"), after.get("compatibilityLevel")
     if level_a is not None and str(level_a) != str(level_b):
         out.append("database compatibilityLevel")

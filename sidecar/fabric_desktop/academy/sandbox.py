@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import sysconfig
@@ -55,9 +56,12 @@ RUNS_AS = "you on this PC, without your sign-in, with time and memory limits"
 # the v1 process (appcontainer_ok), and a setup that fails falls back to it.
 USE_APPCONTAINER = os.environ.get("KRATOSFORGE_ACADEMY_APPCONTAINER", "1") != "0"
 PACKAGE_DIR = Path(__file__).resolve().parent.parent       # fabric_desktop, grading/ included
-# Packages that hold or reach the person's sign-in, and the engine itself.
+# Packages that hold or reach the person's sign-in, and the engine itself. Then cffi, which calls
+# any native library's functions (C's own file functions among them) from Python, and the standard
+# library's database modules, which open their files in native code (exercises use DuckDB).
 BLOCKED_MODULES = ("fabric_desktop", "msal", "msal_extensions", "pymsalruntime", "azure", "keyring",
-                   "win32cred", "mssql_python", "mcp")
+                   "win32cred", "mssql_python", "mcp", "cffi", "_cffi_backend", "sqlite3", "_sqlite3", "_gdbm",
+                   "_dbm")
 # Only these come from the engine's environment; all else is set here. Matched without case on Windows.
 _ENV_KEEP = ("PATH", "PATHEXT", "SYSTEMROOT", "WINDIR", "COMSPEC", "PROCESSOR_ARCHITECTURE",
              "NUMBER_OF_PROCESSORS", "LANG", "LC_ALL", "TZ")
@@ -79,6 +83,12 @@ def environment(work: Path, parent: dict[str, str] | None = None) -> dict[str, s
         # delta-rs and Polars too little room under the 1 GiB limit: one of their allocations failed and
         # Rust aborted the learner's script (SIGABRT). The system pool reserves nothing up front.
         env["ARROW_DEFAULT_MEMORY_POOL"] = "system"
+        # Each thread's stack counts too. delta-rs's tokio runtime started a worker per CPU besides its
+        # blocking threads, and Polars's jemalloc 9 background threads of 8 MiB each: Academy exercise E80
+        # reserved 830-860 MiB, and aborted the same way once in a while when a busy PC pushed it past
+        # 1 GiB (WR-1002). With 2 tokio workers and no jemalloc background threads it reserves about 650.
+        env["TOKIO_WORKER_THREADS"] = "2"
+        env["_RJEM_MALLOC_CONF"] = "background_thread:false"
     return env
 
 
@@ -141,6 +151,15 @@ def run(work: Path, script: str, data_root: Path, time_limit: float = TIME_LIMIT
         finally:
             box.close()                               # deletes the profile and its folder
     return _run(work, path, data_root, libs, time_limit, memory_limit, cpu_limit, None)
+
+
+def _as_workspace(text: str, copy: Path, work: Path) -> str:
+    """``text`` with the AppContainer's copy of the workspace (``copy``) written as ``work``, however
+    the process spelled it (either slash, any case, its short or long form)."""
+    for form in sorted({str(copy), str(Path(copy).resolve())}, key=len, reverse=True):
+        pattern = r"[\\/]".join(re.escape(part) for part in re.split(r"[\\/]", form))
+        text = re.sub(pattern + r"(?=[\\/'\"\s:)]|$)", lambda _m: str(work), text, flags=re.IGNORECASE)
+    return text
 
 
 def _box(work: Path, libs: list[str], data_root: Path) -> appcontainer.Box | None:
@@ -216,7 +235,10 @@ def _run(work: Path, path: Path, data_root: Path, libs: list[str], time_limit: f
         status = "refused"
     else:
         status = "ok" if code == 0 else "error"
-    return {"status": status, "exit_code": code, "stdout": out.get("stdout", b"").decode("utf-8", "replace"),
+    stdout = out.get("stdout", b"").decode("utf-8", "replace")
+    if box is not None:   # the learner's files are named where the person keeps them, not in the profile's copy
+        stdout, stderr = _as_workspace(stdout, box.work, work), _as_workspace(stderr, box.work, work)
+    return {"status": status, "exit_code": code, "stdout": stdout,
             "stderr": stderr, "seconds": seconds,
             "limits": {"seconds": time_limit, "memory_bytes": memory_limit, "cpu_seconds": cpu_limit},
             "runs_as": appcontainer.RUNS_AS if box else RUNS_AS}

@@ -42,16 +42,18 @@ from urllib.parse import unquote
 import duckdb
 import pyarrow as pa
 
-from .. import delta_dml, delta_profile, delta_read, durable, sql_dialects
+from .. import delta_dml, delta_profile, delta_read, durable, free_memory, maintenance, retrying, sql_dialects, win_paths
 from ..awake_timer import AwakeTimer
 from ..tmdl import _RESERVED as _DEVICE_NAMES  # Windows device names; a read of one waits on the device
-from . import delta, tsql, tsql_errors, tsql_merge, tsql_script
+from . import delta, tsql, tsql_errors, tsql_merge, tsql_precision, tsql_script
 from .discovery import Found, Source, discover
 from .projects import Project, ProjectStore
 from ..duckdb_rows import arrow_reader, first_row, for_arrow, keep_try_cast, one_row, run_through
+from ..jsonfile import damaged as damaged_file
 from ..redact import describe, one_line
 from ..sql import KfDuckDB, refuse_spark_hashes
 from .. import trees
+from .. import delta_history
 
 _REFRESH_EVERY = 2.0  # seconds between automatic looks for changed files
 # An open DuckDB connection keeps a few hundred bytes of native memory for every query that reads a CSV
@@ -232,7 +234,7 @@ def _load(folder: str, version: int | None, timestamp: str | None, name: str) ->
             raise ValueError(f"{name or folder} can't be read at version {version}: {_short(exc)}") from None
         return table
     when = delta.as_of_time(timestamp or "")
-    first = min((h.get("timestamp") or 0 for h in table.history()), default=0)
+    first = min((h.get("timestamp") or 0 for h in delta_history.history(table)), default=0)
     if first and when.timestamp() * 1000 < first:
         start = _utc(first)
         raise ValueError(f"{name or folder} has no version as of {timestamp} (UTC): its first is from {start}.")
@@ -576,7 +578,11 @@ class LocalEngine:
         con = self._con
         if con is None:
             return
-        con.execute(f"SET memory_limit = {lit(s.memory_limit)}" if s.memory_limit else "RESET memory_limit")
+        # Without a limit of the project's own, what is free on this PC when the connection opens sets it
+        # (free_memory.local_duckdb_mb), not DuckDB's 80% of all memory: a busy PC's query spills to tmp/
+        # instead of growing past what the PC can give.
+        limit = s.memory_limit or f"{free_memory.local_duckdb_mb(free_memory.available())}MB"
+        con.execute(f"SET memory_limit = {lit(limit)}")
         con.execute(f"SET threads = {int(s.threads)}" if s.threads else "RESET threads")
         con.execute(f"SET max_temp_directory_size = {lit(s.max_temp_size)}" if s.max_temp_size
                     else "RESET max_temp_directory_size")
@@ -696,7 +702,9 @@ class LocalEngine:
                 if table.format == "csv" and (above := _lines_above_the_rows(con, table.paths[0])):
                     issues.append({"path": table.paths[0], "problem": _lines_above_problem(above, table)})
             except Exception as exc:  # noqa: BLE001 - one unreadable file never stops the others
-                entry["status"], entry["error"] = "error", _short(exc)
+                from ..support_bundle import long_paths_enabled
+                entry["status"], entry["error"] = "error", (  # past Windows' 260 without long paths: named
+                    win_paths.read_too_long(table.paths, long_paths_enabled()) or _short(exc))
                 con.execute(f"DROP VIEW IF EXISTS {q(table.schema)}.{q(table.table)}")
             catalog[key] = entry
         for key in mine - keep:
@@ -962,9 +970,13 @@ class LocalEngine:
                                   "seconds": round(time.monotonic() - step_started, 3)})
                 try:
                     yield result, run
-                except duckdb.Error as exc:
-                    # DuckDB 2.0 runs the last query as its result is read, so its error comes from here
+                except (duckdb.Error, OSError) as exc:
+                    # DuckDB 2.0 runs the last query as its result is read, so its error comes from here: as
+                    # DuckDB's own error, or now and then as pyarrow's OSError with DuckDB's text (WR-746)
                     if dialect != "tsql" or isinstance(exc, duckdb.InterruptException) or not statements:
+                        raise
+                    if isinstance(exc, OSError) and (str(exc).startswith("INTERRUPT Error")
+                                                     or not _DUCKDB_ERROR.match(str(exc))):
                         raise
                     said = _as_warehouse_says(exc, statements[-1])
                     if said is exc:
@@ -1072,6 +1084,7 @@ class LocalEngine:
         at a version or time. T-SQL is translated first (tsql.py), and ``run`` gets what may differ."""
         steps: list[dict[str, Any]] = []
         n = 0
+        own = self._script_own()
         if dialect == "spark":
             from sqlglot import exp
             from sqlglot.errors import ParseError, TokenError
@@ -1083,12 +1096,13 @@ class LocalEngine:
                 refuse_spark_hashes(tree)  # DuckDB's hash isn't Spark's (EA-017)
                 found = delta.rewrite_tree(tree, n)
                 n += len(found)
-                change = self._own_change(delta_dml.parse_tree(tree))
+                change = self._own_change(delta_dml.parse_tree(tree), own)
                 if change is not None:
                     steps.append({"sql": "", "write": None, "change": change, "as_of": found,
                                   "kind": f"{change.kind} delta"})
                     continue
-                write = delta.parse_tree(tree, self._is_own)
+                write = delta.parse_tree(tree, own)
+                own.made(write)
                 text = "" if write else delta._duckdb(tree)
                 if write is None and not text.strip():
                     continue
@@ -1111,7 +1125,7 @@ class LocalEngine:
                                            _FunctionNames(lambda: self._function_names(con)))
             if run is not None:
                 run["translation"] = {"from": "tsql", "notes": script.notes, "fabric_check": _fabric_check(sql)}
-            steps = self._duckdb_steps(con, script.texts, n, tsql=True)
+            steps = self._duckdb_steps(con, script.texts, n, tsql=True, own=own)
             for step, place, kind in zip(steps, script.places, script.kinds, strict=True):
                 step["place"] = (place, script.count, kind)  # WR-256: in the user's count, SET NOCOUNT included
                 step["settings_before"] = script.only_settings_before(place)
@@ -1122,14 +1136,20 @@ class LocalEngine:
             # DuckDB can't parse CREATE TABLE ... USING DELTA: split the script without it, and let it
             # report anything else that's wrong.
             texts = _split_script(sql)
-            if not any(delta.parse(t, self._is_own) or delta_dml.looks_like(t) for t in texts):
+            if not any(delta.parse(t, own) or delta_dml.looks_like(t) for t in texts):
                 raise ValueError(_short(exc)) from None
-        return self._duckdb_steps(con, texts, n)
+        return self._duckdb_steps(con, texts, n, own=own)
+
+    def _script_own(self) -> "_ScriptOwn":
+        """Which names are the project's Delta tables for a script: those already made, and those an earlier
+        statement of the same script makes, so CREATE ... USING DELTA then INSERT OVERWRITE reads as one."""
+        return _ScriptOwn(self._is_own, self._own_key)
 
     def _duckdb_steps(self, con: duckdb.DuckDBPyConnection, texts: list[str], n: int,
-                      tsql: bool = False) -> list[dict[str, Any]]:
+                      tsql: bool = False, own: "_ScriptOwn | None" = None) -> list[dict[str, Any]]:
         """Each statement as a step to run. ``tsql``: the statements came from T-SQL, so a MERGE on one of the
         project's Delta tables is checked for T-SQL's error 8672 rather than Delta's multiple-match rule."""
+        own = own or self._script_own()
         steps: list[dict[str, Any]] = []
         for text in texts:
             matched: delta_dml.Change | None = None
@@ -1141,13 +1161,16 @@ class LocalEngine:
                     parsed = delta_dml.parse(rewritten, "duckdb")
                 except ValueError:
                     # What delta-rs can't run (UPDATE ... FROM, DELETE ... USING) runs in DuckDB on a database table.
-                    if not self._database_table(_dml_target(rewritten)):
+                    # A T-SQL MERGE isn't one of those: delta_dml refuses the MERGE shapes a warehouse refuses
+                    # (tests/test_tsql_merge_dbtable.py), so it is refused on a database table as well rather than
+                    # run as DuckDB takes it (WR-259). A refusal there that a warehouse would run is a delta_dml gap.
+                    if not self._database_table(_dml_target(rewritten)) or (tsql and _kind(rewritten) == "merge"):
                         raise
                     parsed = None
                     joined = rewritten  # an UPDATE ... FROM is checked before it runs (_updated_once)
                 if parsed is not None:
                     parsed.tsql = tsql
-                change = self._own_change(parsed)
+                change = self._own_change(parsed, own)
                 if change is None and parsed is not None and parsed.kind == "merge" \
                         and any(w.match == "matched" for w in parsed.whens):
                     matched = parsed  # a MERGE on a database table: checked before it runs (_matched_once)
@@ -1158,7 +1181,8 @@ class LocalEngine:
                     steps.append({"sql": "", "write": None, "change": change, "as_of": found,
                                   "kind": f"{change.kind} delta"})
                     continue
-            write = delta.parse(text, self._is_own)
+            write = delta.parse(text, own)
+            own.made(write)
             if write is None and len(texts) > 1:
                 try:
                     con.extract_statements(text)
@@ -1181,12 +1205,13 @@ class LocalEngine:
         return target is not None and not self._is_own(*target) and \
             self.project.catalog.get(self._own_key(*target)) is None
 
-    def _own_change(self, change: "delta_dml.Change | None") -> "delta_dml.Change | None":
+    def _own_change(self, change: "delta_dml.Change | None",
+                    own: Any = None) -> "delta_dml.Change | None":
         """``change`` when it changes one of the project's Delta tables; None when it is ordinary SQL
         (a table people made in the database). A registered folder's Delta table is never changed."""
         if change is None:
             return None
-        if self._is_own(change.schema, change.table):
+        if (own or self._is_own)(change.schema, change.table):
             return change
         entry = self.project.catalog.get(self._own_key(change.schema, change.table))
         if entry is not None:
@@ -1208,6 +1233,27 @@ class LocalEngine:
                            "WHERE NOT internal").fetchall()
         for schema, table, column, kind in rows:
             found.setdefault(schema, {}).setdefault(table, {})[column] = kind
+        # WR-717: a VARCHAR(n) or CHAR(n) column keeps its length only in the check CREATE TABLE gives it, so the
+        # length is read back from there: ISNULL(column, ...) and LAG(column, 1, ...) are cut to it, as in T-SQL.
+        checks = con.execute("SELECT schema_name, table_name, expression FROM duckdb_constraints() "
+                             "WHERE constraint_type = 'CHECK'").fetchall()
+        for schema, table, text in checks:
+            sized = _TEXT_LENGTH.fullmatch(str(text or ""))
+            columns = found.get(schema, {}).get(table, {})
+            if sized and columns.get(sized.group(2)) == "VARCHAR":
+                columns[sized.group(2)] = f"VARCHAR({sized.group(1)})"
+            # WR-800: a datetime2(n) or time(n) column DuckDB has no type for keeps its n in its check too
+            digits = tsql_precision.recorded(str(text or ""))
+            if digits and digits[0] in columns:
+                columns[digits[0]] = digits[1]
+        # A Delta table's STRING is varchar(8000) in a lakehouse's SQL analytics endpoint (Microsoft Learn, "Data
+        # types in Fabric Data Warehouse", autogenerated data types).
+        for schema, tables in found.items():
+            for table, columns in tables.items():
+                if "VARCHAR" in columns.values() and self._is_own(schema, table):
+                    for column, kind in columns.items():
+                        if kind == "VARCHAR":
+                            columns[column] = "VARCHAR(8000)"
         return found
 
     def _refuse_rename(self, con: duckdb.DuckDBPyConnection, statement: str) -> None:
@@ -1241,14 +1287,17 @@ class LocalEngine:
             raise ValueError(f"Renaming the view {name} isn't mapped yet. Drop it and create it with the new name, "
                              "as Microsoft recommends for views.")
         column = renames[0].this.name if isinstance(renames[0], exp.RenameColumn) else None
-        checks = con.execute("SELECT constraint_column_names FROM duckdb_constraints() WHERE schema_name = ? AND "
-                             "table_name = ? AND constraint_type = 'CHECK' AND expression LIKE "
-                             "'%would be truncated%'", [schema, table]).fetchall()
-        held = {c for (names,) in checks for c in names or []}
-        if column is not None and column in held:
+        checks = con.execute("SELECT constraint_column_names, expression LIKE '%would be truncated%' FROM "
+                             "duckdb_constraints() WHERE schema_name = ? AND table_name = ? AND constraint_type = "
+                             "'CHECK' AND (expression LIKE '%would be truncated%' OR expression LIKE "
+                             "'%digits of a second, and a value written%')", [schema, table]).fetchall()
+        # WR-800's datetime2(n) checks name the column, not the table
+        named = {c for (names, _) in checks for c in names or []}
+        held = {c for (names, length) in checks if length for c in names or []}
+        if column is not None and column in named:
             raise ValueError(f"Renaming the column {name}.{column} isn't mapped yet: the check that holds it to its "
-                             "length names the column in its \"would be truncated\" message, and would keep the old "
-                             "name. Create the table with the new column name, INSERT ... SELECT the rows, and drop "
+                             "length or its digits of a second names the column in its message, and would keep the "
+                             "old name. Create the table with the new column name, INSERT ... SELECT the rows, and drop "
                              "the old one.")
         if column is None and held:
             raise ValueError(f"Renaming {name} isn't mapped yet: the checks that hold its text and binary columns to "
@@ -1295,6 +1344,8 @@ class LocalEngine:
         name = f"{schema + '.' if schema else ''}{table}"
         if entry is None:
             raise ValueError(f"{name} isn't a Delta table in {self.project.name}, so it has no versions.")
+        if not isinstance(entry, dict) or not isinstance(entry.get("folder") or "", str):  # a hand-edited project.json
+            raise damaged_file(f"{name}'s entry in {self.project.name}'s saved catalog (project.json) can't be read.")
         if entry.get("format") != "delta" or not entry.get("folder"):
             raise ValueError(f"{name} isn't a Delta table ({entry.get('format')}), so it has no versions.")
         return entry
@@ -1564,6 +1615,7 @@ class LocalEngine:
                     folder.mkdir(parents=True, exist_ok=True)
                     options: dict[str, Any] = {
                         "partition_by": partitions or None, "schema_mode": schema_mode,
+                        "post_commithook_properties": maintenance.WRITE_HOOKS,
                         "commit_properties": CommitProperties(custom_metadata={
                             "fabric_desktop.project": self.project.id, "fabric_desktop.query": query_id})}
                     if current is not None and w.mode == "overwrite":
@@ -1578,6 +1630,11 @@ class LocalEngine:
                     raise duckdb.InterruptException("cancelled") from None
                 if isinstance(exc, (ValueError, duckdb.Error, KeyboardInterrupt)):
                     raise
+                # OneDrive or a scanner held one of its files; said only when the log shows this write didn't commit
+                if (held := retrying.held_write_message(f"Writing {name}", exc)) and not (
+                        (folder / "_delta_log").is_dir()
+                        and _committed(folder, -1 if current is None else current.version(), query_id)):
+                    raise ValueError(held) from None
                 raise ValueError(f"Writing {name} failed, and nothing was committed: "
                                  f"{conform.error or _short(exc).split(' Detail: Python exception')[0]}") from None
         except BaseException:
@@ -1596,6 +1653,7 @@ class LocalEngine:
         # On disk before the write returns, as LocalStore's commits are: a power cut can't take the
         # data of a commit already made (durable.py).
         durable.sync_commits(str(folder), 0 if current is None else current.version() + 1, after.version())
+        maintenance.after_write(str(folder), None if current is None else current.version(), after)
         delta_profile.check_table(after, committed=True)
         out["version"] = after.version()
         entry = self._register_own(con, schema, w.table, folder)
@@ -1654,7 +1712,8 @@ class LocalEngine:
                     out.update(delta_dml.apply(c, DeltaTable(str(copy)), source, names, props, one_match_checked=True))
                     out["version"] = DeltaTable(str(copy)).version()  # what a real run would commit
                 return out
-            out.update(delta_dml.apply(c, current, source, names, props, one_match_checked=True))
+            out.update(delta_dml.apply(c, current, source, names, props, one_match_checked=True,
+                                       post_commithook_properties=maintenance.WRITE_HOOKS))
         except BaseException as exc:
             if state["cancelled"] or state["timed_out"]:
                 raise duckdb.InterruptException("cancelled") from None
@@ -1676,6 +1735,8 @@ class LocalEngine:
                 except Exception:  # noqa: BLE001 - the conflict is the error to show; the next read registers it
                     _log.warning("Couldn't read %s again after a write-write conflict", name, exc_info=True)
                 raise ValueError(_conflict(name)) from None
+            if not committed and (held := retrying.held_write_message(f"Changing {name}", exc)):
+                raise ValueError(held) from None
             raise ValueError(f"Changing {name} failed{'' if committed else ', and nothing was committed'}: "
                              f"{_short(exc).split(' Detail: Python exception')[0]}") from None
         finally:
@@ -1686,6 +1747,7 @@ class LocalEngine:
         after = DeltaTable(str(folder))
         if after.version() > before:
             durable.sync_commits(str(folder), before + 1, after.version())  # on disk before it returns
+            maintenance.after_write(str(folder), before, after)
         delta_profile.check_table(after, committed=True)
         out["version"] = after.version()
         registered = self._register_own(con, entry["schema"], entry["table"], folder)
@@ -1751,7 +1813,7 @@ class LocalEngine:
         entry = self._delta_entry(*delta.split_name(table or ""))
         dt_ = DeltaTable(entry["folder"])
         versions = []
-        for item in dt_.history(max(1, min(int(limit), 1000))):
+        for item in delta_history.history(dt_, max(1, min(int(limit), 1000))):
             when = item.get("timestamp")
             metrics = item.get("operationMetrics") or {}
             versions.append({
@@ -2081,10 +2143,29 @@ def _render(plan: list[dict[str, Any]], depth: int = 0) -> list[str]:
     return lines
 
 
+# The length check tsql.py gives a VARCHAR(n) or CHAR(n) column, as DuckDB writes it back: (n, column).
+_TEXT_LENGTH = re.compile(r"CASE\s+WHEN \(\(strlen\(rtrim\(.+, ' '\)\) > (\d+)\)\) THEN .*column ''(.+?)''\.'\)\) "
+                          r"ELSE .*", re.DOTALL)
 _RENAME = re.compile(r"^\s*ALTER\s+(TABLE|VIEW)\b.*\bRENAME\b", re.IGNORECASE | re.DOTALL)
 _ALTER = re.compile(r"^\s*ALTER\s+TABLE\s+(IF\s+EXISTS\s+)?(?P<name>[^\s;]+)\s+(ADD|DROP|ALTER)\b", re.IGNORECASE)
 _TRUNCATE = re.compile(r"^\s*TRUNCATE\s+(TABLE\s+)?(?P<name>[^\s;]+)\s*;?\s*", re.IGNORECASE)
 _DROP = re.compile(r"^\s*DROP\s+(TABLE|VIEW)\s+(IF\s+EXISTS\s+)?(?P<name>[^\s;]+)\s*;?\s*$", re.IGNORECASE)
+
+
+class _ScriptOwn:
+    """``is_own(schema, table)`` for one script: true for the project's Delta tables and for one an earlier
+    statement of the script creates (CREATE TABLE ... USING DELTA), which exists by the time the next runs."""
+
+    def __init__(self, is_own: Any, key: Any) -> None:
+        self._is_own, self._key = is_own, key
+        self._made: set[Any] = set()
+
+    def __call__(self, schema: str | None, table: str) -> bool:
+        return self._key(schema, table) in self._made or bool(self._is_own(schema, table))
+
+    def made(self, write: Any) -> None:
+        if write is not None and (write.mode == "create" or write.replace):
+            self._made.add(self._key(write.schema, write.table))
 
 
 def _split_script(sql: str) -> list[str]:
@@ -2299,12 +2380,16 @@ def _refused_in_script(said: Exception, where: "tsql.Placed") -> str:
             "because every statement is checked before the first one runs.")
 
 
+# How DuckDB's own errors start ("Out of Range Error: ..."), also when pyarrow's reader passes one on as OSError
+_DUCKDB_ERROR = re.compile(r"^[A-Z][A-Za-z ]* Error: ")
+
+
 def _as_warehouse_says(exc: Exception, step: dict[str, Any]) -> Exception:
     """WR-233: a DuckDB error from a T-SQL statement in SQL Server's words where they map with certainty, and
     without a suggestion of DuckDB's own system tables; DuckDB's text goes to the log for support."""
     text = str(exc)
-    if not isinstance(exc, duckdb.Error):
-        words = tsql_errors.numbered(text)  # WR-234: such as the duplicate CTE name, in SQL Server's words already
+    if not isinstance(exc, (duckdb.Error, OSError)):
+        words = tsql_errors.numbered(tsql_errors.own(text))  # WR-234: such as the duplicate CTE name (WR-738: 213)
         return exc if words == text else _same_kind(exc, words)
     mapped = tsql_errors.warehouse(text, step.get("sql") or "", step.get("kind") or "")
     words = tsql_errors.without_system_hint(text) if mapped is None else mapped
@@ -2427,7 +2512,7 @@ def _committed(folder: Path, before: int, query_id: str) -> bool:
     try:
         table = DeltaTable(str(folder))
         return any(v.get("fabric_desktop.query") == query_id
-                   for v in table.history(max(1, table.version() - before)))
+                   for v in delta_history.history(table, max(1, table.version() - before)))
     except Exception:  # noqa: BLE001  # silent-ok: an unreadable log means it may have committed, and the error says so
         return True
 

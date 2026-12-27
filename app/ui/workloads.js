@@ -16,6 +16,8 @@ const WL_RUN_ACTIONS = new Set(["run", "run_item", "run_in_fabric", "run_schedul
 
 // Monitor > KratosForge > Operations > Workloads filters, kept for the session. id is the workload the page shows.
 const wlPage = { view: "attention", group: "project", offset: 0, limit: 100, id: null, detail: null };
+// A workload's detail holds what Fabric said to the last account, and the actions it offered that account.
+onAccountChange(() => Object.assign(wlPage, { detail: null }));  // features.js
 
 function healthPill(health, label) {
   return h("span", { class: `pill-s ${WL_HEALTH_PILL[health] || "neu"}` }, label || health);
@@ -165,8 +167,9 @@ function workloadRow(r) {
 async function renderWorkload() {
   if (!wlPage.id) return go("monitor");
   setView(h("div", { class: "page wl-page" }, loading()));
+  const same = sameAccount();  // features.js: a detail read for the last account is neither kept nor drawn
   const w = wlPage.detail?.id === wlPage.id ? wlPage.detail : await attempt(() => rpc("workload_detail", { id: wlPage.id }), "Couldn't open the workload");
-  if (state.view !== "workload") return;
+  if (state.view !== "workload" || !same()) return;
   if (!w) {
     setView(h("div", { class: "page" }, h("h1", {}, "Workload"), h("p", { class: "muted-text" }, "It couldn't be read."),
       btn("Back to Workloads", null, backToWorkloads, "tool outline")));

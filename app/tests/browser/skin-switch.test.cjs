@@ -8,6 +8,7 @@ const { playwright, openApp, startupReads, axeSource, axeFindings } = require(".
 
 const SHOTS = process.env.SCREENSHOT_DIR;
 const skip = !playwright && "Playwright is not installed";
+const noAxe = skip || (!axeSource && "axe-core is not installed");  // the cases that run axe
 let app;
 const page = () => app.page;
 
@@ -110,7 +111,7 @@ test("the chosen skin is kept for the next start", { skip }, async () => {
   assert.strictEqual(await accent(), "#0f6c5c");
 });
 
-test("a platform skin groups KratosForge's own pages under a label, and keeps where code runs on the toolbar", { skip }, async () => {
+test("a platform skin groups KratosForge's own pages under a label, and keeps where code runs on the toolbar", { skip: noAxe }, async () => {
   const rail = await page().evaluate(() => [...document.getElementById("rail-main").children]
     .map((el) => el.classList.contains("rail-group-label") ? `label:${el.textContent}` : el.textContent.trim()));
   const at = rail.indexOf("label:KratosForge");
@@ -204,7 +205,7 @@ test("a wide rail puts each label beside its icon, and gives its room back in a 
   assert.deepStrictEqual(await rail(), { width: 72, direction: "column" });
 });
 
-test("a brand header fills the bar with the skin's accent and keeps its text readable", { skip }, async () => {
+test("a brand header fills the bar with the skin's accent and keeps its text readable", { skip: noAxe }, async () => {
   const bar = () => page().evaluate(() => {
     const cs = (sel) => getComputedStyle(document.querySelector(sel));
     return { bg: cs("body > header.topbar").backgroundColor, search: cs("body > header.topbar .search input").color, n: document.querySelectorAll(".topbar").length };

@@ -5,9 +5,10 @@ from __future__ import annotations
 
 import pytest
 
-from fabric_desktop.academy import exam
-from fabric_desktop.academy_exam_service import (DIAGNOSTIC_PER_OBJECTIVE, PRACTICE_COUNT, PRACTICE_MINUTES,
-                                                 AcademyExamMixin)
+from fabric_desktop import progress
+from fabric_desktop.academy import exam, readiness
+from fabric_desktop.academy_exam_service import (ALL_DOMAINS, DIAGNOSTIC_PER_OBJECTIVE, PRACTICE_COUNT,
+                                                 PRACTICE_MINUTES, AcademyExamMixin)
 
 
 class Svc(AcademyExamMixin):
@@ -69,6 +70,30 @@ def test_diagnostic_takes_two_per_objective_in_one_domain(svc):
     assert v["title"] == "Domain diagnostic: Ingest and transform data"
     with pytest.raises(exam.ExamError):
         svc.academy_exam_start("dp-700", "diagnostic", domain="9")
+
+
+def test_home_sizes_each_diagnostic_and_remembers_the_last_one(svc):
+    home = svc.academy_exam_home("dp-700")
+    two = next(d for d in home["domains"] if d["id"] == "2")
+    assert two["diagnostic"]["questions"] == DIAGNOSTIC_PER_OBJECTIVE * len(two["objectives"])
+    assert two["diagnostic"]["minutes"] == round(two["diagnostic"]["questions"] * PRACTICE_MINUTES / PRACTICE_COUNT)
+    assert two["diagnostic"]["last"] is None
+    assert home["diagnostic_all"]["questions"] == DIAGNOSTIC_PER_OBJECTIVE * 49
+    v = svc.academy_exam_start("dp-700", "diagnostic", domain="2")
+    svc.academy_exam_answer(v["id"], v["items"][0]["q"], _first_answer(v["items"][0]))
+    svc.academy_exam_finish(v["id"])
+    home = svc.academy_exam_home("dp-700")
+    last = next(d for d in home["domains"] if d["id"] == "2")["diagnostic"]["last"]
+    # One answered item scores 0 to 1: a multi-part item drawn at random can earn partial credit.
+    assert last["total"] == v["total"] and 0 <= last["correct"] <= 1 and last["finished_at"]
+    assert home["diagnostic_all"]["last"] is None and home["finished"][0]["domain"] == "2"
+
+
+def test_a_diagnostic_over_every_domain(svc):
+    v = svc.academy_exam_start("dp-700", "diagnostic", domain=ALL_DOMAINS)
+    assert {it["objective"].split(".")[0] for it in v["items"]} == {"1", "2", "3"}
+    assert v["total"] == DIAGNOSTIC_PER_OBJECTIVE * 49 and v["minutes"] is None
+    assert v["title"] == "Diagnostic: all of DP-700"
 
 
 def test_drill_checks_each_answer_and_locks_it(svc):
@@ -171,3 +196,53 @@ def test_a_drill_with_multi_part_questions_scores_partial_credit(svc):
     assert res["correct"] == 0.25 and res["by_objective"][0]["correct"] == 0.25
     item = next(it for it in svc.academy_exam_review(v["id"])["items"] if it["q"] == code["q"])
     assert item["points"] == 0.25 and item["parts_right"] == 1 and item["key"] == key
+
+
+class _Recording(AcademyExamMixin):
+    """An engine with a profile file, so a finished exam can be read back through Readiness."""
+
+    def __init__(self, root):
+        self.root = root
+        self.profile = progress.empty()
+
+    def _progress_record(self, row):
+        if row is not None:
+            progress.add(self.profile, row)
+        return []
+
+
+def test_a_finished_drill_counts_toward_knowledge_in_readiness(tmp_path):
+    # D9: finishing an exam used to save the session only, so Readiness never saw it.
+    svc = _Recording(tmp_path)
+    v = svc.academy_exam_start("dp-700", "drill", objectives=["1.1.1"], timed=False)
+    bank = exam.load_bank("dp-700")
+    for it in v["items"]:
+        svc.academy_exam_answer(v["id"], it["q"], list(bank["questions"][it["q"]]["answer"]))
+    out = svc.academy_exam_finish(v["id"])
+    assert out["recorded"] is True
+    row = svc.profile["evidence"][-1]
+    assert row["type"] == "academy.assessment" and row["status"] == "verified"
+    assert row["detail"]["per_objective"] == {"1.1.1": {"correct": float(len(v["items"])), "answered": len(v["items"])}}
+    assert "answers" not in row["detail"] and all(set(i) == {"q", "version"} for i in row["detail"]["items"])
+    obj = next(o for o in readiness.readiness(svc.profile, "dp-700")["objectives"] if o["id"] == "1.1.1")
+    assert obj["measures"]["knowledge"] == {"correct": float(len(v["items"])), "answered": len(v["items"])}
+
+
+def test_unanswered_questions_stay_out_of_knowledge_and_an_empty_exam_records_nothing(tmp_path):
+    svc = _Recording(tmp_path)
+    v = svc.academy_exam_start("dp-700", "drill", objectives=["1.1.1"], timed=False)
+    first = v["items"][0]
+    svc.academy_exam_answer(v["id"], first["q"], _first_answer(first))
+    svc.academy_exam_finish(v["id"])
+    per = svc.profile["evidence"][-1]["detail"]["per_objective"]["1.1.1"]
+    assert per["answered"] == 1 and 0 <= per["correct"] <= 1
+    empty = svc.academy_exam_start("dp-700", "drill", objectives=["1.1.2"], timed=False)
+    assert svc.academy_exam_finish(empty["id"])["recorded"] is False
+    assert len(svc.profile["evidence"]) == 1
+
+
+def test_a_profile_that_fails_never_changes_the_exam_result(svc):
+    # Svc has no profile: recording raises inside finish, which still scores and returns the result.
+    v = svc.academy_exam_start("dp-700", "drill", objectives=["1.1.1"], timed=False)
+    out = svc.academy_exam_finish(v["id"])
+    assert out["status"] == "finished" and out["recorded"] is False and out["result"]["total"] == len(v["items"])

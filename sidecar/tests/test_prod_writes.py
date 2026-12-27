@@ -3,6 +3,7 @@ type the workspace's name (prod_writes_service.py), with or without a metadata p
 lets that notebook's next run through once."""
 
 import json
+import weakref
 
 import pyarrow as pa
 import pytest
@@ -14,6 +15,7 @@ from fabric_desktop.meta_service import NoMetadataProject
 from fabric_desktop.notebook import Kernel
 from fabric_desktop.prod_writes_service import ProdWritesMixin
 from tests.test_spark_writer import lake  # noqa: F401 - a fixture
+from tests.module_time import own_time
 
 
 class _Project:
@@ -69,7 +71,7 @@ def test_an_allowance_or_a_refusal_that_waited_too_long_lapses(tmp_path, monkeyp
     (tmp_path / "prod_workspaces.json").write_text(json.dumps({"prod": ["ws-prod"]}))
     svc = Svc(tmp_path)
     now = [1000.0]
-    monkeypatch.setattr(prod_writes_service.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(own_time(monkeypatch, prod_writes_service), "monotonic", lambda: now[0])
     svc._prod_write_refusal("merge", "ws-prod", "", "dbo.sales", "nb")  # no name known: the id is typed
     svc.notebook_prod_confirm("nb", "ws-prod", "ws-prod")
     now[0] += prod_writes_service.ALLOW_SECONDS + 1
@@ -92,6 +94,10 @@ def prod(lake, monkeypatch, tmp_path):  # noqa: F811
     svc = Svc(tmp_path)
     monkeypatch.setattr(lakehouse, "prod_guard", svc._prod_write_refusal)
     monkeypatch.setattr(lakehouse, "maintenance_guard", lambda op, ws, t: None)
+    # Only this test's cells count: while any cell runs, a write from outside it is asked (fail-closed), so a cell
+    # another test left running in this process would make this test's own app writes asked about too.
+    monkeypatch.setattr(lakehouse, "cell_prod_context", weakref.WeakKeyDictionary())
+    monkeypatch.setattr(lakehouse, "cell_started_threads", weakref.WeakSet())
     write_deltalake(str(lake / "dbo" / "sales"), pa.table({"id": [4], "region": ["APAC"]}), mode="append")
     return svc
 

@@ -40,7 +40,7 @@ def test_a_cluster_with_auto_termination_has_no_note_and_one_without_has_one():
     off = disc.cluster_row({"cluster_id": "b", "spark_version": "16.4.x-scala2.12",
                             "data_security_mode": "SINGLE_USER", "autotermination_minutes": 0})
     assert on["notes"] == [] and on["auto_stop_mins"] == 30
-    assert off["notes"] == ["No auto-termination: once started, it bills DBUs until someone stops it."]
+    assert off["notes"] == ["No auto-termination. Once started, it bills DBUs until someone stops it."]
 
 
 def test_an_access_mode_that_isnt_set_is_named_not_set():

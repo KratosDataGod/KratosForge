@@ -19,11 +19,11 @@ differ on other input. [Engines](engines.md) lists the differences known in more
 
 | Status | Functions |
 | --- | ---: |
-| Runs | 402 |
+| Runs | 404 |
 | Differs | 0 |
-| Refused | 34 |
+| Refused | 31 |
 | Fails | 0 |
-| Not checked | 2 |
+| Not checked | 3 |
 | **All** | **438** |
 
 ## Aggregate
@@ -397,8 +397,8 @@ differ on other input. [Engines](engines.md) lists the differences known in more
 
 | Function | Status | Example | Note |
 | --- | --- | --- | --- |
-| `aes_decrypt` | Refused | `SELECT aes_decrypt(unhex('83F16B2AA704794132802D248E6BFD4E380078182D1544813898AC97E709B28A94'), '0000111122223333')` | aes_decrypt() can't run on this PC the way it runs in Fabric, so nothing ran: AES isn't available in the engine on this PC. Run the cell in Fabric. |
-| `aes_encrypt` | Refused | `SELECT hex(aes_encrypt('Spark', '0000111122223333'))` | aes_encrypt() can't run on this PC the way it runs in Fabric, so nothing ran: AES isn't available in the engine on this PC. Run the cell in Fabric. |
+| `aes_decrypt` | Runs | `SELECT aes_decrypt(unhex('83F16B2AA704794132802D248E6BFD4E380078182D1544813898AC97E709B28A94'), '0000111122223333')` |  |
+| `aes_encrypt` | Not checked | `SELECT hex(aes_encrypt('Spark', '0000111122223333'))` | Its example draws a random GCM IV, so no two runs match. Checked with Spark's documented ECB, CBC and GCM values and by round trips in tests/test_spark_aes.py. |
 | `assert_true` | Runs | `SELECT assert_true(0 < 1)` |  |
 | `bitmap_bit_position` | Runs | `SELECT bitmap_bit_position(1)` |  |
 | `bitmap_bucket_number` | Runs | `SELECT bitmap_bucket_number(123)` |  |
@@ -418,7 +418,7 @@ differ on other input. [Engines](engines.md) lists the differences known in more
 | `raise_error` | Not checked | `SELECT raise_error('custom error message')` | Stops with the message as Spark does, but as DuckDB's Invalid Input Error, not Spark's USER_RAISED_EXCEPTION. |
 | `reflect` | Refused | `SELECT reflect('java.util.UUID', 'randomUUID')` | reflect() can't run on this PC the way it runs in Fabric, so nothing ran: it calls a Java method by reflection, and this PC runs no Java. Run the cell in Fabric |
 | `spark_partition_id` | Refused | `SELECT spark_partition_id()` | Depends on how Fabric's cluster splits a query's rows into partitions. |
-| `try_aes_decrypt` | Refused | `SELECT try_aes_decrypt(unhex('6E7CA17BBB468D3084B5744BCA729FB7B2B7BCB8E4472847D02670489D95FA97DBBA7D3210'), '0000111122223333', 'GCM')` | try_aes_decrypt() can't run on this PC the way it runs in Fabric, so nothing ran: AES isn't available in the engine on this PC. Run the cell in Fabric. |
+| `try_aes_decrypt` | Runs | `SELECT try_aes_decrypt(unhex('6E7CA17BBB468D3084B5744BCA729FB7B2B7BCB8E4472847D02670489D95FA97DBBA7D3210'), '0000111122223333', 'GCM')` |  |
 | `typeof` | Runs | `SELECT typeof(1)` |  |
 | `user` | Refused | `SELECT user()` | Fabric names the identity running the notebook. Refused here, where DuckDB would name itself. |
 | `uuid` | Runs | `SELECT length(uuid()), uuid() RLIKE '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$', uuid() = uuid()` |  |

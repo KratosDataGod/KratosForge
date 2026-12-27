@@ -344,6 +344,7 @@ def test_until_timeout_cancels_a_long_iteration():
                     variables={"v": {"type": "String"}})
     started = time.monotonic()
     r = run(text, wait_scale=1)
+    # wall clock: waits on activity time limits
     assert time.monotonic() - started < 10
     assert r.state == "failed" and _inner(r, "U")["error"]["errorCode"] == "LocalUntilTimeout"
     assert _inner(r, "Long")["state"] == "cancelled" and "error" not in _inner(r, "Long")
@@ -357,6 +358,7 @@ def test_an_outer_until_timeout_stops_an_inner_until_and_its_retry_wait():
     text = pipeline(act("Outer", "Until", expression="@false", timeout="0.00:00:01", activities=[inner_until]))
     started = time.monotonic()
     r = run(text, wait_scale=1)
+    # wall clock: waits on activity time limits
     assert time.monotonic() - started < 10
     assert r.state == "failed" and _inner(r, "Outer")["error"]["errorCode"] == "LocalUntilTimeout"
     assert _inner(r, "Inner")["state"] == "cancelled" and _inner(r, "Flaky")["state"] == "cancelled"
@@ -368,6 +370,7 @@ def test_a_foreach_inside_an_until_starts_no_iterations_after_the_timeout():
     text = pipeline(act("U", "Until", expression="@false", timeout="0.00:00:01", activities=[each]))
     started = time.monotonic()
     r = run(text, wait_scale=1)
+    # wall clock: waits on activity time limits
     assert time.monotonic() - started < 10
     rows = r.to_json()["activities"]
     assert _inner(r, "U")["error"]["errorCode"] == "LocalUntilTimeout" and _inner(r, "Each")["state"] == "cancelled"
@@ -499,6 +502,7 @@ def test_a_slow_lakehouse_read_stops_at_its_policy_timeout(typ):
     started = time.monotonic()
     r = PipelineRun(loads(pipeline(_read("R", typ) | {"policy": {"timeout": "0.00:00:01"}})), data=data).run()
     data.release.set()
+    # wall clock: waits on activity time limits
     assert time.monotonic() - started < 5
     assert r.state == "failed" and r.to_json()["activities"][0]["error"]["errorCode"] == "LocalActivityTimeout"
 
@@ -509,6 +513,7 @@ def test_a_slow_lakehouse_read_stops_at_an_until_timeout():
     started = time.monotonic()
     r = PipelineRun(loads(text), data=data).run()
     data.release.set()
+    # wall clock: waits on activity time limits
     assert time.monotonic() - started < 5
     acts = {a["name"]: a for a in r.to_json()["activities"]}
     assert acts["U"]["error"]["errorCode"] == "LocalUntilTimeout" and acts["R"]["state"] == "cancelled"
@@ -683,6 +688,7 @@ def test_until_timeout_stops_a_child_pipeline():
     text = pipeline(act("U", "Until", expression="@false", timeout="0.00:00:01", activities=[call]))
     started = time.monotonic()
     r = run(text, children={"slow": loads(slow)}, wait_scale=1)
+    # wall clock: waits on activity time limits
     assert time.monotonic() - started < 10
     assert r.state == "failed" and _inner(r, "U")["error"]["errorCode"] == "LocalUntilTimeout"
     row = _inner(r, "Call")
@@ -698,6 +704,7 @@ def test_execute_pipeline_policy_timeout_stops_its_child_but_not_the_run():
                     variables={"v": {"type": "String"}})
     started = time.monotonic()
     r = run(text, children={"slow": loads(slow)}, wait_scale=1)
+    # wall clock: waits on activity time limits
     assert time.monotonic() - started < 10
     row = _inner(r, "Call")
     assert row["state"] == "failed" and row["error"]["errorCode"] == "LocalActivityTimeout"

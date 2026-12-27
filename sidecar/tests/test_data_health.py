@@ -360,7 +360,7 @@ def test_a_check_that_cant_finish_is_never_healthy(svc, monkeypatch, exc):
     assert "freshness" not in t and "volume" not in t and "alerts" not in t  # no state that could read as fine
 
 
-def test_the_most_tables_one_pc_watches_are_checked_in_parallel_within_a_bound(svc, monkeypatch):
+def test_the_most_tables_one_pc_watches_are_checked_four_at_a_time(svc, monkeypatch):
     import time
     from fabric_desktop import dataops_service
     names = [f"silver.t{i:03}" for i in range(dataops_service.DATA_HEALTH_MAX)]
@@ -368,14 +368,34 @@ def test_the_most_tables_one_pc_watches_are_checked_in_parallel_within_a_bound(s
     monkeypatch.setattr(type(svc), "_project", lambda self: type("P", (), {"entities": {n: None for n in names}})())
     svc._dh_write({"watched": [{"entity": n, "env": "dev"} for n in names], "quiet": {}})
 
+    # Parallel is proved by the checks themselves, not by a wall-clock bound a busy CI runner can miss:
+    # the first four wait for each other, so they finish only if four run at once, and no more than four
+    # are ever running.
+    import threading
+    together = threading.Barrier(4, timeout=10)  # well under DATA_HEALTH_LIST_SECONDS
+    lock = threading.Lock()
+    seen = {"started": 0, "running": 0, "most": 0}
+
     def check(name, env):
-        time.sleep(0.02)  # a slow log read
-        return {"entity": name, "env": env, "alerts": []} if name != "silver.t050" else (_ for _ in ()).throw(TimeoutError("slow"))
+        with lock:
+            seen["started"] += 1
+            first_four = seen["started"] <= 4
+            seen["running"] += 1
+            seen["most"] = max(seen["most"], seen["running"])
+        try:
+            if first_four:
+                together.wait()  # raises BrokenBarrierError, so an error row, if the four never run together
+            time.sleep(0.002)  # a slow log read, so later checks overlap too
+            if name == "silver.t050":
+                raise TimeoutError("slow")
+            return {"entity": name, "env": env, "alerts": []}
+        finally:
+            with lock:
+                seen["running"] -= 1
 
     monkeypatch.setattr(svc, "meta_data_health", check)
-    start = time.monotonic()
     tables = svc.meta_data_health_list()["tables"]
-    assert time.monotonic() - start < 100 * 0.02  # four at a time, not one after another
+    assert seen["most"] == 4  # four at a time: never one after another, never more than four
     assert len(tables) == 100 and [t["entity"] for t in tables if t.get("state") == "error"] == ["silver.t050"]
     assert project is not None
     with pytest.raises(ValueError, match="at most 100"):
@@ -430,6 +450,7 @@ def test_a_check_that_hangs_shows_as_not_finished_and_doesnt_hold_up_the_list(sv
         tables = {t["entity"]: t for t in svc.meta_data_health_list()["tables"]}
     finally:
         release.set()
+    # wall clock: waits on a blocked check thread
     assert time.monotonic() - start < 20  # well under the 30 s hang, with room for a slow CI runner
     hung = tables["gold.dim_customer"]
     assert hung["state"] == "error" and "didn't finish within 0.5 s" in hung["why"] and "alerts" not in hung

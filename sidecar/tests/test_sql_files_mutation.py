@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 from fabric_desktop import sql_files
+from tests.module_time import own_module
 
 MB5 = 5 * 1024 * 1024
 
@@ -61,7 +62,7 @@ def test_a_save_with_a_bad_argument_is_refused_and_writes_nothing(tmp_path, kw, 
 
 def fake_lstat(monkeypatch, **fields):
     st = SimpleNamespace(st_mode=stat.S_IFREG | 0o644, **fields)
-    monkeypatch.setattr(sql_files.os, "lstat", lambda _p: st)
+    monkeypatch.setattr(own_module(monkeypatch, sql_files, "os"), "lstat", lambda _p: st)
 
 
 def test_a_windows_reparse_point_is_refused_as_a_link(tmp_path, monkeypatch):

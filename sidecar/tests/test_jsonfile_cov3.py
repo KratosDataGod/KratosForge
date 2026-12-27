@@ -7,12 +7,13 @@ import json
 from pathlib import Path
 
 from fabric_desktop import jsonfile
+from tests.module_time import own_module
 
 
 def refuse_replace(monkeypatch):
     def replace(src, dst):
         raise PermissionError("in use by another program")
-    monkeypatch.setattr(jsonfile.os, "replace", replace)
+    monkeypatch.setattr(own_module(monkeypatch, jsonfile, "os"), "replace", replace)
 
 
 def test_an_unreadable_file_that_cant_be_moved_aside_reads_as_the_default(tmp_path, monkeypatch):

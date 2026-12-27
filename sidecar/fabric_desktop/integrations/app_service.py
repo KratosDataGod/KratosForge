@@ -23,7 +23,7 @@ from .config import TOOLS, launcher_path, snippets, write_launcher
 from .extensions import ExtensionHost
 from .permissions import OFFERED, permission_rows
 from .registry import PERMISSIONS, default_registry
-from .store import IntegrationStore
+from .store import COMPANION, IntegrationStore
 
 METHODS = {"integrations_status", "integrations_set_enabled", "integrations_add_client", "integrations_update_client",
            "integrations_revoke_client", "integrations_decide", "integrations_new_token",
@@ -178,7 +178,8 @@ class IntegrationsMixin:
                 "set_by_organization": rules["enabled"] is False, "launcher": str(launcher_path(self.root)),
                 "http": self._http_state(),
                 "tools": TOOLS, "permissions": permission_rows(),
-                "clients": [self._client_view(c) for c in store.clients()],
+                # Paired phones have their own page (Settings > Mobile companion) and aren't AI tools.
+                "clients": [self._client_view(c) for c in store.clients() if c["kind"] != COMPANION],
                 "pending": store.approvals("pending"),
                 "capabilities": default_registry().describe(),
                 "extensions": self.extension_host.describe()}
@@ -219,7 +220,7 @@ class IntegrationsMixin:
     def integrations_update_client(self, client_id: str, changes: dict[str, Any]) -> dict[str, Any]:
         changes = dict(changes)
         client = self.integration_store.client(client_id)
-        if client is None or client["revoked_at"]:
+        if client is None or client["revoked_at"] or client["kind"] == COMPANION:
             raise LookupError("That tool isn't connected.")
         if "grants" in changes:
             changes["grants"] = _check_permissions(sorted(set(changes["grants"]) | {"READ_METADATA"}), "grants")

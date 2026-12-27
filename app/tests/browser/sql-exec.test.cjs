@@ -15,6 +15,7 @@ const SLOW = "SELECT sum(a.range * b.range) AS s FROM range(200000000) a, range(
 
 let app;
 const skip = !playwright && "Playwright is not installed";
+const noAxe = skip || (!axeSource && "axe-core is not installed");  // the cases that run axe
 
 before(async () => {
   if (skip) return;
@@ -260,7 +261,7 @@ test("a query with parameters asks for their values once, then keeps them with t
   assert.deepStrictEqual(kept, { word: { type: "text", value: "x' OR '1'='1" }, n: { type: "number", value: "41" } });
 });
 
-test("a .sql file opens in a tab, saves back to itself and says when another program changed it (S38)", { skip }, async () => {
+test("a .sql file opens in a tab, saves back to itself and says when another program changed it (S38)", { skip: noAxe }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "kf-sqlfile-"));
   const file = path.join(dir, "orders.sql");
   fs.writeFileSync(file, '-- KratosForge parameters: {"w":{"type":"text","value":"West"}}\nSELECT :w AS w\n');
@@ -430,7 +431,7 @@ test("cells select with the mouse and keys, right-click copies them, a value ope
   assert.strictEqual(app.calls.filter((c) => c.method === "sql_column_stats").at(-1).params.column, 0);
 });
 
-test("Columns... hides and reorders the grid's columns, a header's edge resizes one, and a new run keeps the layout", { skip }, async () => {
+test("Columns... hides and reorders the grid's columns, a header's edge resizes one, and a new run keeps the layout", { skip: noAxe }, async () => {
   const q = "SELECT range AS n, 'r' || range AS note, range * 2 AS twice FROM range(50)";
   await setDoc(q);
   await page().keyboard.press("Control+Enter");

@@ -11,6 +11,7 @@ from deltalake.exceptions import CommitFailedError
 
 from fabric_desktop import retrying as R
 from fabric_desktop.leases import LeaseBusy
+from tests.module_time import own_time
 
 LOG = "_delta_log/00000000000000000001.json"
 
@@ -94,7 +95,7 @@ def test_a_write_token_that_ran_out_is_recognised(why):
 
 def test_local_retry_repeats_the_log_race_with_doubling_waits(monkeypatch):
     waits, calls = [], []
-    monkeypatch.setattr(R.time, "sleep", waits.append)
+    monkeypatch.setattr(own_time(monkeypatch, R), "sleep", waits.append)
 
     def flaky():
         calls.append(1)
@@ -107,7 +108,7 @@ def test_local_retry_repeats_the_log_race_with_doubling_waits(monkeypatch):
 
 
 def test_local_retry_raises_any_other_error_at_once(monkeypatch):
-    monkeypatch.setattr(R.time, "sleep", lambda s: pytest.fail("no wait for an error that isn't the race"))
+    monkeypatch.setattr(own_time(monkeypatch, R), "sleep", lambda s: pytest.fail("no wait for an error that isn't the race"))
     calls = []
 
     def broken():
@@ -120,7 +121,7 @@ def test_local_retry_raises_any_other_error_at_once(monkeypatch):
 
 
 def test_local_retry_gives_up_after_its_attempts(monkeypatch):
-    monkeypatch.setattr(R.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, R), "sleep", lambda s: None)
     calls = []
 
     def always():

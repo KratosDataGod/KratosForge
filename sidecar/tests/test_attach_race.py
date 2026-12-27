@@ -96,5 +96,6 @@ def test_attach_gives_up_on_an_external_query_instead_of_freezing_the_engine(svc
     t0 = time.monotonic()
     with pytest.raises(RuntimeError, match="external tool"):
         s._attach(DEV)  # the SQL page, previews, table columns and proofs attach through here
+    # wall clock: waits on a lock another thread holds
     assert time.monotonic() - t0 < 2
     release.set()

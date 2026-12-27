@@ -143,8 +143,8 @@ def test_workspaces_and_items_page_100_by_default():
     (S.export_pipeline, {"definition": "d"}, "pipeline_export", [], {"text": "d", "format": None}),
     (S.export_pipeline, {"definition": "d", "format": "yaml"}, "pipeline_export", [], {"text": "d", "format": "yaml"}),
     (S.list_semantic_models, {}, "meta_model_ossie_models", ["test"], {}),
-    (S.export_semantic_model_ossie, {"env": "dev", "name": "m"}, "meta_model_ossie_export", ["dev", "m", True], {}),
-    (S.preview_ossie_import, {"env": "dev", "text": "t"}, "meta_model_ossie_preview", ["dev", "t", "", "update", []], {}),
+    (S.export_semantic_model_ossie, {"env": "dev", "name": "m"}, "ossie_export_roles_withheld", ["dev", "m", True], {}),
+    (S.preview_ossie_import, {"env": "dev", "text": "t"}, "ossie_preview_roles_withheld", ["dev", "t", "", "update", []], {}),
     (S.check_run_risk, {"workload_id": "w", "action": "a"}, "risk_check", ["w", "a", None], {}),
     (S.get_placement_advice, {"name": "nb"}, "placement_advice", ["nb"], {}),
     (S.check_pipeline_compatibility, {"definition": "d"}, "pipeline_compatibility", [], {"text": "d"}),
@@ -187,7 +187,8 @@ def test_notebook_dependencies_and_environment_come_from_the_saved_notebook():
     nb = {"cells": [{"source": "x"}], "lakehouse": {"lakehouse_id": "L"}, "compute": "local", "workspace": {"id": "W"}}
     svc = Svc({"nb": nb})
     assert S.get_notebook_dependencies(svc, ctx(), "nb") == {
-        "name": "nb", "dependencies": {"method": "notebook_dependencies", "args": [nb["cells"]], "kwargs": {}}}
+        "name": "nb", "dependencies": {"method": "notebook_dependencies", "args": [nb["cells"]], "kwargs": {}, "cells": []},
+        "total": 0, "offset": 0, "next_offset": None}
     assert S.get_notebook_environment(svc, ctx(), "nb") == {"name": "nb", "environment": {
         "method": "notebook_environment", "args": ["nb", nb["cells"], nb["lakehouse"], "local", nb["workspace"]], "kwargs": {}}}
     out = S.check_proof(svc, ctx(), "nb")
@@ -218,7 +219,8 @@ def test_metadata_and_notebook_fields_reach_a_tool():
     got = S.get_project(svc, ctx(), "metadata")
     assert got["entities"] == [{"name": "e", "layer": "bronze"}] and got["environments"] == {"dev": {"target": "t"}, "prod": {}}
     assert S.get_project(svc, ctx(), "notebooks") == {"id": "notebooks", "kind": "notebooks",
-                                                     "notebooks": [{"name": "nb", "modified": "m1"}]}
+                                                     "notebooks": [{"name": "nb", "modified": "m1"}],
+                                                     "total": 1, "offset": 0, "next_offset": None}
 
 
 def test_a_notebook_cell_counts_its_lines_and_hides_its_source_when_asked():

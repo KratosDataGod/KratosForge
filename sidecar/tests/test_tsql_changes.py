@@ -67,9 +67,9 @@ CHANGES = [
  ("UPDATE t SET v = 'z' FROM dbo.tgt t WHERE t.id = 3", 1, [[1, "a"], [2, "b"], [3, "z"]]),
  ("UPDATE t SET v = x.v FROM dbo.tgt t JOIN dbo.src s ON t.id = s.id JOIN (SELECT 4 AS id, 'Q' AS v) x ON x.id = s.id + 2",
   1, [[1, "a"], [2, "Q"], [3, "c"]]),
- ("DELETE t FROM dbo.tgt t JOIN dbo.src s ON t.id = s.id", 1, [[1, "a"], [3, "c"]]),
- (f"DELETE t FROM dbo.tgt t JOIN {TWO} s ON t.id = s.id", 1, [[1, "a"], [3, "c"]]),
- ("DELETE dbo.tgt FROM dbo.src s WHERE dbo.tgt.id = s.id", 1, [[1, "a"], [3, "c"]]),
+ # DELETE with a second FROM is refused (WR-1031); the same rows go with EXISTS or IN
+ ("DELETE FROM dbo.tgt WHERE EXISTS (SELECT 1 FROM dbo.src s WHERE s.id = dbo.tgt.id)", 1, [[1, "a"], [3, "c"]]),
+ (f"DELETE FROM dbo.tgt WHERE id IN (SELECT id FROM {TWO} s)", 1, [[1, "a"], [3, "c"]]),
  # each statement returns the rows it changed, which T-SQL's @@ROWCOUNT would be
  ("INSERT INTO dbo.tgt VALUES (5, 'e'), (6, 'f')", 2, START + [[5, "e"], [6, "f"]]),
  ("INSERT INTO dbo.tgt SELECT id, v FROM dbo.src", 2, [[1, "a"], [2, "B"], [2, "b"], [3, "c"], [4, "D"]]),
@@ -116,7 +116,6 @@ def test_an_update_from_that_joins_a_row_twice_is_refused_and_changes_nothing(en
 
 @pytest.mark.parametrize(("sql", "words"), [
     ("UPDATE t SET v = s.v FROM dbo.tgt t LEFT JOIN dbo.src s ON t.id = s.id", "with an outer join"),
-    ("DELETE t FROM dbo.tgt t RIGHT JOIN dbo.src s ON t.id = s.id", "with an outer join"),
     ("UPDATE t SET v = s.v FROM dbo.src s JOIN dbo.tgt t ON t.id = s.id", "when the table it changes isn't the first one in FROM"),
     ("UPDATE t SET v = s.v FROM dbo.tgt t JOIN dbo.src s USING (id)", "with JOIN ... USING"),
 ])
@@ -160,15 +159,34 @@ def test_a_delta_table_keeps_its_own_checks(engine):
     assert table(engine, "dbo.dt") == START
 
 
+@pytest.mark.parametrize("sql", [
+    "DELETE t FROM dbo.tgt t JOIN dbo.src s ON t.id = s.id",
+    f"DELETE t FROM dbo.tgt t JOIN {TWO} s ON t.id = s.id",
+    "DELETE dbo.tgt FROM dbo.src s WHERE dbo.tgt.id = s.id",
+    "DELETE t FROM dbo.tgt t RIGHT JOIN dbo.src s ON t.id = s.id",
+    "DELETE t FROM dbo.tgt AS t WHERE t.id = 2",
+])
+def test_a_delete_with_a_second_from_is_refused_and_changes_nothing(engine, sql):
+    """WR-1031: statements/delete-transact-sql (read 2026-12-19): "the FROM clause cannot be specified in a DELETE
+    statement on Warehouse in Microsoft Fabric", so it is refused here too, with the WHERE that does the same."""
+    with pytest.raises(ValueError, match=r"DELETE with a second FROM.*Name the rows in the WHERE instead: "
+                                         r"DELETE FROM dbo\.t WHERE EXISTS"):
+        engine.execute(sql, dialect="tsql")
+    assert table(engine) == START
+
+
+@pytest.mark.parametrize("sql", ["DELETE dbo.tgt WHERE id = 2", "DELETE tgt WHERE id = 2"])
+def test_a_delete_without_from_runs_as_delete_from(engine, sql):
+    """T-SQL's first FROM is optional (DELETE [ FROM ] table_or_view): only a second FROM is refused (WR-1031)."""
+    assert engine.execute(sql, dialect="tsql")["rows"] == [[1]]
+    assert table(engine) == [[1, "a"], [3, "c"]]
+
+
 def test_joined_changes_are_written_duckdbs_way():
     from fabric_desktop.localdata.tsql import translate
     cases = {
         "UPDATE t SET v = s.v FROM dbo.tgt t JOIN dbo.src s ON t.id = s.id WHERE s.v > 1":
             "UPDATE dbo.tgt AS t SET v = s.v FROM dbo.src AS s WHERE (t.id = s.id) AND (s.v > 1)",
-        "DELETE t FROM dbo.tgt t JOIN dbo.src s ON t.id = s.id":
-            "DELETE FROM dbo.tgt AS t USING dbo.src AS s WHERE (t.id = s.id)",
-        "DELETE dbo.tgt FROM dbo.src s WHERE dbo.tgt.id = s.id":
-            "DELETE FROM dbo.tgt USING dbo.src AS s WHERE dbo.tgt.id = s.id",
         "UPDATE dbo.tgt SET v = 1 WHERE id = 2": "UPDATE dbo.tgt SET v = 1 WHERE id = 2",
     }
     for tsql, duckdb in cases.items():

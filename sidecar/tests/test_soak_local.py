@@ -34,10 +34,12 @@ def test_more_loops_keep_nothing_more(soak, monkeypatch):
     monkeypatch.setattr(sql_exec, "MAX_EXPORTS_KEPT", 6, raising=False)
     for _ in range(8):
         soak.loop()
-    before = soak.sample(0)
+    # temp=False: the temp folder isn't checked here, and in CI it holds every other test's files,
+    # so walking it took this test past the 300 s limit.
+    before = soak.sample(0, temp=False)
     for _ in range(12):
         soak.loop()
-    after = soak.sample(0)
+    after = soak.sample(0, temp=False)
     for key in ("handles", "threads", "app_files", "downloads", "sql_runs", "local_queries", "kernel_handles",
                 "kernel_threads", "engine_children"):
         if key in before:

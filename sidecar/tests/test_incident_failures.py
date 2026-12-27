@@ -12,6 +12,7 @@ from fabric_desktop.workloads.incidents import KEY, Conflict, IncidentLog
 
 from test_agent import Clock
 from test_incidents import agent_setup, failed, run  # noqa: F401 - agent_setup is a fixture
+from tests.module_time import own_time
 
 
 @pytest.fixture
@@ -48,7 +49,7 @@ def test_a_write_that_keeps_losing_the_race_gives_up_and_changes_nothing(backend
         return None  # another writer changed it first, every time
 
     monkeypatch.setattr(backend, "replace", lose)
-    monkeypatch.setattr(incidents_mod.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, incidents_mod), "sleep", lambda s: None)
     with pytest.raises(Conflict, match="kept changing"):
         log.sync(failed("silver.customers", "r2"), evaluated=True, by="agent a")
     assert len(tries) == incidents_mod.ATTEMPTS
@@ -89,7 +90,7 @@ def test_the_agent_carries_on_when_the_list_cant_be_written_and_opens_the_incide
     from fabric_desktop.agent import Agent
     agent = Agent(agent_setup, clock=clock)
     name = sorted(agent.runtime.entity_names())[0]
-    monkeypatch.setattr(agent.runtime, "meta_runs", lambda env, limit: [run(name, "failed", "r1", message="boom")])
+    monkeypatch.setattr(agent.runtime, "meta_runs_by_entity", lambda env, limit: [run(name, "failed", "r1", message="boom")])
     real = IncidentLog._change
     broken = {"on": True}
 

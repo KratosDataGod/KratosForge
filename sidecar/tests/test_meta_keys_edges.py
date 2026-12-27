@@ -14,6 +14,7 @@ from fabric_desktop.meta.store import LocalStore
 from fabric_desktop.meta.templates import init_project
 
 from test_meta import DAY2, append_entity
+from tests.module_time import own_time
 
 
 @pytest.fixture
@@ -142,6 +143,6 @@ def test_a_key_table_made_while_another_run_keeps_committing_gives_up(proj, monk
         raise CommitFailedError("another run committed first")
 
     monkeypatch.setattr(store, "merge_insert", collide)
-    monkeypatch.setattr(K.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, K), "sleep", lambda s: None)
     with pytest.raises(RuntimeError, match="other runs kept changing the key table"):
         K.ensure_key_table(store, kt)

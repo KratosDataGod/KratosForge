@@ -374,11 +374,11 @@ def test_save_report_is_created_exclusively_even_if_the_name_was_free_a_moment_a
 
 
 
-def test_save_report_gives_up_after_999_taken_names(svc, monkeypatch):
+def test_save_report_gives_up_after_999_taken_names(svc, monkeypatch, tmp_path):
     st = done(svc, call(svc, "notebook_validate_start", name="Full", cells=[code("x = 1")])["id"])
     tried, real_open = [], Path.open
     def taken(self, mode="r", *a, **k):
-        if mode != "x":
+        if mode != "x" or not self.is_relative_to(tmp_path):  # another thread's file: the patch is process-wide
             return real_open(self, mode, *a, **k)
         tried.append(self.name)
         raise FileExistsError(self)

@@ -82,3 +82,16 @@ def test_activities_nested_too_deep_and_bad_dependencies_are_problems_not_except
     assert ("too_deep", "$.properties.activities[0].typeProperties.activities") in got
     assert ("invalid_dependency", "$.properties.activities[1].dependsOn[0]") in got
     assert [a.name for a in p.all_activities()] == ["loop", "b"]
+
+
+@pytest.mark.parametrize("path", ["pipeline-content.json", ".platform"])
+def test_a_definition_with_two_parts_of_one_name_is_refused_at_the_second(path):
+    # Import kept the last copy and an unchanged export wrote the first: two pipelines from one definition.
+    platform = json.dumps({"metadata": {"type": "DataPipeline", "displayName": "p"}})
+    first = {"pipeline-content.json": CONTENT, ".platform": platform}
+    second = CONTENT.replace('"p"', '"other"') if path == "pipeline-content.json" else platform.replace('"p"', '"other"')
+    parts = [_part(p, t) for p, t in first.items()] + [_part(path, second)]
+    with pytest.raises(DefinitionError) as raised:
+        loads(_wrapped(*parts))
+    assert (raised.value.code, raised.value.path) == ("duplicate_part", "$.definition.parts[2]")
+    assert path in str(raised.value)

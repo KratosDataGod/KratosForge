@@ -21,6 +21,7 @@ or network access, the way CI proves an exercise is real (tests/test_academy_exe
 from __future__ import annotations
 
 import json
+import logging
 import re
 from pathlib import Path
 from typing import Any
@@ -60,10 +61,19 @@ STRENGTH = {"knowledge_only": 0, "simulated": 1, "local_verified": 2, **{p["veri
 # A local result may not name a platform's engine as what it proved (docs/academy/README.md, ground rules).
 FABRIC_ENGINE = registry.PLATFORMS["fabric"]["engines"]
 
-_ID = re.compile(r"^(E\d{2}|C\d)$")
+_log = logging.getLogger(__name__)
+
+_ID = re.compile(r"^(E\d{2,3}|C\d)$")   # E01 to E999, capstones C1 to C9
 _FILE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$")
 _USES = re.compile(r"^((?:LM|LAB)-\d{2})/([a-z0-9][a-z0-9-]{0,60})$")
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+# Optional parts of the exercise standard (WR-882): an independent ``challenge`` (text), common ``mistakes``,
+# enterprise ``practice`` and ``performance`` notes (lists of sentences), related ``templates`` (T01..T99) and a
+# ``level``. The screen doesn't show them yet; problems() checks their shape so content can carry them now.
+# ``extra: true`` marks professional material beyond the exam bullets: its objective lists it under ``extras``,
+# never ``exercises``, and a pass is evidence of the work but counts toward no objective (progress.from_academy).
+LEVELS = ("Beginner", "Intermediate", "Advanced", "Expert")
+_TEMPLATE = re.compile(r"^T\d{2}$")
 _REQUIRED = ("id", "version", "status", "title", "objectives", "objective_text", "scenario", "minutes", "mode", "class",
              "adapter", "engine_label", "verifies", "does_not_verify", "validation", "explanation", "reset")
 
@@ -77,9 +87,15 @@ def _folder(pack_id: str, root: Path) -> Path:
     return root / pack_id / "exercises"
 
 
+def sort_key(exercise_id: str) -> tuple[str, int]:
+    """Capstones first, then exercises by number, so E100 comes after E99 (a plain sort puts it after E10)."""
+    return exercise_id[0], int(exercise_id[1:])
+
+
 def ids(pack_id: str, root: Path = registry.ROOT) -> list[str]:
     folder = _folder(pack_id, root)
-    return sorted(p.name for p in folder.iterdir() if p.is_dir() and _ID.fullmatch(p.name)) if folder.is_dir() else []
+    found = [p.name for p in folder.iterdir() if p.is_dir() and _ID.fullmatch(p.name)] if folder.is_dir() else []
+    return sorted(found, key=sort_key)
 
 
 def get(pack_id: str, exercise_id: str, root: Path = registry.ROOT) -> dict[str, Any]:
@@ -91,7 +107,11 @@ def get(pack_id: str, exercise_id: str, root: Path = registry.ROOT) -> dict[str,
 def exercises(pack_id: str, root: Path = registry.ROOT, include_drafts: bool = True) -> list[dict[str, Any]]:
     out = []
     for eid in ids(pack_id, root):
-        ex = get(pack_id, eid, root)
+        try:
+            ex = get(pack_id, eid, root)
+        except (OSError, ValueError) as exc:   # damaged on disk after install: the rest still show (problems() names it)
+            _log.warning("Academy left out %s %s: its exercise.json can't be read: %s", pack_id, eid, exc)
+            continue
         if ex.get("status") == "retired" or (ex.get("status") == "draft" and not include_drafts):
             continue
         out.append(ex)
@@ -130,6 +150,21 @@ def reference(pack_id: str, exercise_id: str, root: Path = registry.ROOT) -> dic
     """Where an exercise's reference answer comes from: its own grading folder, or the Learn lab it uses.
     ``{"setup": sql or None, "starter": sql, "solution": sql, "wrong": {name: sql}}``."""
     ex = get(pack_id, exercise_id, root)
+    uses = _USES.fullmatch(str(ex.get("uses") or ""))
+    if uses:
+        module_id, lab_ex = uses.groups()
+        lex = next(e for e in learn_content.get(module_id)["exercises"] if e["id"] == lab_ex)
+        solution = learn_content.file_text(module_id, lex["solution"])
+    else:
+        solution = (_grading(pack_id, exercise_id, root) / "solution.sql").read_text(encoding="utf-8")
+    grading = _grading(pack_id, exercise_id, root)
+    wrong = {p.name: p.read_text(encoding="utf-8") for p in sorted(grading.glob("wrong-*.sql"))} if grading.is_dir() else {}
+    return {**learner_files(pack_id, exercise_id, root), "solution": solution, "wrong": wrong}
+
+
+def learner_files(pack_id: str, exercise_id: str, root: Path = registry.ROOT) -> dict[str, Any]:
+    """What Start needs of a SQL exercise, and nothing of its grading: ``{"setup": sql or None, "starter": sql}``."""
+    ex = get(pack_id, exercise_id, root)
     setup: str | None
     uses = _USES.fullmatch(str(ex.get("uses") or ""))
     if uses:
@@ -138,14 +173,10 @@ def reference(pack_id: str, exercise_id: str, root: Path = registry.ROOT) -> dic
         lex = next(e for e in m["exercises"] if e["id"] == lab_ex)
         setup = "\n".join(learn_content.file_text(module_id, e["setup"]) for e in m["exercises"] if e.get("setup"))
         starter = learn_content.file_text(module_id, lex["starter"]) if lex.get("starter") else ""
-        solution = learn_content.file_text(module_id, lex["solution"])
     else:
         setup = file_text(pack_id, exercise_id, ex["setup"], root) if ex.get("setup") else None
         starter = file_text(pack_id, exercise_id, ex["starter"], root) if ex.get("starter") else ""
-        solution = (_grading(pack_id, exercise_id, root) / "solution.sql").read_text(encoding="utf-8")
-    grading = _grading(pack_id, exercise_id, root)
-    wrong = {p.name: p.read_text(encoding="utf-8") for p in sorted(grading.glob("wrong-*.sql"))} if grading.is_dir() else {}
-    return {"setup": setup or None, "starter": starter, "solution": solution, "wrong": wrong}
+    return {"setup": setup or None, "starter": starter}
 
 
 def run_check(con: duckdb.DuckDBPyConnection, c: dict[str, Any], answer: str, solution: str) -> dict[str, Any]:
@@ -258,14 +289,26 @@ def _exercise_problems(pack_id: str, folder: Path, ex: dict[str, Any], cert: dic
     for key in ("difficulty",):
         if key in ex and ex[key] not in (1, 2, 3):
             out.append(f"{eid}: difficulty is 1, 2 or 3")
-    for key in ("verifies", "does_not_verify", "hints"):
-        if not all(isinstance(s, str) and s.strip() for s in ex.get(key) or []):
+    for key in ("verifies", "does_not_verify", "hints", "mistakes", "practice", "performance"):
+        if not isinstance(ex.get(key) or [], list) or not all(isinstance(s, str) and s.strip() for s in ex.get(key) or []):
             out.append(f"{eid}: {key} is a list of sentences")
+    if "challenge" in ex and not (isinstance(ex["challenge"], str) and ex["challenge"].strip()):
+        out.append(f"{eid}: challenge is the independent task, in words")
+    if "extra" in ex and not isinstance(ex["extra"], bool):
+        out.append(f"{eid}: extra is true or false")
+    if "level" in ex and ex["level"] not in LEVELS:
+        out.append(f"{eid}: level is one of {', '.join(LEVELS)}")
+    templates = ex.get("templates") or []
+    if not isinstance(templates, list) or not all(isinstance(t, str) and _TEMPLATE.fullmatch(t) for t in templates) \
+            or len(set(templates)) != len(templates):
+        out.append(f"{eid}: templates lists template ids like T01, each once")
     objs = {o["id"]: o for o in registry.objectives(cert)}
     for oid in ex["objectives"]:
         if oid not in objs:
             out.append(f"{eid}: unknown objective {oid}")
-        elif eid not in objs[oid]["exercises"] + objs[oid].get("capstones", []):
+        elif ex.get("extra") is True and eid not in objs[oid].get("extras", []):
+            out.append(f"{eid}: an extra exercise is listed in objective {oid}'s extras in the registry")
+        elif ex.get("extra") is not True and eid not in objs[oid]["exercises"] + objs[oid].get("capstones", []):
             out.append(f"{eid}: objective {oid} doesn't list this exercise in the registry")
     for p in ex.get("prerequisites") or []:
         if not (_ID.fullmatch(str(p)) and (folder.parent / p).is_dir()) and not (learn_content.is_id(p)

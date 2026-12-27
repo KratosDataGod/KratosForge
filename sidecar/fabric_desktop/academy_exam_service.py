@@ -14,7 +14,9 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from . import progress
 from .academy import exam, registry
+from .redact import describe
 
 _log = logging.getLogger(__name__)
 
@@ -25,6 +27,7 @@ METHODS = {"academy_exam_home", "academy_exam_start", "academy_exam_open", "acad
 PRACTICE_COUNT = 50          # when the certification doesn't publish its exam's length (certification.json "exam")
 PRACTICE_MINUTES = 100
 DIAGNOSTIC_PER_OBJECTIVE = 2
+ALL_DOMAINS = "all"           # a diagnostic over every domain (Academy Home's "Take a diagnostic")
 
 
 def _practice(cert: dict[str, Any], available: int) -> tuple[int, int]:
@@ -35,6 +38,20 @@ def _practice(cert: dict[str, Any], available: int) -> tuple[int, int]:
     count: int = scored if isinstance(scored, int) else PRACTICE_COUNT
     minutes: int = mins if isinstance(mins, int) else PRACTICE_MINUTES
     return min(count, available), minutes
+
+
+def _diagnostic_card(ids: list[str], counts: dict[str, int], practice: tuple[int, int],
+                     done: list[dict[str, Any]], domain: str) -> dict[str, Any]:
+    """One choice on the diagnostic screen: how many questions a diagnostic over ``ids`` asks (two per
+    objective, never more than the bank has for them), about how long that is at the practice exam's own
+    pace, and the last finished diagnostic for the same choice ({finished_at, correct, total}, or None)."""
+    questions = min(DIAGNOSTIC_PER_OBJECTIVE * len(ids), sum(counts.get(o, 0) for o in ids))
+    count, minutes = practice
+    last = max((s for s in done if s.get("kind") == "diagnostic" and s.get("domain") == domain
+                and isinstance(s.get("result"), dict)), key=lambda s: str(s.get("finished_at")), default=None)
+    return {"questions": questions, "minutes": max(1, round(questions * minutes / count)) if count else None,
+            "last": {"finished_at": last["finished_at"], "correct": last["result"].get("correct"),
+                     "total": last["result"].get("total")} if last else None}
 
 
 def _code(cert: dict[str, Any]) -> str:
@@ -78,6 +95,7 @@ class AcademyExamMixin:
         """The Assessments tab: the notice, the certification's domains and objectives with how many questions
         each has, the three ways to start, and this PC's unfinished and finished exams for the pack."""
         pid = str(pack)
+        registry.learner_pack(pid)
         cert = registry.certification(pid)
         bank = exam.load_bank(pid)
         counts: dict[str, int] = {}
@@ -90,12 +108,16 @@ class AcademyExamMixin:
                    for d in cert.get("domains") or []]
         sessions = [s for s in self._exam_store().list() if s.get("pack") == pid]
         count, minutes = _practice(cert, len(bank["questions"]))
+        done = self._exam_store().finished(pid)
+        for d in domains:
+            d["diagnostic"] = _diagnostic_card([o["id"] for o in d["objectives"]], counts, (count, minutes), done, d["id"])
         return {"pack": pid, "certification": {"id": cert["id"], "title": cert["title"], "vendor": cert.get("vendor"),
                                                "version": cert.get("version"), "code": _code(cert)},
                 "notice": bank["notice"], "label": exam.RESULT_LABEL, "questions": len(bank["questions"]),
                 "domains": domains,
                 "practice": {"count": count, "minutes": minutes},
                 "diagnostic_per_objective": DIAGNOSTIC_PER_OBJECTIVE,
+                "diagnostic_all": _diagnostic_card([o["id"] for o in objs], counts, (count, minutes), done, ALL_DOMAINS),
                 "unfinished": [s for s in sessions if s.get("status") == "in_progress"],
                 "finished": [s for s in sessions if s.get("status") == "finished"]}
 
@@ -105,6 +127,7 @@ class AcademyExamMixin:
         over every objective, or untimed. diagnostic: DIAGNOSTIC_PER_OBJECTIVE per objective in one domain, untimed. drill: every
         question for the objectives picked, untimed, with the answer after each one."""
         pid, kind = str(pack), str(kind)
+        registry.learner_pack(pid)
         cert = registry.certification(pid)
         bank = exam.load_bank(pid)
         known = {o["id"]: o for o in registry.objectives(cert)}
@@ -114,7 +137,7 @@ class AcademyExamMixin:
             session = exam.build(bank, cert_version=cert["version"], count=count,
                                  minutes=minutes if timed else None, kind="practice", history=seen)
         elif kind == "diagnostic":
-            ids = [o["id"] for o in known.values() if o["domain"] == str(domain)]
+            ids = [o["id"] for o in known.values() if str(domain) in (ALL_DOMAINS, o["domain"])]
             if not ids:
                 raise exam.ExamError("Pick one of the certification's domains")
             session = exam.build(bank, cert_version=cert["version"], objectives=ids,
@@ -187,7 +210,15 @@ class AcademyExamMixin:
         session = self._exam_load(session_id)
         exam.finish(session, exam.load_bank(session["pack"]))
         self._exam_save(session)
-        return {"id": session["id"], "status": "finished", "result": _result(session)}
+        out = {"id": session["id"], "status": "finished", "result": _result(session), "recorded": False}
+        try:   # Knowledge in Readiness reads this row; the profile must never change the exam's result
+            cert = registry.certification(session["pack"])
+            row = progress.from_assessment(session, cert, _title(session, cert))
+            self._progress_record(row)  # type: ignore[attr-defined]
+            out["recorded"] = row is not None
+        except Exception as exc:  # noqa: BLE001 - recording in Profile must never change the exam's result; logged
+            _log.warning("Could not record the finished exam in Profile: %s", describe(exc))
+        return out
 
     def academy_exam_review(self, session_id: str) -> dict[str, Any]:
         """After finishing: every question with the learner's answer, the right one, why and its source page."""
@@ -199,6 +230,8 @@ class AcademyExamMixin:
 def _title(session: dict[str, Any], cert: dict[str, Any]) -> str:
     code = _code(cert)
     if session["kind"] == "diagnostic":
+        if session.get("domain") == ALL_DOMAINS:
+            return f"Diagnostic: all of {code}"
         dom = next((d for d in cert.get("domains") or [] if d["id"] == session.get("domain")), None)
         return f"Domain diagnostic: {dom['title']}" if dom else "Domain diagnostic"
     if session["kind"] == "drill":

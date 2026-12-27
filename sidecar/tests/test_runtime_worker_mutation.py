@@ -15,6 +15,7 @@ import pandas as pd
 import pytest
 
 from fabric_desktop.engines import runtime_worker as rw
+from tests.module_time import own_time
 
 
 @pytest.fixture
@@ -82,7 +83,7 @@ def test_on_windows_only_what_arrived_is_read_and_lines_are_split(monkeypatch):
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(ctypes, "WinDLL", lambda name, **kw: seen.append((name, kw)) or kernel32, raising=False)
     monkeypatch.setitem(sys.modules, "msvcrt", types.SimpleNamespace(get_osfhandle=lambda fd: ("h", fd)))
-    monkeypatch.setattr(rw.time, "sleep", sleeps.append)
+    monkeypatch.setattr(own_time(monkeypatch, rw), "sleep", sleeps.append)
     stream = types.SimpleNamespace(fileno=lambda: read_fd)
     try:
         lines = list(rw._protocol_lines(stream))

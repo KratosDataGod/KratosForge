@@ -39,8 +39,12 @@ def test_the_floor_is_the_python_the_app_ships():
 
 
 def test_every_ci_job_runs_the_floor_python():
-    versions = set(re.findall(r'python-version: "([^"]+)"', CI))
-    assert versions == {"{}.{}".format(*_floor())}
+    # All but debugger-py313, which runs the debugger's tests on 3.13 too (PEP 667 changed frame locals).
+    versions = re.findall(r'python-version: "([^"]+)"', CI)
+    assert set(versions) == {"{}.{}".format(*_floor()), "3.13"}
+    assert versions.count("3.13") == 1
+    job = CI.split("\n  debugger-py313:\n", 1)[1].split("\n  ui:\n", 1)[0]
+    assert 'python-version: "3.13"' in job and "continue-on-error: true" in job
 
 
 def test_the_startup_checks_ask_for_the_same_python():

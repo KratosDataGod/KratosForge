@@ -18,6 +18,7 @@ import pytest
 from fabric_desktop.kernel_proc import ProcessKernel
 from fabric_desktop.notebook import Kernel, NotebookStore, breakpoints_meta, from_ipynb, to_ipynb
 from fabric_desktop.notebook_formats import databricks_export_notes, export_text, parse_ipynb, parse_source
+from tests._untraced import NO_HOOK
 
 CELLS = [
     {"type": "markdown", "source": "# Orders"},
@@ -187,7 +188,7 @@ def test_stop_while_paused_leaves_no_debugger_behind(kernel):
     with pytest.raises(RuntimeError):
         kernel.debug("continue")  # nothing is paused any more
     # The next cell runs untraced, at full speed, with the variables the stopped cell left.
-    kernel.start("import sys\nprint(sys.gettrace() is None, kept)")
+    kernel.start("import sys\nprint(" + NO_HOOK + ", kept)")
     snap = wait(kernel)
     assert snap["status"] == "ok" and snap.get("paused") is None
     assert snap["outputs"][-1]["text"].strip() == "True []"

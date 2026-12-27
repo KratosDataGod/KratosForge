@@ -98,7 +98,7 @@ def test_one_table_that_cant_be_read_is_listed_and_the_others_still_checked(svc,
 
     monkeypatch.setattr(svc, "_directlake_uri", uri)
     out = svc.meta_model_directlake_check("test", "SM_Gold", keys=True)
-    assert out["unread"] == [{"table": "DimCustomer", "reason": "PermissionError: 403 on dim_customer"}]
+    assert out["unread"] == [{"table": "DimCustomer", "reason": mds.UNREADABLE}]
     assert [t["table"] for t in out["tables"]] == ["FactSales"]
     # DimCustomer's key can't be read, so neither its uniqueness nor the relationship to it is checked
     assert not [f for f in out["findings"] if f["check"] in ("Key not unique", "Rows with no match")]

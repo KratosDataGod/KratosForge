@@ -1,0 +1,9 @@
+{
+  "schema": "kratosforge/academy-pack@1",
+  "id": "dp-600",
+  "title": "DP-600: Implementing Analytics Solutions Using Microsoft Fabric",
+  "vendor": "Microsoft",
+  "platform": "fabric",
+  "certification": "certification.json",
+  "status": "planned"
+}

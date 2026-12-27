@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 pub const QUICK: &[&str] = &[
     "app_settings", "cached_schemas", "debug_cell", "editor_pending", "editor_status", "interrupt_cell", "kernel_complete",
     "kernel_variables",
-    "list_notebooks", "notebook_comments_list", "notebook_debug_get", "notebook_dependencies",
+    "list_notebooks", "notebook_comments_list", "notebook_debug_get", "notebook_dependencies", "notebook_table_versions",
     "notebook_folders", "notebook_practices", "notebook_resources", "notebook_version", "notebook_versions",
     "open_notebook", "poll_cell", "prove_list", "prove_rules_get", "prove_status",
     "receipt_get", "side_by_side_list",

@@ -20,6 +20,7 @@ from fabric_desktop.meta.store import LocalStore
 from tests.test_spark_stream import lake  # noqa: F401 - a fixture
 from tests.test_spark_stream_edges import k, outputs  # noqa: F401 - k is a fixture
 from tests.test_vacuum_hardening import _age, _age_removes, _ids
+from tests.module_time import own_module
 
 # A space, a literal %, an =, a / (on disk as %2F) and a letter outside ASCII.
 VALUES = ["North America", "a%b", "a=b", "a/b", "café"]
@@ -27,7 +28,7 @@ VALUES = ["North America", "a%b", "a=b", "a/b", "café"]
 
 @pytest.fixture
 def windows_case(monkeypatch):
-    monkeypatch.setattr(maintenance.os.path, "normcase", ntpath.normcase)
+    monkeypatch.setattr(own_module(monkeypatch, maintenance, "os.path"), "normcase", ntpath.normcase)
 
 
 def _files(uri: str) -> set[str]:
@@ -53,7 +54,7 @@ def _partitioned(uri: str, value: str, versions: int = 3) -> str:
 @pytest.mark.parametrize("value", VALUES)
 def test_vacuum_preview_lists_exactly_the_files_compact_then_removes(tmp_path, value, windows, monkeypatch):
     if windows:
-        monkeypatch.setattr(maintenance.os.path, "normcase", ntpath.normcase)
+        monkeypatch.setattr(own_module(monkeypatch, maintenance, "os.path"), "normcase", ntpath.normcase)
     uri = _partitioned(str(tmp_path / "t"), value)
     before = _files(uri)
     preview = maintenance.vacuum_preview(uri, 7)

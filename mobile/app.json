@@ -1,0 +1,13 @@
+{
+  "expo": {
+    "name": "KratosForge Mobile (preview)",
+    "slug": "kratosforge-companion-poc",
+    "version": "0.0.1",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "plugins": [
+      ["expo-camera", { "cameraPermission": "The camera reads the pairing code your PC shows.", "recordAudioAndroid": false }],
+      ["expo-local-authentication", { "faceIDPermission": "Face ID confirms it's you before this phone cancels or starts a run on your PC." }]
+    ]
+  }
+}

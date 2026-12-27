@@ -20,7 +20,8 @@ const skip = !playwright && "Playwright is not installed";
 const page = () => app.page;
 // The schedule listings and zones, and what the notebook page reads when the notebook opens.
 const READS = ["notebook_schedules", "meta_schedules", "time_zones", "pc_schedules_for",
-  "git_notebook_info", "notebook_inputs", "notebook_comments_list", "notebook_syntax"];
+  "git_notebook_info", "notebook_inputs", "notebook_comments_list", "notebook_syntax",
+  "governance_practice_settings"];
 const WRITES = ["save_notebook", "add_notebook_schedule", "delete_notebook_schedule", "meta_add_schedule", "meta_delete_schedule",
   "update_fabric_schedule", "add_pc_schedule", "delete_pc_schedule"];
 const DENIED = "HTTPError: 403 Client Error: Forbidden for url: https://api.fabric.microsoft.com/v1/workspaces/ws-sales/items/nb-1/jobs/RunNotebook/schedules/s1";

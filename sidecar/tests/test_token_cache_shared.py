@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from fabric_desktop import auth
+from tests.module_time import own_module
 
 OWN_APP = "11111111-2222-3333-4444-555555555555"
 TENANT = "99999999-8888-7777-6666-555555555555"
@@ -207,7 +208,7 @@ def test_the_cache_is_on_disk_before_it_is_swapped_in(tmp_path, monkeypatch):
     path = tmp_path / "msal_cache.bin"
     order = []
     real_fsync, real_replace = os.fsync, auth.jsonfile.replace
-    monkeypatch.setattr(auth.os, "fsync", lambda fd: (order.append("fsync"), real_fsync(fd))[1])
+    monkeypatch.setattr(own_module(monkeypatch, auth, "os"), "fsync", lambda fd: (order.append("fsync"), real_fsync(fd))[1])
     monkeypatch.setattr(auth.jsonfile, "replace", lambda a, b: (order.append("replace"), real_replace(a, b))[1])
     auth.write_cache(path, "{}")
     assert order == ["fsync", "replace"]

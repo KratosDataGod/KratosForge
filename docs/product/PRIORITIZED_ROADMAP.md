@@ -14,7 +14,7 @@ Each item gets seven scores from 1 to 5. Five are benefits and two are costs.
 | Developer Value | benefit | 0.25 | Few developers notice | Changes daily work for most developers |
 | CU Reduction | benefit | 0.20 | No effect on Fabric capacity use | Moves a large, frequent workload off Fabric compute, or prevents waste |
 | Enterprise Value | benefit | 0.25 | Irrelevant to IT, security or governance buyers | A condition for enterprise rollout |
-| Differentiation | benefit | 0.15 | Every competitor has it | Nobody else offers it for Fabric |
+| Differentiation | benefit | 0.15 | Common across related tools already | Nobody else offers it for Fabric |
 | Strategic Alignment | benefit | 0.15 | Off mission | Core to "develop and run locally, deploy to Fabric" and to "AI-ready, not AI-dependent" |
 | Complexity | cost | 0.50 | One small, local change | A program of its own, or new architecture |
 | Risk | cost | 0.50 | Hard to get wrong | Could damage data, security or trust if wrong, or depends on unverified platform behavior |
@@ -110,6 +110,7 @@ items are sequenced at the priority of the work that needs them:
 | [PB-056](PRODUCT_BACKLOG.md#pb-056) | Enterprise policy registry | P2 | P1 | [PB-108](PRODUCT_BACKLOG.md#pb-108) |
 | [PB-095](PRODUCT_BACKLOG.md#pb-095) | MCP server and local API for external AI tools | P2 | P1 | [PB-096](PRODUCT_BACKLOG.md#pb-096) |
 | [PB-024](PRODUCT_BACKLOG.md#pb-024) | Native Warehouse connectivity | P3 | P2 | [PB-106](PRODUCT_BACKLOG.md#pb-106) |
+| [PB-140](PRODUCT_BACKLOG.md#pb-140) | Three-platform parity: Fabric, Databricks and Snowflake | P3 | P2 | [PB-146](PRODUCT_BACKLOG.md#pb-146) |
 <!-- END GENERATED: pulled -->
 
 ## Recommended sequence
@@ -153,7 +154,7 @@ are sequenced by those programs; the order here is what the master product view 
 | [PB-101](PRODUCT_BACKLOG.md#pb-101) | Codebase audit and hardening program | 4 | 1 | 5 | 2 | 5 | 4 | 3 | 3.5 | 3.5 | 1.75 | blocker | XL | Medium | none | Codebase audit and hardening |
 | [PB-124](PRODUCT_BACKLOG.md#pb-124) | Enterprise audit remediation (EA backlog) | 4 | 1 | 5 | 2 | 5 | 4 | 3 | 3.5 | 3.5 | 1.75 | blocker | L | Medium | none | Enterprise readiness |
 
-### P1 (33 items)
+### P1 (34 items)
 
 | Id | Item | Dev | CU | Ent | Diff | Align | Cplx | Risk | Benefit | Cost | Score | Mandatory | Effort | Confidence | Depends on | Owner |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- | --- | --- |
@@ -169,6 +170,7 @@ are sequenced by those programs; the order here is what the master product view 
 | [PB-096](PRODUCT_BACKLOG.md#pb-096) | Run the AI client checklist for each named tool | 3 | 1 | 3 | 3 | 4 | 1 | 1 | 2.75 | 1.0 | 2.75 | none | S | High | PB-095 | Bring your own AI integration |
 | [PB-014](PRODUCT_BACKLOG.md#pb-014) | AST-based compatibility analyzer with an Unknown outcome | 4 | 4 | 3 | 4 | 5 | 3 | 2 | 3.9 | 2.5 | 2.73 | none | M | Medium | PB-013 | Prove |
 | [PB-022](PRODUCT_BACKLOG.md#pb-022) | Fabric SQL dialect compatibility analyzer | 4 | 4 | 3 | 4 | 5 | 3 | 2 | 3.9 | 2.5 | 2.73 | none | M | Medium | none | SQL development sprint |
+| [PB-145](PRODUCT_BACKLOG.md#pb-145) | Run project checks and deploys in a team's CI pipeline | 4 | 3 | 5 | 3 | 4 | 3 | 2 | 3.9 | 2.5 | 2.73 | none | M | Medium | none | Central platform |
 | [PB-102](PRODUCT_BACKLOG.md#pb-102) | UX and simplicity program | 5 | 1 | 4 | 4 | 5 | 3 | 2 | 3.8 | 2.5 | 2.66 | none | XL | Medium | none | UX and simplicity oversight |
 | [PB-120](PRODUCT_BACKLOG.md#pb-120) | Platform support levels and one engine contract | 4 | 2 | 4 | 4 | 5 | 3 | 2 | 3.75 | 2.5 | 2.62 | none | L | Medium | none | Fabric and Databricks unified development |
 | [PB-098](PRODUCT_BACKLOG.md#pb-098) | One list of engine methods | 2 | 1 | 4 | 2 | 4 | 1 | 1 | 2.6 | 1.0 | 2.6 | none | S | Medium | PB-095 | Bring your own AI integration |
@@ -191,7 +193,7 @@ are sequenced by those programs; the order here is what the master product view 
 | [PB-006](PRODUCT_BACKLOG.md#pb-006) | Content Security Policy for the main window | 1 | 1 | 5 | 1 | 4 | 3 | 3 | 2.45 | 3.0 | 1.47 | required | M | Medium | none | Enterprise readiness |
 | [PB-104](PRODUCT_BACKLOG.md#pb-104) | Optimize central lakehouse program | 3 | 5 | 4 | 5 | 5 | 5 | 4 | 4.25 | 4.5 | 1.27 | none | XL | Low | none | Optimize central lakehouse |
 
-### P2 (60 items)
+### P2 (63 items)
 
 | Id | Item | Dev | CU | Ent | Diff | Align | Cplx | Risk | Benefit | Cost | Score | Mandatory | Effort | Confidence | Depends on | Owner |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- | --- | --- |
@@ -205,6 +207,7 @@ are sequenced by those programs; the order here is what the master product view 
 | [PB-111](PRODUCT_BACKLOG.md#pb-111) | Check now covers SQL scripts and scheduled notebooks | 3 | 1 | 4 | 2 | 3 | 2 | 1 | 2.7 | 1.5 | 2.43 | none | S | Medium | PB-108 | Enterprise governance foundation |
 | [PB-021](PRODUCT_BACKLOG.md#pb-021) | SQL editor with IntelliSense and formatting | 5 | 2 | 3 | 3 | 4 | 3 | 2 | 3.45 | 2.5 | 2.42 | none | M | High | none | SQL development sprint |
 | [PB-068](PRODUCT_BACKLOG.md#pb-068) | Key lookups without reading whole key tables | 3 | 4 | 4 | 2 | 4 | 3 | 2 | 3.45 | 2.5 | 2.42 | none | M | High | none | Staged roadmap |
+| [PB-144](PRODUCT_BACKLOG.md#pb-144) | One Monitor for runs on every platform | 4 | 2 | 4 | 3 | 4 | 3 | 2 | 3.45 | 2.5 | 2.42 | none | M | Medium | none | Workload management |
 | [PB-034](PRODUCT_BACKLOG.md#pb-034) | Start the notebook wizard from a table | 3 | 2 | 2 | 2 | 3 | 1 | 1 | 2.4 | 1.0 | 2.4 | none | S | High | none | Prove |
 | [PB-091](PRODUCT_BACKLOG.md#pb-091) | Agent dashboard | 2 | 1 | 5 | 3 | 4 | 2 | 2 | 3.0 | 2.0 | 2.4 | none | M | High | none | Workload management |
 | [PB-056](PRODUCT_BACKLOG.md#pb-056) | Enterprise policy registry | 3 | 1 | 5 | 4 | 4 | 3 | 2 | 3.4 | 2.5 | 2.38 | none | M | Medium | none | Enterprise governance foundation |
@@ -228,6 +231,7 @@ are sequenced by those programs; the order here is what the master product view 
 | [PB-018](PRODUCT_BACKLOG.md#pb-018) | Publish matches Fabric items by id, not display name | 4 | 1 | 3 | 1 | 4 | 2 | 2 | 2.7 | 2.0 | 2.16 | none | S | Medium | none | Master product (unassigned) |
 | [PB-035](PRODUCT_BACKLOG.md#pb-035) | Pipeline definition engine | 4 | 4 | 4 | 5 | 5 | 4 | 3 | 4.3 | 3.5 | 2.15 | none | L | Medium | none | Local Fabric pipeline execution |
 | [PB-053](PRODUCT_BACKLOG.md#pb-053) | Scheduled shortcut health check with alerts | 2 | 2 | 4 | 2 | 3 | 2 | 2 | 2.65 | 2.0 | 2.12 | none | S | Medium | none | Master product (unassigned) |
+| [PB-146](PRODUCT_BACKLOG.md#pb-146) | Access review across Databricks and Snowflake | 2 | 1 | 5 | 3 | 4 | 3 | 2 | 3.0 | 2.5 | 2.1 | none | M | Medium | PB-140 | Governance |
 | [PB-054](PRODUCT_BACKLOG.md#pb-054) | Screens for platform revoke and source list | 2 | 1 | 4 | 1 | 3 | 1 | 2 | 2.3 | 1.5 | 2.07 | none | S | High | none | Master product (unassigned) |
 | [PB-070](PRODUCT_BACKLOG.md#pb-070) | UI tests for the notebook editor and command bar | 3 | 1 | 3 | 1 | 3 | 2 | 1 | 2.3 | 1.5 | 2.07 | none | M | High | none | Master product (unassigned) |
 | [PB-065](PRODUCT_BACKLOG.md#pb-065) | Separation of duties by signed-in identity | 1 | 1 | 4 | 1 | 3 | 1 | 1 | 2.05 | 1.0 | 2.05 | none | S | High | none | Enterprise readiness |
@@ -255,8 +259,9 @@ are sequenced by those programs; the order here is what the master product view 
 | [PB-112](PRODUCT_BACKLOG.md#pb-112) | Semantic model best-practice checks in governance policies | 3 | 1 | 4 | 3 | 4 | 3 | 3 | 3.0 | 3.0 | 1.8 | none | M | Medium | PB-108 | Best Practice Analyzer |
 | [PB-115](PRODUCT_BACKLOG.md#pb-115) | Run the Fabric Best Practice Analyzer live | 3 | 1 | 4 | 3 | 4 | 3 | 3 | 3.0 | 3.0 | 1.8 | none | M | Medium | PB-112 | Best Practice Analyzer |
 | [PB-116](PRODUCT_BACKLOG.md#pb-116) | Fabric Spark interactive sessions (Livy) as a Preview engine | 4 | 1 | 3 | 3 | 4 | 3 | 3 | 3.0 | 3.0 | 1.8 | none | M | Medium | none | Fabric and Databricks unified development |
+| [PB-143](PRODUCT_BACKLOG.md#pb-143) | Plan and deploy Snowflake object changes from a project | 4 | 2 | 4 | 3 | 5 | 3 | 4 | 3.6 | 3.5 | 1.8 | none | L | Medium | PB-140 | Databricks and Snowflake parity |
 
-### P3 (28 items)
+### P3 (31 items)
 
 | Id | Item | Dev | CU | Ent | Diff | Align | Cplx | Risk | Benefit | Cost | Score | Mandatory | Effort | Confidence | Depends on | Owner |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- | --- | --- |
@@ -282,10 +287,13 @@ are sequenced by those programs; the order here is what the master product view 
 | [PB-138](PRODUCT_BACKLOG.md#pb-138) | Fabric Excellence Assessment | 3 | 4 | 5 | 5 | 5 | 5 | 4 | 4.3 | 4.5 | 1.29 | none | XL | Low | none | Fabric Excellence Assessment |
 | [PB-020](PRODUCT_BACKLOG.md#pb-020) | Local Warehouse simulation | 4 | 4 | 3 | 5 | 5 | 5 | 4 | 4.05 | 4.5 | 1.21 | none | XL | Low | PB-022 | SQL development sprint |
 | [PB-097](PRODUCT_BACKLOG.md#pb-097) | Extensions | 3 | 1 | 4 | 4 | 3 | 4 | 4 | 3.0 | 4.0 | 1.2 | none | XL | Low | none | Git-native development |
+| [PB-147](PRODUCT_BACKLOG.md#pb-147) | Stateful streaming on this PC | 3 | 3 | 3 | 3 | 3 | 5 | 3 | 3.0 | 4.0 | 1.2 | none | L | Low | none | Local engine |
+| [PB-142](PRODUCT_BACKLOG.md#pb-142) | Commercialization: editions, catalog and entitlements | 2 | 1 | 4 | 3 | 5 | 4 | 4 | 2.9 | 4.0 | 1.16 | none | XL | Low | none | Commercialization |
 | [PB-093](PRODUCT_BACKLOG.md#pb-093) | Telemetry decision | 1 | 1 | 3 | 1 | 2 | 2 | 3 | 1.65 | 2.5 | 1.15 | none | M | Low | none | Enterprise readiness |
 | [PB-140](PRODUCT_BACKLOG.md#pb-140) | Three-platform parity: Fabric, Databricks and Snowflake | 4 | 1 | 5 | 4 | 5 | 5 | 4 | 3.8 | 4.5 | 1.14 | none | XL | Low | none | Three-platform parity |
 | [PB-139](PRODUCT_BACKLOG.md#pb-139) | Central control plane: the KratosForge Environment | 3 | 2 | 5 | 4 | 5 | 5 | 4 | 3.75 | 4.5 | 1.12 | none | XL | Low | none | Central control plane |
 | [PB-134](PRODUCT_BACKLOG.md#pb-134) | Developer classes and mastery | 3 | 1 | 3 | 4 | 3 | 5 | 3 | 2.75 | 4.0 | 1.1 | none | L | Medium | none | Build developer class and mastery system |
+| [PB-141](PRODUCT_BACKLOG.md#pb-141) | Mobile companion PoC: see and run local work from a phone | 3 | 1 | 3 | 4 | 3 | 4 | 4 | 2.75 | 4.0 | 1.1 | none | L | Low | none | Mobile companion |
 | [PB-127](PRODUCT_BACKLOG.md#pb-127) | Fabric App Studio | 3 | 2 | 3 | 5 | 4 | 5 | 4 | 3.25 | 4.5 | 0.97 | none | L | Medium | none | Fabric App Studio (AS) |
 | [PB-045](PRODUCT_BACKLOG.md#pb-045) | Shared queue for several workers | 2 | 3 | 4 | 3 | 3 | 5 | 4 | 3.0 | 4.5 | 0.9 | none | L | Low | PB-003 | Workload management |
 <!-- END GENERATED: ranking -->

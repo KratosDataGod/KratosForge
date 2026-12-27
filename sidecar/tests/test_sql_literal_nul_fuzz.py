@@ -129,9 +129,9 @@ def test_spark_url_decode_reads_a_signed_escape_as_java_does(session):
 
 def test_nested_spark_url_decode_stays_small():
     # each level wrote its argument five times: 30 levels were 5 ** 30 copies
-    start = time.monotonic()
+    start = time.thread_time()
     text = sql.duckdb_sql(sql.parse("SELECT " + "url_decode(" * 30 + "'a%2B'" + ")" * 30, "spark")[0])
-    assert len(text) < 2000 and time.monotonic() - start < SLOW
+    assert len(text) < 2000 and time.thread_time() - start < SLOW
 
 
 def test_nested_spark_url_decode_runs(session):
@@ -168,6 +168,7 @@ def test_nuls_anywhere_in_a_query_run_or_are_refused_by_name(session, dialect, s
         query = base[:at] + "\x00" * r.randint(1, 2) + base[at:]
         start = time.monotonic()
         got = _cell(session, query, dialect)
+        # wall clock: DuckDB runs the cell on its own threads
         assert time.monotonic() - start < SLOW
         rows = _cell(session, "SELECT k FROM guard ORDER BY k", "duckdb")
         if isinstance(got, tuple):

@@ -531,15 +531,23 @@ function openPolicyExceptions(id) {
 // Policy exceptions that end within 14 days and concern this person or the open project, asked once a day
 // per project. governance_exceptions_ending also sends each one Teams notice (once per exception and date).
 const govEnding = { key: "", rows: [], loading: null };
+// "For you" means the last account's person: their exceptions go, and the next account's are asked for.
+onAccountChange(() => Object.assign(govEnding, { key: "", rows: [], loading: null }));  // features.js
 
 function loadEndingPolicyExceptions() {
   if (!previewShown()) return Promise.resolve([]);
   const key = `${new Date().toISOString().slice(0, 10)}|${state.meta?.project?.path || ""}`;
   if (govEnding.key === key) return Promise.resolve(govEnding.rows);
   if (!govEnding.loading) {
-    govEnding.loading = rpc("governance_exceptions_ending", {})
+    // An answer that lands after the account changed is the last person's: it isn't kept or shown.
+    const same = sameAccount();  // features.js
+    const loading = govEnding.loading = rpc("governance_exceptions_ending", {})
       .then((out) => (out?.ending || []).filter((e) => e.for_you)).catch(() => [])
-      .then((rows) => { Object.assign(govEnding, { key, rows, loading: null }); return rows; });
+      .then((rows) => {
+        if (!same()) return [];
+        if (govEnding.loading === loading) Object.assign(govEnding, { key, rows, loading: null });
+        return rows;
+      });
   }
   return govEnding.loading;
 }

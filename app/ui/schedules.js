@@ -368,7 +368,7 @@ function drawSchedules(box) {
         h("td", {}, h("div", { class: "row tight" }, itemIcon(s.item_type, 16), h("b", {}, s.name)), h("div", { class: "muted-text small" }, s.type)),
         h("td", {}, s.workspace_name),
         h("td", {}, s.text),
-        h("td", {}, fabricRunPill(s.last), s.last ? h("span", { class: "muted-text small" }, " ", when(s.last.started)) : null,
+        h("td", {}, fabricRunPill(s.last), s.last ? h("span", { class: "muted-text small" }, " ", when(fabricUtc(s.last.started))) : null,
           s.last?.message ? h("div", { class: "reason" }, s.last.message) : null),
         h("td", { class: "n nowrap" },
           btn("Run now", "play", async () => {

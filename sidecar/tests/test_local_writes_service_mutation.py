@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 from fabric_desktop import local_writes_service as L
+from tests.module_time import own_module
 
 OTHER = 4242  # never this test's own process
 
@@ -17,7 +18,7 @@ def test_the_posix_check_only_asks_whether_the_process_exists(monkeypatch):
     # Signal 0 sends nothing: any other number would signal (or end) someone else's process.
     sent = []
     monkeypatch.setattr(L, "sys", SimpleNamespace(platform="linux"))
-    monkeypatch.setattr(L.os, "kill", lambda pid, sig: sent.append((pid, sig)))
+    monkeypatch.setattr(own_module(monkeypatch, L, "os"), "kill", lambda pid, sig: sent.append((pid, sig)))
     assert L.pid_running(OTHER) is True
     assert sent == [(OTHER, 0)]
 
@@ -27,7 +28,7 @@ def test_a_process_that_is_gone_is_not_running(monkeypatch):
         raise ProcessLookupError(pid)
 
     monkeypatch.setattr(L, "sys", SimpleNamespace(platform="linux"))
-    monkeypatch.setattr(L.os, "kill", gone)
+    monkeypatch.setattr(own_module(monkeypatch, L, "os"), "kill", gone)
     assert L.pid_running(OTHER) is False
 
 

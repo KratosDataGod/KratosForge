@@ -120,13 +120,49 @@ function editorSlot(cell, index) {
 function observeNear(root) {
   nearObserver?.disconnect();
   nearObserver = null;
+  nearRoot = root;
+  waitingNear.clear();
   const slots = nearSlots;
   nearSlots = [];
   if (!slots.length) return;
   if (typeof IntersectionObserver !== "function") { slots.forEach((s) => s.attach()); return; }
-  nearObserver = new IntersectionObserver((entries) => entries.forEach((e) => (e.isIntersecting ? e.target.attach() : e.target.park())),
-    { root, rootMargin: NEAR_MARGIN });
+  nearObserver = new IntersectionObserver((entries) => entries.forEach((e) => {
+    if (e.isIntersecting) attachSoon(e.target);
+    else { waitingNear.delete(e.target); e.target.park(); }
+  }), { root, rootMargin: NEAR_MARGIN });
   slots.forEach((s) => nearObserver.observe(s));
+}
+
+// Slots that came near put their editor in one per frame, the one nearest the screen first (WR-641).
+// Each editor put in makes CodeMirror read the page's layout two or three times, and a fast scroll (a
+// scrollbar drag, Ctrl+End) brought several near in one frame, so frames ran past 50 ms. A person scrolling
+// brings at most about one near per frame, so the editors keep up; after a jump the ones on screen come
+// first and the rest follow, showing their code as plain text until then. editors.get(id) still puts a
+// waiting cell's editor in at once.
+const waitingNear = new Set();
+let nearRoot = null;
+let nearFrame = 0;
+function attachSoon(slot) {
+  waitingNear.add(slot);
+  if (!nearFrame) nearFrame = requestAnimationFrame(attachNearest);
+}
+
+function attachNearest() {
+  nearFrame = 0;
+  if (!waitingNear.size) return;
+  const view = nearRoot?.getBoundingClientRect();
+  let best = null;
+  let bestGap = Infinity;
+  for (const slot of waitingNear) {
+    if (!slot.isConnected) { waitingNear.delete(slot); continue; }  // drawn again since
+    const r = slot.getBoundingClientRect();
+    const gap = view ? Math.max(0, view.top - r.bottom, r.top - view.bottom) : 0;
+    if (gap < bestGap) { best = slot; bestGap = gap; }
+  }
+  if (!best) return;
+  waitingNear.delete(best);
+  best.attach();
+  if (waitingNear.size) nearFrame = requestAnimationFrame(attachNearest);
 }
 
 // A cell drawn again on its own (updateCell) in a long notebook: its slot follows the screen too.
@@ -195,6 +231,7 @@ function renderNotebook() {
     home: [skinGroup || runAllBtn, skinGroup ? h("div", { class: "sep" }) : null, cancelBtn, ...engineCtl(), ribbonMenu("Check", "ok", () => [sbsToggle(nb), validateToggle(nb), proveToggle(nb)],
         "Side by side, Validate and Prove (also on the Run tab)"),
       h("div", { class: "sep" }), btn("Add data items", "lakehouse", openDataItems),
+      btn("Format notebook", "code", formatNotebook, "tool", { title: FORMAT_NOTEBOOK_TITLE }),  // nbformat.js
       h("div", { class: "spacer" }), notebookDataChip(nb), gitNotebookChip(nb),
       skinGroup ? null : btn("Save", "save", () => saveExplicitly(() => document.querySelector("button[data-save]")), "tool", { "data-save": true }),
       ribbonMenu("Share", "arrowUpload", (menu) => [btn("Save a copy", "add", () => nbSaveCopyDialog(nb.name)), btn("Versions", "history", nbVersions), nbfExportButton(menu),
@@ -216,7 +253,7 @@ function renderNotebook() {
       toggleBtn("Parameter cell", "braces", isParams(sel), () => toggleParams(sel), { disabled: sel.type !== "code" }),
       toggleBtn("Freeze", "shield", sel.meta?.frozen, () => toggleFreeze(sel)),
       btn("Find and replace", "search", () => openFind(true), "tool", { title: "Find and replace in every cell (Ctrl+H)" }),
-      btn("Format notebook", "code", formatNotebook, "tool", { title: "Format every code cell: Python in Black's style, SQL in the SQL page's style (nbformat.js)" }),
+      btn("Format notebook", "code", formatNotebook, "tool", { title: FORMAT_NOTEBOOK_TITLE }),
       h("div", { class: "sep" }), btn("Clear all outputs", "clear", clearOutputs)],
     run: [runAllBtn, btn("Run cell", "play", () => runCell(selectedCell()), "tool", localOnlyAttrs({ disabled: busy, "data-run": true })),
       btn("Run all above", "up", runAbove, "tool", localOnlyAttrs({ disabled: busy, "data-run": true })),
@@ -460,6 +497,9 @@ function renderCell(cell, index, shown) {
     ...cellHeadExtras(cell),
     commentBadge(cell),  // notebook-comments.js
     h("span", { class: "spacer" }),
+    // One click formats this cell, as Shift+Alt+F and Format cell in ... do (nbformat.js).
+    cell.type === "code" ? h("button", { class: "tool small", title: "Format this cell (Shift+Alt+F)", "data-format-cell": true,
+      onclick: () => formatCells([cell]) }, icon("braces", 14), "Format") : null,
     cell.type === "code" ? h("button", { class: "tool small", title: meta.source_hidden ? "Show code" : "Hide code",
       "aria-label": meta.source_hidden ? "Show code" : "Hide code", onclick: () => setMeta(cell, "source_hidden", !meta.source_hidden) },
     icon("code", 14)) : null,
@@ -514,6 +554,10 @@ function cellResults(cell) {
   if (cell.meta?.outputs_hidden) {
     parts.push(h("button", { class: "hidden-input", onclick: () => setMeta(cell, "outputs_hidden", false) },
       `Output hidden (${cell.outputs.length} item${cell.outputs.length === 1 ? "" : "s"}). Click to show.`));
+  } else if (cell.meta?.scrolled) {
+    // tabindex: the arrow keys and Page Up/Down scroll it once it has focus.
+    parts.push(h("div", { class: "out-scroll", role: "region", tabindex: "0", "aria-label": "Scrolling cell output" },
+      cell.outputs.map((o) => renderOutput(o, cell))));
   } else {
     cell.outputs.forEach((o) => parts.push(renderOutput(o, cell)));
   }
@@ -540,6 +584,10 @@ function cellMenu(cell) {
   if (cell.type === "code") {
     items.push({ label: isParams(cell) ? "Remove parameter tag" : "Toggle parameter cell", icon: "braces", action: () => toggleParams(cell) });
     items.push({ label: cell.meta.outputs_hidden ? "Show output" : "Hide output", icon: "panel", action: () => setMeta(cell, "outputs_hidden", !cell.meta.outputs_hidden) });
+    // A checkbox item (menuNode in app.js): the output area keeps a fixed height and scrolls, as JupyterLab's
+    // "Enable scrolling for outputs"; saved as the cell's metadata.scrolled, as JupyterLab saves it.
+    items.push(btn("Scroll output", "panel", () => setMeta(cell, "scrolled", !cell.meta?.scrolled), "tool",
+      { "aria-pressed": String(!!cell.meta?.scrolled), title: "Keep this cell's output to a fixed height, with a scroll bar" }));
     items.push({ label: "Clear output", icon: "clear", action: () => { cell.outputs = []; cell.status = null; updateCell(cell); } });
     items.push({ label: "Format cell", icon: "code", action: () => formatCells([cell]) });  // nbformat.js
     if (dbgOn()) {  // debugging.js; where cells can't pause, these say so instead of running
@@ -989,7 +1037,10 @@ function editorFor(cell) {
         CM.EditorView.contentAttributes.of({ "aria-label": cell.type === "markdown" ? "Markdown cell" : "Code cell", tabindex: "0" }),
         dbgEditorMarks(cell),  // debugging.js: breakpoints and the paused line
         cell.type === "markdown" ? mdKeys(cell) : [],  // nbmarkdown.js: Ctrl+B, Ctrl+I and Ctrl+K
+        mdPasteImages(cell),  // nbmarkdown.js: a pasted or dropped picture becomes an attachment (Markdown cells only)
         CM.highlightSpecialChars(), CM.history(), CM.drawSelection(), CM.dropCursor(), CM.indentOnInput(),
+        // More than one cursor, as the SQL editor (sqleditor.js): Ctrl+click adds one, Alt+drag a rectangle, Ctrl+D the next match.
+        CM.EditorState.allowMultipleSelections.of(true), CM.rectangularSelection(), CM.crosshairCursor(),
         CM.bracketMatching(), CM.closeBrackets(), CM.highlightActiveLine(), CM.highlightSelectionMatches(),
         CM.syntaxHighlighting(editorHighlight),
         // Before langComp: its completion keymap, also at highest precedence, would otherwise take Esc
@@ -1052,9 +1103,14 @@ function cellKeymap(cell) {
     { id: "run_cell", key: "Mod-Enter", run: run(false, false) },
     { id: "run_cell_insert", key: "Alt-Enter", run: run(false, true) },
     // A suggestion list on screen takes Esc first (it closes), and so does Vim out of its normal mode;
-    // otherwise Esc leaves for command mode.
+    // With more than one cursor, Esc first keeps only the main one; otherwise Esc leaves for command mode.
     { key: "Escape", run: (view) => {
       if (view.dom.querySelector(".cm-tooltip-autocomplete") || editorVimTakesEscape(view)) return false;
+      if (view.state.selection.ranges.length > 1) {
+        const { anchor, head } = view.state.selection.main;
+        view.dispatch({ selection: { anchor, head }, scrollIntoView: true });
+        return true;
+      }
       view.contentDOM.blur();
       if (cell.type === "markdown" && mdRichOn()) { mdFinish(cell); return true; }  // nbmarkdown.js: Esc finishes editing
       enterCommandMode(cell);
@@ -1089,26 +1145,32 @@ document.addEventListener("keydown", (e) => {
     if (next) { e.preventDefault(); next.focus(); }
     return;
   }
+  // The run keys stay as they are; the rest follow Settings > Editor > Change keys (editorprefs.js), and
+  // a command whose key hasn't changed keeps its test below. cmd "" is the first of a changed command's two keys.
+  const cmd = notebookCommandFor(e);
+  const is = (id, was) => notebookKeyIs(e, id, was);
   let handled = true;
   if (key === "Enter" && e.shiftKey) runCell(cell).then(() => focusNext(cell, false));
   else if (key === "Enter" && (e.ctrlKey || e.metaKey)) runCell(cell);
   else if (key === "Enter" && e.altKey) runCell(cell).then(() => addCell("code"));
-  else if (key === "Enter" && plain) enterEditMode(cell);
-  else if ((key === "ArrowUp" || key === "k") && plain) selectRelative(-1);
-  else if ((key === "ArrowDown" || key === "j") && plain) selectRelative(1);
-  else if (key === "a" && plain) addCell("code", false, -1);
-  else if (key === "b" && plain) addCell("code");
-  else if (key === "d" && plain) {
-    if (Date.now() - lastDKey < 600) { deleteCell(cell); lastDKey = 0; } else lastDKey = Date.now();
-  } else if (key === "z" && plain) undoDelete();
-  else if (key === "m" && plain && cell.type === "code") setLanguage(cell, "markdown");
-  else if (key === "y" && plain && cell.type === "markdown") setLanguage(cell, "python");
-  else if (key === "c" && plain) copyCell(cell);
-  else if (key === "x" && plain) { copyCell(cell); deleteCell(cell); }
-  else if (key === "v" && plain) pasteCell(cell, 1);
-  else if (key === "V" && e.shiftKey) pasteCell(cell, -1);
-  else if (key === "L" && e.shiftKey) toggleLineNumbers();
-  else if (key === "o" && plain && cell.type === "code") setMeta(cell, "outputs_hidden", !cell.meta?.outputs_hidden);
+  else if (cmd === "") { /* waiting for the second key */ }
+  else if (is("nb_edit", () => key === "Enter" && plain)) enterEditMode(cell);
+  else if ((key === "ArrowUp" && plain) || is("nb_select_above", () => key === "k" && plain)) selectRelative(-1);
+  else if ((key === "ArrowDown" && plain) || is("nb_select_below", () => key === "j" && plain)) selectRelative(1);
+  else if (is("nb_insert_above", () => key === "a" && plain)) addCell("code", false, -1);
+  else if (is("nb_insert_below", () => key === "b" && plain)) addCell("code");
+  else if (is("nb_delete", () => key === "d" && plain)) {
+    if (notebookKeyChanged("nb_delete")) deleteCell(cell);
+    else if (Date.now() - lastDKey < 600) { deleteCell(cell); lastDKey = 0; } else lastDKey = Date.now();
+  } else if (is("nb_undo_delete", () => key === "z" && plain)) undoDelete();
+  else if (is("nb_markdown", () => key === "m" && plain) && cell.type === "code") setLanguage(cell, "markdown");
+  else if (is("nb_code", () => key === "y" && plain) && cell.type === "markdown") setLanguage(cell, "python");
+  else if (is("nb_copy", () => key === "c" && plain)) copyCell(cell);
+  else if (is("nb_cut", () => key === "x" && plain)) { copyCell(cell); deleteCell(cell); }
+  else if (is("nb_paste_below", () => key === "v" && plain)) pasteCell(cell, 1);
+  else if (is("nb_paste_above", () => key === "V" && e.shiftKey)) pasteCell(cell, -1);
+  else if (is("nb_line_numbers", () => key === "L" && e.shiftKey)) toggleLineNumbers();
+  else if (is("nb_output", () => key === "o" && plain) && cell.type === "code") setMeta(cell, "outputs_hidden", !cell.meta?.outputs_hidden);
   else handled = false;
   if (handled) e.preventDefault();
 });
@@ -1122,17 +1184,18 @@ document.addEventListener("keydown", (e) => {
     { keys: ["Ctrl+Enter"], label: "Run the cell", when: inNotebook },
     { keys: ["Alt+Enter"], label: "Run the cell and add a code cell below", when: inNotebook },
     { keys: ["Esc"], label: "While editing: leave the cell for command mode, where the single-letter keys below work", when: inNotebook },
-    { keys: ["Enter"], label: "In command mode: edit the selected cell", when: inNotebook },
+    // Command-mode keys show as they are now: Settings > Editor > Change keys can change them (editorprefs.js).
+    { get keys() { return [notebookKeyLabel("nb_edit")]; }, label: "In command mode: edit the selected cell", when: inNotebook },
     { keys: ["Tab"], label: "In command mode: move on past the cell", when: inNotebook },
-    { keys: ["Up", "Down", "K", "J"], label: "In command mode: select the cell above or below", when: inNotebook },
-    { keys: ["A", "B"], label: "In command mode: add a code cell above or below", when: inNotebook },
-    { keys: ["DD"], label: "In command mode: delete the cell", when: inNotebook },
-    { keys: ["Z"], label: "In command mode: put the last deleted cell back", when: inNotebook },
-    { keys: ["M", "Y"], label: "In command mode: make the cell Markdown or code", when: inNotebook },
-    { keys: ["C", "X"], label: "In command mode: copy or cut the cell", when: inNotebook },
-    { keys: ["V", "Shift+V"], label: "In command mode: paste below or above", when: inNotebook },
-    { keys: ["O"], label: "In command mode: show or hide the cell's output", when: inNotebook },
-    { keys: ["Shift+L"], label: "In command mode: show or hide line numbers", when: inNotebook },
+    { get keys() { return ["Up", "Down", notebookKeyLabel("nb_select_above"), notebookKeyLabel("nb_select_below")]; }, label: "In command mode: select the cell above or below", when: inNotebook },
+    { get keys() { return [notebookKeyLabel("nb_insert_above"), notebookKeyLabel("nb_insert_below")]; }, label: "In command mode: add a code cell above or below", when: inNotebook },
+    { get keys() { return [notebookKeyLabel("nb_delete")]; }, label: "In command mode: delete the cell", when: inNotebook },
+    { get keys() { return [notebookKeyLabel("nb_undo_delete")]; }, label: "In command mode: put the last deleted cell back", when: inNotebook },
+    { get keys() { return [notebookKeyLabel("nb_markdown"), notebookKeyLabel("nb_code")]; }, label: "In command mode: make the cell Markdown or code", when: inNotebook },
+    { get keys() { return [notebookKeyLabel("nb_copy"), notebookKeyLabel("nb_cut")]; }, label: "In command mode: copy or cut the cell", when: inNotebook },
+    { get keys() { return [notebookKeyLabel("nb_paste_below"), notebookKeyLabel("nb_paste_above")]; }, label: "In command mode: paste below or above", when: inNotebook },
+    { get keys() { return [notebookKeyLabel("nb_output")]; }, label: "In command mode: show or hide the cell's output", when: inNotebook },
+    { get keys() { return [notebookKeyLabel("nb_line_numbers")]; }, label: "In command mode: show or hide line numbers", when: inNotebook },
     { keys: ["Ctrl+Space"], label: "While editing: suggest names, attributes and table names", when: inNotebook },
     { keys: ["Ctrl+/"], label: "While editing: comment or uncomment the selected lines", when: inNotebook },
     { keys: ["Ctrl+Shift+-"], label: "While editing: split the cell at the cursor", when: inNotebook },

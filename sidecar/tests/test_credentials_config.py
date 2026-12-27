@@ -15,6 +15,7 @@ from cryptography.x509.oid import NameOID
 
 from fabric_desktop import credentials
 from fabric_desktop.credentials import ManagedIdentity, ServicePrincipal, from_config
+from tests.module_time import own_time
 
 TENANT = "11111111-2222-3333-4444-555555555555"
 CLIENT = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
@@ -225,7 +226,7 @@ def test_a_failed_request_is_recorded_without_the_token_and_cleared_by_the_next(
     # A second past the wait: on Windows (15.6 ms ticks) the refusal can share this reading, and
     # (t0 + REFUSED_WAIT) - t0 can round to just under REFUSED_WAIT.
     clock = [credentials.time.monotonic() + credentials.REFUSED_WAIT + 1]  # a refused secret is asked again later
-    monkeypatch.setattr(credentials.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(own_time(monkeypatch, credentials), "monotonic", lambda: clock[0])
     assert sp.fabric_token() == "tok"
     assert sp.last_token_error is None and sp.last_token_at is not None
 

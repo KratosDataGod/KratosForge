@@ -230,14 +230,14 @@ def test_files_that_cant_be_listed_stop_a_landing_entity_and_raise_for_its_own_f
 
 def test_listed_files_that_read_as_nothing_stop_the_entity():
     store = SimpleNamespace(list_files=lambda *a: [{"path": "a.csv", "size": 1, "modified": "t"}],
-                            read_files=lambda *a: (None, []))
+                            read_files=lambda *a, **k: (None, []))
     with pytest.raises(CheckStop, match=r"^no files match crm/\*\.csv in LH_Silver/Files$"):
         files_engine(store)._read(ent(source={"files": "crm/*.csv"}), res(), True)
 
 
 def test_files_read_without_source_columns_get_no_load_date():
     store = SimpleNamespace(list_files=lambda *a: [{"path": "a.csv", "size": 1, "modified": "t"}],
-                            read_files=lambda *a: (pl.DataFrame({"id": [1]}), ["a.csv"]))
+                            read_files=lambda *a, **k: (pl.DataFrame({"id": [1]}), ["a.csv"]))
     e = ent(source={"files": "crm/*.csv", "add_source_columns": False},
             contract={"columns": {"id": "int64", "_load_date": "date"}})
     r = res()

@@ -7,8 +7,13 @@ one of them. A STRING or BINARY argument goes in as hex(value), the bytes either
     __kf_make_valid_utf8(hex)            make_valid_utf8: each bad byte sequence as U+FFFD
     __kf_hmac(key hex, message hex, alg) hmac: the MAC as hex
     __kf_bit_reverse(type, value)        bit_reverse: the bits of a value of DuckDB type ``type``
+    __kf_zstd(op, hex, level, streaming) zstd_compress, zstd_decompress, try_zstd_decompress (pyarrow's libzstd)
 
 Bad input raises Databricks' error class by name. They read nothing and write nothing.
+
+zstd_compress writes one frame with its content size, as Databricks does without streaming_mode (the bytes of
+its documented example match). With streaming_mode it is refused: Databricks' stream frame has other bytes.
+A value that decompresses past _ZSTD_MOST stops, so a small value can't fill this PC's memory.
 """
 
 from __future__ import annotations
@@ -26,6 +31,9 @@ _HMAC = {"SHA224": "sha224", "SHA256": "sha256", "SHA384": "sha384", "SHA512": "
          "MD5": "md5"}
 
 _WIDTH = {"TINYINT": 8, "SMALLINT": 16, "INTEGER": 32, "BIGINT": 64}
+
+_ZSTD_LEVELS = range(1, 23)  # Databricks' zstd_compress takes levels 1 to 22
+_ZSTD_MOST = 64 << 20  # bytes one decompressed value may take here (its hex text is twice that)
 
 
 def url_decode(text: str | None, safe: bool) -> str | None:
@@ -85,11 +93,45 @@ def bit_reverse(kind: str, value: int | None) -> int | None:
     return bits - (1 << width) if bits >> (width - 1) else bits
 
 
+def zstd(operation: str | None, hex_value: str | None, level: int | None, streaming: bool | None) -> str | None:
+    """``operation`` (compress, decompress or try_decompress) on the bytes ``hex_value``, as hex. NULL for a NULL;
+    try_decompress gives NULL where decompress stops."""
+    if operation is None or hex_value is None or level is None or streaming is None:
+        return None
+    import pyarrow as pa
+
+    data = bytes.fromhex(hex_value)
+    if operation == "compress":
+        if level not in _ZSTD_LEVELS:
+            raise ValueError(f"zstd_compress() takes a level from 1 to 22 in Databricks, not {level}.")
+        if streaming:
+            raise ValueError("zstd_compress() can't run on this PC the way it runs in Databricks, so nothing ran: "
+                             "with streaming_mode true Databricks writes its own stream frame, whose bytes this PC "
+                             "doesn't make. Leave streaming_mode false; zstd_decompress reads either frame.")
+        return bytes(pa.Codec("zstd", level).compress(data, asbytes=True)).hex()
+    try:
+        if not data:  # no frame at all
+            raise OSError
+        with pa.input_stream(pa.BufferReader(data), compression="zstd") as stream:
+            out = stream.read(_ZSTD_MOST + 1)
+    except (OSError, pa.ArrowException):  # not a Zstandard frame, or one cut short
+        if operation == "try_decompress":
+            return None
+        raise ValueError("[INVALID_PARAMETER_VALUE.ZSTD_DECOMPRESS_INPUT] zstd_decompress() got bytes that aren't "
+                         "a Zstandard frame; try_zstd_decompress gives NULL for them.") from None
+    if len(out) > _ZSTD_MOST:
+        raise ValueError("zstd_decompress() stopped: the value decompresses to more than 64 MiB, more than this PC "
+                         "reads into one value.")
+    return bytes(out).hex()
+
+
 def register(con: Any) -> None:
     """Add the __kf_ functions above to DuckDB connection ``con``, but __kf_url_decode, which Spark SQL uses too
     (spark_hash.register adds it). A NULL argument gives NULL."""
-    from duckdb.sqltypes import BIGINT, VARCHAR
+    from duckdb.sqltypes import BIGINT, BOOLEAN, INTEGER, VARCHAR
     pure: dict[str, Any] = {"side_effects": False}
     con.create_function("__kf_make_valid_utf8", make_valid_utf8, [VARCHAR], VARCHAR, **pure)
     con.create_function("__kf_hmac", hmac, [VARCHAR, VARCHAR, VARCHAR], VARCHAR, **pure)
     con.create_function("__kf_bit_reverse", bit_reverse, [VARCHAR, BIGINT], BIGINT, **pure)
+    con.create_function("__kf_zstd", zstd, [VARCHAR, VARCHAR, INTEGER, BOOLEAN], VARCHAR, null_handling="special",
+                        **pure)  # try_zstd_decompress gives NULL for bad input

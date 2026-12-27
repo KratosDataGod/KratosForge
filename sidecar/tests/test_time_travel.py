@@ -8,7 +8,7 @@ import pyarrow as pa
 import pytest
 from deltalake import DeltaTable, write_deltalake
 
-from fabric_desktop import lakehouse, onelake, sql
+from fabric_desktop import delta_history, lakehouse, onelake, sql
 from fabric_desktop import publish as publish_mod
 from fabric_desktop.notebook import Kernel
 
@@ -38,7 +38,7 @@ def run(code):
 def test_lakehouse_reads_a_version_or_a_time(lake):
     assert lakehouse.read_table("dbo.sales")["id"].to_list() == [3]
     assert sorted(lakehouse.read_table("dbo.sales", version=1)["id"].to_list()) == [1, 2]
-    first = DeltaTable(str(lake / "dbo" / "sales")).history()[-1]["timestamp"]
+    first = delta_history.history(DeltaTable(str(lake / "dbo" / "sales")))[-1]["timestamp"]
     when = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(first / 1000 + 0.01))
     assert lakehouse.read_table("dbo.sales", timestamp=when)["id"].to_list() == [1]
     with pytest.raises(ValueError, match="no version 9"):
@@ -105,3 +105,15 @@ def test_changes_through_time_travel_are_refused_and_the_table_is_untouched(lake
     status, text = run(code)
     assert status == "error" and "only inside KratosForge" in text
     assert DeltaTable(str(lake / "dbo" / "sales")).version() == 2
+
+
+@pytest.mark.parametrize("words", ["No files in log segment", "No table version found.", "Table does not exist"])
+def test_each_delta_rs_wording_of_a_missing_table_is_plain_words(lake, monkeypatch, words):
+    # deltalake 1.7 says "No table version found." where 1.6 said "No files in log segment" (WR-183)
+    def missing(*_a, **_kw):
+        raise lakehouse.TableNotFoundError(words)
+    monkeypatch.setattr(lakehouse, "DeltaTable", missing)
+    with pytest.raises(lakehouse.TableNotFoundError) as e:
+        lakehouse.open_table("tpch.region")
+    assert str(e.value).startswith("tpch.region isn't in Sales: there's no Delta table at Tables/tpch/region. ")
+    assert words not in str(e.value)

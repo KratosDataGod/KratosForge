@@ -5,6 +5,7 @@ const assert = require("node:assert");
 const { playwright, openApp, axeSource, axeFindings, settleForAxe } = require("./harness.cjs");
 
 const skip = !playwright && "Playwright is not installed";
+const noAxe = skip || (!axeSource && "axe-core is not installed");  // the cases that run axe
 let app;
 const page = () => app.page;
 // git/cli.py's refusal when git.exe won't start (GitError, kind no_git); git_service.py git_info's shape (kinds from git/scopes.py KINDS), answered once the refusal is retried.
@@ -22,7 +23,7 @@ before(async () => {
 });
 after(async () => { if (app) await app.close(); });
 
-test("a failed git_info replaces Loading… with why, and Retry loads the page", { skip }, async () => {
+test("a failed git_info replaces Loading… with why, and Retry loads the page", { skip: noAxe }, async () => {
   await page().evaluate(() => go("source"));
   const panel = page().locator("#view .error-panel");
   await panel.waitFor();

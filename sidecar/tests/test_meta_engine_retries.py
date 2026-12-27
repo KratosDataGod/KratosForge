@@ -7,12 +7,13 @@ from deltalake.exceptions import CommitFailedError
 
 from fabric_desktop.meta import engine as engine_mod
 from fabric_desktop.meta.engine import AFTER_COMMIT_ATTEMPTS, WRITE_ATTEMPTS, Engine, RunResult
+from tests.module_time import own_time
 
 
 @pytest.fixture
 def waits(monkeypatch) -> list[float]:
     slept: list[float] = []
-    monkeypatch.setattr("fabric_desktop.meta.engine.time.sleep", slept.append)
+    monkeypatch.setattr(own_time(monkeypatch, "fabric_desktop.meta.engine"), "sleep", slept.append)
     return slept
 
 

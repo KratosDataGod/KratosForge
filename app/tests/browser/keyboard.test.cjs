@@ -81,3 +81,46 @@ test("the rail marks the page you're on", { skip }, async () => {
   assert.deepStrictEqual(current, ["Home"]);
   assert.deepStrictEqual(app.errors, []);
 });
+
+test("a menu near the bottom of the window opens above its button; one taller than the window scrolls", { skip }, async () => {
+  const open = (n) => page().evaluate((n) => {
+    let b = document.getElementById("menu-test-anchor");
+    if (!b) {
+      b = document.createElement("button");
+      b.id = "menu-test-anchor";
+      b.textContent = "Open";
+      b.style.cssText = "position:fixed;left:40px;bottom:8px";
+      document.body.append(b);
+    }
+    b.focus();
+    showMenu(b, Array.from({ length: n }, (_, i) => ({ label: `Item ${i + 1}`, action: () => { window.picked = `Item ${i + 1}`; } })));
+    const m = document.getElementById("menu").getBoundingClientRect();
+    const a = b.getBoundingClientRect();
+    const st = getComputedStyle(document.getElementById("menu"));
+    return { menuTop: m.top, menuBottom: m.bottom, anchorTop: a.top, overflowY: st.overflowY, maxHeight: st.maxHeight, inner: innerHeight };
+  }, n);
+  const size = page().viewportSize();
+  try {
+    // (a) Room above: the menu opens above its button and stays inside the window.
+    const a = await open(12);
+    assert.ok(a.menuBottom <= a.anchorTop, `menu ends at ${a.menuBottom}, above the button at ${a.anchorTop}`);
+    assert.ok(a.menuTop >= 8);
+    await page().keyboard.press("Escape");
+
+    // (b) Taller than the window: it sits 8px from the top, scrolls, and its last item is reachable by keyboard.
+    await page().setViewportSize({ width: size.width, height: 400 });
+    await page().evaluate(() => { window.picked = undefined; });
+    const b = await open(40);
+    assert.strictEqual(b.menuTop, 8);
+    assert.ok(b.menuBottom <= b.inner - 8 + 0.5, `menu ends at ${b.menuBottom} in a ${b.inner}px window`);
+    assert.strictEqual(b.overflowY, "auto");
+    assert.strictEqual(b.maxHeight, `${b.inner - 16}px`);
+    await page().keyboard.press("End");
+    assert.strictEqual(await focused(), "Item 40");
+    await page().keyboard.press("Enter");
+    assert.strictEqual(await page().evaluate(() => window.picked), "Item 40");
+  } finally {
+    await page().setViewportSize(size);
+    await page().evaluate(() => { closeMenu(); document.getElementById("menu-test-anchor")?.remove(); });
+  }
+});

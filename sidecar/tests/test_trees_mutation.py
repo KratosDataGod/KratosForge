@@ -15,6 +15,7 @@ import sys
 import pytest
 
 from fabric_desktop import trees
+from tests.module_time import own_time
 
 
 def test_winerror_145_alone_is_a_busy_folder():
@@ -30,7 +31,7 @@ def test_what_is_not_an_os_error_is_raised_at_once(tmp_path, monkeypatch):
     target = tmp_path / "f"
     target.write_text("x")
     waits = []
-    monkeypatch.setattr(trees.time, "sleep", waits.append)
+    monkeypatch.setattr(own_time(monkeypatch, trees), "sleep", waits.append)
     with pytest.raises(ValueError, match="odd"):
         trees._clear_and_retry(os.unlink, str(target), ValueError("odd"))
     assert target.exists() and waits == []
@@ -40,7 +41,7 @@ def test_a_different_failure_on_a_retry_is_raised_at_once(tmp_path, monkeypatch)
     target = tmp_path / "f"
     target.write_text("x")
     waits = []
-    monkeypatch.setattr(trees.time, "sleep", waits.append)
+    monkeypatch.setattr(own_time(monkeypatch, trees), "sleep", waits.append)
 
     def unlink(p):
         raise OSError(errno.EIO, "disk")

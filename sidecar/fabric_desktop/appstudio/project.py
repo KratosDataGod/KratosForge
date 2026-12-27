@@ -24,11 +24,12 @@ import os
 import re
 import uuid
 import zipfile
+import zlib
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, Iterator
 
 from .. import redact
-from ..jsonfile import read_json, read_text, write_json, write_text
+from ..jsonfile import read_bytes, read_json, read_text, write_json, write_text
 from . import patch as patches
 from . import spec as specs
 from .spec import SpecError
@@ -70,20 +71,26 @@ def folder_name(name: str) -> str:
 
 
 def secret_problems(value: Any, where: str = "") -> list[str]:
-    """Every place in ``value`` holding something that looks like a secret. Values are never repeated."""
+    """Every place in ``value`` holding something that looks like a secret, in order. Values are never
+    repeated. Walked with a stack rather than recursion, so a value nested thousands deep is checked too."""
     out: list[str] = []
-    if isinstance(value, dict):
-        for k, v in value.items():
-            here = f"{where}.{str(k)[:40]}" if where else str(k)[:40]
-            if redact.secret_key(k) and v not in (None, "", [], {}, False):
-                out.append(f"{here} looks like it holds a secret. Projects never keep keys, tokens or passwords.")
-                continue
-            out += secret_problems(v, here)
-    elif isinstance(value, list):
-        for i, v in enumerate(value):
-            out += secret_problems(v, f"{where}[{i}]")
-    elif isinstance(value, str) and (redact.secrets(value) != value or _MODEL_KEY.search(value)):
-        out.append(f"{where or 'value'} looks like a key, token or password. Projects never keep secrets.")
+    # Each entry: whether it is a dict's value, its key, the value, and its path.
+    stack: list[Iterator[tuple[bool, Any, Any, str]]] = [iter([(False, None, value, where)])]
+    while stack:
+        nxt = next(stack[-1], None)
+        if nxt is None:
+            stack.pop()
+            continue
+        keyed, k, value, where = nxt
+        if keyed and redact.secret_key(k) and value not in (None, "", [], {}, False):
+            out.append(f"{where} looks like it holds a secret. Projects never keep keys, tokens or passwords.")
+            continue
+        if isinstance(value, dict):
+            stack.append(iter([(True, k, v, f"{where}.{str(k)[:40]}" if where else str(k)[:40]) for k, v in value.items()]))
+        elif isinstance(value, list):
+            stack.append(iter([(False, None, v, f"{where}[{i}]") for i, v in enumerate(value)]))
+        elif isinstance(value, str) and (redact.secrets(value) != value or _MODEL_KEY.search(value)):
+            out.append(f"{where or 'value'} looks like a key, token or password. Projects never keep secrets.")
     return out
 
 
@@ -94,16 +101,41 @@ def text_problems(text: str, where: str) -> list[str]:
     for n, line in enumerate(text.splitlines(), 1):
         try:
             out += secret_problems(json.loads(line), f"{where} line {n}")
-        except ValueError:
+        except (ValueError, RecursionError):  # not JSON, or nested past what json reads: the text check below
             pass
     if not out and (redact.secrets(text) != text or _MODEL_KEY.search(text)):
         out.append(f"{where} holds something that looks like a key, token or password.")
     return out
 
 
+_TOO_DEEP = ("The specification can't be used because it nests too deeply. Keep each value a few levels "
+             "deep, as App Studio writes them.")
+# How deep a specification may nest. App Studio writes a few levels; the secret scan reads any depth, but other
+# readers of a specification recurse, so one nested past this is refused by name (_TOO_DEEP), as one past
+# Python's recursion limit always was.
+MAX_SPEC_DEPTH = 200
+
+
+def _nests_past(value: Any, limit: int) -> bool:
+    """Whether ``value`` holds a dict or list more than ``limit`` levels deep. Walked with a stack."""
+    stack: list[tuple[Any, int]] = [(value, 0)]
+    while stack:
+        node, depth = stack.pop()
+        if isinstance(node, (dict, list)):
+            if depth >= limit:
+                return True
+            stack.extend((v, depth + 1) for v in (node.values() if isinstance(node, dict) else node))
+    return False
+
+
 def _guard(spec: dict[str, Any]) -> dict[str, Any]:
+    if _nests_past(spec, MAX_SPEC_DEPTH):  # first: the checks below may recurse
+        raise SpecError([_TOO_DEEP])
     specs.check(spec)
-    leaks = secret_problems(spec)
+    try:
+        leaks = secret_problems(spec)
+    except RecursionError:
+        raise SpecError([_TOO_DEEP]) from None
     if leaks:
         raise SpecError(leaks)
     if len(json.dumps(spec)) > MAX_SPEC_BYTES:
@@ -134,10 +166,9 @@ def _file(folder: Path, name: str) -> Path:
 
 def _meta(folder: Path) -> dict[str, Any]:
     meta = read_json(_file(folder, META), None)
-    if not isinstance(meta, dict) or meta.get("format") != FORMAT or not isinstance(meta.get("app_id"), str):
+    if not isinstance(meta, dict) or meta.get("format") != FORMAT or not isinstance(meta.get("app_id"), str) \
+            or not all(isinstance(meta.setdefault(k, []), list) for k in ("undo", "redo")):
         raise ProjectError("kfapp.json isn't an App Studio project file this version can read.")
-    meta.setdefault("undo", [])
-    meta.setdefault("redo", [])
     return meta
 
 
@@ -155,10 +186,10 @@ def _history(folder: Path) -> list[dict[str, Any]]:
     if path.stat().st_size > MAX_HISTORY_BYTES:
         raise ProjectError("The change history is too large to read; save a version and start a clone.")
     out = []
-    for line in read_text(path).splitlines():
+    for line in read_bytes(path).splitlines():
         try:
-            entry = json.loads(line)
-        except ValueError:
+            entry = json.loads(line.decode("utf-8"))
+        except (ValueError, RecursionError):
             continue  # a torn last line from a crash: the entries before it stand
         if isinstance(entry, dict):
             out.append(entry)
@@ -195,7 +226,12 @@ def open_project(path: str | os.PathLike[str]) -> dict[str, Any]:
     folder = _dir(path)
     meta = _meta(folder)
     spec = read_json(_file(folder, SPEC), None)
-    problems = specs.validate(spec) + (secret_problems(spec) if isinstance(spec, dict) else [])
+    try:
+        if isinstance(spec, dict) and _nests_past(spec, MAX_SPEC_DEPTH):
+            raise RecursionError
+        problems = specs.validate(spec) + (secret_problems(spec) if isinstance(spec, dict) else [])
+    except RecursionError:
+        problems = [_TOO_DEEP]
     return {"path": str(folder), "meta": meta, "spec": spec, "valid": not problems, "problems": problems,
             "can_undo": bool(meta["undo"]), "can_redo": bool(meta["redo"])}
 
@@ -345,19 +381,27 @@ def save_as(path: str | os.PathLike[str], parent: str | os.PathLike[str], name: 
     dest = create(parent, name, spec)
     if not clone:
         if _file(folder, HISTORY).exists():
-            history = read_text(_file(folder, HISTORY))
+            history = _copyable(_file(folder, HISTORY))
             leaks = text_problems(history, HISTORY)
             if leaks:
                 raise SpecError(leaks)
             write_text(dest / HISTORY, history, newline="\n")
         for f in sorted(_file(folder, VERSIONS).glob("*.json")):
             if _VERSION_FILE.fullmatch(f.name) and not f.is_symlink():
-                write_text(dest / VERSIONS / f.name, read_text(f), newline="\n")
+                write_text(dest / VERSIONS / f.name, _copyable(f), newline="\n")
         new_meta = _meta(dest)
         old = _meta(folder)
         new_meta.update(undo=old["undo"], redo=old["redo"])
         write_json(dest / META, new_meta)
     return dest
+
+
+def _copyable(f: Path) -> str:
+    try:
+        return read_text(f)
+    except UnicodeDecodeError:
+        raise ProjectError(f"{f.name} can't be copied because it isn't UTF-8 text. Use Clone to copy the "
+                           "project without its history and versions.") from None
 
 
 def export(path: str | os.PathLike[str]) -> bytes:
@@ -367,7 +411,7 @@ def export(path: str | os.PathLike[str]) -> bytes:
     leaks: list[str] = []
     for f in [_file(folder, HISTORY), *sorted(_file(folder, VERSIONS).glob("*.json"))]:
         if f.is_file() and not f.is_symlink():
-            leaks += text_problems(read_text(f), f.name)
+            leaks += text_problems(f.read_bytes().decode("utf-8", "replace"), f.name)  # the zip takes the bytes
     if leaks:
         raise SpecError(leaks)
     buf = io.BytesIO()
@@ -395,7 +439,7 @@ def import_(data: bytes, parent: str | os.PathLike[str], name: str = "") -> Path
     files are taken; anything else in the zip, a path that leaves the folder, or an oversized file is refused."""
     try:
         z = zipfile.ZipFile(io.BytesIO(data))
-    except zipfile.BadZipFile:
+    except (zipfile.BadZipFile, ValueError, EOFError, NotImplementedError):  # a directory pointing before the file, a newer zip version
         raise ProjectError("That file isn't an exported App Studio project (.zip).") from None
     with z:
         infos = z.infolist()
@@ -406,13 +450,20 @@ def import_(data: bytes, parent: str | os.PathLike[str], name: str = "") -> Path
             raise ProjectError(f"The zip has files that aren't part of a project: {', '.join(b[:60] for b in bad[:5])}.")
         if sum(i.file_size for i in infos) > MAX_EXPORT_BYTES:
             raise ProjectError("The zip is larger than an App Studio project can be.")
-        files = {i.filename: z.read(i) for i in infos if not i.is_dir()}
+        try:
+            files = {i.filename: z.read(i) for i in infos if not i.is_dir()}
+        except (zipfile.BadZipFile, zlib.error, EOFError, ValueError, NotImplementedError, RuntimeError):
+            raise ProjectError("The zip can't be imported because it is damaged or uses a format App Studio "
+                               "doesn't read. Export the project again and import the new file.") from None
     if SPEC not in files or META not in files:
         raise ProjectError("The zip has no app.json or kfapp.json.")
     try:
         spec = json.loads(files[SPEC].decode("utf-8"))
     except ValueError:
         raise ProjectError("app.json in the zip isn't valid JSON.") from None
+    except RecursionError:
+        raise ProjectError("app.json in the zip can't be read because it nests too deeply to be a specification. "
+                           "Export the project from App Studio again.") from None
     _guard(spec)
     history = files[HISTORY].decode("utf-8", "replace") if HISTORY in files else ""
     leaks = text_problems(history, HISTORY)
@@ -429,7 +480,7 @@ def import_(data: bytes, parent: str | os.PathLike[str], name: str = "") -> Path
                 _guard(doc["spec"])
                 if secret_problems({k: v for k, v in doc.items() if k != "spec"}):
                     continue
-            except (ValueError, KeyError, TypeError):
+            except (ValueError, KeyError, TypeError, RecursionError):
                 continue  # a damaged or unsafe version is left behind; the current specification is what matters
             write_json(dest / VERSIONS / PurePosixPath(fname).name, doc)
             taken += 1

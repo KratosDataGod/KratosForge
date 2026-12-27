@@ -10,10 +10,12 @@ date, 1 for a flag, and ``STRING_BYTES`` for each text value. It is an estimate,
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import polars as pl
 import pyarrow as pa
+import pyarrow.parquet as pq
 from deltalake import DeltaTable
 
 from .. import free_memory
@@ -101,3 +103,33 @@ def too_big(est: Estimate, available: int | None) -> str:
             f"{mb(int(est.memory_bytes * HEADROOM))}, but this machine has {mb(available)} free. "
             f"Load it in smaller pieces (batch_by under [load], an incremental load with a watermark, or fewer columns), run it in Fabric, "
             f"or set memory_guard = false under [load] to try anyway")
+
+
+def parquet_estimate(paths: list[Path]) -> Estimate | None:
+    """What reading the Parquet files among ``paths`` into one frame takes, from each file's footer: its
+    rows and the uncompressed size of its row groups, which is about what the decoded columns hold (less
+    for dictionary-encoded text, so it errs low). None when there are no Parquet files: what a CSV or JSON
+    file takes in memory can't be told from its size on disk, so those aren't estimated."""
+    files = [p for p in paths if p.suffix.lower() == ".parquet"]
+    if not files:
+        return None
+    rows = memory = disk = 0
+    for path in files:
+        meta = pq.read_metadata(path)
+        rows += meta.num_rows
+        memory += sum(meta.row_group(i).total_byte_size for i in range(meta.num_row_groups))
+        disk += path.stat().st_size
+    return Estimate(files=len(files), files_total=len(paths), rows=rows, bytes_on_disk=disk, memory_bytes=memory)
+
+
+def files_too_big(est: Estimate, available: int | None) -> str:
+    """Why reading landing files shouldn't start (empty when it should): the Parquet files alone, plus the
+    copies the steps after the read make, need more memory than the machine has free. Polars reads them
+    whole and can't spill to disk, so past that the run would fail or page the PC partway through."""
+    if available is None or est.memory_bytes * HEADROOM <= available:
+        return ""
+    return (f"this run would read {est.rows:,} rows from {est.files} Parquet file{'s' if est.files != 1 else ''} "
+            f"({mb(est.bytes_on_disk)} on disk, {mb(est.memory_bytes)} in memory), and with the steps after the read "
+            f"that needs about {mb(int(est.memory_bytes * HEADROOM))}, but this machine has {mb(available)} free. "
+            "Polars reads files whole and can't spill to disk. Load fewer files at a time (new_files_only under "
+            "[source]), run it in Fabric, or set memory_guard = false under [load] to try anyway")

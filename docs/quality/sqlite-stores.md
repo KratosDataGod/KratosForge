@@ -36,3 +36,25 @@ These were measured on Linux on the build machine, not on Windows hardware:
 - `JobQueue.enqueue` took about 1.3 ms.
 
 CPython's own SQLite builds already default to `full`: this build reports `DEFAULT_SYNCHRONOUS=2` and `DEFAULT_WAL_SYNCHRONOUS=2`. On those builds the change only makes the setting explicit. The 158 µs commit cost applies only where a build would have defaulted to `normal`.
+
+## Writers in more than one process
+
+SQLite's busy timeout isn't a queue. A writer that finds the file locked sleeps and tries again. Another process that writes in a loop can take the lock back between those tries every time, so the waiting writer gives up with "database is locked" after its whole 30 s timeout (#3477). `sqlitefile.writer_lock` makes a store's writers in every process and thread take turns in order. `integrations.store.IntegrationStore` uses it (#3558).
+
+**Rule:** a store needs `writer_lock` only when another process has a hot writer for it, meaning a real path that writes it in a loop with little time between writes. Under that kind of load every store starves, so the store's real write rate decides it, not the store's code.
+
+**Method (2026-12-02, Linux build machine).** Process A ran threads calling a store's real write method in a loop. Process B made one write of its own every 50 ms. Each of A's commits held the file 20 ms longer, standing in for a slow disk, and the busy timeout was 5 s.
+
+| Store | B gave up (synthetic load) | Real writers in another process | Hot? |
+|---|---|---|---|
+| `integrations.sqlite`, without `writer_lock` (control) | Yes, at the 5 s timeout | Audit line per AI tool call, as fast as a client sends calls | Yes: fixed by #3558. With `writer_lock`, B waited 0.019 s p50, 0.08 s at most, over 209 writes |
+| `queue.sqlite3` | 2 of 4 | Agent poll (5 s), lease heartbeats, CLI requeue/cancel | No |
+| `workloads.sqlite` | 2 of 4, with one A thread | User actions, collection cache after Fabric calls | No |
+| `alerts_outbox.sqlite` and the other `notify.Outbox` files | 3 of 6 | One write per alert | No |
+| `platform_outbox.sqlite` ledger | 1 of 6 | One write per governance event | No |
+| `optimize/outbox.sqlite` | 0 of 8 (3.7 s at most) | One write per failed lakehouse send | No |
+| `platform/platform-<env>.sqlite` | 0 of 10 (4.1 s at most) | Key runs: `PlatformKeys.issue` in 20,000-key batches | No: see below |
+
+The heaviest real path measured was a key run. A issued 100,000 keys every 0.9 s, back to back for 30 s, with no added delay, while B logged workload actions. B made 92 writes. None gave up; B waited 0.11 s p50 and 3.0 s at most, because it gets in between batches.
+
+A new store, or a new path that writes an existing store in a loop from another process, should take `writer_lock` the way `IntegrationStore._tx` does.

@@ -13,6 +13,7 @@ from deltalake import write_deltalake
 
 from fabric_desktop.localdata import LocalData
 from fabric_desktop.localdata import engine as eng
+from tests.module_time import own_module, own_time
 
 
 @pytest.fixture
@@ -97,7 +98,7 @@ def test_a_connection_duckdb_invalidated_is_seen_as_such():
 
 
 def test_releasing_waits_out_a_late_interrupt_and_leaves_a_broken_connection(monkeypatch):
-    monkeypatch.setattr(eng.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, eng), "sleep", lambda s: None)
     calls = []
 
     def through(con, query):
@@ -204,7 +205,7 @@ def test_stop_with_nothing_running_stops_nothing(project):
 def test_a_dry_run_copies_data_files_where_links_cant_be_made(project, monkeypatch):
     def no_links(src, dst):
         raise OSError("links not allowed here")
-    monkeypatch.setattr(eng.os, "link", no_links)
+    monkeypatch.setattr(own_module(monkeypatch, eng, "os"), "link", no_links)
     folder = project.tables_dir / "dbo" / "sales"
     with project._shadow(folder) as copy:
         parquet = [p for p in copy.rglob("*.parquet")]

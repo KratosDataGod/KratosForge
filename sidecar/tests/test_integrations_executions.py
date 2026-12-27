@@ -387,12 +387,14 @@ def test_sql_timeout_interrupts_the_query_and_frees_the_engine(svc):
     assert status["state"] == "timed_out", status
     assert status["finished_at"] is not None, "the query is still running after its timeout"
     assert status["error"]["code"] == "timeout" and "1 s" in status["error"]["message"], status["error"]
+    # wall clock: waits on DuckDB on another thread
     assert time.monotonic() - started < 60
     # The next run starts straight away: the lock was released.
     started = time.monotonic()
     nxt = call(svc, "fabric_desktop_execute_sql", workspace_id="ws1", lakehouse_id="lh1",
                query="SELECT count(*) AS n FROM sales", wait_seconds=60)
     assert nxt["state"] == "succeeded" and nxt["result"]["rows"] == [[3]], nxt
+    # wall clock: waits on DuckDB on another thread
     assert time.monotonic() - started < 30
 
 
@@ -464,6 +466,7 @@ def test_sql_timeout_while_waiting_for_the_slot_finishes_cleanly(svc):
         status = call(svc, "fabric_desktop_get_execution_status", execution_id=waiting["id"], wait_seconds=60)
         assert status["state"] == "timed_out" and status["finished_at"] is not None, status
         assert status["error"]["code"] == "timeout" and "1 s" in status["error"]["message"], status["error"]
+        # wall clock: waits on DuckDB on another thread
         assert time.monotonic() - started < 30
         # The waiter gave up without touching the running query.
         assert call(svc, "fabric_desktop_get_execution_status", execution_id=first["id"])["state"] == "running"

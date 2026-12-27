@@ -287,5 +287,8 @@ def test_fabric_runs_vacuum_with_the_layers_keep_history(tmp_path, monkeypatch):
     monkeypatch.setattr(fabric_api, "FabricClient", Fabric)
     lakehouse = project.layer(entity.layer).lakehouse
     results = [{"entity": entity.name, "status": "ok", "rows_written": 3}]
-    fabric_compute._optimize(project, {"lakehouse_ids": {lakehouse: "lh"}, "workspace_id": "ws"}, results, lambda: "t")
+    store = LocalStore(tmp_path / "lake")
+    store.write(lakehouse, entity.schema, entity.table, pl.DataFrame({"id": [1]}))
+    fabric_compute._optimize(project, {"lakehouse_ids": {lakehouse: "lh"}, "workspace_id": "ws"}, results, lambda: "t",
+                             store)
     assert calls == [{"vacuum_retention": "30.01:00:00"}] and results[0]["maintenance"] == "queued"

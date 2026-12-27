@@ -38,6 +38,7 @@ from test_fabric_step import LAKEHOUSE, StepService, FakeFabric as StepFabric, c
 
 from fabric_desktop import fabric_step, maintenance  # noqa: E402
 from fabric_desktop.service import Service  # noqa: E402
+from tests.module_time import own_time
 
 
 @pytest.fixture
@@ -569,7 +570,7 @@ def test_seconds_between_are_rounded_to_milliseconds():
 def test_a_profile_says_how_long_it_took_in_hundredths(local_svc, monkeypatch):
     s = local_svc
     clock = iter([100.0, 101.23456])
-    monkeypatch.setattr(cloud_service.time, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(own_time(monkeypatch, cloud_service), "monotonic", lambda: next(clock))
     monkeypatch.setattr(s, "_profile_input", lambda project, env, name, source: None)
     monkeypatch.setattr(cloud_service.profiling, "profile", lambda df, keys, rules: {"suggestions": []})
     name = next(iter(s._project().entities))
@@ -667,7 +668,7 @@ def test_maintenance_with_no_accepted_warnings_says_why_a_warned_workspace_waits
     m = SimpleNamespace(_maintenance_capacity=lambda ws: WARNED if ws == "ws-dev" else None)
     m._maintenance_gate = lambda *a: CloudMixin._maintenance_gate(m, *a)
     out = CloudMixin._maintain(m, TwoWorkspaces(), [dict(TABLES[0], retention_days=7)], "dev")
-    assert [(r["status"], r["message"][:33]) for r in out] == [("Failed", "Not optimized (capacity warning):")]
+    assert [(r["status"], r["message"][:33]) for r in out] == [("Skipped", "Not optimized (capacity warning):")]
 
 
 def test_maintenance_on_this_pc_waits_up_to_two_minutes_for_the_tables_lease(tmp_path, monkeypatch):
@@ -718,7 +719,7 @@ def test_a_run_fabric_no_longer_knows_resets_the_unreachable_count(local_svc):
 
 def test_no_status_is_asked_after_the_30_second_budget(local_svc, monkeypatch):
     clock = iter([0.0, 30.0, 30.5])
-    monkeypatch.setattr(cloud_service.time, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(own_time(monkeypatch, cloud_service), "monotonic", lambda: next(clock))
     fabric = Polled({})
     runs = open_runs("j1", "j2")
     assert local_svc._refresh_fabric_runs(fabric, runs) == {id(runs[0])} and fabric.asked == ["j1"]  # at 30 s, still asked

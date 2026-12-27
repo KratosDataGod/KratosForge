@@ -248,10 +248,10 @@ def test_long_text_is_redacted_in_linear_time(unit):
     import time
 
     text = unit * 20000
-    started = time.perf_counter()
+    started = time.thread_time()
     redact.for_support(text)
     redact.one_line(text)
-    assert time.perf_counter() - started < 3
+    assert time.thread_time() - started < 3
 
 
 def test_rules_that_start_later_still_find_what_they_did():
@@ -263,3 +263,39 @@ def test_rules_that_start_later_still_find_what_they_did():
     assert redact.secrets("x.abfss://ws@onelake.dfs.fabric.microsoft.com/x") == "x.abfss://[removed]@onelake.dfs.fabric.microsoft.com/x"
     assert redact.for_support("a.b-contoso.onmicrosoft.com and a-b.sharepoint.com") == (
         "[tenant].onmicrosoft.com and [tenant].sharepoint.com")
+
+
+def test_walk_keeps_the_shape_order_and_types_of_nested_values():
+    obj = object()
+    value = {"b": ({"secret": "s", "n": [1, (2, {"password": 3})]}, ["x"]), "a": [], "t": (), "o": obj}
+    assert redact.walk(value) == {"b": [{"secret": redact.REMOVED, "n": [1, [2, {"password": 3}]]}, ["x"]],
+                                  "a": [], "t": [], "o": obj}
+    assert list(redact.walk(value)) == ["b", "a", "t", "o"]
+    assert redact.walk(value, stringify=True)["o"] == str(obj)
+    assert redact.walk("plain") == "plain" and redact.walk((1, "x")) == [1, "x"]
+
+
+def test_walk_reads_values_nested_thousands_deep():
+    """A result nested past Python's recursion limit (a remote service's reply, an integration result)
+    is walked rather than raising RecursionError."""
+    token = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJlc2lnbmF0dXJl"
+    value: object = {"note": f"Bearer {token}", "api_key": "k"}
+    for i in range(5000):
+        value = [value] if i % 2 else {"a": (value,)}
+    out = redact.walk(value)
+    for i in reversed(range(5000)):
+        out = out[0] if i % 2 else out["a"][0]
+    assert out["api_key"] == redact.REMOVED and token not in out["note"]
+    loop: list = []
+    loop.append(loop)
+    with pytest.raises(ValueError, match="contains itself"):
+        redact.walk(loop)
+
+
+def test_the_same_value_twice_side_by_side_is_copied_not_taken_for_one_that_contains_itself():
+    """Replies reuse one dict or list in several places; only a value inside itself is refused."""
+    from fabric_desktop.redact import rebuild
+    shared = {"k": [1]}
+    value = {"a": shared, "b": shared, "c": [shared, shared], "d": 2}
+    out = rebuild(value, lambda v: v)
+    assert out == value and list(out) == ["a", "b", "c", "d"] and out["a"] is not shared

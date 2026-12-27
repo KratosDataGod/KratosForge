@@ -18,7 +18,7 @@ const { playwright, openApp, startupReads, axeSource, axeFindings } = require(".
 let app;
 const skip = !playwright && "Playwright is not installed";
 const page = () => app.page;
-const NAME = "Daily sales";
+const NAME = "TPC-H benchmark";  // side by side runs only the benchmark notebooks (PB-076)
 const LAKEHOUSE = { name: "SalesLH", workspace_id: "ws-1", lakehouse_id: "lh-1", workspace_name: "Contoso Sales" };
 // The real engine reads these (side_by_side_service._writes, depgraph.analyze).
 const WRITING = [

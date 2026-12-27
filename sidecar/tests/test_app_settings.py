@@ -199,9 +199,13 @@ def test_editor_settings_default_to_the_editors_as_they_were_and_check_what_is_s
     saved = app_settings.save({"editor_word_wrap": "sql", "editor_font_size": 16, "editor_keys": "vim",
                                "editor_key_overrides": {"format": "Alt-Shift-g", "split_cell": "Mod-Shift--"}})
     assert saved["editor_font_size"]["value"] == 16 and saved["editor_key_overrides"]["value"]["format"] == "Alt-Shift-g"
+    # A notebook's command mode takes a letter on its own, or two keys one after the other (D D).
+    chord = app_settings.save({"editor_key_overrides": {"nb_insert_below": "n", "nb_delete": "Shift-q q"}})
+    assert chord["editor_key_overrides"]["value"] == {"nb_insert_below": "n", "nb_delete": "Shift-q q"}
     for bad, says in [({"editor_word_wrap": "auto"}, "must be one of"), ({"editor_font_size": 9}, "10 to 24"),
                       ({"editor_font_size": True}, "10 to 24"), ({"editor_keys": "emacs"}, "must be one of"),
                       ({"editor_key_overrides": {"format": "<b>"}}, "isn't one"),
+                      ({"editor_key_overrides": {"nb_delete": "d d d"}}, "isn't one"),
                       ({"editor_key_overrides": {"Format!": "F3"}}, "command name"),
                       ({"editor_key_overrides": ["F3"]}, "map of command to key")]:
         with pytest.raises(ValueError, match=says):
@@ -237,3 +241,12 @@ def test_an_editor_key_or_command_with_a_trailing_newline_is_refused(dirs):
     for bad in ({"format": "F3\n"}, {"format\n": "F3"}):
         with pytest.raises(ValueError):
             app_settings.save({"editor_key_overrides": bad})
+
+
+def test_an_editor_key_over_64_characters_is_refused(dirs):
+    long_key = "Ctrl-" * 12 + "Shift-f"  # 67 characters of repeated modifiers: the pattern alone would take it
+    assert len(long_key) > 64
+    with pytest.raises(ValueError, match="isn't one"):
+        app_settings.save({"editor_key_overrides": {"format": long_key}})
+    app_settings.save({"editor_key_overrides": {"format": "Mod-Alt-Shift-F12", "nb_delete": "q q"}})
+    assert app_settings.load()["editor_key_overrides"]["value"] == {"format": "Mod-Alt-Shift-F12", "nb_delete": "q q"}

@@ -11,6 +11,7 @@ import tempfile
 import pytest
 
 from fabric_desktop import local_writes_service as lw
+from tests.module_time import own_module
 
 
 class Sessions:
@@ -162,7 +163,7 @@ def test_this_process_and_a_live_child_run_and_an_ended_one_doesnt():
 def test_a_process_of_another_user_counts_as_running(monkeypatch):
     def kill(pid, sig):
         raise PermissionError(1, "Operation not permitted")
-    monkeypatch.setattr(lw.os, "kill", kill)
+    monkeypatch.setattr(own_module(monkeypatch, lw, "os"), "kill", kill)
     assert lw.pid_running(1)
 
 

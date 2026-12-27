@@ -18,11 +18,13 @@ _UPN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 def workload_entity(workload: Any) -> tuple[str, str] | None:
     """(project, entity) of a metadata workload id, else None."""
     kind, _, rest = str(workload or "").partition(":")
-    project, _, entity = rest.partition(":")
+    project, _, entity = rest.rpartition(":")  # as model.parse_id: an entity has no colon, a project may
     return (project, entity) if kind == "meta" and project and entity else None
 
 
 def _people(value: Any) -> list[str]:
+    if isinstance(value, (list, tuple)):
+        value = ",".join(str(x) for x in value if x)
     return [x.strip().lower() for x in re.split(r"[,;]", str(value or "")) if x.strip()]
 
 
@@ -56,7 +58,8 @@ def blast_radius(products: list[dict[str, Any]], project: str, entity: str, env:
             consumers.append({"project": c["consumer_project"], "alias": c.get("alias") or "", "product_id": p["id"],
                               "port": c["port"], "linked_by": (c.get("updated_by") or "").lower()})
             add((c.get("updated_by") or "").lower(), f"linked {c['consumer_project']} to {p['id']}")
-        for f in followers.get(p["id"]) or []:
+        named = followers.get(p["id"]) or []
+        for f in [named] if isinstance(named, str) else named:
             add(str(f).lower(), f"follows {p['id']}")
     me = (me or "").lower()
     people = [{"upn": k, "why": v} for k, v in sorted(why.items()) if _UPN.fullmatch(k) and k != me]

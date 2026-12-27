@@ -37,9 +37,12 @@ opportunity cites (a Copy activity's source settings, a cell and line number).
 | OE-DUP-NB | Notebooks on the same default lakehouse with the same code once comments, docstrings, spacing, quote style and SQL keyword case are set aside (string literals keep their case), compared by Python syntax tree, cell by cell | Eliminate the copies' runs | Proven; High when run history is missing |
 | OE-DUP-NB-SUSPECT | The same code with no default lakehouse in the definitions: which data each reads isn't known | Check, then consolidate; nothing is marked to remove and no saving is claimed | Medium |
 | OE-DUP-NB-PARAM | The same code on different default lakehouses: not duplicate processing, but duplicate maintenance | Consolidate into one parameterized notebook | Proven (no capacity is claimed) |
+| OE-NEAR-NB | Two notebooks share at least 80% of their code cells (compared as above, 3 cells or more) but aren't identical. The evidence lists which cells differ. Cells found in more than 50 notebooks don't make a pair; notebooks made of at least 80% such cells (many copies of one template) are reported once as a group instead ("N notebooks are mostly the same code"). The set of such cells the most notebooks hold is taken as the template. A copy that holds at least 80% of a template's cells, with no more than 20% of its own, joins that template's group whatever order the notebooks are read in, and the evidence counts the copies that leave template cells out. A copy that matches no template starts one of its own, which is reported once another copy joins it. At most 200 pairs and 200 groups are listed, most alike and largest first | Compare the differing cells, then keep one or make one parameterized notebook | Medium (no capacity saving is claimed, because the code doesn't show what the difference does) |
 | OE-DUP-COPY | Copy activities in different pipelines with the same source and the same sink | Eliminate one | High; Medium when the source uses expressions |
 | OE-REPEAT-EXTRACT | Copy activities with the same source and different sinks | Consolidate: land once, share (shortcut) | Medium |
 | OE-FULL-REFRESH | Workloads that run on a schedule and rewrite whole tables: an overwrite with no replaceWhere (rule NB007), INSERT OVERWRITE without a partition, CREATE OR REPLACE TABLE ... AS SELECT, a Copy whose table action is Overwrite | Optimize in place (incremental) | Medium |
+| OE-RUN-TWICE | A notebook that runs on its own schedule and is also run by a pipeline that runs on a schedule (both job histories read, both with scheduled runs). Only a notebook activity that names the notebook by id counts, not one named by an expression, and an inactive activity doesn't count. A notebook run that started while a pipeline that runs it was running is counted as the pipeline's, however Fabric labels it, so only runs its own schedule started count. With more than 2,000 scheduled runs on either side, who started a run isn't worked out and nothing is flagged. Runs are judged, not the current schedule, so a schedule turned off during the period is still flagged. One finding per notebook, naming every such pipeline | Eliminate one of the two triggers | Medium; Low when the pipeline passes parameters or runs it inside a branch or loop. No saving is claimed, because which runs are redundant isn't measured |
+| OE-SLOW-CODE | A notebook that runs on a schedule (job history read, with scheduled runs) whose code the notebook rules flag for making Spark do more work than it needs to: collect() or toPandas() without a limit (NB003), a table written inside a loop (NB010), count() again and again on one DataFrame (NB011), a Python UDF (NB018). One finding per notebook, listing the first 10 places in cell order and counting the rest | Optimize in place | Medium. No saving is claimed, because how much faster the changed code runs depends on the data and isn't measured |
 
 Names are never compared. Two notebooks called the same thing with different code are not duplicates.
 
@@ -83,6 +86,11 @@ Returns `workloads`, `opportunities` (ranked: counted first, then by confidence,
 and `next_action` (the top opportunity's next step, or what to fix when nothing could be read). When
 nothing is found it says that isn't proof there is nothing.
 
+A definition left unread by the assessment's own limits carries `limit` in `coverage.not_read`: `budget`
+(the read budget ran out) or `cap` (past the first 300 notebooks and pipelines in a workspace). If every
+unread definition is a limit, `next_action` is `read_limit`: it says why, and that it isn't about access.
+Only definitions that failed to read get `fix_access`, which asks you to check your access to them.
+
 `demo=True` runs a **demonstration fixture**: a made-up workspace, runs and usage file, labelled as a
 fixture on the result and on every opportunity. It makes no Fabric call. It shows how the engine works;
 nothing in it is a finding or a saving.
@@ -112,10 +120,17 @@ are rebuilt from what this PC kept, never taken from the app.
   is shared.
 - A demonstration fixture is never shared.
 
-The Share button in Assessment > Opportunities comes next, after its mockup.
+In the app (Preview), **Share with your team...** sits on the Opportunities header of Assessment. It
+calls `optimization_share_preview(share_id)`, which writes nothing and returns the ask instead of raising
+it: the counts, the engine's own sentence (`text`), the `confirm`, and the lakehouse. The dialog shows that
+sentence word for word, and **Share** sends back that `confirm` unchanged. If the findings changed, the
+engine asks again and the dialog says so. The line under the header says what happened: shared, waiting
+on this PC because the lakehouse couldn't be reached, refused (nothing shared), or that the assessment
+must be made again after a restart. With no central lakehouse, or read-only access to it, the button is
+off and the line says why. The demonstration fixture has no Share.
 
 ## Not done yet
 
-A background job with progress and Stop for large capacities, the Share button in Assessment > Opportunities, near-duplicate notebooks, duplicate tables and semantic models, SQL and Spark analyzers,
+A background job with progress and Stop for large capacities, duplicate tables and semantic models, SQL and Spark analyzers,
 local execution classes and the network model, the capacity planner and the savings ledger. See the
 backlog in [engine-plan.md](engine-plan.md).

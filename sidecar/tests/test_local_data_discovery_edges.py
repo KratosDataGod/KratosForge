@@ -10,6 +10,7 @@ import os
 import pytest
 
 from fabric_desktop.localdata import discovery as D
+from tests.module_time import own_module
 
 
 def touch(path, text="a\n1\n"):
@@ -76,7 +77,7 @@ def test_folders_and_files_that_cant_be_opened_are_issues_and_the_rest_are_found
             raise PermissionError(13, "Access is denied")
         return real(path)
 
-    monkeypatch.setattr(D.os, "scandir", scandir)
+    monkeypatch.setattr(own_module(monkeypatch, D, "os"), "scandir", scandir)
     assert D._dataset_folder(tmp_path / "locked", []) is None
     out = D.discover(D.Source(str(tmp_path)))
     assert [t.key for t in out.tables] == ["dbo.ok"]
@@ -94,7 +95,7 @@ def test_a_file_that_vanishes_while_a_table_folder_is_sized_is_left_out(tmp_path
             raise FileNotFoundError(2, "gone")
         return real(path, *args, **kwargs)
 
-    monkeypatch.setattr(D.os, "stat", stat)
+    monkeypatch.setattr(own_module(monkeypatch, D, "os"), "stat", stat)
     size, count, _newest = D._folder_stats(tmp_path / "t")
     assert (size, count) == (kept, 1)
 

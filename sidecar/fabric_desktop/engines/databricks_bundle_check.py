@@ -39,7 +39,34 @@ Sources (docs.databricks.com, read 2026-11):
   volumes, registered_models and quality_monitors (Unity Catalog types: the catalog table shows bundle-only
   ``grants`` that a create page doesn't list, and their own tables weren't read), dashboards (an alert has a
   bundle-only ``file_path``; the dashboard table wasn't read), secret_scopes (the create request names
-  ``scope`` and ``scope_backend_type``, and how a bundle names them wasn't read), and the rest.
+  ``scope`` and ``scope_backend_type``, and how a bundle names them wasn't read), and the rest. clusters
+  and dashboards were added on 2026-11-28, below.
+- /dev-tools/bundles/resources.md (the page's Markdown copy, read 2026-11-28): its key tables for cluster
+  (38 keys, the ``## cluster`` table up to ``### cluster.libraries``) and dashboard (12 keys, the
+  ``## dashboard`` table up to its example, with the bundle-only ``file_path``) were read whole, and are
+  CLUSTER and DASHBOARD below. That copy, as fetched, ends inside ``## data_quality_monitor``, so the tables
+  after it weren't read. /dev-tools/bundles/permissions (read 2026-11-28) lists the permission levels of
+  clusters, dashboards and secret scopes, but not of model serving endpoints. Left unchecked:
+  model_serving_endpoints (/api/model-serving/v1/create-inference-endpoint.md lists 10 request fields, but
+  its bundle table wasn't read and the permissions page doesn't list it, so its bundle-only keys aren't
+  known), schemas, volumes, registered_models and quality_monitors (Unity Catalog types, whose bundle-only
+  ``grants`` and the rest are in tables after the cut-off; quality monitors' bundle keys come from an older
+  API than /api/data-quality/v1/create-monitor), secret_scopes (the create request names ``scope`` and
+  ``scope_backend_type``; the bundle's table, after the cut-off, wasn't read) and the rest. Those six were
+  added on 2026-12-07, below.
+- The Databricks CLI's published bundle schema (github.com/databricks/cli release v1.30.0, jsonschema.json,
+  read 2026-12-07 as reference and not copied here): the field names it accepts for
+  model_serving_endpoints, quality_monitors, registered_models, schemas, secret_scopes and volumes are
+  MODEL_SERVING_ENDPOINT, QUALITY_MONITOR, REGISTERED_MODEL, SCHEMA, SECRET_SCOPE and VOLUME below (the Unity
+  Catalog types take ``grants``, not ``permissions``; a secret scope is named by ``name`` and
+  ``backend_type``). Fields it accepts that the lists above lacked were added to them, so a bundle using them
+  isn't warned: an alert's ``parameters`` and ``run_as_user_name``, an app's ``forward_user_access_token``
+  and ``thumbnail_path``, a catalog's ``isolation_mode``, a dashboard's ``create_time``, ``dashboard_id``,
+  ``lifecycle_state`` and ``update_time``, an experiment's ``trace_location``, a job's ``duration_target``,
+  ``environment_variables``, ``parent_path`` and ``triggers``, a pipeline's ``cascade_on_destroy``,
+  ``parameters``, ``serverless_compute_id`` and ``testing``, and a SQL warehouse's ``max_dbu`` and
+  ``reyden_cluster_size_multiplier``. Keys the lists had that it doesn't (a job's ``deployment``,
+  ``edit_mode`` and ``format``, a pipeline's ``deployment``) were kept: older bundles use them.
 - Types (Jobs API create): a job's ``max_concurrent_runs`` and ``timeout_seconds`` are int32, ``tasks`` an
   array, ``email_notifications`` an object; a task's ``depends_on`` and ``libraries`` are arrays,
   ``timeout_seconds`` and ``max_retries`` int32, ``email_notifications`` an object. Pipelines API create:
@@ -56,8 +83,8 @@ Sources (docs.databricks.com, read 2026-11):
 
 The Databricks CLI's JSON schema (``databricks bundle schema``) is not vendored: github.com/databricks/cli
 is under the Databricks License, which allows use "solely for the purposes of using the Licensed
-Materials within or connecting to the Databricks Services". The key lists below are written from the
-documentation above instead.
+Materials within or connecting to the Databricks Services". The key lists below are field names, written
+by hand from the sources above; no part of the schema file is copied.
 
 Unknown keys are warnings, not errors: Databricks adds fields, and a bundle that uses a newer one is not
 wrong. ``${bundle.environment}`` is a warning too (the docs say to use ``${bundle.target}``). Every other
@@ -74,6 +101,8 @@ from pathlib import Path
 from typing import Any, Iterator
 
 import yaml
+
+from . import databricks_pipeline_sources as sources
 
 ERROR, WARNING = "error", "warning"
 
@@ -96,35 +125,69 @@ RESOURCE_TYPES = frozenset({
 # Keys every resource takes in a bundle, beside the API's own fields.
 _BUNDLE_RESOURCE = frozenset({"lifecycle", "permissions"})
 JOB = _BUNDLE_RESOURCE | frozenset({
-    "budget_policy_id", "continuous", "deployment", "description", "edit_mode", "email_notifications",
-    "environments", "format", "git_source", "health", "job_clusters", "max_concurrent_runs", "name",
-    "notification_settings", "parameters", "performance_target", "queue", "run_as", "schedule", "tags", "tasks",
-    "timeout_seconds", "trigger", "usage_policy_id", "webhook_notifications"})
+    "budget_policy_id", "continuous", "deployment", "description", "duration_target", "edit_mode",
+    "email_notifications", "environment_variables", "environments", "format", "git_source", "health",
+    "job_clusters", "max_concurrent_runs", "name", "notification_settings", "parameters", "parent_path",
+    "performance_target", "queue", "run_as", "schedule", "tags", "tasks", "timeout_seconds", "trigger", "triggers",
+    "usage_policy_id", "webhook_notifications"})
 PIPELINE = _BUNDLE_RESOURCE | frozenset({
-    "allow_duplicate_names", "budget_policy_id", "catalog", "channel", "clusters", "configuration", "continuous",
-    "deployment", "development", "edition", "environment", "event_log", "filters", "gateway_definition", "id",
-    "ingestion_definition", "libraries", "name", "notifications", "parent_path", "photon", "restart_window",
-    "root_path", "run_as", "schema", "serverless", "storage", "tags", "target", "trigger", "usage_policy_id"})
+    "allow_duplicate_names", "budget_policy_id", "cascade_on_destroy", "catalog", "channel", "clusters",
+    "configuration", "continuous", "deployment", "development", "edition", "environment", "event_log", "filters",
+    "gateway_definition", "id", "ingestion_definition", "libraries", "name", "notifications", "parameters",
+    "parent_path", "photon", "restart_window", "root_path", "run_as", "schema", "serverless",
+    "serverless_compute_id", "storage", "tags", "target", "testing", "trigger", "usage_policy_id"})
 # From the resources page's own key tables.
 ALERT = frozenset({"custom_description", "custom_summary", "custom_template_format", "display_name", "evaluation",
-                   "file_path", "lifecycle", "parent_path", "permissions", "query_text", "run_as", "schedule",
-                   "warehouse_id"})
+                   "file_path", "lifecycle", "parameters", "parent_path", "permissions", "query_text", "run_as",
+                   "run_as_user_name", "schedule", "warehouse_id"})
 APP = frozenset({"budget_policy_id", "compute_max_instances", "compute_min_instances", "compute_size", "config",
-                 "description", "git_repository", "git_source", "lifecycle", "name", "permissions", "resources",
-                 "source_code_path", "space", "telemetry_export_destinations", "usage_policy_id", "user_api_scopes"})
-CATALOG = frozenset({"comment", "connection_name", "custom_max_retention_hours", "grants", "lifecycle",
-                     "managed_encryption_settings", "name", "options", "properties", "provider_name", "share_name",
+                 "description", "forward_user_access_token", "git_repository", "git_source", "lifecycle", "name",
+                 "permissions", "resources", "source_code_path", "space", "telemetry_export_destinations",
+                 "thumbnail_path", "usage_policy_id", "user_api_scopes"})
+CATALOG = frozenset({"comment", "connection_name", "custom_max_retention_hours", "grants", "isolation_mode",
+                     "lifecycle", "managed_encryption_settings", "name", "options", "properties", "provider_name", "share_name",
                      "storage_root"})
+CLUSTER = frozenset({
+    "apply_policy_default_values", "autoscale", "autotermination_minutes", "aws_attributes", "azure_attributes",
+    "cluster_log_conf", "cluster_name", "custom_tags", "data_security_mode", "dependency_mode", "docker_image",
+    "driver_instance_pool_id", "driver_node_type_flexibility", "driver_node_type_id", "enable_elastic_disk",
+    "enable_local_disk_encryption", "gcp_attributes", "init_scripts", "instance_pool_id", "is_single_node", "kind",
+    "libraries", "lifecycle", "node_type_id", "num_workers", "permissions", "policy_id", "remote_disk_throughput",
+    "runtime_engine", "single_user_name", "spark_conf", "spark_env_vars", "spark_version", "ssh_public_keys",
+    "total_initial_remote_disk_size", "use_ml_runtime", "worker_node_type_flexibility", "workload_type"})
+DASHBOARD = frozenset({"create_time", "dashboard_id", "dataset_catalog", "dataset_schema", "display_name",
+                       "embed_credentials", "etag", "file_path", "lifecycle", "lifecycle_state", "parent_path", "path",
+                       "permissions", "serialized_dashboard", "update_time", "warehouse_id"})
 # From the REST API create pages, beside the bundle's own keys.
-EXPERIMENT = _BUNDLE_RESOURCE | frozenset({"artifact_location", "name", "tags"})
+EXPERIMENT = _BUNDLE_RESOURCE | frozenset({"artifact_location", "name", "tags", "trace_location"})
 MODEL = _BUNDLE_RESOURCE | frozenset({"description", "name", "tags"})
 SQL_WAREHOUSE = _BUNDLE_RESOURCE | frozenset({
     "auto_stop_mins", "channel", "cluster_size", "creator_name", "enable_photon", "enable_serverless_compute",
-    "instance_profile_arn", "max_num_clusters", "min_num_clusters", "name", "spot_instance_policy",
-    "statement_timeout", "tags", "warehouse_type"})
+    "instance_profile_arn", "max_dbu", "max_num_clusters", "min_num_clusters", "name",
+    "reyden_cluster_size_multiplier", "spot_instance_policy", "statement_timeout", "tags", "warehouse_type"})
+# Each API's create request fields, beside the bundle's own keys (lifecycle; permissions or, for Unity Catalog
+# types, grants), checked against the CLI's schema (see the module docstring).
+MODEL_SERVING_ENDPOINT = _BUNDLE_RESOURCE | frozenset({
+    "ai_gateway", "budget_policy_id", "config", "description", "email_notifications", "name", "rate_limits",
+    "route_optimized", "tags", "telemetry_config"})
+QUALITY_MONITOR = frozenset({
+    "assets_dir", "baseline_table_name", "custom_metrics", "data_classification_config", "inference_log",
+    "latest_monitor_failure_msg", "lifecycle", "notifications", "output_schema_name", "schedule",
+    "skip_builtin_dashboard", "slicing_exprs", "snapshot", "table_name", "time_series", "warehouse_id"})
+REGISTERED_MODEL = frozenset({
+    "aliases", "catalog_name", "comment", "created_at", "created_by", "full_name", "grants", "lifecycle",
+    "metastore_id", "name", "owner", "schema_name", "storage_location", "updated_at", "updated_by"})
+SCHEMA = frozenset({"catalog_name", "comment", "custom_max_retention_hours", "grants", "lifecycle", "name",
+                    "properties", "storage_root"})
+SECRET_SCOPE = _BUNDLE_RESOURCE | frozenset({"backend_type", "keyvault_metadata", "name"})
+VOLUME = frozenset({"catalog_name", "comment", "grants", "lifecycle", "name", "schema_name", "storage_location",
+                    "volume_type"})
 # Resource types whose keys are checked; the others' fields couldn't all be read (see the module docstring).
-RESOURCE_KEYS = {"alerts": ALERT, "apps": APP, "catalogs": CATALOG, "experiments": EXPERIMENT, "jobs": JOB,
-                 "models": MODEL, "pipelines": PIPELINE, "sql_warehouses": SQL_WAREHOUSE}
+RESOURCE_KEYS = {"alerts": ALERT, "apps": APP, "catalogs": CATALOG, "clusters": CLUSTER, "dashboards": DASHBOARD,
+                 "experiments": EXPERIMENT, "jobs": JOB, "model_serving_endpoints": MODEL_SERVING_ENDPOINT,
+                 "models": MODEL, "pipelines": PIPELINE, "quality_monitors": QUALITY_MONITOR,
+                 "registered_models": REGISTERED_MODEL, "schemas": SCHEMA, "secret_scopes": SECRET_SCOPE,
+                 "sql_warehouses": SQL_WAREHOUSE, "volumes": VOLUME}
 # ${bundle.<key>} and ${workspace.<key>}: the reference's keys and the variables page's substitutions.
 WORKSPACE = frozenset({
     "account_id", "artifact_path", "auth_type", "azure_client_id", "azure_environment", "azure_login_app_id",
@@ -137,8 +200,23 @@ WORKSPACE_REFS = WORKSPACE | {"current_user"}
 JOB_TYPES = {"max_concurrent_runs": "int", "timeout_seconds": "int", "tasks": "list", "email_notifications": "mapping"}
 TASK_TYPES_OF = {"depends_on": "list", "libraries": "list", "timeout_seconds": "int", "max_retries": "int",
                  "email_notifications": "mapping"}
-PIPELINE_TYPES = {"libraries": "list", "clusters": "list", "notifications": "list", "configuration": "mapping"}
-_TYPE_NAMES = {"int": "an integer", "list": "a list", "mapping": "a mapping"}
+PIPELINE_TYPES = {"libraries": "list", "clusters": "list", "notifications": "list", "configuration": "mapping",
+                  "tags": "mapping", "event_log": "mapping", "environment": "mapping", "continuous": "bool",
+                  "development": "bool", "photon": "bool", "serverless": "bool"}
+_TYPE_NAMES = {"int": "an integer", "list": "a list", "mapping": "a mapping", "bool": "true or false"}
+# /ldp/properties (read 2026-11-26): edition "CORE, PRO, ADVANCED" (default ADVANCED), channel "preview" or
+# "current" (default current), "Do not specify clusters for a serverless pipeline", tags "max 25", target
+# "(legacy)": "Using schema instead of target is preferred", and the cluster attributes it lists as not
+# user-settable. /api/pipelines/v2/create: glob "cannot be used together with notebook or file", whl is
+# deprecated, and ingestion_definition "cannot be used with the 'libraries', 'schema', 'target', or 'catalog'
+# settings". Neither page says whether edition and channel are case sensitive, so any case is accepted.
+PIPELINE_EDITIONS = ("CORE", "PRO", "ADVANCED")
+PIPELINE_CHANNELS = ("CURRENT", "PREVIEW")
+MAX_PIPELINE_TAGS = 25
+PIPELINE_CLUSTER_UNSET = frozenset({
+    "cluster_name", "data_security_mode", "access_mode", "spark_version", "autotermination_minutes",
+    "runtime_engine", "effective_spark_version", "cluster_source", "docker_image", "workload_type"})
+LIBRARY_KINDS = ("notebook", "file", "glob", "whl", "jar", "maven")
 TASK_TYPES = frozenset({
     "ai_function_task", "ai_runtime_task", "alert_task", "clean_rooms_notebook_task", "condition_task",
     "dashboard_task", "dbt_task", "for_each_task", "gen_ai_compute_task", "notebook_task", "pipeline_task",
@@ -218,6 +296,7 @@ class _Checker:
     def __init__(self, root: Path) -> None:
         self.root = root
         self.findings: list[Finding] = []
+        self.graphs: dict[str, dict[str, Any]] = {}  # each pipeline's datasets, flows and reads (pipelines())
         self._abs_root = Path(os.path.abspath(root))
         self._real_root = root.resolve()
 
@@ -527,6 +606,7 @@ class _Checker:
             if value is None or (isinstance(value, str) and "${" in value):
                 continue
             ok = (isinstance(value, int) and not isinstance(value, bool) if kind == "int"
+                  else isinstance(value, bool) if kind == "bool"
                   else isinstance(value, list) if kind == "list" else isinstance(value, dict))
             if not ok:
                 self.add(doc, ERROR, f"{where}.{key}", f"{key} is {_TYPE_NAMES[kind]}, not {_describe(value)}.")
@@ -595,35 +675,138 @@ class _Checker:
 
     def pipeline(self, doc: _Doc, ppath: str, pipeline: dict[str, Any]) -> None:
         self.types(doc, ppath, pipeline, PIPELINE_TYPES)
+        self.pipeline_settings(doc, ppath, pipeline)
         libraries = pipeline.get("libraries")
         if not isinstance(libraries, list):
             return
+        files: list[tuple[Path, str]] = []
+        complete = True  # every source file of the pipeline is on this PC and was found
+        kinds = {k for lib in libraries if isinstance(lib, dict) for k in lib if k in LIBRARY_KINDS}
         for i, lib in enumerate(libraries):
             if not isinstance(lib, dict):
                 continue
+            lpath = f"{ppath}.libraries[{i}]"
+            if "whl" in lib:
+                self.add(doc, WARNING, f"{lpath}.whl", "whl libraries are deprecated for pipelines. Install "
+                                                       "Python packages with the pipeline's environment instead.")
             for kind in ("notebook", "file"):
                 if isinstance(lib.get(kind), dict):
-                    self.local_path(doc, f"{ppath}.libraries[{i}].{kind}.path", lib[kind].get("path"),
-                                    notebook=kind == "notebook")
+                    value = lib[kind].get("path")
+                    got = None
+                    if self.local_path(doc, f"{lpath}.{kind}.path", value, notebook=kind == "notebook"):
+                        got = self.found_file(doc, value, notebook=kind == "notebook")
+                    if got is None:
+                        complete = False
+                    else:
+                        files.append(got)
+            glob = lib.get("glob")
+            if isinstance(glob, dict):
+                if kinds & {"notebook", "file"}:
+                    self.add(doc, ERROR, f"{lpath}.glob", "glob can't be used together with notebook or file "
+                                                          "libraries in one pipeline. List every source with "
+                                                          "glob, or none.")
+                complete = self.pipeline_glob(doc, f"{lpath}.glob.include", glob.get("include"), files) and complete
+        if files:
+            # a notebook saved as .ipynb (or Scala or R) isn't read here, so the pipeline's datasets aren't all known
+            complete = complete and not any(f.suffix.lower() in (".ipynb", ".scala", ".r") for f, _ in files)
+            found = sources.read(files, MAX_FILE_BYTES)
+            self.graphs[ppath] = found.to_dict()
+            for problem in sources.check(found, complete):
+                self.add(problem.file, problem.severity, f"{ppath}.libraries", problem.message, problem.line)
 
-    def local_path(self, doc: _Doc, path: str, value: Any, notebook: bool = False) -> None:
+    def pipeline_settings(self, doc: _Doc, ppath: str, pipeline: dict[str, Any]) -> None:
+        for key, allowed in (("edition", PIPELINE_EDITIONS), ("channel", PIPELINE_CHANNELS)):
+            value = pipeline.get(key)
+            if isinstance(value, str) and "${" not in value and value.upper() not in allowed:
+                shown = ", ".join(allowed[:-1]) + " or " + allowed[-1]
+                self.add(doc, ERROR, f"{ppath}.{key}", f"{key} is {shown}, not {value!r}.")
+        clusters = pipeline.get("clusters")
+        if pipeline.get("serverless") is True and isinstance(clusters, list) and clusters:
+            self.add(doc, ERROR, f"{ppath}.clusters", "A serverless pipeline takes no clusters. Remove clusters, "
+                                                      "or set serverless: false.")
+        if isinstance(clusters, list):
+            for i, cluster in enumerate(clusters):
+                for key in sorted(PIPELINE_CLUSTER_UNSET & set(cluster) if isinstance(cluster, dict) else ()):
+                    self.add(doc, WARNING, f"{ppath}.clusters[{i}].{key}", f"{key} can't be set for a pipeline's "
+                                                                          "cluster; Databricks sets it.")
+        tags = pipeline.get("tags")
+        if isinstance(tags, dict) and len(tags) > MAX_PIPELINE_TAGS:
+            self.add(doc, ERROR, f"{ppath}.tags", f"A pipeline takes at most {MAX_PIPELINE_TAGS} tags; this one "
+                                                  f"has {len(tags)}.")
+        if "target" in pipeline:
+            both = " Set schema or target, not both." if "schema" in pipeline else ""
+            self.add(doc, WARNING, f"{ppath}.target", f"target is a legacy setting; use schema instead.{both}")
+        if "ingestion_definition" in pipeline:
+            for key in ("libraries", "schema", "target", "catalog"):
+                if key in pipeline:
+                    self.add(doc, ERROR, f"{ppath}.{key}", f"A pipeline with ingestion_definition takes no {key}.")
+
+    def pipeline_glob(self, doc: _Doc, path: str, value: Any, files: list[tuple[Path, str]]) -> bool:
+        """A glob library's include: a file, a notebook, or a folder ending in /**, relative to the YAML file
+        when it's a local path. True when its files were all found here."""
+        if not isinstance(value, str) or not value.strip() or _not_local(value):
+            return False
+        folder = re.sub(r"[\\/]+\*\*$", "", value)
+        if re.search(r"[*?\[]", folder):
+            self.add(doc, ERROR, path, f"{value!r}: a glob include is a file, a notebook, or a folder ending "
+                                       "in /**. Other wildcards aren't read.")
+            return False
+        if folder == value:  # one file or notebook
+            got = self.found_file(doc, value, notebook=True) if self.local_path(doc, path, value, notebook=True) else None
+            if got is not None:
+                files.append(got)
+            return got is not None
+        base = doc.path.parent / folder
+        if _leaves_folder(folder) or not self.inside(base):
+            self.add(doc, ERROR, path, f"{value!r} leads outside the bundle folder ({_rel(base, self.root)}, "
+                                       f"relative to {doc.name}). A local path must stay inside the bundle folder.")
+            return False
+        if not base.is_dir():
+            self.add(doc, ERROR, path, f"{value!r} names a folder that doesn't exist: {_rel(base, self.root)}, "
+                                       f"relative to {doc.name}.")
+            return False
+        found, links = _walk_glob(base, "**", MAX_INCLUDE_FILES + 1)
+        if links:
+            self.add(doc, WARNING, path, f"{value!r} goes through {links} link(s), which "
+                                         f"{'isn' if links == 1 else 'aren'}'t followed, so the files behind "
+                                         f"{'it' if links == 1 else 'them'} aren't checked.")
+        if len(found) > MAX_INCLUDE_FILES:
+            self.add(doc, WARNING, path, f"{value!r} holds more than {MAX_INCLUDE_FILES} files; only the first "
+                                         f"{MAX_INCLUDE_FILES} are checked.")
+        if not any(Path(f).suffix.lower() in (".py", ".sql") for f in found):
+            self.add(doc, WARNING, path, f"{value!r} holds no .py or .sql file, so the pipeline has no source here.")
+        files.extend((Path(f), _rel(Path(f), self.root)) for f in found[:MAX_INCLUDE_FILES])
+        return not links and len(found) <= MAX_INCLUDE_FILES
+
+    def found_file(self, doc: _Doc, value: str, notebook: bool) -> tuple[Path, str] | None:
+        """The file a local path that local_path found names (with its notebook extension, if left out).
+        None if it's gone since local_path looked."""
+        base = doc.path.parent / value
+        tries = NOTEBOOK_EXTENSIONS if notebook else ("",)
+        path = next((c for c in (Path(f"{base}{ext}") for ext in tries) if self.inside(c) and c.is_file()), None)
+        return None if path is None else (path, _rel(path, self.root))
+
+    def local_path(self, doc: _Doc, path: str, value: Any, notebook: bool = False) -> bool:
         """A path relative to the YAML file that names it must exist on this PC. Workspace paths (a leading
-        slash), URIs (dbfs:/, s3://), and paths with a ${...} substitution aren't checked."""
+        slash), URIs (dbfs:/, s3://), and paths with a ${...} substitution aren't checked. True when the
+        file was found here."""
         if not isinstance(value, str) or not value.strip():
-            return
+            return False
         if _not_local(value):
-            return
+            return False
         base = doc.path.parent / value
         if not self.inside(base):
             self.add(doc, ERROR, path, f"{value!r} leads outside the bundle folder ({_rel(base, self.root)}, "
                                        f"relative to {doc.name}). A local path must stay inside the bundle folder.")
-            return
+            return False
         tries = NOTEBOOK_EXTENSIONS if notebook else ("",)
         if not any(self.inside(c) and c.is_file() for c in (Path(f"{base}{ext}") for ext in tries)):
             shown = _rel(base, self.root)
             self.add(doc, ERROR, path, f"{value!r} doesn't exist. There's no file at {shown}"
                      + (" (with or without a notebook extension)" if notebook else "")
                      + f", relative to {doc.name}.")
+            return False
+        return True
 
     def references(self, doc: _Doc, variables: set[str], resources: dict[str, set[str]]) -> None:
         for path, text in _strings(doc.data, ""):
@@ -664,19 +847,30 @@ class _Checker:
 def validate(folder: str | os.PathLike[str]) -> list[Finding]:
     """Every problem found in the bundle in ``folder`` (databricks.yml and its includes), on this PC
     only. An empty list means none of these checks found anything."""
+    return _check(folder).findings
+
+
+def pipelines(folder: str | os.PathLike[str]) -> dict[str, Any]:
+    """Each pipeline's datasets, flows and reads, as its local source files define them
+    (databricks_pipeline_sources), keyed by the pipeline's path, with the findings."""
+    checker = _check(folder)
+    return {"pipelines": checker.graphs, "findings": [f.to_dict() for f in checker.findings]}
+
+
+def _check(folder: str | os.PathLike[str]) -> _Checker:
     root = Path(folder)
     checker = _Checker(root)
     main_path = next((root / n for n in ("databricks.yml", "databricks.yaml") if (root / n).is_file()), None)
     if main_path is None:
         checker.add("databricks.yml", ERROR, "", "The folder has no databricks.yml.")
-        return checker.findings
+        return checker
     main = checker.load(main_path)
     if main is None:
-        return checker.findings
+        return checker
     docs = [main, *checker.includes(main)]
     checker.run(docs)
     checker.findings.sort(key=lambda f: (f.file != main.name, f.file, f.line or 0, f.path))
-    return checker.findings
+    return checker
 
 
 # ---------------------------------------------------------------- helpers

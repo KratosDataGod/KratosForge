@@ -1,7 +1,7 @@
 """WR-122: the Spark 3.5 functions docs/spark-functions.md listed as not checked, value-checked against Spark
 3.5.3 (see spark_values.py).
 
-aes_encrypt and aes_decrypt, input_file_name and its block functions, java_method and reflect, raise_error and
+aes_encrypt and aes_decrypt (WR-330: they run, see test_spark_aes.py), input_file_name and its block functions, java_method and reflect, raise_error and
 sql_keywords: the queries in tools/spark_value_cases/functions.txt, each answered by Spark 3.5.3 in
 tests/fixtures/spark_3_5_3_functions.json. What this PC can't answer as Spark does is refused by name below,
 and listed in docs/sql-compatibility.md. The session functions (current_user, user, session_user, version) have
@@ -15,13 +15,13 @@ from spark_values import Refused, check_part, check_still_needed, parts
 from fabric_desktop.notebook import Kernel
 
 REFUSED = [
-    Refused("aes", r"aes_(en|de)crypt\(", r"aes_(en|de)crypt\(\) can't run on this PC.*AES isn't available",
-            "`aes_encrypt`, `aes_decrypt`, `try_aes_encrypt`, `try_aes_decrypt`"),
     Refused("input file", r"input_file_(name|block_start|block_length)\(",
             r"input_file_\w+\(\) can't run on this PC.*track the file each row was read from",
             "`input_file_name`, `input_file_block_start`, `input_file_block_length`"),
     Refused("java", r"(java_method|reflect)\(", r"(java_method|reflect)\(\) can't run on this PC.*runs no Java",
             "`java_method`, `reflect`"),
+    Refused("binary length", r"length\(aes_encrypt\(", r"length\(\) reads text here, and on this PC a binary",
+            "`length`, `char_length` and `character_length` of binary"),
     Refused("sql_keywords", r"sql_keywords\(\)", r"sql_keywords\(\) can't run on this PC.*list of SQL keywords",
             "`sql_keywords()`"),
 ]

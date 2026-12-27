@@ -56,7 +56,7 @@ async function entraGroupsDialog(d, allDomains = [], was = null) {
       h("tbody", {}, out.rows.map((r) => h("tr", { "data-role": r.role, "data-env": r.env, "data-domain": r.domain_id },
         h("td", {}, h("b", {}, r.label, r.domain_id !== d.id ? ` (${r.domain})` : ""), h("div", { class: "mono small" }, r.name)),
         h("td", {}, r.who), h("td", {}, r.gets), h("td", {}, statusCell(r), actions(r)))))),
-    out.can_link ? null : h("p", { class: "muted-text small" }, `Only platform admins or ${d.name}'s owners can link groups they already have.`));
+    out.can_link ? "" : h("p", { class: "muted-text small" }, `Only platform admins or ${d.name}'s owners can link groups they already have.`));
     namingBtn.replaceChildren(btn(`Naming: ${out.naming.pattern}`, null, () => entraNamingDialog(out.naming, out.can_name, reopen), "tool outline small",
       { title: out.can_name ? "Change how groups are named, for every domain" : "How groups are named. Platform admins change it." }));
   }

@@ -13,6 +13,7 @@ import pyarrow as pa
 import pytest
 from deltalake import DeltaTable
 
+from fabric_desktop import delta_history
 from fabric_desktop import publish as P
 from fabric_desktop.frames import type_name
 
@@ -78,9 +79,9 @@ def test_an_overwrite_of_the_same_rows_is_written_again_unless_asked_not_to(tmp_
 def test_the_row_fingerprint_is_kept_only_on_an_overwrite(tmp_path):
     ref = Ref(tmp_path / "orders")
     P.publish(pa.table({"id": [1]}), ref, "overwrite", "token", rows="fp1")
-    assert DeltaTable(ref.uri).history(1)[0].get(P.ROWS_KEY) == "fp1"
+    assert delta_history.history(DeltaTable(ref.uri), 1)[0].get(P.ROWS_KEY) == "fp1"
     P.publish(pa.table({"id": [2]}), ref, "append", "token", rows="fp2")
-    assert P.ROWS_KEY not in DeltaTable(ref.uri).history(1)[0]
+    assert P.ROWS_KEY not in delta_history.history(DeltaTable(ref.uri), 1)[0]
 
 
 def test_without_the_files_before_an_append_the_written_bytes_are_unknown(tmp_path, monkeypatch):
@@ -139,5 +140,5 @@ def test_only_an_overwrite_of_a_table_already_there_replaces_rows_by_predicate(t
     P.publish(pa.table({"id": [1]}), ref, "overwrite", "token")
     P.publish(pa.table({"id": [2]}), ref, "append", "token")
     P.publish(pa.table({"id": [3]}), ref, "overwrite", "token")
-    params = [h["operationParameters"] for h in reversed(DeltaTable(ref.uri).history())]
+    params = [h["operationParameters"] for h in reversed(delta_history.history(DeltaTable(ref.uri)))]
     assert [p.get("predicate") for p in params] == [None, None, "true"]

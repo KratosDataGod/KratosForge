@@ -72,14 +72,14 @@ def _cases(corpus: list[str], seed: int, n: int) -> list[str]:
 
 
 def _timed(call, query: str) -> None:
-    start = time.monotonic()
+    start = time.thread_time()
     try:
         call(query)
     except REFUSALS:
         pass
     except Exception as exc:  # noqa: BLE001 - the point of the test
         pytest.fail(f"{type(exc).__name__}: {exc} for {query!r}")
-    assert time.monotonic() - start < SLOW, f"took {time.monotonic() - start:.1f}s: {query!r}"
+    assert time.thread_time() - start < SLOW, f"took {time.thread_time() - start:.1f}s: {query!r}"
 
 
 def _translate_snowflake(query: str) -> None:
@@ -132,6 +132,7 @@ def test_mutated_cells_run_or_are_refused_by_name(session, dialect, corpus, seed
         got = _cell(session, query, dialect)
         if isinstance(got, tuple):
             assert _named(got[1], got[2]), (query, got)
+        # wall clock: DuckDB runs the cell on its own threads
         assert time.monotonic() - start < SLOW, query
 
 
@@ -146,6 +147,7 @@ def test_damaged_json_is_read_or_refused_by_name(session, dialect):
             got = _cell(session, f"SELECT {call}({literal}) AS v", dialect)
             if isinstance(got, tuple):
                 assert _named(got[1], got[2]), (label, call, got)
+            # wall clock: DuckDB runs the cell on its own threads
             assert time.monotonic() - start < SLOW, (label, call)
 
 
@@ -199,10 +201,10 @@ def test_a_snowflake_path_with_a_name_after_an_index_reads_the_json(session):
     ("SELECT 1" + "::string" * 1200, "nested too deeply"),  # RecursionError
 ])
 def test_databricks_queries_that_crashed_or_hung_are_refused_by_name(query, says):
-    start = time.monotonic()
+    start = time.thread_time()
     with pytest.raises(ValueError, match=says):
         local_sql._databricks(query)
-    assert time.monotonic() - start < SLOW
+    assert time.thread_time() - start < SLOW
 
 
 def test_a_map_whose_arguments_spark_reads_another_way_is_named(session):
@@ -236,6 +238,7 @@ def test_databricks_url_decode_is_its_own_and_nests(session):
     assert _cell(session, "SELECT url_decode(url_decode('a%252B1')) AS a", "databricks") == [["a+1"]]
     start = time.monotonic()
     assert _cell(session, "SELECT " + "url_decode(" * 30 + "'a%2B'" + ")" * 30 + " AS a", "databricks") == [["a "]]
+    # wall clock: DuckDB runs the cell on its own threads
     assert time.monotonic() - start < SLOW
     assert _cell(session, "SELECT url_decode('a+%21') AS a", "spark") == [["a !"]]  # Spark keeps its template
 
@@ -247,6 +250,7 @@ def test_a_long_chain_of_json_paths_runs_quickly(session):
         doc = "{\"a\":" * n + "7" + "}" * n
         assert _cell(session, "SELECT x" + ":a" * n + f" AS v FROM (SELECT parse_json('{doc}') x)",
                      "databricks") == [["7"]]
+        # wall clock: DuckDB runs the cell on its own threads
         assert time.monotonic() - start < SLOW
 
 

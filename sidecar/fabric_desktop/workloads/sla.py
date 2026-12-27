@@ -46,7 +46,7 @@ def targets(policy: Any) -> tuple[dict[str, dict[str, int | None]], list[str]]:
         for field, value in spec.items():
             if field not in FIELDS:
                 problems.append(f"incident_sla.{prio}.{field}: use {' or '.join(FIELDS)}; ignored.")
-            elif value is None or value == 0:
+            elif value is None or (value == 0 and type(value) is int):
                 out[prio][field] = None
             elif isinstance(value, bool) or not isinstance(value, int) or not 0 < value <= LONGEST:
                 problems.append(f"incident_sla.{prio}.{field}: a whole number of minutes up to {LONGEST}; ignored.")
@@ -72,19 +72,23 @@ def _clock(start: dt.datetime, minutes: int | None, done: dt.datetime | None, no
     """One SLA clock: none, met, missed (done late), due, at_risk or breached (still open, late)."""
     if not minutes:
         return {"state": "none", "due": None}
-    due = start + dt.timedelta(minutes=minutes)
-    if done:
-        return {"state": "met" if done <= due else "missed", "due": _iso(due)}
-    if now > due:
-        return {"state": "breached", "due": _iso(due), "over_minutes": int((now - due).total_seconds() // 60)}
-    left = (due - now).total_seconds()
-    return {"state": "at_risk" if left < AT_RISK * minutes * 60 else "due", "due": _iso(due),
-            "left_minutes": int(left // 60)}
+    try:  # a start at the first or last date has a due time past the calendar: no clock
+        due = start + dt.timedelta(minutes=minutes)
+        if done:
+            return {"state": "met" if done <= due else "missed", "due": _iso(due)}
+        if now > due:
+            return {"state": "breached", "due": _iso(due), "over_minutes": int((now - due).total_seconds() // 60)}
+        left = (due - now).total_seconds()
+        return {"state": "at_risk" if left < AT_RISK * minutes * 60 else "due", "due": _iso(due),
+                "left_minutes": int(left // 60)}
+    except (OverflowError, OSError, ValueError):
+        return {"state": "none", "due": None}
 
 
 def status(inc: dict[str, Any], table: dict[str, dict[str, int | None]], now: dt.datetime) -> dict[str, Any]:
     """Where an incident stands against its priority's targets."""
-    prio = inc.get("priority") or default_priority(inc)
+    prio = inc.get("priority")
+    prio = prio if isinstance(prio, str) and prio else default_priority(inc)
     target = table.get(prio) or {}
     start = _when(inc.get("opened_at"))
     if start is None:

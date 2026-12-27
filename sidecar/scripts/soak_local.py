@@ -132,12 +132,16 @@ class Soak:
         svc.local_query(self.pid, "SELECT max(amount) FROM dbo.orders")
         self.loops += 1
 
-    def sample(self, started: float) -> dict:
-        return {"t": round(time.monotonic() - started, 1), "loops": self.loops, "rss_mb": round(rss_mb(), 1),
-                "handles": handles(), "threads": threading.active_count(),
-                "app_files": files_under(self.root / "app"), "downloads": files_under(self.downloads),
-                "temp_files": files_under(Path(tempfile.gettempdir())) - files_under(self.root),
-                "objects": len(gc.get_objects()), **self.kept()}
+    def sample(self, started: float, temp: bool = True) -> dict:
+        """With ``temp``, also counts every file in this PC's temp folder: what the hour-long run
+        watches, but a walk whose cost is whatever else is in that folder (in CI, every other test's)."""
+        got = {"t": round(time.monotonic() - started, 1), "loops": self.loops, "rss_mb": round(rss_mb(), 1),
+               "handles": handles(), "threads": threading.active_count(),
+               "app_files": files_under(self.root / "app"), "downloads": files_under(self.downloads),
+               "objects": len(gc.get_objects()), **self.kept()}
+        if temp:
+            got["temp_files"] = files_under(Path(tempfile.gettempdir())) - files_under(self.root)
+        return got
 
     def kept(self) -> dict:
         """What the engine keeps between calls: each must stop growing once its limit or retention is reached."""

@@ -1,0 +1,32 @@
+{
+  "name": "kratosforge-companion",
+  "private": true,
+  "version": "0.0.1",
+  "description": "KratosForge mobile companion, proof of concept (MC-007). Developer flag only; never released.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p .",
+    "start": "tsc -p . && expo start",
+    "test": "tsc -p . && tsc -p tsconfig.app.json && node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@noble/ciphers": "2.4.0",
+    "@noble/curves": "2.4.0",
+    "@noble/hashes": "2.4.0",
+    "expo": "58.0.26",
+    "expo-camera": "58.0.14",
+    "expo-crypto": "58.0.8",
+    "expo-device": "58.0.5",
+    "expo-local-authentication": "58.0.3",
+    "expo-secure-store": "58.0.3",
+    "react": "19.3.0",
+    "react-native": "0.88.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.10.2",
+    "@types/react": "19.3.3",
+    "typescript": "5.7.2"
+  },
+  "main": "index.js"
+}

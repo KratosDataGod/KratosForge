@@ -3,6 +3,7 @@ silently. Changes on one side merge by cell; a cell changed on both, deleted on 
 on the other, or cells moved on both, come back as named conflicts with both versions, and the
 person's choice is what gets saved (notebook_sync, save_notebook, notebook_sync_merge)."""
 import json
+import os
 import shutil
 
 import pytest
@@ -273,6 +274,30 @@ def test_a_merge_refuses_when_the_file_changes_again_before_it_saves(svc, monkey
     assert now[40] == "changed again" and now[30] != "changed in KratosForge"
 
 
+def test_picks_made_about_one_vs_code_save_never_apply_to_a_later_one(svc):
+    nb = big(svc)
+    cid = nb["cells"][500]["cell_id"]
+    vs_code_saves(svc, lambda f: f["cells"][500].__setitem__("source", "theirs, first save"))
+    nb["cells"][500]["source"] = "mine = 1"
+    shown = save(svc, nb, nb["cells"])
+    assert shown["merge"]["conflicts"][0]["theirs"]["source"] == "theirs, first save"
+    vs_code_saves(svc, lambda f: f["cells"][500].__setitem__("source", "theirs, saved again"))  # while the person picks
+
+    out = call(svc, "notebook_sync_merge", name="Big", cells=nb["cells"], disk_stamp=nb["disk_stamp"],
+               choices={cid: "theirs"}, seen_stamp=shown["disk_stamp"])
+    assert out["changed_on_disk"] and not out.get("resolved") and out["disk_stamp"] != shown["disk_stamp"]
+    assert sources(svc)[500] == "theirs, saved again"  # nothing saved
+    [c] = out["merge"]["conflicts"]  # shown again, as the file is now
+    assert c["cell_id"] == cid and c["theirs"]["source"] == "theirs, saved again" and c["mine"]["source"] == "mine = 1"
+    assert out["merge"]["theirs_saved_at"].endswith("+00:00")
+    kinds = [v["kind"] for v in call(svc, "notebook_versions", name="Big")["versions"]]
+    assert kinds.count("changed outside") >= 2  # both VS Code saves are under Versions
+
+    done = call(svc, "notebook_sync_merge", name="Big", cells=nb["cells"], disk_stamp=nb["disk_stamp"],
+                choices={cid: "theirs"}, seen_stamp=out["disk_stamp"])
+    assert done["resolved"] and sources(svc)[500] == "theirs, saved again"
+
+
 # The merge itself, small.
 
 def cell(cid, source, kind="code"):
@@ -343,6 +368,43 @@ def test_sync_bases_keep_a_few_per_notebook_and_skip_what_isnt_a_base(tmp_path):
     assert bases.find("nb", "stamp0005aaaa") is None
     shutil.rmtree(tmp_path / "missing", ignore_errors=True)
     assert SyncBases(tmp_path / "missing").find("nb", "stamp0005aaaa") is None
+
+
+@pytest.mark.parametrize("tick", [1, 100, 2_000_000_000], ids=["ns", "ntfs", "fat"])
+def test_sync_bases_prune_the_oldest_even_when_the_clock_does_not_move(tmp_path, monkeypatch, tick):
+    import fabric_desktop.notebook_sync as sync_mod
+
+    monkeypatch.setattr(sync_mod, "_now", lambda: 1_700_000_000_000_000_000)  # every write ties
+    utime = sync_mod._utime
+    # The file system keeps times to its tick, as NTFS (100 ns) and FAT (2 s) do.
+    monkeypatch.setattr(sync_mod, "_utime", lambda path, ns: utime(path, ns=tuple(t // tick * tick for t in ns)))
+    bases = SyncBases(tmp_path)
+    for i in range(6):
+        bases.remember("nb", f"stamp{i:04d}aaaa", [cell("a", str(i))])
+    assert sorted(p.stem for p in bases._folder("nb").glob("*.json")) == [f"stamp{i:04d}aaaa" for i in range(2, 6)]
+    bases.remember("nb", "stamp0002aaaa", [cell("a", "2")])  # opened again: newest, so it stays
+    bases.remember("nb", "stamp0006aaaa", [cell("a", "6")])
+    assert bases.find("nb", "stamp0002aaaa") == [cell("a", "2")]
+    assert bases.find("nb", "stamp0003aaaa") is None
+
+
+def test_a_base_dated_past_what_the_file_system_holds_doesnt_stop_a_write(tmp_path, monkeypatch):
+    import fabric_desktop.notebook_sync as sync_mod
+
+    utime = sync_mod._utime
+    limit = 1_800_000_000_000_000_000
+
+    def bounded(path, ns):  # as Windows refuses a time past what it can store
+        if max(ns) > limit:
+            raise OverflowError("timestamp out of range")
+        return utime(path, ns=ns)
+    monkeypatch.setattr(sync_mod, "_utime", bounded)
+    bases = SyncBases(tmp_path)
+    bases.remember("nb", "stamp0000aaaa", [cell("a", "0")])
+    far = next(bases._folder("nb").glob("*.json"))
+    os.utime(far, ns=(limit, limit))  # set by hand, at the edge
+    bases.remember("nb", "stamp0001aaaa", [cell("a", "1")])
+    assert bases.find("nb", "stamp0001aaaa") == [cell("a", "1")]
 
 
 def test_the_atomic_write_used_by_saves_is_the_shared_one():

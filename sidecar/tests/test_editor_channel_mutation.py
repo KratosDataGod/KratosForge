@@ -155,6 +155,7 @@ def test_a_refusal_after_the_body_was_read_is_answered_at_once(channel):
     ch, _ = channel
     start = time.monotonic()
     assert _call(ch, "POST", "/v1/notebook", raw="{nope", headers={"Authorization": f"Bearer {TOKEN}"})[0] == 400
+    # wall clock: waits on the server thread
     assert time.monotonic() - start < ec.DISCARD_SECONDS * 0.75
 
 
@@ -162,6 +163,7 @@ def test_a_refusal_of_a_request_with_no_body_is_answered_at_once(channel):
     ch, _ = channel
     start = time.monotonic()
     assert _call(ch, "GET", "/v1/status")[0] == 401
+    # wall clock: waits on the server thread
     assert time.monotonic() - start < ec.DISCARD_SECONDS * 0.75
 
 

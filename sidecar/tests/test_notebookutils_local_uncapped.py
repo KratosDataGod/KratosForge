@@ -7,6 +7,7 @@ from __future__ import annotations
 import pytest
 
 from fabric_desktop import lakehouse, notebookutils_local as nu, spark_local
+from tests.module_time import own_time
 
 
 class _Writer:
@@ -370,7 +371,7 @@ def _token(claims: dict) -> str:
 
 
 def test_a_token_is_valid_until_the_moment_it_expires(monkeypatch):
-    monkeypatch.setattr(nu.time, "time", lambda: 1000.0)
+    monkeypatch.setattr(own_time(monkeypatch, nu), "time", lambda: 1000.0)
     creds = nu.build(nu.Host()).credentials
     assert creds.isValidToken(_token({"exp": 1001})) is True
     assert creds.isValidToken(_token({"exp": 1000})) is False

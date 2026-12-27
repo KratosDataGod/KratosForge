@@ -65,7 +65,7 @@ def _group(w: dict[str, Any], by: str) -> tuple[str, str]:
     if by == "environment":
         envs = sorted((d["env"] for d in w["deployments"] if d.get("env")), key=lambda e: _ENV_ORDER.get(e, 9))
         if envs:
-            return f"env:{envs[0]}", {"prod": "Reaches Prod", "test": "Reaches Test", "dev": "Dev only"}[envs[0]]
+            return f"env:{envs[0]}", {"prod": "Reaches Prod", "test": "Reaches Test", "dev": "Dev only"}.get(envs[0], str(envs[0]).title())
         kinds = {d["location"]["kind"] for d in w["deployments"]}
         return ("env:fabric", "Fabric only") if kinds == {"fabric"} else ("env:pc", "This PC")
     if by == "kind":

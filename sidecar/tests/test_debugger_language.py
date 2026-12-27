@@ -11,6 +11,7 @@ import os
 import subprocess
 import sys
 import textwrap
+import threading
 import time
 from pathlib import Path
 
@@ -18,6 +19,7 @@ import pytest
 
 from fabric_desktop.kernel_proc import ProcessKernel
 from fabric_desktop.notebook import Kernel
+from tests._untraced import NO_HOOK, NO_THREAD_HOOK
 
 SIDECAR = Path(__file__).resolve().parents[1]
 
@@ -78,7 +80,7 @@ def run_out(k, limit=50):
 
 def untraced(k):
     """The next plain cell runs with no trace hook on its thread and none set for new threads."""
-    k.start("import sys, threading\nprint(sys.gettrace() is None, threading.gettrace() is None)")
+    k.start("import sys, threading\nprint(" + NO_HOOK + ", " + NO_THREAD_HOOK + ")")
     assert text(finished(k)).strip() == "True True"
 
 
@@ -429,6 +431,7 @@ def test_breakpoint_in_an_expression_evaluated_while_paused_doesnt_pause_again(k
     assert paused(kernel)["line"] == 4
     started = time.monotonic()
     assert kernel.debug("eval", "f()")["value"] == "7"
+    # wall clock: waits on the kernel thread
     assert time.monotonic() - started < 5
     p = paused(kernel)
     assert p["line"] == 4 and len(p["stack"]) == 1
@@ -442,6 +445,50 @@ def test_breakpoint_in_a_cell_without_the_debugger_carries_on_with_a_note(kernel
     snap = finished(kernel)
     assert "breakpoint() pauses only when the cell runs with the debugger" in text(snap) and text(snap).endswith("2\n") and "Pdb" not in text(snap)
     untraced(kernel)
+
+
+def test_breakpoint_in_a_capture_cell_carries_on_with_a_note(kernel):
+    # %%capture runs the cell under a run of its own, which looked like a watch's: breakpoint() went to pdb.
+    kernel.start("%%capture c\nx = 1\nbreakpoint()\nprint(x + 1)")
+    snap = finished(kernel)
+    assert snap["status"] == "ok" and "Pdb" not in text(snap), snap
+    kernel.start("print(c.stdout)")
+    shown = text(finished(kernel))
+    assert "breakpoint() pauses only when the cell runs with the debugger" in shown and "2\n" in shown
+    untraced(kernel)
+
+
+def test_breakpoint_in_a_capture_cell_pauses_there_under_the_debugger(kernel):
+    kernel.start("%%capture c\nx = 1\nbreakpoint()\ny = x + 1\nprint(y)", breakpoints=[5])
+    p = paused(kernel)
+    assert p["line"] == 3 and p["reason"] == "breakpoint", p
+    kernel.debug("continue")
+    assert paused(kernel)["line"] == 5
+    kernel.debug("continue")
+    snap = finished(kernel)
+    assert snap["status"] == "ok" and "Pdb" not in text(snap)
+    untraced(kernel)
+
+
+def test_a_debugged_cell_puts_back_the_trace_hook_its_thread_had(kernel):
+    # A coverage or profiling tool's hook, set for new threads, is the cell thread's again after a
+    # debugged cell (a watch after the cell sees it), not None.
+    if not isinstance(kernel, Kernel):
+        pytest.skip("the hook is set in this process; the process kernel's cell threads are its own")
+
+    def tool(frame, event, arg):
+        return None
+
+    before = threading.gettrace()
+    threading.settrace(tool)
+    try:
+        kernel.start("x = 1\ny = 2", breakpoints=[2], watches=["__import__('sys').gettrace().__name__"])
+        assert paused(kernel)["line"] == 2
+        kernel.debug("continue")
+        snap = finished(kernel)
+    finally:
+        threading.settrace(before)  # type: ignore[arg-type]
+    assert snap["watches"][0]["value"] == "'tool'", snap["watches"]
 
 
 def test_pdb_in_a_kernel_process_ends_the_cell_instead_of_waiting_for_input(kernel):
@@ -460,7 +507,8 @@ ENGINE_STDIN = textwrap.dedent("""
     def serve(service, stdin, stdout):
         first = stdin.readline()
         with open(report, "w", encoding="utf-8") as f:
-            f.write(repr((sys.stdin.read(), first)))
+            import os
+            f.write(repr((sys.stdin.read(), sys.__stdin__.read(), os.read(0, 100), first)))
     server.serve = serve
     server.Service = lambda: type("S", (), {"policy_record": lambda self: None})()
     server._start_integration_http = lambda service: None
@@ -477,7 +525,8 @@ def test_the_engine_keeps_its_request_stream_from_cells(tmp_path):
     done = subprocess.run([sys.executable, "-c", ENGINE_STDIN, str(report)], input='{"id": 1}\n{"id": 2}\n',
                           capture_output=True, text=True, env=env, timeout=120, check=False)
     assert done.returncode == 0, done.stderr[-2000:]
-    assert report.read_text(encoding="utf-8") == repr(("", '{"id": 1}\n'))
+    # fd 0 and sys.__stdin__ too: native code or os.read in a cell can't take the app's requests either
+    assert report.read_text(encoding="utf-8") == repr(("", "", b"", '{"id": 1}\n'))
 
 
 # ---------- exec, eval, del ----------

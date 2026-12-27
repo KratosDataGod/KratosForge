@@ -11,6 +11,7 @@ import pytest
 
 from fabric_desktop.integrations import core
 from fabric_desktop.integrations.core import CallContext, Caller, IntegrationError, error_from, validate
+from tests.module_time import own_time
 
 
 class FabricError(Exception):
@@ -73,7 +74,7 @@ def test_the_message_lists_ten_problems_and_the_details_keep_more():
 
 def test_check_gives_up_exactly_at_the_deadline_and_not_before(monkeypatch):
     now = [100.0]
-    monkeypatch.setattr(core.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(own_time(monkeypatch, core), "monotonic", lambda: now[0])
     ctx = CallContext(Caller("c", "test"), timeout=5.0, started=100.0)
     ctx.check()
     now[0] = 105.0
@@ -98,7 +99,7 @@ def test_a_call_gives_up_exactly_at_its_deadline(monkeypatch):
     release = threading.Event()
     real = core.time.monotonic
     ctx = CallContext(Caller("c", "test"), timeout=5.0, started=real())
-    monkeypatch.setattr(core.time, "monotonic", lambda: ctx.deadline)
+    monkeypatch.setattr(own_time(monkeypatch, core), "monotonic", lambda: ctx.deadline)
     try:
         with pytest.raises(IntegrationError) as raised:
             core.run_call(lambda: release.wait(2), ctx)

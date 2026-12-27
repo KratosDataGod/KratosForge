@@ -10,13 +10,14 @@ import ctypes
 import pytest
 
 from fabric_desktop import cpu_cap
+from tests.module_time import own_module
 
 
 def test_off_windows_the_first_processors_this_process_may_use_are_picked(monkeypatch):
     asked, set_to = [], []
     monkeypatch.setattr(cpu_cap.sys, "platform", "linux")
-    monkeypatch.setattr(cpu_cap.os, "sched_getaffinity", lambda pid: asked.append(pid) or {6, 2, 4, 8}, raising=False)
-    monkeypatch.setattr(cpu_cap.os, "sched_setaffinity", lambda pid, cpus: set_to.append((pid, list(cpus))), raising=False)
+    monkeypatch.setattr(own_module(monkeypatch, cpu_cap, "os"), "sched_getaffinity", lambda pid: asked.append(pid) or {6, 2, 4, 8}, raising=False)
+    monkeypatch.setattr(own_module(monkeypatch, cpu_cap, "os"), "sched_setaffinity", lambda pid, cpus: set_to.append((pid, list(cpus))), raising=False)
     assert cpu_cap.limit(2) is True
     assert asked == [0] and set_to == [(0, [2, 4])]
     assert cpu_cap.allowed() == 4 and asked == [0, 0]

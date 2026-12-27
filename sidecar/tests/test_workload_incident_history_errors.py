@@ -13,17 +13,17 @@ NOW = dt.datetime(2026, 11, 18, 12, tzinfo=dt.timezone.utc)
 
 
 @pytest.fixture
-def chicago(monkeypatch):
+def chicago():
     """Local time in Chicago, so a time read as local instead of UTC shows. Windows has no
     time.tzset: there the test still runs, in the machine's own zone."""
     if not hasattr(time, "tzset"):
         yield
         return
-    monkeypatch.setenv("TZ", "America/Chicago")
-    time.tzset()
-    yield
-    monkeypatch.undo()
-    time.tzset()
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("TZ", "America/Chicago")
+        time.tzset()
+        yield
+    time.tzset()  # back to the process's own TZ, set or not
 
 
 def test_a_snapshot_with_unreadable_times_keeps_none_and_dates_itself_from_the_times_it_can_read():

@@ -83,7 +83,7 @@ Ideas that aren't chosen stay open and keep collecting votes. Nothing is lost by
 Some things have been looked at and decided against, so ideas about them will be closed with a pointer here:
 
 - **A phone or mobile app.** KratosForge is a desktop and server tool.
-- **Replacing Fabric.** KratosForge runs data engineering work locally and stores everything in Fabric. Features that only make sense without Fabric (a different storage layer, a different reporting tool) don't fit.
+- **Working apart from Fabric.** KratosForge works alongside Fabric. You build, test and run data engineering work locally, and everything is stored in Fabric. Features that would need a different storage layer or a different reporting tool don't fit.
 - **Storing secrets.** Passwords and keys stay in Azure Key Vault; the app only holds a vault URL and secret name.
 
 ## For maintainers

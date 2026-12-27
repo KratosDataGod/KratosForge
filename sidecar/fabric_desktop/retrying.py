@@ -76,14 +76,16 @@ def should_retry(method: str, status: int, safe: bool | None = None) -> bool:
 def send_with_retry(send: Callable[[], Any], method: str, sleep: Callable[[float], None] = time.sleep,
                     attempts: int = 5, default_wait: float = 2.0, safe: bool | None = None,
                     wait_cap: float = RETRY_AFTER_CAP, deadline: float | None = None,
-                    clock: Callable[[], float] = time.monotonic) -> Any:
+                    clock: Callable[[], float] = time.monotonic, backoff: bool = False) -> Any:
     """Call ``send`` (one HTTP request) until it gets a response not worth repeating, at most
     ``attempts`` times, waiting as the server's ``Retry-After`` says (capped). A read is also repeated
     after a dropped connection or timeout; a write never is, since it may have reached the server.
     The last response is returned whatever its status; the caller decides what an error means.
     ``safe`` is as for should_retry. ``wait_cap`` caps each wait, for a caller that mustn't stall long.
     ``deadline`` (on ``clock``) is when trying again stops: a wait that would end at or after it isn't
-    started, and the answer in hand is returned (or the error raised) instead."""
+    started, and the answer in hand is returned (or the error raised) instead. ``backoff`` doubles
+    the wait after each answer without a Retry-After (``default_wait``, then twice that, ...), for a
+    server that needs a moment after a publish rather than a steady knock."""
     import requests
 
     if safe is None:
@@ -104,7 +106,8 @@ def send_with_retry(send: Callable[[], Any], method: str, sleep: Callable[[float
             continue
         if last or not should_retry(method, resp.status_code, safe):
             return resp
-        wait = retry_after(getattr(resp, "headers", None), default_wait, cap=wait_cap)
+        wait = retry_after(getattr(resp, "headers", None), default_wait * (2 ** attempt if backoff else 1),
+                           cap=wait_cap)
         if no_time_for(wait):
             return resp
         close = getattr(resp, "close", None)
@@ -221,6 +224,37 @@ def windows_file_held(exc: BaseException) -> bool:
     its log. Only a call that is safe to repeat (VACUUM, compaction) waits it out this way."""
     text = str(exc)
     return isinstance(exc, OSError) and ("os error 32)" in text or "os error 33)" in text)
+
+
+# delta-rs (object_store) names the file it couldn't open, create or delete: "Unable to open file <path>: The process ..."
+_HELD_PATH = re.compile(r"Unable to \w+ file (.+?): The process cannot access the file")
+
+
+def held_file_path(exc: BaseException) -> str | None:
+    """The file a windows_file_held error names, as delta-rs wrote it; None when it names none."""
+    m = _HELD_PATH.search(str(exc))
+    return m.group(1) if m else None
+
+
+def held_write_message(what: str, exc: BaseException) -> str | None:
+    """What to say when a write to a Delta table on this PC stopped because a file of the table is held
+    (windows_file_held) and nothing was committed: the file and, where Windows says (file_locks), the
+    program holding it. None for any other failure. The write isn't repeated by itself: its rows came
+    from a query's stream, read once."""
+    if not windows_file_held(exc):
+        return None
+    from pathlib import PureWindowsPath
+
+    from . import file_locks
+    path = held_file_path(exc)
+    found = file_locks.holders(path) if path else []
+    file = PureWindowsPath(path).name if path else ""
+    if found:
+        return (f"{what} stopped because {file}, one of the table's files, is open in {', '.join(found)}. Nothing "
+                "was committed. Close it there, or wait for it to finish, and run it again.")
+    return (f"{what} stopped because another program, such as OneDrive, a virus scanner or the search indexer, "
+            f"has one of the table's files open{f' ({file})' if file else ''}. Nothing was committed. Wait a moment "
+            "and run it again. If the project is in a folder OneDrive syncs, pause syncing while you work.")
 
 
 def held_file_message(what: str) -> str:

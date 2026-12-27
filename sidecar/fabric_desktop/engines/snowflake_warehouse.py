@@ -322,6 +322,8 @@ class SnowflakeSqlSession:
             table, as_text = to_table(row_type, rows)
         except (ResultTooLarge, SnowflakeError, SnowflakeAuthError) as exc:
             out: dict[str, Any] = {"type": "error", "ename": type(exc).__name__, "evalue": str(exc)}
+            if isinstance(exc, SnowflakeError) and exc.status == 422:
+                out["statement_failed"] = True   # Snowflake ran the statement and it failed (SQL API 422)
             if on_output:
                 on_output(out)
             status = "cancelled" if self._cancelled and not isinstance(exc, ResultTooLarge) else "error"

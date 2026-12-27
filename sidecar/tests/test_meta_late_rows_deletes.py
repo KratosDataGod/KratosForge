@@ -17,6 +17,7 @@ from deltalake import write_deltalake
 
 from fabric_desktop.meta import Engine, LocalStore, Project, validate
 from fabric_desktop.meta.templates import init_project
+from tests.module_time import own_time
 
 DAY1, DAY2, DAY3 = dt.date(2026, 10, 1), dt.date(2026, 10, 2), dt.date(2026, 10, 3)
 UTC = dt.timezone.utc
@@ -565,7 +566,7 @@ def test_a_kept_column_a_load_leaves_empty_keeps_its_type_next_to_marked_rows(tm
 
 def test_a_retry_after_a_commit_conflict_shows_one_deletes_step(tmp_path, monkeypatch):
     from deltalake.exceptions import CommitFailedError
-    monkeypatch.setattr("fabric_desktop.meta.engine.time.sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, "fabric_desktop.meta.engine"), "sleep", lambda s: None)
     for s in both(tmp_path, load='deletes = "hard"\nmax_deletes = "50%"'):
         s.source(rows([1, 2, 3], at(10)))
         s.run()

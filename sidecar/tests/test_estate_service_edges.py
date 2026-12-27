@@ -12,6 +12,7 @@ from deltalake.exceptions import TableNotFoundError
 from fabric_desktop import estate_service as es
 from fabric_desktop.fabric_api import FabricClient, FabricError
 from fabric_desktop.meta.store import OneLakeStore
+from tests.module_time import own_time
 
 WS = "11111111-2222-3333-4444-555555555555"
 LH = "aaaaaaaa-2222-3333-4444-555555555555"
@@ -353,7 +354,7 @@ def _graph(monkeypatch, answers):
         asked.append((url, params))
         return answers.pop(0) if len(answers) > 1 else answers[0]
     monkeypatch.setattr(es.http_session, "session", lambda: types.SimpleNamespace(get=get))
-    monkeypatch.setattr(retrying.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, retrying), "sleep", lambda s: None)
     return asked
 
 
@@ -398,6 +399,7 @@ def test_lakehouse_paths_list_each_schemas_tables(monkeypatch):
             return {"dbo": ["a"], "sales": ["b", "c"]}[schema]
     monkeypatch.setattr(es, "TableCatalog", Catalog)
     svc = Svc(auth=types.SimpleNamespace(storage_token=lambda: "st"))
+    svc._schemas_enabled = lambda ws, item: True
     assert svc._lakehouse_paths(WS, LH) == (["/Tables/dbo", "/Tables/sales"],
                                             ["/Tables/dbo/a", "/Tables/sales/b", "/Tables/sales/c"])
 
@@ -457,6 +459,7 @@ def test_saving_a_role_refuses_a_name_already_taken_and_keeps_the_others():
     svc = Svc(auth=types.SimpleNamespace(signed_in_tenant=lambda: None))
     svc._scoped = lambda scopes: api
     svc.access_lakehouse = lambda ws, item: {"ok": True}
+    svc._lakehouse_paths = lambda ws, item: (["/Tables/dbo", "/Tables/fin"], [])
     with pytest.raises(ValueError, match="already a role named Sales"):
         svc.access_save_role(WS, LH, "Sales", ["/Tables/dbo"], [OID])
     with pytest.raises(ValueError, match="already a role named Sales"):
@@ -552,3 +555,83 @@ def test_a_recent_capacity_reading_for_the_same_workspaces_is_used_as_it_is(tmp_
     monkeypatch.setattr(es.capacity_mod, "observe", lambda *a: pytest.fail("not read again"))
     out = Svc(project=project, root=tmp_path).capacity_health()
     assert out["observed_at"] == "earlier" and all(e["age_s"] == 5 for e in out["environments"])
+
+
+# ---- a lakehouse without schemas keeps its tables at Tables/<name> (WR-438)
+
+
+def _flat_catalog(monkeypatch):
+    class Catalog:
+        def __init__(self, token):
+            pass
+
+        def list_schemas(self, ws, item):
+            return ["dbo"]  # the table catalog answers with dbo, though the folders have no schema
+
+        def list_tables(self, ws, item, schema):
+            return ["kf_seed", "orders"]
+    monkeypatch.setattr(es, "TableCatalog", Catalog)
+
+
+def test_a_lakehouse_without_schemas_lists_its_tables_at_the_tables_root(monkeypatch):
+    _flat_catalog(monkeypatch)
+    svc = Svc(auth=types.SimpleNamespace(storage_token=lambda: "st"))
+    svc._schemas_enabled = lambda ws, item: False
+    assert svc._lakehouse_paths(WS, LH) == ([], ["/Tables/kf_seed", "/Tables/orders"])
+
+
+def _flat_svc(monkeypatch, roles=()):
+    _flat_catalog(monkeypatch)
+    api = _RoleApi(list(roles))
+    svc = Svc(auth=types.SimpleNamespace(signed_in_tenant=lambda: "tid", storage_token=lambda: "st"))
+    svc._schemas_enabled = lambda ws, item: False
+    svc._scoped = lambda scopes: api
+    svc.access_lakehouse = lambda ws, item: {"ok": True}
+    return svc, api
+
+
+@pytest.mark.parametrize("path", ["/Tables/dbo/kf_seed", "/Tables/dbo", "/Tables/missing"])
+def test_a_role_on_a_path_the_lakehouse_does_not_have_is_refused_before_the_write(monkeypatch, path):
+    svc, api = _flat_svc(monkeypatch)
+    with pytest.raises(ValueError, match="isn't a table in this lakehouse.*/Tables/<table>.*Nothing was saved. Check the path"):
+        svc.access_save_role(WS, LH, "Sales", ["/Tables/kf_seed", path], [OID])
+    assert api.put == []
+
+
+def test_a_role_on_a_listed_table_or_outside_tables_is_written(monkeypatch):
+    svc, api = _flat_svc(monkeypatch)
+    assert svc.access_save_role(WS, LH, "Sales", ["/Tables/kf_seed", "Tables/orders/"], [OID]) == {"ok": True}
+    assert svc.access_save_role(WS, LH, "Files", ["*", "/Files/raw"], [OID]) == {"ok": True}
+    assert svc.access_save_role(WS, LH, "AllTables", ["/Tables"], [OID]) == {"ok": True}  # all its tables
+    assert api.put == [(["Sales"], "etag-1"), (["Files"], "etag-1"), (["AllTables"], "etag-1")]
+
+
+def test_a_schema_path_is_still_taken_in_a_lakehouse_with_schemas(monkeypatch):
+    svc, api = _flat_svc(monkeypatch)
+    svc._schemas_enabled = lambda ws, item: True
+    assert svc.access_save_role(WS, LH, "Sales", ["/Tables/dbo", "/Tables/dbo/kf_seed"], [OID]) == {"ok": True}
+    with pytest.raises(ValueError, match="isn't a table or schema in this lakehouse.*/Tables/<schema>/<table>"):
+        svc.access_save_role(WS, LH, "Other", ["/Tables/kf_seed"], [OID])
+    assert api.put == [(["Sales"], "etag-1")]
+
+
+def test_a_path_the_role_already_has_is_kept_when_it_is_edited(monkeypatch):
+    old = {"name": "Sales", "members": {}, "decisionRules": [{"effect": "Permit", "permission": [
+        {"attributeName": "Path", "attributeValueIncludedIn": ["/Tables/dbo"]}]}]}
+    svc, api = _flat_svc(monkeypatch, [old])
+    assert svc.access_save_role(WS, LH, "Sales", ["/Tables/dbo"], [OID], original_name="Sales") == {"ok": True}
+    with pytest.raises(ValueError, match="/Tables/dbo/kf_seed isn't a table"):
+        svc.access_save_role(WS, LH, "Sales", ["/Tables/dbo", "/Tables/dbo/kf_seed"], [OID], original_name="Sales")
+    assert api.put == [(["Sales"], "etag-1")]
+
+
+def test_a_table_path_is_not_written_when_the_lakehouse_cannot_be_read(monkeypatch):
+    svc, api = _flat_svc(monkeypatch)
+
+    def unknown(ws, item):
+        raise RuntimeError("Couldn't ask Fabric whether this lakehouse uses schemas")
+    svc._schemas_enabled = unknown
+    with pytest.raises(RuntimeError, match="table paths can't be checked. Nothing was saved. Try again."):
+        svc.access_save_role(WS, LH, "Sales", ["/Tables/kf_seed"], [OID])
+    assert api.put == []
+    assert svc.access_save_role(WS, LH, "All", ["*"], [OID]) == {"ok": True}  # no table path to check

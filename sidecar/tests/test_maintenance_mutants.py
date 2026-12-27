@@ -25,6 +25,7 @@ from tests.test_vacuum_hardening import _age, _age_removes, _history, _ids, sale
 from tests.test_vacuum_retention_boundaries import _snapshot
 from tests.test_windows_commit_race_conflicts import STAGED, frame, no_wait, store, table_ids  # noqa: F401
 from tests.test_zorder_hardening import allowed, events  # noqa: F401 - allowed is a fixture
+from tests.module_time import own_module
 
 NOW = 1_800_000_000  # seconds: the clock, held still
 HOUR_MS = 3_600_000
@@ -217,7 +218,7 @@ def test_a_notebook_vacuum_dry_run_of_a_table_elsewhere_counts_nothing_deleted(s
 
 @pytest.fixture
 def windows_case(monkeypatch):
-    monkeypatch.setattr(maintenance.os.path, "normcase", ntpath.normcase)
+    monkeypatch.setattr(own_module(monkeypatch, maintenance, "os.path"), "normcase", ntpath.normcase)
 
 
 def test_a_whole_windows_path_in_a_partition_is_named_with_forward_slashes(windows_case):

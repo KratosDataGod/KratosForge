@@ -295,6 +295,48 @@ def test_tmdl_save_writes_the_power_bi_project_layout_and_removes_stale_files(sv
     assert (project.root / out["folder"] / "definition" / "tables" / "fact_sales.tmdl").read_text() == "table fact_sales\n"
 
 
+
+def test_a_stale_file_held_by_a_scanner_is_checked_again_before_each_try(svc, monkeypatch):
+    from fabric_desktop import jsonfile, model_ossie_service
+    from tests.module_time import own_time
+    project = svc._project()
+    stale = project.root / "semantic" / "SM_Gold.SemanticModel" / "definition" / "tables" / "old.tmdl"
+    stale.parent.mkdir(parents=True)
+    stale.write_text("table old\n")
+    monkeypatch.setattr(own_time(monkeypatch, jsonfile), "sleep", lambda s: None)
+    real_unlink, real_real, checks, tries = Path.unlink, model_ossie_service._real, [], []
+
+    def held_once(self, missing_ok=False):
+        if self == stale:
+            tries.append(checks.count(stale))  # how many checks of it had run by this try
+            if len(tries) == 1:
+                raise PermissionError(13, "being used by another process")
+        return real_unlink(self, missing_ok=missing_ok)
+
+    def counted(path, kind):
+        checks.append(path)
+        return real_real(path, kind)
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(Path, "unlink", held_once)
+        mp.setattr(model_ossie_service, "_real", counted)
+        out = svc.meta_model_tmdl_save("test", "SM_Gold")
+    assert len(tries) == 2 and tries[1] == tries[0] + 1 and not stale.exists(), "checked again before the retry"
+    assert out["removed"] == ["semantic/SM_Gold.SemanticModel/definition/tables/old.tmdl"]
+
+    # Not a plain file any more by the retry (a link put in its place): it is left alone.
+    stale.write_text("table old\n")
+    tries.clear()
+
+    def swapped_after_the_first_try(path, kind):
+        return False if path == stale and tries else real_real(path, kind)
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(Path, "unlink", held_once)
+        mp.setattr(model_ossie_service, "_real", swapped_after_the_first_try)
+        out = svc.meta_model_tmdl_save("test", "SM_Gold")
+    assert len(tries) == 1 and out["removed"] == [] and stale.exists()
+
 def test_a_model_that_cant_be_read_is_not_imported_over(svc, monkeypatch):
     def fail(*a, **k):
         raise OSError("throttled")
@@ -396,11 +438,11 @@ def test_ai_tools_only_read_and_pass_their_arguments_through():
         def __init__(self):
             self.calls = []
 
-        def meta_model_ossie_export(self, env, name, translate_dax):
+        def ossie_export_roles_withheld(self, env, name, translate_dax):  # the tool's path: roles withheld
             self.calls.append(("export", env, name, translate_dax))
             return {"yaml": "", "counts": {}, "report": []}
 
-        def meta_model_ossie_preview(self, env, text, name, mode, remove):
+        def ossie_preview_roles_withheld(self, env, text, name, mode, remove):
             self.calls.append(("preview", env, text, name, mode, remove))
             return {"changes": [], "report": []}
 

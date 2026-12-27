@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 import threading
 import time
 import types
@@ -247,7 +248,10 @@ def test_background_threads_never_hold_the_process_open(svc, popen, monkeypatch)
 
     class Thread(_REAL_THREAD):
         def __init__(self, *a, **kw):
-            made.append((kw.get("name"), bool(kw.get("daemon"))))
+            # nbs.threading is the threading module every module shares: count only the threads this
+            # module starts, not another module's (sqlitefile's writer-turn thread, a pool's workers)
+            if sys._getframe(1).f_globals.get("__name__") == nbs.__name__:
+                made.append((kw.get("name"), bool(kw.get("daemon"))))
             super().__init__(*a, **kw)
 
     monkeypatch.setattr(nbs.threading, "Thread", Thread)
@@ -256,8 +260,7 @@ def test_background_threads_never_hold_the_process_open(svc, popen, monkeypatch)
     svc.run_notebook_batch(batch["id"])
     monkeypatch.setattr(svc, "_run_notebook_here", lambda name, progress: {"status": "ok", "message": "ran"})
     svc.run_batch_notebook(batch["id"], 0)
-    own = [t for t in made if not (t[0] or "").startswith("ThreadPoolExecutor")]  # the pool's threads are joined
-    assert own == [(None, True), ("batch-stop", True)]  # the heartbeat, then the Stop watcher
+    assert made == [(None, True), ("batch-stop", True)]  # the heartbeat, then the Stop watcher
 
 
 def test_one_notebooks_own_run_logs_its_seconds_to_a_tenth(svc, popen, monkeypatch):

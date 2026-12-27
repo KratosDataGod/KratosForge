@@ -21,6 +21,9 @@ const REQUEST_KIND = { key_table: "Key table", source: "Source", access: "Access
   join_domain: "Join domain" };
 const REQUEST_STATUS = { waiting: "Waiting", approved: "Approved", declined: "Declined", withdrawn: "Withdrawn" };
 const platformPage = { tab: "overview", env: "dev", source: null, me: null };
+// Who you are on the platform, and whether you're an admin, is the signed-in account's. The engine checks
+// admin itself on every change, so a stale flag could only show or hide buttons; it goes anyway.
+onAccountChange(() => Object.assign(platformPage, { me: null, seenNoted: false }));  // features.js
 
 function goPlatform(tab) {
   // Domains and Requests moved to Data mesh; older links still land there.
@@ -59,7 +62,10 @@ async function renderPlatform() {
     platformTabBar(),
     h("div", { class: "row mesh-view-row" }, platformGroupSeg(), perEnv ? envSeg : null, h("span", { class: "spacer" }), btn("Refresh", "sync", () => render(), "tool outline")),
     body));
-  p.me = await attempt(() => rpc("platform_whoami"), "Could not reach the platform");
+  const account = workspacesWho();  // app.js
+  const me = await attempt(() => rpc("platform_whoami"), "Could not reach the platform");
+  if (workspacesWho() !== account) return;
+  p.me = me;
   // Owner coverage's last-used date, only where policy turns on platform_presence; the engine notes it in the background.
   if (p.me && !platformPage.seenNoted) { platformPage.seenNoted = true; rpc("platform_note_seen", {}).catch(() => {}); }
   if (state.view !== "platform") return;
@@ -1107,7 +1113,11 @@ async function renderMeshOrgDomainsTab(body) {
   const here = () => state.view === "metadata" && state.meta.tab === "domains" && body.isConnected;
   body.replaceChildren(loading("Reading the platform's domains..."));
   // Admin buttons need to know who you are; Platform reads it too, so it's kept for both.
-  if (!platformPage.me) platformPage.me = await rpc("platform_whoami").catch(() => null);
+  if (!platformPage.me) {
+    const who = workspacesWho();  // app.js
+    const me = await rpc("platform_whoami").catch(() => null);
+    if (workspacesWho() === who) platformPage.me = me;
+  }
   const [domains, m] = await Promise.all([platformCall("platform_domains"), rpc("mesh_map", {}).catch(() => null)]);
   if (!here()) return;
   if (!domains) { body.replaceChildren(h("p", { class: "muted-text" }, "The platform's domains couldn't be read. Refresh to try again.")); return; }
@@ -1603,7 +1613,7 @@ function productAccessCard(p) {
       : p.access === "domain" ? `Projects in ${p.domain_id || "its domain"} can link to it without being given access.` : "";
     const granted = p.granted || [];
     card.replaceChildren(h("div", { class: "row tight" }, h("b", {}, "Access given"), previewTag()),
-      open ? h("p", { class: "muted-text small" }, open) : null,
+      open ? h("p", { class: "muted-text small" }, open) : "",
       granted.length ? h("table", { class: "list" },
         h("thead", {}, h("tr", {}, ["Project", "Linked", reviewing ? "Review" : null, ""].filter((x) => x !== null).map((x) => h("th", {}, x)))),
         h("tbody", {}, granted.map((proj) => h("tr", { "data-project": proj },
@@ -1614,9 +1624,9 @@ function productAccessCard(p) {
             btn("Take access away", null, () => revoke(proj), "tool outline small")) : null)))))
         : h("p", { class: "muted-text small" }, "No project has been given access yet."),
       reviewing && granted.length > 1 ? h("div", { class: "row tight" }, btn("All still needed", null, () => confirm(granted), "tool outline small"),
-        h("span", { class: "muted-text small" }, `Confirm every ${reviews.every_days} days who still needs access. Nothing is taken away by itself.`)) : null,
-      reviews?.available === false ? h("p", { class: "muted-text small" }, reviews.problem) : null,
-      mine || !granted.length ? null : h("p", { class: "muted-text small" }, "Only the product's owner or a platform admin can take access away."));
+        h("span", { class: "muted-text small" }, `Confirm every ${reviews.every_days} days who still needs access. Nothing is taken away by itself.`)) : "",
+      reviews?.available === false ? h("p", { class: "muted-text small" }, reviews.problem) : "",
+      mine || !granted.length ? "" : h("p", { class: "muted-text small" }, "Only the product's owner or a platform admin can take access away."));
   };
   const confirm = async (projects) => {
     try {

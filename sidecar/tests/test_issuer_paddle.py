@@ -230,3 +230,56 @@ def test_the_issuer_imports_no_app_code_and_no_network():
     for name in ("import fabric_desktop", "from fabric_desktop", "import requests", "import urllib",
                  "import socket", "http.client", "os.environ", "open("):
         assert name not in text, name
+
+
+# ---- Azure Table store (fake table clients) -------------------------------------------------------------
+
+class ResourceNotFoundError(Exception):
+    pass
+
+
+class FakeTable:
+    def __init__(self) -> None:
+        self.rows: dict[tuple[str, str], dict] = {}
+
+    def get_entity(self, partition_key: str, row_key: str) -> dict:
+        try:
+            return dict(self.rows[(partition_key, row_key)])
+        except KeyError:
+            raise ResourceNotFoundError(row_key) from None
+
+    def upsert_entity(self, entity: dict) -> None:
+        self.rows[(entity["PartitionKey"], entity["RowKey"])] = dict(entity)
+
+    def query_entities(self, query_filter: str, *, parameters: dict) -> list[dict]:
+        assert "@sub" in query_filter and "'" + parameters["sub"] not in query_filter  # parameterised, never pasted
+        return [dict(r) for r in self.rows.values() if r.get("subscription_id") == parameters["sub"]]
+
+
+def test_the_table_store_runs_the_whole_flow():
+    from kf_issuer.table_store import TableStore
+
+    store = TableStore(FakeTable(), FakeTable())
+    issuer = Issuer(signing_key=Ed25519PrivateKey.generate(), key_id="sandbox-t", webhook_secret=SECRET,
+                    subject_salt=b"s", products=PRICES, store=store)
+    assert not store.seen("evt_1") and store.get("txn_1") is None
+    assert post(issuer, completed()) == (200, "issued")
+    assert post(issuer, completed()) == (200, "duplicate")
+    cancel_at = NOW + dt.timedelta(days=3)
+    post(issuer, event("subscription.canceled", {"id": "sub_1", "canceled_at": cancel_at.isoformat()},
+                       event_id="evt_c", occurred=cancel_at))
+    record = store.get("txn_1")
+    assert record is not None and record.ends == cancel_at and record.seats == 1
+    assert store.by_subscription("sub_1") == record and store.by_subscription("sub_x") is None
+    assert licence_of(issuer).licence.ends == cancel_at
+
+
+def test_the_table_store_raises_other_errors():
+    from kf_issuer.table_store import TableStore
+
+    class Broken(FakeTable):
+        def get_entity(self, partition_key: str, row_key: str) -> dict:
+            raise ConnectionError("down")
+
+    with pytest.raises(ConnectionError):
+        TableStore(Broken(), FakeTable()).seen("evt")

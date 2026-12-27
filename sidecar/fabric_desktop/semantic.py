@@ -364,7 +364,11 @@ def carry_forward(model: dict[str, Any], existing: dict[str, str],
     if not rels:
         del new["relationships"]
     for e in old_model.get("expressions") or []:
-        if not ours(e.get("lineageTag")) and e.get("name") not in {x.get("name") for x in new.get("expressions") or []}:
+        if ours(e.get("lineageTag")):
+            continue  # this app's DatabaseQuery, built again for the current endpoint
+        if e.get("name") in {x.get("name") for x in new.get("expressions") or []}:
+            drop.append(f"expression '{e.get('name')}' (its name is taken)")
+        else:
             new.setdefault("expressions", []).append(e)
             kept.append(f"expression '{e.get('name')}'")
     for collection, kind in (("roles", "role"), ("perspectives", "perspective"), ("cultures", "culture")):

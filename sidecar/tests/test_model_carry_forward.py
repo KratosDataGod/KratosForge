@@ -155,3 +155,30 @@ def test_a_role_that_wouldn_t_be_written_as_read_is_refused(monkeypatch):
     assert "tablePermission fact_sales = [amount] > 0" in semantic.build(
         t, r, "srv", "ep", existing=existing, kept=kept)["definition/roles/R.tmdl"]
     assert kept == ["role 'R'"]
+
+
+def test_a_relationship_another_tool_named_with_a_name_based_uuid_is_kept():
+    existing = _built()
+    existing["definition/relationships.tmdl"] += (f"relationship {V5_OTHER}\n"
+                                                  "\tfromColumn: fact_sales.amount\n\ttoColumn: dim_customer.customer_sk\n"
+                                                  "\tisActive: false\n")
+    kept: list[str] = []
+    t, r = _tables()
+    parts = semantic.build(t, r, "srv", "ep", existing=existing, kept=kept)
+    assert f"relationship {V5_OTHER}" in parts["definition/relationships.tmdl"]
+    assert kept == ["relationship fact_sales.amount to dim_customer.customer_sk"]
+
+
+@pytest.mark.parametrize("collection,kind", [("roles", "role"), ("perspectives", "perspective"),
+                                             ("cultures", "culture"), ("expressions", "expression")],
+                         ids=["role", "persp", "culture", "expr"])
+def test_an_object_added_in_fabric_whose_name_is_taken_is_named(collection, kind):
+    t, r = _tables()
+    bim = semantic.model_bim(t, r, "srv", "ep")
+    obj = {"name": "Same", "kind": "m", "expression": "1"} if kind == "expression" else {"name": "Same"}
+    bim["model"].setdefault(collection, []).append(dict(obj))  # as if this app now made one by that name
+    old = {"compatibilityLevel": 1604, "model": {collection: [obj]}}
+    files, report = tmdl.from_bim(old)
+    assert report == []
+    kept, drop = semantic.carry_forward(bim, files, [x.entity for x in t])
+    assert kept == [] and drop == [f"{kind} 'Same' (its name is taken)"]

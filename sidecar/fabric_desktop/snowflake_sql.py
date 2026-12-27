@@ -1770,6 +1770,15 @@ def _rewrite_documented_edges(statement: exp.Expression) -> None:
     for rounded in reversed(list(statement.find_all(exp.Ceil, exp.Floor))):
         scale = rounded.args.get("decimals")
         if scale is None:
+            # WR-1174: DuckDB's FLOOR and CEIL of a whole number give a DOUBLE (FLOOR(9007199254740993) was
+            # 9007199254740992.0, and arithmetic after it went floating point); Snowflake keeps the input's type.
+            # TRUNC keeps the type for whole numbers, decimals and floats alike, and one step down (FLOOR) or up
+            # (CEIL) when something was cut off; the value is read once, in a lambda.
+            beyond = "kf_x > TRUNC(kf_x)" if isinstance(rounded, exp.Ceil) else "kf_x < TRUNC(kf_x)"
+            move = "+" if isinstance(rounded, exp.Ceil) else "-"
+            rounded.replace(_from_template(
+                f"(LIST_TRANSFORM([{{0}}], kf_x -> TRUNC(kf_x) {move} CASE WHEN {beyond} THEN 1 ELSE 0 END))[1]",
+                [rounded.this]))
             continue
         sign, places = (-1, scale.this) if isinstance(scale, exp.Neg) else (1, scale)
         if not (isinstance(places, exp.Literal) and not places.is_string and places.name.isdigit()):

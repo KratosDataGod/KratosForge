@@ -1,6 +1,6 @@
 # Monitor a transformation: reconcile bronze and silver row counts batch by batch
 
-The silver notebook has reported Succeeded every night, yet finance found sales missing from one week. Each run logs its row counts per layer and the duplicates it dropped; you need the batches that don't add up.
+The silver notebook has reported Succeeded every night, yet finance found sales missing from one week. Each run logs its row counts per layer and the duplicates it dropped. You need the batches that don't add up.
 
 ## What you'll do
 
@@ -14,7 +14,7 @@ A missing log row is information too. A batch with no silver count wrote nothing
 
 ## Steps
 
-1. Take each batch's bronze row count and, where it exists, its silver row count and duplicates removed; treat a missing one as 0.
+1. Take each batch's bronze row count and, where it exists, its silver row count and duplicates removed. Treat a missing one as 0.
 2. Work out unexplained_rows = bronze_rows - duplicates_removed - silver_rows.
 3. Return batch_id, bronze_rows, duplicates_removed, silver_rows and unexplained_rows for every batch where it isn't 0, ordered by batch_id.
 
@@ -24,7 +24,7 @@ A missing log row is information too. A batch with no silver count wrote nothing
 
 ## What it doesn't prove
 
-- Reading these numbers from a live Fabric workspace; the run history here is sample rows shaped like an export.
+- Reading these numbers from a live Fabric workspace. The run history here is sample rows shaped like an export.
 - Where the counts come from in Fabric: a notebook writing its own log table, or the Monitor hub's run details.
 
 ## Microsoft Learn

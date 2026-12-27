@@ -83,7 +83,7 @@
         "stores"
       ],
       "pass": "The source tables are untouched.",
-      "fail": "The job changed a source table; repair the join instead of the data."
+      "fail": "The job changed a source table. Repair the join instead of the data."
     }
   ],
   "hints": [
@@ -91,7 +91,7 @@
     "An inner join keeps a sale only when every lookup finds it. Which sales have a product or category that isn't there? LEFT JOIN keeps them, and COALESCE gives the report its label.",
     "Look at stores for S2. Join one row per store: number the rows by updated_at, newest first, and keep the first."
   ],
-  "explanation": "A wide table must keep the grain of its fact table: one row per sale. Two things break the grain in opposite directions. An inner join to a lookup drops every fact whose key is missing or NULL, which is common for new products and optional attributes, so a denormalizing join should be a LEFT JOIN with a label for what's unknown. A lookup with more than one row per key multiplies the facts that match it; DISTINCT can't fix that when the rows differ, so reduce the lookup to one row per key first (here the latest, with row_number or QUALIFY). Because the two faults can cancel out in a row count, check a wide table by its key (unique sale_id) and by a total that must match the fact table.",
+  "explanation": "A wide table must keep the grain of its fact table: one row per sale. Two things break the grain in opposite directions. An inner join to a lookup drops every fact whose key is missing or NULL, which is common for new products and optional attributes, so a denormalizing join should be a LEFT JOIN with a label for what's unknown. A lookup with more than one row per key multiplies the facts that match it. DISTINCT can't fix that when the rows differ, so reduce the lookup to one row per key first (here the latest, with row_number or QUALIFY). Because the two faults can cancel out in a row count, check a wide table by its key (unique sale_id) and by a total that must match the fact table.",
   "remediation": [
     "LM-04",
     "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-fact-tables"

@@ -22,8 +22,8 @@
     "Your query ran on DuckDB on this PC and returned all four returns with the right dates and refunds per unit, unknowns left empty."
   ],
   "does_not_verify": [
-    "The T-SQL error numbers and messages a Fabric Warehouse shows; DuckDB's messages differ, and it returns infinity for a division by zero instead of stopping.",
-    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ."
+    "The T-SQL error numbers and messages a Fabric Warehouse shows. DuckDB's messages differ, and it returns infinity for a division by zero instead of stopping.",
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint. The T-SQL spelling may differ."
   ],
   "datasets": [],
   "expected": {
@@ -38,7 +38,7 @@
   ],
   "fault": {
     "summary": "The SELECT list names order_ref, which both tables have; CAST stops on 'n/a' and on 31 April; and refund / qty divides by a quantity of 0.",
-    "symptom": "The report fails with an ambiguous column error; once that's fixed it fails converting a date; and return 3 shows an endless refund per unit.",
+    "symptom": "The report fails with an ambiguous column error. Once that's fixed it fails converting a date. Then return 3 shows an endless refund per unit.",
     "planted": [
       {
         "where": "returns_report.sql, SELECT order_ref",
@@ -55,9 +55,9 @@
     ]
   },
   "hints": [
-    "Prefix every column with r. or o.; order_ref is in both tables.",
+    "order_ref is in both tables, so prefix every column with r. or o.",
     "TRY_CAST(text AS DATE) gives NULL for 'n/a' and for 31 April instead of stopping.",
-    "refund / NULLIF(qty, 0) is NULL when qty is 0; a 0 refund per unit would claim something the data doesn't say."
+    "refund / NULLIF(qty, 0) is NULL when qty is 0. A 0 refund per unit would claim something the data doesn't say."
   ],
   "explanation": "Qualifying the columns removes the ambiguity. TRY_CAST turns the two text values that aren't dates into NULL, and NULLIF(qty, 0) makes the division give NULL for the zero quantity, so all four returns stay in the report and the empty cells show what the feed must fix. Filtering out bad dates drops returns finance has to refund, leaving the division unguarded gives infinity here and an error in T-SQL, and a 0 per-unit refund states a value that isn't known.",
   "remediation": [

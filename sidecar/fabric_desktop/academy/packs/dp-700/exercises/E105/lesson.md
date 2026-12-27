@@ -24,8 +24,8 @@ Retire safely: add the replacement first, make sure nothing else in the project 
 
 ## What it doesn't prove
 
-- A Fabric warehouse building or deploying the project, or the deploy's own drop warnings; DuckDB builds the tables and views on this PC.
-- Whether any report outside the project still reads the retired view; Fabric's lineage and impact analysis show that.
+- A Fabric warehouse building or deploying the project, or the deploy's own drop warnings. DuckDB builds the tables and views on this PC.
+- Whether any report outside the project still reads the retired view. Fabric's lineage and impact analysis show that.
 
 ## Microsoft Learn
 

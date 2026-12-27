@@ -83,7 +83,7 @@
         "order_lines"
       ],
       "pass": "The source tables are untouched.",
-      "fail": "The summary changed orders or order_lines; it should only read them."
+      "fail": "The summary changed orders or order_lines. It should only read them."
     }
   ],
   "hints": [

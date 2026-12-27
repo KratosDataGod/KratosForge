@@ -23,7 +23,7 @@
   ],
   "does_not_verify": [
     "Speed: these tables are far too small to time, and a Fabric Warehouse's own plan and data skipping aren't run here.",
-    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ."
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint. The T-SQL spelling may differ."
   ],
   "datasets": [],
   "expected": {

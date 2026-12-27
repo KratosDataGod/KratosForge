@@ -8,7 +8,7 @@ Read the errors a T-SQL query raises and fix each cause: qualify an ambiguous co
 
 ## Background
 
-A query stops at its first error, so fixing one often shows the next. Three common causes: a column name that two joined tables both have (ambiguous column name, error 209 in T-SQL); a CAST of text that isn't a valid value (conversion failed, error 241); and a division by zero (error 8134).
+A query stops at its first error, so fixing one often shows the next. Three errors are common. One is a column name that two joined tables both have (ambiguous column name, error 209 in T-SQL). Another is a CAST of text that isn't a valid value (conversion failed, error 241). The third is a division by zero (error 8134).
 
 The fixes keep the rows: qualify every column with its table alias, use TRY_CAST so a bad value becomes NULL instead of stopping the query, and divide by NULLIF(x, 0) so a zero gives NULL. Filtering the bad rows out hides the problem from the people who must fix the source.
 
@@ -20,8 +20,8 @@ DuckDB on this PC stops on the first two the same way. It doesn't stop on a divi
 
 ## What it doesn't prove
 
-- The T-SQL error numbers and messages a Fabric Warehouse shows; DuckDB's messages differ, and it returns infinity for a division by zero instead of stopping.
-- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ.
+- The T-SQL error numbers and messages a Fabric Warehouse shows. DuckDB's messages differ, and it returns infinity for a division by zero instead of stopping.
+- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint. The T-SQL spelling may differ.
 
 ## Microsoft Learn
 

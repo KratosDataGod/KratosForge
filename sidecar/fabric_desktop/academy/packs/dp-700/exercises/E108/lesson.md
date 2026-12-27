@@ -18,8 +18,8 @@ Find why an anti-join written with NOT IN returns nothing, and rewrite it so a N
 
 ## What it doesn't prove
 
-- A Fabric Warehouse's query plan; NOT IN behaves the same with NULLs there, by the SQL standard.
-- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ.
+- A Fabric Warehouse's query plan. NOT IN behaves the same with NULLs there, by the SQL standard.
+- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint. The T-SQL spelling may differ.
 
 ## Microsoft Learn
 

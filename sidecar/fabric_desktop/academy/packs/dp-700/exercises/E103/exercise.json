@@ -82,15 +82,15 @@
         "door_events"
       ],
       "pass": "The events are untouched.",
-      "fail": "The job changed door_events; deduplicate in the query, not in the source."
+      "fail": "The job changed door_events. Deduplicate in the query, not in the source."
     }
   ],
   "hints": [
     "Find event 4. Which of its two times says when the door opened, and which one does the job window on?",
     "A tumbling window holds start <= time < end. BETWEEN includes both ends, so an event on a boundary is in two windows. time_bucket(INTERVAL 5 MINUTE, event_time) gives each event exactly one window.",
-    "Look for an event_id that appears twice. Keep one row per event_id before counting; SELECT DISTINCT * won't do it, because the copies arrived at different times."
+    "Look for an event_id that appears twice. Keep one row per event_id before counting. SELECT DISTINCT * won't do it, because the copies arrived at different times."
   ],
-  "explanation": "A window aggregate answers \"what happened in this interval\", so it must be cut by event time, not by when the data arrived; arrival time puts every late event in a later window. Tumbling windows don't overlap: each is half-open, start <= time < end, so an event on a boundary belongs to exactly one. BETWEEN is inclusive at both ends and double counts boundary events; a bucketing function such as time_bucket in DuckDB, bin() in KQL or a tumbling window in an eventstream does it for you. Streams are at-least-once, so the same event can arrive twice: deduplicate on the event's own id before you count, keeping one row per id.",
+  "explanation": "A window aggregate answers \"what happened in this interval\", so it must be cut by event time, not by when the data arrived. Arrival time puts every late event in a later window. Tumbling windows don't overlap: each is half-open, start <= time < end, so an event on a boundary belongs to exactly one. BETWEEN is inclusive at both ends and double counts boundary events. A bucketing function such as time_bucket in DuckDB, bin() in KQL or a tumbling window in an eventstream does it for you. Streams are at-least-once, so the same event can arrive twice: deduplicate on the event's own id before you count, keeping one row per id.",
   "remediation": [
     "LM-15",
     "https://learn.microsoft.com/fabric/real-time-intelligence/event-streams/process-events-using-event-processor-editor"

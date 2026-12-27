@@ -8,9 +8,9 @@ Rewrite a slow warehouse view so its date filter can use the column directly, it
 
 ## Background
 
-A Fabric Warehouse reads less when a filter compares the column itself: `order_ts >= '2026-01-01' AND order_ts < '2027-01-01'` lets it skip data by the column's ranges, while `YEAR(order_ts) = 2026` must work out YEAR for every row first. Use a half-open range (>= start, < next start); `<= '2026-12-31'` on a timestamp misses everything after midnight on 31 December.
+A Fabric Warehouse reads less when a filter compares the column itself: `order_ts >= '2026-01-01' AND order_ts < '2027-01-01'` lets it skip data by the column's ranges, while `YEAR(order_ts) = 2026` must work out YEAR for every row first. Use a half-open range (>= start, < next start). `<= '2026-12-31'` on a timestamp misses everything after midnight on 31 December.
 
-`SELECT *` in a view returns columns nobody uses and silently changes when the table does. A correlated subquery in the SELECT list runs once per row; a window function (`COUNT(*) OVER (PARTITION BY customer_id)`) or a join to a grouped result works it out once.
+`SELECT *` in a view returns columns nobody uses and silently changes when the table does. A correlated subquery in the SELECT list runs once per row. A window function (`COUNT(*) OVER (PARTITION BY customer_id)`) or a join to a grouped result works it out once.
 
 ## Steps
 
@@ -25,7 +25,7 @@ A Fabric Warehouse reads less when a filter compares the column itself: `order_t
 ## What it doesn't prove
 
 - Speed: these tables are far too small to time, and a Fabric Warehouse's own plan and data skipping aren't run here.
-- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ.
+- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint. The T-SQL spelling may differ.
 
 ## Microsoft Learn
 

@@ -22,8 +22,8 @@
     "Your query ran on DuckDB on this PC, returned exactly the lapsed customers, and SQ012 found no NOT IN over a subquery that can return NULL."
   ],
   "does_not_verify": [
-    "A Fabric Warehouse's query plan; NOT IN behaves the same with NULLs there, by the SQL standard.",
-    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ."
+    "A Fabric Warehouse's query plan. NOT IN behaves the same with NULLs there, by the SQL standard.",
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint. The T-SQL spelling may differ."
   ],
   "datasets": [],
   "expected": {
@@ -57,9 +57,9 @@
   "hints": [
     "Run the subquery on its own: one of the values it returns is NULL.",
     "NOT EXISTS with the customer match and the date inside the subquery asks \"is there no order since 1 May for this customer?\"",
-    "If you use a LEFT JOIN, the date belongs in ON; in WHERE it removes the customers you're looking for."
+    "If you use a LEFT JOIN, the date belongs in ON. In WHERE it removes the customers you're looking for."
   ],
-  "explanation": "The guest order puts a NULL into the NOT IN list, so every comparison is unknown and no customer qualifies. NOT EXISTS checks for a matching order per customer, so the NULL never takes part, and it gives Birch and Dogwood. Adding `AND o.customer_id IS NOT NULL` inside the NOT IN subquery also works; NOT EXISTS is the form engines turn into an anti-join most reliably. EXISTS returns the opposite list, dropping the date returns only Dogwood, and putting the date in a LEFT JOIN's WHERE removes everyone.",
+  "explanation": "The guest order puts a NULL into the NOT IN list, so every comparison is unknown and no customer qualifies. NOT EXISTS checks for a matching order per customer, so the NULL never takes part, and it gives Birch and Dogwood. Adding `AND o.customer_id IS NOT NULL` inside the NOT IN subquery also works. NOT EXISTS is the form engines turn into an anti-join most reliably. EXISTS returns the opposite list, dropping the date returns only Dogwood, and putting the date in a LEFT JOIN's WHERE removes everyone.",
   "remediation": [
     "https://learn.microsoft.com/sql/t-sql/language-elements/exists-transact-sql",
     "https://learn.microsoft.com/sql/t-sql/language-elements/in-transact-sql",

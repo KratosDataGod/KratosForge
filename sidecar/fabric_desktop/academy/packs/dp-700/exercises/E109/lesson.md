@@ -10,7 +10,7 @@ Measure how far behind a streaming ingestion runs, hour by hour: count the event
 
 Every streamed event carries two times: when it happened (event_time) and when it landed in the store (ingested_at). Ingestion lag is the gap between them. Monitoring asks "what arrived in this hour, and how late was it?", so group by the time it landed, not the time it happened. A late event belongs to the hour it showed up in.
 
-An average hides the problem a dashboard promise is about; the worst lag and the count of events over the limit show it. "More than five minutes" means a lag of exactly 300 seconds is still on time.
+An average hides the problem a dashboard promise is about. The worst lag and the count of events over the limit show it. "More than five minutes" means a lag of exactly 300 seconds is still on time.
 
 ## Steps
 
@@ -24,8 +24,8 @@ An average hides the problem a dashboard promise is about; the worst lag and the
 
 ## What it doesn't prove
 
-- Reading these numbers from a live Fabric workspace; the run history here is sample rows shaped like an export.
-- KQL: in an eventhouse you'd write this with summarize and bin(); the lesson's SQL shows the same idea.
+- Reading these numbers from a live Fabric workspace. The run history here is sample rows shaped like an export.
+- KQL: in an eventhouse you'd write this with summarize and bin(). The lesson's SQL shows the same idea.
 
 ## Microsoft Learn
 

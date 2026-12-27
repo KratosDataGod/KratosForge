@@ -35,8 +35,8 @@
     "The project builds on this PC, the deploy drops only dbo.vw_SalesLegacy and rebuilds nothing, and the new view returns the right sales per customer on the sample rows."
   ],
   "does_not_verify": [
-    "A Fabric warehouse building or deploying the project, or the deploy's own drop warnings; DuckDB builds the tables and views on this PC.",
-    "Whether any report outside the project still reads the retired view; Fabric's lineage and impact analysis show that."
+    "A Fabric warehouse building or deploying the project, or the deploy's own drop warnings. DuckDB builds the tables and views on this PC.",
+    "Whether any report outside the project still reads the retired view. Fabric's lineage and impact analysis show that."
   ],
   "datasets": [],
   "expected": {
@@ -108,14 +108,14 @@
   ],
   "hints": [
     "A delete section is one line: -- delete: dbo/Views/vw_SalesLegacy.sql",
-    "Read the new view from dbo.Orders and dbo.Customer; a view on vw_SalesLegacy stops building once it's deleted.",
-    "Delete only the legacy view; vw_CustomerOrders still feeds a report."
+    "Read the new view from dbo.Orders and dbo.Customer. A view on vw_SalesLegacy stops building once it's deleted.",
+    "Delete only the legacy view. The other view, vw_CustomerOrders, still feeds a report."
   ],
   "explanation": "The new view sums Amount per customer straight from the tables, so it doesn't depend on the view being retired. Deleting vw_SalesLegacy's file makes the deploy drop it, and naming it as the one approved drop lets the check tell that drop apart from an accident. Keeping the legacy view leaves the old currency in use, deleting vw_CustomerOrders breaks a working report, building the new view on the legacy one makes the project fail to build, and summing Quantity counts items instead of money.",
   "remediation": [
     "https://learn.microsoft.com/fabric/data-warehouse/source-control",
     "https://learn.microsoft.com/fabric/data-warehouse/develop-warehouse-project"
   ],
-  "reset": "Reset puts the starter change set back; the project and its sample rows come from the exercise.",
+  "reset": "Reset puts the starter change set back. The project and its sample rows come from the exercise.",
   "parity": null
 }

@@ -8,7 +8,7 @@
     "3.1.2"
   ],
   "objective_text": "Check that a bronze-to-silver transformation kept every row it should: compare each batch's row counts across the two layers, allow for the duplicates the notebook says it removed, and list the batches where rows went unexplained.",
-  "scenario": "The silver notebook has reported Succeeded every night, yet finance found sales missing from one week. Each run logs its row counts per layer and the duplicates it dropped; you need the batches that don't add up.",
+  "scenario": "The silver notebook has reported Succeeded every night, yet finance found sales missing from one week. Each run logs its row counts per layer and the duplicates it dropped. You need the batches that don't add up.",
   "prerequisites": [],
   "minutes": 25,
   "mode": "challenge",
@@ -22,7 +22,7 @@
     "Your query ran on DuckDB on this PC and returned the same batches and numbers as the reference."
   ],
   "does_not_verify": [
-    "Reading these numbers from a live Fabric workspace; the run history here is sample rows shaped like an export.",
+    "Reading these numbers from a live Fabric workspace. The run history here is sample rows shaped like an export.",
     "Where the counts come from in Fabric: a notebook writing its own log table, or the Monitor hub's run details."
   ],
   "datasets": [],

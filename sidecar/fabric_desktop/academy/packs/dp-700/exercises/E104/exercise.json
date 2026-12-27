@@ -8,7 +8,7 @@
     "2.1.2"
   ],
   "objective_text": "Diagnose why a fact load drops orders and points others at the wrong or a missing dimension row, repair the key lookups and the date key, and prove every fact row finds its dimensions.",
-  "scenario": "The sales model shows less revenue than the CRM, a known customer under Unknown customer, and every order outside the calendar. fact_sales is loaded by the SQL in your workspace; the dimensions are right and stay as they are. A code a dimension doesn't have should get its unknown member, -1.",
+  "scenario": "The sales model shows less revenue than the CRM, a known customer under Unknown customer, and every order outside the calendar. fact_sales is loaded by the SQL in your workspace. The dimensions are right and stay as they are. A code a dimension doesn't have should get its unknown member, -1.",
   "prerequisites": [
     "LAB-03",
     "E25"
@@ -99,7 +99,7 @@
         "dim_date"
       ],
       "pass": "The staging table and the dimensions are untouched.",
-      "fail": "The load changed a source table; clean the codes in the query, not in the data."
+      "fail": "The load changed a source table. Clean the codes in the query, not in the data."
     }
   ],
   "hints": [

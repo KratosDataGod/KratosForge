@@ -24,8 +24,8 @@ Write the folder filter with its trailing slash: `Files/landing/sales` without o
 
 ## What it doesn't prove
 
-- Setting up the trigger in Fabric: the event types and filter fields there have their own names and options; the lesson maps this query to them.
-- Event delivery itself; the events here are sample rows.
+- Setting up the trigger in Fabric: the event types and filter fields there have their own names and options. The lesson maps this query to them.
+- Event delivery itself. The events here are sample rows.
 
 ## Microsoft Learn
 

@@ -1,6 +1,6 @@
 # Broken: fact rows whose keys don't line up with their dimensions
 
-The sales model shows less revenue than the CRM, a known customer under Unknown customer, and every order outside the calendar. fact_sales is loaded by the SQL in your workspace; the dimensions are right and stay as they are. A code a dimension doesn't have should get its unknown member, -1.
+The sales model shows less revenue than the CRM, a known customer under Unknown customer, and every order outside the calendar. fact_sales is loaded by the SQL in your workspace. The dimensions are right and stay as they are. A code a dimension doesn't have should get its unknown member, -1.
 
 ## What you'll do
 

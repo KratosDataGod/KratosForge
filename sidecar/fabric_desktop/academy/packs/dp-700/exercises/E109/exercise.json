@@ -22,8 +22,8 @@
     "Your query ran on DuckDB on this PC and returned the same hours, counts and worst lags as the reference."
   ],
   "does_not_verify": [
-    "Reading these numbers from a live Fabric workspace; the run history here is sample rows shaped like an export.",
-    "KQL: in an eventhouse you'd write this with summarize and bin(); the lesson's SQL shows the same idea."
+    "Reading these numbers from a live Fabric workspace. The run history here is sample rows shaped like an export.",
+    "KQL: in an eventhouse you'd write this with summarize and bin(). The lesson's SQL shows the same idea."
   ],
   "datasets": [],
   "expected": {

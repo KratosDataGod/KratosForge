@@ -22,8 +22,8 @@
     "Your query ran on DuckDB on this PC and returned exactly the reference's events."
   ],
   "does_not_verify": [
-    "Setting up the trigger in Fabric: the event types and filter fields there have their own names and options; the lesson maps this query to them.",
-    "Event delivery itself; the events here are sample rows."
+    "Setting up the trigger in Fabric: the event types and filter fields there have their own names and options. The lesson maps this query to them.",
+    "Event delivery itself. The events here are sample rows."
   ],
   "datasets": [],
   "expected": {
@@ -41,7 +41,7 @@
     "ROW_NUMBER() OVER (PARTITION BY path ORDER BY event_time, event_id) = 1 keeps one event per file.",
     "Filter size_bytes > 0 before numbering the rows, or the empty placeholder becomes the file's first event."
   ],
-  "explanation": "Filtering on FileCreated, the folder with its slash, the .parquet ending and a size above zero leaves events 1, 3 and 7; numbering per path then drops event 3, the second delivery of file 1. Without the slash the Salesforce file starts the load, without de-duplication the first file loads twice, de-duplicating before dropping empty files keeps the placeholder and throws away the real write, and without the suffix check the CSV starts it too.",
+  "explanation": "Filtering on FileCreated, the folder with its slash, the .parquet ending and a size above zero leaves events 1, 3 and 7. Numbering per path then drops event 3, the second delivery of file 1. Without the slash the Salesforce file starts the load, without de-duplication the first file loads twice, de-duplicating before dropping empty files keeps the placeholder and throws away the real write, and without the suffix check the CSV starts it too.",
   "remediation": [
     "https://learn.microsoft.com/fabric/data-factory/pipeline-storage-event-triggers",
     "https://learn.microsoft.com/fabric/real-time-hub/explore-fabric-onelake-events"

@@ -10,7 +10,7 @@ Read a Spark job's task durations and find the stages held back by data skew: co
 
 A Spark stage finishes when its slowest task does. When one partition holds far more rows than the others, usually because a few join or group keys are very common, one task runs long while the rest sit idle. That's data skew, and more executors don't fix it.
 
-Compare the slowest task with the median, not the mean: one huge task pulls the mean up and hides itself. In Fabric, adaptive query execution can split skewed join partitions, and salting a hot key spreads it out; finding the stage comes first.
+Compare the slowest task with the median, not the mean: one huge task pulls the mean up and hides itself. In Fabric, adaptive query execution can split skewed join partitions, and salting a hot key spreads it out. Finding the stage comes first.
 
 ## Steps
 
@@ -24,8 +24,8 @@ Compare the slowest task with the median, not the mean: one huge task pulls the 
 
 ## What it doesn't prove
 
-- Running Spark: the task times are sample rows shaped like the Spark UI's task list; no notebook runs here.
-- Fixing the skew with adaptive query execution or salting; the lesson explains both.
+- Running Spark: the task times are sample rows shaped like the Spark UI's task list. No notebook runs here.
+- Fixing the skew with adaptive query execution or salting. The lesson explains both.
 
 ## Microsoft Learn
 

@@ -579,6 +579,14 @@ def java_decimal_text(a: str, plain: bool) -> str:
             f"THEN '0' ELSE regexp_replace({digits}, '^(.)(.)', '\\1.\\2') END || 'E' || CAST({power} AS VARCHAR) END)")
 
 
+def decimal_text_once(value: str, name: str) -> str:
+    """DuckDB SQL for ``value`` as text the way Spark writes a decimal with ANSI off (java_decimal_text's
+    BigDecimal.toString), with ``value`` written once and read through the lambda variable ``name``. A value that
+    isn't a decimal (text a rewrite already wrote) is DuckDB's text of it, so writing it twice changes nothing."""
+    return (f"(LIST_TRANSFORM([{value}], lambda {name}: CASE WHEN TYPEOF({name}) LIKE 'DECIMAL(%' "
+            f"THEN {java_decimal_text(name, plain=False)} ELSE CAST({name} AS VARCHAR) END))[1]")
+
+
 def java_value_text(a: str) -> str:
     """DuckDB SQL for Java's String.valueOf of a value, as Spark writes one as text, ready to run (its
     lambdas written as this DuckDB reads them)."""

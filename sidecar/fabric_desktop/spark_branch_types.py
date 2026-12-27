@@ -177,6 +177,11 @@ def _converted(value: exp.Expr, have: Kind, want: Kind) -> exp.Expr:
             # spark_text_cast names its value several times: it is read once, through a lambda.
             return exp.paren(_with_args(f"(LIST_TRANSFORM([fj_arg0], {_LAMBDA} -> {spark_text_cast(_LAMBDA)}))[1]",
                                         [cast(Any, value)]))
+        if have[0] == "decimal":
+            # Java's BigDecimal.toString, as Spark writes a decimal beside text with ANSI off: '0.10' for a
+            # decimal(2,2), where DuckDB wrote '.10', and '6E-8' for 0.00000006 (WR-1212)
+            from .spark_builtins_sql import decimal_text_once
+            return exp.paren(_with_args(decimal_text_once("fj_arg0", "kf_branch_t"), [cast(Any, value)]))
         return exp.cast(value, exp.DataType.build("VARCHAR"))
     if want[0] == "decimal":
         # A value past the decimal (bounded at 38 digits) is NULL with ANSI off, as Spark's cast gives it.

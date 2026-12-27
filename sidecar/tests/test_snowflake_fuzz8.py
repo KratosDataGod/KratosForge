@@ -7,6 +7,8 @@ room for it, so COALESCE(k, d) gave 1 for 1.25.
 
 WR-1172: / of NUMBER columns of a known table is Snowflake's fixed-point NUMBER, not a DOUBLE.
 
+WR-1173: AVG, MEDIAN and PERCENTILE_CONT of a NUMBER are exact NUMBERs, not DOUBLEs.
+
 WR-1174: FLOOR and CEIL keep their input's type. DuckDB's FLOOR of a whole number is a DOUBLE, so
 FLOOR(9007199254740993) lost its last digit and arithmetic after it went floating point."""
 
@@ -142,3 +144,59 @@ def test_number_column_division_by_zero_stops(divide) -> None:
     con, tables = divide
     with pytest.raises(duckdb.Error, match="Division by zero"):
         con.execute(sf.translate("SELECT n / z FROM q", tables=tables).duckdb_sql).fetchall()
+
+
+_GROUPS = ("CREATE TEMP TABLE r (g INT, n NUMBER, d NUMBER(10,2), f FLOAT); "
+           "INSERT INTO r VALUES (1, 1, 0.10, 0.1), (1, 2, 0.20, 0.2), (2, 2, NULL, NULL);")
+
+
+@pytest.fixture(scope="module")
+def groups() -> tuple[duckdb.DuckDBPyConnection, dict]:
+    con = duckdb.connect()
+    snowflake_udf.register(con)
+    made = sf.translate(_GROUPS)
+    con.execute(made.duckdb_sql)
+    return con, dict(made.tables)
+
+
+@pytest.mark.parametrize("code, want", [
+    ("SELECT AVG(column1) * 3 FROM VALUES (0.1),(0.2)", [(Decimal("0.45"),)]),
+    ("SELECT AVG(column1) FROM VALUES (12345678901234567.11),(12345678901234567.12)",
+     [(Decimal("12345678901234567.115"),)]),
+    ("SELECT AVG(column1) FROM VALUES (1),(2),(2)", [(Decimal("1.666667"),)]),
+    ("SELECT FLOOR(AVG(column1) * 1000000) FROM VALUES (1),(2),(2)", [(Decimal("1666667"),)]),
+    ("SELECT MEDIAN(column1) = 0.15 FROM VALUES (0.1),(0.2)", [(True,)]),
+    ("SELECT MEDIAN(column1) FROM VALUES (12345678901234567.11),(12345678901234567.13)",
+     [(Decimal("12345678901234567.12"),)]),
+    ("SELECT MEDIAN(column1) FROM VALUES (1),(5),(2)", [(Decimal("2"),)]),
+    ("SELECT PERCENTILE_CONT(0.25) WITHIN GROUP (ORDER BY column1) FROM VALUES (1),(2),(3),(4)", [(Decimal("1.75"),)]),
+    ("SELECT PERCENTILE_CONT(0.25) WITHIN GROUP (ORDER BY column1 DESC) FROM VALUES (1),(2),(3),(4)",
+     [(Decimal("3.25"),)]),
+    ("SELECT g, AVG(n), AVG(d), MEDIAN(d) FROM r GROUP BY g ORDER BY g",
+     [(1, Decimal("1.5"), Decimal("0.15"), Decimal("0.15")), (2, Decimal("2"), None, None)]),
+    ("SELECT n, AVG(n) OVER (PARTITION BY g) FROM r ORDER BY g, n",
+     [(Decimal("1"), Decimal("1.5")), (Decimal("2"), Decimal("1.5")), (Decimal("2"), Decimal("2"))]),
+    ("SELECT AVG(DISTINCT n) FROM r", [(Decimal("1.5"),)]),
+    ("SELECT AVG(n), MEDIAN(d) FROM r WHERE g = 9", [(None, None)]),
+    ("SELECT AVG(n / 3) FROM r", [(Decimal("0.555555666667"),)]),
+    ("SELECT MEDIAN(n / 3), PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY n / 3) FROM r",
+     [(Decimal("0.666667"), Decimal("0.666667"))]),
+    ("SELECT MEDIAN(column1) FROM VALUES (NULL), (3), (1), (NULL)", [(Decimal("2"),)]),
+])
+def test_number_averages_are_exact(groups, code: str, want: list[tuple[object, ...]]) -> None:
+    con, tables = groups
+    translation = sf.translate(code, tables=tables)
+    assert translation.runnable, translation.first_refusal()
+    assert con.execute(translation.duckdb_sql).fetchall() == want
+
+
+def test_an_average_keeps_snowflakes_division_scale(groups) -> None:
+    con, tables = groups
+    got = con.execute(sf.translate("SELECT AVG(column1) FROM VALUES (1),(2)", tables=tables).duckdb_sql).fetchall()
+    assert str(got[0][0]) == "1.500000"  # the input's scale plus 6, as the docs' AVG of integers prints
+
+
+def test_a_float_average_is_left_a_float(groups) -> None:
+    con, tables = groups
+    got = con.execute(sf.translate("SELECT AVG(f) FROM r", tables=tables).duckdb_sql).fetchall()
+    assert isinstance(got[0][0], float)

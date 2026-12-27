@@ -4434,11 +4434,13 @@ def _fixed(node: exp.Expr | None) -> tuple[int, int] | None:
     return min(38, max(lead + scale, 1)), scale
 
 
-def _divided(node: exp.Div, scale: int, precision: int, s1: int, s2: int) -> exp.Expr:
+def _divided(node: exp.Div, scale: int, precision: int, s1: int, s2: int, paired: bool = False) -> exp.Expr:
     """a / b as Snowflake works out NUMBER division: "Snowflake rounds the output (rather than truncating
     the output)" to the scale, here half away from zero, in whole numbers (HUGEINT) so no digit is lost.
     a and b are read once each. A zero divisor stops with Snowflake's "Division by zero" (SFX-010), except
-    inside DIV0 and DIV0NULL, which give 0 first."""
+    inside DIV0 and DIV0NULL, which give 0 first. ``paired`` reads both from one list first, for aggregates
+    (AVG, WR-1173): DuckDB 2.0 stops with an internal error at an aggregate of a lambda inside a nested lambda's
+    list."""
     from .sql import _from_template
     numerator = (f"CAST(CAST({{0}} AS DECIMAL(38, {s1})) * {10 ** s1} AS HUGEINT) * "
                  f"CAST({10 ** (scale + s2 - s1)} AS HUGEINT)")
@@ -4451,6 +4453,10 @@ def _divided(node: exp.Div, scale: int, precision: int, s1: int, s2: int) -> exp
             f"CAST({whole} AS DECIMAL({precision}, 0))")
     if not (_div0_branch(node) or _nonzero_number(node.expression)):
         text = f"CASE WHEN kf_d = 0 THEN ERROR('Division by zero') ELSE {text} END"
+    if paired:
+        return _from_template(f"(LIST_TRANSFORM([[{numerator}, {denominator}]], kf_p -> (LIST_TRANSFORM([kf_p[1]], "
+                              f"kf_n -> (LIST_TRANSFORM([kf_p[2]], kf_d -> {text}))[1]))[1]))[1]",
+                              [node.this, node.expression])
     # Nested lambdas, not a struct: a {'n': ...} constant would be read as a Snowflake OBJECT (SFX-016)
     return _from_template(f"(LIST_TRANSFORM([{numerator}], kf_n -> (LIST_TRANSFORM([{denominator}], kf_d -> "
                           f"{text}))[1]))[1]", [node.this, node.expression])
@@ -4908,6 +4914,94 @@ def _common_number_scale(statement: exp.Expression) -> None:
             for i in range(widths.pop()):
                 _widen_to_scale([leaf.expressions[i].this if isinstance(leaf.expressions[i], exp.Alias)
                                  else leaf.expressions[i] for leaf in leaves])
+
+
+def _values_shapes(statement: exp.Expression) -> None:
+    """WR-1173: column1, column2... of FROM VALUES with numbers written in each row are NUMBER(p, s), the common
+    type of the row's numbers (Snowflake's VALUES: one type per column), so AVG and MEDIAN of them are exact."""
+    for select in list(statement.find_all(exp.Select)):
+        source = select.args.get("from_")
+        values = source.this if isinstance(source, exp.From) else None
+        if not isinstance(values, exp.Values) or values.args.get("alias") is not None:
+            continue
+        rows = [row.expressions for row in values.expressions if isinstance(row, exp.Tuple)]
+        if not rows or len({len(row) for row in rows}) != 1:
+            continue
+        shapes: list[tuple[int, int] | None] = []
+        for place in range(len(rows[0])):
+            found = [_fixed(row[place]) for row in rows if not isinstance(row[place], exp.Null)]
+            if not found or any(f is None for f in found):
+                shapes.append(None)
+                continue
+            known = [f for f in found if f is not None]
+            scale = max(f[1] for f in known)
+            shapes.append((min(max(f[0] - f[1] for f in known) + scale, 38), scale))
+        for column in select.find_all(exp.Column):
+            named = re.fullmatch(r"column(\d+)", column.name, re.IGNORECASE)
+            if named and not column.table and column.parent_select is select \
+                    and 1 <= int(named[1]) <= len(shapes) and shapes[int(named[1]) - 1] is not None:
+                column.meta[_NUMBER_SHAPE] = shapes[int(named[1]) - 1]
+
+
+def _framed_like(made: exp.Expression, window: exp.Window | None) -> exp.Expression:
+    """``made`` over a copy of ``window``'s OVER clause, or ``made`` itself when there is none."""
+    if window is None:
+        return made
+    framed = window.copy()
+    framed.set("this", made)
+    return framed
+
+
+def _exact_number_aggregates(statement: exp.Expression) -> None:
+    """WR-1173: AVG, MEDIAN and PERCENTILE_CONT of a NUMBER the statement shows (a NUMBER column of a known
+    table, a cast, numbers written in VALUES) are exact NUMBERs in Snowflake. DuckDB averaged through a DOUBLE
+    (AVG of 0.1 and 0.2 times 3 was 0.44999999999999996) and DuckDB 1.5's MEDIAN of 17-digit decimals came back
+    wrong in the last digits. AVG is SUM / COUNT with Snowflake's division scale (the input's plus 6, at most 12,
+    rounded); MEDIAN and PERCENTILE_CONT interpolate between the two sorted values around the position, in the
+    input's NUMBER type. A FLOAT or a value of unknown type is left to DuckDB."""
+    from .sql import _from_template
+    for node in list(statement.find_all(exp.Avg, exp.Median, exp.PercentileCont)):
+        outer: exp.Expression
+        window = node.parent if isinstance(node.parent, exp.Window) and node.parent.this is node else None
+        if isinstance(node, exp.PercentileCont):
+            group = node.parent
+            if window is not None or not isinstance(group, exp.WithinGroup) or group.this is not node:
+                continue
+            order = group.expression.expressions if isinstance(group.expression, exp.Order) else []
+            share = node.this
+            if len(order) != 1 or not (isinstance(share, exp.Literal) and not share.is_string
+                                       and re.fullmatch(r"0?\.\d{1,6}|[01](\.0*)?", share.name)):
+                continue
+            value, place, outer = order[0].this, share.name, group
+            if order[0].args.get("desc"):
+                place = f"(1 - {place})"
+        else:
+            argument = node.this
+            distinct = isinstance(argument, exp.Distinct)
+            value = argument.expressions[0] if distinct and len(argument.expressions) == 1 else argument
+            place, outer = "0.5", cast(exp.Expression, window or node)
+            if isinstance(node, exp.Median) and (distinct or window is not None):
+                continue
+        shape = _fixed(value)
+        if shape is None:
+            continue
+        if isinstance(node, exp.Avg):
+            scale = max(shape[1], min(shape[1] + 6, 12))
+            total = _framed_like(exp.Sum(this=node.this.copy()), window)
+            count = exp.Nullif(this=_framed_like(exp.Count(this=node.this.copy()), window),
+                               expression=exp.Literal.number(0))
+            outer.replace(_divided(exp.Div(this=total, expression=count), scale, 38, shape[1], 0, paired=True))
+            continue
+        # position h = (n - 1) * p in the sorted values; the answer is lo + (hi - lo) * (h - floor(h))
+        # The count goes first in the same list as the sorted values: DuckDB 2.0 stops with an internal error at
+        # an aggregate of a lambda inside a nested lambda's list. Any NULL sorts last, past the count.
+        outer.replace(_from_template(
+            "(LIST_TRANSFORM([list_concat([CAST(COUNT({0}) AS DECIMAL(38, %d))], "
+            "list_sort(ARRAY_AGG(CAST({0} AS DECIMAL(38, %d)))))], kf_s -> "
+            "(LIST_TRANSFORM([CAST(kf_s[1] - 1 AS DECIMAL(38, 0)) * %s], kf_h -> "
+            "(LIST_TRANSFORM([CAST(TRUNC(kf_h) AS BIGINT) + 2], kf_i -> kf_s[kf_i] + "
+            "(kf_s[LEAST(kf_i + 1, CAST(kf_s[1] AS BIGINT) + 1)] - kf_s[kf_i]) * (kf_h - TRUNC(kf_h))))[1]))[1]))[1]"
+            % (shape[1], shape[1], place), [value]))
 
 
 def _rewrite_kind_brackets(statement: exp.Expression) -> None:
@@ -5961,7 +6055,9 @@ def _statement(n: int, statement: exp.Expression, tables: Tables | None = None) 
         _refuse_written_lambda_names(tree)
         _refuse_number_date_forms(tree)
         _mark_column_kinds(tree, tables or {})
+        _values_shapes(tree)
         _common_number_scale(tree)
+        _exact_number_aggregates(tree)
         _rewrite_kind_brackets(tree)
         as_text = list(tree.find_all(*_TEXT_NODES))
         _mark_result_names(tree)

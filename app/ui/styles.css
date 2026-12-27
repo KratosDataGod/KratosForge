@@ -4790,3 +4790,12 @@ html[data-motion="on"] .tree-ach.earned .tree-ach-badge { filter: drop-shadow(0 
 .as-fab-runs { color: var(--warn); font-weight: 600; }
 .as-fab-diff .add { color: var(--ok); }
 .as-fab-diff .del { color: var(--danger); }
+
+/* The SQL page on a Databricks or Snowflake warehouse (sqlplatform.js, WR-1091, Preview) */
+.sql-platform-about { padding: 4px 8px; }
+.sql-platform-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 4px 0 8px; font-size: 13px; }
+.sql-platform-kv dt { color: var(--text-2); }
+.sql-platform-kv dd { margin: 0; overflow-wrap: anywhere; }
+.sql-runs-on b { font-weight: 600; }
+.sql-platform-preview .table-wrap { max-height: 360px; overflow: auto; }
+.sql-not-sent { margin: 0; white-space: normal; }

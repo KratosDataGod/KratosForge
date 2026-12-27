@@ -80,7 +80,7 @@ Phase 2, duplication
 Phase 3, performance
 - OE-020 notebook rules into opportunities (NB003, NB007, NB010, NB011, NB018) weighted by measured run time. NB007 is OE-FULL-REFRESH; the rest are OE-SLOW-CODE, with the run history as evidence (weighting waits on a measured before and after).
 - OE-021 SQL: repeated queries and heavy scans from warehouse query insights (where monitoring is on), SQ rules.
-- OE-022 X-ray Delta findings into the opportunity shape (no duplicate scanning).
+- OE-022 X-ray Delta findings into the opportunity shape (no duplicate scanning). Engine side done: assess takes a finished scan (xray=) and lists its storage findings (xray_bridge.py); passing the last scan from the Assessment screen's RPC is still to do.
 - OE-023 BPA and Direct Lake results into opportunities.
 - OE-024 full loads that could be incremental: Copy activities without a watermark, dataflow full refresh. Started: a scheduled Copy that reads a whole table every run (OE-FULL-LOAD); dataflow full refresh still to do.
 

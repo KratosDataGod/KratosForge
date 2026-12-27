@@ -14,7 +14,7 @@ import datetime as dt
 from typing import Any, Callable
 
 from .. import measurement as ms
-from . import analyzers, impact, inventory, model
+from . import analyzers, impact, inventory, model, xray_bridge
 
 _CONF = {c: i for i, c in enumerate(model.CONFIDENCE)}
 _ACT = {a: i for i, a in enumerate(model.ACTION_ORDER)}
@@ -111,23 +111,28 @@ def _next_action(ranked: list[dict[str, Any]], coverage: dict[str, Any]) -> dict
 
 def assess(sources: list[dict[str, Any]], *, usage_imports: list[dict[str, Any]], price: dict[str, Any] | None,
            now: dt.datetime, days: int = 30, scope: dict[str, Any] | None = None, fixture: bool = False,
-           inspect: Callable[[dict[str, Any]], dict[str, Any]] | None = None) -> dict[str, Any]:
+           inspect: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
+           xray: dict[str, Any] | None = None) -> dict[str, Any]:
     """The assessment of one or more workspaces. ``sources``: one dict per workspace with
     ``workspace``, ``items``, ``definitions`` and ``jobs`` as inventory.workloads takes them.
 
     ``inspect``, when given, is called once per workload while its code is still there; what it
-    returns is kept as the workload's ``inspected`` (it must return findings, never code)."""
+    returns is kept as the workload's ``inspected`` (it must return findings, never code).
+
+    ``xray``, when given, is a finished Estate X-ray scan; its storage findings are added as
+    opportunities that claim no run time or CU (xray_bridge), without scanning again."""
     workloads = [w for s in sources for w in inventory.workloads(s["workspace"], s["items"], s.get("definitions") or {},
                                                                  s.get("jobs") or {}, now=now, days=days)]
     usage = impact.usage_by_item(usage_imports)
     ctx = analyzers.Context(usage=usage, now=now, price=price)
-    opps = [o for a in analyzers.ANALYZERS for o in a(workloads, ctx)]
+    opps = [o for a in analyzers.ANALYZERS for o in a(workloads, ctx)] + xray_bridge.from_xray(xray)
     totals = combine(opps, workloads, usage, now, price)
     ranked = rank(opps)
     if fixture:
         for o in ranked:
             o["fixture"] = True
     coverage = _coverage(workloads, len(usage))
+    coverage["xray_scanned"] = (xray or {}).get("scanned")  # which X-ray scan's findings are included, if any
     if inspect is not None:
         for w in workloads:
             w["inspected"] = inspect(w)

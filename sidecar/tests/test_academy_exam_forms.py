@@ -157,6 +157,8 @@ def _qfile(tiny, objective, change):
     (lambda d: d["exams"][0].update(case="nowhere"), "case nowhere isn't in cases.json"),
     (lambda d: d["exams"][0]["questions"].append(d["exams"][0]["questions"][0]), "listed twice"),
     (lambda d: d["exams"][0].update(case=["x"]), "case is a cases.json id"),
+    (lambda d: d["exams"][0].update(title="T" * 121), "title is at most 120 characters"),
+    (lambda d: d["exams"][0].update(id="p" + "-x" * 60), "id is at most 120 characters"),
 ])
 def test_problems_catch_broken_forms(tiny, change, expect):
     assert any(expect in p for p in _broken(tiny, change)), _broken(tiny, change)
@@ -220,3 +222,13 @@ def test_declared_weights_are_checked_against_the_study_guide(tmp_path):
     high = {**mid, "1": 99}
     assert any("domain 1 is 99" in p for p in _weights_pack(tmp_path / "b", high))
     assert any("positive number" in p for p in _weights_pack(tmp_path / "c", {**mid, "1": -1}))
+
+
+def test_a_form_at_the_length_limit_passes_the_check_and_its_session_loads(tiny):
+    doc = _forms(tiny)
+    doc["exams"][0]["title"] = "T" * exam.MAX_FORM_TEXT
+    _write(tiny, doc)
+    assert exam.problems("tiny-100", list(KEEP), tiny) == []
+    bank = exam.load_bank("tiny-100", tiny)
+    s = exam.build(bank, cert_version="v", form=exam.forms("tiny-100", tiny)[0], seed=1)
+    assert exam._session_problem(s, s["id"]) is None

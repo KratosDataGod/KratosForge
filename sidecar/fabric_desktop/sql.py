@@ -208,7 +208,7 @@ def spark_fixes(statement: exp.Expression, databricks: bool = False) -> exp.Expr
 
 
 def _spark_fixes(statement: exp.Expression, databricks: bool) -> exp.Expression:
-    statement = spark_branch_types.mark(spark_builtins_sql.mark(statement))
+    statement = spark_aggregates.name_pivot_aggregates(spark_branch_types.mark(spark_builtins_sql.mark(statement)))
     _no_reserved_names(statement)  # on the SQL as written, before any rewrite adds its own kf_ names
     _no_out_of_range_doubles(statement)
     statement = _round_places(statement)
@@ -223,6 +223,7 @@ def _spark_fixes(statement: exp.Expression, databricks: bool) -> exp.Expression:
         _spark_functions(databricks, _spark_json(databricks, spark_substring(_spark_dates(spark_integer_casts(_spark_concat_text(_spark_cast_functions(spark_strings.spark_text_results(spark_aggregates.spark_aggregate_results(spark_complex.mark_calls(spark_coercion.mark(_spark_names(spark_windows.check_windows(statement))))))))))))),
         ansi=databricks))
     statement = spark_aggregates.null_keeping_by(spark_windows.spark_window_results(spark_complex.spark_complex_results(statement, ansi=databricks)))
+    statement = spark_aggregates.spark_pivot_counts(statement)
     if databricks:
         return spark_builtins_sql.expand_concat_ws_texts(
             _guard_concat_parts(_spark_range(spark_time_zone.fix(_ansi_divisions(statement)))))

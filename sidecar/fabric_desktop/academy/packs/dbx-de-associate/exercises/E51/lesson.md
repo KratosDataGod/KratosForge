@@ -1,9 +1,11 @@
 # Run history: compare with a baseline
 
-**Where the history is.** In Lakeflow Jobs, a job's **Runs** tab lists its runs with their start
-time, duration and result, and shows them over time, so a run that took much longer than usual stands
-out. Reading it by eye works for one job. For many jobs, export or query the runs and compare them
-the same way every time.
+**Where the history is.** In Lakeflow Jobs, a job's **Runs** tab has a matrix view and a list view.
+The matrix view shows the history of runs, task by task; hover over a bar in the *Run total duration*
+row to see a run's start time, duration and status. The list view shows each run's start time, run id,
+trigger, duration and status. If you set an expected completion time, the matrix view warns when a run
+takes longer. Databricks keeps job run history for up to 60 days. Reading it by eye works for one job;
+for many jobs, query the runs and compare them the same way every time.
 
 **Pick the run to judge.** Use the latest *successful* run. A failed run often stops early, so its short
 duration says nothing about how long the job takes.

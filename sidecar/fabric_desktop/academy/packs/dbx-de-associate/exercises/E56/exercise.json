@@ -1,0 +1,74 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E56",
+  "version": 1,
+  "status": "draft",
+  "title": "Delta maintenance: compaction, vacuum and file counts",
+  "objectives": ["6.4"],
+  "objective_text": "Do by hand what predictive optimization automates for managed tables: compact small files, vacuum files no version needs, and read file counts and retention correctly.",
+  "scenario": "A streaming job appends a few events at a time to an events table, and a privacy request just deleted one user's events. Reads are getting slower and storage keeps growing, even though the table holds only a few dozen rows. Before the team turns on predictive optimization for its managed tables, you've been asked to show what OPTIMIZE and VACUUM actually do to this table, and why a VACUUM with the defaults seems to do nothing.",
+  "difficulty": 2,
+  "minutes": 20,
+  "mode": "challenge",
+  "class": "local_verified",
+  "adapter": "delta_lab",
+  "engine_label": "Python with delta-rs on this PC",
+  "lesson": "lesson.md",
+  "starter": "maintain.py",
+  "files": [],
+  "datasets": [],
+  "starting_environment": "A starter maintain.py that rebuilds tables/events on every run (12 small appends and a delete) and writes out/report.json and out/events.parquet.",
+  "required": [
+    "live_before: the number of data files the table's current version uses, not the files on disk.",
+    "default_would_delete: what a dry-run VACUUM with the default retention would delete.",
+    "Compact the table, then vacuum with a 0-hour retention (turning off delta-rs's retention check, for this exercise only), and record vacuum_deleted and live_after.",
+    "The table keeps every row: 54 events."
+  ],
+  "expected": {"description": "live_before 7, default_would_delete 0, vacuum_deleted 13, live_after 1; the history ends OPTIMIZE, VACUUM START, VACUUM END."},
+  "verifies": [
+    "Your script ran on this PC, compacted the Delta table to one data file and then vacuumed the files it no longer uses, and your report's file counts match the table. The table, its log and its history are real Delta Lake."
+  ],
+  "does_not_verify": [
+    "OPTIMIZE and VACUUM in Databricks SQL, or predictive optimization running them for you on Unity Catalog managed tables: this used delta-rs, which writes the same Delta format.",
+    "Liquid clustering or Z-ordering: compaction here only joins small files.",
+    "Retention on a workspace: on Databricks, VACUUM keeps files for 7 days by default (delta.deletedFileRetentionDuration), and a shorter retention is refused unless spark.databricks.delta.retentionDurationCheck.enabled is false. delta-rs has its own check, turned off here with enforce_retention_duration=False."
+  ],
+  "validation": [
+    {"kind": "notebook_ran", "pass": "Your script ran to the end.", "fail": "Your script stopped with an error; read its output."},
+    {"kind": "delta_table", "path": "tables/events", "files_max": 1,
+     "operations": ["DELETE", "OPTIMIZE", "VACUUM START", "VACUUM END"], "operations_in_order": true,
+     "pass": "The table was compacted to one file, then vacuumed.",
+     "fail": "Check the table's history: compact first, then vacuum, and make sure the vacuum really deleted files (not a dry run, and with a retention short enough to reach today's files)."},
+    {"kind": "config_matches", "path": "out/report.json",
+     "rules": [
+       {"path": "live_before", "equals": 7, "why": "Count the files the current version uses (file_uris()); files on disk include ones the delete replaced."},
+       {"path": "default_would_delete", "equals": 0, "why": "Every file is minutes old, so the 7-day default retention protects all of them."},
+       {"path": "vacuum_deleted", "equals": 13, "why": "Everything except the one compacted file: the 12 original files and the file the delete wrote."},
+       {"path": "live_after", "equals": 1}
+     ],
+     "pass": "Your report's counts match the table.",
+     "fail": "Fill the report from the table and from what vacuum returned, not by hand."},
+    {"kind": "data_quality", "path": "out/events.parquet", "format": "parquet",
+     "rules": [{"rule": "row_count", "equals": 54}, {"rule": "unique", "column": "event_id"}],
+     "pass": "Every event is still there once.", "fail": "Maintenance must not change the rows: the table should still have 54 events, once each."}
+  ],
+  "hints": [
+    "deltalake.DeltaTable(TABLE).file_uris() lists the files the current version uses. os.listdir also shows files that only older versions use.",
+    "dt.vacuum(dry_run=True) lists what would be deleted without deleting it. With the default retention, files minutes old are kept.",
+    "dt.optimize.compact() rewrites the small files into one and commits OPTIMIZE. The old files stay on disk for time travel.",
+    "Then deltalake.DeltaTable(TABLE).vacuum(retention_hours=0, enforce_retention_duration=False, dry_run=False) deletes them and returns their names.",
+    "Vacuum before compacting leaves the files compaction replaced on disk: compact first."
+  ],
+  "explanation": "Every write to a Delta table adds data files, and a delete or OPTIMIZE adds new files and marks the old ones removed in the log without deleting them, so older versions can still be read. That is why the table has 7 live files but 13 on disk. OPTIMIZE joins the small files into one, which helps reads, and VACUUM deletes files that no version inside the retention period uses. The default retention is 7 days, so on a table written minutes ago a VACUUM deletes nothing; a 0-hour retention reaches today's files but also ends time travel to older versions, which is why Databricks refuses short retentions unless you turn its check off. On Unity Catalog managed tables, predictive optimization runs OPTIMIZE and VACUUM for you, with VACUUM following delta.deletedFileRetentionDuration.",
+  "troubleshooting": [
+    "The history has no VACUUM: the vacuum was a dry run, or it used the default retention and found nothing old enough.",
+    "The history shows VACUUM before OPTIMIZE: the files OPTIMIZE replaced are still on disk. Compact first, then vacuum.",
+    "live_before is 13: you counted files on disk, not the files the current version uses.",
+    "delta-rs refuses a 0-hour retention: pass enforce_retention_duration=False."
+  ],
+  "remediation": [
+    "https://docs.databricks.com/aws/en/tables/operations/vacuum",
+    "https://docs.databricks.com/aws/en/optimizations/predictive-optimization"
+  ],
+  "reset": "Reset removes the table and the out folder and puts the starter script back; every run rebuilds the table."
+}

@@ -30,7 +30,7 @@
     "Running it twice leaves the same table."
   ],
   "does_not_verify": [
-    "The Lakeflow Jobs UI: the run history's matrix view and duration chart, or reading them by eye.",
+    "The Lakeflow Jobs UI: the Runs tab's matrix and list views, or an expected completion time and its warning.",
     "It reads a recorded table of runs, not the system tables of a Databricks workspace, and it doesn't run on a SQL warehouse."
   ],
   "validation": [

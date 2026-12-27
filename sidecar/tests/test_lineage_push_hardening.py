@@ -10,6 +10,7 @@ stand-in."""
 from __future__ import annotations
 
 import json
+from datetime import datetime
 
 import polars as pl
 import pytest
@@ -183,13 +184,47 @@ def test_each_post_holds_only_the_documented_fields(svc, monkeypatch):  # noqa: 
         _check_event(json.loads(p["data"]))
 
 
+ROW_VALUES = ("ada lovelace", "ada@example.com", "bo diddley", "bo@example.com", "austin", "boston", "50.00")
+
+
+def _texts(node, key=None):
+    """Every key and every string or number value in a parsed event, lower-cased.
+
+    ``eventTime`` is left out once it parses as a timestamp: its digits can spell a row value by
+    chance (18:13:50.001247 holds "50.00"), and a value that parses as a time carries nothing else."""
+    if isinstance(node, dict):
+        for k, v in node.items():
+            yield k.lower()
+            yield from _texts(v, k)
+    elif isinstance(node, list):
+        for v in node:
+            yield from _texts(v, key)
+    elif key == "eventTime":
+        datetime.fromisoformat(node.replace("Z", "+00:00"))
+    elif isinstance(node, (str, int, float)) and not isinstance(node, bool):
+        yield str(node).lower()
+
+
+def _leaked(events):
+    return sorted({v for e in events for t in _texts(e) for v in ROW_VALUES if v in t})
+
+
 def test_no_row_value_from_the_source_files_is_ever_sent(svc, monkeypatch):  # noqa: F811
     set_url(svc, URL)
     catalog = Catalog()
     run(svc, monkeypatch, catalog)
-    body = " ".join(p["data"] for p in catalog.posts).lower()
-    for value in ("ada lovelace", "ada@example.com", "bo diddley", "bo@example.com", "austin", "boston", "50.00"):
-        assert value not in body, value
+    assert catalog.posts
+    assert _leaked([json.loads(p["data"]) for p in catalog.posts]) == []
+
+
+def test_the_row_value_check_still_finds_a_value_anywhere_but_the_event_time():
+    event = {"eventTime": "2026-12-20T18:13:50.001247+00:00", "run": {"runId": "x"}}
+    assert _leaked([event]) == []
+    for where in ({"job": {"name": "Boston"}}, {"job": {"description": "paid 50.00 for it"}},
+                  {"run": {"facets": {"Ada@Example.com": {}}}}, {"inputs": [{"name": "x", "amount": "50.00"}]}):
+        assert _leaked([{**event, **where}]), where
+    with pytest.raises(ValueError):
+        _leaked([{"eventTime": "Ada Lovelace"}])
 
 
 class Store:

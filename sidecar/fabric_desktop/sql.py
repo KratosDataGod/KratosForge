@@ -1509,7 +1509,8 @@ def _spark_lambdas(statement: exp.Expression) -> None:
                 continue   # a struct field (x.i), a lambda's own argument, an alias or a struct key
             else:
                 target = ident
-            target.replace(exp.paren(exp.Sub(this=ident.copy(), expression=exp.Literal.number(1))))
+            # an int in Spark (DuckDB's index is a BIGINT): typeof(transform(a, (x, i) -> i)) is array<int>
+            target.replace(exp.cast(exp.Sub(this=ident.copy(), expression=exp.Literal.number(1)), "INTEGER"))
 
 
 _T = exp.DataType.Type

@@ -157,6 +157,317 @@
       "version": 1,
       "status": "live",
       "reviewed": "2026-11-03"
+    },
+    {
+      "id": "6.4-q6",
+      "type": "single",
+      "stem": "A data engineer creates a table from a query and wants it clustered by `event_date`. Where does `CLUSTER BY` go?",
+      "options": [
+        {
+          "id": "a",
+          "text": "After the table name: `CREATE TABLE events CLUSTER BY (event_date) AS SELECT ...`"
+        },
+        {
+          "id": "b",
+          "text": "Inside the query: `CREATE TABLE events AS SELECT ... CLUSTER BY event_date`"
+        },
+        {
+          "id": "c",
+          "text": "In a table property: `TBLPROPERTIES ('delta.clusterBy' = 'event_date')`"
+        },
+        {
+          "id": "d",
+          "text": "After the query, with `ZORDER`: `... AS SELECT ... ZORDER BY (event_date)`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "For CREATE TABLE AS SELECT, CLUSTER BY goes after the table name, not in the SELECT.",
+      "source": "https://docs.databricks.com/aws/en/tables/clustering",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.4-q7",
+      "type": "single",
+      "stem": "A clustered table's queries now filter on `region` and `product_id` instead of `customer_id`. The data engineer runs `ALTER TABLE sales CLUSTER BY (region, product_id)`. What happens to existing data?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The whole table is rewritten at once as part of the ALTER statement"
+        },
+        {
+          "id": "b",
+          "text": "It is not rewritten by the ALTER; later OPTIMIZE runs cluster data by the new keys"
+        },
+        {
+          "id": "c",
+          "text": "The statement fails, because clustering keys are fixed when the table is created"
+        },
+        {
+          "id": "d",
+          "text": "Existing files are deleted and must be reloaded from the source"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "You can redefine clustering keys without rewriting existing data. To recluster all existing data, run OPTIMIZE FULL.",
+      "source": "https://docs.databricks.com/aws/en/tables/clustering",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.4-q8",
+      "type": "single",
+      "stem": "After changing a large table's clustering keys, a data engineer wants all existing data reclustered by the new keys. Which command fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`OPTIMIZE sales ZORDER BY (region, product_id)`"
+        },
+        {
+          "id": "b",
+          "text": "`VACUUM sales RETAIN 0 HOURS`"
+        },
+        {
+          "id": "c",
+          "text": "`OPTIMIZE sales FULL`"
+        },
+        {
+          "id": "d",
+          "text": "`ANALYZE TABLE sales COMPUTE STATISTICS`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "OPTIMIZE ... FULL reclusters all existing data. It can take hours on large tables and is meant for when you enable clustering or change keys. ZORDER isn't compatible with liquid clustering.",
+      "source": "https://docs.databricks.com/aws/en/tables/clustering",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.4-q9",
+      "type": "single",
+      "stem": "A team wants liquid clustering on a table that is partitioned by `country` and uses `ZORDER BY (customer_id)` today. Which keys follow the documented mapping?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`CLUSTER BY (customer_id)`, keeping `PARTITIONED BY (country)` alongside it"
+        },
+        {
+          "id": "b",
+          "text": "`CLUSTER BY (country)` with `ZORDER BY (customer_id)` kept for the second key"
+        },
+        {
+          "id": "c",
+          "text": "`CLUSTER BY (year(order_date))`, using a generated column to cut cardinality"
+        },
+        {
+          "id": "d",
+          "text": "`CLUSTER BY (country, customer_id)`, with partitioning and ZORDER removed"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Partition columns and ZORDER BY columns become clustering keys. Clustering isn't compatible with partitioning or ZORDER, and generated columns for lower cardinality aren't recommended.",
+      "source": "https://docs.databricks.com/aws/en/tables/clustering",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.4-q10",
+      "type": "single",
+      "stem": "A data engineer tries to cluster a table by five columns. What is the limit on clustering keys?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Up to four keys"
+        },
+        {
+          "id": "b",
+          "text": "Up to two keys"
+        },
+        {
+          "id": "c",
+          "text": "Up to eight keys"
+        },
+        {
+          "id": "d",
+          "text": "No limit, as long as each key has statistics"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "You can specify up to four clustering keys. For tables under 10 TB, more keys can slow single-column filters.",
+      "source": "https://docs.databricks.com/aws/en/tables/clustering",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.4-q11",
+      "type": "multiple",
+      "stem": "Which columns can be liquid clustering keys? Choose two.",
+      "options": [
+        {
+          "id": "a",
+          "text": "A `MAP<STRING, STRING>` column that holds product attributes"
+        },
+        {
+          "id": "b",
+          "text": "An `ARRAY<STRING>` column that holds each row's tags"
+        },
+        {
+          "id": "c",
+          "text": "A `TIMESTAMP` column within the first 32 columns"
+        },
+        {
+          "id": "d",
+          "text": "A field inside a struct column, named with dot notation"
+        }
+      ],
+      "answer": [
+        "c",
+        "d"
+      ],
+      "explanation": "Keys must have statistics, which by default cover the first 32 columns. Date, timestamp, string, numeric and decimal types are supported, and struct fields can be keys with dot notation. Map, array and struct types themselves can't be keys.",
+      "source": "https://docs.databricks.com/aws/en/tables/clustering",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.4-q12",
+      "type": "single",
+      "stem": "A table has liquid clustering, and predictive optimization is turned off. Updates arrive every few minutes. How does the clustering documentation suggest keeping data clustered?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Run `OPTIMIZE ... ZORDER BY` on the keys after each write"
+        },
+        {
+          "id": "b",
+          "text": "Schedule `OPTIMIZE`, as often as every one or two hours"
+        },
+        {
+          "id": "c",
+          "text": "Run `VACUUM` every hour, which also reclusters the data"
+        },
+        {
+          "id": "d",
+          "text": "Nothing, because every write reclusters all data in the table"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Without predictive optimization, schedule OPTIMIZE jobs; for tables with many updates, every one or two hours. OPTIMIZE is incremental. Clustering on write applies only when a write passes a size threshold.",
+      "source": "https://docs.databricks.com/aws/en/tables/clustering",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.4-q13",
+      "type": "single",
+      "stem": "A catalog holds managed tables and external tables. Predictive optimization is enabled for the catalog. Which tables does it maintain?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both managed and external tables"
+        },
+        {
+          "id": "b",
+          "text": "Only the external tables, because managed tables are maintained on write"
+        },
+        {
+          "id": "c",
+          "text": "Only the Unity Catalog managed tables"
+        },
+        {
+          "id": "d",
+          "text": "Only tables that have liquid clustering keys"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Predictive optimization supports only Unity Catalog managed tables. It doesn't run on external tables.",
+      "source": "https://docs.databricks.com/aws/en/optimizations/predictive-optimization",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.4-q14",
+      "type": "single",
+      "stem": "Predictive optimization is on for the account. A data engineer must stop it for one schema while a migration runs, and leave the rest alone. Which statement fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`ALTER SCHEMA main.migration SET TBLPROPERTIES ('predictiveOptimization' = 'false')`"
+        },
+        {
+          "id": "b",
+          "text": "`ALTER SCHEMA main.migration SET DBPROPERTIES ('predictive_optimization' = 'off')`"
+        },
+        {
+          "id": "c",
+          "text": "`ALTER SCHEMA main.migration UNSET PREDICTIVE OPTIMIZATION`"
+        },
+        {
+          "id": "d",
+          "text": "`ALTER SCHEMA main.migration DISABLE PREDICTIVE OPTIMIZATION`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Catalogs, schemas and tables use ALTER ... { ENABLE | DISABLE | INHERIT } PREDICTIVE OPTIMIZATION. It needs ownership or MANAGE on the object.",
+      "source": "https://docs.databricks.com/aws/en/optimizations/predictive-optimization",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.4-q15",
+      "type": "single",
+      "stem": "A data engineer wants to see which maintenance operations predictive optimization ran on their tables and when. What fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Query `system.storage.predictive_optimization_operations_history`"
+        },
+        {
+          "id": "b",
+          "text": "Read the driver log of the team's all-purpose cluster"
+        },
+        {
+          "id": "c",
+          "text": "Open the job run history of the team's OPTIMIZE job"
+        },
+        {
+          "id": "d",
+          "text": "Run `SHOW GRANTS` on the tables"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Predictive optimization runs on serverless compute for jobs. Its operations are recorded in the system table system.storage.predictive_optimization_operations_history; the History tab in Catalog Explorer also shows them.",
+      "source": "https://docs.databricks.com/aws/en/optimizations/predictive-optimization",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
     }
   ]
 }

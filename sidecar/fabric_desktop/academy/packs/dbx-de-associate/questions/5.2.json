@@ -157,6 +157,317 @@
       "version": 1,
       "status": "live",
       "reviewed": "2026-11-03"
+    },
+    {
+      "id": "5.2-q6",
+      "type": "single",
+      "stem": "A CI job sets the environment variable `BUNDLE_VAR_catalog=stage` and runs `databricks bundle deploy -t prod --var=\"catalog=prod_main\"`. The prod target also sets `catalog: prod`. Which value is used?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`stage`"
+        },
+        {
+          "id": "b",
+          "text": "`prod`"
+        },
+        {
+          "id": "c",
+          "text": "`prod_main`"
+        },
+        {
+          "id": "d",
+          "text": "The variable's top-level default"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The first match wins: --var, then BUNDLE_VAR_ environment variables, then variable-overrides.json, then target variables, then the default.",
+      "source": "https://docs.databricks.com/aws/en/dev-tools/bundles/variables",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "5.2-q7",
+      "type": "single",
+      "stem": "A data engineer passes a different value for the bundle variable `region` when starting a job run, but the job still uses the deployed value. What explains this?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Variables can only be changed by editing databricks.yml, never on the command line"
+        },
+        {
+          "id": "b",
+          "text": "The run used a cached deployment, and `bundle run --refresh` is needed to read new variables"
+        },
+        {
+          "id": "c",
+          "text": "Variables set at run time apply only to the next scheduled run, not to the current one"
+        },
+        {
+          "id": "d",
+          "text": "Bundle variables are resolved at deploy time; values that change per run belong in job parameters"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Variables are resolved at deploy time, so passing different variable values to a job run has no effect. Use job parameters for run-time values.",
+      "source": "https://docs.databricks.com/aws/en/dev-tools/bundles/variables",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "5.2-q8",
+      "type": "single",
+      "stem": "A bundle needs one cluster definition, with several settings, reused by many job tasks. Which variable declaration supports that?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A variable with `type: complex` and a mapping as its default, used as `new_cluster: ${var.my_cluster}`"
+        },
+        {
+          "id": "b",
+          "text": "A variable with `type: object` and a JSON string default, parsed with `${json(var.my_cluster)}`"
+        },
+        {
+          "id": "c",
+          "text": "One string variable per setting, combined with `${var.spark_version + var.node_type_id}`"
+        },
+        {
+          "id": "d",
+          "text": "A `lookup` of type `cluster` that copies the settings of an existing cluster into each task"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Variables are strings unless type is complex, the only valid type value. A complex variable has a mapping default and is referenced as a whole.",
+      "source": "https://docs.databricks.com/aws/en/dev-tools/bundles/variables",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "5.2-q9",
+      "type": "single",
+      "stem": "Job tasks in a bundle need the ID of the SQL warehouse named `Shared Warehouse`, which differs in each workspace. Which variable definition resolves it by name?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`default: ${warehouses.Shared Warehouse.id}`"
+        },
+        {
+          "id": "b",
+          "text": "`lookup: { warehouse: 'Shared Warehouse' }`"
+        },
+        {
+          "id": "c",
+          "text": "`type: warehouse` with `default: 'Shared Warehouse'`"
+        },
+        {
+          "id": "d",
+          "text": "`lookup: { sql_endpoint_name: 'Shared Warehouse' }`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A lookup variable resolves a named object, such as a warehouse, cluster or job, to its ID. It errors if no object or more than one object matches.",
+      "source": "https://docs.databricks.com/aws/en/dev-tools/bundles/variables",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "5.2-q10",
+      "type": "single",
+      "stem": "A data engineer wants to see the values that bundle variables resolve to for the prod target before deploying. Which command shows them?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`databricks bundle summary --variables`"
+        },
+        {
+          "id": "b",
+          "text": "`databricks bundle deploy -t prod --dry-run`"
+        },
+        {
+          "id": "c",
+          "text": "`databricks bundle validate -t prod --output json`"
+        },
+        {
+          "id": "d",
+          "text": "`databricks bundle run -t prod --print-vars`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Run databricks bundle validate, adding --output json, to see the resolved values.",
+      "source": "https://docs.databricks.com/aws/en/dev-tools/bundles/variables",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "5.2-q11",
+      "type": "single",
+      "stem": "A pipeline in a bundle sets `schema: sales_${bundle.target}`. What schema does it use when deployed with `-t prod`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`sales_${bundle.target}`, because substitutions don't apply to schema names"
+        },
+        {
+          "id": "b",
+          "text": "`sales_default`"
+        },
+        {
+          "id": "c",
+          "text": "The schema named in the prod target's workspace host"
+        },
+        {
+          "id": "d",
+          "text": "`sales_prod`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "${bundle.target} is a substitution that resolves to the name of the target being deployed.",
+      "source": "https://docs.databricks.com/aws/en/dev-tools/bundles/variables",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "5.2-q12",
+      "type": "single",
+      "stem": "A dev target uses `mode: development`. The team wants one job's schedule to run in dev anyway, while all other schedules stay paused. What does the data engineer set on that job?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`pause_status: UNPAUSED` in the job's `schedule` mapping"
+        },
+        {
+          "id": "b",
+          "text": "`mode: production` on that job only, inside the dev target"
+        },
+        {
+          "id": "c",
+          "text": "`--force` on the `bundle deploy` command for dev"
+        },
+        {
+          "id": "d",
+          "text": "`max_concurrent_runs: 1`, which turns the dev pause off for that job"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Development mode pauses schedules and triggers. To unpause one, set its pause_status to UNPAUSED, for example schedule.pause_status.",
+      "source": "https://docs.databricks.com/aws/en/dev-tools/bundles/deployment-modes",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "5.2-q13",
+      "type": "multiple",
+      "stem": "Which checks or rules apply to a target with `mode: production`? Choose two.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Resource names get a `[prod]` prefix so they don't clash with dev copies"
+        },
+        {
+          "id": "b",
+          "text": "All schedules and triggers are paused until someone resumes them"
+        },
+        {
+          "id": "c",
+          "text": "The current Git branch must match the target's `git.branch` unless `--force` is used"
+        },
+        {
+          "id": "d",
+          "text": "Cluster definitions can't be overridden with `--cluster-id`"
+        }
+      ],
+      "answer": [
+        "c",
+        "d"
+      ],
+      "explanation": "Production mode validates the Git branch against the target's branch (overridable with --force), validates that pipelines aren't in development mode, and doesn't allow cluster overrides. Prefixes and paused schedules are development mode behaviour.",
+      "source": "https://docs.databricks.com/aws/en/dev-tools/bundles/deployment-modes",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "5.2-q14",
+      "type": "single",
+      "stem": "A dev target sets the preset `jobs_max_concurrent_runs: 20`. One job in the bundle sets `max_concurrent_runs: 10`. What does that job use when deployed to dev?",
+      "options": [
+        {
+          "id": "a",
+          "text": "20, because presets override settings on individual resources"
+        },
+        {
+          "id": "b",
+          "text": "10, because a setting on the resource overrides the preset"
+        },
+        {
+          "id": "c",
+          "text": "30, because the preset and the resource setting add up"
+        },
+        {
+          "id": "d",
+          "text": "1, because development mode turns concurrency off"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Presets override mode defaults, and individual resource settings override presets.",
+      "source": "https://docs.databricks.com/aws/en/dev-tools/bundles/deployment-modes",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "5.2-q15",
+      "type": "single",
+      "stem": "A bundle's top-level `resources` defines a job with a `notebook_task`. The `prod` target overrides only the job's cluster settings. Which notebook task does the prod deployment use?",
+      "options": [
+        {
+          "id": "a",
+          "text": "None, because a target override replaces the whole job definition"
+        },
+        {
+          "id": "b",
+          "text": "The notebook task of the default target"
+        },
+        {
+          "id": "c",
+          "text": "The `notebook_task` from the top-level `resources` mapping"
+        },
+        {
+          "id": "d",
+          "text": "The notebook path given by the `--var` option at deploy time"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Top-level settings are the default unless overridden in targets. When the prod target doesn't specify notebook_task, it falls back to the notebook_task in the top-level resources mapping.",
+      "source": "https://docs.databricks.com/aws/en/dev-tools/bundles/settings",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
     }
   ]
 }

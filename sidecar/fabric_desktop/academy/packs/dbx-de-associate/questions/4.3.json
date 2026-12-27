@@ -157,6 +157,317 @@
       "version": 1,
       "status": "live",
       "reviewed": "2026-11-03"
+    },
+    {
+      "id": "4.3-q6",
+      "type": "single",
+      "stem": "An hourly job uses a scheduled trigger in the America/New_York time zone. Twice a year a run is skipped or appears an hour late. The team needs a run at every hour in absolute time. What should the data engineer do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Add a retry policy so the skipped run starts later"
+        },
+        {
+          "id": "b",
+          "text": "Switch to a simple schedule so Databricks picks the start"
+        },
+        {
+          "id": "c",
+          "text": "Set the schedule's time zone to UTC"
+        },
+        {
+          "id": "d",
+          "text": "Set the job's maximum concurrent runs to 2"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "With a time zone that observes daylight saving time, an hourly job can be skipped or appear delayed when DST starts or ends. To run every hour in absolute time, choose UTC.",
+      "source": "https://docs.databricks.com/aws/en/jobs/scheduled",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "4.3-q7",
+      "type": "single",
+      "stem": "A job must start at 02:30 every day, Paris time. Which kind of schedule does the data engineer configure?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A simple schedule with a 1-day interval, which starts at the time the job is saved"
+        },
+        {
+          "id": "b",
+          "text": "A file arrival trigger with a wait after last change of 9,000 seconds"
+        },
+        {
+          "id": "c",
+          "text": "A continuous trigger with the job paused outside the 02:30 window"
+        },
+        {
+          "id": "d",
+          "text": "An advanced schedule, with the start time and the Europe/Paris time zone"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A simple schedule sets only an interval and unit, and the scheduler chooses the first run time. An advanced schedule sets the period, start time and time zone, and can be edited as Quartz cron syntax.",
+      "source": "https://docs.databricks.com/aws/en/jobs/scheduled",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "4.3-q8",
+      "type": "single",
+      "stem": "A data engineer writes a Quartz cron expression that fires every second for a near-real-time job. What does Databricks do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It enforces a minimum interval of 10 seconds between runs, whatever the cron expression says"
+        },
+        {
+          "id": "b",
+          "text": "It rejects the schedule, because cron schedules must be at least one minute apart"
+        },
+        {
+          "id": "c",
+          "text": "It starts a run every second and queues the runs that can't start yet"
+        },
+        {
+          "id": "d",
+          "text": "It converts the schedule into a continuous trigger automatically"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Databricks enforces a minimum of 10 seconds between runs regardless of the cron expression. The scheduler is not meant for low-latency jobs.",
+      "source": "https://docs.databricks.com/aws/en/jobs/scheduled",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "4.3-q9",
+      "type": "single",
+      "stem": "A partner uploads about 200 files into a volume over 10 minutes. With a file arrival trigger, the job starts several times during the upload. The team wants one run after the upload finishes. Which setting fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A retry policy with a longer retry interval on the first task"
+        },
+        {
+          "id": "b",
+          "text": "Wait after last change in seconds, so the run starts only after a quiet period with no new files"
+        },
+        {
+          "id": "c",
+          "text": "A minimum interval of 10 seconds in the trigger's cron expression"
+        },
+        {
+          "id": "d",
+          "text": "Run if All done on every task, so the run waits for all files"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Wait after last change resets with each new file and starts the run once no new file has arrived for that many seconds.",
+      "source": "https://docs.databricks.com/aws/en/jobs/file-arrival-triggers",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "4.3-q10",
+      "type": "single",
+      "stem": "A data engineer adds a file arrival trigger on an external location, but Test connection fails. Which permissions does the trigger setup need?",
+      "options": [
+        {
+          "id": "a",
+          "text": "WRITE FILES on the storage location and CAN VIEW on the job"
+        },
+        {
+          "id": "b",
+          "text": "CREATE EXTERNAL TABLE on the location and IS OWNER on the job"
+        },
+        {
+          "id": "c",
+          "text": "READ on the storage location and CAN MANAGE on the job"
+        },
+        {
+          "id": "d",
+          "text": "MANAGE on the metastore and CAN RUN on the job"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "To add a file arrival trigger you need READ on the storage location and CAN MANAGE on the job.",
+      "source": "https://docs.databricks.com/aws/en/jobs/file-arrival-triggers",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "4.3-q11",
+      "type": "single",
+      "stem": "A file arrival trigger watches an external location path that holds 40,000 files, and file events are not enabled. The trigger reports errors. What is the recommended fix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Add a wildcard such as `*.json` to the path so fewer files are listed"
+        },
+        {
+          "id": "b",
+          "text": "Set Minimum time between triggers to one hour so listing runs less often"
+        },
+        {
+          "id": "c",
+          "text": "Switch the location to a managed location of the catalog"
+        },
+        {
+          "id": "d",
+          "text": "Enable file events on the external location, which removes the file-count limit"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Without file events, the storage location is limited to 10,000 files. With file events enabled on the external location there is no file-count limit. Paths can't contain wildcards or managed locations.",
+      "source": "https://docs.databricks.com/aws/en/jobs/file-arrival-triggers",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "4.3-q12",
+      "type": "single",
+      "stem": "A gold job joins `orders` and `customers`. It must start only after both tables have been updated. How is the table update trigger set?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Monitor both tables and set Trigger when to All tables are updated"
+        },
+        {
+          "id": "b",
+          "text": "Monitor both tables and set Trigger when to Any table is updated"
+        },
+        {
+          "id": "c",
+          "text": "Add two table update triggers, one per table, and set Run if to All succeeded"
+        },
+        {
+          "id": "d",
+          "text": "Monitor only `orders` and add a 30-minute wait after last change"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With several tables, a table update trigger can fire when all tables are updated or when any table is updated.",
+      "source": "https://docs.databricks.com/aws/en/jobs/trigger-table-update",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "4.3-q13",
+      "type": "single",
+      "stem": "A job with a table update trigger never starts, and the trigger shows it failed to evaluate. The job runs as a service principal. What is the likely cause?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The table is a managed Delta table, and table update triggers support only external tables"
+        },
+        {
+          "id": "b",
+          "text": "The run-as principal lacks SELECT on the table, or USE CATALOG and USE SCHEMA on its parents"
+        },
+        {
+          "id": "c",
+          "text": "The job has no retry policy, so a failed evaluation is not attempted again"
+        },
+        {
+          "id": "d",
+          "text": "The table was updated by a MERGE, and only INSERT statements count as updates"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The run-as principal needs SELECT on every monitored object, and USE CATALOG and USE SCHEMA for Unity Catalog tables. Without access the trigger fails to evaluate. Updates, merges and deletes count as data changes.",
+      "source": "https://docs.databricks.com/aws/en/jobs/trigger-table-update",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "4.3-q14",
+      "type": "single",
+      "stem": "During a source system outage, a data engineer clicks Pause on the job's file arrival trigger while a run is in progress. What happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The active run is cancelled, and new files are queued for later"
+        },
+        {
+          "id": "b",
+          "text": "The trigger is deleted and has to be created again to resume"
+        },
+        {
+          "id": "c",
+          "text": "No new runs start from that trigger, and the active run continues"
+        },
+        {
+          "id": "d",
+          "text": "The active run pauses mid-task and resumes when the trigger resumes"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Pause stops new runs from starting, but active runs continue. Resume restarts the trigger.",
+      "source": "https://docs.databricks.com/aws/en/jobs/triggers",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "4.3-q15",
+      "type": "multiple",
+      "stem": "A data engineer is planning triggers for one job. Which statements are true? Choose two.",
+      "options": [
+        {
+          "id": "a",
+          "text": "A job can have up to five triggers"
+        },
+        {
+          "id": "b",
+          "text": "A job can have exactly one trigger, so a backup schedule needs a second job"
+        },
+        {
+          "id": "c",
+          "text": "Paused triggers count toward the workspace limit of active triggers"
+        },
+        {
+          "id": "d",
+          "text": "A continuous trigger can't be combined with other triggers"
+        }
+      ],
+      "answer": [
+        "a",
+        "d"
+      ],
+      "explanation": "A job can have up to five triggers, and any active trigger that evaluates to true starts a run. Continuous can't be combined with other triggers. Paused triggers don't count toward the 12,000 active-trigger limit.",
+      "source": "https://docs.databricks.com/aws/en/jobs/triggers",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
     }
   ]
 }

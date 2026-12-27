@@ -163,6 +163,317 @@
       "version": 1,
       "status": "live",
       "reviewed": "2026-11-03"
+    },
+    {
+      "id": "4.2-q6",
+      "type": "single",
+      "stem": "A data engineer is adding a SQL task that runs a .sql file. Which compute can the task run on?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An all-purpose cluster running the latest LTS runtime"
+        },
+        {
+          "id": "b",
+          "text": "A serverless or pro SQL warehouse"
+        },
+        {
+          "id": "c",
+          "text": "A classic SQL warehouse with Photon turned off"
+        },
+        {
+          "id": "d",
+          "text": "A job cluster with the SQL access mode set to shared"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The SQL task requires Databricks SQL and a serverless or pro SQL warehouse.",
+      "source": "https://docs.databricks.com/aws/en/jobs/tasks/sql",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "4.2-q7",
+      "type": "single",
+      "stem": "A SQL task runs a file from a remote Git repository. The file is at `etl/bronze/ingest.sql` in the repository. Which path does the data engineer enter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`/etl/bronze/ingest.sql`"
+        },
+        {
+          "id": "b",
+          "text": "`./etl/bronze/ingest.sql`"
+        },
+        {
+          "id": "c",
+          "text": "`etl/bronze/ingest.sql`"
+        },
+        {
+          "id": "d",
+          "text": "`/Workspace/Repos/etl/bronze/ingest.sql`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "For a SQL file from a Git provider, enter a path relative to the repository root, without a leading / or ./.",
+      "source": "https://docs.databricks.com/aws/en/jobs/tasks/sql",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "4.2-q8",
+      "type": "single",
+      "stem": "A job's dashboard task fails to configure: the data engineer is selecting a dashboard that a colleague is still editing and has never published. What does the dashboard task require?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The dashboard must be exported as a PDF to a volume before a task can refresh it"
+        },
+        {
+          "id": "b",
+          "text": "The dashboard must be a legacy dashboard, because tasks can't refresh new dashboards"
+        },
+        {
+          "id": "c",
+          "text": "The dashboard must use a classic SQL warehouse, and the author needs CAN MANAGE on it"
+        },
+        {
+          "id": "d",
+          "text": "The dashboard must be published, and the job's author needs at least CAN VIEW on it"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A dashboard task refreshes a published dashboard. The dashboard must be published, and the user configuring the job needs at least CAN VIEW.",
+      "source": "https://docs.databricks.com/aws/en/jobs/tasks/dashboard",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "4.2-q9",
+      "type": "single",
+      "stem": "A dashboard task has no SQL warehouse selected. Which warehouse does the refresh use?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The dashboard's default warehouse"
+        },
+        {
+          "id": "b",
+          "text": "The warehouse used by the job's first SQL task"
+        },
+        {
+          "id": "c",
+          "text": "The workspace's starter warehouse, whatever the dashboard uses"
+        },
+        {
+          "id": "d",
+          "text": "None, because the task fails until a warehouse is chosen"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "If you don't specify a warehouse, the dashboard task uses the dashboard's default warehouse. It must be a serverless or pro warehouse.",
+      "source": "https://docs.databricks.com/aws/en/jobs/tasks/dashboard",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "4.2-q10",
+      "type": "single",
+      "stem": "A bug corrupted a silver table built by a Lakeflow pipeline. A data engineer wants the job's pipeline task to recompute all tables in the next run. What do they set?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A larger cluster in the pipeline task's compute settings"
+        },
+        {
+          "id": "b",
+          "text": "Full refresh on the pipeline task (`full_refresh: true`)"
+        },
+        {
+          "id": "c",
+          "text": "Run if All done on the pipeline task"
+        },
+        {
+          "id": "d",
+          "text": "A retry policy with one retry on the pipeline task"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A pipeline task can trigger a full refresh. Compute is set in the pipeline definition, not in the task.",
+      "source": "https://docs.databricks.com/aws/en/jobs/tasks/pipeline",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "4.2-q11",
+      "type": "single",
+      "stem": "A pipeline task sits in a job with a daily scheduled trigger. What does the task do on each run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It starts the pipeline in continuous mode, and the update keeps running until the next day's run"
+        },
+        {
+          "id": "b",
+          "text": "It deploys the pipeline's source code, and a separate trigger is needed to start an update"
+        },
+        {
+          "id": "c",
+          "text": "It starts a single update of the pipeline and stops when the update completes"
+        },
+        {
+          "id": "d",
+          "text": "It runs only the tables whose source data changed, then leaves the pipeline compute running"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "In a scheduled job, a pipeline task starts a single update and stops when the update completes. In a continuous job it runs the pipeline continuously.",
+      "source": "https://docs.databricks.com/aws/en/jobs/tasks/pipeline",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "4.2-q12",
+      "type": "single",
+      "stem": "A job passes the parameter `year_param` to a notebook task. Which line reads its value in the notebook?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`year_value = dbutils.jobs.taskValues.get(\"year_param\")`"
+        },
+        {
+          "id": "b",
+          "text": "`year_value = spark.conf.get(\"year_param\")`"
+        },
+        {
+          "id": "c",
+          "text": "`year_value = dbutils.notebook.getParam(\"year_param\")`"
+        },
+        {
+          "id": "d",
+          "text": "`year_value = dbutils.widgets.get(\"year_param\")`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A notebook task reads job and task parameters with dbutils.widgets.get.",
+      "source": "https://docs.databricks.com/aws/en/jobs/parameter-use",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "4.2-q13",
+      "type": "single",
+      "stem": "A SQL query task receives the parameter `year_param`. How does the query use it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`WHERE year(check_in) = :year_param`"
+        },
+        {
+          "id": "b",
+          "text": "`WHERE year(check_in) = ${year_param}`"
+        },
+        {
+          "id": "c",
+          "text": "`WHERE year(check_in) = {{job.year_param}}`"
+        },
+        {
+          "id": "d",
+          "text": "`WHERE year(check_in) = @year_param`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "SQL tasks read parameters as colon-prefixed named parameter markers, such as :year_param.",
+      "source": "https://docs.databricks.com/aws/en/jobs/parameter-use",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "4.2-q14",
+      "type": "single",
+      "stem": "A job defines the parameter `env` with value `prod`. One notebook task also sets a task parameter `env` with value `dev`. Which value does the notebook see?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`dev`, because a task parameter is closer to the task and so always overrides the job"
+        },
+        {
+          "id": "b",
+          "text": "`prod`, because a job parameter takes precedence over a task parameter with the same key"
+        },
+        {
+          "id": "c",
+          "text": "Both values, as a list in the order job first and task second"
+        },
+        {
+          "id": "d",
+          "text": "Neither, because the job fails validation when two parameters share a key"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "For tasks that take key-value parameters, if a job parameter and a task parameter share a key, the job parameter takes precedence.",
+      "source": "https://docs.databricks.com/aws/en/jobs/job-parameters",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "4.2-q15",
+      "type": "multiple",
+      "stem": "A job has four tasks: `ingest`; `clean` and `enrich`, which both depend on `ingest`; and `publish`, which depends on `clean` and `enrich` with the default Run if. Which statements are true? Choose two.",
+      "options": [
+        {
+          "id": "a",
+          "text": "`publish` starts as soon as either `clean` or `enrich` succeeds"
+        },
+        {
+          "id": "b",
+          "text": "`clean` and `enrich` can run at the same time once `ingest` succeeds"
+        },
+        {
+          "id": "c",
+          "text": "`clean` and `enrich` run one after the other in the order they are listed"
+        },
+        {
+          "id": "d",
+          "text": "`publish` runs only after both `clean` and `enrich` succeed"
+        }
+      ],
+      "answer": [
+        "b",
+        "d"
+      ],
+      "explanation": "Tasks with no dependency between them can run in parallel. The default Run if, All succeeded, runs a task when all of its dependencies have run and succeeded.",
+      "source": "https://docs.databricks.com/aws/en/jobs/run-if",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
     }
   ]
 }

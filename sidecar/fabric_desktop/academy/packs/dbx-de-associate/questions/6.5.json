@@ -157,6 +157,320 @@
       "version": 1,
       "status": "live",
       "reviewed": "2026-11-03"
+    },
+    {
+      "id": "6.5-q6",
+      "type": "single",
+      "stem": "A data engineer runs `%pip install pandas==2.2.3` in a notebook, but the next cell still imports the old pandas version. What does the documentation suggest?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Detach and reattach the notebook, which keeps the new install and reloads it"
+        },
+        {
+          "id": "b",
+          "text": "Run `dbutils.library.restartPython()`, because `%pip` doesn't restart the Python process"
+        },
+        {
+          "id": "c",
+          "text": "Install the library on the compute as well, because `%pip` only downloads it"
+        },
+        {
+          "id": "d",
+          "text": "Run `%pip install --force` again, because the first install was cached"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "%pip commands do not automatically restart the Python process; dbutils.library.restartPython() may be needed to see new packages. Notebook-scoped libraries are lost when the notebook is detached.",
+      "source": "https://docs.databricks.com/aws/en/libraries/notebooks-python-libraries",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.5-q7",
+      "type": "single",
+      "stem": "New classic compute in a customer-managed VPC never becomes ready. After about 20 minutes the event log shows `Node daemon ping timeout in 600000 ms`. What is the likely cause?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A Python library on the compute has a version conflict with the runtime"
+        },
+        {
+          "id": "b",
+          "text": "The driver ran out of memory while loading a large table"
+        },
+        {
+          "id": "c",
+          "text": "Routing or firewall settings stop the instances from reaching the control plane in time"
+        },
+        {
+          "id": "d",
+          "text": "The compute policy limits the number of workers to zero"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "This error means the instances took too long to bootstrap and connect to the control plane, so the compute manager terminated them. The cause is a routing or firewall misconfiguration.",
+      "source": "https://docs.databricks.com/aws/en/compute/troubleshooting/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.5-q8",
+      "type": "single",
+      "stem": "Compute fails to start with `Cluster start error: failed to launch spark container on instance`. The workspace uses VPC endpoints and strict egress rules. What does the troubleshooting guide point to?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The Spark container image is too large; pick a smaller runtime version"
+        },
+        {
+          "id": "b",
+          "text": "The compute has too many init scripts; remove all of them but one"
+        },
+        {
+          "id": "c",
+          "text": "The workspace has reached its job limit; delete some old jobs first"
+        },
+        {
+          "id": "d",
+          "text": "Instances can't use STS to reach the root S3 bucket; allow the STS endpoint"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The likely cause is that instances can't use STS to reach the root S3 bucket, usually with exfiltration protection, VPC endpoints or firewalls. Allow sts.amazonaws.com or use a regional STS VPC endpoint.",
+      "source": "https://docs.databricks.com/aws/en/compute/troubleshooting/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.5-q9",
+      "type": "single",
+      "stem": "A library failed to install on a compute resource, and its status shows an error on the compute's Libraries page. What does Databricks offer there to help?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A Diagnose error button that has Genie Code explain the failure and suggest fixes"
+        },
+        {
+          "id": "b",
+          "text": "An Auto-resolve button that installs every version until one works"
+        },
+        {
+          "id": "c",
+          "text": "A Rollback button that restores the compute's previous runtime"
+        },
+        {
+          "id": "d",
+          "text": "A Force install option that skips dependency checks"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "On the compute's Libraries page, a Diagnose error button appears next to failed packages; Genie Code diagnoses the error and suggests fixes.",
+      "source": "https://docs.databricks.com/aws/en/compute/troubleshooting/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.5-q10",
+      "type": "single",
+      "stem": "The workspace starts compute, but the event log shows `METASTORE_DOWN`. The network routes traffic through a Squid proxy acting as a web application firewall. What should be checked?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That the metastore admin has granted USE CATALOG to the compute"
+        },
+        {
+          "id": "b",
+          "text": "That the WAF isn't blocking services the compute must reach directly"
+        },
+        {
+          "id": "c",
+          "text": "That the driver has enough memory for the metastore client"
+        },
+        {
+          "id": "d",
+          "text": "That the compute runs the latest LTS runtime"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "If the metastore fails or the event log shows METASTORE_DOWN, check for a web application firewall such as a Squid proxy; compute needs to reach services that don't work through a WAF.",
+      "source": "https://docs.databricks.com/aws/en/compute/troubleshooting/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.5-q11",
+      "type": "single",
+      "stem": "A job fails with `ExecutorLostFailure (executor 4 exited caused by one of the running tasks)`. How does the Spark memory guide suggest confirming that memory is the cause?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Double the number of workers of the same instance type and rerun"
+        },
+        {
+          "id": "b",
+          "text": "Halve the driver's memory so that the executors get more of it"
+        },
+        {
+          "id": "c",
+          "text": "Double the memory per core, for example 4 cores/16 GB to 4 cores/32 GB"
+        },
+        {
+          "id": "d",
+          "text": "Turn off adaptive query execution and rerun the failing job"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "When executors run out of memory, Spark removes them and retries their tasks. The error is often generic. To verify, double the memory per core; the ratio of memory to cores matters, not the total memory.",
+      "source": "https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/spark-memory-issues",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.5-q12",
+      "type": "single",
+      "stem": "An executor out-of-memory error goes away after moving to workers with twice the memory per core. What does the guide say to do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Go back to the smaller workers, because the error was a one-off"
+        },
+        {
+          "id": "b",
+          "text": "Add more of the smaller workers, which has the same effect"
+        },
+        {
+          "id": "c",
+          "text": "Move the work to the driver, which has more memory"
+        },
+        {
+          "id": "d",
+          "text": "Keep the larger worker type, or fix the specific cause such as too few shuffle partitions"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "If extra memory fixes the problem, keep the larger worker type, or apply the cause-specific fixes, such as spark.sql.shuffle.partitions=auto or avoiding large broadcasts.",
+      "source": "https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/spark-memory-issues",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.5-q13",
+      "type": "single",
+      "stem": "Executors run out of memory in the code shown. Which change does the Spark memory guide suggest for this pattern?",
+      "snippet": "from pyspark.sql.window import Window\nw = Window.orderBy(\"event_time\")\ndf = events.withColumn(\"rn\", F.row_number().over(w))",
+      "language": "pyspark",
+      "snippet_label": "PySpark window function",
+      "options": [
+        {
+          "id": "a",
+          "text": "Add `partitionBy` to the window, because without it all rows go to one partition"
+        },
+        {
+          "id": "b",
+          "text": "Cache `events` first, so the window reads from memory"
+        },
+        {
+          "id": "c",
+          "text": "Add `.coalesce(1)` before the window, so rows stay in order"
+        },
+        {
+          "id": "d",
+          "text": "Replace `row_number` with a Python UDF, so rows are handled one at a time"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The guide lists window functions without PARTITION BY as a cause of executor memory errors. UDFs that load a whole partition into memory are another listed cause.",
+      "source": "https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/spark-memory-issues",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.5-q14",
+      "type": "multiple",
+      "stem": "Which are causes of executor out-of-memory errors listed in the Spark memory guide? Choose two.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Too few shuffle partitions"
+        },
+        {
+          "id": "b",
+          "text": "Broadcasting a large table through a join hint"
+        },
+        {
+          "id": "c",
+          "text": "Too many clustering keys on a Delta table"
+        },
+        {
+          "id": "d",
+          "text": "A job trigger that fires too often"
+        }
+      ],
+      "answer": [
+        "a",
+        "b"
+      ],
+      "explanation": "The guide lists too few shuffle partitions, large broadcasts, UDFs, window functions without PARTITION BY, skew and streaming state.",
+      "source": "https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/spark-memory-issues",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.5-q15",
+      "type": "single",
+      "stem": "A Structured Streaming job with a large aggregation state keeps losing executors to memory errors. What does the guide suggest?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Store state in a Python dictionary on the driver"
+        },
+        {
+          "id": "b",
+          "text": "Use the RocksDB state store and cap its memory"
+        },
+        {
+          "id": "c",
+          "text": "Turn off checkpointing so state isn't kept"
+        },
+        {
+          "id": "d",
+          "text": "Use a continuous trigger instead of a scheduled one"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "For streaming state, the guide suggests the RocksDB state store with a memory cap.",
+      "source": "https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/spark-memory-issues",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
     }
   ]
 }

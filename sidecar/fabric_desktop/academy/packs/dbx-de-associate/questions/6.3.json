@@ -157,6 +157,320 @@
       "version": 1,
       "status": "live",
       "reviewed": "2026-11-03"
+    },
+    {
+      "id": "6.3-q6",
+      "type": "single",
+      "stem": "A job writes a large table, and the write stage shows a few tasks far longer than the rest. Which fix does the Spark UI guide give for skewed writes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Add a `COALESCE(1)` hint so one task writes all the files"
+        },
+        {
+          "id": "b",
+          "text": "Turn off adaptive query execution so partitions stay as they are"
+        },
+        {
+          "id": "c",
+          "text": "Add a `BROADCAST` hint on the target table"
+        },
+        {
+          "id": "d",
+          "text": "Add a `REBALANCE` hint, with adaptive query execution enabled"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "For skewed writes, the guide suggests the REBALANCE hint. Spark ignores the hint if AQE isn't enabled.",
+      "source": "https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/long-spark-stage-page",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.3-q7",
+      "type": "single",
+      "stem": "A stage's details show large memory and disk spill. Which change does the Spark UI guide suggest first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Set `spark.sql.shuffle.partitions` to `auto`"
+        },
+        {
+          "id": "b",
+          "text": "Add a `BROADCAST` hint to the largest table"
+        },
+        {
+          "id": "c",
+          "text": "Turn off adaptive query execution"
+        },
+        {
+          "id": "d",
+          "text": "Reduce the number of workers so each task has fewer neighbours"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "For spill, the guide suggests spark.sql.shuffle.partitions=auto, reducing the data held in memory, and using instances with more memory.",
+      "source": "https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/long-spark-stage-page",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.3-q8",
+      "type": "single",
+      "stem": "A join is skewed on one customer ID. Adaptive query execution is on, but the skewed partitions are below its size thresholds, so they are not split. What can the data engineer adjust?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`spark.sql.autoBroadcastJoinThreshold` and `spark.sql.adaptive.autoBroadcastJoinThreshold`, so the skewed side is broadcast"
+        },
+        {
+          "id": "b",
+          "text": "`spark.sql.adaptive.skewJoin.skewedPartitionFactor` and `spark.sql.adaptive.skewJoin.skewedPartitionThresholdInBytes`"
+        },
+        {
+          "id": "c",
+          "text": "`spark.executor.cores` and `spark.task.cpus`, so each skewed task gets more cores to work with"
+        },
+        {
+          "id": "d",
+          "text": "`spark.sql.files.maxPartitionBytes` and `spark.sql.files.openCostInBytes`, so input files split into smaller pieces"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "AQE splits skewed partitions in sort merge or shuffle hash joins only when a partition exceeds both thresholds. Adjust skewedPartitionFactor and skewedPartitionThresholdInBytes if skewed partitions are below them. Broadcast joins are never skew-optimized.",
+      "source": "https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/long-spark-stage-page",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.3-q9",
+      "type": "single",
+      "stem": "The code shown runs on a large table whose `region` values are very uneven. The stage for the aggregation shows one task far longer than the rest. Which rewrite applies the guide's salting fix?",
+      "snippet": "daily = (events\n    .groupBy(\"region\")\n    .agg(F.sum(\"amount\").alias(\"total\")))",
+      "language": "pyspark",
+      "snippet_label": "PySpark aggregation",
+      "options": [
+        {
+          "id": "a",
+          "text": "Add `.repartition(1)` before the groupBy so one task handles all rows in order"
+        },
+        {
+          "id": "b",
+          "text": "Cache `events` before the groupBy so the long task reads from memory"
+        },
+        {
+          "id": "c",
+          "text": "Add a random bucket column, aggregate by region and bucket, then aggregate those results by region"
+        },
+        {
+          "id": "d",
+          "text": "Replace `groupBy` with `orderBy(\"region\")` so the rows arrive sorted"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "To fix skew from a hot key, salt it by appending a random bucket, then aggregate in two stages.",
+      "source": "https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/long-spark-stage-page",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.3-q10",
+      "type": "single",
+      "stem": "A join between a large fact table and a small dimension runs as a broadcast join. AQE is on, yet one task is far slower than the others. Why doesn't AQE split the skewed partition?",
+      "options": [
+        {
+          "id": "a",
+          "text": "AQE splits skewed partitions only when the cluster has more than 100 cores"
+        },
+        {
+          "id": "b",
+          "text": "AQE handles skewed partitions only in Structured Streaming queries"
+        },
+        {
+          "id": "c",
+          "text": "AQE needs the large table to be partitioned on the join key first"
+        },
+        {
+          "id": "d",
+          "text": "AQE never skew-optimizes broadcast joins, only sort merge and shuffle hash joins"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "AQE splits skewed partitions in sort merge or shuffle hash joins, when a partition exceeds both size thresholds. Broadcast joins are never skew-optimized.",
+      "source": "https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/long-spark-stage-page",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.3-q11",
+      "type": "single",
+      "stem": "A long stage has no skew and no spill. What does the Spark UI guide say to check next?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Whether the stage is I/O bound, by looking at its input, output and shuffle columns"
+        },
+        {
+          "id": "b",
+          "text": "Whether the driver is out of memory, by reading the driver log"
+        },
+        {
+          "id": "c",
+          "text": "Whether the cluster uses the latest runtime, by reading the Environment tab"
+        },
+        {
+          "id": "d",
+          "text": "Whether the job's trigger fired late, by reading the job's run history"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "If there is no skew or spill, check whether the stage is I/O bound: go back to the job page and use the Spark stage high I/O guide.",
+      "source": "https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/long-spark-stage-page",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.3-q12",
+      "type": "single",
+      "stem": "A stage read 120 GB of shuffle data in 100 seconds on a cluster with 400 worker cores. Using the guide's rule of thumb, what does this suggest?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The stage is CPU bound, because shuffle reads use no I/O"
+        },
+        {
+          "id": "b",
+          "text": "The stage is likely I/O bound, at about 3 MB per second per core"
+        },
+        {
+          "id": "c",
+          "text": "The stage has skew, because shuffle reads above 100 GB always skew"
+        },
+        {
+          "id": "d",
+          "text": "The stage spilled, because shuffle data larger than memory always spills"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Divide the largest I/O column by the total worker cores and by the stage duration in seconds. Each core can read and write about 3 MB per second, so a result near 3 MB/s means the stage might be I/O bound. 120 GB / 400 cores / 100 s is about 3 MB/s.",
+      "source": "https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/long-spark-stage-io",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.3-q13",
+      "type": "single",
+      "stem": "A stage has a very large Shuffle Read and Shuffle Write. Which change does the Spark UI guide give for high shuffle?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Set `spark.sql.shuffle.partitions` to 1, so all shuffle data goes to one task"
+        },
+        {
+          "id": "b",
+          "text": "Turn off adaptive query execution, so the plan doesn't change mid-query"
+        },
+        {
+          "id": "c",
+          "text": "Set `spark.sql.shuffle.partitions` to `auto`, so Spark picks the partition count from the plan and input size"
+        },
+        {
+          "id": "d",
+          "text": "Lower `spark.executor.memory`, so more executors fit on each worker"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "For high shuffle, the guide sets spark.sql.shuffle.partitions to auto, so Spark sets the number of partitions from the query plan and input size.",
+      "source": "https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/long-spark-stage-io",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.3-q14",
+      "type": "multiple",
+      "stem": "A stage that reads a Delta table has a very large Input column and a selective filter on `customer_id`. Which fixes does the guide suggest for high input? Choose two.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Raise `spark.sql.shuffle.partitions` to a fixed 10,000"
+        },
+        {
+          "id": "b",
+          "text": "Use liquid clustering on the filter column so data skipping reads fewer files"
+        },
+        {
+          "id": "c",
+          "text": "Make the query more selective and enable Photon"
+        },
+        {
+          "id": "d",
+          "text": "Convert the table to CSV so it is read faster"
+        }
+      ],
+      "answer": [
+        "b",
+        "c"
+      ],
+      "explanation": "For high input, the guide suggests Delta tables with liquid clustering for data skipping, Photon, more selective queries, better layout, disk cache, and more compute.",
+      "source": "https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/long-spark-stage-io",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.3-q15",
+      "type": "single",
+      "stem": "A data engineer starts looking at a slow workload in the Spark UI. According to the Spark UI guide, where do they start?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The longest task's stderr log, to read the errors it printed"
+        },
+        {
+          "id": "b",
+          "text": "The Storage tab, to see which tables are cached in memory"
+        },
+        {
+          "id": "c",
+          "text": "The Environment tab, to check which Spark settings are in use"
+        },
+        {
+          "id": "d",
+          "text": "The jobs timeline, to spot failing jobs, long gaps or many small jobs"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The guide says to start with the jobs timeline. If it shows failing jobs, long gaps between jobs, or many small jobs, follow that pattern's link; otherwise go on to the longest stage.",
+      "source": "https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
     }
   ]
 }

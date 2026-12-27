@@ -157,6 +157,317 @@
       "version": 1,
       "status": "live",
       "reviewed": "2026-11-03"
+    },
+    {
+      "id": "5.4-q6",
+      "type": "single",
+      "stem": "A GitHub Actions workflow must deploy a bundle with no person signing in. Which authentication fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "OAuth machine-to-machine with a service principal's client ID and secret"
+        },
+        {
+          "id": "b",
+          "text": "OAuth user-to-machine with `databricks auth login` run in the workflow"
+        },
+        {
+          "id": "c",
+          "text": "A developer's personal access token stored in the repository"
+        },
+        {
+          "id": "d",
+          "text": "The workspace admin's password set as a workflow secret"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "OAuth M2M with a service principal gives access without interactive sign-in. U2M needs an interactive login, and Databricks recommends OAuth over personal access tokens where possible.",
+      "source": "https://docs.databricks.com/aws/en/dev-tools/cli/authentication",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "5.4-q7",
+      "type": "single",
+      "stem": "A CI runner has the environment variable `DATABRICKS_TOKEN` set, and its `.databrickscfg` has a DEFAULT profile with different credentials. The bundle settings don't set authentication. Which credentials does the CLI use?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The DEFAULT profile, because profiles always take precedence over environment variables"
+        },
+        {
+          "id": "b",
+          "text": "The environment variable, because environment variables are checked before configuration profiles"
+        },
+        {
+          "id": "c",
+          "text": "Neither, because the CLI stops with an error when two credentials are found"
+        },
+        {
+          "id": "d",
+          "text": "Whichever was changed most recently on the runner"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The CLI checks bundle settings files, then environment variables, then configuration profiles, and stops as soon as it finds the setting.",
+      "source": "https://docs.databricks.com/aws/en/dev-tools/cli/authentication",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "5.4-q8",
+      "type": "single",
+      "stem": "A deployment pipeline must not deploy while a job from the bundle is still running in prod. Which flag makes `databricks bundle deploy` fail in that case?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`--force`"
+        },
+        {
+          "id": "b",
+          "text": "`--auto-approve`"
+        },
+        {
+          "id": "c",
+          "text": "`--fail-on-active-runs`"
+        },
+        {
+          "id": "d",
+          "text": "`--force-lock`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "--fail-on-active-runs makes deploy fail if jobs or pipelines in the deployment are running.",
+      "source": "https://docs.databricks.com/aws/en/dev-tools/cli/bundle-commands",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "5.4-q9",
+      "type": "single",
+      "stem": "In a CI job, `databricks bundle destroy -t test` hangs waiting for input. Which flag fixes this?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`--force`"
+        },
+        {
+          "id": "b",
+          "text": "`--no-wait`"
+        },
+        {
+          "id": "c",
+          "text": "`--force-lock`"
+        },
+        {
+          "id": "d",
+          "text": "`--auto-approve`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "destroy prompts before deleting resources; --auto-approve skips the prompts.",
+      "source": "https://docs.databricks.com/aws/en/dev-tools/cli/bundle-commands",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "5.4-q10",
+      "type": "single",
+      "stem": "A CI job crashed in the middle of a deploy. The next deploy fails because the deployment lock is still held. When is `--force-lock` the right choice?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only when the lock is stale after a crash, as here, and no other deploy is running"
+        },
+        {
+          "id": "b",
+          "text": "On every CI deploy, so that two pipelines can deploy the same target at once"
+        },
+        {
+          "id": "c",
+          "text": "Whenever validation fails, to deploy despite the errors"
+        },
+        {
+          "id": "d",
+          "text": "Only in development mode, where the lock is enabled by default"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "--force-lock disables the concurrent-deployment lock and should be used only for a stale lock after a crash. Development mode disables the lock by default.",
+      "source": "https://docs.databricks.com/aws/en/dev-tools/cli/bundle-commands",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "5.4-q11",
+      "type": "single",
+      "stem": "After deploying to test, a CI job runs the bundle's job `smoke_job` with a job parameter `run_date` set to the build date. Which command does that?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`databricks bundle run -t test smoke_job --var run_date=2026-12-27`"
+        },
+        {
+          "id": "b",
+          "text": "`databricks bundle run -t test smoke_job --params run_date=2026-12-27`"
+        },
+        {
+          "id": "c",
+          "text": "`databricks jobs run-now smoke_job --target test --param run_date`"
+        },
+        {
+          "id": "d",
+          "text": "`databricks bundle deploy -t test --params run_date=2026-12-27`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "bundle run passes job parameters with --params as key=value pairs. --var sets bundle variables, which are resolved at deploy time.",
+      "source": "https://docs.databricks.com/aws/en/dev-tools/cli/bundle-commands",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "5.4-q12",
+      "type": "single",
+      "stem": "The prod target has `mode: production` and `git.branch: main`. A CI job on the `release` branch runs `databricks bundle deploy -t prod`. What happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The deploy succeeds and switches the target to the `release` branch"
+        },
+        {
+          "id": "b",
+          "text": "The deploy succeeds, because the branch check runs only in development mode"
+        },
+        {
+          "id": "c",
+          "text": "The deploy fails the branch check, unless `--force` is passed"
+        },
+        {
+          "id": "d",
+          "text": "The deploy creates a separate `release` copy of each prod resource"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Production mode validates that the current Git branch matches the target's git.branch. --force overrides the check.",
+      "source": "https://docs.databricks.com/aws/en/dev-tools/bundles/deployment-modes",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "5.4-q13",
+      "type": "single",
+      "stem": "A smoke test in CI should run only the `ingest` task of a deployed job, not the whole job. Which command does that?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`databricks bundle run -t test etl_job.ingest`"
+        },
+        {
+          "id": "b",
+          "text": "`databricks bundle run -t test etl_job --task ingest --skip-rest`"
+        },
+        {
+          "id": "c",
+          "text": "`databricks bundle deploy -t test --select ingest`"
+        },
+        {
+          "id": "d",
+          "text": "`databricks bundle run -t test etl_job --only ingest`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "bundle run --only runs specific task keys of a job.",
+      "source": "https://docs.databricks.com/aws/en/dev-tools/cli/bundle-commands",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "5.4-q14",
+      "type": "single",
+      "stem": "A CI step starts a long job with `databricks bundle run` and should finish immediately instead of waiting for the run to end. Which flag fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`--no-wait`"
+        },
+        {
+          "id": "b",
+          "text": "`--auto-approve`"
+        },
+        {
+          "id": "c",
+          "text": "`--restart`"
+        },
+        {
+          "id": "d",
+          "text": "`--fail-on-active-runs`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "--no-wait returns without waiting for the run to finish.",
+      "source": "https://docs.databricks.com/aws/en/dev-tools/cli/bundle-commands",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "5.4-q15",
+      "type": "multiple",
+      "stem": "A team is setting up a CI runner to deploy bundles with the Databricks CLI. Which are requirements? Choose two.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Databricks CLI version 0.218.0 or above"
+        },
+        {
+          "id": "b",
+          "text": "A Git folder for the repository in the target workspace"
+        },
+        {
+          "id": "c",
+          "text": "Workspace files enabled in the target workspace"
+        },
+        {
+          "id": "d",
+          "text": "A running all-purpose cluster in the target workspace"
+        }
+      ],
+      "answer": [
+        "a",
+        "c"
+      ],
+      "explanation": "Bundles need Databricks CLI v0.218.0 or above, workspace files enabled (on by default in Databricks Runtime 11.3 LTS and above), and the CLI configured to authenticate to the workspace.",
+      "source": "https://docs.databricks.com/aws/en/dev-tools/bundles/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
     }
   ]
 }

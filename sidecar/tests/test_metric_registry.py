@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 from typing import Any
 
 import pytest
@@ -235,8 +236,32 @@ def test_divides_alternate_result_is_never_shown():
         side: _avg_model([{"name": "avg", "expression": f"DIVIDE(SUM('orders'[amount]), COUNTROWS('orders'), {alt})"}])
         for side, alt in (("a", 98765), ("b", 12345))})
     text = json.dumps({"rows": metric_registry.public(rows), "conflicts": metric_registry.conflicts(rows)})
-    assert "98765" not in text and "12345" not in text
+    assert not _shows("98765", text) and not _shows("12345", text)
     assert all("alternate" in r["l2_form"] for r in metric_registry.public(rows))
+
+
+def _shows(literal: str, text: str) -> bool:
+    """Whether ``literal`` appears in ``text`` as a value of its own. Fingerprints are random hex, so one can hold
+    the same digits (f49876572dce holds 98765); digits inside a run of hex are part of a fingerprint, not the value."""
+    return re.search(rf"(?<![0-9a-fA-F]){re.escape(literal)}(?![0-9a-fA-F])", text) is not None
+
+
+def test_shows_finds_the_value_but_not_digits_inside_a_fingerprint():
+    assert _shows("98765", '"alternate": 98765') and _shows("98765", "DIVIDE(x, y, 98765)")
+    assert _shows("98765", "98765.0") and _shows("12345", '"12345"')
+    assert not _shows("98765", "fingerprint f49876572dce") and not _shows("12345", "ALT:a12345b")
+
+
+def test_divides_alternate_result_check_holds_when_a_fingerprint_holds_the_digits(monkeypatch):
+    """A fingerprint that happens to hold the literal's digits is not the value shown."""
+    from fabric_desktop import keyed_fingerprint, metric_registry
+    monkeypatch.setattr(keyed_fingerprint, "digest", lambda text: "f49876572dce" if "9" in text else "a12345b0c0de")
+    rows = metric_registry.metrics({
+        side: _avg_model([{"name": "avg", "expression": f"DIVIDE(SUM('orders'[amount]), COUNTROWS('orders'), {alt})"}])
+        for side, alt in (("a", 98765), ("b", 12345))})
+    text = json.dumps({"rows": metric_registry.public(rows), "conflicts": metric_registry.conflicts(rows)})
+    assert "98765" in text and "12345" in text
+    assert not _shows("98765", text) and not _shows("12345", text)
 
 
 @pytest.mark.parametrize("missing", [{"name": "avg"}, {"name": "avg", "expression": ""}], ids=["absent", "empty"])

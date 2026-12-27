@@ -578,7 +578,10 @@ def _to_sql(value: str, t: Type, to: Type, depth: int = 0) -> str:
         name = f"kf_coerce_m{depth}"
         key = _to_sql(f"{name}.key", t[1], to[1], depth + 1)
         val = _to_sql(f"{name}.value", t[2], to[2], depth + 1)
-        return f"MAP_FROM_ENTRIES(LIST_TRANSFORM(MAP_ENTRIES({value}), lambda {name}: {{'key': {key}, 'value': {val}}}))"
+        # cast to the map's own type so what reads it can type it (sqlglot can't type MAP_FROM_ENTRIES): a CAST of an
+        # array of such maps to STRING is then written as Spark writes maps, {1 -> 1.5}, not {1=1.5} (WR-1220)
+        return (f"CAST(MAP_FROM_ENTRIES(LIST_TRANSFORM(MAP_ENTRIES({value}), lambda {name}: "
+                f"{{'key': {key}, 'value': {val}}})) AS {_duck_name(to)})")
     if t[0] == "null":
         return value
     if t[0] == "string" and to[0] == "int":

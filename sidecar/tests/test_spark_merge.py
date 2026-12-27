@@ -5,6 +5,7 @@ import pyarrow as pa
 import pytest
 from deltalake import DeltaTable, write_deltalake
 
+from fabric_desktop import delta_history
 from fabric_desktop import lakehouse, onelake
 from fabric_desktop import publish as publish_mod
 from fabric_desktop.fabric_run import compute_check
@@ -51,7 +52,7 @@ def test_merge_updates_deletes_and_inserts_in_one_commit(lake):
     assert rows(lake) == [{"id": 1, "region": "EU", "amount": 10.0}, {"id": 2, "region": "US", "amount": 25.0},
                           {"id": 4, "region": "APAC", "amount": 40.0}]
     table = DeltaTable(str(lake / "dbo" / "sales"))
-    assert table.version() == before + 1 and table.history(1)[0]["operation"] == "MERGE"
+    assert table.version() == before + 1 and delta_history.history(table, 1)[0]["operation"] == "MERGE"
 
 
 def test_merge_star_clauses_and_not_matched_by_source(lake):
@@ -327,7 +328,7 @@ def test_update_and_delete_change_the_table_in_one_commit_each(lake):
     assert out["status"] == "ok" and "'num_affected_rows': 1" in text, text
     assert [r["id"] for r in rows(lake)] == [1, 2]
     table = DeltaTable(str(lake / "dbo" / "sales"))
-    assert table.version() == before + 2 and [h["operation"] for h in table.history(2)] == ["DELETE", "UPDATE"]
+    assert table.version() == before + 2 and [h["operation"] for h in delta_history.history(table, 2)] == ["DELETE", "UPDATE"]
 
 
 def test_a_sql_cell_and_the_delta_table_builder_update_and_delete(lake):

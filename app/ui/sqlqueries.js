@@ -5,9 +5,12 @@
 // S37 (Preview): a lakehouse's SQL page has them too. A query saved there names the lakehouse by its
 // id, is listed only on that lakehouse, and is left out of the Warehouse page's list.
 
+// WR-1091: on a Databricks or Snowflake warehouse the page lists the queries saved on that platform, and a
+// Fabric warehouse leaves them out, since each platform's SQL differs.
 // The saved queries a page lists: on a lakehouse, its own; on a warehouse, every query not saved on a lakehouse.
 function sqlQueriesFor(ref, queries) {
-  return isWarehouseRef(ref) ? queries.filter((q) => !q.lakehouse_id)
+  if (isPlatformRef(ref)) return queries.filter((q) => q.platform === ref.kind);
+  return isWarehouseRef(ref) ? queries.filter((q) => !q.lakehouse_id && !q.platform)
     : queries.filter((q) => !!ref?.lakehouse_id && q.lakehouse_id === ref.lakehouse_id);
 }
 
@@ -74,7 +77,7 @@ function whQueries(ref, actions) {
       }
     }
     rows.push(...sqlQueries.notes.map((n) => h("p", { class: "muted-text wh-note" }, n)),
-      h("p", { class: "muted-text wh-note" }, "Shared queries are files in a Git repository's sql-queries folder: commit them in Source control."));
+      h("p", { class: "muted-text wh-note" }, "Shared queries are files in a Git repository's sql-queries folder. Commit them in Source control."));
     list.replaceChildren(...rows);
   }
   // The page may have been drawn again while the list was read: redraw whatever is showing now.
@@ -86,9 +89,10 @@ function whQueries(ref, actions) {
 // Save query: writes the tab back to the file it came from, or (asNew, or a tab with no file) asks
 // for a name, a description and where to keep it. Resolves to the saved file, or null.
 async function saveSqlQuery(ref, tab, asNew = false) {
-  const lh = !isWarehouseRef(ref);  // S37: on a lakehouse, the query names the lakehouse in place of a warehouse
+  const plat = isPlatformRef(ref) ? ref.kind : "";  // WR-1091: the platform whose warehouse it names
+  const lh = !isWarehouseRef(ref) && !plat;  // S37: on a lakehouse, the query names the lakehouse in place of a warehouse
   const write = (place, title, description, warehouse, file) => rpc("sql_query_save", { place, title, sql: tab.sql, warehouse, description,
-    ...(file ? { name: file.name, expect: file.version || "" } : {}), ...(lh ? { lakehouse: ref.name, lakehouse_id: ref.lakehouse_id } : {}) });
+    ...(file ? { name: file.name, expect: file.version || "" } : {}), ...(lh ? { lakehouse: ref.name, lakehouse_id: ref.lakehouse_id } : {}), ...(plat ? { platform: plat } : {}) });
   if (tab.file && !asNew) {
     // Save keeps the file's own warehouse, and refuses a file that changed since it was opened.
     const f = tab.file;

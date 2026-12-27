@@ -5,7 +5,7 @@ and ``certification.json`` (schema ``kratosforge/academy-certification@1``), whi
 objective hierarchy word for word (domains with their published weight ranges, skill areas, objectives)
 and, for each objective, what Academy plans or has for it: the competency in plain words, whether it can
 only be shown on the certification's platform, the best verification class this PC can give, exercises,
-capstones, Learn lessons, planned questions, validators, documentation links, coverage-gap records and status.
+capstones, extras (material beyond the exam bullets, never counted as coverage), Learn lessons, planned questions, validators, documentation links, coverage-gap records and status.
 
 A pack names its platform (``pack.json`` ``platform``: ``fabric`` or ``databricks``, see ``PLATFORMS``). The
 platform decides the objective flag that says only the platform can show it (``fabric_required``,
@@ -200,6 +200,9 @@ def _objective_problems(o: dict[str, Any], where: str, gap_ids: set[str], lesson
         out.append(f"{where}: needs at least one exercise; a published objective is never left out")
     out += [f"{where}: {e!r} isn't an exercise id like E01" for e in o.get("exercises") or [] if not _EXERCISE.fullmatch(str(e))]
     out += [f"{where}: {c!r} isn't a capstone id like C1" for c in o.get("capstones") or [] if not _CAPSTONE.fullmatch(str(c))]
+    # extras: professional material beyond the exam bullets that relates to this objective; never counted as coverage
+    out += [f"{where}: {e!r} in extras isn't an exercise id like E01" for e in o.get("extras") or [] if not _EXERCISE.fullmatch(str(e))]
+    out += [f"{where}: {e} is in both exercises and extras" for e in set(o.get("extras") or []) & set(o.get("exercises") or [])]
     out += [f"{where}: unknown Learn lesson {m}" for m in o.get("lessons") or [] if m not in lessons]
     out += [f"{where}: unknown validator {v}" for v in o.get("validation") or [] if v not in VALIDATORS]
     out += [f"{where}: {v} checks another platform" for v in o.get("validation") or []

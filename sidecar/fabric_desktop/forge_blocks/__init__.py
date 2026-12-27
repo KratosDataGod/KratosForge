@@ -436,7 +436,7 @@ def compatibility(block_id: str) -> dict[str, dict[str, dict[str, Any]]]:
                 # A stated difference becomes "partial" only once a run there is recorded; until then the
                 # runtime stays unverified and the note says what to expect.
                 row.update(status="partial" if ran else "unverified",
-                           note=impl["partial"][rt] if ran else f"Not run on this runtime yet. Expect this: {impl['partial'][rt]}")
+                           note=impl["partial"][rt] if ran else f"Not run on this runtime yet. Expected difference: {impl['partial'][rt]}")
             elif ran:
                 row.update(status="verified", note=f"{rec.get('tests', 0)} tests passed on {rec.get('engine_version', '?')} ({rec.get('date', '?')}).")
             rows[rt] = row

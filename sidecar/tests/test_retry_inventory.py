@@ -86,6 +86,7 @@ SENT_ONCE: dict[str, str] = {
     "appstudio/providers.py:_send": "a model call the person started and waits on; a failure is shown so they can try again",
     "engines/databricks_auth.py:_m2m_token": "a sign-in; the Databricks client that asked for the token retries its own calls",
     "workloads/deliver.py:post_flow": "a write sent once; the delivery outbox decides whether to send it again",
+    "meta/lineage_push.py:_post": "a lineage event sent after a run that never holds the run up; a failure is said on the result and the next run sends again",
 }
 
 

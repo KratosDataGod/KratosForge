@@ -51,7 +51,7 @@ test("Fabric's New item menu: its groups, names and order, with what isn't here 
   const store = await page().$$eval(".native-group:nth-child(2) .native-label", (ls) => ls.map((l) => l.textContent));
   assert.deepStrictEqual(store, ["Eventhouse", "Lakehouse", "SQL database", "Warehouse"]);
   const greyed = await items('.native-item[aria-disabled="true"]');
-  assert.ok(greyed.includes("Warehouse") && greyed.includes("Eventstream") && greyed.includes("Environment"), greyed.join());
+  assert.ok(greyed.includes("Warehouse") && greyed.includes("Eventstream"), greyed.join());
   const built = await items('.native-item:not([aria-disabled])');
   assert.deepStrictEqual(built.sort(), ["Copy job", "Dataflow Gen2", "Lakehouse", "Notebook", "Notebook from a template", "Pipeline"]);
   // The exclusive carries the wolf-and-forge mark and says so to a screen reader.

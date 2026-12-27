@@ -56,7 +56,7 @@ function nativeMenu(platform, surface) {
     if (!groups.includes(g)) groups.push(g);
   }
   return groups.map((g) => ({ group: g, items: rows.filter((c) => (c.menu.length > 1 ? c.menu[0] : "") === g)
-    .sort((a, b) => a.order - b.order) }));
+    .sort((a, b) => a.order - b.order || nativeName(a).localeCompare(nativeName(b))) }));
 }
 
 // The name KratosForge shows: the platform's own, from the menu path.

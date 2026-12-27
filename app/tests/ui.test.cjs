@@ -7766,3 +7766,17 @@ test("a pop-out window never answers the main window's close", () => {
   const academy = fs.readFileSync(path.join(ui, "academy-assessments.js"), "utf8");
   assert.match(academy, /beforeClose\.push\(assessPauseOnClose\)/, "a running exam is paused on close too");
 });
+
+// Native menus (native.js): every New-menu command the inventory says KratosForge has (any state but
+// native_missing) has a handler, so the menu never draws a built command as missing; and every handler
+// names a command the inventory has.
+test("every built New-menu command in the native inventory has a handler in native.js", () => {
+  const inv = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", "sidecar", "fabric_desktop", "native_commands.json"), "utf8"));
+  const src = fs.readFileSync(path.join(ui, "native.js"), "utf8");
+  const block = src.match(/const NATIVE_HANDLERS = \{([\s\S]*?)\n\};/)[1];
+  const handlers = [...block.matchAll(/^ {2}"([a-z0-9_.]+)":/gm)].map(([, id]) => id);
+  const built = inv.commands.filter((c) => c.surface === "new_item" && c.kf.state !== "native_missing").map((c) => c.id);
+  assert.deepStrictEqual(built.filter((id) => !handlers.includes(id)), [], "built commands with no handler");
+  const ids = new Set(inv.commands.map((c) => c.id));
+  assert.deepStrictEqual(handlers.filter((id) => !ids.has(id)), [], "handlers for commands the inventory doesn't have");
+});

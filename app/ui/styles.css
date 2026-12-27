@@ -4810,7 +4810,6 @@ html[data-motion="on"] .tree-ach.earned .tree-ach-badge { filter: drop-shadow(0 
   background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; border-radius: 4px; }
 .native-item:hover { background: var(--accent-soft); }
 .native-item[aria-disabled="true"] { color: var(--muted); cursor: default; }
-.native-item[aria-disabled="true"] .native-label { text-decoration: none; opacity: .75; }
 .native-exclusive { box-shadow: inset 3px 0 0 var(--accent); }
 .native-wolf { width: 15px; height: 15px; flex: none; }
 .native-mark { border: 1px dashed var(--border-input); background: none; color: var(--muted); font-size: 11px;

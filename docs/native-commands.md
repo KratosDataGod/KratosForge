@@ -49,18 +49,18 @@ from this inventory.
   that it isn't in KratosForge yet, with a link to the platform's own page about it. Press Esc to close.
 - A command only KratosForge has carries the wolf-and-forge mark.
 
-Turn it on in Settings > Preview features > Native menus for the platform skins.
+It shows while preview features are shown (Settings > Preview features), which is the default.
 
 ## Scorecard
 
-Each number is kept apart: a greyed-out command counts as placed, never as working, and a built but
+Each number is kept apart. A greyed-out command counts as placed, never as working, and a built but
 unverified command never counts as supported. The denominator is the commands in this inventory, not
 everything the platform has.
 
 <!-- BEGIN GENERATED: native-commands -->
 | Platform | Commands inventoried | Supported (verified) | Partly | Built, not verified | Not yet (greyed out) | Needs a connection | Exclusive | Name differs | Gaps | Research: documented / inferred / hands-on |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Microsoft Fabric | 41 | 0 | 5 | 15 | 19 | 3 | 3 | 7 | 17 | 17 / 24 / 0 |
+| Microsoft Fabric | 41 | 0 | 5 | 14 | 20 | 3 | 3 | 7 | 18 | 17 / 24 / 0 |
 | Databricks | 42 | 0 | 6 | 11 | 25 | 0 | 2 | 4 | 13 | 29 / 13 / 0 |
 | Snowflake | 22 | 0 | 6 | 4 | 12 | 0 | 1 | 3 | 9 | 22 / 0 / 0 |
 

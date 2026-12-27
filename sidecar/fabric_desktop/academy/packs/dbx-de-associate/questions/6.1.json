@@ -178,7 +178,7 @@
         },
         {
           "id": "d",
-          "text": "Read the job's driver logs on the most recent cluster"
+          "text": "Read the job's driver logs on the most recent cluster that ran it"
         }
       ],
       "answer": [
@@ -228,7 +228,7 @@
       "options": [
         {
           "id": "a",
-          "text": "The Graph view in the job run details"
+          "text": "The Graph view of the tasks in the job run details"
         },
         {
           "id": "b",
@@ -271,7 +271,7 @@
         },
         {
           "id": "d",
-          "text": "The duration includes the time the job waited in the queue for the next schedule"
+          "text": "The duration also includes the time the job waited in the queue for its next scheduled trigger"
         }
       ],
       "answer": [
@@ -290,7 +290,7 @@
       "options": [
         {
           "id": "a",
-          "text": "The task succeeded but was slower than its duration warning threshold"
+          "text": "The task succeeded but was slower than the duration warning threshold set on the task"
         },
         {
           "id": "b",
@@ -321,7 +321,7 @@
       "options": [
         {
           "id": "a",
-          "text": "The matrix view of any one job, which also lists the other jobs"
+          "text": "The matrix view of any one job, which also lists the other jobs in the workspace"
         },
         {
           "id": "b",
@@ -329,7 +329,7 @@
         },
         {
           "id": "c",
-          "text": "The Jobs & Pipelines list, which shows the results of the last five runs for each job"
+          "text": "The Jobs & Pipelines list, which shows each job's last five run results"
         },
         {
           "id": "d",
@@ -387,7 +387,7 @@
         },
         {
           "id": "b",
-          "text": "The task's cluster event log, which lists each query's run time"
+          "text": "The task's cluster event log, which lists the run time of each query in the task"
         },
         {
           "id": "c",
@@ -422,11 +422,11 @@
         },
         {
           "id": "c",
-          "text": "The scheduler delayed the job, so the trigger time should move earlier"
+          "text": "The scheduler delayed the job, so the trigger time should move earlier to leave more headroom"
         },
         {
           "id": "d",
-          "text": "Compare the `silver` task's run details before and after the change, such as its source and compute"
+          "text": "Compare the `silver` task's run details before and after the jump, such as source and compute"
         }
       ],
       "answer": [

@@ -165,7 +165,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Detach and reattach the notebook, which keeps the new install and reloads it"
+          "text": "Detach and reattach the notebook, which keeps the new install and reloads it into the session"
         },
         {
           "id": "b",
@@ -196,7 +196,7 @@
       "options": [
         {
           "id": "a",
-          "text": "A Python library on the compute has a version conflict with the runtime"
+          "text": "A Python library on the compute has a version conflict with the runtime and stops the node daemon"
         },
         {
           "id": "b",
@@ -227,7 +227,7 @@
       "options": [
         {
           "id": "a",
-          "text": "The Spark container image is too large; pick a smaller runtime version"
+          "text": "The Spark container image is too large for the instance; pick a smaller runtime version"
         },
         {
           "id": "b",
@@ -262,7 +262,7 @@
         },
         {
           "id": "b",
-          "text": "An Auto-resolve button that installs every version until one works"
+          "text": "An Auto-resolve button that installs each available version of the library until one works"
         },
         {
           "id": "c",
@@ -355,7 +355,7 @@
         },
         {
           "id": "b",
-          "text": "Add more of the smaller workers, which has the same effect"
+          "text": "Add more of the smaller workers, which has the same effect as more memory per core"
         },
         {
           "id": "c",
@@ -363,7 +363,7 @@
         },
         {
           "id": "d",
-          "text": "Keep the larger worker type, or fix the specific cause such as too few shuffle partitions"
+          "text": "Keep the larger worker type, or fix the cause, such as too few shuffle partitions"
         }
       ],
       "answer": [
@@ -397,7 +397,7 @@
         },
         {
           "id": "d",
-          "text": "Replace `row_number` with a Python UDF, so rows are handled one at a time"
+          "text": "Replace `row_number` with a Python UDF, so rows are handled one at a time and never held together"
         }
       ],
       "answer": [
@@ -424,7 +424,7 @@
         },
         {
           "id": "c",
-          "text": "Too many clustering keys on a Delta table"
+          "text": "Too many clustering keys defined on a large Delta table"
         },
         {
           "id": "d",

@@ -227,11 +227,11 @@
       "options": [
         {
           "id": "a",
-          "text": "It enforces a minimum interval of 10 seconds between runs, whatever the cron expression says"
+          "text": "It enforces a minimum of 10 seconds between runs, whatever the cron expression says"
         },
         {
           "id": "b",
-          "text": "It rejects the schedule, because cron schedules must be at least one minute apart"
+          "text": "It rejects the schedule, because cron schedules on Databricks must be at least one minute apart"
         },
         {
           "id": "c",
@@ -258,15 +258,15 @@
       "options": [
         {
           "id": "a",
-          "text": "A retry policy with a longer retry interval on the first task"
+          "text": "A retry policy with a longer retry interval on the first task, so early runs fail and retry later"
         },
         {
           "id": "b",
-          "text": "Wait after last change in seconds, so the run starts only after a quiet period with no new files"
+          "text": "Wait after last change, so the run starts only after a quiet period with no new files"
         },
         {
           "id": "c",
-          "text": "A minimum interval of 10 seconds in the trigger's cron expression"
+          "text": "A minimum interval of 10 seconds in the trigger's cron expression, so runs are spaced further apart"
         },
         {
           "id": "d",
@@ -320,7 +320,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Add a wildcard such as `*.json` to the path so fewer files are listed"
+          "text": "Add a wildcard such as `*.json` to the trigger path so that fewer files are listed on each check"
         },
         {
           "id": "b",
@@ -382,7 +382,7 @@
       "options": [
         {
           "id": "a",
-          "text": "The table is a managed Delta table, and table update triggers support only external tables"
+          "text": "The table is a managed Delta table, and table update triggers support only external Delta tables"
         },
         {
           "id": "b",
@@ -390,7 +390,7 @@
         },
         {
           "id": "c",
-          "text": "The job has no retry policy, so a failed evaluation is not attempted again"
+          "text": "The job has no retry policy, so a trigger evaluation that fails once is never attempted again"
         },
         {
           "id": "d",

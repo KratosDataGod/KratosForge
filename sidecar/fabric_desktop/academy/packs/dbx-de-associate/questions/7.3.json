@@ -205,11 +205,11 @@
         },
         {
           "id": "b",
-          "text": "It must match the column's type or be castable to it, so a string like '****' doesn't fit a DECIMAL column"
+          "text": "It must match the column's type or be castable to it, so '****' can't mask a DECIMAL column"
         },
         {
           "id": "c",
-          "text": "It can be any type, because the mask replaces the column's type for masked users"
+          "text": "It can be any type, because the mask replaces the column's type for the users who are masked"
         },
         {
           "id": "d",
@@ -267,7 +267,7 @@
         },
         {
           "id": "b",
-          "text": "A view inherits a row filter only if it is created with `WITH ROW FILTER`"
+          "text": "A view inherits a row filter only if it is created with the `WITH ROW FILTER` clause on the view"
         },
         {
           "id": "c",
@@ -360,7 +360,7 @@
         },
         {
           "id": "b",
-          "text": "Look up each user's access in a mapping table with a subquery"
+          "text": "Look up each user's access in a mapping table with a correlated subquery per row"
         },
         {
           "id": "c",
@@ -388,7 +388,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Time travel works, and the filter that was active yesterday is applied"
+          "text": "Time travel works, and the filter that was active at yesterday's version is applied to the rows"
         },
         {
           "id": "b",
@@ -419,7 +419,7 @@
       "options": [
         {
           "id": "a",
-          "text": "It works, and the lookup table's own filter is skipped inside the mask"
+          "text": "It works, and the lookup table's own row filter is skipped while the mask function runs"
         },
         {
           "id": "b",

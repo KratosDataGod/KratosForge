@@ -208,7 +208,7 @@
         },
         {
           "id": "d",
-          "text": "Bundle variables are resolved at deploy time; values that change per run belong in job parameters"
+          "text": "Bundle variables are resolved at deploy time; per-run values belong in job parameters"
         }
       ],
       "answer": [
@@ -227,7 +227,7 @@
       "options": [
         {
           "id": "a",
-          "text": "A variable with `type: complex` and a mapping as its default, used as `new_cluster: ${var.my_cluster}`"
+          "text": "A variable with `type: complex` and a mapping default, used as `new_cluster: ${var.my_cluster}`"
         },
         {
           "id": "b",
@@ -293,7 +293,7 @@
         },
         {
           "id": "b",
-          "text": "`databricks bundle deploy -t prod --dry-run`"
+          "text": "`databricks bundle deploy -t prod --dry-run --debug`"
         },
         {
           "id": "c",
@@ -382,7 +382,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Resource names get a `[prod]` prefix so they don't clash with dev copies"
+          "text": "Resource names get a `[prod]` prefix so that they don't clash with each developer's dev copies"
         },
         {
           "id": "b",

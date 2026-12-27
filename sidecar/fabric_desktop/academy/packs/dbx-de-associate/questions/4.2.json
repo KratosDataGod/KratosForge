@@ -423,15 +423,15 @@
         },
         {
           "id": "b",
-          "text": "`prod`, because a job parameter takes precedence over a task parameter with the same key"
+          "text": "`prod`, because a job parameter takes precedence over a task parameter with that key"
         },
         {
           "id": "c",
-          "text": "Both values, as a list in the order job first and task second"
+          "text": "Both values, passed to the notebook as a list in the order job first and task second"
         },
         {
           "id": "d",
-          "text": "Neither, because the job fails validation when two parameters share a key"
+          "text": "Neither, because the job fails validation when a job and a task parameter share a key"
         }
       ],
       "answer": [

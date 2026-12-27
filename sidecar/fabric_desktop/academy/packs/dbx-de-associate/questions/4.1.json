@@ -304,7 +304,7 @@
         },
         {
           "id": "d",
-          "text": "The Inputs box accepts a SQL query, and each row it returns becomes one iteration"
+          "text": "The Inputs box accepts a SQL query, and each row that the query returns becomes one iteration"
         }
       ],
       "answer": [
@@ -363,7 +363,7 @@
         },
         {
           "id": "c",
-          "text": "C is Excluded too, because any excluded dependency excludes every downstream task"
+          "text": "C is Excluded too, because any excluded dependency also excludes every task downstream of it"
         },
         {
           "id": "d",
@@ -421,7 +421,7 @@
         },
         {
           "id": "b",
-          "text": "A For each task, because `outcome` selects which of its iterations to wait for"
+          "text": "A For each task, because `outcome` selects which of its nested iterations the dependent waits for"
         },
         {
           "id": "c",
@@ -448,7 +448,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Up to 3 retries after a failure, with at least 60 seconds between a failed attempt and its retry"
+          "text": "Up to 3 retries after a failure, with at least 60 seconds before each retry"
         },
         {
           "id": "b",

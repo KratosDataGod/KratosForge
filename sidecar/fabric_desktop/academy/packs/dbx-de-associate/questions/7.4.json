@@ -183,11 +183,11 @@
         },
         {
           "id": "b",
-          "text": "Masks every column tagged pii=ssn in tables of the hr catalog for all users except members of hr_admins"
+          "text": "Masks columns tagged pii=ssn in hr catalog tables for everyone except members of hr_admins"
         },
         {
           "id": "c",
-          "text": "Grants hr_admins SELECT on every column tagged pii=ssn in the hr catalog"
+          "text": "Grants hr_admins SELECT on every column tagged pii=ssn in the hr catalog and denies all others"
         },
         {
           "id": "d",
@@ -214,7 +214,7 @@
         },
         {
           "id": "b",
-          "text": "It returns all rows, because the policy applies only to users with SELECT"
+          "text": "It returns all rows, because the policy applies only to users who already hold SELECT on it"
         },
         {
           "id": "c",
@@ -241,7 +241,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Policies apply only to tables that existed when the policy was created"
+          "text": "Policies apply only to the tables that existed in the catalog when the policy was created"
         },
         {
           "id": "b",
@@ -401,7 +401,7 @@
         },
         {
           "id": "b",
-          "text": "Renaming only, because moving it needs a metastore admin"
+          "text": "Renaming only, because moving it to another securable needs a metastore admin"
         },
         {
           "id": "c",

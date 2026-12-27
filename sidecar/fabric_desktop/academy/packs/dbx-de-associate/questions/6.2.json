@@ -207,11 +207,11 @@
         },
         {
           "id": "c",
-          "text": "The task failed to start because its cluster was not available"
+          "text": "The task failed to start because its cluster was not available when the upstream tasks finished"
         },
         {
           "id": "d",
-          "text": "Nothing is wrong: the task's condition was not met, so it was skipped as expected"
+          "text": "Nothing is wrong: the condition was not met, so the task was skipped"
         }
       ],
       "answer": [
@@ -262,11 +262,11 @@
       "options": [
         {
           "id": "a",
-          "text": "Write with overwrite or merge instead of append, because repairs rerun tasks from the beginning"
+          "text": "Write with overwrite or merge instead of append, since repairs rerun tasks from the start"
         },
         {
           "id": "b",
-          "text": "Repair only the downstream tasks, so the failed task does not run again"
+          "text": "Repair only the downstream tasks, so that the failed task does not run again and append twice"
         },
         {
           "id": "c",
@@ -363,11 +363,11 @@
         },
         {
           "id": "c",
-          "text": "Open the Graph view, which draws each iteration as its own node"
+          "text": "Open the Graph view, which draws each of the 200 iterations as its own node with a status"
         },
         {
           "id": "d",
-          "text": "Open the For each task's table of iterations and use the Only failed iterations filter"
+          "text": "Open the For each task's iteration table and filter to Only failed iterations"
         }
       ],
       "answer": [
@@ -417,7 +417,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Repair run on the last failed run, which also resets the backoff"
+          "text": "Repair run on the last failed run, which also resets the backoff and starts the job right away"
         },
         {
           "id": "b",

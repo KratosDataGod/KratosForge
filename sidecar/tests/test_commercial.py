@@ -228,6 +228,9 @@ def test_expired_licence_falls_back_to_community_and_summary_has_no_secrets():
     offline = lic.summary(lic.Licence("team", last_validated=NOW - days(40)), NOW)
     assert offline["state"] == "grace" and offline["reconnect"] is True
     assert offline["grace_ends"].startswith("2026-12-31")
+    active = lic.summary(lic.Licence("team", last_validated=NOW - days(5)), NOW)
+    assert active["state"] == "active" and active["offline_until"] == (NOW + days(25)).isoformat()
+    assert "offline_until" not in offline and "offline_until" not in lic.summary(lic.Licence("team"), NOW)
 
 
 def test_licences_differing_only_in_validation_are_different():

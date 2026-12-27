@@ -53,6 +53,11 @@ test("View as switches between editions and plans and changes nothing", { skip }
     assert.ok(options.includes(name), options.join("|"));
   }
   assert.match(await box().textContent(), /It changes nothing you can use\. \d+ of \d+ capabilities are in Community\./);
+  await pick.focus();
+  await page().keyboard.press("ArrowDown");  // the keyboard way: each step redraws the tab
+  await box().getByText(/capabilities are in Academy Plus\./).waitFor();
+  assert.strictEqual(await page().evaluate(() => document.activeElement.id), "editions-view-as", "focus stays on View as");
+  await page().waitForFunction(() => /capabilities are in Academy Plus/.test(document.getElementById("announce").textContent));
   await pick.selectOption("enterprise");
   await box().getByText(/capabilities are in Enterprise\./).waitFor();
   const call = app.calls.find((c) => c.method === "commercial_view_as" && c.params.target === "enterprise");
@@ -74,6 +79,7 @@ test("Compare lists what an edition adds over another, with proposed prices", { 
   assert.match(await box().textContent(), /Central savings tracking/);
   await box().getByLabel("From", { exact: true }).selectOption("enterprise");
   await box().getByText("Team adds nothing over Enterprise.").waitFor();
+  assert.strictEqual(await page().evaluate(() => document.activeElement.id), "editions-from", "focus stays on From");
 });
 
 
@@ -100,6 +106,10 @@ test("License: order numbers are checked and say the service isn't set up yet", 
   await license().getByLabel("Order number").fill("12345");
   await license().getByRole("button", { name: "Get license" }).click();
   await license().getByText("That isn't an order number").waitFor();
+  const input = license().getByLabel("Order number");
+  assert.strictEqual(await input.getAttribute("aria-invalid"), "true");
+  assert.strictEqual(await input.getAttribute("aria-describedby"), "license-msg");
+  assert.strictEqual(await page().evaluate(() => document.activeElement.id), "license-order", "focus goes back to the order number");
   await license().getByLabel("Order number").fill("txn_" + "a".repeat(26));
   await license().getByRole("button", { name: "Get license" }).click();
   await license().getByText("Order numbers don't work yet").waitFor();
@@ -119,7 +129,11 @@ test("License: a kept license shows its details, a reconnect reminder, and plain
   assert.match(text, /Connect to the internet to renew your license check/);
   assert.match(text, /Order number.*txn_01hvcc93znj3mpqt1tenkjb04y/);
   assert.match(text, /Individual, 1 seat/);
-  await license().getByRole("button", { name: "Remove license" }).waitFor();
+  assert.match(text, /Works offline until.*Feb 26, 2027, with reminders/);
+  await license().getByRole("button", { name: "Remove license" }).click();
+  const dialog = page().getByRole("dialog");
+  assert.match(await dialog.textContent(), /Remove this license\?.*KratosForge goes back to Community/);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
   assert.ok(!/Open a license file/.test(text), "a kept license doesn't offer the add form");
   assert.deepStrictEqual(await axeFindings(page(), "#license-card"), []);
 });

@@ -19,7 +19,9 @@ const FAMILY_TEXT = {
   marketplace: "Marketplace", partner: "Partner Program",
 };
 
-async function renderEditionsTab(box) {
+// after: what to do once the tab is drawn again, so keyboard and screen reader users keep their place:
+// { focus: element id, say: id of an element whose text is announced }.
+async function renderEditionsTab(box, after = null) {
   if (!box.childElementCount) box.replaceChildren(loading());
   const status = await rpc("commercial_status").catch((err) => ({ error: friendlyError(err).text }));
   if (!box.isConnected) return;
@@ -30,11 +32,14 @@ async function renderEditionsTab(box) {
   const targets = status.view_targets || [];
   const names = Object.fromEntries(targets.map((t) => [t.id, t.name]));
   if (!editionsView.target || !names[editionsView.target]) editionsView.target = status.licence.edition;
-  const refresh = () => renderEditionsTab(box);
+  const refresh = (next) => renderEditionsTab(box, next);
   const cards = [editionsMineCard(status, names), editionsLicenseCard(status, names, refresh), await editionsViewAsCard(targets, refresh),
     await editionsCompareCard(targets.filter((t) => t.kind === "edition"), refresh)];
   if (status.mode === "development") cards.push(await editionsMatrixCard());
-  if (box.isConnected) box.replaceChildren(...cards.filter(Boolean));
+  if (!box.isConnected) return;
+  box.replaceChildren(...cards.filter(Boolean));
+  if (after && after.focus) { const el = document.getElementById(after.focus); if (el) el.focus(); }
+  if (after && after.say) { const el = document.getElementById(after.say); if (el) announce(el.textContent); }
 }
 
 function editionsMineCard(status, names) {
@@ -66,15 +71,16 @@ function editionsMineCard(status, names) {
 const LICENSE_RESULT = {
   ok: ["ok", "License added", (s, names) => `${names[s.licence.edition] || s.licence.edition} is active${s.licence.ends ? ` until ${dateText(s.licence.ends)}` : ""}.`],
   checked: ["ok", "License checked", (s, names) => `${names[s.licence.edition] || s.licence.edition} is active${s.licence.ends ? ` until ${dateText(s.licence.ends)}` : ""}.`],
-  untrusted_key: ["bad", "This license wasn't issued by KratosForge", () => "Check you opened the right file. Licenses come from KratosForge's reseller, Paddle."],
+  untrusted_key: ["bad", "This license wasn't issued by KratosForge", () => "Open the license file from your KratosForge receipt email, or use your order number instead."],
   bad_signature: ["bad", "This license file has been changed and can't be used", () => "Open the original file from your email, or use your order number instead."],
   malformed: ["bad", "This isn't a KratosForge license file", () => "Open the license file from your purchase email. It is a small .json file."],
   unknown_format: ["bad", "This isn't a KratosForge license file", () => "Open the license file from your purchase email. It is a small .json file."],
   bad_payload: ["bad", "This license file can't be used", () => "It was issued for something this version of KratosForge doesn't know. Update KratosForge, then try again."],
-  clock_rollback: ["bad", "Your PC's date and time look wrong", () => "The clock is behind the time on your license. Set the date and time automatically in Windows Settings, then try again."],
+  clock_rollback: ["bad", "Your PC's date and time look wrong", () => "Your PC's date is earlier than your license's last check. Turn on Set time automatically in Windows Settings > Time & language, then try again."],
   bad_order: ["bad", "That isn't an order number", () => "Order numbers start with txn_ and are on your receipt email."],
+  order_not_found: ["bad", "That order number wasn't found", () => "Check it against your receipt email. A new order can take a minute to appear, so try again shortly."],
   service_unavailable: ["warn", "Order numbers don't work yet", () => "KratosForge's license service isn't set up yet. Open the license file from your email instead."],
-  removed: ["ok", "License removed", () => "KratosForge is back to Community. Your notebooks, projects and data are not touched."],
+  removed: ["ok", "License removed", () => "KratosForge is back to Community. Your notebooks, projects and data aren't touched."],
 };
 
 function editionsLicenseMessage(status, names) {
@@ -87,57 +93,68 @@ function editionsLicenseMessage(status, names) {
   } else if (lic.state === "grace") {
     [kind, title, text] = lic.reconnect
       ? ["warn", "Connect to the internet to renew your license check", `Everything keeps working until ${dateText(lic.grace_ends)}. KratosForge renews the check by itself the next time this PC is online.`]
-      : ["warn", "Your license has ended", `Everything keeps working until ${dateText(lic.grace_ends)}. Renew to keep ${names[lic.edition] || lic.edition}.`];
+      : ["warn", "Your license has ended", `Everything keeps working until ${dateText(lic.grace_ends)}. To keep ${names[lic.edition] || lic.edition}, renew from your receipt email.`];
   } else if (lic.state === "expired" && status.licence_kept) {
-    [kind, title, text] = ["warn", "Your license has ended", "KratosForge is back to Community. Your work is all still here. Renew to get your edition back."];
+    [kind, title, text] = ["warn", "Your license has ended", `KratosForge is back to Community. Your work is all still here. To get ${names[lic.edition] || "your edition"} back, renew from your receipt email.`];
   } else if (lic.state === "revoked") {
-    [kind, title, text] = ["warn", "This license was refunded", "KratosForge is back to Community. If that is a mistake, contact support with your order number."];
+    [kind, title, text] = ["warn", "This license was refunded", "KratosForge is back to Community. If that's a mistake, contact support with your order number."];
   } else return null;
-  return h("div", { class: `license-msg ${kind}`, role: kind === "bad" ? "alert" : "status" }, h("b", {}, title), " ", text);
+  return h("div", { class: `license-msg ${kind}`, id: "license-msg", role: kind === "bad" ? "alert" : "status" }, h("b", {}, title), " ", text);
 }
 
 function editionsLicenseCard(status, names, refresh) {
   const lic = status.licence || {};
   const kept = status.licence_kept && status.licence_result === "ok";
+  // After a result, focus goes where the person carries on: the License heading when the license
+  // changed, the order number when it was the order that failed, otherwise back to Open license file.
   const act = async (method, params) => {
     const res = await attempt(() => rpc(method, params), "License not checked");
-    if (res) { editionsView.licenseResult = method === "commercial_licence_check" && res.result === "ok" ? { ...res, result: "checked" } : res; refresh(); }
+    if (!res) return;
+    editionsView.licenseResult = method === "commercial_licence_check" && res.result === "ok" ? { ...res, result: "checked" } : res;
+    const changed = ["ok", "removed"].includes(res.result) || method === "commercial_licence_check";
+    const focus = changed ? "license-heading" : method === "commercial_licence_order" ? "license-order" : "license-open";
+    refresh({ focus, say: "license-msg" });
   };
   const file = h("input", { type: "file", id: "license-file", accept: ".json,application/json", hidden: true, "aria-label": "License file",
     onchange: async (e) => {
       const f = e.target.files[0];
       if (!f) return;
-      if (f.size > 64 * 1024) { editionsView.licenseResult = { result: "malformed" }; refresh(); return; }
+      if (f.size > 64 * 1024) { editionsView.licenseResult = { result: "malformed" }; refresh({ focus: "license-open", say: "license-msg" }); return; }
       act("commercial_licence_add", { content: await f.text() });
     } });
-  const order = h("input", { id: "license-order", autocomplete: "off", spellcheck: false, placeholder: "txn_01h..." });
+  const badOrder = ["bad_order", "order_not_found"].includes((editionsView.licenseResult || {}).result);
+  const order = h("input", { id: "license-order", autocomplete: "off", spellcheck: false, placeholder: "txn_01h...",
+    "aria-invalid": badOrder ? "true" : null, "aria-describedby": badOrder ? "license-msg" : null });
   const add = h("div", { class: "license-ways" },
     h("div", { class: "license-way" }, h("b", {}, "Open a license file"),
       h("p", { class: "muted-text small" }, "Works without an internet connection, for offline and locked-down PCs."),
-      file, btn("Open license file...", null, () => file.click(), "tool primary")),
+      file, btn("Open license file…", null, () => file.click(), "tool primary", { id: "license-open" })),
     h("div", { class: "license-way" }, h("b", {}, "Use my order number"),
       h("p", { class: "muted-text small" }, "Gets your license from KratosForge's license service."),
       h("label", { for: "license-order", class: "muted-text small" }, "Order number"),
       h("div", { class: "row wrap" }, order, btn("Get license", null, () => act("commercial_licence_order", { order_ref: order.value.trim() })))));
   const details = kept ? h("dl", { class: "license-details" },
     [["Edition", names[lic.edition] || lic.edition], ["Type", `${lic.kind === "organization" ? "Organization" : "Individual"}, ${lic.seats} seat${lic.seats === 1 ? "" : "s"}`],
-      ["Order number", status.licence_order_ref || "—"], ["Ends", lic.perpetual ? "Doesn't end" : dateText(lic.ends)],
-      ["Last checked", status.licence_checked ? dateTimeText(status.licence_checked) : "—"]]
+      ["Order number", status.licence_order_ref || "Not applicable"], ["Ends", lic.perpetual ? "Doesn't end" : dateText(lic.ends)],
+      ["Works offline until", lic.grace_ends ? `${dateText(lic.grace_ends)}, with reminders` : lic.offline_until ? dateText(lic.offline_until) : "Not applicable"],
+      ["Last checked", status.licence_checked ? dateTimeText(status.licence_checked) : "Not applicable"]]
       .flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)])) : null;
   return h("section", { class: "card pad", id: "license-card" },
-    h("div", { class: "row" }, h("h2", {}, "License"), previewTag()),
+    h("div", { class: "row" }, h("h2", { id: "license-heading", tabindex: "-1" }, "License"), previewTag()),
     editionsLicenseMessage(status, names),
     kept ? [details, h("div", { class: "row wrap" },
       btn("Check now", null, () => act("commercial_licence_check", {})),
-      btn("Remove license", null, () => act("commercial_licence_remove", {}))),
-    h("p", { class: "muted-text small" }, "Removing a license returns you to Community. Your notebooks, projects and data are not touched.")]
+      btn("Remove license", null, async () => {
+        if (await confirmDialog("Remove this license?", "KratosForge goes back to Community. Your work isn't touched.", "Remove", { danger: true })) act("commercial_licence_remove", {});
+      })),
+    h("p", { class: "muted-text small" }, "Removing a license returns you to Community. Your notebooks, projects and data aren't touched.")]
       : [h("p", { class: "muted-text small" }, "After you buy, you get a license file by email and an order number. Either one works. A license never changes your Fabric, Databricks or Snowflake permissions."), add],
     h("p", { class: "muted-text small" }, "KratosForge checks the license on this PC. Offline, a license keeps working for 30 days from the last check, then 30 more days with a reminder. A license check never stops a notebook, pipeline or job that is running, and if a license ends nothing you made is deleted or locked."));
 }
 
 async function editionsViewAsCard(targets, refresh) {
   const option = (t) => h("option", { value: t.id, selected: t.id === editionsView.target ? true : null }, t.name);
-  const pick = h("select", { id: "editions-view-as", onchange: (e) => { editionsView.target = e.target.value; refresh(); } },
+  const pick = h("select", { id: "editions-view-as", onchange: (e) => { editionsView.target = e.target.value; refresh({ focus: "editions-view-as", say: "editions-view-as-count" }); } },
     h("optgroup", { label: "Editions" }, targets.filter((t) => t.kind === "edition").map(option)),
     h("optgroup", { label: "Plans and license types" }, targets.filter((t) => t.kind !== "edition").map(option)));
   const head = h("div", { class: "row wrap" }, h("h2", { class: "grow" }, "View as"),
@@ -149,7 +166,7 @@ async function editionsViewAsCard(targets, refresh) {
   for (const f of built) (byFamily[f.family] = byFamily[f.family] || []).push(f);
   const who = view.plan ? view.plan.name : view.edition.name;
   return h("section", { class: "card pad" }, head,
-    h("p", { class: "muted-text small" }, `${view.note} ${view.counts.included} of ${built.length} capabilities are in ${who}.`
+    h("p", { class: "muted-text small", id: "editions-view-as-count" }, `${view.note} ${view.counts.included} of ${built.length} capabilities are in ${who}.`
       + (view.attributes.includes("founding_forger") ? " Includes Founding Forger membership." : "")),
     Object.entries(byFamily).map(([family, items]) => h("details", { class: "edition-family", open: family === "professional" ? true : null },
       h("summary", {}, `${FAMILY_TEXT[family] || family} (${items.filter((f) => f.included).length} of ${items.length})`),
@@ -169,7 +186,7 @@ function editionPrice(e) {
 
 async function editionsCompareCard(editions, refresh) {
   const select = (key) => h("select", { id: `editions-${key}`,
-    onchange: (e) => { editionsView[key] = e.target.value; refresh(); } },
+    onchange: (e) => { editionsView[key] = e.target.value; refresh({ focus: `editions-${key}` }); } },
   editions.map((t) => h("option", { value: t.id, selected: t.id === editionsView[key] ? true : null }, t.name)));
   const out = await rpc("commercial_compare", { current: editionsView.from, other: editionsView.to }).catch((err) => ({ error: friendlyError(err).text }));
   let body;

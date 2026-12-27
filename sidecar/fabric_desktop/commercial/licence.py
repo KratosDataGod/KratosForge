@@ -90,6 +90,8 @@ def summary(licence: Licence | None, now: dt.datetime) -> dict[str, Any]:
                     "ends": _utc(licence.ends).isoformat() if licence.ends else None,
                     "perpetual": licence.ends is None})
         lapse = _lapse(licence)
+        if current in ("active", "trial") and licence.last_validated is not None:
+            out["offline_until"] = (_utc(licence.last_validated) + dt.timedelta(days=OFFLINE_DAYS)).isoformat()
         if current == "grace" and lapse is not None:
             out["grace_ends"] = (lapse + dt.timedelta(days=max(0, licence.grace_days))).isoformat()
             out["reconnect"] = licence.ends is None or lapse < _utc(licence.ends)

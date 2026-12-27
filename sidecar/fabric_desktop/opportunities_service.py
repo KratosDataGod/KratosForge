@@ -153,7 +153,11 @@ class OpportunitiesMixin:
             except (OSError, ValueError) as exc:
                 _log.info("A best practices check kept on this PC couldn't be read (%s): %s", path.name, describe(exc))
                 continue
-            if isinstance(got, dict) and str(got.get("workspace_id") or "").lower() in workspace_ids:
+            if not isinstance(got, dict):
+                continue
+            if not got.get("workspace_id") and len(path.stem) == 72:  # kept before checks said whose they are:
+                got = got | {"workspace_id": path.stem[:36], "model_id": path.stem[36:]}  # the name is both ids
+            if str(got.get("workspace_id") or "").lower() in workspace_ids:
                 out.append(got)
         return out
 

@@ -9,6 +9,7 @@ much faster the model refreshes or answers after a fix isn't measured.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from . import model
@@ -18,13 +19,15 @@ NO_CLAIM = {"basis": "model", "note": ("No run time or capacity is claimed: how 
                                        "and answers queries after the fix isn't measured.")}
 SEVERITIES = ("Error", "Warning")
 SHOWN = 10  # findings listed per model; the rest are counted
+# The kept file can be edited by anyone on this PC, and its ids become a link to Fabric: only Fabric ids pass.
+_GUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 
 
 def from_bpa(records: list[Any] | None) -> list[dict[str, Any]]:
     """One opportunity per model whose last check found Performance rules at Error or Warning."""
     out = []
     for r in records or []:
-        if not isinstance(r, dict) or not r.get("model_id") or not isinstance(r.get("findings"), list):
+        if not usable(r):
             continue
         found = [f for f in r["findings"] if isinstance(f, dict) and f.get("category") == "Performance"
                  and f.get("severity") in SEVERITIES]
@@ -33,19 +36,32 @@ def from_bpa(records: list[Any] | None) -> list[dict[str, Any]]:
     return out
 
 
+def usable(r: Any) -> bool:
+    """Whether a kept check can be read: its findings, and the Fabric ids of its workspace and model."""
+    return (isinstance(r, dict) and isinstance(r.get("findings"), list)
+            and all(isinstance(r.get(k), str) and bool(_GUID.fullmatch(r[k])) for k in ("model_id", "workspace_id")))
+
+
 def _model(r: dict[str, Any], found: list[dict[str, Any]]) -> dict[str, Any]:
-    name = str(r.get("model") or "the model")
+    name = _cap(r.get("model")) or f"Model {r['model_id'][:8]}"  # a check kept before it named its model
     when = f" on {r['checked_at']}" if r.get("checked_at") else ""
     errors = sum(1 for f in found if f.get("severity") == "Error")
-    ev = [model.evidence("bpa_performance", f"{f.get('severity')}: {f.get('rule')} ({f.get('object_type')} "
-                         f"{f.get('object')}). {f.get('description') or ''}".strip(), SOURCE + when,
-                         rule=f.get("rule"), severity=f.get("severity"), object=f.get("object"), url=f.get("url") or None)
+    ev = [model.evidence("bpa_performance", f"{f.get('severity')}: {_cap(f.get('rule'))} ({_cap(f.get('object_type'))} "
+                         f"{_cap(f.get('object'))}). {_cap(f.get('description'))}".strip(), SOURCE + when,
+                         rule=_cap(f.get("rule")), severity=f.get("severity"), object=_cap(f.get("object")),
+                         url=_https(f.get("url")))
           for f in found[:SHOWN]]
     if len(found) > SHOWN:
         left = len(found) - SHOWN
         ev.append(model.evidence("more_findings", ("1 more finding wasn't listed" if left == 1 else
                                                    f"{left} more findings weren't listed")
                                  + f", because only the first {SHOWN} are.", SOURCE + when, left=left))
+    skipped = r.get("not_evaluated")
+    if isinstance(skipped, list) and skipped:
+        n = len(skipped)
+        ev.append(model.evidence("not_evaluated", (f"{n} rule couldn't check every object" if n == 1 else
+                                                   f"{n} rules couldn't check every object")
+                                 + ", so this list may be incomplete.", SOURCE + when, rules=n))
     item = {"workspace_id": r.get("workspace_id"), "item_id": r["model_id"], "type": "SemanticModel", "name": name}
     many = len(found) > 1
     return model.make(
@@ -66,3 +82,16 @@ def _model(r: dict[str, Any], found: list[dict[str, Any]]) -> dict[str, Any]:
         source="model check bridge (OE-023)",
         next_step={"kind": "inspect", "label": "Open the semantic model", "items": [item]},
         affects=[], impact=NO_CLAIM, key=[r["model_id"]])
+
+
+def _https(url: Any) -> str | None:
+    """A rule's help link, only when it's https (the file it comes from isn't trusted)."""
+    return url[:TEXT_MAX] if isinstance(url, str) and url.lower().startswith("https://") else None
+
+
+TEXT_MAX = 500  # characters of a rule, object or description kept: any workspace contributor can write the results file
+
+
+def _cap(text: Any) -> str:
+    return str(text or "")[:TEXT_MAX]
+

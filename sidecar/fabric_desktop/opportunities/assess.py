@@ -136,7 +136,7 @@ def assess(sources: list[dict[str, Any]], *, usage_imports: list[dict[str, Any]]
             o["fixture"] = True
     coverage = _coverage(workloads, len(usage))
     coverage["xray_scanned"] = (xray or {}).get("scanned")  # which X-ray scan's findings are included, if any
-    coverage["models_checked"] = sum(1 for m in models or [] if isinstance(m, dict))  # best practices checks read
+    coverage["models_checked"] = sum(1 for m in models or [] if model_bridge.usable(m))  # best practices checks read
     if inspect is not None:
         for w in workloads:
             w["inspected"] = inspect(w)

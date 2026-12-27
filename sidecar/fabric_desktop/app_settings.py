@@ -129,6 +129,8 @@ Keys:
                      change still needs its own confirm)
     wh_monitoring_views  the Warehouse page's Monitoring tab: false stops the app creating monitoring
                      views (KQL querysets) in Fabric; reading monitoring still works (default true)
+    sql_platform_remember  the SQL page on a Databricks or Snowflake warehouse: false takes away
+                     "Don't ask again", so every run there asks first (default true; policy only)
     wh_monitoring_auto  the workspaces whose warehouses get monitoring views without asking again,
                      by workspace id; the person adds one when they tick it on the build confirm
     wh_open_in       what opening a warehouse or SQL analytics endpoint by its name does: "kratosforge"
@@ -229,6 +231,10 @@ USER_KEYS += (*SQL_RANGES, "sql_temp_dir", "sql_warehouse_writes")
 DEFAULTS.update({"wh_monitoring_views": True, "wh_monitoring_auto": []})
 TYPES.update({"wh_monitoring_views": bool, "wh_monitoring_auto": list})
 USER_KEYS += ("wh_monitoring_views", "wh_monitoring_auto")
+# The SQL page on a Databricks or Snowflake warehouse (WR-1091): false takes away "Don't ask again", so every
+# run there asks first. Policy only.
+DEFAULTS["sql_platform_remember"] = True
+TYPES["sql_platform_remember"] = bool
 # Sending lineage to a catalog (meta/lineage_push.py, WR-695): IT's off switch, and the catalog hosts the person
 # said yes to on this PC. The project only names the address; this PC decides whether it may be reached.
 DEFAULTS.update({"allow_lineage_send": True, "lineage_hosts": []})
@@ -355,7 +361,7 @@ NO_TENANT = "00000000-0000-0000-0000-000000000000"
 # be read. Updates (auto_update, channel) are enforced by the shell, which reads the file itself.
 RESTRICTED: dict[str, Any] = {"allow_fabric_runs": False, "allowed_tenants": [NO_TENANT], "show_preview": False,
                               "telemetry": False, "sql_warehouse_writes": False,
-                              "wh_monitoring_views": False,
+                              "wh_monitoring_views": False, "sql_platform_remember": False,
                               "allow_dbconnect_install": False, "allow_snowpark_install": False,
                               "platform_presence": False,
                               "allow_replay_samples": False, "allow_optimize_lakehouse": False,

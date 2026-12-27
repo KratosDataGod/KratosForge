@@ -349,6 +349,24 @@ class PipelineRun:
         self._changed()
         return self
 
+    def end_on_error(self, exc: BaseException) -> None:
+        """End a run that ``run`` left by raising (not RunRefused): failed, stop reason error, with
+        its end time and a problem saying why, then saved like any other end. An activity still running
+        fails with it, and one still queued is cancelled (it never starts). A run that had already
+        reached its own end (cancelled, say) keeps it and only gets the problem."""
+        with self._lock:
+            if self.state not in FINAL:
+                self.state, self.stop_reason = "failed", "error"
+                self.ended = _now()
+                self.seconds = round(time.monotonic() - self._t0, 3) if self._t0 else 0.0
+            for rec in self.records:
+                if rec["state"] in ("running", "pending"):
+                    end = "failed" if rec["state"] == "running" else "cancelled"
+                    rec["state"], rec["status"] = end, FABRIC_STATUS[end]
+                    rec["ended"] = rec["ended"] or self.ended or _now()
+            self.problems.append(_problem("run_error", f"The run stopped on an unexpected error: {describe(exc)}"))
+        self._changed()
+
     def _join_detached(self) -> None:
         """Wait for the child runs that nothing waited on (a detached child may start more)."""
         while self._detached:

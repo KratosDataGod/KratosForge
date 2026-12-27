@@ -117,7 +117,7 @@ function proveRunning(nb) {
 function proveToggle(nb) {
   const on = proveOpen(nb);
   return preview("prove", btn("Prove", "shield", () => (on ? closeProve(nb) : openProve(nb)), `tool${on ? " toggled" : ""}`,
-    { "aria-pressed": String(on), title: "Run this notebook on this PC and in Fabric from the same inputs, and check the results match" }));
+    { "aria-pressed": String(on), "data-prove-toggle": "", title: "Run this notebook on this PC and in Fabric from the same inputs, and check the results match" }));
 }
 
 async function openProve(nb) {
@@ -125,6 +125,9 @@ async function openProve(nb) {
   if (nb.validate?.open) nb.validate.open = false;  // one panel beside the cells at a time
   if (nb.runs?.open) nb.runs.open = false;
   renderNotebook();
+  // The notebook is drawn afresh, so focus would fall to the page: it goes to the pane, which is read by
+  // its name (Prove this notebook) and keeps focus while its content is redrawn (drawProve).
+  document.querySelector(".provepane")?.focus();
   if (!proveRunning(nb)) await refreshProveCheck(nb);
 }
 
@@ -134,6 +137,7 @@ function closeProve(nb) {
   }
   nb.prove.open = false;
   renderNotebook();
+  document.querySelector("[data-prove-toggle]")?.focus();  // back to the button that opened it
 }
 
 async function refreshProveCheck(nb) {
@@ -221,7 +225,7 @@ async function cancelProof(nb) {
 
 function provePanel(nb) {
   if (!proveOpen(nb)) return null;
-  return h("aside", { class: "provepane", "aria-label": "Prove this notebook" }, proveContent(nb));
+  return h("aside", { class: "provepane", "aria-label": "Prove this notebook", tabindex: "-1" }, proveContent(nb));
 }
 
 function drawProve(nb) {

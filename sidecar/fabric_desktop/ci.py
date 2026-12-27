@@ -14,10 +14,18 @@ prints one report a pipeline can gate a pull request on:
 ``--part policy`` and ``--part code`` run one part each, for two separate required jobs: a child process can still
 end its parent on some runners, so only a separate job keeps the policy result out of the code's reach.
 
-Everything here reads files on the runner only. Nothing signs in, and nothing calls the platform, Fabric or
-OneLake: the deploy plan is from the files, so what the target workspace already holds is not compared and a
-finding that needs the workspace's items says so instead of failing. The code part runs the pull request's
+By default everything here reads files on the runner only. Nothing signs in, and nothing calls the platform,
+Fabric or OneLake: the deploy plan is from the files, so what the target workspace already holds is not compared
+and a finding that needs the workspace's items says so instead of failing. The code part runs the pull request's
 code: give the job no secrets.
+
+``--compare-workspace`` (stage 2) also compares the deploy plan with the target workspace, signed in as the
+**pipeline's own identity**: the token comes from the Azure CLI that the pipeline already signed in (GitHub's
+``azure/login`` with OIDC, or an Azure DevOps ``AzureCLI@2`` task with workload identity federation), is held in
+memory for this run and never written or printed. KratosForge registers no app and keeps no secret.
+``items`` lists the workspace's items (new, already there, only in the workspace); ``definitions`` also reads
+each matching item's definition (changed or same). The Fabric client it uses can only send reads: GET, and POST to
+an item's getDefinition; anything else is refused before it leaves the runner.
 
 The report's ``status`` is ``passed``, ``failed`` or ``refused`` (it couldn't check), and so is each check's.
 ``exit_code`` maps them to 0, 1 and 2; any refused check makes the whole run refused, so a broken setup never
@@ -30,13 +38,18 @@ import datetime as dt
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import time
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
+from urllib.parse import urlsplit
+
+if TYPE_CHECKING:
+    import requests
 
 REPORT_VERSION = 1
 MAX_MESSAGE = 2000  # characters of one finding's text in the report
@@ -47,6 +60,119 @@ _GUID = re.compile(r"[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}")
 
 # Deploy plan findings that need the target workspace's items, which a plan from files doesn't read.
 _NEEDS_WORKSPACE = {"dep.missing"}
+
+COMPARE_MODES = ("items", "definitions")
+FABRIC_RESOURCE = "https://api.fabric.microsoft.com"
+AZ_SECONDS = 120.0  # wall clock: az asks Entra for a token over the network
+_FABRIC_API_HOST = "api.fabric.microsoft.com"
+_READ_HOSTS = ("fabric.microsoft.com", "powerbi.com", "analysis.windows.net")  # where Fabric's operations point
+_GET_DEFINITION = re.compile(r"/v1/workspaces/[0-9a-fA-F-]{36}/items/[0-9a-fA-F-]{36}/getDefinition")
+_TOKEN = re.compile(r"[A-Za-z0-9._~+/=-]+")
+
+
+class SignInError(RuntimeError):
+    """The pipeline's identity couldn't get a Fabric token."""
+
+
+class WriteRefused(RuntimeError):
+    """Something tried to send a request that isn't a read. ci check never writes to Fabric."""
+
+
+def pipeline_token(run: Callable[..., Any] = subprocess.run, which: Callable[[str], str | None] = shutil.which) -> str:
+    """A Fabric token for the identity the pipeline signed the Azure CLI in as. It is returned, never written
+    or printed; az's own sign-in belongs to the pipeline, not to KratosForge."""
+    az = which("az")
+    if not az:
+        raise SignInError("The Azure CLI (az) isn't on this runner, so the pipeline's identity can't be used. Sign "
+                          "the job in first, with azure/login (GitHub Actions) or an AzureCLI@2 task (Azure DevOps): "
+                          "see docs/ci.md.")
+    try:
+        done = run([az, "account", "get-access-token", "--resource", FABRIC_RESOURCE, "--query", "accessToken",
+                    "--output", "tsv"], capture_output=True, text=True, timeout=AZ_SECONDS,
+                   stdin=subprocess.DEVNULL, check=False)
+    except subprocess.TimeoutExpired:
+        raise SignInError(f"az didn't give a Fabric token within {AZ_SECONDS:.0f} seconds. Run the job again; if it "
+                          "keeps happening, check the runner can reach login.microsoftonline.com.") from None
+    except OSError as exc:
+        raise SignInError(f"az couldn't be started ({exc.strerror or exc}).") from None
+    token = (done.stdout or "").strip()
+    if done.returncode or not _TOKEN.fullmatch(token):
+        last = next((ln for ln in reversed((done.stderr or "").splitlines()) if ln.strip()), "no message")
+        raise SignInError(f"az couldn't get a Fabric token for the pipeline's identity (exit {done.returncode}): "
+                          f"{_clip(last)[:500]}. Check the job signs in with azure/login or AzureCLI@2 before this "
+                          "step, and that the tenant lets service principals use Fabric APIs.")
+    return token
+
+
+class ReadOnlyFabric:
+    """A requests session for ``FabricClient`` that only sends reads: GET to Fabric's hosts, and POST to an
+    item's getDefinition on Fabric's API with no body. Anything else raises before it is sent."""
+
+    def __init__(self, inner: Any):
+        self._inner = inner
+
+    def request(self, method: str, url: str, **kwargs: Any) -> Any:
+        parts = urlsplit(url)
+        verb, host = method.upper(), (parts.hostname or "").lower()
+        fabric = parts.scheme == "https" and any(host == d or host.endswith("." + d) for d in _READ_HOSTS)
+        if fabric and verb == "GET":
+            return self._inner.request(method, url, **kwargs)
+        if (verb == "POST" and parts.scheme == "https" and host == _FABRIC_API_HOST and not parts.query
+                and _GET_DEFINITION.fullmatch(parts.path) and kwargs.get("json") is None and kwargs.get("data") is None):
+            return self._inner.request(method, url, **kwargs)
+        raise WriteRefused(f"ci check only reads from Fabric, so it didn't send {verb} {host}{parts.path[:200]}.")
+
+
+def fabric_reader(token: Callable[[], str] = pipeline_token, session: Any = None) -> Any:
+    """A Fabric client, signed in as the pipeline's identity, that can only read. The token is asked for once,
+    when the first request goes, and again only if Fabric refuses it."""
+    from . import http_session
+    from .fabric_api import FabricClient
+
+    held: list[str] = []
+
+    def first() -> str:
+        if not held:
+            held.append(token())
+        return held[0]
+
+    def fresh() -> str:
+        held[:] = [token()]
+        return held[0]
+
+    reads_only = cast("requests.Session", ReadOnlyFabric(session or http_session.session()))  # only .request is used
+    client = FabricClient(first, session=reads_only, refresh=fresh)
+    client.signed_in = lambda: bool(held)  # type: ignore[attr-defined]  # for the report: a token was given
+    return client
+
+
+def _compare_items(items: list[Any], target: Any) -> dict[str, Any]:
+    """Line the plan's items up with the workspace's by type and name, without reading definitions."""
+    from . import artifacts
+
+    listed = {(str(t.get("type", "")).lower(), str(t.get("displayName", ""))) for t in target.items}
+    rows: list[dict[str, Any]] = []
+    for i in items:
+        state = ("unsupported" if not i.supported else "in_workspace" if (i.item_type.lower(), i.name) in listed
+                 else "new")
+        rows.append({"type": i.item_type, "name": i.name, "folder": i.folder, "state": state, "files": []})
+    source = {(i.item_type.lower(), i.name) for i in items}
+    for t in sorted(target.items, key=lambda t: (str(t.get("type", "")), str(t.get("displayName", "")))):
+        kind, name = str(t.get("type", "")), str(t.get("displayName", ""))
+        if (kind.lower(), name) not in source and artifacts.capability(kind).known:
+            rows.append({"type": kind, "name": name, "folder": "", "state": "workspace_only", "files": []})
+    counts = {s: sum(r["state"] == s for r in rows) for s in ("new", "in_workspace", "workspace_only", "unsupported")}
+    return {"items": rows, "counts": counts, "fingerprint": None}
+
+
+_STATE_WORDS = {"new": "new", "changed": "changed", "same": "same", "in_workspace": "already in the workspace",
+                "workspace_only": "only in the workspace", "unsupported": "not supported", "not_compared": "not compared"}
+
+
+def _fabric_problem(what: str, exc: Exception, workspace_id: str, mode: str) -> str:
+    role = "Contributor" if mode == "definitions" else "Viewer"
+    return (f"Couldn't {what} for workspace {workspace_id} as the pipeline's identity: {exc}. Give that identity "
+            f"the {role} role on the workspace, and check the tenant lets service principals use Fabric APIs.")
 
 
 def _clip(text: Any) -> str:
@@ -187,44 +313,85 @@ def governance(run: Callable[[], dict[str, Any]], unexcepted: Callable[[dict[str
 
 
 def deploy_plan(repo: str | Path, folder: str, environment: str, workspace_id: str = "",
-                workspace_name: str = "") -> dict[str, Any]:
+                workspace_name: str = "", fabric: Any = None, compare: str = "") -> dict[str, Any]:
     """The deploy plan from the files: the items as they'd deploy to ``environment``, the parameters applied,
     the offline checks, dependencies and order. ``workspace_id`` and ``workspace_name`` (from the pipeline's
-    own variables; nothing reads Fabric) fill ``$workspace`` tokens and let ids in another workspace be told
-    apart. Without an id that check, and any that needs the workspace's items, is a note, not a failure."""
+    own variables) fill ``$workspace`` tokens and let ids in another workspace be told apart. Without an id that
+    check, and any that needs the workspace's items, is a note, not a failure.
+
+    With ``compare`` (``items`` or ``definitions``) and a read-only ``fabric`` client, the plan is also compared
+    with the workspace: its items are listed and, for ``definitions``, each matching item's definition is read."""
     from . import deploy_preview, deploy_source
+    from .fabric_api import FabricError, definition_parts
 
     started = time.monotonic()
     if workspace_id and not _GUID.fullmatch(workspace_id):
         return _check("deploy_plan", "refused", [{"level": "error", "text": (
             f"--workspace-id isn't a workspace id ({workspace_id[:80]}): check the pipeline variable that sets it, "
             "or leave it out to plan without one.")}], "couldn't plan", started)
-    target = deploy_source.Target(workspace_id or NO_WORKSPACE_ID, workspace_name or NO_WORKSPACE_NAME, [])
+    if compare and (compare not in COMPARE_MODES or not workspace_id or fabric is None):
+        return _check("deploy_plan", "refused", [{"level": "error", "text": (
+            "--compare-workspace needs --workspace-id: the workspace to compare with.")}], "couldn't plan", started)
+    if compare:
+        try:
+            name = str(fabric.get_workspace(workspace_id).get("displayName") or "")
+            target = deploy_source.Target(workspace_id, workspace_name or name or workspace_id,
+                                          fabric.list_items(workspace_id))
+        except (FabricError, SignInError, WriteRefused) as exc:
+            return _check("deploy_plan", "refused", [{"level": "error", "text": _fabric_problem(
+                "read the workspace", exc, workspace_id, compare)}], "couldn't read the workspace", started)
+    else:
+        target = deploy_source.Target(workspace_id or NO_WORKSPACE_ID, workspace_name or NO_WORKSPACE_NAME, [])
     try:
         prepared = deploy_source.prepare(repo, folder, environment.strip(), target)
     except deploy_source.SourceError as exc:
         return _check("deploy_plan", "refused", [{"level": "error", "text": str(exc)}], "couldn't read the folder", started)
     items = prepared["items"]
+    compared: dict[str, Any] | None = None
+    if compare == "definitions":
+        try:
+            compared = deploy_preview.compare(items, target, lambda item_id: definition_parts(
+                fabric.get_item_definition(workspace_id, item_id)))
+        except (FabricError, SignInError, WriteRefused) as exc:
+            return _check("deploy_plan", "refused", [{"level": "error", "text": _fabric_problem(
+                "read an item's definition", exc, workspace_id, compare)}], "couldn't read the workspace", started)
+    elif compare == "items":
+        compared = _compare_items(items, target)
     deps = deploy_preview.dependencies(items, target)
-    offline = _NEEDS_WORKSPACE | (set() if workspace_id else {"dep.other-workspace"})
+    offline = set() if compare else _NEEDS_WORKSPACE | (set() if workspace_id else {"dep.other-workspace"})
     dep_findings = []
     for f in deps["findings"]:
         if f["id"] in offline:
             f = f | {"level": "info", "text": f["text"] + " Not checked here: this plan doesn't read the workspace."}
         dep_findings.append(f)
+    compare_findings = []
+    if compared and compared["counts"].get("not_compared"):
+        compare_findings.append({"level": "warning", "id": "compare.not-compared", "text": (
+            f"{compared['counts']['not_compared']} items weren't compared with the workspace (a file is missing, or "
+            "reading took too long). They're listed with the reason.")})
     rank = {"error": 0, "warning": 1, "info": 2}
-    findings = sorted(prepared["findings"] + deploy_preview.checks(items) + dep_findings, key=lambda f: rank[f["level"]])
+    findings = sorted(prepared["findings"] + deploy_preview.checks(items) + dep_findings + compare_findings,
+                      key=lambda f: rank[f["level"]])
     errors = sum(f["level"] == "error" for f in findings)
+    plan_items = ([{k: r[k] for k in ("name", "type", "folder", "state", "files") if k in r}
+                   | ({"reason": r["reason"]} if r.get("reason") else {}) for r in compared["items"]] if compared else
+                  [{"name": i.name, "type": i.item_type, "folder": i.folder, "supported": i.supported,
+                    **({"reason": i.reason} if i.reason else {})} for i in items])
     plan = {"environment": prepared["environment"], "parameter_file": prepared["parameter_file"],
-            "workspace": {"id": workspace_id, "name": workspace_name},
-            "compared_with_workspace": False,
-            "items": [{"name": i.name, "type": i.item_type, "folder": i.folder, "supported": i.supported,
-                       **({"reason": i.reason} if i.reason else {})} for i in items],
+            "workspace": {"id": workspace_id, "name": target.workspace_name if compare else workspace_name},
+            "compared_with_workspace": compare or False, "items": plan_items,
             "order": deploy_preview.order(items, deps["edges"]), "dependencies": deps["edges"],
             "replacements": len(prepared["replacements"])}
+    if compared:
+        plan |= {"counts": compared["counts"], "fingerprint": compared["fingerprint"]}
     supported = sum(i.supported for i in items)
+    if compared:
+        seen = ", ".join(f"{n} {_STATE_WORDS[s]}" for s, n in compared["counts"].items() if n)
+        tail = f": {seen}" if seen else ""
+    else:
+        tail = "; not compared with the workspace"
     summary = (f"{supported} items would deploy to {environment.strip()}" + (f", {errors} errors" if errors else "")
-               + "; not compared with the workspace")
+               + tail)
     return _check("deploy_plan", "failed" if errors else "passed", findings, summary, started, plan=plan)
 
 
@@ -243,12 +410,12 @@ def refused(name: str, exc: BaseException, started: float | None = None) -> dict
                   time.monotonic() if started is None else started)
 
 
-def report(checks: list[dict[str, Any]], project: str = "") -> dict[str, Any]:
+def report(checks: list[dict[str, Any]], project: str = "", signed_in: bool = False) -> dict[str, Any]:
     statuses = {c["status"] for c in checks}
     status = "refused" if "refused" in statuses or not checks else "failed" if "failed" in statuses else "passed"
     return {"report_version": REPORT_VERSION, "status": status, "exit_code": exit_code(status), "project": project,
             "at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
-            "checks": checks, "signed_in": False, "wrote_to_fabric": False}
+            "checks": checks, "signed_in": signed_in, "wrote_to_fabric": False}
 
 
 def exit_code(status: str) -> int:
@@ -265,5 +432,7 @@ def text(rep: dict[str, Any]) -> list[str]:
             lines.append(f"  {f.get('level', 'error')}: {' '.join(str(f['text']).split())}{where}")
         if c["finding_count"] > len(c["findings"]):
             lines.append(f"  … and {c['finding_count'] - len(c['findings'])} more in the JSON report")
-    lines.append(f"Result: {rep['status']} (exit {rep['exit_code']}). Nothing signed in or wrote to Fabric.")
+    who = ("Signed in as the pipeline's identity to read the workspace; nothing wrote to Fabric." if rep["signed_in"]
+           else "Nothing signed in or wrote to Fabric.")
+    lines.append(f"Result: {rep['status']} (exit {rep['exit_code']}). {who}")
     return lines

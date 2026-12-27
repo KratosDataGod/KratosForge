@@ -1,0 +1,71 @@
+# KratosForge: compare the deploy plan with the Test workspace (PB-145 stage 2). Copy next to the checks
+# pipeline (azure-pipelines.yml) and add it as a build validation policy too. See docs/ci.md.
+#
+# This job signs in, so it is kept apart from the jobs that run pull request code:
+# - It runs only the policy part, which imports none of the project's Python.
+# - It signs in as your pipeline's own identity, through an Azure Resource Manager service connection that
+#   uses workload identity federation (no secret). Your organization owns that identity; KratosForge registers
+#   no app and stores no secret. The token is asked for inside the AzureCLI@2 step, kept in memory for the run,
+#   and never written to the report or the log.
+# - Give that identity the Viewer role on the Test workspace for --compare-workspace items, or Contributor for
+#   definitions (Fabric's getDefinition needs it). Never give it a role on Prod. Fabric's tenant setting
+#   "Service principals can use Fabric APIs" must allow it.
+# - Add an Approvals check to the service connection (Project settings > Service connections > Approvals and
+#   checks), so no run uses it until someone approves, whatever a pull request changes in this file. Put this file
+#   under required review too.
+#
+# KratosForge only reads: its Fabric client refuses any request except GET and getDefinition before it leaves
+# the agent. The report's "signed_in" says whether a token was used, and "wrote_to_fabric" is always false.
+trigger:
+  branches:
+    include:
+      - main
+
+pr:
+  branches:
+    include:
+      - main
+
+pool:
+  vmImage: windows-latest
+
+variables:
+  # Pin the KratosForge engine to a commit you have reviewed; never a branch.
+  KRATOSFORGE_REF: "0000000000000000000000000000000000000000"
+  FABRIC_FOLDER: fabric       # the Fabric Git / fabric-cicd items folder (with parameter.yml)
+  DEPLOY_ENV: TEST            # the parameter.yml environment to plan for
+  COMPARE: items              # items (Viewer) or definitions (Contributor)
+  SERVICE_CONNECTION: kratosforge-compare   # the workload identity federation service connection
+  # From a variable group a pull request can't change (Pipelines > Library):
+  #   KRATOSFORGE_TEST_WORKSPACE_ID      the target workspace's id
+  # - group: kratosforge-ci
+
+jobs:
+  - job: compare
+    timeoutInMinutes: 20
+    steps:
+      - checkout: self
+        persistCredentials: false
+      - task: UsePythonVersion@0
+        inputs:
+          versionSpec: "3.12"
+      - pwsh: python -m pip install "fabric-desktop @ git+https://github.com/KratosDataGod/KratosForge@$env:KRATOSFORGE_REF#subdirectory=sidecar"
+        displayName: Install the KratosForge engine
+      - task: AzureCLI@2
+        displayName: Compare the deploy plan with the workspace
+        env:
+          TARGET_WORKSPACE_ID: $(KRATOSFORGE_TEST_WORKSPACE_ID)
+        inputs:
+          azureSubscription: $(SERVICE_CONNECTION)
+          scriptType: pscore
+          scriptLocation: inlineScript
+          addSpnToEnvironment: false
+          inlineScript: >-
+            fabric-desktop ci check --part policy
+            --deploy-env $env:DEPLOY_ENV --repo . --deploy-folder $env:FABRIC_FOLDER
+            --workspace-id "$env:TARGET_WORKSPACE_ID" --compare-workspace $env:COMPARE
+            --report kratosforge-compare.json
+      - publish: kratosforge-compare.json
+        artifact: kratosforge-compare
+        condition: always()
+        displayName: Keep the report

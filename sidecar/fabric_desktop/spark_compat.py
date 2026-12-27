@@ -2314,7 +2314,8 @@ def _keys_first(df: DataFrame, keys: list[str]) -> DataFrame:
     return DataFrame(rel, df.session)
 
 
-_SEMI_ANTI = {"semi", "leftsemi", "left_semi", "anti", "leftanti", "left_anti"}
+# DuckDB's own name for a frame (not one given with df.alias), which can't be part of another name
+_OWN_ALIAS = re.compile(r"(?:unnamed_relation|arrow_object)_[0-9a-f]+")
 
 
 def _same_self(fn: Any) -> Any:
@@ -2336,10 +2337,11 @@ def _same_self(fn: Any) -> Any:
             keys = [on] if isinstance(on, str) else on if isinstance(on, list) and all(isinstance(k, str) for k in on) else []
             if keys:  # a semi or anti join too: the left's keys, then the rest of its columns
                 self = _keys_first(self, keys)
-                if isinstance(how, str) and how.lower() in _SEMI_ANTI:
-                    # DuckDB 1.5 dropped the left's columns that came from a join with the same frame as the right
-                    # (a.join(b.select('id', 'k'), 'id').join(b, 'id', 'left_semi') lost k); joined on names, the
-                    # right is named apart (WR-1311)
+                if _OWN_ALIAS.fullmatch(other.relation.alias) and other.relation.alias in self.relation.sql_query():
+                    # The right is a frame the left was already joined from (b, after a.join(b.select('id', 'k'),
+                    # 'id')): DuckDB 1.5's semi or anti join then dropped the left's columns from it (k), and a later
+                    # join of the same frame stopped on its name found twice. Joined on names, the right is named
+                    # apart (WR-1311).
                     other = DataFrame(other.relation.set_alias(f"fd_right_{next(_ids)}"), other.session)
             return fn(self, other, on, how, *args[2:], **kwargs)
         return fn(self, other, *args, **kwargs)

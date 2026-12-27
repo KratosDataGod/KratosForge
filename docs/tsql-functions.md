@@ -21,11 +21,11 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 
 | Status | Functions |
 | --- | ---: |
-| Runs | 142 |
+| Runs | 144 |
 | Differs | 0 |
 | Refused | 23 |
 | Fails | 0 |
-| Not checked | 13 |
+| Not checked | 11 |
 | **All** | **178** |
 
 ## String
@@ -41,7 +41,7 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | `DIFFERENCE` | Refused | DIFFERENCE isn't mapped yet, because Microsoft Learn gives its 0 to 4 scale but not how it scores two SOUNDEX codes |
 | `FORMAT` | Runs | 5 value checks |
 | `LEFT` | Runs | 1 value check |
-| `LEN` | Runs | 6 value checks |
+| `LEN` | Runs | 7 value checks |
 | `LOWER` | Not checked |  |
 | `LTRIM` | Not checked |  |
 | `NCHAR` | Runs | 4 value checks |
@@ -125,8 +125,8 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 
 | Function | Status | Note |
 | --- | --- | --- |
-| `CAST` | Runs | 69 value checks |
-| `CONVERT` | Runs | 41 value checks |
+| `CAST` | Runs | 72 value checks |
+| `CONVERT` | Runs | 42 value checks |
 | `PARSE` | Runs | 1 value check |
 | `TRY_CAST` | Runs | 3 value checks |
 | `TRY_CONVERT` | Runs | 1 value check |
@@ -148,12 +148,12 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 
 | Name | Status | Sample | Note |
 | --- | --- | --- | --- |
-| `APPROX_COUNT_DISTINCT` | Not checked |  |  |
+| `APPROX_COUNT_DISTINCT` | Runs |  | 5 value checks |
 | `APPROX_PERCENTILE_CONT` | Refused | `SELECT APPROX_PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY a) FROM dbo.t` | APPROX_PERCENTILE_CONT isn't mapped yet. |
 | `APPROX_PERCENTILE_DISC` | Refused | `SELECT APPROX_PERCENTILE_DISC(0.5) WITHIN GROUP (ORDER BY a) FROM dbo.t` | APPROX_PERCENTILE_DISC isn't mapped yet. |
 | `AVG` | Runs |  | 1 value check |
 | `CHECKSUM_AGG` | Refused | `SELECT CHECKSUM_AGG(a) FROM dbo.t` | CHECKSUM_AGG isn't mapped yet. |
-| `COUNT` | Runs |  | 24 value checks |
+| `COUNT` | Runs |  | 25 value checks |
 | `COUNT_BIG` | Runs |  | 5 value checks |
 | `GROUPING` | Runs |  | 11 value checks |
 | `GROUPING_ID` | Runs |  | 4 value checks |
@@ -203,7 +203,7 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | `CHECKSUM` | Refused |  | CHECKSUM takes at least 1 argument, and this call has 0. Nothing ran. |
 | `HASHBYTES` | Refused | `SELECT HASHBYTES('SHA2_256', 'abc')` | HASHBYTES isn't mapped yet: T-SQL gives the hash as bytes (VARBINARY), and here it would be hex text, so comparison |
 | `ISNUMERIC` | Runs |  | 5 value checks |
-| `NEWID` | Not checked | `SELECT NEWID()` |  |
+| `NEWID` | Runs |  | 2 value checks |
 
 ## Statements and operators
 
@@ -214,7 +214,7 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | `TOP ... PERCENT` | Runs |  | 3 value checks |
 | `OFFSET ... FETCH` | Runs |  | 1 value check |
 | `WITH (common table expression)` | Runs |  | 4 value checks |
-| `CASE` | Runs |  | 9 value checks |
+| `CASE` | Runs |  | 10 value checks |
 | `LIKE` | Runs |  | 4 value checks |
 | `LIKE with [ ] ranges` | Runs |  | 4 value checks |
 | `+ on text` | Runs |  | 1 value check |

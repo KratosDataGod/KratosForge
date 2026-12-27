@@ -1552,7 +1552,7 @@ test("a Fabric error says what to do first, then Fabric's message, with the requ
   vm.runInNewContext(`${src.match(/function friendlyError\([\s\S]*?\n}\n/)[0]}; this.friendlyError = friendlyError;`, ctx);
   const named = "POST /workspaces/x/notebooks failed with 409 ItemDisplayNameAlreadyInUse: Requested display name is already in use. Pick a name that isn't used in this workspace yet. Request id 0f6e1c2a-1111.";
   const out = ctx.friendlyError(`FabricError: ${named}`);
-  assert.strictEqual(out.text, "Pick a name that isn't used in this workspace yet. Fabric said: Requested display name is already in use. Request id 0f6e1c2a-1111.");
+  assert.strictEqual(out.text, "Pick a name that isn't used in this workspace yet. Fabric said: Requested display name is already in use. Request ID 0f6e1c2a-1111.");
   assert.strictEqual(out.details, `FabricError: ${named}`);
   assert.doesNotMatch(out.text, /POST|failed with|\/workspaces/);
   // A next step with a full stop inside it, after a message with full stops of its own.
@@ -5485,7 +5485,7 @@ test("notebookutils.lakehouse and isValidToken are documented", () => {
 test("notebookutils.notebook item reads are documented", () => {
   const docs = fs.readFileSync(path.join(ui, "..", "..", "docs", "notebooks.md"), "utf8");
   assert.match(docs, /\| `notebook` items \(Preview\) \| `get`, `list` and `getDefinition` read Fabric notebook items as you/);
-  assert.match(docs, /use \*\*Publish to Fabric workspace\*\*, which shows what it replaces first/);
+  assert.match(docs, /use \*\*Publish to Fabric\*\*, which shows what it replaces first/);
 });
 
 // notebookutils rows that read Fabric live are marked Preview until they run on a tenant.
@@ -7795,13 +7795,13 @@ test("a pop-out window never answers the main window's close", () => {
 });
 
 // WR-1169: the notebook's publish button puts a notebook item in a Fabric workspace, so it says that.
-// "Publish to OneLake" read as writing files or tables to the lakehouse.
+// "Publish to OneLake" read as writing files or tables to the lakehouse; the label is "Publish to Fabric".
 test("the notebook's publish action is named for the Fabric workspace it publishes to (WR-1169)", () => {
   for (const f of ["notebook.js", "nbnext.js", "notebook-comments.js", "app.js"]) {
     assert.doesNotMatch(fs.readFileSync(path.join(ui, f), "utf8"), /Publish to OneLake/, f);
   }
-  assert.match(fs.readFileSync(path.join(ui, "notebook.js"), "utf8"), /btn\("Publish to Fabric workspace", "publish", publishNotebook/);
+  assert.match(fs.readFileSync(path.join(ui, "notebook.js"), "utf8"), /btn\("Publish to Fabric", "publish", publishNotebook/);
   const docs = fs.readFileSync(path.join(__dirname, "..", "..", "docs", "notebooks.md"), "utf8");
-  assert.match(docs, /^## Publish to Fabric workspace$/m);
+  assert.match(docs, /^## Publish to Fabric$/m);
   assert.doesNotMatch(docs, /Publish to OneLake/);
 });

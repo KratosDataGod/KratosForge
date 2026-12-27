@@ -1,4 +1,4 @@
-"""Publish to Fabric workspace, Run in Fabric and schedules, called the way the app calls them."""
+"""Publish to Fabric, Run in Fabric and schedules, called the way the app calls them."""
 
 from __future__ import annotations
 

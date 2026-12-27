@@ -24,7 +24,7 @@ defineAction({ id: "notebook.validate", label: "Validate", icon: "ok", keywords:
   run: (ctx) => openValidate(ctx.nb) });
 defineAction({ id: "notebook.save", label: "Save the notebook", icon: "save", keywords: "notebook save", contexts: ["notebook"],
   risk: "low", where: "local", available: (ctx) => (ctx.nb ? true : "Open a notebook first."), run: () => saveNotebook() });
-defineAction({ id: "notebook.publish", label: "Publish to Fabric workspace", icon: "publish", keywords: "notebook publish fabric workspace onelake",
+defineAction({ id: "notebook.publish", label: "Publish to Fabric", icon: "publish", keywords: "notebook publish fabric workspace onelake",
   contexts: ["notebook"], risk: "moderate", where: "fabric", available: (ctx) => (ctx.nb ? true : "Open a notebook first."),
   run: () => publishNotebook(),
   // In a skin's command group (actions.js): on the bar it keeps its split chevron, as on KratosForge's

@@ -167,7 +167,7 @@ notebooks put them. It sets `workflow.commands.notebook`:
 - **More** lists every notebook command the skin didn't place, in the order the app defines them. A skin
   can't hide a command.
 - **labels** rename a command, in 40 characters or fewer. Only a low or moderate command that stays on
-  this PC can be renamed, so Publish to Fabric workspace and Run in Fabric always keep their names. A label can't
+  this PC can be renamed, so Publish to Fabric and Run in Fabric always keep their names. A label can't
   be another command's own name, or a name the skin gives another command (case doesn't matter), so a
   renamed command never reads as a different one.
 - The ids are the notebook's 9 commands: `notebook.run_all`, `notebook.run_cell`,
@@ -188,13 +188,13 @@ What stays the same in every skin:
 - The command bar (Ctrl+K) lists the skin's primary and bar commands first, under the skin's names. A
   command's own name still finds it.
 
-The KratosForge skin places no commands, so its ribbon keeps Run all, Save and Publish to Fabric workspace where
+The KratosForge skin places no commands, so its ribbon keeps Run all, Save and Publish to Fabric where
 they've always been. The three platform skins place them like this:
 
 | Skin | Primary | Beside it |
 | --- | --- | --- |
 | Fabric-familiar | Run all | Run cell, Save |
-| Databricks-familiar | Run all | Run cell, Clear state and run all, Publish to Fabric workspace |
+| Databricks-familiar | Run all | Run cell, Clear state and run all, Publish to Fabric |
 | Snowflake-familiar | Run all | Run, Save |
 
 A skin that breaks these rules is refused with every reason listed, and the skin in use stays on.

@@ -3282,7 +3282,7 @@ def to_ipynb(cells: list[dict[str, Any]], lakehouse: dict[str, Any] | None,
     if compute != "default":
         metadata["fabric_desktop"] = {"compute": compute}
     if workspace and workspace.get("workspace_id"):
-        # Where Publish to Fabric workspace (and Fabric runs and schedules) put this notebook.
+        # Where Publish to Fabric (and Fabric runs and schedules) put this notebook.
         metadata.setdefault("fabric_desktop", {})["workspace"] = {
             "workspace_id": workspace["workspace_id"], "workspace_name": workspace.get("workspace_name", "")}
     if lakehouse:

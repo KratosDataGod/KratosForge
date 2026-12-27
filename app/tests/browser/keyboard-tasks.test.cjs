@@ -177,7 +177,7 @@ test("6. publish a notebook: Tab to Publish, choose the workspace, Enter", { ski
   await openNotebookByCode("Daily sales");
   await page().evaluate(() => { state.notebook.workspace = null; });
   await fromHomeKeepingNotebook();
-  await tabTo(/^Publish to Fabric workspace$/);
+  await tabTo(/^Publish to Fabric$/);
   await page().keyboard.press("Enter");
   await page().waitForSelector("#dialog-root .dialog select");
   assert.ok(await page().evaluate(() => !!document.activeElement.closest("#dialog-root")), "focus is in the dialog");
@@ -259,7 +259,7 @@ test("10. a dialog: Escape cancels and returns focus, Enter on the danger button
     confirmDialog("Delete the lakehouse LH_Bronze?", "This removes its tables and files from Fabric.", "Delete", { danger: true })
       .then((ok) => { window.__answer = ok; window.__back = document.activeElement === opener; });
   });
-  await tabTo(/^Publish to Fabric workspace$/);
+  await tabTo(/^Publish to Fabric$/);
   await ask();
   await page().waitForSelector("#dialog-root .dialog");
   assert.ok(await page().evaluate(() => !!document.activeElement.closest("#dialog-root")), "focus is in the dialog");

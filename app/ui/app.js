@@ -2583,7 +2583,7 @@ async function renameNotebook() {
   }
 }
 
-// ---------- Publish to Fabric workspace ----------
+// ---------- Publish to Fabric ----------
 
 // Each notebook remembers the workspace it is published to (saved in the .ipynb). The first
 // Publish asks for it, starting from the attached lakehouse's workspace; later ones reuse it.

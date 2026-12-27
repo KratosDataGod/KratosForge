@@ -241,7 +241,7 @@ function renderNotebook() {
       vscodeButton(nb),
       ribbonMenu("Schedule", "history", () => [preview("schedules", btn("Schedule", "history", scheduleNotebook, "tool")), runsToggle(nb)],
         "Schedule this notebook and see its recent runs (also on the Run tab)"),
-      skinGroup ? null : h("div", { class: "split" }, btn("Publish to Fabric workspace", "publish", publishNotebook, "tool outline",
+      skinGroup ? null : h("div", { class: "split" }, btn("Publish to Fabric", "publish", publishNotebook, "tool outline",
           { title: nb.workspace?.workspace_id ? `Publish to ${nb.workspace.workspace_name}` : "Publish to a Fabric workspace you pick" }),
         h("button", { class: "tool outline split-more", "aria-label": "Publish options", title: "Publish options",
           onclick: (e) => showMenu(e.currentTarget, publishMenu(nb)) }, icon("chevronDown", 14)))].filter(Boolean),

@@ -88,7 +88,7 @@ function friendlyError(err) {
   const raw = String((err && typeof err === "object" ? err.message : err) || "").trim();  // new Error("") has no reason, not "Error"
   // fabric_api._error writes "POST /workspaces/x/items failed with 409 Code: Fabric's message. Next step.
   // Request id R." The request line is for support, so it goes under Details, and the next step comes
-  // first: "Next step. Fabric said: Fabric's message. Request id R." The next step is found by how
+  // first: "Next step. Fabric said: Fabric's message. Request ID R." The next step is found by how
   // fabric_api's hints begin (_HINTS, _NEXT_STEP, _UNSURE; ui.test.cjs keeps the two in step). Anything
   // else, such as a request with no next step, is left as it is (null).
   const FABRIC_HINT_STARTS = ["Your account doesn't have permission", "Pick a name", "Fabric is limiting requests",
@@ -106,7 +106,7 @@ function friendlyError(err) {
     }
     if (at < 0) return null;
     const said = rest.slice(0, Math.max(0, at - 2)).trim();
-    return `${rest.slice(at)}.${said ? ` Fabric said: ${said}.` : ""}${m[2] ? ` ${m[2]}` : ""}`;
+    return `${rest.slice(at)}.${said ? ` Fabric said: ${said}.` : ""}${m[2] ? ` ${m[2].replace(/^Request id/, "Request ID")}` : ""}`;
   }
   // Errors about files and folders on this PC, and the engine's own time limits ("TimeoutError: The
   // query ran longer than..."): Python's exception name dropped, "[Errno 2] No such file or

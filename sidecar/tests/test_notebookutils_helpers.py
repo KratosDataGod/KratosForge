@@ -127,7 +127,7 @@ def test_notebook_items_read_as_you(k, monkeypatch):
 def test_notebook_item_changes_run_in_fabric(k, call):
     out = k.run(f"notebookutils.notebook.{call}")
     assert out["outputs"][-1]["ename"] == "NotImplementedError"
-    assert "Publish to Fabric workspace" in out["outputs"][-1]["evalue"]
+    assert "Publish to Fabric" in out["outputs"][-1]["evalue"]
 
 
 def test_where_it_runs_knows_notebook_item_changes():

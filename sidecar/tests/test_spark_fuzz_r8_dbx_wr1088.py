@@ -101,19 +101,19 @@ def test_databricks_datediff_product_stops_past_an_int(session):
 
 @BOTH
 @pytest.mark.parametrize("code, want", [
-    ("trunc(DATE'2024-02-29', 'Q'), trunc(DATE'2024-02-29', 'QUARTER'), trunc(DATE'2024-02-29', 'MM'), "
-     "trunc(DATE'2024-02-29', 'WEEK'), trunc(DATE'2024-02-29', 'YY')",
+    (("trunc(DATE'2024-02-29', 'Q'), trunc(DATE'2024-02-29', 'QUARTER'), trunc(DATE'2024-02-29', 'MM'), "
+     "trunc(DATE'2024-02-29', 'WEEK'), trunc(DATE'2024-02-29', 'YY')"),
      [None, "2024-01-01", "2024-02-01", "2024-02-26", "2024-01-01"]),
-    ("trunc(DATE'2024-02-29', 'q'), trunc(DATE'2024-02-29', 'mon'), trunc(DATE'2024-02-29', 'D'), "
-     "trunc(DATE'2024-02-29', 'DD'), trunc(DATE'2024-02-29', 'HOUR')",
+    (("trunc(DATE'2024-02-29', 'q'), trunc(DATE'2024-02-29', 'mon'), trunc(DATE'2024-02-29', 'D'), "
+     "trunc(DATE'2024-02-29', 'DD'), trunc(DATE'2024-02-29', 'HOUR')"),
      [None, "2024-02-01", None, None, None]),
     ("trunc(DATE'2024-02-29', 'bogus'), trunc(DATE'2024-02-29', NULL), typeof(trunc(DATE'2024-02-29', 'Q'))",
      [None, None, "date"]),
     ("trunc(dt, 'Q'), trunc(dt, 'quarter')", [None, "2024-01-01"]),
-    ("CAST(date_trunc('Q', TIMESTAMP'2024-02-29 10:11:12') AS STRING), "
+    (("CAST(date_trunc('Q', TIMESTAMP'2024-02-29 10:11:12') AS STRING), "
      "CAST(date_trunc('bogus', TIMESTAMP'2024-02-29 10:11:12') AS STRING), "
      "CAST(date_trunc('D', TIMESTAMP'2024-02-29 10:11:12') AS STRING), "
-     "CAST(date_trunc('DD', TIMESTAMP'2024-02-29 10:11:12') AS STRING)",
+     "CAST(date_trunc('DD', TIMESTAMP'2024-02-29 10:11:12') AS STRING)"),
      [None, None, None, "2024-02-29 00:00:00"]),
 ])
 def test_trunc_unit_spark_doesnt_take_is_null(session, code, want, dialect):

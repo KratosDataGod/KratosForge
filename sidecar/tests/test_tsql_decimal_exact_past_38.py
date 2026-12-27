@@ -176,6 +176,25 @@ def test_an_average_whose_sum_doesnt_fit_overflows_on_every_duckdb(tmp_path, ove
         local.close_all()
 
 
+_TWO_ROWS = ("(SELECT CAST(99999999999999999999.9 AS DECIMAL(38,18)) x UNION ALL "
+             "SELECT CAST({} AS DECIMAL(38,18)) x) t")
+
+
+@pytest.mark.parametrize("over", ["", " OVER ()"], ids=["aggregate", "window"])
+def test_a_wide_decimal_sum_that_doesnt_fit_overflows_on_every_duckdb(engine, over):
+    # 21 whole digits don't fit decimal(38,18): DuckDB 1.x answered with them, DuckDB 2 and T-SQL stop
+    with pytest.raises(Exception) as caught:
+        result(engine, f"SELECT SUM(x){over} FROM {_TWO_ROWS.format(1)}")
+    assert str(caught.value).startswith(_OVERFLOW_8115)
+    rows = result(engine, f"SELECT SUM(x){over} FROM {_TWO_ROWS.format(-1)}")["rows"]
+    assert {str(r[0]) for r in rows} == {"99999999999999999998.900000000000000000"}
+
+
+def test_a_narrow_decimal_sum_is_left_to_duckdb():
+    out = translate("SELECT SUM(d) FROM dbo.t", {"dbo": {"t": {"d": "DECIMAL(28,2)"}}})[0][0]
+    assert out == "SELECT SUM(d) FROM dbo.t"
+
+
 def test_decimals_compare_exactly():
     assert Decimal(decimal_exact("*", "99999999999999999999.99999999999999999999", "1", 20)) == \
         Decimal("99999999999999999999.99999999999999999999")

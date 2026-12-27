@@ -1307,6 +1307,10 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
             # T-SQL's AVG of decimal(p, s) is decimal(38, max(s, 6)); DuckDB's is a double.
             _decimal_average(node, number[1])  # WR-1330: exactly, not as DuckDB's double
             continue
+        if isinstance(node, exp.Sum) and (number := _tsql_number(info.this)) is not None and number[2] \
+                and number[0] > _SUM_ROOM:
+            _decimal_sum(node, number[1])
+            continue
         _whole_arguments(node, info)
         _no_bit_arithmetic(node, info)
         if isinstance(node, _INT_OPS):
@@ -2513,16 +2517,34 @@ def _decimal_average(node: exp.Avg, scale: int) -> None:
         total, count = whole.copy(), whole.copy()
         total.set("this", exp.Sum(this=value.copy()))
         count.set("this", exp.Count(this=value.copy()))
-    # T-SQL sums in decimal(38, s) and stops with 8115 when the SUM doesn't fit. DuckDB 2 stops too (in its own words,
-    # which tsql_errors turns into 8115); DuckDB 1.x carries the extra digit, so the SUM's text is checked.
+    total = _sum_fits(total, scale)
+    quotient = exp.Div(this=total, expression=count)
+    whole.replace(quotient)
+    _division(quotient, (38, scale), (19, 0), 38, max(scale, 6))
+
+
+# A decimal column of up to 28 digits needs ten billion rows before its SUM passes 38, so only wider ones are checked.
+_SUM_ROOM = 28
+
+
+def _decimal_sum(node: exp.Sum, scale: int) -> None:
+    """WR-1330: SUM of a wide decimal(p, s) stops with 8115 when it doesn't fit decimal(38, s), as T-SQL's does, on every
+    DuckDB (a windowed SUM too)."""
+    whole = node.parent if isinstance(node.parent, exp.Window) and node.parent.this is node else node
+    placeholder = exp.column("__kf_sum_here")
+    whole.replace(placeholder)
+    placeholder.replace(_sum_fits(whole, scale))
+
+
+def _sum_fits(total: exp.Expr, scale: int) -> exp.Expr:
+    """``total``, a decimal SUM, checked: T-SQL sums in decimal(38, s) and stops with 8115 when the SUM doesn't fit.
+    DuckDB 2 stops too (in its own words, which tsql_errors turns into 8115); DuckDB 1.x carries the extra digit, so
+    the SUM's text is checked. The SUM is read once."""
     sql = (f"LIST_TRANSFORM([__kf_total], kf_sum -> CASE WHEN TRY_CAST(CAST(kf_sum AS VARCHAR) AS DECIMAL(38, {scale})) "
            f"IS NULL AND kf_sum IS NOT NULL THEN ERROR('{_OVERFLOW.format(kind='numeric')}') ELSE kf_sum END)[1]")
     checked = sqlglot.parse_one(sql, read="duckdb")
     next(c for c in checked.find_all(exp.Column) if c.name == "__kf_total").replace(total)
-    total = checked
-    quotient = exp.Div(this=total, expression=count)
-    whole.replace(quotient)
-    _division(quotient, (38, scale), (19, 0), 38, max(scale, 6))
+    return checked
 
 
 def _no_engine_functions(tree: exp.Expression) -> None:

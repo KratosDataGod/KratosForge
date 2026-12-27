@@ -183,7 +183,7 @@ class Resources:
         return {"name": new_name, "path": f"{BUILTIN}/{new_name}"}
 
     def delete(self, name: str) -> dict[str, Any]:
-        self.file(name).unlink()
+        jsonfile.unlink(self.file(name), missing_ok=False)
         return {"deleted": name}
 
 

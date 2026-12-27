@@ -468,6 +468,7 @@ lib.CRM_server_host
 - No column sums on its own (`summarizeBy: none`, as Best Practice Analyzer's rules ask). Instead each fact gets a total measure for every visible numeric column that isn't a key, named like its row count measure: `fact_sales total net_amount`. Names don't change as the model grows, so reports keep their measures. Visuals that already sum a column keep their aggregation.
 - Relationships come from the metadata: a fact's `[[lookup]]` names the dimension and key, and any other column named like a dimension's surrogate key joins to it.
 - Surrogate keys, `_run_id` and `_loaded_at` are hidden.
+- A dimension's surrogate key is marked as its key column, which the best practices check asks for. The model's date table keeps its date column as its key instead.
 - **Date table.** A date dimension becomes the model's date table (*Mark as date table* in Power BI, so time intelligence like `TOTALYTD` works) when its entity names the date column:
 
   ```toml
@@ -658,8 +659,9 @@ It's off until set, and each environment has its own. Each table the run finishe
 The project names the address, but each PC decides whether to send there, because anyone who can change the project's files could otherwise choose where its metadata goes:
 
 - **In the app**, the first run after the address is set says **Lineage not sent** and shows **Allow** with the host's name on the results. Choose it, check the host and choose **Allow**. That PC sends to that host from then on, and the host is kept in its own settings (`lineage_hosts`), not in the project. The run you allowed it from isn't sent again. The next run sends.
-- **An agent** sends only to the hosts listed in `agent.lineage_hosts` in its `agent.toml` ([agent.md](agent.md)).
-- **IT** can turn sending off for the app and agents on a PC with the policy `allow_lineage_send = false`, or fix the list of hosts with `lineage_hosts` ([azure-setup.md](azure-setup.md)). The export to a file still works.
+- **An agent** sends only to the hosts listed in `agent.lineage_hosts` in its `agent.toml` ([agent.md](agent.md)), and, when IT's policy sets `lineage_hosts`, only to a host on that list too.
+- **IT** can turn sending off for the app and agents on a PC with the policy `allow_lineage_send = false`, or fix the list of hosts with `lineage_hosts` ([azure-setup.md](azure-setup.md)). With the list fixed, a run to any other host says so and offers no **Allow**: ask IT to add the host. The export to a file still works.
+- **The audit trail** gets one `lineage_send` line per run that had events for a catalog, in the app's trail or the agent's: the catalog's host, how many tables' events were sent and how many weren't, and why not. A run that the policy or the host list stopped is recorded too, so the trail shows every catalog a PC sent run lineage to, or would have.
 
 The address must start with `https://` and can't hold a user name, password, query string (`?...`), `;` part or `#` part, so no key is kept in the project's files. Nor can it be this PC or a private network address (`localhost`, `127.x`, `10.x`, `192.168.x`, `169.254.x` and the like). The save gate refuses one that does. A catalog that needs a key isn't supported yet.
 

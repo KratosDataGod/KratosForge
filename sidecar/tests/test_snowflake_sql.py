@@ -846,7 +846,8 @@ def test_object_pick_with_one_key_column_reads_it_as_a_key():
     ("SELECT CAST(a AS DECFLOAT) FROM t", "SFN-018"),
     (("SELECT * FROM t MATCH_RECOGNIZE (ORDER BY a MEASURES FIRST(a) AS f ONE ROW PER MATCH PATTERN (x+) "
      "DEFINE x AS a > 0)"), "SFN-019"),
-    ("INSERT OVERWRITE INTO t SELECT * FROM s", "SFN-020"),
+    # INSERT OVERWRITE runs since SFX-090 (WR-1042); with a column list, a SELECT * stays refused
+    ("INSERT OVERWRITE INTO t (a, b) SELECT * FROM s", "SFN-020"),
 ])
 def test_decfloat_match_recognize_and_insert_overwrite_are_refused_by_name(code, rule):
     t = sf.translate(code)

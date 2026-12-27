@@ -3685,7 +3685,7 @@ class NotebookShelf(NotebookStore):
         except (OSError, ValueError) as e:
             dest.unlink(missing_ok=True)
             raise OSError(f"Couldn't copy {name}'s resources to {where} ({e}). The notebook is still where it was.") from None
-        src.unlink()
+        jsonfile.unlink(src, missing_ok=False)
         result: dict[str, Any] = {"name": name, "place": self.place_of(name), "moved": True}
         try:
             notebook_resources.remove_folder(res_src)

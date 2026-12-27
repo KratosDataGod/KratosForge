@@ -88,10 +88,11 @@ def test_other_texts_are_not_a_constant(text):
     assert spark_compat._percentage_value(_Text(text)) == text
 
 
-def test_lit_items_in_a_list_are_read(df, F):
-    """Spark takes lit() inside array(); a list of lit()s reads as the list of their numbers (Security)."""
-    assert _one(df.select(F.percentile_approx("n", [F.lit(0.25), 0.75])))[1] == [1, 4]
-    assert _one(df.select(F.percentile("n", [F.lit(0.25), F.lit(0.75)])))[1] == [1.5, 3.0]
+def test_a_column_in_a_list_is_refused_as_in_pyspark(F):
+    """PySpark's lit() of a list refuses a Column in it (COLUMN_IN_LIST, Spark 4.0.1), for both (WR-197)."""
+    for fn in (F.percentile_approx, F.percentile):
+        with pytest.raises(ValueError, match=r"list of percentages can't hold a column, as in PySpark"):
+            fn("n", [F.lit(0.25), 0.75])
 
 
 def test_long_text_is_read_in_linear_time(F):

@@ -114,7 +114,7 @@ METHODS = {"environment", "pending_writes_left", "readiness_check", "readiness_w
            "workspace_dataflows", "workspace_dataflow_definition", "fabric_dataflow_refreshes",
            "workspace_copy_jobs", "workspace_copy_job_definition", "fabric_copy_job_runs",
            "telemetry_status", "telemetry_new_install_id",
-           "support_bundle_preview", "support_bundle_save", "support_bundle_reveal"}
+           "support_bundle_preview", "support_bundle_save", "support_bundle_reveal", "folder_on_this_pc"}
 
 
 # Settings > Integrations: only the app reaches these (integrations/app_service.py).
@@ -172,6 +172,11 @@ METHODS |= PLATFORM_NOTIFY_METHODS
 from .engines_service import METHODS as ENGINE_METHODS  # noqa: E402
 
 METHODS |= ENGINE_METHODS
+
+# The SQL page's Runs on picker: Databricks SQL and Snowflake warehouses (platform_sql_service.py, Preview).
+from .platform_sql_service import METHODS as PLATFORM_SQL_METHODS  # noqa: E402
+
+METHODS |= PLATFORM_SQL_METHODS
 
 # Workspaces > Databricks > Volumes on this PC (databricks_volumes_service.py, Preview).
 from .databricks_volumes_service import METHODS as DATABRICKS_VOLUME_METHODS  # noqa: E402

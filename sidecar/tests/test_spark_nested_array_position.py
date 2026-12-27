@@ -59,10 +59,11 @@ def test_nesting_grows_the_sql_linearly(call):
     assert written(20)  # read as deeply as before, where each outer one held the inner one's text
 
     def fastest(depth: int) -> float:  # best of three: a slow runner adds time, not a shape
+        # Thread CPU time, so other suites sharing the runner's CPU don't count (WR-949).
         times = []
         for _ in range(3):
-            start = time.perf_counter()
+            start = time.thread_time()
             written(depth)
-            times.append(time.perf_counter() - start)
+            times.append(time.thread_time() - start)
         return min(times)
     assert fastest(20) < max(fastest(5), 0.05) * 9

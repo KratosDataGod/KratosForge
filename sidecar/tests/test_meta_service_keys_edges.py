@@ -117,3 +117,26 @@ def test_a_key_notebook_for_an_entity_that_doesnt_validate_is_refused(svc, monke
     with pytest.raises(GateError) as raised:
         svc.meta_key_notebook(name)
     assert raised.value.errors == [f"{name}: the key column is missing"]
+
+
+def test_deleting_an_entity_waits_out_a_scanner_on_its_file(svc, monkeypatch):
+    from pathlib import Path
+
+    from fabric_desktop import jsonfile
+    from tests.module_time import own_time
+    svc._auth = types.SimpleNamespace(signed_in_user=lambda: "ana@contoso.com")
+    svc.meta_new_entity("custom", "silver.scored")
+    path = svc._project().entities["silver.scored"].path
+    monkeypatch.setattr(own_time(monkeypatch, jsonfile), "sleep", lambda s: None)
+    real, held = Path.unlink, []
+
+    def scanned_once(self, missing_ok=False):
+        if self == path and not held:
+            held.append(1)
+            raise PermissionError(13, "being used by another process")
+        return real(self, missing_ok=missing_ok)
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(Path, "unlink", scanned_once)
+        assert svc.meta_delete_entity("silver.scored") == {"deleted": "silver.scored"}
+    assert held and not path.exists()

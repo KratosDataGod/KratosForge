@@ -67,10 +67,11 @@ def test_nested_calls_grow_the_sql_linearly():
     assert sizes[2] - sizes[1] < 2.5 * (sizes[1] - sizes[0])  # each 4 levels add the same; doubling would be 2^n
 
     def fastest(depth: int) -> float:  # best of three: a slow runner adds time, not a shape
+        # Thread CPU time, so other suites sharing the runner's CPU don't count (WR-949).
         times = []
         for _ in range(3):
-            start = time.perf_counter()
+            start = time.thread_time()
             written(depth)
-            times.append(time.perf_counter() - start)
+            times.append(time.thread_time() - start)
         return min(times)
     assert fastest(32) < max(fastest(8), 0.05) * 9

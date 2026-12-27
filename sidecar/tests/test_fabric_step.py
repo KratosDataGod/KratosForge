@@ -245,9 +245,10 @@ def test_run_publishes_the_step_starts_it_and_reads_back_output_and_vorder(svc, 
     import fabric_desktop.cloud_service as cs
     monkeypatch.setattr(cs, "FileStore", Files)
     # The Delta log says not V-Ordered (Fabric's AUTOSET commit fooled it once); the footers decide.
+    monkeypatch.setattr(maintenance, "load", lambda uri, options=None: object())
     monkeypatch.setattr(maintenance, "health", lambda uri, options=None, local=False, **_: {
         "exists": True, "v_ordered": False, "files": 3, "last_optimize": "now"})
-    monkeypatch.setattr(maintenance, "vorder_files", lambda uri, options=None: {
+    monkeypatch.setattr(maintenance, "vorder_files", lambda uri, options=None, **_: {
         "files": 3, "checked": 3, "v_ordered": 3 if uri.endswith("/Tables/gold/t") else 1})
     out = call(svc, "notebook_fabric_step_result", request_id=run["request_id"])
     assert out["status"] == "Completed" and out["output"]["stdout"] == "ok\n"

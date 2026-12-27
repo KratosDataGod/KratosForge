@@ -284,7 +284,8 @@ WHERE NOT EXISTS (SELECT 1 FROM dbo.orders AS o WHERE o.customer_id = c.customer
 ```
 
 Safe to leave: the subquery's column can never be `NULL` (it is the table's key, or declared `NOT NULL`).
-Adding `WHERE o.customer_id IS NOT NULL` to the subquery says so, and the finding goes away.
+Adding `WHERE o.customer_id IS NOT NULL` to the subquery says so, and the finding goes away, as does
+selecting `ISNULL(o.customer_id, 0)` or `COALESCE(...)` with a literal last value.
 
 Principle: Write anti-joins so a missing value can't empty the result.
 

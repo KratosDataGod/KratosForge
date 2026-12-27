@@ -203,3 +203,26 @@ def test_nb012_except_continue_ignores_the_error(source, expected):
 ])
 def test_sq006_commas_after_the_from_list(query, expected):
     assert [r for r in sql(query) if r == "SQ006"] == expected
+
+
+# WR-1275: SQ012: a NOT IN subquery that selects ISNULL(b, 0) or COALESCE(b, 'x') can't return NULL.
+@pytest.mark.parametrize("query, expected", [
+    ("SELECT a FROM dbo.t WHERE a NOT IN (SELECT ISNULL(b, 0) FROM dbo.u)", []),
+    ("SELECT a FROM dbo.t WHERE a NOT IN (SELECT COALESCE(b, c, 'none') AS k FROM dbo.u)", []),
+    ("SELECT a FROM dbo.t WHERE a NOT IN (SELECT COALESCE(b, c) FROM dbo.u)", ["SQ012"]),  # both can be NULL
+    ("SELECT a FROM dbo.t WHERE a NOT IN (SELECT ISNULL(b, 0) + c FROM dbo.u)", ["SQ012"]),  # c can be NULL
+    ("SELECT a FROM dbo.t WHERE a NOT IN (SELECT b FROM dbo.u)", ["SQ012"]),
+])
+def test_sq012_a_null_fallback_drops_nulls(query, expected):
+    assert [r for r in sql(query) if r == "SQ012"] == expected
+
+
+# WR-1276: SQ008: TOP 100 PERCENT returns every row, so no ORDER BY is needed to say which.
+@pytest.mark.parametrize("query, expected", [
+    ("SELECT TOP 100 PERCENT a FROM dbo.t", []),
+    ("SELECT TOP (100) PERCENT a FROM dbo.t", []),
+    ("SELECT TOP 10 PERCENT a FROM dbo.t", ["SQ008"]),
+    ("SELECT TOP 100 a FROM dbo.t", ["SQ008"]),
+])
+def test_sq008_top_100_percent_is_every_row(query, expected):
+    assert [r for r in sql(query) if r == "SQ008"] == expected

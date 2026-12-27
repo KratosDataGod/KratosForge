@@ -222,7 +222,11 @@ def _statement(s: Stmt) -> Iterator[tuple[str, int]]:
     if is_view and order_by:
         yield "SQ008", toks[order_by[0]].start
     for i in depth0:
-        if toks[i].kw == "TOP" and not order_by:
+        # TOP 100 PERCENT returns every row, so the order doesn't pick which ones
+        bracket = int(i + 1 < len(toks) and toks[i + 1].type == TokenType.L_PAREN)  # TOP (100) PERCENT
+        num, pct = i + 1 + bracket, i + 2 + 2 * bracket
+        hundred = pct < len(toks) and toks[num].text == "100" and toks[pct].kw == "PERCENT"
+        if toks[i].kw == "TOP" and not order_by and not hundred:
             yield "SQ008", toks[i].start
         if toks[i].kw == "DISTINCT" and any(toks[j].kw == "GROUP" for j in depth0 if j > i):
             yield "SQ009", toks[i].start
@@ -373,11 +377,29 @@ def _select_into(s: Stmt, i: int) -> bool:
     return False
 
 
+_NULL_FALLBACK = {"ISNULL", "COALESCE", "IFNULL", "NVL"}
+
+
+def _null_fallback(s: Stmt, i: int, close: int) -> bool:
+    """The subquery selects ISNULL(b, 0) or COALESCE(b, c, 'x'): a literal last argument, so the column it
+    gives is never NULL. Allows an alias (AS x, or x) before FROM."""
+    toks = s.toks
+    if i + 1 >= close or toks[i].kw not in _NULL_FALLBACK or toks[i + 1].type != TokenType.L_PAREN:
+        return False
+    end = _close(s, i + 1)
+    literal = toks[end - 1].type in {TokenType.NUMBER, TokenType.STRING, TokenType.NATIONAL_STRING} \
+        and toks[end - 2].type == TokenType.COMMA
+    rest = [t.kw for t in toks[end + 1:end + 4]]
+    return literal and (rest[:1] == ["FROM"] or rest[1:2] == ["FROM"] or (rest[:1] == ["AS"] and rest[2:3] == ["FROM"]))
+
+
 def _drops_nulls(s: Stmt, paren: int) -> bool:
     """The NOT IN subquery filters NULLs out of the column it selects (SELECT b ... WHERE b IS NOT NULL), so it
     can't return one. An IS NOT NULL on another column doesn't count."""
     toks = s.toks
     close = _close(s, paren)
+    if _null_fallback(s, paren + 2, close):
+        return True
     selected, after = _name_at(s, paren + 2)  # paren + 1 is the SELECT
     if not selected or after >= close or toks[after].kw != "FROM":
         return False  # an expression, or more than one column: can't tell

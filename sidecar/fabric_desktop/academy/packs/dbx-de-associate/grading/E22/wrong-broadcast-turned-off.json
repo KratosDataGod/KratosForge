@@ -1,0 +1,42 @@
+{
+  "about": "The three joins in the nightly_sales notebook. Sizes are what the tables' statistics say. Set hint (the text inside /*+ ... */, using the alias, or null for none) and expected_strategy (the join node you expect in the physical plan: BroadcastHashJoin or SortMergeJoin).",
+  "session_conf": {
+    "spark": {
+      "sql": {
+        "autoBroadcastJoinThreshold": -1
+      }
+    }
+  },
+  "joins": {
+    "orders_stores": {
+      "sql": "FROM silver.orders AS o JOIN silver.stores AS s ON o.store_id = s.store_id",
+      "join_type": "inner",
+      "sizes_mb": {
+        "o": 820000,
+        "s": 6
+      },
+      "hint": null,
+      "expected_strategy": "SortMergeJoin"
+    },
+    "orders_products": {
+      "sql": "FROM silver.orders AS o JOIN silver.products AS p ON o.product_id = p.product_id",
+      "join_type": "inner",
+      "sizes_mb": {
+        "o": 820000,
+        "p": 45
+      },
+      "hint": "BROADCAST(p)",
+      "expected_strategy": "BroadcastHashJoin"
+    },
+    "orders_customers": {
+      "sql": "FROM silver.orders AS o LEFT JOIN silver.customers AS c ON o.customer_id = c.customer_id",
+      "join_type": "left",
+      "sizes_mb": {
+        "o": 820000,
+        "c": 2600
+      },
+      "hint": null,
+      "expected_strategy": "SortMergeJoin"
+    }
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "about": "Spark settings for the nightly_sales_agg job, and the stage metrics measured with them (run 7731). Conf names are nested: spark.sql.shuffle.partitions is spark > sql > shuffle > partitions. Sizes in bytes.",
+  "measured": {
+    "run_id": 7731,
+    "aggregate_stage": {
+      "shuffle_read_mb": 614400,
+      "tasks": 200,
+      "median_task_read_mb": 3072,
+      "spill_disk_mb": 1433600,
+      "duration_min": 38
+    },
+    "promotions_join": {
+      "strategy": "SortMergeJoin",
+      "promotions_mb": 48,
+      "orders_mb": 614400
+    },
+    "customers_join": {
+      "strategy": "SortMergeJoin",
+      "customers_mb": 2600
+    }
+  },
+  "spark": {
+    "sql": {
+      "shuffle": {
+        "partitions": 4800
+      },
+      "autoBroadcastJoinThreshold": 3221225472,
+      "adaptive": {
+        "coalescePartitions": {
+          "enabled": true
+        },
+        "skewJoin": {
+          "enabled": true
+        }
+      }
+    }
+  },
+  "remeasure": {
+    "compare_with_run": 7731,
+    "metrics": [
+      "Spill (Disk)",
+      "Shuffle Read Size / Records",
+      "Duration"
+    ]
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "about": "The gold objects the BI team asked for, in main.gold. For each, set object_type (view, table, materialized_view or streaming_table) and refresh: \"SCHEDULE EVERY 1 HOUR\" or \"TRIGGER ON UPDATE\" for a materialized view or streaming table, null for a view or a table.",
+  "catalog": "main",
+  "schema": "gold",
+  "objects": {
+    "daily_sales_by_store": {
+      "need": "A dashboard opened about 500 times a day sums three billion order rows by store and day. silver.orders is merged into every few minutes, including late corrections. Figures up to an hour old are fine; refreshing on every merge would waste compute.",
+      "reads": "silver.orders",
+      "object_type": null,
+      "refresh": null
+    },
+    "sales_by_region": {
+      "need": "Sales joined to each store's current region. Stores sometimes move to another region, and the report must then show all their past sales under the new region within minutes.",
+      "reads": "silver.orders, silver.store_regions",
+      "object_type": null,
+      "refresh": null
+    },
+    "pos_events_live": {
+      "need": "A live screen of till events. silver.pos_events only ever gets new rows appended; each event must be shown once, as soon as possible after it arrives.",
+      "reads": "silver.pos_events",
+      "object_type": null,
+      "refresh": null
+    },
+    "customer_contacts": {
+      "need": "Analysts look up a customer's current contact details a few times a day. It's silver.customers without three internal columns, and it must always match silver exactly.",
+      "reads": "silver.customers",
+      "object_type": null,
+      "refresh": null
+    },
+    "finance_close_2026_11": {
+      "need": "November's figures as finance signed them off. They must never change, even when silver.orders is corrected later. The month-end job writes them once with INSERT.",
+      "reads": "silver.orders (once, at close)",
+      "object_type": null,
+      "refresh": null
+    }
+  }
+}

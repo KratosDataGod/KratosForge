@@ -11,9 +11,9 @@ card under the Direct Lake one. It shows only while Settings shows preview featu
 
 **What KratosForge covers for Power BI.** It builds and updates a Direct Lake model over a
 layer (`SM_<Layer>`, see the [metadata guide](metadata-guide.md)), reads and writes a model's
-TMDL and `model.bim`, converts models to and from Ossie, and checks them
+TMDL and `model.bim`, converts models to and from Ossie and checks them
 ([Best practices](semantic-model-best-practices.md), [Direct Lake check](direct-lake-check.md)).
-It has no DAX query pane and no DAX or TMDL editor, and it doesn't edit reports: write measures
+It has no DAX query pane and no DAX or TMDL editor, and it doesn't edit reports. Write measures
 and queries in Power BI Desktop or in Fabric, and KratosForge works alongside them.
 
 ## Export to Ossie

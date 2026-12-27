@@ -1610,6 +1610,14 @@ _SHIFT_UNSIGNED = ("CASE WHEN TYPEOF(fj_arg0) = 'BIGINT' THEN CAST(CASE WHEN fj_
                    "ELSE (fj_arg0::BIGINT & 4294967295) >> (fj_arg1 % 32) END AS INTEGER) END")
 _shift_unsigned = _template(_SHIFT_UNSIGNED, 2)
 
+# json_array_length and json_object_keys: NULL for text that isn't JSON, or isn't an array (an object), as in Spark;
+# DuckDB's give 0 (and []) for any other JSON, and stop the whole query on one row's malformed text (WR-1307).
+# Each reads only text its CASE has found valid, so a malformed row never reaches DuckDB's JSON functions.
+_JSON_OF_TYPE = ("CASE WHEN JSON_VALID(CAST(fj_arg0 AS VARCHAR)) THEN CASE WHEN JSON_TYPE(CAST(fj_arg0 AS VARCHAR)) = "
+                 "'{kind}' THEN CAST(fj_arg0 AS VARCHAR) END END")
+_JSON_ARRAY_LENGTH = f"CAST(JSON_ARRAY_LENGTH({_JSON_OF_TYPE.format(kind='ARRAY')}) AS INTEGER)"
+_JSON_OBJECT_KEYS = f"JSON_KEYS({_JSON_OF_TYPE.format(kind='OBJECT')})"
+
 _ANON: dict[str, Callable[..., exp.Expression | None]] = {
     **_AGGREGATES,
     "ARRAY_REPEAT": _template("CASE WHEN fj_arg1 IS NULL THEN NULL ELSE LIST_TRANSFORM(RANGE(GREATEST(fj_arg1, 0)), "
@@ -1634,6 +1642,7 @@ _ANON: dict[str, Callable[..., exp.Expression | None]] = {
     # regexp(str, regex) is rlike and regexp_like under another name: a match anywhere in str
     "REGEXP": lambda n, a: exp.RegexpLike(this=a[0].copy(), expression=a[1].copy()) if len(a) == 2 else None,
     "JSON_TUPLE": _json_tuple,
+    "JSON_ARRAY_LENGTH": _template(_JSON_ARRAY_LENGTH, 1),
     "LOG1P": _template(_LOG1P, 1),
     "LUHN_CHECK": _template(_LUHN, 1),
     "MAKE_DT_INTERVAL": _make_dt_interval,
@@ -1790,6 +1799,7 @@ def _typed() -> list[tuple[type, Callable[..., exp.Expression | None]]]:
     table: list[tuple[str, Callable[..., exp.Expression | None]]] = [
         ("ApproxQuantile", lambda n, a: exp.Anonymous(this="QUANTILE_DISC", expressions=[n.this.copy(), n.args["quantile"].copy()])),
         ("ArrayRemove", _array_remove),
+        ("JSONKeys", lambda n, a: _with_args(_JSON_OBJECT_KEYS, [n.this]) if not n.expressions else None),
         ("Getbit", lambda n, a: _with_args("CAST((fj_arg0 >> fj_arg1) & 1 AS TINYINT)", [n.this, n.expression])),
         ("Csc", _template("1 / SIN(CAST(fj_arg0 AS DOUBLE))", 1)),
         ("Sec", _template("1 / COS(CAST(fj_arg0 AS DOUBLE))", 1)),

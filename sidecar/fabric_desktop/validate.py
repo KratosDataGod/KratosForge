@@ -35,10 +35,10 @@ LIMITS = ["Code checks read the code; they can't see names or calls built at run
           "the ones the code checks find are listed before it starts.")]
 
 # Packages that work only inside Fabric: reported as such, not as a package this PC is missing.
-# Semantic link is in Fabric's runtime 1.2 and later; semantic-link-labs isn't, and needs semantic link.
+# Semantic link is in Fabric Runtime 1.2 and later; semantic-link-labs isn't, and needs semantic link.
 FABRIC_ONLY = {
     "sempy": ("Semantic link (sempy) connects to semantic models through Fabric, so it works only there. "
-              "Fabric's runtime 1.2 and later already has it."),
+              "Fabric Runtime 1.2 and later include it."),
     "sempy_labs": ("semantic-link-labs needs semantic link (sempy), which works only in Fabric. Fabric doesn't "
                    "include it, so install it in the notebook with %pip install semantic-link-labs."),
 }

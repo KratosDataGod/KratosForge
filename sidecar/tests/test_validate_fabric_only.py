@@ -41,7 +41,7 @@ def test_semantic_link_labs_says_to_install_it_in_fabric():
     [f] = _packages("import sempy_labs")
     assert "%pip install semantic-link-labs" in f["text"]
     [f] = _packages("import sempy")
-    assert "already has it" in f["text"]
+    assert "Fabric Runtime 1.2 and later include it." in f["text"]
 
 
 def test_both_in_one_notebook_give_one_finding_each():

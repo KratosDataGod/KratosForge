@@ -9,10 +9,10 @@
     "check_publish": "If/else task after build_gold: true when the publish job parameter equals \"true\".",
     "publish_report": "Notebook ./src/publish_report.py. Runs only when check_publish is true.",
     "schedule": "Every day at 05:00 Amsterdam time, running from now on. Email data-oncall@example.com when a run fails.",
-    "variables": "catalog defaults to dev and warehouse_id to the dev warehouse 1a2b3c4d5e6f7a8b. The pipeline writes to the target's catalog.",
+    "variables": "catalog defaults to dev and warehouse_id to the dev warehouse aaaa1111bbbb2222. The pipeline writes to the target's catalog.",
     "dev": "The default target, so a deploy with no -t lands here, in development mode, on https://orders-dev.cloud.databricks.com.",
-    "test": "CI deploys to https://orders-test.cloud.databricks.com with catalog test and warehouse 2b3c4d5e6f7a8b9c.",
-    "prod": "Deployed only from main, in production mode, on https://orders-prod.cloud.databricks.com, running as the service principal kf-deployer (application ID 6f1c2a9e-3b7d-4e8a-9c21-5d0b7a4e1f33), with catalog prod and warehouse 3c4d5e6f7a8b9c0d.",
+    "test": "CI deploys to https://orders-test.cloud.databricks.com with catalog test and warehouse bbbb2222cccc3333.",
+    "prod": "Deployed only from main, in production mode, on https://orders-prod.cloud.databricks.com, running as the service principal kf-deployer (application ID 6f1c2a9e-3b7d-4e8a-9c21-5d0b7a4e1f33), with catalog prod and warehouse cccc3333dddd4444.",
     "repair": "Repair run 88411 (its first repair) after the job is fixed, so the report goes out. Don't append the day's regions to bronze a second time. List the tasks to rerun yourself.",
     "runbook": "From run_history: judge each task's latest successful run against its baseline, the median of the 7 successful runs before it. A task more than 1.5 times its baseline has regressed. Give the regressed task, its latest and baseline seconds, the job's failure rate over finished runs (a Canceled run didn't finish; Failed and Timed Out both count as failures) as a percentage to 1 decimal, and the task that caused incident 88411."
   },
@@ -26,7 +26,7 @@
     },
     "warehouse_id": {
       "description": "The SQL warehouse build_gold runs on",
-      "default": "1a2b3c4d5e6f7a8b"
+      "default": "aaaa1111bbbb2222"
     }
   },
   "resources": {
@@ -171,7 +171,7 @@
       },
       "variables": {
         "catalog": "test",
-        "warehouse_id": "2b3c4d5e6f7a8b9c"
+        "warehouse_id": "bbbb2222cccc3333"
       }
     },
     "prod": {
@@ -187,7 +187,7 @@
       },
       "variables": {
         "catalog": "prod",
-        "warehouse_id": "3c4d5e6f7a8b9c0d"
+        "warehouse_id": "cccc3333dddd4444"
       }
     }
   },

@@ -319,7 +319,7 @@
         },
         {
           "path": "variables.warehouse_id.default",
-          "equals": "1a2b3c4d5e6f7a8b",
+          "equals": "aaaa1111bbbb2222",
           "why": "Declare warehouse_id under variables with the dev warehouse as its default."
         },
         {
@@ -356,7 +356,7 @@
         },
         {
           "path": "targets.test.variables.warehouse_id",
-          "equals": "2b3c4d5e6f7a8b9c"
+          "equals": "bbbb2222cccc3333"
         },
         {
           "path": "targets.prod.default",
@@ -389,7 +389,7 @@
         },
         {
           "path": "targets.prod.variables.warehouse_id",
-          "equals": "3c4d5e6f7a8b9c0d"
+          "equals": "cccc3333dddd4444"
         },
         {
           "path": "targets.prod.workspace.host",

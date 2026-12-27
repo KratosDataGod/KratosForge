@@ -54,7 +54,7 @@ OBJECTS: dict[str, tuple[str, str | None]] = {
     "role": ("roles", None),
     "tablePermission": ("tablePermissions", "filterExpression"),
     "columnPermission": ("columnPermissions", "metadataPermission"),
-    "member": ("members", None),
+    "member": ("members", "memberType"),  # ``member <name> = <memberType>``, Microsoft's default for it
     "perspective": ("perspectives", None),
     "perspectiveTable": ("tables", None),
     "perspectiveColumn": ("columns", None),
@@ -63,7 +63,7 @@ OBJECTS: dict[str, tuple[str, str | None]] = {
     "calculationItem": ("calculationItems", "expression"),
     "annotation": ("annotations", "value"),
     "extendedProperty": ("extendedProperties", "value"),
-    "dataSource": ("dataSources", None),
+    "dataSource": ("dataSources", "type"),  # ``dataSource <name> = structured``
     "queryGroup": ("queryGroups", None),
     "variation": ("variations", None),
     "culture": ("cultures", None),  # the keyword Microsoft's TMDL reference uses
@@ -87,12 +87,32 @@ TRANSLATED = {"caption": "translatedCaption", "description": "translatedDescript
 TRANSLATED_CHILDREN = {"model": ("tables", "perspectives", "roles", "expressions"),
                        "table": ("columns", "measures", "hierarchies"), "hierarchy": ("levels",)}
 INT_KEYS = {"compatibilityLevel", "ordinal", "precedence"}
+# Microsoft's TMDL reader takes keywords and property names in any case (its writer uses camelCase), so this one
+# reads ``Table``, ``DataType`` or ``ISHIDDEN`` as ``table``, ``dataType`` and ``isHidden``. Names not listed here
+# get a lower-case first letter, which is how every TOM property name starts.
+_CASED = ("annotation", "caption", "column", "compatibilityLevel", "contentType", "crossFilteringBehavior", "culture",
+          "dataCategory", "dataType", "defaultHierarchy", "description", "displayFolder", "encodingHint",
+          "expressionSource", "entityName", "formatString", "fromCardinality", "fromColumn", "identityProvider",
+          "isActive", "isAvailableInMdx", "isDefault", "isDefaultLabel", "isDefaultImage", "isHidden", "isKey",
+          "isNameInferred", "isNullable", "isPrivate", "isUnique", "lineageTag", "metadataPermission", "mode",
+          "modelPermission", "ordinal", "precedence", "queryGroup", "relationship", "schemaName", "sortByColumn",
+          "sourceColumn", "sourceLineageTag", "summarizeBy", "toCardinality", "toColumn", "translations")
+_KEYWORDS = {k.lower(): k for k in (*OBJECTS, *SINGLE, "ref", *_CASED)}
+# Properties whose values are names from a TOM enum, which TMSL and this module spell in camelCase.
+_ENUM_KEYS = {"dataType", "summarizeBy", "mode", "crossFilteringBehavior", "securityFilteringBehavior",
+              "fromCardinality", "toCardinality", "modelPermission", "metadataPermission", "joinOnDateBehavior"}
+
+
+def _cased(word: str) -> str:
+    """A keyword or property name as this module spells it."""
+    return _KEYWORDS.get(word.lower()) or (word[:1].lower() + word[1:])
 
 _NAME = r"(?:'(?:[^']|'')*'|[^\s=']+)"
 _OBJECT = re.compile(rf"^(\w+)\s+({_NAME})\s*(?:=\s*(.*))?$")
 _PROP = re.compile(r"^(\w+)\s*:\s*(.*)$")
 _EXPR = re.compile(r"^(\w+)\s*=\s*(.*)$")
 _WORD = re.compile(r"^(\w+)$")
+_WORD_START = re.compile(r"^\w+(?=\s|=|:|$)")
 
 
 def _indent(line: str) -> int:
@@ -165,6 +185,8 @@ def _value(key: str, text: str) -> Any:
         return text == "true"
     if key in INT_KEYS and re.fullmatch(r"-?\d+", text):
         return int(text)
+    if key in _ENUM_KEYS and re.fullmatch(r"[A-Z][A-Za-z0-9]*", text):  # Int64, BothDirections: read in any case
+        return text[:1].lower() + text[1:]
     return text
 
 
@@ -254,8 +276,14 @@ class _Reader:
                 continue
             description, described = "\n".join(described), []
             word = text.split(None, 1)[0]
+            m = _WORD_START.match(text)
+            if m and _cased(m.group(0)) != m.group(0):
+                word = _cased(m.group(0))
+                text = word + text[m.end():]
             if word == "ref":  # the order of tables and cultures in model.tmdl, kept; other refs aren't needed here
                 ref = text.split(None, 2)
+                if len(ref) == 3:
+                    ref[1] = _cased(ref[1])
                 if len(ref) == 3 and ref[1] in ORDERED_REFS:
                     self.order.setdefault(ORDERED_REFS[ref[1]], []).append(unquote(ref[2]))
                 continue
@@ -308,6 +336,9 @@ class _Reader:
             obj["description"] = description
         if default is not None and default_key:
             obj[default_key] = self._expression(default, level + 1)
+        elif default is not None and default.strip():
+            self._lost(f"{kind} {name!r} = {default.strip()[:40]}", "this object has no value after =, so it was left out",
+                       f"{self.path}:{self.i}")
         where = f"{self.path}:{self.i}"
         culture = kind in CULTURES and not self.raw
         self.cultures += culture

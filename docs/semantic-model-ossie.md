@@ -923,6 +923,9 @@ members and permissions, and no expression or format text.
   order of tables, cultures, roles and perspectives with `ref` lines (roles and perspectives only
   when there are two or more, as Power BI Desktop writes them). Saving a model a second time gives
   the same bytes as the first.
+- Keywords, property names and enum values are read in any case, as Microsoft's reader takes them
+  (`Table`, `DataType: Int64`), and written in camelCase. A role member's type and a data source's
+  type after `=` are kept; any other value after `=` on an object that has none is named in the report.
 - Writing an Ossie file as TMDL into the project never follows a link or junction. Each file is
   written whole and swapped in. Only `.tmdl` files under `definition/` that the model no longer
   has are removed, and the preview lists them first. Table, role, perspective and culture names never become file names as they are:

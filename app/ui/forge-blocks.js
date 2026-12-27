@@ -68,15 +68,18 @@ function fbDrawExplorer(box) {
   const cats = [...new Set(cat.blocks.map((b) => b.category))];
   box.replaceChildren(
     h("label", { class: "field" }, "Search blocks", h("input", { type: "search", value: fbs.query, placeholder: "required, dedupe, hash…",
+      onfocus: () => { fbs.inSearch = true; },
       oninput: (e) => { fbs.query = e.target.value; fbDrawExplorer(box); box.querySelector("input")?.focus(); } })),
     h("div", { class: "fb-cats", role: "group", "aria-label": "Category" }, cats.map((c) => h("button", {
       class: `fb-cat${fbs.category === c ? " on" : ""}`, "aria-pressed": String(fbs.category === c),
-      onclick: () => { fbs.category = fbs.category === c ? "" : c; fbDrawExplorer(box); },
+      onclick: () => { fbs.category = fbs.category === c ? "" : c; fbs.inSearch = false; fbDrawExplorer(box);
+        box.querySelectorAll(".fb-cat")[cats.indexOf(c)]?.focus(); },
     }, cat.categories[c] || c))),
     list,
     h("p", { class: "muted-text" }, `${cat.blocks.length} blocks. `, h("button", { class: "link-btn", onclick: () => go("forgeLibrary") }, "My library")));
   const input = box.querySelector("input");
-  if (input && document.activeElement !== input && fbs.query) { input.focus(); input.setSelectionRange(fbs.query.length, fbs.query.length); }
+  // a redraw puts focus back in Search only when it was there, so it never pulls focus out of the pane
+  if (input && document.activeElement !== input && fbs.query && fbs.inSearch) { input.focus(); input.setSelectionRange(fbs.query.length, fbs.query.length); }
 }
 
 // ---------- the configure pane ----------
@@ -91,8 +94,10 @@ async function fbOpen(blockId, config = null, engine = null) {
   const engines = Object.keys(desc.implementations);
   fbs.engine = engine && engines.includes(engine) ? engine : engines.includes(fbs.engine) ? fbs.engine : engines[0];
   fbs.open = true;
+  fbs.inSearch = false;
   fbs.result = null;
   renderNotebook();
+  document.querySelector(".fbpane select")?.focus();  // keyboard users land in the pane they opened
   fbRegenerate();
 }
 
@@ -138,10 +143,10 @@ function forgeBlockPanel(nb) {
       h("p", { class: "muted-text" }, b.description),
       h("div", { class: "fb-chips" }, fbPlaces(b.compatibility, fbs.engine)),
       h("div", { class: "fb-form" },
-        h("label", { class: "field" }, "Engine", h("select", { onchange: (e) => { fbs.engine = e.target.value; renderNotebook(); fbRegenerate(); } },
+        h("label", { class: "field" }, "Engine", h("select", { onchange: (e) => { fbs.engine = e.target.value; renderNotebook(); document.querySelector(".fbpane select")?.focus(); fbRegenerate(); } },
           engines.map((e) => h("option", { value: e, selected: e === fbs.engine }, fbs.catalog?.engines?.[e] || e)))),
         ...main.map(field),
-        names.length ? h("button", { class: "link-btn", "aria-expanded": String(fbs.more), onclick: () => { fbs.more = !fbs.more; renderNotebook(); } },
+        names.length ? h("button", { class: "link-btn fb-more", "aria-expanded": String(fbs.more), onclick: () => { fbs.more = !fbs.more; renderNotebook(); document.querySelector(".fbpane .fb-more")?.focus(); } },
           fbs.more ? "Fewer settings" : "More settings (variable names)") : null,
         ...(fbs.more ? names.map(field) : [])),
       h("div", { class: "fb-errors", "aria-live": "polite" }),

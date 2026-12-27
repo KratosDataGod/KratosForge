@@ -47,7 +47,7 @@ function forgeLessonPanel(nb) {
     h("div", { class: "explorer-head" }, `${info.exercise} ${info.title}`,
       h("button", { class: "tool small", "aria-label": "Hide the exercise pane", onclick: () => { fls.hidden.add(nb.name); renderNotebook(); } }, icon("dismiss", 14))),
     h("div", { class: "fb-pane-body" },
-      btn("Check my work", "ok", () => flCheck(nb, info), "tool primary", { disabled: fls.busy }),
+      btn("Check my work", "ok", () => flCheck(nb, info), "tool primary fl-check", { disabled: fls.busy }),
       checks,
       h("h3", { class: "fl-h" }, "Save what you built"),
       h("p", { class: "muted-text" }, passed ? "Turned on because Check my work passed." : "Turns on once Check my work passes."),
@@ -80,7 +80,11 @@ async function flCheck(nb, info) {
   } finally {
     fls.busy = false;
   }
-  if (state.notebook?.name === nb.name) renderNotebook();
+  if (state.notebook?.name !== nb.name) return;
+  renderNotebook();
+  document.querySelector(".fl-pane .fl-check")?.focus();  // focus stays on the button that was pressed
+  const said = document.querySelector(".fl-pane .fl-result b, .fl-pane .error-text");
+  if (said && typeof announce === "function") announce(said.textContent);  // the result node is new, so say it
 }
 
 async function flSave(nb, info, name) {

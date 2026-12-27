@@ -37,6 +37,16 @@ test("the Blocks tab configures a block, shows its code and inserts it as two ce
   await explorer.getByRole("button", { name: /Check required fields/ }).click();
   const pane = page().getByRole("complementary", { name: "Configure block" });
   await pane.getByText("This PC: verified").waitFor();
+  // keyboard users land in the pane, and arrowing through engines keeps focus on the Engine select
+  const focused = () => page().evaluate(() => document.activeElement?.closest(".fbpane") ? document.activeElement.tagName : "outside");
+  assert.strictEqual(await focused(), "SELECT");
+  const engines = await pane.getByLabel("Engine").locator("option").count();
+  if (engines > 1) {
+    await page().keyboard.press("ArrowDown");
+    assert.strictEqual(await focused(), "SELECT");
+    await page().keyboard.press("ArrowUp");
+    assert.strictEqual(await focused(), "SELECT");
+  }
   await pane.getByText("Fabric: not run yet").waitFor();
   await pane.locator(".fb-code").getByText("Fix the settings above").waitFor();  // no columns yet
   await pane.getByLabel(/^Data/).fill("customers");
@@ -120,6 +130,8 @@ test("an Academy SQL exercise opens as a notebook whose Exercise pane checks the
   assert.ok(await pane.getByRole("button", { name: "Save to my library" }).isDisabled());
   await pane.getByRole("button", { name: "Check my work" }).click();
   await pane.getByText(/^Not yet: \d+ of \d+ checks pass\.$/).waitFor();  // the starter SQL isn't the answer
+  assert.ok(await pane.getByRole("button", { name: "Check my work" }).evaluate((b) => b === document.activeElement));
+  await page().waitForFunction(() => /^Not yet: \d+ of \d+ checks pass\.$/.test(document.getElementById("announce")?.textContent || ""));
   assert.ok(await pane.getByRole("button", { name: "Save to my library" }).isDisabled());
   if (axeSource) assert.deepStrictEqual(await axeFindings(page(), ".fl-pane"), []);
   await pane.getByRole("button", { name: "Hide the exercise pane" }).click();

@@ -167,7 +167,7 @@ KratosForge is new, and it's honest about what has been proven.
 
 **Used on the maintainer's own Fabric tenant (with an own app registration):** sign-in and admin consent, listing workspaces and items, the OneLake catalog, the embedded Fabric pages (Fabric and the Monitoring hub) and their saved sign-in, and writing tables to OneLake from the PC. That is one tenant; yours may differ in settings and permissions.
 
-**Preview features.** Every feature tagged **Preview** in the app is in this table, which a test keeps the same as the app's own list. Most are built to Fabric's documented APIs but not yet tried on a live tenant. **Settings > Preview features** hides them, except the ones marked "always shown": those are core steps, so they stay visible with their Preview tag. A new install starts with preview features hidden, and Home's **Getting started** offers **Show them**; an install that started before keeps showing them.
+**Preview features.** Every feature tagged **Preview** in the app is in this table, which a test keeps the same as the app's own list. Most are built to Fabric's documented APIs but not yet tried on a live tenant. **Settings > Preview features** hides them, except the ones marked "always shown": those are core steps, so they stay visible with their Preview tag. A new install starts with preview features hidden, and Home's **Getting started** offers **Show them**. An install from before this change keeps showing them.
 
 | Preview feature | Where |
 | --- | --- |

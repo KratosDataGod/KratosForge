@@ -108,7 +108,7 @@ Click your initial at the top right:
 3. **Create a notebook** from **Create**. Cells run on this PC, not on your Fabric capacity.
 4. **Set up a metadata project** (Data mesh in the left rail) when you want KratosForge to build and run your medallion layers for you.
 
-Home shows **Getting started with KratosForge** near the top: one small tile for each main starting point (run a notebook on this PC, bring your notebooks from Fabric or Databricks, explore OneLake, build medallion tables, spend less Fabric capacity, set up the platform), each with a button that opens it. **Build medallion tables** also has **New lakehouse**. With preview features hidden, the Optimize and Platform tiles are left out, since those pages are Preview. A tile gets a tick once you've tried it. Until this PC has a notebook, the panel is open above **Recent notebooks**. After that, it starts folded to one line below them, and the heading opens it again. Click the heading to fold or open it yourself; Home remembers that. With Preview features on, the panel also links to the lessons in **Academy**.
+Home shows **Getting started with KratosForge** near the top: one small tile for each main starting point (run a notebook on this PC, bring your notebooks from Fabric or Databricks, explore OneLake, build medallion tables, spend less Fabric capacity, set up the platform), each with a button that opens it. **Build medallion tables** also has **New lakehouse**. With preview features hidden, the Optimize and Platform tiles are left out, since those pages are Preview. A tile gets a tick once you've tried it. Until this PC has a notebook, the panel is open above **Recent notebooks**. After that, it starts folded to one line below them, and the heading opens it again. Click the heading to fold or open it yourself; Home remembers that. The panel also links to the lessons in **Academy** (Preview).
 
 ## Home
 
@@ -869,7 +869,7 @@ A channel change takes effect the next time KratosForge starts. More detail, inc
 
 ## Preview features
 
-Features marked **Preview** work but haven't been tried on many Fabric tenants yet, so they may change. A new install starts with them hidden: turn on **Settings > Preview features**, or **Show them** at the bottom of **Getting started** on Home, to see them. An install that started before this keeps them shown, and turning the setting off hides them again. A few are core steps, such as Promote, Prove, Notebook from a template, the Warehouse page, notebook environments, Academy and the [risk check before a run](finops/risk-check.md): they always show, with their Preview tag.
+Features marked **Preview** work but haven't been tried on many Fabric tenants yet, so they may change. A new install starts with them hidden. To see them, turn on **Settings > Preview features** or select **Show them** at the bottom of **Getting started** on Home. An install from before this change keeps showing them until you turn the setting off. A few are core steps, such as Promote, Prove, Notebook from a template, the Warehouse page, notebook environments, Academy and the [risk check before a run](finops/risk-check.md): they always show, with their Preview tag.
 
 The one list of Preview features, with where each one is, is on the [documentation home](README.md#what-is-tested-and-what-isnt), which also says what is tested and what isn't.
 

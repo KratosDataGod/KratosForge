@@ -1294,7 +1294,7 @@ def _blocks(args: argparse.Namespace) -> int:
                 flags = " ".join(f for f, on in (("favorite", a.get("favorite")), ("customized", a.get("customized")),
                                                  ("update available", a.get("upgrade_available")),
                                                  ("untrusted", a.get("trusted") is False), ("damaged", a.get("damaged")),
-                                                 ("not read: the listing reached its size limit", a.get("unread"))) if on)
+                                                 ("not read (listing size limit)", a.get("unread"))) if on)
                 version = f"v{a['version']}" if a.get("version") else ""
                 print("  ".join(str(x) for x in (a["id"], a.get("name"), version, a.get("block") or "", flags) if x))
             return 0

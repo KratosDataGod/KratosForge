@@ -372,10 +372,15 @@ def _once(build: Any) -> Any:
         if len(bound) == 1:
             reads = {bound[0]: exp.column(name)}
             listed = "__sf_value0"
+
         else:
             reads = {i: exp.func("struct_extract", exp.column(name), exp.Literal.number(j + 1))
                      for j, i in enumerate(bound)}
             listed = "ROW(" + ", ".join(f"__sf_value{j}" for j in range(len(bound))) + ")"
+        for i, read in reads.items():
+            shape = _fixed(args[i])
+            if shape is not None:  # WR-1177: DIV0(a, b) of NUMBERs still divides as a NUMBER (SFX-035)
+                read.meta[_NUMBER_SHAPE] = shape
         for read in reads.values():  # this PC's own names, not the person's (_refuse_lambda_clashes)
             for ident in read.find_all(exp.Identifier):
                 ident.meta[_OWN_LAMBDA] = True
@@ -4406,11 +4411,21 @@ def _fixed(node: exp.Expr | None) -> tuple[int, int] | None:
     https://docs.snowflake.com/en/sql-reference/operators-arithmetic ("Scale and precision in arithmetic
     operations"). A NUMBER column of a table the session knows counts too (WR-1172). None for anything else (a
     column of unknown type, a FLOAT, a function)."""
+    if node is not None and _NUMBER_SHAPE in node.meta:  # a known column, or a read-once name (_once)
+        return node.meta[_NUMBER_SHAPE]
     if isinstance(node, exp.Column):
-        return node.meta.get(_NUMBER_SHAPE)
+        return None
     if isinstance(node, (exp.Nullif, exp.Abs)):  # WR-1176: the first argument's NUMBER type
         return _fixed(node.this)
-    if isinstance(node, (exp.Round, exp.Ceil, exp.Floor)):  # WR-1175: NUMBER(38, the places kept)
+    if isinstance(node, (exp.Coalesce, exp.Greatest, exp.Least, exp.If, exp.Case, exp.Mod)):
+        # WR-1177: one NUMBER type for every branch (and MOD's two arguments), with the largest scale
+        shapes = [_fixed(branch) for branch in _branches(node)]
+        known = [shape for shape in shapes if shape is not None]
+        if not known or len(known) != len(shapes):
+            return None
+        scale = max(shape[1] for shape in known)
+        return min(max(shape[0] - shape[1] for shape in known) + scale, 38), scale
+    if isinstance(node, (exp.Round, exp.Ceil, exp.Floor, exp.Trunc)):  # WR-1175: NUMBER(38, the places kept)
         inner, places = _fixed(node.this), node.args.get("decimals")
         if inner is None:
             return None
@@ -4506,6 +4521,32 @@ def _literal_whole(node: exp.Expr) -> int | None:
     return None
 
 
+_WIDE = "sf_wide_product"
+
+
+def _cast_to_whole(node: exp.Expression) -> bool:
+    while isinstance(node, (exp.Paren, exp.Neg)):
+        node = node.this
+    return isinstance(node, (exp.Cast, exp.TryCast)) and node.to.this in _WHOLE_RANGES
+
+
+def _wide(node: exp.Expression, scale: int) -> exp.Expression:
+    """``node`` as NUMBER(38, ``scale``), so DuckDB multiplies it in 38 digits as Snowflake does. A product
+    already made so (its type is DECIMAL(38, scale) in DuckDB) is left as it is, so a chain adds no levels."""
+    if isinstance(node, exp.Cast) and _decimal_shape(node.to) == (38, scale) or node.meta.get(_WIDE):
+        return node
+    return exp.Cast(this=node, to=exp.DataType.build(f"DECIMAL(38, {scale})"))
+
+
+def _inside_arithmetic(node: exp.Expr) -> bool:
+    """Whether ``node`` is an operand of + - * or unary minus, through any brackets around it. (Brackets alone
+    don't make a node an operand: (76094 * 91148) is a top of its own, WR-1177.)"""
+    parent = node.parent
+    while isinstance(parent, exp.Paren):
+        parent = parent.parent
+    return isinstance(parent, (exp.Add, exp.Sub, exp.Mul, exp.Neg))
+
+
 def _overflows_int32(node: exp.Expr) -> bool:
     return any(abs(v) >= 2 ** 31 for v in (_literal_whole(n) for n in node.find_all(exp.Add, exp.Sub, exp.Mul))
                if v is not None)
@@ -4535,9 +4576,20 @@ def _rewrite_number_scales(statement: exp.Expression) -> None:
         elif scale < s1 + s2:
             from .sql import _from_template
             planned.replace(_from_template(f"CAST(ROUND({{0}} * {{1}}, {scale}) AS DECIMAL({precision}, {scale}))",
-                                           [planned.this, planned.expression]))
-    for top in [n for n in statement.find_all(exp.Add, exp.Sub, exp.Mul)
-                if not isinstance(n.parent, (exp.Add, exp.Sub, exp.Mul, exp.Paren, exp.Neg))]:
+                                           [_wide(planned.this, s1), _wide(planned.expression, s2)]))
+        elif precision > 9 and not (_cast_to_whole(planned.this) or _cast_to_whole(planned.expression)):
+            # WR-1178: past 32 bits (or DuckDB's 18-digit decimals) Snowflake still has 38 digits. Multiplied in
+            # 38 digits, then given Snowflake's own NUMBER(p, s), which the common scale of the branches around
+            # it (_common_number_scale) was worked out from; at 38 digits that is already DuckDB's type. A
+            # BIGINT cast (SFX-080) is 64 bits already and stays a BIGINT.
+            planned.set("this", _wide(planned.this, s1))
+            planned.set("expression", _wide(planned.expression, s2))
+            planned.meta[_WIDE] = True
+            if precision < 38:
+                holder = exp.Null()
+                planned.replace(holder)
+                holder.replace(exp.Cast(this=planned, to=exp.DataType.build(f"DECIMAL({precision}, {scale})")))
+    for top in [n for n in statement.find_all(exp.Add, exp.Sub, exp.Mul) if not _inside_arithmetic(n)]:
         if _literal_whole(top) is not None and _overflows_int32(top):
             for literal in list(top.find_all(exp.Literal)):
                 literal.replace(exp.cast(literal.copy(), exp.DataType.build("DECIMAL(38, 0)")))

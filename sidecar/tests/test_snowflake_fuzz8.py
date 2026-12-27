@@ -242,3 +242,30 @@ def test_nested_add_months_grows_linearly() -> None:
 def test_refuzz_numbers_stay_exact(con, code: str, want: object) -> None:
     got = con.execute(sf.translate(code).duckdb_sql).fetchall()[0][0]
     assert isinstance(got, Decimal) and got == want and str(got) == str(want)
+
+
+@pytest.mark.parametrize("code, want", [  # second re-fuzz of round 8
+    # WR-1177: CASE, IFF, NVL and MOD have one NUMBER type wherever they sit, so the branches around them keep scale
+    ("SELECT MOD(NVL(NULLIF(92.75, 92.75), 11515), CAST(56.297 AS NUMBER(38,1)))", Decimal("29.80")),
+    ("SELECT MOD(CAST(-68666 AS NUMBER(38,0)), CASE WHEN -37576 = 5315.9 THEN 1 ELSE 5315.9 END)", Decimal("-4875.2")),
+    ("SELECT NVL(NULLIF(ROUND(-363.1, -1), ROUND(-363.1, -1)), NVL(NULLIF(4083.1, 4083.1), 18.459))",
+     Decimal("18.459")),
+    (("SELECT TRUNC(NVL(NULLIF(CAST(54502 AS NUMBER(38,0)), CAST(54502 AS NUMBER(38,0))), "
+      "IFF(-3225 > 6461.9, -3225, 6461.9)), 1)"), Decimal("6461.9")),
+    (("SELECT IFF(MOD(91.028, -26246) > CAST(-57.70 AS NUMBER(38,1)), MOD(91.028, -26246), "
+      "CAST(-57.70 AS NUMBER(38,1)))"), Decimal("91.028")),
+    ("SELECT DIV0(IFF(-52376 > 460, -52376, 460), (-30843) * TRUNC(53.654, -2))", Decimal("0")),
+    # WR-1178: whole-number and decimal products past 32 bits or 18 digits are worked out in 38 digits
+    ("SELECT (ROUND(95982, 0) * FLOOR(54545))", Decimal("5235338190")),
+    ("SELECT (ABS(-89168) * CASE WHEN 56802 = -73417 THEN 1 ELSE -73417 END)", Decimal("-6546447056")),
+    ("SELECT (76094 * 91148)", Decimal("6935815912")),
+    ("SELECT ((679.69 * (-30026)) * (409.68 * 38040))", Decimal("-318048705095064.7680")),
+])
+def test_second_refuzz_numbers_stay_exact(con, code: str, want: Decimal) -> None:
+    got = con.execute(sf.translate(code).duckdb_sql).fetchall()[0][0]
+    assert isinstance(got, Decimal) and got == want
+
+
+def test_a_long_product_chain_adds_no_levels() -> None:
+    sql = sf.translate("SELECT " + " * ".join(["99999999999999999999"] * 400)).duckdb_sql
+    assert sql.count("CAST(") <= 401

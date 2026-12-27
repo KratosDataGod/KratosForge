@@ -315,7 +315,7 @@ def carry_forward(model: dict[str, Any], existing: dict[str, str],
         entity = entity_of.get(t.get("lineageTag"))
         if entity is None and ours(t.get("lineageTag")) and t.get("lineageTag") not in by_tag:
             # A name-based tag this project doesn't make: an entity since removed, or another tool's table.
-            drop.append(f"table '{name}' (KratosForge doesn't make it from this project; delete it in Fabric "
+            drop.append(f"table '{name}' (KratosForge doesn't make it from this project, so delete it in Fabric "
                         "if it isn't used)")
             continue
         if entity is None and t.get("lineageTag") not in by_tag:  # a table added in Fabric: carried whole
@@ -407,7 +407,7 @@ def build(tables: list[ModelTable], rels: list[Relationship], sql_server: str, s
     files, report = tmdl.from_bim(bim)
     if roles and not report:
         back = {r.get("name"): _security(r) for r in tmdl.to_bim(files)[0]["model"].get("roles") or []}
-        changed = [f"role '{r.get('name')}' (its permissions wouldn't be written as read)" for r in roles
+        changed = [f"role '{r.get('name')}' (KratosForge can't write its permissions back exactly as they are)" for r in roles
                    if back.get(r.get("name")) != _security(r)]
         if changed:
             raise WouldDrop(changed)

@@ -1647,7 +1647,7 @@ async function renderModelTab(body) {
     if (res.confirm) {  // the model exists: nothing is written until the user says to replace it
       const c = res.confirm;
       if (await confirmDialog(`Replace ${c.name}?`,
-        `${c.name} already exists in ${c.workspace_name || plan.workspace_name || "the workspace"}. The tables, columns, measures and relationships KratosForge made are rebuilt from this layer, so changes made to them in Fabric are replaced. Measures, tables, relationships and roles added in Fabric are kept; if any can't be kept, nothing is written and you'll see which.`,
+        `${c.name} already exists in ${c.workspace_name || plan.workspace_name || "the workspace"}. The tables, columns, measures and relationships KratosForge made are rebuilt from this layer, so changes made to them in Fabric are replaced. Measures, tables, relationships and roles added in Fabric are kept. If any can't be kept, nothing is written and you'll see which.`,
         `Replace ${c.name}`, { danger: true })) build(true);
       return;
     }

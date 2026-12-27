@@ -131,7 +131,7 @@ def test_a_table_with_a_name_based_tag_this_project_doesn_t_make_is_named_not_dr
     t, r = _tables()
     with pytest.raises(semantic.WouldDrop) as e:
         semantic.build(t, r, "srv", "ep", existing=existing)
-    assert e.value.objects == [("table 'Old' (KratosForge doesn't make it from this project; delete it in Fabric if it "
+    assert e.value.objects == [("table 'Old' (KratosForge doesn't make it from this project, so delete it in Fabric if it "
                                 "isn't used)")]
 
 
@@ -149,7 +149,7 @@ def test_a_role_that_wouldn_t_be_written_as_read_is_refused(monkeypatch):
     t, r = _tables()
     with pytest.raises(semantic.WouldDrop) as e:
         semantic.build(t, r, "srv", "ep", existing=existing)
-    assert e.value.objects == ["role 'R' (its permissions wouldn't be written as read)"]
+    assert e.value.objects == ["role 'R' (KratosForge can't write its permissions back exactly as they are)"]
     monkeypatch.setattr(semantic.tmdl, "from_bim", real)
     kept: list[str] = []
     assert "tablePermission fact_sales = [amount] > 0" in semantic.build(

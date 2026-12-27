@@ -17,7 +17,7 @@ tied = duckdb.sql({% pystr %}
 if missing:
     raise ValueError(f"The key columns and {sequence!r} need a value in every change. Fill or filter the missing ones first.")
 if tied:
-    raise ValueError(f"A key has two changes with the same {sequence!r}, so its latest change isn't clear. Order by a column that is unique for each key.")
+    raise ValueError(f"A key has two changes with the same {sequence!r}, so its latest change isn't clear. Pick a sequence column whose values don't repeat within a key.")
 
 latest = duckdb.sql({% pystr %}
     SELECT * FROM source

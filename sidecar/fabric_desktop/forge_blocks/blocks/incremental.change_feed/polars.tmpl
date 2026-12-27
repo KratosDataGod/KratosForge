@@ -12,7 +12,7 @@ tied = {{source|py_ident}}.group_by(keys + [sequence]).len().filter(pl.col("len"
 if missing:
     raise ValueError(f"The key columns and {sequence!r} need a value in every change. Fill or filter the missing ones first.")
 if tied:
-    raise ValueError(f"A key has two changes with the same {sequence!r}, so its latest change isn't clear. Order by a column that is unique for each key.")
+    raise ValueError(f"A key has two changes with the same {sequence!r}, so its latest change isn't clear. Pick a sequence column whose values don't repeat within a key.")
 
 latest = {{source|py_ident}}.filter(pl.col(sequence) == pl.col(sequence).max().over(keys))
 deleted = pl.col(operation).is_in(delete_values).fill_null(False)

@@ -22,7 +22,7 @@ tied = {{source|py_ident}}.groupBy(*[col(c) for c in keys + [sequence]]).count()
 if missing:
     raise ValueError(f"The key columns and {sequence!r} need a value in every change. Fill or filter the missing ones first.")
 if tied:
-    raise ValueError(f"A key has two changes with the same {sequence!r}, so its latest change isn't clear. Order by a column that is unique for each key.")
+    raise ValueError(f"A key has two changes with the same {sequence!r}, so its latest change isn't clear. Pick a sequence column whose values don't repeat within a key.")
 
 newest = F.max(col(sequence)).over(Window.partitionBy(*[col(c) for c in keys]))
 helper = "_fb_newest"

@@ -20,7 +20,9 @@ def _nested(template: str, depth: int) -> str:
 
 
 @pytest.mark.parametrize("template", ["LENGTH(x)", "LEN(x)", "DIV0(x, 2)", "DIV0NULL(x, 2)", "ZEROIFNULL(x)",
-                                      "NULLIFZERO(x)", "ZEROIFNULL(DIV0(LENGTH(x), 2))", "DIV0(2, x + 1)"])
+                                      "NULLIFZERO(x)", "ZEROIFNULL(DIV0(LENGTH(x), 2))", "DIV0(2, x + 1)",
+                                      # WR-1170: DuckDB's writer names ADD_MONTHS' date four times
+                                      "ADD_MONTHS(DATE_TRUNC('month', x), 1)", "ADD_MONTHS(x, 1 + 1)"])
 def test_each_level_adds_about_the_same(template: str) -> None:
     sizes = [len(sf.translate(_nested(template, d)).duckdb_sql) for d in range(2, 8)]
     steps = [b - a for a, b in zip(sizes, sizes[1:], strict=False)]

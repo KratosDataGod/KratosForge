@@ -434,7 +434,17 @@ def _length_once(tree: exp.Expression) -> None:
 _REPEATED_SLOTS: dict[type[exp.Expression], tuple[str, ...]] = {
     exp.Split: ("this", "expression"), exp.ArrayContains: ("this", "expression"),
     exp.ArrayOverlaps: ("this", "expression"),  # WR-1162: && and an ARRAY_LENGTH/LIST_COUNT check of each
+    exp.AddMonths: ("this", "expression"),  # WR-1170: a CASE that names the date four times and the months twice
 }
+
+
+def _type_for_writer(value: exp.Expression) -> exp.DataType:
+    """``value``'s type as DuckDB's writer works it out for ADD_MONTHS (DATE stays DATE, a number of months
+    that isn't whole is rounded), so the name a read-once lambda gives it writes the same SQL."""
+    from sqlglot.optimizer.annotate_types import annotate_types
+    if value.type is None or value.type.this == exp.DataType.Type.UNKNOWN:
+        annotate_types(value, dialect="duckdb")
+    return value.type or exp.DataType.build("UNKNOWN")
 
 
 def _repeated_args_once(tree: exp.Expression) -> None:
@@ -454,10 +464,15 @@ def _repeated_args_once(tree: exp.Expression) -> None:
         if len(slots) == 1:
             listed = "__sf_value0"
             reads: list[exp.Expr] = [exp.column(name)]
+            if isinstance(node, exp.AddMonths):  # DuckDB's writer keeps a DATE a DATE by the argument's type
+                reads[0].type = _type_for_writer(values[0])
         else:
             listed = "ROW(" + ", ".join(f"__sf_value{j}" for j in range(len(slots))) + ")"
             reads = [exp.func("struct_extract", exp.column(name), exp.Literal.number(j + 1))
                      for j in range(len(slots))]
+            if isinstance(node, exp.AddMonths):
+                for read, value in zip(reads, values, strict=True):
+                    read.type = _type_for_writer(value)
         once = cast(exp.Expression, sqlglot.parse_one(f"(LIST_TRANSFORM([{listed}], {name} -> __sf_body))[1]",
                                                       read="duckdb"))
         holder = exp.Null()

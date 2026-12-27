@@ -14,6 +14,7 @@ FLOOR(9007199254740993) lost its last digit and arithmetic after it went floatin
 
 from __future__ import annotations
 
+import datetime
 import time
 from decimal import Decimal
 
@@ -200,3 +201,26 @@ def test_a_float_average_is_left_a_float(groups) -> None:
     con, tables = groups
     got = con.execute(sf.translate("SELECT AVG(f) FROM r", tables=tables).duckdb_sql).fetchall()
     assert isinstance(got[0][0], float)
+
+
+@pytest.mark.parametrize("code, want", [  # WR-1170: ADD_MONTHS read once keeps its answers and types
+    ("SELECT ADD_MONTHS(LAST_DAY('2024-02-10'::DATE), 1)", (datetime.date(2024, 3, 31), "DATE")),
+    ("SELECT ADD_MONTHS(DATE_TRUNC('month', '2024-01-31'::DATE), 1)", (datetime.date(2024, 2, 1), "DATE")),
+    ("SELECT ADD_MONTHS('2024-01-31'::DATE, 1.5 + 0)", (datetime.date(2024, 3, 31), "DATE")),
+    ("SELECT ADD_MONTHS(TO_TIMESTAMP('2024-01-31 10:00:00'), 1 + 0)",
+     (datetime.datetime(2024, 2, 29, 10, 0), "TIMESTAMP_NTZ")),
+])
+def test_add_months_read_once_keeps_the_answer(con, code: str, want: tuple[object, str]) -> None:
+    value = con.execute(sf.translate(code).duckdb_sql).fetchall()[0][0]
+    kind = con.execute(sf.translate(code.replace("SELECT ", "SELECT TYPEOF(", 1) + ")").duckdb_sql).fetchall()[0][0]
+    assert (value, kind) == want
+
+
+def test_nested_add_months_grows_linearly() -> None:
+    def nested(depth: int) -> str:
+        expr = "d"
+        for _ in range(depth):
+            expr = f"ADD_MONTHS(DATE_TRUNC('month', {expr}), 1)"
+        return f"SELECT {expr} FROM t"
+    sizes = [len(sf.translate(nested(depth)).duckdb_sql) for depth in (4, 8, 12)]
+    assert sizes[2] - sizes[1] <= 2.2 * (sizes[1] - sizes[0]), sizes

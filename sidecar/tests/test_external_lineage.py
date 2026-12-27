@@ -42,7 +42,8 @@ def test_parse_object_checks_each_platform_s_names():
 
 def test_the_save_gate_reports_a_mirrors_it_can_t_read(svc):
     res = mirrors(svc, "databricks:orders")
-    assert any("bronze.orders: [source] mirrors names 'orders'" in e for e in res["errors"])
+    assert any("bronze.orders: [source] mirrors names 'orders', which isn't a Unity Catalog table name. "
+               "Write it as catalog.schema.table." in e for e in res["errors"])
     res = mirrors(svc, "databricks:main.sales.orders")
     assert not [e for e in res["errors"] if "mirrors" in e]
 
@@ -163,6 +164,8 @@ def test_a_snapshot_is_read_back_as_untrusted(svc):
                                           {**good, "column": "z" * 300}, "junk"]}))
     assert xl.load_snapshot(project, "snowflake")["edges"] == [good]
     path.write_text("{not json")
+    assert xl.load_snapshot(project, "snowflake") is None
+    path.write_text("[" * 100_000 + "]" * 100_000)  # nested too deep for json to read
     assert xl.load_snapshot(project, "snowflake") is None
     path.write_text(json.dumps({"version": 2, "platform": "snowflake", "edges": [good]}))
     assert xl.load_snapshot(project, "snowflake") is None

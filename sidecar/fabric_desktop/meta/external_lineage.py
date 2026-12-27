@@ -66,12 +66,12 @@ def parse_object(value: Any) -> tuple[str, str]:
     Unity Catalog names keep their case; Snowflake names are unquoted identifiers, upper-cased as Snowflake
     keeps them. ExternalLineageError says what to change."""
     if not isinstance(value, str) or ":" not in value:
-        raise ExternalLineageError('mirrors names a platform and a table, like "databricks:main.sales.orders" '
-                                   'or "snowflake:SALES_DB.PUBLIC.ORDERS"')
+        raise ExternalLineageError('mirrors needs a platform and a table. Write it like "databricks:main.sales.orders" '
+                                   'or "snowflake:SALES_DB.PUBLIC.ORDERS".')
     platform, _, name = value.partition(":")
     platform = platform.strip().lower()
     if platform not in PLATFORMS:
-        raise ExternalLineageError(f'mirrors starts with {platform[:40]!r}; it starts with "databricks:" or "snowflake:"')
+        raise ExternalLineageError(f'mirrors starts with {platform[:40]!r}. Start it with "databricks:" or "snowflake:".')
     name = name.strip()
     if platform == "databricks":
         try:
@@ -80,12 +80,12 @@ def parse_object(value: Any) -> tuple[str, str]:
                 raise BadName("")
             return platform, FullName(*parts).dotted
         except BadName as exc:
-            raise ExternalLineageError(f"mirrors names {name[:120]!r}, which isn't a Unity Catalog table as "
-                                       f"catalog.schema.table. {describe(exc)}".rstrip()) from None
+            raise ExternalLineageError(f"mirrors names {name[:120]!r}, which isn't a Unity Catalog table name. "
+                                       f"Write it as catalog.schema.table. {describe(exc)}".rstrip()) from None
     parts = name.split(".")
     if len(parts) != 3 or not all(_SF_PART.match(p) for p in parts):
-        raise ExternalLineageError(f"mirrors names {name[:120]!r}, which isn't a Snowflake table as DATABASE.SCHEMA.TABLE "
-                                   "in plain (unquoted) names")
+        raise ExternalLineageError(f"mirrors names {name[:120]!r}, which isn't a Snowflake table name KratosForge can read. "
+                                   "Write it as DATABASE.SCHEMA.TABLE, with plain (unquoted) names.")
     return platform, ".".join(p.upper() for p in parts)
 
 
@@ -275,7 +275,7 @@ def load_snapshot(project: Any, platform: str) -> dict[str, Any] | None:
         if not path.is_file() or path.stat().st_size > MAX_SNAPSHOT_BYTES:
             return None
         raw = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:  # RecursionError: JSON nested too deep to read
         _log.info("Couldn't read the %s lineage snapshot: %s", platform, describe(exc))
         return None
     if not isinstance(raw, dict) or raw.get("version") != SNAPSHOT_VERSION or raw.get("platform") != platform:

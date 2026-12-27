@@ -58,7 +58,7 @@
        {"file": "notebooks/clean_orders.py", "ref": "feature/dedupe-orders", "contains": "where(\"status <> 'test'\")",
         "why": "Write your change on top of the file as main has it; an old copy undoes the test-order filter."},
        {"file": "notebooks/clean_orders.py", "ref": "feature/dedupe-orders", "contains": "# Databricks notebook source",
-        "why": "This first line is how Databricks recognises a .py source file as a notebook."},
+        "why": "Databricks treats a .py file as a notebook when its first line has this comment."},
        {"file": "notebooks/clean_orders.py", "ref": "feature/dedupe-orders", "contains": "# COMMAND ----------"}
      ]},
     {"kind": "repo_matches", "fail": "main changed; your work belongs on its branch until the pull request is merged.",
@@ -80,6 +80,7 @@
     "The test-order filter is gone: you wrote the change on an old copy of the notebook.",
     "The work isn't committed: git add the file and git commit."
   ],
-  "remediation": ["https://docs.databricks.com/aws/en/repos/git-operations-with-repos"],
+  "remediation": ["https://docs.databricks.com/aws/en/repos/git-operations-with-repos",
+                  "https://docs.databricks.com/aws/en/notebooks/notebook-export-import"],
   "reset": "Reset rebuilds the repository from the exercise's history and puts the starter session back."
 }

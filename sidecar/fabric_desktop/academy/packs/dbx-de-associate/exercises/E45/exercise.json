@@ -86,6 +86,7 @@
     "main isn't in feature/dedupe: the merge was aborted.",
     "The merge isn't finished: git add the resolved file and git commit."
   ],
-  "remediation": ["https://docs.databricks.com/aws/en/repos/git-operations-with-repos"],
+  "remediation": ["https://docs.databricks.com/aws/en/repos/git-operations-with-repos",
+                  "https://docs.databricks.com/aws/en/notebooks/notebook-export-import"],
   "reset": "Reset rebuilds the repository from the exercise's history and puts Sam's session back."
 }

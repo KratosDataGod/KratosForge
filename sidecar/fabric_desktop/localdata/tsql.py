@@ -2482,8 +2482,8 @@ def _decimal_math(node: exp.Expression, left: tuple[int, int], right: tuple[int,
     kind = f"DECIMAL({precision}, {scale})"
     if kept > _HUGEINT_ROOM:
         # The sides' scales add up past 38: DuckDB can't type the product at all (decimal(38,20) * decimal(38,20)),
-        # where T-SQL cuts the scale to 6. Only floating point is left.
-        _fill_in(node, f"CAST({_exact(op, '(__a)', '(__b)', scale)} AS {kind})")
+        # where T-SQL cuts the scale to 6. It is worked out exactly in text (WR-1330).
+        _fill_in(node, _exact_as(op, scale, kind))
         return False
     if kept <= scale or _volatile(node):
         if op == "*" and precision > 18:
@@ -2496,7 +2496,7 @@ def _decimal_math(node: exp.Expression, left: tuple[int, int], right: tuple[int,
     # in floating point too, a digit short of DuckDB's room, so rounding in it can't let an overflow through.
     size = f"ABS(CAST((__a) AS DOUBLE)) {'*' if op == '*' else '+'} ABS(CAST((__b) AS DOUBLE))"
     text = (f"CASE WHEN {size} < 1e{_HUGEINT_ROOM - 1 - kept} THEN CAST((__a) {op} (__b) AS {kind}) "
-            f"ELSE CAST({_exact(op, '(__a)', '(__b)', scale)} AS {kind}) END")
+            f"ELSE {_exact_as(op, scale, kind)} END")
     _fill_in_once(node, text)  # WR-1330: each side read once, so nested wide arithmetic grows linearly
     return False
 
@@ -2507,12 +2507,19 @@ def _decimal_average(node: exp.Avg, scale: int) -> None:
     digits past about the 16th were wrong. A windowed AVG divides the SUM and COUNT over the same window."""
     whole = node.parent if isinstance(node.parent, exp.Window) and node.parent.this is node else node
     value = node.this  # x, or DISTINCT x, which SUM and COUNT take as it is
-    total: exp.Expression = exp.Sum(this=value.copy())
+    total: exp.Expr = exp.Sum(this=value.copy())
     count: exp.Expression = exp.Count(this=value.copy())
     if whole is not node:
         total, count = whole.copy(), whole.copy()
         total.set("this", exp.Sum(this=value.copy()))
         count.set("this", exp.Count(this=value.copy()))
+    # T-SQL sums in decimal(38, s) and stops with 8115 when the SUM doesn't fit. DuckDB 2 stops too (in its own words,
+    # which tsql_errors turns into 8115); DuckDB 1.x carries the extra digit, so the SUM's text is checked.
+    sql = (f"LIST_TRANSFORM([__kf_total], kf_sum -> CASE WHEN TRY_CAST(CAST(kf_sum AS VARCHAR) AS DECIMAL(38, {scale})) "
+           f"IS NULL AND kf_sum IS NOT NULL THEN ERROR('{_OVERFLOW.format(kind='numeric')}') ELSE kf_sum END)[1]")
+    checked = sqlglot.parse_one(sql, read="duckdb")
+    next(c for c in checked.find_all(exp.Column) if c.name == "__kf_total").replace(total)
+    total = checked
     quotient = exp.Div(this=total, expression=count)
     whole.replace(quotient)
     _division(quotient, (38, scale), (19, 0), 38, max(scale, 6))
@@ -2525,6 +2532,14 @@ def _no_engine_functions(tree: exp.Expression) -> None:
         if call.name.lower().startswith("__kf_"):
             raise ValueError(_NOT_YET + f"{call.name} is kept for the local engine's own use, so a query can't call "
                              "it. Nothing ran.")
+
+
+def _exact_as(op: str, scale: int, kind: str) -> str:
+    """WR-1330: ``(__a) op (__b)`` worked out exactly (``_exact``) as the decimal ``kind``. A result too wide for it
+    stops with T-SQL's error 8115, as a warehouse's does, not DuckDB's conversion error."""
+    return (f"LIST_TRANSFORM([{_exact(op, '(__a)', '(__b)', scale)}], kf_exact -> CASE WHEN TRY_CAST(kf_exact AS {kind}) "
+            f"IS NULL AND kf_exact IS NOT NULL THEN ERROR('{_OVERFLOW.format(kind='numeric')}') "
+            f"ELSE CAST(kf_exact AS {kind}) END)[1]")
 
 
 def _exact(op: str, a: str, b: str, scale: int) -> str:
@@ -2588,7 +2603,7 @@ def _division(node: exp.Expression, left: tuple[int, int], right: tuple[int, int
     zero = "WHEN (__b) = 0 AND (__a) IS NOT NULL THEN error('Divide by zero error encountered.')"  # NULL / 0 is NULL
     if fits:
         text = (f"CASE {zero} WHEN {' AND '.join(fits)} THEN {quotient} "
-                f"ELSE CAST({_exact('/', '(__a)', '(__b)', scale)} AS {kind}) END")
+                f"ELSE {_exact_as('/', scale, kind)} END")
     else:
         text = f"CASE {zero} ELSE {quotient} END"
     _fill_in_once(node, text)  # WR-1330: each side read once, so nested divisions grow linearly

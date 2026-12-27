@@ -104,8 +104,9 @@ def test_every_decimal_operation_has_the_warehouse_type_and_value(engine, op):
 
 
 def test_a_result_too_big_for_its_type_stops_as_the_warehouse_does(engine):
-    # A warehouse says "Arithmetic overflow error converting expression to data type numeric."
-    with pytest.raises(duckdb.ConversionException, match=r"to DECIMAL\(38,6\)"):
+    # WR-1330: in the warehouse's own words, not DuckDB's conversion error
+    with pytest.raises(duckdb.Error, match=r"^Msg 8115, Level 16: Arithmetic overflow error converting expression "
+                                           r"to data type numeric\."):
         tsql(engine, "SELECT w * w AS v FROM dbo.n")
 
 

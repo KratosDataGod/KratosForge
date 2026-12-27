@@ -664,7 +664,8 @@ def test_a_decimal_avg_in_a_product_has_scale_6_and_precision_38():
     columns = {"dbo": {"t": {"d": "DECIMAL(10,2)"}}}
     # WR-1330: the average is its SUM divided exactly by its COUNT at scale 6, not DuckDB's floating-point AVG
     (text,), _notes = translate("SELECT AVG(d) * 2 FROM dbo.t", columns)
-    assert text.startswith("SELECT CAST(CAST(LIST_TRANSFORM([STRUCT_PACK(a := SUM(d), b := COUNT(d))], ")  # read once
+    assert text.startswith("SELECT CAST(CAST(LIST_TRANSFORM([STRUCT_PACK(a := LIST_TRANSFORM([SUM(d)], "
+                           "LAMBDA kf_sum : CASE WHEN TRY_CAST(CAST(kf_sum AS TEXT) AS DECIMAL(38, 2)) IS NULL ")  # read once
     assert text.endswith(" AS DECIMAL(38, 6)) * 2 AS DECIMAL(38, 6)) FROM dbo.t")
     assert "AVG(" not in text
 

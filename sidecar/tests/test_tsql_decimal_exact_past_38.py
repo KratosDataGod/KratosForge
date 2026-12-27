@@ -136,6 +136,46 @@ def test_a_value_past_38_digits_still_overflows(engine):
         "Msg 8115, Level 16: Arithmetic overflow error converting expression to data type numeric.")
 
 
+_OVERFLOW_8115 = "Msg 8115, Level 16: Arithmetic overflow error converting expression to data type numeric."
+
+
+def test_an_exact_result_too_wide_for_its_type_overflows_as_in_a_warehouse(engine):
+    # (38,18) * (22,2) is decimal(38,6): a product with 41 whole digits doesn't fit, so 8115, not DuckDB's
+    # conversion error for the exact text
+    with pytest.raises(Exception) as caught:
+        result(engine, "SELECT CAST(99999999999999999999.999999999999999999 AS DECIMAL(38,18)) "
+                       "* CAST(99999999999999999999.99 AS DECIMAL(22,2))")
+    assert str(caught.value).startswith(_OVERFLOW_8115)
+
+
+def test_an_exact_result_that_just_fits_is_kept():
+    con = keep_try_cast(duckdb.connect())
+    sql = translate("SELECT CAST(9999999999999999999.999999999999999999 AS DECIMAL(38,18)) "
+                    "* CAST(9.99 AS DECIMAL(22,2))", {})[0][0]
+    assert con.execute(sql).fetchone()[0] == Decimal("99900000000000000000.000000")
+
+
+@pytest.mark.parametrize("over", ["", " OVER ()"], ids=["aggregate", "window"])
+def test_an_average_whose_sum_doesnt_fit_overflows_on_every_duckdb(tmp_path, over):
+    # T-SQL sums in decimal(38, s): two values of 20 whole digits sum to 21, past (38,18)'s 20. DuckDB 2 stops in
+    # its own words (turned into 8115); DuckDB 1.x carried the digit and answered, and now stops too.
+    local = LocalData(tmp_path / "app" / "local-data")
+    try:
+        e = local.engine(local.create("Sum")["id"])
+        e.execute("CREATE TABLE dbo.s (d DECIMAL(38,18))", dialect="tsql")
+        e.execute("INSERT INTO dbo.s VALUES (55555555505555555550.555555555055555555), "
+                  "(55555555505555555550.555555555055555555)", dialect="tsql")
+        with pytest.raises(Exception) as caught:
+            e.execute(f"SELECT AVG(d){over} FROM dbo.s", dialect="tsql")
+        assert str(caught.value).startswith(_OVERFLOW_8115)
+        e.execute("DELETE FROM dbo.s WHERE 1 = 1", dialect="tsql")
+        e.execute("INSERT INTO dbo.s VALUES (55555555505555555550.5), (4444444444444444449.5)", dialect="tsql")
+        rows = e.execute(f"SELECT AVG(d){over} FROM dbo.s", dialect="tsql")["rows"]
+        assert {str(r[0]) for r in rows} == {"29999999975000000000.000000000000000000"}  # a sum that fits is kept
+    finally:
+        local.close_all()
+
+
 def test_decimals_compare_exactly():
     assert Decimal(decimal_exact("*", "99999999999999999999.99999999999999999999", "1", 20)) == \
         Decimal("99999999999999999999.99999999999999999999")

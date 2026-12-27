@@ -48,6 +48,8 @@ _RAISED = "Invalid Input Error: "  # how DuckDB's error() gives a message the tr
 _INTEGERS = {"INT32": "int", "INT64": "bigint", "INT16": "smallint", "UINT8": "tinyint"}
 _ARITHMETIC = re.compile(r"^Out of Range Error: Overflow in (?:addition|subtraction|multiplication) of "
                          r"(?P<kind>INT32|INT64|INT16|UINT8|DECIMAL\(\d+\)) \(")
+# WR-1330: DuckDB 2 stops a decimal SUM past 38 digits (an AVG sums too); T-SQL sums in decimal(38, s) and stops too.
+_DECIMAL_SUM = re.compile(r"^Out of Range Error: Overflow in SUM of DECIMAL\b")
 _ABS = re.compile(r"^Out of Range Error: Overflow on abs\((?P<value>-\d+)\)$")
 _ABS_KINDS = {str(-2 ** 31): "int", str(-2 ** 63): "bigint"}  # the one value of each whose ABS overflows
 # WR-278: x / -1 overflows only for a type's smallest value, so the value names the type (a tinyint is never negative).
@@ -192,6 +194,8 @@ def _arithmetic(first: str, sql: str) -> str | None:
     overflow = "Arithmetic overflow error converting expression to data type {}."
     if found := _ARITHMETIC.match(first):
         return overflow.format(_INTEGERS.get(found["kind"], "numeric"))
+    if _DECIMAL_SUM.match(first):
+        return overflow.format("numeric")
     if (found := _DIVISION.fullmatch(first)) and found["value"] in _DIVISION_KINDS and "%" not in _QUOTED.sub("", sql):
         return overflow.format(_DIVISION_KINDS[found["value"]])
     if (found := _ABS.fullmatch(first)) and found["value"] in _ABS_KINDS:

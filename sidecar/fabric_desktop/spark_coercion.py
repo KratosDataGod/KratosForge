@@ -704,6 +704,8 @@ def spark_coercions(statement: exp.Expr, conn: Any, schema: MappingSchema | None
                 _ansi_check(kind, what, code, ordered)
                 continue
             if arrays_only and not any(t[0] in ("array", "map") for t in ordered):
+                if len({t[1] for t in ordered if t[0] == "interval"}) > 1:
+                    _plan(kind, what, code, ordered)  # a day-time with a year-month interval: no one type (WR-1221)
                 continue  # plain values: spark_branch_types' to type (it runs first, so retyping them here too
                 # would give the same type; skipped so each value is written once)
             if kind == _SET and len(ordered) > 2 and not any(t[0] == "other" for t in ordered):

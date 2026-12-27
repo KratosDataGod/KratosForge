@@ -70,6 +70,13 @@ Keys:
     allow_fabric_runs  IT only: false stops the app starting jobs on Fabric capacity (Run in Fabric,
                      Fabric schedules, table maintenance, the Fabric side of proofs); work stays on
                      the PC (default true)
+    allow_tenant_admin_writes  IT only: false stops the app making changes for the whole organization with
+                     Fabric's admin API, such as creating a domain in Fabric from Data mesh; reads still
+                     work (default true)
+    allowed_run_workspaces  IT only: the workspace ids the app may start jobs and Spark sessions in; any
+                     other is refused before anything is sent (default: any)
+    allowed_capacities  IT only: the capacity ids those jobs may run on, checked against the workspace's
+                     capacity before a run starts (default: any)
     allow_staging_cleanup  IT only: false stops the Estate X-ray deleting leftover Dataflow Gen2
                      staging lakehouses; it still lists them (default true)
     allow_notebook_packages  IT only: false stops people installing packages into notebook
@@ -196,7 +203,8 @@ DEFAULTS: dict[str, Any] = {"client_id": MICROSOFT_CLIENT_ID, "channel": "stable
                             "cell_time_limit_minutes": 0, "kernel_memory_limit_gb": 0,
                             "kernel_max_sessions": 5, "kernel_idle_minutes": 0,
                             "allow_optimize_lakehouse": True, "allow_notebook_packages": True, "forge_animations": True,
-                            "allow_staging_cleanup": True, "allow_central_environment": True}
+                            "allow_staging_cleanup": True, "allow_central_environment": True,
+                            "allow_tenant_admin_writes": True, "allowed_run_workspaces": [], "allowed_capacities": []}
 TYPES: dict[str, type | tuple[type, ...]] = {"client_id": str, "channel": str, "show_preview": bool, "support_url": str,
                                             "platform": dict, "kernel_process": bool, "auto_update": bool,
                                             "allow_fabric_runs": bool, "allow_replay_samples": bool,
@@ -208,7 +216,8 @@ TYPES: dict[str, type | tuple[type, ...]] = {"client_id": str, "channel": str, "
                                             "kernel_max_sessions": (int, float), "kernel_idle_minutes": (int, float),
                                             "allow_optimize_lakehouse": bool, "allow_notebook_packages": bool,
                                             "forge_animations": bool, "allow_staging_cleanup": bool,
-                                            "allow_central_environment": bool}
+                                            "allow_central_environment": bool, "allow_tenant_admin_writes": bool,
+                                            "allowed_run_workspaces": list, "allowed_capacities": list}
 USER_KEYS: tuple[str, ...] = ("client_id", "channel", "show_preview", "kernel_process", "telemetry",  # support_url is for IT only
              "cell_time_limit_minutes", "kernel_memory_limit_gb", "kernel_max_sessions", "kernel_idle_minutes",
              "forge_animations")
@@ -357,6 +366,10 @@ LOOSENING = ("fabric_view_sign_in_hosts", "dbconnect_index_url", "snowpark_index
              "sql_temp_dir")
 # No real tenant has the nil GUID, so allowed_tenants of just this lets no account sign in.
 NO_TENANT = "00000000-0000-0000-0000-000000000000"
+# Lists of ids that allow only what they name (empty: any). A list the policy means to set but can't be read
+# takes the nil GUID alone, which names nothing, so nothing is allowed (unlike allowed_tenants, see _restricted).
+RUN_ALLOWLISTS = ("allowed_run_workspaces", "allowed_capacities")
+ID_LISTS = ("allowed_tenants", *RUN_ALLOWLISTS)
 # The restrictions among DEFAULTS, and the value each takes when the policy file or that key can't
 # be read. Updates (auto_update, channel) are enforced by the shell, which reads the file itself.
 RESTRICTED: dict[str, Any] = {"allow_fabric_runs": False, "allowed_tenants": [NO_TENANT], "show_preview": False,
@@ -367,7 +380,9 @@ RESTRICTED: dict[str, Any] = {"allow_fabric_runs": False, "allowed_tenants": [NO
                               "allow_replay_samples": False, "allow_optimize_lakehouse": False,
                               "allow_notebook_packages": False, "allow_pypi_packages": False,
                               "allow_signed_out_schedules": False, "allow_staging_cleanup": False,
-                              "allow_central_environment": False, "allow_lineage_send": False}
+                              "allow_central_environment": False, "allow_lineage_send": False,
+                              "allow_tenant_admin_writes": False,
+                              **{k: [NO_TENANT] for k in RUN_ALLOWLISTS}}
 
 # What each policy setting does when a policy source sets it, so a new setting can't be added without
 # someone deciding (tests/test_policy_classes.py fails until it is listed here):
@@ -621,7 +636,7 @@ def _restricted(key: str, policy: dict[str, Any], error: str | None) -> bool:
     if key not in policy:
         return False
     v = policy[key]
-    return not _typed(key, v) or (key == "allowed_tenants" and not all(isinstance(t, str) for t in v))
+    return not _typed(key, v) or (key in ID_LISTS and not all(isinstance(t, str) for t in v))
 
 
 def built_in_client_id() -> str:
@@ -731,6 +746,12 @@ def policy_problems() -> list[str]:
             problems.append("allowed_tenants must list tenant ids, like 11111111-2222-3333-4444-555555555555"
                             + ("; with other values in it, no account can sign in"
                                if not all(isinstance(t, str) for t in value) else ""))
+        elif key in RUN_ALLOWLISTS and not all(isinstance(t, str) and valid_client_id(t) for t in value):
+            what = "workspace" if key == "allowed_run_workspaces" else "capacity"
+            problems.append(f"{key} must list {what} ids, like 11111111-2222-3333-4444-555555555555"
+                            + ("; with other values in it, nothing can run in Fabric"
+                               if not all(isinstance(t, str) for t in value) else
+                               f"; a {what} named another way never matches, so it isn't allowed"))
         elif key == "incident_sla":
             from .workloads.sla import targets
             problems.extend(targets(value)[1])

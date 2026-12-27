@@ -1,8 +1,7 @@
 import duckdb
-
-source = duckdb.sql({% pystr %}SELECT * FROM {{source|sql_ident}}{% endpystr %})
 import datetime as dt
 
+source = duckdb.sql({% pystr %}SELECT * FROM {{source|sql_ident}}{% endpystr %})
 event = {{event_column|py}}
 watermark = {{watermark|py_ident}}
 cutoff = None if watermark is None else watermark - dt.timedelta(days={{grace_days|num}})

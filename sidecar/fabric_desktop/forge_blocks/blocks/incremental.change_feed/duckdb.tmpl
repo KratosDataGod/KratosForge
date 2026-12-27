@@ -5,6 +5,9 @@ keys = {{key_columns|py}}
 sequence = {{sequence_column|py}}
 operation = {{operation_column|py}}
 delete_values = {{delete_values|py}}
+kind = str(dict(zip(source.columns, source.types))[operation])
+if kind != "VARCHAR":
+    raise TypeError(f"Column {operation!r} is {kind}, which isn't text. Pick the text column that holds codes such as I, U or D, or convert it first.")
 missing = duckdb.sql({% pystr %}
     SELECT count(*) FROM source WHERE {% for c in key_columns %}{{c|sql_ident}} IS NULL OR {% endfor %}{{sequence_column|sql_ident}} IS NULL
 {% endpystr %}).fetchall()[0][0] > 0

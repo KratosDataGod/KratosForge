@@ -57,25 +57,25 @@
       "polars": {
         "local_polars": {
           "status": "verified",
-          "tests": 4,
+          "tests": 6,
           "engine_version": "polars 2.2.0",
-          "date": "2026-12-19"
+          "date": "2026-12-27"
         }
       },
       "duckdb": {
         "local_duckdb": {
           "status": "verified",
-          "tests": 4,
+          "tests": 6,
           "engine_version": "duckdb 2.0.1",
-          "date": "2026-12-19"
+          "date": "2026-12-27"
         }
       },
       "pyspark": {
         "local_spark": {
           "status": "verified",
-          "tests": 4,
+          "tests": 6,
           "engine_version": "Apache Spark 4.1.4",
-          "date": "2026-12-19"
+          "date": "2026-12-27"
         }
       }
     },
@@ -111,7 +111,7 @@
           "status": "verified",
           "tests": 4,
           "engine_version": "polars 2.2.0",
-          "date": "2026-12-19"
+          "date": "2026-12-27"
         }
       },
       "duckdb": {
@@ -119,7 +119,7 @@
           "status": "verified",
           "tests": 4,
           "engine_version": "duckdb 2.0.1",
-          "date": "2026-12-19"
+          "date": "2026-12-27"
         }
       },
       "pyspark": {
@@ -127,7 +127,7 @@
           "status": "verified",
           "tests": 4,
           "engine_version": "Apache Spark 4.1.4",
-          "date": "2026-12-19"
+          "date": "2026-12-27"
         }
       }
     },

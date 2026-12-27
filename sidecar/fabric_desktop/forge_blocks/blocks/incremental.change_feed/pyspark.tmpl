@@ -11,6 +11,9 @@ def col(name):
     return F.col("`" + name.replace("`", "``") + "`")
 
 
+kind = dict({{source|py_ident}}.dtypes)[operation]
+if kind != "string":
+    raise TypeError(f"Column {operation!r} is {kind}, which isn't text. Pick the text column that holds codes such as I, U or D, or convert it first.")
 any_missing = col(sequence).isNull()
 for c in keys:
     any_missing = any_missing | col(c).isNull()
@@ -22,7 +25,10 @@ if tied:
     raise ValueError(f"A key has two changes with the same {sequence!r}, so its latest change isn't clear. Order by a column that is unique for each key.")
 
 newest = F.max(col(sequence)).over(Window.partitionBy(*[col(c) for c in keys]))
-latest = {{source|py_ident}}.withColumn("_fb_newest", newest).filter(col(sequence) == F.col("_fb_newest")).drop("_fb_newest")
+helper = "_fb_newest"
+while helper.lower() in {c.lower() for c in {{source|py_ident}}.columns}:
+    helper += "_"  # never replace one of your columns
+latest = {{source|py_ident}}.withColumn(helper, newest).filter(col(sequence) == col(helper)).drop(helper)
 deleted = F.coalesce(col(operation).isin(delete_values), F.lit(False))
 {{upserts_name|py_ident}} = latest.filter(~deleted)
 {{deletes_name|py_ident}} = latest.filter(deleted).select(*[col(c) for c in keys])

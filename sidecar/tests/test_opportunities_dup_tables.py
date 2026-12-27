@@ -15,7 +15,7 @@ OTHER = "99999999-2222-3333-4444-555555555555"
 def _t(lh: str, table: str = "orders", rows: int | None = 5000, fp: str | None = "fp1", ws: str = WS["id"]) -> dict:
     return {"workspace_id": ws, "workspace_name": "Sales" if ws == WS["id"] else "Other", "lakehouse_id": lh,
             "lakehouse_name": lh.title(), "schema": "dbo", "table": table, "rows": rows, "bytes": 100, "files": 2,
-            "schema_fp": fp, "columns": 4, "last_write": "2026-12-20T00:00:00+00:00"}
+            "schema_fp": fp, "columns": 4, "last_write": "2026-12-20T00:00:00+00:00", "version": int(lh.encode().hex(), 16) % 97}
 
 
 def _dups(*stats) -> list[dict]:
@@ -69,3 +69,14 @@ def test_health_reads_rows_and_a_column_fingerprint_that_ignores_case_and_order(
     ha, hb, hc = (maintenance.health(p, local=True) for p in (a, b, c))
     assert (ha["rows"], ha["columns"], hb["rows"]) == (4, 2, 1)
     assert ha["schema_fp"] == hb["schema_fp"] != hc["schema_fp"]
+
+
+def test_a_shortcut_reads_its_targets_log_so_it_isnt_a_copy():
+    target = _t("bronze") | {"version": 7}
+    shortcut = _t("silver") | {"version": 7}  # same version, bytes, files and last write: the same log
+    assert _dups(target, shortcut) == []
+    # a real second load beside the shortcut still is
+    (o,) = _dups(target, shortcut, _t("gold") | {"version": 3})
+    assert [a["item_id"] for a in o["artifacts"]] == ["bronze", "gold"]
+    # without a version the tables can't be told to be one log, so they're kept apart
+    assert len(_dups(_t("bronze") | {"version": None}, _t("silver") | {"version": None})) == 1

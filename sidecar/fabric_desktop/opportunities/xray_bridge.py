@@ -65,12 +65,32 @@ def duplicate_tables(stats: list[Any], scanned: str = "") -> list[dict[str, Any]
             continue
         groups.setdefault((t["schema_fp"], rows), []).append(t)
     out = []
-    for (fp, rows), ts in sorted(groups.items(), key=lambda g: (-g[0][1], g[0][0])):
+    for (fp, rows), found in sorted(groups.items(), key=lambda g: (-g[0][1], g[0][0])):
+        ts = _physical(found)
         if len({t["lakehouse_id"] for t in ts}) < 2:
             continue
         out.append(_dup_tables(sorted(ts, key=lambda t: (str(t.get("workspace_name") or "").lower(),
                                                         str(t.get("lakehouse_name") or "").lower(), _table(t))),
                                fp, rows, scanned))
+    return out
+
+
+def _physical(ts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One table per Delta log. X-ray walks the folders under Tables, where a OneLake shortcut is a folder
+    whose log is its target's, so a shortcut and its target read the same version, size, files and last
+    write. A second load almost never matches all four; such tables are counted once (the first by
+    workspace, lakehouse and name), so a shortcut is never reported as a copy. Without all four the
+    tables are kept apart."""
+    seen: set[tuple[Any, ...]] = set()
+    out = []
+    for t in sorted(ts, key=lambda t: (str(t.get("workspace_name") or "").lower(),
+                                       str(t.get("lakehouse_name") or "").lower(), _table(t), t["lakehouse_id"])):
+        key = (t.get("version"), t.get("bytes"), t.get("files"), t.get("last_write"))
+        if all(v is not None for v in key):
+            if key in seen:
+                continue
+            seen.add(key)
+        out.append(t)
     return out
 
 

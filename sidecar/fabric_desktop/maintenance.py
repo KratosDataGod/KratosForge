@@ -215,13 +215,19 @@ def health(uri: str, options: dict[str, str] | None = None, local: bool = False,
 
 
 def _shape(table: DeltaTable, actions: Any) -> tuple[int | None, str | None, int | None]:
-    """The table's row count from its files' stats (None when any file has none), and a fingerprint
+    """The table's row count from its files' stats (None when any file has none, or has deleted rows
+    marked in a deletion vector), and a fingerprint
     of its columns (names in any case and order, with their types), to tell copies of a table apart
     from tables that only share a name. Read from the log already loaded: no data file is opened."""
     rows: int | None = 0
     if actions.num_rows:
-        counts = actions.column("num_records").to_pylist() if "num_records" in getattr(actions, "column_names", ()) else [None]
-        rows = None if any(c is None for c in counts) else int(sum(counts))
+        names = list(getattr(actions, "column_names", ()))
+        counts = actions.column("num_records").to_pylist() if "num_records" in names else [None]
+        # num_records counts a file's rows as written; a deletion vector hides some of them since, so the count
+        # would be too high: no count rather than a wrong one
+        deleted = any(v is not None for n in names if n.startswith("deletion_vector")
+                      for v in actions.column(n).to_pylist())
+        rows = None if deleted or any(c is None for c in counts) else int(sum(counts))
     try:
         fields = json.loads(table.schema().to_json()).get("fields") or []
     except (ValueError, AttributeError) as exc:

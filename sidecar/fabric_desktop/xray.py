@@ -27,7 +27,7 @@ VACUUM_VERSIONS = 30      # this many versions since the last VACUUM (or ever) i
 SEVERITY = {"high": 0, "medium": 1, "low": 2}
 # What each Delta table read is kept with the scan, to find copies of a table across lakehouses (OE-012): read
 # from its log, never its data.
-STATS = ("rows", "bytes", "files", "schema_fp", "columns", "last_write")
+STATS = ("rows", "bytes", "files", "schema_fp", "columns", "last_write", "version")
 # Dataflow Gen2 stages its data in a lakehouse it creates itself, named for when it was created.
 # A workspace can end up with several; dataflows stage in one, and the rest are left over.
 STAGING = re.compile(r"StagingLakehouseForDataflows_(\d{14})")

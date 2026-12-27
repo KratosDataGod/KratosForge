@@ -459,8 +459,15 @@ def _regex(node: exp.Expression, fn: str) -> exp.Expression | None:
             raise ValueError(f"{fn}'s group index is {index}, so nothing ran: Spark stops on it too. Use 0 for the "
                              "whole match, or a group's number.")
         if index is not None and groups is not None and index > groups:
-            raise ValueError(f"{fn} asks for group {index}, and the pattern has {_groups(groups)}, so nothing ran: "
-                             f"Spark stops on it too where a row matches. {_use_group(groups)}")
+            # Spark stops only on a row that matches; a row that doesn't is '' (regexp_extract_all: []), as here
+            # (WR-1361: this PC refused the whole query)
+            message = (f"{fn} asks for group {index}, and the pattern has {_groups(groups)}, so it stopped where a row "
+                       f"matched, as Spark does. {_use_group(groups)}").replace("'", "''")
+            empty = "CAST([] AS VARCHAR[])" if isinstance(node, exp.RegexpExtractAll) else "''"
+            kind = "VARCHAR[]" if isinstance(node, exp.RegexpExtractAll) else "VARCHAR"
+            return _swap(node, _with(f"CASE WHEN fj_arg0 IS NULL OR fj_arg1 IS NULL THEN NULL WHEN NOT "
+                                     f"REGEXP_MATCHES(fj_arg0, fj_arg1) THEN {empty} ELSE CAST(ERROR('{message}') AS "
+                                     f"{kind}) END", [node.this, node.expression]))
         if index is not None and index > 9:
             raise ValueError(f"{fn} asks for group {index}. On this PC a group index can be 0 to 9, so nothing ran. "
                              "Run it in Fabric.")

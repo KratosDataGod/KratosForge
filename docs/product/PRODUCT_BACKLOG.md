@@ -481,7 +481,7 @@ review moves it to Accepted; a merge alone does neither.
 
 - **Problem:** Set-based warehouse T-SQL runs on this PC, but variables, IF, WHILE, BEGIN ... END, stored procedures, functions and EXEC are refused, so warehouse loads written as procedures still need Fabric to test.
 - **Proposed capability:** Run T-SQL control flow and variables in a local data project, then CREATE PROCEDURE, CREATE FUNCTION and EXEC with parameters, following T-SQL where its answers differ and refusing by name what isn't mapped.
-- **Current-state evidence:** Split from PB-020's re-check, 2026-12-27: docs/tsql-functions.md lists DECLARE, IF, WHILE, BEGIN ... END, CREATE PROCEDURE, CREATE FUNCTION and EXEC as refused; new feature, so building it needs the product owner's card
+- **Current-state evidence:** Split from PB-020's re-check, 2026-12-27: docs/tsql-functions.md lists DECLARE, IF, WHILE, BEGIN ... END, CREATE PROCEDURE, CREATE FUNCTION and EXEC as refused; Phase 1 (DECLARE and SET, IF and WHILE, BEGIN ... END, PRINT, @@ROWCOUNT, THROW and RAISERROR, TRY ... CATCH) was approved on the product owner's held-builds card, 2026-11-24 (Chris 'Approve all', WR-705), and is built on the Warehouse branch claude/project-thread-s6kqpn-wr705 (a1791024), not yet on main; CREATE PROCEDURE, CREATE FUNCTION and EXEC are outside that approval and need their own card
 - **Inventory features:** [FEAT-FAB-11](FEATURE_INVENTORY.md#feat-fab-11)
 - **Dependencies:** [PB-020](#pb-020)
 - **Owner:** Warehouse (PB-020 re-check 2026-12-27)

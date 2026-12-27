@@ -1,5 +1,5 @@
 {
-  "_about": "A model of the bronze orders stream and the job that runs it. read_stream is spark.readStream: schema is the schema given with .schema(...) (null when Auto Loader infers it), and options are {option, value} entries, values as strings. job.task.retries_on_failure is the task's retry policy: how many times the job retries the task after it fails. Fix the stream and the job, then set diagnosis.cause to one of the keys in causes.",
+  "_about": "A model of the bronze orders stream and the job that runs it. read_stream is spark.readStream: schema is the schema given with .schema(...) (null when Auto Loader infers it), and options are {option, value} entries, values as strings. job.task.max_retries is the task's retry policy: how many times the job retries the task after it fails. Fix the stream and the job, then set diagnosis.cause to one of the keys in causes.",
   "needs": "The orders team wants every new field from the vendor to arrive as a new column in main.bronze.orders without anyone editing code or rerunning by hand. amount must stay DECIMAL(18,2) and order_ts TIMESTAMP; the other columns can be inferred.",
   "incident": "On 3 March the vendor added coupon_code. That night's run failed, and so has every nightly run since. Nothing has loaded for four days. The job's runs all end with the same error about a new field in the files.",
   "causes": {
@@ -47,7 +47,7 @@
     "name": "bronze_orders_nightly",
     "schedule": "0 0 2 * * ?",
     "task": {
-      "retries_on_failure": 0
+      "max_retries": 0
     }
   },
   "diagnosis": {

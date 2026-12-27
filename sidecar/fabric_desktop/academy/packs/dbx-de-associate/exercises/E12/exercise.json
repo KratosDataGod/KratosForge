@@ -37,7 +37,7 @@
     "How the Delta table accepts the new column on the write side, and the job's real retry settings and alerts."
   ],
   "expected": {
-    "description": "schema null; cloudFiles.schemaEvolutionMode addNewColumns; cloudFiles.schemaHints for amount and order_ts; job.task.retries_on_failure at least 1; diagnosis fail_mode_with_fixed_schema; checkpointLocation, schemaLocation, format, trigger availableNow and toTable unchanged."
+    "description": "schema null; cloudFiles.schemaEvolutionMode addNewColumns; cloudFiles.schemaHints for amount and order_ts; job.task.max_retries at least 1; diagnosis fail_mode_with_fixed_schema; checkpointLocation, schemaLocation, format, trigger availableNow and toTable unchanged."
   },
   "validation": [
     {
@@ -75,7 +75,7 @@
       "fail": "After the expected failure on a new column, nothing restarts the stream.",
       "rules": [
         {
-          "path": "job.task.retries_on_failure",
+          "path": "job.task.max_retries",
           "min": 1,
           "why": "With addNewColumns the stream fails once on each new column by design. Databricks recommends running it in a Lakeflow job so it restarts automatically."
         }

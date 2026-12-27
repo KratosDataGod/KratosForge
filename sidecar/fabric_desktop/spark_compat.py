@@ -1236,6 +1236,18 @@ def _ordered(name: str, fn: Any) -> Any:
     return order
 
 
+def _ordered_function(name: str, fn: Any) -> Any:
+    """``F.desc(x)`` and the other sort-order functions, as ``x.desc()``: a window reads the order from the
+    column, which DuckDB's own functions leave unset."""
+    def order(col: Any) -> Column:
+        if not isinstance(col, (str, Column)):
+            raise TypeError(f"F.{name}() takes a Column or a column name, and this call gives it {col!r}, so nothing "
+                            "ran. Spark stops on it too.")
+        return getattr(F.col(col) if isinstance(col, str) else col, name)()
+    order.__doc__ = fn.__doc__
+    return order
+
+
 # DuckDB 1.x prints "first"(x) FILTER (WHERE (x IS NOT NULL)); 2.0 drops the quotes and the inner parentheses.
 # F.first(x, True) writes x IS NOT NULL; F.expr("first(x, true)") and first_value(x) IGNORE NULLS write NOT (x IS NULL),
 # which DuckDB 2.0 writes as FIRST(x) FILTER(WHERE NOT x IS NULL)
@@ -2938,6 +2950,8 @@ def install() -> None:
     Column.cast = _text_cast(Column.cast)  # type: ignore[method-assign]
     for name in _ORDERS:
         setattr(Column, name, _ordered(name, getattr(Column, name)))
+        # F.desc(x) sorts the raw expression, so the order set above was lost (WR-1055)
+        setattr(F, name, _ordered_function(name, getattr(F, name)))
     for name, at in _TEXT_ARGS.items():
         if hasattr(F, name):
             setattr(F, name, _text_argument(name, at, getattr(F, name)))

@@ -194,6 +194,9 @@ def _statement(s: Stmt) -> Iterator[tuple[str, int]]:
         variable = i > 0 and toks[i - 1].raw.startswith("@") and toks[i - 1].end == t.start  # @from is a parameter
         # EXTRACT(year FROM d), SUBSTRING(a FROM 1), TRIM(' ' FROM a): a function's argument, not a table
         variable = variable or (t.kw == "FROM" and _function_from(s, i))
+        # a IS [NOT] DISTINCT FROM b compares two values: no table follows
+        variable = variable or (t.kw == "FROM" and i > 1 and toks[i - 1].kw == "DISTINCT"
+                                and (toks[i - 2].kw == "IS" or (toks[i - 2].kw == "NOT" and i > 2 and toks[i - 3].kw == "IS")))
         if t.kw == "FROM" and not variable and (comma := _comma_join(s, i)) is not None:
             yield "SQ006", toks[comma].start
         if t.kw in _NAME_AFTER and nxt is not None and not variable and not (t.kw == "UPDATE" and _from_follows(s, i)):

@@ -243,3 +243,14 @@ def test_sq008_top_100_percent_is_every_row(query, expected):
 ])
 def test_nb010_writes_in_comprehensions_and_sql(source, expected):
     assert sorted(nb(source)) == sorted(expected)
+
+
+# WR-1279: SQ005/SQ006: the FROM in a IS [NOT] DISTINCT FROM b compares two values; no table follows it.
+@pytest.mark.parametrize("query, expected", [
+    ("SELECT a FROM dbo.t WHERE a IS DISTINCT FROM b", []),
+    ("SELECT a FROM dbo.t WHERE a IS NOT DISTINCT FROM b", []),
+    ("SELECT CASE WHEN a IS DISTINCT FROM b THEN 1 END FROM dbo.t", []),
+    ("SELECT DISTINCT a FROM t", ["SQ005"]),
+])
+def test_sq005_is_distinct_from_names_no_table(query, expected):
+    assert sql(query) == expected

@@ -744,3 +744,33 @@ def test_one_unreadable_question_file_leaves_the_rest_of_the_bank(tmp_path, capl
         got = exam.load_bank("dp-700", packs)
     assert lost and set(got["questions"]) == set(whole["questions"]) - lost
     assert any(broken.name in m for m in caplog.messages)
+
+
+def _uneven_bank() -> dict:
+    """Domain 1 has six objectives and domain 2 two, five questions each, case-free single-answer."""
+    qs = {}
+    for d, objectives in (("1", 6), ("2", 2)):
+        for o in range(1, objectives + 1):
+            for n in range(5):
+                qid = f"q{d}{o}{n}"
+                qs[qid] = {"objective": f"{d}.{o}", "version": 1, "type": "single",
+                           "options": [{"id": "a"}, {"id": "b"}]}
+    return {"pack": "test", "questions": qs}
+
+
+def test_a_practice_exam_with_domain_weights_follows_them_not_the_objective_count():
+    b = _uneven_bank()
+    domains = lambda s: [it["objective"].split(".")[0] for it in s["items"]]  # noqa: E731
+    even = exam.build(b, cert_version="1", count=16, seed=3, now=T0)
+    assert domains(even).count("1") == 12  # one per objective per round: 6 of every 8 from domain 1
+    weighted = exam.build(b, cert_version="1", count=16, seed=3, now=T0, domain_weights={"1": 50, "2": 50})
+    assert domains(weighted).count("1") == 8 and domains(weighted).count("2") == 8
+    assert len(set(it["q"] for it in weighted["items"])) == 16
+    # Within a domain the spread stays even over its objectives.
+    d1 = [it["objective"] for it in weighted["items"] if it["objective"].startswith("1.")]
+    assert sorted({d1.count(o) for o in set(d1)}) in ([1], [1, 2])
+    # A domain too short for its share gives the rest to the others.
+    short = exam.build(b, cert_version="1", count=30, seed=3, now=T0, domain_weights={"1": 10, "2": 90})
+    assert domains(short).count("2") == 10 and domains(short).count("1") == 20
+    assert exam.build(b, cert_version="1", count=16, seed=3, now=T0, domain_weights={"1": 50, "2": 50})["items"] \
+        == weighted["items"]  # the same seed gives the same exam

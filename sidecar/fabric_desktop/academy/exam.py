@@ -426,8 +426,11 @@ def _parse(stamp: str | None) -> dt.datetime | None:
 def build(bank: dict[str, Any], *, cert_version: str, objectives: list[str] | None = None,
           count: int | None = None, minutes: int | None = None, seed: int | None = None,
           kind: str = "practice", now: dt.datetime | None = None,
-          history: dict[str, str] | None = None) -> dict[str, Any]:
+          history: dict[str, str] | None = None,
+          domain_weights: dict[str, float] | None = None) -> dict[str, Any]:
     """A new, paused session. Questions are spread evenly over ``objectives`` (all the bank's when None),
+    or, with ``domain_weights`` (domain id to its published weight), first shared out between domains in
+    proportion to their weights and then spread evenly over each domain's objectives, as the real exam is,
     up to ``count`` (all of them when None). Questions sharing a case study sit together. ``minutes`` None
     is untimed. ``history`` (from ``history()``) makes a retake draw, within each objective, questions the
     learner hasn't seen first, then ones they got wrong, then ones they got right. The same bank, seed and
@@ -456,6 +459,16 @@ def build(bank: dict[str, Any], *, cert_version: str, objectives: list[str] | No
     total = sum(len(v) for v in pools.values())
     want = total if count is None else max(1, min(int(count), total))
     picked: list[str] = []
+    if domain_weights:
+        for d, n in _domain_quotas(pools, domain_weights, want).items():
+            mine = [o for o in order if _domain(o) == d]
+            took = 0
+            while took < n:            # within a domain, one per objective per round
+                for o in mine:
+                    if pools[o] and took < n:
+                        picked.append(pools[o].pop())
+                        took += 1
+        rng.shuffle(picked)            # domains mixed, as on the real exam
     while len(picked) < want:          # one per objective per round: an even spread
         for o in order:
             if pools[o] and len(picked) < want:
@@ -483,6 +496,38 @@ def build(bank: dict[str, Any], *, cert_version: str, objectives: list[str] | No
             "kind": kind, "seed": seed, "minutes": minutes, "items": items, "answers": {}, "flags": [],
             "elapsed": 0.0, "running": False, "last_seen": t, "created_at": t, "status": "in_progress",
             "finished_at": None, "result": None, "checked": []}
+
+
+def _domain_quotas(pools: dict[str, list[str]], weights: dict[str, float], want: int) -> dict[str, int]:
+    """How many of ``want`` questions each domain gets: in proportion to its weight (largest remainder),
+    never more than its questions, with what a short domain can't take shared out among the others.
+    Domains with no weight, or no questions, get none here (build's even spread fills any gap)."""
+    room = {d: 0 for d in weights}
+    for o, ids in pools.items():
+        if _domain(o) in room:
+            room[_domain(o)] += len(ids)
+    quota = {d: 0 for d in room}
+    left = want
+    while left > 0:
+        open_ = {d: float(weights[d]) for d in room if quota[d] < room[d] and float(weights[d]) > 0}
+        total = sum(open_.values())
+        if not total:
+            break
+        share = {d: left * w / total for d, w in open_.items()}
+        give = {d: min(int(share[d]), room[d] - quota[d]) for d in open_}
+        rest = left - sum(give.values())
+        for d in sorted(open_, key=lambda d: (-(share[d] - int(share[d])), d)):
+            if rest <= 0:
+                break
+            if quota[d] + give[d] < room[d]:
+                give[d] += 1
+                rest -= 1
+        if not sum(give.values()):
+            break
+        for d, n in give.items():
+            quota[d] += n
+        left -= sum(give.values())
+    return quota
 
 
 def _tick(session: dict[str, Any], now: dt.datetime) -> None:

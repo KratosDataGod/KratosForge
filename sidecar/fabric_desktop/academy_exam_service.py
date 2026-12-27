@@ -134,8 +134,11 @@ class AcademyExamMixin:
         seen = exam.history(self._exam_store().finished(pid))   # retakes draw unseen, then missed, questions first
         if kind == "practice":
             count, minutes = _practice(cert, len(bank["questions"]))
+            weights = {d["id"]: (d["weight"]["min"] + d["weight"]["max"]) / 2 for d in cert.get("domains") or []
+                       if isinstance(d.get("weight"), dict)}   # the published weights' midpoints
             session = exam.build(bank, cert_version=cert["version"], count=count,
-                                 minutes=minutes if timed else None, kind="practice", history=seen)
+                                 minutes=minutes if timed else None, kind="practice", history=seen,
+                                 domain_weights=weights or None)
         elif kind == "diagnostic":
             ids = [o["id"] for o in known.values() if str(domain) in (ALL_DOMAINS, o["domain"])]
             if not ids:

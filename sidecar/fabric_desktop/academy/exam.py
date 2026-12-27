@@ -237,6 +237,9 @@ def _form_problems(root: Path, statuses: dict[str, tuple[str, str, Any]], cases:
             out.append(f"{where}: id used twice")
         ids.add(fid)
         out += _text_problems(f"{where} title", f.get("title"))
+        for key, value in (("id", fid), ("title", f.get("title"))):
+            if isinstance(value, str) and len(value) > MAX_FORM_TEXT:   # a saved session refuses longer ones
+                out.append(f"{where}: {key} is at most {MAX_FORM_TEXT} characters")
         qs = f.get("questions")
         if not isinstance(qs, list) or not qs or not all(isinstance(q, str) for q in qs):
             out.append(f"{where}: questions lists question ids")

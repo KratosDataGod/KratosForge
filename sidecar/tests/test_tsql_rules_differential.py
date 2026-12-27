@@ -286,8 +286,8 @@ def _argument_cases(r: random.Random, q) -> list[tuple[str, str, object]]:
         name, fewest, most = r.choice(_COUNTS)
         n = r.choice([k for k in range(0, 6) if not fewest <= k <= most])
         args = ", ".join(r.choice(["1", q("a"), "CAST('2024-01-02' AS DATE)"]) for _ in range(n))
-        said = (f"Msg 174, Level 16: The {name.lower()} function requires {fewest} argument(s)." if fewest == most else
-                f"Msg 189, Level 16: The {name.lower()} function requires {fewest} to {most} arguments.")
+        said = (f"Msg 174, Level 15: The {name.lower()} function requires {fewest} argument(s)." if fewest == most else
+                f"Msg 189, Level 15: The {name.lower()} function requires {fewest} to {most} arguments.")
         out.append(("ARITY", f"{name}({args})", f"error: {said}"))
         # data-type-conversion-database-engine: an int meeting a function that takes text is written as its digits
         v, k = r.randint(-999, 99999), r.randint(0, 4)

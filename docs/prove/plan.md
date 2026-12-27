@@ -30,7 +30,7 @@ Checked by reading the code and running the engine's tests (322 passed, 2 skippe
 - Fabric Python notebooks offer Python 3.10, 3.11 and 3.12 (3.12 is Fabric's default) and come with DuckDB, Polars and delta-rs preinstalled; Microsoft doesn't publish package versions, and [Environments aren't available for Python notebooks](https://learn.microsoft.com/en-us/fabric/data-engineering/using-python-experience-on-notebook). KratosForge publishes Python notebooks with the `python3.11` kernel.
 - Nothing records which package versions a run used, on either side.
 
-### Local versus Fabric execution contract
+### Local and Fabric execution contract
 
 - Notebooks use `from fabric_desktop import lakehouse` (read/write tables and `Files/`), `spark` (DuckDB's PySpark API locally; every Spark write goes through `lakehouse.write_table`), `notebookutils`, `%%sql`.
 - Publishing (`fabric_run.fabric_ipynb`) adds a first cell, a shim that defines the same `lakehouse` module with Polars, deltalake and DuckDB in Fabric. A notebook that uses Spark is published as a Spark notebook, where `spark` is Fabric's own; otherwise as a Python notebook.

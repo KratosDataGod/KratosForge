@@ -646,8 +646,8 @@ def test_an_argument_that_can_raise_is_copied_not_worked_out_once():
     bound = f"SELECT find_in_set({inner}, 'a,b') AS v FROM (SELECT 'a' AS x)"
     raising = (f"SELECT find_in_set(CASE WHEN x IS NULL THEN raise_error('boom') ELSE {inner} END, 'a,b') AS v "
                "FROM (SELECT 'a' AS x)")
-    assert "kf_bound" in sql.duckdb_sql(sql.parse(bound)[0])
-    assert "kf_bound" not in sql.duckdb_sql(sql.parse(raising)[0])
+    assert '"=bound' in sql.duckdb_sql(sql.parse(bound)[0])
+    assert '"=bound' not in sql.duckdb_sql(sql.parse(raising)[0])
     assert one(raising) == one(bound) == 0
 
 

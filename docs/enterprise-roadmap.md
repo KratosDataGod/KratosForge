@@ -87,7 +87,7 @@ Add an agent beside the desktop app; don't rebuild the engine. The desktop app, 
 | M2 Enterprise security | 2, 9 | M1 | Managed identity on an Azure VM; Key Vault by principal; audit row per job; signed agent release | Next |
 | M3 Multiple workers | 7, 3, 4 | M1, M2 | Two workers on different OSes share one environment; a job runs exactly once | Planned |
 | M4 Pipelines and observability | 6, 5 | M1 | A Fabric pipeline starts a local run and waits; logs reach Azure Monitor or OpenTelemetry | Planned |
-| M5 Compatibility and cost | 8, 10 | M1 | Per-workload verdict with reasons; measured local cost vs Fabric CU | Planned |
+| M5 Compatibility and cost | 8, 10 | M1 | Per-workload verdict with reasons; measured local cost and Fabric CU side by side | Planned |
 | M6 Governance controls | 9 | M2, M3 | Per-job memory and concurrency limits; approvals for Test and Prod | Planned |
 
 If time is short: M0, M1, M2, then M4 before M3, since most teams need pipeline hand-off before a second worker.

@@ -14,14 +14,17 @@ from __future__ import annotations
 import contextvars
 import decimal
 import functools
+import logging
 import re
-from typing import Callable, cast
+from typing import Any, Callable, cast
 
 import sqlglot
 from sqlglot import exp
 
 from . import spark_time_zone
 from .spark_hash import hash_sql
+
+log = logging.getLogger(__name__)
 
 # ---- helpers
 
@@ -1479,7 +1482,57 @@ def _time_window(node: exp.Expression, args: list[exp.Expression]) -> exp.Expres
     if not re.fullmatch(r"(\d+\s*[a-z]+\s*)+", text) or re.search(r"mon|year", text):
         _refuse("window", "its duration isn't one this PC reads: " + _WINDOWS_HERE)(node, args)
     start = _with_args(_WINDOW_START, [args[0], exp.Literal.string(text)])
-    return _with_args(_WINDOW, [start, exp.Literal.string(text)])
+    window = _with_args(_WINDOW, [start, exp.Literal.string(text)])
+    window.meta[WINDOW_STRUCT] = True
+    return window
+
+
+WINDOW_STRUCT = "kf_window_struct"
+_WINDOW_TIME = "kf_window_time"
+_NTZ = (exp.DataType.Type.TIMESTAMP, exp.DataType.Type.TIMESTAMPNTZ)
+
+
+def window_time_types(statement: exp.Expression, schema: Any) -> exp.Expression:
+    """Spark's type for each window(time, duration)'s start and end: a timestamp_ntz for a timestamp_ntz time,
+    else a timestamp (WR-1304). _WINDOW writes them as TIMESTAMP (Spark's timestamp_ntz); a time whose type is
+    worked out, against ``schema``, to be anything but a timestamp_ntz has them cast to TIMESTAMPTZ, this PC's
+    Spark timestamp. A time whose type isn't worked out keeps TIMESTAMP, as before."""
+    windows = [n for n in statement.walk() if isinstance(n, exp.Struct) and n.meta.get(WINDOW_STRUCT)]
+    if not windows:
+        return statement
+    from sqlglot.optimizer.annotate_types import annotate_types
+    from sqlglot.optimizer.qualify import qualify
+    times: dict[int, exp.Expression] = {}
+    for i, window in enumerate(windows):
+        cast_in = next((c for c in window.find_all(exp.Cast, exp.TryCast)
+                        if c.to.is_type(exp.DataType.Type.TIMESTAMPTZ) and not isinstance(c.this, exp.Literal)), None)
+        if cast_in is None:
+            continue
+        cast_in.this.meta[WINDOW_STRUCT] = i
+        times[i] = window
+    try:
+        copy = qualify(statement.copy(), schema=schema, dialect="duckdb", validate_qualify_columns=False,
+                       quote_identifiers=False, identify=False, expand_stars=False)
+        annotate_types(copy, schema=schema, dialect="duckdb")
+        typed = {n.meta[WINDOW_STRUCT]: n.type for n in copy.walk()
+                 if isinstance(n.meta.get(WINDOW_STRUCT), int) and not isinstance(n, exp.Struct)}
+    except Exception as exc:  # noqa: BLE001 - a type fix only: the windows keep TIMESTAMP; logged
+        log.info("Spark window types not applied: %s: %s", type(exc).__name__, exc)
+        typed = {}
+    finally:
+        for window in windows:
+            for node in window.walk():
+                if isinstance(node.meta.get(WINDOW_STRUCT), int):
+                    node.meta.pop(WINDOW_STRUCT)
+    for i, window in times.items():
+        kind = typed.get(i)
+        if not isinstance(kind, exp.DataType) or kind.this in _NTZ or kind.this == exp.DataType.Type.UNKNOWN:
+            continue
+        for field in window.expressions:
+            value = field.expression if isinstance(field, exp.PropertyEQ) else None
+            if isinstance(value, (exp.Cast, exp.TryCast)) and value.to.this in _NTZ:
+                value.set("to", exp.DataType.build("TIMESTAMPTZ"))
+    return statement
 
 
 def _is_window(node: exp.Expression) -> bool:

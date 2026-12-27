@@ -1700,6 +1700,16 @@ input.days { width: 64px; min-height: 28px; padding: 0 6px; border: 1px solid va
 .palette-item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 34px; padding: 0 10px; border: 0; border-radius: var(--r-md); background: transparent; text-align: left; cursor: pointer; }
 .palette-item.on { background: var(--accent-soft); color: var(--accent-dark); }
 .palette-empty { padding: 16px 10px; color: var(--muted); }
+.palette-scopes { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 14px; border-bottom: 1px solid var(--border); }
+.palette-row { display: flex; align-items: center; gap: 4px; }
+.palette-row .palette-item { flex: 1; min-width: 0; }
+.palette-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.palette-detail { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
+.palette-item.on .palette-detail { color: inherit; }
+.palette-platform { margin: 0 0 0 auto; }
+.palette-alt { flex: none; white-space: nowrap; }
+.palette-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 14px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+.palette-read { white-space: nowrap; }
 
 /* Settings */
 .page.settings > * { max-width: 796px; }

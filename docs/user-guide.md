@@ -45,6 +45,16 @@ Press **Ctrl+K** anywhere, or click the search box. Type a few letters to find:
 
 Use the arrow keys and **Enter**, or click. **Esc** closes it. Actions for preview features only show when preview features are on.
 
+#### Tables and items on every platform in Find (Preview)
+
+While preview features are shown, the bar is called **Find** and also finds tables and items on Fabric, Databricks and Snowflake, each labelled with its platform:
+
+- **Fabric**: items and lakehouse tables in the [OneLake catalog](#onelake), once you've opened it.
+- **Databricks**: tables, views and volumes in a schema you've opened in Workspaces > Databricks > [Catalog](engines.md#unity-catalog-in-workspaces-preview).
+- **Snowflake**: tables and views in a schema you've opened in Workspaces > [Snowflake](engines.md#snowflake-in-workspaces-monitor-and-optimize-cost-preview).
+
+It searches only the lists this PC has already read in this session. Nothing is sent as you type, and the lists aren't saved to disk. The chips under the box (**All**, **This PC**, **Fabric**, **Databricks**, **Snowflake**, **Pages and commands**) keep one kind of result. **Enter** opens a table where its own page shows it. For a Unity Catalog or Snowflake table on a connection with a SQL warehouse, **Shift+Enter**, or **Query in SQL editor** beside it, opens a new SQL tab with a SELECT on it, as **Open in SQL editor** on its page does. Below the list, the bar says when each platform's lists were read. **Read lists again** sends the same reads those pages send for Unity Catalog and Snowflake: GETs and SHOW, so nothing starts, no DBUs are billed and no credits are used. The OneLake catalog reads its own lists on its page. A connection that Settings points at another workspace, account or role, and a change of Fabric account, drop what was read before.
+
 ### Using the keyboard
 
 - **Tab** moves through the window, with a ring around whatever has focus. The first Tab offers **Skip to content**, which jumps past the top bar and the rail.

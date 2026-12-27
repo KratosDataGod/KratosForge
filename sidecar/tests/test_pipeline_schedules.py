@@ -72,7 +72,7 @@ def test_a_scheduled_run_runs_the_pipeline_and_is_kept_with_the_local_runs(svc, 
     assert row["message"] == "Orders daily succeeded: 1 of 2 activities ran for real"
     assert svc.pipeline_runs()["runs"][0]["run_id"] == row["run_id"]
     # The run list carries the count, so the Runs tab can say it without reading each record (WR-1290).
-    assert svc.pipeline_runs()["runs"][0]["real"] == {"ran": 2, "real": 1, "mocked": ["Ingest"], "inactive": []}
+    assert svc.pipeline_runs()["runs"][0]["real"] == {"ran": 2, "real": 1, "mocked": ["Ingest"], "inactive": [], "skipped": 0}
     assert svc.pc_schedule_runs()[0]["run_id"] == row["run_id"]
 
 

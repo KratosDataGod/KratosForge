@@ -574,15 +574,19 @@ def _how_real(records: list[dict[str, Any]]) -> dict[str, Any]:
     """How much of a run ran for real (WR-1290): of the activities that ran, by path (a ForEach's
     iterations count once), how many ran on this PC and which used a mock instead. A child pipeline's
     activities count as the run's own, as its record says. Marked inactive is named too: it didn't run.
-    An activity a condition skipped, or that never started, isn't counted: Fabric wouldn't run it either."""
+    An activity a condition skipped, or that never started, isn't one that ran (Fabric wouldn't run it
+    either), so only how many there were is kept, so the numbers add up."""
     ran: dict[str, bool] = {}
+    unrun: set[str] = set()
     mocked: list[str] = []
     inactive: list[str] = []
-    real = total = 0
+    real = total = skipped = 0
     for r in records:
         how, path = r.get("executed_by"), r.get("path") or r.get("name")
         if how == "inactive" and r["name"] not in inactive:
             inactive.append(r["name"])
+        if how == "not_started":
+            unrun.add(path)
         if how not in ("adapter", "mock"):
             continue
         if path in ran:
@@ -597,9 +601,11 @@ def _how_real(records: list[dict[str, Any]]) -> dict[str, Any]:
             real, total = real + got["real"], total + got["ran"]
             mocked += [m for m in got["mocked"] if m not in mocked]
             inactive += [m for m in got["inactive"] if m not in inactive]
+            skipped += got.get("skipped", 0)
     real += sum(1 for v in ran.values() if v)
     total += len(ran)
-    return {"ran": total, "real": real, "mocked": mocked, "inactive": inactive}
+    skipped += len(unrun - set(ran))
+    return {"ran": total, "real": real, "mocked": mocked, "inactive": inactive, "skipped": skipped}
 
 
 def real_note(how: dict[str, Any]) -> str:
@@ -610,6 +616,8 @@ def real_note(how: dict[str, Any]) -> str:
         text += f" Mocked, so they didn't run: {', '.join(how['mocked'])}."
     if how["inactive"]:
         text += f" Marked inactive, so they didn't run: {', '.join(how['inactive'])}."
+    if how.get("skipped"):
+        text += f" Skipped by a condition or not reached: {how['skipped']}."
     return text
 
 

@@ -57,6 +57,16 @@ test("a Monitor filter pressed from the keyboard keeps focus after the page redr
   await page().waitForFunction(() => document.activeElement?.dataset?.fkey === "problems-first" && !document.activeElement.checked);
   await page().keyboard.press("Space");
   await page().waitForFunction(() => document.activeElement?.dataset?.fkey === "problems-first" && document.activeElement.checked);
+  // The page switcher: going to another page and back to Runs keeps focus on the button pressed.
+  const pages = page().getByRole("group", { name: "KratosForge pages" });
+  const other = (await pages.getByRole("button").allTextContents()).map((t) => t.trim()).find((t) => !t.startsWith("Runs"));
+  assert.ok(other, "the Monitor page switcher has a second page");
+  for (const label of [other, "Runs"]) {
+    await pages.getByRole("button", { name: label }).focus();
+    await page().keyboard.press("Enter");
+    await page().waitForFunction((l) => document.activeElement?.dataset?.fkey?.startsWith("page:")
+      && document.activeElement.textContent.trim() === l && document.activeElement.getAttribute("aria-pressed") === "true", label);
+  }
   assert.deepStrictEqual(app.errors, []);
 });
 

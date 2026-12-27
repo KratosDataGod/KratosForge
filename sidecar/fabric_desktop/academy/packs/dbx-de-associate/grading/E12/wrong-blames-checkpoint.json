@@ -1,0 +1,56 @@
+{
+  "_about": "A model of the bronze orders stream and the job that runs it. read_stream is spark.readStream: schema is the schema given with .schema(...) (null when Auto Loader infers it), and options are {option, value} entries, values as strings. job.task.retries_on_failure is the task's retry policy: how many times the job retries the task after it fails. Fix the stream and the job, then set diagnosis.cause to one of the keys in causes.",
+  "needs": "The orders team wants every new field from the vendor to arrive as a new column in main.bronze.orders without anyone editing code or rerunning by hand. amount must stay DECIMAL(18,2) and order_ts TIMESTAMP; the other columns can be inferred.",
+  "incident": "On 3 March the vendor added coupon_code. That night's run failed, and so has every nightly run since. Nothing has loaded for four days. The job's runs all end with the same error about a new field in the files.",
+  "causes": {
+    "checkpoint_corrupted": "The checkpoint was damaged, so the stream can't find where it got to.",
+    "fail_mode_with_fixed_schema": "The stream has a fixed schema and stops on any new column until a person changes the schema or removes the file.",
+    "rescued_column_missing": "The table has no _rescued_data column, so the new field has nowhere to go.",
+    "available_now_stops": "trigger availableNow stops the stream after each run, so it never sees the new column."
+  },
+  "read_stream": {
+    "format": "cloudFiles",
+    "schema": null,
+    "options": [
+      {
+        "option": "cloudFiles.format",
+        "value": "json"
+      },
+      {
+        "option": "cloudFiles.schemaLocation",
+        "value": "/Volumes/main/bronze/_state/orders/schema"
+      },
+      {
+        "option": "cloudFiles.schemaEvolutionMode",
+        "value": "addNewColumns"
+      },
+      {
+        "option": "cloudFiles.schemaHints",
+        "value": "amount DECIMAL(18,2), order_ts TIMESTAMP"
+      }
+    ],
+    "load": "/Volumes/main/landing/raw/orders/"
+  },
+  "write_stream": {
+    "options": [
+      {
+        "option": "checkpointLocation",
+        "value": "/Volumes/main/bronze/_state/orders/checkpoint"
+      }
+    ],
+    "trigger": {
+      "availableNow": true
+    },
+    "toTable": "main.bronze.orders"
+  },
+  "job": {
+    "name": "bronze_orders_nightly",
+    "schedule": "0 0 2 * * ?",
+    "task": {
+      "retries_on_failure": 2
+    }
+  },
+  "diagnosis": {
+    "cause": "checkpoint_corrupted"
+  }
+}

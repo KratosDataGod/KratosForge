@@ -224,3 +224,21 @@ def test_nested_add_months_grows_linearly() -> None:
         return f"SELECT {expr} FROM t"
     sizes = [len(sf.translate(nested(depth)).duckdb_sql) for depth in (4, 8, 12)]
     assert sizes[2] - sizes[1] <= 2.2 * (sizes[1] - sizes[0]), sizes
+
+
+@pytest.mark.parametrize("code, want", [  # re-fuzz of round 8
+    # WR-1175: DuckDB's % of DECIMAL(10, 4) and DECIMAL(38, 1) has no common decimal and went through a DOUBLE
+    ("SELECT MOD((831.20 * (-473.82)), CAST(-563.0 AS NUMBER(38,1)))", Decimal("-302.1840")),
+    ("SELECT (831.20 * (-473.82)) % CAST(-563.0 AS NUMBER(38,1))", Decimal("-302.1840")),
+    ("SELECT MOD(831.20 * (-473.82), ROUND(CEIL(4.784), -1))", Decimal("-9.1840")),
+    ("SELECT MOD(7, ROUND(CEIL(4.784), -1))", Decimal("7")),
+    # WR-1176: NULLIF and ABS keep their argument's NUMBER type beside a decimal
+    ("SELECT NVL(NULLIF(CAST(1 AS NUMBER(38,0)), CAST(1 AS NUMBER(38,0))), ABS(67.809 * 99620))",
+     Decimal("6755132.580")),
+    (("SELECT NVL(NULLIF(CAST(CEIL(1190) AS NUMBER(38,3)), CAST(CEIL(1190) AS NUMBER(38,3))), "
+      "ABS(-2.185) * (-748.7 + -377.42))"), Decimal("-2460.57220")),
+    ("SELECT 95982 * 54545", Decimal("5235338190")),
+])
+def test_refuzz_numbers_stay_exact(con, code: str, want: object) -> None:
+    got = con.execute(sf.translate(code).duckdb_sql).fetchall()[0][0]
+    assert isinstance(got, Decimal) and got == want and str(got) == str(want)

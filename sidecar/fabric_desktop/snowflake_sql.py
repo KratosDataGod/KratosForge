@@ -4408,6 +4408,16 @@ def _fixed(node: exp.Expr | None) -> tuple[int, int] | None:
     column of unknown type, a FLOAT, a function)."""
     if isinstance(node, exp.Column):
         return node.meta.get(_NUMBER_SHAPE)
+    if isinstance(node, (exp.Nullif, exp.Abs)):  # WR-1176: the first argument's NUMBER type
+        return _fixed(node.this)
+    if isinstance(node, (exp.Round, exp.Ceil, exp.Floor)):  # WR-1175: NUMBER(38, the places kept)
+        inner, places = _fixed(node.this), node.args.get("decimals")
+        if inner is None:
+            return None
+        if places is None:
+            return 38, 0
+        kept = _literal_whole(places)
+        return None if kept is None else (38, max(0, min(kept, inner[1])))
     if isinstance(node, exp.Literal):
         if node.is_string or not re.fullmatch(r"\d+(\.\d*)?|\.\d+", node.name):
             return None
@@ -4890,6 +4900,8 @@ def _number_shape_of(node: exp.Expression) -> tuple[int, int] | None:
 def _branches(node: exp.Expression) -> list[exp.Expression]:
     if isinstance(node, (exp.Coalesce, exp.Greatest, exp.Least)):
         return [node.this, *node.expressions]
+    if isinstance(node, exp.Mod):  # WR-1175: DuckDB's % of DECIMAL(10, 4) and DECIMAL(38, 1) was a DOUBLE
+        return [node.this, node.expression]
     if isinstance(node, exp.If):
         return [v for v in (node.args.get("true"), node.args.get("false")) if isinstance(v, exp.Expression)]
     if isinstance(node, exp.Case):
@@ -4917,7 +4929,8 @@ def _common_number_scale(statement: exp.Expression) -> None:
     a UNION, INTERSECT or MINUS, one NUMBER type that keeps the largest scale. DuckDB's common type of
     DECIMAL(38, 0) (a plain NUMBER column) and DECIMAL(10, 2) has no room for the scale, so it rounded the decimal
     to a whole number (COALESCE(k, d) gave 1 for 1.25). Such a branch is cast to NUMBER(38, scale) first."""
-    branched: list[exp.Expression] = list(statement.find_all(exp.Coalesce, exp.Greatest, exp.Least, exp.If, exp.Case))
+    branched: list[exp.Expression] = list(statement.find_all(exp.Coalesce, exp.Greatest, exp.Least, exp.If, exp.Case,
+                                                             exp.Mod))
     for node in branched:
         _widen_to_scale(_branches(node))
     for operation in list(statement.find_all(exp.SetOperation)):

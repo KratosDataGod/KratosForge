@@ -464,10 +464,11 @@ def to_fabric_ipynb(cells: list[dict[str, Any]], lakehouse: dict[str, Any] | Non
     from . import magics
     from .fabric_run import fabric_sql_magics, uses_local_module  # fabric_run imports the notebook module too
 
-    local = [n for n, c in enumerate((c for c in cells if c.get("type") != "markdown"), 1) if uses_local_module([c])]
+    # Numbered over every cell, markdown too, as the notebook editor numbers them (Cell 3)
+    local = [n for n, c in enumerate(cells, 1) if c.get("type") != "markdown" and uses_local_module([c])]
     if local:
-        which = (f"code cell {local[0]} imports" if len(local) == 1
-                 else "code cells " + ", ".join(map(str, local[:-1])) + f" and {local[-1]} import")
+        which = (f"cell {local[0]} imports" if len(local) == 1
+                 else "cells " + ", ".join(map(str, local[:-1])) + f" and {local[-1]} import")
         raise ValueError(f"The notebook wasn't exported as a Fabric notebook (Spark only), because {which} "
                          "fabric_desktop. In Fabric that module runs only with the setup cell Publish adds. Read and "
                          "write tables with Spark instead (spark.read.table, df.write.saveAsTable), or publish the notebook.")

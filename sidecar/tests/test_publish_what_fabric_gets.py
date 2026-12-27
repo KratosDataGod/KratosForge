@@ -16,7 +16,6 @@ import pytest
 from fabric_desktop import notebook_files
 from fabric_desktop import notebook_formats as nbf
 from fabric_desktop.fabric_run import (
-    SETUP_MARKERS,
     SHIM_MARKER,
     fabric_ipynb,
     is_setup_cell,
@@ -104,7 +103,10 @@ def test_the_setup_cell_names_kratosforge_and_says_how_to_do_without_it():
     assert "use Export > Fabric notebook, Spark only, in KratosForge" in head[2]
 
 
-@pytest.mark.parametrize("first_line", SETUP_MARKERS)
+# Literal first lines, not SETUP_MARKERS: a notebook an earlier version published must stay readable
+@pytest.mark.parametrize(
+    "first_line", ["# KratosForge setup", "# Fabric Desktop setup"]
+)
 def test_a_setup_cell_from_this_or_an_earlier_version_is_dropped_when_read_back(
     first_line,
 ):
@@ -183,7 +185,7 @@ def test_the_spark_only_export_writes_what_fabric_reads_differently_as_spark():
     [
         (
             ["from fabric_desktop import lakehouse"],
-            "code cell 1 imports fabric_desktop. In Fabric",
+            "because cell 1 imports fabric_desktop. In Fabric",
         ),
         (
             [
@@ -192,7 +194,7 @@ def test_the_spark_only_export_writes_what_fabric_reads_differently_as_spark():
                 "import fabric_desktop.lakehouse as lh",
                 "from fabric_desktop import lakehouse",
             ],
-            "code cells 2 and 3 import fabric_desktop. In Fabric",
+            "because cells 3 and 4 import fabric_desktop. In Fabric",
         ),
     ],
 )

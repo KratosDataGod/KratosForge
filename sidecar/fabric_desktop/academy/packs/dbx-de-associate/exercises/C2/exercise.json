@@ -1,0 +1,523 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "C2",
+  "version": 1,
+  "status": "draft",
+  "title": "Capstone: a production data pipeline, from job graph to deploy and incident",
+  "objectives": [
+    "4.1",
+    "4.2",
+    "4.3",
+    "5.2",
+    "5.3",
+    "6.1",
+    "6.2"
+  ],
+  "objective_text": "Build one production job end to end in a bundle: job parameters, a task graph of notebook, pipeline and SQL tasks, a For each loop, retries and a timeout, an If/else branch and a schedule; dev, test and prod targets with variables, modes and run_as; then repair a failed run and read the run history for the regression and the root cause.",
+  "scenario": "The orders team's daily job grew by hand and broke on Christmas Eve: build_silver timed out, so no report went out. You own it now. Rebuild it as a bundle that promotes cleanly from dev to prod, repair the failed run without loading bronze twice, and write the runbook notes: what regressed, against what baseline, how often the job fails, and which task caused the incident.",
+  "prerequisites": [
+    "E35",
+    "E36",
+    "E37",
+    "E38",
+    "E39",
+    "E42",
+    "E46",
+    "E47",
+    "E50",
+    "E51",
+    "E52"
+  ],
+  "minutes": 120,
+  "mode": "challenge",
+  "level": "Advanced",
+  "class": "simulated",
+  "adapter": "config_model",
+  "engine_label": "A model of a bundle's databricks.yml, a repair request and run history, checked on this PC",
+  "lesson": "lesson.md",
+  "starter": "bundle.json",
+  "config": null,
+  "datasets": [],
+  "parity": null,
+  "verifies": [
+    "Your bundle's job has the parameters, task graph, task types, For each loop, retries, timeout, If/else branch and schedule the needs ask for, in the shape the Jobs API and bundle docs use, checked against a model on this PC.",
+    "Your dev, test and prod targets resolve each value through variables, with dev the default in development mode and prod in production mode from main, running as a service principal.",
+    "Your repair request reruns only what didn't succeed, and your runbook names the regressed task, its latest and baseline times, the failure rate and the incident's root task from the run history."
+  ],
+  "does_not_verify": [
+    "That the bundle validates or deploys, or that the job runs: the Databricks CLI doesn't run here, no workspace is used, the file is JSON, not YAML, and only the fields the needs are about are checked.",
+    "What the repair does to data: no run is replayed, and each rerun task would start from the beginning.",
+    "The Jobs UI itself: the run history here is a recording, and E51 and E52 query run history with SQL.",
+    "Other spellings of a For each or If/else task with extra fields, and a repair written with rerun_dependent_tasks: the checks compare those as whole objects and lists."
+  ],
+  "expected": {
+    "description": "bundle.json with the job, variables and targets fixed, and the repair and runbook filled in, so every need is met."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "pass": "Stage 1, parameters: run_date, catalog and publish are job parameters with the right defaults.",
+      "fail": "Stage 1, parameters: the job parameters don't match the needs.",
+      "rules": [
+        {
+          "path": "resources.jobs.orders_daily.parameters",
+          "count": 3,
+          "why": "The job has three job parameters: run_date, catalog and publish."
+        },
+        {
+          "path": "resources.jobs.orders_daily.parameters",
+          "count": 1,
+          "where": {
+            "name": "run_date",
+            "default": "{{job.start_time.iso_date}}"
+          },
+          "why": "A typed date runs the same day forever. {{job.start_time.iso_date}} is the date each run started, and a backfill can still pass another date."
+        },
+        {
+          "path": "resources.jobs.orders_daily.parameters",
+          "count": 1,
+          "where": {
+            "name": "catalog",
+            "default": "${var.catalog}"
+          },
+          "why": "A catalog written into the job deploys the same value to every target; ${var.catalog} takes each target's value."
+        },
+        {
+          "path": "resources.jobs.orders_daily.parameters",
+          "count": 1,
+          "where": {
+            "name": "publish",
+            "default": "true"
+          },
+          "why": "publish defaults to the text \"true\"; a backfill sets it to \"false\"."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "Stage 2, task graph: six tasks of the right types, each after the task it needs.",
+      "fail": "Stage 2, task graph: a task is missing, has the wrong type, or doesn't wait for the task it needs.",
+      "rules": [
+        {
+          "path": "resources.jobs.orders_daily.tasks",
+          "count": 6,
+          "why": "The job has six tasks: list_regions, ingest_regions, build_silver, build_gold, check_publish and publish_report."
+        },
+        {
+          "path": "resources.jobs.orders_daily.tasks",
+          "count": 1,
+          "where": {
+            "task_key": "ingest_regions",
+            "depends_on": [
+              {
+                "task_key": "list_regions"
+              }
+            ]
+          },
+          "why": "The loop reads the task value list_regions sets, so it depends on list_regions."
+        },
+        {
+          "path": "resources.jobs.orders_daily.tasks",
+          "count": 1,
+          "where": {
+            "task_key": "build_silver",
+            "depends_on": [
+              {
+                "task_key": "ingest_regions"
+              }
+            ]
+          },
+          "why": "Tasks run as soon as their dependencies finish. build_silver reads what ingest_regions appends to bronze, so it waits for ingest_regions, not list_regions."
+        },
+        {
+          "path": "resources.jobs.orders_daily.tasks",
+          "count": 1,
+          "where": {
+            "task_key": "build_silver",
+            "pipeline_task": {
+              "pipeline_id": "${resources.pipelines.orders_silver.id}"
+            }
+          },
+          "why": "A pipeline ID typed in is one workspace's pipeline. ${resources.pipelines.orders_silver.id} is the pipeline the same target deploys."
+        },
+        {
+          "path": "resources.jobs.orders_daily.tasks",
+          "count": 1,
+          "where": {
+            "task_key": "build_gold",
+            "depends_on": [
+              {
+                "task_key": "build_silver"
+              }
+            ]
+          }
+        },
+        {
+          "path": "resources.jobs.orders_daily.tasks",
+          "count": 1,
+          "where": {
+            "task_key": "build_gold",
+            "sql_task": {
+              "warehouse_id": "${var.warehouse_id}",
+              "file": {
+                "path": "./src/build_gold.sql"
+              }
+            }
+          },
+          "why": "A SQL task needs warehouse_id. Each target has its own warehouse, so read it from the warehouse_id variable."
+        },
+        {
+          "path": "resources.jobs.orders_daily.tasks",
+          "count": 1,
+          "where": {
+            "task_key": "check_publish",
+            "depends_on": [
+              {
+                "task_key": "build_gold"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "Stage 3, loop: ingest_regions runs once per region list_regions sets, 2 at a time.",
+      "fail": "Stage 3, loop: the For each task doesn't run each region from list_regions' list, 2 at a time.",
+      "rules": [
+        {
+          "path": "resources.jobs.orders_daily.tasks",
+          "count": 1,
+          "where": {
+            "task_key": "ingest_regions",
+            "for_each_task": {
+              "inputs": "{{tasks.list_regions.values.regions}}",
+              "concurrency": 2,
+              "task": {
+                "task_key": "ingest_region",
+                "notebook_task": {
+                  "notebook_path": "./src/ingest_region.py",
+                  "base_parameters": {
+                    "region": "{{input}}",
+                    "run_date": "{{job.parameters.run_date}}"
+                  }
+                }
+              }
+            }
+          },
+          "why": "inputs reads the task value {{tasks.list_regions.values.regions}}, so a new region is picked up with no edit; {{input}} is the current region; concurrency 2 keeps to the API's 2 connections; run_date passes {{job.parameters.run_date}}. Give for_each_task only these fields."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "Stage 4, retries and timeouts: list_regions retries 3 times 5 minutes apart, and build_silver stops after 1 hour.",
+      "fail": "Stage 4, retries and timeouts: a retry or a timeout doesn't fit the failure it is for.",
+      "rules": [
+        {
+          "path": "resources.jobs.orders_daily.tasks",
+          "count": 1,
+          "where": {
+            "task_key": "list_regions",
+            "max_retries": 3
+          },
+          "why": "max_retries 3 tries up to 3 more times."
+        },
+        {
+          "path": "resources.jobs.orders_daily.tasks",
+          "count": 1,
+          "where": {
+            "task_key": "list_regions",
+            "min_retry_interval_millis": 300000
+          },
+          "why": "min_retry_interval_millis is in milliseconds: 5 minutes is 300000. Without it the retry starts at once, while the API is still failing."
+        },
+        {
+          "path": "resources.jobs.orders_daily.tasks",
+          "count": 1,
+          "where": {
+            "task_key": "build_silver",
+            "timeout_seconds": 3600
+          },
+          "why": "timeout_seconds is per run of the task: 1 hour is 3600. The incident hit the old 2700, and 0 means no timeout at all."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "Stage 5, condition: check_publish tests the publish parameter, and publish_report runs only on true.",
+      "fail": "Stage 5, condition: the If/else task or its branch doesn't follow the publish parameter.",
+      "rules": [
+        {
+          "path": "resources.jobs.orders_daily.tasks",
+          "count": 1,
+          "where": {
+            "task_key": "check_publish",
+            "condition_task": {
+              "op": "EQUAL_TO",
+              "left": "{{job.parameters.publish}}",
+              "right": "true"
+            }
+          },
+          "why": "condition_task compares left and right with op. left reads the job parameter {{job.parameters.publish}}; EQUAL_TO compares text, so right is \"true\"."
+        },
+        {
+          "path": "resources.jobs.orders_daily.tasks",
+          "count": 1,
+          "where": {
+            "task_key": "publish_report",
+            "depends_on": [
+              {
+                "task_key": "check_publish",
+                "outcome": "true"
+              }
+            ]
+          },
+          "why": "A dependency on an If/else task names outcome \"true\" or \"false\". Without it the report would be sent on backfills too."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "Stage 6, schedule: every day at 05:00 Amsterdam time, unpaused, with a failure email.",
+      "fail": "Stage 6, schedule: the schedule or the failure email doesn't match the needs.",
+      "rules": [
+        {
+          "path": "resources.jobs.orders_daily.schedule.quartz_cron_expression",
+          "one_of": [
+            "0 0 5 * * ?",
+            "0 0 5 ? * *"
+          ],
+          "why": "A job schedule uses Quartz cron: seconds, minutes, hours, day of month, month, day of week, with ? in one of the two day fields. A five-field crontab line won't save."
+        },
+        {
+          "path": "resources.jobs.orders_daily.schedule.timezone_id",
+          "equals": "Europe/Amsterdam",
+          "why": "timezone_id is a Java time zone ID; in UTC the run would move by an hour with daylight saving time."
+        },
+        {
+          "path": "resources.jobs.orders_daily.schedule.pause_status",
+          "equals": "UNPAUSED",
+          "why": "A paused schedule starts no runs. Development mode already pauses schedules in dev, so set UNPAUSED for the other targets."
+        },
+        {
+          "path": "resources.jobs.orders_daily.email_notifications.on_failure",
+          "contains": "data-oncall@example.com",
+          "why": "email_notifications.on_failure lists who is emailed when a run fails."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "Stage 7, variables: catalog and warehouse_id are variables with dev defaults, and the pipeline reads the catalog.",
+      "fail": "Stage 7, variables: a value that changes by target is typed in, or a variable's default is wrong.",
+      "rules": [
+        {
+          "path": "variables.catalog.default",
+          "equals": "dev",
+          "why": "The top-level default covers dev; the other targets override it."
+        },
+        {
+          "path": "variables.warehouse_id.default",
+          "equals": "1a2b3c4d5e6f7a8b",
+          "why": "Declare warehouse_id under variables with the dev warehouse as its default."
+        },
+        {
+          "path": "resources.pipelines.orders_silver.catalog",
+          "equals": "${var.catalog}",
+          "why": "A catalog typed into the pipeline deploys the same value to every target, so prod would write to dev."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "Stage 8, targets: dev is the default in development mode, test and prod set their own values, and prod is protected.",
+      "fail": "Stage 8, targets: a target deploys to the wrong place, in the wrong mode, or as the wrong identity.",
+      "rules": [
+        {
+          "path": "targets.dev.default",
+          "equals": true,
+          "why": "With dev as the default, a deploy with no -t goes to dev."
+        },
+        {
+          "path": "targets.dev.mode",
+          "equals": "development",
+          "why": "Development mode prefixes resource names and pauses schedules and triggers."
+        },
+        {
+          "path": "targets.test.default",
+          "absent": true,
+          "why": "Only one target can be the default."
+        },
+        {
+          "path": "targets.test.variables.catalog",
+          "equals": "test",
+          "why": "A target that doesn't set the variable gets its default, dev."
+        },
+        {
+          "path": "targets.test.variables.warehouse_id",
+          "equals": "2b3c4d5e6f7a8b9c"
+        },
+        {
+          "path": "targets.prod.default",
+          "absent": true,
+          "why": "Only one target can be the default, and prod should need -t prod."
+        },
+        {
+          "path": "targets.prod.mode",
+          "equals": "production",
+          "why": "prod is deployed in production mode, not development mode."
+        },
+        {
+          "path": "targets.prod.git.branch",
+          "equals": "main",
+          "why": "In production mode the CLI checks that the current Git branch is the target's branch."
+        },
+        {
+          "path": "targets.prod.run_as.service_principal_name",
+          "equals": "6f1c2a9e-3b7d-4e8a-9c21-5d0b7a4e1f33",
+          "why": "Databricks recommends service principals for production deployments; run_as takes the service principal's application ID."
+        },
+        {
+          "path": "targets.prod.run_as.user_name",
+          "absent": true,
+          "why": "run_as names one identity. A person's account stops the job when they leave."
+        },
+        {
+          "path": "targets.prod.variables.catalog",
+          "equals": "prod"
+        },
+        {
+          "path": "targets.prod.variables.warehouse_id",
+          "equals": "3c4d5e6f7a8b9c0d"
+        },
+        {
+          "path": "targets.prod.workspace.host",
+          "equals": "https://orders-prod.cloud.databricks.com"
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "Stage 9, repair: run 88411 reruns build_silver and the three tasks it held up, and nothing that succeeded.",
+      "fail": "Stage 9, repair: the repair request reruns the wrong tasks or names the wrong run.",
+      "rules": [
+        {
+          "path": "repair.run_id",
+          "equals": 88411,
+          "why": "A repair names the run to repair: the incident run."
+        },
+        {
+          "path": "repair.rerun_tasks",
+          "contains": "build_silver",
+          "why": "build_silver is the task that failed."
+        },
+        {
+          "path": "repair.rerun_tasks",
+          "contains": "build_gold",
+          "why": "List every task that didn't succeed: the failed task and the tasks downstream of it."
+        },
+        {
+          "path": "repair.rerun_tasks",
+          "contains": "check_publish",
+          "why": "List every task that didn't succeed: the failed task and the tasks downstream of it."
+        },
+        {
+          "path": "repair.rerun_tasks",
+          "contains": "publish_report",
+          "why": "List every task that didn't succeed: the failed task and the tasks downstream of it."
+        },
+        {
+          "path": "repair.rerun_tasks",
+          "not_contains": "ingest_regions",
+          "why": "ingest_regions succeeded. A rerun task starts from the beginning, so it would append the day to bronze twice."
+        },
+        {
+          "path": "repair.rerun_tasks",
+          "not_contains": "list_regions",
+          "why": "list_regions succeeded; a repair reruns only what didn't succeed."
+        },
+        {
+          "path": "repair.rerun_tasks",
+          "count": 4
+        },
+        {
+          "path": "repair.rerun_all_failed_tasks",
+          "absent": true,
+          "why": "rerun_tasks and rerun_all_failed_tasks can't be used together."
+        },
+        {
+          "path": "repair.latest_repair_id",
+          "absent": true,
+          "why": "latest_repair_id is needed only from the second repair of a run on; this is the first."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "Stage 10, run history: build_silver regressed, 2610 s against a baseline of 1520 s.",
+      "fail": "Stage 10, run history: the regression or its numbers don't match the history. Recheck which runs belong in the baseline and how it is worked out.",
+      "rules": [
+        {
+          "path": "runbook.regressed_task",
+          "equals": "build_silver",
+          "why": "Compare each task's latest successful run with the median of the 7 successful runs before it."
+        },
+        {
+          "path": "runbook.latest_seconds",
+          "equals": 2610,
+          "why": "Judge the latest successful run. A run that timed out stopped at its limit, so its time says nothing about how long the task takes."
+        },
+        {
+          "path": "runbook.baseline_seconds",
+          "equals": 1520,
+          "why": "The baseline is the median of the 7 successful runs before the one you judge: not including it, not the average, and with failed and canceled runs left out."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "Stage 11, health: an 18.2% failure rate, and build_silver caused the incident.",
+      "fail": "Stage 11, health: the failure rate or the incident's cause doesn't match the history. Recheck which statuses count as finished and failed, and which task failed first.",
+      "rules": [
+        {
+          "path": "runbook.failure_rate_pct",
+          "min": 18.1,
+          "max": 18.3,
+          "why": "A Canceled run didn't finish, so it is left out; Failed and Timed Out both count as failures."
+        },
+        {
+          "path": "runbook.incident_root_task",
+          "equals": "build_silver",
+          "why": "A task marked Upstream failed never ran because a task it depends on failed. The cause is the task that failed itself."
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "Start with the graph: write down each task's one dependency, then the task type each needs.",
+    "Which values change between dev, test and prod? Each one is a variable, read with ${var.name}, and each target overrides it.",
+    "The loop's list comes from list_regions as a task value; inside the loop, which reference is the current region?",
+    "A retry helps a short outage only if it waits; a timeout stops a hang. Which task needs which?",
+    "An If/else task can read a job parameter. EQUAL_TO compares text. Which outcome does publish_report need?",
+    "A repair reruns tasks from the beginning. Which tasks succeeded in run 88411, and what would rerunning them do?",
+    "For the baseline, use only successful runs before the latest successful one: the 7 before it, and their median.",
+    "Count finished runs only: leave Canceled out. A task marked Upstream failed never ran."
+  ],
+  "explanation": "A production job is a graph: each task depends on the task that produces what it reads, so build_silver waits for ingest_regions, not just list_regions. Each task names one type: notebooks for list_regions and publish_report, a pipeline task that points at the pipeline the same target deploys through ${resources.pipelines.orders_silver.id}, and a SQL task that needs a warehouse_id. The For each task reads its list from the task value list_regions sets, hands each region to the nested task as {{input}}, and limits concurrency to what the source allows. Retries suit failures that clear on their own, spaced with min_retry_interval_millis; a timeout stops a task that runs too long. An If/else task can compare a job parameter, and EQUAL_TO compares text, so publish_report depends on its true outcome. In the bundle, every value that changes between environments is a variable with a dev default, overridden per target; dev is the default in development mode, which also pauses its schedule, and prod is in production mode from main, running as a service principal. The repair reruns build_silver and the three tasks it held up, after raising the timeout, because a repair uses the job's current settings and rerun tasks start from the beginning. In the history, the latest successful build_silver took 2610 s against a median of 1520 s for the 7 successful runs before it, a clear regression that explains the timeout. ingest_regions had one slow run, which an average would have counted; the median ignores it. Of 11 finished runs, 2 failed: 18.2%.",
+  "remediation": [
+    "https://docs.databricks.com/aws/en/jobs/if-else",
+    "https://docs.databricks.com/aws/en/jobs/tasks/for-each",
+    "https://docs.databricks.com/api/jobs/v2/create-job",
+    "https://docs.databricks.com/aws/en/dev-tools/bundles/variables",
+    "https://docs.databricks.com/aws/en/dev-tools/bundles/deployment-modes",
+    "https://docs.databricks.com/aws/en/jobs/repair-job-failures",
+    "https://docs.databricks.com/aws/en/jobs/monitor"
+  ],
+  "reset": "Reset puts the original bundle.json back.",
+  "review_notes": [
+    "SIMULATED: one settings document checked against rules; nothing is deployed or run.",
+    "Facts reused from E34-E39, E42, E46, E47, E50, E51 and E52 (Jobs API field names, max_retries, min_retry_interval_millis, timeout_seconds, for_each_task, condition_task outcome, Quartz schedule, bundle variables, modes, git.branch, run_as, repair fields). Checked 2026-12-27 on jobs/if-else: an operand can be {{job.parameters.<name>}}, and == compares text.",
+    "Tasks, parameters and rerun_tasks are matched with count and where, so their order doesn't matter."
+  ]
+}

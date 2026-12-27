@@ -490,6 +490,10 @@ class DuckDBSession(_SqlSession):
             # WR-995: CASE, if, coalesce and nvl take Spark's one type for their values, as a notebook's spark.sql
             # does (sql._decimal_types): a number and a STRING column are text, where DuckDB stopped
             statements = [spark_branch_types(s, self._con) for s in statements]
+            from ..spark_text_compare import spark_text_comparisons
+            # WR-1213: text compared with a number as Spark SQL compares them, as a notebook's spark.sql does
+            # (sql._decimal_types): 1 IN ('1.0', 'x') compares text, so it is false, where DuckDB read '1.0' as 1
+            statements = [spark_text_comparisons(s, self._con) for s in statements]
         try:
             # Spark's (and Databricks') decimal result types, from the session's tables as they are now: a
             # table the same cell creates isn't there yet, so a statement reading it keeps DuckDB's types

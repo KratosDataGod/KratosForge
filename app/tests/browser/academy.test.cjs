@@ -201,6 +201,11 @@ test("a certification with no published exercise says they're drafts, not that e
   await empty.waitFor();
   assert.match(await empty.textContent(), /Exercises for this certification are still drafts/);
   assert.doesNotMatch(await page().locator(".academy-body").textContent(), /Every published exercise is passed/);
+  await openTab("readiness");
+  await page().locator(".academy-tile-next").waitFor();
+  assert.match(await page().locator(".academy-tile-next").textContent(), /No published exercises yet/);
+  await openTab("home");
+  await empty.waitFor();
   await empty.locator(".tool", { hasText: "Open Assessments" }).click();
   await page().waitForFunction(() => document.querySelector(".subtabs [role=tab][aria-selected=true]")?.textContent === "Assessments");
   // A saved certification this build doesn't offer opens the first one and forgets the old choice.

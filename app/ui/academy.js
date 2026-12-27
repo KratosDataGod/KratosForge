@@ -266,7 +266,8 @@ function academyReadiness({ pack, ready }) {
   const nextTile = h("div", { class: "card pad academy-tile academy-tile-next" }, h("span", { class: "muted-text small" }, "Next exercise"),
     next ? [h("a", { href: "#", onclick: (e) => { e.preventDefault(); academyOpen(next.id); } }, `${next.id} ${next.title}`),
       h("span", { class: "muted-text small" }, `${next.objective} · ${academyMeta(next)}`)]
-      : h("span", { class: "muted-text" }, "You've passed every published exercise."));
+      : h("span", { class: "muted-text" }, Object.keys(live).length ? "You've passed every published exercise."
+        : "No published exercises yet: they're still drafts."));
   const cell = (o, key) => {
     if (key === "knowledge") {
       const k = o.measures.knowledge;

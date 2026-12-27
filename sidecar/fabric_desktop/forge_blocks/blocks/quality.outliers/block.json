@@ -59,7 +59,7 @@
       "default": 3,
       "min": 0.5,
       "max": 100,
-      "help": "Values further than this many standard deviations from the average are flagged."
+      "help": "Values farther than this many standard deviations from the average are flagged."
     },
     {
       "name": "flag_column",
@@ -124,7 +124,7 @@
   "error_handling": "Stops with TypeError when the column isn't a number, and with ValueError when the flag column name is empty or already a column.",
   "limitations": [
     "Uses the sample standard deviation over all rows, so a few extreme values also widen the range they're judged by.",
-    "Missing values get a missing flag. With fewer than two values, or all values equal, nothing is flagged.",
+    "A missing value's flag is missing too. With fewer than two values, or all values equal, nothing is flagged.",
     "The average and spread are for this data only, so the same value can be flagged in one load and not the next."
   ],
   "performance": "One pass for the average and spread, then a column expression.",

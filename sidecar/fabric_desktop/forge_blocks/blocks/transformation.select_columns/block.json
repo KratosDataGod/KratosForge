@@ -42,7 +42,7 @@
     },
     {
       "name": "mode",
-      "label": "Columns listed are",
+      "label": "Keep or drop",
       "type": "option",
       "options": [
         "keep",
@@ -110,7 +110,7 @@
   "limitations": [
     "Names are matched exactly, case included."
   ],
-  "performance": "Column selection only, no data is copied on any engine.",
+  "performance": "Column selection only. No data is copied on any engine.",
   "security": "Column names reach the code as quoted literals.",
   "owner": "Data Engineering agent",
   "license": "Apache-2.0",

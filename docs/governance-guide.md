@@ -139,7 +139,7 @@ fabric-desktop governance package --out policies.json      # prints the SHA-256 
 fabric-desktop governance check --project . --package policies.json --max-age 30 --require-pin
 ```
 
-Without a protected variable, put `policies.json` under `CODEOWNERS` so a change to it needs a policy owner's review, and pass `--expect-sha256` from a pipeline file the same owners protect. The check exits 1 when an Error finding (from a high or critical policy) isn't covered by an exception, and 2 when it can't check, the package isn't the pinned one, or it's older than `--max-age` days. See [offline policy packages](governance.md#offline-policy-packages).
+Without a protected variable, put `policies.json` under `CODEOWNERS` so a change to it needs a policy owner's review, and pass `--expect-sha256` from a pipeline file the same owners protect. The check exits 1 when an Error finding (from a high or critical policy) isn't covered by an exception, and 2 when it can't check, the package isn't the pinned one, or it's older than `--max-age` days. See [offline policy packages](governance.md#offline-policy-packages). To run it with the project's save gate, tests and a deploy plan in one pipeline step, see [project checks in your CI pipeline](ci.md).
 
 ## Teams notices for requests and shortcuts
 

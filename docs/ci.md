@@ -68,7 +68,7 @@ fabric-desktop nb run "notebooks/Daily sales.ipynb" --param region=eu --param da
 
 - **Parameters.** Each `--param name=value` is set in a cell added after the cell tagged `parameters`, as Fabric does. A value that reads as JSON is used as JSON (`7`, `true`, `[1, 2]`, `"eu"`), and anything else is text. With no `parameters` cell, they're set before the first cell and the report says so.
 - **What runs.** Every code cell, in order. Markdown and empty cells, frozen cells and the step marked to run in Fabric are skipped. The run stops at the first cell that fails. `notebookutils.notebook.exit()` ends it the way it does in Fabric, as a pass.
-- **Where it runs.** In a separate process, from the folder the command is run in, so relative paths read from there. It can import modules from the notebook's folder, which load after the engine's own. `--timeout` (default 3600 seconds) stops the process, and anything it started, when it runs too long.
+- **Where it runs.** In a separate process, from the folder the command is run in, so relative paths read from there. It can import modules from the notebook's folder, which load after the engine's own. `--timeout` (default 3600 seconds) stops the process, and anything it started, when it runs too long. Anything a cell leaves running is ended when the run ends. The pipeline's credential variables (GitHub's token and OpenID Connect request variables, Azure DevOps' `SYSTEM_ACCESSTOKEN`, and `AZURE_*`, `ARM_*` and `IDENTITY_*`) are kept from the notebook, and a user name and password in a proxy address are taken out.
 - **Outputs.** `--keep-outputs FILE` writes a copy of the notebook with each cell's outputs. The notebook itself is never changed.
 
 | Exit | Status | Meaning |

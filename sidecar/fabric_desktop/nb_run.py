@@ -26,6 +26,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from collections.abc import Mapping
 from typing import Any
 
 RESULT_VERSION = 1
@@ -154,9 +155,28 @@ def _result(path: Path) -> dict[str, Any] | None:
     return got
 
 
+# CI credentials a pipeline's own steps use, kept from the notebook's process: the run signs in to nothing, so a
+# cell never needs them. Matched without regard to case, as Windows does.
+CREDENTIAL_ENV = ("ACTIONS_ID_TOKEN_REQUEST_TOKEN", "ACTIONS_ID_TOKEN_REQUEST_URL", "ACTIONS_RUNTIME_TOKEN",
+                  "ACTIONS_RUNTIME_URL", "ACTIONS_CACHE_URL", "ACTIONS_RESULTS_URL", "SYSTEM_ACCESSTOKEN",
+                  "GITHUB_TOKEN", "GH_TOKEN", "MSI_ENDPOINT", "MSI_SECRET")
+CREDENTIAL_ENV_PREFIXES = ("AZURE_", "ARM_", "IDENTITY_")
+
+
+def child_environment(parent: Mapping[str, str]) -> dict[str, str]:
+    """``parent`` without the CI credential variables, and with any user name and password taken out of a proxy
+    address."""
+    drop = {name.upper() for name in CREDENTIAL_ENV}
+    env = {k: v for k, v in parent.items() if k.upper() not in drop and not k.upper().startswith(CREDENTIAL_ENV_PREFIXES)}
+    from .kernel_proc import _PROXY_ENV, _without_credentials
+    for name in [k for k in env if k.upper() in _PROXY_ENV]:
+        env[name] = _without_credentials(env[name])
+    return env
+
+
 def run(notebook: str | Path, params: dict[str, Any], keep_outputs: str = "", seconds: float = RUN_SECONDS) -> dict[str, Any]:
     """Run ``notebook`` in a child process and return its report: status ``passed``, ``failed`` or ``refused``."""
-    from . import jsonfile, shell
+    from . import jsonfile, kernel_proc, shell
 
     path = Path(notebook).resolve()
     report: dict[str, Any] = {"notebook": str(notebook), "signed_in": False, "wrote_to_fabric": False}
@@ -172,7 +192,8 @@ def run(notebook: str | Path, params: dict[str, Any], keep_outputs: str = "", se
         job, out, err = Path(tmp) / "job.json", Path(tmp) / "result.json", Path(tmp) / "stderr.txt"
         jsonfile.write_text(job, json.dumps({"notebook": str(path), "params": params, "keep_outputs": keep}), newline="\n")
         here = str(Path(__file__).resolve().parent.parent)
-        env = dict(os.environ, PYTHONPATH=os.pathsep.join(p for p in (here, os.environ.get("PYTHONPATH", "")) if p))
+        env = child_environment(os.environ)
+        env["PYTHONPATH"] = os.pathsep.join(p for p in (here, env.get("PYTHONPATH", "")) if p)
         group: dict[str, Any] = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP  # type: ignore[attr-defined]  # Windows-only
                                   | getattr(subprocess, "CREATE_NO_WINDOW", 0)} if os.name == "nt"
                                  else {"start_new_session": True})
@@ -181,13 +202,17 @@ def run(notebook: str | Path, params: dict[str, Any], keep_outputs: str = "", se
             # for one the engine imports. Output goes to a file: a process a cell leaves running would hold a pipe.
             proc = subprocess.Popen([sys.executable, "-P", "-m", "fabric_desktop.nb_run", str(job), str(out)],  # noqa: S603 - our own module, no shell
                                     stdin=subprocess.DEVNULL, stdout=err_file, stderr=subprocess.STDOUT, env=env, **group)
+            # The child and every process its cells start: a process group, or a Job Object on Windows.
+            tree = kernel_proc._Tree(proc)
             try:
                 proc.wait(timeout=max(seconds, 0.1))
             except subprocess.TimeoutExpired:
-                shell.end(proc)  # the child and every process its cells started
+                tree.kill()  # the child and every process its cells started
+                shell.end(proc)  # waits for it; ends it too if the tree couldn't be ended
                 return report | {"status": "refused", "exit_code": 2, "seconds": round(time.monotonic() - started, 2),
                                  "error": f"The notebook ran past {seconds:g} seconds and was stopped. Find the slow "
                                           "cell, or give --timeout more seconds."}
+            tree.reap()  # a process a cell left running doesn't outlive the run
         got = _result(out) if proc.returncode == 0 else None
         if got is None:
             tail = err.read_bytes()[-MAX_TEXT:].decode("utf-8", "replace").strip().splitlines()[-1:] or ["no error was printed"]

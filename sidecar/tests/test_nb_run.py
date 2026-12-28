@@ -193,3 +193,28 @@ def test_a_malformed_result_is_refused(tmp_path):
     bad.write_text(json.dumps({"version": 1, "status": "failed", "cells": 2, "ran": 1}), encoding="utf-8")
     assert nb_run._result(bad) is not None
 
+
+
+def test_ci_credentials_dont_reach_the_notebook(tmp_path, capsys, monkeypatch):
+    for name in ("ACTIONS_ID_TOKEN_REQUEST_TOKEN", "System_AccessToken", "AZURE_CLIENT_SECRET", "ARM_OIDC_TOKEN",
+                 "IDENTITY_HEADER", "GITHUB_TOKEN"):
+        monkeypatch.setenv(name, "x")
+    monkeypatch.setenv("HTTPS_PROXY", "http://user:pw@proxy:8080")  # pragma: allowlist secret (a made-up proxy password)
+    monkeypatch.setenv("KEEP_ME", "1")
+    nb = notebook(tmp_path / "e.ipynb", code(
+        "import os\nleft = sorted(k for k in os.environ if k.upper().startswith(('ACTIONS_', 'SYSTEM_', 'AZURE_', "
+        "'ARM_', 'IDENTITY_', 'GITHUB_TOKEN')))\nassert left == [], left\n"
+        "assert os.environ['KEEP_ME'] == '1' and os.environ['HTTPS_PROXY'] == 'http://proxy:8080'"))
+    code_, rep = run([str(nb)], capsys)
+    assert code_ == 0, rep
+
+
+def test_a_process_a_cell_leaves_running_is_ended_with_the_run(tmp_path, capsys):
+    marker = tmp_path / "leftover-alive"
+    (tmp_path / "late.py").write_text(f"import time, pathlib\ntime.sleep(3)\npathlib.Path({str(marker)!r}).write_text('1')\n",
+                                      encoding="utf-8")
+    nb = notebook(tmp_path / "bg.ipynb", code("import subprocess, sys\nsubprocess.Popen([sys.executable, 'late.py'])"))
+    code_, rep = run([str(nb)], capsys)
+    assert code_ == 0, rep
+    time.sleep(4)  # wall clock: long enough for a leftover process that wasn't ended to write its file
+    assert not marker.exists()

@@ -29,7 +29,7 @@ from fabric_desktop.service import Service  # noqa: E402
 ACTIONS = {
     "agent_enqueue": ("agent", ("A metadata run queued on the headless agent from its command line, or refused "
                       "because the queue is full (`refused`)."), "env, entities, backfill, cascade, agent"),
-    "agent_requeue": ("agent", ("A dead or failed agent job put back in the queue from the command line; `who` is "
+    "agent_requeue": ("agent", ("A dead or failed agent job put back in the queue from the command line. `who` is "
                       "the Windows account."), "job_id, agent"),
     "agent_prune": ("agent", ("Finished jobs older than the retention removed from the agent's queue (not on a "
                     "dry run)."), "jobs (how many), days, agent"),
@@ -38,7 +38,7 @@ ACTIONS = {
                   "job_id, env, entities, project, agent, and the run's table counts"),
     "audit_export": ("audit", ("A copy of this PC's trail taken with `audit --export` (written after the copy, "
                      "so it isn't in it)."), "since, lines, sha256"),
-    "audit_pruned": ("audit", ("Month files older than the audit retention deleted; written before they go, "
+    "audit_pruned": ("audit", ("Month files older than the audit retention deleted. Written before they go, "
                      "and nothing is deleted when it can't be."), "trail, days, files, through (the last month)"),
     "receipts_pruned": ("audit", "Old write receipts deleted under the same retention.", "days, receipts"),
     "backup_restore": ("backup", ("A backup restored from the command line: `started` first (refused when it "
@@ -92,7 +92,7 @@ written without its line here.
 | `schema` | `audit@1` |
 | `at`, `seconds` | When it started (UTC) and how long it took |
 | `action` | One of the names on this page |
-| `outcome` | `ok`, `error`, or `started` (a line written before work that must not run unrecorded) |
+| `outcome` | `ok`, `error` or `started` (a line written before work that must not run unrecorded) |
 | `reason` | Only when it ended without doing what was asked: `refused`, `busy`, `policy`, `preview`, `invalid`, `partial`, `failed` or `cancelled` |
 | `error` | The error text, with tokens, keys and passwords taken out |
 | `who`, `tenant` | The account signed in to the app, and its tenant (the Windows account for command-line actions) |
@@ -118,7 +118,7 @@ Point your collector at `audit-*.jsonl` in that folder and read it as JSON:
 - **Splunk Universal Forwarder**: a `[monitor://...\\audit\\audit-*.jsonl]` stanza with `sourcetype = _json`.
 - **Fluent Bit**: a `tail` input on the same pattern with a `json` parser, to any output you use.
 
-Read only files named `audit-YYYY-MM.jsonl`: a copy or a renamed file isn't part of the trail. Don't
+Read only files named `audit-YYYY-MM.jsonl`, since a copy or a renamed file isn't part of the trail. Don't
 collect `head.json` or `.lock`. Lines are only ever added at the end and never changed, so a collector
 that remembers where it stopped won't send any line twice. A line cut short by a power cut stays as it
 is and the next line starts on its own, so have the collector skip a line that isn't JSON.
@@ -180,7 +180,7 @@ def main() -> None:
         print(f"| `{name}` | {area} | {what} | {holds} |")
     print("\n## Engine calls\n")
     print("Each call the app window makes that isn't only a read writes one line named after the call, with how")
-    print("it ended. `target` holds the call's parameters, walked into nested values; one marked *(given)*")
+    print("it ended. `target` holds the call's parameters, walked into nested values. A parameter marked *(given)*")
     print("never shows its value. **Started line** says when a `started` line comes first, so the call is")
     print("refused when that line can't be written. Calls whose names start with `list_` are reads and")
     print("aren't recorded.\n")

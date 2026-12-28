@@ -139,9 +139,8 @@ def _nested_index(column: str, depth: int) -> str:
 
 @pytest.mark.parametrize("column", ["a", "w"])
 def test_nested_index_reads_grow_the_sql_by_the_same_amount_per_level(session, column: str) -> None:
-    # The SQL text grows by a fixed amount per level. Exact, so it needs no clock. This guards SQL-text growth
-    # only: the old NULLIF guard also wrote the index once (DuckDB doubled it when it expanded NULLIF to a CASE),
-    # so the run-time test below is what guards WR-1075 itself.
+    # WR-1075: each level reads its index once, so the SQL grows by a fixed amount per level (the old guard held
+    # the index twice and doubled it). Exact, so it needs no clock.
     _, tables = session
     sizes = [len(sf.translate(_nested_index(column, depth), tables=tables).duckdb_sql) for depth in range(4, 12)]
     steps = {b - a for a, b in zip(sizes, sizes[1:], strict=False)}

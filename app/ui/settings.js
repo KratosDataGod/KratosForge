@@ -291,7 +291,7 @@ async function afterAccountChange(said) {
 
 async function switchAccount(a) {
   if (await attempt(() => rpc("account_switch", { account: a.id }), "Not switched")) {
-    await afterAccountChange(`Now working in ${a.organization} as ${a.username}.`);
+    await afterAccountChange(`Now working in ${a.organization} as ${a.username}. The Fabric view asks you to sign in again.`);
   }
 }
 

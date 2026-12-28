@@ -676,8 +676,11 @@ class Authenticator:
         except OSError as exc:
             self.cache.forget_changes()
             _log.warning("Couldn't drop the other account's sign-in from the saved file: %s", describe(exc))
+        if self.account_home == NO_ACCOUNT:
+            raise SignInError("wrong_account", "That sign-in was for an account KratosForge hasn't saved. Add it from "
+                              "the account menu, or sign in with a saved account.")
         raise SignInError("wrong_account", "That sign-in was for a different account than the one chosen in "
-                          f"KratosForge ({self.signed_in_user() or 'none chosen'}). Sign in with that account, or "
+                          f"KratosForge ({self.signed_in_user() or 'your work account'}). Sign in with that account, or "
                           "choose the other one from the account menu.")
 
     def add_account(self) -> str:

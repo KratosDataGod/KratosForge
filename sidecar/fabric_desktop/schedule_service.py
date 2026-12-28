@@ -152,8 +152,8 @@ class ScheduleMixin:
                 return ""  # nobody signed in: it runs on this PC's own data only, with no account's tokens
             if chosen == "" and len(saved) == 1:
                 return saved.pop()  # a PC that never chose: its one account (accounts_service.settle)
-            raise ValueError("Sign in first, or choose an account from the account menu: a schedule runs as the account "
-                             "it was made under.")
+            raise ValueError("Sign in first, or choose an account from the account menu, because a schedule runs as the "
+                             "account it was made under.")
         return chosen
 
     def set_pc_schedule_account(self, schedule_id: str, account: str) -> dict[str, Any]:

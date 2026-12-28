@@ -47,7 +47,7 @@ before(async () => {
   if (skip) return;
   app = await openApp({
     viewport: { width: 1280, height: 900 },
-    engine: ["app_settings"],
+    engine: ["app_settings", "save_app_settings"],
     mocks: {
       readiness_check: () => [],
       list_notebooks: () => [{ name: "Orders cleanup" }],
@@ -71,6 +71,12 @@ before(async () => {
   });
   await page().waitForSelector("#rail-main .rail-item");
   await page().waitForFunction(() => state.settings && "show_preview" in state.settings && typeof findHits === "function");
+  // window.__settingsPatch changes what the engine's settings say, as a policy would.
+  await page().evaluate(() => {
+    const real = window.__TAURI__.core.invoke;
+    window.__TAURI__.core.invoke = async (cmd, args) => (cmd === "rpc" && args.method === "app_settings" && window.__settingsPatch
+      ? window.__settingsPatch(JSON.parse(JSON.stringify(await real(cmd, args)))) : real(cmd, args));
+  });
   app.errors.length = 0;
 });
 after(async () => { await app?.close(); });
@@ -299,5 +305,49 @@ test("with preview features hidden, the bar is the command bar it was", { skip }
     await close();
   } finally {
     await page().evaluate(() => { state.settings.show_preview = { ...state.settings.show_preview, value: true }; });
+  }
+});
+
+test("Find tables on every platform in Settings > Preview features turns it off and on", { skip }, async () => {
+  await page().evaluate(() => go("settings"));
+  const toggle = page().locator('input[aria-label="Find tables on every platform"]');
+  await toggle.waitFor({ state: "attached" });
+  assert.ok(await toggle.isChecked());
+  try {
+    await toggle.dispatchEvent("click");
+    await page().waitForFunction(() => state.settings.find_platforms?.value === false);
+    await page().evaluate(() => go("home"));
+    await find("orders");
+    assert.strictEqual(await page().locator("#palette input").getAttribute("placeholder"), "Search pages, actions, notebooks, workspaces and entities");
+    assert.strictEqual(await page().locator("#palette .palette-scopes").count(), 0);
+    await close();
+  } finally {
+    await page().evaluate(() => saveSettings({ find_platforms: true }));
+    await page().waitForFunction(() => state.settings.find_platforms?.value === true);
+  }
+  await find("orders");
+  assert.strictEqual(await page().locator("#palette input").getAttribute("placeholder"), "Find a page, command, table or item");
+  await close();
+});
+
+test("when the find_platforms policy turns it off, the switch is fixed and the bar finds pages and commands only", { skip }, async () => {
+  await page().evaluate(() => {
+    window.__settingsPatch = (s) => { s.find_platforms = { value: false, source: "policy" }; return s; };
+    go("settings");
+  });
+  try {
+    await page().waitForFunction(() => state.settings.find_platforms?.source === "policy");
+    const toggle = page().locator('input[aria-label="Find tables on every platform"]');
+    await toggle.waitFor({ state: "attached" });
+    assert.ok(!(await toggle.isChecked()));
+    assert.ok(await toggle.isDisabled());
+    await page().evaluate(() => go("home"));
+    await find("orders");
+    assert.strictEqual(await page().locator("#palette .palette-scopes").count(), 0);
+    assert.ok((await rows()).every((r) => !/Databricks$|Snowflake$|Fabric$/.test(r)));
+    await close();
+  } finally {
+    await page().evaluate(() => { window.__settingsPatch = null; go("settings"); });
+    await page().waitForFunction(() => state.settings.find_platforms?.source !== "policy");
   }
 });

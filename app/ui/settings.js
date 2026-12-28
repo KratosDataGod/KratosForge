@@ -1049,7 +1049,15 @@ async function renderSettings() {
         + `${PREVIEW_ALWAYS_SHOWN.map((id) => PREVIEW_FEATURES[id]).join(", ")} are core steps: they stay visible, tagged Preview, either way.`,
       h("label", { class: "switch" }, h("input", { type: "checkbox", checked: previewShown() ? true : null, disabled: locked("show_preview") ? true : null,
         onchange: async (e) => { if (await saveSettings({ show_preview: e.target.checked })) render(); } }), h("span", {}, previewShown() ? "On" : "Off")),
-      s.show_preview.source === "policy" ? "policy" : null));
+      s.show_preview.source === "policy" ? "policy" : null),
+    // Find (Ctrl+K) on every platform (find-lists.js, PB-149): its own switch, which IT can fix (find_platforms).
+    s.find_platforms && previewShown() ? settingRow(h("span", {}, "Find tables on every platform ", previewTag()),
+      "Find (Ctrl+K) also lists Databricks, Snowflake and OneLake tables and items from the lists this PC already read. Off, it finds pages, notebooks and commands only.",
+      h("label", { class: "switch" }, h("input", { type: "checkbox", checked: s.find_platforms.value !== false ? true : null, disabled: locked("find_platforms") ? true : null,
+        "aria-label": "Find tables on every platform",
+        onchange: async (e) => { if (await saveSettings({ find_platforms: e.target.checked })) render(); } }),
+      h("span", {}, s.find_platforms.value !== false ? "On" : "Off")),
+      fixedBy(s, "find_platforms")) : null);
 
   // A limit from Settings: a fixed list, plus the current value when the policy file set another.
   function limitRow(key, title, help, options) {

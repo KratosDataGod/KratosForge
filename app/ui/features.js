@@ -466,9 +466,10 @@ registerShortcuts("Window", [
 
 const palette = { notebooks: null, selected: 0, opener: null, scope: "all" };
 
-// Tables and items on every platform (Preview, find-lists.js), with Preview shown.
+// Tables and items on every platform (Preview, find-lists.js), with Preview shown and find_platforms not off.
 function findPlatformsOn() {
-  return previewShown() && !!PREVIEW_FEATURES.findPlatforms && typeof findHits === "function";
+  return previewShown() && !!PREVIEW_FEATURES.findPlatforms && typeof findHits === "function"
+    && state.settings?.find_platforms?.value !== false;  // Settings > Preview features, or IT's find_platforms
 }
 
 // Everything the bar can find for this text: commands, then notebooks, workspaces and entities, then (Preview,

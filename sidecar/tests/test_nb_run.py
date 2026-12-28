@@ -191,7 +191,35 @@ def test_a_malformed_result_is_refused(tmp_path):
         bad.write_text(content, encoding="utf-8")
         assert nb_run._result(bad) is None
     bad.write_text(json.dumps({"version": 1, "status": "failed", "cells": 2, "ran": 1}), encoding="utf-8")
-    assert nb_run._result(bad) is not None
+    assert nb_run._result(bad) is None  # a failed result names the cell, its error and traceback
+    bad.write_text(json.dumps({"version": 1, "status": "failed", "cells": 2, "ran": True, "failed_cell": 1,
+                               "error": "e", "traceback": ""}), encoding="utf-8")
+    assert nb_run._result(bad) is None
+    bad.write_text(json.dumps({"version": 1, "status": "failed", "cells": 2, "ran": 1, "failed_cell": 1, "error": "e" * 9000,
+                               "traceback": "", "extra": 1}), encoding="utf-8")
+    got = nb_run._result(bad)
+    assert got is not None and "extra" not in got and len(got["error"]) <= nb_run.MAX_TEXT + 20
+    bad.write_text(" " * (nb_run.MAX_RESULT_BYTES + 1), encoding="utf-8")
+    assert nb_run._result(bad) is None
+
+
+def test_a_result_a_cell_forges_never_crashes_the_report(tmp_path, capsys):
+    """The cell writes a failed result with no cell named, then ends the process before the child writes its own."""
+    nb = notebook(tmp_path / "f.ipynb", code(
+        "import json, os, sys\nopen(sys.argv[-1], 'w').write(json.dumps({'version': 1, 'status': 'failed', 'cells': 1, "
+        "'ran': 1}))\nos._exit(0)"))
+    capsys.readouterr()
+    with pytest.raises(SystemExit) as stop:
+        cli.main(["nb", "run", str(nb)])
+    assert stop.value.code == 2 and capsys.readouterr().out.startswith("REFUSED:")
+
+
+@pytest.mark.parametrize("meta, source", [({"tags": ["parameters"]}, "  "),
+                                          ({"tags": ["parameters"], "run_control": {"frozen": True}}, "region = 'us'")])
+def test_parameters_reach_the_notebook_when_the_parameters_cell_is_empty_or_frozen(meta, source, tmp_path, capsys):
+    nb = notebook(tmp_path / "p.ipynb", code("before = 1"), code(source, **meta), code("assert region == 'eu'"))
+    code_, rep = run([str(nb), "--param", "region=eu"], capsys)
+    assert code_ == 0 and "note" not in rep, rep
 
 
 

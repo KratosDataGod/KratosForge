@@ -95,11 +95,13 @@ def run_cells(nb: dict[str, Any], params: dict[str, Any], kernel: Any) -> dict[s
     cells: list[dict[str, Any]] = nb["cells"]
     after = _params_cell(cells)
     torun = [i for i, c in enumerate(cells) if notebook_cells.runs(c, skip_fabric_step=True)]
-    if params and after is None:
-        kernel.namespace.update(params)
+    pending = bool(params)  # set once: after the parameters cell, or before the first cell that runs after it
     ran = 0
     started = time.monotonic()
     for n, i in enumerate(torun, 1):
+        if pending and (after is None or i > after):  # no parameters cell, or it's empty or frozen and so didn't run
+            kernel.namespace.update(params)
+            pending = False
         kernel.namespace.pop("__fd_exit__", None)
         res = kernel.run(cells[i]["source"])
         cells[i]["outputs"], cells[i]["count"] = res["outputs"], res.get("execution_count")
@@ -112,10 +114,9 @@ def run_cells(nb: dict[str, Any], params: dict[str, Any], kernel: Any) -> dict[s
         if "__fd_exit__" in kernel.namespace:  # notebookutils.notebook.exit: the rest doesn't run, as in Fabric
             return {"status": "passed", "cells": len(torun), "ran": ran,
                     "exit_value": _clip(kernel.namespace["__fd_exit__"]), "seconds": round(time.monotonic() - started, 2)}
-        if after is not None and i == after and params:
+        if pending and i == after:
             kernel.namespace.update(params)
-    if params and after is not None and after not in torun:  # the parameters cell is empty or frozen
-        kernel.namespace.update(params)
+            pending = False
     return {"status": "passed", "cells": len(torun), "ran": ran, "seconds": round(time.monotonic() - started, 2)}
 
 
@@ -144,15 +145,32 @@ def main(argv: list[str]) -> int:
 # ------------------------------------------------------------------ the parent: never runs the notebook's code
 
 
+MAX_RESULT_BYTES = 1_000_000
+
+
 def _result(path: Path) -> dict[str, Any] | None:
+    """The child's result, rebuilt from the keys this parent knows, or None when it's missing or not the right shape.
+    A cell can write this file itself, so nothing in it is used as it stands: sizes are capped and text is clipped."""
     try:
+        if path.stat().st_size > MAX_RESULT_BYTES:
+            return None
         got = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, ValueError, RecursionError):
         return None
-    if not (isinstance(got, dict) and got.get("version") == RESULT_VERSION and got.get("status") in ("passed", "failed")
-            and isinstance(got.get("cells"), int) and isinstance(got.get("ran"), int)):
+    if not isinstance(got, dict) or got.get("version") != RESULT_VERSION or got.get("status") not in ("passed", "failed"):
         return None
-    return got
+    count = (int,)
+    if not all(type(got.get(k)) in count and got[k] >= 0 for k in ("cells", "ran")):
+        return None
+    clean: dict[str, Any] = {"version": RESULT_VERSION, "status": got["status"], "cells": got["cells"], "ran": got["ran"]}
+    if got["status"] == "failed":
+        if type(got.get("failed_cell")) not in count or not all(isinstance(got.get(k), str) for k in ("error", "traceback")):
+            return None
+        clean |= {"failed_cell": got["failed_cell"], "error": _clip(got["error"]), "traceback": _clip(got["traceback"])}
+    for key in ("exit_value", "outputs_file"):
+        if key in got:
+            clean[key] = _clip(str(got[key]))
+    return clean
 
 
 # CI credentials a pipeline's own steps use, kept from the notebook's process: the run signs in to nothing, so a

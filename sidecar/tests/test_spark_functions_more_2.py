@@ -90,6 +90,13 @@ CASES = [
     ('mask_args', 'F.mask(F.lit("AbCD123-@$#"), F.lit("Q"), F.lit("q"), F.lit("d"), F.lit("o"))',
      'mask(AbCD123-@$#, Q, q, d, o)', 'string',
      "[('QqQQdddoooo',), ('QqQQdddoooo',), ('QqQQdddoooo',)]"),
+    # a later argument alone: the ones before it take PySpark's defaults, not its place (Fifth, WR-1054)
+    ('mask_lower', 'F.mask(F.lit("Ab-12"), lowerChar=F.lit("y"))',
+     'mask(Ab-12, X, y, n, NULL)', 'string', "[('Xy-nn',), ('Xy-nn',), ('Xy-nn',)]"),
+    ('mask_digit', 'F.mask(F.lit("Ab-12"), digitChar=F.lit("D"))',
+     'mask(Ab-12, X, x, D, NULL)', 'string', "[('Xx-DD',), ('Xx-DD',), ('Xx-DD',)]"),
+    ('mask_other', 'F.mask(F.lit("Ab-12"), otherChar=F.lit("o"))',
+     'mask(Ab-12, X, x, n, o)', 'string', "[('Xxonn',), ('Xxonn',), ('Xxonn',)]"),
     ('convert_tz', 'F.convert_timezone(None, F.lit("Asia/Hong_Kong"), F.lit("2018-03-13 06:18:23"))',
      'convert_timezone(current_timezone(), Asia/Hong_Kong, 2018-03-13 06:18:23)', 'timestamp_ntz',
      '[(datetime.datetime(2018, 3, 13, 14, 18, 23),), (datetime.datetime(2018, 3, 13, 14, 18, 23),), (datetime.datetime(2018, 3, 13, 14, 18, 23),)]'),

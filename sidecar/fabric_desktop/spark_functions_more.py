@@ -32,6 +32,10 @@ _IGNORE = "ignore"  # nth_value's ignoreNulls: False, the default, only (WR-1054
 _ZERO = "zero"  # make_dt_interval's parts: a column, a number, or None for 0, as PySpark gives lit(0)
 _IGNORE_NULLS = ("{fn}(..., ignoreNulls=True) doesn't run on this PC yet, so nothing ran. Write it as "
                  "F.expr(\"{fn}(col, n) IGNORE NULLS\").over(window).")
+# PySpark's own values for arguments left out before one that is given, as it fills them: F.mask("s",
+# digitChar=F.lit("D")) is mask(s, 'X', 'x', 'D', NULL), not mask(s, 'D')
+_FILLED: dict[str, dict[str, str | None]] = {
+    "mask": {"upperChar": "X", "lowerChar": "x", "digitChar": "n", "otherChar": None}}
 _SCHEMA, _OPTIONS = "schema", "options"  # a DataType, DDL text or a Column (WR-1052); a dict of reader options
 
 
@@ -362,6 +366,10 @@ def _make(fn_name: str, sql_name: str, params: list[_Param]) -> Callable[..., Co
                 continue
             if kind == _ZERO and value is None:
                 value = 0  # PySpark gives lit(0) for an argument left out
+            if value is None and name in _FILLED.get(fn_name, {}):
+                parts.append(_literal(_FILLED[fn_name][name]))
+                shown.append(_shown(_FILLED[fn_name][name]))
+                continue
             if value is None and optional:
                 continue
             if kind == _IGNORE:

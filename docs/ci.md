@@ -58,6 +58,29 @@ fabric-desktop ci check --part code --project project --report kratosforge-code.
 - **Pin the engine.** Install KratosForge from a reviewed commit, so an update reaches your pipeline only when you change the commit.
 - **What it doesn't do.** It doesn't run the project's transforms, read data, check data quality or compare with the workspace. Those need the platform, Fabric or OneLake, and this command uses none of them. `fabric-desktop parity-check` checks KratosForge's own translations, not your project, so it isn't part of this check.
 
+## Run a notebook in your pipeline (Preview)
+
+`fabric-desktop nb run` runs a notebook file from top to bottom, with no screen and no sign-in, so a pipeline can check that it still runs. It uses the same kernel as the app's local runs, so `spark`, `display` and `notebookutils` work as they do on a PC.
+
+```
+fabric-desktop nb run "notebooks/Daily sales.ipynb" --param region=eu --param days=7 --keep-outputs out.ipynb --report nb-run.json
+```
+
+- **Parameters.** Each `--param name=value` is set in a cell added after the cell tagged `parameters`, as Fabric does. A value that reads as JSON is used as JSON (`7`, `true`, `[1, 2]`, `"eu"`), and anything else is text. With no `parameters` cell, they're set before the first cell and the report says so.
+- **What runs.** Every code cell, in order. Markdown and empty cells, frozen cells, and the step marked to run in Fabric are skipped. The run stops at the first cell that fails. `notebookutils.notebook.exit()` ends it the way it does in Fabric, as a pass.
+- **Where it runs.** In a separate process, from the folder the command is run in, so relative paths read from there. Modules in the notebook's folder import, after the engine's own. `--timeout` (default 3600 seconds) stops the process, and anything it started, when it runs too long.
+- **Outputs.** `--keep-outputs FILE` writes a copy of the notebook with each cell's outputs. The notebook itself is never changed.
+
+| Exit | Status | Meaning |
+| --- | --- | --- |
+| 0 | `passed` | Every code cell ran, or the notebook exited with `notebookutils.notebook.exit()`. |
+| 1 | `failed` | A cell failed. The report names the cell and has its error and traceback. |
+| 2 | `refused` | It couldn't run: the file isn't a notebook, a `--param` isn't `name=value`, the run went past `--timeout`, or the process ended without a result. |
+
+`--json` prints the report and `--report FILE` writes it. `signed_in` and `wrote_to_fabric` are always `false`. The kernel has no token, so a cell that reads OneLake, calls Fabric or asks `notebookutils.credentials` for a token fails. Use local files or the [lakehouse module](notebooks.md#the-lakehouse-module) with data in the repository.
+
+It runs the pull request's code, so run it in the code job, never in a job with secrets or a sign-in. Like the tests, the notebook could report its own result falsely.
+
 ## What comes next
 
 This is stage 1 of PB-145. Each later stage builds on the one before, and none starts without its own review.

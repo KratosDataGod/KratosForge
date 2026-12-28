@@ -15,7 +15,7 @@ from fabric_desktop.orchestration import loads
 from fabric_desktop.orchestration import runner as R
 from fabric_desktop.orchestration.runner import PipelineRun
 
-from test_pipeline_runs import pipeline, wait
+from test_pipeline_runs import act, pipeline, wait
 from tests.module_time import own_module
 
 
@@ -37,3 +37,21 @@ def test_a_run_that_stops_on_an_error_cancels_and_waits_for_its_running_activiti
     rows = {a["name"]: a for a in run.to_json()["activities"]}
     assert run.state == "failed" and run.stop_reason == "error"
     assert rows["Long"]["state"] == "cancelled" and rows["Long"]["ended"]
+
+
+def test_an_error_inside_a_container_fails_only_that_container_and_leaves_the_run_going(monkeypatch):
+    # Only the top list cancels the run on an error. A list inside a container (here an If branch) raises
+    # to the container, which fails just that activity; a top-level sibling still runs to its end.
+    class Unstartable(threading.Thread):
+        def start(self):
+            if self.name == "pipeline-Late":
+                raise RuntimeError("can't start new thread")
+            super().start()
+    monkeypatch.setattr(own_module(monkeypatch, R, "threading"), "Thread", Unstartable)
+    text = pipeline(wait("Side", 1), act("If", "IfCondition", expression="@true", ifTrueActivities=[wait("Late")]))
+    run = PipelineRun(loads(text), wait_scale=1)
+    run.run()
+    rows = {a["name"]: a for a in run.to_json()["activities"]}
+    assert not run.cancelled and run.stop_reason != "error"
+    assert rows["Side"]["state"] == "succeeded"
+    assert rows["If"]["state"] == "failed" and "can't start new thread" in str(rows["If"]["error"])

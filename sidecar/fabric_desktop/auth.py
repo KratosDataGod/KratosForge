@@ -39,6 +39,8 @@ _log = logging.getLogger(__name__)
 # function that is told each time a token is handed out. Windows sign-in (WAM) can sign in silently,
 # so without it a person can't tell which account a command acts as. The app and headless runs leave it None.
 announce: Callable[[Authenticator], None] | None = None
+# Authenticator(account=NO_ACCOUNT): no account chosen yet, so no saved one is used until a sign-in window picks one.
+NO_ACCOUNT = "none"
 
 AUTHORITY = "https://login.microsoftonline.com/organizations"
 
@@ -510,6 +512,22 @@ def ended(result: dict | None) -> str:
 ACCOUNT_HOSTS = ("login.microsoftonline.com", "login.windows.net", "login.microsoft.com", "sts.windows.net")
 
 
+def cached_accounts(cache_path: Path | None = None) -> list[dict[str, str]]:
+    """Every saved account ({id, username}), from the cache file alone (no call to Microsoft), as
+    ``cached_account`` reads it: for schedules, which run as one account and must know whether it is saved."""
+    path = cache_path or default_cache_path()
+    if not path.exists():
+        return []
+    cache = SharedTokenCache(path)
+    kinds = (msal.TokenCache.AuthorityType.MSSTS, msal.TokenCache.AuthorityType.ADFS)
+    out: dict[str, str] = {}
+    for a in cache.search(cache.CredentialType.ACCOUNT):
+        home = a.get("home_account_id") or ""
+        if home and a.get("environment") in ACCOUNT_HOSTS and a.get("authority_type") in kinds:
+            out.setdefault(home, a.get("username") or "")
+    return [{"id": k, "username": v} for k, v in out.items()]
+
+
 def cached_account(cache_path: Path | None = None) -> dict[str, Any] | None:
     """The saved sign-in's account, from the cache file alone, as MSAL's ``get_accounts`` finds it.
     Building MSAL's app first asks Microsoft for its sign-in endpoints, which offline or behind a
@@ -531,7 +549,7 @@ class Authenticator:
     tenant = ""  # the organization sign-in goes to; "" for the account's own (see __init__)
     tenant_id: str | None = None
     def __init__(self, client_id: str = "", cache_path: Path | None = None, interactive: bool = True,
-                 tenant: str = "", continuous_access: bool = False):
+                 tenant: str = "", continuous_access: bool = False, account: str | None = None):
         self.client_id = client_id or MICROSOFT_CLIENT_ID
         # The organization sign-in goes to (setting sign_in_tenant): "" for the account's own; else a
         # tenant id or domain, for a guest working in the company that invited them. Same account,
@@ -553,7 +571,12 @@ class Authenticator:
         self._service_auth: Authenticator | None = None
         self._service_auth_lock = threading.Lock()
         self.login_hint = ""  # the account a sign-in window starts with; only the companion sets it
-        self.account_home = ""  # the companion's: only this saved account's tokens (home_account_id), never another's
+        # The account this sign-in takes tokens for (its home_account_id, "<object id>.<tenant id>"): the one
+        # chosen in the account menu, or the one a schedule was made under. NO_ACCOUNT: none chosen yet, so
+        # no saved account is used until a sign-in window picks one. None: every saved account, the first
+        # one first (only for a caller that never chose, such as an older agent.toml with one account).
+        self.account_home = NO_ACCOUNT if account == NO_ACCOUNT else (account or "")
+        self.chosen: Callable[[str], None] | None = None  # told the account a window picked when none was chosen
         self.cache_path = cache_path or default_cache_path()
         self.interactive = interactive  # False for scheduled runs: nobody is there to sign in
         self._short_lived = False  # the tenant issues tokens with less than STORAGE_MIN_SECONDS to live
@@ -597,11 +620,111 @@ class Authenticator:
         return [default_scope(scopes)] if self.microsoft else scopes
 
     def _accounts(self) -> list[dict[str, Any]]:
-        """The saved accounts to take tokens for: all of them, or with ``account_home`` set, only that one."""
+        """The saved accounts to take tokens for: all of them, or with ``account_home`` set, only that one
+        (none while it is NO_ACCOUNT). Every token path goes through here, never get_accounts()[0]."""
         accounts = self.app.get_accounts()
         if self.account_home:
             return [a for a in accounts if a.get("home_account_id") == self.account_home]
         return accounts
+
+    def saved_accounts(self) -> list[dict[str, str]]:
+        """Every account in the saved sign-in, for the account menu: its id, username and own organization."""
+        out = []
+        for a in self.app.get_accounts():
+            home = a.get("home_account_id") or ""
+            if home and all(home != o["id"] for o in out):
+                out.append({"id": home, "username": a.get("username") or "",
+                            "tenant": home.split(".", 1)[1] if "." in home else ""})
+        return out
+
+    def _home_of(self, result: dict) -> str:
+        """The saved account a sign-in window's tokens are for: by object and tenant id, or for a guest (whose
+        token has the host organization's ids) by the username, when exactly one saved account has it."""
+        claims = result.get("id_token_claims") or {}
+        oid, tid = str(claims.get("oid") or "").lower(), str(claims.get("tid") or "").lower()
+        accounts = self.app.get_accounts()
+        homes = [a.get("home_account_id") or "" for a in accounts]
+        if oid and tid and f"{oid}.{tid}" in (h.lower() for h in homes):
+            return next(h for h in homes if h.lower() == f"{oid}.{tid}")
+        name = str(claims.get("preferred_username") or "").lower()
+        same = {a.get("home_account_id") or "" for a in accounts if name and (a.get("username") or "").lower() == name}
+        return same.pop() if len(same) == 1 else ""
+
+    def _keep_chosen_account(self, result: dict, before: set[str]) -> None:
+        """After a sign-in window: its tokens must be for the account chosen here. None chosen yet: the window
+        chooses, and ``chosen`` hears which. Another account: what the window brought for an account that
+        wasn't saved before is dropped, and the call is refused (a saved account the person signed in to
+        again keeps its sign-in: it was theirs already)."""
+        if self.account_home == "":
+            return
+        home = self._home_of(result)
+        if self.account_home == NO_ACCOUNT and home:
+            self.account_home = home
+            if self.chosen is not None:
+                self.chosen(home)
+            return
+        if home and home == self.account_home:
+            return
+        try:
+            with self.cache.locked() as outer:
+                for account in list(self.app.get_accounts()):
+                    other = account.get("home_account_id") or ""
+                    if other and other != self.account_home and other not in before:
+                        self.cache.forget(other)
+                if outer:
+                    self.cache.write()
+        except OSError as exc:
+            self.cache.forget_changes()
+            _log.warning("Couldn't drop the other account's sign-in from the saved file: %s", describe(exc))
+        raise SignInError("wrong_account", "That sign-in was for a different account than the one chosen in "
+                          f"KratosForge ({self.signed_in_user() or 'none chosen'}). Sign in with that account, or "
+                          "choose the other one from the account menu.")
+
+    def add_account(self) -> str:
+        """A sign-in window that lets the person pick or add any work account. Returns the account's id; the
+        caller makes it the active one. An account whose organization isn't allowed is removed again."""
+        with self._sign_in_lock:
+            self.cache.removed_elsewhere.clear()
+            more: dict[str, Any] = {"prompt": "select_account"}
+            if self.broker:
+                result = self.app.acquire_token_interactive(self.scopes_for(FABRIC_SCOPES),
+                                                            parent_window_handle=_window_handle(), **more)
+            else:
+                try:
+                    result = self.app.acquire_token_interactive(self.scopes_for(FABRIC_SCOPES),
+                                                                timeout=SIGN_IN_SECONDS, **more)
+                except msal.BrowserInteractionTimeoutError:
+                    raise SignInError("timeout", f"The sign-in in your browser wasn't finished within "
+                                      f"{SIGN_IN_SECONDS // 60} minutes. Add the account again.") from None
+        self._save()
+        if not result or "access_token" not in result:
+            raise sign_in_error(self._refused(result or {}))
+        home = self._home_of(result)
+        if not home:
+            raise SignInError("wrong_account", "KratosForge couldn't tell which account that sign-in was for. Try again.")
+        from . import app_settings
+        tenant = str((result.get("id_token_claims") or {}).get("tid") or home.split(".", 1)[-1])
+        if not (app_settings.tenant_allowed(tenant) and app_settings.tenant_allowed(home.split(".", 1)[-1])):
+            self.forget_account(home)
+            raise RuntimeError("Your organization only allows signing in with its own work accounts, and this account "
+                               "belongs to another organization, so it wasn't added. Ask IT to add its tenant to "
+                               f"allowed_tenants in {app_settings.policy_source('allowed_tenants')}.")
+        return home
+
+    def forget_account(self, home: str) -> None:
+        """One account and every app's tokens for it, removed in one change; the other accounts keep theirs."""
+        try:
+            with self.cache.locked() as outer:
+                for account in self.app.get_accounts():
+                    if account.get("home_account_id") == home:
+                        self.app.remove_account(account)
+                self.cache.forget(home)
+                if outer:
+                    self.cache.write()
+        except OSError as exc:
+            self.cache.forget_changes()
+            raise RuntimeError(f"Couldn't sign out of that account, because the saved sign-in couldn't be changed "
+                               f"({describe(exc)}). Try again.") from exc
 
     def _save(self, force: bool = False) -> None:
         """Each change is written as it's made (SharedTokenCache). This writes what is left: a plain
@@ -727,8 +850,10 @@ class Authenticator:
             more = {"claims_challenge": asked} if isinstance(asked, str) and asked else {}
             with self._end_lock:
                 self._windows += 1
-            if self.login_hint:
-                more["login_hint"] = self.login_hint
+            hint = self.login_hint or self._chosen_username()
+            if hint:
+                more["login_hint"] = hint
+            before = {a.get("home_account_id") or "" for a in self.app.get_accounts()}
             if self.broker:  # Windows sign-in returns when its window is closed
                 result = self.app.acquire_token_interactive(scopes, parent_window_handle=_window_handle(), **more)
             else:
@@ -744,9 +869,15 @@ class Authenticator:
                     self._windows += 1
                 self._ended_at = None
                 self._blocked = None
+                self._keep_chosen_account(result, before)
             elif result:
                 result = self._refused(result)
             return result
+
+    def _chosen_username(self) -> str:
+        """The chosen account's username, for the sign-in window to start with."""
+        accounts = self._accounts() if self.account_home not in ("", NO_ACCOUNT) else []
+        return (accounts[0].get("username") or "") if accounts else ""
 
     def _refused(self, result: dict) -> dict:
         """An interactive sign-in Entra refused. A device check refused in the browser says that Windows
@@ -867,7 +998,7 @@ class Authenticator:
                 self._service_auth = Authenticator(AZURE_CLI_CLIENT_ID, cache_path=self.cache_path,
                                                    interactive=self.interactive,
                                                    continuous_access=self.continuous_access, **more)
-            accounts = self.app.get_accounts()
+            accounts = self._accounts()
             self._service_auth.account_home = (accounts[0].get("home_account_id") or "") if accounts else ""
             self._service_auth.login_hint = self.signed_in_user() or ""
             return self._service_auth
@@ -881,7 +1012,7 @@ class Authenticator:
         want = _token_claims(fabric)
         if not want.get("oid"):
             raise SignInError("wrong_account", "Sign in to Fabric first, then try again.")
-        accounts = main.app.get_accounts()
+        accounts = main._accounts()
         self.account_home = (accounts[0].get("home_account_id") or "") if accounts else self.account_home
         self.login_hint = main.signed_in_user() or self.login_hint
         before = {a.get("home_account_id") for a in self.app.get_accounts()}
@@ -924,7 +1055,7 @@ class Authenticator:
         written, nothing is signed out and the error says so, rather than seeming to sign out."""
         try:
             with self.cache.locked() as outer:
-                for account in self.app.get_accounts():
+                for account in (self.app.get_accounts() if self.account_home in ("", NO_ACCOUNT) else self._accounts()):
                     self.app.remove_account(account)
                     self.cache.forget(account.get("home_account_id") or "")
                 if outer:
@@ -935,12 +1066,12 @@ class Authenticator:
                                "Try again.") from exc
 
     def signed_in_user(self) -> str | None:
-        accounts = self.app.get_accounts()
+        accounts = self._accounts()
         return accounts[0].get("username") if accounts else None
 
     def signed_in_object_id(self) -> str | None:
         """Microsoft Entra object ID of the signed-in account, from the same "<object id>.<tenant id>"."""
-        accounts = self.app.get_accounts()
+        accounts = self._accounts()
         home = accounts[0].get("home_account_id", "") if accounts else ""
         return home.split(".", 1)[0] if "." in home else None
 
@@ -955,7 +1086,7 @@ class Authenticator:
     def home_tenant(self) -> str | None:
         """Directory (tenant) ID of the signed-in account's own organization; MSAL keeps it as
         "<object id>.<tenant id>"."""
-        accounts = self.app.get_accounts()
+        accounts = self._accounts()
         home = accounts[0].get("home_account_id", "") if accounts else ""
         return home.split(".", 1)[1] if "." in home else None
 

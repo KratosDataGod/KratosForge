@@ -144,7 +144,7 @@ function pcScheduleRows(rows, changed, { showWhat = false, onEdit = null } = {})
       if (await attempt(() => rpc("set_pc_schedule_enabled", { schedule_id: s.id, enabled: on }), on ? "Not turned on" : "Not paused")) changed();
     })),
     showWhat ? h("td", {}, h("b", {}, s.label), h("div", { class: "muted-text small" }, ({ notebook: "Notebook", pipeline: "Pipeline" })[s.target.kind] || "Metadata run")) : null,
-    h("td", {}, s.text, s.signed_out ? signedOutNote(s, changed) : null),
+    h("td", {}, s.text, s.signed_out ? signedOutNote(s, changed) : null, runsAsNote(s, changed)),
     h("td", {}, s.enabled ? nextRunText(s.next_run) : h("span", { class: "muted-text" }, "Paused")),
     h("td", {}, s.missed ? pcMissedPill(s.missed) : scheduleRunPill(s.last), s.last ? h("span", { class: "muted-text small" }, " ", when(s.last.started)) : null,
       s.last && s.last.status !== "ok" && s.last.message ? h("div", { class: "reason" }, s.last.message) : null,
@@ -162,6 +162,22 @@ function pcScheduleRows(rows, changed, { showWhat = false, onEdit = null } = {})
         if (!(await confirmRemoveSchedule(s.label, s.text, false))) return;
         if (await attempt(() => rpc("delete_pc_schedule", { schedule_id: s.id }), "Not removed")) changed();
       }, "tool link small"))));
+}
+
+// Runs as: the account a schedule runs as, whichever is chosen in the app later; one made before schedules had
+// their own account, on a PC with several, waits until someone chooses (local_schedules.pin_accounts).
+function runsAsNote(s, changed) {
+  const saved = state.accounts?.accounts || [];
+  const name = saved.find((a) => a.id === s.account);
+  const choose = (anchor) => showMenu(anchor, saved.map((a) => ({ label: `${a.username} (${a.organization})`, icon: "person",
+    action: async () => { if (await attempt(() => rpc("set_pc_schedule_account", { schedule_id: s.id, account: a.id }), "Not saved")) changed(); } })));
+  if (s.needs_account) {
+    return h("div", { class: "reason" }, "Needs an account: it doesn't run until you choose one. ",
+      saved.length ? h("a", { href: "#", onclick: (e) => { e.preventDefault(); choose(e.currentTarget); } }, "Choose account") : "Open the account menu to sign in.");
+  }
+  if (!name || saved.length < 2) return null;
+  return h("div", { class: "muted-text small" }, `Runs as ${name.username} (${name.organization}) `,
+    h("a", { href: "#", onclick: (e) => { e.preventDefault(); choose(e.currentTarget); } }, "Change"));
 }
 
 // Under a signed-out schedule's times: that it runs signed out too, and what Windows needs when it can't.

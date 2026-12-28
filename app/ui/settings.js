@@ -109,6 +109,7 @@ function setSignedIn(result) {
   state.tenant = result.tenant;
   state.guest = !!result.guest;
   state.organization = result.organization || "";
+  state.accounts = undefined;  // read again for the account menu and the app bar (Preview)
   workspacesForAccount();  // app.js: the last account's item lists go
 }
 
@@ -227,10 +228,15 @@ function organizationRow(org) {
 
 // ---------- account menu ----------
 
-function accountMenu(anchor) {
-  const items = state.user
-    ? [{ info: `Signed in as ${state.user}` }]
-    : [{ label: "Sign in", icon: "person", action: () => signIn().then((ok) => ok && render()) }];
+async function accountMenu(anchor) {
+  const switcher = previewShown() && state.user ? await loadAccounts() : null;
+  const here = switcher?.accounts?.find((a) => a.active);
+  const items = !state.user
+    ? [{ label: "Sign in", icon: "person", action: () => signIn().then((ok) => ok && render()) }]
+    : here ? [{ info: `Working in ${here.organization} as ${here.username}` },
+      ...switcher.accounts.filter((a) => !a.active).map((a) => ({ label: `Switch to ${a.username} (${a.organization})`, icon: "person", action: () => switchAccount(a) })),
+      { label: "Add account", icon: "add", action: addAccount }]
+      : [{ info: `Signed in as ${state.user}` }];
   items.push(
     previewShown() ? { label: "Profile", icon: "person", action: () => { profilePage.tab = "overview"; go("profile"); } } : null,
     { label: "Settings", icon: "settings", action: () => go("settings") },
@@ -240,8 +246,73 @@ function accountMenu(anchor) {
     { label: "Check for updates", icon: "sync", action: checkForUpdates },
     { info: `KratosForge build ${state.build || "unknown"} · ${channelLabel()}` },
   );
-  if (state.user) items.push({ label: "Sign out", icon: "signOut", action: signOut });
+  if (state.user) items.push(here ? { label: "Sign out of this account", icon: "signOut", action: signOutOfAccount }
+    : { label: "Sign out", icon: "signOut", action: signOut });
   showMenu(anchor, items.filter(Boolean));
+}
+
+// ---------- account switcher (Preview): saved work accounts, one chosen (accounts_service.py) ----------
+// Every token is for the chosen account; a schedule keeps the account it was made under. A switch drops answers
+// still on their way for the last account (accountEpoch, app.js) and the Fabric view's sign-in, so nothing of one
+// account is shown or used as another.
+
+async function loadAccounts() {
+  if (!previewShown() || !state.user) return (state.accounts = null);
+  state.accounts = await rpc("accounts_list").catch(() => null);
+  return state.accounts;
+}
+
+function loadAccountsOnce() {
+  if (state.accounts !== undefined || !state.user || !previewShown()) return;
+  state.accounts = null;
+  loadAccounts().then((r) => { if (r) renderChrome(); });
+}
+
+function activeAccount() {
+  return state.accounts?.accounts?.find((a) => a.active) || null;
+}
+
+// "Contoso · chris@contoso.com": in the app bar, in Prod and danger confirms, and on schedules.
+function accountLine() {
+  const a = activeAccount();
+  return a ? `${a.organization} · ${a.username}` : "";
+}
+
+async function afterAccountChange(said) {
+  accountEpoch++;
+  await invoke("fabric_view_sign_out").catch(() => {});  // the Fabric view never carries one account's session into another's
+  state.accounts = undefined;
+  Object.assign(state, { openWorkspace: null, workspaces: null });
+  const who = await attempt(() => rpc("sign_in"), "Sign-in failed");
+  if (who) setSignedIn(who);
+  toast(said);
+  go("home");
+}
+
+async function switchAccount(a) {
+  if (await attempt(() => rpc("account_switch", { account: a.id }), "Not switched")) {
+    await afterAccountChange(`Now working in ${a.organization} as ${a.username}.`);
+  }
+}
+
+async function addAccount() {
+  const r = await attempt(() => rpc("account_add"), "Account not added");
+  const a = r?.accounts?.find((x) => x.active);
+  if (a) await afterAccountChange(`Added ${a.username}. Now working in ${a.organization}.`);
+}
+
+async function signOutOfAccount() {
+  const a = activeAccount();
+  if (!(await confirmDialog("Sign out of this account?", `KratosForge forgets ${a?.username || "this account"}'s sign-in on this PC, in the app ` +
+    "and in the Fabric views. Your other saved accounts stay signed in. Schedules that run as this account wait until it signs in again.",
+  "Sign out"))) return;
+  if (!(await attempt(() => rpc("account_sign_out"), "Sign-out failed"))) return;
+  accountEpoch++;
+  await invoke("fabric_view_sign_out").catch(() => {});
+  Object.assign(state, { user: null, tenant: null, guest: false, organization: "", workspaces: null, openWorkspace: null, accounts: undefined });
+  workspacesForAccount();
+  toast("Signed out of that account. Choose another from the account menu, or sign in.");
+  go("home");
 }
 
 function channelLabel() {

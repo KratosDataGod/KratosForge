@@ -1,7 +1,15 @@
 // Fabric Desktop UI. Every data action is one call to the Python sidecar
 // through the shell; all compute runs on this PC.
 const invoke = (cmd, args) => window.__TAURI__.core.invoke(cmd, args);
-const rpc = (method, params = {}) => invoke("rpc", { method, params });
+// accountEpoch goes up at each account switch (settings.js, Preview): an answer to a call made for the last
+// account is dropped, never drawn into the new account's page.
+let accountEpoch = 0;
+const rpc = (method, params = {}) => {
+  const epoch = accountEpoch;
+  const stale = () => new Promise(() => {});
+  return invoke("rpc", { method, params }).then((r) => (epoch === accountEpoch ? r : stale()),
+    (e) => (epoch === accountEpoch ? Promise.reject(e) : stale()));
+};
 
 const state = {
   view: "home",
@@ -742,6 +750,15 @@ function renderChrome() {
     account.before(tag);
   } else if (!guestIn) tag?.remove();
   if (tag?.isConnected) tag.title = `Guest in ${guestIn}`;
+  // The organization and account KratosForge works as, always in view as text (account switcher, Preview).
+  const line = typeof accountLine === "function" ? accountLine() : "";
+  let who = document.getElementById("account-org");
+  if (line && !who) {
+    who = h("span", { id: "account-org", class: "account-org" });
+    account.before(who);
+  } else if (!line) who?.remove();
+  if (who?.isConnected) who.textContent = line;
+  if (typeof loadAccountsOnce === "function") loadAccountsOnce();
 
   const railMain = railFeatures();  // skins.js adds the "KratosForge" label in a platform skin
   document.getElementById("rail-main").replaceChildren(...(typeof skinRailChildren === "function" ? skinRailChildren(railMain, railItem) : railMain.map(railItem)));

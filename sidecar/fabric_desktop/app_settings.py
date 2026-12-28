@@ -261,6 +261,14 @@ DEFAULTS["sign_in_tenant"] = ""
 TYPES["sign_in_tenant"] = str
 USER_KEYS += ("sign_in_tenant",)
 
+# The account chosen in the account menu (auth.Authenticator account=): its home_account_id, "<object id>.<tenant
+# id>"; "none" once signed out of it; "" before this PC ever chose one. Only the person chooses it: no policy
+# source, Group Policy or environment variable sets it (allowed_tenants is how IT limits which accounts may sign in).
+DEFAULTS["active_account"] = ""
+TYPES["active_account"] = str
+USER_KEYS += ("active_account",)
+PERSON_ONLY = frozenset({"active_account"})
+
 # Schedules on this PC that also run while signed out of Windows (local_schedules, signed_out_tasks).
 # Policy only: the person ticks it per schedule; IT can turn the choice off.
 DEFAULTS["allow_signed_out_schedules"] = True
@@ -342,7 +350,7 @@ INTEGRATION_KEYS = ("integrations", "integrations_max_permissions", "integration
 SHELL_KEYS = ("fabric_view_sign_in_hosts", "register_link_scheme", "engine_download_url", "engine_folder")
 # Read by appstudio/policy.py: what App Studio may send to AI models (connections, providers, hosts, sample rows).
 APPSTUDIO_KEYS = ("appstudio_models", "appstudio_providers", "appstudio_hosts", "appstudio_sample_rows")
-POLICY_KEYS = (*DEFAULTS, *INTEGRATION_KEYS, *APPSTUDIO_KEYS, *SHELL_KEYS)
+POLICY_KEYS = (*(k for k in DEFAULTS if k not in PERSON_ONLY), *INTEGRATION_KEYS, *APPSTUDIO_KEYS, *SHELL_KEYS)
 # Settings that widen what KratosForge trusts or where it sends or fetches things: sign-in hosts, a
 # package source, the sign-in app, the organization sign-in goes to, a telemetry or help-desk address,
 # the Platform workspaces whose functions run as the person (platform), the catalogs run lineage goes to
@@ -969,10 +977,10 @@ def load() -> dict[str, Any]:
     unknown = group_policy_unknown()
     out: dict[str, Any] = {}
     for key, default in DEFAULTS.items():
-        if _restricted(key, policy, error):
+        if key not in PERSON_ONLY and _restricted(key, policy, error):
             out[key] = {"value": RESTRICTED[key], "source": "policy"}
             continue
-        candidates = [("policy", policy.get(key))]
+        candidates = [] if key in PERSON_ONLY else [("policy", policy.get(key))]
         # What Group Policy says about a LOOSENING setting is unknown: neither the environment nor the person's
         # own value takes its place, as the policy file's doesn't (_policy_sources), so it takes its default.
         held = bool(unknown) and key in LOOSENING and _unknown(key, unknown)

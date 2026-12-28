@@ -89,6 +89,8 @@ ACTIONS: dict[str, str] = {
     "snowflake_query_credits": "confirmed",
     "snowflake_credits": "confirmed",
     "snowflake_history": "confirmed",
+    "platform_sql_start": "confirmed",
+    "platform_sql_preview": "confirmed",
     "databricks_sync_push": "confirm_deletes",
     "databricks_volume_delete": "confirm",
     "databricks_volume_download": "overwrite",
@@ -113,7 +115,7 @@ ACTIONS: dict[str, str] = {
     "meta_model_ossie_import": "confirmed env",
     "meta_model_ossie_to_tmdl": "confirmed",
     "meta_model_semantic_view_save": "confirmed",
-    "side_by_side_start": "confirm_unknown confirm_writes",
+    "side_by_side_start": "confirm_name confirm_unknown confirm_writes",
     "wh_monitoring_build": "confirm",
     # Risk acknowledgements and overrides.
     "git_commit": "allow_secrets",

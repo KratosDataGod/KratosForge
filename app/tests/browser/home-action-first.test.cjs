@@ -51,13 +51,14 @@ test("signed out, Home asks to sign in once and says Fabric wasn't checked", { s
   assert.ok(!(await order(p)).includes("callout"));  // Ready to work already asks
   assert.strictEqual(await p.locator('.page.home button:text-is("Sign in")').count(), 1);
   assert.doesNotMatch(await p.textContent(".get-started"), /Sign in/);
-  assert.match(await p.textContent(".page.home .home-strip ~ .sub"), /^Sign in so KratosForge can check Fabric\. Notebooks run on this PC either way\.$/);
+  assert.match(await p.textContent(".page.home .home-strip ~ .sub"), /^Notebooks run on this PC either way\.$/);
 });
 
 test("with Ready to work hidden, the sign-in callout asks instead, and only it", { skip }, async () => {
   const p = await home({ "fd.ready.hidden": "1" });
   assert.deepStrictEqual((await order(p)).filter((x) => x !== "start").slice(0, 4), ["strip", "get-started", "recent", "callout"]);
   assert.strictEqual(await p.locator('.page.home button:text-is("Sign in")').count(), 1);
+  assert.match(await p.textContent(".page.home .home-strip ~ .sub"), /^Fabric isn't checked until you sign in\.$/);
 });
 
 test("with no notebooks there is no Continue, and New notebook is still there", { skip }, async () => {

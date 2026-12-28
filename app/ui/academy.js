@@ -323,8 +323,8 @@ function academyReadFirst(ex, pack) {
   const lessons = Object.fromEntries(list.map((l) => [l.id, l]));
   const ids = list.map((l) => l.id);
   return h("div", { class: "academy-note academy-read-first" }, h("b", {}, "New to this? Read first"),
-    ids.map((m) => h("div", {}, h("a", { href: "#", onclick: (e) => { e.preventDefault(); academyLesson(m, ids, lessons, { pack, exercise: ex.id }); } },
-      `${m} ${lessons[m].title}`), academyLessonMeta(lessons[m]) ? ` · ${academyLessonMeta(lessons[m])}` : "")));
+    ids.map((m) => h("div", {}, academyLessonLink(m, ids, lessons, { pack, exercise: ex.id }),
+      academyLessonMeta(lessons[m]) ? ` · ${academyLessonMeta(lessons[m])}` : "")));
 }
 
 // Learn lessons for an objective or an exercise (board 16, WR-762): each opens in Learn, which shows where it
@@ -333,11 +333,20 @@ function academyLessonMeta(l) {
   return [l.kind === "lab" ? "Lab" : null, l.minutes ? `${l.minutes} min` : null, l.done ? "Done" : null].filter(Boolean).join(" · ");
 }
 
+// A lesson's link. Coming back from the lesson (its Back button or crumb) gives focus to the link it was
+// opened from, once the page has drawn it again (academyPage.refocus holds the link's key).
+function academyLessonLink(m, ids, lessons, from) {
+  const key = `${from.objective || from.exercise}/${m}`;
+  const a = h("a", { href: "#", "data-lesson": key, onclick: (ev) => { ev.preventDefault(); academyLesson(m, ids, lessons, { ...from, key }); } },
+    `${m} ${lessons[m].title}`);
+  if (academyPage.refocus === key) setTimeout(() => { if (a.isConnected) { academyPage.refocus = null; a.focus(); } }, 0);
+  return a;
+}
+
 function academyLessonLinks(ids, lessons, from) {
   if (!ids.length) return h("span", { class: "muted-text small" }, "None yet");
   return h("div", { class: "academy-lessons" }, ids.map((m) => h("span", {},
-    h("a", { href: "#", onclick: (ev) => { ev.preventDefault(); academyLesson(m, ids, lessons, from); } }, `${m} ${lessons[m].title}`),
-    " ", h("span", { class: "muted-text small" }, academyLessonMeta(lessons[m])))));
+    academyLessonLink(m, ids, lessons, from), " ", h("span", { class: "muted-text small" }, academyLessonMeta(lessons[m])))));
 }
 
 function academyLesson(id, ids, lessons, from) {

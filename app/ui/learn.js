@@ -34,7 +34,7 @@ function learnStatus(m) {
 // exercise, so the lesson shows where it came from, a way back and the next lesson of the same list.
 function learnOpen(id, from = null) {
   learnLast(id);
-  Object.assign(learnPage, { open: id, exercise: 0, results: {}, checks: {}, hints: {}, from });
+  Object.assign(learnPage, { open: id, exercise: 0, results: {}, checks: {}, hints: {}, from, headFocused: null });
   go("learn");
 }
 
@@ -597,7 +597,9 @@ async function renderLearnModule(id) {
   const where = from ? from.objective || from.exercise : "";
   const back = () => {           // to the objective on Path, or the exercise, it was opened from
     Object.assign(learnPage, { open: null, from: null });
-    Object.assign(academyPage, { pack: from.pack, open: from.exercise || null, tab: from.exercise ? academyPage.tab : "path" });
+    Object.assign(academyPage, { pack: from.pack, open: from.exercise || null, tab: from.exercise ? academyPage.tab : "path",
+      refocus: from.key || null });   // the lesson link it came from takes focus again
+
     go("academy");
   };
   const leave = from ? back : () => { learnPage.open = null; render(); };
@@ -607,7 +609,7 @@ async function renderLearnModule(id) {
     from ? h("div", { class: "small academy-crumb" }, h("a", { href: "#", onclick: (e) => { e.preventDefault(); back(); } }, `Academy · ${code} · ${where}`),
       ` / ${m.id}`)
       : h("a", { href: "#", class: "small", onclick: (e) => { e.preventDefault(); leave(); } }, "Learn"),
-    h("h1", {}, `${m.id} · ${m.title} `, previewTag(), m.status === "draft" ? learnStatus(m) : null),
+    h("h1", { tabindex: "-1" }, `${m.id} · ${m.title} `, previewTag(), m.status === "draft" ? learnStatus(m) : null),
     h("p", { class: "sub" }, learnMeta(m), m.datasets.length ? ` · lab data generated on this PC (size ${m.size})` : "",
       from?.objective ? ` · Teaches ${code} objective ${from.objective}` : "")),
     h("div", { class: "head-actions" },
@@ -621,6 +623,8 @@ async function renderLearnModule(id) {
       h("div", { class: "learn-main" }, learnLesson(m.lesson), work),
       learnAside(m, ex))));
   fill(work, ...learnExercise(m, ex));
+  // Opened from Academy (or its Next button): the new lesson's heading takes focus, so it's announced.
+  if (from && !learnPage.headFocused) { learnPage.headFocused = id; head.querySelector("h1").focus(); }
 }
 
 function learnExercise(m, ex) {

@@ -46,17 +46,23 @@ test("Path's objective rows list the lessons that teach them", { skip }, async (
 
 test("A lesson opened from Path shows the objective, the next lesson and a way back", { skip }, async () => {
   await openPath();
-  await row("2.1.1").locator("a", { hasText: "LM-12" }).click();
+  await row("2.1.1").locator("a", { hasText: "LM-12" }).focus();
+  await page().keyboard.press("Enter");
   await page().locator(".learn-module h1").waitFor();
+  await page().waitForFunction(() => document.activeElement === document.querySelector(".learn-module h1"));
   assert.match(await page().locator(".learn-module .academy-crumb").textContent(), /^Academy · DP-700 · 2\.1\.1 \/ LM-12$/);
   assert.match(await page().locator(".learn-module .sub").textContent(), /Teaches DP-700 objective 2\.1\.1$/);
   const next = page().locator(".learn-module .head-actions button", { hasText: "Next:" });
   assert.strictEqual(await next.textContent(), "Next: LM-21 Loads that are safe to run again");
-  await next.click();
-  await page().waitForFunction(() => /^LM-21 /.test(document.querySelector(".learn-module h1")?.textContent || ""));
+  await next.focus();
+  await page().keyboard.press("Enter");
+  await page().waitForFunction(() => /^LM-21 /.test(document.querySelector(".learn-module h1")?.textContent || "")
+    && document.activeElement === document.querySelector(".learn-module h1"));   // the new lesson's heading is announced
   assert.strictEqual(await page().locator(".learn-module .head-actions button", { hasText: "Next:" }).count(), 0, "the last one has no next");
-  await page().locator(".learn-module .head-actions button", { hasText: "Back to 2.1.1 on Path" }).click();
+  await page().locator(".learn-module .head-actions button", { hasText: "Back to 2.1.1 on Path" }).focus();
+  await page().keyboard.press("Enter");
   await row("2.1.1").waitFor();
+  await page().waitForFunction(() => document.activeElement?.dataset.lesson === "2.1.1/LM-12");   // back on the link it left from
   assert.deepStrictEqual(await page().evaluate(() => [state.view, academyPage.tab, academyPage.pack, learnPage.from]), ["academy", "path", "dp-700", null]);
 });
 
@@ -78,8 +84,11 @@ test("An exercise lists its Read first lessons, and the lesson leads back to it"
   await box.locator("a", { hasText: "LM-21" }).click();
   await page().locator(".learn-module h1").waitFor();
   assert.match(await page().locator(".learn-module .academy-crumb").textContent(), /^Academy · DP-700 · E22 \/ LM-21$/);
-  await page().locator(".learn-module .head-actions button", { hasText: "Back to E22" }).click();
+  await page().locator(".learn-module .academy-crumb a").focus();
+  await page().keyboard.press("Enter");
   await page().waitForFunction(() => /^E22 /.test(document.querySelector(".academy-exercise h1")?.textContent || ""));
+  await page().waitForFunction(() => document.activeElement?.dataset.lesson === "E22/LM-21");
+  assert.strictEqual(await page().locator(".academy-read-first a", { hasText: "LM-21" }).count(), 1);
 });
 
 test("Path's lessons column has no serious axe findings", { skip: noAxe }, async () => {

@@ -267,3 +267,48 @@ function sqlPlatformOpenButton(ref, parts) {
   return btn("Open in SQL editor", null, () => sqlPlatformOpenTable(ref, parts), "tool primary",
     { title: `A new SQL tab with a SELECT on this table, running on ${ref.name}` });
 }
+
+// PB-152: the Profile tab of a run on a Databricks or Snowflake warehouse (platform_sql_profile). Read
+// from the warehouse only when the tab opens, once per run; kept on the tab while it shows the same run.
+function sqlPlatformProfileView(tab, ex) {
+  const pad = (...kids) => h("p", { class: "muted-text", style: "padding:12px 16px" }, ...kids);
+  if (!ex || ex.target !== "platform" || ex.state !== "completed") {
+    return pad("Run the query to see its profile. It's read from the warehouse when you open this tab.");
+  }
+  if (!ex.platform?.statement) return pad("This run has no profile: the warehouse gave it no statement id.");
+  const q = tab.platProfile?.run === ex.id ? tab.platProfile : (tab.platProfile = { run: ex.id, data: null, busy: false, error: null });
+  const box = h("div", { class: "qprofile sql-platform-profile" });
+  const redraw = () => box.replaceChildren(...draw().filter(Boolean));
+  const read = () => {
+    q.busy = true; q.error = null; redraw();
+    rpc("platform_sql_profile", { run_id: ex.id }).then((res) => {
+      q.busy = false;
+      if (res.ok) q.data = res; else q.error = res.error || "The warehouse didn't give this run's profile.";
+      if (box.isConnected) { redraw(); announce(res.ok ? "Profile read" : q.error); }
+    }, (err) => { q.busy = false; q.error = friendlyError(err).text; if (box.isConnected) redraw(); });
+  };
+  const seconds = (s) => (s < 10 ? `${(Math.round(s * 10) / 10).toFixed(1)} s` : `${Math.round(s)} s`);
+  const value = (t) => t.text ?? (t.bytes != null ? sizeText(t.bytes) : t.count != null ? t.count.toLocaleString() : t.seconds != null ? seconds(t.seconds) : "");
+  const draw = () => {
+    if (q.busy) return [h("p", { class: "muted-text", role: "status" }, "Reading the profile from the warehouse...")];
+    if (q.error) {
+      return [h("div", { class: "callout sql-platform-profile-warn", role: "alert" }, h("p", {}, q.error)),
+        h("div", {}, btn("Try again", null, read, "tool outline small"))];
+    }
+    const p = q.data;
+    if (!p) return [];
+    const stat = (t) => h("div", { class: "qprofile-stat" }, h("span", {}, t.label), h("b", {}, value(t)));
+    const steps = p.steps.length ? [h("h3", {}, "Steps, most time first"), h("div", { class: "out-table-scroll" }, h("table", {},
+      h("thead", {}, h("tr", {}, h("th", {}, "#"), h("th", {}, "Operator"), h("th", {}, "Share of time"), h("th", { class: "n" }, "Rows out"), h("th", {}, "Notes"))),
+      h("tbody", {}, p.steps.map((s) => h("tr", {}, h("td", {}, String(s.id ?? "")), h("td", { class: "mono" }, s.name),
+        h("td", {}, h("span", { class: "qprofile-bar", style: `width:${Math.max(2, Math.round(s.share * 1.4))}px` }), h("span", { class: "muted-text" }, ` ${s.share}%`)),
+        h("td", { class: "n" }, s.rows == null ? "" : s.rows.toLocaleString()), h("td", { class: "muted-text" }, s.note || "")))))),
+      p.more_steps ? h("p", { class: "muted-text small" }, "Only the first 200 steps are listed.") : null] : [];
+    const facts = p.facts.length ? h("dl", { class: "sql-platform-facts" }, ...p.facts.flatMap((f) => [h("dt", {}, f.label), h("dd", {}, value(f))])) : null;
+    return [h("div", { class: "qprofile-stats" }, ...p.tiles.map(stat)), facts, ...steps,
+      h("div", { class: "qprofile-head" }, h("span", { class: "muted-text small grow" }, p.source),
+        p.link ? h("a", { href: "#", onclick: (e) => { e.preventDefault(); openLink(p.link); } }, p.link_label) : null)];
+  };
+  if (!q.data && !q.busy && !q.error) read(); else redraw();
+  return box;
+}

@@ -135,6 +135,7 @@ class PlatformSqlMixin:
             finally:
                 run.session = None
                 session.close()
+            run.platform["statement"] = str(getattr(session, "last_statement", "") or "")  # for the Profile tab
             if result.status == "cancelled":
                 return None
             if result.status != "ok":
@@ -145,7 +146,8 @@ class PlatformSqlMixin:
         warehouse = about["warehouse"].get("name") or about["warehouse"].get("id") or ""
         label = str(conn.get("label") or conn.get("id") or "")
         status = self.sql_runs.start_platform(  # type: ignore[attr-defined]
-            query, platform, {"engine": engine.id, "platform": platform, "connection": label, "warehouse": warehouse,
+            query, platform, {"engine": engine.id, "platform": platform, "connection": label, "key": connection,
+                              "warehouse": warehouse,
                               "account": about.get("account") or about.get("host") or "", "role": about.get("role") or ""},
             runner)
         return redact.walk(about | {"ok": True, "run": status,
@@ -166,6 +168,41 @@ class PlatformSqlMixin:
         connection's warehouse, asking first as platform_sql_start does."""
         conn, _, _ = self._connection(str(connection))  # type: ignore[attr-defined]
         return self._platform_run(str(connection), select_sql(_dialect(conn), parts), bool(confirmed), bool(remembered))
+
+    def platform_sql_profile(self, run_id: str) -> dict[str, Any]:
+        """The Profile tab (PB-152, Preview) of a finished run on a Databricks or Snowflake warehouse: its
+        steps and totals, read from the warehouse by the run's statement id only now, when the tab opens.
+        Snowflake reads it with one more SELECT on the same warehouse (credits, as the run used); Databricks
+        from query history, a GET request that uses no compute. Covered by the run's own go-ahead for that
+        warehouse: a run that was never confirmed (or allowed by policy) has no profile to read."""
+        from .engines import platform_profile
+        run = self.sql_runs._get(str(run_id))  # type: ignore[attr-defined]
+        if run.target != "platform":
+            raise ValueError("Only a run on a Databricks or Snowflake warehouse has a profile here.")
+        if run.state != "completed":
+            raise ValueError("Only a run that finished has a profile. Run the query again.")
+        statement = platform_profile.checked_id(run.platform.get("statement"))
+        connection = str(run.platform.get("key") or "")
+        conn, policy, profile, platform, engine, target = self._platform_target(connection)
+        if platform != run.platform.get("platform"):
+            raise ValueError("This connection changed since the run. Run the query again to see its profile.")
+        seconds = round(run.ended - run.started, 3) if run.ended and run.started else None
+        out: dict[str, Any] = {"run": run.id, "platform": platform}
+        try:
+            # The profile's policy still applies: one that now forbids remote compute reads nothing.
+            standing = auth.from_policy(policy, profile, engine.id, target)
+            if platform == "snowflake":
+                authorization = standing or auth.confirmed(engine.id, target, "the run this profile belongs to")
+                result = platform_profile.snowflake_profile(conn, authorization, statement,
+                                                            self._snowflake_client(conn), seconds)  # type: ignore[attr-defined]
+            else:
+                result = platform_profile.databricks_profile(self._discovery_client(conn),  # type: ignore[attr-defined]
+                                                             str(conn.get("host") or ""), statement)
+        except auth.RemoteNotAuthorized as exc:
+            return redact.walk(out | {"ok": False, "refused": True, "error": str(exc)})
+        except platform_profile.ProfileUnavailable as exc:
+            return redact.walk(out | {"ok": False, "error": str(exc)})
+        return redact.walk(out | {"ok": True} | result)
 
     def platform_sql_select(self, connection: str, parts: list[str]) -> dict[str, Any]:
         """``SELECT * FROM <table> LIMIT 100`` for the connection's platform, its names quoted. Runs nothing."""

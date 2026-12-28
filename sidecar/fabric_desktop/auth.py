@@ -772,6 +772,12 @@ class Authenticator:
         tenant = (result.get("id_token_claims") or {}).get("tid") or self.signed_in_tenant()
         if getattr(self, "tenant", "") and not getattr(self, "tenant_id", None) and isinstance(tenant, str) and tenant:
             self.tenant_id = tenant.lower()  # a domain that couldn't be looked up: the token says which tenant
+        if app_settings.tenant_list_unreadable():
+            # Not signed out: the account is kept and works again as soon as the list can be read.
+            raise RuntimeError("Your organization doesn't allow signing in while its list of allowed organizations "
+                               "can't be read, and this PC can't read it just now. Try again in a few minutes. If it "
+                               "doesn't clear, ask IT to check that this PC can read allowed_tenants in "
+                               f"{app_settings.policy_source('allowed_tenants')}.")
         if app_settings.tenant_allowed(tenant):
             return
         self.sign_out()
@@ -788,7 +794,7 @@ class Authenticator:
             try:
                 self._check_tenant(result)
             except RuntimeError:
-                return None  # signed out: the next call that needs sign-in says why
+                return None  # refused (and signed out, unless the tenant list only couldn't be read): the next call that needs sign-in says why
         return result.get("access_token") if result else None
 
     def fabric_token(self) -> str:

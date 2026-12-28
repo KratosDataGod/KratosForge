@@ -108,8 +108,8 @@ def read_all(reader: Callable[[], Raw] | None = None) -> tuple[dict[str, Any], l
         return ({k: v for k, v in {**SAFE, **_safest()}.items()
                  if not isinstance(v, list) or (k in POLICY_RESTRICTS and k not in SIGN_IN)},
                 [f"The Group Policy settings couldn't be read ({exc}). {UNREADABLE}"], frozenset({ALL}))
-    from .app_settings import LOOSENING, RESTRICTED
-    strict = {**_safest(), **{k: v for k, v in RESTRICTED.items() if not isinstance(v, list)}}
+    from .app_settings import LOOSENING, RESTRICTED, STRICTEST
+    strict = {**_safest(), **{k: v for k, v in STRICTEST.items() if not isinstance(v, list)}}
     kinds = {st.key: st for st in policy_schema.settings() if st.kind != "json"}
     out: dict[str, Any] = {}
     problems: list[str] = []

@@ -88,7 +88,7 @@ DATABRICKS_SQL = EngineDescriptor(
     requirements=("An Azure Databricks workspace with Unity Catalog", "A SQL warehouse, and CAN USE on it",
                   "Unity Catalog privileges on the data",
                   "A sign-in: the Databricks CLI (databricks auth login) or a service principal's secret reference"),
-    limitations=("Preview: tested against fakes of the documented APIs, not yet against a live workspace.",
+    limitations=("Tested against fakes of the documented APIs, not yet against a live workspace.",
                  "A statement sent to a stopped warehouse starts it; the warehouse bills DBUs while it runs.",
                  "Results come back inline: over 25 MB the warehouse refuses them, so add a LIMIT.",
                  ("Only the last statement's result is shown, and only from its first result chunk (a whole "

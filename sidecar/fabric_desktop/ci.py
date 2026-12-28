@@ -114,20 +114,25 @@ class ReadOnlyFabric:
     def request(self, method: str, url: str, **kwargs: Any) -> Any:
         from .fabric_api import _sent_to
 
+        if "\\" in url or any(ord(c) < 0x21 or ord(c) == 0x7F for c in url):
+            raise WriteRefused("ci check only reads from Fabric, so it didn't send to an address with a backslash, "
+                               "a space or a control character.")
         parts = urlsplit(url)
         try:  # the host urllib3 will connect to: the standard library can read some URLs as another host
             sent = _sent_to(url)
         except Exception as exc:  # noqa: BLE001  # silent-ok: a URL requests can't prepare is refused, never sent
             raise WriteRefused(f"ci check couldn't read the address {url[:200]!r}, so it didn't send it.") from exc
         verb, host = method.upper(), (sent.host or "").lower().rstrip(".")
-        if host != (parts.hostname or "").lower().rstrip(".") or sent.scheme != parts.scheme:
-            raise WriteRefused(f"ci check only reads from Fabric, so it didn't send {verb} to an address it reads two ways.")
+        if (sent.auth or parts.username is not None or host != (parts.hostname or "").lower().rstrip(".")
+                or sent.scheme != parts.scheme):
+            raise WriteRefused(f"ci check only reads from Fabric, so it didn't send {verb} to an address with a user "
+                               "name in it, or one it reads two ways.")
         fabric = parts.scheme == "https" and any(host == d or host.endswith("." + d) for d in _READ_HOSTS)
         extra = any(kwargs.get(k) is not None for k in ("params", "json", "data", "files"))
         if fabric and verb == "GET" and not extra:
             return self._inner.request(method, url, **kwargs)
         if (verb == "POST" and parts.scheme == "https" and host == _FABRIC_API_HOST and not parts.query
-                and _GET_DEFINITION.fullmatch(parts.path) and not extra):
+                and not sent.query and _GET_DEFINITION.fullmatch(sent.path or "") and not extra):
             return self._inner.request(method, url, **kwargs)
         raise WriteRefused(f"ci check only reads from Fabric, so it didn't send {verb} {host}{parts.path[:200]}.")
 

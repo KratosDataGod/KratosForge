@@ -363,7 +363,7 @@ function sfComputeDraw(body) {
       `${sfRole()[0].toUpperCase()}${sfRole().slice(1)} can't see any warehouse. Ask your Snowflake admin for USAGE or MONITOR on the warehouses you need.`));
   } else {
     const rows = out.items.map((w) => h("tr", {},
-      h("td", {}, btn(w.name, null, () => { c.pick = w.name; sfComputeDraw(body); }, "tool link mono sf-wh-name", { title: `Details of ${w.name}` })),
+      h("td", {}, btn(w.name, null, () => { c.pick = w.name; c.focus = "detail"; sfComputeDraw(body); }, "tool link mono sf-wh-name", { title: `Details of ${w.name}`, "data-wh": w.name })),
       h("td", {}, sfWhState(w)), h("td", {}, w.size), h("td", {}, w.type), h("td", {}, sfMinutes(w.auto_suspend)),
       h("td", {}, w.auto_resume === null ? "" : w.auto_resume ? "On" : "Off"), h("td", {}, sfQueries(w)), h("td", { class: "mono" }, w.owner),
       h("td", {}, sfWhOpen(w))));
@@ -376,11 +376,15 @@ function sfComputeDraw(body) {
         out.more ? " · only the first 500 are listed" : ""));
   }
   keepFocus(body, () => body.replaceChildren(head, note, main));
+  // Opening a warehouse moves focus to its heading; Back returns it to that warehouse's name in the list.
+  const to = c.focus; c.focus = "";
+  if (to === "detail") body.querySelector(".sf-detail h2")?.focus();
+  else if (to) [...body.querySelectorAll(".sf-wh-name")].find((b) => b.dataset.wh === to)?.focus();
 }
 
 function sfWhDetail(body, w) {
   const c = sfState.compute;
-  const back = btn("Back to the list", null, () => { c.pick = ""; sfComputeDraw(body); }, "tool outline");
+  const back = btn("Back to the list", null, () => { c.focus = c.pick; c.pick = ""; sfComputeDraw(body); }, "tool outline");
   if (!w) return h("section", { class: "card pad sf-detail" }, sfStatus("neu", "Not listed", "That warehouse isn't listed any more."), h("div", { class: "sf-btns" }, back));
   const kv = (pairs) => h("dl", { class: "sf-kv" }, pairs.filter(([, v]) => v !== "" && v !== null && v !== undefined)
     .map(([k, v, cls]) => [h("dt", {}, k), h("dd", { class: cls || null }, v)]));
@@ -389,7 +393,7 @@ function sfWhDetail(body, w) {
   const ref = sfSqlRef();
   const other = ref && sqlPlatformsOn() && String(ref.warehouse).toUpperCase() !== w.name.toUpperCase();
   return h("section", { class: "card pad sf-detail" },
-    h("div", { class: "row" }, h("h2", { class: "grow mono" }, w.name), sfWhState(w)),
+    h("div", { class: "row" }, h("h2", { class: "grow mono", tabindex: "-1" }, w.name), sfWhState(w)),
     kv([["Size", w.credits_per_hour ? `${w.size} (${w.credits_per_hour} credit${w.credits_per_hour === 1 ? "" : "s"} an hour while running, Snowflake's published rate)` : w.size],
       ["Type", w.type], ["Clusters", clusters], ["Auto-suspend", w.auto_suspend ? `${sfMinutes(w.auto_suspend)} idle` : "Never"],
       ["Auto-resume", w.auto_resume === null ? "" : w.auto_resume ? "On. A query sent to it starts it." : "Off. It runs only after someone resumes it."],

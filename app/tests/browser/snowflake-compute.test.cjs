@@ -84,6 +84,18 @@ test("a warehouse opens to its details, with the published rate only for a Stand
   await page().getByRole("button", { name: "Back to the list" }).click();
 });
 
+test("Enter on a name focuses the warehouse's heading, and Back returns focus to that name", { skip }, async () => {
+  await page().getByRole("button", { name: "LOAD_WH", exact: true }).focus();
+  await page().keyboard.press("Enter");
+  await page().locator(".sf-compute .sf-detail h2").waitFor();
+  assert.deepStrictEqual(await page().evaluate(() => [document.activeElement.tagName, document.activeElement.textContent]), ["H2", "LOAD_WH"]);
+  await page().getByRole("button", { name: "Back to the list" }).focus();
+  await page().keyboard.press("Enter");
+  await page().locator(".sf-warehouses").waitFor();
+  assert.deepStrictEqual(await page().evaluate(() => [document.activeElement.className.includes("sf-wh-name"), document.activeElement.textContent]),
+    [true, "LOAD_WH"]);
+});
+
 test("Open in SQL editor opens the SQL page on the connection's warehouse", { skip }, async () => {
   await page().locator(".sf-warehouses").getByRole("button", { name: "Open in SQL editor" }).click();
   await page().waitForFunction(() => state.view === "query" && sqlPage.ref?.kind === "snowflake" && sqlPage.ref.warehouse === "ANALYST_WH");

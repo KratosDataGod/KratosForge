@@ -2628,7 +2628,7 @@ async function publishNotebook() {
   if (!(await ensureSignedIn())) return;
   if (!nb.workspace?.workspace_id && !(await chooseNotebookWorkspace(nb, "Publish"))) return;
   const ws = nb.workspace.workspace_name;
-  const gate = await nbFabricChangeGate(nb);  // someone changed it in Fabric: they decide first
+  const gate = await nbFabricChangeGate(nb, { publish: true });  // what Fabric will get; changed in Fabric: they decide first
   if (!gate) return;
   toast(`Publishing ${nb.name} to ${ws}...`);
   let failed = false;

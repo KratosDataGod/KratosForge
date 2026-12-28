@@ -608,6 +608,99 @@ test("Before Publish: unchanged goes on; changed in Fabric offers a copy of Fabr
   assert.deepStrictEqual(app.errors, []);
 });
 
+// notebook_publish_check's preview as the engine writes it (fabric_run.publish_preview, test_publish_preview.py).
+const SETUP_SHOWN = "# KratosForge setup\n# Lets `from fabric_desktop import lakehouse` run in Fabric.\n# notebook.\nimport os as _os\n...";
+const PYTHON_PREVIEW = { kind: "python", local_module: [1], cells: [
+  { mark: "added", type: "code", source: SETUP_SHOWN },
+  { position: 1, type: "code", language: "python", mark: "same", source: "from fabric_desktop import lakehouse" },
+  { position: 2, type: "code", language: "sql", mark: "changed", change: "python_sql", before: "%%sql\nSELECT 1", after: 'lakehouse.sql("SELECT 1")', after_type: "code" }] };
+const SPARK_PREVIEW = { kind: "spark", local_module: [], cells: [
+  { position: 1, type: "code", language: "python", mark: "changed", change: "sql_magic", before: "df = %sql SELECT * FROM t", after: 'df = spark.sql("SELECT * FROM t")', after_type: "code" },
+  { position: 2, type: "code", language: "sql", mark: "changed", change: "header", from: "%sql", to: "%%sql", before: "%sql\nSELECT 2", after: "%%sql\nSELECT 2", after_type: "code" },
+  { position: 3, type: "markdown", language: "markdown", mark: "same", source: "# orders" }] };
+
+test("Publish shows what Fabric will get, cell by cell, and publishes only on Publish", { skip }, async () => {
+  let check = { changed: false, known: true, preview: PYTHON_PREVIEW };
+  over.notebook_publish_check = () => check;
+  await openNb("Revenue", { workspace: { workspace_id: "ws1", workspace_name: "Sales WS" } });
+  const gate = () => page().evaluate(() => { window.__gate = nbFabricChangeGate(state.notebook, { publish: true }); });
+  const answer = () => page().evaluate(() => window.__gate);
+  await gate();
+  const d = dialog("Publish Revenue to Sales WS");
+  await d.getByRole("heading", { name: "What Fabric will get" }).waitFor();
+  assert.strictEqual(await d.locator(".nbp-sum").innerText(), "Your notebook has 2 cells. Fabric will get 3, with 1 added and 1 changed. It's published as a Python notebook.");
+  assert.deepStrictEqual(await d.locator(".nbp-top").allInnerTexts(), ["Added\nSetup cell, added first", "Same\nCell 1 · Python",
+    "Changed\nCell 2 · %%sql becomes a lakehouse.sql call"]);
+  assert.strictEqual(await d.locator(".nbp-cell.added pre").innerText(), SETUP_SHOWN);
+  assert.deepStrictEqual(await d.locator(".nbp-cell.changed .nbp-ba pre").allInnerTexts(), ["%%sql\nSELECT 1", 'lakehouse.sql("SELECT 1")']);
+  await d.getByText("Why it changes").click();
+  await d.getByText("A Python notebook in Fabric has no %%sql, so the query runs through lakehouse.sql with the same result.").waitFor();
+  await d.getByText("Why this cell is added").click();
+  assert.match(await d.innerText(), /Cell 1 imports fabric_desktop, the module that reads and writes lakehouse tables on your PC\./);
+  // A cell imports fabric_desktop: the Spark-only export is unavailable and says why; clicking it does nothing.
+  const exp = d.getByRole("button", { name: "Export Spark-only version..." });
+  assert.strictEqual(await exp.getAttribute("aria-disabled"), "true");
+  assert.strictEqual(await d.locator("#nbp-exp-why").innerText(),
+    "A Spark-only version isn't available because cell 1 imports fabric_desktop. To get one, read and write tables with Spark (spark.read.table, df.write.saveAsTable), then export.");
+  await exp.click({ force: true });
+  assert.strictEqual(sent("notebook_export").length, 0);
+  // Cancel sends nothing; Publish goes on.
+  await d.getByRole("button", { name: "Cancel" }).click();
+  assert.strictEqual(await answer(), null);
+  await gate();
+  await d.getByRole("button", { name: "Publish", exact: true }).click();
+  assert.deepStrictEqual(await answer(), { replace: false });
+
+  // A Spark notebook: each change named, and the Spark-only export offered.
+  check = { changed: false, known: true, preview: SPARK_PREVIEW };
+  over.notebook_export = () => ({ path: "C:/Users/me/Downloads/Revenue.ipynb", notes: [] });
+  await gate();
+  await d.getByRole("heading", { name: "What Fabric will get" }).waitFor();
+  assert.strictEqual(await d.locator(".nbp-sum").innerText(), "Your notebook has 3 cells. Fabric will get 3, with 2 changed. It's published as a Spark notebook.");
+  assert.deepStrictEqual(await d.locator(".nbp-top").allInnerTexts(), ["Changed\nCell 1 · df = %sql becomes a spark.sql call",
+    "Changed\nCell 2 · %sql becomes %%sql", "Same\nCell 3 · Markdown"]);
+  await d.getByText("Why it changes").first().click();
+  await d.getByText("Fabric reads %%sql cells but not df = %sql, so the line is written as the spark.sql call it stands for.").waitFor();
+  await d.getByRole("button", { name: "Export Spark-only version..." }).click();
+  await until(() => sent("notebook_export").length === 1, "the export");
+  assert.strictEqual(sent("notebook_export")[0].format, "fabric_ipynb");
+  await d.getByRole("button", { name: "Cancel" }).click();
+  assert.strictEqual(await answer(), null);
+
+  // Nothing changes: one line, no export button.
+  check = { changed: false, known: false, preview: { kind: "spark", local_module: [], cells: [SPARK_PREVIEW.cells[2]] } };
+  await gate();
+  await d.getByRole("heading", { name: "What Fabric will get" }).waitFor();
+  assert.strictEqual(await d.locator(".nbp-sum").innerText(), "Fabric gets your cells as they are, as a Spark notebook.");
+  assert.strictEqual(await d.getByRole("button", { name: "Export Spark-only version..." }).count(), 0);
+  await d.getByRole("button", { name: "Publish", exact: true }).click();
+  assert.deepStrictEqual(await answer(), { replace: false });
+
+  // Changed in Fabric: the same dialog shows Fabric's changes first, then what Fabric will get.
+  check = { changed: true, known: true, item_id: "it9", published_at: "2026-12-26T16:10:00Z", fabric: [{ kind: "changed", position: 1, diff: ["-a", "+b"] }], mine: [],
+    preview: PYTHON_PREVIEW };
+  await gate();
+  const c = dialog("Revenue changed in Fabric");
+  await c.getByRole("heading", { name: "What Fabric will get" }).waitFor();
+  // The last publish's time is written as a date, not as an element's name.
+  const at = await page().evaluate(() => dateTimeText("2026-12-26T16:10:00Z"));
+  assert.ok((await c.innerText()).includes(`after it was last published from here (${at}).`));
+  await c.getByRole("heading", { name: "Changed in Fabric" }).waitFor();
+  assert.deepStrictEqual(await c.locator(".dialog-actions button").allInnerTexts(),
+    ["Replace with mine", "Export Spark-only version...", "Cancel", "Copy Fabric's version here first"]);
+  await c.getByRole("button", { name: "Cancel" }).click();
+  assert.strictEqual(await answer(), null);
+
+  // Run in Fabric (no publish option) and an engine without a preview keep the old check: nothing to ask.
+  check = { changed: false, known: true, preview: PYTHON_PREVIEW };
+  await page().evaluate(() => { window.__gate = nbFabricChangeGate(state.notebook); });
+  assert.deepStrictEqual(await answer(), { replace: false });
+  check = { changed: false };
+  await gate();
+  assert.deepStrictEqual(await answer(), { replace: false });
+  assert.deepStrictEqual(app.errors, []);
+});
+
 test("The command bar's notebook file commands", { skip }, async () => {
   const run = async (label) => {
     await page().keyboard.press("Control+k");

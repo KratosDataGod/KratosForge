@@ -651,18 +651,88 @@ async function nbEditFromFabric(item) {
   [btn("Cancel", null, closeDialog, "tool outline"), btn("Copy to this PC", null, copy, "tool primary")]);
 }
 
+// ---- Before Publish: what Fabric will get (notebook_publish_check's preview, fabric_run.publish_preview)
+
+const NBP_MARK = { added: "Added", changed: "Changed", same: "Same" };
+const NBP_LANGUAGE = { python: "Python", sql: "SQL", markdown: "Markdown", scala: "Scala", r: "R", shell: "Shell", html: "HTML" };
+
+// What a changed cell's title and "Why it changes" say, by the engine's change code.
+function nbpChange(c, call) {
+  const assign = (c.before || "").match(/(\w+)\s*=\s*%sql\b/);
+  switch (c.change) {
+    case "python_sql": return ["%%sql becomes a lakehouse.sql call", "A Python notebook in Fabric has no %%sql, so the query runs through lakehouse.sql with the same result."];
+    case "sql_magic": return [`${assign ? `${assign[1]} = ` : ""}%sql becomes a ${call} call`,
+      `Fabric reads %%sql cells but not ${assign ? `${assign[1]} = %sql` : "a %sql line"}, so the line is written as the ${call} call it stands for.`];
+    case "sqldf": return [`%%sql becomes a ${call} call kept as _sqldf`, `A later cell reads _sqldf, which Fabric doesn't set, so the query runs through ${call} and its result is kept as _sqldf.`];
+    case "markdown": return ["%md becomes a Markdown cell", "Fabric keeps Markdown in a Markdown cell, not a %md cell."];
+    case "python_header": return ["%python is dropped", "Python is the notebook's language in Fabric, so the cell needs no %python line."];
+    case "header": return [`${c.from} becomes ${c.to}`, `Fabric reads ${c.to} where Databricks writes ${c.from}.`];
+    default: return ["Fabric reads it differently", "Fabric reads this cell differently, so it's written as Fabric reads it."];
+  }
+}
+
+function nbpCells(n) { return `${n} ${n === 1 ? "cell" : "cells"}`; }
+
+// The "What Fabric will get" section: a summary line and each cell as Fabric gets it.
+function nbpWhatFabricGets(preview) {
+  const cells = preview.cells || [];
+  const added = cells.filter((c) => c.mark === "added").length, changed = cells.filter((c) => c.mark === "changed").length;
+  const kind = preview.kind === "python" ? "Python notebook" : "Spark notebook";
+  const call = preview.kind === "python" ? "lakehouse.sql" : "spark.sql";
+  const parts = [added && `${added} added`, changed && `${changed} changed`].filter(Boolean);
+  const summary = parts.length ? `Your notebook has ${nbpCells(cells.length - added)}. Fabric will get ${cells.length}, with ${parts.join(" and ")}. It's published as a ${kind}.`
+    : `Fabric gets your cells as they are, as a ${kind}.`;
+  const why = (label, text) => h("details", { class: "nbp-why" }, h("summary", {}, label), h("p", {}, text));
+  const item = (c) => {
+    const [what, reason] = c.mark === "changed" ? nbpChange(c, call) : [];
+    const title = c.mark === "added" ? "Setup cell, added first" : `Cell ${c.position} · ${c.mark === "changed" ? what : NBP_LANGUAGE[c.language] || c.language || "Python"}`;
+    return h("li", { class: `nbp-cell ${c.mark}` },
+      h("div", { class: "nbp-top" }, h("span", { class: `nbp-mark ${c.mark}` }, NBP_MARK[c.mark]), h("span", {}, title)),
+      c.mark === "changed"
+        ? [h("div", { class: "nbp-ba" }, h("div", {}, h("p", {}, "On your PC"), h("pre", {}, c.before)), h("div", {}, h("p", {}, "In Fabric"), h("pre", {}, c.after))),
+          why("Why it changes", reason)]
+        : h("pre", {}, c.source),
+      c.mark === "added" ? why("Why this cell is added", `Cell ${preview.local_module?.[0] || 1} imports fabric_desktop, the module that reads and writes lakehouse tables on your PC. Fabric doesn't have it, so KratosForge adds this cell first to make the same code run there. It reads and writes through notebookutils with your own Fabric access. The notebook on your PC doesn't change.`) : null);
+  };
+  return [h("h3", { class: "nbf-h", id: "nbp-wfg" }, "What Fabric will get"), h("p", { class: "nbp-sum" }, summary),
+    h("ol", { class: "nbp-cells", "aria-labelledby": "nbp-wfg" }, cells.map(item))];
+}
+
+// The footer's Spark-only export: unavailable, and why, while a cell imports fabric_desktop; not shown when
+// Fabric gets the cells as they are.
+function nbpExport(preview) {
+  const local = preview.local_module || [];
+  if (local.length) {
+    const which = local.length === 1 ? `cell ${local[0]} imports` : `cells ${local.slice(0, -1).join(", ")} and ${local[local.length - 1]} import`;
+    return [btn("Export Spark-only version...", null, () => {}, "tool outline", { "aria-disabled": "true", "aria-describedby": "nbp-exp-why" }),
+      h("p", { class: "nbp-unavail", id: "nbp-exp-why" }, `A Spark-only version isn't available because ${which} fabric_desktop. To get one, read and write tables with Spark (spark.read.table, df.write.saveAsTable), then export.`)];
+  }
+  return (preview.cells || []).some((c) => c.mark !== "same") ? [btn("Export Spark-only version...", null, () => nbfExport("fabric_ipynb"), "tool outline")] : [];
+}
+
 // ---- Before Publish or Run in Fabric: did someone change the item in Fabric?
 
 // Resolves to {replace} to go on (replace: true when the person chose to replace Fabric's
-// changes), or null to stop.
-async function nbFabricChangeGate(nb) {
+// changes), or null to stop. With publish, the dialog also shows what Fabric will get and asks
+// before publishing, even when nothing changed in Fabric.
+async function nbFabricChangeGate(nb, { publish = false } = {}) {
   if (!(await saveNotebook())) return null;  // saved first, so a file changed outside the app is never published over
   const payload = publishPayload();
   const check = await attempt(() => rpc("notebook_publish_check", { name: payload.name, cells: payload.cells, lakehouse_ref: payload.lakehouse_ref,
     workspace: payload.workspace, location_ref: payload.location_ref }), `Couldn't check whether ${nb.name} changed in Fabric`);
   if (!check) return null;
-  if (!check.changed) return { replace: false };
+  const preview = publish ? check.preview : null;
+  if (!check.changed && !preview) return { replace: false };
   const ws = publishWorkspaceName(nb);
+  if (!check.changed) {
+    return new Promise((resolve) => {
+      let settled = false;
+      const done = (v) => { if (settled) return; settled = true; closeDialog(); resolve(v); };
+      showDialog(`Publish ${nb.name} to ${ws}`, h("div", { class: "nbf-form nbp-form" }, nbpWhatFabricGets(preview)),
+        [...nbpExport(preview), h("div", { class: "spacer" }), btn("Cancel", null, () => done(null), "tool outline"),
+          btn("Publish", null, () => done({ replace: false }), "tool primary")], () => done(null));
+    });
+  }
   return new Promise((resolve) => {
     let settled = false;
     const done = (v) => { if (settled) return; settled = true; closeDialog(); resolve(v); };
@@ -681,13 +751,14 @@ async function nbFabricChangeGate(nb) {
       const ok = await confirmDialog(`Replace the changes in Fabric?`, `Publishing replaces ${nb.name} in ${ws} with the notebook here. The changes made in Fabric are lost unless you keep a copy first.`, "Replace with mine", { danger: true });
       resolve(ok ? { replace: true } : null);
     };
-    showDialog(`${nb.name} changed in Fabric`, h("div", { class: "nbf-form" },
-      previewMarked("fabricEdit", h("p", { class: "muted-text" }, `Someone changed it in ${ws} after it was last published from here${check.published_at ? ` (${when(check.published_at)})` : ""}. Publishing now would replace those changes with yours.`)),
+    showDialog(`${nb.name} changed in Fabric`, h("div", { class: preview ? "nbf-form nbp-form" : "nbf-form" },
+      previewMarked("fabricEdit", h("p", { class: "muted-text" }, `Someone changed it in ${ws} after it was last published from here${check.published_at ? ` (${dateTimeText(check.published_at)})` : ""}. Publishing now would replace those changes with yours.`)),
       h("h3", { class: "nbf-h" }, "Changed in Fabric"),
       check.fabric.map((c) => h("div", { class: "nbf-change" }, h("b", {}, nbChangeTitle(c)),
         c.diff?.length ? h("pre", { class: "nbf-diff" }, c.diff.slice(0, 12).map((l) => h("span", { class: l.startsWith("+") ? "add" : l.startsWith("-") ? "del" : "" }, l))) : null)),
-      check.mine?.length ? h("p", { class: "muted-text small" }, `Here, ${check.mine.filter((c) => c.position).map((c) => `cell ${c.position}`).join(", ") || "the notebook"} changed since then. Nothing has been published yet.`) : null),
-    [btn("Replace with mine", null, replace, "tool danger"), h("div", { class: "spacer" }),
+      check.mine?.length ? h("p", { class: "muted-text small" }, `Here, ${check.mine.filter((c) => c.position).map((c) => `cell ${c.position}`).join(", ") || "the notebook"} changed since then. Nothing has been published yet.`) : null,
+      preview ? nbpWhatFabricGets(preview) : null),
+    [btn("Replace with mine", null, replace, "tool danger"), ...(preview ? nbpExport(preview) : []), h("div", { class: "spacer" }),
       btn("Cancel", null, () => done(null), "tool outline"), btn("Copy Fabric's version here first", null, keepTheirs, "tool primary")], () => done(null));
   });
 }

@@ -44,7 +44,7 @@ def test_snowflake_reads_operator_stats_on_the_same_warehouse_only_when_asked(tm
     svc, fake, run_id = sf_run(tmp_path)
     run_handle = svc.sql_runs._runs[run_id].platform["statement"]
     assert run_handle and not any("GET_QUERY_OPERATOR_STATS" in s for s in fake.statements()), "nothing read before the tab opens"
-    out = svc.platform_sql_profile(run_id)
+    out = svc.platform_sql_profile(run_id, confirmed=True)
     asked = [c["body"] for c in fake.calls if c["method"] == "POST" and "GET_QUERY_OPERATOR_STATS" in c["body"]["statement"]]
     assert len(asked) == 1 and f"GET_QUERY_OPERATOR_STATS('{run_handle}')" in asked[0]["statement"]
     assert asked[0]["warehouse"] == "DEV_WH" and asked[0]["role"] == "ANALYST"
@@ -62,18 +62,18 @@ def test_snowflake_reads_operator_stats_on_the_same_warehouse_only_when_asked(tm
 
 def test_snowflake_shares_given_as_percents_are_kept(tmp_path: Any) -> None:
     svc, _, run_id = sf_run(tmp_path, answer(OP_COLUMNS, [op(1, "TableScan", 70, 10), op(0, "Result", 30, 10)]))
-    assert [s["share"] for s in svc.platform_sql_profile(run_id)["steps"]] == [70, 30]
+    assert [s["share"] for s in svc.platform_sql_profile(run_id, confirmed=True)["steps"]] == [70, 30]
 
 
 def test_snowflake_with_no_steps_says_the_result_cache_may_have_answered(tmp_path: Any) -> None:
     svc, _, run_id = sf_run(tmp_path, answer(OP_COLUMNS, []))
-    out = svc.platform_sql_profile(run_id)
+    out = svc.platform_sql_profile(run_id, confirmed=True)
     assert not out["ok"] and out["error"].startswith("No profile for this run.") and "result cache" in out["error"]
 
 
 def test_snowflake_role_that_cant_read_the_profile_is_told_what_it_needs(tmp_path: Any) -> None:
     svc, _, run_id = sf_run(tmp_path, {"refused": "Insufficient privileges to operate on query"})
-    out = svc.platform_sql_profile(run_id)
+    out = svc.platform_sql_profile(run_id, confirmed=True)
     assert not out["ok"]
     assert out["error"] == ("Role ANALYST can't read this query's profile. To see it, the role needs MONITOR on DEV_WH "
                             "or must own the query. Ask your Snowflake admin. The results are unaffected.")
@@ -83,13 +83,24 @@ def test_a_policy_that_now_forbids_remote_compute_reads_nothing(tmp_path: Any) -
     svc, fake, run_id = sf_run(tmp_path)
     svc.policy = {"remote_compute": "never"}
     before = len(fake.calls)
-    out = svc.platform_sql_profile(run_id)
+    out = svc.platform_sql_profile(run_id, confirmed=True)
     assert not out["ok"] and out.get("refused") and len(fake.calls) == before
     ws = HistoryWorkspace({"s1": METRICS})
     svc, run_id = dbx_run(tmp_path / "dbx", ws)
     svc.policy = {"remote_compute": "never"}
-    out = svc.platform_sql_profile(run_id)
+    out = svc.platform_sql_profile(run_id, confirmed=True)
     assert not out["ok"] and out.get("refused") and not [c for c in ws.calls if c[1] == "/api/2.0/sql/history/queries"]
+
+
+def test_snowflake_reads_nothing_until_read_profile_is_clicked(tmp_path: Any) -> None:
+    # The SELECT can resume a suspended warehouse: the run's own go-ahead doesn't cover it.
+    svc, fake, run_id = sf_run(tmp_path)
+    before = len(fake.calls)
+    out = svc.platform_sql_profile(run_id)
+    assert out == {"run": run_id, "platform": "snowflake", "ok": False, "needs_confirm": True, "warehouse": "DEV_WH"}
+    assert len(fake.calls) == before
+    svc.policy = {"remote_compute": "policy", "allowed_remote_engines": ["snowflake-sql"]}
+    assert svc.platform_sql_profile(run_id)["ok"], "a policy that allows the engine needs no click"
 
 
 class HistoryWorkspace(FakeWorkspace):

@@ -34,7 +34,7 @@ function platformStart(p) {
         : { name: "ANALYST_WH", state: warehouseState, size: "X-Small", auto_suspend: 600 } };
   }
   const run = runs.sql_start({ query: p.query || "SELECT * FROM t LIMIT 100" });
-  return { ...about(p), ok: true, run: { ...run, target: "platform", platform: { platform: about(p).platform, statement: "01b2c3d4-0000-4000-8000-000000000001" } } };
+  return { ...about(p), ok: true, run: { ...run, target: "platform", platform: { platform: about(p).platform, warehouse: about(p).warehouse?.name || "", statement: "01b2c3d4-0000-4000-8000-000000000001" } } };
 }
 let remember = true;
 let profileAnswer = () => ({ ok: true, platform: "snowflake", statement: "01b2c3d4-0000-4000-8000-000000000001",
@@ -153,8 +153,16 @@ test("the Profile tab reads the run's profile from the warehouse only when it op
   assert.strictEqual(calls("platform_sql_profile").length, 0, "nothing read before the tab opens");
   await page().getByRole("tab", { name: /^Profile/ }).click();
   const box = page().locator(".sql-platform-profile");
+  // On Snowflake the read is one more SELECT, which can resume the warehouse: it waits for a click that says so.
+  const ask = box.getByRole("button", { name: "Read profile: one more query on ANALYST_WH, uses credits" });
+  await ask.waitFor();
+  assert.match(await box.textContent(), /runs one more query on ANALYST_WH\. It uses credits, and resumes ANALYST_WH if it's suspended\./);
+  assert.strictEqual(calls("platform_sql_profile").length, 0, "nothing read before Read profile");
+  await shot("5c-profile-ask.png");
+  await ask.click();
   await box.locator("table").waitFor();
-  assert.deepStrictEqual(calls("platform_sql_profile"), [{ run_id: await page().evaluate(() => sqlPage.tabs[sqlPage.active].exec.id) }]);
+  assert.deepStrictEqual(calls("platform_sql_profile"), [{ run_id: await page().evaluate(() => sqlPage.tabs[sqlPage.active].exec.id), confirmed: true }]);
+  assert.strictEqual(await page().evaluate(() => document.activeElement?.classList.contains("sql-platform-profile")), true, "focus stays on the profile");
   assert.deepStrictEqual(await box.locator(".qprofile-stat").allTextContents(), ["Total1.8 s", "Bytes scanned46.0 MB", "Partitions read12 of 340", "SpilledNone"]);
   const rows = await box.locator("tbody tr").allTextContents();
   assert.match(rows[0], /^1TableScan ANALYTICS\.SALES\.ORDERS 62%1,204,11812 of 340 partitions read \(96% pruned\)$/);
@@ -172,13 +180,18 @@ test("a profile the warehouse can't give says why, and Try again reads it again"
   profileAnswer = () => ({ ok: false, platform: "snowflake", error: "Role ANALYST can't read this query's profile. To see it, the role needs MONITOR on ANALYST_WH or must own the query. Ask your Snowflake admin. The results are unaffected." });
   await page().evaluate(() => { sqlPage.tabs[sqlPage.active].platProfile = null; });  // as for another run
   await page().getByRole("tab", { name: /^Profile/ }).click();
+  await page().locator(".sql-platform-profile").getByRole("button", { name: /^Read profile/ }).press("Enter");
   const alert = page().locator(".sql-platform-profile [role=alert]");
   await alert.waitFor();
   assert.match(await alert.textContent(), /^Role ANALYST can't read this query's profile\./);
+  assert.strictEqual(await page().evaluate(() => document.activeElement?.textContent), "Try again", "focus lands on Try again");
+  const said = await page().evaluate(() => document.getElementById("announce")?.textContent || "");
+  assert.ok(!said.includes("Role ANALYST"), "the error is said once, by its alert");
   const before = calls("platform_sql_profile").length;
-  await page().locator(".sql-platform-profile").getByRole("button", { name: "Try again" }).click();
+  await page().locator(".sql-platform-profile").getByRole("button", { name: "Try again" }).press("Enter");
   await page().waitForFunction(() => document.querySelector(".sql-platform-profile [role=alert]"));
   assert.strictEqual(calls("platform_sql_profile").length, before + 1);
+  assert.strictEqual(await page().evaluate(() => document.activeElement?.textContent), "Try again", "focus is kept on a second failure");
   await shot("5b-profile-refused.png");
   profileAnswer = () => ({ ok: true, platform: "snowflake", tiles: [], steps: [], facts: [], source: "x", link: "", link_label: "" });
   await page().getByRole("tab", { name: "Results", exact: true }).click();

@@ -169,12 +169,16 @@ class PlatformSqlMixin:
         conn, _, _ = self._connection(str(connection))  # type: ignore[attr-defined]
         return self._platform_run(str(connection), select_sql(_dialect(conn), parts), bool(confirmed), bool(remembered))
 
-    def platform_sql_profile(self, run_id: str) -> dict[str, Any]:
+    def platform_sql_profile(self, run_id: str, confirmed: bool = False) -> dict[str, Any]:
         """The Profile tab (PB-152, Preview) of a finished run on a Databricks or Snowflake warehouse: its
         steps and totals, read from the warehouse by the run's statement id only now, when the tab opens.
         Snowflake reads it with one more SELECT on the same warehouse (credits, as the run used); Databricks
         from query history, a GET request that uses no compute. Covered by the run's own go-ahead for that
-        warehouse: a run that was never confirmed (or allowed by policy) has no profile to read."""
+        warehouse: a run that was never confirmed (or allowed by policy) has no profile to read.
+
+        On Snowflake that SELECT can resume a suspended warehouse, so unless the profile's policy allows the
+        engine it runs only with ``confirmed`` (the person clicked Read profile, which names the warehouse and
+        the credits); without it the answer is ``needs_confirm`` and nothing is sent."""
         from .engines import platform_profile
         run = self.sql_runs._get(str(run_id))  # type: ignore[attr-defined]
         if run.target != "platform":
@@ -192,7 +196,10 @@ class PlatformSqlMixin:
             # The profile's policy still applies: one that now forbids remote compute reads nothing.
             standing = auth.from_policy(policy, profile, engine.id, target)
             if platform == "snowflake":
-                authorization = standing or auth.confirmed(engine.id, target, "the run this profile belongs to")
+                if not standing and not confirmed:
+                    return redact.walk(out | {"ok": False, "needs_confirm": True,
+                                              "warehouse": str(run.platform.get("warehouse") or "")})
+                authorization = standing or auth.confirmed(engine.id, target, "Read profile on this run")
                 result = platform_profile.snowflake_profile(conn, authorization, statement,
                                                             self._snowflake_client(conn), seconds)  # type: ignore[attr-defined]
             else:

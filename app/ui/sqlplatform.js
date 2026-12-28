@@ -277,15 +277,30 @@ function sqlPlatformProfileView(tab, ex) {
   }
   if (!ex.platform?.statement) return pad("This run has no profile: the warehouse gave it no statement id.");
   const q = tab.platProfile?.run === ex.id ? tab.platProfile : (tab.platProfile = { run: ex.id, data: null, busy: false, error: null });
-  const box = h("div", { class: "qprofile sql-platform-profile" });
+  // Snowflake reads the profile with one more SELECT on the warehouse, which can resume it and uses credits, so
+  // it reads only after Read profile, whose label says so. Databricks reads query history (no compute) at once.
+  const snow = ex.platform.platform === "snowflake";
+  const wh = ex.platform.warehouse || "the warehouse";
+  const box = h("div", { class: "qprofile sql-platform-profile", tabindex: "-1" });
   const redraw = () => box.replaceChildren(...draw().filter(Boolean));
-  const read = () => {
-    q.busy = true; q.error = null; redraw();
-    rpc("platform_sql_profile", { run_id: ex.id }).then((res) => {
+  // Focus moves with what the person clicked (Read profile, Try again): to the box while it reads, so the
+  // status is under focus, then to Try again if it failed, or stays on the box with the profile.
+  const read = (clicked = false) => {
+    q.busy = true; q.error = null; q.ask = false; redraw();
+    if (clicked) box.focus();
+    rpc("platform_sql_profile", { run_id: ex.id, confirmed: snow && clicked }).then((res) => {
       q.busy = false;
-      if (res.ok) q.data = res; else q.error = res.error || "The warehouse didn't give this run's profile.";
-      if (box.isConnected) { redraw(); announce(res.ok ? "Profile read" : q.error); }
-    }, (err) => { q.busy = false; q.error = friendlyError(err).text; if (box.isConnected) redraw(); });
+      if (res.ok) q.data = res;
+      else if (res.needs_confirm) q.ask = true;
+      else q.error = res.error || "The warehouse didn't give this run's profile.";
+      if (!box.isConnected) return;
+      redraw();
+      if (res.ok) announce("Profile read");  // an error is a role=alert of its own: said once
+      if (clicked && (q.error || q.ask)) box.querySelector("button")?.focus();
+    }, (err) => {
+      q.busy = false; q.error = friendlyError(err).text;
+      if (box.isConnected) { redraw(); if (clicked) box.querySelector("button")?.focus(); }
+    });
   };
   const seconds = (s) => (s < 10 ? `${(Math.round(s * 10) / 10).toFixed(1)} s` : `${Math.round(s)} s`);
   const value = (t) => t.text ?? (t.bytes != null ? sizeText(t.bytes) : t.count != null ? t.count.toLocaleString() : t.seconds != null ? seconds(t.seconds) : "");
@@ -293,7 +308,11 @@ function sqlPlatformProfileView(tab, ex) {
     if (q.busy) return [h("p", { class: "muted-text", role: "status" }, "Reading the profile from the warehouse...")];
     if (q.error) {
       return [h("div", { class: "callout sql-platform-profile-warn", role: "alert" }, h("p", {}, q.error)),
-        h("div", {}, btn("Try again", null, read, "tool outline small"))];
+        h("div", {}, btn("Try again", null, () => read(true), "tool outline small"))];
+    }
+    if (q.ask) {
+      return [h("p", {}, `Reading the profile runs one more query on ${wh}. It uses credits, and resumes ${wh} if it's suspended.`),
+        h("div", {}, btn(`Read profile: one more query on ${wh}, uses credits`, null, () => read(true), "tool primary small"))];
     }
     const p = q.data;
     if (!p) return [];
@@ -301,7 +320,7 @@ function sqlPlatformProfileView(tab, ex) {
     const steps = p.steps.length ? [h("h3", {}, "Steps, most time first"), h("div", { class: "out-table-scroll" }, h("table", {},
       h("thead", {}, h("tr", {}, h("th", {}, "#"), h("th", {}, "Operator"), h("th", {}, "Share of time"), h("th", { class: "n" }, "Rows out"), h("th", {}, "Notes"))),
       h("tbody", {}, p.steps.map((s) => h("tr", {}, h("td", {}, String(s.id ?? "")), h("td", { class: "mono" }, s.name),
-        h("td", {}, h("span", { class: "qprofile-bar", style: `width:${Math.max(2, Math.round(s.share * 1.4))}px` }), h("span", { class: "muted-text" }, ` ${s.share}%`)),
+        h("td", {}, h("span", { class: "qprofile-bar", "aria-hidden": "true", style: `width:${Math.max(2, Math.round(s.share * 1.4))}px` }), h("span", { class: "muted-text" }, ` ${s.share}%`)),
         h("td", { class: "n" }, s.rows == null ? "" : s.rows.toLocaleString()), h("td", { class: "muted-text" }, s.note || "")))))),
       p.more_steps ? h("p", { class: "muted-text small" }, "Only the first 200 steps are listed.") : null] : [];
     const facts = p.facts.length ? h("dl", { class: "sql-platform-facts" }, ...p.facts.flatMap((f) => [h("dt", {}, f.label), h("dd", {}, value(f))])) : null;
@@ -309,6 +328,7 @@ function sqlPlatformProfileView(tab, ex) {
       h("div", { class: "qprofile-head" }, h("span", { class: "muted-text small grow" }, p.source),
         p.link ? h("a", { href: "#", onclick: (e) => { e.preventDefault(); openLink(p.link); } }, p.link_label) : null)];
   };
-  if (!q.data && !q.busy && !q.error) read(); else redraw();
+  if (snow && !q.data && !q.busy && !q.error) q.ask = true;
+  if (!q.data && !q.busy && !q.error && !q.ask) read(); else redraw();
   return box;
 }

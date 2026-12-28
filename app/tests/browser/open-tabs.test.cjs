@@ -64,6 +64,7 @@ test("picking a tab opens its item, and opening an open item switches to its tab
   assert.deepStrictEqual(await labels(), ["Home", "Sales", "orders_clean", "nightly_load"], "no second tab");
   await page().keyboard.press("Control+Tab");
   await page().waitForFunction(() => state.notebook?.name === "nightly_load" && state.view === "notebook");
+  await page().waitForFunction(() => document.activeElement?.dataset.tab === "nb:nightly_load", null, { timeout: 5000 });  // focus on the new current tab
   await page().keyboard.press("Control+Tab");
   await page().waitForFunction(() => state.view === "home");
   await page().keyboard.press("Control+Shift+Tab");

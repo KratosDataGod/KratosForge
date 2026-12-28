@@ -112,7 +112,7 @@ function openTabsMenu(anchor) {
   const list = openTabsList();
   const clean = list.filter((t) => !openTabDirty(t));
   showMenu(anchor, [{ info: "Open items" },
-    ...list.map((t) => ({ label: `${t.label}${openTabDirty(t) ? " ●" : ""}`, icon: OPEN_TAB_ICON[t.kind], action: () => openTabGo(t) })),
+    ...list.map((t) => ({ label: `${t.label}${openTabDirty(t) ? ", changes not saved" : ""}`, icon: OPEN_TAB_ICON[t.kind], action: () => openTabGo(t) })),
     ...(clean.length ? [{ label: "Close tabs with no changes", icon: "dismiss", action: () => openTabsCloseClean() }] : [])]);
 }
 
@@ -198,7 +198,9 @@ document.addEventListener("keydown", (e) => {
     const here = openTabHere();
     const at = state.view === "home" ? 0 : Math.max(0, order.findIndex((t) => t && t.key === here?.key));
     const next = order[(at + (e.shiftKey ? -1 : 1) + order.length) % order.length];
-    if (next) openTabGo(next); else go("home");
+    // Focus goes to the new current tab, so a screen reader says where you are.
+    const focusTab = () => document.querySelector('#open-tabs [aria-current="page"]')?.focus();
+    if (next) openTabGo(next).then(focusTab); else { go("home"); focusTab(); }
   } else if (e.key.toLowerCase() === "w" && !e.shiftKey) {
     const here = openTabHere();
     const t = here && openTabsList().find((x) => x.key === here.key);

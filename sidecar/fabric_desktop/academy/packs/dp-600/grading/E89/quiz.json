@@ -1,0 +1,88 @@
+{
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "stem": "What does Query 1 return for By ship date in 2024-02?",
+      "options": [
+        {
+          "id": "a",
+          "text": "270"
+        },
+        {
+          "id": "b",
+          "text": "280"
+        },
+        {
+          "id": "c",
+          "text": "550"
+        },
+        {
+          "id": "d",
+          "text": "390"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Orders 2, 3 and 4 ship in February 2024 (order 2 was placed in January), so ship-date sales are 390.",
+      "source": "https://learn.microsoft.com/dax/userelationship-function-dax"
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "stem": "What does Query 1 return for By ship date in 2024-01?",
+      "options": [
+        {
+          "id": "a",
+          "text": "280"
+        },
+        {
+          "id": "b",
+          "text": "160"
+        },
+        {
+          "id": "c",
+          "text": "550"
+        },
+        {
+          "id": "d",
+          "text": "(blank)"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Only order 1 ships in January; order 2 ships on 2 February.",
+      "source": "https://learn.microsoft.com/dax/userelationship-function-dax"
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "stem": "A colleague deletes the inactive relationship on ShipDate to tidy the model. What happens to Query 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It still works: USERELATIONSHIP creates the relationship it needs"
+        },
+        {
+          "id": "b",
+          "text": "By ship date now equals By order date"
+        },
+        {
+          "id": "c",
+          "text": "It fails: USERELATIONSHIP can only turn on a relationship that exists in the model"
+        },
+        {
+          "id": "d",
+          "text": "By ship date becomes blank but the query runs"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "USERELATIONSHIP names the two columns of an existing relationship; it doesn't create one.",
+      "source": "https://learn.microsoft.com/dax/userelationship-function-dax"
+    }
+  ]
+}

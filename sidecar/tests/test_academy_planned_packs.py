@@ -9,7 +9,7 @@ import shutil
 
 import pytest
 
-from fabric_desktop.academy import guide_check, registry
+from fabric_desktop.academy import exercises, guide_check, registry
 from fabric_desktop.academy_exam_service import AcademyExamMixin
 from fabric_desktop.academy_service import AcademyMixin
 
@@ -49,7 +49,12 @@ def test_each_planned_pack_follows_its_study_guide(pid):
         shape[o["skill"]] = shape.get(o["skill"], 0) + 1
     assert shape == SHAPE[pid]
     assert cert["source"]["snapshot_sha256"] == registry.snapshot(cert)
-    assert all(o["status"] == "planned" and o["exercises"] == [] for o in objs)
+    assert all(o["status"] == "planned" for o in objs)
+    if pid == "dp-600":  # exercises are being authored: every listed id exists and is still a draft
+        drafts = {e["id"]: e["status"] for e in exercises.exercises(pid)}
+        assert all(drafts.get(x) == "draft" for o in objs for x in o["exercises"])
+    else:
+        assert all(o["exercises"] == [] for o in objs)
     assert all(bool(o["gaps"]) == o["fabric_required"] for o in objs)
     assert all(d.startswith("https://learn.microsoft.com/") for o in objs for d in o["docs"])
     assert "estimate" in cert["hours_estimate"]["note"]

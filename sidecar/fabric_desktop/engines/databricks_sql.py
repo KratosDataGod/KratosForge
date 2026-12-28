@@ -467,6 +467,9 @@ class DatabricksSqlSession:
         self._clock = clock
         self._max_seconds = max_seconds
         self._lock = threading.Lock()
+        # Taken around starting a cell and around Cancel, so a Cancel can't land between the cell taking
+        # _lock and clearing _cancelled (it would answer True and then be wiped).
+        self._flag = threading.Lock()
         self._statement = ""
         self._cancelled = False
         self._closed = False
@@ -568,9 +571,10 @@ class DatabricksSqlSession:
         if not statements:
             raise Unsupported("The cell has no SQL to run.")
         self._check_reads(statements)
-        if not self._lock.acquire(blocking=False):
-            raise RuntimeError("A cell is already running in this session. Wait for it, or Cancel it.")
-        self._cancelled = False
+        with self._flag:
+            if not self._lock.acquire(blocking=False):
+                raise RuntimeError("A cell is already running in this session. Wait for it, or Cancel it.")
+            self._cancelled = False
         started = time.perf_counter()
         try:
             reply: dict[str, Any] = {}
@@ -684,9 +688,10 @@ class DatabricksSqlSession:
         return CellResult("ok", outputs, seconds, table.num_rows, self.engine, table=table)
 
     def cancel(self) -> bool:
-        if not self._lock.locked():
-            return False
-        self._cancelled = True
+        with self._flag:
+            if not self._lock.locked():
+                return False
+            self._cancelled = True
         if self._statement:
             try:
                 self._client.cancel(self._statement)

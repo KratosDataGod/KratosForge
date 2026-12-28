@@ -243,6 +243,8 @@ def test_reads_go_through(method, url, kwargs):
     ("GET", "http://api.fabric.microsoft.com/v1/workspaces", {}),
     ("GET", "https://example.com/v1/workspaces", {}),
     ("GET", "https://fabric.microsoft.com.example.com/x", {}),
+    ("GET", "https://evil.example\\.fabric.microsoft.com/v1/workspaces", {}),
+    ("POST", f"https://evil.example\\.api.fabric.microsoft.com/v1/workspaces/{WS}/items/{TARGET_ITEMS[1]['id']}/getDefinition", {}),
 ])
 def test_anything_else_is_refused_before_it_is_sent(method, url, kwargs):
     inner = Recorder()

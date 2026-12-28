@@ -112,8 +112,16 @@ class ReadOnlyFabric:
         self._inner = inner
 
     def request(self, method: str, url: str, **kwargs: Any) -> Any:
+        from .fabric_api import _sent_to
+
         parts = urlsplit(url)
-        verb, host = method.upper(), (parts.hostname or "").lower()
+        try:  # the host urllib3 will connect to: the standard library can read some URLs as another host
+            sent = _sent_to(url)
+        except Exception as exc:  # noqa: BLE001  # silent-ok: a URL requests can't prepare is refused, never sent
+            raise WriteRefused(f"ci check couldn't read the address {url[:200]!r}, so it didn't send it.") from exc
+        verb, host = method.upper(), (sent.host or "").lower().rstrip(".")
+        if host != (parts.hostname or "").lower().rstrip(".") or sent.scheme != parts.scheme:
+            raise WriteRefused(f"ci check only reads from Fabric, so it didn't send {verb} to an address it reads two ways.")
         fabric = parts.scheme == "https" and any(host == d or host.endswith("." + d) for d in _READ_HOSTS)
         extra = any(kwargs.get(k) is not None for k in ("params", "json", "data", "files"))
         if fabric and verb == "GET" and not extra:

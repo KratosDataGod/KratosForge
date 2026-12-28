@@ -212,3 +212,24 @@ def test_nested_decimal_arithmetic_grows_linearly(step, start):
         sizes.append(len(translate(f"SELECT {sql} FROM dbo.t", columns)[0][0]))
     steps = [b - a for a, b in zip(sizes[2:], sizes[3:], strict=False)]
     assert max(steps) <= 2 * min(steps), sizes
+
+
+@pytest.mark.parametrize("step", ["ROUND(CASE WHEN x > 0 THEN {e} ELSE 1.5 END, 1)", "ROUND({e} * 1.5, 1)"],
+                         ids=["round-over-case", "round-in-round"])
+def test_nested_round_grows_linearly(step):
+    # WR-1331: ROUND's overflow check reads a nested value once; it named it three times, so each level tripled
+    columns = {"dbo": {"t": {"x": "INT", "d": "DECIMAL(10,2)"}}}
+    sql, sizes = "d", []
+    for _ in range(6):
+        sql = step.format(e=sql)
+        sizes.append(len(translate(f"SELECT {sql} FROM dbo.t", columns)[0][0]))
+    steps = [b - a for a, b in zip(sizes[1:], sizes[2:], strict=False)]
+    assert max(steps) <= 2 * min(steps), sizes
+
+
+def test_a_nested_round_still_overflows_and_answers(engine):
+    assert str(result(engine, "SELECT ROUND(CASE WHEN id > 0 THEN d ELSE 1.5 END, 1) FROM dbo.t WHERE id = 1")
+               ["rows"][0][0]) == "12.40"
+    with pytest.raises(Exception) as caught:
+        result(engine, "SELECT ROUND(CASE WHEN id > 0 THEN CAST(999.95 AS DECIMAL(5,2)) END, 1) FROM dbo.t")
+    assert str(caught.value).startswith(_OVERFLOW_8115)

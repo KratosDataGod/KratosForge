@@ -61,6 +61,9 @@ _QUOTED = re.compile(r"'(?:[^']|'')*'")
 _COLUMN_CAST = re.compile(r"^Conversion Error: Type (?:U?INT\d+|DECIMAL\(\d+,\d+\)|DOUBLE|FLOAT) with value \S+ "
                           r"can't be cast because the value is out of range for the destination type "
                           r"(?P<kind>INT32|INT64|INT16|UINT8) when casting from source column ")
+# WR-1332: a float past real's range, CAST to REAL (DuckDB's FLOAT), in a column or a constant
+_TO_REAL = re.compile(r"^Conversion Error: Type DOUBLE with value \S+ can't be cast because the value is out of range "
+                      r"for the destination type FLOAT\b")
 _TEXT_TO = re.compile(r"""^Conversion Error: Could not convert string (?P<q>["'])(?P<value>.*)(?P=q) to """
                       r"(?P<kind>INT32|INT64|INT16|UINT8|DECIMAL\(\d+,\d+\)|DOUBLE|FLOAT)"
                       r"(?: when casting from source column \S+)?$")  # WR-738: a column's text too
@@ -202,6 +205,8 @@ def _arithmetic(first: str, sql: str) -> str | None:
         return overflow.format(_ABS_KINDS[found["value"]])
     if found := _COLUMN_CAST.match(first):
         return overflow.format(_INTEGERS[found["kind"]])
+    if _TO_REAL.match(first):
+        return overflow.format("real")
     if found := _TEXT_TO.fullmatch(first):
         kind, value = found["kind"], found["value"]
         if kind in _INTEGERS:

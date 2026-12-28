@@ -2166,6 +2166,11 @@ def _round_keeps_type(node: exp.Round, info: exp.Expression) -> None:
     else:
         return
     message = _OVERFLOW.format(kind=name)
+    if not _small(node.this.this):
+        # WR-1331: a nested value is rounded once, not three times a level (ROUND over a CASE, or a ROUND in a ROUND)
+        _checked(node, f"CASE WHEN kf_value IS NOT NULL AND TRY_CAST(kf_value AS {to}) IS NULL "
+                       f"THEN CAST(error('{message}') AS {to}) ELSE CAST(kf_value AS {to}) END")
+        return
     _fill_in_one(node, f"CASE WHEN (__x) IS NOT NULL AND TRY_CAST((__x) AS {to}) IS NULL "
                        f"THEN CAST(error('{message}') AS {to}) ELSE CAST((__x) AS {to}) END")
 

@@ -2,7 +2,7 @@
 
 This page is for IT and security teams. It covers what to allow so that antivirus, EDR and Windows reputation checks let KratosForge run. AppLocker and App Control for Business (WDAC) are covered in [Enterprise install: Application control](enterprise-install.md#application-control).
 
-> **What has been tested:** only one setup so far. On one PC with Trend Micro Maximum Security (a consumer product), a folder exception alone didn't stop new builds being blocked: Behavior Monitoring refused them for low prevalence ([below](#trend-micro)). Nothing on this page has been tried with Microsoft Defender for Endpoint, CrowdStrike, SentinelOne or Trend Micro Apex One / Vision One yet. Pilot first, in audit or detect-only mode where your product has one.
+> **What has been tested:** only one setup so far. On one PC with Trend Micro Maximum Security (a consumer product), a folder exception alone didn't stop new builds being blocked, because Behavior Monitoring refused them for low prevalence ([below](#trend-micro)). Nothing on this page has been tried with Microsoft Defender for Endpoint, CrowdStrike, SentinelOne or Trend Micro Apex One / Vision One yet. Pilot first, in audit or detect-only mode where your product has one.
 
 ## Why security tools stop it
 
@@ -10,7 +10,7 @@ Until code signing is in place, `kratosforge.exe` and the MSI are **unsigned**. 
 
 - **SmartScreen** says "Windows protected your PC" the first time a downloaded copy starts.
 - **Defender's attack surface reduction (ASR)** rule *Block executable files from running unless they meet a prevalence, age, or trusted list criterion* (`01443614-cd74-433a-b99e-2ecdc07bfc25`) blocks it.
-- **Machine-learning and behaviour engines** in other products may block it, or quarantine it.
+- **Machine-learning and behavior engines** in other products may block it, or quarantine it.
 
 The app also does a few things those engines watch for:
 
@@ -28,7 +28,7 @@ None of this needs administrator rights. Every download is checked against a SHA
 
 ### Allow by signer, once releases are signed
 
-This is the lasting fix. CI signs `kratosforge.exe`, the MSI, and the engine's `.exe`, `.dll` and `.pyd` files with Azure Trusted Signing once the account is set up ([Code signing](https://github.com/KratosDataGod/KratosForge/blob/main/CONTRIBUTING.md#code-signing)). **That isn't in place yet:** the publisher's identity check is still in progress. Once a release is signed:
+This is the lasting fix. CI signs `kratosforge.exe`, the MSI and the engine's `.exe`, `.dll` and `.pyd` files with Azure Trusted Signing once the account is set up ([Code signing](https://github.com/KratosDataGod/KratosForge/blob/main/CONTRIBUTING.md#code-signing)). **That isn't in place yet**, because the publisher's identity check is still in progress. Once a release is signed:
 
 - Allow the publisher shown by `Get-AuthenticodeSignature .\kratosforge.exe` (its `SignerCertificate.Subject`). Check it on the first signed build rather than typing it from this page.
 - The engine's `python.exe` and `pythonw.exe` are signed by the Python Software Foundation. Allow that signer for the engine folder too.
@@ -64,13 +64,13 @@ These are the folders to exclude, or to trust, where your product needs one:
 
 The person using the PC can write to every one of these folders. A path exception there lets them run anything they put in it. Prefer signer or hash rules, and use paths only for scan exclusions where your product keeps the two separate.
 
-**A folder exception may not be enough.** Many products keep scan exclusions apart from their behaviour, machine-learning and reputation engines. For those engines you need a separate approved-program entry, often for the exact file. Check each engine's own exception list in your product.
+**A folder exception may not be enough.** Many products keep scan exclusions apart from their behavior, machine-learning and reputation engines. For those engines you need a separate approved-program entry, often for the exact file. Check each engine's own exception list in your product.
 
 ## Microsoft Defender
 
 | What | What to do |
 | --- | --- |
-| SmartScreen | A downloaded copy carries the Mark of the Web, so the first start asks. A copy deployed by Intune or Configuration Manager doesn't. Signing builds SmartScreen reputation over time; it doesn't remove the prompt at once |
+| SmartScreen | A downloaded copy carries the Mark of the Web, so the first start asks. A copy deployed by Intune or Configuration Manager doesn't. Signing builds SmartScreen reputation over time, but it doesn't remove the prompt at once |
 | ASR prevalence rule (`01443614-cd74-433a-b99e-2ecdc07bfc25`) | Add the exe and engine folders as ASR exclusions for that rule only, or allow the exe's hash with an Allow indicator in Defender for Endpoint. Defender for Endpoint documents the rule's [exclusions](https://learn.microsoft.com/en-us/defender-endpoint/attack-surface-reduction-rules-reference) |
 | Antivirus scan exclusions | Optional, for speed: the engine folder and the local tables under `%LOCALAPPDATA%\FabricDesktop\`. Not needed for the app to start |
 | Controlled folder access | Only if notebooks or local tables are in a protected folder such as Documents. Allow `kratosforge.exe` and the engine's `python.exe` and `pythonw.exe`. The app names Controlled folder access when it refuses a save ([Troubleshooting](troubleshooting.md)) |
@@ -83,13 +83,13 @@ What we saw on one test PC with Trend Micro Maximum Security and a folder except
 
 | Date | Build | How the exe got there | Result |
 | --- | --- | --- | --- |
-| 9 Dec | `7fb0c26` | Built on the PC, copied into the test folder | Started |
-| 21 Dec | `26f4a64` | Downloaded from the release (hash matched) | "Access is denied" at every start |
-| 21 Dec | `97c5950` | Built on the PC | Started from its build folder. **The same file copied into the test folder was refused** |
+| Dec 9 | `7fb0c26` | Built on the PC, copied into the test folder | Started |
+| Dec 21 | `26f4a64` | Downloaded from the release (hash matched) | "Access is denied" at every start |
+| Dec 21 | `97c5950` | Built on the PC | Started from its build folder. **The same file copied into the test folder was refused** |
 
 **Cause, confirmed from Trend Micro's log:** Behavior Monitoring blocked each process start. The log has an `AEGIS` 101/102 `PEM_REPORT` entry for each block, giving low prevalence (`PEM_PREVALENCE` 0 or 1) for that path. The folder exception doesn't reach Behavior Monitoring. The copy that started from its build folder has no entry, with the same SHA-256. The files had no Mark of the Web, and Defender and Code Integrity logged nothing.
 
-The exe was never judged on its content. Trend's behaviour engine refuses a new unsigned program that almost no PC has run, at least when another program has just written it into a new folder. Each new build is such a program. Building the exe straight into the excepted folder, so no other program copies it there, has started cleanly since. That's a workaround for a build PC, not for people who download the app. For them, the fixes are an approved-program entry in Behavior Monitoring for each build, or a signer rule once releases are signed.
+The exe was never judged on its content. Trend's behavior engine refuses a new unsigned program that almost no PC has run, at least when another program has just written it into a new folder. Each new build is such a program. Building the exe straight into the excepted folder, so no other program copies it there, has started cleanly since. That's a workaround for a build PC, not for people who download the app. For them, the fixes are an approved-program entry in Behavior Monitoring for each build, or a signer rule once releases are signed.
 
 For Trend Micro business products (Apex One, Vision One endpoint, Worry-Free), Behavior Monitoring has its own Approved Program List, separate from the scan exclusions. Add `kratosforge.exe` there by full path, with the engine's `python.exe` and `pythonw.exe` (`%LOCALAPPDATA%\FabricDesktop\engine\*\python.exe` and the same for `pythonw.exe`, wildcards allowed). Add a Predictive Machine Learning exception too, where your policy has that engine on. Trend Micro documents [Behavior Monitoring exceptions](https://docs.trendmicro.com/en-us/documentation/article/worry-free-business-security-services-67-server-help-configuring-behavior_001).
 
@@ -101,7 +101,7 @@ For Trend Micro business products (Apex One, Vision One endpoint, Worry-Free), B
    - **Event Viewer > Microsoft > Windows > CodeIntegrity > Operational** (App Control, Smart App Control).
    - **AppLocker > EXE and DLL**.
    - Defender's **Operational** log (ASR, above).
-2. Read the antivirus product's own log for the time of the block. In Trend Micro consumer products, open the main window and go to **Security Report** (or **Logs**), then check **Threats** and **Suspicious programs** or similar. The entry names the feature: real-time scan, behaviour monitoring, machine learning, and so on. A Behavior Monitoring block of a new build reads as an `AEGIS` `PEM_REPORT` entry with low `PEM_PREVALENCE`. Add the exception to **that** feature.
+2. Read the antivirus product's own log for the time of the block. In Trend Micro consumer products, open the main window and go to **Security Report** (or **Logs**), then check **Threats** and **Suspicious programs** or similar. The entry names the feature: real-time scan, behavior monitoring, machine learning, and so on. A Behavior Monitoring block of a new build reads as an `AEGIS` `PEM_REPORT` entry with low `PEM_PREVALENCE`. Add the exception to **that** feature.
 3. Record the file's identity, so an exception can be checked against it. In PowerShell:
 
    ```powershell

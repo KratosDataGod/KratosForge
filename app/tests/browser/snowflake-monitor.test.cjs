@@ -158,7 +158,7 @@ test("2c: after the confirm, each task's last and next run, and a run's error on
   assert.match(cells[1][0], /^Failed /);
   assert.notStrictEqual(cells[1][1], "Not read");
   assert.match(cells[2][0], /^Skipped /);
-  assert.match(await card().locator(".sf-read-note").textContent(), /^Runs of the last 24 hours · read on ANALYST_WH /);
+  assert.match(await card().locator(".sf-read-note").textContent(), /^Runs of the last 24 hours · read on ANALYST_WH today at \d/);
   await card().locator(".sf-tasks tbody tr").nth(1).locator(".sf-run").click();
   const detail = card().locator(".sf-run-detail");
   assert.match(await detail.locator("h3").textContent(), /^LOAD_ORDERS · run at /);

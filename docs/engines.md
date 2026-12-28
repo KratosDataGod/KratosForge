@@ -692,15 +692,15 @@ Monitor > Snowflake has Tasks, Dynamic tables and Loads beside Queries. They onl
 runs, resumes, suspends or refreshes a task or a dynamic table, and no task's or table's SQL is read.
 
 - **Tasks.** Every task your role sees, from `SHOW TASKS`, with its schedule, state and what it runs on
-  (a warehouse, or Serverless). `SHOW` needs no running warehouse. Read run history... reads
+  (a warehouse, or Serverless). `SHOW` needs no running warehouse. **Read run history…** reads
   `TASK_HISTORY` for the last 24 hours with one `SELECT` on the connection's warehouse, so it asks first,
   as query history does. Then Last run shows each task's latest run and Next run its next scheduled one.
   Select a run to see how long it ran and Snowflake's error.
 - **Dynamic tables.** Every dynamic table your role sees, from `SHOW DYNAMIC TABLES`, with its target lag,
-  how far behind it is now, refresh mode and scheduling state. Read refresh history... reads
+  how far behind it is now, refresh mode and scheduling state. **Read refresh history…** reads
   `DYNAMIC_TABLE_REFRESH_HISTORY` the same way. A table whose latest refresh failed says so, with
   Snowflake's error.
-- **Loads.** Name a table as `DATABASE.SCHEMA.TABLE` and pick the last 24 hours or 7 days. Read loads...
+- **Loads.** Name a table as `DATABASE.SCHEMA.TABLE` and pick the last 24 hours or 7 days. **Read loads…**
   reads `COPY_HISTORY` for that table: each file's load time, rows loaded and parsed, errors, status and
   first error.
 - **Text from Snowflake.** Error text has anything that looks like a password or token removed, then is

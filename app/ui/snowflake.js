@@ -74,6 +74,13 @@ function sfWhen(iso) {
   return d.toDateString() === new Date().toDateString() ? `Today ${timeText(d)}` : dateTimeText(d);
 }
 
+// Mid-sentence: "today at 7:33 PM", or "on" a date and time.
+function sfReadAt(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toDateString() === new Date().toDateString() ? `today at ${timeText(d)}` : `on ${dateTimeText(d)}`;
+}
+
 // ---------- Workspaces > Snowflake (SF-004) ----------
 
 async function renderSnowflakeObjects() {
@@ -505,7 +512,7 @@ async function sfMonList(view, force = false) {
   const out = await attempt(() => rpc(view === "tasks" ? "snowflake_tasks" : "snowflake_dynamic_tables", { connection: sfState.connection }),
     view === "tasks" ? "Couldn't read the tasks" : "Couldn't read the dynamic tables");
   if (who !== sfState.who) return;
-  m.lists[view] = out || { ok: false, items: [], error: "Snowflake didn't answer." };
+  m.lists[view] = out || { ok: false, items: [], error: "Snowflake didn't answer. Try Refresh." };
   sfMonDraw();
 }
 
@@ -528,17 +535,17 @@ function sfMonDraw() {
   const notes = {
     tasks: `Tasks come from SHOW TASKS, which needs no running warehouse. Their runs come from TASK_HISTORY, one SELECT on ${wh}, sent only when you ask.`,
     dynamic: `Read with SHOW DYNAMIC TABLES, which needs no running warehouse. Refresh history reads DYNAMIC_TABLE_REFRESH_HISTORY on ${wh}, sent only when you ask.`,
-    loads: `COPY INTO and Snowpipe loads into one table, from COPY_HISTORY: one SELECT on ${wh}, sent only when you ask.`,
+    loads: `COPY INTO and Snowpipe loads into one table, from COPY_HISTORY. It's one SELECT on ${wh}, sent only when you ask.`,
   };
   const head = h("div", { class: "row wrap sf-head" }, h("h2", { class: "grow" }, SF_MON_VIEWS.find(([v]) => v === view)[1]), refresh);
   let main;
   if (view === "loads") main = sfLoadsBody(runs);
   else if (list === null || list === undefined) main = loading(view === "tasks" ? "Reading tasks…" : "Reading dynamic tables…");
-  else if (!list.ok) main = sfStatus("wrn", "Not read", list.error || "Snowflake didn't list them.");
+  else if (!list.ok) main = sfStatus("wrn", "Not read", list.error || "Snowflake didn't list them. Check the connection in Settings > Connections, then Refresh.");
   else main = view === "tasks" ? sfTasksBody(list, runs) : sfDynamicBody(list, runs);
   const error = m.errors[view] ? h("div", { id: `sf-${view}-error` }, sfStatus("wrn", "Not read", m.errors[view])) : null;
   const foot = runs && view !== "loads"
-    ? h("p", { class: "muted-text small sf-read-note" }, `${view === "tasks" ? "Runs" : "Refreshes"} of the last ${runs.hours === 24 ? "24 hours" : `${runs.hours} hours`} · read on ${runs.warehouse} ${sfWhen(runs.read_at)}`) : null;
+    ? h("p", { class: "muted-text small sf-read-note" }, `${view === "tasks" ? "Runs" : "Refreshes"} of the last ${runs.hours === 24 ? "24 hours" : `${runs.hours} hours`} · read on ${runs.warehouse} ${sfReadAt(runs.read_at)}`) : null;
   keepFocus(box, () => box.replaceChildren(h("section", { class: "card pad sf-mon-card", "aria-labelledby": `sf-mon-${view}` }, head,
     h("p", { class: "muted-text small sf-note" }, notes[view]),
     view === "loads" ? sfLoadsPick(readBtn) : null, error, main, foot,
@@ -638,7 +645,7 @@ function sfLoadsBody(runs) {
       h("td", {}, f.rows === null ? "—" : f.parsed !== null && f.parsed !== f.rows ? `${f.rows.toLocaleString()} of ${f.parsed.toLocaleString()}` : f.rows.toLocaleString()),
       h("td", {}, f.errors === null ? "—" : f.errors.toLocaleString()), h("td", {}, sfRunPill(f.status)),
       h("td", {}, f.error ? `${f.error}${f.error_line ? ` (line ${f.error_line})` : ""}` : "")))))),
-  h("p", { class: "muted-text small sf-read-note" }, `${files.length.toLocaleString()} file${files.length === 1 ? "" : "s"} · read on ${runs.warehouse} ${sfWhen(runs.read_at)}`)];
+  h("p", { class: "muted-text small sf-read-note" }, `${files.length.toLocaleString()} file${files.length === 1 ? "" : "s"} · read on ${runs.warehouse} ${sfReadAt(runs.read_at)}`)];
 }
 
 // One history read: asks first (as query history does) unless the profile's policy allows it or "Don't

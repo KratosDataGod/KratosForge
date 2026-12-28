@@ -1,4 +1,4 @@
-// Home's Your workloads card when signed out (WR-547, CPC-018): Home already offers sign-in once, so the
+// Home's Your workloads card when signed out (WR-547): Home already offers sign-in once, so the
 // card never asks again. With nothing to show it leaves Home; with unowned workloads it shows them.
 const { test, after } = require("node:test");
 const assert = require("node:assert");

@@ -568,7 +568,7 @@ function yourWorkloadsCard() {
     if (!box.isConnected) return;
     const rows = data.rows || [];
     const unowned = (data.views || []).find((v) => v.id === "unowned")?.count || 0;
-    // Signed out, Home already offers sign-in once; this card doesn't ask again (WR-547, CPC-018).
+    // Signed out, Home already offers sign-in once; this card doesn't ask again (WR-547).
     // With nothing it can show yet, it leaves Home altogether.
     if (!data.user && !rows.length && !unowned) { box.remove(); return; }
     const counts = {};

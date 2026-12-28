@@ -109,12 +109,16 @@ function sqlLocalExplorerFoot(ref, p, actions) {
   ];
 }
 
-// Above the results: what the engine said about each such file, in its own words (up to three, then a count).
+// Above the results: what the engine said about each such file, in its own words. Past three, the rest
+// fold under "Show all" (a native details, so the keyboard reaches every reason).
 function sqlLocalIssueNotes(issues) {
   if (!issues.length) return [];
-  const shown = issues.slice(0, 3).map((i) => h("div", { class: "callout sql-local-warn", role: "note" },
-    h("b", {}, sqlLocalFile(i.path)), ` ${String(i.problem || "").trim()} Then Refresh. The other files are tables as usual.`));
-  if (issues.length > 3) shown.push(h("p", { class: "muted-text small" }, `${issues.length - 3} more files are marked ! in the Explorer.`));
+  const note = (i) => h("div", { class: "callout sql-local-warn", role: "note" },
+    h("b", {}, sqlLocalFile(i.path)), ` ${String(i.problem || "").trim()} Then Refresh. The other files are tables as usual.`);
+  const shown = issues.slice(0, 3).map(note);
+  if (issues.length > 3) {
+    shown.push(h("details", { class: "sql-local-more" }, h("summary", {}, `Show all: ${issues.length - 3} more files`), issues.slice(3, 50).map(note)));
+  }
   return shown;
 }
 
@@ -141,15 +145,17 @@ function sqlLocalChanges(query) {
 // returns { row, input }; picking a folder checks the folder row.
 function sqlLocalGroup(choice, group) {
   let folder = sqlLocalLastFolder();
-  const path = h("span", { class: "mono small new-sql-path" }, folder);
+  const path = h("span", { class: "mono small new-sql-path", id: "new-sql-path" }, folder);
   const files = choice({ local: "folder", folder: () => folder }, "Files in a folder", "CSV, Parquet, JSON or Delta; each file is a table");
+  files.input.setAttribute("aria-describedby", "new-sql-path");  // the chosen folder is read with the radio
   const choose = btn("Choose folder…", null, async () => {
     const picked = await sqlLocalPickFolder(folder);
     if (!picked) return;
     folder = picked;
     path.textContent = picked;
     files.input.checked = true;
-  }, "tool outline small");
+    announce(`Folder: ${picked}`);
+  }, "tool outline small", { "aria-describedby": "new-sql-path" });
   const scratch = choice({ local: "scratch" }, "Empty scratch database", "Try SQL with no tables yet");
   return group("On this PC · no sign-in", previewTag(), [files.row, h("div", { class: "new-sql-folder" }, choose, path), scratch.row]);
 }

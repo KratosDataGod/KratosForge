@@ -1506,7 +1506,9 @@ function renderQuery() {
   const dialectPick = h("select", { class: "sql-dialect", "aria-label": "SQL dialect",
     title: "The SQL you are writing and the engine it's checked against. It sets highlighting, suggestions, formatting and the compatibility check; only Spark SQL and DuckDB run on this PC.",
     onchange: (e) => { tab.dialect = sqlDialect(e.target.value); saveQueryTabs(); editor.setDialect(tab.dialect); drawActions(); drawCompat(); } },
-  Object.entries(SQL_DIALECTS).map(([id, d]) => h("option", { value: id, selected: id === tab.dialect }, d.label)));
+  // Files on this PC (WR-1094) run DuckDB SQL or Spark SQL only, so only those two are offered there.
+  Object.entries(SQL_DIALECTS).filter(([id]) => !loc || ["duckdb", "spark"].includes(id))
+    .map(([id, d]) => h("option", { value: id, selected: id === tab.dialect }, d.label)));
   const actions = h("div", { class: "sql-actions" });
   // The compatibility check as a chip beside Format SQL (Cleaner KratosForge): the counts at a glance.
   // Its panel beside the editor opens when the chip is pressed, or by itself when the check finds an

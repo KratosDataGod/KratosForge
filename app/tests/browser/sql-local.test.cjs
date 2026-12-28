@@ -75,6 +75,10 @@ test("signed out, the dialog offers files on this PC first, with no sign-in", { 
   assert.strictEqual(calls("local_create_project").length, 0, "nothing is made before Open");
   await dialog().getByRole("button", { name: "Choose folder…" }).click();
   await page().waitForFunction((dir) => document.querySelector(".new-sql-path")?.textContent === dir, DATA);
+  for (const el of [dialog().locator(".new-sql-choice input").first(), dialog().getByRole("button", { name: "Choose folder…" })]) {
+    assert.strictEqual(await el.getAttribute("aria-describedby"), "new-sql-path", "the chosen folder is read with it");
+  }
+  await page().waitForFunction((dir) => document.getElementById("announce")?.textContent === `Folder: ${dir}`, DATA);
   await shot("8a-built-signed-out.png");
 });
 
@@ -96,6 +100,8 @@ test("Open SQL editor makes the folder's project and lists each file as a table,
   assert.match(warn, /^notes\.csv .*Then Refresh\. The other files are tables as usual\.$/);
   assert.match(await page().locator(".sql-local-foot").textContent(),
     /^Reads the files where they are and never changes them\. Tables you create are kept in KratosForge's own folder on this PC, so they're there next time\. Carry it to a lakehouse later by switching Runs on\.$/);
+  assert.deepStrictEqual(await page().locator(".sql-dialect option").allTextContents(), ["Spark SQL (Lakehouse)", "DuckDB (this PC)"],
+    "only the dialects that run here");
   for (const gone of ["Save as table", "Open in notebook", "New notebook"]) {
     assert.strictEqual(await page().getByRole("button", { name: gone, exact: true }).count(), 0, gone);
   }

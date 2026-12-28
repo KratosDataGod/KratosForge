@@ -10,8 +10,9 @@ moves those to a new image on its own schedule, and the move to Ubuntu 26.04 tur
 request's browser tests red at once. ``${{ matrix.<key> }}`` is checked against each value the
 job's matrix gives that key. A job may also choose a self-hosted runner with
 ``${{ <condition> && fromJSON('["self-hosted", ...]') || matrix.<key> }}``; any job that can reach a
-self-hosted runner must hold ``github.event.pull_request.head.repo.full_name == github.repository`` in
-that condition, and never in a pull_request_target workflow, so a fork's code never runs on it.
+self-hosted runner must have ``github.event.pull_request.head.repo.full_name == github.repository`` (or
+``github.event_name != 'pull_request' || ...`` with it) as a top-level ``&&`` term of that condition,
+is never in a pull_request_target workflow, and uses no ``secrets.*`` and no ``environment``.
 
 It also holds the workflows to four supply-chain and token rules:
 - Every action is pinned to a full commit (``owner/repo@<40 hex>``), or is a local ``./`` action or a
@@ -44,7 +45,45 @@ _MATRIX = re.compile(r"^\$\{\{\s*matrix\.([A-Za-z0-9_-]+)\s*\}\}$")
 _CHOICE = re.compile(r"^\$\{\{(?P<cond>.*)&&\s*fromJSON\('(?P<labels>\[[^']*\])'\)\s*\|\|\s*matrix\.(?P<key>[A-Za-z0-9_-]+)\s*\}\}$", re.S)
 # What a self-hosted choice's condition must hold: a pull request's branch is in this repository, so a
 # fork's code (the repository is public) never runs on the maintainer's machine.
+# It must be one of the top-level && terms, alone or as "not a pull request, or the same repository", so
+# no || elsewhere in the condition can step around it.
 _SAME_REPO = "github.event.pull_request.head.repo.full_name == github.repository"
+_GUARDS = {_SAME_REPO, f"github.event_name != 'pull_request' || {_SAME_REPO}"}
+
+
+def _terms(cond: str) -> list[str]:
+    """The top-level && terms of an expression, each without its outer brackets and spacing."""
+    out, depth, quote, start = [], 0, False, 0
+    for i, ch in enumerate(cond):
+        if ch == "'":
+            quote = not quote
+        elif not quote and ch == "(":
+            depth += 1
+        elif not quote and ch == ")":
+            depth -= 1
+        elif not quote and depth == 0 and cond.startswith("&&", i):
+            out.append(cond[start:i])
+            start = i + 2
+    out.append(cond[start:])
+    return [_unwrap(term) for term in out]
+
+
+def _unwrap(term: str) -> str:
+    """The term without spacing and without brackets that wrap all of it: "((a || b))" is "a || b"."""
+    term = " ".join(term.split())
+    while term.startswith("(") and _closing(term) == len(term) - 1:
+        term = " ".join(term[1:-1].split())
+    return term
+
+
+def _closing(text: str) -> int:
+    """Where the bracket that opens ``text`` closes, or -1."""
+    depth = 0
+    for at, ch in enumerate(text):
+        depth += (ch == "(") - (ch == ")")
+        if depth == 0:
+            return at
+    return -1
 _PINNED = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}$")
 _DIGEST = re.compile(r"^docker://[^@\s]+@sha256:[0-9a-f]{64}$")
 # What a ${{ }} inside a script must not name: the event's text (titles, branch names, comments) and
@@ -130,10 +169,14 @@ def problems(path: Path) -> list[str]:
             if labels is None:
                 out.append(f"{where}: runs-on can't be checked; name the image or use ${{{{ matrix.<key> }}}}")
             if labels and "self-hosted" in labels:
-                cond = " ".join(str(job["runs-on"]).split())
-                if target or _SAME_REPO not in cond:
+                choice = _CHOICE.match(job["runs-on"].strip()) if isinstance(job["runs-on"], str) else None
+                if target or not choice or not _GUARDS & set(_terms(choice["cond"])):
                     out.append(f"{where} can run on a self-hosted runner without the same-repository check "
-                               f"({_SAME_REPO}); a fork's pull request must never reach it")
+                               f"({_SAME_REPO}) as a top-level && term; a fork's pull request must never reach it")
+                # The runner is a person's PC: a job there gets no secret and no deployment environment.
+                if "environment" in job or re.search(r"\bsecrets\s*[.\[]", yaml.safe_dump(job)):
+                    out.append(f"{where} can run on a self-hosted runner and uses secrets or an environment; "
+                               "jobs with secrets (release, promote, signing) stay on hosted runners")
             for label in labels or []:
                 if label.endswith("-latest"):
                     out.append(f"{where} runs on {label}, which GitHub moves to new images on its own; "

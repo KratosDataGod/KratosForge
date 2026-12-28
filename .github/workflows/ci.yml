@@ -149,10 +149,10 @@ jobs:
     # missing, keeps every run on the hosted image. See docs/release-management/self-hosted-runner.md.
     runs-on: >-
       ${{ matrix.os == 'windows-latest' && vars.KF_SELF_HOSTED == 'true'
-          && ((github.event_name == 'push' && github.ref == 'refs/heads/main')
-              || (github.event_name == 'pull_request'
-                  && github.event.pull_request.head.repo.full_name == github.repository
-                  && github.event.pull_request.user.login != 'dependabot[bot]'))
+          && (github.event_name == 'push' || github.event_name == 'pull_request')
+          && (github.event_name != 'push' || github.ref == 'refs/heads/main')
+          && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+          && github.actor != 'dependabot[bot]'
           && fromJSON('["self-hosted","Windows","kf-pc"]') || matrix.image }}
     # A hung test would otherwise hold the runner for GitHub's 6-hour default. Each half runs part of
     # the main suite (above). The sqlglot-range and next-DuckDB runs are their own job (sidecar-compat

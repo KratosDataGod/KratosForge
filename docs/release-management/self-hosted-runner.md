@@ -10,6 +10,10 @@ Both halves go to the self-hosted runner (labels `self-hosted`, `Windows`, `kf-p
 - the run is a push to `main`, or a pull request whose branch is in this repository (`head.repo.full_name == github.repository`);
 - the pull request was not opened by Dependabot, whose updates bring in third-party package code.
 
+`check_workflows.py` holds every workflow to this: a job that can reach a self-hosted runner must have the same-repository check as a top-level `&&` term of its runner condition, can't be in a `pull_request_target` workflow, and can't use `secrets.*` or an `environment`. Release, promote, signing and any other job with secrets stay on hosted runners.
+
+**Anyone who can push a branch to this repository, Claude included, can run any code on the PC:** a same-repository pull request can edit `ci.yml` itself. Give push access with that in mind.
+
 A pull request from a fork always runs on the hosted image, and fork workflows also need a maintainer's approval first (**Settings > Actions > General > Approval for running fork pull request workflows from contributors: all outside collaborators**). The repository is public, so this rule is what keeps untrusted code off the PC: don't widen it.
 
 To send everything back to hosted runners, for example while the PC is off, set `KF_SELF_HOSTED` to `false`. A job already waiting for the PC has to be cancelled and re-run after that.
@@ -22,6 +26,9 @@ The runner takes one job at a time, so the two halves of one run go one after th
 - Windows service `actions.runner.KratosDataGod-KratosForge.kf-pc`, running as the local account `kf-runner`, a member of Users only, not Administrators. Its password was random and is kept only by the service.
 - `C:\actions-runner` grants rights to SYSTEM, Administrators, the maintainer and `kf-runner` only.
 - Python 3.12 is installed once into the runner's tool cache (`_work\_tool\Python\3.12.10`), because `setup-python`'s Windows installer needs administrator rights that `kf-runner` doesn't have. To move to a newer 3.12, run the `setup.ps1` from the matching [python-versions](https://github.com/actions/python-versions/releases) package as an administrator with `RUNNER_TOOL_CACHE` set to that folder, then grant `kf-runner` full control of it.
+- Before every job, `C:\actions-runner\hooks\pre-job.ps1` (set as `ACTIONS_RUNNER_HOOK_JOB_STARTED` in `C:\actions-runner\.env`) empties the runner's temp folder and `kf-runner`'s own temp folder, so nothing one job leaves there carries over.
+- What `kf-runner` can't touch: it has no rights on `C:\Users\<maintainer>` (sign-in caches such as `AppData\Local\FabricDesktop`, `.azure`, `.ssh`, Git Credential Manager), and a deny entry stops it writing `C:\kf-test` and the other top-level folders that Windows leaves writable by every signed-in user (`C:\Claude`, `C:\localhost`, `C:\OneDriveTemp`, `C:\NiceHash`, `C:\AMD`, `C:\MSI`, `C:\Intel`, `C:\CUE5`, `C:\ESD`, `C:\TMRescueDisk`, `C:\.cache`). The folders on the machine `PATH` are read-only to it. A probe run as `kf-runner` (`C:\actions-runner\_dl\probe.ps1`, results in `probe.txt` beside it) checks this; run it again after installing anything into a new folder under `C:\`.
+- The workspace is reused between jobs, so a job could leave something behind for `kf-runner` to start later. Now and then, check for scheduled tasks and Run keys that belong to `kf-runner` (`Get-ScheduledTask | Where-Object { $_.Principal.UserId -match 'kf-runner' }`, and `HKEY_USERS\<kf-runner SID>\Software\Microsoft\Windows\CurrentVersion\Run`). Re-registering the runner with `--ephemeral` (one job, then a fresh registration) would remove this risk; it isn't done yet.
 - `C:\actions-runner\.path` puts Git Bash (`C:\Program Files\Git\bin`) ahead of the machine `PATH`, so `shell: bash` steps don't pick up WSL's `bash.exe`.
 
 The repository belongs to a user account, so it has no runner groups: a runner registered on the repository already serves this repository only.

@@ -28,6 +28,8 @@ CLAIMS: list[Claim] = [
 
 # (page, expression) -> why it isn't run here
 ILLUSTRATIVE: dict[tuple[str, str], str] = {
+    ("local-data.md", "SYSDATETIME()"):
+        "the clock's type, not a value: test_tsql_clock checks its seven digits (WR-744)",
     ("engines.md", "current_catalog()"):
         "a Databricks SQL cell's answer; tests/test_databricks_session_functions.py runs it in one",
     ("engines.md", "REGEXP_COUNT('one two', '\\\\b')"):

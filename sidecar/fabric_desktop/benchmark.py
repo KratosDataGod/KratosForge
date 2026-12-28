@@ -22,6 +22,7 @@ data and queries but are not audited TPC-H results.
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -881,6 +882,96 @@ queries = list(range(1, 23))
         _code(_SAVE),
     ]
     return {DATA_NOTEBOOK: data, BENCHMARK_NOTEBOOK: bench}
+
+
+def _parameters(source: str) -> dict[str, Any] | None:
+    """A parameter cell's values by name, or None when it is anything but assignments of plain literals."""
+    import ast
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return None
+    values: dict[str, Any] = {}
+    for stmt in tree.body:
+        if not (isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name)):
+            return None
+        v = stmt.value
+        if (isinstance(v, ast.Call) and isinstance(v.func, ast.Name) and v.func.id == "list" and len(v.args) == 1
+                and not v.keywords and isinstance(v.args[0], ast.Call) and isinstance(v.args[0].func, ast.Name)
+                and v.args[0].func.id == "range" and not v.args[0].keywords and 1 <= len(v.args[0].args) <= 2
+                and all(isinstance(a, ast.Constant) and type(a.value) is int for a in v.args[0].args)):
+            bounds: list[int] = [a.value for a in v.args[0].args  # list(range(1, 23))
+                                 if isinstance(a, ast.Constant) and isinstance(a.value, int)]
+            if len(bounds) == 2 and bounds[1] - bounds[0] > 1000 or len(bounds) == 1 and bounds[0] > 1000:
+                return None
+            values[stmt.targets[0].id] = list(range(*bounds))
+            continue
+        try:
+            values[stmt.targets[0].id] = ast.literal_eval(v)
+        except (ValueError, TypeError, SyntaxError, RecursionError, MemoryError):
+            return None
+    return values
+
+
+def _same_kind(value: Any, default: Any) -> bool:
+    if isinstance(default, bool) or isinstance(value, bool):
+        return type(value) is type(default)
+    if isinstance(default, (int, float)):
+        return isinstance(value, (int, float))
+    if isinstance(default, list):
+        return isinstance(value, list) and all(_same_kind(v, default[0]) for v in value) if default else value == []
+    return type(value) is type(default)
+
+
+def is_benchmark(name: str, cells: list[dict[str, Any]]) -> bool:
+    """Whether ``cells`` are the benchmark notebook ``name`` as KratosForge writes it, with only its parameter
+    values changed: every code cell's code the same, in order (Markdown may differ), and the parameter cell
+    assigning the same names plain values of the same kind, its tables a subset of TABLES and its queries
+    among the 22. Side by side writes real tables, so it runs only these (PB-076)."""
+    want = [c for c in notebooks().get(name, []) if c["type"] == "code"]
+    have = [c for c in cells if isinstance(c, dict) and c.get("type") != "markdown"]
+    if not want or len(have) != len(want):
+        return False
+    for w, c in zip(want, have, strict=True):
+        source = str(c.get("source") or "").strip("\n")
+        if c.get("type") != "code":
+            return False
+        if "parameters" not in ((w.get("meta") or {}).get("tags") or []):
+            if source.strip() != w["source"].strip():
+                return False
+            continue
+        values, defaults = _parameters(source), _parameters(w["source"])
+        if values is None or defaults is None or set(values) != set(defaults):
+            return False
+        if not all(_same_kind(values[k], defaults[k]) for k in defaults) or not parameters_ok(values):
+            return False
+    return True
+
+
+# Where a benchmark's tables go: a schema (or, in a lakehouse without schemas, a table-name prefix) whose name
+# starts with tpch for the data and bench for the answers, so a run never writes over tables like dbo.orders.
+_SCHEMA_PREFIX = {"schema": "tpch", "output_schema": "bench"}
+MAX_SCALE_FACTOR = 100
+
+
+def parameters_ok(values: dict[str, Any]) -> bool:
+    """Whether a benchmark's parameter values (from its cell or the Parameters bar) keep it to the benchmark's
+    own tables and size: schemas named tpch... and bench..., tables among TABLES, queries among the 22, a scale
+    factor above 0 and at most MAX_SCALE_FACTOR, and a positive batch size."""
+    for key, prefix in _SCHEMA_PREFIX.items():
+        if key in values and not (isinstance(values[key], str)
+                                  and re.fullmatch(rf"{prefix}[A-Za-z0-9_]{{0,60}}", values[key], re.IGNORECASE)):
+            return False
+    if "TABLES" in values and not (isinstance(values["TABLES"], list) and set(values["TABLES"]) <= set(TABLES)):
+        return False
+    if "queries" in values and not (isinstance(values["queries"], list)
+                                    and all(type(q) is int and 1 <= q <= 22 for q in values["queries"])):
+        return False
+    sf = values.get("scale_factor", 1)
+    if isinstance(sf, bool) or not isinstance(sf, (int, float)) or not 0 < sf <= MAX_SCALE_FACTOR:
+        return False
+    rows = values.get("batch_rows", 1)
+    return type(rows) is int and rows > 0
 
 
 def write(folder: str | Path) -> list[Path]:

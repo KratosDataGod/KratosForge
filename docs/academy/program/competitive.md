@@ -1,9 +1,9 @@
-# Competitive capability matrix
+# Learning options capability matrix
 
-This compares KratosForge Academy with how other learning options **publicly describe themselves** on
+This sets KratosForge Academy beside how other learning options **publicly describe themselves** on
 their own sites, as of 2026-12. It is for product decisions, not marketing. Nothing here copies their
-content, questions, artwork or course design, and nothing here claims we are better today where the
-backlog still has the work. Each provider's offer changes; re-check before quoting any row outside
+content, questions, artwork or course design, and nothing here claims Academy already does what the
+backlog still has to build. Each provider's offer changes; re-check before quoting any row outside
 this page.
 
 ## What each kind of option is good at
@@ -19,17 +19,17 @@ this page.
 | Interactive coding platforms | Instant test-based feedback, hidden test cases, difficulty ladders, timed challenges | Puzzles rather than enterprise scenarios |
 | Boot camps | Projects, mentors, cohort accountability | Cost, schedule |
 
-## Where KratosForge should be meaningfully better
+## Where KratosForge Academy adds the most
 
 | Capability | Typical today | KratosForge target | Status |
 | --- | --- | --- | --- |
-| Hands-on without cloud cost | Hosted sandboxes or a paid trial | Real local engines on the learner's own PC, offline, no capacity | **Have** for DP-700 (offline audit 2026-11-26) |
-| Honesty about fidelity | Rarely stated | Every activity labelled native, compatible, simulated, external app, cloud, or knowledge | **Have** for DP-700 classes; extend to five categories |
+| Hands-on practice on your own PC | Hosted sandboxes or a paid trial | Real local engines on the learner's own PC, offline, no capacity | **Have** for DP-700 (offline audit 2026-11-26) |
+| Honesty about fidelity | Rarely stated | Every activity labeled native, compatible, simulated, external app, cloud, or knowledge | **Have** for DP-700 classes; extend to five categories |
 | Practical evidence by objective | Completion and quiz scores | Validators on real outputs, hidden tests, partial credit, objective-level evidence | **Have** engine; publish content |
 | Troubleshooting practice | Rare | Broken environments, Challenge Arena, Boss Battles | 16 troubleshoot exercises; Arena **missing** |
 | Readiness that resists memorization | Practice-test percentage | Six separate measures, practical and retention weighted, never a pass probability | **Have** measures; add spaced review and question-exposure limits |
 | Personal plan to a date | Fixed course order | Deterministic plan from diagnostic, evidence, hours and exam date, recalculated as you go | **Missing** |
-| Retention | Usually none | Spaced review, confidence ratings, recognise-vs-do tracking | **Missing** |
+| Retention | Usually none | Spaced review, confidence ratings, tracking of recognizing and doing | **Missing** |
 | Integrated with real work | Separate site | Learning from the same editors, notebooks and pipelines people use every day | Partly (exercise workspace); learn-while-you-work **missing** |
 | Professional progression | Badges | Ranks, classes, skill trees fed by evidence | **Have**; feed Academy evidence in |
 | Portfolio | Certificates | Exported capstone projects without answer keys | **Missing** |
@@ -37,9 +37,9 @@ this page.
 | Cross-certification reuse | Each course repeats basics | Shared competencies counted once across paths | Registry link **missing** |
 | Content updates without a release | Online only | Signed, versioned training packages | **Missing** |
 
-## What we should not compete on
+## What we leave to others
 
-- Video production volume. Short text, diagrams and hands-on beat hours of video for this audience.
+- Video production volume. Short text, diagrams and hands-on practice suit this audience better than hours of video.
 - Official status. Microsoft Learn is the authority on objectives; we link to it and never imitate its
   exam interface or claim to predict exam results.
-- Hosted cloud labs. Our advantage is that the learner's own PC is the lab.
+- Hosted cloud labs. Academy's strength is that the learner's own PC is the lab.

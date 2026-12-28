@@ -20,6 +20,7 @@ from .dataops_service import DataOpsMixin
 from .fabric_api import FabricClient
 from .jsonfile import read_object, write_json
 from .meta import Engine, OneLakeStore, Project
+from .meta import lineage_push
 from .meta.store import META_LAKEHOUSE
 from .meta_service import MetaMixin
 from .central.service import PlatformMixin
@@ -29,6 +30,8 @@ _FROM_CONFIG = ("meta_project", "teams_webhook")
 
 
 class Runtime(PlatformMixin, MetaMixin, CloudMixin, DataOpsMixin):
+    lineage_audit: Any = None  # the agent's AuditLog, for each run's lineage_send line (Agent sets it)
+
     def __init__(self, config: AgentConfig, credential: Credential | None = None):
         self.config = config
         self.root = config.home / "data"
@@ -141,6 +144,9 @@ class Runtime(PlatformMixin, MetaMixin, CloudMixin, DataOpsMixin):
         except Exception as exc:  # noqa: BLE001 - maintenance is a follow-up; the tables are written
             for r in out:
                 r.setdefault("maintenance_message", f"{type(exc).__name__}: {exc}")
+        # Off until the environment sets openlineage_url, and only to a host agent.toml lists; recorded in
+        # the agent's audit trail (WR-450).
+        lineage_push.send(project, env, store, out, agent_hosts=self.config.lineage_hosts, audit=self.lineage_audit)
         return out
 
     def check(self) -> dict[str, Any]:

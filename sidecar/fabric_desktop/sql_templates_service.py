@@ -228,10 +228,7 @@ class SqlTemplatesMixin:
 
     def sql_template_delete(self, place: str, name: str) -> dict[str, Any]:
         path = self._template_file(place, name)
-        try:
-            path.unlink()
-        except FileNotFoundError:
-            pass
+        jsonfile.unlink(path)
         return {"place": place, "name": name, "deleted": True}
 
     def sql_template_export(self, place: str, name: str) -> dict[str, Any]:

@@ -213,6 +213,75 @@ def test_no_block_ships_untested(block_id):
                 assert row["status"] != "verified", "no cloud run has been recorded"
 
 
+@pytest.mark.parametrize("block_id", BLOCK_IDS)
+def test_every_block_says_how_it_carries_to_each_platform(block_id):
+    p = fb.portability(block_id)
+    assert set(p) == set(fb.PLATFORMS)
+    for plat, slot in p.items():
+        assert slot["runtimes"], f"{block_id} has no {plat} runtime"
+        assert set(slot["engines"]) == set(fb.get(block_id).templates), f"{block_id} {plat} misses an engine"
+        assert all(r["platform"] == plat for r in slot["runtimes"])
+        if plat != "this_pc":
+            assert slot["status"] != "verified", "no cloud run has been recorded"
+    assert p["this_pc"]["status"] == "verified"
+
+
+def test_platform_status_is_its_best_runtime():
+    p = fb.portability("incremental.watermark_filter")
+    assert p["this_pc"]["engines"] == {"polars": "verified", "duckdb": "verified", "pyspark": "verified"}
+    assert p["snowflake"]["engines"] == {"polars": "unverified", "duckdb": "unverified", "pyspark": "unverified"}
+    rows = {r["runtime"]: r for r in p["snowflake"]["runtimes"]}
+    assert set(rows) == {"snowflake_python", "snowflake_spark"}
+    assert "time zone" in rows["snowflake_spark"]["note"]  # the expected difference is still shown
+
+
+@pytest.mark.parametrize("block_id", BLOCK_IDS)
+def test_no_cloud_status_beats_unverified_without_a_recorded_run(block_id):
+    b = fb.get(block_id)
+    recorded = fb._verification().get(f"{b.id}@{b.version}", {})
+    for engine, rows in fb.compatibility(block_id).items():
+        for rt, row in rows.items():
+            if fb.RUNTIMES[rt]["cloud"] and rt not in recorded.get(engine, {}):
+                assert row["status"] in ("unverified", "unsupported"), (block_id, engine, rt)
+
+
+def test_a_stated_difference_shows_as_partial_once_a_run_is_recorded(monkeypatch):
+    b = fb.get("incremental.watermark_filter")
+    run = {"status": "verified", "tests": 1, "engine_version": "Spark", "date": "2026-12-19"}
+    monkeypatch.setattr(fb, "_verification", lambda: {f"{b.id}@{b.version}": {"pyspark": {"fabric_spark": run}}})
+    row = fb.compatibility(b.id)["pyspark"]["fabric_spark"]
+    assert row["status"] == "partial" and "time zone" in row["note"]
+
+
+def test_unlisted_runtimes_show_as_unverified_not_missing():
+    for engine, rows in fb.compatibility("quality.unique_key").items():
+        want = {rt for rt, r in fb.RUNTIMES.items() if engine in r["engine"].split("|")}
+        assert set(rows) == want
+        assert all(rows[rt]["status"] == "unverified" for rt in rows if fb.RUNTIMES[rt]["cloud"])
+
+
+def test_matrix_has_one_row_per_block_and_every_platform():
+    rows = fb.matrix()
+    assert [r["id"] for r in rows] == [b["id"] for b in fb.catalog()]
+    for r in rows:
+        assert all(r[plat] in fb.STATUSES for plat in fb.PLATFORMS)
+
+
+def test_blocks_matrix_cli(capsys):
+    from fabric_desktop import cli
+
+    def run(*argv):
+        with pytest.raises(SystemExit) as e:
+            cli.main(["blocks", "matrix", *argv])
+        assert e.value.code == 0
+        return capsys.readouterr().out
+
+    out = run()
+    assert "Snowflake" in out and "Databricks" in out and "Microsoft Fabric" in out
+    assert len(json.loads(run("--json"))) == len(BLOCK_IDS)
+    assert set(json.loads(run("quality.unique_key"))) == set(fb.PLATFORMS)
+
+
 def test_record_merges_and_drops_red_runs():
     green = {"block": "b.x", "version": "1.0.0", "engine": "polars", "runtime": "local_polars", "tests": 2,
              "engine_version": "polars 9", "failures": {}}
@@ -292,6 +361,37 @@ def test_list_search_favorite_and_damaged(tmp_path):
     library.set_favorite(tmp_path, a["id"], True)
     assert [x["name"] for x in library.list_assets(tmp_path, favorites=True)] == ["Customer key"]
     assert library.list_assets(tmp_path / "missing") == []
+
+
+def test_one_listing_reads_a_bounded_amount(tmp_path, monkeypatch):
+    for n in range(3):
+        library.save(tmp_path, _asset(f"Key {n}"))
+    sizes = sorted(p.stat().st_size for p in tmp_path.glob("*.json"))
+    monkeypatch.setattr(library, "MAX_LIST_BYTES", sizes[0] + sizes[1])
+    listed = library.list_assets(tmp_path)
+    assert len(listed) == 3 and sum(1 for a in listed if a.get("unread")) == 1
+    assert len(library.list_assets(tmp_path, "key")) == 2
+
+
+def test_cli_library_names_unread_files(tmp_path, monkeypatch, capsys):
+    from fabric_desktop import cli
+    for n in range(2):
+        library.save(tmp_path, _asset(f"Key {n}"))
+    monkeypatch.setattr(library, "MAX_LIST_BYTES", min(p.stat().st_size for p in tmp_path.glob("*.json")))
+    with pytest.raises(SystemExit) as e:
+        cli.main(["blocks", "library", str(tmp_path)])
+    assert e.value.code == 0
+    out = capsys.readouterr().out
+    assert "not read (listing size limit)" in out and "vNone" not in out
+
+
+def test_an_oversized_file_costs_no_budget(tmp_path, monkeypatch):
+    kept = library.save(tmp_path, _asset("Key"))
+    with open(tmp_path / ("0" * 32 + ".json"), "wb") as f:  # sorts first; sparse, so cheap to make
+        f.truncate(library.MAX_FILE + 1)
+    monkeypatch.setattr(library, "MAX_LIST_BYTES", library.MAX_FILE)
+    listed = {a["id"]: a for a in library.list_assets(tmp_path)}
+    assert listed["0" * 32].get("damaged") and listed[kept["id"]]["name"] == "Key"
 
 
 def test_ids_cant_reach_other_folders(tmp_path):

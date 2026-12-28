@@ -206,7 +206,8 @@ def test_databricks_sql_path_has_the_untyped_fixes() -> None:
 
     from fabric_desktop.engines.local_sql import _databricks
     query = "SELECT array_contains(array(1, NULL), 2), array_position(array(1), 5), size(CAST(NULL AS ARRAY<INT>))"
-    assert duckdb.connect().execute(sql.duckdb_sql(_databricks(query)[-1])).fetchone() == (None, 0, -1)
+    # size of NULL is NULL in Databricks SQL, where ANSI mode is on (WR-372)
+    assert duckdb.connect().execute(sql.duckdb_sql(_databricks(query)[-1])).fetchone() == (None, 0, None)
 
 
 # LATERAL VIEW names holding a double quote stay one name each: nothing in them runs as SQL.

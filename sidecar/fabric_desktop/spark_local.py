@@ -36,8 +36,8 @@ from duckdb.experimental.spark.sql.session import SparkSession
 
 from . import free_memory, lakehouse, spark_api, spark_compat, spark_infer, sql as _sql, spark_replace_where, sql_dialects
 from .delta_dml import _LEADING_COMMENTS as delta_dml_comments
-from .duckdb_rows import keep_try_cast
-from . import spark_hash, spark_time_zone
+from .duckdb_rows import duckdb_major, keep_try_cast
+from . import spark_connection, spark_hash, spark_time_zone
 from .spark_complex import spark_complex_types
 from .spark_decimals import spark_decimal_types
 from .spark_branch_types import spark_branch_types
@@ -593,13 +593,43 @@ _SET_TIME_ZONE = re.compile(r"\s*SET\s+TIME\s+ZONE\s+(?P<zone>'[^']*'|\"[^\"]*\"
 _SPARK_RESET = re.compile(r"\s*RESET(?:\s+(?P<key>spark\.[\w.]+))?\s*;?\s*", re.I)
 # ALTER TABLE t SET or UNSET TBLPROPERTIES, at the start of any statement in the call (WR-666). Refused by name: a
 # table's properties aren't changed from notebook code here, and its retention is set where Optimize keeps it.
-_TBLPROPERTIES = re.compile(r"(?:^|;)\s*ALTER\s+TABLE\s+(?P<table>(?:`[^`]*`|[^\s`;])+)\s+(?P<verb>SET|UNSET)\s+"
-                            r"TBLPROPERTIES\b", re.I)
+_TBLPROPERTIES = re.compile(r"(?:^|;)\s*ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?P<table>(?:`[^`]*`|[^\s`;])+)\s+"
+                            r"(?P<verb>SET|UNSET)\s+TBLPROPERTIES\b", re.I)
+
+
+def _without_comments(query: str) -> str:
+    """``query`` with each -- and /* */ comment outside quotes made a blank, read once from start to end. In a
+    string a backslash and the character after it are one (\\' doesn't end it)."""
+    out, i, n, quote = [], 0, len(query), ""
+    while i < n:
+        c = query[i]
+        if quote:
+            step = 2 if c == "\\" and quote != "`" else 1  # \' inside a string is a quote it holds, as Spark reads it
+            out.append(query[i:i + step])
+            quote = "" if c == quote else quote
+            i += step
+        elif c in "'\"`":
+            out.append(c)
+            quote = c
+            i += 1
+        elif query.startswith("--", i):
+            end = query.find("\n", i)
+            out.append(" ")
+            i = n if end < 0 else end
+        elif query.startswith("/*", i):
+            end = query.find("*/", i + 2)
+            out.append(" ")
+            i = n if end < 0 else end + 2
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out)
 
 
 def _tblproperties_refusal(query: str) -> str | None:
-    """Why ``query`` isn't run when one of its statements changes a table's properties, else None."""
-    m = _TBLPROPERTIES.search(query)
+    """Why ``query`` isn't run when one of its statements changes a table's properties, else None. A comment
+    anywhere in the statement (ALTER /* c */ TABLE) or IF EXISTS doesn't hide it."""
+    m = _TBLPROPERTIES.search(query) or _TBLPROPERTIES.search(_without_comments(query))  # either one refuses
     if m is None:
         return None
     return (f"ALTER TABLE {m['table']} {m['verb'].upper()} TBLPROPERTIES isn't run from notebook code on this PC, "
@@ -1428,6 +1458,9 @@ class LocalSparkSession(SparkSession):
 
     def __init__(self) -> None:
         super().__init__(SparkContext("local"))
+        if duckdb_major() >= 2:  # a result spark.conn.execute() left part read no longer blocks the session (WR-932)
+            self.conn = spark_connection.SessionConnection(self.conn)  # type: ignore[assignment]
+            spark_connection.install_settled_relations(DataFrame)  # for the whole process; a no-op without a wrapper
         self.conn.execute("SET TimeZone = 'UTC'")  # like Fabric's Spark sessions, not this PC's zone
         keep_try_cast(self.conn)
         spark_hash.register(self.conn)  # sha2 at 224, 384 and 512 bits
@@ -1980,17 +2013,31 @@ def _nan(value: Any) -> bool:
     return isinstance(value, float) and value != value
 
 
+def _naive_stamp(value: Any, kind: Any) -> bool:
+    """A datetime with no time zone in a TimestampType field, which DuckDB 1.x's duckdb.Value can't make a TIMESTAMP
+    WITH TIME ZONE of: createDataFrame([(datetime(...),)], "ts timestamp") stopped with "Could not convert
+    'datetime' to type TIMESTAMP WITH TIME ZONE" (WR-1150). Spark reads it in the session's time zone."""
+    return isinstance(value, datetime.datetime) and value.tzinfo is None and type(kind).__name__ == "TimestampType"
+
+
 def _keeping_nan(combine: Any) -> Any:
     """DuckDB 1.x's createDataFrame with a schema makes each value a duckdb.Value of the field's type,
     which turns a float NaN into NULL (DuckDB 2.0 keeps it). A NaN field is passed as the float itself
     instead, and the frame is cast to the schema's types afterwards, so Spark's NaN stays NaN. (A NaN
-    inside an array or struct still becomes NULL on DuckDB 1.x: its parameters do the same.)"""
+    inside an array or struct still becomes NULL on DuckDB 1.x: its parameters do the same.) A datetime with
+    no time zone in a timestamp field is passed as it is too (_naive_stamp), and the cast reads it in the
+    connection's time zone, as DuckDB 2.0 does."""
     def combined(data: Any, schema: Any) -> list[Any]:
         rows = list(data)
         values = combine(rows, schema)
-        if not any(isinstance(row, (list, tuple)) and any(_nan(v) for v in row) for row in rows):
+        kinds = [field.dataType for field in schema]
+
+        def raw(value: Any, kind: Any) -> bool:
+            return _nan(value) or _naive_stamp(value, kind)
+        if not any(isinstance(row, (list, tuple)) and any(raw(v, k) for v, k in zip(row, kinds, strict=False))
+                   for row in rows):
             return values
-        return [[raw if _nan(raw) else made for raw, made in zip(row, made_row, strict=False)]
+        return [[value if raw(value, kind) else made for value, made, kind in zip(row, made_row, kinds, strict=False)]
                 if isinstance(row, (list, tuple)) else made_row for row, made_row in zip(rows, values, strict=True)]
     return combined
 

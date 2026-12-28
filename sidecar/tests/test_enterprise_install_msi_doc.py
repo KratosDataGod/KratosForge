@@ -58,6 +58,15 @@ def test_a_preview_msi_that_never_matches_its_checksum_opens_an_issue_on_main():
     assert "gh issue create" in job and "gh issue comment" in job
 
 
+def test_a_passing_lifecycle_check_ends_the_step_with_0():
+    # A skipped Preview download (gh release download failed: a TLS timeout to api.github.com) left gh's
+    # exit code in $LASTEXITCODE, and the step failed after printing that every check passed.
+    script = (ROOT / "app" / "installer" / "test-msi-lifecycle.ps1").read_text(encoding="utf-8")
+    lines = [line for line in script.splitlines() if line.strip() and not line.lstrip().startswith("#")]
+    assert lines[-2:] == ['"The MSI install lifecycle checks passed."', "exit 0"]
+    assert 'try { $preview = Get-Preview } catch { Skip-Preview' in script  # the skip is caught, not thrown on
+
+
 def test_the_support_bundle_section_lists_what_the_bundle_holds():
     page = section("## What the support bundle collects".lstrip("#"))
     listed = set(re.findall(r"^\| `([\w.-]+)` \|", page, re.M))

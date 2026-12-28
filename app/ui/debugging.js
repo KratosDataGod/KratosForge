@@ -324,10 +324,15 @@ function dbgWatch(nb, d, expr) {
   const v = d.values[expr];
   const paused = d.paused.has(expr);
   const drop = async () => {
+    const at = d.watches.indexOf(expr);
     if (await dbgSave(nb, { watches: d.watches.filter((w) => w !== expr) })) {
       delete d.values[expr];
       d.paused.delete(expr);
       dbgPaint();
+      // The pane is drawn afresh: focus goes to the next watch's Remove (the last one's, or the box when
+      // none is left), not to the page, so watches can be removed one after another from the keyboard.
+      const left = document.querySelectorAll(".varpane .dbg-watch-head button");
+      (left[Math.min(at, left.length - 1)] || document.querySelector(".varpane .dbg-add"))?.focus();
     }
   };
   const remove = btn("", "dismiss", drop, "tool small", { "aria-label": `Remove watch ${expr}`, title: "Remove this watch" });
@@ -345,8 +350,11 @@ function dbgWatch(nb, d, expr) {
 
 function dbgHistory(d) {
   if (!d.history.length) return h("div", { class: "muted-text dbg-empty" }, "Run a cell to see what it adds, changes and removes.");
-  const row = (cls, sign, r) => h("div", { class: cls, title: cls === "del" ? null : "Click to display it in a new cell",
-    onclick: cls === "del" ? null : () => insertCell(`display(${r.name})`) },
+  // A row for a name still there displays it in a new cell, from the keyboard too (Enter or Space).
+  const show = (r) => () => insertCell(`display(${r.name})`);
+  const keys = (r) => (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); show(r)(); } };
+  const row = (cls, sign, r) => h("div", cls === "del" ? { class: cls }
+    : { class: cls, title: "Click to display it in a new cell", role: "button", tabindex: "0", onclick: show(r), onkeydown: keys(r) },
   `${sign} ${r.name}  ${r.type || ""}  ${r.size || ""}${r.was ? `  (was ${r.was})` : ""}${cls === "del" ? "  removed" : ""}`);
   return h("div", { class: "dbg-history" }, d.history.map((e) => h("div", { class: "dbg-run" },
     h("b", {}, `Cell ${e.n} · ${e.at || ""} · ${typeof e.seconds === "number" ? `${e.seconds.toFixed(1)} s` : ""}${e.status && e.status !== "ok" ? ` · ${e.status}` : ""}`),
@@ -533,6 +541,7 @@ function dbgStartArgs(cell, debug) {
   cell.dbgRan = cell.source;  // what the kernel pauses in, if the cell is edited while it runs
   cell.dbgEditedAt = "";
   cell.dbgSent = null;
+  cell.dbgQueued = null;
   return { ...(lines.length ? { breakpoints: lines } : {}), ...(debug ? { step: true } : {}) };
 }
 
@@ -552,6 +561,7 @@ function dbgSnapshot(cell, snap) {
   else if (cell.dbgSent && (now.seq != null && cell.dbgFrom != null ? now.seq !== cell.dbgFrom
     : cell.dbgSent === "sent" || cell.dbgGap)) {
     cell.dbgSent = null;
+    cell.dbgQueued = null;  // a key waiting on that command was for the pause it left
     fresh = true;
   }
   cell.paused = now;
@@ -606,14 +616,25 @@ function dbgPausedCell() {
   return state.notebook?.cells.find((c) => c.paused) || null;
 }
 
-// One command at a time: a key pressed again, or held, while a step or Evaluate is on its way does
-// nothing, so it can't step past lines not yet shown or hit a pause that has ended.
+// One command at a time: a key pressed again, or held, while a step is on its way does nothing, so
+// it can't step past lines not yet shown or hit a pause that has ended. A step or Continue pressed
+// while an Evaluate is on its way waits for it instead (a poll can show the Evaluate's result
+// before its own answer comes): it goes once that answer is in, if the cell is still at the pause
+// the key was pressed at. One key waits at most; more are dropped. An Evaluate that answers
+// pending (still running) or not at all drops the waiting key too.
 async function dbgCommand(action, expression) {
   const cell = dbgPausedCell();
-  if (!cell || cell.dbgSent) return null;
+  if (!cell) return null;
+  if (cell.dbgSent) {
+    if (cell.dbgAction === "eval" && action !== "eval" && !cell.dbgQueued) {
+      cell.dbgQueued = { action, from: cell.paused.seq ?? null };
+    }
+    return null;
+  }
   // In a Debug from here run, the last way out of a pause decides how the next cell starts.
   if (state.notebook.dbgRun && action !== "eval") state.notebook.dbgRun.mode = action;
   cell.dbgSent = "waiting";
+  cell.dbgAction = action;
   cell.dbgGap = false;
   const from = cell.dbgFrom = cell.paused.seq ?? null;
   const n = cell.dbgCommands = (cell.dbgCommands || 0) + 1;
@@ -623,6 +644,13 @@ async function dbgCommand(action, expression) {
   if (cell.dbgSent === "waiting" && cell.dbgCommands === n) {
     const moved = from != null && cell.paused && cell.paused.seq !== from;
     cell.dbgSent = res && action !== "eval" && cell.status === "running" && !moved ? "sent" : null;
+  }
+  if (cell.dbgCommands === n && cell.dbgQueued) {
+    const next = cell.dbgQueued;
+    cell.dbgQueued = null;
+    if (res && !res.pending && !cell.dbgSent && dbgPausedCell() === cell && (cell.paused.seq ?? null) === next.from) {
+      dbgCommand(next.action);
+    }
   }
   return res;
 }
@@ -750,6 +778,10 @@ registerShortcuts("Notebook debugger", [
 document.addEventListener("keydown", (e) => {
   const action = dbgKeyAction(e);
   if (!action || state.view !== "notebook" || !dbgPausedCell()) return;
+  // Not behind a dialog or the command bar: the key belongs to what's open, not to the paused cell.
+  // (app.js's F5 handler skips them the same way.)
+  if (document.getElementById("dialog-root")?.childElementCount || document.getElementById("palette")
+    || e.target?.closest?.('[aria-modal="true"]')) return;
   e.preventDefault();
   dbgCommand(action);
 });

@@ -8,6 +8,11 @@
 //!   for the same profile hung. The wait for its environment now happens off the main thread, with a
 //!   time limit ([`wait_for`]).
 //!
+//! - wry creating the view's controller, which it waits for on the main thread with no limit. That
+//!   wait can't be cut short safely, so [`Watch`] notices it instead. After [`CREATE_LIMIT`], it asks
+//!   the person to keep waiting or to close the app, since a stuck main thread can't do anything else
+//!   (WR-692).
+//!
 //! The marker covers what is left. It is written before a Fabric view starts and removed once every
 //! Fabric view has closed. If the app ends any other way (frozen, then ended in Task Manager), the next
 //! start finds it ([`take_at_start`]). The page that the app reopens on then doesn't start the view by
@@ -48,6 +53,69 @@ pub enum NoAnswer {
     Late(String),
     /// The answer was an error, or the sender went away.
     Failed(String),
+}
+
+/// How long wry may take to create a Fabric view's controller before the person is asked (WR-692).
+/// Generous, because WebView2's first start on a slow or virtual PC can take a while.
+pub const CREATE_LIMIT: Duration = Duration::from_secs(60);
+
+/// What the person chose when a start ran past its limit.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Stuck {
+    /// Keep waiting, for another limit.
+    Wait,
+    /// Close the app.
+    Close,
+}
+
+/// Watches something that runs on another thread and can't be stopped (wry creating a controller).
+/// If it is still running after `limit`, `ask` is called on the watch's own thread. On Wait, the watch
+/// waits another `limit`. On Close, `close` is called, but only if it is still running by then: a start
+/// that finished while the person read the question isn't closed. [`Watch::done`] ends the watch.
+pub struct Watch {
+    state: std::sync::Arc<(Mutex<bool>, Condvar)>,
+}
+
+impl Watch {
+    pub fn start(
+        limit: Duration,
+        ask: impl Fn() -> Stuck + Send + 'static,
+        close: impl FnOnce() + Send + 'static,
+    ) -> Watch {
+        let state = std::sync::Arc::new((Mutex::new(false), Condvar::new()));
+        let watched = state.clone();
+        std::thread::spawn(move || {
+            let (lock, cvar) = &*watched;
+            loop {
+                let done = lock.lock().unwrap();
+                let (done, _) = cvar.wait_timeout_while(done, limit, |d| !*d).unwrap();
+                if *done {
+                    return;
+                }
+                drop(done);
+                if ask() == Stuck::Close {
+                    if !*lock.lock().unwrap() {
+                        close();
+                    }
+                    return;
+                }
+            }
+        });
+        Watch { state }
+    }
+
+    /// What it watched has finished.
+    pub fn done(&self) {
+        let (lock, cvar) = &*self.state;
+        *lock.lock().unwrap() = true;
+        cvar.notify_all();
+    }
+}
+
+impl Drop for Watch {
+    fn drop(&mut self) {
+        self.done();
+    }
 }
 
 /// How long the main window waits for its page to save before it closes (WR-829).
@@ -229,6 +297,72 @@ mod tests {
         gate.page_ready();
         assert_eq!(gate.requested(), OnClose::AskPage);
         assert!(!gate.wait(Duration::from_millis(10)), "an old ready doesn't count for a new close");
+    }
+
+    fn counted() -> (std::sync::Arc<std::sync::atomic::AtomicUsize>, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+        (Default::default(), Default::default())
+    }
+
+    #[test]
+    fn a_start_that_finishes_in_time_asks_nothing() {
+        let (asked, closed) = counted();
+        let (a, c) = (asked.clone(), closed.clone());
+        let watch = Watch::start(Duration::from_millis(200), move || { a.fetch_add(1, Ordering::SeqCst); Stuck::Wait },
+                                 move || { c.fetch_add(1, Ordering::SeqCst); });
+        watch.done();
+        std::thread::sleep(Duration::from_millis(400));
+        assert_eq!((asked.load(Ordering::SeqCst), closed.load(Ordering::SeqCst)), (0, 0));
+    }
+
+    #[test]
+    fn a_stuck_start_asks_again_after_wait_and_closes_on_close() {
+        let (asked, closed) = counted();
+        let (a, c) = (asked.clone(), closed.clone());
+        let _watch = Watch::start(Duration::from_millis(30), move || {
+            // Wait the first time, Close the second.
+            if a.fetch_add(1, Ordering::SeqCst) == 0 { Stuck::Wait } else { Stuck::Close }
+        }, move || { c.fetch_add(1, Ordering::SeqCst); });
+        let until = std::time::Instant::now() + Duration::from_secs(10);
+        while closed.load(Ordering::SeqCst) == 0 && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!((asked.load(Ordering::SeqCst), closed.load(Ordering::SeqCst)), (2, 1));
+    }
+
+    #[test]
+    fn a_start_that_finishes_while_the_question_is_open_is_not_closed() {
+        let (asked, closed) = counted();
+        let watch = std::sync::Arc::new(std::sync::Mutex::new(None::<Watch>));
+        let (a, c, w) = (asked.clone(), closed.clone(), watch.clone());
+        let started = Watch::start(Duration::from_millis(30), move || {
+            a.fetch_add(1, Ordering::SeqCst);
+            // The view starts while the person reads the question, then they choose Close.
+            if let Some(w) = w.lock().unwrap().as_ref() { w.done(); }
+            Stuck::Close
+        }, move || { c.fetch_add(1, Ordering::SeqCst); });
+        *watch.lock().unwrap() = Some(started);
+        let until = std::time::Instant::now() + Duration::from_secs(10);
+        while asked.load(Ordering::SeqCst) == 0 && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(asked.load(Ordering::SeqCst), 1);
+        assert_eq!(closed.load(Ordering::SeqCst), 0, "a view that has started isn't closed");
+    }
+
+    #[test]
+    fn dropping_the_watch_ends_it() {
+        let (asked, closed) = counted();
+        let (a, c) = (asked.clone(), closed.clone());
+        drop(Watch::start(Duration::from_millis(30), move || { a.fetch_add(1, Ordering::SeqCst); Stuck::Close },
+                          move || { c.fetch_add(1, Ordering::SeqCst); }));
+        std::thread::sleep(Duration::from_millis(150));
+        assert_eq!((asked.load(Ordering::SeqCst), closed.load(Ordering::SeqCst)), (0, 0));
+    }
+
+    #[test]
+    fn the_controller_limit_allows_a_slow_first_start() {
+        assert!((45..=180).contains(&CREATE_LIMIT.as_secs()));
     }
 
     #[test]

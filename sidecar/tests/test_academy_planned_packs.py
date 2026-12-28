@@ -50,9 +50,9 @@ def test_each_planned_pack_follows_its_study_guide(pid):
     assert shape == SHAPE[pid]
     assert cert["source"]["snapshot_sha256"] == registry.snapshot(cert)
     assert all(o["status"] == "planned" for o in objs)
-    if pid == "dp-600":   # being built: every listed exercise exists and is still a draft (WR-886)
-        listed = {e for o in objs for e in o["exercises"]}
-        assert listed and all(exercises.get(pid, e)["status"] == "draft" for e in listed)
+    if pid == "dp-600":  # exercises are being authored: every listed id exists and is still a draft
+        drafts = {e["id"]: e["status"] for e in exercises.exercises(pid)}
+        assert all(drafts.get(x) == "draft" for o in objs for x in o["exercises"])
     else:
         assert all(o["exercises"] == [] for o in objs)
     assert all(bool(o["gaps"]) == o["fabric_required"] for o in objs)

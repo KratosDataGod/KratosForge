@@ -1,6 +1,6 @@
-# Side by side: this PC vs Fabric
+# Side by side: this PC and Fabric
 
-Side by side runs the TPC-H benchmark notebooks on your PC and in Fabric, one after the other, and shows how long each took and whether both wrote the same results. Use it to show what running locally saves.
+Side by side runs the TPC-H benchmark notebooks on your PC and in Fabric, one after the other, and shows how long each took and whether both wrote the same results. Use it to see how the same work runs in each place before you choose where to run it.
 
 !!! note "Your own notebooks use Prove"
     Side by side used to run any notebook, which wrote its real tables twice, once on each side. It now runs only the TPC-H benchmark notebooks (**TPC-H data** and **TPC-H benchmark**), whose tables are the benchmark's own, and the button shows only on them. To check one of your notebooks on this PC against Fabric, use [Prove this notebook](prove/how-proofs-work.md). Both runs read the same table versions and write to a sandbox, and the result shows the time and cost of each side too. Past side by side runs stay listed in the notebook's Recent runs.
@@ -26,7 +26,9 @@ Run all goes through three steps, shown in a panel above the cells:
 2. **Run in Fabric.** The notebook is published to its workspace (the same as **Publish to OneLake**) and started with Fabric's job scheduler, as **Run in Fabric** does. It shows in **Monitor** and in Fabric's Monitoring hub. The published copy gets two extra cells, one first and one last, that time the notebook's own cells inside Fabric. They aren't added to your notebook on this PC, and the next ordinary publish removes them.
 3. **Check the outputs.** Every table either run wrote is compared.
 
-Before a notebook that writes tables runs, KratosForge lists the tables it writes (read from the code) and asks you to confirm, because both runs replace what's in them. If a cell does something reading the code can't follow (`exec`, `%run`, `import *`), it says so and asks too. **Use Prove instead** runs both sides from the same table versions with their writes kept in a sandbox, so your tables don't change; see [Prove this notebook](notebooks.md#prove-this-notebook-preview).
+Before a notebook that writes tables runs, KratosForge lists the tables it writes (read from the code) and asks you to confirm, because both runs replace what's in them. If a cell does something reading the code can't follow (`exec`, `%run`, `import *`), or writes a table whose name the code works out when it runs, it says so and asks too. For the TPC-H notebooks the list is every table their parameters name, with the Parameters bar's values: the eight `tpch` tables for **TPC-H data**, and one `bench.qNN` answer table per query for **TPC-H benchmark** (`bench_q01` and so on in a lakehouse without schemas).
+
+When the lakehouse's workspace, or the workspace the notebook publishes to, is marked Prod (a metadata project on this PC names it as its Prod environment), you type the workspace's name once, after the tables, and that one name allows both runs, on this PC and in Fabric. Without it nothing runs. If the lakehouse and the publish workspace are two different Prod workspaces, side by side can't run. Publish to one that isn't Prod, or use Prove. **Use Prove instead** runs both sides from the same table versions with their writes kept in a sandbox, so your tables don't change; see [Prove this notebook](notebooks.md#prove-this-notebook-preview).
 
 The runs go one after the other, not at the same moment, so they never write the same table at once. You can leave the page: the bell tells you when the comparison is ready, and the last comparison shows again when you reopen the notebook. **Cancel** stops whichever run is going.
 

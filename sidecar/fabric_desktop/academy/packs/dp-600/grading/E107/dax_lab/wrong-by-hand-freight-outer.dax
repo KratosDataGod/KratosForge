@@ -1,0 +1,2 @@
+EVALUATE
+ROW ( "Sales", CALCULATE ( [Sales Amount], 'Date'[YearMonth] = "2025-01" ) * 1.25 + 100 )

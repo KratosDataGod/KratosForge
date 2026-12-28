@@ -9,7 +9,7 @@ import pytest
 from deltalake import DeltaTable, write_deltalake
 from deltalake.exceptions import TableNotFoundError
 
-from fabric_desktop import delta_dml, delta_profile, lakehouse, onelake
+from fabric_desktop import delta_dml, delta_history, delta_profile, lakehouse, onelake
 from fabric_desktop import publish as publish_mod
 from fabric_desktop.proof_runtime import ProofTableMissing
 from fabric_desktop.publish import WriteTokenExpired
@@ -168,7 +168,7 @@ def test_restore_needs_a_point_and_goes_to_a_time(lake, allowed):
     uri = _two_versions(lake)
     with pytest.raises(ValueError, match="RESTORE needs TO VERSION AS OF n or TO TIMESTAMP AS OF"):
         lakehouse.maintain_table("dbo.m", "restore")
-    first = DeltaTable(uri).history()[-1]["timestamp"]
+    first = delta_history.history(DeltaTable(uri))[-1]["timestamp"]
     at = dt.datetime.fromtimestamp(first / 1000, dt.timezone.utc)
     out = lakehouse.maintain_table("dbo.m", "restore", timestamp=at)
     assert out.delta_version == 2

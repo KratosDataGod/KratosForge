@@ -99,6 +99,11 @@ CLAIMS: list[Claim] = [
         note="the page escapes | for its table, and writes the array as ['', 'b', '', 'b']"),
     Claim("sql-compatibility.md", "REGEXP_LIKE('a' + CHAR(10) + 'b', '^b$', 'm')", "local-tsql",
           query="SELECT CASE WHEN REGEXP_LIKE('a' + CHAR(10) + 'b', '^b$', 'm') THEN 1 ELSE 0 END = 1"),
+    # WR-747: ABS of a smallint is an int; GREATEST converts to the highest precedence (Learn's example A)
+    _ts("ABS(CAST(-32768 AS SMALLINT))"),
+    _ts("GREATEST('6.62', 3.1415, N'7')"),
+    # WR-748: % of a decimal (a float is refused by name)
+    _ts("5.5 % 2"),
     # CASE, coalesce and UNION result types (WR-259)
     _nb("coalesce(1.0D, 'x')"),
     _nb("coalesce(1L, 2.5)", typeof=True),
@@ -136,6 +141,11 @@ CLAIMS: list[Claim] = [
         query="SELECT CAST(DATETIME2FROMPARTS(2011, 8, 15, 14, 23, 44, 50, 2) AS varchar(30))"),
     _ts("SMALLDATETIMEFROMPARTS(2010, 12, 31, 23, 59)",
         query="SELECT CAST(SMALLDATETIMEFROMPARTS(2010, 12, 31, 23, 59) AS varchar(30))"),
+    # WR-744: DATETIMEFROMPARTS, and YEAR of a time
+    _ts("DATETIMEFROMPARTS(2010, 12, 31, 23, 59, 59, 0)",
+        query="SELECT CONVERT(varchar(30), DATETIMEFROMPARTS(2010, 12, 31, 23, 59, 59, 0), 121)"),
+    _ts("YEAR(CAST('12:00' AS time))"),
+    _ts("YEAR(0)"),
     # WR-741: ISDATE as a warehouse reads dates (us_english, mdy)
     _ts("ISDATE('04/15/2008')"),
     _ts("ISDATE('15/04/2008')"),
@@ -271,9 +281,13 @@ CLAIMS: list[Claim] = [
 
 # (page, expression) -> why it isn't run here
 ILLUSTRATIVE: dict[tuple[str, str], str] = {
+    (P, "GROUPING(x)"): "a rule, not a value: test_tsql_grouping_values checks it on rolled-up rows (WR-746)",
+    (P, "GROUPING_ID(a, b)"): "a formula, not a value: test_tsql_grouping_values checks 1, 2 and 3 (WR-746)",
     (P, "SELECT *"): "a fragment: a view made with SELECT *, not a statement",
     (P, "SELECT 2147483647 + 1"): "an error example: it stops with Msg 8115 (test_tsql_arithmetic_errors)",
     (P, "regexp_replace('aaa', 'a*', 'X')"): "Spark's answer; this PC refuses that pattern by name (WR-257)",
+    (P, "coalesce(int_column, '3000000000')"): "names a column: test_databricks_text_branch_types runs it as "
+    "COALESCE(CAST(NULL AS INT), '3000000000'), Spark's bigint 3000000000 (WR-933)",
 }
 
 # Inline `SELECT ...` statements run as written (see Statement)

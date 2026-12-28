@@ -1382,7 +1382,7 @@ function replayHelpers() {
   const src = fs.readFileSync(path.join(ui, "replay.js"), "utf8");
   const code = src.slice(0, src.indexOf("// ---------- the button and the dialog ----------"));
   const ctx = {};
-  vm.runInNewContext(`${code}; Object.assign(this, { replayCells, replayInputLines, replayEnvironmentLine });`, ctx);
+  vm.runInNewContext(`${code}; Object.assign(this, { replayCells, replayInputLines, replayEnvironmentLine, replaySetupError });`, ctx);
   return ctx;
 }
 
@@ -1409,6 +1409,32 @@ test("the replay dialog lists inputs and the environment plainly", () => {
   assert.strictEqual(replayEnvironmentLine({ python: "3.11.9", packages: { polars: "1.9.0" },
     kernel: { process: true, limits: { cell_seconds: 3600, memory_bytes: null } } }),
   "Python 3.11.9, polars 1.9.0, kernel in its own process, 60 min cell limit");
+});
+
+test("signed out, Home's summary line doesn't ask to sign in again under the status strip (WR-1184)", () => {
+  const app = fs.readFileSync(path.join(ui, "app.js"), "utf8");
+  const fn = app.match(/state\.homeSummary = \(\) => \{[\s\S]*?\n    \};/)[0];
+  assert.match(fn, /!state\.user \? \(ready \? "Notebooks run on this PC either way" : "Fabric isn't checked until you sign in"\)/);
+  assert.doesNotMatch(fn, /Sign in so/);
+  assert.match(fn, /\.filter\(Boolean\)\.join\(" · "\) \+ "\."/);
+  assert.match(app, /ready \? null : signInCallout\(\)/);
+});
+
+test("Save replay bundle isn't offered when a cell couldn't run for a setup reason (WR-1185)", () => {
+  const { replaySetupError } = replayHelpers();
+  const err = (ename, evalue = "") => ({ outputs: [{ type: "text", text: "partial" }, { type: "error", ename, evalue }] });
+  for (const cell of [err("RuntimeError", "No lakehouse is attached. Use Add data items to attach one."),
+    err("Kernel error", "The engine stopped answering"), err("KernelStopped", "Stopped. The engine was ended."),
+    err("SignInRequired", "expired"), err("RuntimeError", "Sign in first: tokens come from your Fabric sign-in."),
+    err("RuntimeError", "KratosForge isn't signed in to Fabric, or the sign-in has expired."), err("RunsInFabric", "x")]) {
+    assert.strictEqual(replaySetupError(cell), true, cell.outputs[1].evalue || cell.outputs[1].ename);
+  }
+  // The cell's own code failing, or hitting a Settings limit, still offers it.
+  for (const cell of [err("ZeroDivisionError", "division by zero"), err("AnalysisException", "Table not found: dbo.x"),
+    err("KernelStopped", "Stopped: this cell used more than the memory limit set in Settings."), err("TimeLimit", "Stopped"), { outputs: [] }, {}]) {
+    assert.strictEqual(replaySetupError(cell), false, JSON.stringify(cell));
+  }
+  assert.match(fs.readFileSync(path.join(ui, "replay.js"), "utf8"), /nbWhere\(nb\)\.fabric \|\| replaySetupError\(cell\)\) return null/);
 });
 
 test("Save replay bundle is a Preview feature, offered only under a cell that failed on this PC", () => {
@@ -1459,6 +1485,90 @@ test("sign-in errors say what happened, and a cancelled sign-in says nothing (UX
   assert.deepStrictEqual({ ...ctx.friendlyError("SignInCancelled: cancelled: The sign-in window was closed before signing in.") }, { text: "", details: "", cancelled: true });
   const app = fs.readFileSync(path.join(ui, "app.js"), "utf8");
   assert.match(app, /!f\.text\.startsWith\(label\)/);  // never "Sign-in failed: Sign-in failed:"
+});
+
+// WR-537: the engine's own sentences, as server.py sends them ("ClassName: message"), reach the person
+// without the class name. A Python crash still gets the bug-report sentence, and a write that may or may
+// not have happened keeps its "check first" text instead of the network pattern's "try again".
+test("engine errors written for people show their own text, and an unsure write says to check first (WR-537)", () => {
+  const src = fs.readFileSync(path.join(ui, "activity.js"), "utf8");
+  const ctx = {};
+  vm.runInNewContext(`${src.match(/function friendlyError\([\s\S]*?\n}\n/)[0]}; this.friendlyError = friendlyError;`, ctx);
+  const say = (raw) => ctx.friendlyError(raw).text;
+  const inside = "Something went wrong inside the app. The details below help with a bug report.";
+  const offline = "Couldn't reach Fabric. Check the internet connection and try again.";
+  // The engine's text, as fabric_api, onelake, the Databricks and Snowflake clients and others write it.
+  const passed = {
+    FabricError: "POST /workspaces/x/notebooks failed with 409 ItemDisplayNameAlreadyInUse: Requested display name is already in use. Pick a name that isn't used in this workspace yet. Request id 0f6e1c2a-1111.",
+    OneLakeBadReply: "OneLake didn't list Files/raw because its answer wasn't one Fabric Desktop by KratosBI can read, so nothing from it was used. Try again in a minute.",
+    FileTooBig: "Files/big.parquet is over 200 MB, so it wasn't downloaded.",
+    DatabricksError: "The warehouse closed the statement before its result was read. Run the cell again.",
+    DatabricksAuthError: "The secret must be a reference (env:NAME or credman:TARGET).",
+    TokenRefused: "Databricks refused this sign-in earlier, so it isn't sent again. Sign in again.",
+    SnowflakeError: "Snowflake's answer has more than 1000 partitions, so none of it was kept. Narrow the list with a prefix and try again.",
+    Unsupported: "This notebook's engine has no open session. Pick its engine again.",
+    SessionClosed: "This Fabric Spark session was closed. Start the engine again to run cells.",
+    SignInRequired: "Your organization's sign-in rules ask for a step only a person can take. Open KratosForge and sign in, then try again.",
+    LeaseBusy: "dbo.sales is being written by another writer, so nothing was written. Run it again once that write has finished",
+    ProdConfirmNeeded: "MERGE on dbo.sales changes Sales Prod, a Prod workspace. Type its name to run this cell once.",
+    RemoteNotAuthorized: "Creating a job needs your confirm in the app, and a profile's policy can't give it. Confirm it, then try again. Nothing was sent.",
+    FrameGone: "This result is no longer held by the kernel (it restarted, or newer results replaced it). Run the cell again.",
+    BackupError: "No backup was saved: app.db was being written to for more than 5 seconds. Try again in a moment, or close KratosForge and stop the agent first.",
+    SyncError: "That's a Git folder: it changes through Git, so it's read only here.",
+    BundleError: "Pick the folder that holds databricks.yml.",
+    CliError: "The Rayfin CLI is already running for this app. Wait for it to finish.",
+    ProviderError: "Add a model connection in App Studio first.",
+    SpendLimitError: "This month's spend limit for the model connection is reached. Raise it in App Studio, or wait for next month.",
+    CredentialError: "Passwords are kept in Windows Credential Manager, so they can only be saved on Windows.",
+    WriteFailed: "dbo.sales wasn't written because an earlier write to the same table failed.",
+    RerunNeeded: "This result was cleaned up, so it can't be pinned. Run the query again.",
+    FileProblem: "This looks like an Excel workbook. Export the data as CSV instead.",
+  };
+  for (const [name, message] of Object.entries(passed)) {
+    const out = ctx.friendlyError(`${name}: ${message}`);
+    assert.strictEqual(out.text, message, name);
+    assert.strictEqual(out.details, `${name}: ${message}`, name);
+  }
+  // onelake._onelake_error raises a plain requests.HTTPError: its own words pass, requests' "for url" text doesn't.
+  assert.strictEqual(say("HTTPError: OneLake didn't list Files/raw (409: PathConflict). Refresh, then try again: something else changed it at the same time."),
+    "OneLake didn't list Files/raw (409: PathConflict). Refresh, then try again: something else changed it at the same time.");
+  assert.doesNotMatch(say("HTTPError: 500 Server Error: Internal Server Error for url: https://example.invalid/x"), /^HTTPError|for url/);
+  // A crash inside the app keeps the bug-report sentence.
+  for (const raw of ["TypeError: unsupported operand type(s) for +: 'int' and 'str'", "AttributeError: 'NoneType' object has no attribute 'get'",
+    "IndexError: list index out of range", "ZeroDivisionError: division by zero", "AssertionError: unreachable: the last page always returns",
+    "NameError: name 'x' is not defined", "ImportError: cannot import name 'y'", "UnboundLocalError: cannot access local variable 'z'"]) {
+    assert.strictEqual(say(raw), inside, raw);
+  }
+  // A Fabric write whose answer was lost (fabric_api._unsure), with and without server.py's network hint in front.
+  const unsure = "POST /workspaces/w/items: the connection dropped before Fabric answered (ReadTimeout). Fabric may or may not have done it: check in Fabric before trying again, so it isn't done twice.";
+  assert.strictEqual(say(`WriteOutcomeUnknown: ${unsure}`), unsure);
+  assert.strictEqual(say(`The server didn't answer in time. If your network uses a proxy, check that it allows this address and that the proxy Windows is set to (or HTTPS_PROXY) is right. (WriteOutcomeUnknown: ${unsure})`), unsure);
+  // A write that got a 408 or 5xx (fabric_api._error with _UNSURE): "RequestTimeout" mustn't make it "try again".
+  const timedOut = "POST /workspaces/x/items failed with 408 RequestTimeout: The request timed out. Fabric may or may not have done it: check in Fabric before trying again, so it isn't done twice.";
+  assert.strictEqual(say(`FabricError: ${timedOut}`), timedOut);
+  // A Databricks statement that may have started, and the dropped uploads and commits (onelake, publish).
+  const started = "Couldn't reach adb-1.azuredatabricks.net: ReadTimeout. The statement may have started on the warehouse, so it wasn't sent again: check Databricks' query history before you run the cell again.";
+  assert.strictEqual(say(`DatabricksError: ${started}`), started);
+  const dropped = "Uploading Files/a.csv to OneLake: the connection dropped just as the new file was being put in place, so Files/a.csv may have its old content or its new one. Upload it again once you're connected. That replaces the file, and never makes a second copy.";
+  assert.strictEqual(say(`The server didn't answer in time. If your network uses a proxy, check that it allows this address and that the proxy Windows is set to (or HTTPS_PROXY) is right. (UploadDropped: ${dropped})`), dropped);
+  const commit = "Writing dbo.sales: the connection to OneLake dropped while the commit was being written, so it may or may not have gone in. Look at the table's history before writing it again, so an append isn't in the table twice.";
+  assert.strictEqual(say(`CommitOutcomeUnknown: ${commit}`), commit);
+  // Databricks' and Snowflake's errors keep their own words, even with a network or sign-in word in them:
+  // the Fabric patterns would say "Couldn't reach Fabric" or "Your sign-in expired" about the wrong platform.
+  const dbx = "Couldn't reach adb-1.azuredatabricks.net: ConnectionError. Check the connection and the workspace URL, then try again.";
+  assert.strictEqual(say(`DatabricksError: ${dbx}`), dbx);
+  assert.strictEqual(say(`This PC couldn't reach the server. If it's offline, connect and try again. (DatabricksError: ${dbx})`), dbx);
+  const sfx = "Snowflake answered 401 Unauthorized for acme-xy123: the key pair was refused. Check the user's public key in Snowflake, then try again.";
+  assert.strictEqual(say(`SnowflakeError: ${sfx}`), sfx);
+  const dbxAuth = "Databricks answered 403 Forbidden: this token can't use the SQL warehouse. Ask a workspace admin for CAN USE on it.";
+  assert.strictEqual(say(`DatabricksAuthError: ${dbxAuth}`), dbxAuth);
+  // "may have started" from a crash, not an engine class, keeps the bug-report sentence.
+  assert.strictEqual(say("TypeError: the job may have started but its id is None"), inside);
+  assert.strictEqual(say("KeyError: the run may or may not have finished"), "the run may or may not have finished");
+  // A plain network error is still "Couldn't reach Fabric", hint in front or not.
+  assert.strictEqual(say("ConnectionError: HTTPSConnectionPool(host='api.fabric.microsoft.com', port=443): Max retries exceeded with url: /v1/workspaces"), offline);
+  assert.strictEqual(say("This PC couldn't reach the server. If it's offline, connect and try again. If your network blocks the address, ask IT to allow it (the enterprise install guide lists them under Network access). (ConnectionError: HTTPSConnectionPool(host='api.fabric.microsoft.com', port=443): Max retries exceeded)"), offline);
+  assert.strictEqual(say("ReadTimeout: HTTPSConnectionPool(host='api.fabric.microsoft.com', port=443): Read timed out. (read timeout=60)"), offline);
 });
 
 // UX-001: the command bar's list held a null for every result that didn't start a group, and
@@ -3344,6 +3454,77 @@ test("a debugger command's answer coming after the pause it led to leaves the ke
   await m.answer({ resumed: "next" });
   m.snap(m.pause(1));
   assert.strictEqual(m.cell.dbgSent, null);
+});
+
+test("a step key pressed while an Evaluate is on its way goes once its answer is in (WR-538)", async () => {
+  // As in debugger.test.cjs: a poll shows the Evaluate's result (same pause) before debug_cell's
+  // own answer comes; Shift+F11 pressed in that gap waits for it instead of being dropped.
+  let m = dbgCommandMachine();
+  m.snap(m.pause(3, 3));
+  m.dbgCommand("eval", "x");
+  m.snap(m.pause(3, 3));  // the poll showing the result
+  assert.strictEqual(await m.dbgCommand("out"), null);
+  assert.strictEqual(await m.dbgCommand("next"), null);  // only one key waits
+  assert.deepStrictEqual(m.sent, ["eval"]);
+  await m.answer({ value: "1" });
+  assert.deepStrictEqual(m.sent, ["eval", "out"]);
+  assert.strictEqual(m.cell.dbgSent, "waiting");
+  await m.answer({ resumed: "out" });
+  m.snap(m.pause(9, 4));
+  assert.strictEqual(m.cell.dbgSent, null);
+  assert.strictEqual(m.cell.dbgQueued, null);
+
+  // The cell left that pause before the Evaluate's answer: the waiting key is dropped.
+  m = dbgCommandMachine();
+  m.snap(m.pause(3, 3));
+  m.dbgCommand("eval", "x");
+  m.dbgCommand("next");
+  m.snap(m.pause(5, 4));
+  await m.answer({ value: "1" });
+  assert.deepStrictEqual(m.sent, ["eval"]);
+
+  // The run ended meanwhile: nothing is sent.
+  m = dbgCommandMachine();
+  m.snap(m.pause(3, 3));
+  m.dbgCommand("eval", "x");
+  m.dbgCommand("continue");
+  m.snap({ status: "done" });
+  await m.answer({ value: "1" });
+  assert.deepStrictEqual(m.sent, ["eval"]);
+
+  // An Evaluate still running (answered pending), or not answered: the key isn't sent after it.
+  for (const reply of [{ pending: true }, null]) {
+    m = dbgCommandMachine();
+    m.snap(m.pause(3, 3));
+    m.dbgCommand("eval", "x");
+    m.dbgCommand("next");
+    await m.answer(reply);
+    assert.deepStrictEqual(m.sent, ["eval"]);
+    assert.strictEqual(m.cell.dbgQueued, null);
+  }
+
+  // An engine without seq: a gap and the pause again end the Evaluate's wait, and so the key
+  // waiting on it; a later Evaluate's answer doesn't send it.
+  m = dbgCommandMachine();
+  m.snap(m.pause(3));
+  m.dbgCommand("eval", "x");
+  m.dbgCommand("next");
+  m.snap({ status: "running", paused: null });
+  m.snap(m.pause(3));
+  assert.strictEqual(m.cell.dbgQueued, null);
+  m.dbgCommand("eval", "y");
+  await m.answer({ value: "1" });
+  await m.answer({ value: "2" });
+  assert.deepStrictEqual(m.sent, ["eval", "eval"]);
+
+  // A step key behind a step is still dropped, not queued.
+  m = dbgCommandMachine();
+  m.snap(m.pause(1, 1));
+  m.dbgCommand("next");
+  m.dbgCommand("next");
+  await m.answer({ resumed: "next" });
+  m.snap(m.pause(2, 2));
+  assert.deepStrictEqual(m.sent, ["next"]);
 });
 
 test("a pause in a cell edited mid-run is marked on its code, never on another line", () => {
@@ -5842,7 +6023,7 @@ test("the Spark on this PC page says slice refuses index 0 and add_months reads 
 // Spark on this PC: element_at index 0 and months_between rounding.
 test("the Spark on this PC page says element_at refuses index 0 and months_between rounds to 8 digits", () => {
   const doc = fs.readFileSync(path.join(__dirname, "..", "..", "docs", "notebook-spark-on-this-pc.md"), "utf8");
-  assert.match(doc, /`element_at` refuses an array's index 0, and `months_between` counts the time of day and rounds to 8 digits/);
+  assert.match(doc, /`element_at` refuses an array's index 0, and `months_between` counts the time of day in whole seconds and rounds to 8 digits/);
 });
 
 // Pop-out windows (Preview): the shell opens only these sections, and the app's own page in their
@@ -6481,7 +6662,7 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
       "Tables, semantic models and reports", "Data products", "Entra ID groups per domain", "Copy jobs from requests",
       "Promises to readers", "Scan for sensitive data"],
     trustBadges: ["Endorsement"], tests: ["Tests"], health: ["Table health"], model: ["10. Semantic model"],
-    lineage: ["Column lineage", "Impact of a column change", "Export lineage as OpenLineage"], xray: ["Estate X-ray"], itemPreview: ["Item preview"], shortcuts: ["Shortcuts"], access: ["Access"],
+    lineage: ["Column lineage", "Impact of a column change", "Export lineage as OpenLineage", "Send lineage to a catalog"], xray: ["Estate X-ray"], itemPreview: ["Item preview"], shortcuts: ["Shortcuts"], access: ["Access"],
     bestPractices: ["Best practices: checks and templates"], optimize: ["Optimize"], popOut: ["Pop-out windows"], appStudio: ["Connect an AI"],
     updateBanner: ["A new build while the app is open"], vscode: ["VS Code and KratosForge"],
     learn: ["Learn", "Writing a Learn lesson", "Decision patterns"], academy: ["Academy"],
@@ -6495,6 +6676,7 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
       "Unity Catalog browser", "Unity Catalog in Workspaces"],
     embedStudio: ["Embed Studio"], sqlStatements: ["Several statements in one run"], sqlParams: ["Query parameters"], sqlCompare: ["Compare data"],
     sqlHistory: ["Result history and pinned results"], sqlFiles: [".sql files on this PC"],
+    sqlPlatforms: ["SQL on Databricks and Snowflake", "Runs on a Databricks or Snowflake warehouse"],
     semanticView: ["Semantic View files", "Publish the view in Fabric"], ossie: ["Ossie file to TMDL"],
     kfEnvironment: ["KratosForge Environment"], deltaPerTable: ["Each table's own choice"], ucVolumes: ["Unity Catalog volumes on this PC"], ucCatalog: ["Unity Catalog in Workspaces"],
     dbxCompute: ["Databricks compute"], platformParity: ["Platform parity in Settings"],
@@ -6513,6 +6695,7 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
     "Keep the engine in a folder only administrators can write": ["docs/enterprise-install.md", /a setting in the policy file, not a screen/],
     "Notebook templates for Silver and Gold": ["docs/notebook-templates.md", /There is no page in the app to pick a template/],
     "Check a bundle on this PC": ["docs/engines.md", /a command, with no screen in the app yet/],
+    "Project checks in your CI pipeline": ["docs/ci.md", /a command for your pipeline, with no screen in the app/],
     "Continuous access evaluation": ["docs/permissions.md", /part of sign-in rather than a screen/],
   };
   const idOf = new Map(Object.entries(BY_ID).flatMap(([id, names]) => names.map((n) => [n, id])));
@@ -7366,7 +7549,9 @@ test("saved queries keep to the lakehouse they were saved on (S37)", () => {
   vm.createContext(ctx);
   const q = fs.readFileSync(path.join(ui, "query.js"), "utf8");
   const s = fs.readFileSync(path.join(ui, "sqlqueries.js"), "utf8");
-  vm.runInContext(/function isWarehouseRef\(ref\) \{[\s\S]*?\n}\n/.exec(q)[0] + /function sqlQueriesFor\([\s\S]*?\n}\n/.exec(s)[0] + "\nthis.f = sqlQueriesFor;", ctx);
+  const sp = fs.readFileSync(path.join(ui, "sqlplatform.js"), "utf8");
+  vm.runInContext(/const SQL_PLATFORMS = \{[\s\S]*?\n};\n/.exec(sp)[0] + /function isPlatformRef\(ref\) \{[\s\S]*?\n}\n/.exec(sp)[0]
+    + /function isWarehouseRef\(ref\) \{[\s\S]*?\n}\n/.exec(q)[0] + /function sqlQueriesFor\([\s\S]*?\n}\n/.exec(s)[0] + "\nthis.f = sqlQueriesFor;", ctx);
   const qs = [{ name: "wh.sql", warehouse: "WH_Gold" }, { name: "plain.sql" }, { name: "lh1.sql", lakehouse_id: "lh1" }, { name: "lh2.sql", lakehouse_id: "lh2" }];
   const names = (ref) => ctx.f(ref, qs).map((x) => x.name);
   assert.deepStrictEqual(names({ workspace_id: "ws1", lakehouse_id: "lh1", name: "Sales" }), ["lh1.sql"]);
@@ -7375,6 +7560,12 @@ test("saved queries keep to the lakehouse they were saved on (S37)", () => {
   assert.deepStrictEqual(names({ workspace_id: "ws1", name: "No id" }), [], "a lakehouse without an id lists nothing");
   assert.deepStrictEqual(names({ kind: "warehouse", item_id: "wh1", name: "WH_Gold" }), ["wh.sql", "plain.sql"]);
   assert.deepStrictEqual(names({ kind: "endpoint", item_id: "lh1", name: "Sales" }), ["wh.sql", "plain.sql"]);
+  // WR-1091: a platform warehouse lists its own platform's queries, and a Fabric warehouse leaves them out.
+  qs.push({ name: "sf.sql", warehouse: "ANALYST_WH", platform: "snowflake" }, { name: "dbx.sql", warehouse: "Shared", platform: "databricks" });
+  assert.deepStrictEqual(names({ kind: "snowflake", connection: "profile:p:sf", name: "ANALYST_WH" }), ["sf.sql"]);
+  assert.deepStrictEqual(names({ kind: "databricks", connection: "profile:p:dbx", name: "Shared" }), ["dbx.sql"]);
+  assert.deepStrictEqual(names({ kind: "warehouse", item_id: "wh1", name: "WH_Gold" }), ["wh.sql", "plain.sql"]);
+  assert.deepStrictEqual(names({ kind: "snowflake", name: "no connection" }), [], "a ref without a connection isn't a platform's");
 });
 
 // MC-006: the pairing QR code (qr.js) matches python-qrcode's matrix for the same text and mask, for
@@ -7508,12 +7699,12 @@ function fabricViewHarness(answers) {
   const calls = [];
   const node = (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids: kids.flat().filter((k) => k != null) });
   const slot = { isConnected: true, kids: [], getBoundingClientRect: () => ({ left: 10, top: 20, width: 300, height: 200 }),
-    replaceChildren(...k) { this.kids = k; }, querySelector(sel) { return this.kids.find((k) => sel === `.${k.attrs?.class}`) && { remove: () => { this.kids = []; } }; } };
+    replaceChildren(...k) { this.kids = k; }, querySelector(sel) { return this.kids.find((k) => sel === `.${k.attrs?.class}`) && { remove: () => { this.kids = []; }, querySelector: () => null }; } };
   const ctx = {
     calls, slot, state: { view: "monitor", tenant: "t1" }, activity: { open: false },
     document: { getElementById: () => ({ childElementCount: 0 }) },
     cancelAnimationFrame: () => {}, requestAnimationFrame: (f) => f(),
-    friendlyError: (e) => ({ text: String(e) }), h: node,
+    friendlyError: (e) => ({ text: String(e) }), h: node, keepFocus: (_root, draw) => draw(), announce: () => {},
     btn: (label, icon, onclick) => node("button", { onclick }, label),
     invoke: (cmd, args) => { calls.push({ cmd, args }); const a = answers.shift(); return a instanceof Error ? Promise.reject(a.message) : Promise.resolve(a); },
   };
@@ -7601,4 +7792,22 @@ test("a pop-out window never answers the main window's close", () => {
   assert.match(src, /if \(!POP_OUT && listenForClose\) listenForClose\("app-closing", readyToClose\);/);
   const academy = fs.readFileSync(path.join(ui, "academy-assessments.js"), "utf8");
   assert.match(academy, /beforeClose\.push\(assessPauseOnClose\)/, "a running exam is paused on close too");
+});
+
+// WR-1011: a schedule on this PC that didn't run at its latest due time says Missed, and why, in place of its last result.
+test("a PC schedule that missed its due time shows a Missed pill that says why and what to do", () => {
+  const s = fs.readFileSync(path.join(ui, "schedules.js"), "utf8");
+  const ctx = { h: (tag, attrs, ...kids) => ({ tag, attrs, kids: kids.flat(), text: kids.flat().map((k) => (typeof k === "string" ? k : k.text)).join("") }),
+    dateTimeText: (iso) => `at:${iso}` };
+  vm.runInNewContext(`${s.match(/function pcMissedPill\([\s\S]*?\n}\n/)[0]}; this.f = pcMissedPill;`, ctx);
+  const pill = ctx.f({ due: "2026-12-19T06:00:00", since: null });
+  assert.strictEqual(pill.kids[0], "Missed");  // what's shown
+  assert.strictEqual(pill.attrs.class, "pill-s warn");  // the tone Queue gives an agent's missed schedule
+  assert.strictEqual(pill.attrs.title, "Didn't run at at:2026-12-19T06:00:00. PC schedules run only while this PC is on and you're signed in. Check both, then select Run now if you need this run.");
+  assert.strictEqual(pill.attrs["aria-label"], undefined);  // not allowed on a span with no role (ARIA 1.2)
+  assert.deepStrictEqual([pill.kids[1].attrs.class, pill.kids[1].text], ["sr-only", `. ${pill.attrs.title}`]);
+  assert.strictEqual(pill.text, `Missed. ${pill.attrs.title}`);  // keyboard, touch and screen reader users get the reason too
+  assert.match(s, /h\("td", \{\}, s\.missed \? pcMissedPill\(s\.missed\) : scheduleRunPill\(s\.last\), /);
+  assert.match(s, /btn\("Run now", "play", async \(\) => \{\n\s+if \(await attempt\(\(\) => rpc\("run_pc_schedule_now"/);  // the button the text names
+  assert.match(fs.readFileSync(path.join(ui, "queue.js"), "utf8"), /missed: \["warn", "Missed"\]/);
 });

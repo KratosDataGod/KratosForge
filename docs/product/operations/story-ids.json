@@ -137,6 +137,15 @@
       "workstream": "devex",
       "blocks": [{"first": "WR-880", "last": "WR-899"}],
       "note": "Chris's master prompt 2026-12-09. Some ids are built by other lanes (WR-884, WR-887 Workload management; WR-885, WR-888 Governance)."
+    },
+    {
+      "key": "native-ui",
+      "name": "Native platform UI fidelity",
+      "thread": "Make each platform mode feel native",
+      "workstream": "devex",
+      "blocks": [{"first": "WR-1250", "last": "WR-1269"}],
+      "next": "WR-1251",
+      "note": "Chris's master prompt 2026-12-27; block granted by the Orchestrator 12-27. WR-1250 = native command inventory (native_commands.py)."
     }
   ],
   "exceptions": [

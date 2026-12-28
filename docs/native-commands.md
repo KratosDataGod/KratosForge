@@ -52,7 +52,7 @@ from this inventory.
 In a notebook, the Run tab uses the platform's name for a button once its command is supported or
 partly supported: Cancel all in Fabric and Interrupt execution in Databricks today. A button whose
 command isn't verified yet keeps its KratosForge name. The tab also starts with a menu of the platform's notebook commands, in its order: its own commands
-first, then KratosForge's own and the ones that need a connection. Choosing a greyed-out command says
+first, then KratosForge's own and the ones that need a connection. Choosing a grayed-out command says
 why, with a link to the platform's page.
 
 It shows while **Settings > Preview features** is on.

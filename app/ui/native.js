@@ -164,7 +164,7 @@ const NATIVE_NB_HANDLERS = {
   "databricks.notebook.interrupt": () => cancelRun(),
 };
 
-// What runs a notebook command: its action, else a handler here, else nothing (drawn greyed out).
+// What runs a notebook command: its action, else a handler here, else nothing (drawn grayed out).
 function nativeNbRun(c) {
   if (c.kf?.action && typeof runAction === "function") return () => runAction(c.kf.action);
   return NATIVE_NB_HANDLERS[c.id] || null;
@@ -213,7 +213,7 @@ function nativeNbItems(platform) {
   return out;
 }
 
-// One menu item. A greyed-out one stays in the menu, reachable; choosing it says why in a toast that
+// One menu item. A grayed-out one stays in the menu, reachable; choosing it says why in a toast that
 // stays until closed (it has a button) and links to the platform's page.
 function nativeNbMenuItem({ c, depth }) {
   const run = nativeNbRun(c);

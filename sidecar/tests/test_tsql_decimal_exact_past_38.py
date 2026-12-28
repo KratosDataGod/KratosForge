@@ -198,3 +198,17 @@ def test_a_narrow_decimal_sum_is_left_to_duckdb():
 def test_decimals_compare_exactly():
     assert Decimal(decimal_exact("*", "99999999999999999999.99999999999999999999", "1", 20)) == \
         Decimal("99999999999999999999.99999999999999999999")
+
+
+@pytest.mark.parametrize("step, start", [("(({e})/2 + CAST(1.5 AS DECIMAL(5,1)))", "x"), ("({e} * d)", "d")],
+                         ids=["integer-division-in-decimal-sum", "decimal-product-chain"])
+def test_nested_decimal_arithmetic_grows_linearly(step, start):
+    # Each side of a wide decimal + or * is read once (_fill_in_once): it used to be copied into both branches of
+    # the size check, so these grew about threefold a level (70,071 characters at 6 levels)
+    columns = {"dbo": {"t": {"x": "INT", "d": "DECIMAL(10,2)"}}}
+    sql, sizes = start, []
+    for _ in range(8):
+        sql = step.format(e=sql)
+        sizes.append(len(translate(f"SELECT {sql} FROM dbo.t", columns)[0][0]))
+    steps = [b - a for a, b in zip(sizes[2:], sizes[3:], strict=False)]
+    assert max(steps) <= 2 * min(steps), sizes

@@ -1052,7 +1052,7 @@ async function renderSettings() {
       s.show_preview.source === "policy" ? "policy" : null),
     // Find (Ctrl+K) on every platform (find-lists.js, PB-149): its own switch, which IT can fix (find_platforms).
     s.find_platforms && previewShown() ? settingRow(h("span", {}, "Find tables on every platform ", previewTag()),
-      "Find (Ctrl+K) also lists Databricks, Snowflake and OneLake tables and items from the lists this PC already read. Off, it finds pages, notebooks and commands only.",
+      "Find (Ctrl+K) also lists Databricks, Snowflake and OneLake tables and items that this PC has already read. When it's off, Find shows only pages, notebooks and commands.",
       h("label", { class: "switch" }, h("input", { type: "checkbox", checked: s.find_platforms.value !== false ? true : null, disabled: locked("find_platforms") ? true : null,
         "aria-label": "Find tables on every platform",
         onchange: async (e) => { if (await saveSettings({ find_platforms: e.target.checked })) render(); } }),

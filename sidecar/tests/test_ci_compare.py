@@ -21,7 +21,7 @@ import yaml
 from fabric_desktop import ci, cli
 from test_deploy_preview import TARGET_ITEMS, WS, definitions, source
 
-TOKEN = "eyJ0eXAiOiJKV1QifQ.e30.c2lnbmF0dXJl"
+TOKEN = "eyJ0eXAiOiJKV1QifQ.e30.c2lnbmF0dXJl"  # pragma: allowlist secret (a made-up token: header {"typ":"JWT"}, empty body)
 API = "https://api.fabric.microsoft.com/v1"
 
 

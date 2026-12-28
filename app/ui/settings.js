@@ -333,7 +333,7 @@ function reportProblem() {
     }
     closeDialog();
   };
-  const details = "(no data, file contents, passwords, email addresses or ids)";
+  const details = "(no data, file contents, passwords, email addresses or IDs)";
   showDialog("Report a problem", h("div", { class: "setup" },
     support ? null : h("p", { class: "callout git-warn small", role: "note" },
       h("span", {}, h("strong", {}, "This opens a public issue on GitHub that anyone can read. "),
@@ -345,7 +345,7 @@ function reportProblem() {
         h("label", { class: "check" }, add, h("span", {}, "Add these details to the issue"))],
     h("p", { class: "muted-text small" }, support
       ? "Send copies all of this and opens your organization's support contact. Paste it there if it isn't filled in."
-      : "Open public issue copies what you wrote and opens a new issue on GitHub. Paste it there.")),
+      : [h("strong", {}, "Open public issue"), " copies what you wrote and opens a new issue on GitHub. Paste it there."])),
   [btn("Copy only", null, () => copyText(report(), "Report"), "tool outline"), h("span", { class: "spacer" }),
     btn("Cancel", null, closeDialog, "tool outline"), btn(support ? "Send" : "Open public issue", null, send, "tool primary")]);
   // The warning is the dialog's description (describeDialog), read with its name. Start on Close, as

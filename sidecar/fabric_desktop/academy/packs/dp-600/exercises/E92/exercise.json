@@ -1,0 +1,51 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "knowledge_only",
+  "adapter": "quiz",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "mode": "guided",
+  "engine_label": "Knowledge check: you predict DAX results; nothing runs on this PC",
+  "prerequisites": [],
+  "id": "E92",
+  "title": "Variables that remove repeated work",
+  "objectives": [
+    "3.1.4"
+  ],
+  "objective_text": "Rewrite a measure with VAR and RETURN, predict its result, and explain why a variable doesn't change inside a later CALCULATE.",
+  "scenario": "Harbor Outfitters' growth measure repeated the prior-year CALCULATE three times and nobody could read it. The BI lead asks for it rewritten with variables, and for everyone to understand when a variable is evaluated.",
+  "minutes": 20,
+  "verifies": [
+    "KNOWLEDGE ONLY: you can predict a measure with variables and know when a variable is evaluated."
+  ],
+  "does_not_verify": [
+    "That your own DAX runs and returns these rows: nothing runs here. A graded lab in Power BI Desktop's engine (dax_lab) comes later."
+  ],
+  "expected": {
+    "description": "All 3 questions answered correctly."
+  },
+  "validation": [
+    {
+      "kind": "quiz_score",
+      "pass": "All right.",
+      "fail": "Not all right yet: work through the lesson's rows again and try again."
+    }
+  ],
+  "hints": [
+    "Growth is (this year - last year) / last year.",
+    "When is ThisYear evaluated in Measure 2?",
+    "How many times is the prior-year CALCULATE evaluated with and without a variable?"
+  ],
+  "explanation": "A variable is evaluated once where it's defined and then never changes, which removes repeated work and makes code readable, but means a later CALCULATE can't move it to another period.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/guidance/dax-variables",
+    "https://learn.microsoft.com/dax/var-dax"
+  ],
+  "reset": "Reset clears your answers.",
+  "review_notes": [
+    "Expected values were worked out by hand from the seeded rows (WR-891 generator, private Python oracle); none was recorded from Power BI Desktop yet. dax_lab (WR-890) re-checks grading/E92/dax_lab/expected.json against the engine before the lab goes live."
+  ]
+}

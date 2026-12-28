@@ -176,6 +176,9 @@ def test_signed_out_asks_to_sign_in_and_never_opens_a_sign_in(svc, monkeypatch):
             asked.append(scopes)
             return None
 
+        def fabric_token(self):
+            raise AssertionError("an interactive sign-in was started")
+
     monkeypatch.setattr(Service, "auth", property(lambda self: SignedOut()))
     out = svc.fabric_pipeline_runs()
     assert out == {"pending": False, "runs": [], "scope": {"all_workspaces": False, "workspace_ids": []}, "signed_out": True}

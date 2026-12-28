@@ -1,0 +1,37 @@
+{
+  "note": "Worked out by hand from the seeded rows; to be confirmed in Power BI Desktop (dax_lab, WR-890).",
+  "ordered": true,
+  "tolerance": 1e-06,
+  "columns": [
+    "[Sales]"
+  ],
+  "cases": [
+    {
+      "role": "Region managers",
+      "user": "ana@harbor.example",
+      "rows": [
+        [
+          1050.0
+        ]
+      ]
+    },
+    {
+      "role": "Region managers",
+      "user": "ben@harbor.example",
+      "rows": [
+        [
+          1585.0
+        ]
+      ]
+    },
+    {
+      "role": "Region managers",
+      "user": "cho@harbor.example",
+      "rows": [
+        [
+          null
+        ]
+      ]
+    }
+  ]
+}

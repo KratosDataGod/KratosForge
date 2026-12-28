@@ -11,6 +11,7 @@ import pytest
 
 from fabric_desktop.engines import local_sql
 from fabric_desktop.engines.contract import CellRequest, SessionConfig
+from tests.cpu_time import gc_paused
 
 TABLE = ("CREATE TABLE q (aa ARRAY<ARRAY<INT>>, a ARRAY<INT>, n INT); INSERT INTO q VALUES "
          "(array(array(2, 3), array(0, 1), array(2, 3)), array(5, 6), 0)")
@@ -59,10 +60,11 @@ def test_a_deep_transform_chain_stays_linear(run):
         value = "aa"
         for _ in range(depth):
             value = f"transform({value}, x -> x)"
-        start = time.thread_time()
-        got = run(f"SELECT {value}[n][n + 1] FROM q")
-        assert got == [[3]], got
-        return time.thread_time() - start
+        with gc_paused():  # tests/cpu_time.py: a collection isn't this work's time
+            start = time.thread_time()
+            got = run(f"SELECT {value}[n][n + 1] FROM q")
+            assert got == [[3]], got
+            return time.thread_time() - start
     took(2)
     # the best of three each: one slow read on a loaded CI runner failed a single run (RM, #3865's compat job: 1.79 s
     # against 6 x 0.06 s). The 0.05 s floor stays, so a quadratic read (9 times) still fails

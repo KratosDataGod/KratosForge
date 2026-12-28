@@ -28,7 +28,7 @@ from .meta import mesh as mesh_mod
 from .pipeline_service import _LIST_LIMIT as PIPELINE_LIST_LIMIT
 from . import measurement as ms
 from .redact import describe, secrets
-from .workloads import health, inventory, model, query
+from .workloads import evaluate, health, inventory, model, query
 from .workloads.store import ManagementStore
 
 _log = logging.getLogger(__name__)
@@ -36,9 +36,9 @@ _log = logging.getLogger(__name__)
 REMOTE_RUNS_MAX_AGE = 120          # seconds a OneLake run log read is reused without asking again
 RUNS_STALE_AFTER = 3600            # a cached run log older than this is shown as stale
 ITEMS_STALE_AFTER = 24 * 3600      # Fabric item listings
-RUN_LIMIT = 2000
 AUDIT_RETRY_AFTER = 600            # seconds before lines the platform didn't take are tried again on their own
 AUDIT_BATCH = 50
+DETAIL_RUNS = 50                   # runs a workload's page lists, newest first
 _RUN_ITEM_EFFECT = {
     "CopyJob": "It moves data: each of its tables is copied from the source into the destination, as the job is set to write.",
     "Dataflow": "The refresh writes its results to every destination the dataflow has.",
@@ -84,8 +84,11 @@ class WorkloadMixin:
 
     # ---- sources
 
-    def _wl_meta_env(self, project: Any, pname: str, env: str, refresh: bool) -> dict[str, Any]:
-        """One environment's run log and deployments, with how they were read."""
+    def _wl_meta_env(self, project: Any, pname: str, env: str, refresh: bool,
+                     per_entity: int = DETAIL_RUNS) -> dict[str, Any]:
+        """One environment's run log and deployments, with how they were read: each table's own newest
+        ``per_entity`` runs of any status plus the runs its checks need (meta_runs_by_entity), however
+        many runs other tables logged since."""
         cfg = project.environments.get(env, {})
         local = cfg.get("target", "onelake" if env != "dev" else "local") == "local"
         if not local and not cfg.get("workspace_id"):
@@ -102,7 +105,7 @@ class WorkloadMixin:
             if not (self._wl_token(STORAGE_SCOPES) and self._wl_token(FABRIC_SCOPES)):
                 return self._wl_cached_or(cached, source, "signed_out", "Sign in to read this environment's runs.")
         try:
-            runs = self.meta_runs(env, RUN_LIMIT)  # type: ignore[attr-defined]
+            runs = self.meta_runs_by_entity(env, per_entity, recent=per_entity)  # type: ignore[attr-defined]
             deployments = [] if env == "dev" else _rows(self._store(project, env).meta("deployments"))  # type: ignore[attr-defined]
         except Exception as exc:  # noqa: BLE001 - offline, no access, lakehouse gone
             state, message = model.classify_error(exc)
@@ -131,7 +134,9 @@ class WorkloadMixin:
             return [], model.observation("Metadata project", "error", None, detail=str(exc))
         summary = project.summary()
         pname = mesh_mod.project_name(project)
-        env_data = {env: self._wl_meta_env(project, pname, env, refresh) for env in ENVIRONMENTS}
+        # Enough of each table's runs for its page and any success objective's window (WR-1007's reader).
+        per_entity = max(DETAIL_RUNS, evaluate.runs_needed({n: e.spec for n, e in project.entities.items()}))
+        env_data = {env: self._wl_meta_env(project, pname, env, refresh, per_entity) for env in ENVIRONMENTS}
         runs = [r | {"env": env} for env, d in env_data.items() for r in d.get("runs") or []]
         runs.sort(key=lambda r: str(r.get("started_at") or ""), reverse=True)
         readable = [env for env, d in env_data.items() if d.get("configured")
@@ -332,7 +337,7 @@ class WorkloadMixin:
                                      latest_run=runs[0] if runs else w["deployments"][0].get("latest_run"))]
             w.update(health.assess(w))
         actions = store.actions(id, 50)
-        w["runs"] = runs[:50]
+        w["runs"] = runs[:DETAIL_RUNS]
         w["actions"] = actions
         w["assignment_history"] = store.history(id, 50)
         w["platform_audit"] = self.workload_audit_state()

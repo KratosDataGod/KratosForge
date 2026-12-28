@@ -11,7 +11,7 @@ States (Chris's native UI fidelity brief, 2026-12-27; the letter is the brief's)
 
     native_full     A  the platform has it, and KratosForge's version is built and independently verified
     native_partial  B  the platform has it; KratosForge does some of it (``limits`` says what it doesn't)
-    native_missing  C  the platform has it; KratosForge doesn't yet. Shown greyed out where the platform
+    native_missing  C  the platform has it; KratosForge doesn't yet. Shown grayed out where the platform
                        puts it, and always names a parity gap (``gap``) so the missing work is tracked
     exclusive       D  KratosForge's own, with no command of the platform's behind it (``value`` says why)
     cloud           E  works, but needs a connection to the platform (``connection`` names which)
@@ -281,7 +281,7 @@ def scorecard(platform: str) -> dict[str, Any]:
 
     The denominator is the platform's commands in this inventory (``inventoried``), not everything the
     platform has: research coverage is reported beside it. Menu coverage counts every platform command
-    the inventory places, greyed out or not; functional parity counts only verified ones; a command that
+    the inventory places, grayed out or not; functional parity counts only verified ones; a command that
     is built but unverified is never counted as supported.
     """
     if platform not in PLATFORMS:
@@ -313,7 +313,7 @@ def listing() -> dict[str, Any]:
 def docs_table() -> str:
     """docs/native-commands.md's generated part: each platform's scorecard, every number kept apart."""
     head = ("| Platform | Commands inventoried | Supported (verified) | Partly | Built, not verified | "
-            "Not yet (greyed out) | Needs a connection | Exclusive | Name differs | Gaps | Research: documented / inferred / hands-on |\n"
+            "Not yet (grayed out) | Needs a connection | Exclusive | Name differs | Gaps | Research: documented / inferred / hands-on |\n"
             "|---|---|---|---|---|---|---|---|---|---|---|\n")
     rows = []
     for p in PLATFORMS:

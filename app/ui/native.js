@@ -3,7 +3,7 @@
 // (fabric_desktop/native_commands.py, native_commands_list). Every command keeps its state from there:
 // - built (supported, partly, built but not yet checked, needs a connection): a button that runs it, with a
 //   mark that says how far it goes;
-// - not yet in KratosForge: greyed out but focusable; activating it opens a note that says so and links to
+// - not yet in KratosForge: grayed out but focusable; activating it opens a note that says so and links to
 //   the platform's own page about it;
 // - KratosForge exclusive: the wolf-and-forge mark.
 // All text from the inventory goes in as text (h() sets textContent), never as markup. No dates, no internal
@@ -15,7 +15,7 @@ const NATIVE_PLATFORMS = { fabric: "Microsoft Fabric", databricks: "Databricks",
 const NATIVE_NEW_MENU = { fabric: "New item", databricks: "+ New", snowflake: "Add New" };
 
 // The inventory's command id -> what it does here. Only commands KratosForge has are here; a command with no
-// handler is drawn greyed out whatever its state says, so a missing handler never gives a dead button.
+// handler is drawn grayed out whatever its state says, so a missing handler never gives a dead button.
 const NATIVE_HANDLERS = {
   "fabric.new_item.notebook": () => newNotebook(),
   "fabric.new_item.notebook_from_template": () => openWizard(),
@@ -137,7 +137,7 @@ function nativeNewMenu() {
   const title = NATIVE_NEW_MENU[platform];
   return h("section", { class: "native-menu", "aria-labelledby": "native-new-title" },
     h("h2", { id: "native-new-title" }, title, " ", previewTag()),
-    h("p", { class: "muted" }, `${NATIVE_PLATFORMS[platform]}'s ${title} menu, in its own words and order. Greyed-out items aren't in KratosForge yet.`),
+    h("p", { class: "muted" }, `${NATIVE_PLATFORMS[platform]}'s ${title} menu, in its own words and order. Grayed-out items aren't in KratosForge yet.`),
     h("div", { class: "native-groups" }, ...groups.map((g) => h("div", { class: "native-group" },
       g.group ? h("h3", {}, g.group) : null,
       h("ul", { class: "native-list", "aria-label": g.group || title }, ...g.items.map(nativeMenuItem))))));

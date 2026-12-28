@@ -78,8 +78,8 @@
       "thread": "UX and simplicity oversight",
       "workstream": "devex",
       "blocks": [{"first": "WR-500", "last": "WR-599"}],
-      "next": "WR-547",
-      "note": "WR-507 is the extension channel fuzz story. WR-533 was granted and returned unused; it stays free. WR-535 and WR-536 were never started and stay queued with UX. WR-539 to WR-542 = #4070 and WR-543 to WR-546 = #4106 (the Debugger lane's keyboard sweeps)."
+      "next": "WR-550",
+      "note": "WR-507 is the extension channel fuzz story. WR-533 was granted and returned unused; it stays free. WR-535 and WR-536 were never started and stay queued with UX. WR-539 to WR-542 = #4070 and WR-543 to WR-546 = #4106 (the Debugger lane's keyboard sweeps). WR-547 = Home's Your workloads card doesn't ask to sign in a second time; WR-548 = Home density; WR-549 = Settings General density."
     },
     {
       "key": "platform",

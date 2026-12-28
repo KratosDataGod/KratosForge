@@ -39,7 +39,8 @@ async function renderEditionsTab(box, after = null) {
   if (!box.isConnected) return;
   box.replaceChildren(...cards.filter(Boolean));
   if (after && after.focus) { const el = document.getElementById(after.focus); if (el) el.focus(); }
-  if (after && after.say) { const el = document.getElementById(after.say); if (el) announce(el.textContent); }
+  // A bad result is a fresh role=alert, which is read as it appears; announce only the others.
+  if (after && after.say) { const el = document.getElementById(after.say); if (el && el.getAttribute("role") !== "alert") announce(el.textContent); }
 }
 
 function editionsMineCard(status, names) {

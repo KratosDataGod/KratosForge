@@ -75,7 +75,7 @@ test("a warehouse opens to its details, with the published rate only for a Stand
   assert.match(kv, /Resource monitorLOAD_MONTHLY/);
   assert.match(kv, /CommentNightly COPY INTO <b>from<\/b> the landing stage/, "Snowflake's text stays text");
   assert.match(await card.locator(".sf-wh-note").textContent(),
-    /^Credits this warehouse used are on Optimize > Snowflake credits\. To change its size or schedule, use Snowflake\. The SQL page runs on the connection's warehouse, ANALYST_WH; to run on this one, pick it for the connection in Settings > Connections\.$/);
+    /^Credits this warehouse used are on Optimize > Cost and savings > Snowflake credits\. To change its size or schedule, use Snowflake\. The SQL page runs on the connection's warehouse, ANALYST_WH\. To run on this one, pick it for the connection in Settings > Connections\.$/);
   await shot("1b-built-warehouse.png");
   await card.getByRole("button", { name: "Back to the list" }).click();
   await page().getByRole("button", { name: "ML_WH", exact: true }).click();

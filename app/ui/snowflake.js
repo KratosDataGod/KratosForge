@@ -356,7 +356,7 @@ function sfComputeDraw(body) {
   const out = c.read;
   let main;
   if (!out) main = loading("Reading warehouses…");
-  else if (!out.ok) main = h("section", { class: "card pad sf-detail" }, sfStatus("wrn", "Not read", out.error || "Snowflake didn't list the warehouses."));
+  else if (!out.ok) main = h("section", { class: "card pad sf-detail" }, sfStatus("wrn", "Not read", out.error || "Snowflake didn't list the warehouses. Check the connection in Settings > Connections, then Refresh."));
   else if (c.pick) main = sfWhDetail(body, out.items.find((w) => w.name === c.pick));
   else if (!out.items.length) {
     main = h("section", { class: "card pad sf-detail" }, sfStatus("neu", "None visible",
@@ -398,8 +398,8 @@ function sfWhDetail(body, w) {
       ["Type", w.type], ["Clusters", clusters], ["Auto-suspend", w.auto_suspend ? `${sfMinutes(w.auto_suspend)} idle` : "Never"],
       ["Auto-resume", w.auto_resume === null ? "" : w.auto_resume ? "On. A query sent to it starts it." : "Off. It runs only after someone resumes it."],
       ["Queries now", sfQueries(w)], ["Resource monitor", w.resource_monitor, "mono"], ["Owner", w.owner, "mono"], ["Comment", w.comment]]),
-    h("div", { class: "callout sf-wh-note", role: "note" }, "Credits this warehouse used are on Optimize > Snowflake credits. To change its size or schedule, use Snowflake.",
-      other ? ` The SQL page runs on the connection's warehouse, ${ref.warehouse}; to run on this one, pick it for the connection in Settings > Connections.` : ""),
+    h("div", { class: "callout sf-wh-note", role: "note" }, "Credits this warehouse used are on Optimize > Cost and savings > Snowflake credits. To change its size or schedule, use Snowflake.",
+      other ? ` The SQL page runs on the connection's warehouse, ${ref.warehouse}. To run on this one, pick it for the connection in Settings > Connections.` : ""),
     h("div", { class: "sf-btns" }, back, sfWhOpen(w, true)));
 }
 

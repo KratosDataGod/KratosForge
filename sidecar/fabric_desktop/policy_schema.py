@@ -96,6 +96,7 @@ _TEXT: dict[str, tuple[str, str]] = {
     "sql_result_retention_hours": ("sql", "Hours a finished query's result is kept; 0 keeps it only until the app closes."),
     "sql_warehouse_writes": ("sql", "False refuses every change to a warehouse, so the Warehouse page only reads."),
     "wh_monitoring_views": ("sql", "False stops the app creating monitoring views in Fabric."),
+    "sql_platform_remember": ("sql", "False takes away Don't ask again before a SQL page run on a Databricks or Snowflake warehouse, so every run asks first."),
     "wh_monitoring_auto": ("sql", "Workspace IDs whose warehouses get monitoring views without asking again."),
     "wh_open_in": ("sql", "What opening a warehouse by its name does: the Warehouse page (kratosforge) or Fabric's editor (fabric)."),
     "integrations": ("integrations", "False turns external AI tools off on this PC."),

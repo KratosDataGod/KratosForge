@@ -161,7 +161,8 @@ class FabricPipelineRunsMixin:
         return [auth.signed_in_user(), auth.signed_in_tenant()]
 
     def forget_fabric_pipeline_runs(self) -> None:
-        """Sign out: the scan read for that account is dropped, and a scan still going is not kept."""
+        """Sign out: the scan read for that account is dropped. A scan that ends after this is stored under
+        its own account, and only that account is ever shown it again."""
         with self._fabric_pipeline_runs_lock:
             self._fabric_pipeline_runs = None
 

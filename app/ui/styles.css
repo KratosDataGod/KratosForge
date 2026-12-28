@@ -1144,6 +1144,24 @@ h2.flush { margin: 0; }
 .sql-pill { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; background: var(--hover); color: var(--text-2); }
 .sql-pill.ok { background: var(--ok-soft); color: var(--ok); }
 .sql-pill.bad { background: var(--danger-soft); color: var(--danger); }
+/* S35 (WR-1371): Edit rows in the result grid. A changed cell also says "was ..." to a screen reader. */
+.sql-edit-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--warn-soft); }
+.sql-edit-bar.ok { background: var(--ok-soft); }
+.sql-edit-bar.bad { background: var(--danger-soft); }
+.sql-edit-count { font-weight: 600; }
+.sql-edit-failed, .sql-edit-full { flex-basis: 100%; }
+.sql-edit-grid td.sql-edit-changed { background: var(--warn-soft); box-shadow: inset 3px 0 0 var(--warn-2); }
+.sql-edit-grid td.sql-edit-changed s { color: var(--text-2); margin-right: 4px; }
+.sql-edit-grid td.sql-edit-key { color: var(--text-2); }
+.sql-edit-grid tr.sql-edit-del td { background: var(--danger-soft); color: var(--danger); text-decoration: line-through; }
+.sql-edit-grid tr.sql-edit-new td { background: var(--ok-soft); }
+.sql-edit-grid td:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
+.sql-edit-grid .sql-edit-input { width: 100%; min-width: 80px; font: inherit; border: 1px solid var(--accent); padding: 1px 4px; }
+.sql-edit-grid th.i { white-space: nowrap; }
+.sql-edit-delbtn { margin-left: 6px; min-height: 24px; }
+.sql-edit-keytag { font-size: 11px; font-weight: 600; color: var(--text-2); }
+.sql-edit-script { max-height: 240px; overflow: auto; white-space: pre-wrap; font-family: var(--mono, Consolas, monospace); font-size: 12px; padding: 8px; background: var(--hover); border-radius: 4px; }
+.sql-edit-keys fieldset { border: 0; padding: 0; margin: 8px 0; display: grid; gap: 4px; }
 .sql-pill.busy { background: var(--accent-soft); color: var(--accent-dark); }
 .sql-grid { flex: 1; min-height: 120px; overflow: auto; }
 .sql-export, .sql-copy { position: relative; }

@@ -67,6 +67,7 @@ ACTIONS: dict[str, str] = {
     "notebook_prod_confirm": "confirm_name",
     "save_sql": "confirm_name",
     "sql_start": "allow confirm confirm_name target",
+    "sql_grid_edit": "confirm confirm_name",
     # Approvals and decisions.
     "access_cache_protect": "approve",
     "access_cache_refresh": "approve",

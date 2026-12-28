@@ -141,6 +141,7 @@ const PREVIEW_FEATURES = {
   sqlCompare: "Compare data",
   sqlFiles: "Open and save .sql files from the SQL page",
   sqlHistory: "Result history and pinned results on the SQL page",
+  sqlGridEdit: "Edit rows in the SQL result grid, on a Fabric warehouse",
   sqlPractices: "SQL best practices",
   sqlDiagram: "Table diagram on the SQL page",
   sqlPlatforms: "The SQL page on Databricks and Snowflake warehouses",

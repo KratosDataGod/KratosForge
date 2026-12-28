@@ -38,6 +38,7 @@ const { playwright, openApp, axeSource, axeFindings } = require("./harness.cjs")
 // axe covers dialogs: dataops.js:quarantinePanel, fabricstep.js:insertVOrderCell, governance.js:governancePolicy, mesh.js:keysPlatformCard
 // axe covers dialogs: platform.js:platformGlossaryTab, platform.js:requestTable, shortcuts.js:renderShortcuts
 // axe covers dialogs: whproject.js:whProjectDeploy, whproject.js:whProjectImport, whssms.js:ssmsNotFound, meta.js:maintainWarningDialog
+// axe covers dialogs: sqledit.js:sqlEditPickKeys, sqledit.js:sqlEditReviewDialog
 
 // "dialog: mode: finding" at 200% or in a contrast theme that needs more than a small fix (docs/ux/accessibility-zoom-contrast.md).
 const KNOWN_ZOOM_CONTRAST = new Set([]);
@@ -281,6 +282,14 @@ const CASES = [
   ["sqlchanges.js:whChangeConfirm", "Change WH_Sales?", () => {
     whChangeConfirm({ name: "WH_Sales", kind: "warehouse", workspace_id: "w1" },
       { statements: [{ statement: "UPDATE dbo.orders SET x = 1", permission: "warehouse_write", reason: "Changes rows" }, { statement: "SELECT 1", permission: "warehouse_read" }] }); }],
+  ["sqledit.js:sqlEditPickKeys", "Which columns pick out one row of dbo.orders?", () => {
+    sqlEditPickKeys({ name: "WH_Sales", kind: "warehouse", workspace_id: "w1", item_id: "wh1" }, { table: "dbo.orders",
+      columns: [{ name: "order_id", key: true, edit: true }, { name: "status", key: true, edit: true }, { name: "weight", key: false, edit: true }] }); }],
+  ["sqledit.js:sqlEditReviewDialog", "Review 2 changes to dbo.orders", () => {
+    sqlEditReviewDialog({ name: "WH_Sales", kind: "warehouse", workspace_id: "w1" }, { grid_edit: { table: "dbo.orders",
+      statements: ["UPDATE [dbo].[orders] SET [status] = N'Shipped' WHERE [order_id] = 1042 AND [status] = N'Open'", "DELETE FROM [dbo].[orders] WHERE [order_id] = 1041"],
+      changes: ["Row with order_id 1042: status Open → Shipped", "Delete the row with order_id 1041"], unmatched: ["weight (float values can't be matched exactly)"] } },
+    { back: () => {}, openTab: () => {}, save: () => {} }); }],
   ["meta.js:createEnvWorkspace", "New workspace for Dev", () => { createEnvWorkspace("dev", state.meta.project); }],
   ["whproject.js:whProjectNewObject", "New object", () => {
     whProjectNewObject({ name: "WH_Sales", kind: "warehouse" }, { repo: "C:/repos/wh", folder: "WH_Sales" }, {}, () => {}); }],

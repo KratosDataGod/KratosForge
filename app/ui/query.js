@@ -1309,6 +1309,9 @@ function renderQuery() {
     const extra = [...(wh || previewShown() ? ["messages", "chart"] : []), ...(wh || localExplainOn ? ["plan"] : []),
       ...(localExplainOn ? ["profile"] : []), ...(previewShown() && PREVIEW_FEATURES.sqlHistory ? ["history"] : [])];
     const view = extra.includes(tab.view) ? tab.view : "results";
+    // S35 (WR-1371): Edit rows, for a finished query's own result (not a statement of several).
+    const editRowsOn = previewShown() && PREVIEW_FEATURES.sqlGridEdit && view === "results" && !m && ex?.state === "completed";
+    const editing = editRowsOn && tab.edit?.on && tab.edit.run === ex?.id && tab.edit.check?.editable;
     const viewTab = (id, label) => {
       const b = h("button", { role: "tab", class: `sql-view${view === id ? " on" : ""}`, "aria-selected": String(view === id),
         onclick: () => { tab.view = id; drawResults(); } }, label);
@@ -1334,6 +1337,7 @@ function renderQuery() {
           title: "A filter box under each column. Filters and sort apply to every row of the result on this PC; nothing runs again." }) : null,
       r && r.columns.length ? btn("Columns...", null, columnsDialog, "tool small",
         { title: "Show, hide and reorder the grid's columns" }) : null,
+      editRowsOn && r && r.columns.length && !busy ? sqlEditButton(tab, ref, { redraw: drawResults, start: startEditRows, stop: stopEditRows }) : null,
       copyMenu,
       exportMenu,
       h("span", { class: "sql-sep", "aria-hidden": "true" }),
@@ -1377,6 +1381,10 @@ function renderQuery() {
     } else if (tab.error && !partDone) {
       // The query's own error ("Binder Error: ..."), or why it stopped, is what the person needs to read.
       grid.replaceChildren(h("div", { class: "output error" }, h("pre", {}, tab.error.replace(/^Error: /, ""))));
+    } else if (r && r.columns.length && editing) {
+      grid.replaceChildren(...sqlEditView({ tab, ref, r, redraw: drawResults, openTab: (name, text) => openTab(name, text),
+        rerun: () => run(tab.ranSql || undefined),
+        historyAdd: (entry) => { sqlHistoryAdd(ref, entry); if (p.whAside === "history") p.whRedraw?.(); } }));
     } else if (r && r.columns.length) {
       // A redraw replaces the filter boxes: the one being typed in keeps its text (typed while a page was
       // loading, and not applied yet: its filter is still waiting, sqlgrid.js), focus and caret.
@@ -1395,6 +1403,34 @@ function renderQuery() {
     }
   }
   sqlPage.redraw = () => { if (here()) drawResults(); };
+  // S35: the first time on a table, Edit rows asks which columns pick out one row.
+  async function startEditRows() {
+    const e = sqlEditState(tab);
+    if (!e.check?.editable) return;
+    if (!e.keys) {  // the keys picked on this table before, while they're still columns of the result
+      const can = e.check.columns.filter((c) => c.key).map((c) => c.name);
+      const kept = (sqlEditKeysRead(ref, e.check.table) || []).filter((k) => can.includes(k));
+      if (kept.length) e.keys = kept;
+    }
+    if (!e.keys) {
+      const keys = await sqlEditPickKeys(ref, e.check);
+      if (!keys) return;
+      e.keys = keys;
+    }
+    e.on = true;
+    e.result = null;
+    drawResults();
+    // After the key dialog has closed and handed focus back: then into the grid's first cell.
+    setTimeout(() => grid.querySelector(".sql-edit-grid td[tabindex='0']")?.focus(), 80);
+    announce(`Edit rows on. ${sqlEditSummary(e)}.`);
+  }
+  function stopEditRows() {
+    const e = sqlEditState(tab);
+    e.on = false;
+    e.editing = null;
+    drawResults();
+    setTimeout(() => grid.closest(".sql-card")?.querySelector(".sql-edit-btn button")?.focus());
+  }
   // The results pane: as it is, maximized (the editor hidden) or hidden (the editor gets the room), as
   // SSMS's Ctrl+R. Kept for the page's tabs until the page is left; a run shows hidden results again.
   function applyPane() {

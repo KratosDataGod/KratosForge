@@ -47,6 +47,17 @@ A read that is cut off keeps no rows, even ones it had already received. A chang
 
 **Settings › Advanced › SQL queries › Warehouse changes** turns changes off for this PC, which leaves **Allow changes** greyed out; your organization can turn them off for everyone. The audit log records who changed which warehouse and how many rows, never the SQL or the data.
 
+## Edit rows in the result grid (Preview)
+
+With **Allow changes** checked, **Edit rows** in the results toolbar lets you change, add and delete rows of the table a query read, in the grid, as SSMS's Edit rows does. It works when the query reads one table of a Data warehouse and every column of the result is a column of that table: no joins, grouping, `DISTINCT`, subqueries or expressions, so each column you edit is the table's own column, whatever alias the query gave it. When it can't be used, the button says why: a SQL analytics endpoint is read-only, and a lakehouse table, or a Databricks or Snowflake warehouse, isn't changed from the SQL page.
+
+1. The first time on a table, you say which columns pick out one row (**Key columns...** changes them later). Warehouse keys are `NOT ENFORCED`, so the app doesn't rely on them: they're kept for the table on this PC only.
+2. Edit a cell with **Enter**, **F2** or a double click; **Enter** keeps it, **Esc** undoes it, **Ctrl+0** sets `NULL`. **Delete row** (or the **Delete** key) marks a row for deletion, and **Add row** adds one at the end. Key columns can't be edited. Up to 200 changed rows go in one save.
+3. **Review changes** shows each change in words and the T-SQL that runs, written by the engine from the query and the values the warehouse returned, never from the text in the grid: values are typed literals and names are bracketed. Each `UPDATE` matches its row by the key columns and the old values of the columns it changes, and each `DELETE` by the key and every column the result read; a `NULL` matches with `IS NULL`. Float, binary and times the result didn't keep every digit of can't be matched exactly, so they're left out of the match and the review says so. **Open in a new tab** puts the script in a tab instead.
+4. **Save changes** goes through the same confirm as any change (above), with the warehouse's name typed in Prod. It runs in one transaction, and each statement must change exactly one row: if a row changed after your query read it, or the key matched none or several, the whole save is rolled back and nothing is kept. Your edits stay in the grid; **Run again** reads the rows as they are now.
+
+After a save the grid shows your values, not a fresh read: run the query again to see the table as it is now and to edit more. The save is kept in **History** like any change. Engine calls: `sql_grid_edit_check` and `sql_grid_edit` ([SQL execution](sql-execution.md)).
+
 ## The project in Git
 
 A warehouse's schema can live in Git the way Fabric's own Git integration keeps it: a SQL database project in a `<warehouse>.Warehouse` folder, with `.platform`, `<warehouse>.sqlproj` and one `.sql` file per object. The **Project** tab beside **History** works with that folder in any repository you opened in Source control.

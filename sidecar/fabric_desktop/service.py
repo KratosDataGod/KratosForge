@@ -1338,6 +1338,24 @@ class Service(NotebookBatchMixin, TrustMixin, AccessCacheMixin, LocalWritesMixin
         except sql_exec.RerunNeeded as exc:
             return {"id": execution, "rerun_needed": True, "message": str(exc)}
 
+    def sql_grid_edit_check(self, execution: str) -> dict[str, Any]:
+        """Whether a finished warehouse run's rows can be edited in the result grid (S35, Preview), and which
+        columns can be keys or take new values. Runs nothing."""
+        try:
+            return self.sql_runs.grid_edit_check(execution)
+        except sql_exec.RerunNeeded as exc:
+            return {"id": execution, "editable": False, "reason": str(exc)}
+
+    def sql_grid_edit(self, execution: str, keys: list[str], changes: list[dict[str, Any]], confirm: bool = False,
+                      confirm_name: str = "", dry_run: bool = False) -> dict[str, Any]:
+        """Save the result grid's edits to a warehouse table (S35, Preview): changed, deleted and added rows,
+        each named by its position in the run's result. The engine writes the statements from the run's own
+        query and values; ``dry_run`` returns them with the change's plan, and runs nothing. Otherwise it is a
+        warehouse change (``confirm`` and ``confirm_name``, as sql_start), in one transaction, each statement
+        changing exactly one row or nothing is kept."""
+        return self.sql_runs.grid_edit(execution, keys, changes, confirm=confirm, confirm_name=confirm_name,
+                                       dry_run=dry_run)
+
     def sql_pin(self, execution: str, pinned: bool = True) -> dict[str, Any]:
         """Keep a run's result on this PC until it is unpinned (S27, the SQL page's result history), or let
         it go. Runs nothing."""

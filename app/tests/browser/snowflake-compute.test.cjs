@@ -68,7 +68,7 @@ test("a warehouse opens to its details, with the published rate only for a Stand
   const card = page().locator(".sf-compute .sf-detail");
   await card.locator("h2").waitFor();
   const kv = await card.locator(".sf-kv").textContent();
-  assert.match(kv, /SizeSmall \(2 credits an hour while running, Snowflake's published rate\)/);
+  assert.match(kv, /SizeSmall \(2 credits an hour per cluster while running, Snowflake's published rate\)/);
   assert.match(kv, /Clusters1 to 3, scaling policy Standard/);
   assert.match(kv, /Auto-suspendAfter 10 min idle/);
   assert.match(kv, /Auto-resumeOn\. A query sent to it starts it\./);

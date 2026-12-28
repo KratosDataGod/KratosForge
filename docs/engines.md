@@ -698,7 +698,7 @@ picker as Objects, and the Snowflake tab opens the view you were last on.
   sees none, the page says what to ask for.
 - **The list** shows each warehouse's state, size, type, auto-suspend, auto-resume, queries running and
   queued now, and owner. Select a name for its clusters and scaling policy, resource monitor and comment.
-  For a Standard warehouse the size shows Snowflake's published credits per hour while it runs; other
+  For a Standard warehouse the size shows Snowflake's published credits per hour while it runs (per cluster for a multi-cluster warehouse); other
   types are billed at their own rates, so none is shown. What a warehouse used is on Optimize > Cost and
   savings > Snowflake credits.
 - **Open in SQL editor** is on the connection's own warehouse and opens the SQL page there

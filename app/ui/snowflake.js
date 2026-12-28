@@ -394,7 +394,7 @@ function sfWhDetail(body, w) {
   const other = ref && sqlPlatformsOn() && String(ref.warehouse).toUpperCase() !== w.name.toUpperCase();
   return h("section", { class: "card pad sf-detail" },
     h("div", { class: "row" }, h("h2", { class: "grow mono", tabindex: "-1" }, w.name), sfWhState(w)),
-    kv([["Size", w.credits_per_hour ? `${w.size} (${w.credits_per_hour} credit${w.credits_per_hour === 1 ? "" : "s"} an hour while running, Snowflake's published rate)` : w.size],
+    kv([["Size", w.credits_per_hour ? `${w.size} (${w.credits_per_hour} credit${w.credits_per_hour === 1 ? "" : "s"} an hour${w.max_clusters > 1 ? " per cluster" : ""} while running, Snowflake's published rate)` : w.size],
       ["Type", w.type], ["Clusters", clusters], ["Auto-suspend", w.auto_suspend ? `${sfMinutes(w.auto_suspend)} idle` : "Never"],
       ["Auto-resume", w.auto_resume === null ? "" : w.auto_resume ? "On. A query sent to it starts it." : "Off. It runs only after someone resumes it."],
       ["Queries now", sfQueries(w)], ["Resource monitor", w.resource_monitor, "mono"], ["Owner", w.owner, "mono"], ["Comment", w.comment]]),

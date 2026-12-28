@@ -128,7 +128,7 @@
       "thread": "Forge Blocks and learning library",
       "workstream": "devex",
       "blocks": [{"first": "WR-850", "last": "WR-879"}],
-      "note": "Chris's master prompt 2026-12-09."
+      "note": "Chris's master prompt 2026-12-09. WR-850 is the program docs (docs/forge-blocks/). WR-851 is the engine: block spec, template language, verifier, asset library and the blocks CLI. The rest are numbered in docs/forge-blocks/backlog.md."
     },
     {
       "key": "academy-dp600",

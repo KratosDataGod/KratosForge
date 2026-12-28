@@ -4,7 +4,7 @@ Objective 3.1.5 (Implement calculation groups, dynamic format strings and field 
 
 ## What's in it
 
-- **Sales**: three sample rows and three base measures, Sales Amount, Units and Order Count.
+- **Sales**: three sample rows and three base measures (Sales Amount, Units and Order Count).
 - **Measure Picker**: a field parameter. It's a calculated table whose DAX is a list of tuples, one per field:
 
 ```dax

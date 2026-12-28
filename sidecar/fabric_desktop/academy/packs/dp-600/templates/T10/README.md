@@ -4,7 +4,7 @@ Objective 3.1.5 (Implement calculation groups, dynamic format strings and field 
 
 ## What's in it
 
-- **Time Intelligence** (calculation group, precedence 20): one column, Time Calculation, with seven calculation items in this order. Current, MTD, QTD, YTD, PY, YoY and YoY %.
+- **Time Intelligence** (calculation group, precedence 20): one column, Time Calculation, with seven calculation items in this order: Current, MTD, QTD, YTD, PY, YoY and YoY %.
 - Every item uses SELECTEDMEASURE(), which stands in for the measure in context. So one set of items works for both Sales Amount and Order Count.
 - **YoY %** has a format string expression (`formatStringDefinition`) of `"#,##0.00%"`. The other items keep the format of the measure they apply to.
 - The Ordinal column sorts the items, and each item's `ordinal` sets its place.

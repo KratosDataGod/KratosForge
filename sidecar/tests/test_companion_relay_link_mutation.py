@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import gc
 import hashlib
 import json
 import socket
@@ -627,6 +628,7 @@ def test_a_turned_off_link_waits_without_connecting(monkeypatch: pytest.MonkeyPa
 def test_stopping_cancels_phones_still_being_served_and_waits_two_seconds(monkeypatch: pytest.MonkeyPatch) -> None:
     cancelled: list[bool] = []
     waited: list[Any] = []
+    held: list[asyncio.Task[None]] = []
 
     async def session() -> None:
         async def phone() -> None:
@@ -636,8 +638,11 @@ def test_stopping_cancels_phones_still_being_served_and_waits_two_seconds(monkey
                 await asyncio.sleep(0)
                 cancelled.append(True)
                 raise
-        asyncio.get_running_loop().create_task(phone())
+        # held like the link holds the phones it serves: the loop keeps only weak references to tasks, so an
+        # unheld one can be collected before stopping cancels it (gc.collect makes that happen every run)
+        held.append(asyncio.get_running_loop().create_task(phone()))
         await asyncio.sleep(0)
+        gc.collect()
         assert link._stopping is not None
         link._stopping.set()
 

@@ -336,8 +336,8 @@ function reportProblem() {
   const details = "(no data, file contents, passwords, email addresses or ids)";
   showDialog("Report a problem", h("div", { class: "setup" },
     support ? null : h("p", { class: "callout git-warn small", role: "note" },
-      h("strong", {}, "This opens a public issue on GitHub that anyone can read. "),
-      "Don't write anything private, such as names, data or file contents."),
+      h("span", {}, h("strong", {}, "This opens a public issue on GitHub that anyone can read. "),
+        "Don't write anything private, such as names, data or file contents.")),
     h("label", { class: "field" }, "What happened", what),
     support
       ? h("label", { class: "field" }, `Sent with it ${details}`, info)

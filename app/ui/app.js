@@ -1078,8 +1078,9 @@ async function renderHome() {
       const total = problems + late;
       summary.textContent = [
         total ? `${total} ${total === 1 ? "thing needs" : "things need"} your attention`
-          // Signed out, Fabric wasn't checked at all: say how to change that, not that all is well.
-          : !state.user ? "Sign in so KratosForge can check Fabric. Notebooks run on this PC either way"
+          // Signed out, Fabric wasn't checked at all, so don't say all is well. Home asks to sign in once:
+          // the status strip's Sign in, or with it hidden the sign-in callout (which says notebooks run here).
+          : !state.user ? (ready ? "Notebooks run on this PC either way" : "Fabric isn't checked until you sign in")
           : unread.length ? "Nothing found that needs your attention" : "Nothing needs your attention",
         live.length ? `${live.length} running` : "",
         unread.length && state.user ? `couldn't check ${unread.join(", ")}` : "",
@@ -1142,6 +1143,7 @@ function renderCreate() {
     h("h2", {}, "Data engineering"),
     h("div", { class: "tiles" },
       tile("notebook", "Notebook", "Explore, transform and write Delta tables with Python", newNotebook),
+      tile("code", "SQL query", "Query a lakehouse's tables with SQL, run on this PC", () => newSqlQueryDialog()),  // WR-1182 (newsql.js)
       preview("wizard", tile("notebook", "Notebook from a template", "Templates to load, clean, check, model and compare data, with checks and a proof contract", openWizard)),
       preview("replay", tile("history", "Open replay bundle", "Run a notebook that failed again, up to the failed cell, against the same table versions", replayOpenDialog)),
       tile("lakehouse", "Lakehouse", "Store tables and files in OneLake, organized by schema", () => newLakehouse()),

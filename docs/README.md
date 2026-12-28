@@ -83,6 +83,7 @@ Some files, folders and settings keep a legacy name so nothing breaks: [which on
 | [platforms.md](platforms.md) | Engineers | What KratosForge supports on Fabric, Databricks, Snowflake and this PC, at which level, and the evidence behind each level |
 | [engines.md](engines.md) | Engineers | Execution engines and what each can do, remote compute approval, the Databricks SQL warehouse and Snowflake SQL warehouse engines, Databricks SQL and Snowflake SQL tried on DuckDB, usage figures, connection profiles for Fabric, Databricks, Snowflake or a mix (Preview) |
 | [parity.md](parity.md) | Engineers, platform owners | How close KratosForge comes to Fabric, Databricks and Snowflake, area by area, at five levels judged separately |
+| [native-commands.md](native-commands.md) | Engineers, product, UX | Each platform's own commands (navigation, New menu, notebook, SQL editor), where they sit, and KratosForge's state on each (A to G), with a scorecard |
 | [notebook-comments.md](notebook-comments.md) | Engineers, analysts | Comments on notebook cells: threads, replies, resolve, and where they are kept |
 | [notebook-editor/find-and-replace.md](notebook-editor/find-and-replace.md) | Engineers, analysts | Find and replace across every cell of a notebook, with Replace all and undo |
 | [notebook-editor/load-data-items.md](notebook-editor/load-data-items.md) | Engineers, analysts | Drag tables and files into cells; Load with Polars, Spark, SQL or pandas |
@@ -115,6 +116,7 @@ Some files, folders and settings keep a legacy name so nothing breaks: [which on
 | [ideas.md](ideas.md) | Everyone | Posting ideas, voting, and how ideas are prioritized and shipped |
 | [xray-fixes.md](xray-fixes.md) | Engineers | Each Estate X-ray finding and how to fix it |
 | [agent.md](agent.md) | Platform owners | The headless agent on Windows or Linux servers |
+| [ci.md](ci.md) | Team leads, platform owners | Project checks in your CI pipeline (Preview): `fabric-desktop ci check` runs the save gate, tests, governance and a deploy plan from files on a pull request, with example GitHub Actions and Azure DevOps pipelines |
 | [architecture.md](architecture.md) | Contributors | How the app, the engine and OneLake fit together |
 | [ai/README.md](ai/README.md) | Everyone | Connecting your own AI tool (Claude, Codex, Copilot, Cursor, any MCP client): setup for each, [workflows](ai/workflows.md), [instructions to paste](ai/agent-instructions.md), [use with Microsoft's Fabric skills](ai/microsoft-fabric-skills.md), [every tool](ai/tools.md) |
 | [architecture/ai-integration.md](architecture/ai-integration.md) | Contributors, admins | External AI tools through MCP and a local API, with no AI in the app: architecture, permissions, security ([backlog](product/ai-integration-backlog.md), [decisions](product/ai-integration-decisions.md), [security](product/ai-integration-security.md), [compatibility](product/ai-integration-compatibility.md), [AI tool test checklist](product/ai-integration-client-checklist.md)) |

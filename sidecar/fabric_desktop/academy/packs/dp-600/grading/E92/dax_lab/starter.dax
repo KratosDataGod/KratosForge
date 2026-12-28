@@ -1,0 +1,4 @@
+DEFINE
+    MEASURE Sales[Sales Growth %] = // rewrite with VAR and RETURN
+EVALUATE
+SUMMARIZECOLUMNS ( 'Date'[Year], TREATAS ( { 2025 }, 'Date'[Year] ), "Growth", [Sales Growth %] )

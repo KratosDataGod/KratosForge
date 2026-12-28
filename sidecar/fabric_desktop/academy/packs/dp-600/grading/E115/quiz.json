@@ -1,0 +1,88 @@
+{
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "stem": "What does Bonus return on the total row of Query 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "715"
+        },
+        {
+          "id": "b",
+          "text": "143"
+        },
+        {
+          "id": "c",
+          "text": "68"
+        },
+        {
+          "id": "d",
+          "text": "36"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Only Rain Shell and Trail Pack sold more than 300: (360 + 320) * 10% = 68.",
+      "source": "https://learn.microsoft.com/dax/var-dax"
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "stem": "What does VAR outside return on the total row of Query 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "715"
+        },
+        {
+          "id": "b",
+          "text": "68"
+        },
+        {
+          "id": "c",
+          "text": "143"
+        },
+        {
+          "id": "d",
+          "text": "(blank)"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "ProductSales is 1,430 (all products) for every one of the 5 products, and it's over 300 each time: 5 * 143 = 715.",
+      "source": "https://learn.microsoft.com/dax/var-dax"
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "stem": "What does VAR outside return on the Headlamp row of Query 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "18"
+        },
+        {
+          "id": "b",
+          "text": "143"
+        },
+        {
+          "id": "c",
+          "text": "(blank)"
+        },
+        {
+          "id": "d",
+          "text": "0"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "On the Headlamp row the outer context is Headlamp, so ProductSales is 180: not over 300, so IF returns blank.",
+      "source": "https://learn.microsoft.com/dax/var-dax"
+    }
+  ]
+}

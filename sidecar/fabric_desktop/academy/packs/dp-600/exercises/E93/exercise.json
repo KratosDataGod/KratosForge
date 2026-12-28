@@ -1,0 +1,51 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "knowledge_only",
+  "adapter": "quiz",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "mode": "guided",
+  "engine_label": "Knowledge check: you predict DAX results; nothing runs on this PC",
+  "prerequisites": [],
+  "id": "E93",
+  "title": "Iterators: weighted average price with SUMX",
+  "objectives": [
+    "3.1.4"
+  ],
+  "objective_text": "Use an iterator to compute a quantity-weighted average price, and predict how it differs from a simple average.",
+  "scenario": "Harbor Outfitters' pricing team says the average selling price of bags looks too high. The report uses AVERAGE(Sales[UnitPrice]), which gives a one-unit line the same weight as a four-unit line.",
+  "minutes": 25,
+  "verifies": [
+    "KNOWLEDGE ONLY: you can predict an iterator's weighted average and tell it from a simple average."
+  ],
+  "does_not_verify": [
+    "That your own DAX runs and returns these rows: nothing runs here. A graded lab in Power BI Desktop's engine (dax_lab) comes later."
+  ],
+  "expected": {
+    "description": "All 3 questions answered correctly."
+  },
+  "validation": [
+    {
+      "kind": "quiz_score",
+      "pass": "All right.",
+      "fail": "Not all right yet: work through the lesson's rows again and try again."
+    }
+  ],
+  "hints": [
+    "Add up the Bags amounts and units.",
+    "AVERAGE gives every line the same weight.",
+    "Where does Qty * UnitPrice need to be computed?"
+  ],
+  "explanation": "SUMX multiplies quantity by price in each row and adds the results; dividing by units gives a weighted price. A simple average of the price column ignores how many units each line sold.",
+  "remediation": [
+    "https://learn.microsoft.com/dax/sumx-function-dax",
+    "https://learn.microsoft.com/dax/average-function-dax"
+  ],
+  "reset": "Reset clears your answers.",
+  "review_notes": [
+    "Expected values were worked out by hand from the seeded rows (WR-891 generator, private Python oracle); none was recorded from Power BI Desktop yet. dax_lab (WR-890) re-checks grading/E93/dax_lab/expected.json against the engine before the lab goes live."
+  ]
+}

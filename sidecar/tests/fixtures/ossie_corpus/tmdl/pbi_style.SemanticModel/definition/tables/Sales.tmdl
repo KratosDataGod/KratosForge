@@ -1,0 +1,101 @@
+/// Fact table. One row per line.
+table Sales
+	lineageTag: t-sales
+
+	/// Sum of the net amount.
+	measure 'Total Sales' = SUM(Sales[Amount])
+		formatString: \$#,0.00;(\$#,0.00);\$#,0.00
+		displayFolder: KPIs\Money
+		lineageTag: m-total
+
+		changedProperty = FormatString
+
+		annotation PBI_FormatHint = {"currencyCulture":"en-US"}
+
+	measure 'Sales YTD' =
+			VAR d = MAX('Date'[Date])
+			RETURN
+			    CALCULATE([Total Sales], DATESYTD('Date'[Date]))
+		lineageTag: m-ytd
+
+	measure Margin% = DIVIDE([Total Sales] - [Cost], [Total Sales])
+		formatString: 0.0%;-0.0%;0.0%
+		lineageTag: m-margin
+		kpi
+			targetExpression = 0.3
+			trendExpression = 1
+			statusExpression =
+					VAR x = [Margin%]
+					RETURN IF(x > 0.3, 1, -1)
+			statusGraphic: Traffic Light - Single
+
+	measure Cost = SUM(Sales[Cost])
+		isHidden
+		lineageTag: m-cost
+		detailRowsDefinition = SELECTCOLUMNS(Sales, "Amount", Sales[Amount])
+
+	column Amount
+		dataType: decimal
+		formatString: \$#,0.00;(\$#,0.00);\$#,0.00
+		lineageTag: c-amount
+		summarizeBy: sum
+		sourceColumn: Amount
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"currencyCulture":"en-US"}
+
+	column Cost
+		dataType: decimal
+		lineageTag: c-cost
+		summarizeBy: sum
+		sourceColumn: Cost
+
+	column DateKey
+		dataType: int64
+		isHidden
+		formatString: 0
+		lineageTag: c-datekey
+		summarizeBy: none
+		sourceColumn: DateKey
+
+	column ShipDate
+		dataType: dateTime
+		formatString: Long Date
+		lineageTag: c-ship
+		summarizeBy: none
+		sourceColumn: ShipDate
+
+		variation Variation
+			isDefault
+			relationship: 7f3c-2
+			defaultHierarchy: Date.'Date Hierarchy'
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column 'Amount Band' = IF(Sales[Amount] > 100, "High", "Low")
+		dataType: string
+		lineageTag: c-band
+		summarizeBy: none
+		sortByColumn: Amount
+
+	partition Sales = m
+		mode: import
+		queryGroup: Facts
+		source =
+				let
+				    Source = Sql.Database(Server, "db"),
+				    dbo_Sales = Source{[Schema="dbo",Item="Sales"]}[Data]
+				in
+				    dbo_Sales
+
+	refreshPolicy
+		incrementalGranularity: day
+		incrementalPeriods: 10
+		rollingWindowGranularity: year
+		rollingWindowPeriods: 3
+		pollingExpression = DateTime.LocalNow()
+		sourceExpression = Sales
+
+	annotation PBI_ResultType = Table
+

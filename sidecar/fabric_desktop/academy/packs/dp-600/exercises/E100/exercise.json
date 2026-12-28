@@ -1,0 +1,51 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "knowledge_only",
+  "adapter": "quiz",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "mode": "guided",
+  "engine_label": "Knowledge check: you predict DAX results; nothing runs on this PC",
+  "prerequisites": [],
+  "id": "E100",
+  "title": "Semi-additive measures: closing stock",
+  "objectives": [
+    "3.1.4"
+  ],
+  "objective_text": "Write a closing balance that doesn't add up over time, and predict how LASTDATE and LASTNONBLANK handle a missing count.",
+  "scenario": "Harbor Outfitters counts stock at each month end. The quarterly report shows \"closing stock\" for Q1 2025, and three people have written three different measures that disagree. The Rain Shell count for 31 March was never taken.",
+  "minutes": 35,
+  "verifies": [
+    "KNOWLEDGE ONLY: you can predict semi-additive closing-balance measures, including a missing count."
+  ],
+  "does_not_verify": [
+    "That your own DAX runs and returns these rows: nothing runs here. A graded lab in Power BI Desktop's engine (dax_lab) comes later."
+  ],
+  "expected": {
+    "description": "All 3 questions answered correctly."
+  },
+  "validation": [
+    {
+      "kind": "quiz_score",
+      "pass": "All right.",
+      "fail": "Not all right yet: work through the lesson's rows again and try again."
+    }
+  ],
+  "hints": [
+    "Which products were counted on 31 March?",
+    "What is Rain Shell's last count in Q1?",
+    "Do stock counts add up over months?"
+  ],
+  "explanation": "A closing balance takes the last value over time, not a sum. LASTDATE uses the period's last day even when nothing was counted; per-product LASTNONBLANK keeps each product's own last count.",
+  "remediation": [
+    "https://learn.microsoft.com/dax/lastnonblank-function-dax",
+    "https://learn.microsoft.com/dax/lastdate-function-dax"
+  ],
+  "reset": "Reset clears your answers.",
+  "review_notes": [
+    "Expected values were worked out by hand from the seeded rows (WR-891 generator, private Python oracle); none was recorded from Power BI Desktop yet. dax_lab (WR-890) re-checks grading/E100/dax_lab/expected.json against the engine before the lab goes live."
+  ]
+}

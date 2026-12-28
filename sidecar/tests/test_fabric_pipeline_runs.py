@@ -43,7 +43,7 @@ def svc(tmp_path, monkeypatch):
     FakeFabric.calls = []
     for mod in (fpr, schedule_service):
         monkeypatch.setattr(mod, "FabricClient", FakeFabric)
-    monkeypatch.setattr(Service, "auth", property(lambda self: type("A", (), {"fabric_token": lambda _s: "tok"})()))
+    monkeypatch.setattr(Service, "auth", property(lambda self: type("A", (), {"silent_token": lambda _s, _scopes: "tok"})()))
     return Service(root=tmp_path / "app")
 
 
@@ -135,12 +135,34 @@ def test_a_history_that_cant_be_read_is_one_missed_read_and_the_scan_finishes(sv
     assert out["missed"] == 1 and [r["job_id"] for r in out["runs"]] == ["j2", "j1"] and "error" not in out
 
 
-def test_signed_out_says_so(svc, monkeypatch):
-    def no_token(_s):
-        raise RuntimeError("Sign in first")
-    monkeypatch.setattr(Service, "auth", property(lambda self: type("A", (), {"fabric_token": no_token})()))
+def test_a_token_that_cant_be_read_says_why(svc, monkeypatch):
+    def no_token(_s, _scopes):
+        raise RuntimeError("No client ID configured")
+    monkeypatch.setattr(Service, "auth", property(lambda self: type("A", (), {"silent_token": no_token})()))
     out = svc.fabric_pipeline_runs()
-    assert out["pending"] is False and "Sign in first" in out["error"]
+    assert out["pending"] is False and "No client ID configured" in out["error"]
+
+
+def test_signed_out_asks_to_sign_in_and_never_opens_a_sign_in(svc, monkeypatch):
+    """CPC-006: Monitor opens with this. Signed out it answers at once with signed_out, keeps nothing (so
+    the scan starts once signed in) and never asks for a token that could open a sign-in window."""
+    asked = []
+
+    class SignedOut:
+        def silent_token(self, scopes):
+            asked.append(scopes)
+            return None
+
+        def fabric_token(self):
+            raise AssertionError("an interactive sign-in was started")
+
+    monkeypatch.setattr(Service, "auth", property(lambda self: SignedOut()))
+    out = svc.fabric_pipeline_runs()
+    assert out == {"pending": False, "runs": [], "scope": {"all_workspaces": False, "workspace_ids": []}, "signed_out": True}
+    assert asked == [fpr.FABRIC_SCOPES] and FakeFabric.calls == []
+    assert svc._fabric_pipeline_runs is None  # nothing kept: signed in, the next call scans
+    monkeypatch.setattr(Service, "auth", property(lambda self: type("A", (), {"silent_token": lambda _s, _scopes: "tok"})()))
+    assert _settled(svc, all_workspaces=True)["runs"]
 
 
 class FakeSession:

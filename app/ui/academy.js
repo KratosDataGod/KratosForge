@@ -94,7 +94,8 @@ function academyPicker() {
     if (!host.isConnected) return;
     const sel = h("select", { onchange: (e) => {
       if (e.target.selectedOptions[0]?.disabled) { e.target.value = academyPage.pack; return; }   // planned: never opens
-      Object.assign(academyPage, { pack: e.target.value, planned: null, open2: {} });
+      // A switch redraws the page: give focus back to the picker so arrowing through it works (and is heard).
+      Object.assign(academyPage, { pack: e.target.value, planned: null, open2: {}, focusPicker: true });
       try { localStorage.setItem("academy.pack", e.target.value); } catch { /* not kept; still switches */ }
       render();
     } },
@@ -103,6 +104,7 @@ function academyPicker() {
       cat.planned.map((p) => h("option", { value: p.id, disabled: "" }, `${name(p.id, p.title)} (coming)`))) : null);
     sel.value = academyPage.pack;
     host.append(sel);
+    if (academyPage.focusPicker) { academyPage.focusPicker = false; sel.focus(); }
   }).catch(() => { if (host.isConnected) host.remove(); });   // the page's own error panel says what failed
   return host;
 }

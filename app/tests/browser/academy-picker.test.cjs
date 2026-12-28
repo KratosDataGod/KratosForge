@@ -60,6 +60,8 @@ test("Choosing a certification from any tab switches the whole page to it", { sk
   await picker().selectOption("dbx-de-associate");
   await page().waitForFunction(() => academyPage.pack === "dbx-de-associate");
   await picker().waitFor();
+  // The page redraws; focus comes back to the new picker, so the next arrow key moves on from here.
+  await page().waitForFunction(() => document.activeElement === document.querySelector(".page-head .academy-picker select"));
   assert.strictEqual(await picker().inputValue(), "dbx-de-associate");
   assert.strictEqual(await page().evaluate(() => academyPage.tab), "readiness", "the tab stays where it was");
   assert.strictEqual(await page().evaluate(() => localStorage.getItem("academy.pack")), "dbx-de-associate");

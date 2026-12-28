@@ -160,6 +160,7 @@ const PREVIEW_FEATURES = {
   ucVolumes: "Unity Catalog volumes on this PC",
   ucCatalog: "Unity Catalog in Workspaces",
   dbxCompute: "Databricks compute",
+  sfMonitor: "Snowflake tasks, dynamic tables and loads",
 };
 
 function previewShown() {

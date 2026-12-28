@@ -540,6 +540,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .output.error details { margin-top: 6px; }
 .output.limit-stop { display: flex; flex-direction: column; gap: 4px; }
 .output.limit-stop .row { margin-top: 4px; }
+.output.no-lakehouse { display: flex; flex-direction: column; gap: 6px; }
+.output.no-lakehouse > b { color: var(--danger); }
+.output.no-lakehouse .row { margin-top: 4px; gap: 10px; align-items: center; }
 .output.error summary { cursor: pointer; font-size: 12px; color: var(--muted); }
 .output table { border-collapse: collapse; font-size: 13px; }
 .output th { text-align: left; padding: 6px 16px 6px 0; border-bottom: 1px solid var(--border); font-weight: 600; white-space: nowrap; }
@@ -1739,6 +1742,7 @@ input.days { width: 64px; min-height: 28px; padding: 0 6px; border: 1px solid va
 .whatsnew-history li { display: flex; flex-direction: column; gap: 1px; }
 
 /* Getting started with KratosForge (Home): starting points that fold to one line */
+.get-started .gs-connect { gap: 12px; align-items: center; margin-bottom: 10px; padding: 10px 12px; border: 2px solid var(--accent); border-radius: var(--r-md); background: var(--accent-soft); }
 .get-started .gs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; }
 .get-started .gs-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; border: 1px solid var(--border-soft); border-radius: var(--r-md); }
 .get-started .gs-title { gap: 6px; width: 100%; }

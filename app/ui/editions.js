@@ -200,7 +200,8 @@ async function editionsCompareCard(editions, refresh) {
   else {
     body = Object.entries(out.adds).map(([family, items]) => [h("h3", {}, FAMILY_TEXT[family] || family),
       h("ul", { class: "plain edition-list" }, items.map((f) => h("li", {}, h("b", {}, f.name), " ",
-        f.status === "planned" ? h("span", { class: "pill-s neu" }, "Planned") : null,
+        f.status === "planned" ? h("span", { class: "pill-s neu" }, "Planned")
+          : f.readiness === "experimental" ? h("span", { class: "pill-s neu" }, READINESS_TEXT.experimental) : null,
         h("div", { class: "muted-text small" }, f.value))))]);
   }
   return h("section", { class: "card pad" },

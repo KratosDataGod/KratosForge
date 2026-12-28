@@ -86,9 +86,9 @@ one change he asked for: training is part of the free edition.
 Two changes from the persona audit (PF-23, 2026-12-27). First, a capability at Concept is in no edition:
 it lists where it is meant to go under `planned_editions`, and Compare shows it apart as planned.
 Second, Workspace assessment (FEA) moved from Enterprise to Team and up, so Team has a built reason
-to buy. Academy Plus has nothing built of its own yet, because its certificates and coaching are both
-concepts. It is a known gap until one of them is built or the product owner decides how Academy Plus
-is shown before then.
+to buy. Academy Plus has nothing out of Experimental of its own yet: completion certificates are built as
+Experimental (WR-1242, Academy > Portfolio) until their signing service is set up, and coaching is a
+concept. It is a known gap until then.
 
 ## 4. The feature registry
 

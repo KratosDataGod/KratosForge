@@ -74,7 +74,9 @@ def test_a_latest_runner_label_is_refused_directly_or_through_the_matrix(tmp_pat
     unknown = GOOD.replace("runs-on: ubuntu-24.04", "runs-on: ${{ inputs.runner }}")
     assert check.problems(_write(tmp_path, unknown))[0].endswith("runs-on can't be checked; name the image or use ${{ matrix.<key> }}")
     labels = GOOD.replace("runs-on: ubuntu-24.04", "runs-on: [self-hosted, windows-latest]")
-    assert "runs on windows-latest" in check.problems(_write(tmp_path, labels))[0]
+    got = check.problems(_write(tmp_path, labels))
+    assert any("runs on windows-latest" in p for p in got)
+    assert any("without the same-repository check" in p for p in got), "an unguarded self-hosted list too"
 
 
 def test_an_action_or_reusable_workflow_named_by_a_tag_or_branch_is_refused(tmp_path):
@@ -148,3 +150,31 @@ def test_the_repositorys_workflows_name_every_runner_image():
 
 def test_an_empty_folder_fails(tmp_path):
     assert check.main(["x", str(tmp_path)]) == 1
+
+
+_CHOICE = (
+    "    strategy:\n      matrix:\n        image: [windows-2025-vs2026]\n"
+    "    runs-on: >-\n"
+    "      ${{ vars.KF_SELF_HOSTED == 'true' && (github.event_name == 'push'\n"
+    "          || (github.event_name == 'pull_request' && GUARD))\n"
+    "          && fromJSON('[\"self-hosted\",\"Windows\",\"kf-pc\"]') || matrix.image }}\n"
+)
+
+
+def test_a_self_hosted_choice_with_the_same_repository_check_is_read(tmp_path):
+    ok = GOOD.replace("    runs-on: ubuntu-24.04\n",
+                      _CHOICE.replace("GUARD", "github.event.pull_request.head.repo.full_name == github.repository"))
+    assert check.problems(_write(tmp_path, ok)) == []
+    job = check.yaml.safe_load(ok)["jobs"]["a"]
+    assert check.runners(job) == ["self-hosted", "Windows", "kf-pc", "windows-2025-vs2026"]
+
+
+def test_a_self_hosted_choice_without_the_same_repository_check_is_refused(tmp_path):
+    bad = GOOD.replace("    runs-on: ubuntu-24.04\n", _CHOICE.replace("GUARD", "true"))
+    got = check.problems(_write(tmp_path, bad))
+    assert len(got) == 1 and "without the same-repository check" in got[0]
+    # A pull_request_target workflow never gets one, guard or not: it runs with secrets and a write token.
+    target = GOOD.replace("  push:\n", "  pull_request_target:\n").replace(
+        "    runs-on: ubuntu-24.04\n",
+        _CHOICE.replace("GUARD", "github.event.pull_request.head.repo.full_name == github.repository"))
+    assert any("without the same-repository check" in p for p in check.problems(_write(tmp_path, target)))

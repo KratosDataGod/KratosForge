@@ -142,7 +142,18 @@ jobs:
           - os: ubuntu-latest
             image: ubuntu-24.04
             part: 2/2
-    runs-on: ${{ matrix.image }}
+    # The Windows halves run on the maintainer's self-hosted runner (labels self-hosted, Windows, kf-pc)
+    # only for trusted code: a push to main, or a pull request whose branch is in this repository and
+    # that Dependabot didn't open. A fork's pull request never reaches it, whatever the variable says.
+    # The repository variable KF_SELF_HOSTED turns it on ('true'); anything else, or the variable
+    # missing, keeps every run on the hosted image. See docs/release-management/self-hosted-runner.md.
+    runs-on: >-
+      ${{ matrix.os == 'windows-latest' && vars.KF_SELF_HOSTED == 'true'
+          && ((github.event_name == 'push' && github.ref == 'refs/heads/main')
+              || (github.event_name == 'pull_request'
+                  && github.event.pull_request.head.repo.full_name == github.repository
+                  && github.event.pull_request.user.login != 'dependabot[bot]'))
+          && fromJSON('["self-hosted","Windows","kf-pc"]') || matrix.image }}
     # A hung test would otherwise hold the runner for GitHub's 6-hour default. Each half runs part of
     # the main suite (above). The sqlglot-range and next-DuckDB runs are their own job (sidecar-compat
     # below), so this one runs the main suite only.

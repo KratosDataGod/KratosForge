@@ -149,7 +149,6 @@ def test_nothing_is_sent_without_an_authorization_for_this_account_and_warehouse
     ("MERGE INTO t USING s ON t.a = s.a WHEN MATCHED THEN DELETE", "MERGE"), ("CALL p()", "CALL"),
     ("GRANT ROLE a TO USER b", "GRANT"), ("COPY INTO t FROM @s", "COPY"), ("SELECT * INTO t FROM x", "SELECT ... INTO"),
     ("ALTER WAREHOUSE w SUSPEND", "ALTER"), ("TRUNCATE TABLE t", "TRUNCATE"), ("USE ROLE x", "USE"),
-    ("SELECT * FROM t FOR UPDATE", "SELECT ... FOR UPDATE"),
 ])
 def test_write_statements_are_refused_by_name_before_any_request(code, name):
     fake = FakeSnowflake()
@@ -158,6 +157,21 @@ def test_write_statements_are_refused_by_name_before_any_request(code, name):
         run(s, code)
     with pytest.raises(Unsupported):
         s.plan(code)
+    assert fake.calls == []
+
+
+@pytest.mark.parametrize("lock", ["FOR UPDATE", "FOR SHARE"])
+def test_row_locks_are_refused_as_locks_not_changes_before_any_request(lock):
+    """WR-1093: a row lock reads too, so the refusal says it locks what it reads, not that it changes data."""
+    fake = FakeSnowflake()
+    s = open_session(fake)
+    with pytest.raises(Unsupported) as refused:
+        run(s, f"SELECT * FROM t {lock}")
+    assert str(refused.value) == (f"SELECT ... {lock} locks the rows it reads, so it isn't a plain read. This engine "
+                                  "runs only statements that just read for now (SELECT, WITH, SHOW, DESCRIBE and "
+                                  "EXPLAIN). Run it in Snowflake.")
+    with pytest.raises(Unsupported, match="locks the rows it reads"):
+        s.plan(f"SELECT * FROM t {lock}")
     assert fake.calls == []
 
 

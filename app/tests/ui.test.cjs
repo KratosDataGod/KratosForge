@@ -7806,6 +7806,8 @@ test("every built New-menu command in the native inventory has a handler in nati
   assert.deepStrictEqual(built.filter((id) => !handlers.includes(id)), [], "built commands with no handler");
   const ids = new Set(inv.commands.map((c) => c.id));
   assert.deepStrictEqual(handlers.filter((id) => !ids.has(id)), [], "handlers for commands the inventory doesn't have");
+});
+
 // WR-1011: a schedule on this PC that didn't run at its latest due time says Missed, and why, in place of its last result.
 test("a PC schedule that missed its due time shows a Missed pill that says why and what to do", () => {
   const s = fs.readFileSync(path.join(ui, "schedules.js"), "utf8");

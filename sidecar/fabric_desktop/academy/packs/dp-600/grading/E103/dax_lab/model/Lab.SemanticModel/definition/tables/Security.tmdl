@@ -1,0 +1,29 @@
+table Security
+	lineageTag: t-security
+
+	column UserEmail
+		dataType: string
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [UserEmail]
+		lineageTag: c-security-useremail
+
+	column Region
+		dataType: string
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Region]
+		lineageTag: c-security-region
+
+	partition Security = calculated
+		mode: import
+		source = ```
+				DATATABLE(
+					"UserEmail", STRING, "Region", STRING,
+					{
+					{"ana@harbor.example", "East"},
+					{"ben@harbor.example", "West"},
+					{"ben@harbor.example", "North"}
+					}
+				)
+				```

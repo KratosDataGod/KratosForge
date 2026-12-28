@@ -25,6 +25,8 @@ names the connection, warehouse, account and role, never the SQL or a token.
 from __future__ import annotations
 
 import re
+import sys
+import threading
 import time
 from typing import Any
 
@@ -125,13 +127,22 @@ class PlatformSqlMixin:
             session = adapter.open_session(SessionConfig("sql-page", options=options), authorization)
             run.session = session
             try:
-                # A Stop (or the time limit) that came while the session opened: send nothing. One that lands
-                # between this check and execute reaches a session with no statement yet, which ignores it,
-                # and the run still ends as stopped (_run_platform drops the result).
+                # A Stop (or the time limit) that came while the session opened: send nothing.
                 if run.stop_reason:
                     return None
-                result = session.execute(CellRequest(run.query, language="sql", dialect=platform,
-                                                     result_rows=PLATFORM_ROWS))
+                # One that lands between that check and execute reaches a session with no cell running yet,
+                # which ignores it; the watcher sends it again until the session takes it, so the statement
+                # is cancelled on the warehouse and doesn't run on to the end.
+                done = threading.Event()
+                watcher = threading.Thread(target=_cancel_when_stopped, args=(run, session, done), daemon=True,
+                                           name=f"sql-stop-{run.id}")
+                watcher.start()
+                try:
+                    result = session.execute(CellRequest(run.query, language="sql", dialect=platform,
+                                                         result_rows=PLATFORM_ROWS))
+                finally:
+                    done.set()
+                    watcher.join(1.0)
             finally:
                 run.session = None
                 session.close()
@@ -172,3 +183,21 @@ class PlatformSqlMixin:
         conn, _, _ = self._connection(str(connection))  # type: ignore[attr-defined]
         platform = _dialect(conn)
         return {"sql": select_sql(platform, parts) + ";", "dialect": platform}
+
+
+STOP_WATCH_SECONDS = 0.1  # how often a running platform statement checks for a Stop its session missed
+
+
+def _cancel_when_stopped(run: Any, session: Any, done: threading.Event) -> None:
+    """While the statement runs: once the run is stopped, cancel it on the session, again until the session
+    takes it (a session with no cell running yet answers False). Ends when execute returns."""
+    while not done.wait(STOP_WATCH_SECONDS):
+        if not run.stop_reason or run.cancel_sent:
+            continue
+        try:
+            if session.cancel():
+                run.cancel_sent = True
+                return
+        except Exception as exc:  # noqa: BLE001 - the run reports how it ended either way
+            print(f"sql: couldn't cancel on the warehouse: {type(exc).__name__}", file=sys.stderr)
+            return

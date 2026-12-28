@@ -1328,6 +1328,8 @@ async function renderMonitor() {
     pipelines.error ? `Pipeline runs not shown: they couldn't be read (${pipelines.error.replace(/\.$/, "")})` : "",
     fabricPipelineRunNote(fabricPipelines),
   ].filter(Boolean).join(" · ");
+  // Signed out, the engine reads no Fabric runs and opens no sign-in (CPC-006): Sign in is offered here.
+  if (fabricPipelines?.signed_out) note.append(" ", btn("Sign in", null, async () => { if (await signIn()) render(); }, "tool link small"));
   // The Fabric pipeline scan runs in the background: ask only for it until it's done, then draw Runs again.
   clearTimeout(monitorPage.fabricPipelinesTimer);
   const wait = monitorPage.fabricPipelinesWait = (monitorPage.fabricPipelinesWait || 0) + 1;  // a newer draw takes over

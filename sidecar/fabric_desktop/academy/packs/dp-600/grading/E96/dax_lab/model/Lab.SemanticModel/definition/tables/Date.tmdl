@@ -1,0 +1,52 @@
+table Date
+	lineageTag: t-date
+
+	dataCategory: Time
+
+	column Date
+		dataType: dateTime
+		isKey
+		formatString: yyyy-mm-dd
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Date]
+		lineageTag: c-date-date
+
+	column Year
+		dataType: int64
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Year]
+		lineageTag: c-date-year
+
+	column MonthNumber
+		dataType: int64
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [MonthNumber]
+		lineageTag: c-date-monthnumber
+
+	column YearMonth
+		dataType: string
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [YearMonth]
+		lineageTag: c-date-yearmonth
+
+	column MonthIndex
+		dataType: int64
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [MonthIndex]
+		lineageTag: c-date-monthindex
+
+	column Quarter
+		dataType: string
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Quarter]
+		lineageTag: c-date-quarter
+
+	partition Date = calculated
+		mode: import
+		source = ADDCOLUMNS(CALENDAR(DATE(2024, 1, 1), DATE(2025, 12, 31)), "Year", YEAR([Date]), "MonthNumber", MONTH([Date]), "YearMonth", FORMAT([Date], "yyyy-MM"), "MonthIndex", (YEAR([Date]) - 2024) * 12 + MONTH([Date]), "Quarter", "Q" & ROUNDUP(MONTH([Date]) / 3, 0))

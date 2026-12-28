@@ -648,6 +648,12 @@ function renderUpdateBanner() {
 
 // ---------- What's new ----------
 
+// Whether this PC has started KratosForge before: the build it last announced (or, on its first
+// start, quietly marked) is kept in fd.whatsnew.seen. Unreadable storage counts as an earlier start.
+function whatsNewSeen() {
+  try { return !!localStorage.getItem("fd.whatsnew.seen"); } catch { return true; }
+}
+
 // After an update, the release notes of the build now running, once. From the account menu,
 // whenever asked. Below the notes, everything that reached main in the 30 days before the build
 // (version.json "history", newest first): the 10 newest show, the rest behind Show more.
@@ -735,6 +741,10 @@ function showRenameSplash(then = () => {}, asked = false) {
   try { seen = localStorage.getItem(RENAME_SEEN) === "1"; } catch { /* show it */ }
   if (seen && !asked) return false;
   try { localStorage.setItem(RENAME_SEEN, "1"); } catch { /* shown again next start */ }
+  // A first start on this PC is an install, not an update: someone new never knew the old name and
+  // has nothing "where you left it", so it stays quiet, as the update splash does. Every start after
+  // the first has fd.whatsnew.seen (showUpdateSplash keeps it).
+  if (!asked && !whatsNewSeen()) return false;
   const done = () => { closeDialog(); then(); };
   forgeSplash({
     kicker: [h("s", {}, "Fabric Desktop"), " is now"],
@@ -1657,12 +1667,19 @@ function gettingStarted() {
     tiles.set(key, tile);
     return tile;
   }));
+  // Until this PC has opened a lakehouse, Fabric comes first: a notebook writes no table without one
+  // (WR-1181). Picking one signs in first when needed; Home's status strip is the one Sign in button.
+  const connect = done("lakehouse") ? null : h("div", { class: "row wrap gs-connect" },
+    h("div", { class: "grow" }, h("b", {}, "Connect to Fabric to write tables"),
+      h("div", { class: "muted-text small" },
+        "Pick a lakehouse with your work account and notebooks write Delta tables straight to OneLake. Code runs on this PC either way.")),
+    btn("Pick a lakehouse", "onelake", async () => { if (await ensureSignedIn()) go("onelake"); }, "tool primary small"));
   const learn = PREVIEW_FEATURES.academy && previewShown()
     ? btn("New to SQL or data work? Try the lessons in Academy", "beaker", () => { if (typeof academyPage === "object") academyPage.open = null; go("academy"); }, "tool link small") : null;
   const el = foldable("home.getstarted",
     h("span", { class: "row gs-head" }, h("h2", {}, "Getting started with KratosForge"),
       h("span", { class: "muted-text small gs-again" }, "Open it again any time.")),
-    h("div", { class: "gs-body" }, grid,
+    h("div", { class: "gs-body" }, connect, grid,
       h("div", { class: "row wrap gs-foot" }, learn, learnMore("get-started", "Read the user guide"))),
     { cls: "card pad get-started", start: hidden || !first });
   const mark = (project, notebookCount) => {

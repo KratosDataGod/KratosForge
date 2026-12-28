@@ -11,7 +11,7 @@ const ACADEMY_TABS = [["home", "Home"], ["path", "Path"], ["practice", "Practice
 const ACADEMY_CLASS = { local_verified: "LOCAL VERIFIED", simulated: "SIMULATED", knowledge_only: "KNOWLEDGE ONLY",
   fabric_verified: "FABRIC VERIFIED", databricks_verified: "DATABRICKS VERIFIED" };
 const ACADEMY_MODES = { guided: "Guided", challenge: "Challenge", troubleshoot: "Troubleshooting" };
-const ACADEMY_STATES = { shown: "✓ Proved", practised: "Practised", not_started: "Not started" };
+const ACADEMY_STATES = { shown: "✓ Proved", practised: "Practiced", not_started: "Not started" };
 const ACADEMY_MEASURES = [["knowledge", "Knowledge"], ["guided", "Guided"], ["independent", "Independent"],
   ["troubleshooting", "Troubleshooting"], ["platform_verified", "Verified on the platform"], ["retention", "Retention"]];
 const ACADEMY_LOCAL = "Exercises run on this PC with data generated here. They never read or write OneLake and never start anything in Fabric.";
@@ -270,7 +270,8 @@ function academyPlannedPanel(pid) {
 }
 
 
-function academyPath({ pack, ready }) {
+function academyPath({ cat, pack, ready }) {
+  const lessons = cat.lessons || {};
   const leftBox = h("input", { type: "checkbox", onchange: (e) => { academyPage.left = e.target.checked; render(); } });
   leftBox.checked = academyPage.left;
   const plat = academyPlatform(ready);
@@ -294,14 +295,16 @@ function academyPath({ pack, ready }) {
         if (!rows.length) return null;
         return h("table", { class: "list academy-table" },
           s.title ? h("caption", {}, `${s.id} ${s.title}`) : null,
-          h("thead", {}, h("tr", {}, ["Id", "Objective", "Best evidence", "Status", "Exercises"].map((c) => h("th", { scope: "col" }, c)))),
+          h("thead", {}, h("tr", {}, ["ID", "Objective", "Best evidence", "Status", "Lessons", "Exercises"].map((c) => h("th", { scope: "col" }, c)))),
           h("tbody", {}, rows.map((o) => {
             const exs = (objText[o.id]?.exercises || []).filter((e) => live.has(e));
             return h("tr", {}, h("td", {}, o.id),
               h("th", { scope: "row" }, o.text, o.platform_required ? h("span", { class: "academy-needs" }, ` Needs ${plat}`) : null,
                 ...o.gaps.map((g) => h("div", { class: "muted-text small" }, `Gap ${g}: ${gapText[g]?.what || gapText[g]?.reason || ""}`))),
               h("td", {}, o.best_class ? academyPill(o.best_class) : h("span", { class: "muted-text" }, "Not yet")),
-              h("td", { class: `academy-state ${o.state}` }, o.state === "practised" && o.needs_platform ? `Practised · needs ${plat}` : ACADEMY_STATES[o.state]),
+              h("td", { class: `academy-state ${o.state}` }, o.state === "practised" && o.needs_platform ? `Practiced · needs ${plat}` : ACADEMY_STATES[o.state]),
+              h("td", {}, academyLessonLinks((objText[o.id]?.lessons || []).filter((m) => lessons[m]), lessons,
+                { pack: pack.pack.id, objective: o.id })),
               h("td", {}, exs.length ? exs.map((e, k) => [k ? ", " : "", h("a", { href: "#", onclick: (ev) => { ev.preventDefault(); academyOpen(e); } }, e)])
                 : h("span", { class: "muted-text small" }, "Coming")));
           })));
@@ -310,7 +313,35 @@ function academyPath({ pack, ready }) {
   return [h("div", { class: "row wrap academy-path-head" }, h("h2", { class: "academy-path-title" }, `${academyCode(pack.pack.id)} objectives`),
     h("span", { class: "spacer" }), h("label", { class: "row small" }, leftBox, "Show only what's left")),
   h("p", { class: "muted-text small" }, `Objectives are the vendor's, word for word, from the study guide of ${ready.version}. An objective that needs ${plat} stays incomplete until you pass a ${plat.toUpperCase()} VERIFIED exercise in your own workspace; local work still counts as practice. Exercises in ${plat} aren't available yet: when they are, each asks first and shows its risk check, because their OneLake reads and writes use your capacity.`),
-  ...sections];
+  ...sections,
+  h("p", { class: "muted-text small" }, "Lessons teach the skill. They're practice, so finishing one doesn't count as evidence for the objective. Passing an exercise does.")];
+}
+
+function academyReadFirst(ex, pack) {
+  const list = ex.read_first || [];
+  if (!list.length) return null;
+  const lessons = Object.fromEntries(list.map((l) => [l.id, l]));
+  const ids = list.map((l) => l.id);
+  return h("div", { class: "academy-note academy-read-first" }, h("b", {}, "New to this? Read first"),
+    ids.map((m) => h("div", {}, h("a", { href: "#", onclick: (e) => { e.preventDefault(); academyLesson(m, ids, lessons, { pack, exercise: ex.id }); } },
+      `${m} ${lessons[m].title}`), academyLessonMeta(lessons[m]) ? ` · ${academyLessonMeta(lessons[m])}` : "")));
+}
+
+// Learn lessons for an objective or an exercise (board 16, WR-762): each opens in Learn, which shows where it
+// was opened from and a way back (learnPage.from). "Done" is Learn's own record on this PC, not evidence.
+function academyLessonMeta(l) {
+  return [l.kind === "lab" ? "Lab" : null, l.minutes ? `${l.minutes} min` : null, l.done ? "Done" : null].filter(Boolean).join(" · ");
+}
+
+function academyLessonLinks(ids, lessons, from) {
+  if (!ids.length) return h("span", { class: "muted-text small" }, "None yet");
+  return h("div", { class: "academy-lessons" }, ids.map((m) => h("span", {},
+    h("a", { href: "#", onclick: (ev) => { ev.preventDefault(); academyLesson(m, ids, lessons, from); } }, `${m} ${lessons[m].title}`),
+    " ", h("span", { class: "muted-text small" }, academyLessonMeta(lessons[m])))));
+}
+
+function academyLesson(id, ids, lessons, from) {
+  learnOpen(id, { ...from, ids, titles: Object.fromEntries(ids.map((m) => [m, lessons[m].title])) });
 }
 
 // ---------- Practice, Assessments, Portfolio ----------
@@ -440,7 +471,8 @@ async function renderAcademyExercise(eid) {
     h("div", { class: "small academy-crumb" }, h("a", { href: "#", onclick: (e) => { e.preventDefault(); leave(); } }, "Academy"),
       ` / ${pack.toUpperCase()} · ${ex.objectives.join(", ")}`),
     h("h1", {}, `${ex.id} ${ex.title} `, previewTag()),
-    h("p", { class: "sub row wrap" }, academyPill(ex.class), ` ${academyMeta(ex)} · ${ex.verification.engine}`)));
+    h("p", { class: "sub row wrap" }, academyPill(ex.class), ` ${academyMeta(ex)} · ${ex.verification.engine}`),
+    academyReadFirst(ex, pack)));
   const work = h("div", { class: "academy-work" });
   const aside = h("aside", { class: "card academy-panel", "aria-label": "Exercise panel" });
   setView(h("div", { class: "page academy academy-exercise" }, head,

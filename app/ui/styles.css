@@ -3714,6 +3714,9 @@ button.pill-s.parity-cell.sel { box-shadow: 0 0 0 2px var(--accent); }
 .academy-state.shown { color: var(--ok); font-weight: 600; }
 .academy-state.practised { color: var(--warn); }
 .academy-note { padding: 12px 16px; border-radius: var(--r-md); background: var(--info-soft); color: var(--info); font-size: 13px; line-height: 1.5; }
+.academy-lessons { display: flex; flex-direction: column; gap: 4px; }
+.academy-read-first { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; max-width: 46rem; }
+.academy-read-first a { color: inherit; }
 .academy-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
 .academy-tile { display: flex; flex-direction: column; gap: 4px; }
 .academy-tile b { font-size: 26px; font-weight: 600; }

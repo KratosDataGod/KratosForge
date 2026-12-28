@@ -1,0 +1,52 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "knowledge_only",
+  "adapter": "quiz",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "mode": "guided",
+  "engine_label": "Knowledge check: you predict DAX results; nothing runs on this PC",
+  "prerequisites": [],
+  "id": "E10",
+  "title": "Test RLS as a role: which rows does each person see",
+  "objectives": [
+    "1.1.3"
+  ],
+  "objective_text": "Predict what a dynamic row-level security role returns for different users, and choose how to test a role as another user.",
+  "scenario": "Harbor Outfitters gives each regional manager a role that shows only their own regions. Before publishing, the BI lead wants to know exactly what Ana, Ben and Cho will each see, and how to test that in Power BI Desktop rather than waiting for complaints.",
+  "minutes": 35,
+  "verifies": [
+    "KNOWLEDGE ONLY: you can predict what a dynamic RLS role shows each user and how to test it as another user."
+  ],
+  "does_not_verify": [
+    "That your own DAX runs and returns these rows: nothing runs here. A graded lab in Power BI Desktop's engine (dax_lab) comes later.",
+    "That a role definition you write is correct: the graded lab will run the role in Power BI Desktop's engine as each user."
+  ],
+  "expected": {
+    "description": "All 3 questions answered correctly."
+  },
+  "validation": [
+    {
+      "kind": "quiz_score",
+      "pass": "All right.",
+      "fail": "Not all right yet: work through the lesson's rows again and try again."
+    }
+  ],
+  "hints": [
+    "Start from the Security table: which regions does each email map to?",
+    "The role filters Region; Sales follows through the relationship.",
+    "What does IN return when the list of regions is empty?"
+  ],
+  "explanation": "A dynamic role filters a dimension with the regions listed for USERPRINCIPALNAME(), so each person sees the union of their rows, and someone with no rows sees nothing. View as > Other user tests it in Desktop.",
+  "remediation": [
+    "https://learn.microsoft.com/fabric/security/service-admin-row-level-security",
+    "https://learn.microsoft.com/power-bi/guidance/rls-guidance"
+  ],
+  "reset": "Reset clears your answers.",
+  "review_notes": [
+    "Expected values were worked out by hand from the seeded rows (WR-891 generator, private Python oracle); none was recorded from Power BI Desktop yet. dax_lab (WR-890) re-checks grading/E10/dax_lab/expected.json against the engine before the lab goes live."
+  ]
+}

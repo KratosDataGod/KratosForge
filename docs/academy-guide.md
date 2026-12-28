@@ -95,6 +95,6 @@ the path, the date and your score, plus an anonymous ID, never your email addres
 opens a certificate file someone sent you and checks it on this PC, without going online: genuine, changed,
 or not issued by KratosForge.
 
-A certificate is a KratosForge Academy completion record. It is not a Microsoft, Databricks or Snowflake
+A certificate is a KratosForge Academy completion record. It isn't a Microsoft, Databricks or Snowflake
 certification and isn't endorsed by them. It says that the exercises were checked by the app on the
 learner's PC and that the practice exam wasn't proctored.

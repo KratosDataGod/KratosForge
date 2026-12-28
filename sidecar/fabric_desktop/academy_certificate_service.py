@@ -41,6 +41,8 @@ def kept(pack_id: str | None = None) -> list[dict[str, Any]]:
     out = []
     for f in sorted(folder.glob("kfc_*.json")) if folder.is_dir() else []:
         try:
+            if f.stat().st_size > cf.MAX_BYTES:
+                continue
             check = cf.verify(f.read_bytes())
         except OSError:
             continue

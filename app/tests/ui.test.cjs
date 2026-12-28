@@ -6639,7 +6639,7 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
     lineage: ["Column lineage", "Impact of a column change", "Export lineage as OpenLineage", "Send lineage to a catalog"], xray: ["Estate X-ray"], itemPreview: ["Item preview"], shortcuts: ["Shortcuts"], access: ["Access"],
     bestPractices: ["Best practices: checks and templates"], optimize: ["Optimize"], popOut: ["Pop-out windows"], appStudio: ["Connect an AI"],
     updateBanner: ["A new build while the app is open"], vscode: ["VS Code and KratosForge"],
-    learn: ["Learn", "Writing a Learn lesson", "Decision patterns"], academy: ["Academy"],
+    learn: ["Learn", "Writing a Learn lesson", "Decision patterns"], academy: ["Academy", "Completion certificates"],
     engines: ["Engines and connection profiles", "Databricks SQL warehouse", "Snowflake SQL warehouse", "Databricks Connect", "Fabric Spark", "Engine picker",
       "Databricks workspace discovery", "Connection profiles in Settings",
       "Databricks jobs and Lakeflow in Monitor", "Databricks job authoring", "Databricks pipeline updates", "Databricks DBUs in Optimize > Cost", "Compare platforms for one workload",

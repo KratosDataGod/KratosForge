@@ -26,7 +26,8 @@ async function renderCertificates(body, pack, after = null) {
   const refresh = (next) => { body.querySelectorAll(".certificates").forEach((el) => el.remove()); renderCertificates(body, pack, next); };
   body.prepend(...certificateCards(data, refresh));
   if (after && after.focus) { const el = document.getElementById(after.focus); if (el) el.focus(); }
-  if (after && after.say) { const el = document.getElementById(after.say); if (el) announce(el.textContent); }
+  // A bad result is a fresh role=alert, which is read as it appears; announce only the others.
+  if (after && after.say) { const el = document.getElementById(after.say); if (el && el.getAttribute("role") !== "alert") announce(el.textContent); }
 }
 
 function certificateMessage(id, last) {
@@ -37,7 +38,7 @@ function certificateMessage(id, last) {
     last.result === "ok" ? h("p", { class: "muted-text small" }, CERTIFICATE_DISCLAIMER) : null);
 }
 
-const CERTIFICATE_DISCLAIMER = "This is a KratosForge Academy completion certificate. It is not a Microsoft, Databricks or Snowflake "
+const CERTIFICATE_DISCLAIMER = "This is a KratosForge Academy completion certificate. It isn't a Microsoft, Databricks or Snowflake "
   + "certification and isn't endorsed by them. Exercises were checked by the KratosForge app on the learner's PC; the practice exam was not proctored.";
 
 function certificateRequirement(done, title, cls, value, max, doneText, notText) {
@@ -70,7 +71,7 @@ function certificateCards(data, refresh) {
       act("check", "academy_certificate_check", { content: await f.text() }, "certificate-open");
     } });
   const notReady = !data.gives_certificates
-    ? h("div", { class: "license-msg warn", role: "status" }, h("b", {}, "This path doesn't give certificates yet"),
+    ? h("div", { class: "license-msg warn", role: "note" }, h("b", {}, "This path doesn't give certificates yet"),
       ` The ${data.title} path is Experimental. Certificates start once it's out of Experimental. Your progress is kept.`)
     : null;
   const progressCard = h("section", { class: "card pad certificates", "aria-labelledby": "certificates-heading" },
@@ -86,7 +87,7 @@ function certificateCards(data, refresh) {
         `Best ${req.best_exam_percent}%`, req.best_exam_percent == null ? "Not taken yet" : `Best ${req.best_exam_percent}%`)),
     data.complete && data.gives_certificates ? h("div", { class: "certificate-get" },
       h("h3", {}, "Get your certificate"),
-      h("p", { class: "muted-text small" }, "KratosForge's certificate service signs it once, so anyone can check it later without going online. It receives only what's printed on the certificate: the name below, the path, the date and your score, plus an anonymous ID. Never your email address."),
+      h("p", { class: "muted-text small" }, "KratosForge's certificate service signs it once, so anyone can check it later without going online. It receives only what's printed on the certificate (the name below, the path, the date and your score) and an anonymous ID, never your email address."),
       h("label", { for: "certificate-name", class: "muted-text small" }, "Name on the certificate"),
       h("div", { class: "row wrap" }, name, btn("Get certificate", null, () => act("get", "academy_certificate_request", { pack: data.pack, name: name.value }, "certificate-name"), "tool primary")),
       h("p", { class: "muted-text small" }, "You can't change the name after it's signed. Get a new certificate if you need to.")) : null);
@@ -117,7 +118,7 @@ function certificateCards(data, refresh) {
       h("li", {}, "A path gives certificates only once it's out of Experimental. Today that's the DP-700 path."),
       h("li", {}, "Your progress is kept on this PC. Getting a certificate needs the internet once. After that it works offline."),
       h("li", {}, "A certificate is signed the same way as a KratosForge license, so a changed file is caught."),
-      h("li", {}, "A certificate says what was checked: hands-on exercises checked by the app, and a practice exam that wasn't proctored."),
+      h("li", {}, "A certificate says what was checked, which is the hands-on exercises the app checked and a practice exam that wasn't proctored."),
       h("li", {}, "Certificates never claim a Microsoft, Databricks or Snowflake certification.")));
   return [progressCard, ...keptCards, checkCard, howCard];
 }

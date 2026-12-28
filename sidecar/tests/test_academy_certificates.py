@@ -15,7 +15,7 @@ from fabric_desktop.academy import exercises
 from fabric_desktop.commercial import certificate_file as cf
 from fabric_desktop.commercial import licence_file as lf
 
-PAYLOAD = {"certificate_id": "kfc_7m2q-9x4d-h3tp", "name": "Alex Morgan", "path": "dp-700",
+PAYLOAD = {"type": "kratosforge-certificate", "certificate_id": "kfc_7m2q-9x4d-h3tp", "name": "Alex Morgan", "path": "dp-700",
            "path_title": "Fabric Data Engineer", "completed_on": "2026-12-27", "issued_at": "2026-12-27T12:00:00+00:00",
            "exercises_passed": 102, "exercises_total": 102, "best_exam_percent": 84, "subject": "sub_abc"}
 
@@ -46,7 +46,7 @@ def test_a_genuine_certificate_checks_out_and_hides_its_subject(signer):
     check = cf.verify(signer.sign(PAYLOAD))
     assert check.ok and check.certificate["name"] == "Alex Morgan"
     shown = check.as_dict()
-    assert shown["result"] == "ok" and "subject" not in shown["certificate"]
+    assert shown["result"] == "ok" and not {"subject", "type"} & set(shown["certificate"])
 
 
 def test_nothing_on_this_pc_can_make_a_certificate_that_checks_out():
@@ -69,11 +69,27 @@ def test_a_licence_is_never_read_as_a_certificate(signer):
     assert cf.verify(signer.sign(PAYLOAD, fmt=lf.FORMAT)).reason == "unknown_format"
 
 
+def test_rewrapped_payloads_are_refused_both_ways(signer):
+    """Security: the separation is in what is signed. A signed licence payload rewrapped as a certificate,
+    and a signed certificate payload rewrapped as a licence, are both refused as bad payloads."""
+    import datetime as dt
+
+    from fabric_desktop.commercial import catalog as cat
+    licence_payload = {"licence_id": "L-1", "edition": "professional", "kind": "individual",
+                       "issued_at": "2026-12-27T12:00:00+00:00", "validated_at": "2026-12-27T12:00:00+00:00"}
+    as_certificate = cf.verify(signer.sign(licence_payload, fmt=cf.FORMAT))
+    assert as_certificate.reason == "bad_payload" and "missing type" in as_certificate.problems
+    now = dt.datetime(2026, 12, 28, tzinfo=dt.timezone.utc)
+    as_licence = lf.verify(signer.sign(PAYLOAD, fmt=lf.FORMAT), cat.load(), now)
+    assert as_licence.reason == "bad_payload" and any("type" in p for p in as_licence.problems)
+    assert cf.verify(signer.sign({**PAYLOAD, "type": "kratosforge-licence"})).reason == "bad_payload"
+
+
 @pytest.mark.parametrize("change", [
     {"extra": 1}, {"name": ""}, {"name": "x" * 81}, {"name": "Alex\u0007"}, {"name": "  Alex  "},
     {"certificate_id": "KFC-1"}, {"path": "../x"}, {"completed_on": "soon"}, {"issued_at": "later"},
     {"exercises_passed": 103}, {"exercises_total": 0}, {"best_exam_percent": 101}, {"best_exam_percent": True},
-    {"exercises_total": "102"},
+    {"exercises_total": "102"}, {"path_title": "Fabric\u0007"}, {"type": 1},
 ])
 def test_payload_rules(signer, change):
     assert cf.verify(signer.sign({**PAYLOAD, **change})).reason == "bad_payload"
@@ -105,7 +121,7 @@ def test_clean_name():
 
 
 def test_the_disclaimer_says_what_a_certificate_is_not():
-    assert "not a Microsoft, Databricks or Snowflake certification" in cf.DISCLAIMER and "not proctored" in cf.DISCLAIMER
+    assert "isn't a Microsoft, Databricks or Snowflake certification" in cf.DISCLAIMER and "not proctored" in cf.DISCLAIMER
 
 
 # ---- the engine calls -------------------------------------------------------------------------------------
@@ -163,7 +179,7 @@ def test_requirements_follow_the_learners_own_progress(home, rows):
     req = out["requirements"]
     assert (req["exercises_passed"], req["exercises_total"], req["best_exam_percent"]) == (10, len(LIVE), 62)
     assert not out["complete"] and out["gives_certificates"] and out["service"] == "not_set_up"
-    assert out["kept"] == [] and "not a Microsoft" in out["disclaimer"]
+    assert out["kept"] == [] and "isn't a Microsoft" in out["disclaimer"]
     done = make([*LIVE, "not-a-live-one"], [70]).academy_certificates("dp-700")
     assert done["complete"] and done["requirements"]["exercises_passed"] == len(LIVE)
 
@@ -197,6 +213,7 @@ def test_kept_certificates_are_listed_and_saved_as_signed(home, rows, signer):
     doc = signer.sign(PAYLOAD)
     (folder / f"{PAYLOAD['certificate_id']}.json").write_bytes(doc)
     (folder / "kfc_aaaa-bbbb-cccc.json").write_bytes(b"changed")   # left out
+    (folder / "kfc_dddd-eeee-ffff.json").write_bytes(b" " * (cf.MAX_BYTES + 1))   # too large: never read
     out = make().academy_certificates("dp-700")
     assert [c["certificate_id"] for c in out["kept"]] == [PAYLOAD["certificate_id"]]
     first = Path(make().academy_certificate_save(PAYLOAD["certificate_id"])["path"])

@@ -9,6 +9,10 @@ The issuer signs it once; anyone can check it later in KratosForge without going
 public keys (``licence_file.TRUSTED_KEYS``, empty until an issuer is approved), so nothing on this PC can
 make a certificate that checks out. A sandbox key id is never accepted from the default store.
 
+The signed payload names its own type (``"type": "kratosforge-certificate"``) so the separation from licences
+is part of what is signed, not only the envelope's format: a licence payload rewrapped as a certificate is
+refused, and a licence payload never carries ``type``.
+
 The payload holds only what the certificate prints: the name the learner typed, the path, the date, what
 was checked and an anonymous id. Never an email address. A certificate is a KratosForge Academy completion
 record, never a vendor certification; ``DISCLAIMER`` says so wherever one is shown.
@@ -34,13 +38,14 @@ FORMAT = "kratosforge-certificate@1"
 MAX_BYTES = 16 * 1024
 NAME_MAX = 80
 REASONS = ("ok", "malformed", "unknown_format", "untrusted_key", "bad_signature", "bad_payload")
-DISCLAIMER = ("This is a KratosForge Academy completion certificate. It is not a Microsoft, Databricks or Snowflake "
+DISCLAIMER = ("This is a KratosForge Academy completion certificate. It isn't a Microsoft, Databricks or Snowflake "
               "certification and isn't endorsed by them. Exercises were checked by the KratosForge app on the "
               "learner's PC; the practice exam was not proctored.")
 
 CERTIFICATE_ID = re.compile(r"kfc_[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}")
 PATH_ID = re.compile(r"[a-z0-9][a-z0-9-]{1,40}")
-_REQUIRED: dict[str, type] = {"certificate_id": str, "name": str, "path": str, "path_title": str, "completed_on": str,
+PAYLOAD_TYPE = "kratosforge-certificate"
+_REQUIRED: dict[str, type] = {"type": str, "certificate_id": str, "name": str, "path": str, "path_title": str, "completed_on": str,
                               "issued_at": str, "exercises_passed": int, "exercises_total": int, "best_exam_percent": int}
 _OPTIONAL: dict[str, type] = {"subject": str}
 
@@ -58,7 +63,7 @@ class CertificateCheck:
 
     def as_dict(self) -> dict[str, Any]:
         """For the screen: what the certificate prints, never its subject id or signature."""
-        shown = {k: v for k, v in (self.certificate or {}).items() if k != "subject"}
+        shown = {k: v for k, v in (self.certificate or {}).items() if k not in ("subject", "type")}
         return {"result": self.reason, "certificate": shown or None}
 
 
@@ -86,11 +91,14 @@ def _payload_problems(data: Any) -> list[str]:
             out.append(f"{k} must be {kind.__name__}")
     if out:
         return out
+    if data["type"] != PAYLOAD_TYPE:
+        return [f"type must be {PAYLOAD_TYPE}"]
     if not CERTIFICATE_ID.fullmatch(data["certificate_id"]):
         out.append("certificate_id is not a certificate id")
     if clean_name(data["name"]) != data["name"]:
         out.append("name must be 1 to 80 printable characters")
-    if not PATH_ID.fullmatch(data["path"]) or not 0 < len(data["path_title"]) <= 120:
+    title = data["path_title"]
+    if not PATH_ID.fullmatch(data["path"]) or not 0 < len(title) <= 120 or any(ord(c) < 32 or 0x7F <= ord(c) < 0xA0 for c in title):
         out.append("path or path_title is not valid")
     try:
         dt.date.fromisoformat(data["completed_on"])

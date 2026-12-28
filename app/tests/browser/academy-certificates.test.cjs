@@ -59,7 +59,7 @@ test("A certificate file the app can't trust is refused, and focus returns to Op
   await box().getByText("This certificate wasn't issued by KratosForge").waitFor();
   assert.strictEqual(await page().evaluate(() => document.activeElement.id), "certificate-open");
   assert.strictEqual(await box().locator("#certificate-check-msg").getAttribute("role"), "alert");
-  await page().waitForFunction(() => /wasn't issued by KratosForge/.test(document.getElementById("announce").textContent));
+  assert.doesNotMatch(await page().evaluate(() => document.getElementById("announce").textContent), /wasn't issued/, "an alert isn't announced twice");
   await axe();
 });
 
@@ -67,7 +67,7 @@ test("A finished path asks for the name, and says the service isn't set up yet",
   await open(FINISHED);
   const text = await box().textContent();
   assert.match(text, /Done: 102 of 102.*Done: Best 84%/);
-  assert.match(text, /Never your email address/);
+  assert.match(text, /never your email address/);
   await box().getByLabel("Name on the certificate").fill("Alex Morgan");
   await axe();
 });
@@ -85,7 +85,7 @@ test("A kept certificate shows what it is and isn't, with Save and Copy", { skip
   const cert = box().getByRole("group", { name: "Certificate kfc_7m2q-9x4d-h3tp" });
   const text = await cert.textContent();
   assert.match(text, /Alex Morgan.*completed the Fabric Data Engineer path/);
-  assert.match(text, /not a Microsoft, Databricks or Snowflake certification.*not proctored/);
+  assert.match(text, /isn't a Microsoft, Databricks or Snowflake certification.*not proctored/);
   await box().getByRole("button", { name: "Save certificate file" }).waitFor();
   await box().getByRole("button", { name: "Copy certificate ID" }).waitFor();
   await axe();

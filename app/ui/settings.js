@@ -29,7 +29,7 @@ function keptInFabricRows(k) {
   const names = (k.workspace_ids || []).map((id) => (state.workspaces || []).find((w) => String(w.id).toLowerCase() === id)?.displayName || id);
   const text = k.unreadable ? "Every workspace, until the problems below are fixed"
     : k.every ? "Every workspace"
-    : `${names.length} workspace${names.length === 1 ? "" : "s"}: ${names.join(", ")}`;
+    : `${names.length} workspace${names.length === 1 ? "" : "s"}, ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]}`;
   return [h("dt", {}, "Kept in Fabric (policy)"),
     h("dd", {}, text, h("div", { class: "muted-text small" }, "People can't change this list in Settings."))];
 }

@@ -99,7 +99,7 @@ test("Settings > Help and about lists the kept workspaces by name", { skip }, as
     return node.map((n) => n.innerText || n.textContent);
   }, WS);
   assert.strictEqual(rows[0], "Kept in Fabric (policy)");
-  assert.match(rows[1], /^1 workspace: Contoso Finance/);
+  assert.match(rows[1], /^1 workspace, Contoso Finance/);
   assert.match(rows[1], /People can't change this list in Settings\./);
   const none = await page().evaluate(() => keptInFabricRows({ active: false }));
   assert.strictEqual(none, null);

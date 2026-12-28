@@ -186,7 +186,7 @@ class OptimizeMixin:
         self._optimize_allowed()
         conn = self.optimize_registry.active()
         if not conn:
-            raise ValueError("Connect this PC to an optimization lakehouse first (Settings > Optimize lakehouses).")
+            raise ValueError("Connect this PC to an optimization lakehouse first (Settings > Preview features > Preview settings > Optimize lakehouses).")
         lake = self._optimize_lake(conn["workspace_id"], conn["lakehouse_id"], conn.get("schemas", True),
                                   **({"token": token} if token else {}))
         return Shared(lake, self.optimize_installation, access=conn.get("access") or "none")
@@ -274,7 +274,7 @@ class OptimizeMixin:
         keeps the payload on this PC for the next write, connect or switch; any other failure raises."""
         conn = self.central_lakehouse()
         if not conn:
-            raise ValueError("Connect this PC to an optimization lakehouse first (Settings > Optimize lakehouses).")
+            raise ValueError("Connect this PC to an optimization lakehouse first (Settings > Preview features > Preview settings > Optimize lakehouses).")
         sync = self._optimize_flush_quietly(token)
         try:
             return {"sent": self._optimize_send(self._optimize_shared(token), kind, payload), "queued": False,
@@ -307,7 +307,7 @@ class OptimizeMixin:
         self._optimize_allowed()
         conn = self.optimize_registry.active()
         if not conn:
-            raise ValueError("Connect this PC to a central lakehouse first (Settings > Optimize lakehouses).")
+            raise ValueError("Connect this PC to a central lakehouse first (Settings > Preview features > Preview settings > Optimize lakehouses).")
         if conn.get("access") != "write":
             raise PermissionError("You can read the central lakehouse but not write to it. "
                                   "Ask for Contributor on its workspace.")

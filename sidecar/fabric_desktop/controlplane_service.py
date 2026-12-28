@@ -213,7 +213,7 @@ class ControlPlaneMixin:
         self._cp_allowed()
         conn = self.optimize_registry.active()  # type: ignore[attr-defined]
         if not conn:
-            raise ValueError("Connect this PC to a central lakehouse first (Settings > Optimize lakehouses), "
+            raise ValueError("Connect this PC to a central lakehouse first (Settings > Preview features > Preview settings > Optimize lakehouses), "
                              "or create an environment.")
         ws, lh = conn["workspace_id"], conn["lakehouse_id"]
         if self._cp_store(ws, lh).read() is not None:

@@ -179,7 +179,7 @@ class IncidentDeskMixin:
                                                + app_settings.ask_it("allow_optimize_lakehouse")}
         if not self.central_lakehouse():  # type: ignore[attr-defined]
             return {"state": "not_connected", "message": "Connect this PC to the central KratosForge lakehouse "
-                                                         "(Settings > Optimize lakehouses) to keep incident history."}
+                                                         "(Settings > Preview features > Preview settings > Optimize lakehouses) to keep incident history."}
         return None
 
     def incidents_history_sync(self, approve: bool = False) -> dict[str, Any]:

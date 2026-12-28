@@ -38,7 +38,7 @@ class AccessCacheMixin:
         conn = self.central_lakehouse()  # type: ignore[attr-defined]
         if not conn:
             return {"ready": False, "state": None, "workspaces": [],
-                    "message": "Connect this PC to a central lakehouse first (Settings > Optimize lakehouses)."}
+                    "message": "Connect this PC to a central lakehouse first (Settings > Preview features > Preview settings > Optimize lakehouses)."}
         lake = self._optimize_lake(conn["workspace_id"], conn["lakehouse_id"], conn.get("schemas", True))  # type: ignore[attr-defined]
         state = setup.inspect(lake, cache.FAMILY)
         if state["state"] not in (setup.READY, setup.NEWER):

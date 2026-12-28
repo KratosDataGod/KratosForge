@@ -704,10 +704,10 @@ function nbpExport(preview) {
   const local = preview.local_module || [];
   if (local.length) {
     const which = local.length === 1 ? `cell ${local[0]} imports` : `cells ${local.slice(0, -1).join(", ")} and ${local[local.length - 1]} import`;
-    return [btn("Export Spark-only version...", null, () => {}, "tool outline", { "aria-disabled": "true", "aria-describedby": "nbp-exp-why" }),
+    return [btn("Export Spark-only version…", null, () => {}, "tool outline", { "aria-disabled": "true", "aria-describedby": "nbp-exp-why" }),
       h("p", { class: "nbp-unavail", id: "nbp-exp-why" }, `A Spark-only version isn't available because ${which} fabric_desktop. To get one, read and write tables with Spark (spark.read.table, df.write.saveAsTable), then export.`)];
   }
-  return (preview.cells || []).some((c) => c.mark !== "same") ? [btn("Export Spark-only version...", null, () => nbfExport("fabric_ipynb"), "tool outline")] : [];
+  return (preview.cells || []).some((c) => c.mark !== "same") ? [btn("Export Spark-only version…", null, () => nbfExport("fabric_ipynb"), "tool outline")] : [];
 }
 
 // ---- Before Publish or Run in Fabric: did someone change the item in Fabric?

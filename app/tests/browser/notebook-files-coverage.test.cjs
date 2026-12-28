@@ -638,7 +638,7 @@ test("Publish shows what Fabric will get, cell by cell, and publishes only on Pu
   await d.getByText("Why this cell is added").click();
   assert.match(await d.innerText(), /Cell 1 imports fabric_desktop, the module that reads and writes lakehouse tables on your PC\./);
   // A cell imports fabric_desktop: the Spark-only export is unavailable and says why; clicking it does nothing.
-  const exp = d.getByRole("button", { name: "Export Spark-only version..." });
+  const exp = d.getByRole("button", { name: "Export Spark-only version…" });
   assert.strictEqual(await exp.getAttribute("aria-disabled"), "true");
   assert.strictEqual(await d.locator("#nbp-exp-why").innerText(),
     "A Spark-only version isn't available because cell 1 imports fabric_desktop. To get one, read and write tables with Spark (spark.read.table, df.write.saveAsTable), then export.");
@@ -661,7 +661,7 @@ test("Publish shows what Fabric will get, cell by cell, and publishes only on Pu
     "Changed\nCell 2 · %sql becomes %%sql", "Same\nCell 3 · Markdown"]);
   await d.getByText("Why it changes").first().click();
   await d.getByText("Fabric reads %%sql cells but not df = %sql, so the line is written as the spark.sql call it stands for.").waitFor();
-  await d.getByRole("button", { name: "Export Spark-only version..." }).click();
+  await d.getByRole("button", { name: "Export Spark-only version…" }).click();
   await until(() => sent("notebook_export").length === 1, "the export");
   assert.strictEqual(sent("notebook_export")[0].format, "fabric_ipynb");
   await d.getByRole("button", { name: "Cancel" }).click();
@@ -672,7 +672,7 @@ test("Publish shows what Fabric will get, cell by cell, and publishes only on Pu
   await gate();
   await d.getByRole("heading", { name: "What Fabric will get" }).waitFor();
   assert.strictEqual(await d.locator(".nbp-sum").innerText(), "Fabric gets your cells as they are, as a Spark notebook.");
-  assert.strictEqual(await d.getByRole("button", { name: "Export Spark-only version..." }).count(), 0);
+  assert.strictEqual(await d.getByRole("button", { name: "Export Spark-only version…" }).count(), 0);
   await d.getByRole("button", { name: "Publish", exact: true }).click();
   assert.deepStrictEqual(await answer(), { replace: false });
 
@@ -687,7 +687,7 @@ test("Publish shows what Fabric will get, cell by cell, and publishes only on Pu
   assert.ok((await c.innerText()).includes(`after it was last published from here (${at}).`));
   await c.getByRole("heading", { name: "Changed in Fabric" }).waitFor();
   assert.deepStrictEqual(await c.locator(".dialog-actions button").allInnerTexts(),
-    ["Replace with mine", "Export Spark-only version...", "Cancel", "Copy Fabric's version here first"]);
+    ["Replace with mine", "Export Spark-only version…", "Cancel", "Copy Fabric's version here first"]);
   await c.getByRole("button", { name: "Cancel" }).click();
   assert.strictEqual(await answer(), null);
 

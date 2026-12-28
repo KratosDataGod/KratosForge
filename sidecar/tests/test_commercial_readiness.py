@@ -113,3 +113,27 @@ def test_cli_readiness_json(capsys):
     assert cli_main(["readiness", "--json"]) == 0
     rep = json.loads(capsys.readouterr().out)
     assert rep["summary"]["features"] == len(cat.load().features)
+
+
+def test_signal_keys_are_readiness_criteria():
+    catalog = cat.load()
+    inventory = rd.load_inventory()
+    for feature in catalog.features:
+        assert set(rd.signals(feature, inventory)) <= set(catalog.readiness_criteria), feature.id
+
+
+def test_inventory_built_needs_every_mapped_row_built():
+    catalog = cat.load()
+    feature = next(f for f in catalog.features if len(f.inventory) >= 2)
+    first, *rest = feature.inventory
+    mixed = {first: {"id": first, "status": "Implemented"}, **{r: {"id": r, "status": "Planned"} for r in rest}}
+    assert rd.assess(feature, catalog, mixed)["inventory_built"] is False
+    built = {r: {"id": r, "status": "Implemented"} for r in feature.inventory}
+    assert rd.assess(feature, catalog, built)["inventory_built"] is True
+
+
+def test_cli_readiness_json_for_one_capability(capsys):
+    assert cli_main(["readiness", "academy.progress.ranks", "--json"]) == 0
+    item = json.loads(capsys.readouterr().out)
+    assert item["feature"] == "academy.progress.ranks" and "criteria" in item
+    assert cli_main(["readiness", "academy.nope.nothing", "--json"]) == 1

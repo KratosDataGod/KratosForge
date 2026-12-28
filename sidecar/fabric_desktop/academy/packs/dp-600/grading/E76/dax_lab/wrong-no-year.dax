@@ -1,0 +1,1 @@
+EVALUATE SUMMARIZECOLUMNS('Product'[Category], "Sales", [Sales Amount]) ORDER BY 'Product'[Category]

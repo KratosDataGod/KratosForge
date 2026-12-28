@@ -68,6 +68,7 @@ function sqlRefKey(ref) {
 }
 
 function openSqlQuery(ref) {
+  if (typeof openTabsRoom === "function" && !openTabsRoom(`sql:${sqlRefKey(ref)}`, openTabSqlLabel(ref))) return;
   sqlPracticePolicies = null;  // policies may have changed since the last visit
   if (!isPlatformRef(ref)) sqlPage.fabricRef = ref;  // what "Runs on" offers to go back to
   if (!isPlatformRef(ref) && !isWarehouseRef(ref)) sqlRecentAdd(ref);  // Create > SQL query lists it (newsql.js)

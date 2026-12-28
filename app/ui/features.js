@@ -160,6 +160,7 @@ const PREVIEW_FEATURES = {
   ucVolumes: "Unity Catalog volumes on this PC",
   ucCatalog: "Unity Catalog in Workspaces",
   dbxCompute: "Databricks compute",
+  openTabs: "Open items as tabs",
 };
 
 function previewShown() {

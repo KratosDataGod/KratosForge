@@ -1049,7 +1049,15 @@ async function renderSettings() {
         + `${PREVIEW_ALWAYS_SHOWN.map((id) => PREVIEW_FEATURES[id]).join(", ")} are core steps: they stay visible, tagged Preview, either way.`,
       h("label", { class: "switch" }, h("input", { type: "checkbox", checked: previewShown() ? true : null, disabled: locked("show_preview") ? true : null,
         onchange: async (e) => { if (await saveSettings({ show_preview: e.target.checked })) render(); } }), h("span", {}, previewShown() ? "On" : "Off")),
-      s.show_preview.source === "policy" ? "policy" : null));
+      s.show_preview.source === "policy" ? "policy" : null),
+    // Open items as tabs (opentabs.js): on this PC only, so turning it off needs no engine call.
+    preview("openTabs", settingRow("Open items as tabs",
+      "A tab under the top bar for each workspace, lakehouse, notebook or SQL page you open, as in Fabric. Off: the rail lists open items instead.",
+      h("label", { class: "switch" }, h("input", { type: "checkbox", checked: openTabsSettingOn() ? true : null,
+        onchange: (e) => {
+          try { localStorage.setItem(OPEN_TABS_OFF, e.target.checked ? "0" : "1"); } catch { /* kept for this start */ }
+          render();
+        } }), h("span", {}, openTabsSettingOn() ? "On" : "Off")))));
 
   // A limit from Settings: a fixed list, plus the current value when the policy file set another.
   function limitRow(key, title, help, options) {

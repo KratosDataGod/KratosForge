@@ -771,7 +771,10 @@ function renderChrome() {
       state.notebook = null;
     }));
   }
-  document.getElementById("rail-open").replaceChildren(...open);
+  // With open items as tabs (opentabs.js, Preview), the tabs are the one place to see and close them.
+  const tabs = typeof openTabsOn === "function" && openTabsOn();
+  document.getElementById("rail-open").replaceChildren(...(tabs ? [] : open));
+  if (typeof openTabsNote === "function") openTabsNote();
 
   const crumbs = [];
   if (state.view === "notebook" && state.notebook) {
@@ -1781,6 +1784,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 function openWorkspace(ws) {
+  if (typeof openTabsRoom === "function" && !openTabsRoom(`ws:${ws.id}`, ws.displayName)) return;
   state.openWorkspace = ws;
   go("workspace");
 }
@@ -2192,6 +2196,7 @@ async function renderOneLake() {
 }
 
 function openLakehouse(ref) {
+  if (typeof openTabsRoom === "function" && !openTabsRoom(`lh:${ref.lakehouse_id}`, ref.name)) return;
   markDone("lakehouse");
   state.lakehouseView = ref;
   state.openWorkspace = { id: ref.workspace_id, displayName: ref.workspace_name };
@@ -2448,6 +2453,7 @@ function rememberNotebook(nb) {
 }
 
 async function openNotebook(name) {
+  if (typeof openTabsRoom === "function" && !openTabsRoom(`nb:${name}`, name)) return;
   if (state.notebook?.dirty && !(await saveNotebook())) return;
   const nb = await attempt(() => rpc("open_notebook", { name }), "Could not open the notebook");
   if (!nb) return;

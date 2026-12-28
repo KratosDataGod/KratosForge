@@ -243,6 +243,9 @@ class StartHost(Host):
     def _bar_suffixes(self, name, cells):
         return []
 
+    def _prod_marked(self, workspace_id):
+        return False
+
     def _publish_workspace(self, name, ref, ws):
         return {"workspace_id": "w", "workspace_name": "WS"}
 

@@ -112,13 +112,13 @@ These prove where a file came from; they don't replace code signing, which is st
 
 ## Use the command line
 
-Some tasks are commands rather than screens, such as `fabric-desktop pipeline schedule` and `fabric-desktop clean-local`. On a PC with the app, run them with the engine the app installed, from PowerShell:
+Some tasks are commands rather than screens, such as `fabric-desktop pipeline schedule` and `fabric-desktop clean-local`. On a PC with the app, run them through the launcher the app keeps at `%LOCALAPPDATA%\FabricDesktop\bin\kratosforge.cmd`. The app writes it each time it starts, pointing at the current engine, so start the app once first. From PowerShell:
 
 ```powershell
-& "$env:LOCALAPPDATA\FabricDesktop\engine\python.exe" -P -m fabric_desktop.cli --help
+& "$env:LOCALAPPDATA\FabricDesktop\bin\kratosforge.cmd" --help
 ```
 
-Put the command after `fabric_desktop.cli` in place of `--help`, for example `... fabric_desktop.cli clean-local`. Each command takes `--help` too. Where these pages write `fabric-desktop <command>`, this is how to run it on a PC. In a CI pipeline, install the engine with pip and call the `fabric-desktop` command instead ([Project checks in your CI pipeline](ci.md)).
+Put the command in place of `--help`, for example `... kratosforge.cmd clean-local`. Each command takes `--help` too. Where these pages write `fabric-desktop <command>`, this is how to run it on a PC. In a CI pipeline, install the engine with pip and call the `fabric-desktop` command instead ([Project checks in your CI pipeline](ci.md)).
 
 ## Uninstall
 

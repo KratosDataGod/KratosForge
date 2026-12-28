@@ -272,7 +272,9 @@ def _null_remainders(statement: exp.Expression) -> exp.Expression:
     # must be guarded before an outer one copies it, or the copies keep it unguarded (pmod(x, 0.0D) was NaN).
     for node in reversed(list(statement.find_all(exp.Mod, exp.IntDiv))):
         divisor = node.expression
-        if not (isinstance(divisor, exp.Literal) and divisor.is_number and float(divisor.name) != 0):
+        written = divisor.unnest()  # pmod's divisor sits in the parentheses holding its read-once mark: a literal
+        # left bare keeps Spark's literal type, decimal(1,0) for 2, where NULLIF(2, 0) was typed as an int (WR-1084)
+        if not (isinstance(written, exp.Literal) and written.is_number and float(written.name) != 0):
             node.set("expression", exp.Nullif(this=divisor.copy(), expression=exp.Literal.number(0)))
     return statement
 

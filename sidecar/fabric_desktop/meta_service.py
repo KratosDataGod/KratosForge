@@ -786,10 +786,12 @@ class MetaMixin:
         log = self._store(project, env).meta("run_log").reverse()
         return [r | {"ran_on": ran_on(r)} for r in _json_rows(log, limit)]
 
-    def meta_runs_by_entity(self, env: str = "dev", per_entity: int = 20) -> list[dict[str, Any]]:
+    def meta_runs_by_entity(self, env: str = "dev", per_entity: int = 20, recent: int = 0) -> list[dict[str, Any]]:
         """Each entity's runs an evaluation needs (workloads/evaluate.py), newest first: its newest
         ``per_entity`` runs that ended with a verdict, its newest run, and its newest ok and
-        needs_decision runs wherever they are. Other entities' runs, however many, crowd none out."""
+        needs_decision runs wherever they are. Other entities' runs, however many, crowd none out.
+        ``recent`` also keeps each entity's newest ``recent`` runs of any status (skipped too), for
+        views that list a table's run history."""
         project = self._project()
         log = self._store(project, env).meta("run_log").reverse()
         status = pl.col("status")
@@ -800,7 +802,7 @@ class MetaMixin:
             return when & (when.cast(pl.Int64).cum_sum().over("entity") == 1)
 
         keep = ((verdict & (verdict.cast(pl.Int64).cum_sum().over("entity") <= per_entity))
-                | (pl.int_range(pl.len()).over("entity") == 0)
+                | (pl.int_range(pl.len()).over("entity") < max(recent, 1))
                 | first(status == "ok") | first(status == "needs_decision"))
         return [r | {"ran_on": ran_on(r)} for r in _json_rows(log.filter(keep), log.height)]
 

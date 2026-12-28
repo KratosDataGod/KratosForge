@@ -40,11 +40,13 @@ SAFEST = {**registry_policy._safest(), **app_settings.RESTRICTED}
 # nothing) and a wide one the person might prefer.
 NARROW = {"allowed_tenants": [TENANT], "integrations_max_permissions": ["READ_METADATA"],
           "integrations_extensions": ["notebook-outline"], "receipt_redactions": [next(iter(REDACTIONS))],
-          "appstudio_providers": ["ollama"], "appstudio_hosts": ["contoso.openai.azure.com"]}
+          "appstudio_providers": ["ollama"], "appstudio_hosts": ["contoso.openai.azure.com"],
+          "keep_in_fabric_workspaces": ["*"]}
 WIDE = {"allowed_tenants": [TENANT, OTHER_TENANT], "integrations_max_permissions": list(PERMISSIONS),
         "integrations_extensions": ["notebook-outline", "another-extension"], "receipt_redactions": [],
         "appstudio_providers": list(PROVIDERS),
-        "appstudio_hosts": ["contoso.openai.azure.com", "fabrikam.openai.azure.com"]}
+        "appstudio_hosts": ["contoso.openai.azure.com", "fabrikam.openai.azure.com"],
+        "keep_in_fabric_workspaces": ["11111111-2222-3333-4444-555555555555"]}
 # Where the sidecar's readers put each restriction they read themselves.
 INTEGRATION_FIELDS = {"integrations": "enabled", "integrations_max_permissions": "max_permissions",
                       "integrations_extensions": "extensions", "integrations_editors": "editors",

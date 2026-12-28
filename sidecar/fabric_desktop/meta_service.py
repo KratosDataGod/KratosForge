@@ -26,7 +26,7 @@ from .meta import Engine, GateError, Layer, LocalStore, OneLakeStore, Project, i
 from .meta.engine import RunResult
 from .errors import NotSetUp
 from .leases import Backend, Leases, LocalBackend, OneLakeBackend, lease_timeout, onelake_table_lease, table_key
-from .onelake import storage_options
+from .onelake import options_for_checked
 from .publish import WRITER
 from .meta.project import (DEFAULT_RETENTION_DAYS, ENVIRONMENTS, entity_name_problem, prod_name, prod_typed, spec_shape_problem, validate,
                            with_delta_choice)
@@ -162,7 +162,7 @@ class MetaMixin:
 
     def _source_options(self) -> dict[str, str]:
         """OneLake access for source tables outside the environment (adopted lakehouse tables)."""
-        return storage_options(self.auth.storage_token())  # type: ignore[attr-defined]
+        return options_for_checked(self.auth.storage_token())  # type: ignore[attr-defined]  # meta.engine checks each address
 
     def _project(self) -> Project:
         path = self._settings().get("meta_project")

@@ -455,7 +455,7 @@ class CloudMixin:
                 schema, _, name = table.rpartition(".")
                 try:
                     uri = TableRef(run["workspace_id"], run["lakehouse_id"], schema or "dbo", name, flat=flat).uri
-                    options = storage_options(token)
+                    options = storage_options(token, uri, "read a table's log after a Fabric run")
                     loaded = maintenance.load(uri, options)  # its log, read once for health and the footers
                     if loaded is None:  # not written yet
                         out["tables"].append({"table": table, "v_ordered": None, "files": None, "last_optimize": None})

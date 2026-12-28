@@ -22,6 +22,18 @@ function clientIdNote(source) {
 // Shown under the app ID when nothing set one.
 const MICROSOFT_SIGN_IN = "Microsoft's Fabric sign-in (no app registration)";
 
+// Settings > Help and about: the workspaces IT keeps in Fabric (keep_in_fabric.py summary), by name where
+// the workspace list knows it.
+function keptInFabricRows(k) {
+  if (!k?.active) return null;
+  const names = (k.workspace_ids || []).map((id) => (state.workspaces || []).find((w) => String(w.id).toLowerCase() === id)?.displayName || id);
+  const text = k.unreadable ? "Every workspace, until the problems below are fixed"
+    : k.every ? "Every workspace"
+    : `${names.length} workspace${names.length === 1 ? "" : "s"}: ${names.join(", ")}`;
+  return [h("dt", {}, "Kept in Fabric (policy)"),
+    h("dd", {}, text, h("div", { class: "muted-text small" }, "People can't change this list in Settings."))];
+}
+
 async function loadSettings() {
   state.settings = await rpc("app_settings").catch(() => state.settings || null);
   applyMotion();  // motion.js
@@ -1108,6 +1120,7 @@ async function renderSettings() {
         // The nil GUID alone is the engine's "no tenant" (app_settings.NO_TENANT): the file can't be read.
         h("dd", {}, s.allowed_tenants.value.includes("00000000-0000-0000-0000-000000000000")
           ? "No account, until the problems below are fixed" : "Only your organization's own work accounts")] : null,
+      keptInFabricRows(s.keep_in_fabric),
       s.policy_problems?.length ? [h("dt", {}, "Problems in your organization's settings"),
         h("dd", {}, h("ul", { class: "plain" }, s.policy_problems.map((p) => h("li", {}, p))))] : null));
 

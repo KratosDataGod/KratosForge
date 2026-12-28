@@ -117,6 +117,24 @@ What this means in practice:
 - The PC is the protection: BitLocker, a managed device and a per-user profile. KratosForge keeps local data under `%LOCALAPPDATA%\FabricDesktop` and project folders and doesn't encrypt it itself.
 - Running a notebook in Fabric (**Runs on: Fabric**) keeps the data in the tenant.
 
+## Keep workspaces in Fabric (Preview)
+
+IT can name workspaces whose data KratosForge never reads onto the PC, with the `keep_in_fabric_workspaces` policy: a list of workspace IDs, or `["*"]` for every workspace ([Azure setup](azure-setup.md)). People can't change it in Settings. It's a policy setting, not a screen, so turning off Preview features doesn't hide it or turn it off.
+
+For a workspace on the list:
+
+| Allowed | Refused on this PC |
+| --- | --- |
+| Browsing workspaces, items and table names; lineage, Monitor and the Fabric portal's own pages | Reading or writing its tables from a notebook run on this PC. The notebook shows a banner, and its cells don't start |
+| Run in Fabric, Fabric schedules and Publish: the work runs in Fabric | Table previews and profiles, which show the columns this PC already knew and no rows |
+| | Local SQL over its tables, Side by side, Prove's run on this PC, the metadata framework's runs on this PC and the agent's, Estate X-ray's table reads, and reading its files |
+
+Each refusal is recorded in the audit trail as `keep_in_fabric_refused`, with the workspace ID and what was refused, never data, at most once a minute for the same workspace and action.
+
+The list is matched by workspace ID only. OneLake also accepts a workspace's name in an address, so while any workspace is kept in Fabric, an address that names a workspace by name, or can't be read, is refused too. If the list can't be read, or holds anything but workspace IDs and `"*"`, every workspace is kept in Fabric until IT fixes it, and the app says the setting couldn't be read.
+
+**It's a guardrail, not a security boundary.** It stops KratosForge itself from copying these workspaces' data to the PC by mistake. The OneLake token KratosForge signs in with is for all of OneLake, not one workspace, so a person can still read whatever their OneLake access allows with another tool, or with a direct call in a notebook cell. A shortcut in a workspace that isn't on the list, pointing into one that is, isn't followed by the check. Copies made before the policy stay until `local_retention_days` deletes the cached ones; local tables and exports made earlier stay until someone deletes them. To stop a person copying the data at all, don't give them OneLake read access to it: workspace roles, OneLake data access roles and Conditional Access are the controls.
+
 ## Personal data in the platform's catalog
 
 The platform's catalog (SQL_Platform, or the SQLite file on this PC) is readable by everyone with Viewer on the Platform workspace. Besides names in owner fields, it holds:

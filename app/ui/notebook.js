@@ -1954,6 +1954,10 @@ function cellFx(cell) {
 // next one too unless the last command was Continue.
 async function runCells(cells, { debug = false } = {}) {
   const nb = state.notebook;
+  if (keptInFabricBanner(nb)) {  // app.js: its data stays in Fabric, so no cell starts here
+    toast("This notebook's lakehouse is kept in Fabric by your organization. Use Run in Fabric.", true);
+    return;
+  }
   const code = cells.filter((c) => c.type === "code" && c.source.trim() && !c.meta?.frozen);
   if (!(await fabricStepPrecheck(nb, code))) return;  // fabricstep.js: before any cell runs
   if (!debug) dbgRemoteNote(nb, code);  // debugging.js: says so when breakpoints can't pause there

@@ -95,6 +95,11 @@ Keys:
                      choose Allow on a run's "Lineage not sent" result (default: none)
     allowed_tenants  IT only: Microsoft Entra tenant ids people may sign in to; any other account is
                      signed out again (default: any)
+    keep_in_fabric_workspaces  IT only (Preview): workspace ids whose data KratosForge never reads onto
+                     this PC, or ["*"] for every workspace (keep_in_fabric.py); work there runs in Fabric.
+                     A guardrail, not a boundary: Fabric's own access decides who can read the data.
+                     A list that can't be read, or holds anything but workspace ids and "*", keeps every
+                     workspace in Fabric (default: none)
     sign_in_tenant   the organization sign-in goes to, as a tenant id or a domain like northwind.com:
                      a guest (B2B) account working in the company that invited it. Empty (default):
                      the account's own organization. Set by policy, it is fixed and Settings says IT
@@ -241,6 +246,10 @@ TYPES["sql_platform_remember"] = bool
 # said yes to on this PC. The project only names the address; this PC decides whether it may be reached.
 DEFAULTS.update({"allow_lineage_send": True, "lineage_hosts": []})
 TYPES.update({"allow_lineage_send": bool, "lineage_hosts": list})
+# Workspaces whose data stays in Fabric (keep_in_fabric.py): a policy-only list restriction.
+KEEP_IN_FABRIC = "keep_in_fabric_workspaces"
+DEFAULTS.update({KEEP_IN_FABRIC: []})
+TYPES.update({KEEP_IN_FABRIC: list})
 USER_KEYS += ("lineage_hosts",)
 
 # Motion and effects (app/ui/motion.js): the visual intensity level and one switch per family.
@@ -369,7 +378,8 @@ RESTRICTED: dict[str, Any] = {"allow_fabric_runs": False, "allowed_tenants": [NO
                               "allow_replay_samples": False, "allow_optimize_lakehouse": False,
                               "allow_notebook_packages": False, "allow_pypi_packages": False,
                               "allow_signed_out_schedules": False, "allow_staging_cleanup": False,
-                              "allow_central_environment": False, "allow_lineage_send": False}
+                              "allow_central_environment": False, "allow_lineage_send": False,
+                              KEEP_IN_FABRIC: ["*"]}
 
 # What each policy setting does when a policy source sets it, so a new setting can't be added without
 # someone deciding (tests/test_policy_classes.py fails until it is listed here):
@@ -623,7 +633,14 @@ def _restricted(key: str, policy: dict[str, Any], error: str | None) -> bool:
     if key not in policy:
         return False
     v = policy[key]
-    return not _typed(key, v) or (key == "allowed_tenants" and not all(isinstance(t, str) for t in v))
+    return (not _typed(key, v) or (key == "allowed_tenants" and not all(isinstance(t, str) for t in v))
+            or (key == KEEP_IN_FABRIC and not keep_in_fabric_list_ok(v)))
+
+
+def keep_in_fabric_list_ok(value: Any) -> bool:
+    """keep_in_fabric_workspaces holds only workspace ids (GUIDs) and "*". A name is refused: OneLake
+    takes a workspace's name in an address too, so a list of names couldn't be matched safely."""
+    return isinstance(value, list) and all(isinstance(t, str) and (t == "*" or valid_client_id(t)) for t in value)
 
 
 def built_in_client_id() -> str:
@@ -733,6 +750,9 @@ def policy_problems() -> list[str]:
             problems.append("allowed_tenants must list tenant ids, like 11111111-2222-3333-4444-555555555555"
                             + ("; with other values in it, no account can sign in"
                                if not all(isinstance(t, str) for t in value) else ""))
+        elif key == KEEP_IN_FABRIC and not keep_in_fabric_list_ok(value):
+            problems.append("keep_in_fabric_workspaces must list workspace ids, like 11111111-2222-3333-4444-555555555555, "
+                            'or "*" for every workspace; until it does, every workspace is kept in Fabric')
         elif key == "incident_sla":
             from .workloads.sla import targets
             problems.extend(targets(value)[1])

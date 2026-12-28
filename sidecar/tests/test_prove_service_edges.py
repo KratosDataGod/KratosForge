@@ -186,7 +186,7 @@ def test_proof_locations_point_at_the_lakehouse_with_the_storage_sign_in(tmp_pat
         def delete(self, ws, lh, rel):
             calls.append(("delete", ws, lh, rel))
     monkeypatch.setattr(ps, "FileStore", Files)
-    monkeypatch.setattr(ps, "storage_options", lambda token: {"bearer": token})
+    monkeypatch.setattr(ps, "storage_options", lambda token, *_a, **_k: {"bearer": token})
     svc = Svc(tmp_path, auth=types.SimpleNamespace(storage_token=lambda: "st"))
     svc._sbs_tables = lambda ref: ["tables of", ref["lakehouse_id"]]
     root, options = svc._proof_location(REF)

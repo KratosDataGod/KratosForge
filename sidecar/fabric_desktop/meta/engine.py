@@ -28,7 +28,7 @@ import polars as pl
 if TYPE_CHECKING:
     import pyarrow as pa  # annotations only; loads import it where they need it
 
-from .. import disk_full, jsonfile, retrying
+from .. import disk_full, jsonfile, keep_in_fabric, retrying
 from ..leases import LeaseBusy
 from . import batches as batches_mod
 from . import drift as drift_mod
@@ -412,6 +412,7 @@ class Engine:
 
     def read_source_table(self, uri: str) -> pl.DataFrame | None:
         """An existing Delta table the entity loads from: an adopted lakehouse table, read as it is."""
+        keep_in_fabric.check(uri, "read a source table for the metadata framework on this PC")
         return read_table_uri(uri, self._uri_options(uri))
 
     def _uri_options(self, uri: str) -> dict[str, str] | None:

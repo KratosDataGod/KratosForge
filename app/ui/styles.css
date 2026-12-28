@@ -4827,3 +4827,15 @@ html[data-motion="on"] .tree-ach.earned .tree-ach-badge { filter: drop-shadow(0 
 .new-sql-other { margin-left: 22px; }
 .callout.new-sql-needs { flex-direction: column; align-items: stretch; gap: 8px; margin: 10px 0; }
 .callout.new-sql-needs p { margin: 0; }
+/* WR-1094: SQL on files on this PC (sqllocal.js) */
+.new-sql-folder { display: flex; align-items: center; gap: 8px; margin: 2px 0 4px 22px; }
+.new-sql-path { color: var(--muted); overflow-wrap: anywhere; }
+.sql-local-pill { padding: 2px 10px; border-radius: 999px; background: var(--ok-soft); color: var(--ok-ink); font-size: 12.5px; margin-right: 8px; }
+.sql-local-head { cursor: default; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
+.sql-local-issue { cursor: default; color: var(--warn-ink); }
+.sql-local-mark { font-weight: 700; width: 15px; text-align: center; }
+.sql-local-actions { padding: 6px 8px; }
+.sql-local-issues:empty { display: none; }
+.sql-local-issues { display: flex; flex-direction: column; gap: 6px; padding: 8px 12px 0; }
+.callout.sql-local-warn { display: block; background: var(--warn-soft-4); color: var(--warn-ink); }
+.sql-local-foot { margin: 8px 4px 0; }

@@ -144,6 +144,7 @@ const PREVIEW_FEATURES = {
   sqlPractices: "SQL best practices",
   sqlDiagram: "Table diagram on the SQL page",
   sqlPlatforms: "The SQL page on Databricks and Snowflake warehouses",
+  sqlLocal: "The SQL page on files on this PC, with no sign-in",
   bestPractices: "Best practices: checks and templates",
   updateBanner: "New build banner",
   engines: "Notebook engine picker",

@@ -186,6 +186,7 @@ The X-ray reads every lakehouse you can reach and lists what needs attention, wo
 New items:
 
 - **Notebook:** a new Python notebook, saved on this PC. See [Notebooks](notebooks.md).
+- **SQL query:** asks where the query runs, then opens the SQL page there. It lists the lakehouses you last opened the SQL page on (the query runs on this PC) and, with Preview on, the warehouses of your saved Databricks and Snowflake connections (see [SQL on Databricks and Snowflake](#sql-on-databricks-and-snowflake-preview)). With nothing opened yet, it offers Sign in (or Pick a lakehouse) and New lakehouse. Nothing runs until you run a query.
 - **Notebook from a template** (Preview): a notebook written from a fixed template (clean a table, join and aggregate, load a file) with key checks and the columns a proof matches rows by. See [Notebooks](notebooks.md#your-first-notebook).
 - **Lakehouse:** asks for a workspace and a name, then creates a schema-enabled lakehouse in Fabric (tables live under schemas, `dbo` by default) and opens it. Needs a workspace on a capacity, and Contributor or higher on it.
 - **Open replay bundle** (Preview): runs a notebook that failed again, up to the failed cell, against the same table versions. See [Failure replay bundles](notebooks.md#failure-replay-bundles-preview).

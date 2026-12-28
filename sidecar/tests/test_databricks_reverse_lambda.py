@@ -11,6 +11,7 @@ import pytest
 
 from fabric_desktop.engines import local_sql
 from fabric_desktop.engines.contract import CellRequest, SessionConfig
+from tests.cpu_time import gc_paused
 
 TABLE = ("CREATE TABLE r (a ARRAY<INT>, aa ARRAY<ARRAY<INT>>, aaa ARRAY<ARRAY<ARRAY<INT>>>, s ARRAY<STRING>); "
          "INSERT INTO r VALUES (array(1, 2, 3), array(array(1, 2), array(3, 4)), array(array(array(1, 2))), "
@@ -81,9 +82,10 @@ def test_a_deep_reverse_chain_in_a_lambda_stays_linear(run):
         body = "x"
         for _ in range(depth):
             body = f"reverse({body})"
-        start = time.thread_time()
-        assert not str(run(f"SELECT transform(aa, x -> size({body})) FROM r")).startswith("error")
-        return time.thread_time() - start
+        with gc_paused():  # tests/cpu_time.py: a collection isn't this work's time
+            start = time.thread_time()
+            assert not str(run(f"SELECT transform(aa, x -> size({body})) FROM r")).startswith("error")
+            return time.thread_time() - start
     took(5)
     # the best of three each, over a 0.2 s floor: a loaded CI runner's one slow read failed the 0.05 s floor (RM)
     small, large = min(took(6) for _ in range(3)), min(took(24) for _ in range(3))

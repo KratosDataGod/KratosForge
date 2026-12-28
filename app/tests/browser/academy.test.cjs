@@ -12,7 +12,7 @@ const noAxe = skip || (!axeSource && "axe-core is not installed");
 const ENGINE = ["app_settings", "save_app_settings", "academy_catalog", "academy_exercise", "academy_start", "academy_save",
   "academy_run", "academy_validate", "academy_hint", "academy_explanation", "academy_reset", "academy_readiness",
   "profile_get", "learn_catalog", "academy_exam_home", "academy_exam_start", "academy_exam_open", "academy_exam_heartbeat",
-  "academy_exam_pause", "academy_readiness_export"];
+  "academy_exam_pause", "academy_readiness_export", "academy_certifications", "academy_certification"];
 const SOLUTION = `CREATE OR REPLACE TABLE silver_orders AS
 SELECT order_id, status, amount, loaded_at
 FROM (
@@ -193,8 +193,8 @@ test("Readiness is a dashboard: totals, each domain's measures, the chosen domai
 
 test("a certification with no published exercise says they're drafts, not that every one is passed, and the choice is kept", { skip }, async () => {
   await openTab("path");
-  await page().locator(".academy-table").first().waitFor();
-  await page().locator("select[aria-label=Certification]").selectOption("dbx-de-associate");
+  await page().locator("button[aria-label='Open Databricks DE Associate']").click();
+  await page().waitForFunction(() => academyPage.pack === "dbx-de-associate");
   assert.strictEqual(await page().evaluate(() => localStorage.getItem("academy.pack")), "dbx-de-associate");
   await openTab("home");
   const empty = page().locator(".academy-body .empty");
@@ -221,8 +221,9 @@ test("a certification saved on this PC is the one Academy opens with at the next
     await again.page.waitForFunction(() => state.settings && "show_preview" in state.settings);
     assert.strictEqual(await again.page.evaluate(() => academyPage.pack), "dbx-de-associate");
     await again.page.evaluate(() => { academyPage.tab = "path"; go("academy"); });
-    await again.page.locator("select[aria-label=Certification]").waitFor();
-    assert.strictEqual(await again.page.locator("select[aria-label=Certification]").inputValue(), "dbx-de-associate");
+    const mine = again.page.locator(".academy-cert-card.sel");
+    await mine.waitFor();
+    assert.match(await mine.textContent(), /Databricks DE Associate[\s\S]*Your path/);
   } finally {
     await again.close();
   }

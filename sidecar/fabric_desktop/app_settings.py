@@ -566,7 +566,8 @@ def _unusable_policy(path: Path, saved: Path, reason: str) -> tuple[dict[str, An
         return copy, (f"{path} {reason}, so the last copy that could be read ({_saved_at(saved)}) applies "
                       "until it's fixed. Ask IT to fix or push the policy file again"), True
     return {}, (f"{path} {reason}, so none of it applies and every setting it can restrict takes its most "
-                "restrictive value until it's fixed: no runs in Fabric, Preview features, telemetry, "
+                "restrictive value until it's fixed: no workspace's data is read onto this PC, and no runs in Fabric, "
+                "Preview features, telemetry, "
                 "external AI tools, package installs, the Optimize lakehouse, KratosForge Environments and data samples "
                 "in replay bundles off. "
                 "Sign-in still works, and accounts from any tenant can sign in. Ask IT to fix or push the policy "

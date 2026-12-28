@@ -129,6 +129,8 @@ For a workspace on the list:
 | Run in Fabric, Fabric schedules and Publish: the work runs in Fabric | Table previews and profiles, which show the columns this PC already knew and no rows |
 | | Local SQL over its tables, Side by side, Prove's run on this PC, the metadata framework's runs on this PC and the agent's, Estate X-ray's table reads, and reading its files |
 
+Writing files into the workspace from the PC isn't refused: Run in Fabric uploads the code it runs there, replacing it on the next run, and a write carries nothing from the workspace onto the PC. A Run in Fabric run's results file is read back only when its workspace isn't kept in Fabric; otherwise the run's status shows here and its results stay in Fabric.
+
 Each refusal is recorded in the audit trail as `keep_in_fabric_refused`, with the workspace ID and what was refused, never data, at most once a minute for the same workspace and action.
 
 The list is matched by workspace ID only. OneLake also accepts a workspace's name in an address, so while any workspace is kept in Fabric, an address that names a workspace by name, or can't be read, is refused too. If the list can't be read, or holds anything but workspace IDs and `"*"`, every workspace is kept in Fabric until IT fixes it, and the app says the setting couldn't be read.

@@ -21,7 +21,7 @@ from typing import Any
 import polars as pl
 from deltalake.exceptions import DeltaError, TableNotFoundError
 
-from . import fabric_step, jsonfile, maintenance, maintenance_jobs, notebook_files, profiling, retrying, risk, semantic
+from . import fabric_step, jsonfile, keep_in_fabric, maintenance, maintenance_jobs, notebook_files, profiling, retrying, risk, semantic
 from .auth import FABRIC_SCOPES, STORAGE_SCOPES
 from .errors import NotSetUp
 from .fabric_api import MAINTENANCE_BUSY, FabricClient, FabricError, definition_text
@@ -852,8 +852,12 @@ class CloudMixin:
             raise LookupError(f"This PC has no record of the Fabric run {request_id}. Monitor lists the runs this app started.")
         out: dict[str, Any] = {"status": run["status"], "message": run.get("message", ""), "results": None}
         if run["status"] in TERMINAL:
-            data = FileStore(lambda: self.auth.storage_token()).read_bytes(  # type: ignore[attr-defined]
-                run["workspace_id"], run["meta_lakehouse_id"], f"{RESULTS_DIR}/{request_id}.json")
+            try:
+                data = FileStore(lambda: self.auth.storage_token()).read_bytes(  # type: ignore[attr-defined]
+                    run["workspace_id"], run["meta_lakehouse_id"], f"{RESULTS_DIR}/{request_id}.json")
+            except keep_in_fabric.KeptInFabric as exc:  # the run happened; its results stay in Fabric
+                out["message"] = " ".join(filter(None, [out["message"], str(exc)]))
+                data = None
             if data:
                 out["results"] = json.loads(data)["results"]
                 self._remember_run_maintenance(run, out["results"])  # its Optimize after the run is this app's own

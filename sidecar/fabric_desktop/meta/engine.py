@@ -412,10 +412,12 @@ class Engine:
 
     def read_source_table(self, uri: str) -> pl.DataFrame | None:
         """An existing Delta table the entity loads from: an adopted lakehouse table, read as it is."""
-        keep_in_fabric.check(uri, "read a source table for the metadata framework on this PC")
         return read_table_uri(uri, self._uri_options(uri))
 
     def _uri_options(self, uri: str) -> dict[str, str] | None:
+        """The storage options for a source address: the one place a source's options are made, so every
+        source read (a table, a link or an adopted table) is checked against Keep in Fabric first."""
+        keep_in_fabric.check(uri, "read a source table for the metadata framework on this PC")
         return self.source_options() if uri.startswith(("abfss://", "https://")) else None
 
     # ---- batches

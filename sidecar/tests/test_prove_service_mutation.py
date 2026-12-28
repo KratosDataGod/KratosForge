@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from fabric_desktop import known_folders, prove_service, replay
-from fabric_desktop.onelake import read_storage_options
+from fabric_desktop.onelake import short_reads
 from fabric_desktop.prove_service import _normalized_rules, _verdict, replay_key
 
 from test_replay import LH as REPLAY_LH
@@ -314,7 +314,7 @@ def test_a_pinned_tables_reads_use_the_short_read_limits_when_signed_in(svc, mon
     monkeypatch.setattr(deltalake, "DeltaTable", Opened)
     row = svc._replay_table({"table": "dbo.sales", "version": 1}, "root", lambda: {"bearer_token": "tok"}, False)
     assert row == {"table": "dbo.sales", "version": 1, "readable": True, "latest": 3, "why": ""}
-    assert seen == [read_storage_options("tok", "abfss://ws@onelake.dfs.fabric.microsoft.com/lh")] * 2
+    assert seen == [short_reads({"bearer_token": "tok"})] * 2
     seen.clear()
     svc._replay_table({"table": "dbo.sales", "version": 1}, "root", lambda: {"account": "x"}, False)
     assert seen == [{"account": "x"}] * 2

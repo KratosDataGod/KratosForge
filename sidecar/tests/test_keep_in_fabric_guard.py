@@ -26,7 +26,7 @@ OPTIONS_BUILDERS = {
 CHECKED_ELSEWHERE = {
     "onelake.py": "storage_options calls it after the check",
     "meta/store.py": "OneLakeStore.uri checks each address it gives, and every read and write opens one from it",
-    "meta_service.py": "its source options are used only by meta.engine.read_source_table, which checks the address",
+    "meta_service.py": "its source options go only to meta.engine.Engine, whose _uri_options checks each address first",
 }
 
 
@@ -106,3 +106,49 @@ def test_the_metadata_framework_store_refuses_a_kept_workspace(kept):
 def test_the_file_api_refuses_a_kept_workspace(kept):
     with pytest.raises(kif.KeptInFabric):
         onelake.FileStore(lambda: "tok").read_bytes(WS, LH, "Files/a.csv")
+
+
+def test_metadata_framework_sources_get_options_only_after_the_check():
+    """Engine.source_options (meta_service's options) is called only from Engine._uri_options, which checks
+    the address, and meta_service hands its options to nothing but Engine."""
+    tree = ast.parse((PACKAGE / "meta" / "engine.py").read_text(encoding="utf-8"))
+    found = []
+    for fn in ast.walk(tree):
+        if isinstance(fn, ast.FunctionDef) and fn.name != "_uri_options":
+            for node in ast.walk(fn):
+                if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                        and node.func.attr == "source_options"):
+                    found.append(f"meta/engine.py:{node.lineno}")
+    tree = ast.parse((PACKAGE / "meta_service.py").read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute) and node.attr == "_source_options" and isinstance(node.ctx, ast.Load):
+            parent = next((c for c in ast.walk(tree) if isinstance(c, ast.keyword) and c.value is node), None)
+            if parent is None or parent.arg != "source_options":
+                found.append(f"meta_service.py:{node.lineno}")
+    assert not found, "source options used without the Keep in Fabric check: " + ", ".join(found)
+
+
+@pytest.mark.parametrize("source", [{"table": f"abfss://{WS}@onelake.dfs.fabric.microsoft.com/{LH}/Tables/dbo/sales"},
+                                    {"link": "sales"}])
+def test_a_metadata_framework_source_in_a_kept_workspace_is_refused_before_it_opens(kept, source):
+    """An entity's table or link source is opened through Engine._open_source: refused, with no options made."""
+    from types import SimpleNamespace
+
+    from fabric_desktop.meta.engine import Engine
+    engine = SimpleNamespace(source_options=lambda: pytest.fail("options made for a kept workspace"),
+                             link_table=lambda name: f"abfss://{WS}@onelake.dfs.fabric.microsoft.com/{LH}/Tables/dbo/{name}")
+    engine._uri_options = lambda uri: Engine._uri_options(engine, uri)
+    with pytest.raises(kif.KeptInFabric):
+        Engine._open_source(engine, SimpleNamespace(spec={"source": source}))
+    with pytest.raises(kif.KeptInFabric):
+        Engine.read_source_table(engine, source.get("table") or engine.link_table("sales"))
+
+
+def test_a_fabric_run_in_a_kept_workspace_shows_its_status_and_leaves_its_results_there(kept, tmp_path):
+    from fabric_desktop.service import Service
+    s = Service(root=tmp_path)
+    s._log_fabric_run({"kind": "Metadata run", "request_id": "r1", "job_id": "j1", "status": "Completed",
+                       "message": "Done", "workspace_id": WS, "item_id": "i", "meta_lakehouse_id": LH})
+    out = s.meta_fabric_result("r1")
+    assert out["status"] == "Completed" and out["results"] is None
+    assert out["message"].startswith("Done ") and "kept in Fabric" in out["message"]

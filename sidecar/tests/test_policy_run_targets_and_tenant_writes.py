@@ -14,12 +14,15 @@ from fabric_desktop.engines.fabric_spark import FabricSparkAdapter
 from fabric_desktop.fabric_api import API, POLICY_BLOCKED, FabricError
 from test_fabric_api import Resp
 from test_fabric_api_jobs import client
-from test_policy_loosening import policy  # noqa: F401 - fixture
+from test_policy_loosening import gp, policy  # noqa: F401 - fixtures
 
 WS = "11111111-1111-1111-1111-111111111111"
 OTHER_WS = "22222222-2222-2222-2222-222222222222"
 CAP = "33333333-3333-3333-3333-333333333333"
 OTHER_CAP = "44444444-4444-4444-4444-444444444444"
+# Ids with letters, so a comparison that isn't case-insensitive shows (the ones above are digits only).
+WS_AB = "abcdef01-2345-6789-abcd-ef0123456789"
+CAP_AB = "fedcba98-7654-3210-fedc-ba9876543210"
 STARTED = Resp(202, headers={"Location": f"{API}/workspaces/{WS}/items/nb1/jobs/instances/job-1"})
 
 
@@ -130,6 +133,39 @@ def test_a_spark_session_with_capacities_listed_and_no_sign_in_is_refused(settin
         adapter.open_session(config, authorization=_authorized(adapter, config))
 
 
+def test_a_run_in_a_listed_workspace_starts_whatever_the_case_of_the_runs_id(settings):
+    settings["allowed_run_workspaces"] = [WS_AB]
+    started = Resp(202, headers={"Location": f"{API}/workspaces/{WS_AB}/items/nb1/jobs/instances/job-1"})
+    c, s, _ = client([started])
+    assert c.run_item_job(WS_AB.upper(), "nb1", "RunNotebook") == "job-1"
+
+
+def test_a_capacity_fabric_names_in_upper_case_still_matches_the_list(settings):
+    settings["allowed_capacities"] = [CAP_AB]
+    c, s, _ = client([Resp(200, {"id": WS, "capacityId": CAP_AB.upper()}), STARTED])
+    assert c.run_item_job(WS, "nb1", "RunNotebook") == "job-1"
+
+
+def test_a_signed_in_spark_session_on_a_listed_capacity_opens(settings, monkeypatch):
+    from fabric_desktop.fabric_api import FabricClient
+    settings["allowed_capacities"] = [CAP_AB]
+    asked = []
+    monkeypatch.setattr(FabricClient, "workspace_capacity", lambda self, ws: asked.append(ws) or CAP_AB.upper())
+    opened = []
+
+    class Opening(Exception):
+        """The policy check passed and the Livy client was asked for: as far as this test goes."""
+
+    def client_for(ws, lh):
+        opened.append(ws)
+        raise Opening
+    adapter = FabricSparkAdapter(token=lambda: "tok", client_for=client_for)
+    config = SessionConfig("nb", options={"workspace_id": WS, "lakehouse_id": CAP})
+    with pytest.raises(Opening):
+        adapter.open_session(config, authorization=_authorized(adapter, config))
+    assert asked == [WS] and opened == [WS]
+
+
 def _authorized(adapter, config):
     return auth.confirmed("fabric-spark", f"{config.options['workspace_id']}/{config.options['lakehouse_id']}", "chris")
 
@@ -155,3 +191,9 @@ def test_names_instead_of_ids_are_flagged_for_it(policy):  # noqa: F811
     problems = " ".join(app_settings.policy_problems())
     assert "allowed_run_workspaces must list workspace ids" in problems
     assert "allowed_capacities must" not in problems
+
+
+def test_a_group_policy_list_written_as_one_value_allows_no_runs(policy, gp):  # noqa: F811
+    from fabric_desktop import registry_policy
+    gp(values={"allowed_run_workspaces": (WS, registry_policy.REG_SZ)})
+    assert app_settings.load()["allowed_run_workspaces"]["value"] == [app_settings.NO_TENANT]

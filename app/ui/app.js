@@ -940,15 +940,21 @@ async function renderHome() {
   // Import, OneLake catalog and New lakehouse are in Getting started (#3356 follow-up, Home simplicity mockup).
   // Only while Home has header art (its pool in art/experience/heroes.js); with no Home pool, Home is the flat page.
   const living = typeof homeHero === "function" && homeLivingOn() && !!heroArtPick("home");
-  const newNb = btn("New notebook", "notebook", newNotebook, living ? "tool hero-outline" : "tool outline");
+  // Home's one filled button: New notebook, until Continue takes that place (WR-548).
+  const newNb = btn("New notebook", "notebook", newNotebook, "tool primary");
   const start = living ? null : h("div", { class: "row wrap home-actions" }, resume, newNb);
   const recent = foldable("home.notebooks", h("h2", {}, "Recent notebooks"), h("div", {}, list,
     btn("All notebooks", "notebook", () => go("notebooks"), "tool link small")));
   const stamp = h("span", { class: "muted-text small" }, "Updated just now");
-  const tail = [stamp, btn("Refresh", null, () => { homeCache.done = false; render(); }, "tool link small"), learnMore("home")];
-  // One status strip under the hero: sign-in, the Ready to work checks, Updated, Refresh and Learn more.
-  const ready = readinessCard({ tail });
-  const strip = ready || h("div", { class: "row wrap home-strip" }, h("span", { class: "grow" }), ...tail);
+  const tail = [stamp];
+  // Refresh and the guide sit in the strip's one More menu, with Show checks (WR-548).
+  const more = [
+    { label: "Refresh", action: () => { homeCache.done = false; render(); } },
+    { label: "Learn how Home works", action: () => learnMore("home").click() },
+  ];
+  // One status strip under the hero: sign-in, the Ready to work checks, Updated and More.
+  const ready = readinessCard({ tail, more });
+  const strip = ready || h("div", { class: "row wrap home-strip" }, h("span", { class: "grow" }), ...tail, stripMore([], more));
   const started = gettingStarted();
   // The hero band and the progression panel beside the page.
   const welcome = name ? `Welcome back, ${name}` : "Welcome to KratosForge";
@@ -996,7 +1002,16 @@ async function renderHome() {
     if (!onHome()) return;
     notebookCount = (notebooks || []).length;
     const last = (notebooks || []).reduce((a, n) => (!a || n.modified > a.modified ? n : a), null);
-    if (last) resume.replaceWith(btn(`Continue: ${last.name}`, "notebook", () => openNotebook(last.name), "tool primary"));
+    if (last) {
+      resume.replaceWith(btn(`Continue: ${last.name}`, "notebook", () => openNotebook(last.name), "tool primary"));
+      newNb.className = living ? "tool hero-outline" : "tool outline";  // Continue is the one filled button now
+    }
+    // No notebooks yet: Recent notebooks has nothing to fold, so its header is a plain title (WR-548).
+    if (notebooks && !notebooks.length && !state.query) {
+      const toggle = recent.querySelector(".fold-toggle");
+      toggle?.replaceWith(toggle.querySelector("h2"));
+      recent.classList.remove("folded");
+    }
     const shown = (notebooks || []).filter((n) => matches(n.name)).slice(0, 8);
     // Each notebook's workspace, lakehouse, Runs on and last run, and Run several (home-notebooks.js).
     const recentList = shown.length ? homeRecentList(shown) : null;

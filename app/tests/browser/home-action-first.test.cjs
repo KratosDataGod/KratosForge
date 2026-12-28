@@ -61,11 +61,13 @@ test("with Ready to work hidden, the sign-in callout asks instead, and only it",
   assert.match(await p.textContent(".page.home .home-strip ~ .sub"), /^Fabric isn't checked until you sign in\.$/);
 });
 
-test("with no notebooks there is no Continue, and New notebook is still there", { skip }, async () => {
+test("with no notebooks there is no Continue, and New notebook is the one filled button", { skip }, async () => {
   await app?.close();
   app = await openApp({ mocks: { list_notebooks: () => [], readiness_check: () => readiness } });
   const p = app.page;
   await p.waitForFunction(() => state.view === "home" && homeCache.done, null, { timeout: 20000 });
-  assert.strictEqual(await p.locator(".home-actions button.primary, .home-hero-actions button.primary").count(), 0);
-  assert.ok(await p.$('.home-actions button:has-text("New notebook"), .home-hero-actions button:has-text("New notebook")'));
+  const filled = p.locator(".home-actions button.primary, .home-hero-actions button.primary");
+  assert.strictEqual(await filled.count(), 1);
+  assert.match(await filled.textContent(), /^New notebook$/);
+  assert.ok(!(await p.textContent(".home-actions, .home-hero-actions")).includes("Continue"));
 });

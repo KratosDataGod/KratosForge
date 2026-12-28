@@ -302,9 +302,11 @@ test("Ready to work offers each row's fix, and the write test says why it can't 
   await page().evaluate(() => { try { localStorage.removeItem("fd.ready.hidden"); localStorage.removeItem("fd.ready.write"); } catch { /* */ } go("workspaces"); go("home"); });
   const card = page().locator("section.ready");
   // Home may still be drawing from before this test's rows were set: Refresh reads them for certain.
-  await card.getByRole("button", { name: "Refresh" }).click();
+  await card.getByRole("button", { name: "More" }).click();
+  await page().locator("#menu [role=menuitem]", { hasText: "Refresh" }).click();
   await card.getByText("Little room.").waitFor();
-  assert.strictEqual(await card.getByRole("button", { name: "Sign in" }).getAttribute("class"), "tool primary small", "a failing row's fix is the main button");
+  // Signed out, Sign in leads the strip as an outline button: Home's one filled button is New notebook (WR-548).
+  assert.strictEqual(await card.getByRole("button", { name: "Sign in" }).getAttribute("class"), "tool outline small");
   await card.getByRole("button", { name: "How to get capacity" }).click();
   assert.deepStrictEqual(await shellCalls("open_doc"), [{ page: "capacity.md" }]);
   await card.getByRole("button", { name: "Open Workspaces" }).click();
@@ -315,9 +317,11 @@ test("Ready to work offers each row's fix, and the write test says why it can't 
 
   readiness = [{ key: "capacity", title: "Capacity", status: "ok", text: "On F2." }];
   await page().evaluate(() => go("home"));
-  await card.getByRole("button", { name: "Refresh" }).click();
+  await card.getByRole("button", { name: "More" }).click();  // Refresh and Show checks are in the strip's More menu
+  await page().locator("#menu [role=menuitem]", { hasText: "Refresh" }).click();
   await card.getByText("1 of 2 ready").waitFor();
-  await card.getByRole("button", { name: "Show checks" }).click();  // nothing needs attention, so the list starts shut
+  await card.getByRole("button", { name: "More" }).click();  // nothing needs attention, so the list starts shut
+  await page().locator("#menu [role=menuitem]", { hasText: "Show checks" }).click();
   await card.getByRole("button", { name: "Test a write" }).click();
   await dialog().getByText("Fabric didn't answer (503).").waitFor();
   assert.ok(await dialog().getByRole("button", { name: "Test", exact: false }).last().isDisabled(), "nothing to test without a lakehouse");

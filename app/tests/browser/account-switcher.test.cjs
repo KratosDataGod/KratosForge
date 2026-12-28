@@ -111,3 +111,23 @@ test("with Preview off there is no switcher and no organization line", { skip },
   assert.ok(await menu.getByRole("menuitem", { name: "Sign out", exact: true }).isVisible());
   await page().evaluate(() => closeMenu());
 });
+
+test("if the Fabric view can't forget the last account it stays closed and says so", { skip }, async () => {
+  await page().evaluate(() => {
+    const invoke = window.__TAURI__.core.invoke;
+    window.__restoreInvoke = () => { window.__TAURI__.core.invoke = invoke; };
+    window.__TAURI__.core.invoke = async (cmd, args) => {
+      if (cmd === "fabric_view_sign_out") throw new Error("WebView2 cookie store busy");
+      return invoke(cmd, args);
+    };
+    window.__fdShellCalls.length = 0;
+  });
+  const epoch = await page().evaluate(() => accountEpoch);
+  await page().evaluate((b) => switchAccount(b), B);
+  await page().waitForFunction(() => document.getElementById("toast")?.textContent.includes("couldn't forget the last account's sign-in"));
+  const shell = await page().evaluate(() => window.__fdShellCalls.map((c) => c.cmd));
+  assert.ok(shell.includes("fabric_view_hide"), "the Fabric view is closed");
+  assert.ok(!(await page().textContent("#toast")).includes("Now working"));
+  assert.ok((await page().evaluate(() => accountEpoch)) >= epoch + 2, "the epoch goes up before the switch is sent and after it");
+  await page().evaluate(() => window.__restoreInvoke());
+});

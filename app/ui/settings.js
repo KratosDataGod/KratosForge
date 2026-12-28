@@ -278,25 +278,43 @@ function accountLine() {
   return a ? `${a.organization} · ${a.username}` : "";
 }
 
+// The Fabric view never carries one account's session into another's. If it can't forget the last one, it stays
+// closed and the person is told, rather than showing the old account's Fabric.
+async function forgetFabricViewSignIn() {
+  for (let tries = 0; tries < 2; tries++) {
+    try { await invoke("fabric_view_sign_out"); return true; } catch { /* tried again once */ }
+  }
+  await invoke("fabric_view_hide").catch(() => {});
+  toast("The Fabric view couldn't forget the last account's sign-in, so it may still show that account. Sign out in the Fabric view before you use it, or restart KratosForge.");
+  return false;
+}
+
+// Account changes: the epoch goes up before the engine is asked, so nothing that answers in between is drawn for
+// either account. These calls go through invoke, not rpc, so their own answer isn't dropped with the rest.
+async function accountCall(method, params = {}) {
+  accountEpoch++;
+  return invoke("rpc", { method, params });
+}
+
 async function afterAccountChange(said) {
   accountEpoch++;
-  await invoke("fabric_view_sign_out").catch(() => {});  // the Fabric view never carries one account's session into another's
+  const forgot = await forgetFabricViewSignIn();
   state.accounts = undefined;
   Object.assign(state, { openWorkspace: null, workspaces: null });
   const who = await attempt(() => rpc("sign_in"), "Sign-in failed");
   if (who) setSignedIn(who);
-  toast(said);
+  if (forgot) toast(said);
   go("home");
 }
 
 async function switchAccount(a) {
-  if (await attempt(() => rpc("account_switch", { account: a.id }), "Not switched")) {
+  if (await attempt(() => accountCall("account_switch", { account: a.id }), "Not switched")) {
     await afterAccountChange(`Now working in ${a.organization} as ${a.username}. The Fabric view asks you to sign in again.`);
   }
 }
 
 async function addAccount() {
-  const r = await attempt(() => rpc("account_add"), "Account not added");
+  const r = await attempt(() => accountCall("account_add"), "Account not added");
   const a = r?.accounts?.find((x) => x.active);
   if (a) await afterAccountChange(`Added ${a.username}. Now working in ${a.organization}.`);
 }
@@ -306,9 +324,9 @@ async function signOutOfAccount() {
   if (!(await confirmDialog("Sign out of this account?", `KratosForge forgets ${a?.username || "this account"}'s sign-in on this PC, in the app ` +
     "and in the Fabric views. Your other saved accounts stay signed in. Schedules that run as this account wait until it signs in again.",
   "Sign out"))) return;
-  if (!(await attempt(() => rpc("account_sign_out"), "Sign-out failed"))) return;
+  if (!(await attempt(() => accountCall("account_sign_out"), "Sign-out failed"))) return;
   accountEpoch++;
-  await invoke("fabric_view_sign_out").catch(() => {});
+  await forgetFabricViewSignIn();
   Object.assign(state, { user: null, tenant: null, guest: false, organization: "", workspaces: null, openWorkspace: null, accounts: undefined });
   workspacesForAccount();
   toast("Signed out of that account. Choose another from the account menu, or sign in.");

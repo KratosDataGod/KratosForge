@@ -18,8 +18,8 @@
       "thread": "Local engine B",
       "workstream": "local-exec",
       "blocks": [{"first": "WR-190", "last": "WR-199"}, {"first": "WR-1050", "last": "WR-1059"}],
-      "next": "WR-1051",
-      "note": "WR-190 to WR-199 inside Local engine's WR-100 to WR-199 block, all used (WR-199 = #4035). WR-1050 to WR-1059 granted by the Orchestrator 12-19; WR-1050 = window aggregate with FILTER refused."
+      "next": "WR-1052",
+      "note": "WR-190 to WR-199 inside Local engine's WR-100 to WR-199 block, all used (WR-199 = #4035). WR-1050 to WR-1059 granted by the Orchestrator 12-19; WR-1050 = window aggregate with FILTER refused; WR-1051 = PySpark functions DuckDB's Spark API lacks."
     },
     {
       "key": "notebook-parity",
@@ -128,7 +128,7 @@
       "thread": "Forge Blocks and learning library",
       "workstream": "devex",
       "blocks": [{"first": "WR-850", "last": "WR-879"}],
-      "note": "Chris's master prompt 2026-12-09."
+      "note": "Chris's master prompt 2026-12-09. WR-850 is the program docs (docs/forge-blocks/). WR-851 is the engine: block spec, template language, verifier, asset library and the blocks CLI. The rest are numbered in docs/forge-blocks/backlog.md."
     },
     {
       "key": "academy-dp600",

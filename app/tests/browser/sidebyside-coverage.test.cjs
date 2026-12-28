@@ -39,7 +39,7 @@ const DONE = {
     run: "Run alone: 5.5x faster.", processing: "Processing alone: 5.6x faster." },
 };
 
-let lists, statuses, coresFor, benchmark;
+let lists, statuses, coresFor, benchmark, writesAnswer;
 let app;
 const page = () => app.page;
 
@@ -61,7 +61,7 @@ before(async () => {
         if (!next) throw new Error(`LookupError: No side-by-side run ${id}`);
         return next;
       },
-      side_by_side_writes: () => ({ tables: [], unknown: false, reasons: [] }),
+      side_by_side_writes: () => writesAnswer,
       side_by_side_start: (p) => ({ id: "r-new", name: p.name, state: "local", started_at: at(0), workspace_name: "Contoso Sales",
         local: { status: "running", cell: 1, cells_total: 2, cells: {} }, fabric: { status: "pending" }, tables: [], speed: {} }),
       risk_check: () => ({ id: "r-pass", result: "pass", label: "Pass", summary: "Nothing found", can_proceed: true,
@@ -81,6 +81,7 @@ beforeEach(async () => {
   statuses = {};
   coresFor = {};
   benchmark = () => ({ notebooks: ["TPC-H data", "TPC-H queries"], added: [] });
+  writesAnswer = { tables: [], unknown: false, reasons: [] };
   await page().evaluate(() => { closeDialog(); document.querySelector("#toast")?.replaceChildren(); });
   app.calls.length = 0;
   app.errors.length = 0;
@@ -173,6 +174,75 @@ test("A run is followed step by step, copies this PC's cell results back, and en
   assert.match(result, /No wait to start/);
   assert.strictEqual(await toggle().isDisabled(), false);
   assert.deepStrictEqual(sent("side_by_side_status").map((p) => p.id), ["r-new", "r-new", "r-new"]);
+  assert.deepStrictEqual(app.errors, []);
+});
+
+test("Cancelling the Prod name sends no start", { skip }, async () => {
+  writesAnswer = { tables: ["bench.q01"], unknown: false, reasons: [], prod: { workspace_id: "ws-1", workspace_name: "Contoso Sales" } };
+  await open("Prod cancel");
+  await card().getByText("Side by side is on").waitFor();
+  await page().getByRole("button", { name: "Run all", exact: true }).first().click();
+  const d = page().locator(".dialog");
+  await d.getByRole("button", { name: "Overwrite and run" }).click();
+  await d.getByText("Write to Contoso Sales, a Prod workspace?").waitFor();
+  await d.getByRole("button", { name: "Cancel" }).click();
+  await d.waitFor({ state: "detached" });
+  assert.strictEqual(sent("side_by_side_start").length, 0);
+});
+
+test("Only the publish workspace is Prod: the typed-name confirm says it runs there, not that tables are written there", { skip }, async () => {
+  writesAnswer = { tables: ["bench.q01"], unknown: false, reasons: [], prod: { workspace_id: "ws-p", workspace_name: "Fabric Prod", role: "publish" } };
+  await open("Prod publish");
+  await card().getByText("Side by side is on").waitFor();
+  await page().getByRole("button", { name: "Run all", exact: true }).first().click();
+  const d = page().locator(".dialog");
+  await d.getByRole("button", { name: "Overwrite and run" }).click();
+  await d.getByText("Run in Fabric Prod, a Prod workspace?").waitFor();
+  assert.match(await d.innerText(), /Side by side publishes this notebook to Fabric Prod, a Prod workspace, and runs it there after this PC\. Type Fabric Prod to run both\./);
+  assert.doesNotMatch(await d.innerText(), /tables? in Fabric Prod/);
+  await d.getByRole("button", { name: "Cancel" }).click();
+  await d.waitFor({ state: "detached" });
+  assert.strictEqual(sent("side_by_side_start").length, 0);
+});
+
+test("Two Prod workspaces: it says why before asking anything, and sends no start", { skip }, async () => {
+  const why = "The lakehouse and the workspace it publishes to are both Prod workspaces, and one typed name can't allow both, so nothing ran. Publish it to a workspace that isn't Prod, or use Prove.";
+  writesAnswer = { tables: ["bench.q01"], unknown: false, reasons: [], prod_refused: why };
+  await open("Prod twice");
+  await card().getByText("Side by side is on").waitFor();
+  await page().getByRole("button", { name: "Run all", exact: true }).first().click();
+  await page().waitForFunction((w) => { const t = document.getElementById("toast"); return !t.hidden && t.textContent.includes(w); }, why);
+  assert.strictEqual(await page().locator(".dialog").count(), 0);
+  assert.strictEqual(sent("side_by_side_start").length, 0);
+});
+
+test("A Prod workspace needs its name typed once, after the tables, and the start carries it (WR-832)", { skip }, async () => {
+  writesAnswer = { tables: ["bench.q01", "bench.q02"], unknown: false, reasons: [],
+    schemaless: "In a lakehouse without schemas they're named bench_q01 and so on.",
+    prod: { workspace_id: "ws-1", workspace_name: "Contoso Sales" } };
+  await open("Prod run");
+  await card().getByText("Side by side is on").waitFor();
+  statuses["r-new"] = [{ id: "r-new", name: "Prod run", state: "done", started_at: at(-5), workspace_name: "Contoso Sales",
+    local: { status: "ok", seconds: 1 }, fabric: { status: "ok", total_seconds: 2, job_seconds: 1 }, tables: [], speed: {},
+    verdict: { same: true, text: "All 2 tables match." } }];
+  await page().getByRole("button", { name: "Run all", exact: true }).first().click();
+  const d = page().locator(".dialog");
+  await d.getByText("Overwrite these tables twice?").waitFor();
+  assert.match(await d.innerText(), /In a lakehouse without schemas they're named bench_q01 and so on\./);
+  await d.getByRole("button", { name: "Overwrite and run" }).click();
+  await d.getByText("Write to Contoso Sales, a Prod workspace?").waitFor();
+  assert.match(await d.innerText(), /Side by side writes 2 tables in Contoso Sales twice, first on this PC and then in Fabric\. Contoso Sales is marked Prod, so type its name to run both\./);
+  const go = d.getByRole("button", { name: "Run side by side" });
+  assert.strictEqual(await go.isDisabled(), true, "off until the name is typed");
+  await d.getByLabel("Type Contoso Sales to confirm").fill("Contoso");
+  assert.strictEqual(await go.isDisabled(), true);
+  await d.getByLabel("Type Contoso Sales to confirm").fill("Contoso Sales");
+  await go.click();
+  for (let i = 0; i < 100 && !sent("side_by_side_start").length; i++) await page().waitForTimeout(50);
+  const start = sent("side_by_side_start");
+  assert.strictEqual(start.length, 1);
+  assert.deepStrictEqual([start[0].confirm_writes, start[0].confirm_name], [["bench.q01", "bench.q02"], "Contoso Sales"]);
+  await card().getByText("✓ All 2 tables match.").waitFor();
   assert.deepStrictEqual(app.errors, []);
 });
 

@@ -58,8 +58,8 @@ from sqlglot.helper import seq_get
 from sqlglot.tokens import Token, TokenType
 
 from ..sql import KfDuckDB, duckdb_sql
-from . import (tsql_arity, tsql_ctes, tsql_dates, tsql_format, tsql_hints, tsql_math, tsql_merge, tsql_offsets, tsql_parts,
-               tsql_precision, tsql_routines, tsql_shapes, tsql_tables, tsql_types, tsql_windows)
+from . import (tsql_arity, tsql_ctes, tsql_dates, tsql_format, tsql_hashbytes, tsql_hints, tsql_math, tsql_merge,
+               tsql_offsets, tsql_parts, tsql_precision, tsql_routines, tsql_shapes, tsql_tables, tsql_types, tsql_windows)
 from .. import sql_dialects, tsql_clone
 
 _GO = re.compile(r"^[ \t]*GO[ \t]*(?:--[^\n]*)?\r?$", re.IGNORECASE | re.MULTILINE)
@@ -218,6 +218,12 @@ _DATENAME_WORDS = {"MONTH", "MM", "M", "WEEKDAY", "DW", "W"}
 
 
 def _datename(args: list[exp.Expression]) -> exp.Expression:
+    named = _datename_of(args)
+    named.meta[tsql_hashbytes.NVARCHAR] = True  # DATENAME is nvarchar (WR-1032: HASHBYTES of it is refused)
+    return named
+
+
+def _datename_of(args: list[exp.Expression]) -> exp.Expression:
     """``DATENAME(part, d)``: the month's and the weekday's names, and every other part as DATEPART's number written
     as text (functions/datename-transact-sql: ``DATENAME(day, ...)`` is ``'2'``, ``DATENAME(millisecond, ...)``
     ``'123'``). sqlglot read the other parts as strftime patterns, so ``DATENAME(hour, d)`` was the month's short
@@ -244,6 +250,7 @@ def _one(batch: str, tree: exp.Expression, columns: dict[str, dict[str, dict[str
     _top_in_a_change(tree)  # WR-748: before any rewrite reads the TOP as a table
     _refuse(tree)
     tsql_merge.check(tree, columns)  # WR-244: MERGE's clauses as a warehouse takes them
+    tsql_hashbytes.rewrite(tree)  # WR-1032: before N'' text and the casts are rewritten, which hide UTF-16
     notes += _collations(tree)
     _replicate_inputs(tree)  # WR-235: before N'' text and CONVERT's (MAX) are rewritten
     _national_text(tree)
@@ -333,7 +340,7 @@ class KfTSQL(TSQL):
         FUNCTION_PARSERS = {**TSQL.Parser.FUNCTION_PARSERS, "PARSE": tsql_format.parser(False),
                             "TRY_PARSE": tsql_format.parser(True)}
         FUNCTIONS = {**TSQL.Parser.FUNCTIONS, "FORMAT": tsql_format.build, "DATENAME": _datename,
-                     "SYSDATETIME": _sysdatetime,
+                     "SYSDATETIME": _sysdatetime, "HASHBYTES": tsql_hashbytes.build,
                      "SQUARE": lambda args: exp.Pow(this=exp.Cast(this=seq_get(args, 0), to=exp.DataType.build("DOUBLE")),
                                                     expression=exp.Literal.number(2)),
                      "JSON_VALUE": lambda args: exp.JSONExtractScalar(this=seq_get(args, 0), expression=seq_get(args, 1),
@@ -4173,10 +4180,8 @@ def _not_text_separator(separator: exp.Expression) -> bool:
 
 def _refused_by_name(tree: exp.Expression) -> None:
     """Functions DuckDB has under the same name with another meaning (WR-203): each gave a different
-    answer (HASHBYTES' hex text, the engine's user name) or DuckDB's own error. Refused by T-SQL's name."""
-    if any(True for _ in tree.find_all(exp.MD5, exp.SHA, exp.SHA2)):  # T-SQL reads these only from HASHBYTES
-        raise ValueError(_NOT_YET + "HASHBYTES isn't mapped yet: T-SQL gives the hash as bytes (VARBINARY), and "
-                         "here it would be hex text, so comparisons and lengths would differ. Run it in a Fabric Warehouse.")
+    answer (the engine's user name) or DuckDB's own error. Refused by T-SQL's name. HASHBYTES, which gave hex text,
+    runs as T-SQL's bytes from WR-1032 (tsql_hashbytes)."""
     user = any(True for _ in tree.find_all(exp.CurrentUser, exp.SessionUser)) or any(
         c.name.upper() == "USER" and not c.table and not c.this.args.get("quoted") for c in tree.find_all(exp.Column))
     if user:
@@ -4373,6 +4378,8 @@ def _datalength(value: exp.Expression) -> exp.Expr:
         return exp.Literal.number(len(value.name.encode("utf-16-le")))
     if isinstance(value, exp.Literal) and not value.is_string:
         raise ValueError(_NOT_YET + "DATALENGTH runs here only on text: a number's size depends on its T-SQL type.")
+    if tsql_hashbytes.is_hash(value):  # WR-1032: already bytes
+        return exp.func("OCTET_LENGTH", value)
     return exp.func("OCTET_LENGTH", exp.Anonymous(this="ENCODE", expressions=[value]))
 
 

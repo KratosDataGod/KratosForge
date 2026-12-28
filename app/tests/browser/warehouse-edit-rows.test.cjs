@@ -117,7 +117,8 @@ test("edits, a deletion and the review: the page sends rows and values, the engi
   assert.strictEqual(await page().locator(".sql-edit-input").count(), 0);
   // Delete row, by its button; Escape on the row undoes it, as the announcement says.
   await page().getByRole("button", { name: "Delete row 1" }).click();
-  assert.match(await page().locator("#announce").textContent({ timeout: 2000 }).catch(() => ""), /order_id 1041 marked for deletion|^$/);
+  await page().waitForFunction(() => /order_id 1041 marked for deletion/.test(document.getElementById("announce")?.textContent || ""),
+    null, { timeout: 3000 });  // the earlier "can't be edited" message may still be there at first
   assert.match(await page().locator('.sql-edit-grid tr[data-id="0"]').textContent(), /\(to delete\)/);
   assert.strictEqual(await count(), "2 changes: 1 cell, 1 row to delete");
   await page().locator('.sql-edit-grid td[data-r="0"][data-c="1"]').focus();

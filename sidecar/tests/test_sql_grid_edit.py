@@ -141,6 +141,7 @@ def test_a_time_with_digits_the_result_didnt_keep_is_left_out_of_the_match_and_c
     ("amount", "1e", "number"),
     ("amount", "12.345", "2 after"),
     ("amount", "123456789", "8 digits before"),
+    ("amount", "1e9", "8 digits before"),
     ("ship_date", "12/03/2026", "2026-12-31"),
     ("ship_date", "2026-02-30", "2026-12-31"),
     ("weight", "1e400", "float number between"),

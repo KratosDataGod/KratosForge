@@ -168,7 +168,7 @@ def new_value(text: Any, field: pa.Field) -> exp.Expression:
             d = decimal.Decimal(s)
             digits = d.as_tuple()
             scale = max(0, -int(digits.exponent)) if isinstance(digits.exponent, int) else 0
-            whole = len(digits.digits) - scale
+            whole = len(digits.digits) - scale + (max(0, digits.exponent) if isinstance(digits.exponent, int) else 0)
             if scale > t.scale or whole > t.precision - t.scale:
                 raise ValueError(f"{name} holds up to {t.precision - t.scale} digits before the point and {t.scale} after it.")
             return exp.Literal.number(format(d, "f"))

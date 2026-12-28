@@ -50,13 +50,13 @@ async function renderAcademy() {
   if (academyPage.open) return renderAcademyExercise(academyPage.open);
   if (!ACADEMY_TABS.some(([id]) => id === academyPage.tab)) academyPage.tab = "home";
   const body = h("div", { class: "academy-body" }, h("p", { class: "muted-text" }, "Reading the certification..."));
-  const intro = pageIntro("Certification prep you practise on this PC, checked the way each exercise says. ", docLink("academy-guide.md", "Learn more"));
+  const intro = pageIntro("Certification prep you practice on this PC, checked the way each exercise says. ", docLink("academy-guide.md", "Learn more"));
   // Living Experience (home-hero.js, Preview): Chris's header art with the page's name on its sky. An open
   // exercise is a working view and keeps its plain heading.
   const hero = typeof pageHero === "function" ? pageHero("academy", "Academy ", { tag: previewTag() }) : null;
   setView(h("div", { class: hero ? "page academy living-head" : "page academy" },
-    hero ? [hero, h("div", { class: "page-head" }, h("div", {}, intro), h("div", { class: "head-actions" }, academyHeadActions()))]
-      : h("div", { class: "page-head" }, h("div", {}, h("h1", {}, "Academy ", previewTag()), intro), h("div", { class: "head-actions" }, academyHeadActions())),
+    hero ? [hero, h("div", { class: "page-head" }, h("div", {}, intro), h("div", { class: "head-actions" }, academyPicker(), academyHeadActions()))]
+      : h("div", { class: "page-head" }, h("div", {}, h("h1", {}, "Academy ", previewTag()), intro), h("div", { class: "head-actions" }, academyPicker(), academyHeadActions())),
     h("div", { class: "subtabs", role: "tablist", "aria-label": "Academy" }, ACADEMY_TABS.map(([id, label]) =>
       h("button", { class: `tab${academyPage.tab === id ? " active" : ""}`, role: "tab", "aria-selected": academyPage.tab === id ? "true" : "false",
         onclick: () => { academyPage.tab = id; render(); } }, label))),
@@ -84,6 +84,29 @@ async function renderAcademy() {
 // The page's actions follow the tab. Readiness: Export report (a new Markdown file in Downloads). Home: Take a
 // diagnostic, which opens the diagnostic screen in Assessments (academy-assessments.js, board 6 of the
 // mockup); a running exam stays where it is.
+// Which certification every tab is about (board 17, WR-761): the packs a learner can open, then the planned
+// ones under "Coming soon" as options that can't be chosen (academy_catalog's planned list; the engine refuses
+// to open them anyway). Filled once the catalog is read, so the header draws at once.
+function academyPicker() {
+  const host = h("label", { class: "academy-picker" }, h("span", {}, "Certification"));
+  const name = (id, title) => (/^[a-z]{2}-\d{3}$/.test(id) ? `${academyCode(id)}: ${title}` : title);
+  rpc("academy_catalog").then((cat) => {
+    if (!host.isConnected) return;
+    const sel = h("select", { onchange: (e) => {
+      if (e.target.selectedOptions[0]?.disabled) { e.target.value = academyPage.pack; return; }   // planned: never opens
+      Object.assign(academyPage, { pack: e.target.value, planned: null, open2: {} });
+      try { localStorage.setItem("academy.pack", e.target.value); } catch { /* not kept; still switches */ }
+      render();
+    } },
+    cat.packs.map((p) => h("option", { value: p.pack.id }, name(p.pack.id, p.certification.title || p.pack.id))),
+    (cat.planned || []).length ? h("optgroup", { label: "Coming soon" },
+      cat.planned.map((p) => h("option", { value: p.id, disabled: "" }, `${name(p.id, p.title)} (coming)`))) : null);
+    sel.value = academyPage.pack;
+    host.append(sel);
+  }).catch(() => { if (host.isConnected) host.remove(); });   // the page's own error panel says what failed
+  return host;
+}
+
 function academyHeadActions() {
   if (academyPage.tab === "readiness") {
     return btn("Export report", "arrowDownload", async () => {

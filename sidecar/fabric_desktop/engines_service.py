@@ -82,7 +82,8 @@ METHODS = {"engine_catalog", "engine_connections", "engine_prepare", "engine_sel
            "databricks_bundle_targets", "databricks_bundle_validate", "databricks_bundle_plan", "databricks_bundle_deploy",
             "snowflake_check", "connection_check", "databricks_catalog", "databricks_catalog_item", "databricks_compute",
            "snowflake_query_credits", "snowpark_api_check",
-           "snowflake_objects", "snowflake_object", "snowflake_history", "snowflake_credits"}
+           "snowflake_objects", "snowflake_object", "snowflake_history", "snowflake_credits",
+           "snowflake_warehouses"}
 # Answered at once even while a cell or a session start runs (server.QUICK).
 QUICK = {"engine_state", "engine_poll_cell", "engine_cancel"}
 
@@ -403,6 +404,18 @@ class EnginesMixin:
         except (snowflake_auth.SnowflakeAuthError, snowflake_remote.SnowflakeError) as exc:
             return {"ok": False, "kind": kind, "items": [], "next": "", "error": redact.secrets(str(exc))}
         return redact.walk(page | {"ok": True})
+
+    def snowflake_warehouses(self, connection: str) -> dict[str, Any]:
+        """Workspaces > Snowflake > Compute (Preview): the warehouses the connection's role sees, from SHOW
+        WAREHOUSES as that role, with no warehouse: nothing resumes and no warehouse credits are used.
+        Read only: nothing here starts, stops or changes a warehouse."""
+        from .engines import snowflake_auth, snowflake_compute, snowflake_remote
+        conn, _, _ = self._snowflake_connection(connection)
+        try:
+            out = snowflake_compute.warehouses(conn, self._snowflake_client(conn))
+        except (snowflake_auth.SnowflakeAuthError, snowflake_remote.SnowflakeError) as exc:
+            return {"ok": False, "items": [], "error": redact.secrets(str(exc))}
+        return redact.walk(out | {"ok": True})
 
     def snowflake_object(self, connection: str, database: str, schema: str, name: str, view: bool = False,
                          offset: int = 0, limit: int = 200) -> dict[str, Any]:

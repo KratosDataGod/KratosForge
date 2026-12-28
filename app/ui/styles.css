@@ -4034,6 +4034,8 @@ tr.fg-conflict { background: var(--danger-soft); }
 .sf-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin: 4px 0 0; font-size: 13px; }
 .sf-kv dt { color: var(--text-2); }
 .sf-kv dd { margin: 0; overflow-wrap: anywhere; }
+.callout.sf-wh-note { display: block; margin: 4px 0 0; font-size: 13px; }
+.sf-warehouses td { vertical-align: top; }
 .sf-ev { background: var(--canvas); border: 1px solid var(--border); border-radius: var(--r-md); padding: 10px 12px; }
 .sf-ev pre { margin: 0; font-family: var(--mono, monospace); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .sf-btns { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }

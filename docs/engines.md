@@ -686,6 +686,26 @@ says so and points to Settings > Connections.
 - **Not confirmed yet.** The screens are tested against fakes of the engine calls, which are tested
   against a fake of the SQL API, not a live account.
 
+### Snowflake compute (Preview)
+
+**Workspaces > Snowflake > Compute**, beside Objects, lists the warehouses the connection's role can see
+(`engines/snowflake_compute.py`, read by the `snowflake_warehouses` call). It uses the same Connection
+picker as Objects, and the Snowflake tab opens the view you were last on.
+
+- **Read only, no credits.** One `SHOW WAREHOUSES`, sent as the connection's role with no warehouse, so
+  nothing resumes and no warehouse credits are used. Nothing here starts, stops, resizes or changes a
+  warehouse: use Snowflake for that. Your role sees only the warehouses it has a privilege on; when it
+  sees none, the page says what to ask for.
+- **The list** shows each warehouse's state, size, type, auto-suspend, auto-resume, queries running and
+  queued now, and owner. Select a name for its clusters and scaling policy, resource monitor and comment.
+  For a Standard warehouse the size shows Snowflake's published credits per hour while it runs; other
+  types are billed at their own rates, so none is shown. What a warehouse used is on Optimize > Cost and
+  savings > Snowflake credits.
+- **Open in SQL editor** is on the connection's own warehouse and opens the SQL page there
+  ([SQL on Databricks and Snowflake](user-guide.md#sql-on-databricks-and-snowflake-preview)). To run on
+  another warehouse, pick it for the connection in Settings > Connections.
+- **Not confirmed yet.** Tested against a fake of the SQL API, not a live account.
+
 ## Snowflake tasks, streams and dynamic tables (Preview)
 
 CREATE TASK, CREATE STREAM and CREATE DYNAMIC TABLE statements can be checked on this PC before they go

@@ -2243,7 +2243,7 @@ async function newLakehouse(ws) {
 }
 
 // needsCapacity: what's made there needs a Fabric capacity (a lakehouse). Fabric lists capacityId only for a
-// workspace on one; the others are listed but can't be chosen, so the person isn't left with Fabric's refusal (PF-28).
+// workspace on one; the others are listed but can't be chosen, so the person isn't left with Fabric's refusal.
 function pickWorkspace(workspaces, { title = "Choose a workspace", selected = null, okLabel = "Next", note = null, needsCapacity = false } = {}) {
   return new Promise((resolve) => {
     const usable = (w) => !needsCapacity || !!w.capacityId;
@@ -2253,6 +2253,10 @@ function pickWorkspace(workspaces, { title = "Choose a workspace", selected = nu
     const capacityNote = workspaces.every(usable) ? null : h("p", { class: "text muted-text" }, none
       ? "None of your workspaces is on a Fabric capacity, so a lakehouse can't be created yet. Assign a capacity to a workspace in Fabric, then try again."
       : "Workspaces marked (no capacity) can't hold a lakehouse yet. Pick another, or assign a capacity to that workspace in Fabric.");
+    if (capacityNote) {  // read with the select, so a screen reader hears why options or Next are off
+      capacityNote.id = "pick-workspace-capacity-note";
+      select.setAttribute("aria-describedby", capacityNote.id);
+    }
     const next = btn(okLabel, null, () => { resolve(workspaces.find((w) => w.id === select.value && usable(w)) || null); closeDialog(); }, "tool primary");
     if (none) next.disabled = true;
     showDialog(title, h("div", {}, note ? h("p", { class: "text" }, note) : null, h("label", { class: "field" }, "Workspace", select), capacityNote), [

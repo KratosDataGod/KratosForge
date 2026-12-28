@@ -2775,7 +2775,7 @@ function bpaShare(s, target, acts) {
       shown = note("warn", null, "Nothing to share.", "Only Error and Warning findings go to Opportunities, and this check found Info findings only.");
     } else if (noLake) {
       shown = status.allowed
-        ? note("warn", null, "Sharing needs a central lakehouse.", "Connect this PC to one in Settings > Optimize lakehouses.",
+        ? note("warn", null, "Sharing needs a central lakehouse.", "Connect this PC to one in Settings > Preview features > Preview settings > Optimize lakehouses.",
           btn("Open Settings", null, () => { state.settingsTab = "general"; go("settings"); }, "tool outline small"))
         : note("warn", null, "Sharing is turned off.", "Your organization has turned off shared optimization lakehouses.");
     } else if (readOnly) {
@@ -2812,7 +2812,7 @@ function bpaShare(s, target, acts) {
       h("dl", { class: "assess-share-facts" }, fact("Findings", would.findings), fact("Recommendations", would.recommendations),
         fact("Items", would.items), fact("Workspaces", would.workspaces)),
       h("p", { class: "assess-share-would" }, String(would.text || "")),
-      h("p", { class: "muted-text small" }, "Where: the central lakehouse this PC is connected to in Settings > Optimize lakehouses. You can dismiss a shared finding later in Opportunities. Best practices findings carry no saving."));
+      h("p", { class: "muted-text small" }, "Where: the central lakehouse this PC is connected to in Settings > Preview features > Preview settings > Optimize lakehouses. You can dismiss a shared finding later in Opportunities. Best practices findings carry no saving."));
     const ok = await new Promise((resolve) => {
       let settled = false;
       const done = (v) => { if (settled) return; settled = true; closeDialog(); resolve(v); };

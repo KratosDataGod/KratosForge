@@ -8,7 +8,7 @@
 // for the update check are set per case in the page.
 const { test, before, after, beforeEach } = require("node:test");
 const assert = require("node:assert");
-const { playwright, openApp, startupReads } = require("./harness.cjs");
+const { playwright, openApp, startupReads, SETTINGS_FOLDS_OPEN } = require("./harness.cjs");
 
 const skip = !playwright && "Playwright is not installed";
 let app;
@@ -29,7 +29,7 @@ const mocks = {
 
 before(async () => {
   if (skip) return;
-  app = await openApp({ engine: ["app_settings", "save_app_settings"], mocks, storage: { "fd.fold.settings.advanced": "0" } });
+  app = await openApp({ engine: ["app_settings", "save_app_settings"], mocks, storage: { ...SETTINGS_FOLDS_OPEN, "fd.fold.settings.advanced": "0" } });
   await startupReads(app);
   await page().evaluate(() => {
     // The shell's answers per case: each command maps to an answer, or a list of answers in turn. An answer can emit

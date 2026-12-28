@@ -11,7 +11,7 @@
 // after the redraw a Check or Switch to makes) doesn't come back over the page they went to.
 const { test, before, after, beforeEach } = require("node:test");
 const assert = require("node:assert");
-const { playwright, openApp, startupReads, axeSource, axeFindings } = require("./harness.cjs");
+const { playwright, openApp, startupReads, axeSource, axeFindings, SETTINGS_FOLDS_OPEN } = require("./harness.cjs");
 // axe covers dialogs (#1673, ui.test.cjs): the cases below run axe while these are open.
 // axe covers dialogs: meta.js:confirmDialog, optimize.js:optimizeConnectFlow
 
@@ -146,7 +146,7 @@ const mocks = {
 before(async () => {
   if (skip) return;
   db = fresh();
-  app = await openApp({ engine: ["app_settings", "save_app_settings", "cost_report"], mocks });
+  app = await openApp({ storage: SETTINGS_FOLDS_OPEN, engine: ["app_settings", "save_app_settings", "cost_report"], mocks });
   await app.page.waitForFunction(() => typeof renderOptimize === "function" && !!state.settings);
   await startupReads(app);
   app.errors.length = 0;
@@ -196,7 +196,7 @@ async function settingsSection() {
   await page().evaluate(() => go("home"));
   await page().waitForFunction(() => !document.querySelector(".page.settings"));
   await page().evaluate(() => { state.settingsTab = "general"; go("settings"); });
-  const section = page().locator("section", { has: page().locator("h2:has-text('Optimize lakehouses')") });
+  const section = page().locator("section:has(> h2:has-text('Optimize lakehouses'))");
   await section.waitFor();
   return section;
 }

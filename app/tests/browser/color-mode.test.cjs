@@ -3,7 +3,7 @@
 // and locked, a skin's own dark tokens when it has them, and every page readable in dark (axe).
 const { test, before, after } = require("node:test");
 const assert = require("node:assert");
-const { playwright, openApp, startupReads, axeSource, axeFindings } = require("./harness.cjs");
+const { playwright, openApp, startupReads, axeSource, axeFindings, SETTINGS_FOLDS_OPEN } = require("./harness.cjs");
 
 const skip = !playwright && "Playwright is not installed";
 let app;
@@ -19,7 +19,7 @@ const skin = (id) => page().evaluate((id) => { state.settings.ui_skin = { ...(st
 
 before(async () => {
   if (skip) return;
-  app = await openApp({ engine: ["app_settings", "save_app_settings", "skins_list"], viewport: { width: 1440, height: 900 },
+  app = await openApp({ storage: SETTINGS_FOLDS_OPEN, engine: ["app_settings", "save_app_settings", "skins_list"], viewport: { width: 1440, height: 900 },
     mocks: { readiness_check: () => [], xray: () => ({ findings: [], scanned_at: null }) } });
   await startupReads(app);
   await page().evaluate(() => loadSettings());

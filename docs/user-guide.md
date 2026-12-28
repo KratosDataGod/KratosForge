@@ -32,7 +32,7 @@ New here? Install first ([install.md](install.md)). Setting it up for others? St
 | **Bell** | Top right | The activity tray (below). The number on it counts what is running plus new problems; it turns red when there's a problem you haven't seen. |
 | **Account circle** | Top right | Your initial, or **?** when signed out. Opens the account menu. A **Guest** tag beside it means you're signed in to another company's organization as a guest. |
 | **Browse…** | Beside every box that asks for a folder on this PC | Opens the Windows folder dialog and puts the folder you pick in the box. **Cancel** leaves the box as it was, and you can still type or paste a path. A folder your organization sets has no **Browse…**. |
-| **Info button** | Title bar, beside the page's title | Opens the page's one-line explanation and its **How this works** panel (what the page reads, what it changes, where results go) as a drawer. With **Settings > Appearance > Layout > Explanations** set to **Beside the page**, they show on the page instead ([Layout](#layout)). |
+| **Info button** | Title bar, beside the page's title | Opens the page's one-line explanation and its **How this works** panel (what the page reads, what it changes, where results go) as a drawer. With **Settings > Layout > Explanations** set to **Beside the page**, they show on the page instead ([Layout](#layout)). |
 
 ### Command bar (Ctrl+K)
 
@@ -60,7 +60,7 @@ Use the arrow keys and **Enter**, or click. **Esc** closes it. Actions for previ
 
 ### Keyboard shortcuts
 
-Press **?** when you aren't typing in a box to see every shortcut. The list also opens from the command bar (**Keyboard shortcuts**) and from **Settings > Help and about > Keyboard shortcuts**. It is drawn from the same table the app reads its keys from, so it always matches what the keys do.
+Press **?** when you aren't typing in a box to see every shortcut. The list also opens from the command bar (**Keyboard shortcuts**) and from **Settings > Help and about > More help > Keyboard shortcuts**. It is drawn from the same table the app reads its keys from, so it always matches what the keys do.
 
 | Keys | What they do |
 | --- | --- |
@@ -177,7 +177,7 @@ The X-ray reads every lakehouse you can reach and lists what needs attention, wo
 - **Optimize** on a table first asks: it names the table, says it runs in Fabric and uses capacity, and shows the [risk check](finops/risk-check.md) for that workspace's capacity. A blocked check has no **Optimize** button.
 - **Vacuum** on a table first says how many old files it would delete and how much storage they take, then deletes them in Fabric. It always keeps the history the table's layer promises, so Restore keeps working.
 - **Your lakehouses** lists every lakehouse it read. **Adopt** on a lakehouse turns its tables into metadata entities, so the framework manages them from then on.
-- When this PC is connected to a central lakehouse you can write to (**Settings > Optimize lakehouses**), each scan also adds its lakehouse and table findings there, with a recommendation for each one Optimize or Vacuum fixes, so **Optimize > Opportunities** shows them. Anyone who can read the central lakehouse can read those rows, including the workspace, lakehouse and table names of every workspace your scan reached, even ones they can't open in Fabric. The app hides items a person can't open, but that is a courtesy, not security. Guests' and apps' names and cost estimates stay on this PC. A line under the totals says what was added, or why it couldn't be.
+- When this PC is connected to a central lakehouse you can write to (**Settings > Preview features > Preview settings > Optimize lakehouses**), each scan also adds its lakehouse and table findings there, with a recommendation for each one Optimize or Vacuum fixes, so **Optimize > Opportunities** shows them. Anyone who can read the central lakehouse can read those rows, including the workspace, lakehouse and table names of every workspace your scan reached, even ones they can't open in Fabric. The app hides items a person can't open, but that is a courtesy, not security. Guests' and apps' names and cost estimates stay on this PC. A line under the totals says what was added, or why it couldn't be.
 - Every finding and its fix is explained in [xray-fixes.md](xray-fixes.md).
 - **How this works**, folded under the findings until you open it, says what the scan reads and which three buttons write: **Optimize**, **Vacuum** and **Adopt**, each of which asks first.
 
@@ -366,7 +366,7 @@ The full guide is [Shortcut command center](shortcuts.md). Needs `OneLake.ReadWr
 
 Who can reach your workspaces, and who can read which tables. The tab has three views.
 
-**All workspaces** shows every workspace you can open, from the access cache in the central lakehouse ([how the cache works](optimize/README.md#the-access-cache-fdacc_)). It needs a connected central lakehouse (Settings > Optimize lakehouses).
+**All workspaces** shows every workspace you can open, from the access cache in the central lakehouse ([how the cache works](optimize/README.md#the-access-cache-fdacc_)). It needs a connected central lakehouse (Settings > Preview features > Preview settings > Optimize lakehouses).
 
 - Each row counts the workspace's people, groups, apps and guests, and says how many things are **worth a look**. A workspace whose roles couldn't be read at the last refresh keeps its last known list, marked **Out of date**.
 - **Refresh changes** reads every workspace again as you, and writes only what changed. The first time, it asks before adding the cache's tables to the central lakehouse. Nothing in the workspaces it reads changes.
@@ -622,7 +622,7 @@ For an incident about a metadata table, the incident page shows **Who's affected
 
 #### SLA reports (Preview)
 
-**Reports**, beside **Board** on the view row, is the SLA report: pick the environment and the last 7, 30 or 90 days. The summary shows how many incidents opened, were resolved and are still open, and the share that met the acknowledge and resolve SLAs. Below it is one row per priority with time to acknowledge and time to resolve (median and 90th percentile) and SLAs met, missed and breached. Nothing is estimated: an incident without the times a measure needs is left out of it, so counts can differ between columns, and a priority with no target says **No target**. It needs the central lakehouse (**Settings > Optimize lakehouses**) and copies new incident changes there before it measures. The first time, it asks before setting up the incident tables. Details in [SLA reports](incidents.md#sla-reports-preview).
+**Reports**, beside **Board** on the view row, is the SLA report: pick the environment and the last 7, 30 or 90 days. The summary shows how many incidents opened, were resolved and are still open, and the share that met the acknowledge and resolve SLAs. Below it is one row per priority with time to acknowledge and time to resolve (median and 90th percentile) and SLAs met, missed and breached. Nothing is estimated: an incident without the times a measure needs is left out of it, so counts can differ between columns, and a priority with no target says **No target**. It needs the central lakehouse (**Settings > Preview features > Preview settings > Optimize lakehouses**) and copies new incident changes there before it measures. The first time, it asks before setting up the incident tables. Details in [SLA reports](incidents.md#sla-reports-preview).
 
 ### Agents (Preview)
 
@@ -714,18 +714,21 @@ Open Settings from the gear at the bottom of the left rail, or from the account 
 | Section | What's there |
 | --- | --- |
 | **Account** | Who you're signed in as and **Sign out**. **Organization** (Preview) says which organization's workspaces you see. If another company invited you as a guest, **Switch organization** signs the same account in to it: pick one you used before, or type its domain (like `northwind.com`) or tenant id, which is checked before Microsoft asks you to sign in. If that sign-in doesn't finish, you stay where you were. The sign-in prompt's **Guest of another company?** opens the same choice. When IT chose the organization in policy, the row says so and there is no switch. When sign-in uses your organization's own app, **Admin approval** copies the link a Microsoft Entra admin opens once to approve it. |
-| **Updates** | Stable or Preview channel. See [Updates](#updates). |
-| **Appearance** | **Skin** (Preview, see [Choosing a skin](skins.md#choosing-a-skin-preview)), **Color mode** (Preview), then [Layout](#layout) and [Living Experience](#motion-and-effects). |
-| **Editor** | Word wrap, font size, key bindings and shortcuts for notebook cells and SQL editors. See [Editor settings](#editor-settings). |
-| **Preview features** | Show or hide the features tagged Preview. Promote, Sync keys, the variable library, quarantine Replay, the risk check before a run, VS Code pairing and Create workspace are core steps: they always show, with their Preview tag. |
-| **Platform** (Preview) | A link to **Platform > Settings**, where each environment's [platform](platform.md) is created, joined or repaired. See [Platform settings](#platform-settings). |
-| **Optimize lakehouses** (Preview) | The optimization lakehouse this PC shares results through: **Switch to**, **Check** (your access and its schema) and **Disconnect...** (its data stays). **Advanced** has this installation's random ID, **New installation ID**, and an optional name everyone on the lakehouse sees. See [Optimize](optimize/README.md). |
+| **Updates** | Stable or Preview channel and **Check for updates**. **More update options** holds the rest: the forge splash after an update, the new-build alert, **What's new in this build** and **Show the update splash**. See [Updates](#updates). |
+| **Appearance** | **Skin** (Preview, see [Choosing a skin](skins.md#choosing-a-skin-preview)) and **Color mode** (Preview). |
+| **Layout** | Folded until you open it. How much every page shows. See [Layout](#layout). |
+| **Living Experience** | Folded until you open it. How much the app moves. See [Living Experience](#motion-and-effects). |
+| **Editor** | Folded until you open it. Word wrap, font size, key bindings and shortcuts for notebook cells and SQL editors. See [Editor settings](#editor-settings). |
+| **Preview features** | Show or hide the features tagged Preview. Promote, Sync keys, the variable library, quarantine Replay, the risk check before a run, VS Code pairing and Create workspace are core steps: they always show, with their Preview tag. With Preview features on, **Preview settings** (folded) holds Platform, Optimize lakehouses and Platform notices, below. |
+| **Platform** (Preview, in Preview settings) | A link to **Platform > Settings**, where each environment's [platform](platform.md) is created, joined or repaired. See [Platform settings](#platform-settings). |
+| **Optimize lakehouses** (Preview, in Preview settings) | The optimization lakehouse this PC shares results through: **Switch to**, **Check** (your access and its schema) and **Disconnect...** (its data stays). **Advanced** has this installation's random ID, **New installation ID**, and an optional name everyone on the lakehouse sees. See [Optimize](optimize/README.md). |
 | **Usage data** (Preview) | Hidden for now: usage data is off and this build sends nothing. It shows only while usage data is on, such as when your organization's policy turns it on, with **See what's sent**. When the policy sets it, only your organization can turn it off. See [Usage data](telemetry.md). |
-| **Notifications** | **Incident alerts**: send new incidents (late and failed tables, missed objectives, agents that stopped) to a Teams channel, a Power Automate flow (`flow:https://...`) or email (`mailto:a@x;b@y`, through the company mail server), unless an agent already checks that environment. See [Freshness promises](metadata-guide.md#freshness-promises). **Platform notices** (Preview): Teams channels, Power Automate flows or email for platform requests and broken shortcuts. See [Platform notices](#platform-notices-preview). |
-| **Help and about** | This guide, **Report a problem**, **Save support bundle** (a zip with the engine's log and where each setting comes from, with the same details taken out, saved to a folder you choose and never sent from the app), the **Guide for IT admins**, the build, the engine's Python version and where the organization settings file is. |
-| **Advanced** | Folded until you open it: the App (client) ID, the notebook process and its limits, OneLake writes, the Academy exercise sandbox, and the SQL query limits. See [Advanced settings](#advanced-settings). |
+| **Notifications** | Folded until you open it. **Incident alerts**: send new incidents (late and failed tables, missed objectives, agents that stopped) to a Teams channel, a Power Automate flow (`flow:https://...`) or email (`mailto:a@x;b@y`, through the company mail server), unless an agent already checks that environment. See [Freshness promises](metadata-guide.md#freshness-promises). The company mail server that email alerts send through is here too. |
+| **Platform notices** (Preview, in Preview settings) | Teams channels, Power Automate flows or email for platform requests and broken shortcuts. See [Platform notices](#platform-notices-preview). |
+| **Help and about** | This guide and **Report a problem**. **More help** has **Keyboard shortcuts**, **Save support bundle** (a zip with the engine's log and where each setting comes from, with the same details taken out, saved to a folder you choose and never sent from the app) and the **Guide for IT admins**. Below them are the build, the engine's Python version and where the organization settings file is. |
+| **Advanced** | Folded until you open it. The App (client) ID, the notebook process and its limits, OneLake writes, the Academy exercise sandbox, and the SQL query limits. See [Advanced settings](#advanced-settings). |
 
-Anything your organization has set shows "Set by your organization's policy" and can't be changed there.
+Anything your organization has set shows "Set by your organization's policy" and can't be changed there. A folded group that holds one says "Your organization sets some of these" on its line. Each group stays open or folded the way you left it.
 
 ### KratosForge Environment (Preview)
 
@@ -742,7 +745,7 @@ Microsoft Fabric is the only provider today, and it's Preview. Azure Databricks 
 
 ### Platform notices (Preview)
 
-**Settings > Notifications > Platform notices** sends platform requests waiting on someone, their decisions and withdrawals, shortcuts that break or are fixed, data products changed in Prod or deprecated, incidents upstream of your data, and policy exceptions about to end to Teams channels, Power Automate flows or email ([Notices to Teams](platform.md#notices-to-teams-preview)). Each change is sent once.
+**Settings > Preview features > Preview settings > Platform notices** sends platform requests waiting on someone, their decisions and withdrawals, shortcuts that break or are fixed, data products changed in Prod or deprecated, incidents upstream of your data, and policy exceptions about to end to Teams channels, Power Automate flows or email ([Notices to Teams](platform.md#notices-to-teams-preview)). Each change is sent once.
 
 - **Add a route** names it, picks how it sends (**Send by**), and optionally picks which kinds of notice and which domains it sends. A route named `default` gets everything no other route takes. **Test and save** sends one test message first and saves only if it's taken. **Remove route** asks first.
   - **Teams webhook**: a channel's "Post to a channel when a webhook request is received" workflow.
@@ -774,7 +777,7 @@ When your organization's policy file sets one of these, or the `FABRIC_DESKTOP_C
 
 ### Layout
 
-**Settings > Appearance > Layout** sets how much every page shows. Nothing is removed by any of these:
+**Settings > Layout** sets how much every page shows. Nothing is removed by any of these:
 
 - **Explanations.** **On request** (the default) keeps the help out of the way: each page's one-line explanation and its **How this works** panel, which says what the page reads, what it changes and where results go, open together as a drawer from the info button in the title bar. Escape or the button closes it. The button shows only on pages that have help. **Beside the page** puts the explanation under the title and the panel in a column on the right, as before. Confirms before a change always say what they change, whichever you pick.
 - **Preview marks.** **Tags** (the default) marks features still in preview with a Preview tag. **Quiet dots** shows a small orange dot instead; hover it for what it means. Page titles keep the full tag, so you always know when a whole page is in preview.
@@ -805,7 +808,7 @@ IT can set any of these for everyone with `editor_word_wrap`, `editor_font_size`
 
 ### Motion and effects
 
-**Settings > Appearance > Living Experience** sets how much the app moves. The **Experience mode** is
+**Settings > Living Experience** sets how much the app moves. The **Experience mode** is
 **Professional** (no decorative motion), **Subtle** (quick page and panel transitions only), **Heroic**
 (the default: sparks, embers, the forge strike and the wolf on real progress) or **Legendary** (the same
 moments with more character). Switches turn off one family of effects at a time: wolf

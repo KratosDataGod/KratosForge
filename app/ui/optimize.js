@@ -332,7 +332,7 @@ async function optimizeConnectFlow() {
   if (res?.connected) { toast(res.access.message); render(); }
 }
 
-// Settings > Optimize lakehouses. With one lakehouse it is one line.
+// Settings > Preview features > Preview settings > Optimize lakehouses. With one lakehouse it is one line.
 async function optimizeSettingsSection() {
   const s = await rpc("optimize_status").catch(() => null);
   if (!s) return null;
@@ -467,7 +467,7 @@ function settingsHistoryRows(changes, names, scope) {
 
 function settingsHistoryBody(hist) {
   if (!hist?.connected) {
-    return [h("p", { class: "muted-text" }, "Connect this PC to a central lakehouse (Settings > Optimize lakehouses) to keep a settings history.")];
+    return [h("p", { class: "muted-text" }, "Connect this PC to a central lakehouse (Settings > Preview features > Preview settings > Optimize lakehouses) to keep a settings history.")];
   }
   const names = settingsHistoryNames(hist.changes);
   const last = hist.last_read || {};

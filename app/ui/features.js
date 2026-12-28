@@ -227,7 +227,7 @@ function withHowItWorks(main, panel) {
   return h("div", { class: "with-how" }, h("div", { class: "with-how-main" }, main), panel);
 }
 
-// ---------- Settings > Appearance > Layout ----------
+// ---------- Settings > Layout ----------
 
 // Three choices (app_settings ui_explanations, ui_preview_marks, ui_density) that change how every
 // page shows the same things, as classes on <body>; styles.css does the rest. Nothing is hidden for

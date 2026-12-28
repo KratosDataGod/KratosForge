@@ -154,7 +154,7 @@ function xrayHow() {
     reads: "Table logs and workspace roles in every lakehouse you can reach, and the runs this app started in Fabric. "
       + "The first scan on this PC starts by itself after you sign in; after that it reads only when you press Scan again.",
     changes: "Scanning changes no lakehouse it reads. When this PC is connected to a central lakehouse you can write to "
-      + "(Settings > Optimize lakehouses), each scan also adds its lakehouse and table findings there as new rows, never "
+      + "(Settings > Preview features > Preview settings > Optimize lakehouses), each scan also adds its lakehouse and table findings there as new rows, never "
       + "the names of people or cost estimates. Four buttons write, and each asks first. Optimize names the table, says it runs in "
       + "Fabric and uses capacity, and shows the risk check, then starts a Fabric table maintenance job that compacts it "
       + "and removes old files past the history the table keeps. Optimize on ticked tables asks once for all of them, then starts "

@@ -168,7 +168,7 @@ test("the palette's Optimize and Cost and savings open those tabs", { skip }, as
 test("Settings history: not connected says how; a scope with no changes says so", { skip }, async () => {
   db.hist = { connected: false };
   await open("settings");
-  await body().getByText("Connect this PC to a central lakehouse (Settings > Optimize lakehouses) to keep a settings history.").waitFor();
+  await body().getByText("Connect this PC to a central lakehouse (Settings > Preview features > Preview settings > Optimize lakehouses) to keep a settings history.").waitFor();
   db.hist = { connected: true, changes: CHANGES, gaps: [], last_read: {} };
   await open("settings");
   await body().locator(".sh-scope").selectOption("tenant");

@@ -178,7 +178,7 @@ function assessShare(r) {
     let shown = null;
     if (noLake) {
       shown = status.allowed
-        ? note("warn", null, "Sharing needs a central lakehouse.", "Connect this PC to one in Settings > Optimize lakehouses.",
+        ? note("warn", null, "Sharing needs a central lakehouse.", "Connect this PC to one in Settings > Preview features > Preview settings > Optimize lakehouses.",
           btn("Open Settings", null, () => { state.settingsTab = "general"; go("settings"); }, "tool outline small"))
         : note("warn", null, "Sharing is turned off.", "Your organization has turned off shared optimization lakehouses.");
       shown.id = "assess-share-why";
@@ -221,7 +221,7 @@ function assessShare(r) {
       h("dl", { class: "assess-share-facts" }, fact("Findings", would.findings), fact("Recommendations", would.recommendations),
         fact("Items", would.items), fact("Workspaces", would.workspaces)),
       h("p", { class: "assess-share-would" }, String(would.text || "")),
-      h("p", { class: "muted-text small" }, "Where: the central lakehouse this PC is connected to in Settings > Optimize lakehouses. You can dismiss a shared finding later in Opportunities."));
+      h("p", { class: "muted-text small" }, "Where: the central lakehouse this PC is connected to in Settings > Preview features > Preview settings > Optimize lakehouses. You can dismiss a shared finding later in Opportunities."));
     const ok = await new Promise((resolve) => {
       let settled = false;
       const done = (v) => { if (settled) return; settled = true; closeDialog(); resolve(v); };

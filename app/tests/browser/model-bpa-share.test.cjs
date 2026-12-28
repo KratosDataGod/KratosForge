@@ -153,7 +153,7 @@ test("with no central lakehouse or read-only access, Share is off and the line s
   await none.card.locator("#bpa-share-why").waitFor();
   assert.ok(await none.button.isDisabled());
   assert.equal(await none.button.getAttribute("aria-describedby"), "bpa-share-why");
-  assert.match(await none.line.textContent(), /Sharing needs a central lakehouse\..*Settings > Optimize lakehouses/);
+  assert.match(await none.line.textContent(), /Sharing needs a central lakehouse\..*Settings > Preview features > Preview settings > Optimize lakehouses/);
   if (axeSource) assert.deepStrictEqual(await axeFindings(none.page, "#model-under-test"), []);
   await shot(none.page, "bpa-share-no-lakehouse");
 

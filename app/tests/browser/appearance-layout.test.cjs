@@ -4,7 +4,7 @@
 const { test, before, after } = require("node:test");
 const assert = require("node:assert");
 const path = require("node:path");
-const { playwright, openApp } = require("./harness.cjs");
+const { playwright, openApp, SETTINGS_FOLDS_OPEN } = require("./harness.cjs");
 
 const SHOTS = process.env.SCREENSHOT_DIR;
 const skip = !playwright && "Playwright is not installed";
@@ -13,7 +13,7 @@ const page = () => app.page;
 
 before(async () => {
   if (skip) return;
-  app = await openApp({ engine: ["app_settings", "save_app_settings"], viewport: { width: 1440, height: 900 }, mocks: {
+  app = await openApp({ storage: SETTINGS_FOLDS_OPEN, engine: ["app_settings", "save_app_settings"], viewport: { width: 1440, height: 900 }, mocks: {
     workloads_list: () => ({ rows: [], groups: [], sources: [], views: [{ id: "attention", label: "Needs attention", count: 0 }],
       total: 0, offset: 0, limit: 50, user: "chris@contoso.com" }),
     readiness_check: () => [],

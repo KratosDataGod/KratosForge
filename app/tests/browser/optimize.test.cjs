@@ -3,7 +3,7 @@
 const { test, before, after } = require("node:test");
 const assert = require("node:assert");
 const path = require("node:path");
-const { playwright, openApp } = require("./harness.cjs");
+const { playwright, openApp, SETTINGS_FOLDS_OPEN } = require("./harness.cjs");
 
 const SHOTS = process.env.SCREENSHOT_DIR;
 const skip = !playwright && "Playwright is not installed";
@@ -30,6 +30,7 @@ before(async () => {
   recs = [{ recommendation_id: "r1", fingerprint: "fp1", kind: "optimize", state: "open", reason: "1,240 files under 8 MB",
     impact: "High", effort: "Low", confidence: "high", artifact_key: "w1/i1", events: 1 }];
   app = await openApp({
+    storage: SETTINGS_FOLDS_OPEN,
     engine: ["cost_report", "app_settings", "save_app_settings"],
     mocks: {
       optimize_status: () => status,
@@ -142,7 +143,7 @@ test("Settings lists the lakehouse on one line, and Disconnect asks first", { sk
   status = { ...status, active: CONN, connections: [CONN] };
   await page().evaluate(() => go("settings"));
   await page().waitForSelector("h2:has-text('Optimize lakehouses')");
-  const section = page().locator("section", { has: page().locator("h2:has-text('Optimize lakehouses')") });
+  const section = page().locator("section:has(> h2:has-text('Optimize lakehouses'))");
   assert.match(await section.textContent(), /FabricDesktop_Optimization.*Platform - Prod · Read and write · schema 1/s);
   await section.scrollIntoViewIfNeeded();
   await shot("optimize-settings");

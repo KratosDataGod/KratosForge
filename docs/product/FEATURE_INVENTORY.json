@@ -1100,7 +1100,7 @@
         "app/tests/browser/support-bundle.test.cjs"
       ],
       "ui": {
-        "surface": "Settings > Help and about > Save support bundle; CLI fabric-desktop support-bundle",
+        "surface": "Settings > Help and about > More help > Save support bundle; CLI fabric-desktop support-bundle",
         "preview": false
       },
       "limitations": [

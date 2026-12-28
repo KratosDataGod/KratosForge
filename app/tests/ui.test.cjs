@@ -319,7 +319,8 @@ test("Report a problem reads long dotted or dashed text once, not once per word 
 test("Save support bundle sits after Report a problem and lists every file, missing logs included (PB-062)", () => {
   const src = fs.readFileSync(path.join(ui, "settings.js"), "utf8");
   const help = src.slice(src.indexOf('h("h2", {}, "Help and about")'));
-  assert.ok(help.indexOf('"Report a problem"') < help.indexOf('"Save support bundle", "save", saveSupportBundle'));
+  // Report a problem stays on the card; Save support bundle is in More help after it (WR-549).
+  assert.ok(help.indexOf('"Report a problem"') < help.indexOf('{ label: "Save support bundle", icon: "save", action: saveSupportBundle }'));
   assert.ok(help.indexOf('"Save support bundle"') < help.indexOf('"Guide for IT admins"'));
   const ctx = { sizeText: (b) => `${b} B` };
   vm.runInNewContext(`${src.match(/const BUNDLE_FILES = [\s\S]*?\n};\n/)[0]}${src.match(/const BUNDLE_MISSING = [\s\S]*?\n};\n/)[0]}` +
@@ -3126,7 +3127,9 @@ test("Forge animations in the notebook: runs of several cells use the wolf track
 test("Motion & effects settings: four levels, family switches, reduced-motion choice, lockable, applied at once; CSS honours them", () => {
   const s = fs.readFileSync(path.join(ui, "settings.js"), "utf8");
   const card = s.match(/function motionSettingsCard\([\s\S]*?\n}\n/)[0];
-  assert.match(card, /h\("h2", \{\}, "Appearance"\),\n(?:\s+.*skinChooser\(locked\).*\n)?(?:\s+.*choice\("ui_color_mode"\).*\n)?\s+h\("h3", \{\}, "Layout"\)[\s\S]*Object\.keys\(LAYOUT_CHOICES\)\.filter\(\(key\) => key !== "ui_color_mode"\)\.map\(choice\),\n\s+h\("h3", \{\}, "Living Experience"\)/);
+  // Appearance stays open; Layout and Living Experience each fold to one line after it (WR-549).
+  assert.match(card, /const layoutKeys = Object\.keys\(LAYOUT_CHOICES\)\.filter\(\(key\) => key !== "ui_color_mode"\);/);
+  assert.match(card, /h\("h2", \{\}, "Appearance"\),\n(?:\s+.*skinChooser\(locked\).*\n)?(?:\s+.*choice\("ui_color_mode"\).*\n)?\s+settingsFold\("settings\.layout", "Layout", s, layoutKeys, \[[\s\S]*layoutKeys\.map\(choice\)\], "layout-settings"\),\n\s+settingsFold\("settings\.living", "Living Experience", s,/);
   assert.match(card, /type: "radio", name: "motion_level"/);
   assert.match(card, /disabled: locked\("motion_level"\) \? true : null, onchange: \(\) => save\(\{ motion_level: n \}\)/);
   assert.match(card, /\[0, 1, 2, 3\]\.map\(levelRow\)/);
@@ -3810,10 +3813,11 @@ test("Settings keeps App ID and engine limits in a folded Advanced section, read
   const account = render.slice(render.indexOf("// Account"), render.indexOf("// Updates"));
   assert.ok(!account.includes("App (client) ID"), "the App ID left Account");
   assert.ok(!render.includes("Cell time limit") && !render.includes("sqlSettingsSection("), "limits left the main page");
-  assert.match(render, /\[account, updates, display, editor, previews, usage, platform, notify, about, advanced\]/);
+  assert.match(render, /\[account, updates, display, editor, previews, usage, notify, about, advanced\]\.flat\(\)/);
   const adv = src.match(/function advancedSection\([\s\S]*?\n}\n/)[0];
   for (const text of ["App (client) ID", "Cell time limit", "Notebook memory limit", "Run notebooks in their own process", "sqlSettingsSection("]) assert.ok(adv.includes(text), text);
-  assert.match(adv, /foldable\("settings\.advanced", h\("h2", \{\}, "Advanced"\)[\s\S]*\{ start: true/);
+  assert.match(adv, /settingsFold\("settings\.advanced", "Advanced", s, keys, \[/);
+  assert.match(src.match(/function settingsFold\([\s\S]*?\n}\n/)[0], /\{ start: true, cls:/);
   assert.match(adv, /readonly: idFixed \? true : null/);
   assert.match(adv, /idFixed \? null : btn\("Save"/, "no Save for an ID that wouldn't apply");
   const sql = src.match(/function sqlSettingsSection\([\s\S]*?\n}\n/)[0];
@@ -3894,7 +3898,7 @@ test("the global key handlers and the Keyboard shortcuts dialog read one table",
   assert.match(dialog, /shortcutGroups\(\)/);
   assert.match(dialog, /notebooks\.md#editing/);
   const settings = fs.readFileSync(path.join(ui, "settings.js"), "utf8");
-  assert.match(settings, /btn\("Keyboard shortcuts", "help", shortcutsDialog/);
+  assert.match(settings, /\{ label: "Keyboard shortcuts", icon: "help", action: shortcutsDialog \}/);
   assert.match(settings, /\{ label: "Keyboard shortcuts", [^}]*run: shortcutsDialog \}/);
   // The user guide's table has a row for every entry.
   const guide = fs.readFileSync(path.join(__dirname, "..", "..", "docs", "user-guide.md"), "utf8");

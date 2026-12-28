@@ -78,9 +78,11 @@ function openPlatformNotice(n) {
 // How a route sends, as its saved address says (deliver.py): a Teams webhook, a flow, or email.
 const PN_SEND = { teams: "Teams webhook", flow: "Power Automate flow", email: "Email" };
 
-async function platformNoticesSection() {
+// mailServer: false leaves the company mail server out, for Settings, which shows it under Notifications.
+async function platformNoticesSection({ mailServer = true } = {}) {
   if (!previewShown()) return null;
   const box = h("div", { class: "pn-settings" }, h("p", { class: "muted-text small" }, "Loading platform notices..."));
+  box.dataset.mailServer = mailServer ? "1" : "0";
   drawPlatformNotices(box);
   return box;
 }
@@ -130,7 +132,7 @@ async function drawPlatformNotices(box) {
       h("thead", {}, h("tr", {}, ["Route", "Sends", "Domains", "Sends by"].map((c) => h("th", {}, c)), h("th", {}, h("span", { class: "sr-only" }, "Actions")))),
       h("tbody", {}, rows)))
       : h("p", { class: "muted-text small" }, "No routes yet, so nothing is sent. Add one, or name a route default to send everything."),
-    mailServerCard(s.mail_server || { set: false }, () => drawPlatformNotices(box)),
+    ...(box.dataset.mailServer === "0" ? [] : [mailServerCard(s.mail_server || { set: false }, () => drawPlatformNotices(box))]),
     h("div", { class: "pn-quiet" },
       h("div", { class: "field" }, h("label", { for: "pn-quiet" }, "Quiet hours"), quiet,
         h("div", { class: "muted-text small" }, "This PC's clock. Notices wait and go out when quiet hours end. Leave empty for none.")),

@@ -10,7 +10,7 @@ wait for or change it, and none of them calls Fabric.
 
 ## Choose how much moves
 
-**Settings > Appearance > Living Experience**. Changes apply at once, even during a run, and are kept.
+**Settings > Living Experience**. Changes apply at once, even during a run, and are kept.
 The modes were called Off, Minimal, Refined and Expressive before; a saved choice keeps its mode.
 
 | Mode | What you see |

@@ -285,7 +285,7 @@ When something is blocked, the app says so. It names the engine folder when the 
 
 ## What the support bundle collects
 
-When your help desk needs logs, ask for a support bundle: **Settings > Help and about > Save support bundle**, or `fabric-desktop support-bundle --out <folder>`. It saves a zip to the PC and never sends it anywhere. This is what it holds, from `sidecar/fabric_desktop/support_bundle.py`:
+When your help desk needs logs, ask for a support bundle: **Settings > Help and about > More help > Save support bundle**, or `fabric-desktop support-bundle --out <folder>`. It saves a zip to the PC and never sends it anywhere. This is what it holds, from `sidecar/fabric_desktop/support_bundle.py`:
 
 | File | What it holds |
 | --- | --- |

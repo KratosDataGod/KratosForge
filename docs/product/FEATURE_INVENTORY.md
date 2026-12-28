@@ -245,7 +245,7 @@ on quality.
 | --- | --- | --- | --- | --- | --- |
 | [FEAT-SHL-08](#feat-shl-08) | Settings and the organization policy file | Implemented | Partially Verified | Settings (locked values show 'Set by your organization') | Missing keys through the enterprise program (PB-061); #569 closed the ten audit bugs #411 to #420. |
 | [FEAT-SHL-10](#feat-shl-10) | Report a problem with redaction | Implemented | Partially Verified | Account menu, Settings > Help, command bar | Keep. The user guide says what a report takes out (tenant name, email addresses), which matches the code. |
-| [FEAT-SHL-11](#feat-shl-11) | Support bundle | Implemented | Verified | Settings > Help and about > Save support bundle; CLI fabric-desktop support-bundle | Keep. Settings saves the bundle after showing what it holds (#1679), as FD-138 asks. |
+| [FEAT-SHL-11](#feat-shl-11) | Support bundle | Implemented | Verified | Settings > Help and about > More help > Save support bundle; CLI fabric-desktop support-bundle | Keep. Settings saves the bundle after showing what it holds (#1679), as FD-138 asks. |
 | [FEAT-PRV-05](#feat-prv-05) | Scorecard and run measurement | Implemented | Partially Verified | Prove > Full scorecard (Preview) | Measure the kernel child process when it is on (FD-119). |
 | [FEAT-META-18](#feat-meta-18) | Estate X-ray and adopt | Implemented | Partially Verified | Home > Estate X-ray (Preview) | Keep. |
 | [FEAT-ORC-05](#feat-orc-05) | Agent status records | Implemented | Partially Verified | Monitor > KratosForge > Operations > Agents (Preview) | Implementation review of PR #133. |
@@ -482,7 +482,7 @@ on quality.
 
 - **Pillar and category:** Enterprise services; Enterprise Administration and FinOps
 - **Status:** Implemented. **Verification:** Verified.
-- **Where people reach it:** Settings > Help and about > Save support bundle; CLI fabric-desktop support-bundle
+- **Where people reach it:** Settings > Help and about > More help > Save support bundle; CLI fabric-desktop support-bundle
 - **Evidence:** test: sidecar/tests/test_redact.py::test_support_bundle_holds_versions_and_logs_with_personal_details_taken_out (sidecar suite passed in this assessment (656 passed, 2 skipped)); smoke: fabric-desktop support-bundle --out <dir> wrote about.json and CONTENTS.txt; test: app/tests/browser/support-bundle.test.cjs (the dialog lists each file with its size; Save writes the zip and Show in folder reveals it); test: sidecar/tests/test_support_bundle_save.py (support_bundle_preview and support_bundle_save RPCs)
 - **Source:** `sidecar/fabric_desktop/support_bundle.py`, `sidecar/fabric_desktop/cli.py`, `sidecar/fabric_desktop/service.py`, `app/ui/settings.js`
 - **Tests:** `sidecar/tests/test_redact.py`, `sidecar/tests/test_support_bundle_save.py`, `app/tests/browser/support-bundle.test.cjs`

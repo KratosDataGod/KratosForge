@@ -159,7 +159,7 @@ test("with no central lakehouse, Share is off and the line beside it says where 
   await page().waitForSelector("#assess-share-why");
   assert.ok(await shareBtn().isDisabled());
   assert.equal(await shareBtn().getAttribute("aria-describedby"), "assess-share-why");
-  assert.match(await line().textContent(), /Sharing needs a central lakehouse\..*Settings > Optimize lakehouses/);
+  assert.match(await line().textContent(), /Sharing needs a central lakehouse\..*Settings > Preview features > Preview settings > Optimize lakehouses/);
   if (axeSource) assert.deepStrictEqual(await axeFindings(page(), ".page.optimize"), []);
   await shot("assess-share-no-lakehouse");
   status = { ...connected, active: { ...connected.active, access: "read" } };

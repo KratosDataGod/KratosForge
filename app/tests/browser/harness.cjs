@@ -333,4 +333,9 @@ async function axeFindings(page, scope, { tags = ["wcag2a", "wcag2aa", "wcag21a"
   }, [scope, tags, off]);
 }
 
-module.exports = { playwright, openApp, sqlRunMocks, startupReads, axeSource, axeFindings, animationsDone, settleForAxe };
+// Settings > General folds its rarely changed groups (WR-549). Tests of what is inside them start with
+// every fold open, as someone who opened them once sees the page: pass it as (part of) openApp's storage.
+const SETTINGS_FOLDS_OPEN = Object.fromEntries(["layout", "living", "editor", "notifications", "updates.more", "preview"]
+  .map((id) => [`fd.fold.settings.${id}`, "0"]));
+
+module.exports = { playwright, openApp, SETTINGS_FOLDS_OPEN, sqlRunMocks, startupReads, axeSource, axeFindings, animationsDone, settleForAxe };

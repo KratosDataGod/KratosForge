@@ -97,15 +97,22 @@ def workspace_of(address: str) -> tuple[bool, str]:
     scheme = parts.scheme.lower()
     if scheme in ("abfss", "abfs"):
         user, _, host = parts.netloc.rpartition("@")
+        host = host.split(":", 1)[0]
+    elif scheme in ("https", "http"):
+        user, host = "", parts.hostname or ""
+    else:
+        user = host = ""
+    if scheme in ("abfss", "abfs", "https", "http"):
+        host = host.lower()
+        host = host[:-1] if host.endswith(".") else host  # a trailing dot names the same host
         if not _ONELAKE.fullmatch(host):
-            return (False, "") if host and "onelake" not in host.lower() else (True, "")
-        return True, user
-    if scheme in ("https", "http"):
-        host = parts.hostname or ""
-        if not _ONELAKE.fullmatch(host):
-            return False, ""
-        first = parts.path.lstrip("/").split("/", 1)[0]
-        return True, first
+            # Another Fabric or OneLake address (a regional, private link or table endpoint) is refused
+            # while any workspace is kept in Fabric, since its workspace can't be told from it here.
+            maybe = "onelake" in host or host.endswith(".fabric.microsoft.com") or (scheme.startswith("abfs") and not host)
+            return (True, "") if maybe else (False, "")
+        if scheme.startswith("abfs"):
+            return True, user
+        return True, parts.path.lstrip("/").split("/", 1)[0]
     return ("onelake" in text.lower() and "://" in text, "")
 
 

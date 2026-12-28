@@ -60,6 +60,10 @@ def test_every_workspace_with_a_star(policy):
     f"https://{HOST}/Finance/Gold.Lakehouse/Files/x.csv",
     f"abfss://@{HOST}/x",
     "abfss://onelake-broken",
+    f"https://{HOST}./{WS}/lh/Files/x",  # a trailing dot
+    f"abfss://{WS}@{HOST}./lh/Tables/t",
+    f"https://onelake.table.fabric.microsoft.com/{WS}/lh",
+    f"https://{WS.replace('-', '')}.z11.dfs.fabric.microsoft.com/{WS}/lh",  # private link
 ])
 def test_an_address_by_name_or_unparsable_is_refused_while_any_workspace_is_kept(policy, address):
     policy([WS])

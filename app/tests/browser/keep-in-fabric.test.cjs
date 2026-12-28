@@ -48,7 +48,7 @@ test("a kept-in-Fabric lakehouse shows the banner, offers Run in Fabric and star
   await openAttached("Monthly close");
   const banner = page().locator(".compute-note-slot .kept-in-fabric");
   await banner.waitFor();
-  assert.strictEqual(await banner.getAttribute("role"), "status");
+  assert.strictEqual(await banner.getAttribute("role"), "note");
   assert.strictEqual(await banner.locator("b").innerText(), "Contoso Finance is kept in Fabric by your organization");
   assert.strictEqual(await banner.locator(".kept-text span").innerText(),
     "Its data can't be read on this PC, so this notebook can't run here. Run it in Fabric instead.");

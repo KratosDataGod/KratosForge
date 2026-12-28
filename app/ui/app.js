@@ -2761,13 +2761,13 @@ function keptInFabricBanner(nb) {
   if (!kept) return null;
   const run = h("button", { class: "tool primary kept-run", onclick: () => runInFabric() }, "Run in Fabric");
   if (kept.unreadable) {
-    return h("div", { class: "callout kept-in-fabric warn", role: "status" }, icon("warning", 20),
+    return h("div", { class: "callout kept-in-fabric warn", role: "note" }, icon("warning", 20),
       h("div", { class: "grow kept-text" },
         h("b", {}, "Your organization's \"Keep in Fabric\" setting couldn't be read"),
         h("span", {}, "Until IT fixes it, no workspace's data is read on this PC. Run in Fabric still works. Details are in Settings > Help and about.")),
       run);
   }
-  return h("div", { class: "callout kept-in-fabric", role: "status" }, icon("lock", 20),
+  return h("div", { class: "callout kept-in-fabric", role: "note" }, icon("lock", 20),
     h("div", { class: "grow kept-text" },
       h("b", {}, `${ref.workspace_name || "This workspace"} is kept in Fabric by your organization`),
       h("span", {}, "Its data can't be read on this PC, so this notebook can't run here. Run it in Fabric instead.")),

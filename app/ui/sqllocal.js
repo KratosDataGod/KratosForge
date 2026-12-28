@@ -114,7 +114,7 @@ function sqlLocalExplorerFoot(ref, p, actions) {
 function sqlLocalIssueNotes(issues) {
   if (!issues.length) return [];
   const note = (i) => h("div", { class: "callout sql-local-warn", role: "note" },
-    h("b", {}, sqlLocalFile(i.path)), ` ${String(i.problem || "").trim()} Then Refresh. The other files are tables as usual.`);
+    h("b", {}, sqlLocalFile(i.path)), ` ${String(i.problem || "").trim()} After you change the file, choose Refresh. The other files are tables as usual.`);
   const shown = issues.slice(0, 3).map(note);
   if (issues.length > 3) {
     shown.push(h("details", { class: "sql-local-more" }, h("summary", {}, `Show all: ${issues.length - 3} more files`), issues.slice(3, 50).map(note)));
@@ -131,8 +131,8 @@ function sqlLocalFoot(ref) {
 
 function sqlLocalConfirm(ref, refused) {
   return confirmDialog(`Run statement ${refused.statement}?`,
-    `Statement ${refused.statement} ${refused.label || "changes the project's own tables"}: a DROP, TRUNCATE or CREATE OR REPLACE, or a DELETE or UPDATE ` +
-    `without WHERE. It changes only the tables of ${sqlLocalLabel(ref)} kept on this PC${ref.folder ? ", never the files in the folder" : ""}. Nothing has run yet.`,
+    `Statement ${refused.statement} ${refused.label || "changes the project's own tables"}. It's a DROP, TRUNCATE or CREATE OR REPLACE, or a DELETE or UPDATE ` +
+    `without WHERE, and it changes only the tables of ${sqlLocalLabel(ref)} kept on this PC${ref.folder ? ", never the files in the folder" : ""}. Nothing has run yet.`,
     "Run it", { danger: true });
 }
 
@@ -146,7 +146,7 @@ function sqlLocalChanges(query) {
 function sqlLocalGroup(choice, group) {
   let folder = sqlLocalLastFolder();
   const path = h("span", { class: "mono small new-sql-path", id: "new-sql-path" }, folder);
-  const files = choice({ local: "folder", folder: () => folder }, "Files in a folder", "CSV, Parquet, JSON or Delta; each file is a table");
+  const files = choice({ local: "folder", folder: () => folder }, "Files in a folder", "Each CSV, Parquet, JSON or Delta file is a table");
   files.input.setAttribute("aria-describedby", "new-sql-path");  // the chosen folder is read with the radio
   const choose = btn("Choose folder…", null, async () => {
     const picked = await sqlLocalPickFolder(folder);

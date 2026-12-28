@@ -68,7 +68,7 @@ test("signed out, the dialog offers files on this PC first, with no sign-in", { 
   const groups = await dialog().locator(".new-sql-group-head").allTextContents();
   assert.deepStrictEqual(groups.map((g) => g.trim()), ["On this PC · no sign-in Preview", "Lakehouses · runs on this PC"]);
   const rows = await dialog().locator(".new-sql-choice").allTextContents();
-  assert.deepStrictEqual(rows, ["Files in a folder CSV, Parquet, JSON or Delta; each file is a table", "Empty scratch database Try SQL with no tables yet"]);
+  assert.deepStrictEqual(rows, ["Files in a folder Each CSV, Parquet, JSON or Delta file is a table", "Empty scratch database Try SQL with no tables yet"]);
   assert.ok(await dialog().locator(".new-sql-choice input").first().isChecked(), "files in a folder is picked");
   assert.match(await dialog().textContent(), /Sign in to query a Fabric lakehouse's tables\. Sign in/);
   assert.match(await dialog().textContent(), /Working with Databricks or Snowflake\? Add a connection in Settings > Connections/);
@@ -97,7 +97,7 @@ test("Open SQL editor makes the folder's project and lists each file as a table,
   assert.match(explorer, /!notes\.csv/);
   assert.ok(await page().locator(".sql-explorer").getByRole("button", { name: "Change folder" }).isVisible());
   const warn = await page().locator(".sql-local-warn").first().textContent();
-  assert.match(warn, /^notes\.csv .*Then Refresh\. The other files are tables as usual\.$/);
+  assert.match(warn, /^notes\.csv .*After you change the file, choose Refresh\. The other files are tables as usual\.$/);
   assert.match(await page().locator(".sql-local-foot").textContent(),
     /^Reads the files where they are and never changes them\. Tables you create are kept in KratosForge's own folder on this PC, so they're there next time\. Carry it to a lakehouse later by switching Runs on\.$/);
   assert.deepStrictEqual(await page().locator(".sql-dialect option").allTextContents(), ["Spark SQL (Lakehouse)", "DuckDB (this PC)"],

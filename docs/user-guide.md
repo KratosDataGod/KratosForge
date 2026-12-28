@@ -315,12 +315,12 @@ With Preview on, **Runs on** at the top of the SQL page also lists the Databrick
 
 ### SQL on files on this PC (Preview)
 
-You don't need to sign in to try SQL. **Create > SQL query** offers **On this PC · no sign-in**: first when you're signed out, after your lakehouses and warehouses when you're signed in.
+You don't need to sign in to try SQL. **Create > SQL query** offers **On this PC · no sign-in**. It comes first when you're signed out, and after your lakehouses and warehouses when you're signed in.
 
 - **Files in a folder:** pick a folder with **Choose folder…**, and each CSV, Parquet, JSON or Delta file in it (and in its sub-folders) is a table, such as `dbo.orders`, or `Sales.Customer` for `Sales\Customer.csv`. The Explorer lists them under **Tables from the folder**. A file it couldn't read as usual is marked **!** there, and a note above the results says why in the engine's words; the other files work as usual. **Refresh** reads the folder again after you change a file, and **Change folder** opens another folder.
 - **Empty scratch database:** a database with no tables yet, for `CREATE TABLE`, `INSERT` and `SELECT`.
 
-Queries run on this PC with DuckDB SQL or Spark SQL, and nothing signs in to Fabric or uses capacity. The files are read where they are and never changed. Tables you create are kept in KratosForge's own folder on this PC, so they're there next time; a `DROP`, `TRUNCATE`, `CREATE OR REPLACE`, or a `DELETE` or `UPDATE` without `WHERE` asks first. Opening the same folder again opens the same tables. **Runs on** at the top of the page switches between this folder, the scratch database, a lakehouse you opened and your warehouses, so you can build a query here and carry it to a lakehouse later. Each folder is a [local data project](local-data.md), with more options there.
+Queries run on this PC with DuckDB SQL or Spark SQL, and nothing signs in to Fabric or uses capacity. The files are read where they are and never changed. Tables you create are kept in KratosForge's own folder on this PC, so they're there next time. A `DROP`, `TRUNCATE`, `CREATE OR REPLACE`, or a `DELETE` or `UPDATE` without `WHERE` asks first. Opening the same folder again opens the same tables. **Runs on** at the top of the page switches between this folder, the scratch database, a lakehouse you opened and your warehouses, so you can build a query here and carry it to a lakehouse later. Each folder is a [local data project](local-data.md), with more options there.
 
 ### Table diagram (Preview)
 

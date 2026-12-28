@@ -1164,7 +1164,7 @@ function renderQuery() {
     drawTables();
     if (loc) {
       sqlLocalCatalog(ref).then((c) => { if (p.ref === ref) Object.assign(p, { tables: c.tables, cols: c.cols, localIssues: c.issues }); },
-        (err) => { if (p.ref === ref) { Object.assign(p, { tables: {}, localIssues: [] }); toast(`Could not list the tables: ${friendlyError(err).text}`, true); } })
+        (err) => { if (p.ref === ref) { Object.assign(p, { tables: {}, localIssues: [] }); toast(`Couldn't list the tables: ${friendlyError(err).text}`, true); } })
         .then(() => { if (state.view === "query" && p.ref === ref) { drawTables(); drawBandNote(); if (here()) { editor.refresh(); editor.recheck(); } } });
       return;
     }
@@ -1182,6 +1182,7 @@ function renderQuery() {
     }
     const rows = [];
     if (loc) rows.push(h("div", { class: "tree-row muted sql-local-head" }, ref.folder ? "Tables from the folder" : "Tables you make here"));
+    if (loc && !ref.folder && !Object.values(p.tables).some((names) => names.length)) rows.push(h("div", { class: "tree-row muted" }, "None yet. CREATE TABLE makes one."));
     if (!loc && previewShown() && Object.values(p.tables).some((names) => names.length)) {
       rows.push(h("div", { class: "sql-explorer-actions" }, btn("Diagram", "flowchart", openDiagram, "tool outline small",
         { title: "The tables of a schema and how their columns link, guessed from names. Read only." }),

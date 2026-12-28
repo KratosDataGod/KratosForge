@@ -44,14 +44,14 @@ async function openWorkspace() {
   if (!(await page().evaluate((ws) => workspacesPage.open.has(ws), WS))) {
     await page().locator("tr", { hasText: "Adv Wrks DE 2 Dev" }).getByRole("button", { name: "Show items" }).click();
   }
-  await page().getByRole("button", { name: "AdventureWorks_Warehouse" }).waitFor();
+  await page().locator("#view").getByRole("button", { name: "AdventureWorks_Warehouse", exact: true }).waitFor();  // not its open-item tab
 }
 
 test("by default a warehouse's name opens the Warehouse page, and Open in Fabric stays", { skip }, async () => {
   await openWorkspace();
-  const name = page().getByRole("button", { name: "AdventureWorks_Warehouse" });
+  const name = page().locator("#view").getByRole("button", { name: "AdventureWorks_Warehouse", exact: true });
   assert.strictEqual(await name.getAttribute("title"), "Open on the Warehouse page");
-  const row = page().locator(".ws-items tr", { has: name });
+  const row = page().locator(".ws-items tr", { has: page().getByRole("button", { name: "AdventureWorks_Warehouse", exact: true }) });
   assert.strictEqual(await row.getByRole("button", { name: "SQL query" }).count(), 0, "the name does what SQL query did");
   assert.strictEqual(await row.getByRole("button", { name: "Open in Fabric" }).count(), 1);
   await name.click();
@@ -61,7 +61,7 @@ test("by default a warehouse's name opens the Warehouse page, and Open in Fabric
 test("with Fabric portal chosen, a warehouse's name opens Fabric's editor", { skip }, async () => {
   await page().evaluate(() => saveSettings({ wh_open_in: "fabric" }));
   await openWorkspace();
-  await page().getByRole("button", { name: "AdventureWorks_Warehouse" }).click();
+  await page().locator("#view").getByRole("button", { name: "AdventureWorks_Warehouse", exact: true }).click();  // not its open-item tab
   await page().waitForFunction(() => state.view === "fabric" && fabricPage.page.includes("/datawarehouses/"));
   await page().evaluate(() => saveSettings({ wh_open_in: "kratosforge" }));
 });
@@ -131,7 +131,7 @@ test("with preview features hidden there's no Open in KratosForge and a name ope
   await page().waitForSelector(".fabric-page .fabric-slot");
   assert.strictEqual(await page().getByRole("button", { name: /Open in KratosForge/ }).count(), 0);
   await openWorkspace();
-  assert.strictEqual(await page().getByRole("button", { name: "AdventureWorks_Warehouse" }).getAttribute("title"), "Open in Fabric");
+  assert.strictEqual(await page().locator("#view").getByRole("button", { name: "AdventureWorks_Warehouse", exact: true }).getAttribute("title"), "Open in Fabric");
   delete settings.show_preview;
   await page().evaluate(() => loadSettings());
 });

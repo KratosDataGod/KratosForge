@@ -1078,8 +1078,9 @@ async function renderHome() {
       const total = problems + late;
       summary.textContent = [
         total ? `${total} ${total === 1 ? "thing needs" : "things need"} your attention`
-          // Signed out, Fabric wasn't checked at all: say how to change that, not that all is well.
-          : !state.user ? "Sign in so KratosForge can check Fabric. Notebooks run on this PC either way"
+          // Signed out, Fabric wasn't checked at all, so don't say all is well. Home asks to sign in once:
+          // the status strip's Sign in, or with it hidden the sign-in callout (which says notebooks run here).
+          : !state.user ? (ready ? "Notebooks run on this PC either way" : "Fabric isn't checked until you sign in")
           : unread.length ? "Nothing found that needs your attention" : "Nothing needs your attention",
         live.length ? `${live.length} running` : "",
         unread.length && state.user ? `couldn't check ${unread.join(", ")}` : "",

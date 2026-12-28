@@ -10,7 +10,7 @@ TABLE = 'tables/events'
 #   versions 0-11  a streaming job appended 5 events at a time: 12 small files
 #   version 12     a privacy request deleted user 7's events, which rewrote every file that held one
 if os.path.exists(TABLE):
-    shutil.rmtree(TABLE)
+    shutil.rmtree(TABLE, ignore_errors=True)  # the exercise folder only; rebuilt below
 for i in range(12):
     ids = list(range(i * 5 + 1, i * 5 + 6))
     deltalake.write_deltalake(TABLE, pa.table({'event_id': ids, 'user_id': [n % 9 for n in ids],

@@ -354,7 +354,14 @@ function showMenu(anchor, items) {
   const rect = anchor.getBoundingClientRect();
   const menu = h("div", { class: "menu", id: "menu", role: "menu", style: `left:${rect.left}px;top:${rect.bottom + 4}px` },
     items.map((it) => it instanceof Node ? menuNode(it) : it.info ? h("div", { class: "info", role: "presentation" }, it.info)
-      : btn(it.label, it.icon, () => { closeMenu(); it.action(); }, "tool", { role: "menuitem", tabindex: "-1" })));
+      : btn(it.label, it.icon, () => {
+        // Like menuNode: focus goes back to the menu's button, found again by its data-menu-key if the
+        // item drew the page again, unless what the item opened took focus.
+        const key = menuOpener?.dataset?.menuKey;
+        closeMenu(true);
+        it.action();
+        keepMenuFocus(key);
+      }, "tool", { role: "menuitem", tabindex: "-1" })));
   menuOpener = anchor;
   anchor.setAttribute?.("aria-expanded", "true");
   document.body.append(menu);
@@ -390,18 +397,22 @@ function menuNode(node) {
     // its data-menu-key; anything the item opened that took focus (a dialog, a panel's field) keeps it.
     const key = menuOpener?.dataset?.menuKey;
     closeMenu(true);
-    // The page may be drawn again a little later (a panel loading), so keep it up for a moment.
-    if (key) {
-      const until = performance.now() + 1000;
-      const keep = () => {
-        if (!document.activeElement || document.activeElement === document.body) document.querySelector(`[data-menu-key="${CSS.escape(key)}"]`)?.focus();
-        else if (!document.activeElement.matches(`[data-menu-key="${CSS.escape(key)}"]`)) return;  // something else took focus
-        if (performance.now() < until) requestAnimationFrame(keep);
-      };
-      requestAnimationFrame(keep);
-    }
+    keepMenuFocus(key);
   }, true);
   return node;
+}
+
+// The page may be drawn again a little later (a panel loading), so keep focus on the menu's button,
+// found by its data-menu-key, for a moment, unless something else takes it.
+function keepMenuFocus(key) {
+  if (!key) return;
+  const until = performance.now() + 1000;
+  const keep = () => {
+    if (!document.activeElement || document.activeElement === document.body) document.querySelector(`[data-menu-key="${CSS.escape(key)}"]`)?.focus();
+    else if (!document.activeElement.matches(`[data-menu-key="${CSS.escape(key)}"]`)) return;  // something else took focus
+    if (performance.now() < until) requestAnimationFrame(keep);
+  };
+  requestAnimationFrame(keep);
 }
 
 function closeMenuOutside(e) {

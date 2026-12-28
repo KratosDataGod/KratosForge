@@ -1382,7 +1382,7 @@ function replayHelpers() {
   const src = fs.readFileSync(path.join(ui, "replay.js"), "utf8");
   const code = src.slice(0, src.indexOf("// ---------- the button and the dialog ----------"));
   const ctx = {};
-  vm.runInNewContext(`${code}; Object.assign(this, { replayCells, replayInputLines, replayEnvironmentLine });`, ctx);
+  vm.runInNewContext(`${code}; Object.assign(this, { replayCells, replayInputLines, replayEnvironmentLine, replaySetupError });`, ctx);
   return ctx;
 }
 
@@ -1409,6 +1409,32 @@ test("the replay dialog lists inputs and the environment plainly", () => {
   assert.strictEqual(replayEnvironmentLine({ python: "3.11.9", packages: { polars: "1.9.0" },
     kernel: { process: true, limits: { cell_seconds: 3600, memory_bytes: null } } }),
   "Python 3.11.9, polars 1.9.0, kernel in its own process, 60 min cell limit");
+});
+
+test("signed out, Home's summary line doesn't ask to sign in again under the status strip (WR-1184)", () => {
+  const app = fs.readFileSync(path.join(ui, "app.js"), "utf8");
+  const fn = app.match(/state\.homeSummary = \(\) => \{[\s\S]*?\n    \};/)[0];
+  assert.match(fn, /!state\.user \? \(ready \? "Notebooks run on this PC either way" : "Fabric isn't checked until you sign in"\)/);
+  assert.doesNotMatch(fn, /Sign in so/);
+  assert.match(fn, /\.filter\(Boolean\)\.join\(" · "\) \+ "\."/);
+  assert.match(app, /ready \? null : signInCallout\(\)/);
+});
+
+test("Save replay bundle isn't offered when a cell couldn't run for a setup reason (WR-1185)", () => {
+  const { replaySetupError } = replayHelpers();
+  const err = (ename, evalue = "") => ({ outputs: [{ type: "text", text: "partial" }, { type: "error", ename, evalue }] });
+  for (const cell of [err("RuntimeError", "No lakehouse is attached. Use Add data items to attach one."),
+    err("Kernel error", "The engine stopped answering"), err("KernelStopped", "Stopped. The engine was ended."),
+    err("SignInRequired", "expired"), err("RuntimeError", "Sign in first: tokens come from your Fabric sign-in."),
+    err("RuntimeError", "KratosForge isn't signed in to Fabric, or the sign-in has expired."), err("RunsInFabric", "x")]) {
+    assert.strictEqual(replaySetupError(cell), true, cell.outputs[1].evalue || cell.outputs[1].ename);
+  }
+  // The cell's own code failing, or hitting a Settings limit, still offers it.
+  for (const cell of [err("ZeroDivisionError", "division by zero"), err("AnalysisException", "Table not found: dbo.x"),
+    err("KernelStopped", "Stopped: this cell used more than the memory limit set in Settings."), err("TimeLimit", "Stopped"), { outputs: [] }, {}]) {
+    assert.strictEqual(replaySetupError(cell), false, JSON.stringify(cell));
+  }
+  assert.match(fs.readFileSync(path.join(ui, "replay.js"), "utf8"), /nbWhere\(nb\)\.fabric \|\| replaySetupError\(cell\)\) return null/);
 });
 
 test("Save replay bundle is a Preview feature, offered only under a cell that failed on this PC", () => {
@@ -6669,6 +6695,7 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
     "Keep the engine in a folder only administrators can write": ["docs/enterprise-install.md", /a setting in the policy file, not a screen/],
     "Notebook templates for Silver and Gold": ["docs/notebook-templates.md", /There is no page in the app to pick a template/],
     "Check a bundle on this PC": ["docs/engines.md", /a command, with no screen in the app yet/],
+    "Project checks in your CI pipeline": ["docs/ci.md", /a command for your pipeline, with no screen in the app/],
     "Continuous access evaluation": ["docs/permissions.md", /part of sign-in rather than a screen/],
   };
   const idOf = new Map(Object.entries(BY_ID).flatMap(([id, names]) => names.map((n) => [n, id])));
@@ -7765,4 +7792,22 @@ test("a pop-out window never answers the main window's close", () => {
   assert.match(src, /if \(!POP_OUT && listenForClose\) listenForClose\("app-closing", readyToClose\);/);
   const academy = fs.readFileSync(path.join(ui, "academy-assessments.js"), "utf8");
   assert.match(academy, /beforeClose\.push\(assessPauseOnClose\)/, "a running exam is paused on close too");
+});
+
+// WR-1011: a schedule on this PC that didn't run at its latest due time says Missed, and why, in place of its last result.
+test("a PC schedule that missed its due time shows a Missed pill that says why and what to do", () => {
+  const s = fs.readFileSync(path.join(ui, "schedules.js"), "utf8");
+  const ctx = { h: (tag, attrs, ...kids) => ({ tag, attrs, kids: kids.flat(), text: kids.flat().map((k) => (typeof k === "string" ? k : k.text)).join("") }),
+    dateTimeText: (iso) => `at:${iso}` };
+  vm.runInNewContext(`${s.match(/function pcMissedPill\([\s\S]*?\n}\n/)[0]}; this.f = pcMissedPill;`, ctx);
+  const pill = ctx.f({ due: "2026-12-19T06:00:00", since: null });
+  assert.strictEqual(pill.kids[0], "Missed");  // what's shown
+  assert.strictEqual(pill.attrs.class, "pill-s warn");  // the tone Queue gives an agent's missed schedule
+  assert.strictEqual(pill.attrs.title, "Didn't run at at:2026-12-19T06:00:00. PC schedules run only while this PC is on and you're signed in. Check both, then select Run now if you need this run.");
+  assert.strictEqual(pill.attrs["aria-label"], undefined);  // not allowed on a span with no role (ARIA 1.2)
+  assert.deepStrictEqual([pill.kids[1].attrs.class, pill.kids[1].text], ["sr-only", `. ${pill.attrs.title}`]);
+  assert.strictEqual(pill.text, `Missed. ${pill.attrs.title}`);  // keyboard, touch and screen reader users get the reason too
+  assert.match(s, /h\("td", \{\}, s\.missed \? pcMissedPill\(s\.missed\) : scheduleRunPill\(s\.last\), /);
+  assert.match(s, /btn\("Run now", "play", async \(\) => \{\n\s+if \(await attempt\(\(\) => rpc\("run_pc_schedule_now"/);  // the button the text names
+  assert.match(fs.readFileSync(path.join(ui, "queue.js"), "utf8"), /missed: \["warn", "Missed"\]/);
 });

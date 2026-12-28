@@ -2013,17 +2013,31 @@ def _nan(value: Any) -> bool:
     return isinstance(value, float) and value != value
 
 
+def _naive_stamp(value: Any, kind: Any) -> bool:
+    """A datetime with no time zone in a TimestampType field, which DuckDB 1.x's duckdb.Value can't make a TIMESTAMP
+    WITH TIME ZONE of: createDataFrame([(datetime(...),)], "ts timestamp") stopped with "Could not convert
+    'datetime' to type TIMESTAMP WITH TIME ZONE" (WR-1150). Spark reads it in the session's time zone."""
+    return isinstance(value, datetime.datetime) and value.tzinfo is None and type(kind).__name__ == "TimestampType"
+
+
 def _keeping_nan(combine: Any) -> Any:
     """DuckDB 1.x's createDataFrame with a schema makes each value a duckdb.Value of the field's type,
     which turns a float NaN into NULL (DuckDB 2.0 keeps it). A NaN field is passed as the float itself
     instead, and the frame is cast to the schema's types afterwards, so Spark's NaN stays NaN. (A NaN
-    inside an array or struct still becomes NULL on DuckDB 1.x: its parameters do the same.)"""
+    inside an array or struct still becomes NULL on DuckDB 1.x: its parameters do the same.) A datetime with
+    no time zone in a timestamp field is passed as it is too (_naive_stamp), and the cast reads it in the
+    connection's time zone, as DuckDB 2.0 does."""
     def combined(data: Any, schema: Any) -> list[Any]:
         rows = list(data)
         values = combine(rows, schema)
-        if not any(isinstance(row, (list, tuple)) and any(_nan(v) for v in row) for row in rows):
+        kinds = [field.dataType for field in schema]
+
+        def raw(value: Any, kind: Any) -> bool:
+            return _nan(value) or _naive_stamp(value, kind)
+        if not any(isinstance(row, (list, tuple)) and any(raw(v, k) for v, k in zip(row, kinds, strict=False))
+                   for row in rows):
             return values
-        return [[raw if _nan(raw) else made for raw, made in zip(row, made_row, strict=False)]
+        return [[value if raw(value, kind) else made for value, made, kind in zip(row, made_row, kinds, strict=False)]
                 if isinstance(row, (list, tuple)) else made_row for row, made_row in zip(rows, values, strict=True)]
     return combined
 

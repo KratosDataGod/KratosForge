@@ -1,0 +1,88 @@
+{
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "stem": "What does LASTDATE return in Query 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "50"
+        },
+        {
+          "id": "b",
+          "text": "170"
+        },
+        {
+          "id": "c",
+          "text": "75"
+        },
+        {
+          "id": "d",
+          "text": "(blank)"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The last date of Q1 is 31 March; only Trail Pack was counted that day (50).",
+      "source": "https://learn.microsoft.com/dax/lastdate-function-dax"
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "stem": "What does By product return in Query 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "75"
+        },
+        {
+          "id": "b",
+          "text": "50"
+        },
+        {
+          "id": "c",
+          "text": "170"
+        },
+        {
+          "id": "d",
+          "text": "70"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each product takes its own last count: Trail Pack 50 on 31 March and Rain Shell 25 on 28 February.",
+      "source": "https://learn.microsoft.com/dax/lastnonblank-function-dax"
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "stem": "Why is Summed the wrong closing stock?",
+      "options": [
+        {
+          "id": "a",
+          "text": "SUM can't be used on whole numbers"
+        },
+        {
+          "id": "b",
+          "text": "It ignores the Date filter"
+        },
+        {
+          "id": "c",
+          "text": "It's right: stock adds up over time"
+        },
+        {
+          "id": "d",
+          "text": "It adds every month-end count in the quarter, giving 170 units that never existed at once"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Balances are semi-additive: add across products, but take the last value over time.",
+      "source": "https://learn.microsoft.com/dax/closingbalancequarter-function-dax"
+    }
+  ]
+}

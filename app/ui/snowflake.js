@@ -522,8 +522,9 @@ function sfMonDraw() {
   const wh = conn.warehouse || "the connection's warehouse";
   const refresh = view === "loads" ? null
     : btn("Refresh", null, () => { if (list !== null) sfMonList(view, true); }, "tool outline small", { "aria-disabled": list === null ? "true" : null });
+  // While a read is out the button says so and ignores presses; it stays focusable, so focus stays on it.
   const readBtn = btn(m.reading === view ? "Reading…" : read.button, null, () => sfMonRead(view), "tool primary",
-    { disabled: m.reading === view || null, "data-fkey": `sf-read-${view}` });
+    { "aria-disabled": m.reading === view ? "true" : null, "data-fkey": `sf-read-${view}` });
   const notes = {
     tasks: `Tasks come from SHOW TASKS, which needs no running warehouse. Their runs come from TASK_HISTORY, one SELECT on ${wh}, sent only when you ask.`,
     dynamic: `Read with SHOW DYNAMIC TABLES, which needs no running warehouse. Refresh history reads DYNAMIC_TABLE_REFRESH_HISTORY on ${wh}, sent only when you ask.`,
@@ -535,7 +536,7 @@ function sfMonDraw() {
   else if (list === null || list === undefined) main = loading(view === "tasks" ? "Reading tasks…" : "Reading dynamic tables…");
   else if (!list.ok) main = sfStatus("wrn", "Not read", list.error || "Snowflake didn't list them.");
   else main = view === "tasks" ? sfTasksBody(list, runs) : sfDynamicBody(list, runs);
-  const error = m.errors[view] ? sfStatus("wrn", "Not read", m.errors[view]) : null;
+  const error = m.errors[view] ? h("div", { id: `sf-${view}-error` }, sfStatus("wrn", "Not read", m.errors[view])) : null;
   const foot = runs && view !== "loads"
     ? h("p", { class: "muted-text small sf-read-note" }, `${view === "tasks" ? "Runs" : "Refreshes"} of the last ${runs.hours === 24 ? "24 hours" : `${runs.hours} hours`} · read on ${runs.warehouse} ${sfWhen(runs.read_at)}`) : null;
   keepFocus(box, () => box.replaceChildren(h("section", { class: "card pad sf-mon-card", "aria-labelledby": `sf-mon-${view}` }, head,
@@ -617,7 +618,8 @@ function sfLoadsPick(readBtn) {
   const m = sfState.monitor;
   return h("div", { class: "row wrap sf-loads-pick" },
     h("label", { class: "sf-inline" }, h("b", {}, "Table"), h("input", { type: "text", class: "mono", value: m.table, placeholder: "DATABASE.SCHEMA.TABLE",
-      "aria-describedby": "sf-loads-hint", spellcheck: "false", oninput: (e) => { m.table = e.target.value; },
+      "aria-describedby": m.errors.loads ? "sf-loads-error sf-loads-hint" : "sf-loads-hint", "aria-invalid": m.errors.loads ? "true" : null,
+      spellcheck: "false", oninput: (e) => { m.table = e.target.value; },
       onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); sfMonRead("loads"); } } })),
     h("label", { class: "sf-inline" }, h("b", {}, "Since"), h("select", { "aria-label": "Since", onchange: (e) => { m.hours = Number(e.target.value); } },
       [[24, "Last 24 hours"], [167, "Last 7 days"]].map(([v, t]) => h("option", { value: v, selected: v === m.hours }, t)))),
@@ -648,7 +650,12 @@ async function sfMonRead(view) {
   const params = { connection: sfState.connection, hours: m.hours };
   if (view === "loads") {
     params.table = m.table.trim();
-    if (!params.table) { m.errors.loads = "Name the table to read its loads, as DATABASE.SCHEMA.TABLE."; sfMonDraw(); return; }
+    if (!params.table) {
+      m.errors.loads = "Name the table to read its loads, as DATABASE.SCHEMA.TABLE.";
+      sfMonDraw();
+      sfMonBox()?.querySelector(".sf-loads-pick input")?.focus();
+      return;
+    }
   }
   const who = sfState.who;
   const done = (out) => {

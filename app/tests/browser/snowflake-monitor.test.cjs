@@ -151,6 +151,7 @@ test("2c: after the confirm, each task's last and next run, and a run's error on
   await card().getByRole("button", { name: "Read run history…" }).click();
   await dialog().getByRole("button", { name: "Read history" }).click();
   await card().locator(".sf-read-note").waitFor();
+  assert.strictEqual(await page().evaluate(() => document.activeElement.dataset.fkey), "sf-read-tasks", "focus stays on the read button through the read");
   assert.deepStrictEqual(calls("snowflake_task_runs"), [{ connection: CONN, hours: 24 }, { connection: CONN, hours: 24, confirmed: true, remembered: false }]);
   const cells = await card().locator(".sf-tasks tbody tr").evaluateAll((trs) => trs.map((tr) => [tr.cells[4].textContent, tr.cells[5].textContent]));
   assert.match(cells[0][0], /^No run in that time$/);
@@ -192,6 +193,8 @@ test("2e: Loads reads COPY_HISTORY for the table you name, after the confirm", {
   await card().getByRole("button", { name: "Read loads…" }).click();
   assert.match(await card().locator(".sf-status").textContent(), /Name the table to read its loads, as DATABASE\.SCHEMA\.TABLE\./);
   assert.deepStrictEqual(calls("snowflake_loads"), [], "nothing sent without a table");
+  assert.deepStrictEqual(await page().evaluate(() => [document.activeElement.getAttribute("aria-invalid"), document.activeElement.getAttribute("aria-describedby")]),
+    ["true", "sf-loads-error sf-loads-hint"], "focus goes to the table, which names the error");
   await card().getByRole("textbox", { name: "Table" }).fill("ANALYTICS.RAW.ORDERS_LANDING");
   await card().getByRole("combobox", { name: "Since" }).selectOption("167");
   await card().getByRole("button", { name: "Read loads…" }).click();

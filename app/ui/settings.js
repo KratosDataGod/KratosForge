@@ -311,11 +311,16 @@ function diagnostics() {
   ].map((line) => redactReport(line)).join("\n");
 }
 
+// With no support contact set by IT, Send opens a new issue on KratosForge's public GitHub repository, so
+// the dialog says that before anything opens, and the diagnostics stay out unless the person adds them.
+// An organization's own contact (support_url) gets them by default, as before.
 function reportProblem() {
-  const what = h("textarea", { rows: 3, placeholder: "What were you doing, and what went wrong?" });
-  const info = h("textarea", { rows: 9, class: "mono", readonly: true }, diagnostics());
   const support = state.settings?.support_url?.value || "";
-  const report = () => redactReport(`${what.value.trim() || "(no description)"}\n\n${info.value}`);
+  const what = h("textarea", { rows: 3, placeholder: "What were you doing, and what went wrong?" });
+  const info = h("textarea", { rows: support ? 9 : 3, class: "mono", readonly: true }, diagnostics());
+  const add = h("input", { type: "checkbox" });
+  add.checked = !!support;
+  const report = () => redactReport(`${what.value.trim() || "(no description)"}${add.checked ? `\n\n${info.value}` : ""}`);
   const send = async () => {
     const text = report();
     if (support.startsWith("mailto:")) {
@@ -328,14 +333,24 @@ function reportProblem() {
     }
     closeDialog();
   };
+  const details = "(no data, file contents, passwords, email addresses or ids)";
   showDialog("Report a problem", h("div", { class: "setup" },
+    support ? null : h("p", { class: "callout git-warn small", role: "note" },
+      h("strong", {}, "This opens a public issue on GitHub that anyone can read. "),
+      "Don't write anything private, such as names, data or file contents."),
     h("label", { class: "field" }, "What happened", what),
-    h("label", { class: "field" }, "Sent with it (no data, file contents, passwords, email addresses or ids)", info),
+    support
+      ? h("label", { class: "field" }, `Sent with it ${details}`, info)
+      : [h("label", { class: "field" }, `Details you can add ${details}`, info),
+        h("label", { class: "check" }, add, h("span", {}, "Add these details to the issue"))],
     h("p", { class: "muted-text small" }, support
       ? "Send copies all of this and opens your organization's support contact. Paste it there if it isn't filled in."
-      : "Send copies all of this and opens a new issue on GitHub. Paste it there.")),
+      : "Open public issue copies what you wrote and opens a new issue on GitHub. Paste it there.")),
   [btn("Copy only", null, () => copyText(report(), "Report"), "tool outline"), h("span", { class: "spacer" }),
-    btn("Cancel", null, closeDialog, "tool outline"), btn("Send", null, send, "tool primary")]);
+    btn("Cancel", null, closeDialog, "tool outline"), btn(support ? "Send" : "Open public issue", null, send, "tool primary")]);
+  // The warning is the dialog's description (describeDialog), read with its name. Start on Close, as
+  // before, not on the checkbox showDialog would pick as the first input.
+  document.querySelector("#dialog-root .dialog-head [aria-label=Close]")?.focus();
 }
 
 // ---------- Save support bundle (PB-062) ----------

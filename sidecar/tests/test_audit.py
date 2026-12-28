@@ -289,6 +289,7 @@ def test_a_delete_in_fabric_or_a_removed_access_doesnt_run_unrecorded(tmp_path, 
 # says here why it needn't: each acts only on this PC, or on a file of the open project, and asks first
 # on its screen. A new one fails until it's reviewed, so a delete in Fabric can't be added unrecorded.
 LOCAL_REMOVALS = {
+    "commercial_licence_remove": "forgets the license file kept on this PC; KratosForge goes back to Community",
     "academy_reset": "an exercise's own files on this PC",
     "academy_sandbox_remove_grants": "narrows the exercise sandbox's access on this PC; the next exercise grants it again",
     "appstudio_connection_delete": "a saved model connection on this PC",

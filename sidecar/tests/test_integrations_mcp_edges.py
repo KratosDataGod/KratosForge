@@ -5,6 +5,8 @@ by the MCP SDK's own client in memory; nothing reaches Fabric."""
 
 from __future__ import annotations
 
+import sqlite3
+
 import anyio
 import pytest
 from mcp import Client
@@ -144,3 +146,38 @@ def test_the_engine_an_ai_tool_starts_never_opens_a_sign_in_window(monkeypatch):
     monkeypatch.setattr("fabric_desktop.service.Service", Service)
     mcp_server._engine_service()
     assert made == [{"headless": True}]
+
+
+def _io_error() -> sqlite3.OperationalError:
+    exc = sqlite3.OperationalError("disk I/O error")
+    exc.sqlite_errorname = "SQLITE_IOERR_SHMMAP"  # as SQLite sets it; a real one needs a failing disk
+    return exc
+
+
+def test_a_list_that_fails_in_sqlite_says_sqlites_extended_code(monkeypatch):
+    reg = Registry()
+    reg.register(Capability("ext_r", "R", "A resource.", schema(), schema(extra=True), "READ_METADATA",
+                            lambda svc, ctx: {}, needs_service=False, resource="fabric-desktop://r"))
+
+    def availability(cap, call):
+        raise _io_error()
+    monkeypatch.setattr(reg, "availability", availability)
+
+    async def go():
+        async with Client(build_server(reg)) as c:
+            for listing in (c.list_resources, c.list_tools, c.list_resource_templates):
+                with pytest.raises(MCPError, match=r"^disk I/O error \(SQLITE_IOERR_SHMMAP\)$"):
+                    await listing()
+    run(go)
+
+
+def test_a_call_that_fails_in_sqlite_says_sqlites_extended_code():
+    from fabric_desktop import sqlitefile
+    from fabric_desktop.integrations.core import error_from
+    assert error_from(_io_error()).message == "OperationalError: disk I/O error (SQLITE_IOERR_SHMMAP)"
+    assert sqlitefile.named(_io_error()) == "disk I/O error (SQLITE_IOERR_SHMMAP)"
+    try:
+        sqlite3.connect(":memory:").execute("selec")
+    except sqlite3.OperationalError as real:
+        assert sqlitefile.named(real) == 'near "selec": syntax error (SQLITE_ERROR)'
+    assert sqlitefile.named(ValueError("x")) == "x"

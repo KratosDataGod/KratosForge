@@ -12,6 +12,7 @@ import pytest
 
 from fabric_desktop.engines import local_sql
 from fabric_desktop.engines.contract import CellRequest, SessionConfig
+from tests.cpu_time import gc_paused
 
 TABLE = ("CREATE TABLE r (aa ARRAY<ARRAY<INT>>, n INT); INSERT INTO r VALUES "
          "(array(array(1, 2), array(3, 4)), 0)")
@@ -55,10 +56,11 @@ def test_a_deep_chain_of_reversed_aggregates_stays_linear(run):
         value = "aa"
         for _ in range(depth):
             value = f"array(reverse(aggregate({value}, array(0), (acc, x) -> concat(acc, x))))"
-        start = time.thread_time()
-        got = run(f"SELECT size({value}) FROM r")
-        assert got == [[1]], got
-        return time.thread_time() - start
+        with gc_paused():  # tests/cpu_time.py: a collection isn't this work's time
+            start = time.thread_time()
+            got = run(f"SELECT size({value}) FROM r")
+            assert got == [[1]], got
+            return time.thread_time() - start
     took(1)
     # the best of three each, over a 0.2 s floor: a loaded CI runner's one slow read failed the 0.05 s floor (RM)
     small, large = min(took(2) for _ in range(3)), min(took(4) for _ in range(3))

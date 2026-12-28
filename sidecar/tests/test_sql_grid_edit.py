@@ -143,6 +143,8 @@ def test_a_time_with_digits_the_result_didnt_keep_is_left_out_of_the_match_and_c
     ("amount", "123456789", "8 digits before"),
     ("ship_date", "12/03/2026", "2026-12-31"),
     ("ship_date", "2026-02-30", "2026-12-31"),
+    ("weight", "1e400", "float number between"),
+    ("weight", "-1e400", "float number between"),
 ])
 def test_a_value_that_doesnt_fit_its_column_is_refused_and_nothing_is_built(column, text, message):
     with pytest.raises(ValueError, match=message):
@@ -332,3 +334,11 @@ def test_a_save_where_each_statement_changes_one_row_commits(tmp_path, monkeypat
     warehouse.run(_job(tmp_path, STATEMENTS), lambda: "tok", lambda kind, **f: said.append((kind, f)))
     assert con.committed and not con.rolled_back
     assert said[-1][0] == "done" and said[-1][1]["affected"] == 3
+
+
+def test_a_real_value_past_its_range_is_refused_and_one_inside_is_a_finite_literal():
+    field = pa.field("ratio", pa.float32())
+    with pytest.raises(ValueError, match="real number between"):
+        g.new_value("1e39", field)
+    assert g.new_value("1e38", field).sql(dialect="tsql") == "1e+38"
+    assert "inf" not in g.new_value("1.5e308", pa.field("w", pa.float64())).sql(dialect="tsql")

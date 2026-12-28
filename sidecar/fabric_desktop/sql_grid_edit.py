@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import datetime as dt
 import decimal
+import math
 import re
 from dataclasses import dataclass
 from typing import Any
@@ -171,7 +172,12 @@ def new_value(text: Any, field: pa.Field) -> exp.Expression:
             if scale > t.scale or whole > t.precision - t.scale:
                 raise ValueError(f"{name} holds up to {t.precision - t.scale} digits before the point and {t.scale} after it.")
             return exp.Literal.number(format(d, "f"))
-        return exp.Literal.number(repr(float(s)))
+        number = float(s)
+        largest = 3.4028234663852886e38 if t.bit_width == 32 else 1.7976931348623157e308
+        if not math.isfinite(number) or abs(number) > largest:
+            kind = "real" if t.bit_width == 32 else "float"
+            raise ValueError(f"{name} takes a {kind} number between -{largest:.7g} and {largest:.7g}.")
+        return exp.Literal.number(repr(number))
     if pa.types.is_date(t):
         try:
             if not _DATE.fullmatch(s):

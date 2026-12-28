@@ -27,10 +27,10 @@ def test_a_char_column_is_hashed_padded(engine):
     assert one(engine, "SELECT CASE WHEN HASHBYTES('MD5', c) = HASHBYTES('MD5', 'ab   ') THEN 1 ELSE 0 END FROM dbo.t") == 1
 
 
-@pytest.mark.parametrize("style, want", [
-    (2, "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD"),
-    (1, "0xBA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD"),
-])
+SHA2_256_OF_ABC = "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD"  # pragma: allowlist secret
+
+
+@pytest.mark.parametrize("style, want", [(2, SHA2_256_OF_ABC), (1, "0x" + SHA2_256_OF_ABC)])
 def test_a_hash_converts_to_hex_text(engine, style, want):
     assert one(engine, f"SELECT CONVERT(VARCHAR(66), HASHBYTES('SHA2_256', s), {style}) FROM dbo.t") == want
 

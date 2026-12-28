@@ -64,7 +64,7 @@ function sqlEditButton(tab, ref, on) {
     : ref.kind === "endpoint" ? "A SQL analytics endpoint is read-only."
     : !whChangesTicked(ref) ? "Check Allow changes to edit rows."
     : e.stale && !e.on ? STALE
-    : e.checking || !e.check ? "Checking whether this result can be edited..."
+    : e.checking || !e.check ? "Checking whether this result can be edited…"
     : e.check.editable ? "" : e.check.reason;
   if (isWarehouseRef(ref) && ref.kind === "warehouse" && whChangesTicked(ref)) sqlEditCheck(tab, on.redraw);
   const id = `sql-edit-why-${e.run || "none"}`;
@@ -102,7 +102,7 @@ function sqlEditPickKeys(ref, check) {
       h("fieldset", {}, h("legend", { class: "sr-only" }, "Key columns"),
         ...can.map((name, i) => h("label", { class: "sql-edit-key" }, boxes[i], " ", name))),
       can.length < check.columns.length ? h("p", { class: "muted-text small" },
-        "Columns whose values can't be matched exactly as read (float, binary, times the result didn't keep every digit of) can't be keys.") : null,
+        "Float and binary columns, and times read without every digit, can't be keys because their values can't be matched exactly.") : null,
       h("p", { class: "muted-text small" }, "Kept for this table on this PC.")),
     [btn("Cancel", null, () => { finish(null); closeDialog(); }, "tool outline"), go], () => finish(null));
     (boxes.find((b) => b.checked) || boxes[0])?.focus();
@@ -127,7 +127,7 @@ function sqlEditRoom(e, id) {
   return false;
 }
 
-const STALE = "Run the query again to edit more rows: the rows you saved have changed since it read them.";
+const STALE = "The rows you saved have changed since the query read them. Run it again to edit more rows.";
 const sqlEditText = (v) => (v === null || v === undefined ? "NULL" : String(v));
 
 // The grid in Edit rows: role="grid", a roving cell focus, Enter or F2 edits a cell, Esc undoes it,
@@ -253,7 +253,7 @@ function sqlEditView(ctx) {
     beginEdit(pos) {
       if (e.stale) { announce(STALE); return; }
       if (!cols[pos.c].edit) { announce(`${cols[pos.c].name} can't be edited here.`); return; }
-      if (!isAdd(pos) && e.keys.includes(cols[pos.c].name)) { announce("Key columns can't be edited: they say which row to change."); return; }
+      if (!isAdd(pos) && e.keys.includes(cols[pos.c].name)) { announce("Key columns can't be edited because they say which row to change."); return; }
       if (!isAdd(pos) && e.rows.get(ids[pos.r])?.delete) { announce("This row is marked for deletion. Undo that to edit it."); return; }
       if (!isAdd(pos) && !sqlEditRoom(e, ids[pos.r])) { redraw(); return; }
       e.editing = pos;
@@ -337,13 +337,13 @@ function sqlEditView(ctx) {
   const result = e.result;
   const bar = h("div", { class: `sql-edit-bar${result && !result.ok ? " bad" : ""}${result?.ok ? " ok" : ""}` },
     h("span", { class: "sql-edit-count", role: "status", tabindex: "-1" },
-      result?.ok ? result.text : e.saving ? "Saving..." : sqlEditSummary(e)),
+      result?.ok ? result.text : e.saving ? "Saving…" : sqlEditSummary(e)),
     e.full ? h("span", { class: "sql-edit-full", role: "alert" }, `One save takes up to ${SQL_EDIT_MAX} changed rows. Review and save these, then carry on.`) : null,
     result && !result.ok ? h("span", { class: "sql-edit-failed", role: "alert" }, h("b", {}, "Nothing was saved. "), result.text,
       ` Your ${total} change${total === 1 ? " is" : "s are"} still here. Run again reads the rows as they are now and clears these changes, so you can redo them.`) : null,
     h("span", { class: "spacer" }),
     result && !result.ok ? btn("Run again", null, ctx.rerun, "tool small") : null,
-    ...(e.stale ? [] : [btn("Key columns...", null, async () => {
+    ...(e.stale ? [] : [btn("Key columns…", null, async () => {
       const keys = await sqlEditPickKeys(ref, e.check);
       if (keys) { e.keys = keys; announce(`Rows are matched by ${keys.join(", ")}.`); }
       redraw();
@@ -393,7 +393,7 @@ function sqlEditReviewDialog(ref, plan, on) {
     g.unmatched.length ? h("p", { class: "muted-text small" },
       `Not compared when matching a row: ${g.unmatched.join("; ")}.`) : null,
     h("pre", { class: "sql-edit-script", tabindex: "0", "aria-label": "The statements that run" }, script),
-    h("p", { class: "muted-text small" }, `Runs in Fabric on ${ref.name} and uses capacity, in one transaction. Each statement must change exactly one row; if any row changed after your query read it, nothing is kept.`)),
+    h("p", { class: "muted-text small" }, `Runs in Fabric on ${ref.name} and uses capacity, in one transaction. Each statement must change exactly one row. If any row changed after your query read it, nothing is kept.`)),
   [btn("Open in a new tab", null, on.openTab, "tool outline"), btn("Back", null, on.back, "tool outline"), save], () => {});
   save.focus();
 }

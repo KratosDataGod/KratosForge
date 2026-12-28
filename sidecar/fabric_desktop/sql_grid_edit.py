@@ -236,7 +236,7 @@ def build(source: Source, schema: pa.Schema, keys: list[str], changes: list[dict
     base = {n: b for n, b in zip(names, source.columns, strict=True) if b}
     fields = {n: schema.field(i) for i, n in enumerate(names)}
     if not isinstance(keys, list) or not keys or not all(isinstance(k, str) and k in base for k in keys):
-        raise ValueError("Pick the columns that pick out one row, from the result's columns.")
+        raise ValueError("Choose key columns from the result's columns.")
     if len(set(keys)) != len(keys):
         raise ValueError("Pick each key column once.")
     for k in keys:
@@ -278,7 +278,7 @@ def build(source: Source, schema: pa.Schema, keys: list[str], changes: list[dict
         if not isinstance(sets, dict) or not sets or not all(c in base for c in sets):
             raise ValueError("An edited row changes columns of the result.")
         if any(c in keys for c in sets):
-            raise ValueError("Key columns can't be edited: they say which row to change.")
+            raise ValueError("Key columns can't be edited because they say which row to change.")
         assignments = [exp.EQ(this=_column(base[c]), expression=new_value(v, fields[c])) for c, v in sets.items()]
         old = [_match(base[c], row[c], fields[c]) for c in sets if matchable(fields[c])]
         node = exp.Update(this=table.copy(), expressions=assignments, where=exp.Where(this=exp.and_(*key_match, *old)))

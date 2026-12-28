@@ -150,7 +150,7 @@ test("edits, a deletion and the review: the page sends rows and values, the engi
   assert.deepStrictEqual([h.change, h.affected, h.state], [true, 2, "completed"]);
   await editButton().click();  // leave Edit rows: it can't start again on rows that changed since the query read them
   const describedBy = await editButton().getAttribute("aria-describedby");
-  assert.match(await page().locator(`#${describedBy}`).textContent(), /Run the query again to edit more rows/);
+  assert.match(await page().locator(`#${describedBy}`).textContent(), /Run it again to edit more rows/);
 });
 
 test("a save that's rolled back keeps the edits and says nothing was saved", { skip }, async () => {

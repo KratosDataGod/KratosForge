@@ -17,6 +17,8 @@ import math
 import re
 from typing import Any
 
+from ..timeutil import wall_time
+
 DEFAULT_ENVS = ["test", "prod"]
 _TIME = re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")
 
@@ -97,13 +99,19 @@ def status(p: dict[str, Any], runs: list[dict[str, Any]], now: dt.datetime) -> d
             out["reasons"].append(f"last updated {age:.0f} h ago, promised every {p['within_hours']:g} h")
     if p.get("by"):
         hh, mm = (int(x) for x in p["by"].split(":"))
-        deadline = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
-        midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        # Built from today's date, not now.replace(): on a change day midnight and the deadline don't
+        # have now's offset.
+        deadline = wall_time(now.date(), dt.time(hh, mm), now)
+        midnight = wall_time(now.date(), dt.time(0, 0), now)
         if now >= deadline and done.astimezone() < midnight:
             out["reasons"].append(f"not updated today, promised by {p['by']}")
             dues.append(deadline)
         else:
-            dues.append(deadline if done.astimezone() < midnight else deadline + dt.timedelta(days=1))
+            dues.append(
+                deadline
+                if done.astimezone() < midnight
+                else wall_time(now.date() + dt.timedelta(days=1), dt.time(hh, mm), now)
+            )
     out["due_at"] = min(dues).isoformat() if dues else None
     if out["reasons"]:
         out["status"] = "late"

@@ -4799,3 +4799,11 @@ html[data-motion="on"] .tree-ach.earned .tree-ach-badge { filter: drop-shadow(0 
 .sql-runs-on b { font-weight: 600; }
 .sql-platform-preview .table-wrap { max-height: 360px; overflow: auto; }
 .sql-not-sent { margin: 0; white-space: normal; }
+
+/* Create > SQL query (WR-1182, newsql.js): where a new query runs. */
+.new-sql-group { margin: 10px 0 2px; }
+.new-sql-group-head { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-bottom: 4px; }
+.new-sql-choice { display: flex; align-items: baseline; gap: 8px; padding: 4px 0; cursor: pointer; }
+.new-sql-other { margin-left: 22px; }
+.callout.new-sql-needs { flex-direction: column; align-items: stretch; gap: 8px; margin: 10px 0; }
+.callout.new-sql-needs p { margin: 0; }

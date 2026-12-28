@@ -88,7 +88,7 @@ def pipeline_token(run: Callable[..., Any] = subprocess.run, which: Callable[[st
                           "see docs/ci.md.")
     try:
         done = run([az, "account", "get-access-token", "--resource", FABRIC_RESOURCE, "--query", "accessToken",
-                    "--output", "tsv"], capture_output=True, text=True, timeout=AZ_SECONDS,
+                    "--output", "tsv"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=AZ_SECONDS,
                    stdin=subprocess.DEVNULL, check=False)
     except subprocess.TimeoutExpired:
         raise SignInError(f"az didn't give a Fabric token within {AZ_SECONDS:.0f} seconds. Run the job again; if it "

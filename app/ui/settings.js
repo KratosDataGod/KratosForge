@@ -1052,7 +1052,7 @@ async function renderSettings() {
       s.show_preview.source === "policy" ? "policy" : null),
     // Open items as tabs (opentabs.js): on this PC only, so turning it off needs no engine call.
     preview("openTabs", settingRow("Open items as tabs",
-      "A tab under the top bar for each workspace, lakehouse, notebook or SQL page you open, as in Fabric. Off: the rail lists open items instead.",
+      "A tab under the top bar for each workspace, lakehouse, notebook or SQL page you open, as in Fabric. When it's off, the rail lists open items instead.",
       h("label", { class: "switch" }, h("input", { type: "checkbox", checked: openTabsSettingOn() ? true : null,
         onchange: (e) => {
           try { localStorage.setItem(OPEN_TABS_OFF, e.target.checked ? "0" : "1"); } catch { /* kept for this start */ }

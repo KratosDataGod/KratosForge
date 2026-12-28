@@ -568,15 +568,17 @@ function yourWorkloadsCard() {
     if (!box.isConnected) return;
     const rows = data.rows || [];
     const unowned = (data.views || []).find((v) => v.id === "unowned")?.count || 0;
+    // Signed out, Home already offers sign-in once; this card doesn't ask again (WR-547, CPC-018).
+    // With nothing it can show yet, it leaves Home altogether.
+    if (!data.user && !rows.length && !unowned) { box.remove(); return; }
     const counts = {};
     for (const r of rows) counts[r.health] = (counts[r.health] || 0) + 1;
     const order = ["failing", "late", "attention", "unknown", "healthy", "idle"];
     const labels = { failing: "Failing", late: "Late", attention: "Need attention", unknown: "Not observed", healthy: "Healthy", idle: "No recorded runs" };
     const problems = rows.filter((r) => ["failing", "late", "attention"].includes(r.health)).slice(0, 4);
     const next = h("div", {},
-      h("p", { class: "muted-text small" }, data.user
-        ? `You own ${data.total}: declared in project files or assigned on this PC.`
-        : "Sign in so KratosForge knows which workloads are yours."),
+      data.user ? h("p", { class: "muted-text small" },
+        `You own ${data.total}, declared in project files or assigned on this PC.`) : null,
       rows.length ? h("div", { class: "row wrap wl-counts" }, order.filter((k) => counts[k]).map((k) =>
         h("button", { class: "chip", onclick: () => { wlPage.view = k === "unknown" || k === "healthy" || k === "idle" ? "mine" : "attention"; wlPage.offset = 0; backToWorkloads(); } },
           `${counts[k]} ${labels[k]}`))) : null,
@@ -591,7 +593,7 @@ function yourWorkloadsCard() {
       unowned ? h("div", { class: "callout" }, icon("person", 20),
         h("span", {}, `${unowned} ${unowned === 1 ? "workload has" : "workloads have"} no owner, so nobody is told when ${unowned === 1 ? "it fails" : "they fail"}.`),
         h("span", { class: "spacer" }), btn("Review", null, () => { wlPage.view = "unowned"; wlPage.offset = 0; backToWorkloads(); }, "tool outline")) : null,
-      !rows.length && !unowned ? h("p", { class: "muted-text" }, "Nothing is assigned to you yet. Open a workload in Monitor > KratosForge > Operations > Workloads to set its owner.") : null);
+      data.user && !rows.length && !unowned ? h("p", { class: "muted-text" }, "Nothing is assigned to you yet. Open a workload in Monitor > KratosForge > Operations > Workloads to set its owner.") : null);
     body.replaceWith(next);
   };
   return box;

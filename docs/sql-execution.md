@@ -156,11 +156,11 @@ It works alongside the platform's own editor: build and check SQL here, keep the
 - **Results** stay on this PC, in the run's snapshot like any other run: up to 10,000 rows (narrow the
   query for more), paged, exported and charted the same way. **Stop** cancels the statement on the
   warehouse, and the time limit applies.
-- **Profile** (PB-152) reads a finished run's profile by the statement id the warehouse gave it, only
+- **Profile** (PB-152) reads a finished run's profile by the statement ID the warehouse gave it, only
   when the tab opens and once per run (`platform_sql_profile`). Snowflake: one SELECT on
   `TABLE(GET_QUERY_OPERATOR_STATS('<query id>'))` on the same warehouse, only after **Read profile**
-  (it uses credits and can resume a suspended warehouse), unless the profile's policy allows the engine; the role needs MONITOR on the warehouse or must own the query, and a query answered from the
-  result cache has no steps. Databricks: `GET /api/2.0/sql/history/queries` filtered to the statement id
+  (it uses credits and can resume a suspended warehouse), unless the profile's policy allows the engine. The role needs MONITOR on the warehouse or must own the query, and a query answered from the
+  result cache has no steps. Databricks: `GET /api/2.0/sql/history/queries` filtered to the statement ID
   with its metrics, which uses no compute. Only numbers, operator names and table names come back, never
   rows or the query's text. A profile's execution policy of `never` reads nothing.
 - **Saved queries and history** are kept as on a Fabric warehouse: **Save query** writes a `.sql` file

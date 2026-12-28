@@ -275,7 +275,7 @@ function sqlPlatformProfileView(tab, ex) {
   if (!ex || ex.target !== "platform" || ex.state !== "completed") {
     return pad("Run the query to see its profile. It's read from the warehouse when you open this tab.");
   }
-  if (!ex.platform?.statement) return pad("This run has no profile: the warehouse gave it no statement id.");
+  if (!ex.platform?.statement) return pad("This run has no profile because the warehouse gave it no statement ID.");
   const q = tab.platProfile?.run === ex.id ? tab.platProfile : (tab.platProfile = { run: ex.id, data: null, busy: false, error: null });
   // Snowflake reads the profile with one more SELECT on the warehouse, which can resume it and uses credits, so
   // it reads only after Read profile, whose label says so. Databricks reads query history (no compute) at once.
@@ -305,14 +305,14 @@ function sqlPlatformProfileView(tab, ex) {
   const seconds = (s) => (s < 10 ? `${(Math.round(s * 10) / 10).toFixed(1)} s` : `${Math.round(s)} s`);
   const value = (t) => t.text ?? (t.bytes != null ? sizeText(t.bytes) : t.count != null ? t.count.toLocaleString() : t.seconds != null ? seconds(t.seconds) : "");
   const draw = () => {
-    if (q.busy) return [h("p", { class: "muted-text", role: "status" }, "Reading the profile from the warehouse...")];
+    if (q.busy) return [h("p", { class: "muted-text", role: "status" }, "Reading the profile from the warehouse…")];
     if (q.error) {
       return [h("div", { class: "callout sql-platform-profile-warn", role: "alert" }, h("p", {}, q.error)),
         h("div", {}, btn("Try again", null, () => read(true), "tool outline small"))];
     }
     if (q.ask) {
-      return [h("p", {}, `Reading the profile runs one more query on ${wh}. It uses credits, and resumes ${wh} if it's suspended.`),
-        h("div", {}, btn(`Read profile: one more query on ${wh}, uses credits`, null, () => read(true), "tool primary small"))];
+      return [h("p", { id: "sql-profile-ask" }, `Reading the profile runs one more query on ${wh}. It uses credits, and resumes ${wh} if it's suspended.`),
+        h("div", {}, btn("Read profile (uses credits)", null, () => read(true), "tool primary small", { "aria-describedby": "sql-profile-ask" }))];
     }
     const p = q.data;
     if (!p) return [];

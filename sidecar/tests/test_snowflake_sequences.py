@@ -67,3 +67,12 @@ def test_a_nextval_column_of_a_table_stays_a_column(con) -> None:
 @pytest.mark.parametrize("code", ["CREATE SEQUENCE s INCREMENT = 0", "CREATE SEQUENCE s START = 99999999999999999999"])
 def test_what_isnt_rewritten_is_refused_by_name(code) -> None:
     assert not sf.translate(code).runnable
+
+
+@pytest.mark.parametrize("code", ["CREATE SEQUENCE s CYCLE", "CREATE SEQUENCE s NOCYCLE",
+                                  "CREATE SEQUENCE s START = 1 INCREMENT = 2 CYCLE"])
+def test_an_option_other_than_order_is_refused_by_name(code) -> None:
+    # Snowflake's CYCLE/NOCYCLE aren't written for DuckDB, so the sequence isn't made with a different rule
+    translation = sf.translate(code)
+    assert not translation.runnable
+    assert "Only START, INCREMENT, ORDER, NOORDER and COMMENT are rewritten" in translation.first_refusal()

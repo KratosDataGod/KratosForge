@@ -54,6 +54,8 @@ def test_a_variant_that_isnt_an_array_written_to_an_array_column_stops_by_name()
     ("SELECT TRY_TO_DATE(5)", "TO_DATE of a number"),
     ("SELECT DATEADD(day, 1.5, CURRENT_DATE)", "DATEADD by a fraction"),
     ("SELECT TIMEADD(hour, -0.5, CURRENT_TIMESTAMP)", "DATEADD by a fraction"),
+    ("SELECT DATEADD(day, 1e20, CURRENT_DATE)", "DATEADD by a fraction"),  # whole, but past a DOUBLE's 2^53
+    ("SELECT DATEADD(day, -9007199254740992.0, CURRENT_DATE)", "DATEADD by a fraction"),
 ])
 def test_forms_duckdb_cant_take_stop_by_name(code: str, refusal: str) -> None:
     translation = sf.translate(code)

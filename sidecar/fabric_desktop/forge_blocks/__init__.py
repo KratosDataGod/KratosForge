@@ -361,9 +361,10 @@ _WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _SQL_CALLS = {"sql", "query", "execute"}
 
 
-def _name_steps(code: str) -> list[tuple[set[str], set[str], set[str]]]:
+def _name_steps(code: str) -> tuple[list[tuple[set[str], set[str], set[str]]], list[tuple[set[str], set[str]]]]:
     """(names read, names bound, words in SQL text) at notebook level for each top-level statement,
-    in order. SQL text can read notebook variables by name (DuckDB), and its words are kept apart
+    in order, and (names local to a function or comprehension, names it reads) for each of those.
+    SQL text can read notebook variables by name (DuckDB), and its words are kept apart
     because most of them (aliases, keywords) aren't variables.
     A function's free names count as read where it is called. Names that live only inside a function
     or a comprehension stay there."""
@@ -374,7 +375,9 @@ def _name_steps(code: str) -> list[tuple[set[str], set[str], set[str]]]:
             inner_b: set[str] = set()
             for child in ast.iter_child_nodes(node):
                 names(child, inner_r, inner_b, sql)
-            outside = inner_r - inner_b - _args(node)
+            local = inner_b | _args(node)
+            scopes.append((local, inner_r))
+            outside = inner_r - local
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 binds.add(node.name)
                 free[node.name] = outside  # read when it is called
@@ -401,6 +404,7 @@ def _name_steps(code: str) -> list[tuple[set[str], set[str], set[str]]]:
         return {x.arg for x in (a.posonlyargs + a.args + a.kwonlyargs + extra)}
 
     free: dict[str, set[str]] = {}
+    scopes: list[tuple[set[str], set[str]]] = []
     steps = []
     for stmt in ast.parse(code).body:
         reads: set[str] = set()
@@ -410,46 +414,52 @@ def _name_steps(code: str) -> list[tuple[set[str], set[str], set[str]]]:
         for f in list(reads):
             reads |= free.get(f, set())
         steps.append((reads, binds, sql))
-    return steps
+    return steps, scopes
 
 
 def _name_clashes(b: Block, values: dict[str, Any]) -> dict[str, str]:
     """{parameter: problem} for a data or result name that would mix with a name the block's own code
     uses, or that two results share. The code is drawn with stand-in names, and a name is refused when
-    some read would find the other one's value: your data or result after the code's own value
-    replaced it, or the code's own value after your result replaced it, or when the code replaces your
-    result. Each would make the result wrong without any error. Every engine is checked, so a name that
-    works keeps working after an engine switch."""
+    some read would find the other one's value (your data or result after the code's own value
+    replaced it, or the code's own value after your result replaced it), when the code replaces your
+    result, when a result hides a module the code imports, or when a helper's own variable hides your
+    data. Each would make the result wrong without any error. A result may take its own input's name
+    (orders = dedupe(orders)) when nothing reads the input after the result is written. Every engine is
+    checked, so a name that works keeps working after an engine switch."""
     named = [p for p in b.params if p["type"] in ("dataframe", "variable") and values.get(p["name"])]
     stand_in = {p["name"]: f"_fb_name_{i}_" for i, p in enumerate(named)}
     problems: dict[str, str] = {}
+    seen: dict[str, str] = {}
+    for p in named:
+        v = values[p["name"]]
+        if p["type"] == "variable" and v in seen:  # two results, one name
+            problems[p["name"]] = f"{seen[v]} already uses the name {v!r}. Pick another name."
+        if p["type"] == "variable":
+            seen.setdefault(v, p.get("label", p["name"]))
     for text in b.templates.values():
         try:
             code = _render.render(text, {**values, **stand_in}, b.options())
-            steps = _name_steps(code)
+            steps, local_scopes = _name_steps(code)
         except SyntaxError:
             continue  # the tests catch code that doesn't parse
         imported = {(n.asname or n.name).split(".")[0] for node in ast.walk(ast.parse(code))
                     if isinstance(node, (ast.Import, ast.ImportFrom)) for n in node.names}
         for p in named:
             real, x = values[p["name"]], stand_in[p["name"]]
-            binds = [(i, who) for i, (_, w, _) in enumerate(steps) for who, n in (("own", real), ("you", x)) if n in w]
+            # another data or result setting with the same name counts as the code's own name here
+            own = {real} | {stand_in[q["name"]] for q in named if q is not p and values[q["name"]] == real}
+            binds = [(i, who) for i, (_, w, _) in enumerate(steps) for who, ns in (("own", own), ("you", {x})) if ns & w]
             # a word in SQL text counts as the code reading its own variable only when the code binds one
             own_sql = any(w == "own" for _, w in binds)
-            reads = [(i, who) for i, (r, _, q) in enumerate(steps) for who, n in (("own", real), ("you", x))
-                     if n in r or (n in q and (who == "you" or own_sql))]
+            reads = [(i, who) for i, (r, _, q) in enumerate(steps) for who, ns in (("own", own), ("you", {x}))
+                     if ns & r or (real in q and (who == "you" or own_sql)) or (who == "you" and x in q)]
             # a statement reads before it binds, so a read sees the last bind of an earlier statement
             mixed = any([w for i, w in binds if i < j][-1:] not in ([], [who]) for j, who in reads)
-            lost = bool(binds) and any(w == "you" for _, w in binds) and binds[-1][1] != "you"  # your result overwritten
+            lost = any(w == "you" for _, w in binds) and binds[-1][1] != "you"  # your result overwritten
             hides = real in imported and any(w == "you" for _, w in binds)  # later cells would lose the module
-            if mixed or lost or hides:
+            shadowed = any(real in local and x in used for local, used in local_scopes)  # a helper's own variable
+            if mixed or lost or hides or shadowed:
                 problems.setdefault(p["name"], f"This block's code uses the name {real!r} for its own work. Pick another name.")
-    seen: dict[str, str] = {}
-    for p in named:
-        v = values[p["name"]]
-        if p["type"] == "variable" and v in seen and p["name"] not in problems:
-            problems[p["name"]] = f"{seen[v]} already uses the name {v!r}. Pick another name."
-        seen.setdefault(v, p.get("label", p["name"]))
     return problems
 
 

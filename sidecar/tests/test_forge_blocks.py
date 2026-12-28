@@ -571,6 +571,16 @@ def test_a_result_name_the_code_uses_itself_is_refused():
     # a name the code only used before your result is written is fine
     assert fb.generate(b.id, {**cfg, "output_name": "keys"}, "duckdb")["code"]
     assert fb.generate(b.id, {**cfg, "output_name": "customers_clean"}, "duckdb")["code"]
+    # a result may take its own input's name (orders = dedupe(orders)) when nothing reads the input after
+    for engine in b.templates:
+        assert fb.generate(b.id, {**cfg, "source": "orders", "output_name": "orders"}, engine)["code"]
+
+
+def test_a_data_name_a_helper_uses_for_its_own_variable_is_refused():
+    # required_fields' Polars helper has its own `value`, so data named value would be hidden inside it
+    b = fb.get("quality.required_fields")
+    with pytest.raises(ValueError, match="uses the name 'value' for its own work"):
+        fb.generate(b.id, {**b.data["example"]["config"], "source": "value"}, "polars")
 
 
 def test_every_block_example_and_default_names_pass_the_name_check():

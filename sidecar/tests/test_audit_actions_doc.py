@@ -114,3 +114,16 @@ def test_list_calls_and_reads_have_no_line():
     assert not [r for r in rows if r.startswith("list_") and r not in audit_actions.ACTIONS]
     from fabric_desktop import audit
     assert not set(rows) & (audit.READ_ONLY - set(audit_actions.ACTIONS))
+
+
+def test_the_page_is_what_the_generator_writes_now():
+    """Every column, not just the names: a changed description, parameter or started rule shows here."""
+    import contextlib
+    import io
+
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        audit_actions.main()
+    assert out.getvalue() == DOC.read_text(encoding="utf-8"), (
+        "docs/audit-actions.md is out of date; run "
+        "python ../.github/scripts/audit_actions.py > ../docs/audit-actions.md from sidecar/")

@@ -154,7 +154,7 @@ test("the Profile tab reads the run's profile from the warehouse only when it op
   await page().getByRole("tab", { name: /^Profile/ }).click();
   const box = page().locator(".sql-platform-profile");
   // On Snowflake the read is one more SELECT, which can resume the warehouse: it waits for a click that says so.
-  const ask = box.getByRole("button", { name: "Read profile (uses credits)" });
+  const ask = box.getByRole("button", { name: "Read profile", exact: true });
   await ask.waitFor();
   assert.match(await box.textContent(), /runs one more query on ANALYST_WH\. It uses credits, and resumes ANALYST_WH if it's suspended\./);
   assert.strictEqual(calls("platform_sql_profile").length, 0, "nothing read before Read profile");

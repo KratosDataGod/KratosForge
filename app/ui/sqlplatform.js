@@ -312,7 +312,7 @@ function sqlPlatformProfileView(tab, ex) {
     }
     if (q.ask) {
       return [h("p", { id: "sql-profile-ask" }, `Reading the profile runs one more query on ${wh}. It uses credits, and resumes ${wh} if it's suspended.`),
-        h("div", {}, btn("Read profile (uses credits)", null, () => read(true), "tool primary small", { "aria-describedby": "sql-profile-ask" }))];
+        h("div", {}, btn("Read profile", null, () => read(true), "tool primary small", { "aria-describedby": "sql-profile-ask" }))];
     }
     const p = q.data;
     if (!p) return [];

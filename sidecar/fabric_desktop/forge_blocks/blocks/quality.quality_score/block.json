@@ -336,6 +336,30 @@
       }
     },
     {
+      "name": "the stop message gives the minimum when the result is named min_score",
+      "config": {
+        "metrics_1": "p",
+        "min_score": 95,
+        "score_name": "min_score"
+      },
+      "scalars": {
+        "p": {
+          "type": "dict",
+          "value": {
+            "check": "pattern",
+            "rows": 100,
+            "failed": 10,
+            "failed_pct": 10.0,
+            "max_failure_pct": 0,
+            "passed": false
+          }
+        }
+      },
+      "expect": {
+        "raises": "Quality score 90.0 is below 95 (failed: ['pattern'])."
+      }
+    },
+    {
       "name": "refuses an input that isn't a check's metrics",
       "config": {
         "metrics_1": "m"

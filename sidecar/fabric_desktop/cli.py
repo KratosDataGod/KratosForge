@@ -286,6 +286,33 @@ def main(argv: list[str] | None = None) -> None:
                                            "and keep it on this PC; --out also writes it there")
     p.add_argument("--out", help="also write the package to this file, such as one a CI job reads with --package")
     p.add_argument("--project", help="the metadata project's folder (default: the project open in the app)")
+    ci = sub.add_parser("ci", help="a team's CI pipeline: run a project's checks and a deploy plan from files "
+                                   "(nothing signs in or calls Fabric)")
+    ci_sub = ci.add_subparsers(dest="ci_command", required=True)
+    p = ci_sub.add_parser("check", help="run the save gate, the project's tests, governance and a deploy plan; "
+                                        "exit 0 passed, 1 a check failed, 2 couldn't check")
+    p.add_argument("--project", help="a metadata project's folder: runs its save gate and its tests/test_*.py")
+    p.add_argument("--package", help="a policy package file: also runs governance check against it")
+    p.add_argument("--expect-sha256", metavar="HASH",
+                   help="refuse the package unless its SHA-256 is this (default: KRATOSFORGE_POLICY_PACKAGE_SHA256)")
+    p.add_argument("--require-pin", action="store_true",
+                   help="run governance and refuse it when no SHA-256 is given, so a missing CI variable can't pass")
+    p.add_argument("--max-age", type=float, metavar="DAYS", help="refuse a package taken more than this many days ago")
+    p.add_argument("--deploy-env", metavar="ENV",
+                   help="also plan a deploy: apply parameter.yml for this environment (as TEST) to the Fabric Git folder")
+    p.add_argument("--repo", default=".", help="with --deploy-env: the repository's folder (default: this folder)")
+    p.add_argument("--deploy-folder", default="", metavar="PATH",
+                   help="with --deploy-env: the items' folder inside the repository (default: its root)")
+    p.add_argument("--workspace-id", default="", metavar="GUID",
+                   help="with --deploy-env: the target workspace's id, for $workspace.$id and the other-workspace check "
+                        "(a pipeline variable; nothing reads Fabric)")
+    p.add_argument("--workspace-name", default="", metavar="NAME", help="with --deploy-env: for $workspace.$name")
+    p.add_argument("--part", choices=("all", "policy", "code"), default="all",
+                   help="policy: governance and the deploy plan, importing none of the project's Python; code: the "
+                        "save gate and tests, which import it, in a child process. Run each in its own required job "
+                        "(default: both, in that order)")
+    p.add_argument("--report", metavar="FILE", help="also write the JSON report to this file")
+    p.add_argument("--json", action="store_true", help="print the JSON report instead of lines")
     nb = sub.add_parser("nb", help="notebooks: check an .ipynb file on this PC (nothing runs)")
     nb_sub = nb.add_subparsers(dest="nb_command", required=True)
     p = nb_sub.add_parser("validate", help="list what Validate finds, one line per finding as file:line:column: "
@@ -352,6 +379,8 @@ def main(argv: list[str] | None = None) -> None:
         raise SystemExit(_pipeline(args))
     if args.command == "governance":
         raise SystemExit(_governance(args))
+    if args.command == "ci":
+        raise SystemExit(_ci_check(args))
     if args.command == "templates":
         raise SystemExit(_templates(args))
     if args.command == "nb":
@@ -1415,6 +1444,77 @@ def unexcepted_errors(result: dict) -> list[dict]:
     """The Error-severity findings no active exception covers: what fails a CI job."""
     return [f for p in result["policies"] if p["status"] != "excepted" for f in p["findings"]
             if f.get("severity") == "Error" and not f.get("excepted")]
+
+
+def _ci_check(args: argparse.Namespace) -> int:
+    """ci check (PB-145): the checks a pull request gates on, read from files on the runner, as one report.
+    0 every check passed, 1 one failed, 2 one couldn't check (or there was nothing to check)."""
+    from . import ci
+
+    if args.max_age is not None and not 0 <= args.max_age < float("inf"):
+        print("--max-age: a number of days, at least 0")
+        return 2
+    expect = args.expect_sha256 or os.environ.get("KRATOSFORGE_POLICY_PACKAGE_SHA256", "")
+    run_governance = bool(args.package or args.require_pin or expect.strip())
+    if not (args.project or args.deploy_env):
+        print("Nothing to check: give --project (save gate, tests and governance) or --deploy-env (a deploy plan).")
+        return 2
+    if run_governance and not args.project:
+        print("Governance checks a metadata project: give --project too.")
+        return 2
+    policy, code = args.part in ("all", "policy"), args.part in ("all", "code")
+    if args.part == "code" and not args.project:
+        print("--part code runs the project's save gate and tests: give --project.")
+        return 2
+    checks: list[dict[str, Any]] = []
+    folder = ""
+    if args.project:
+        folder = str(Path(args.project).resolve())
+        if not (Path(folder) / "layers.toml").exists():
+            print(f"{folder} isn't a metadata project folder (it has no layers.toml).")
+            return 2
+    if policy:
+        # The policy part imports none of the project's Python: the pull request's code can't reach it.
+        ci.drop_working_folder()
+        if run_governance:
+            try:
+                project = ci.open_project_without_its_code(folder)
+            except Exception as exc:  # noqa: BLE001  # silent-ok: reported as the run's refused check, with the error named
+                checks.append(ci.refused("project", exc))
+            else:
+                checks.append(ci.guarded("governance", lambda: ci.governance(
+                    lambda: _ci_governance(project, args, expect), unexcepted_errors)))
+        if args.deploy_env:
+            checks.append(ci.guarded("deploy_plan", lambda: ci.deploy_plan(
+                Path(args.repo).resolve(), args.deploy_folder, args.deploy_env, args.workspace_id.strip(),
+                args.workspace_name.strip())))
+    if code and folder:
+        # Last, and in a child process: the save gate and the tests import the pull request's code.
+        checks += ci.code_checks(folder)
+    rep = ci.report(checks, folder)
+    print(json.dumps(rep, indent=2, default=str) if args.json else "\n".join(ci.text(rep)))
+    if args.report:
+        try:
+            from . import jsonfile
+
+            jsonfile.write_text(Path(args.report), json.dumps(rep, indent=2, default=str) + "\n", newline="\n")
+        except OSError as exc:  # the pipeline keeps a report it was promised: without it, the run can't pass
+            print(f"--report: couldn't write {args.report} ({exc.strerror or exc}), so the run is refused (exit 2).",
+                  file=sys.stderr)
+            return 2
+    return int(rep["exit_code"])
+
+
+def _ci_governance(project: Any, args: argparse.Namespace, expect: str) -> dict[str, Any]:
+    """governance check from the package, as `governance check` runs it, for ci check's project."""
+    if args.require_pin and not expect.strip():
+        raise LookupError("--require-pin: no SHA-256 to check the package against. Set --expect-sha256 or "
+                          "KRATOSFORGE_POLICY_PACKAGE_SHA256.")
+    service = Service(headless=True)
+    service._project = lambda: project  # type: ignore[method-assign]  # this command's project, not the app's
+    result = service.governance_check_from_package(package=args.package or "", expect_sha256=expect,
+                                                   max_age_days=args.max_age)
+    return dict(result) | {"pinned": bool(expect.strip())}
 
 
 def _governance(args: argparse.Namespace) -> int:

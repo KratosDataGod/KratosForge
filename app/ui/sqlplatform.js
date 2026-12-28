@@ -281,7 +281,7 @@ function sqlPlatformProfileView(tab, ex) {
   // it reads only after Read profile, whose label says so. Databricks reads query history (no compute) at once.
   const snow = ex.platform.platform === "snowflake";
   const wh = ex.platform.warehouse || "the warehouse";
-  const box = h("div", { class: "qprofile sql-platform-profile", tabindex: "-1" });
+  const box = h("div", { class: "qprofile sql-platform-profile", tabindex: "-1", role: "region", "aria-label": "Profile" });
   const redraw = () => box.replaceChildren(...draw().filter(Boolean));
   // Focus moves with what the person clicked (Read profile, Try again): to the box while it reads, so the
   // status is under focus, then to Try again if it failed, or stays on the box with the profile.

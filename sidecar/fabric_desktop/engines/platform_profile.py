@@ -62,6 +62,12 @@ def _json(value: Any) -> dict[str, Any]:
     return parsed if isinstance(parsed, dict) else {}
 
 
+def _sub(parent: dict[str, Any], key: str) -> dict[str, Any]:
+    """``parent[key]`` when it is an object, otherwise an empty one."""
+    value = parent.get(key)
+    return value if isinstance(value, dict) else {}
+
+
 def _num(value: Any) -> float:
     try:
         number = float(value)
@@ -74,7 +80,7 @@ def _snowflake_note(kind: str, stats: dict[str, Any], attrs: dict[str, Any]) -> 
     """(the step's name, with its table, and a short note) from GET_QUERY_OPERATOR_STATS' JSON columns."""
     table = _text(attrs.get("table_name") or "", 200)
     name = f"{kind} {table}".strip()
-    pruning = stats.get("pruning") if isinstance(stats.get("pruning"), dict) else {}
+    pruning = _sub(stats, "pruning")
     scanned, total = _int(pruning.get("partitions_scanned")), _int(pruning.get("partitions_total"))
     if scanned is not None and total:
         pruned = round(100 * (total - scanned) / total)
@@ -110,13 +116,14 @@ def snowflake_profile(connection: dict[str, Any], authorization: Any, query_id: 
     if not rows:
         raise ProfileUnavailable("No profile for this run. Snowflake listed no steps for it: it may have answered "
                                  "from its result cache, so no steps ran on the warehouse.")
-    steps, scanned_bytes, spilled, parts_read, parts_total = [], 0, 0, 0, 0
+    steps: list[dict[str, Any]] = []
+    scanned_bytes, spilled, parts_read, parts_total = 0, 0, 0, 0
     for r in rows[:MAX_STEPS]:
         stats, attrs = _json(r.get("operator_statistics")), _json(r.get("operator_attributes"))
         timing = _json(r.get("execution_time_breakdown"))
-        io = stats.get("io") if isinstance(stats.get("io"), dict) else {}
-        spill = stats.get("spilling") if isinstance(stats.get("spilling"), dict) else {}
-        pruning = stats.get("pruning") if isinstance(stats.get("pruning"), dict) else {}
+        io = _sub(stats, "io")
+        spill = _sub(stats, "spilling")
+        pruning = _sub(stats, "pruning")
         scanned_bytes += _int(io.get("bytes_scanned")) or 0
         spilled += (_int(spill.get("bytes_spilled_local_storage")) or 0) + (_int(spill.get("bytes_spilled_remote_storage")) or 0)
         parts_read += _int(pruning.get("partitions_scanned")) or 0
@@ -164,7 +171,7 @@ def databricks_profile(client: Any, host: str, statement_id: str) -> dict[str, A
     if not found:
         raise ProfileUnavailable("Databricks hasn't listed this query in its history yet. A query that just "
                                  "finished can take a few seconds to show up. Try again.")
-    m = found[0].get("metrics") if isinstance(found[0].get("metrics"), dict) else {}
+    m = _sub(found[0], "metrics")
 
     def ms(key: str) -> float | None:
         value = m.get(key)
@@ -173,7 +180,7 @@ def databricks_profile(client: Any, host: str, statement_id: str) -> dict[str, A
     start = _num(m.get("provisioning_queue_start_timestamp") or m.get("overloading_queue_start_timestamp"))
     compile_start = _num(m.get("query_compilation_start_timestamp"))
     waiting = max(0.0, (compile_start - start) / 1000) if start and compile_start else 0.0
-    tiles = [{"label": "Total", "seconds": ms("total_time_ms")},
+    tiles: list[dict[str, Any]] = [{"label": "Total", "seconds": ms("total_time_ms")},
              {"label": "Waiting for compute", "seconds": waiting},
              {"label": "Optimizing", "seconds": ms("compilation_time_ms")},
              {"label": "Executing", "seconds": ms("execution_time_ms")},
@@ -182,7 +189,7 @@ def databricks_profile(client: Any, host: str, statement_id: str) -> dict[str, A
     files, pruned = _int(m.get("read_files_count")), _int(m.get("pruned_files_count"))
     spill = _int(m.get("spill_to_disk_bytes")) or 0
     photon, task = _num(m.get("photon_total_time_ms")), _num(m.get("task_total_time_ms"))
-    facts = [{"label": "Files read", "text": f"{files:,}" + (f" (pruned {pruned:,})" if pruned else "")} if files is not None else None,
+    facts: list[dict[str, Any] | None] = [{"label": "Files read", "text": f"{files:,}" + (f" (pruned {pruned:,})" if pruned else "")} if files is not None else None,
              {"label": "Spilled to disk", "bytes": spill} if spill else {"label": "Spilled to disk", "text": "None"},
              {"label": "Photon", "text": f"{round(100 * photon / task)}% of task time"} if task else None,
              {"label": "From result cache", "text": "Yes" if m.get("result_from_cache") else "No"}]

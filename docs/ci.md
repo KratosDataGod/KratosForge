@@ -27,7 +27,7 @@ The deploy plan lists the items that would deploy, the order they would go in, w
 
 ## More checks you can add
 
-Other `fabric-desktop` commands check files without signing in, calling Fabric or running anything from the pull request. Add them as steps after `ci check` in the policy job. Each prints `--help`, and each exits 1 when it finds a problem.
+Other `fabric-desktop` commands check files without signing in, calling Fabric or running anything from the pull request. Add them as steps after `ci check` in the policy job. Each takes `--help`, and each exits 1 when it finds a problem.
 
 | Command | Checks | Fails (exit 1) when |
 | --- | --- | --- |
@@ -45,7 +45,7 @@ foreach ($p in (git ls-files -- '*pipeline-content.json')) { fabric-desktop pipe
 exit $failed
 ```
 
-PowerShell passes each file name as one argument, so names with spaces work, and `--` keeps a name that starts with `-` from being read as an option. For governance, use `ci check --require-pin` rather than `governance check` on its own: the pin is what stops a pull request from changing the policy package it is checked against.
+PowerShell passes each file name as one argument, so names with spaces work, and `--` keeps a name that starts with `-` from being read as an option. For governance, use `ci check --require-pin` rather than `governance check` on its own, because the pin is what stops a pull request from changing the policy package it is checked against.
 
 ## Exit codes and the report
 
@@ -89,19 +89,19 @@ fabric-desktop ci check --part code --project project --report kratosforge-code.
 | `items` | The workspace's name and item list | New, already in the workspace, only in the workspace, or not supported | Viewer |
 | `definitions` | Also each matching item's definition | New, Changed (with the changed files' names), Same, only in the workspace, or not compared | Contributor, because Fabric's [Get Item Definition](https://learn.microsoft.com/rest/api/fabric/core/items/get-item-definition) needs write permission on the item |
 
-Once the workspace is read, the checks that needed it are real checks: an id that is neither in the source nor in the workspace fails the plan. `definitions` also gives the plan a fingerprint of what it read. The report lists the names of changed files but never their content, so nothing from the workspace reaches the CI log. An item only in the workspace stays as it is. A deploy never removes it.
+Once the workspace is read, the checks that needed it are real checks, so an ID that is in neither the source nor the workspace fails the plan. `definitions` also gives the plan a fingerprint of what it read. The report lists the names of changed files but never their content, so nothing from the workspace reaches the CI log. An item only in the workspace stays as it is. A deploy never removes it.
 
-**How it signs in.** The token comes from the Azure CLI that the job has already signed in as your pipeline's identity: an app registration or user-assigned managed identity your organization owns, with a federated credential and no secret. KratosForge registers no app and keeps no secret. It asks `az` for a Fabric token once, keeps it in memory for that run, and never writes or prints it. If Fabric refuses the token, it asks for one new token.
+**How it signs in.** The token comes from the Azure CLI that the job has already signed in as your pipeline's identity. That's an app registration or user-assigned managed identity your organization owns, with a federated credential and no secret. KratosForge registers no app and keeps no secret. It asks `az` for a Fabric token once, keeps it in memory for that run, and never writes or prints it. If Fabric refuses the token, it asks for one new token.
 
 **It only reads.** The Fabric client it uses sends GET requests and POST to an item's getDefinition, with no body. It refuses anything else before the request leaves the runner, so a write can't happen even through a bug.
 
 To set it up:
 
-1. **Make the identity.** Create an app registration or user-assigned managed identity in your tenant. Give it a federated credential for the pipeline: in GitHub, for the repository's `kratosforge-compare` environment. In Azure DevOps, create an Azure Resource Manager service connection that uses workload identity federation. Fabric's tenant setting **Service principals can use Fabric APIs** must allow it.
+1. **Make the identity.** Create an app registration or user-assigned managed identity in your tenant. In GitHub, give it a federated credential for the repository's `kratosforge-compare` environment. In Azure DevOps, create an Azure Resource Manager service connection that uses workload identity federation. Fabric's tenant setting **Service principals can use Fabric APIs** must allow it.
 2. **Give it a role on the Test workspace only:** Viewer for `items`, Contributor for `definitions`. Never give it a role on Prod.
 3. **Copy an example:** [GitHub Actions](https://github.com/KratosDataGod/KratosForge/blob/main/examples/ci/github-actions-compare.yml) or [Azure DevOps](https://github.com/KratosDataGod/KratosForge/blob/main/examples/ci/azure-pipelines-compare.yml). The GitHub example signs the Azure CLI in with the job's own OpenID Connect token (no third-party sign-in action) and signs it out at the end. The Azure DevOps example runs the command inside an `AzureCLI@2` task with `addSpnToEnvironment: false`.
 4. **Gate the identity, not just the file.** A pull request can change the workflow file, so protect the identity where a pull request can't reach. In GitHub, add required reviewers to the `kratosforge-compare` environment, so GitHub issues the identity's token only after someone approves the run. In Azure DevOps, add an Approvals check to the service connection. Forks never get the token. A pull request's run uses the pull request's own copy of the pipeline file, so approvers should reject the run when the pull request changes anything under `.github/workflows` or the pipeline's YAML.
-5. **Keep the report where the workspace's readers are.** The report lists the workspace's item names and ids. Anyone who can read the repository can download a kept report, so in a public repository delete the example's "Keep the report" step or use a private repository. The GitHub example keeps it for 7 days.
+5. **Keep the report where the workspace's readers are.** The report lists the workspace's item names and IDs. Anyone who can read the repository can download a kept report, so in a public repository delete the example's "Keep the report" step or use a private repository. The GitHub example keeps it for 7 days.
 
 This hasn't been tried on a live tenant yet, so it is Preview. It is an option of the pipeline command, with no screen in the app.
 

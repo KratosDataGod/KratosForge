@@ -129,7 +129,7 @@ For a workspace on the list:
 | Run in Fabric, Fabric schedules and Publish, since the work runs in Fabric | Table previews and profiles, which show the columns this PC already knew and no rows |
 | | Local SQL over its tables, Side by side, Prove's run on this PC, the metadata framework's runs on this PC and the agent's, Estate X-ray's table reads, and reading its files |
 
-Writing files into the workspace from the PC isn't refused, because Run in Fabric uploads the code it runs there and replaces it on the next run, and a write carries nothing from the workspace onto the PC. For a workspace on the list, a Run in Fabric run's status shows here and its results file stays in Fabric.
+Writing files from the PC into the workspace isn't refused. Run in Fabric uploads the code it runs there and replaces it on the next run, and a write carries nothing from the workspace onto the PC. For a workspace on the list, Run in Fabric shows each run's status here, and its results file stays in Fabric.
 
 Each refusal is recorded in the audit trail as `keep_in_fabric_refused`, with the workspace ID and what was refused, never data, at most once a minute for the same workspace and action.
 

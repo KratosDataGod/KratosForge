@@ -124,15 +124,6 @@
       "note": "Granted 2026-12-27. WR-1240 is the licence issuer hosting note (docs/product/commercial/issuer-hosting.md). WR-1241 is the Paddle issuer adapter behind the billing boundary (sandbox only)."
     },
     {
-      "key": "commercial-2",
-      "name": "Commercialization: licence issuing and checkout",
-      "thread": "Build KratosForge commercialization foundation",
-      "workstream": "platform",
-      "blocks": [{"first": "WR-1240", "last": "WR-1249"}],
-      "next": "WR-1241",
-      "note": "Granted 2026-12-27. WR-1240 is the licence issuer hosting note (docs/product/commercial/issuer-hosting.md). WR-1241 is the Paddle issuer adapter behind the billing boundary (sandbox only)."
-    },
-    {
       "key": "pc-live-test",
       "name": "PC live test",
       "thread": "PC live test on kf_tenant_test",

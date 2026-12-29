@@ -125,7 +125,7 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 
 | Function | Status | Note |
 | --- | --- | --- |
-| `CAST` | Runs | 95 value checks |
+| `CAST` | Runs | 101 value checks |
 | `CONVERT` | Runs | 42 value checks |
 | `PARSE` | Runs | 1 value check |
 | `TRY_CAST` | Runs | 8 value checks |
@@ -151,7 +151,7 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | `APPROX_COUNT_DISTINCT` | Runs |  | 5 value checks |
 | `APPROX_PERCENTILE_CONT` | Refused | `SELECT APPROX_PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY a) FROM dbo.t` | APPROX_PERCENTILE_CONT isn't mapped yet. |
 | `APPROX_PERCENTILE_DISC` | Refused | `SELECT APPROX_PERCENTILE_DISC(0.5) WITHIN GROUP (ORDER BY a) FROM dbo.t` | APPROX_PERCENTILE_DISC isn't mapped yet. |
-| `AVG` | Runs |  | 1 value check |
+| `AVG` | Runs |  | 3 value checks |
 | `CHECKSUM_AGG` | Refused | `SELECT CHECKSUM_AGG(a) FROM dbo.t` | CHECKSUM_AGG isn't mapped yet. |
 | `COUNT` | Runs |  | 25 value checks |
 | `COUNT_BIG` | Runs |  | 5 value checks |
@@ -227,7 +227,7 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | `GROUP BY ROLLUP` | Runs |  | 6 value checks |
 | `GROUP BY CUBE` | Runs |  | 6 value checks |
 | `GROUPING SETS` | Runs |  | 1 value check |
-| `UNION, EXCEPT, INTERSECT` | Runs |  | 9 value checks |
+| `UNION, EXCEPT, INTERSECT` | Runs |  | 10 value checks |
 | `AT TIME ZONE` | Runs |  | 1 value check |
 | `QUALIFY` | Runs |  | 1 value check |
 | `SELECT ... INTO` | Runs |  | 7 value checks |

@@ -1534,9 +1534,14 @@ def _from_json_value(v: str, dtype: exp.DataType, depth: int) -> str:
         return (f"CASE WHEN json_type({v}) = 'VARCHAR' THEN TRY_CAST(({v}) ->> '$' AS TIMESTAMPTZ) "
                 f"WHEN json_type({v}) IN ('BIGINT', 'UBIGINT') THEN TRY(TO_TIMESTAMP(({v})::VARCHAR::BIGINT)) END")
     if t == _T.ARRAY and len(dtype.expressions) == 1:
-        element = f"fj_e{depth}"
-        inner = _from_json_value(element, dtype.expressions[0], depth + 1)
-        return f"CASE WHEN json_type({v}) = 'ARRAY' THEN LIST_TRANSFORM(CAST({v} AS JSON[]), {element} -> {inner}) END"
+        # An element that fails to read makes the whole array NULL, as Spark's reader does (WR-1215): [1, {"a": 3}]
+        # as ARRAY<INT> is NULL, not [1, NULL]. The same form as _spark_json_value's.
+        e, x, items = f"fj_e{depth}", f"fj_x{depth}", f"fj_l{depth}"
+        inner = _from_json_value(e, dtype.expressions[0], depth + 1)
+        read = f"LIST_TRANSFORM(CAST({v} AS JSON[]), {e} -> {{'j': {e}, 'v': {inner}}})"
+        return (f"CASE WHEN json_type({v}) = 'ARRAY' THEN (LIST_TRANSFORM([{read}], {items} -> CASE WHEN "
+                f"LIST_BOOL_OR(LIST_TRANSFORM({items}, {x} -> {_failed(f'{x}.j', f'{x}.v')})) THEN NULL "
+                f"ELSE LIST_TRANSFORM({items}, {x} -> {x}.v) END))[1] END")
     if t == _T.STRUCT:
         return f"CASE WHEN json_type({v}) = 'OBJECT' THEN {_from_json_struct(v, dtype, depth)} END"
     raise ValueError(f"from_json can't read a {dtype.sql('databricks')} field on this PC, so nothing ran. "
@@ -1656,8 +1661,9 @@ def _from_json_template(schema: exp.Expression) -> str:
     else:
         raise ValueError(f"from_json reads a STRUCT or ARRAY schema on this PC, not {dtype.sql('databricks')}, "
                          "so nothing ran.")
-    return ("(LIST_TRANSFORM([CAST(fj_arg0 AS VARCHAR)], fj_t -> CASE WHEN fj_t IS NULL OR TRIM(fj_t) = '' THEN NULL "
-            f"ELSE (LIST_TRANSFORM([TRY_CAST(fj_t AS JSON)], fj_j -> {body}))[1] END))[1]")
+    # cast to the schema's type, so what reads it (to_json, WR-1214) can tell its type through the error() branches
+    return ("CAST((LIST_TRANSFORM([CAST(fj_arg0 AS VARCHAR)], fj_t -> CASE WHEN fj_t IS NULL OR TRIM(fj_t) = '' THEN NULL "
+            f"ELSE (LIST_TRANSFORM([TRY_CAST(fj_t AS JSON)], fj_j -> {body}))[1] END))[1] AS {duckdb_sql(dtype)})")
 
 
 # Spark 3.5's from_json (JsonToStructs over JacksonParser and FailureSafeParser), for spark.sql and %%sql

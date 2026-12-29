@@ -56,13 +56,7 @@ registerShortcuts("Notebook", [
 
 ## Preview features
 
-A feature that hasn't been tried on a real Fabric tenant is in preview:
-
-1. Add it to `PREVIEW_FEATURES` in `features.js`.
-2. Wrap its tab or button: `preview("cost", button)`. It gets a Preview tag, or disappears when someone turns preview features off in Settings.
-3. Mark its commands `preview: true`.
-
-A core step that can't disappear (promote, say) uses `previewMarked("promote", button)` instead: it always shows, always with the Preview tag, even when preview features are turned off. Add its id to `PREVIEW_ALWAYS_SHOWN` too, so Settings says it stays.
+Nothing is marked Preview: Chris moved every feature out of Preview on 2026-12-28 (WR-1375). No tag shows, and Settings has no switch to hide features. `PREVIEW_FEATURES` in `features.js` keeps the features that carried the tag, because an organization's policy (`show_preview` set to `false`) can still turn them off: `preview("cost", button)` hides a listed feature then, and a core step that must not disappear (promote, say) uses `previewMarked("promote", button)`, which never hides, with its id in `PREVIEW_ALWAYS_SHOWN`. Until Chris decides otherwise, a new feature isn't added to the list and gets no Preview mark.
 
 When it has been tried on a tenant, remove it from `PREVIEW_FEATURES`. The tag goes away everywhere at once.
 
@@ -85,13 +79,12 @@ body.replaceChildren(withHowItWorks(content, howItWorks("platform.overview", {
 - With **Beside the page**, it sits on the right, and moves under the content in a narrow window.
 - **On request** is the default for **Settings > Appearance > Layout > Explanations**: the panel leaves the page and opens as a drawer from the title bar's info button. That works for any panel made with `howItWorks`, so don't build a page's own toggle for it. A panel inside a Home card, a notebook side pane or query results starts folded to its title where it is, and a dialog's panel opens unfolded every time (showDialog), because it says what the dialog's button changes.
 - Write a page's one-line explanation of what it is for with `pageIntro(...)`, not a plain `p.sub`. On request it folds into the same drawer above the panel; a page with no panel gets an "About this page" drawer, and its Learn more link moves there. Keep facts and warnings (counts, a missing setup step) as plain `.sub` so they stay on the page.
-- Mark Preview features with `previewTag()` (or `preview`/`previewMarked`), never a tag of your own, so **Preview marks: Quiet dots** turns them into dots. A tag that's a direct child of an `h1` stays a full tag.
 
 ## Pop-out windows
 
 A section people watch while they work elsewhere (a run list, a monitoring hub) can open in a window of its own, to keep on another screen. Monitor's runs list and Fabric hub are the first ([user guide](user-guide.md#pop-out-windows-preview)); a new one uses the same pattern, in the same words:
 
-- **Pop out** (`popOutButton(section, label)`, icon `open`, Preview) is the page's button, top right, named for what it pops out (**Pop out runs**, **Pop out hub**). It shows only in the main window.
+- **Pop out** (`popOutButton(section, label)`, icon `open`) is the page's button, top right, named for what it pops out (**Pop out runs**, **Pop out hub**). It shows only in the main window.
 - While the section is out, the main window keeps a band in its place (`poppedOutBand`): the section's title, "In a window of its own", **Show window** and **Dock back**. The rest of the page takes the room.
 - The window shows only that section: no rail, no search, no bell. Its top bar has **Keep on top** and **Dock back**, plus Back and Forward when the section opens other pages. Closing the window docks it back.
 - A pop-out window starts nothing: no component check, no update, no splash, and it never changes the page the main window reopens on. A list in it refreshes itself in place, keeping the scroll position, and never while a dialog is open or the window is minimized.

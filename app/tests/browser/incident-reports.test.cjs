@@ -142,9 +142,9 @@ test("Reports sits beside Board, tagged Preview, and opens on the SLA report for
   const labels = await views.getByRole("button").allInnerTexts();
   assert.strictEqual(labels.length, 2);
   assert.strictEqual(labels[0], "Board");
-  assert.match(labels[1], /^Reports\s*Preview$/);
+  assert.match(labels[1], /^Reports$/);
   assert.strictEqual(await views.getByRole("button", { name: "Board" }).getAttribute("aria-pressed"), "true");
-  assert.strictEqual(await views.locator(".preview-tag").count(), 1, "Reports carries the app's Preview tag");
+  assert.strictEqual(await views.locator(".preview-tag").count(), 0, "Reports carries no Preview tag (WR-1375)");
   const from = measures().length;
   await views.getByRole("button", { name: /^Reports/ }).click();
   await drawn(from);

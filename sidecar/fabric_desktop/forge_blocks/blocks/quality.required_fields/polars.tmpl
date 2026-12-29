@@ -1,0 +1,36 @@
+import polars as pl
+
+required = {{columns|py}}
+max_failure_pct = {{max_failure_pct|num}}
+
+
+def is_missing(name):
+    """True where the column has no value."""
+    value = pl.col(name)
+{% if blank_is_missing %}    if {{source|py_ident}}.schema[name] == pl.String:
+        return value.is_null() | (value.str.strip_chars(" \t\r\n") == "")
+{% endif %}    return value.is_null()
+
+
+# One text column listing the required columns each row is missing ("" when none).
+checked = {{source|py_ident}}.with_columns(
+    pl.concat_str([pl.when(is_missing(c)).then(pl.lit(c)) for c in required], separator=", ", ignore_nulls=True)
+    .alias("_missing")
+)
+{{valid_name|py_ident}} = checked.filter(pl.col("_missing") == "").drop("_missing")
+{{rejected_name|py_ident}} = checked.filter(pl.col("_missing") != "").with_columns(
+    (pl.lit("missing: ") + pl.col("_missing")).alias("_reject_reason")
+).drop("_missing")
+
+rows = checked.height
+failed = {{rejected_name|py_ident}}.height
+failed_pct = round(100 * failed / rows, 4) if rows else 0.0
+{{metrics_name|py_ident}} = {"check": "required_fields", "rows": rows, "failed": failed, "failed_pct": failed_pct,
+    "max_failure_pct": max_failure_pct, "passed": failed_pct <= max_failure_pct}
+print({{metrics_name|py_ident}})
+if not {{metrics_name|py_ident}}["passed"]:
+    message = (f"Required fields check failed: {failed} of {rows} rows ({failed_pct}%) are missing a value "
+               f"in {required}; {max_failure_pct}% allowed.")
+{% if severity == "error" %}    raise ValueError(message)
+{% else %}    print("Warning:", message)
+{% endif %}

@@ -1,0 +1,109 @@
+# Using Forge Blocks
+
+A Forge Block is a reusable engineering step, such as "check required fields" or "generate a hash key",
+that you configure and KratosForge turns into ordinary notebook code. The code is yours: read it, change
+it, run it in KratosForge, in a plain Python process, in Microsoft Fabric, Databricks or Snowflake, wherever
+its engine runs.
+No KratosForge package is needed to run it.
+
+Forge Blocks are in **Preview**. Use them in a notebook (Explorer > **Blocks**), on the **Library** page
+(Ctrl+K, "Forge Blocks library") or from the command line. Nothing here reaches Fabric or Databricks.
+
+## In a notebook
+
+Open the Explorer's **Blocks** tab, search or pick a category, and choose a block. The pane on the right
+shows its settings, where it has really been run (This PC, Fabric, Databricks), and the exact code it
+writes for the engine you pick. A setting that doesn't check out is named under the form, and no code is
+shown until it does. **Insert cells** adds a Markdown cell and a code cell below the selected cell. Nothing
+runs until you run it. **Save to my library** keeps the block and its settings in My library or in a
+project library.
+
+## The Library page
+
+**My library** is on this PC. Each repository opened in Source control has a tab for its project library.
+**Standard blocks** lists every block with where it has run. A saved block shows **Up to date**,
+**Update available** (your copy never changes on its own) or **Customized**. Anything imported, or in a
+project library, shows **read before running**, and **Insert** shows its code before adding it.
+
+## From an Academy exercise
+
+On the Academy page, a DuckDB SQL exercise has **Open in notebook**. The new notebook has three cells: the task (with what Check my work proves and doesn't), the exercise's sample data, and an `answer` cell holding the starter SQL as text. The **Exercise** pane's **Check my work** reads the text in `answer` (it doesn't run the notebook) and grades it with the exercise's own checks on a fresh copy of the data, so a pass counts in your Academy progress. **Save to my library** turns on after a pass. **Before you deploy** says Checked for this PC only after a pass, and Not run yet for Fabric and Databricks, because nothing in the pane runs in the cloud.
+
+## The first blocks
+
+| Block | What it does |
+| --- | --- |
+| `quality.required_fields` | Moves rows missing a required value to a rejected table with the reason; stops when too many fail |
+| `quality.accepted_values` | Checks a column only holds values from your list |
+| `quality.unique_key` | Checks a key is unique, and rejects every row of a repeated key |
+| `cleansing.deduplicate` | Keeps the latest (or earliest) row per key, and stops on ties by default |
+| `cleansing.standardize_text` | Trims, collapses spaces, changes case, blank to missing |
+| `keys.hash_key` | A SHA-256 hash key from one or more columns, the same on every engine |
+| `incremental.watermark_filter` | Only rows changed since the last watermark, and proposes the next one without saving it |
+| `operations.row_count_reconcile` | Compares rows read with rows written plus rejected |
+| `quality.totals_reconcile` | Compares totals of number columns between source and target, per group if you like, within a tolerance |
+| `quality.profile` | One row per column with rows, missing, distinct, and min, max and mean for numbers |
+| `modeling.bridge_table` | A bridge table for many-to-many links, with a stable group key and equal weights |
+| `modeling.periodic_snapshot` | One row per entity per month or day with the change and closing balance, quiet periods included |
+
+Each block has Polars, DuckDB and PySpark versions.
+
+## From the command line
+
+```
+fabric-desktop blocks list                               # every block and where it is verified
+fabric-desktop blocks list --search duplicate
+fabric-desktop blocks show quality.required_fields       # parameters, outputs, limits, compatibility
+fabric-desktop blocks matrix                             # each block on This PC, Fabric, Databricks, Snowflake
+fabric-desktop blocks generate quality.required_fields --engine polars \
+    --config '{"source": "customers", "columns": ["customer_id", "email"], "max_failure_pct": 5}'
+fabric-desktop blocks verify quality.required_fields     # run its tests on this PC
+fabric-desktop blocks save keys.hash_key --engine duckdb --config '{"columns": ["customer_id"]}' \
+    --name "Customer hash key" --folder path/to/repo/forge-library
+fabric-desktop blocks library path/to/repo/forge-library
+```
+
+`--config` takes JSON, or `@file.json`. A configuration with any problem writes no code and lists every
+problem. The first line of generated code is a comment naming the block, version, engine and settings,
+so the block can be reopened later; delete it if you don't want that link.
+
+## What "verified" means
+
+Each block shows a status per place it can run:
+
+- **verified**: its tests ran green there and the run is recorded (Polars and DuckDB on this PC are checked
+  on every change; Apache Spark 4.1 was run on a PC with Spark installed).
+- **partial**: a recorded run passed there with a stated difference, such as a time zone setting. Until a run is
+  recorded, the place stays unverified, and its note says what difference to expect.
+- **unverified**: expected to run, not yet run there. Fabric, Databricks and Snowflake are unverified until a
+  live test run is recorded.
+- **unsupported**: known not to work there.
+
+## Where each block runs
+
+KratosForge helps you build, test and run a step on your PC, and carry the same code to the platform your team
+uses. `fabric-desktop blocks matrix` shows every block on four platforms, and `blocks matrix BLOCK` lists
+each runtime with its note.
+
+| Platform | Polars or DuckDB code | PySpark code |
+| --- | --- | --- |
+| This PC | Runs in KratosForge or any Python | Runs where Apache Spark is installed |
+| Microsoft Fabric | Fabric Python notebook | Fabric Spark (Runtime 2.0) |
+| Databricks | Python notebook, after `%pip install` of the engine | Classic or serverless compute |
+| Snowflake | Snowflake Notebook on Container Runtime, after `pip install` of the engine (an admin attaches an external access integration so the notebook can reach the package index) | Snowpark Connect for Apache Spark (check its list of supported PySpark APIs) |
+
+A platform's status is the best status of its runtimes, and each engine's status is listed beside it. A
+runtime a block doesn't name is still shown, as unverified, so no platform is left blank. Nothing in the
+matrix claims a cloud run that hasn't been recorded.
+
+## Libraries
+
+A library is a folder of asset files. Your personal library is on this PC and works offline. A project
+library is a `forge-library` folder in a Git repository, shared by committing it. Saving never replaces
+another asset, and saving an asset someone else changed since you opened it is refused. Each save keeps the
+previous 20 versions. When a standard block gets a new version, your saved copy doesn't change. It shows
+that an update is available, and whether you customized the code.
+
+Assets imported from a file, and every asset in a project library, are shown as untrusted, because anyone
+who can change the folder can change them. Read their code before you run it, as you would any code someone
+sends you. A file that can't be read is listed as damaged, and the rest of the library still works.

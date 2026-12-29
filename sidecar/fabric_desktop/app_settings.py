@@ -19,7 +19,9 @@ Keys:
     client_id        the Microsoft Entra app (client) ID the app signs in with; only for an
                      organization that wants its own app registration
     channel          "stable" (default) or "preview": which release the app updates to
-    show_preview     true to show features still in preview (default true)
+    show_preview     false turns off the features that were in Preview until 2026-12-28 (default true).
+                     Nothing is in Preview since WR-1375: Settings no longer offers it, and the app puts a
+                     person's own false back to true, so in practice only the organization's policy sets it
     forge_animations  the first motion switch, kept so older settings and policy files still work:
                      false means motion_level 0 unless motion_level itself is set
     motion_level     experience mode (docs/forge-animations.md): 0 Professional, 1 Subtle (functional
@@ -31,8 +33,8 @@ Keys:
     ui_explanations  "on_request" (default): each page's How this works panel and its one-line
                      explanation open from the title bar's info button; "beside": they show on the
                      page (Settings > Appearance > Layout)
-    ui_preview_marks  "tags" (default): Preview features carry a Preview tag; "dots": a small dot,
-                     with the tag kept on page titles
+    ui_preview_marks  "tags" (default) or "dots": how Preview features were marked. Nothing is in
+                     Preview since WR-1375, so Settings no longer shows it and it changes nothing
     ui_density       "comfortable" (default) or "compact": spacing in tables, lists and toolbars
     ui_skin          the platform skin's id (skins.py): "kratosforge" (default) or another built-in or
                      saved skin. A skin is appearance and page arrangement only

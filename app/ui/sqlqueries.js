@@ -16,14 +16,17 @@ function sqlQueriesFor(ref, queries) {
 
 const sqlQueries = { state: "idle", queries: [], places: [{ id: "mine", label: "My queries" }], notes: [], error: "" };
 
+// Reads can overlap (a Save and a Save as new close together). Only the newest read's answer is kept: an
+// older one that answers last was read before the newer save, so its list would drop that query.
+let sqlQueriesRead = null;
 async function sqlLoadQueries() {
   sqlQueries.state = "loading";
-  try {
-    const r = await rpc("sql_queries_list");
-    Object.assign(sqlQueries, { state: "done", queries: r.queries, places: r.places, notes: r.notes || [], error: "" });
-  } catch (err) {
-    Object.assign(sqlQueries, { state: "failed", error: String(err).replace(/^Error: /, "") });
-  }
+  let read = sqlQueriesRead = rpc("sql_queries_list").then(
+    (r) => ({ state: "done", queries: r.queries, places: r.places, notes: r.notes || [], error: "" }),
+    (err) => ({ state: "failed", error: String(err).replace(/^Error: /, "") }));
+  let out = await read;
+  while (read !== sqlQueriesRead) out = await (read = sqlQueriesRead);  // a newer read was asked for: wait for its answer
+  Object.assign(sqlQueries, out);
 }
 
 // The Queries tab. actions.open(q) opens a saved query.

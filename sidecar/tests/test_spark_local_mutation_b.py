@@ -206,4 +206,4 @@ def test_parquet_files_with_different_columns_are_read_by_the_first_ones_unless_
 def test_maintenance_with_preview_features_off_names_the_statement(monkeypatch):
     monkeypatch.setattr(lakehouse, "_setting", lambda key, default: False if key == "show_preview" else default)
     assert sl.sql_refusal("\n  optimize sales") == (
-        "blocked", "runs OPTIMIZE, which this PC runs only with Preview features on")
+        "blocked", "runs OPTIMIZE, which your organization's policy turns off on this PC")

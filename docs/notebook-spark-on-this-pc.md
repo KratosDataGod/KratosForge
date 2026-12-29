@@ -67,6 +67,21 @@ gives on this PC. A window or aggregate argument that a function reads more than
 `width_bucket`) is written out at each place, so nesting such calls a few levels deep stops by name. Add the
 inner column first with `withColumn`, then pass its name.
 
+`from_json`, `schema_of_json`, `from_csv` and `schema_of_csv` run the same way (WR-1052). A schema can be a
+`DataType` such as `StructType`, DDL text such as `'a INT, b STRING'`, or a Column (`from_csv` takes no
+`DataType`, as in PySpark, so write its schema as DDL text). Options are a dict, as in
+PySpark: `from_json` takes the options its SQL function takes, and `from_csv` reads `sep` (or `delimiter`, one
+character) and mode `PERMISSIVE`. It stops on any other `from_csv` option by name, in SQL too. `schema_of_csv`
+stops, since this PC doesn't infer a CSV schema the way Spark does, so write the schema out for `from_csv`.
+
+The higher-order functions take a Python lambda, as in PySpark (WR-1053): `transform` (with the element's
+0-based position as an optional second argument), `filter`, `exists`, `forall`, `aggregate` and `reduce` (with
+an optional finish function), `zip_with`, `transform_keys`, `transform_values`, `map_filter`, `map_zip_with`, and
+`array_sort` with a comparator. The lambda is built from Column methods and `F` functions, and it can use other
+columns of the row. A struct field read in the lambda (`lambda r: r.price`) gives Spark's values, but its column
+name shows the field as `[price]`, where Spark writes `.price`. Give the column a name with `.alias(...)` if
+that matters.
+
 ## DataFrame methods
 
 `freqItems` (and `df.stat.freqItems`) lists, for each column, the values in at least `support` of the

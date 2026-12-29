@@ -1,0 +1,73 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E55",
+  "version": 1,
+  "status": "draft",
+  "title": "Aggregate table at month and store grain",
+  "objectives": [
+    "2.2.5"
+  ],
+  "objective_text": "Build an aggregate table at month and store grain with sales, distinct orders and average order value, computing the average from the totals and keeping months of different years apart.",
+  "scenario": "The monthly store dashboard scans every sales line on each refresh. An aggregate table at month and store grain would answer it directly, but last year's attempt mixed January 2025 with January 2026 and averaged averages.",
+  "prerequisites": [],
+  "minutes": 20,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "duckdb_lab",
+  "engine_label": "DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "starter.sql",
+  "verifies": [
+    "Your SQL ran on this PC with DuckDB; the aggregate table has one row per month and store with the right sums, order counts and averages."
+  ],
+  "does_not_verify": [
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ.",
+    "Keeping the aggregate in step with new sales, which a load process or a materialized view handles."
+  ],
+  "datasets": [],
+  "expected": {
+    "tables": {
+      "agg_sales_month_store": {
+        "unique": [
+          "month_start",
+          "store_id"
+        ]
+      }
+    },
+    "result": "The aggregate table, by month and store."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "ordered": true,
+      "pass": "Sales, orders and average order value are right for every month and store.",
+      "fail": "Check January 2025 for store 1 (two orders, three lines) and that January 2026 is a separate row."
+    },
+    {
+      "kind": "table_shape",
+      "table": "agg_sales_month_store",
+      "columns": {
+        "month_start": "DATE"
+      },
+      "unique": [
+        "month_start",
+        "store_id"
+      ],
+      "pass": "One row per month and store.",
+      "fail": "agg_sales_month_store isn't at month and store grain."
+    }
+  ],
+  "hints": [
+    "date_trunc('month', sale_date) cast to DATE keeps the year; month(sale_date) doesn't.",
+    "count(DISTINCT order_id) counts orders; count(*) counts lines.",
+    "Divide the month's sales by its orders; avg(amount) averages lines."
+  ],
+  "explanation": "Grouping by the first day of the month keeps January 2025 and January 2026 apart. Order 1 has two lines, so store 1 had two orders in January 2025, not three, and its average order value is $30.00, not the $20.00 line average. Storing the sum and the count lets any coarser rollup recompute the average correctly.",
+  "remediation": [
+    "https://learn.microsoft.com/sql/t-sql/queries/select-group-by-transact-sql",
+    "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area"
+  ],
+  "reset": "Reset drops agg_sales_month_store and restores fact_sales.",
+  "parity": null
+}

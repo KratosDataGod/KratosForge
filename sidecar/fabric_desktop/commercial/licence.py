@@ -1,8 +1,8 @@
 """A licence's state at a moment (WR-901): what it is, not where it came from.
 
-Phase 1 reads no licence files and verifies no signatures: that is Phase 3, behind the product owner's
-approval and a Security read, and will use an established signature scheme (never a custom one). Here a
-``Licence`` is built from plain values, for simulation and tests, and ``state`` answers:
+This module reads no files and verifies no signatures. A ``Licence`` comes from plain values (simulation
+and tests) or from a signed licence document that ``licence_file.verify`` has checked (WR-913, Ed25519),
+and ``state`` answers:
 
     none      no licence: the Community edition
     active    within its term

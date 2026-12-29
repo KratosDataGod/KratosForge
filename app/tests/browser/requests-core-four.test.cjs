@@ -112,13 +112,13 @@ test("approving a domain says it is created in Fabric as you, or in the platform
   assert.ok(!decided.some((p) => p.id === "r5" || p.id === "r6"));
 });
 
-test("New request picks the kind, tags the new ones Preview and keeps the older four", { skip }, async () => {
+test("New request picks the kind, with no Preview tag (WR-1375), and keeps the older four", { skip }, async () => {
   await page().click('button:text-is("New request")');
   await page().waitForSelector('[role=dialog] >> text="A new workspace"');
   const kinds = await page().$$eval(".req-kind", (bs) => bs.map((b) => b.textContent));
-  assert.deepStrictEqual(kinds.map((k) => k.split(" Preview")[0].trim()),
+  assert.deepStrictEqual(await page().$$eval(".req-kind b", (bs) => bs.map((b) => b.textContent.trim())),
     ["A new workspace", "Access to a workspace", "A domain", "An exception to a policy", "Data from another team"]);
-  assert.ok(kinds.every((k) => k.includes("Preview")));
+  assert.ok(kinds.every((k) => !k.includes("Preview")), "no Preview tag (WR-1375)");
   const also = await page().textContent(".req-dialog .row");
   for (const k of ["Key table", "Source", "Product access", "Shortcut"]) assert.ok(also.includes(k), k);
 });

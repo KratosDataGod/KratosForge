@@ -205,6 +205,13 @@ aren't recorded.
 | `fabricapps_login` | fabricapps | folder |  |
 | `fabricapps_trust` | fabricapps | folder |  |
 | `fabricapps_undo_change` | fabricapps | folder |  |
+| `forge_lesson_check` | forge_blocks | notebook, sources |  |
+| `forge_lesson_open` | forge_blocks | pack_id, exercise_id |  |
+| `forge_library_copy` | forge_blocks | place, asset_id, to_place, name |  |
+| `forge_library_favorite` | forge_blocks | place, asset_id, favorite |  |
+| `forge_library_import` | forge_blocks | place, text (given) |  |
+| `forge_library_save_block` | forge_blocks | place, block, config, engine, name, lesson |  |
+| `forge_library_save_cells` | forge_blocks | place, name, cells (given), lesson, description (given) |  |
 | `git_abort_merge` | git | repo, confirm | When aimed at Prod or given a go-ahead |
 | `git_add_remote` | git | repo, url, name |  |
 | `git_apply_hunk` | git | repo, path, hunk, action, confirm | When aimed at Prod or given a go-ahead |

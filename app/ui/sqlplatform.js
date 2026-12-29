@@ -68,7 +68,7 @@ async function sqlRunsOnMenu(anchor, ref) {
   for (const kind of Object.keys(SQL_PLATFORMS)) {
     const mine = conns.filter((c) => c.kind === kind);
     if (!mine.length) continue;
-    items.push({ info: `${SQL_PLATFORMS[kind].name} (Preview)` });
+    items.push({ info: SQL_PLATFORMS[kind].name });
     for (const c of mine) {
       items.push({ label: `${c.name} · ${c.where}${c.role ? ` · ${c.role}` : ""}${sqlRefKey(c) === sqlRefKey(ref) ? " (open)" : ""}`,
         action: () => openSqlQuery(c) });

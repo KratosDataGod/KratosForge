@@ -100,8 +100,8 @@ test("Runs on lists this page's lakehouse and each platform connection with a wa
   const menu = page().locator("#menu");
   await menu.waitFor();
   const text = (await menu.locator(".info, [role=menuitem]").allTextContents()).map((t) => t.trim());
-  assert.deepStrictEqual(text, ["This PC", "Sales_LH · Fabric lakehouse, runs on this PC", "Databricks (Preview)", "Analytics · adb-dev.azuredatabricks.net",
-    "Snowflake (Preview)", "ANALYST_WH · acme-dev · ANALYST", "Add a connection in Settings > Connections"], "a connection without a warehouse isn't offered");
+  assert.deepStrictEqual(text, ["This PC", "Sales_LH · Fabric lakehouse, runs on this PC", "Databricks", "Analytics · adb-dev.azuredatabricks.net",
+    "Snowflake", "ANALYST_WH · acme-dev · ANALYST", "Add a connection in Settings > Connections"], "a connection without a warehouse isn't offered");
   await shot("1d-picker.png");
   await menu.getByRole("menuitem", { name: /ANALYST_WH/ }).click();
   await page().locator(".platform-page .sql-edit .cm-editor").waitFor();
@@ -252,6 +252,23 @@ test("the Queries tab lists only this platform's saved queries", { skip }, async
   const names = await page().locator(".platform-page .wh-q-row .label").allTextContents();
   assert.deepStrictEqual(names, ["Orders"]);
   await shot("4b-queries.png");
+});
+
+test("the explorer's view tabs keep focus as the arrow keys move between them", { skip }, async () => {
+  // WR-1092: only the selected view is in the Tab order, and Right, Left, Home and End move focus with it.
+  const list = page().locator(".platform-page aside.explorer [role=tablist]");
+  await list.getByRole("tab", { name: "Warehouse" }).click();
+  const tabStops = () => list.locator("[role=tab]").evaluateAll((ts) => ts.map((t) => t.tabIndex));
+  assert.deepStrictEqual(await tabStops(), [0, -1, -1]);
+  await list.getByRole("tab", { name: "Warehouse" }).focus();
+  const focused = () => page().evaluate(() => document.activeElement?.getAttribute("role") === "tab" ? document.activeElement.textContent : document.activeElement?.tagName);
+  for (const [key, name] of [["ArrowRight", "Queries"], ["ArrowRight", "History"], ["ArrowRight", "Warehouse"], ["ArrowLeft", "History"], ["Home", "Warehouse"], ["End", "History"]]) {
+    await page().keyboard.press(key);
+    await page().waitForFunction((n) => document.activeElement?.textContent === n && document.activeElement.getAttribute("aria-selected") === "true", name);
+    assert.strictEqual(await focused(), name, key);
+  }
+  assert.deepStrictEqual(await tabStops(), [-1, -1, 0]);
+  await list.getByRole("tab", { name: "Warehouse" }).click();
 });
 
 test("Databricks: the confirm names the SQL warehouse, model serving cost, and Check it on this PC opens the lakehouse", { skip }, async () => {

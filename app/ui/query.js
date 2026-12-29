@@ -1566,7 +1566,7 @@ function renderQuery() {
     const worst = counts.Error ? "error" : counts.Warning ? "warning" : "";
     practicesChip.className = `sql-practices-chip${worst ? ` ${worst}` : ""}`;
     practicesChip.setAttribute("aria-expanded", String(compatOpen() && tab.sqlPane === "practices"));
-    practicesChip.replaceChildren(r?.failed ? "Best practices: check failed" : sqlPracticeLabel({ findings: shown }), previewTag(), icon("chevronDown", 14));
+    practicesChip.replaceChildren(r?.failed ? "Best practices: check failed" : sqlPracticeLabel({ findings: shown }), icon("chevronDown", 14));
   }
   // The engine's outcome decides the chip, so SQL it couldn't verify or didn't check never reads as clean.
   const compatStatus = () => {
@@ -1594,7 +1594,7 @@ function renderQuery() {
               : ["ok", "No known problems"];
     compatChip.className = `sql-compat-chip${cls ? ` ${cls}` : ""}`;
     compatChip.setAttribute("aria-expanded", String(compatOpen()));
-    compatChip.replaceChildren(text, previewShown() ? previewTag() : "", icon("chevronDown", 14));
+    compatChip.replaceChildren(text, icon("chevronDown", 14));
   }
   // WH-09: Fabric's estimated plan for the query (or the selection), without running it. It has a
   // run of its own, so the tab's results stay as they were.
@@ -1961,8 +1961,11 @@ function renderQuery() {
   const asideView = plat ? (["queries", "history"].includes(p.whAside) ? p.whAside : "explorer")
     : wh ? (["queries", "history", ...(whProj ? ["project"] : [])].includes(p.whAside) ? p.whAside : "explorer")
     : lhViews.includes(p.whAside) ? p.whAside : "explorer";
+  // Roving tabindex: only the selected view is in the Tab order; the arrow keys move between them (app.js).
   const asideTab = (id, label) => h("button", { role: "tab", class: `sql-view${asideView === id ? " on" : ""}`, "aria-selected": String(asideView === id),
-    onclick: () => { p.whAside = id; renderQuery(); } }, label);
+    tabindex: asideView === id ? "0" : "-1",
+    // renderQuery focuses the editor: give focus back to the view that was picked, as the result tabs do.
+    onclick: () => { p.whAside = id; renderQuery(); document.querySelector(".sql-views[aria-label=\"Explorer views\"] [role=tab][aria-selected=true]")?.focus(); } }, label);
   p.whRedraw = plat ? () => { whSaved.draw(); whRuns.draw(); if (here()) editor.refresh(); } : wh ? () => { whTree.draw(); whSaved.draw(); whRuns.draw(); whProj?.draw(); if (here()) editor.refresh(); }
     : savedOn ? () => { whSaved.draw(); if (here()) editor.refresh(); } : null;
   const lhSaveButtons = () => savedOn ? [
@@ -1986,7 +1989,7 @@ function renderQuery() {
       ...fileButtons(),
       btn("Open in Fabric", "open", () => openInFabric(fabricLink)),
       whSsmsButton(ref, () => editor.text()),
-      btn("Monitoring", "monitor", () => whMonitorOpen(ref), "tool", { title: "Fabric's workspace monitoring for this warehouse, and its monitoring views (Preview)" }),
+      btn("Monitoring", "monitor", () => whMonitorOpen(ref), "tool", { title: "Fabric's workspace monitoring for this warehouse, and its monitoring views" }),
       h("span", { class: "spacer" }),
       whChangesSwitch(ref, () => renderQuery()),
       h("span", { class: `sql-capacity-note${whChangesTicked(ref) ? " changes" : ""}`, role: "note",

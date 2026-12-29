@@ -93,7 +93,7 @@ test("with Preview on, saved Databricks and Snowflake warehouses are offered und
   connections = [SF, DBX];
   await openTile();
   const text = await dialog().textContent();
-  assert.match(text, /Warehouses · runs on the platform\s*Preview/i);
+  assert.match(text, /Warehouses · runs on the platform/i);
   assert.match(text, /ANALYST_WH Snowflake · acme-dev · read only/);
   assert.match(text, /Analytics Databricks · adb-dev\.azuredatabricks\.net · read only/);
   assert.match(text, /You can change it later with Runs on at the top of the SQL page\./);

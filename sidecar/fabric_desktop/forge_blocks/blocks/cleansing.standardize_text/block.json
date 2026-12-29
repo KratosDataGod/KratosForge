@@ -1,0 +1,63 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "cleansing.standardize_text",
+  "version": "1.0.0",
+  "name": "Standardize text columns",
+  "description": "Trims text, collapses repeated spaces, changes case and turns blank text into a missing value, the same way on every engine.",
+  "category": "cleansing",
+  "tags": ["trim", "whitespace", "upper case", "lower case", "blank to null", "text", "cleansing"],
+  "purpose": "' ACME ', 'acme' and 'Acme  ' are the same customer to a person and three customers to a join. Standardizing text before keys and lookups stops that.",
+  "learning_objectives": [
+    "Standardize text before it is used in keys, joins and accepted-value checks.",
+    "Know which characters each engine trims, and use one rule everywhere.",
+    "Treat blank text as missing on purpose, not by accident."
+  ],
+  "inputs": [{"name": "source", "kind": "dataframe", "description": "The data to clean."}],
+  "outputs": [{"name": "output_name", "kind": "dataframe", "description": "The same rows and columns, with the chosen columns standardized."}],
+  "parameters": [
+    {"name": "source", "label": "Data", "type": "dataframe", "default": "df", "help": "The DataFrame variable to clean."},
+    {"name": "columns", "label": "Text columns", "type": "columns", "help": "Text columns only."},
+    {"name": "trim", "label": "Trim", "type": "bool", "default": true, "help": "Remove spaces, tabs and line breaks at both ends."},
+    {"name": "collapse_spaces", "label": "Collapse inner spaces", "type": "bool", "default": false, "help": "Replace each run of spaces, tabs and line breaks inside the text with one space."},
+    {"name": "case", "label": "Case", "type": "option", "options": ["keep", "upper", "lower"], "default": "keep", "help": "Change letters to upper or lower case."},
+    {"name": "blank_to_null", "label": "Blank becomes missing", "type": "bool", "default": true, "help": "Text that is empty after cleaning becomes null."},
+    {"name": "output_name", "label": "Result variable", "type": "variable", "default": "clean_df", "help": "Name for the cleaned data."}
+  ],
+  "implementations": {
+    "polars": {"dependencies": ["polars>=1.20"], "runtimes": ["local_polars", "fabric_python"]},
+    "duckdb": {"dependencies": ["duckdb>=1.1"], "runtimes": ["local_duckdb", "fabric_python"]},
+    "pyspark": {"dependencies": ["pyspark>=3.5"], "runtimes": ["local_spark", "fabric_spark", "databricks_spark"]}
+  },
+  "example": {"config": {"source": "customers", "columns": ["name", "country"], "case": "upper"}},
+  "expected_results": "clean_df has name and country trimmed, upper case, and null where they were blank.",
+  "error_handling": "Stops with TypeError when a chosen column isn't text.",
+  "limitations": [
+    "Whitespace means space, tab, carriage return and line feed only; non-breaking and other Unicode spaces are kept.",
+    "Upper and lower case of letters outside ASCII can differ between engines (for example German sharp s)."
+  ],
+  "performance": "One expression per column, no shuffle.",
+  "security": "Column names reach the code as quoted literals.",
+  "owner": "Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": ["cleansing-standardize-text"],
+  "tests": [
+    {
+      "name": "trim, collapse, upper, blank to null",
+      "config": {"source": "df", "columns": ["name"], "collapse_spaces": true, "case": "upper"},
+      "inputs": {"df": {"columns": {"id": "int", "name": "string"}, "rows": [[1, "  acme \t corp\n"], [2, " \t "], [3, null], [4, "Zed"]]}},
+      "expect": {"tables": {"clean_df": {"columns": ["id", "name"], "rows": [[1, "ACME CORP"], [2, null], [3, null], [4, "ZED"]]}}}
+    },
+    {
+      "name": "nothing but lower case",
+      "config": {"source": "df", "columns": ["a", "b"], "trim": false, "blank_to_null": false, "case": "lower"},
+      "inputs": {"df": {"columns": {"a": "string", "b": "string"}, "rows": [[" X ", ""]]}},
+      "expect": {"tables": {"clean_df": {"columns": ["a", "b"], "rows": [[" x ", ""]]}}}
+    },
+    {
+      "name": "non-text columns are refused",
+      "config": {"source": "df", "columns": ["n"]},
+      "inputs": {"df": {"columns": {"n": "int"}, "rows": [[1]]}},
+      "expect": {"raises": "isn't text"}
+    }
+  ]
+}

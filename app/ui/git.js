@@ -330,7 +330,7 @@ async function renderSourceControl() {
   if ((gitPage.tab === "platform" && !isPlatform) || (gitPage.tab === "capacity" && !isCapacity)) gitPage.tab = "changes";
   const tabs = h("div", { class: "subtabs", role: "tablist", "aria-label": "Repository" }, tab("changes", counts ? `Changes ${counts}` : "Changes"),
     isPlatform ? tab("platform", "Platform") : null, isCapacity ? tab("capacity", "Capacity") : null, tab("branches", "Branches"),
-    tab("history", "History"), tab("fabric", "Fabric workspace"), previewShown() ? tab("bundles", ["Bundles ", previewTag()]) : null,
+    tab("history", "History"), tab("fabric", "Fabric workspace"), previewShown() ? tab("bundles", "Bundles") : null,
     tab("settings", "Repository settings"));
   if (gitPage.tab === "bundles" && !previewShown()) gitPage.tab = "changes";
   const bodies = { bundles: gitBundlesTab, changes: gitChangesTab, platform: gitPlatformTab, capacity: gitCapacityTab, branches: gitBranchesTab, history: gitHistoryTab, fabric: gitFabricTab, settings: gitSettingsTab };

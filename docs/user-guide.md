@@ -55,7 +55,7 @@ While preview features are shown, the bar is called **Find** and also finds tabl
 
 It searches only the lists this PC has already read in this session. Nothing is sent as you type, and the lists aren't saved to disk. The chips under the box (**All**, **This PC**, **Fabric**, **Databricks**, **Snowflake**, **Pages and commands**) keep one kind of result. **Enter** opens a table where its own page shows it. For a Unity Catalog or Snowflake table on a connection with a SQL warehouse, **Shift+Enter**, or **Open in SQL editor** beside it, opens a new SQL tab with a SELECT on it, as **Open in SQL editor** on its page does. Below the list, the bar says when each platform's lists were read. **Read lists again** sends the same reads those pages send for Unity Catalog and Snowflake: GETs and SHOW, so no cluster or warehouse starts. The OneLake catalog reads its own lists on its page. A connection that Settings points at another workspace, account or role, and a change of Fabric account, drop what was read before.
 
-To keep Find to pages, notebooks and commands, turn off **Find tables on every platform** in **Settings > Find**. Your organization can turn it off for everyone with the `find_platforms` policy ([Azure setup](azure-setup.md)).
+To keep Find to pages, notebooks and commands, turn off **Find tables on every platform** in **Settings > Advanced**. Your organization can turn it off for everyone with the `find_platforms` policy ([Azure setup](azure-setup.md)).
 
 ### Using the keyboard
 

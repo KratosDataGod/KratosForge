@@ -337,3 +337,135 @@ def test_a_switch_add_or_sign_out_forgets_what_was_read_for_the_last_account(mon
         call()
         assert svc._tables is None
     assert svc.forgotten == 3  # Monitor's Fabric pipeline runs read for the last account
+
+
+# ---- guards Second's mutants found untested
+
+def test_a_scheduled_run_takes_its_own_account_not_the_chosen_one(monkeypatch, tmp_path):
+    from fabric_desktop import schedule_service
+    monkeypatch.setattr(schedule_service, "cached_accounts", lambda: [{"id": f"{A}.{TID}", "username": "a"},
+                                                                       {"id": f"{B}.{TID}", "username": "b"}])
+    monkeypatch.setattr(schedule_service.audit, "fails_closed", lambda *a, **kw: False)
+    logged = []
+
+    class Schedules:
+        allow_signed_out = True
+
+        def __init__(self, account):
+            self.s = {"id": "s1", "target": {"kind": "notebook", "name": "nb"}, "config": {}, "account": account}
+
+        def get(self, schedule_id):
+            return self.s
+
+        def log_run(self, row):
+            logged.append(row)
+
+    class Run(schedule_service.ScheduleMixin):
+        pinned_account = ""
+        seen = None
+
+        def __init__(self, account):
+            self._schedules = Schedules(account)
+
+        @property
+        def pc_schedules(self):
+            return self._schedules
+
+        def _lock(self, schedule_id, info):
+            return tmp_path / f"{schedule_id}.lock"
+
+        def _run_notebook_here(self, name):
+            self.seen = self.pinned_account  # the account Service.auth builds this run's sign-in for
+            return {"status": "ok"}
+
+        def _send_schedule_alerts(self, row):
+            return None
+
+    monkeypatch.setattr(app_settings, "value", lambda key: f"{A}.{TID}")  # A chosen in the app
+    run = Run(f"{B}.{TID}")
+    assert run.run_schedule("s1")["status"] == "ok" and run.seen == f"{B}.{TID}"
+    local = Run("")  # made with nobody signed in: no account's tokens at all
+    local._schedules.s.pop("account")
+    local.run_schedule("s1")
+    assert local.seen == auth.NO_ACCOUNT
+
+
+def test_a_pc_that_never_chose_with_several_accounts_doesnt_pick_one_for_a_new_schedule(monkeypatch):
+    from fabric_desktop import schedule_service
+    monkeypatch.setattr(schedule_service, "cached_accounts", lambda: [{"id": f"{A}.{TID}", "username": "a"},
+                                                                       {"id": f"{B}.{TID}", "username": "b"}])
+    monkeypatch.setattr(app_settings, "value", lambda key: "")
+    with pytest.raises(ValueError, match="choose an account"):
+        schedule_service.ScheduleMixin()._schedule_account()
+
+
+def _menu(monkeypatch, tmp_path, allowed=lambda t: True):
+    """An AccountsMixin over two saved accounts (B in OTHER_TID), with app settings kept in a dict."""
+    store = {"active_account": f"{A}.{TID}", "sign_in_tenant": ""}
+    monkeypatch.setattr(app_settings, "save", lambda changes: store.update(changes))
+    monkeypatch.setattr(app_settings, "load", lambda: {k: {"value": v, "source": "user" if v else "default"}
+                                                       for k, v in store.items()})
+    monkeypatch.setattr(app_settings, "tenant_allowed", allowed)
+    saved = [{"id": f"{A}.{TID}", "username": "a@contoso.com", "tenant": TID},
+             {"id": f"{B}.{OTHER_TID}", "username": "b@fabrikam.com", "tenant": OTHER_TID}]
+
+    class Auth(_Auth):
+        def __init__(self):
+            super().__init__([])
+            self.account_home = f"{A}.{TID}"
+
+        def saved_accounts(self):
+            return saved
+
+    class Svc(accounts_service.AccountsMixin):
+        root = tmp_path
+        auth = Auth()
+    return Svc(), store
+
+
+def test_switching_to_an_account_whose_organization_isnt_allowed_is_refused(monkeypatch, tmp_path):
+    svc, store = _menu(monkeypatch, tmp_path, allowed=lambda t: t != OTHER_TID)
+    with pytest.raises(PermissionError, match="only allows"):
+        svc.account_switch(f"{B}.{OTHER_TID}")
+    assert store["active_account"] == f"{A}.{TID}"
+
+
+def test_the_menu_doesnt_list_an_account_whose_organization_isnt_allowed(monkeypatch, tmp_path):
+    svc, _ = _menu(monkeypatch, tmp_path, allowed=lambda t: t != OTHER_TID)
+    assert [a["id"] for a in svc.accounts_list()["accounts"]] == [f"{A}.{TID}"]
+
+
+def test_each_account_keeps_its_own_switch_organization(monkeypatch, tmp_path):
+    svc, store = _menu(monkeypatch, tmp_path)
+    store["sign_in_tenant"] = "eeeeeeee-0000-0000-0000-000000000005"  # A is a guest there
+    svc.account_switch(f"{B}.{OTHER_TID}")
+    assert store["sign_in_tenant"] == ""  # B's own
+    svc.auth.account_home = f"{B}.{OTHER_TID}"
+    svc.account_switch(f"{A}.{TID}")
+    assert store["sign_in_tenant"] == "eeeeeeee-0000-0000-0000-000000000005"  # A's choice back
+
+
+def test_a_window_that_brings_another_already_saved_account_leaves_that_account_saved(tmp_path, monkeypatch):
+    a = _two_accounts(tmp_path, account=f"{A}.{TID}")
+    _window(a, monkeypatch, B)
+    a._ended = lambda: True
+    with pytest.raises(auth.SignInError, match="different account"):
+        a._sign_in([FABRIC])
+    assert {r["id"] for r in a.saved_accounts()} == {f"{A}.{TID}", f"{B}.{TID}"}  # B was the person's already
+
+
+def test_signing_out_leaves_no_account_chosen(monkeypatch):
+    from fabric_desktop.service import Service
+    store = {"active_account": f"{A}.{TID}"}
+    monkeypatch.setattr(app_settings, "save", lambda changes: store.update(changes))
+    monkeypatch.setattr(app_settings, "load", lambda: {"active_account": {"value": store["active_account"], "source": "user"}})
+
+    class Auth:
+        def sign_out(self):
+            pass
+    svc = Service.__new__(Service)
+    svc._auth, svc._tables = Auth(), {}
+    monkeypatch.setattr(Service, "auth", property(lambda self: self._auth))
+    svc.forget_fabric_pipeline_runs = lambda: None
+    svc.sign_out()
+    assert store["active_account"] == auth.NO_ACCOUNT

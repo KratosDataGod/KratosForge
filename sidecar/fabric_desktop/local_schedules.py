@@ -411,7 +411,7 @@ class LocalSchedules:
         data = self._load()
         found = next((s for s in data["schedules"] if s["id"] == schedule_id), None)
         if found is None:
-            raise LookupError(f"There is no schedule {schedule_id} on this PC")
+            raise LookupError("That schedule isn't on this PC any more. Open Schedules again to see the current list.")
         found["account"] = account
         found.pop("needs_account", None)
         self._save(data)

@@ -1,0 +1,565 @@
+{
+ "schema": "kratosforge/academy-question@1",
+ "objective": "3.2.1",
+ "questions": [
+  {
+   "id": "3.2.1-q1",
+   "type": "single",
+   "stem": "A report page takes 12 seconds to render. Performance Analyzer shows one table visual with DAX query 0.3 s, visual display 0.2 s and Other 11 s. What is the most likely cause?",
+   "options": [
+    {
+     "id": "a",
+     "text": "The visual is waiting on the other visuals: the page has too many of them"
+    },
+    {
+     "id": "b",
+     "text": "A slow data source that takes 11 seconds to return the rows"
+    },
+    {
+     "id": "c",
+     "text": "Row-level security that adds a filter to every query on the page"
+    },
+    {
+     "id": "d",
+     "text": "A slow DAX measure in the table visual that needs rewriting"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "In Performance Analyzer, Other is time the visual spends waiting, often for other visuals on a busy page. Its own DAX query and render are fast, so the fix is fewer visuals or splitting the page. (d), (b) and (c) would show up in DAX query or Direct query time.",
+   "source": "https://learn.microsoft.com/power-bi/create-reports/performance-analyzer",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.1-q2",
+   "type": "matching",
+   "stem": "Match each Performance Analyzer duration to what it measures.",
+   "explanation": "DAX query is from sending the query to receiving results. Visual display is the time to draw the visual, including images or geocoding. Other is the time waiting on other operations, such as other visuals or background work.",
+   "source": "https://learn.microsoft.com/power-bi/create-reports/performance-analyzer",
+   "options": [
+    {
+     "id": "a",
+     "text": "DAX query"
+    },
+    {
+     "id": "b",
+     "text": "Visual display"
+    },
+    {
+     "id": "c",
+     "text": "Other"
+    }
+   ],
+   "parts": [
+    {
+     "text": "Time the engine needed to answer the visual's query"
+    },
+    {
+     "text": "Time to render the visual on screen"
+    },
+    {
+     "text": "Time spent waiting for other visuals or background tasks"
+    }
+   ],
+   "answer": [
+    "a",
+    "b",
+    "c"
+   ],
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.1-q3",
+   "type": "single",
+   "stem": "Which change reduces an Import model's memory use the most for a fact table with a DateTime column that has a different value on almost every row?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Mark the fact table as a date table using the DateTime column"
+    },
+    {
+     "id": "b",
+     "text": "Split it into date and lower-precision time"
+    },
+    {
+     "id": "c",
+     "text": "Change the column to text so the engine stores it as a string"
+    },
+    {
+     "id": "d",
+     "text": "Add a sort-by column so the engine can order values faster"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "VertiPaq compresses by distinct values; splitting date and time (and lowering time precision) cuts cardinality sharply. Text (c) compresses worse. Sort-by columns (d) and marking a date table (a) don't reduce cardinality.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/import-modeling-data-reduction",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.1-q4",
+   "type": "single",
+   "stem": "Performance Analyzer shows one visual's DAX query takes 6 seconds. What is the documented next step to study that query?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Delete the visual and recreate it"
+    },
+    {
+     "id": "b",
+     "text": "Clear the browser cache"
+    },
+    {
+     "id": "c",
+     "text": "Copy the query from Performance Analyzer and run it in DAX query view or another query tool"
+    },
+    {
+     "id": "d",
+     "text": "Turn on large semantic model storage format"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "Performance Analyzer can copy the DAX query each visual sends, so you can run and tune it in a query tool. (d) only matters for size and XMLA writes. (a) recreates the same query. (b) affects nothing in Desktop's engine.",
+   "source": "https://learn.microsoft.com/power-bi/create-reports/desktop-performance-analyzer",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.1-q5",
+   "type": "single",
+   "stem": "A DirectQuery report sends a query to the source each time a reader picks a slicer value, and readers pick several values in a row. Which Desktop setting reduces those queries?",
+   "options": [
+    {
+     "id": "a",
+     "text": "The Interactivity preset, which applies slicer changes immediately as readers click"
+    },
+    {
+     "id": "b",
+     "text": "Auto date/time"
+    },
+    {
+     "id": "c",
+     "text": "Show items with no data"
+    },
+    {
+     "id": "d",
+     "text": "The Query reduction preset (Apply buttons, no cross-highlighting)"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "Query reduction adds Apply buttons to slicers and the filter pane and turns off default cross-highlighting and cross-filtering, so selections send one query. (a) is the default, best for Import, and keeps every change live. (b) adds hidden date tables. (c) makes visuals show more rows, which adds work.",
+   "source": "https://learn.microsoft.com/power-bi/create-reports/desktop-optimize-ribbon",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.1-q6",
+   "type": "single",
+   "stem": "An Import model has twelve date columns and Auto date/time is on. Why does turning it off reduce model size?",
+   "options": [
+    {
+     "id": "a",
+     "text": "It removes a hidden date table per date column"
+    },
+    {
+     "id": "b",
+     "text": "It converts all dates to text"
+    },
+    {
+     "id": "c",
+     "text": "It removes the Date dimension"
+    },
+    {
+     "id": "d",
+     "text": "It switches the date columns to DirectQuery so they are no longer held in memory"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "Auto date/time creates a hidden calendar table for every date column, which costs memory; a single shared date table is better. (b) is wrong: types don't change. (c) is wrong: your own Date table stays. (d) is wrong: storage mode doesn't change.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/import-modeling-data-reduction",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.1-q7",
+   "type": "single",
+   "stem": "A report page has 30 visuals, and each sends its own query when the page opens. What does Microsoft's optimization guidance suggest?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Raising the capacity SKU before any design change"
+    },
+    {
+     "id": "b",
+     "text": "Fewer visuals per page, moving detail to drillthrough pages and tooltips"
+    },
+    {
+     "id": "c",
+     "text": "Converting every visual to a table"
+    },
+    {
+     "id": "d",
+     "text": "Putting the visuals in a single group"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "Each visual adds queries and rendering work, so the guidance is to limit visuals per page and move detail to drillthrough or tooltip pages. (c) doesn't reduce queries and often returns more rows. (d) grouping is a layout feature, not a query reduction. (a) spends money without fixing the design.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/power-bi-optimization",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.1-q8",
+   "type": "single",
+   "stem": "A visual on a Direct Lake on SQL model is slower than expected. In Performance Analyzer its entry shows a Direct query duration next to DAX query. What does that tell the developer?",
+   "options": [
+    {
+     "id": "a",
+     "text": "The visual uses a DirectQuery table that the model added for paging, which is normal for Direct Lake"
+    },
+    {
+     "id": "b",
+     "text": "The visual's DAX was too complex for VertiPaq, so the formula engine ran it as a SQL query"
+    },
+    {
+     "id": "c",
+     "text": "The query fell back to DirectQuery, so it read through the SQL analytics endpoint"
+    },
+    {
+     "id": "d",
+     "text": "The model is still framing after a Delta change, and the Direct query time is the framing time"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "A Direct query duration appears only when the visual's query was answered in DirectQuery mode, which on Direct Lake on SQL means a fallback through the SQL analytics endpoint (for example, a SQL view, SQL-based security or a guardrail). (a) is wrong because Direct Lake doesn't add DirectQuery tables for paging; columns are paged into memory. (b) is wrong because complexity alone doesn't send a query to SQL; fallback happens for the documented reasons. (d) is wrong because framing is a refresh operation, not a query duration.",
+   "source": "https://learn.microsoft.com/fabric/fundamentals/direct-lake-analyze-query-processing",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.1-q9",
+   "type": "single",
+   "stem": "A DirectQuery model has one slow visual. A developer wants to see the SQL that Power BI sends to the source for it. What should they do?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Turn on query reduction and read the query text shown on the Apply button"
+    },
+    {
+     "id": "b",
+     "text": "Expand the visual's entry in Performance Analyzer and select Copy query"
+    },
+    {
+     "id": "c",
+     "text": "Select Clear in Performance Analyzer, then read the Visual display duration"
+    },
+    {
+     "id": "d",
+     "text": "Open the report in the Power BI service and select Run in DAX query view there"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "Copy query copies the visual's query; for a DirectQuery visual it includes the native query sent to the source. (a) is wrong because query reduction only changes when slicer and filter queries are sent and shows no query text. (c) is wrong because Clear erases the recorded results and a duration is not a query. (d) is wrong because Run in DAX query view isn't available when Performance Analyzer is used in the service.",
+   "source": "https://learn.microsoft.com/power-bi/create-reports/desktop-performance-analyzer",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.1-q10",
+   "type": "single",
+   "stem": "A table visual lists every one of 500,000 customers and is slow to load, although readers only look at the biggest accounts. What does Microsoft's optimization guidance suggest?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Add a Top N filter to the visual so it shows only the largest customers"
+    },
+    {
+     "id": "b",
+     "text": "Turn off Auto date/time so the customer table and its hidden date tables take less memory"
+    },
+    {
+     "id": "c",
+     "text": "Raise the maximum connections per data source for the model"
+    },
+    {
+     "id": "d",
+     "text": "Change the table visual into a multi-row card with every field"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "Limiting the rows a visual returns, for example with a Top N filter, cuts both query and rendering work. (b) is wrong because Auto date/time tables affect date columns, not the size of a customer list. (c) is wrong because more connections only allow more parallel queries and don't shrink this one. (d) is wrong because a multi-row card replaces several single cards; it still has to show all 500,000 rows.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/power-bi-optimization",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.1-q11",
+   "type": "single",
+   "stem": "In a DirectQuery model, every Sales row has a valid ProductKey that exists in Product, and the key is never null. Which relationship setting makes the generated SQL more efficient?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Set the Product table to Dual storage mode and keep Sales in DirectQuery"
+    },
+    {
+     "id": "b",
+     "text": "Set the relationship to filter in both directions so both tables filter each other"
+    },
+    {
+     "id": "c",
+     "text": "Change the relationship cardinality to many-to-many between the two tables"
+    },
+    {
+     "id": "d",
+     "text": "Turn on Assume referential integrity so the source query uses inner joins"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "With Assume referential integrity on, Power BI sends INNER JOIN instead of OUTER JOIN, which sources run faster. (b) is wrong because bidirectional filtering adds work and should be used only when needed. (c) is wrong because many-to-many doesn't match a one-to-many key and makes queries more complex. (a) is wrong because Dual helps queries that touch only Product, not the join itself.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/directquery-model-guidance",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.1-q12",
+   "type": "single",
+   "stem": "A DirectQuery report must show only the last 30 days of sales by default. Which approach does the DirectQuery guidance recommend?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Add a calculated table in the model that copies only the last 30 days of Sales rows"
+    },
+    {
+     "id": "b",
+     "text": "Add a relative date filter step in Power Query on the Sales query"
+    },
+    {
+     "id": "c",
+     "text": "Add relative period columns to the date table and filter on them in the report"
+    },
+    {
+     "id": "d",
+     "text": "Raise the maximum connections per data source so the filter runs faster"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "The guidance says to avoid relative date filtering in Power Query and to use columns in the date table that store relative periods, which report filters can use. (b) is wrong because a Power Query relative date filter becomes an inefficient native query. (a) is wrong because it copies data into the model and needs a refresh, which defeats DirectQuery. (d) is wrong because extra connections don't make any single query cheaper.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/directquery-model-guidance",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.1-q13",
+   "type": "single",
+   "stem": "Report pages in a DirectQuery model send many queries at once, and some wait in a queue. What happens if the model's maximum connections per data source is raised?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Each query runs faster at the source, because the queries share one larger connection"
+    },
+    {
+     "id": "b",
+     "text": "More queries run in parallel, which adds load on the source and isn't sure to speed things up"
+    },
+    {
+     "id": "c",
+     "text": "Fewer queries are sent, because visuals that ask for the same data share one result"
+    },
+    {
+     "id": "d",
+     "text": "Queries switch to the Import cache whenever every connection to the source is already busy"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "A higher limit lets more queries run at once, but it raises the load on the source and only helps if the source can take it. (a) is wrong because each connection still runs its own query at the same speed. (c) is wrong because the setting doesn't merge queries. (d) is wrong because a DirectQuery table has no Import copy to fall back to.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/directquery-model-guidance",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.1-q14",
+   "type": "matching",
+   "stem": "Match each report symptom to the change Microsoft's guidance suggests for it.",
+   "options": [
+    {
+     "id": "a",
+     "text": "Switch off totals on the visual"
+    },
+    {
+     "id": "b",
+     "text": "Use one multi-row card"
+    },
+    {
+     "id": "c",
+     "text": "Move the detail to a drillthrough page"
+    },
+    {
+     "id": "d",
+     "text": "Add a Top N filter to the visual"
+    }
+   ],
+   "parts": [
+    {
+     "text": "A table returns 500,000 rows that nobody scrolls through"
+    },
+    {
+     "text": "Twelve single-value cards each send their own query"
+    },
+    {
+     "text": "A matrix shows subtotals and totals that readers never use"
+    },
+    {
+     "text": "A main page shows an order-line table that only some readers need"
+    }
+   ],
+   "answer": [
+    "d",
+    "b",
+    "a",
+    "c"
+   ],
+   "explanation": "Top N limits how many rows a visual returns. A multi-row card replaces many cards with one visual and one query. Switching off totals and subtotals removes the extra queries that compute them. A drillthrough page loads detail only when a reader asks for it, so the main page stays light.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/power-bi-optimization",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.1-q15",
+   "type": "order",
+   "stem": "A developer wants to study the DAX query of the slowest visual on a page in Power BI Desktop. Put the steps in order.",
+   "options": [
+    {
+     "id": "a",
+     "text": "Select Refresh visuals on the Performance Analyzer pane"
+    },
+    {
+     "id": "b",
+     "text": "Open the Performance Analyzer pane and select Start recording"
+    },
+    {
+     "id": "c",
+     "text": "Run the copied query in DAX query view and study it"
+    },
+    {
+     "id": "d",
+     "text": "Expand the slowest visual's entry and copy its query"
+    }
+   ],
+   "answer": [
+    "b",
+    "a",
+    "d",
+    "c"
+   ],
+   "explanation": "Recording must start before the visuals refresh, or nothing is logged. Refresh visuals runs every visual on the page and logs its durations. Expanding the slowest entry shows its durations and lets you copy its query. DAX query view in Desktop then runs the query on its own so you can test changes.",
+   "source": "https://learn.microsoft.com/power-bi/create-reports/desktop-performance-analyzer",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.1-q16",
+   "type": "yesno",
+   "stem": "A developer uses Performance Analyzer. For each statement, choose Yes if it is true.",
+   "parts": [
+    {
+     "text": "A visual's durations can include time its query spent waiting in a queue"
+    },
+    {
+     "text": "When Performance Analyzer runs in the Power BI service, Run in DAX query view is available"
+    },
+    {
+     "text": "Selecting Clear keeps the recorded entries in a hidden log that you can export later"
+    }
+   ],
+   "answer": [
+    "yes",
+    "no",
+    "no"
+   ],
+   "explanation": "Durations count from when the query was started, so time spent queued behind other queries is included. Run in DAX query view is a Desktop feature and isn't available in the service. Clear erases the recorded information; export it first if you need to keep it.",
+   "source": "https://learn.microsoft.com/power-bi/create-reports/desktop-performance-analyzer",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.1-q17",
+   "type": "yesno",
+   "stem": "A team publishes Import-model dashboards for many readers. For each statement about caching, choose Yes if it is true.",
+   "parts": [
+    {
+     "text": "Dashboard tiles are served from a cache, which is why they load quickly"
+    },
+    {
+     "text": "When a model uses dynamic row-level security, tile results are cached per user"
+    },
+    {
+     "text": "A pinned live report page is cached in the same way as other dashboard tiles"
+    }
+   ],
+   "answer": [
+    "yes",
+    "yes",
+    "no"
+   ],
+   "explanation": "Power BI keeps a cache for dashboard tiles, except live report tiles and streaming tiles, and refreshes it regularly. With dynamic row-level security each user sees different results, so the cache is kept per user. Live report tiles aren't cached; they query the model when the dashboard opens.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/power-bi-optimization",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.1-q18",
+   "type": "single",
+   "stem": "A report uses a custom visual from AppSource that seems slow. Which check does Microsoft's optimization guidance suggest before keeping it?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Measure it in Performance Analyzer, for example by comparing it with a core visual of the same data"
+    },
+    {
+     "id": "b",
+     "text": "Raise the capacity SKU so the visual has more memory to draw its points in the browser"
+    },
+    {
+     "id": "c",
+     "text": "Turn on query reduction so the visual sends its query only after a reader selects the Apply button on the page"
+    },
+    {
+     "id": "d",
+     "text": "Rewrite the visual's measure to use variables, which speeds up how the visual draws"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "The guidance says to test each custom visual to make sure it performs well, and Performance Analyzer shows how long it takes to draw. (b) is wrong because drawing happens in the reader's browser, not on the capacity. (c) is wrong because query reduction affects slicer and filter queries, not how the visual draws. (d) is wrong because measure changes shorten DAX query time, not Visual display time.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/power-bi-optimization",
+   "version": 1,
+   "status": "draft"
+  }
+ ]
+}

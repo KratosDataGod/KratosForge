@@ -527,8 +527,9 @@ class DuckDBSession(_SqlSession):
         In both, an array, map or struct holding a decimal cast to STRING is written as Spark writes it (WR-163)."""
         from ..spark_complex import spark_complex_types
         return spark_complex_types(statement, self._con,
-                                   kinds=("to_json_or_duckdb", "text", "bool_cast", "reverse", "ansi_index", *_MAP_FORMS) if dialect == "databricks"
-                                   else ("to_json", "int_shift", "text", "bool_cast", "reverse", *_MAP_FORMS))
+                                   kinds=("to_json_or_duckdb", "text", "bool_cast", "reverse", "ansi_index", "typeof",
+                                          *_MAP_FORMS) if dialect == "databricks"
+                                   else ("to_json", "int_shift", "text", "bool_cast", "reverse", "typeof", *_MAP_FORMS))
 
     def _run(self, request: CellRequest) -> tuple[pa.Table | None, int]:
         try:
@@ -567,9 +568,10 @@ class DuckDBSession(_SqlSession):
         self._con.execute("SET TimeZone = 'UTC'")
         try:
             return self._execute(code, request)
-        except duckdb.ConversionException as exc:
+        except (duckdb.ConversionException, OSError) as exc:
             # Databricks SQL runs with ANSI mode on: a CAST that can't be made stops it with Spark's error class
-            # (CAST_INVALID_INPUT, CAST_OVERFLOW) where DuckDB gives its own conversion error (WR-175)
+            # (CAST_INVALID_INPUT, CAST_OVERFLOW) where DuckDB gives its own conversion error (WR-175). DuckDB 2
+            # raises one met while its Arrow reader streams rows as pyarrow's OSError, with the same text
             from ..databricks_errors import spark_cast_error
             spark = spark_cast_error(str(exc)) if request.dialect == "databricks" else None
             if spark is None:

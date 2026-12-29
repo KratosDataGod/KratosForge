@@ -173,6 +173,11 @@ from .engines_service import METHODS as ENGINE_METHODS  # noqa: E402
 
 METHODS |= ENGINE_METHODS
 
+# The SQL page's Runs on picker: Databricks SQL and Snowflake warehouses (platform_sql_service.py, Preview).
+from .platform_sql_service import METHODS as PLATFORM_SQL_METHODS  # noqa: E402
+
+METHODS |= PLATFORM_SQL_METHODS
+
 # Workspaces > Databricks > Volumes on this PC (databricks_volumes_service.py, Preview).
 from .databricks_volumes_service import METHODS as DATABRICKS_VOLUME_METHODS  # noqa: E402
 
@@ -260,6 +265,10 @@ METHODS |= NOTEBOOK_FILES_METHODS
 from .sql_templates_service import METHODS as SQL_TEMPLATE_METHODS  # noqa: E402
 
 METHODS |= SQL_TEMPLATE_METHODS
+# Forge Blocks: the notebook's Blocks panel and the Library page (forge_blocks_service.py).
+from .forge_blocks_service import METHODS as FORGE_BLOCKS_METHODS  # noqa: E402
+
+METHODS |= FORGE_BLOCKS_METHODS
 from .sql_queries_service import METHODS as SQL_QUERY_METHODS  # noqa: E402
 
 METHODS |= SQL_QUERY_METHODS

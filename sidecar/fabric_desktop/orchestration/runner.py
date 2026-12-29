@@ -182,6 +182,8 @@ class PipelineRun:
         # Child pipelines started with waitOnCompletion false, shared with every child run so the
         # top-level run waits for them all before it cleans up and ends.
         self._detached = detached if detached is not None else []
+        # Held for every change to a record in self.records, as to_json reads them under it: a field an activity's
+        # thread added while to_json copied that record was "dictionary changed size during iteration".
         self._lock = threading.RLock()
         self._cond = threading.Condition(self._lock)
         self._slots = threading.BoundedSemaphore(self.max_parallel)
@@ -349,6 +351,24 @@ class PipelineRun:
         self._changed()
         return self
 
+    def end_on_error(self, exc: BaseException) -> None:
+        """End a run that ``run`` left by raising (not RunRefused): failed, stop reason error, with
+        its end time and a problem saying why, then saved like any other end. An activity still running
+        fails with it, and one still queued is cancelled (it never starts). A run that had already
+        reached its own end (cancelled, say) keeps it and only gets the problem."""
+        with self._lock:
+            if self.state not in FINAL:
+                self.state, self.stop_reason = "failed", "error"
+                self.ended = _now()
+                self.seconds = round(time.monotonic() - self._t0, 3) if self._t0 else 0.0
+            for rec in self.records:
+                if rec["state"] in ("running", "pending"):
+                    end = "failed" if rec["state"] == "running" else "cancelled"
+                    rec["state"], rec["status"] = end, FABRIC_STATUS[end]
+                    rec["ended"] = rec["ended"] or self.ended or _now()
+            self.problems.append(_problem("run_error", f"The run stopped on an unexpected error: {describe(exc)}"))
+        self._changed()
+
     def _join_detached(self) -> None:
         """Wait for the child runs that nothing waited on (a detached child may start more)."""
         while self._detached:
@@ -383,34 +403,45 @@ class PipelineRun:
         names = {a.name for a in acts}
         status: dict[str, str] = {}
         threads: list[threading.Thread] = []
-        with self._cond:
-            while True:
-                for a in acts:
-                    if a.name in status:
-                        continue
-                    deps = [d for d in a.depends_on if d.activity in names]
-                    if any(status.get(d.activity) in (None, "running") for d in deps):
-                        continue
-                    if self.cancelled or _past(until):
-                        status[a.name] = "cancelled"
-                        self._record(a, label, parent, "cancelled", executed_by="not_started")
-                        self._cond.notify_all()
-                    elif any(status[d.activity] == "cancelled" for d in deps):
-                        status[a.name] = "cancelled"
-                        self._record(a, label, parent, "cancelled", executed_by="not_started")
-                    elif not all(_matches(status[d.activity], d.conditions) for d in deps):
-                        status[a.name] = "skipped"
-                        self._record(a, label, parent, "skipped", executed_by="not_started")
-                        self._cond.notify_all()
-                    else:
-                        status[a.name] = "running"
-                        t = threading.Thread(target=self._execute, args=(a, scope, label, parent, status, until),
-                                             name=f"pipeline-{a.name}", daemon=True)
-                        threads.append(t)
-                        t.start()
-                if len(status) == len(acts) and "running" not in status.values():
-                    break
-                self._cond.wait(0.2)
+        try:
+            with self._cond:
+                while True:
+                    for a in acts:
+                        if a.name in status:
+                            continue
+                        deps = [d for d in a.depends_on if d.activity in names]
+                        if any(status.get(d.activity) in (None, "running") for d in deps):
+                            continue
+                        if self.cancelled or _past(until):
+                            status[a.name] = "cancelled"
+                            self._record(a, label, parent, "cancelled", executed_by="not_started")
+                            self._cond.notify_all()
+                        elif any(status[d.activity] == "cancelled" for d in deps):
+                            status[a.name] = "cancelled"
+                            self._record(a, label, parent, "cancelled", executed_by="not_started")
+                        elif not all(_matches(status[d.activity], d.conditions) for d in deps):
+                            status[a.name] = "skipped"
+                            self._record(a, label, parent, "skipped", executed_by="not_started")
+                            self._cond.notify_all()
+                        else:
+                            status[a.name] = "running"
+                            t = threading.Thread(target=self._execute, args=(a, scope, label, parent, status, until),
+                                                 name=f"pipeline-{a.name}", daemon=True)
+                            threads.append(t)
+                            t.start()
+                    if len(status) == len(acts) and "running" not in status.values():
+                        break
+                    self._cond.wait(0.2)
+        except BaseException:
+            # This list can't go on (a thread that wouldn't start, say), so run() raises and the caller
+            # ends the run on the error. At the top, the activities already running are cancelled first;
+            # at any level, they're waited for, so none goes on to change its record after that end.
+            if parent is None:
+                self.cancel("error")
+            for t in threads:
+                if t.ident is not None:  # started
+                    t.join()
+            raise
         for t in threads:
             t.join()
         if any(v == "cancelled" for v in status.values()) and self.cancelled:
@@ -424,12 +455,13 @@ class PipelineRun:
         try:
             final = self._attempts(a, scope, rec, until)
         except Exception as exc:  # noqa: BLE001 - an adapter bug fails the activity, not the run
-            rec["error"] = {"errorCode": "LocalAdapterError", "message": f"{type(exc).__name__}: {exc}",
-                            "failureType": "SystemError"}
+            with self._lock:
+                rec["error"] = {"errorCode": "LocalAdapterError", "message": f"{type(exc).__name__}: {exc}",
+                                "failureType": "SystemError"}
         finally:
-            if isinstance(rec.get("error"), dict):
-                rec["error"] = {"failureType": "UserError", **rec["error"], "target": a.name, "details": ""}
             with self._cond:
+                if isinstance(rec.get("error"), dict):
+                    rec["error"] = {"failureType": "UserError", **rec["error"], "target": a.name, "details": ""}
                 rec["state"], rec["status"] = final, FABRIC_STATUS[final]
                 rec["ended"] = _now()
                 rec["seconds"] = round(time.monotonic() - rec.pop("_t0"), 3)
@@ -443,12 +475,14 @@ class PipelineRun:
     def _attempts(self, a: Activity, scope: Scope, rec: dict[str, Any], until: float | None = None) -> str:
         if a.inactive:
             mark = str(a.raw.get("onInactiveMarkAs", "Succeeded")).lower()
-            rec["executed_by"] = "inactive"
+            with self._lock:
+                rec["executed_by"] = "inactive"
             return mark if mark in ("succeeded", "failed", "skipped") else "succeeded"
         mock = self.mocks.get(a.name)
         adapter = self.registry.get(a.type).adapter
         leaf = mock is not None or not getattr(adapter, "container", False)
-        rec["executed_by"] = "mock" if mock is not None else "adapter"
+        with self._lock:
+            rec["executed_by"] = "mock" if mock is not None else "adapter"
         got = a.raw.get("policy")
         policy: dict[str, Any] = got if isinstance(got, dict) else {}
         retries = policy.get("retry", 0) if leaf and isinstance(policy.get("retry"), int) else 0
@@ -461,23 +495,27 @@ class PipelineRun:
                     return "cancelled"
         try:
             for attempt in range(retries + 1):
-                rec["attempts"] = attempt + 1
+                with self._lock:
+                    rec["attempts"] = attempt + 1
                 deadline = None if limit is None else awake_monotonic() + limit
                 if until is not None:  # an enclosing Until's timeout stops this activity too
                     deadline = until if deadline is None else min(deadline, until)
                 ctx = _Context(self, a, scope, rec, deadline, until)
                 try:
                     output = _run_mock(mock, ctx) if mock is not None else adapter.execute(a, ctx)
-                    rec["output"] = HIDDEN if policy.get("secureOutput") is True else output
-                    rec.pop("error", None)
+                    with self._lock:
+                        rec["output"] = HIDDEN if policy.get("secureOutput") is True else output
+                        rec.pop("error", None)
                     return "succeeded"
                 except ActivityFailed as exc:
                     if _past(until):  # stopped by the Until's timeout, not by a failure of its own
-                        rec.pop("error", None)
+                        with self._lock:
+                            rec.pop("error", None)
                         return "cancelled"
-                    rec["error"] = exc.error
-                    if exc.output is not None:
-                        rec["output"] = exc.output
+                    with self._lock:
+                        rec["error"] = exc.error
+                        if exc.output is not None:
+                            rec["output"] = exc.output
                     if attempt < retries and not self.cancelled:
                         try:
                             _Context(self, a, scope, rec, until, until).wait(interval)

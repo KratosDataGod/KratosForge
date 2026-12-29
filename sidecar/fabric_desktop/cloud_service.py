@@ -940,10 +940,15 @@ class CloudMixin:
 
     def _kept_table_names(self, project: Any, layer: str, workspace_id: str, model: dict[str, Any],
                           fresh: bool = True) -> dict[str, str]:
-        """The names the layer's tables have in the existing model, so updating it keeps them.
+        """The names the layer's tables have in the existing model, so updating it keeps them."""
+        return semantic.table_names(self._model_definition(workspace_id, model, fresh),
+                                    [e.name for e in project.entities.values() if e.layer == layer])
+
+    def _model_definition(self, workspace_id: str, model: dict[str, Any], fresh: bool = True) -> dict[str, str]:
+        """The existing model's TMDL files, keyed by path.
 
         getDefinition is a long-running operation, so the plan (``fresh=False``) reuses the definition read
-        last for this model; building always reads it again, since that is what decides the names."""
+        last for this model; building always reads it again, since that decides the names and what is kept."""
         cache = self.__dict__.setdefault("_model_definitions", {})
         key = (workspace_id, model["id"])
         if fresh or key not in cache:
@@ -953,7 +958,7 @@ class CloudMixin:
             except Exception as exc:  # guessing would rename tables that reports use
                 raise RuntimeError(f"Couldn't read {model.get('displayName') or 'the model'}'s definition "
                                    f"({type(exc).__name__}: {exc}), so its table names aren't known. Try again.") from exc
-        return semantic.table_names(cache[key], [e.name for e in project.entities.values() if e.layer == layer])
+        return dict(cache[key])
 
     def meta_model_plan(self, env: str = "test", layer: str | None = None) -> dict[str, Any]:
         project = self._project()  # type: ignore[attr-defined]
@@ -1000,10 +1005,12 @@ class CloudMixin:
             raise NotSetUp(f"{lakehouse} doesn't exist in the {env} workspace yet; promote and run first")
         fabric: FabricClient = self.fabric  # type: ignore[attr-defined]
         name = (name or f"SM_{layer.title()}").strip()
-        kept = None
-        if replace:  # without it an existing model only asks to confirm, so its names aren't needed yet
+        kept, definition = None, None
+        if replace:  # without it an existing model only asks to confirm, so its definition isn't needed yet
             existing = next((m for m in fabric.list_semantic_models(store.workspace_id) if m["displayName"] == name), None)
-            kept = self._kept_table_names(project, layer, store.workspace_id, existing) if existing else None
+            if existing:
+                definition = self._model_definition(store.workspace_id, existing)
+                kept = self._kept_table_names(project, layer, store.workspace_id, existing, fresh=False)
         tables, rels = semantic.plan(project, layer, kept)
         skipped, unreadable = [], []
         for t in tables:
@@ -1043,8 +1050,16 @@ class CloudMixin:
             _log.warning("Couldn't refresh %s's SQL analytics endpoint before building the model: %s", lakehouse,
                          describe(exc))
             refreshed = False
-        parts = semantic.build(tables, rels, endpoint["connectionString"], endpoint["id"],
-                               self.model_descriptions(project, layer))  # type: ignore[attr-defined]
+        from_fabric: list[str] = []
+        try:  # what was added to the model in Fabric is carried into the new definition, or nothing is written
+            parts = semantic.build(tables, rels, endpoint["connectionString"], endpoint["id"],
+                                   self.model_descriptions(project, layer),  # type: ignore[attr-defined]
+                                   existing=definition, kept=from_fabric,
+                                   entities=list(project.entities))
+        except semantic.WouldDrop as exc:
+            shown = "; ".join(exc.objects[:10]) + (f"; and {len(exc.objects) - 10} more" if len(exc.objects) > 10 else "")
+            raise RuntimeError(f"{name} wasn't updated: these were added to it in Fabric and would be lost: {shown}. "
+                               "Rename, move or delete them in Fabric, then update again.") from None
         try:
             model = fabric.save_semantic_model(store.workspace_id, name, parts,
                                                f"Direct Lake over {lakehouse}, built by KratosForge from the metadata project",
@@ -1058,7 +1073,7 @@ class CloudMixin:
                 "url": self._model_url(store.workspace_id, model_id) if model_id else "",
                 "tables": [t.name for t in tables], "relationships": len(rels), "skipped": skipped,
                 "columns_left_out": columns_left_out, "relationships_left_out": relationships_left_out,
-                "endpoint_refreshed": refreshed}
+                "kept_from_fabric": from_fabric, "endpoint_refreshed": refreshed}
 
     # ---- profiling
 

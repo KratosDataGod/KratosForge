@@ -35,10 +35,10 @@ after(async () => { await Promise.all([main, runs, fabric].map((a) => a?.close()
 
 test("each Monitor tab's section has Pop out at the top right, marked Preview", { skip }, async () => {
   const p = main.page;
-  assert.match(await p.textContent(".page.monitor .page-head .head-actions"), /^Pop out runsPreview$/);
+  assert.match(await p.textContent(".page.monitor .page-head .head-actions"), /^Pop out runs$/);
   await p.click(".monitor-tabs .tab:has-text('Fabric')");
   await p.waitForSelector(".monitor-fabric .fabric-slot");
-  assert.match(await p.textContent(".page.monitor .page-head .head-actions"), /^Pop out hubPreview$/);
+  assert.match(await p.textContent(".page.monitor .page-head .head-actions"), /^Pop out hub$/);
   const row = await p.textContent(".monitor-view-row");
   for (const b of ["Back", "Home", "Reload", "Open in browser"]) assert.ok(row.includes(b), b);
   assert.strictEqual(await p.$(".monitor-local"), null, "no list shares the page with the hub");

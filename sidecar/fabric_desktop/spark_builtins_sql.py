@@ -309,6 +309,9 @@ _AGGREGATES: dict[str, Callable[..., exp.Expression | None]] = {
 _SKEWNESS = ("CASE WHEN COUNT(fj_arg0) < 2 OR VAR_POP(fj_arg0) = 0 THEN NULL WHEN COUNT(fj_arg0) = 2 THEN 0.0 "
              "ELSE SKEWNESS(fj_arg0) * (COUNT(fj_arg0) - 2) / SQRT(COUNT(fj_arg0) * (COUNT(fj_arg0) - 1)) END")
 _KURTOSIS = "CASE WHEN COUNT(fj_arg0) < 1 OR VAR_POP(fj_arg0) = 0 THEN NULL ELSE KURTOSIS_POP(fj_arg0) END"
+# Spark's corr is NULL for fewer than two pairs or no spread on either side; DuckDB's is NaN there
+_CORR = ("CASE WHEN REGR_SXX(fj_arg0, fj_arg1) = 0 OR REGR_SYY(fj_arg0, fj_arg1) = 0 THEN NULL "
+         "ELSE CORR(fj_arg0, fj_arg1) END")
 
 # Generators in a select list: one row per element, columns named as Spark names them. An empty or
 # NULL array gives one row of NULLs for the _outer forms.
@@ -1298,10 +1301,16 @@ def _from_csv(node: exp.Expression, args: list[exp.Expression]) -> exp.Expressio
     types (a value that doesn't fit is NULL, as in Spark's default PERMISSIVE mode). Text with a quote
     in it stops the query with a message, since quoted values aren't read here."""
     from .sql import duckdb_sql  # sql imports this module
-    if len(args) != 2 or not args[1].is_string:
+    if len(args) not in (2, 3) or not args[1].is_string:
         return None
+    if len(args) == 3 and isinstance(args[2], exp.VarMap) and not args[2].args["keys"].expressions:
+        return None  # map(): Spark stops on it too (INVALID_OPTIONS.NON_STRING_TYPE); left for DuckDB to refuse
+    sep = _from_csv_separator(args[2]) if len(args) == 3 else ","
+    text = args[1].name.strip()
+    if whole := _STRUCT_DDL.fullmatch(text):
+        text = whole.group(1)  # 'STRUCT<a: INT>', as F.from_csv writes a StructType: Spark reads it as 'a INT'
     try:
-        schema = sqlglot.parse_one(f"STRUCT<{args[1].name}>", read="spark", into=exp.DataType)
+        schema = sqlglot.parse_one(f"STRUCT<{text}>", read="spark", into=exp.DataType)
     except sqlglot.errors.ParseError:
         return None
     fields: list[tuple[str, exp.Expression]] = []
@@ -1309,12 +1318,45 @@ def _from_csv(node: exp.Expression, args: list[exp.Expression]) -> exp.Expressio
         if not isinstance(column, exp.ColumnDef) or column.args.get("kind") is None:
             return None
         kind = duckdb_sql(column.args["kind"])
-        fields.append((column.name, _with_args(f"TRY_CAST(NULLIF(STRING_SPLIT(fj_arg0, ',')[{i + 1}], '') AS {kind})", args)))
+        fields.append((column.name, _with_args(f"TRY_CAST(NULLIF(STRING_SPLIT(fj_arg0, {_quoted(sep)})[{i + 1}], '') "
+                                               f"AS {kind})", args[:1])))
     tree = _with_args("CASE WHEN fj_arg0 IS NULL THEN NULL WHEN STRPOS(fj_arg0, '\"') > 0 THEN ERROR('from_csv() "
                       "can''t run on this PC the way it runs in Fabric, so nothing ran: quoted values aren''t read "
-                      "here. Run the cell in Fabric.') ELSE kf_struct END", args)
+                      "here. Run the cell in Fabric.') ELSE kf_struct END", args[:1])
     next(c for c in tree.find_all(exp.Column) if c.name == "kf_struct").replace(_struct(fields))
     return tree
+
+
+_STRUCT_DDL = re.compile(r"(?is)struct\s*<(.*)>")
+
+
+def _quoted(text: str) -> str:
+    return "'" + text.replace("'", "''") + "'"
+
+
+_CSV_OPTIONS_REFUSED = ("from_csv's {option} option isn't read on this PC, so nothing ran. Leave it out, or run the "
+                        "cell in Fabric (this PC reads sep, also called delimiter, as one character, and mode "
+                        "PERMISSIVE).")
+
+
+def _from_csv_separator(options: exp.Expression) -> str:
+    """from_csv's options map (WR-1052): the separator, from sep or delimiter, one character other than a quote, as
+    Spark's default reader takes it. mode PERMISSIVE (Spark's default) is read and changes nothing; any other option,
+    or another mode, stops the query by name rather than reading the text another way than Spark would."""
+    keys, values = options.args.get("keys"), options.args.get("values")
+    pairs = list(zip(keys.expressions, values.expressions, strict=True)) \
+        if isinstance(options, exp.VarMap) and isinstance(keys, exp.Array) and isinstance(values, exp.Array) else None
+    if pairs is None or not all(isinstance(p, exp.Literal) and p.is_string for pair in pairs for p in pair):
+        raise ValueError("from_csv's options must be written out as map('name', 'value', ...) to run on this PC, so "
+                         "nothing ran. Write each option as text, such as map('sep', ';').")
+    sep = ","
+    for key, value in pairs:
+        option = key.name.lower()
+        if option in ("sep", "delimiter") and len(value.name) == 1 and value.name not in "\"'\\":
+            sep = value.name
+        elif not (option == "mode" and value.name.upper() == "PERMISSIVE"):
+            raise ValueError(_CSV_OPTIONS_REFUSED.format(option=repr(key.name)))
+    return sep
 
 
 def _try_to_binary(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression | None:
@@ -1795,6 +1837,7 @@ def _typed() -> list[tuple[type, Callable[..., exp.Expression | None]]]:
         ("Inline", _template(_INLINE, 1)),
         ("Kurtosis", _template(_KURTOSIS, 1)),
         ("Skewness", _template(_SKEWNESS, 1)),
+        ("Corr", _template(_CORR, 2)),
         ("Nanvl", _template("CASE WHEN ISNAN(CAST(fj_arg0 AS DOUBLE)) THEN CAST(fj_arg1 AS DOUBLE) "
                             "ELSE CAST(fj_arg0 AS DOUBLE) END", 2)),
         ("Negative", _template("(-fj_arg0)", 1)),
@@ -2319,14 +2362,134 @@ def _rewrite(statement: exp.Expression) -> exp.Expression:
         if replacement is not None:
             if node.meta.get("kf_complex_arg"):  # spark_complex._ARG: still a text cast's argument (WR-392)
                 replacement.meta["kf_complex_arg"] = True
+            if "kf_coerce" in node.meta and replacement.meta.get(_TEXT_KEY):  # spark_coercion._KEY: upper(s),
+                # lower(s), initcap(s) are still values of a set operation or call it types, as text (WR-1149)
+                replacement.meta["kf_coerce"] = node.meta["kf_coerce"]
+            if _gives_double(node) and not replacement.meta.get("kf_complex_typed"):
+                # a DOUBLE in Spark, which sqlglot can't type once written out: ceil(rint(x)) is then Spark's
+                # BIGINT ceil of a double (spark_decimals), not DuckDB's DOUBLE one (WR-938)
+                replacement.type = exp.DataType.build("DOUBLE")
+                replacement.meta["kf_complex_typed"] = True  # spark_complex.TYPED
             if node is statement:
                 return replacement
             if isinstance(node, exp.ExplodeOuter) and isinstance(node.parent, exp.Select):
                 replacement = cast(exp.Expression, exp.alias_(replacement, "col"))  # Spark names explode_outer's column col
             node.replace(replacement)
+            _aggregates_take_window(replacement)
     _lateral_rows(statement)
     _no_duckdb_hash(statement)
     return statement
+
+
+def _aggregates_take_window(replacement: exp.Expression) -> None:
+    """skewness(x) OVER (w) or FILTER (...) once skewness is a CASE over several aggregates: DuckDB takes
+    OVER and FILTER only on an aggregate call (WR-1060). Each is read once, so the SQL grows linearly with
+    nesting: the window is named once in the SELECT's WINDOW clause and each aggregate reads it by name, and a
+    FILTER collects the rows it keeps once, as LIST(...) FILTER (...), which a subquery unnests for the CASE's
+    aggregates. Both together (Spark refuses a FILTER on a window aggregate) each aggregate gets them."""
+    from .spark_windows import is_aggregate
+    if is_aggregate(replacement):
+        return
+    chain: list[exp.Expression] = []
+    top: exp.Expression = replacement
+    while isinstance(top.parent, (exp.Filter, exp.Window)) and top.parent.this is top:
+        top = cast(exp.Expression, top.parent)
+        chain.append(top)
+    found = [cast(exp.Expression, n) for n in replacement.find_all(exp.Func)]
+    calls = [n for n in found if is_aggregate(n) and not any(is_aggregate(a) for a in _ancestors(n, replacement))]
+    if not chain or not calls:
+        return
+    if len(chain) == 1 and isinstance(chain[0], exp.Filter):
+        top.replace(_filtered_once(replacement, calls, chain[0]))
+        return
+    if len(chain) == 1 and isinstance(chain[0], exp.Window) and _named_window(chain[0]):
+        name = chain[0].args["alias"]
+        for call in calls:
+            call.replace(exp.Window(this=call.copy(), alias=name.copy(), over="OVER"))
+        top.replace(replacement)
+        return
+    shells = []
+    for wrapper in chain:  # each wrapper without the CASE inside it, copied once per aggregate
+        inner = wrapper.this
+        wrapper.set("this", None)
+        shells.append(wrapper.copy())
+        wrapper.set("this", inner)
+    for call in calls:
+        wrapped: exp.Expression = call.copy()
+        for shell in shells:
+            outer = shell.copy()
+            outer.set("this", wrapped)
+            wrapped = outer
+        call.replace(wrapped)
+    top.replace(replacement)
+
+
+_ONCE_ROW = "kf_once_row"  # the subquery's column of a FILTER's collected rows (_filtered_once)
+
+
+def _filtered_once(replacement: exp.Expression, calls: list[exp.Expression], where: exp.Filter) -> exp.Expression:
+    """``replacement`` (a CASE over ``calls``) with ``where``'s FILTER read once: (SELECT <the CASE over the
+    collected rows> FROM (SELECT UNNEST(LIST({'a0': x, ...}) FILTER (WHERE ...)) AS kf_once_row)). Each call's
+    arguments are read from the collected row (DISTINCT kept on the call); a NULL among them is left out by the
+    aggregate, as before."""
+    from .sql import duckdb_sql  # sql imports this module
+    fields: dict[str, tuple[str, exp.Expression]] = {}
+    for call in calls:
+        args = [a for a in call.iter_expressions() if isinstance(a, exp.Expression)]
+        # skewness(DISTINCT x): DISTINCT stays on each aggregate, which reads the collected x
+        args = [d for a in args for d in (a.expressions if isinstance(a, exp.Distinct) else [a])]
+        for arg in args:
+            key = duckdb_sql(arg)
+            if key not in fields:
+                fields[key] = (f"a{len(fields)}", arg.copy())
+            arg.replace(exp.column(fields[key][0], table=_ONCE_ROW))
+    rows = exp.Struct(expressions=[exp.PropertyEQ(this=exp.to_identifier(name), expression=value)
+                                   for name, value in fields.values()])
+    kept = exp.Filter(this=exp.Anonymous(this="LIST", expressions=[rows]), expression=where.expression.copy())
+    unnest = exp.select(exp.alias_(exp.Anonymous(this="UNNEST", expressions=[kept]), _ONCE_ROW))
+    return exp.Subquery(this=exp.select(replacement).from_(exp.Subquery(this=unnest)))
+
+
+def _named_window(window: exp.Window) -> bool:
+    """Give ``window`` (OVER (...) around a CASE) a name in its SELECT's WINDOW clause, kf_wN, set as its alias
+    with the spec moved there, so the CASE's aggregates read it by name. False where it has no SELECT to name it
+    in, or it is named already with nothing added (OVER w: the name is read as it is)."""
+    spec = {k: v for k, v in window.args.items() if k not in ("this", "alias", "over") and v}
+    if not spec and window.args.get("alias") is not None:
+        return True
+    select = window.find_ancestor(exp.Select)
+    if select is None:
+        return False
+    named = list(select.args.get("windows") or [])
+    # unique in the whole statement: DuckDB 1.x refuses a name a UNION's other SELECT defined too
+    taken = {w.this.name.lower() for other in window.root().find_all(exp.Select)
+             for w in other.args.get("windows") or [] if isinstance(w.this, exp.Identifier)}
+    name = next(f"kf_w{i}" for i in range(len(taken) + 1) if f"kf_w{i}" not in taken)
+    definition = exp.Window(this=exp.to_identifier(name), alias=window.args.get("alias"), **spec)
+    select.set("windows", [*named, definition])
+    for key in spec:
+        window.set(key, None)
+    window.set("alias", exp.to_identifier(name))
+    return True
+
+
+def _ancestors(node: exp.Expression, stop: exp.Expression) -> list[exp.Expression]:
+    """The nodes above ``node`` up to and including ``stop``."""
+    out: list[exp.Expression] = []
+    while node is not stop and node.parent is not None:
+        node = cast(exp.Expression, node.parent)
+        out.append(node)
+    return out
+
+
+# Spark functions whose result is always a DOUBLE, among those rewritten above
+_DOUBLE_CLASSES = tuple(cls for name in ("Rint", "Csc", "Sec", "Cot", "Sqrt", "Ln", "Log", "Pow", "Atan2", "Acos", "Asin")
+                        if (cls := getattr(exp, name, None)) is not None)
+_DOUBLE_NAMES = frozenset({"EXPM1", "LOG1P", "HYPOT", "E"})
+
+
+def _gives_double(node: exp.Expression) -> bool:
+    return isinstance(node, _DOUBLE_CLASSES) or (isinstance(node, exp.Anonymous) and node.name.upper() in _DOUBLE_NAMES)
 
 
 def _lateral_rows(statement: exp.Expression) -> None:

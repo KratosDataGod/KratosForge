@@ -7,6 +7,8 @@
 // `panel` is the Excellence panel on screen now: a run redraws that one when it ends, so switching views
 // or leaving Optimize while it runs never leaves a new panel stuck on "Reading...".
 const optimizeExcellence = { view: "excellence", workspaceId: "", days: 30, result: null, running: false, error: "", panel: null };
+// The last scorecard, and the workspace picked for it, were the last account's.
+onAccountChange(() => Object.assign(optimizeExcellence, { workspaceId: "", result: null, error: "" }));  // features.js
 
 const EXC_VIEWS = [["excellence", "Excellence"], ["opportunities", "Opportunities"], ["gaps", "Gaps"]];
 const EXC_DIMS = {
@@ -64,7 +66,7 @@ function excDimName(r, id) {
 
 function optimizeExcellenceTabs(body) {
   if (!previewShown()) {
-    fill(body, h("p", { class: "muted-text" }, "The assessment is a Preview feature. Turn on preview features in Settings to use it."));
+    fill(body, h("p", { class: "muted-text" }, "Your organization's policy turns the assessment off."));
     return;
   }
   const e = optimizeExcellence;
@@ -96,10 +98,12 @@ function excellencePanel(body, showGaps) {
   };
   const run = async (params) => {
     e.running = true; e.error = ""; draw(); drawScope();
+    const same = sameAccount();  // features.js: a scorecard that lands for the last account isn't kept
     try {
-      e.result = await rpc("excellence_assess", params);
+      const result = await rpc("excellence_assess", params);
+      if (same()) e.result = result;
     } catch (err) {
-      e.error = friendlyError(err).text;
+      if (same()) e.error = friendlyError(err).text;
     } finally {
       e.running = false;
     }

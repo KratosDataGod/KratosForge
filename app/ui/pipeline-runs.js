@@ -44,13 +44,12 @@ function pipelineRunRows(runs) {
   });
 }
 
-// Fabric's job times often carry no zone; they are UTC.
-const fabricUtc = (iso) => (iso && !/(Z|[+-]\d\d:?\d\d)$/.test(iso) ? `${iso}Z` : iso);
 const FABRIC_RUN_STATUS = { succeeded: "ok", failed: "failed", running: "running", pending: "running", cancelled: "skipped", skipped: "skipped" };
 const FABRIC_INVOKE = { Scheduled: "scheduled", Manual: "started by hand", Pipeline: "started by a pipeline" };
 
 const FABRIC_STALE_MINUTES = 10;  // a run read as going longer ago than this may have finished since
 const fabricActivityCache = new Map();  // run id -> what Fabric said; read again only after Refresh
+onAccountChange(() => fabricActivityCache.clear());  // features.js: what Fabric told the last account
 
 // Refresh on Runs reads open Fabric runs' activities again; other redraws use what was read.
 function forgetFabricActivities() { fabricActivityCache.clear(); }
@@ -95,6 +94,7 @@ function fabricPipelineRunRows(result, cloud) {
 function fabricPipelineRunNote(result) {
   if (!result) return "";
   if (result.pending) return "Reading pipeline, copy job and dataflow runs in Fabric...";
+  if (result.signed_out) return "Sign in to see pipeline, copy job and dataflow runs in Fabric.";
   if (result.error) return `Runs in Fabric not shown: ${String(result.error).replace(/\.$/, "")}`;
   return result.missed ? `Runs of ${result.missed} item${result.missed === 1 ? "" : "s"} in Fabric couldn't be read` : "";
 }

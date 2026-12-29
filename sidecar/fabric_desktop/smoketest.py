@@ -16,6 +16,7 @@ under ``live/``. None of them holds a token.
 from __future__ import annotations
 
 import json
+import logging
 import re
 import tempfile
 import uuid
@@ -27,6 +28,8 @@ from typing import Any, Callable
 
 from . import __version__, fabric_api, livetest
 from .auth import MICROSOFT_CLIENT_ID
+
+_log = logging.getLogger(__name__)
 
 SCHEMA = "smoke-test-result@1"
 _TOKEN = re.compile(r"eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}")
@@ -92,6 +95,11 @@ PLATFORM_FLOWS = [
     Flow(16, "Central platform: restrict a central lakehouse family (central_restrict)", ["FEAT-ADM-11"],
          [("Optimize > Access > Who may read it: with a central lakehouse in the test workspace (OneLake security on, "
           "a lakehouse with schemas), pick the readers, confirm, and check the OneLake security role in Fabric.")]),
+    Flow(18, "Central platform: join the platform, as a team would", ["FEAT-MESH-01"],
+         ["On a second PC (or after Platform > Settings > Forget), Join the test workspace's platform: it shows as ready."]),
+    Flow(19, "Central platform: import Fabric's domains", ["FEAT-MESH-04"],
+         [("Only a Fabric administrator: the counts flow 19 reports match the domains and subdomains in "
+           "Fabric's Admin portal > Domains.")]),
 ]
 
 # With --warehouse (WR-218): local T-SQL's answers next to the test warehouse's (warehouse_livecheck.py).
@@ -119,8 +127,11 @@ class SmokeTest:
                  live_test: Callable[[Path], Any] | None = None, run_in_fabric: bool = False,
                  support_bundle: Callable[[Path], Path] | None = None, run_id: str = "", client_id: str = "",
                  platform_test: Callable[[Path], Any] | None = None,
-                 warehouse_check: Callable[[Path], Any] | None = None):
+                 warehouse_check: Callable[[Path], Any] | None = None,
+                 progress: Callable[[str], None] | None = None):
         self.workspace_id = workspace_id
+        # Told each step's name as it starts (the CLI prints it), so a run that stops says where.
+        self.progress = progress
         self.credential, self.fabric = credential, fabric
         self.run_id = run_id or uuid.uuid4().hex[:12]
         self.dir = Path(out_dir) / self.run_id
@@ -159,6 +170,11 @@ class SmokeTest:
 
     def _step(self, flow: int, id: str, title: str, fn: Callable[[], str | None], required: bool = True) -> Step:
         step = Step(flow, id, title, required=required)
+        if self.progress is not None:
+            try:
+                self.progress(f"Flow {flow}: {title}...")
+            except Exception as exc:  # noqa: BLE001 - saying where the run is never stops it (stdout closed)
+                _log.warning("Couldn't show the smoke test's progress: %s", exc)
         try:
             step.detail = fn() or ""
             step.status = "passed"

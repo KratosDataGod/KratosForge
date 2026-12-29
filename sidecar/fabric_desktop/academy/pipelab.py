@@ -175,8 +175,8 @@ def run_check(work: Path, c: dict[str, Any], ex: dict[str, Any], children: dict[
                            parameters=c.get("parameters", ex.get("parameters")),
                            mocks={**(ex.get("mocks") or {}), **(c.get("mocks") or {})},
                            children=children)
-        if not got["ok"]:
-            return _no(kind, got["detail"])
+        if not got["ok"]:   # the pipeline didn't start, so nothing about its run could be checked
+            return {**_no(kind, got["detail"]), "ungraded": True}
         return validators.pipeline_outcome(got["run"], c.get("status", "Succeeded"), c.get("activities"),
                                            c.get("outputs"), c.get("return_value"))
     return _no(kind, f"A pipeline exercise can't check {kind}.")

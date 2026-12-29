@@ -10,17 +10,17 @@ WR-769 when a story starts.
 
 | Id | Story | Priority | Gate | Owner | WR |
 | --- | --- | --- | --- | --- | --- |
-| — | Publish the reviewed DP-700 drafts in batches | P0 | Card in Academy follow-ups (open) | Academy follow-ups | theirs |
+| — | Publish the reviewed DP-700 drafts in batches | P0 | Done 2026-12-09 (#3822) | Academy follow-ups | theirs |
 | — | Readiness Knowledge from exams, offline profile (#3612); E101 to E104 | P0 | none | Academy follow-ups | theirs |
 | ACP-01 | Program docs (this folder) | P0 | none | This lane | WR-750 |
-| ACP-02 | Registry `@2` fields and DP-600, PL-300, DP-900 draft registries | P1 | none (data; drafts hidden) | This lane | WR-751 |
+| ACP-02 | Registry catalog fields and DP-600, PL-300, DP-900 planned registries | P1 | none (data; drafts hidden) | This lane | WR-751 |
 | ACP-03 | Shared competencies across packs | P1 | none | This lane | |
 | ACP-04 | Spaced review engine with confidence ratings | P1 | card | This lane | |
 | ACP-05 | Study planner engine (deterministic schedules) | P1 | card | This lane | |
 | ACP-06 | Multi-industry dataset generator | P1 | card | This lane | |
-| ACP-07 | Plan, review and catalog screens (boards 8 to 11) | P1 | mockup | This lane with UX | |
+| ACP-07 | Plan, review, catalog and dataset screens (boards 8 to 12) | P1 | Mockups approved and build tapped 2026-12-10 | This lane with UX | WR-756 to WR-760 |
 | ACP-08 | Five-category execution label and EXTERNAL VERIFIED class | P1 | none (labels on existing data) | This lane | |
-| ACP-10 | DP-600 path content: shared exercises linked, new exercises, questions | P1 | none (approved direction: more certification content) after ACP-02 | This lane | |
+| ACP-10 | DP-600 path content: shared exercises linked, new exercises, questions | P1 | none (approved direction: more certification content) after ACP-02 | DP-600 thread since 2026-12-09 ([DP-600 backlog](../dp-600/backlog.md)) | WR-880..899 |
 | ACP-11 | DP-900 path content | P2 | after ACP-02 | This lane | |
 | ACP-20 | Training package format and installer | P2 | card + Security read | This lane | |
 | ACP-21 | Learner profiles, export and import, backup and restore | P2 | card + Security read | This lane | |
@@ -36,7 +36,7 @@ WR-769 when a story starts.
 
 ## Stories
 
-### ACP-02 Registry `@2` and new draft registries
+### ACP-02 Registry catalog fields and new planned registries
 **As** a learner choosing a certification, **I want** DP-600, PL-300 and DP-900 described from Microsoft's
 current study guides, **so that** what Academy plans for them is accurate and checked weekly.
 
@@ -44,9 +44,9 @@ Acceptance:
 - `certification.json` for `dp-600` (41 objectives, as of 2026-10-19), `pl-300` (78, as of 2026-04-20),
   `dp-900` (30, as of 2026-07-21), each word for word with weight ranges, source URL, snapshot hash,
   `verified_on` 2026-12-03.
-- Packs are `status: draft`; no learner screen lists a draft pack beyond what drafts show today.
-- Every objective has a status of `planned` and either exercises or a gap record; registry `problems()` is empty.
-- `@1` packs still load unchanged; new fields are optional for `@1`.
+- Packs are `status: planned`; no learner screen lists a planned pack, and exams and readiness refuse one.
+- Every objective has a status of `planned`; registry `problems()` is empty.
+- The schema stays `@1`: the new fields are optional, and existing packs load unchanged.
 - The weekly study guide check covers the new packs.
 Tests: registry loads all packs; objective counts; a reworded objective without a new hash fails; draft
 packs don't reach the learner catalog; guide-check parser reads each page fixture.

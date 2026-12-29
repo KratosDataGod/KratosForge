@@ -9,6 +9,7 @@ import pytest
 from fabric_desktop.debugger import check_breakpoints
 from fabric_desktop.kernel_proc import ProcessKernel
 from fabric_desktop.notebook import Kernel
+from tests._untraced import NO_HOOK
 
 CODE = """x = 1
 def double(n):
@@ -116,7 +117,7 @@ def test_cancel_ends_a_cell_stuck_in_an_evaluate(kernel):
 
 
 def test_a_cell_without_breakpoints_is_not_traced(kernel):
-    snap = kernel.start("import sys\nprint(sys.gettrace() is None)")
+    snap = kernel.start("import sys\nprint(" + NO_HOOK + ")")
     snap = paused(kernel)
     assert "paused" not in snap
     assert snap["outputs"][0]["text"].strip() == "True"

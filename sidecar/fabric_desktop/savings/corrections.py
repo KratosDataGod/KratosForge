@@ -70,10 +70,24 @@ def _number(value: Any, what: str) -> float:
 
 def _check(e: dict[str, Any]) -> dict[str, Any]:
     """The event, or ValueError saying in plain words what is wrong with it."""
+    if not isinstance(e, dict):
+        raise ValueError(f"A ledger event can't be read, because it is a {type(e).__name__}, not an event. "
+                         "Run reconciliation to rebuild the ledger.")
     eid = e.get("ledger_event_id")
     for key in ("ledger_event_id", "execution_id", "layer"):
         if not e.get(key):
             raise ValueError(f"A ledger event needs {key} (event {eid!r}).")
+        if not isinstance(e[key], (str, int)) or isinstance(e[key], bool):
+            raise ValueError(f"Event {eid!r} can't be read, because its {key} isn't text. "
+                             "Run reconciliation to rebuild the ledger.")
+    for key in ("corrects", "workload_key", "workspace_id", "capacity_id", "installation_id", "optimization_id",
+                "baseline_version", "pricing_version", "period_start", "created_at", "reason"):
+        if not isinstance(e.get(key), (str, int, type(None))) or isinstance(e.get(key), bool):
+            raise ValueError(f"Event {eid} can't be read, because its {key} isn't text. "
+                             "Run reconciliation to rebuild the ledger.")
+    if "cu_hours" not in e:
+        raise ValueError(f"Event {eid} has no cu_hours field, so its figure can't be read. An Unknown figure "
+                         "is stored as None.")
     kind = e.get("event_type")
     if kind not in EVENT_TYPES:
         raise ValueError(f"Event {eid} is a {kind!r} event; corrections and reconciliation read "
@@ -82,7 +96,7 @@ def _check(e: dict[str, Any]) -> dict[str, Any]:
     if cls == ms.SCENARIO:
         raise ValueError(f"Event {eid} is a scenario figure; a scenario isn't evidence of CU avoided and never "
                          "goes in the ledger's totals.")
-    if cls not in _STRENGTH:
+    if not isinstance(cls, str) or cls not in _STRENGTH:
         raise ValueError(f"Event {eid} has unknown classification {cls!r}.")
     value = e.get("cu_hours")
     if cls == ms.UNKNOWN:
@@ -99,7 +113,7 @@ def _check(e: dict[str, Any]) -> dict[str, Any]:
         if not e.get("corrects"):
             raise ValueError(f"{kind.capitalize()} {eid} doesn't say which event it corrects.")
         rcls = e.get("result_classification")
-        if rcls == ms.SCENARIO or rcls not in _STRENGTH:
+        if not isinstance(rcls, str) or rcls == ms.SCENARIO or rcls not in _STRENGTH:
             raise ValueError(f"{kind.capitalize()} {eid} doesn't say what its layer is afterwards.")
         result = e.get("result_cu_hours")
         if bool(rcls == ms.UNKNOWN or e.get("layer_removed")) != (result is None):

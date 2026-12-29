@@ -187,7 +187,10 @@ def test_sfx001_flatten_path_that_isnt_plain_is_refused(path):
 
 
 def test_sfx001_flatten_arguments_without_an_equivalent_are_refused():
-    t = sf.translate("select f.value from t, lateral flatten(input => v, recursive => true) f")
+    # RECURSIVE and MODE run since WR-1047; RECURSIVE with a narrower MODE is refused by name (SFN-091)
+    t = sf.translate("select f.value from t, lateral flatten(input => v, recursive => true, mode => 'OBJECT') f")
+    assert not t.runnable and t.statements[0].notes[0].id == "SFN-091"
+    t = sf.translate("select f.value from t, lateral flatten(input => v, recursive => v) f")
     assert not t.runnable and t.statements[0].notes[0].id == "SFX-001"
 
 
@@ -846,7 +849,8 @@ def test_object_pick_with_one_key_column_reads_it_as_a_key():
     ("SELECT CAST(a AS DECFLOAT) FROM t", "SFN-018"),
     (("SELECT * FROM t MATCH_RECOGNIZE (ORDER BY a MEASURES FIRST(a) AS f ONE ROW PER MATCH PATTERN (x+) "
      "DEFINE x AS a > 0)"), "SFN-019"),
-    ("INSERT OVERWRITE INTO t SELECT * FROM s", "SFN-020"),
+    # INSERT OVERWRITE runs since SFX-090 (WR-1042); with a column list, a SELECT * stays refused
+    ("INSERT OVERWRITE INTO t (a, b) SELECT * FROM s", "SFN-020"),
 ])
 def test_decfloat_match_recognize_and_insert_overwrite_are_refused_by_name(code, rule):
     t = sf.translate(code)
@@ -1158,16 +1162,16 @@ def test_merge_stops_when_a_target_row_matches_several_source_rows_for_an_update
                  "WHEN MATCHED THEN UPDATE SET v = x.v; SELECT v FROM t WHERE id = 1") == [(7,)]
 
 
-def test_pivot_names_its_columns_with_the_quotes_and_any_is_refused_by_name():
+def test_pivot_names_its_columns_with_the_quotes_and_a_subquery_is_refused_by_name():
     translation = sf.translate(_VARIANT_TABLE + "SELECT * FROM (SELECT g, v FROM t) PIVOT (SUM(v) FOR g IN ('a', 'b'))")
     con = duckdb.connect()
     for statement in translation.statements[:-1]:
         con.execute(statement.duckdb_sql)
     result = con.sql(translation.statements[-1].duckdb_sql)
     assert result.columns == ["'a'", "'b'"] and result.fetchall() == [(30, 30)]
-    for code in ("SELECT * FROM t PIVOT (SUM(v) FOR g IN (ANY ORDER BY g))",
-                 "SELECT * FROM t PIVOT (SUM(v) FOR g IN (SELECT g FROM t))"):
-        assert sf.translate(code).first_refusal().startswith("Statement 1 runs only in Snowflake: PIVOT on ANY")
+    # ANY runs since WR-1048 (SFX-094, tests/test_snowflake_pivot_any.py); a subquery stays refused
+    code = "SELECT * FROM t PIVOT (SUM(v) FOR g IN (SELECT g FROM t))"
+    assert sf.translate(code).first_refusal().startswith("Statement 1 runs only in Snowflake: PIVOT on a subquery")
 
 
 def test_session_variables_and_identifier_of_a_variable_the_cell_sets():
@@ -1254,7 +1258,7 @@ def test_jarowinkler_similarity_is_refused_by_name():
     t = sf.translate("SELECT jarowinkler_similarity(s, t) FROM ed")
     assert not t.runnable and t.statements[0].notes[0].id == "SFN-070"
     assert "EDITDISTANCE runs here" in t.first_refusal()
-    assert sf.RULES_VERSION == "2026.11.24" and "SFN-070" in sf.docs_table()
+    assert sf.RULES_VERSION >= "2026.12.03" and "SFN-070" in sf.docs_table()
 
 
 @pytest.mark.parametrize("code, want", [

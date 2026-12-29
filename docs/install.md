@@ -95,6 +95,7 @@ These prove where a file came from; they don't replace code signing, which is st
 | `%LOCALAPPDATA%\FabricDesktop\app-settings.json` | What you chose in Settings. |
 | `%LOCALAPPDATA%\FabricDesktop\sidecar.log` | The engine's log. Past 20 MB its older half is dropped. Attach it to a problem report if asked. |
 | `%LOCALAPPDATA%\FabricDesktop\sidecar.prev.log` | The engine's log from the run before, kept when the app restarts the engine, so a crash's log survives. The support bundle includes both. |
+| `%LOCALAPPDATA%\FabricDesktop\engine-crash.log` | Where the engine crashed in native code, by file and function, under a line for each start. On Windows it also lists faults the engine handled and ran on after; past 1 MB only the newest part is kept, and at a start the file becomes `engine-crash.prev.log`. Nothing is uploaded; the support bundle includes it. |
 | `%LOCALAPPDATA%\FabricDesktop\app-crash.log` | Only after the app itself has crashed: when, which build and where. Nothing is uploaded; the support bundle includes it. |
 | `%LOCALAPPDATA%\FabricDesktop\local-data\` | Local data projects (Preview): each project's settings, registered folders and database. See [Local data projects](local-data.md). |
 | `%LOCALAPPDATA%\FabricDesktop\usage_imports\` | Measured usage you imported from Capacity Metrics app and Azure Cost Management exports (Preview), one file per import. See [Measured usage](finops/usage-import.md). |
@@ -108,6 +109,16 @@ These prove where a file came from; they don't replace code signing, which is st
 | `%ProgramData%\FabricDesktop\policy.json` | Settings your organization fixed, if any. |
 | `%USERPROFILE%\KratosForge\metadata` | The default folder for a new metadata project. You can pick another, outside OneDrive, and you should keep it in Git. Earlier versions used `Documents\FabricDesktop\metadata`, and a project still there in OneDrive is copied here on first use ([Files in OneDrive](troubleshooting.md#files-in-onedrive)). |
 | `%USERPROFILE%\KratosForge\Exports` | Exports, only when Windows has moved Downloads into OneDrive. Otherwise they go to Downloads. |
+
+## Use the command line
+
+Some tasks are commands rather than screens, such as `fabric-desktop pipeline schedule` and `fabric-desktop clean-local`. On a PC with the app, run them through the launcher the app keeps at `%LOCALAPPDATA%\FabricDesktop\bin\kratosforge.cmd`. The app writes it each time it starts, pointing at the current engine, so start the app once first. From PowerShell:
+
+```powershell
+& "$env:LOCALAPPDATA\FabricDesktop\bin\kratosforge.cmd" --help
+```
+
+Put the command in place of `--help`, for example `... kratosforge.cmd clean-local`. Each command takes `--help` too. Where these pages write `fabric-desktop <command>`, this is how to run it on a PC. In a CI pipeline, install the engine with pip and call the `fabric-desktop` command instead ([Project checks in your CI pipeline](ci.md)).
 
 ## Uninstall
 

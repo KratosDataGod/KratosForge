@@ -21,6 +21,9 @@ const REQUEST_KIND = { key_table: "Key table", source: "Source", access: "Access
   join_domain: "Join domain" };
 const REQUEST_STATUS = { waiting: "Waiting", approved: "Approved", declined: "Declined", withdrawn: "Withdrawn" };
 const platformPage = { tab: "overview", env: "dev", source: null, me: null };
+// Who you are on the platform, and whether you're an admin, is the signed-in account's. The engine checks
+// admin itself on every change, so a stale flag could only show or hide buttons; it goes anyway.
+onAccountChange(() => Object.assign(platformPage, { me: null, seenNoted: false }));  // features.js
 
 function goPlatform(tab) {
   // Domains and Requests moved to Data mesh; older links still land there.
@@ -59,7 +62,10 @@ async function renderPlatform() {
     platformTabBar(),
     h("div", { class: "row mesh-view-row" }, platformGroupSeg(), perEnv ? envSeg : null, h("span", { class: "spacer" }), btn("Refresh", "sync", () => render(), "tool outline")),
     body));
-  p.me = await attempt(() => rpc("platform_whoami"), "Could not reach the platform");
+  const account = workspacesWho();  // app.js
+  const me = await attempt(() => rpc("platform_whoami"), "Could not reach the platform");
+  if (workspacesWho() !== account) return;
+  p.me = me;
   // Owner coverage's last-used date, only where policy turns on platform_presence; the engine notes it in the background.
   if (p.me && !platformPage.seenNoted) { platformPage.seenNoted = true; rpc("platform_note_seen", {}).catch(() => {}); }
   if (state.view !== "platform") return;
@@ -995,7 +1001,7 @@ async function confirmCopyJob(r) {
       c.times?.length ? h("li", {}, `Its schedule: every day at ${c.times.join(", ")} UTC.`) : null),
     central ? landsIn(r.lands_in, central)
       : reqField("Into the LH_Landing of", env, "There's no one landing workspace yet, so pick the environment whose platform workspace it lands in."),
-    h("p", { class: "wrn-text small" }, "Creating it starts no run. Each run uses capacity, and the gateway reads the source. Copy jobs made here are Preview: not yet run against a real tenant.")), [
+    h("p", { class: "wrn-text small" }, "Creating it starts no run. Each run uses capacity, and the gateway reads the source. Copy jobs made here haven't been run against a real tenant yet.")), [
     btn("Cancel", null, () => { closeDialog(); resolve(false); }, "tool outline"),
     btn("Approve and make it", null, () => { closeDialog(); resolve(true); }, "tool primary")]));
   return ok ? (central ? {} : { env: env.value }) : null;
@@ -1095,7 +1101,7 @@ function requestTable(rows, rerender, compact = false) {
 // What Requests reads and writes, on Data mesh > Requests (mesh-requests.js).
 const REQUESTS_HOW = {
   reads: "The requests in the platform's catalog (SQL_Platform in Fabric, or a file on this PC), when the tab opens. For each waiting workspace access request you can decide, the role that person or group has in the workspace today (its role assignments in Fabric, read as you once per workspace, never stored). New request also lists the domains, capacities, workspaces and policies you can see, to pick from, and Request a source lists the Fabric connections you can use (never their credentials).",
-  changes: "Sending adds a request to the catalog. Approving makes what was asked for first, as you: a key table or source in the platform (for a source asking for a Copy job, first the Copy job CJ_Landing_<source> in the landing workspace, writing to LH_Landing/Files/<source>/<table>/, and its daily schedule, Preview); a shortcut in OneLake; a workspace in Fabric on its capacity, with its admins added; a role in a workspace; a domain created in Fabric and kept in the platform (in the platform only when its parent isn't in Fabric; creating it in Fabric needs a Fabric administrator); an exception recorded in the platform for its policy; access to a data product given in the catalog; a project's domain set in the catalog when it asked to join one. Then the request is marked approved. Accepting a data request records your reply and builds nothing. Declining records your note; Withdraw marks your own request withdrawn. If a step fails, the request stays waiting and the error names the step. Declining or withdrawing a request whose approval already made something (a workspace, a role, a Copy job, a domain, a shortcut) deletes nothing in Fabric: the confirm and the message after say what is still there, to delete in Fabric if it isn't wanted.",
+  changes: "Sending adds a request to the catalog. Approving makes what was asked for first, as you: a key table or source in the platform (for a source asking for a Copy job, first the Copy job CJ_Landing_<source> in the landing workspace, writing to LH_Landing/Files/<source>/<table>/, and its daily schedule); a shortcut in OneLake; a workspace in Fabric on its capacity, with its admins added; a role in a workspace; a domain created in Fabric and kept in the platform (in the platform only when its parent isn't in Fabric; creating it in Fabric needs a Fabric administrator); an exception recorded in the platform for its policy; access to a data product given in the catalog; a project's domain set in the catalog when it asked to join one. Then the request is marked approved. Accepting a data request records your reply and builds nothing. Declining records your note; Withdraw marks your own request withdrawn. If a step fails, the request stays waiting and the error names the step. Declining or withdrawing a request whose approval already made something (a workspace, a role, a Copy job, a domain, a shortcut) deletes nothing in Fabric: the confirm and the message after say what is still there, to delete in Fabric if it isn't wanted.",
   results: "Everyone sees requests here and in the bell, and the platform's Teams routes get a notice (no email yet). A workspace's domain in Fabric is set by a Fabric administrator in Fabric's admin portal. Every change is on Platform > Govern > Audit.",
   more: [["Who decides", "A data product's owner decides who else may read it and changes to it. A domain's owners answer requests for a new data product and decide which projects join their domain. Platform admins decide key tables, sources, workspaces, workspace access, domains and policy exceptions, and can decide any request."]],
   anchor: "data-mesh",
@@ -1107,7 +1113,11 @@ async function renderMeshOrgDomainsTab(body) {
   const here = () => state.view === "metadata" && state.meta.tab === "domains" && body.isConnected;
   body.replaceChildren(loading("Reading the platform's domains..."));
   // Admin buttons need to know who you are; Platform reads it too, so it's kept for both.
-  if (!platformPage.me) platformPage.me = await rpc("platform_whoami").catch(() => null);
+  if (!platformPage.me) {
+    const who = workspacesWho();  // app.js
+    const me = await rpc("platform_whoami").catch(() => null);
+    if (workspacesWho() === who) platformPage.me = me;
+  }
   const [domains, m] = await Promise.all([platformCall("platform_domains"), rpc("mesh_map", {}).catch(() => null)]);
   if (!here()) return;
   if (!domains) { body.replaceChildren(h("p", { class: "muted-text" }, "The platform's domains couldn't be read. Refresh to try again.")); return; }
@@ -1603,7 +1613,7 @@ function productAccessCard(p) {
       : p.access === "domain" ? `Projects in ${p.domain_id || "its domain"} can link to it without being given access.` : "";
     const granted = p.granted || [];
     card.replaceChildren(h("div", { class: "row tight" }, h("b", {}, "Access given"), previewTag()),
-      open ? h("p", { class: "muted-text small" }, open) : null,
+      open ? h("p", { class: "muted-text small" }, open) : "",
       granted.length ? h("table", { class: "list" },
         h("thead", {}, h("tr", {}, ["Project", "Linked", reviewing ? "Review" : null, ""].filter((x) => x !== null).map((x) => h("th", {}, x)))),
         h("tbody", {}, granted.map((proj) => h("tr", { "data-project": proj },
@@ -1614,9 +1624,9 @@ function productAccessCard(p) {
             btn("Take access away", null, () => revoke(proj), "tool outline small")) : null)))))
         : h("p", { class: "muted-text small" }, "No project has been given access yet."),
       reviewing && granted.length > 1 ? h("div", { class: "row tight" }, btn("All still needed", null, () => confirm(granted), "tool outline small"),
-        h("span", { class: "muted-text small" }, `Confirm every ${reviews.every_days} days who still needs access. Nothing is taken away by itself.`)) : null,
-      reviews?.available === false ? h("p", { class: "muted-text small" }, reviews.problem) : null,
-      mine || !granted.length ? null : h("p", { class: "muted-text small" }, "Only the product's owner or a platform admin can take access away."));
+        h("span", { class: "muted-text small" }, `Confirm every ${reviews.every_days} days who still needs access. Nothing is taken away by itself.`)) : "",
+      reviews?.available === false ? h("p", { class: "muted-text small" }, reviews.problem) : "",
+      mine || !granted.length ? "" : h("p", { class: "muted-text small" }, "Only the product's owner or a platform admin can take access away."));
   };
   const confirm = async (projects) => {
     try {

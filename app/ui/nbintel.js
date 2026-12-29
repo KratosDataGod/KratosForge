@@ -140,7 +140,7 @@ async function intelShowSignature(view) {
   const params = help.params.flatMap((p, i) => [i ? ", " : "", i === help.active ? h("b", {}, p) : p]);
   const tip = intelFloat("call");
   tip.replaceChildren(h("code", {}, `${help.name}(`, ...params, ")", help.returns ? ` -> ${help.returns}` : ""),
-    help.doc ? h("div", { class: "nb-intel-doc" }, help.doc) : null);
+    help.doc ? h("div", { class: "nb-intel-doc" }, help.doc) : "");
   const at = view.coordsAtPos(head);
   if (at) intelPlace(tip, at, true);
 }

@@ -41,6 +41,10 @@ _SECRETS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"(?i)(\bsig=)[^&\s\"'<>]+"), r"\1" + REMOVED),
     # The app's own tokens: an integration's local API token (fdt_) and a VS Code pairing token (kfp_).
     (re.compile(r"\b(?:fdt|kfp)_[A-Za-z0-9_\-]{20,}"), REMOVED),
+    # AI model keys App Studio's tiles save (appstudio/signin.py): Anthropic, OpenAI and Google.
+    (re.compile(r"\bsk-(?:ant-[a-z]{3}\d\d|proj|svcacct)-[A-Za-z0-9_\-]{20,}"), REMOVED),
+    (re.compile(r"\bsk-[A-Za-z0-9]{32,}"), REMOVED),
+    (re.compile(r"\bAIza[0-9A-Za-z_\-]{35}"), REMOVED),
     # A password given to a command as its own argument: --password value (--password=value is below).
     (re.compile(r"(?i)(--(?:password|passwd|pwd)\s+)(?:\"[^\"\n]*\"?|'[^'\n]*'?|[^\s\"']+)"), r"\1" + REMOVED),
     # A Cookie or Set-Cookie header's value, to the end of its line: a session cookie signs a person in.

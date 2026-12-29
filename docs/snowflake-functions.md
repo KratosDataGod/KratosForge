@@ -22,9 +22,9 @@ the known differences in more detail.
 
 | Status | Functions |
 | --- | ---: |
-| Runs | 414 |
-| Differs | 4 |
-| Refused | 90 |
+| Runs | 415 |
+| Differs | 5 |
+| Refused | 88 |
 | Fails | 0 |
 | Not checked | 1 |
 | **All** | **509** |
@@ -570,7 +570,7 @@ the known differences in more detail.
 | `CREATE TEMPORARY TABLE` | Runs |  | 1 value check |
 | `CREATE TRANSIENT TABLE` | Runs |  | 1 value check |
 | `INSERT INTO` | Runs |  | 2 value checks |
-| `INSERT OVERWRITE` | Refused | `INSERT OVERWRITE INTO t SELECT * FROM s` | INSERT OVERWRITE. Snowflake empties the table and inserts in one statement inside the current transaction; DuckDB has no INSERT OVERWRITE, and a DELETE then INSERT written here wouldn't be one statement. |
+| `INSERT OVERWRITE` | Differs | `INSERT OVERWRITE INTO t SELECT * FROM s` | SFD-015 INSERT OVERWRITE counts the rows it removed too; it stays: the table's rows are Snowflake's, and only the count differs, as DuckDB's MERGE counts the rows it removed too. |
 | `UPDATE` | Runs |  | 1 value check |
 | `UPDATE FROM` | Runs |  | 1 value check |
 | `DELETE` | Runs |  | 1 value check |
@@ -611,4 +611,4 @@ the known differences in more detail.
 | `DESCRIBE` | Refused | `DESCRIBE TABLE t` | SHOW and DESCRIBE. These list Snowflake's own objects, in columns DuckDB's SHOW and DESCRIBE don't give. To see a table this session made, query information_schema.columns or information_schema.tables. |
 | `GRANT` | Refused | `GRANT SELECT ON TABLE t TO ROLE r` | Access control. Roles and grants exist only in Snowflake. |
 | `CREATE STAGE` | Refused | `CREATE STAGE sg` | Stage objects. A stage exists only in Snowflake. |
-| `CREATE SEQUENCE` | Refused | `CREATE SEQUENCE sq` | Sequence objects. A sequence exists only in Snowflake. |
+| `CREATE SEQUENCE` | Runs |  | 1 value check |

@@ -187,7 +187,12 @@ def look(frame, *_):
         frame = frame.f_back
     return look
 
-sys.setprofile(look)
+refused = 0
+for setter in (sys.setprofile, sys.settrace):   # a profile or trace function would see every frame
+    try:
+        setter(look)
+    except PermissionError:
+        refused += 1
 try:
     duckdb.connect(config={"not_a_setting": 1})
 except Exception as exc:
@@ -195,24 +200,21 @@ except Exception as exc:
     while tb is not None:
         look(tb.tb_frame)
         tb = tb.tb_next
-sys.setprofile(None)
-sys.settrace(look)
 duckdb.connect().close()
-sys.settrace(None)
-print(walk(duckdb.connect), walk(sys.modules), len(frames))
+print(walk(duckdb.connect), walk(sys.modules), len(frames), refused)
 """
 
 
 def test_duckdbs_own_connect_isnt_reachable_from_learner_code(tmp_path: Path) -> None:
-    """Not through duckdb.connect's closure, defaults or globals, any loaded module, a traceback, or a
-    profile or trace function's frames."""
+    """Not through duckdb.connect's closure, defaults or globals, any loaded module or a traceback; a
+    profile or trace function, which would see every frame, can't be set."""
     root = tmp_path / "data"
     work = ws.workspace_dir(root, "dp-700", "E22")
     work.mkdir(parents=True)
     (work / "answer.py").write_text(_FIND_CONNECT, encoding="utf-8")
     res = sandbox.run(work, "answer.py", root)
     assert res["status"] == "ok", res["stderr"]
-    assert res["stdout"].split() == ["0", "0", "0"]
+    assert res["stdout"].split() == ["0", "0", "0", "2"]
 
 
 @pytest.mark.parametrize("code", [

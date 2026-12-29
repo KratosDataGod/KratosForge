@@ -14,6 +14,7 @@ import pytest
 from fabric_desktop import debugger, kernel_host
 from fabric_desktop.kernel_proc import KernelGone, ProcessKernel
 from fabric_desktop.notebook import Kernel
+from tests._untraced import NO_HOOK
 
 
 @pytest.fixture(params=["engine", "process"])
@@ -271,7 +272,7 @@ def test_stepping_into_code_that_raises_reports_each_frame_then_the_error(kernel
     error = next(o for o in snap["outputs"] if o.get("type") == "error")
     assert error["ename"] == "ZeroDivisionError"
     # Nothing stays paused, and the next cell runs untraced.
-    kernel.start("import sys\nprint(sys.gettrace() is None, 'after' in dir())")
+    kernel.start("import sys\nprint(" + NO_HOOK + ", 'after' in dir())")
     out = wait(kernel)
     assert out["status"] == "ok" and out["outputs"][-1]["text"].strip() == "True False"
 

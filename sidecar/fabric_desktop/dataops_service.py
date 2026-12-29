@@ -408,7 +408,7 @@ class DataOpsMixin:
                 raise ValueError("it isn't a Data health list")
         except FileNotFoundError:
             state = {}
-        except ValueError:
+        except (ValueError, RecursionError):  # RecursionError: nested too deeply to parse
             # Copied, not moved: if the fresh list can't be saved (a full disk), the damaged file is still
             # there, so the next read sets it aside again and still says the list started again.
             copy = jsonfile.set_aside(path, "Data health starts again with no watched tables", keep=True)

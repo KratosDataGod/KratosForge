@@ -14,7 +14,7 @@ dependencies = [
     "sqlglot>=30.23,<30.28",  # the versions the SQL tests pass on; CI runs them on both ends (tests/test_sqlglot_version.py)
     "polars>=1.20",
     "pyarrow>=16",
-    "deltalake>=1.2",  # VACUUM keep_versions (maintenance.vacuum_keep)
+    "deltalake>=1.2,<1.8",  # VACUUM keep_versions (maintenance.vacuum_keep); CI also runs 1.7 (tests/test_deltalake_version.py)
     "msal>=1.31",
     # Snowflake key-pair sign-in signs a JWT on this PC (engines/snowflake_auth.py). msal brings both
     # today; they are named here so a change in msal can't drop them.
@@ -63,7 +63,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "pytest-xdist>=3.8"]
+dev = ["pytest>=8.2", "pytest-xdist>=3.8"]
 
 [project.scripts]
 fabric-desktop = "fabric_desktop.cli:main"
@@ -75,7 +75,8 @@ include = ["fabric_desktop*"]
 # The SQL editor's function help (sql_function_help.py), and the Snowpark API compatibility check's
 # pinned signatures (snowpark_api.py).
 "fabric_desktop" = ["spark_function_help.json", "tsql_function_help.json", "snowpark_api.json",
-                    "parity_cases.json"]  # the cross-platform verification cases (parity_harness.py)
+                    "parity_cases.json",  # the cross-platform verification cases (parity_harness.py)
+                    "native_commands.json"]  # each platform's own commands and where KratosForge stands (native_commands.py)
 # Vendored third-party code ships with its license and notice.
 "fabric_desktop._vendor.ossie_microsoft" = ["LICENSE", "NOTICE", "README.md"]
 "fabric_desktop._vendor.ossie_schema" = ["*.json", "LICENSE", "NOTICE", "README.md"]
@@ -85,12 +86,18 @@ include = ["fabric_desktop*"]
 "fabric_desktop.learn" = ["content/*.json", "content/*/*", "rule_guides.json", "patterns.json"]
 # The optimization engine's demonstration fixture (opportunities/fixture.py).
 "fabric_desktop.opportunities" = ["fixtures/*.json"]
+# The Rayfin CLI's pinned package.json and lockfile, installed as App Studio's app tools (fabricapps/tools.py)
+"fabric_desktop.fabricapps" = ["app_tools/*.json", "templates/*/*.json"]
 # Academy certification packs (academy/registry.py), one folder per certification.
 "fabric_desktop.academy" = ["packs/*/*.json", "packs/*/*/*", "packs/*/*/*/*"]
 # Developer classes and talent trees (mastery/catalog.py).
 "fabric_desktop.mastery" = ["catalog/*.json", "catalog/classes/*.json"]
+# The commercial catalog: product families, editions and the feature registry (commercial/catalog.py).
+"fabric_desktop.commercial" = ["catalog.json"]
 # Enterprise notebook templates (notebook_templates), one folder per platform, and their released cell hashes.
 "fabric_desktop.notebook_templates" = ["standards.json", "*/*.ipynb"]
+# Forge Blocks (forge_blocks): one folder per block (definition and engine templates), and the recorded test runs.
+"fabric_desktop.forge_blocks" = ["verification.json", "blocks/*/block.json", "blocks/*/*.tmpl"]
 
 [tool.ruff]
 extend-exclude = ["fabric_desktop/_vendor",  # vendored code stays as its authors wrote it

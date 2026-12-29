@@ -302,3 +302,79 @@ def test_a_frame_past_the_limit_ends_the_connection(monkeypatch: pytest.MonkeyPa
         assert await p.closed()
 
     relayed(body)
+
+
+def test_an_oversized_frame_is_refused_from_its_header_before_its_body_comes() -> None:
+    async def body(relay: R.Relay, port: int) -> None:
+        pc, phone = PCKey(), PhoneKey()
+        link, _ = await pc.connect(port, [phone.hash])
+        p, _ = await phone.connect(port, pc.id)
+        await link.recv()
+        head = ws.client_frame(ws.OP_BINARY, b"x" * (R.MAX_FRAME + 1))[:14]  # 2 + 8 length + 4 mask: no body
+        p.writer.write(head)
+        await p.writer.drain()
+        assert json.loads(await p.recv(timeout=1)) == {"t": "error", "code": "too_large"}  # from the header alone
+
+    relayed(body)
+
+
+def test_a_phone_that_stops_reading_never_holds_up_another_and_is_dropped() -> None:
+    async def body(relay: R.Relay, port: int) -> None:
+        pc, slow, quick = PCKey(), PhoneKey(), PhoneKey()
+        link, _ = await pc.connect(port, [slow.hash, quick.hash])
+        s, _ = await slow.connect(port, pc.id)
+        slow_ch = int.from_bytes((await link.recv())[1:9], "big")
+        q, _ = await quick.connect(port, pc.id)
+        quick_ch = int.from_bytes((await link.recv())[1:9], "big")
+        big = b"y" * 60000
+        for _ in range(600):  # ~36 MB: far more than the slow phone's socket buffers and queue hold
+            await link.send(R.pc_frame(R.DATA, slow_ch, big))
+        await link.send(R.pc_frame(R.DATA, quick_ch, b"for the quick phone"))
+        assert await q.recv(timeout=3) == b"for the quick phone"
+        assert await link.recv(timeout=10) == R.pc_frame(R.CLOSE, slow_ch)  # fell too far behind: dropped
+
+    relayed(body)
+
+
+@pytest.mark.parametrize(("host", "allowed"), [
+    ("192.168.1.20", True), ("10.0.0.5", True), ("127.0.0.1", True), ("fd00::1", True), ("fe80::1", True),
+    ("0.0.0.0", False), ("::", False), ("8.8.8.8", False), ("2001:4860:4860::8888", False),  # noqa: S104 - refused
+    ("::ffff:8.8.8.8", False), ("::ffff:192.168.1.20", True), ("100.64.0.1", False), ("relay.example.com", False)])
+def test_the_poc_relay_listens_only_on_one_private_address(host: str, allowed: bool) -> None:
+    assert (R.host_problem(host) == "") is allowed
+
+
+def test_a_phone_queue_holds_phone_queue_frames_and_the_next_drops_the_phone() -> None:
+    class Line:
+        aborted = False
+
+        def abort(self) -> None:
+            self.aborted = True
+
+    assert R.PHONE_QUEUE * R.MAX_FRAME <= 4 * 1024 * 1024 + 64 * 9  # at most about 4 MB held for one phone
+
+    async def body() -> None:
+        line = Line()
+        phone = R.Phone(1, "h" * 64, line, None)  # type: ignore[arg-type]
+        for _ in range(R.PHONE_QUEUE):
+            phone.deliver(b"x")
+        assert not line.aborted and phone.outbox.qsize() == R.PHONE_QUEUE
+        phone.deliver(b"x")
+        assert line.aborted
+    asyncio.run(body())
+
+
+def test_a_phone_that_leaves_leaves_no_task_behind() -> None:
+    async def body(relay: R.Relay, port: int) -> None:
+        pc, phone = PCKey(), PhoneKey()
+        link, _ = await pc.connect(port, [phone.hash])
+        p, _ = await phone.connect(port, pc.id)
+        channel = int.from_bytes((await link.recv())[1:9], "big")
+        pumps = lambda: [t for t in asyncio.all_tasks() if "pump" in repr(t.get_coro())]  # noqa: E731
+        assert len(pumps()) == 1
+        p.close()
+        assert await link.recv() == R.pc_frame(R.CLOSE, channel)
+        await asyncio.sleep(0.05)
+        assert pumps() == []
+
+    relayed(body)

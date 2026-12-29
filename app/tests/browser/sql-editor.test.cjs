@@ -479,7 +479,7 @@ test("Tab indents, and Ctrl+S saves the query tabs", { skip }, async () => {
 
 test("T-SQL is formatted but not run on this PC, and the dialect is kept with the tab", { skip }, async () => {
   await page().locator("select.sql-dialect").selectOption("warehouse");
-  assert.ok(await page().getByRole("button", { name: "Run" }).isDisabled());
+  assert.ok(await page().getByRole("button", { name: "Run", exact: true }).isDisabled());
   assert.match(await page().locator(".sql-actions").textContent(), /formatted here, not run/);
   await setDoc("select top 5 [Order Id], @cutoff from dbo.sales");
   await page().getByRole("button", { name: "Format SQL" }).click();
@@ -497,8 +497,8 @@ test("T-SQL is formatted but not run on this PC, and the dialect is kept with th
 });
 
 test("Messages, Chart, Plan, Profile and History carry the Preview tag on a lakehouse page and go when preview features are hidden", { skip }, async () => {
-  const views = () => page().locator(".sql-views [role=tab]").allTextContents();
-  assert.deepStrictEqual(await views(), ["Results", "MessagesPreview", "ChartPreview", "PlanPreview", "ProfilePreview", "HistoryPreview"]);
+  const views = () => page().locator('.sql-views[aria-label="Result views"] [role=tab]').allTextContents();
+  assert.deepStrictEqual(await views(), ["Results", "Messages", "Chart", "Plan", "Profile", "History"]);
   await page().evaluate(() => { state.settings = { ...state.settings, show_preview: { value: false } }; sqlPage.redraw(); });
   assert.deepStrictEqual(await views(), ["Results"]);
   await page().evaluate(() => { state.settings.show_preview = { value: true }; sqlPage.redraw(); });

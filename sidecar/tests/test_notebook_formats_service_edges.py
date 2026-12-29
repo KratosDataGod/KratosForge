@@ -31,12 +31,12 @@ def test_no_free_name_left_is_said_plainly(svc, monkeypatch):
         svc.notebook_formats_import("Sales.ipynb", NB)
 
 
-def test_a_file_that_appears_under_the_name_is_skipped_for_the_next_one(svc, monkeypatch):
+def test_a_file_that_appears_under_the_name_is_skipped_for_the_next_one(svc, monkeypatch, tmp_path):
     real_open = builtins.open
     seen = []
 
     def racing(path, mode="r", *a, **k):
-        if mode == "xb" and not seen:
+        if mode == "xb" and not seen and Path(path).is_relative_to(tmp_path):  # open is patched process-wide
             seen.append(Path(path).name)
             raise FileExistsError(path)  # another window wrote "Load.ipynb" a moment ago
         return real_open(path, mode, *a, **k)
@@ -76,11 +76,11 @@ def test_export_refuses_cells_that_arent_a_list_of_cells(svc):
         svc.notebook_export("n", ["x = 1"], "fabric_py")
 
 
-def test_export_with_no_free_file_name_left_says_so(svc, monkeypatch):
+def test_export_with_no_free_file_name_left_says_so(svc, monkeypatch, tmp_path):
     real_open = builtins.open
 
     def taken(path, mode="r", *a, **k):
-        if mode == "x":
+        if mode == "x" and Path(path).is_relative_to(tmp_path):  # not another thread's file: open is process-wide
             raise FileExistsError(path)
         return real_open(path, mode, *a, **k)
 

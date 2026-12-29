@@ -22,6 +22,9 @@ PACKAGE = Path(fabric_desktop.__file__).parent
 
 # file:function -> why it writes in place
 IN_PLACE = {
+    "fabricapps/tools.py:download_node": "the Node.js zip goes to a .part file that is hashed and unpacked, "
+                                         "never used in place, and removed after",
+    "fabricapps/tools.py:unpack": "unpacks into a fresh staging folder that is swapped into place whole",
     "backup.py:restore": "the safety copy of a file being replaced goes to a new folder; the restored file itself is "
                          "written aside, checked against its hash and swapped in",
     "policy_schema.py:write_templates": "a build step run by hand to regenerate the Group Policy templates "
@@ -29,6 +32,7 @@ IN_PLACE = {
     "backup.py:_write": "the backup zip, written whole as <name>.part, flushed, and swapped in by create() once done",
     "benchmark.py:write": "writes the example benchmark notebooks into the repository (examples/benchmark)",
     "central/entra_service.py:_entra_script": "a generated script the person downloads",
+    "ci.py:code_checks": "the child process's stderr, streamed to a file in a new temp folder and read once after",
     "dbx_livetest.py:_finish": "the report of a finished live test, written once to its own new folder",
     "environments.py:_run": "pip's constraints file, rewritten before each install and read only by that install",
     "environments.py:_install": "the approved folder's pins for pip, rewritten before each install and read only by that install",

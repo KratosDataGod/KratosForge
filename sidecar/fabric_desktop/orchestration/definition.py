@@ -241,8 +241,11 @@ def _object_pairs(duplicates: list[str]) -> Callable[[list[tuple[str, Any]]], di
 def _parse(text: str, what: str, duplicates: list[str]) -> Any:
     if len(text.encode("utf-8", "surrogatepass")) > MAX_BYTES:
         raise DefinitionError(f"{what} is larger than {MAX_BYTES // (1024 * 1024)} MB.", "too_large")
+    if not _utf8(text):  # a lone surrogate in pasted text: no export could be written as UTF-8
+        raise DefinitionError(f"{what} can't be read because it isn't UTF-8 text. Save it as UTF-8 and import "
+                              "it again.", "invalid_encoding")
     try:
-        data = json.loads(text, object_pairs_hook=_object_pairs(duplicates))
+        data = json.loads(text.removeprefix("\ufeff"), object_pairs_hook=_object_pairs(duplicates))
     except json.JSONDecodeError as exc:
         raise DefinitionError(f"{what} isn't valid JSON: {exc.msg} at line {exc.lineno}, column {exc.colno}.",
                               "invalid_json", hint="Check for a missing comma, quote or bracket near that place.") from None
@@ -274,7 +277,7 @@ def _nested_past(value: Any, limit: int) -> bool:
 def _platform(text: str) -> Any:
     """.platform parsed, or None when it isn't JSON: the part is kept as it is either way."""
     try:
-        return json.loads(text)
+        return json.loads(text.removeprefix("\ufeff"))
     except (ValueError, RecursionError):
         return None
 
@@ -286,7 +289,7 @@ def _parts(wrapper: dict[str, Any]) -> list[Any]:
     return parts if isinstance(parts, list) else []
 
 
-def _decode(part: dict[str, Any], index: int, prefix: str) -> str:
+def _decode(part: dict[str, Any], index: int, prefix: str, errors: str = "strict") -> str:
     kind = part.get("payloadType", "InlineBase64")
     where = f"{prefix}.parts[{index}]"
     if kind != "InlineBase64":
@@ -296,7 +299,7 @@ def _decode(part: dict[str, Any], index: int, prefix: str) -> str:
     if not isinstance(payload, str):
         raise DefinitionError(f"The {part.get('path')} part has no payload.", "missing_payload", f"{where}.payload")
     try:
-        return b64.decode_exact(payload).decode("utf-8-sig")
+        return b64.decode_exact(payload).decode("utf-8-sig", errors)
     except ValueError as exc:
         raise DefinitionError(f"The {part.get('path')} part's payload isn't base64 UTF-8 text ({exc}).",
                               "invalid_payload", f"{where}.payload") from None
@@ -318,10 +321,17 @@ def _from_parts(wrapper: dict[str, Any], text: str, duplicates: list[str], name_
     prefix = "$.definition" if isinstance(wrapper.get("definition"), dict) else "$"
     parts = _parts(wrapper)
     content_text = platform = None
+    seen: set[str] = set()
     for i, part in enumerate(parts):
         if not isinstance(part, dict):
             raise DefinitionError("Each definition part must be an object.", "invalid_part", f"{prefix}.parts[{i}]")
         path = str(part.get("path", ""))
+        if path in (CONTENT_PART, PLATFORM_PART):
+            # Import would read one copy and an unchanged export write another, so neither is chosen.
+            if path in seen:
+                raise DefinitionError(f"The definition has more than one {path} part.", "duplicate_part",
+                                      f"{prefix}.parts[{i}]", hint=f"Keep one {path} part and import it again.")
+            seen.add(path)
         if path == CONTENT_PART:
             content_text = _decode(part, i, prefix)
         elif path == PLATFORM_PART:
@@ -485,17 +495,18 @@ def export(imp: ImportedPipeline, fmt: str | None = None, indent: int = 2) -> st
     # item_definition: keep every other part (and the wrapper's other keys) as it was
     payload = base64.b64encode(content_text.encode("utf-8")).decode("ascii")
     if imp.source_format == "item_definition" and imp.wrapper is not None:
-        wrapper = copy.deepcopy(imp.wrapper)
+        wrapper = json.loads(_dump(imp.wrapper))  # a copy; deepcopy runs out of stack long before json does
         for part in _parts(wrapper):
             if isinstance(part, dict) and part.get("path") == CONTENT_PART:
                 part["payload"] = payload
                 part.setdefault("payloadType", "InlineBase64")
-        return json.dumps(wrapper, ensure_ascii=False, indent=indent)
+        return _json_text(wrapper, indent)
     parts = [{"path": CONTENT_PART, "payload": payload, "payloadType": "InlineBase64"}]
     if platform_text is not None:
-        parts.append({"path": PLATFORM_PART, "payload": base64.b64encode(platform_text.encode("utf-8")).decode("ascii"),
+        # surrogateescape gives back the bytes of a .platform file that wasn't UTF-8 as they were
+        parts.append({"path": PLATFORM_PART, "payload": base64.b64encode(platform_text.encode("utf-8", "surrogateescape")).decode("ascii"),
                       "payloadType": "InlineBase64"})
-    return json.dumps({"definition": {"parts": parts}}, ensure_ascii=False, indent=indent)
+    return _json_text({"definition": {"parts": parts}}, indent)
 
 
 def _content_text(imp: ImportedPipeline, unchanged: bool, indent: int) -> str:
@@ -510,7 +521,17 @@ def _content_text(imp: ImportedPipeline, unchanged: bool, indent: int) -> str:
             for i, part in enumerate(_parts(imp.wrapper)):
                 if isinstance(part, dict) and part.get("path") == CONTENT_PART:
                     return _decode(part, i, prefix)
-    return json.dumps(imp.pipeline.content, ensure_ascii=False, indent=indent)
+    return _json_text(imp.pipeline.content, indent)
+
+
+def _json_text(value: Any, indent: int) -> str:
+    """``value`` as JSON text that can be written as UTF-8."""
+    text = json.dumps(value, ensure_ascii=False, indent=indent)
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:  # a lone surrogate read from a \ud800 escape: keep it an escape
+        text = json.dumps(value, indent=indent)
+    return text
 
 
 def _platform_text(imp: ImportedPipeline) -> str | None:
@@ -520,5 +541,5 @@ def _platform_text(imp: ImportedPipeline) -> str | None:
         prefix = "$.definition" if isinstance(imp.wrapper.get("definition"), dict) else "$"
         for i, part in enumerate(_parts(imp.wrapper)):
             if isinstance(part, dict) and part.get("path") == PLATFORM_PART:
-                return _decode(part, i, prefix)
+                return _decode(part, i, prefix, "surrogateescape")  # its bytes as they were, UTF-8 or not
     return None

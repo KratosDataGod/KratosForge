@@ -139,12 +139,12 @@ class Plan:
 # The Fabric-, Databricks- and Snowflake-familiar skins (skins.py, Preview) change the whole app's accent and the
 # rail's order and names, so every area looks partly familiar; the pages keep KratosForge's own layout.
 _SKIN_LOOK = {
-    "fabric": Cell("partial", ("test_skins.py",), note="The Fabric-familiar skin (Preview) gives a teal "
+    "fabric": Cell("partial", ("test_skins.py",), note="The Fabric-familiar skin gives a teal "
                    "accent and Fabric's page order on the rail (Home, Create, Workspaces, OneLake and Monitor first); pages keep "
                    "KratosForge's own layout."),
-    "databricks": Cell("partial", ("test_skins.py",), note="The Databricks-familiar skin (Preview) gives a blue "
+    "databricks": Cell("partial", ("test_skins.py",), note="The Databricks-familiar skin gives a blue "
                        "accent and Databricks' page names on the rail; pages keep KratosForge's own layout."),
-    "snowflake": Cell("partial", ("test_skins.py",), note="The Snowflake-familiar skin (Preview) gives a blue "
+    "snowflake": Cell("partial", ("test_skins.py",), note="The Snowflake-familiar skin gives a blue "
                       "accent and Snowsight's page names on the rail; pages keep KratosForge's own layout."),
 }
 
@@ -232,14 +232,16 @@ AREAS: tuple[Area, ...] = (
                      note="The skin names Monitor \"Jobs and pipelines\" and puts it where Databricks does; "
                           "inside it, runs are read, not created or started."),
        cloud_api=Cell("partial", ("test_databricks_jobs.py", "test_databricks_runs_service.py",
-                                  "test_databricks_job_authoring.py"),
+                                  "test_databricks_job_authoring.py", "test_databricks_pipeline_updates.py"),
                       note="Monitor > Databricks (Preview) reads job runs and Lakeflow updates with their tasks and errors. "
                            "The engine can also validate a job spec, create a job and start a run through the Jobs API 2.2, "
                            "each write behind its own confirm and sent once (DBX-003, Preview), but no screen or RPC offers "
-                           "that yet. Pipelines aren't created or started. Against fakes, no live run yet.")),
+                           "that yet. It can start a Lakeflow pipeline update the same way, with a reset needing the pipeline's name "
+                           "typed (DBX-004, Preview, no screen or RPC yet). Pipelines aren't created here: bundles deploy "
+                           "them. Against fakes, no live run yet.")),
     _skinned("databricks", "compute", "Compute",
        cloud_api=Cell("partial", ("test_databricks_compute.py",),
-                      note="Clusters and SQL warehouses are listed read-only (Preview, engine only, no screen yet) with "
+                      note="Clusters and SQL warehouses are listed read-only (Preview) in Workspaces > Databricks > Compute, with "
                            "state, size, auto-stop, runtime and a Databricks Connect verdict per cluster. Nothing starts, "
                            "stops or edits compute. Against fakes, no live run yet.")),
     _skinned("databricks", "bundles", "Asset bundles and deployment",

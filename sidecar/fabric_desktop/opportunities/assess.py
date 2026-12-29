@@ -134,6 +134,7 @@ def assess(sources: list[dict[str, Any]], *, usage_imports: list[dict[str, Any]]
     for w in workloads:  # code stays on this PC's screen only; the result carries what it found, not the code
         w.pop("cells", None)
         w.pop("activities", None)
+        w["runs"].pop("scheduled_spans", None)  # each run's times, used above only; the counts stay
     return {"scope": scope or {}, "fixture": fixture, "fixture_note": FIXTURE_NOTE if fixture else None,
             "assessed_at": now.isoformat(timespec="seconds"), "days": days,
             "workspaces": [{"id": s["workspace"].get("id"), "name": s["workspace"].get("displayName"),

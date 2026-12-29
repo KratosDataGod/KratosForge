@@ -106,7 +106,7 @@ def test_every_request_is_a_get_on_a_documented_path_so_nothing_starts():
 def test_warehouses_say_when_there_is_no_auto_stop():
     whs = {w["id"]: w for w in discover(FakeWorkspace())["parts"]["warehouses"]["value"]}
     assert whs["wh-run"]["serverless"] and whs["wh-run"]["auto_stop_mins"] == 10 and not whs["wh-run"]["notes"]
-    assert whs["wh-stop"]["notes"] == ["No auto-stop: once started, it bills DBUs until someone stops it."]
+    assert whs["wh-stop"]["notes"] == ["No auto-stop. Once started, it bills DBUs until someone stops it."]
 
 
 def test_clusters_say_whether_databricks_connect_can_use_them_and_job_clusters_are_left_out():

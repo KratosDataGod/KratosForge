@@ -75,12 +75,14 @@ def convert(value: float, from_unit: str, to_unit: str) -> float:
 
 def problems(m: dict[str, Any]) -> list[str]:
     """What is wrong with a measurement, in plain words; empty when it is valid."""
+    if not isinstance(m, dict):
+        return [f"a measurement is a record of fields, not {type(m).__name__}"]
     out: list[str] = []
     c = m.get("classification")
-    if c not in CLASSIFICATIONS:
+    if not isinstance(c, str) or c not in CLASSIFICATIONS:
         return [f"classification must be one of {', '.join(CLASSIFICATIONS)}, not {c!r}"]
     unit = m.get("unit")
-    if unit not in UNITS:
+    if not isinstance(unit, str) or unit not in UNITS:
         out.append(f"unit must be one of {', '.join(UNITS)}, not {unit!r}")
     if not m.get("metric"):
         out.append("metric is missing")
@@ -114,9 +116,17 @@ def problems(m: dict[str, Any]) -> list[str]:
             out.append(f"an {LABELS[c].lower()} value says how it was worked out")
         if not m.get("assumptions"):
             out.append(f"an {LABELS[c].lower()} value lists its assumptions")
-    if m.get("reconciliation", "not_applicable") not in RECONCILIATION:
+    for field in ("source", "method"):
+        if not isinstance(m.get(field) or "", str):
+            out.append(f"{field} must be text")
+    if not isinstance(m.get("assumptions") or [], list) or not all(isinstance(a, str) for a in m.get("assumptions") or []):
+        out.append("assumptions must be a list of text")
+    if not isinstance(m.get("reconciliation", "not_applicable"), str) or m.get("reconciliation", "not_applicable") not in RECONCILIATION:
         out.append(f"reconciliation must be one of {', '.join(RECONCILIATION)}")
     period = m.get("period") or {}
+    if not isinstance(period, dict):
+        out.append("period must have a start and an end")
+        period = {}
     start, end = parse_time(period.get("start")), parse_time(period.get("end"))
     if (period.get("start") and not start) or (period.get("end") and not end):
         out.append("period start and end must be times")

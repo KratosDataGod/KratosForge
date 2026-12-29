@@ -27,6 +27,12 @@ async function loadSettings() {
   applyMotion();  // motion.js
   applyAppearance();  // features.js
   applyEditorPrefs();  // editorprefs.js
+  // Nothing is in Preview (WR-1375) and Settings no longer has the switch that hid those features, so a
+  // person's own earlier choice to hide them is put back here: only the organization's policy turns them off.
+  if (state.settings?.show_preview?.source === "user" && state.settings.show_preview.value === false) {
+    const back = await rpc("save_app_settings", { changes: { show_preview: true } }).catch(() => null);
+    if (back) state.settings = back;
+  }
   if (!skinState.list) loadSkins().then(() => typeof render === "function" && render());  // skins.js: once; the rail then takes the skin's order
   return state.settings;
 }
@@ -175,9 +181,19 @@ async function switchOrganizationDialog() {
   async function submit() {
     const t = target();
     if (!t) return;
-    closeDialog();
-    const result = await attempt(() => rpc("organization_switch", { tenant: t.tenant, domain: t.domain || "" }),
-      "Couldn't sign in to that organization");
+    // Sign-in can wait on a window for a while. Until it answers, a dialog that can't be dismissed covers
+    // the page, so nothing is started in the organization being left. It is held (app.js dialogHeld), so
+    // code still running from before can't close it or put another dialog in its place.
+    const wait = showDialog(`Signing in to ${t.name}`,
+      h("p", { class: "text" }, "Finish signing in using the window that opened. If you can't see it, it may be behind KratosForge. This closes when you're signed in or close that window."),
+      [], null, { dismiss: false, hold: true });
+    let result;
+    try {
+      result = await attempt(() => rpc("organization_switch", { tenant: t.tenant, domain: t.domain || "" }),
+        "Couldn't sign in to that organization");
+    } finally {
+      releaseDialog(wait);  // app.js
+    }
     if (!result) return;  // the engine kept the organization it had
     setSignedIn({ user: result.user, tenant: result.tenant, guest: result.guest, organization: result.guest ? orgName(result.current) : "" });
     Object.assign(state, { workspaces: null, openWorkspace: null });
@@ -216,7 +232,7 @@ function accountMenu(anchor) {
     ? [{ info: `Signed in as ${state.user}` }]
     : [{ label: "Sign in", icon: "person", action: () => signIn().then((ok) => ok && render()) }];
   items.push(
-    previewShown() ? { label: "Profile (Preview)", icon: "person", action: () => { profilePage.tab = "overview"; go("profile"); } } : null,
+    previewShown() ? { label: "Profile", icon: "person", action: () => { profilePage.tab = "overview"; go("profile"); } } : null,
     { label: "Settings", icon: "settings", action: () => go("settings") },
     { label: "Help and user guide", icon: "help", action: () => invoke("open_doc", { page: "user-guide.md" }).catch(() => {}) },
     { label: "Report a problem", icon: "bug", action: reportProblem },
@@ -340,7 +356,11 @@ const BUNDLE_FILES = {
   "about.json": "App and engine build, Python, Windows version, and where each setting comes from",
   "sidecar.log": "The last 2,000 lines of the engine's log",
   "sidecar.prev.log": "The last 2,000 lines of the engine's log from the run before",
+  "app-crash.log": "When the app crashed, which build it was and where in the code",
   "agent.log": "The last 2,000 lines of the agent's log, on this server",
+  "agent-crash.log": "Where the agent crashed, by file and function, on this server",
+  "engine-crash.log": "Where the engine crashed, by file and function",
+  "engine-crash.prev.log": "Older engine crash reports, set aside past 1 MB",
   "CONTENTS.txt": "What is in the zip and what was taken out",
 };
 const BUNDLE_MISSING = {
@@ -628,6 +648,12 @@ function renderUpdateBanner() {
 
 // ---------- What's new ----------
 
+// Whether this PC has started KratosForge before: the build it last announced (or, on its first
+// start, quietly marked) is kept in fd.whatsnew.seen. Unreadable storage counts as an earlier start.
+function whatsNewSeen() {
+  try { return !!localStorage.getItem("fd.whatsnew.seen"); } catch { return true; }
+}
+
 // After an update, the release notes of the build now running, once. From the account menu,
 // whenever asked. Below the notes, everything that reached main in the 30 days before the build
 // (version.json "history", newest first): the 10 newest show, the rest behind Show more.
@@ -715,6 +741,10 @@ function showRenameSplash(then = () => {}, asked = false) {
   try { seen = localStorage.getItem(RENAME_SEEN) === "1"; } catch { /* show it */ }
   if (seen && !asked) return false;
   try { localStorage.setItem(RENAME_SEEN, "1"); } catch { /* shown again next start */ }
+  // A first start on this PC is an install, not an update: someone new never knew the old name and
+  // has nothing "where you left it", so it stays quiet, as the update splash does. Every start after
+  // the first has fd.whatsnew.seen (showUpdateSplash keeps it).
+  if (!asked && !whatsNewSeen()) return false;
   const done = () => { closeDialog(); then(); };
   forgeSplash({
     kicker: [h("s", {}, "Fabric Desktop"), " is now"],
@@ -1028,14 +1058,10 @@ async function renderSettings() {
   const display = s.motion_level ? motionSettingsCard(s, locked) : null;
   const editor = s.editor_word_wrap ? editorSettingsCard(s, locked) : null;  // editorprefs.js
 
-  // Preview features
-  const previews = h("section", { class: "card pad" }, h("h2", {}, "Preview features"),
-    settingRow("Show features in preview",
-      `These work but haven't been tried on many Fabric tenants yet, so they may change: ${Object.entries(PREVIEW_FEATURES).filter(([id]) => !PREVIEW_ALWAYS_SHOWN.includes(id)).map(([, name]) => name).join(", ")}. `
-        + `${PREVIEW_ALWAYS_SHOWN.map((id) => PREVIEW_FEATURES[id]).join(", ")} are core steps: they stay visible, tagged Preview, either way.`,
-      h("label", { class: "switch" }, h("input", { type: "checkbox", checked: previewShown() ? true : null, disabled: locked("show_preview") ? true : null,
-        onchange: async (e) => { if (await saveSettings({ show_preview: e.target.checked })) render(); } }), h("span", {}, previewShown() ? "On" : "Off")),
-      s.show_preview.source === "policy" ? "policy" : null));
+  // Nothing is in Preview (WR-1375), so there is no switch here. Only the organization's policy can still
+  // turn off the features that were (features.js PREVIEW_FEATURES); this says so when it does.
+  const previews = previewShown() ? null : h("section", { class: "card pad" }, h("h2", {}, "Turned off by your organization"),
+    h("p", { class: "muted-text" }, `Your organization's policy turns these off: ${Object.entries(PREVIEW_FEATURES).filter(([id]) => !PREVIEW_ALWAYS_SHOWN.includes(id)).map(([, name]) => name).join(", ")}. Ask your IT team if you need one of them.`));
 
   // A limit from Settings: a fixed list, plus the current value when the policy file set another.
   function limitRow(key, title, help, options) {
@@ -1310,6 +1336,9 @@ const SQL_SETTINGS = [
   ["sql_result_retention_hours", "Keep results", "Hours a finished query's result stays for paging and export. 0 keeps it until the app closes.", 0, 168, "hours"],
 ];
 
+// UX's wording (WR-449), shown under Temp folder when it isn't on a drive inside this PC.
+const TEMP_AWAY = "This folder isn't on a drive inside this PC. Large query results that don't fit in memory are written here, and anyone who can open this location may be able to read them. To keep them private, choose a folder on this PC's own drive.";
+
 function sqlSettingsSection(s, locked) {
   const inputs = {};
   const rows = SQL_SETTINGS.map(([key, title, help, min, max, unit]) => {
@@ -1320,8 +1349,27 @@ function sqlSettingsSection(s, locked) {
   });
   const temp = h("input", { value: s.sql_temp_dir.value || "", spellcheck: "false", "aria-label": "Temp folder",
     placeholder: "Empty: the app's data folder", readonly: locked("sql_temp_dir") ? true : null, "aria-readonly": locked("sql_temp_dir") ? "true" : null });
+  // WR-449: a folder that isn't on a drive inside this PC (a share, a mapped or removable drive) gets a
+  // warning under the field; it still saves. None when IT sets the folder: the policy note says so.
+  const tempNote = h("p", { id: "sql-temp-note", class: "callout git-warn small", hidden: true });
+  const tempLive = h("span", { class: "sr-only", "aria-live": "polite" });
+  temp.setAttribute("aria-describedby", "sql-temp-note");
+  let tempAsked = 0, tempAnnounced = false, tempTimer = null;
+  const checkTemp = async (typing) => {
+    const mine = ++tempAsked;
+    const path = temp.value.trim();
+    const res = path && !locked("sql_temp_dir") ? await rpc("folder_on_this_pc", { path }).catch(() => null) : null;
+    if (mine !== tempAsked) return; // a newer value was typed meanwhile
+    const away = res?.local === false;
+    tempNote.hidden = !away;
+    tempNote.textContent = away ? TEMP_AWAY : "";
+    if (away && typing && !tempAnnounced) { tempLive.textContent = TEMP_AWAY; tempAnnounced = true; }
+    if (!away) { tempLive.textContent = ""; tempAnnounced = false; }
+  };
+  temp.addEventListener("input", () => { clearTimeout(tempTimer); tempTimer = setTimeout(() => checkTemp(true), 300); });
+  checkTemp(false);
   rows.push(settingRow("Temp folder", "Where spilled data and results are kept while you page and export. A fast local drive with free space works best.",
-    folderField(temp, "the temp folder"), fixedBy(s, "sql_temp_dir")));
+    h("div", {}, folderField(temp, "the temp folder"), tempNote, tempLive), fixedBy(s, "sql_temp_dir")));
   // WH-10: off, the Warehouse page only reads; on, each change still asks first (sql_exec.py).
   rows.push(settingRow("Warehouse changes", "Lets the Warehouse page change a warehouse (create, alter, insert, update, delete, run procedures) after you see what it changes and confirm. Off, every warehouse only reads.",
     h("label", { class: "switch" }, h("input", { type: "checkbox", checked: s.sql_warehouse_writes.value ? true : null, disabled: locked("sql_warehouse_writes") ? true : null,
@@ -1619,12 +1667,19 @@ function gettingStarted() {
     tiles.set(key, tile);
     return tile;
   }));
+  // Until this PC has opened a lakehouse, Fabric comes first: a notebook writes no table without one
+  // (WR-1181). Picking one signs in first when needed; Home's status strip is the one Sign in button.
+  const connect = done("lakehouse") ? null : h("div", { class: "row wrap gs-connect" },
+    h("div", { class: "grow" }, h("b", {}, "Connect to Fabric to write tables"),
+      h("div", { class: "muted-text small" },
+        "Pick a lakehouse with your work account and notebooks write Delta tables straight to OneLake. Code runs on this PC either way.")),
+    btn("Pick a lakehouse", "onelake", async () => { if (await ensureSignedIn()) go("onelake"); }, "tool primary small"));
   const learn = PREVIEW_FEATURES.academy && previewShown()
     ? btn("New to SQL or data work? Try the lessons in Academy", "beaker", () => { if (typeof academyPage === "object") academyPage.open = null; go("academy"); }, "tool link small") : null;
   const el = foldable("home.getstarted",
     h("span", { class: "row gs-head" }, h("h2", {}, "Getting started with KratosForge"),
       h("span", { class: "muted-text small gs-again" }, "Open it again any time.")),
-    h("div", { class: "gs-body" }, grid,
+    h("div", { class: "gs-body" }, connect, grid,
       h("div", { class: "row wrap gs-foot" }, learn, learnMore("get-started", "Read the user guide"))),
     { cls: "card pad get-started", start: hidden || !first });
   const mark = (project, notebookCount) => {
@@ -1649,5 +1704,20 @@ registerFeature({
     { label: "Show the update splash", icon: "rocket", keywords: "what's new release notes update forge splash", run: () => showUpdateSplash(true) },
     { label: "Open the user guide", icon: "help", keywords: "help docs documentation", run: () => invoke("open_doc", { page: "user-guide.md" }).catch(() => {}) },
     { label: "Keyboard shortcuts", icon: "help", keywords: "keys hotkeys help accessibility", run: shortcutsDialog },
+    // The buttons on Settings that someone would look for by name (WR-519). Each runs what its button runs, so
+    // a dialog or confirm the button opens opens here too. Shown when the button is shown.
+    { label: "Save support bundle", icon: "save", keywords: "support bundle logs zip diagnostics help it troubleshoot", run: saveSupportBundle },
+    { label: "Check for updates", icon: "sync", keywords: "update upgrade new version build install", run: checkForUpdates },
+    { label: "Set up incident alerts", icon: "alert", keywords: "alerts notifications teams email power automate flow incidents late failed tables", run: () => alertsDialog() },
+    { label: "Guide for IT admins", icon: "shield", keywords: "it admin permissions policy group policy admx deploy", run: () => invoke("open_doc", { page: "permissions.md" }).catch(() => {}) },
+    { label: "Switch organization", icon: "building", keywords: "tenant guest organization directory account", run: switchOrganizationDialog,
+      when: () => !!state.user && previewShown() },
+    { label: "Open the folder of local writes", icon: "folderOpen", keywords: "local writes onelake uploads left-overs folder explorer",
+      run: () => openLocalWrites() },
+    { label: "Preview motion effects", icon: "play", keywords: "motion animation effects living experience gallery", run: showMotionGallery },
+    { label: "Open Settings: Connections", icon: "plugConnected", keywords: "settings connections databricks snowflake connection profiles cli check sign-in",
+      run: () => { state.settingsTab = "connections"; go("settings"); }, when: previewShown },
+    { label: "Open Settings: Environment", icon: "building", keywords: "settings environment kratosforge workspace this pc fabric",
+      run: () => { state.settingsTab = "environment"; go("settings"); }, when: previewShown },
   ],
 });

@@ -108,14 +108,17 @@ def test_a_huge_retry_after_is_capped(runs_allowed):
 
 
 def test_table_maintenance_sends_only_what_was_asked(runs_allowed):
-    c, s, _ = client([Resp(202, headers={"Location": "x/j1"}), Resp(202, headers={"Location": "x/j2"})])
+    none_running = Resp(200, {"value": []})
+    c, s, _ = client([none_running, Resp(202, headers={"Location": "x/j1"}),
+                      none_running, Resp(202, headers={"Location": "x/j2"})])
     c.run_table_maintenance("ws1", "lh1", "orders", schema="dbo", v_order=False, z_order_by=["id"])
     c.run_table_maintenance("ws1", "lh1", "orders", optimize=False, z_order_by=["id"])
-    first, second = (call["json"]["executionData"] for call in s.calls)
+    starts = [call for call in s.calls if call["method"] == "POST"]
+    first, second = (call["json"]["executionData"] for call in starts)
     assert first == {"tableName": "orders", "schemaName": "dbo", "vacuumSettings": {"retentionPeriod": "7.01:00:00"},
                      "optimizeSettings": {"vOrder": "false", "zOrderBy": ["id"]}}
     assert second == {"tableName": "orders", "vacuumSettings": {"retentionPeriod": "7.01:00:00"}}
-    assert s.calls[0]["url"] == f"{API}/workspaces/ws1/lakehouses/lh1/jobs/instances"
+    assert starts[0]["url"] == f"{API}/workspaces/ws1/lakehouses/lh1/jobs/instances"
 
 
 # ---------------------------------------------------------------- following runs

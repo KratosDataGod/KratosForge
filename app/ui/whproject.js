@@ -240,8 +240,8 @@ async function whProjectImport(ref, project, done) {
       h("li", {}, `${n("changed")} file${n("changed") === 1 ? "" : "s"} that differ from the warehouse`),
       h("li", { class: "muted-text" }, `${n("same")} already the same`),
       n("skipped") ? h("li", { class: "error-text" }, `${n("skipped")} skipped: ${plan.skipped.slice(0, 3).map((s) => `${s.name} (${s.why})`).join("; ")}`) : null),
-    n("changed") ? h("label", { class: "check" }, replace, ` Replace the ${n("changed")} that differ with the warehouse's version`) : null,
-    n("changed") ? h("p", { class: "muted-text small" }, `Differ: ${plan.changed.slice(0, 6).map((c) => c.name).join(", ")}${n("changed") > 6 ? ", ..." : ""}`) : null);
+    n("changed") ? h("label", { class: "check" }, replace, ` Replace the ${n("changed")} that differ with the warehouse's version`) : "",
+    n("changed") ? h("p", { class: "muted-text small" }, `Differ: ${plan.changed.slice(0, 6).map((c) => c.name).join(", ")}${n("changed") > 6 ? ", ..." : ""}`) : "");
   drawSummary();
   if (repoPick) {
     repoPick.onchange = async () => {

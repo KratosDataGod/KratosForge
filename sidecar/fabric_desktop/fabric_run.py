@@ -19,7 +19,7 @@ from collections import OrderedDict
 from collections.abc import Callable, Collection, Iterable
 from typing import Any
 
-from . import magics
+from . import check_cache, magics
 from .onelake import DFS_HOST
 from .notebook import _RUN_SCRIPT, MAX_RUN_DEPTH, _run_target, configure_report, fs_magic_blocker, to_ipynb
 
@@ -358,7 +358,7 @@ def _in_comment(source: str, offset: int) -> bool:
 
 def _sql_in_place(sql: str, lakehouse_name: str | None = None) -> bool:
     """SQL that changes rows in place in a way this PC doesn't run, and so runs in Fabric only: a
-    MERGE, UPDATE or DELETE of another lakehouse, or with Preview features off (spark_local.change_runs_here)."""
+    MERGE, UPDATE or DELETE of another lakehouse, or turned off by the organization's policy (spark_local.change_runs_here)."""
     if not _SQL_CHANGE.search(sql):
         return False
     from . import spark_local
@@ -746,7 +746,7 @@ def _read_python(tree: ast.AST, utils: dict[str, str], values: dict[str, list[as
             verdicts = {_sql_where(t, own) for t in texts}
             if "fabric" in verdicts:
                 out["fabric"].append((line, ("changes table rows in place with spark.sql (MERGE, UPDATE or DELETE of another "
-                                            "lakehouse, or with Preview features off), which runs in Fabric only")))
+                                            "lakehouse, or turned off by your organization's policy), which runs in Fabric only")))
             elif refused := next((r for t in texts if (r := _sql_refused(t)) and r[0] == "blocked"), None):
                 out["fabric"].append((line, refused[1]))
             elif verdicts & {"statement", "table"}:
@@ -871,6 +871,7 @@ def _walked(tree: ast.AST) -> Iterable[ast.AST]:
     return walk if walk is not None else ast.walk(tree)
 
 
+@check_cache.once(follows=("load", "_seen", "resources"))
 def compute_check(cells: list[dict[str, Any]], lakehouse: dict[str, Any] | None,
                   load: Loader | None = None, _seen: tuple[str, ...] = (), *,
                   resources: str | None = None) -> dict[str, Any]:
@@ -921,7 +922,7 @@ def compute_check(cells: list[dict[str, Any]], lakehouse: dict[str, Any] | None,
         elif language == "sql":
             body = magics.cell(source).body
             if _sql_in_place(body, own):
-                local.append({"cell": n, "text": "changes table rows in place (MERGE, UPDATE or DELETE of another lakehouse, or with Preview features off), which runs in Fabric only",
+                local.append({"cell": n, "text": "changes table rows in place (MERGE, UPDATE or DELETE of another lakehouse, or turned off by your organization's policy), which runs in Fabric only",
                               "code": _snippet(source)})
             elif refused := _sql_refused(body):
                 if refused[0] == "blocked":
@@ -932,7 +933,7 @@ def compute_check(cells: list[dict[str, Any]], lakehouse: dict[str, Any] | None,
             hit = next(((m, text) for rx, text in refused_code if (m := rx.search(source))), None)
             if read is None:  # not parsed: the literal spark.sql calls in its text
                 hit = hit or next(((m, ("changes table rows in place with spark.sql (MERGE, UPDATE or DELETE of another "
-                                       "lakehouse, or with Preview features off), which runs in Fabric only"))
+                                       "lakehouse, or turned off by your organization's policy), which runs in Fabric only"))
                                    for m in _SPARK_SQL_LITERAL.finditer(source)
                                    if not _in_comment(source, m.start()) and _sql_in_place(_literal_sql(m), own)), None)
                 hit = hit or next(((m, r[1]) for m in _SPARK_SQL_LITERAL.finditer(source)
@@ -944,7 +945,7 @@ def compute_check(cells: list[dict[str, Any]], lakehouse: dict[str, Any] | None,
                 line, text = read["fabric"][0]
                 local.append({"cell": n, "text": text, "code": _line(source, line)})
             elif sql_magic := next((m for m in magics.find(source) if m.name == "sql" and _sql_in_place(m.rest, own)), None):
-                local.append({"cell": n, "text": "changes table rows in place (MERGE, UPDATE or DELETE of another lakehouse, or with Preview features off), which runs in Fabric only",
+                local.append({"cell": n, "text": "changes table rows in place (MERGE, UPDATE or DELETE of another lakehouse, or turned off by your organization's policy), which runs in Fabric only",
                               "code": _snippet(source.split("\n", sql_magic.line - 1)[-1])})
             else:
                 for line_magic in magics.find(source):
@@ -1106,14 +1107,26 @@ def schedule_configuration(kind: str, times: list[str] | None = None, every_minu
     start = start or now.strftime("%Y-%m-%dT%H:%M:%S")
     end = end or (now + dt.timedelta(days=3650)).strftime("%Y-%m-%dT%H:%M:%S")
     config: dict[str, Any] = {"startDateTime": start, "endDateTime": end, "localTimeZoneId": time_zone}
+    if not isinstance(times or [], (list, tuple)) or not all(isinstance(t, str) for t in times or []):
+        raise ValueError("The schedule wasn't saved, because its times aren't a list of times of day. "
+                         "Pick the times again, like 06:00.")
+    if not isinstance(weekdays or [], (list, tuple)):
+        raise ValueError("The schedule wasn't saved, because its days aren't a list of day names. "
+                         "Pick the days again, like Monday.")
     times = [t.strip() for t in (times or []) if t.strip()]
     for t in times:
-        if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", t):
+        if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", t, re.ASCII):  # \d alone takes an Arabic-Indic zero
             raise ValueError(f"Times are HH:MM in 24-hour form, like 06:00 (got {t!r})")
     if kind == "cron":
-        if not every_minutes or not 1 <= int(every_minutes) <= MAX_EVERY_MINUTES:
-            raise ValueError("Pick how many minutes between runs")
-        return config | {"type": "Cron", "interval": int(every_minutes)}
+        minutes = int(every_minutes) if isinstance(every_minutes, str) and every_minutes.strip().isascii() \
+            and every_minutes.strip().isdigit() else every_minutes
+        if isinstance(minutes, float) and minutes.is_integer():   # 60.0 from a hand-written TOML or saved schedule
+            minutes = int(minutes)
+        # int() would make 1.5 one minute and True every minute: a schedule quietly not the one picked
+        if isinstance(minutes, bool) or not isinstance(minutes, int) or not 1 <= minutes <= MAX_EVERY_MINUTES:
+            raise ValueError("The schedule wasn't saved, because the minutes between runs aren't a whole number "
+                             f"from 1 to {MAX_EVERY_MINUTES}. Pick how many minutes between runs, like 60.")
+        return config | {"type": "Cron", "interval": minutes}
     if kind == "daily":
         if not times:
             raise ValueError("Pick at least one time of day")

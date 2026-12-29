@@ -26,10 +26,19 @@ class NewerData(RuntimeError):
 
 
 def marked(root: Path) -> int | None:
-    """The format the folder is marked with, or None when it has no readable mark."""
+    """The format the folder is marked with, or None when it has no readable mark. A mark out of reach
+    (the folder is on a network share or drive that stopped answering, or in OneDrive offline) raises
+    file_locks.unavailable's error: marking it again would replace a newer build's mark."""
+    from . import file_locks  # here, as check imports jsonfile: this runs once, at start
+    path = Path(root) / MARK
     try:
-        data = json.loads((Path(root) / MARK).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except OSError as exc:
+        away = file_locks.unavailable_error(exc, path) if file_locks.is_unavailable(exc) else None
+        if away is None:
+            return None
+        raise away from exc
+    except ValueError:
         return None
     seen = data.get("format") if isinstance(data, dict) else None
     return seen if isinstance(seen, int) and not isinstance(seen, bool) and seen > 0 else None

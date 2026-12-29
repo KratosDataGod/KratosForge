@@ -323,17 +323,20 @@ def _split(sql: str) -> list[str]:
     tokens = Snowflake().tokenize(sql)
     parts: list[str] = []
     start, depth, declare, has = 0, 0, False, False
-    words: list[str] = []   # the statement's first words, to know a CREATE TASK and its first AS
+    head: list[str] = []    # the statement's first five words, to know a CREATE TASK
+    as_seen = 0             # the statement's top-level ASes so far, to know a task's first AS however long its header
     for k, tok in enumerate(tokens):
         nxt = tokens[k + 1] if k + 1 < len(tokens) else None
         word = tok.text.upper() if tok.token_type not in _STRINGS and tok.token_type != TokenType.IDENTIFIER else ""
         prev = tokens[k - 1].text.upper() if k else ""
         # A block starts a statement or a task's body (after AS), or sits inside a block or after DECLARE.
         # Anywhere else BEGIN or DECLARE is a name (CREATE TASK begin), so it can't swallow what follows.
-        if depth == 0 and len(words) < 64:
-            words.append(word)
+        if depth == 0:
+            if len(head) < 5:
+                head.append(word)
+            as_seen += word == "AS"
         # Only the AS that starts a task's body counts: the first one in a CREATE ... TASK statement.
-        body_as = prev == "AS" and "TASK" in words[:5] and words[:5][0] == "CREATE" and words.count("AS") == 1
+        body_as = prev == "AS" and "TASK" in head and head[0] == "CREATE" and as_seen == 1
         opens = not has or body_as
         if word == "DECLARE" and depth == 0 and opens:
             declare = True
@@ -347,7 +350,7 @@ def _split(sql: str) -> list[str]:
         if tok.token_type == TokenType.SEMICOLON and depth == 0 and not declare:
             if has:
                 parts.append(sql[start:tok.start])
-            start, has, words = tok.end + 1, False, []
+            start, has, head, as_seen = tok.end + 1, False, [], 0
         elif tok.token_type != TokenType.SEMICOLON:
             has = True
     if has:

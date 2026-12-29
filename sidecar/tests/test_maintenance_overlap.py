@@ -298,6 +298,15 @@ def test_every_spelling_of_one_table_folder_shares_one_lock(tmp_path, monkeypatc
         pass
 
 
+def test_a_file_url_names_its_folder_whatever_case_its_host_is_and_a_network_share_keeps_its_server(tmp_path):
+    table = tmp_path / "events"
+    table.mkdir()
+    key = maintenance._lock_key
+    assert key("file://LOCALHOST" + table.as_posix()) == key("file://localhost" + table.as_posix()) == key(str(table))
+    assert key("file://server/share/t") == key("//server/share/t")  # \\server\share\t on Windows
+    assert key("file://server/share/t") != key("/share/t") != key("file://other/share/t")
+
+
 def test_a_holder_taking_the_lock_again_goes_straight_in(tmp_path):
     uri = str(tmp_path / "events")
     with maintenance.compaction_lock(uri, wait=0):

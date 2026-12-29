@@ -60,6 +60,7 @@ from .platform_notify_service import PlatformNotifyMixin
 from .access_cache_service import AccessCacheMixin
 from .git_service import GitMixin
 from .fabric_git_service import FabricGitMixin
+from .deploy_preview_service import DeployPreviewMixin
 from .pipeline_service import PipelineMixin, PipelineRunMixin
 from .fabric_pipeline_runs_service import FabricPipelineRunsMixin
 from .workspace_pipelines_service import WorkspacePipelinesMixin
@@ -79,6 +80,7 @@ from .tenant_history_service import TenantHistoryMixin
 from .capacity_history_service import CapacityHistoryMixin
 from .validate_service import ValidateMixin
 from .model_ossie_service import ModelOssieMixin
+from .semantic_share_service import SemanticShareMixin
 from .model_directlake_service import ModelDirectLakeMixin
 from .powerbi_embed_service import PowerBiEmbedMixin
 from .model_dictionary_service import ModelDictionaryMixin
@@ -92,6 +94,7 @@ from .notebook_folders_service import NotebookFoldersMixin
 from .notebook_formats_service import NotebookFormatsMixin
 from .prod_writes_service import ProdWritesMixin
 from .sql_templates_service import SqlTemplatesMixin
+from .forge_blocks_service import ForgeBlocksMixin
 from .sql_queries_service import SqlQueriesMixin
 from .warehouse_project_service import WarehouseProjectMixin
 from .warehouse_monitoring_service import WarehouseMonitoringMixin
@@ -102,9 +105,12 @@ from .progress_service import ProgressMixin
 from .learn_service import LearnMixin
 from .academy_service import AcademyMixin
 from .appstudio_service import AppStudioMixin
+from .fabricapps_service import FabricAppsMixin
+from .appstudio_ai_service import AppStudioAIMixin
 from .academy_exam_service import AcademyExamMixin
 from .comments_service import CommentsMixin
 from .engines_service import EnginesMixin
+from .platform_sql_service import PlatformSqlMixin
 from .compare_service import CompareMixin
 from .kernel_proc import ProcessKernel
 from .kernel_sessions import KernelSessions
@@ -150,7 +156,7 @@ ENDORSED_FILTER_REASON = (
     "admin who is also a Fabric administrator chooses Scan now there), or in Fabric's own catalog (Open Fabric's catalog on OneLake > Catalog).")
 
 
-class Service(NotebookBatchMixin, TrustMixin, AccessCacheMixin, LocalWritesMixin, NotebookResourcesMixin, PipelineMixin, PipelineRunMixin, FabricPipelineRunsMixin, WorkspacePipelinesMixin, FabricConnectionsMixin, WorkspaceDataflowsMixin, WorkspaceCopyJobsMixin, GitMixin, FabricGitMixin, IncidentDeskMixin, IncidentMixin, PlatformNotifyMixin, WorkloadMixin, LandingCopyMixin, RequestsMixin, EntraGroupsMixin, ShortcutMixin, ChecksMixin, GovernanceMixin, PlatformMixin, MetaMixin, CloudMixin, DataOpsMixin, EstateMixin, ScheduleMixin, XRayMixin, PreviewMixin, SideBySideMixin, ProveMixin, IntegrationsMixin, CompanionMixin, LocalDataMixin, UsageMixin, RiskMixin, ModelBpaMixin, OptimizeMixin, ControlPlaneMixin, OpportunitiesMixin, ExcellenceMixin, TenantHistoryMixin, CapacityHistoryMixin, ValidateMixin, NotebookFilesMixin, NotebookFoldersMixin, NotebookVersionsMixin, NotebookFormatsMixin, ProdWritesMixin, SqlTemplatesMixin, SqlQueriesMixin, WarehouseProjectMixin, WarehouseMonitoringMixin, WarehouseSsmsMixin, ProgressMixin, EnvironmentMixin, CommentsMixin, ModelOssieMixin, ModelDirectLakeMixin, ModelDictionaryMixin, EditorMixin, EnginesMixin, DatabricksVolumesMixin, CompareMixin, PowerBiEmbedMixin, LearnMixin, AcademyMixin, AppStudioMixin, AcademyExamMixin, OrganizationsMixin):
+class Service(NotebookBatchMixin, TrustMixin, AccessCacheMixin, LocalWritesMixin, NotebookResourcesMixin, PipelineMixin, PipelineRunMixin, FabricPipelineRunsMixin, WorkspacePipelinesMixin, FabricConnectionsMixin, WorkspaceDataflowsMixin, WorkspaceCopyJobsMixin, GitMixin, FabricGitMixin, DeployPreviewMixin, IncidentDeskMixin, IncidentMixin, PlatformNotifyMixin, WorkloadMixin, LandingCopyMixin, RequestsMixin, EntraGroupsMixin, ShortcutMixin, ChecksMixin, GovernanceMixin, PlatformMixin, MetaMixin, CloudMixin, DataOpsMixin, EstateMixin, ScheduleMixin, XRayMixin, PreviewMixin, SideBySideMixin, ProveMixin, IntegrationsMixin, CompanionMixin, LocalDataMixin, UsageMixin, RiskMixin, ModelBpaMixin, OptimizeMixin, ControlPlaneMixin, OpportunitiesMixin, ExcellenceMixin, TenantHistoryMixin, CapacityHistoryMixin, ValidateMixin, NotebookFilesMixin, NotebookFoldersMixin, NotebookVersionsMixin, NotebookFormatsMixin, ProdWritesMixin, SqlTemplatesMixin, SqlQueriesMixin, WarehouseProjectMixin, WarehouseMonitoringMixin, WarehouseSsmsMixin, ProgressMixin, EnvironmentMixin, CommentsMixin, ModelOssieMixin, SemanticShareMixin, ModelDirectLakeMixin, ModelDictionaryMixin, EditorMixin, EnginesMixin, PlatformSqlMixin, DatabricksVolumesMixin, CompareMixin, PowerBiEmbedMixin, LearnMixin, AcademyMixin, AppStudioMixin, FabricAppsMixin, AppStudioAIMixin, AcademyExamMixin, OrganizationsMixin, ForgeBlocksMixin):
     def __init__(self, client_id: str | None = None, root: Path | None = None, headless: bool = False):
         self.headless = headless  # a scheduled run: never open a sign-in window
         self._client_id = client_id  # given by the agent; otherwise from app settings
@@ -181,7 +187,8 @@ class Service(NotebookBatchMixin, TrustMixin, AccessCacheMixin, LocalWritesMixin
         # Built once: building it asks Microsoft for its sign-in endpoints (and on Windows starts the
         # sign-in broker), so calls arriving together, as a tool's do, must not each build one.
         with self._auth_lock:
-            # Continuous Access Evaluation is a Preview feature (claims.py): it follows show_preview, and
+            # Continuous Access Evaluation (claims.py) follows show_preview, which only the organization's policy
+            # can turn off since WR-1375, and
             # turning it on or off builds the sign-in again, since MSAL takes it when it starts.
             if (self._auth is not None and getattr(self._auth, "client_id", client_id) == client_id
                     and getattr(self._auth, "tenant", tenant) == tenant
@@ -253,9 +260,8 @@ class Service(NotebookBatchMixin, TrustMixin, AccessCacheMixin, LocalWritesMixin
     # to a folder the user picks and they decide who gets it. Every file is redacted (support_bundle).
     def _bundle_agent_home(self) -> Path | None:
         """The agent's folder when this PC runs the agent and it has written a log; else None."""
-        from .agent_config import default_home
-        home = default_home()
-        return home if (home / "logs" / "agent.log").is_file() else None
+        from . import support_bundle
+        return support_bundle.default_agent_home()
 
     def support_bundle_preview(self) -> dict[str, Any]:
         from . import support_bundle
@@ -329,6 +335,19 @@ class Service(NotebookBatchMixin, TrustMixin, AccessCacheMixin, LocalWritesMixin
         guest = bool(organization)
         return {"python": platform.python_version(), "user": account.get("username"), "tenant": tenant,
                 "guest": guest, "organization": organization}
+
+    def pending_writes_left(self) -> dict[str, Any]:
+        """Notebook writes that were still waiting to reach OneLake when the engine last ended
+        (pending_writes.py), each said once: the main window asks once at start and shows them."""
+        from . import pending_writes
+        if getattr(self, "_pending_writes_said", False):
+            return {"notes": []}
+        self._pending_writes_said = True
+        try:
+            return {"notes": pending_writes.leftovers(self.root)}
+        except OSError as exc:  # the folder can't be listed: nothing is said, and the notes stay for next time
+            _log.warning("Couldn't read the notes of writes left waiting: %s", describe(exc))
+            return {"notes": []}
 
     def _saved_account(self) -> dict[str, Any]:
         """The signed-in account from the saved sign-in, read without the network, so the app starts
@@ -518,6 +537,13 @@ class Service(NotebookBatchMixin, TrustMixin, AccessCacheMixin, LocalWritesMixin
         return {**app_settings.load(), "policy_file": str(app_settings.policy_path()),
                 "policy_problems": app_settings.policy_problems(), "policy_record": self.policy_record()}
 
+    def folder_on_this_pc(self, path: str) -> dict[str, Any]:
+        """Settings > SQL > Temp folder (WR-449): whether ``path`` is on a drive inside this PC, so the
+        field can warn when results would be written somewhere others may read. ``local`` is None when
+        that can't be told. Reads only; the folder needn't exist."""
+        from . import readiness
+        return {"local": readiness.folder_on_this_pc(str(path or ""))}
+
     def policy_record(self) -> dict[str, Any] | None:
         """The policy file's hash and its last change, recording a change in the audit trail (policy_watch.py).
         app_settings stays READ_ONLY in audit.py: opening Settings isn't audited, but a policy file that
@@ -550,6 +576,7 @@ class Service(NotebookBatchMixin, TrustMixin, AccessCacheMixin, LocalWritesMixin
         """Forgets this PC's sign-in. Scheduled runs on this PC stop until someone signs in again."""
         self.auth.sign_out()
         self._tables = None
+        self.forget_fabric_pipeline_runs()  # Monitor > Runs: that account's Fabric runs aren't shown again
         return {"user": None}
 
     def sign_in(self) -> dict[str, Any]:
@@ -825,6 +852,7 @@ class Service(NotebookBatchMixin, TrustMixin, AccessCacheMixin, LocalWritesMixin
         self._attach(lakehouse_ref)
         kernel = self.sessions.kernel(notebook)
         kernel.onelake_writes = self._onelake_writes(notebook)
+        kernel.prod_allowed = frozenset()  # no typed-name allowance reaches a cell run this way
         return kernel.run(code)
 
     # The app runs cells with start_cell, then polls: output shows while the cell runs, and

@@ -816,3 +816,32 @@ def test_a_name_that_names_no_tool_is_redacted_and_capped_on_its_line():
     reg.invoke(object(), "fabric_desktop_get_status", {}, CallContext(Caller("t", "test"), timeout=5))
     assert all(token not in n and len(n) <= 200 for n in names[:4]), names
     assert names[-1] == "fabric_desktop_get_status"
+
+
+def test_a_call_that_reached_call_tool_is_not_recorded_again_by_the_refusal_middleware():
+    """_RefusedCalls writes a line only for a tools/call the SDK refused before call_tool ran. A call
+    that reached it (call_tool marks _REACHED) has its line from invoke, even if an MCPError then
+    goes out past the middleware, so it never gets a second one."""
+    refused = []
+
+    class Reg:
+        def refused(self, *args):
+            refused.append(args)
+
+    middleware = mcp_server._RefusedCalls(Reg(), lambda ctx: Caller("c", "mcp"))
+    ctx = dataclasses.make_dataclass("Ctx", ["method", "request_id", "params"])("tools/call", 1, {"name": "x"})
+
+    async def reached_then_fails(_ctx):
+        mcp_server._REACHED.get().append(True)
+        raise MCPError(-32603, "after the call")
+
+    async def refused_before(_ctx):
+        raise MCPError(-32602, "bad params")
+
+    async def go():
+        for call_next in (reached_then_fails, refused_before):
+            with pytest.raises(MCPError):
+                await middleware(ctx, call_next)
+    anyio.run(go)
+    assert [args[1] for args in refused] == ["x"]  # only the call refused before call_tool
+    assert mcp_server._REACHED.get() is None  # reset after each call

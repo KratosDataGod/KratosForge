@@ -67,7 +67,7 @@ from . import realized as rz
 from . import recurring as rc
 from .attribution import LOCAL, UNATTRIBUTED
 from .baselines import RESULTS, VERIFIED
-from .corrections import CORRECTION, REVERSAL, _chains, _state
+from .corrections import CORRECTION, REVERSAL, _chains, _check, _state
 
 CU = "CU hours"
 CU_AVOIDED = "CU hours avoided"
@@ -119,7 +119,7 @@ def _month(at: Any) -> str | None:
 def _ordered(events: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     """Events in a fixed order, so the copy of an id read first (and its device) never depends on
     the order rows came in: the one written first, then by installation."""
-    return sorted(events, key=lambda e: (str(e.get("ledger_event_id")), _key(_iso(e.get("created_at"))),
+    return sorted((_check(e) for e in events), key=lambda e: (str(e.get("ledger_event_id")), _key(_iso(e.get("created_at"))),
                                          _key(e.get("installation_id"))))
 
 
@@ -186,13 +186,21 @@ def _realized(results: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     out = []
     for i, r in enumerate(results):
         m = r.get("realized_savings") if isinstance(r, dict) else None
-        if not isinstance(m, dict) or "realized" not in r or m.get("metric") != rz.METRIC:
+        if (not isinstance(m, dict) or not isinstance(r.get("realized"), bool) or m.get("metric") != rz.METRIC
+                or "value" not in m):
             raise ValueError(f"Realized result {i + 1} isn't a realized.realize result; realized savings come only "
                              "from a bill and a person's confirmation.")
-        ok = (m["classification"] == ms.MEASURED and m["value"] is not None) if r["realized"] else (
-            m["classification"] == ms.UNKNOWN and m["value"] is None)
+        if not isinstance(r.get("after") or {}, dict) or any(
+                not isinstance(x, (str, type(None))) for x in (r.get("billing_capacity_id"), r.get("capacity_id"),
+                                                                 m.get("capacity_id"), m.get("currency"), r.get("reason"),
+                                                                 m.get("reason"), m.get("method"))) or (
+                isinstance(m["value"], bool) or not isinstance(m["value"], (int, float, type(None)))):
+            raise ValueError(f"Realized result {i + 1} can't be read, because its capacity, period, method or reason "
+                             "isn't text, or its figure isn't a number. Work it out again with realized.realize.")
+        ok = (m.get("classification") == ms.MEASURED and m["value"] is not None) if r["realized"] else (
+            m.get("classification") == ms.UNKNOWN and m["value"] is None)
         if not ok:
-            raise ValueError(f"Realized result {i + 1} says realized is {r['realized']} with a {m['classification']} "
+            raise ValueError(f"Realized result {i + 1} says realized is {r['realized']} with a {m.get('classification')} "
                              "figure; realized savings are Measured, or Unknown with no figure.")
         out.append(r)
     return out
@@ -231,9 +239,12 @@ def _validations(validations: Iterable[dict[str, Any]]) -> dict[str, dict[str, A
     results or ``fdopt_validation`` rows."""
     latest: dict[str, dict[str, Any]] = {}
     for v in validations:
-        row = v.get("row", v)
+        row = v.get("row", v) if isinstance(v, dict) else None
+        if not isinstance(row, dict):
+            raise ValueError("A validation can't be read, because it isn't a baselines.validate result. "
+                             "Validate the optimization again.")
         oid, result = row.get("optimization_id"), row.get("result")
-        if not oid or result not in RESULTS:
+        if not oid or not isinstance(oid, (str, int)) or not isinstance(result, str) or result not in RESULTS:
             raise ValueError(f"Validation {row.get('validation_id')!r} needs an optimization_id and a result of "
                              f"{', '.join(RESULTS)}.")
         key = (_iso(row.get("at")) or "", str(row.get("validation_id") or ""))

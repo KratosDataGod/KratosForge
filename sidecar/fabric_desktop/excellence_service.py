@@ -43,7 +43,7 @@ from . import delta_profile, maintenance, xray
 from .auth import FABRIC_SCOPES, GIT_STATUS_SCOPES, STORAGE_SCOPES
 from .excellence import (adapters, assess, catalog, catalog_architecture, catalog_capacity, catalog_devops,
                          catalog_performance, catalog_warehouse, exceptions as excs, inspect_items, inspect_models,
-                         profiles)
+                         policy_packs, profiles)
 from .excellence import evidence as ev
 from .onelake import FileStore, TableRef, read_storage_options
 from .opportunities_service import MAX_DAYS, MIN_DAYS, _guid
@@ -492,13 +492,21 @@ class ExcellenceMixin:
         return self._silent_client(GIT_STATUS_SCOPES)  # type: ignore[attr-defined]
 
     def excellence_assess(self, workspace_id: str = "", days: int = 30, profile: str = profiles.DEFAULT,
-                          demo: bool = False, exceptions: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+                          demo: bool = False, policy_pack: dict[str, Any] | None = None,
+                          exceptions: list[dict[str, Any]] | None = None) -> dict[str, Any]:
         """Assess one workspace (and its capacity, when you can see it) against the excellence controls.
 
-        Reads only. ``profile`` is a built-in profile id. With ``demo`` a labelled fixture is assessed.
-        ``exceptions`` are accepted risks (excellence.exceptions): checked before anything is read, a bad
-        one refused with a ValueError, and shown on what they match without changing any outcome or score."""
+        Reads only. ``profile`` is a built-in profile id. ``policy_pack`` (optional) is an organization's
+        policy pack (excellence.policy_packs), checked strictly before anything is read and applied to
+        the profile; the result lists what it turned off or scoped out. With ``demo`` a labelled fixture
+        is assessed. ``exceptions`` are accepted risks (excellence.exceptions): checked before anything is
+        read, a bad one refused with a ValueError, and shown on what they match without changing any
+        outcome or score."""
         prof = _check(workspace_id, days, profile, demo)
+        if policy_pack is not None:
+            if not isinstance(policy_pack, dict):
+                raise ValueError("policy_pack is a policy pack object (docs/optimize/excellence-assessment.md#policy-packs)")
+            prof = policy_packs.apply(prof, policy_pack)
         at = _now()
         accepted = excs.validate(exceptions, catalog.registry(), today=dt.date.fromisoformat(at[:10]))
         reads: list[dict[str, Any]] = []

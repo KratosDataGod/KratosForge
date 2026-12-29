@@ -72,7 +72,12 @@ def test_what_a_paired_window_reads_shows_every_secret_masked(svc, own_process):
         assert problems == []
         assert {f"v{i:03d}" for i in range(VALUES)} <= set(rows)
         assert all(r["value"] for r in rows.values())
-        assert sum(rows[f"v{i:03d}"]["value"] == "hidden" for i in range(VALUES)) >= VALUES * 0.6
+        # The listing has one wall-clock budget (notebook.DESCRIBE_TOTAL_SECONDS), and rows past it show
+        # "?", unread. A slow runner reaches it before the last rows, so the share is of the rows read,
+        # as in test_secret_masking_variables.
+        read = [rows[f"v{i:03d}"]["value"] for i in range(VALUES) if rows[f"v{i:03d}"]["value"] != "?"]
+        assert len(read) >= 40, f"only {len(read)} of {VALUES} rows were read in the listing's budget"
+        assert read.count("hidden") >= len(read) * 0.6, f"{read.count('hidden')} of {len(read)} rows read are hidden"
 
         # Printed output: a value dbutils.secrets read is masked in what a cell prints, as on Databricks.
         held = [i for i, (_, e) in enumerate(generated) if any(f"d{j}" in e for j in range(len(vault)))]

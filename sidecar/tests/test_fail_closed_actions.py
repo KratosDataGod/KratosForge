@@ -58,6 +58,7 @@ ACTIONS: dict[str, str] = {
     "xray_vacuum": ALWAYS,
     # Typed names: the Prod workspace's name, or a Databricks target's.
     "appstudio_publish": "confirm_name replace",
+    "fabricapps_deploy": "confirm_name",
     "cp_adopt": "confirm_name confirmed",
     "cp_create": "confirm_name confirmed",
     "cp_upgrade": "confirm_name confirmed",
@@ -88,6 +89,8 @@ ACTIONS: dict[str, str] = {
     "snowflake_query_credits": "confirmed",
     "snowflake_credits": "confirmed",
     "snowflake_history": "confirmed",
+    "platform_sql_start": "confirmed",
+    "platform_sql_preview": "confirmed",
     "databricks_sync_push": "confirm_deletes",
     "databricks_volume_delete": "confirm",
     "databricks_volume_download": "overwrite",
@@ -112,13 +115,14 @@ ACTIONS: dict[str, str] = {
     "meta_model_ossie_import": "confirmed env",
     "meta_model_ossie_to_tmdl": "confirmed",
     "meta_model_semantic_view_save": "confirmed",
-    "side_by_side_start": "confirm_unknown confirm_writes",
+    "side_by_side_start": "confirm_name confirm_unknown confirm_writes",
     "wh_monitoring_build": "confirm",
     # Risk acknowledgements and overrides.
     "git_commit": "allow_secrets",
     "meta_optimize": "env risk_ids",
     "model_bpa_check": "env risk_id",
     "model_bpa_share": "env approve confirm",
+    "model_semantic_share": "env approve confirm",
     "notebook_validate_start": "allow_uncontained",
     "pipeline_run_start": "allow_uncontained",
     "risk_acknowledge": "env risk_id",
@@ -148,6 +152,7 @@ ACTIONS: dict[str, str] = {
     "incidents_evaluate": "env",
     "mesh_publish": "env",
     "mesh_resolve_links": "env",
+    "mesh_scan_sensitive": "env",
     "meta_add_schedule": "env",
     "meta_create_designation_workspace": "env",
     "meta_create_workspace": "env",
@@ -192,6 +197,7 @@ ACTIONS: dict[str, str] = {
 # needn't fail closed, each with why.
 NOT_ACTIONS: dict[str, str] = {
     "appstudio_restore_version": "puts back a saved version of a project on this PC; what was current is kept as a version first",
+    "mesh_accept_sensitive": "adds a marker a person accepted to a column's tags in the catalog; it never lowers a classification and reaches no environment",
     "git_restore_stash": "applies a stash to the local working tree; nothing in Fabric or the remote changes",
     "notebook_restore": "brings a notebook back from Recently deleted on this PC",
     "notebook_version_restore": "puts a saved version's cells back; the notebook as it was is kept first as a version",
@@ -200,9 +206,11 @@ NOT_ACTIONS: dict[str, str] = {
 # Read-only calls (audit.READ_ONLY) named like an action or taking a go-ahead, each with why it changes
 # nothing. They are never audited, so fails_closed never applies to them: a change must not hide here.
 PREVIEWS: dict[str, str] = {
+    "access_platform_grants": "reads who holds grants on Databricks and Snowflake objects (permissions GET, SHOW GRANTS); grants or revokes nothing",
     "appstudio_publish_check": "what publishing would do; appstudio_publish makes the change",
     "cp_adopt_preview": "the manifest adopting would write; cp_adopt writes it",
     "cp_upgrade_plan": "what upgrading would do; cp_upgrade makes the change",
+    "deploy_preview": "what deploying a repository folder would do: reads the repository and the workspace's items and definitions, writes nothing",
     "databricks_bundle_plan": "databricks bundle plan; changes nothing in Databricks (allow_commands lets the plan run the bundle's own scripts)",
     "databricks_bundle_validate": "databricks bundle validate; changes nothing in Databricks",
     "meta_promote_check": "what promoting would do; meta_promote makes the change",
@@ -211,6 +219,7 @@ PREVIEWS: dict[str, str] = {
     "notebook_cleanup_apply": "returns the tidied cells; nothing is saved, the app puts them in the notebook",
     "notebook_delete_check": "what deleting would touch; notebook_delete makes the change",
     "model_bpa_share_preview": "what sharing the last check would add and its confirm; model_bpa_share writes it",
+    "model_semantic_share_preview": "what sharing the semantic models check would add and its confirm; model_semantic_share writes it",
     "notebook_formats_import_check": "what importing would create; nothing is written",
     "notebook_import_check": "what importing would create; nothing is written",
     "notebook_publish_check": "what publishing would do; publish_notebook makes the change",

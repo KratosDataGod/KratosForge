@@ -8,6 +8,7 @@ import logging
 import os
 import re
 import sys
+import traceback
 import typing
 import uuid
 from pathlib import Path
@@ -20,6 +21,43 @@ from .service import Service
 # The commands that open or change the stores in the app's data folder: refused there when a newer
 # build's data format marks it (data_format.py). `serve` checks in server.main, the agent in its home.
 DATA_COMMANDS = {"mcp", "integrations", "run-schedule", "run-notebooks", "run-notebook", "clean-local", "restore"}
+
+
+# Commands that don't say whose sign-in they use: the app's own processes (serve, mcp, integrations,
+# the agent) and the runs no one watches, whose output goes to a log file.
+QUIET_SIGN_IN = {"serve", "mcp", "integrations", "agent", "run-schedule", "run-notebooks", "run-notebook"}
+_identity_said = False
+
+
+def _unattended(args: argparse.Namespace) -> bool:
+    """--yes with no terminal to answer in (a CI runner, a remote session): nobody is there to finish a sign-in
+    window, and Windows sign-in waits for its window with no limit. Such a run opens none: a token it can't get
+    without one fails its step at once and says to sign in first."""
+    stdin = sys.stdin
+    return bool(getattr(args, "yes", False)) and not (stdin is not None and not stdin.closed and stdin.isatty())
+
+
+def _sign_in_options(args: argparse.Namespace, tenant: str | None) -> dict[str, Any]:
+    """The Authenticator's options for a tenant command: the organization picked in Settings, and no windows
+    for an unattended run."""
+    options: dict[str, Any] = {"tenant": tenant} if tenant else {}
+    if _unattended(args):
+        options["interactive"] = False
+    return options
+
+
+def _say_identity(credential: Any) -> None:
+    """Before a command's first Fabric call, one line on stderr naming the account and tenant it uses.
+    Windows sign-in can sign in with no window at all, even with an empty data folder."""
+    global _identity_said
+    if _identity_said:
+        return
+    _identity_said = True
+    user = credential.signed_in_user() or "an account with no user name"
+    tenant = credential.signed_in_tenant()
+    where = (f"a guest in tenant {tenant}" if credential.is_guest() else f"tenant {tenant}") if tenant else "tenant not known"
+    how = "your Windows sign-in" if getattr(credential, "broker", False) else "your sign-in"
+    print(f"Using {how}: {user} ({where})", file=sys.stderr, flush=True)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -157,7 +195,8 @@ def main(argv: list[str] | None = None) -> None:
     bundle = sub.add_parser("support-bundle", help="save a zip of versions, settings sources and recent logs, "
                                                    "with secrets and personal details taken out")
     bundle.add_argument("--out", default=".", help="folder to save it in (default: here)")
-    bundle.add_argument("--agent-home", help="also include this agent's log (its FABRIC_DESKTOP_HOME)")
+    bundle.add_argument("--agent-home", help="also include this agent's log (its FABRIC_DESKTOP_HOME). "
+                                                 "Without it, this PC's agent log is included when there is one")
     bundle.add_argument("--preview", action="store_true", help="say what the bundle would hold, without saving it")
     trail = sub.add_parser("audit", help="show this PC's audit trail, or check that no line was changed or removed")
     trail.add_argument("--verify", action="store_true", help="check the hash chain and exit 1 if it is broken")
@@ -264,6 +303,38 @@ def main(argv: list[str] | None = None) -> None:
                                            "and keep it on this PC; --out also writes it there")
     p.add_argument("--out", help="also write the package to this file, such as one a CI job reads with --package")
     p.add_argument("--project", help="the metadata project's folder (default: the project open in the app)")
+    ci = sub.add_parser("ci", help="a team's CI pipeline: run a project's checks and a deploy plan from files "
+                                   "(nothing signs in or calls Fabric)")
+    ci_sub = ci.add_subparsers(dest="ci_command", required=True)
+    p = ci_sub.add_parser("check", help="run the save gate, the project's tests, governance and a deploy plan; "
+                                        "exit 0 passed, 1 a check failed, 2 couldn't check")
+    p.add_argument("--project", help="a metadata project's folder: runs its save gate and its tests/test_*.py")
+    p.add_argument("--package", help="a policy package file: also runs governance check against it")
+    p.add_argument("--expect-sha256", metavar="HASH",
+                   help="refuse the package unless its SHA-256 is this (default: KRATOSFORGE_POLICY_PACKAGE_SHA256)")
+    p.add_argument("--require-pin", action="store_true",
+                   help="run governance and refuse it when no SHA-256 is given, so a missing CI variable can't pass")
+    p.add_argument("--max-age", type=float, metavar="DAYS", help="refuse a package taken more than this many days ago")
+    p.add_argument("--deploy-env", metavar="ENV",
+                   help="also plan a deploy: apply parameter.yml for this environment (as TEST) to the Fabric Git folder")
+    p.add_argument("--repo", default=".", help="with --deploy-env: the repository's folder (default: this folder)")
+    p.add_argument("--deploy-folder", default="", metavar="PATH",
+                   help="with --deploy-env: the items' folder inside the repository (default: its root)")
+    p.add_argument("--workspace-id", default="", metavar="GUID",
+                   help="with --deploy-env: the target workspace's id, for $workspace.$id and the other-workspace check "
+                        "(a pipeline variable; Fabric is read only with --compare-workspace)")
+    p.add_argument("--workspace-name", default="", metavar="NAME", help="with --deploy-env: for $workspace.$name")
+    p.add_argument("--compare-workspace", choices=("items", "definitions"), default="",
+                   help="with --deploy-env and --workspace-id: also compare the plan with the workspace, signed in as "
+                        "the pipeline's own identity through the Azure CLI it signed in (azure/login or AzureCLI@2). "
+                        "items: list its items (Viewer role); definitions: also read each matching item's definition "
+                        "(Contributor role). Only reads are sent; no token is written")
+    p.add_argument("--part", choices=("all", "policy", "code"), default="all",
+                   help="policy: governance and the deploy plan, importing none of the project's Python; code: the "
+                        "save gate and tests, which import it, in a child process. Run each in its own required job "
+                        "(default: both, in that order)")
+    p.add_argument("--report", metavar="FILE", help="also write the JSON report to this file")
+    p.add_argument("--json", action="store_true", help="print the JSON report instead of lines")
     nb = sub.add_parser("nb", help="notebooks: check an .ipynb file on this PC (nothing runs)")
     nb_sub = nb.add_subparsers(dest="nb_command", required=True)
     p = nb_sub.add_parser("validate", help="list what Validate finds, one line per finding as file:line:column: "
@@ -300,7 +371,43 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("path", help="an .ipynb file whose handover was requested")
     p.add_argument("--by", required=True, help="who in the enterprise accepts it")
     p.add_argument("--record", help="the handover record the enterprise reviewed (default: <notebook>.handover.json)")
+    fb = sub.add_parser("blocks", help="Forge Blocks: reusable engineering components that write notebook code "
+                                       "(nothing reaches a platform)")
+    fb_sub = fb.add_subparsers(dest="blocks_command", required=True)
+    p = fb_sub.add_parser("list", help="list the standard blocks, with each engine's compatibility")
+    p.add_argument("--search", default="", help="only blocks whose name, description or tags hold these words")
+    p.add_argument("--category", default="", help="only this category (quality, keys, incremental, ...)")
+    p.add_argument("--json", action="store_true", help="print the whole result as JSON")
+    p = fb_sub.add_parser("matrix", help="where each block's code runs: This PC, Microsoft Fabric, Databricks and "
+                                         "Snowflake (verified only where a recorded test run passed)")
+    p.add_argument("--json", action="store_true", help="print each platform's runtimes and notes as JSON")
+    p.add_argument("block", nargs="?", help="one block id (default: all)")
+    p = fb_sub.add_parser("show", help="a block's parameters, inputs, outputs, limits and compatibility")
+    p.add_argument("block", help="the block id, for example quality.required_fields")
+    p = fb_sub.add_parser("generate", help="write a block's code for one engine from a configuration")
+    p.add_argument("block", help="the block id")
+    p.add_argument("--engine", required=True, choices=["polars", "duckdb", "pyspark"])
+    p.add_argument("--config", default="{}", help="the configuration as JSON, or @file.json")
+    p.add_argument("--json", action="store_true", help="print the cells and compatibility as JSON instead of the code")
+    p = fb_sub.add_parser("verify", help="run blocks' own tests on this PC's engines (Polars, DuckDB, and Apache "
+                                         "Spark when installed)")
+    p.add_argument("block", nargs="?", help="one block id (default: all)")
+    p.add_argument("--engine", action="append", choices=["polars", "duckdb", "pyspark"],
+                   help="an engine to run (repeatable; default: polars and duckdb, plus pyspark when installed)")
+    p.add_argument("--record", metavar="FILE", help="merge green runs into this verification.json (for maintainers)")
+    p = fb_sub.add_parser("save", help="save a configured block as an asset in a library folder")
+    p.add_argument("block", help="the block id")
+    p.add_argument("--engine", required=True, choices=["polars", "duckdb", "pyspark"])
+    p.add_argument("--config", default="{}", help="the configuration as JSON, or @file.json")
+    p.add_argument("--name", required=True, help="the asset's name")
+    p.add_argument("--folder", required=True, help="the library folder (a repository's forge-library folder, say)")
+    p = fb_sub.add_parser("library", help="list the assets in a library folder")
+    p.add_argument("folder", help="the library folder")
+    p.add_argument("--search", default="", help="only assets whose name, description or tags hold these words")
     args = parser.parse_args(argv)
+    if args.command not in QUIET_SIGN_IN:
+        from . import auth
+        auth.announce = _say_identity
 
     if args.command in DATA_COMMANDS:
         from . import data_format
@@ -327,8 +434,12 @@ def main(argv: list[str] | None = None) -> None:
         raise SystemExit(_pipeline(args))
     if args.command == "governance":
         raise SystemExit(_governance(args))
+    if args.command == "ci":
+        raise SystemExit(_ci_check(args))
     if args.command == "templates":
         raise SystemExit(_templates(args))
+    if args.command == "blocks":
+        raise SystemExit(_blocks(args))
     if args.command == "nb":
         raise SystemExit(_nb_open(args) if args.nb_command == "open" else _nb_validate(args))
     if args.command == "serve":
@@ -363,8 +474,9 @@ def main(argv: list[str] | None = None) -> None:
     if args.command == "support-bundle":
         from pathlib import Path
 
-        from .support_bundle import create, preview
-        agent_home = Path(args.agent_home) if args.agent_home else None
+        from .support_bundle import create, default_agent_home, preview
+        # The agent found as Settings finds it (PB-062: the two bundles hold the same files).
+        agent_home = Path(args.agent_home) if args.agent_home else default_agent_home()
         if args.preview:
             shown = preview(agent_home=agent_home)
             print("\n".join(f"{f['name']}  {f['bytes']:,} bytes" for f in shown["files"]))
@@ -383,13 +495,34 @@ def main(argv: list[str] | None = None) -> None:
     if args.command in ("run-notebooks", "run-notebook"):
         _run_notebooks(args)
         return
+    import requests
+
+    from .fabric_api import FabricError
+    from .redact import one_line, secrets
+
     service = Service()
-    outcome = {
-        "sign-in": lambda: service.sign_in(),
-        "preview": lambda: service.preview_job(args.job, limit=10),
-        "run": lambda: service.run_job(args.job),
-        "history": lambda: service.history(),
-    }[args.command]()
+    try:
+        outcome = {
+            "sign-in": lambda: service.sign_in(),
+            "preview": lambda: service.preview_job(args.job, limit=10),
+            "run": lambda: service.run_job(args.job),
+            "history": lambda: service.history(),
+        }[args.command]()
+    except (FabricError, requests.RequestException, PermissionError, ValueError, OSError) as exc:
+        # What Fabric, the job file or this PC refused: one line to read, not a traceback.
+        what = {"sign-in": "sign in", "preview": f"preview {getattr(args, 'job', '')}",
+                "run": f"run {getattr(args, 'job', '')}", "history": "show the run history"}[args.command]
+        print(f"Couldn't {what}: {one_line(exc, 1000)}", file=sys.stderr)
+        # The traceback, for when that line isn't enough: at debug level for a caller that logs, and on stderr
+        # with FABRIC_DESKTOP_DEBUG=1. Credential-shaped values are removed from it either way.
+        trace = secrets("".join(traceback.format_exception(exc)))
+        # As one_line does: a control character between a keyword and its value hides the pair from the first
+        # pass, so fold them (keeping line breaks and tabs) and remove again.
+        trace = secrets("".join(c if c.isprintable() or c in "\n\t" else " " for c in trace))
+        logging.getLogger(__name__).debug("%s failed: %s", args.command, trace)
+        if os.environ.get("FABRIC_DESKTOP_DEBUG") == "1":
+            print(trace, end="", file=sys.stderr)
+        raise SystemExit(1) from None
     print(json.dumps(outcome, indent=2, default=str))
 
 
@@ -585,7 +718,7 @@ def _smoke_test(args: argparse.Namespace) -> int:
         return 0
     client_id = app_settings.value("client_id")
     tenant = app_settings.value("sign_in_tenant")
-    credential = Authenticator(client_id, **({"tenant": tenant} if tenant else {}))
+    credential = Authenticator(client_id, **_sign_in_options(args, tenant))
     fabric = FabricClient(credential.fabric_token)
 
     def live(out: Path) -> livetest.LiveTest:
@@ -594,15 +727,19 @@ def _smoke_test(args: argparse.Namespace) -> int:
                                  run_in_fabric=args.run_in_fabric)
 
     def platform(out: Path) -> platformtest.PlatformTest:
-        from .auth import EXECUTE_SCOPES
+        from .auth import EXECUTE_SCOPES, TENANT_READ_SCOPES
         from .central.client import FabricPlatform
+        from .fabric_api import FabricClient
         execute = lambda: credential._token(EXECUTE_SCOPES)  # noqa: E731 - UDF_Platform runs as the signed-in person
         return platformtest.PlatformTest(args.workspace, fabric, execute, out,
                                          client=lambda ws, fid: FabricPlatform(execute, ws, fid),
                                          user=lambda: credential.signed_in_user() or "",
                                          protected_ids=livetest.policy_workspace_ids(), upgrade=args.platform_upgrade,
                                          keep=args.platform_keep,
-                                         pause=None if args.yes else lambda text: input(f"{text}\n"))
+                                         pause=None if args.yes else lambda text: input(f"{text}\n"),
+                                         # Flow 19 reads Fabric's domains with Tenant.Read.All; skipped on a 401/403.
+                                         domains=lambda: FabricClient(
+                                             lambda: credential._token(TENANT_READ_SCOPES)).list_admin_domains())
 
     def warehouse(out: Path) -> object:
         from . import warehouse as wh
@@ -617,7 +754,8 @@ def _smoke_test(args: argparse.Namespace) -> int:
     test = smoketest.SmokeTest(args.workspace, credential, fabric, Path(args.out), live_test=live,
                                run_in_fabric=args.run_in_fabric, client_id=client_id,
                                platform_test=platform if args.platform else None,
-                               warehouse_check=warehouse if args.warehouse else None)
+                               warehouse_check=warehouse if args.warehouse else None,
+                               progress=lambda line: print(line, flush=True))
     print("The smoke test will:")
     for step in test.plan():
         print(f"  - {step}")
@@ -1045,7 +1183,7 @@ def _live_test(args: argparse.Namespace) -> int:
         from . import app_settings
         from .auth import Authenticator
         tenant = app_settings.value("sign_in_tenant")
-        credential = Authenticator(app_settings.value("client_id"), **({"tenant": tenant} if tenant else {}))
+        credential = Authenticator(app_settings.value("client_id"), **_sign_in_options(args, tenant))
     fabric = FabricClient(credential.fabric_token)
     if args.cleanup:
         result = livetest.cleanup_from_ledger(Path(args.cleanup), fabric, credential)
@@ -1150,6 +1288,117 @@ def _nb_open(args: argparse.Namespace) -> int:
     return 0
 
 
+def _blocks(args: argparse.Namespace) -> int:
+    """Forge Blocks (forge_blocks): list, show, generate, verify and save. Nothing reaches a platform."""
+    from pathlib import Path
+
+    from . import forge_blocks as fb
+
+    def config() -> dict:
+        text = args.config
+        if text.startswith("@"):
+            text = Path(text[1:]).read_text(encoding="utf-8")
+        value = json.loads(text)
+        if not isinstance(value, dict):
+            raise ValueError("--config must be a JSON object, like --config '{\"source\": \"customers\"}'")
+        return value
+
+    try:
+        if args.blocks_command == "list":
+            items = fb.search(args.search, args.category)
+            if args.json:
+                print(json.dumps(items, indent=2))
+                return 0
+            for b in items:
+                shown = ", ".join(f"{e} ({_compat_word(fb, b['compatibility'][e])})" for e in b["engines"])
+                print(f"{b['id']:<34} {b['name']}  [{shown}]")
+            return 0
+        if args.blocks_command == "matrix":
+            if args.block:
+                print(json.dumps(fb.portability(args.block), indent=2))
+                return 0
+            rows = fb.matrix()
+            if args.json:
+                print(json.dumps(rows, indent=2))
+                return 0
+            plats = list(fb.PLATFORMS)
+            print(f"{'block':<34} " + " ".join(f"{fb.PLATFORMS[p]:<17}" for p in plats).rstrip())
+            for r in rows:
+                print(f"{r['id']:<34} " + " ".join(f"{r[p]:<17}" for p in plats).rstrip())
+            print("verified = a recorded test run passed there. unverified = the code is written for it but no run "
+                  "is recorded yet.")
+            return 0
+        if args.blocks_command == "show":
+            print(json.dumps(fb.describe(args.block), indent=2))
+            return 0
+        if args.blocks_command in ("generate", "save"):
+            gen = fb.generate(args.block, config(), args.engine)
+            if args.blocks_command == "save":
+                from .forge_blocks import library
+                saved = library.save(Path(args.folder), library.from_generated(gen, args.name, origin="cli"))
+                print(f"Saved {saved['name']} as {saved['id']} (version {saved['version']}) in {args.folder}")
+                return 0
+            print(json.dumps(gen, indent=2) if args.json else gen["code"], end="" if not args.json else "\n")
+            return 0
+        if args.blocks_command == "library":
+            from .forge_blocks import library
+            for a in library.list_assets(Path(args.folder), args.search):
+                flags = " ".join(f for f, on in (("favorite", a.get("favorite")), ("customized", a.get("customized")),
+                                                 ("update available", a.get("upgrade_available")),
+                                                 ("untrusted", a.get("trusted") is False), ("damaged", a.get("damaged")),
+                                                 ("not read (listing size limit)", a.get("unread"))) if on)
+                version = f"v{a['version']}" if a.get("version") else ""
+                print("  ".join(str(x) for x in (a["id"], a.get("name"), version, a.get("block") or "", flags) if x))
+            return 0
+        if args.blocks_command == "verify":
+            from .forge_blocks import verify as fv
+            ids = [args.block] if args.block else [b["id"] for b in fb.catalog()]
+            engines: list[str] = args.engine or ["polars", "duckdb", "pyspark"]
+            results: list[dict] = []
+            bad = 0
+            for block_id in ids:
+                for engine in engines:
+                    if engine not in fb.get(block_id).templates:
+                        continue
+                    try:
+                        r = fv.verify(block_id, engine)
+                    except fv.Unavailable as exc:
+                        if args.engine:
+                            print(f"{engine}: {exc}")
+                            bad += 1
+                        continue
+                    results.append(r)
+                    if r["failures"]:
+                        bad += 1
+                        print(f"FAIL {block_id} {engine} ({r['engine_version']})")
+                        for test, problems in r["failures"].items():
+                            for problem in problems:
+                                print(f"  {test}: {problem}")
+                    else:
+                        print(f"ok   {block_id} {engine} ({r['engine_version']}, {r['tests']} tests)")
+            if args.record:
+                import datetime as dt
+                from .jsonfile import write_text
+                path = Path(args.record)
+                existing = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+                write_text(path, json.dumps(fv.record(results, existing, dt.date.today().isoformat()), indent=2) + "\n", newline="\n")
+                print(f"Recorded {len(results)} runs in {path}")
+            return 1 if bad else 0
+    except (KeyError, ValueError, OSError) as exc:
+        print(exc.args[0] if isinstance(exc, KeyError) and exc.args else exc)
+        return 2
+    return 2
+
+
+def _compat_word(fb: Any, rows: dict) -> str:
+    """The best status an engine has on any runtime, as one word."""
+    statuses = [r["status"] for r in rows.values()]
+    for word in fb.STATUSES:
+        if word in statuses:
+            return f"{word} on {sum(1 for s in statuses if s == word)} of {len(statuses)}" if word == "verified" else word
+    return "unverified"
+
+
 def _templates(args: argparse.Namespace) -> int:
     """Enterprise notebook templates (notebook_templates): list, copy, check and hand over."""
     from pathlib import Path
@@ -1174,10 +1423,10 @@ def _templates(args: argparse.Namespace) -> int:
         return 0
     path = Path(args.path)
     try:
-        nb = json.loads(path.read_text(encoding="utf-8"))
+        nb = json.loads(path.read_text(encoding="utf-8-sig"))
         if not isinstance(nb, dict) or not isinstance(nb.get("cells"), list):
             raise ValueError("it isn't a Jupyter notebook (.ipynb) file")
-    except (OSError, UnicodeDecodeError, ValueError) as exc:
+    except (OSError, UnicodeDecodeError, ValueError, RecursionError) as exc:
         print(f"Can't read {path}: {exc}")
         return 2
     if args.templates_command == "check":
@@ -1219,10 +1468,94 @@ def _templates(args: argparse.Namespace) -> int:
     return 0
 
 
+def _ipynb_source_lines(text: str) -> list[list[int]]:
+    """Where each cell's source lines sit in an .ipynb file's text, as 1-based file lines: one list per
+    cell, one entry per line of code. Jupyter and VS Code write a source as a list with one string per
+    line, so each line of code is a line of the file; a source written as one string is all on one line.
+    It walks the file's JSON with the decoder, reading only the top-level "cells" and each cell's
+    "source", wherever they come and whatever the other keys hold. What it can't follow gives []."""
+    decoder = json.JSONDecoder()
+    space = re.compile(r"[ \t\r\n]*")
+
+    def skip(i: int) -> int:
+        return space.match(text, i).end()  # type: ignore[union-attr]
+
+    def expect(i: int, mark: str) -> int:
+        i = skip(i)
+        if not text.startswith(mark, i):
+            raise ValueError(f"expected {mark!r} at {i}")
+        return skip(i + 1)
+
+    def value(i: int) -> int:  # where the JSON value at i ends
+        return decoder.raw_decode(text, skip(i))[1]
+
+    def items(i: int, close: str, read: typing.Callable[[int], int]) -> int:  # an array's or object's items, read(i) -> end
+        i = skip(i)
+        while not text.startswith(close, i):
+            if i >= len(text):
+                raise ValueError("the file ends inside the notebook")
+            i = skip(read(i))
+            if text.startswith(",", i):
+                i = expect(i, ",")
+        return i + 1
+
+    mark = [0, 1]  # a position the walk has passed and its line, so counting lines stays linear in the file
+
+    def line(i: int) -> int:  # the walk only moves forward
+        mark[1] += text.count("\n", mark[0], i)
+        mark[0] = i
+        return mark[1]
+
+    out: list[list[int]] = []
+
+    def source(i: int) -> int:
+        if text.startswith("[", i):
+            # nbformat lets a list split the code anywhere: an entry may hold several lines, or end mid-line
+            # and the next entry go on with it. Each line of code starts in some entry, on that entry's file line.
+            ended = [True]  # the code so far ends with a line break, so the next entry starts a line
+
+            def entry(j: int) -> int:
+                part, end = decoder.raw_decode(text, j)
+                if not isinstance(part, str):
+                    raise ValueError("a source entry isn't text")
+                here = line(j)
+                starts = part.count("\n") - part.endswith("\n") + (1 if ended[0] else 0)
+                if part:
+                    out[-1].extend([here] * starts)
+                    ended[0] = part.endswith("\n")
+                return end
+            return items(i + 1, "]", entry)
+        found, end = decoder.raw_decode(text, i)
+        out[-1].extend([line(i)] * (found.count("\n") + 1) if isinstance(found, str) else [])
+        return end
+
+    def member(on: dict[str, typing.Callable[[int], int]]) -> typing.Callable[[int], int]:
+        def read(i: int) -> int:
+            key, i = decoder.raw_decode(text, i)
+            i = expect(i, ":")
+            return on.get(key, value)(i)
+        return read
+
+    def cell(i: int) -> int:
+        out.append([])
+        return items(expect(i, "{"), "}", member({"source": source}))
+
+    def cells(i: int) -> int:
+        return items(expect(i, "["), "]", cell)
+
+    try:
+        items(expect(0, "{"), "}", member({"cells": cells}))
+    except (ValueError, RecursionError):
+        if out:
+            out[-1] = []  # the cell it stopped in may be only partly read
+    return out
+
+
 def _nb_validate(args: argparse.Namespace) -> int:
     """Validate's code checks on one file (validate.check), printed the way VS Code's problem
-    matcher in .vscode/tasks.json reads them (vscode_setup.PROBLEM_PATTERN). Findings point at the
-    file's first line and name the cell in the message, since an .ipynb has no line per cell."""
+    matcher in .vscode/tasks.json reads them (vscode_setup.PROBLEM_PATTERN). A finding about a line
+    of a cell points at that line in the file (_ipynb_source_lines); any other points at the file's
+    first line. The message names the cell and its line either way."""
     from pathlib import Path
 
     from . import validate
@@ -1234,11 +1567,12 @@ def _nb_validate(args: argparse.Namespace) -> int:
         return 2
     path = Path(raw).resolve()
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8-sig")
+        data = json.loads(text)
         if not isinstance(data, dict) or not isinstance(data.get("cells"), list):
             raise ValueError("it isn't a Jupyter notebook (.ipynb) file")
         nb = from_ipynb(data)
-    except (OSError, UnicodeDecodeError, ValueError, AttributeError, TypeError) as exc:
+    except (OSError, UnicodeDecodeError, ValueError, AttributeError, TypeError, RecursionError) as exc:
         print(f"{path}:1:1: error: KratosForge can't read this notebook: {exc}")
         return 2
     try:
@@ -1251,7 +1585,7 @@ def _nb_validate(args: argparse.Namespace) -> int:
     from .notebook_resources import folder_for
 
     def sibling(name: str) -> dict:  # %run Name: the notebook next to this file, as in the app's folder
-        other = from_ipynb(json.loads((path.parent / f"{check_notebook_name(name)}.ipynb").read_text(encoding="utf-8")))
+        other = from_ipynb(json.loads((path.parent / f"{check_notebook_name(name)}.ipynb").read_text(encoding="utf-8-sig")))
         return {"cells": other["cells"], "lakehouse": other["lakehouse"]}
 
     resources = folder_for(path)  # <name>.resources beside the file, where %run -b finds its files
@@ -1260,12 +1594,15 @@ def _nb_validate(args: argparse.Namespace) -> int:
     if args.json:
         print(json.dumps({"path": str(path), "runs_on": runs_on} | result, indent=2, default=str))
     else:
+        where = _ipynb_source_lines(text)
         for f in result["findings"]:
             title = f["title"] + (f" (line {f['line']})" if f.get("line") else "")
             if f.get("cell") and not title.startswith(f"Cell {f['cell']}"):
                 title = f"Cell {f['cell']}: {title}"
-            text = " ".join(t for t in (title + ".", f["text"], f["fix"]) if t)
-            print(f"{path}:1:1: {f['severity']}: {' '.join(text.split())}")
+            message = " ".join(t for t in (title + ".", f["text"], f["fix"]) if t)
+            lines = where[f["cell"] - 1] if f.get("cell") and f["cell"] <= len(where) else []
+            line = lines[f["line"] - 1] if f.get("line") and 0 < f["line"] <= len(lines) else 1
+            print(f"{path}:{line}:1: {f['severity']}: {' '.join(message.split())}")
         c = result["counts"]
         print(f"{c.get('error', 0)} errors, {c.get('warning', 0)} warnings, {c.get('info', 0)} notes"
               + ("" if runs_on else " (Runs on isn't set, so what stops either place is a warning)"))
@@ -1276,6 +1613,87 @@ def unexcepted_errors(result: dict) -> list[dict]:
     """The Error-severity findings no active exception covers: what fails a CI job."""
     return [f for p in result["policies"] if p["status"] != "excepted" for f in p["findings"]
             if f.get("severity") == "Error" and not f.get("excepted")]
+
+
+def _ci_check(args: argparse.Namespace) -> int:
+    """ci check (PB-145): the checks a pull request gates on, read from files on the runner, as one report.
+    0 every check passed, 1 one failed, 2 one couldn't check (or there was nothing to check)."""
+    from . import ci
+
+    if args.max_age is not None and not 0 <= args.max_age < float("inf"):
+        print("--max-age: a number of days, at least 0")
+        return 2
+    expect = args.expect_sha256 or os.environ.get("KRATOSFORGE_POLICY_PACKAGE_SHA256", "")
+    run_governance = bool(args.package or args.require_pin or expect.strip())
+    if not (args.project or args.deploy_env):
+        print("Nothing to check: give --project (save gate, tests and governance) or --deploy-env (a deploy plan).")
+        return 2
+    if run_governance and not args.project:
+        print("Governance checks a metadata project: give --project too.")
+        return 2
+    policy, code = args.part in ("all", "policy"), args.part in ("all", "code")
+    if args.compare_workspace and not (args.deploy_env and args.workspace_id.strip() and policy):
+        print("--compare-workspace compares the deploy plan with a workspace: give --deploy-env and --workspace-id, "
+              "and run it in the policy part.")
+        return 2
+    if args.compare_workspace and code:
+        print("--compare-workspace signs in, so run it with --part policy, in a job that runs none of the pull "
+              "request's code.")
+        return 2
+    if args.part == "code" and not args.project:
+        print("--part code runs the project's save gate and tests: give --project.")
+        return 2
+    checks: list[dict[str, Any]] = []
+    folder = ""
+    fabric: Any = None
+    if args.project:
+        folder = str(Path(args.project).resolve())
+        if not (Path(folder) / "layers.toml").exists():
+            print(f"{folder} isn't a metadata project folder (it has no layers.toml).")
+            return 2
+    if policy:
+        # The policy part imports none of the project's Python: the pull request's code can't reach it.
+        ci.drop_working_folder()
+        if run_governance:
+            try:
+                project = ci.open_project_without_its_code(folder)
+            except Exception as exc:  # noqa: BLE001  # silent-ok: reported as the run's refused check, with the error named
+                checks.append(ci.refused("project", exc))
+            else:
+                checks.append(ci.guarded("governance", lambda: ci.governance(
+                    lambda: _ci_governance(project, args, expect), unexcepted_errors)))
+        if args.deploy_env:
+            fabric = ci.fabric_reader() if args.compare_workspace else None
+            checks.append(ci.guarded("deploy_plan", lambda: ci.deploy_plan(
+                Path(args.repo).resolve(), args.deploy_folder, args.deploy_env, args.workspace_id.strip(),
+                args.workspace_name.strip(), fabric=fabric, compare=args.compare_workspace)))
+    if code and folder:
+        # Last, and in a child process: the save gate and the tests import the pull request's code.
+        checks += ci.code_checks(folder)
+    rep = ci.report(checks, folder, signed_in=bool(fabric is not None and fabric.signed_in()))
+    print(json.dumps(rep, indent=2, default=str) if args.json else "\n".join(ci.text(rep)))
+    if args.report:
+        try:
+            from . import jsonfile
+
+            jsonfile.write_text(Path(args.report), json.dumps(rep, indent=2, default=str) + "\n", newline="\n")
+        except OSError as exc:  # the pipeline keeps a report it was promised: without it, the run can't pass
+            print(f"--report: couldn't write {args.report} ({exc.strerror or exc}), so the run is refused (exit 2).",
+                  file=sys.stderr)
+            return 2
+    return int(rep["exit_code"])
+
+
+def _ci_governance(project: Any, args: argparse.Namespace, expect: str) -> dict[str, Any]:
+    """governance check from the package, as `governance check` runs it, for ci check's project."""
+    if args.require_pin and not expect.strip():
+        raise LookupError("--require-pin: no SHA-256 to check the package against. Set --expect-sha256 or "
+                          "KRATOSFORGE_POLICY_PACKAGE_SHA256.")
+    service = Service(headless=True)
+    service._project = lambda: project  # type: ignore[method-assign]  # this command's project, not the app's
+    result = service.governance_check_from_package(package=args.package or "", expect_sha256=expect,
+                                                   max_age_days=args.max_age)
+    return dict(result) | {"pinned": bool(expect.strip())}
 
 
 def _governance(args: argparse.Namespace) -> int:

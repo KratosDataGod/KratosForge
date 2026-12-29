@@ -3,13 +3,123 @@
 The state of development at the end of the last product management cycle. It's replaced each
 cycle, and the history is in Git. The counts come from `python docs/product/tools/product_data.py summary`.
 
-**Product check of 2026-12-03 11:42 UTC, main be20c203.** Covers the PRs merged from #135 to #3592.
+**Product check of 2026-12-21 23:42 UTC, main 5f1caa06.** Covers the PRs merged from #135 to #4104.
 
 ## Summary
 
+- Backlog update, 2026-12-27 (no merges since 5f1caa06): PB-020 Local Warehouse simulation is accepted with documented limitations (the product owner's card, 12:35Z): set-based warehouse T-SQL now runs on this PC in a local data project; procedural T-SQL is split out as PB-153 (Proposed). PB-002 and PB-052 are owned by the PC live test lane, and the seven tier-1 live journeys are now the Stable release gate.
+- Evening check, 2026-12-21: 15 PRs merged after 9df5898b, all linked by title.
+  PB-144 moves to In progress as its build opened (#4105, Preview), out of draft on the product owner's card. The SQL page now runs reads on Databricks SQL and Snowflake warehouses (PB-140, Preview). More Spark and T-SQL answers match the platforms (PB-103, PB-106), incident checks read each table's own runs (PB-105), and lineage holds back sends while IT's host list can't be read (PB-081).
+- Morning check, 2026-12-21: 2 PRs merged after f1ad9e11, both linked by title.
+  Two items moved to In progress as their builds opened: PB-145 project checks in a team's CI (#4093) and PB-146 the read-only grants review (#4092). The product owner's cards are recorded on PB-147 to PB-152: PB-147, PB-148 and PB-152 to plan and build, PB-151 to build, and PB-149 and PB-150 for a mockup only. More Spark typing matches Databricks, and pmod rewrites grow linearly on DuckDB 2.0 (PB-140).
+- Evening check, 2026-12-20: 11 PRs merged after c3804c5a. 1 was product data, and the other 10 were linked by title.
+  No backlog item changed state. Five new Proposed items from a capability gap review (#4065): PB-145 project checks in a team's CI (P1), PB-144 one Monitor across platforms, PB-146 access review across Databricks and Snowflake, PB-143 Snowflake plan and deploy (P2), and PB-147 stateful streaming on this PC (P3); each needs the product owner's card. More T-SQL, Spark and Databricks SQL answers match the platforms (PB-106, PB-103, PB-140), DP-600 gains questions (PB-128), and policy audit records name the settings they leave out (PB-124).
+- Morning check, 2026-12-20: 24 PRs merged after 8d77c92e. 3 were product data or docs, and the other 21 were linked by title.
+  No backlog item changed state. Lineage records each catalog send in the audit trail and follows IT's catalog and host lists (PB-081). More T-SQL answers match SQL Server (PB-106), more Spark and Databricks checks behave as Spark (PB-103, PB-140), and Snowflake arrays and INSERT OVERWRITE run locally (PB-140). Academy exercises gain standard fields and DAX, KQL and TMDL snippets (PB-128). The docs now present KratosForge as working alongside Fabric, Databricks and Snowflake (#4025, #4043).
+- Evening check, 2026-12-19 (main was unchanged from 12-17 23:42 to 12-19 11:42): 7 PRs merged after 4184072d. 2 were product data, and the other 5 were linked by title.
+  No backlog item changed state. All five are tests and hardening (PB-101): browser tests for untested UI lines, tests and mutation batches for the FLOAT and interval rewrites, and the picomatch audit exception renewed to 2027-01-17. The product docs now describe Fabric, Databricks and Snowflake as platforms KratosForge works with (#4027).
+- Morning check, 2026-12-17: 3 PRs merged after c31b8fb6. 1 was product data, and the other 2 were linked by title.
+  No backlog item changed state. A FLOAT now compares as a DOUBLE in CASE, decode, IN, nullif, array_contains and set-operation subqueries (PB-140).
+- Evening check, 2026-12-16: 9 PRs merged after 780f9a18. 1 was product data, and the other 8 were linked by title.
+  No backlog item changed state. Five Databricks/Spark typing fixes (FLOAT, intervals, date arrays, ANSI) go to PB-140; the notebook debugger sends a step key pressed during an Evaluate (PB-085); the Academy sandbox fits E80 under its memory limit (PB-128); a debugger browser test waits for the Evaluate reply (PB-101).
+- Morning check, 2026-12-16: 10 PRs merged after 3b3c2bf9. 1 was product data, and the other 9 were linked by title.
+  No backlog item changed state. Seven more Databricks/Spark fixes (boolean casts, map and array lambdas, array_remove of NULL, next_day) go to PB-140; Preview uploads are retried one by one and at-scale tool calls are timed by CPU (PB-101).
+- Evening check, 2026-12-15: 10 PRs merged after 7daff588. 1 was product data, and the other 9 were linked by title.
+  No backlog item changed state. Six more Databricks/Spark fixes (to_json, make_date, explode_outer, and values inside a struct or map cast to text) go to PB-140; test hygiene and the MSI lifecycle check's exit code go to PB-101.
+- Morning check, 2026-12-15: 20 PRs merged after bad58eec. 1 was product data, and the other 19 were linked by title.
+  No backlog item changed state. Grouping, totals, date parts and the current time give Fabric's answer locally (PB-106); Optimize shows a neutral Skipped state (PB-104); Settings warns when the SQL temp folder is not on a fixed local drive and three more policy settings are admin-only (PB-124); six more Databricks array and map fixes (PB-140); engine tests now run in balanced halves (PB-101).
+- Evening check, 2026-12-14 (the morning check found main unchanged): 24 PRs merged after 99893e08. 2 were product data and the weekly review, and the other 22 were linked by title.
+  No backlog item changed state. The generated Direct Lake model now marks each dimension's surrogate key as its key column (#3969). PB-041's read-only live check on kf_tenant_test (passed 10 Dec, nothing written) and PB-115's live run of 14 Dec are recorded: 17 of 18 checks passed, and the BPA step waits on a semantic model in the test workspace. Also Spark windows and percentile refusals, Databricks map and sequence fixes, T-SQL window checks, the retention floor and Optimize's Skipped state.
+- Evening check, 2026-12-13: 15 PRs merged after a5492131. 1 was product data, and the other 14 were linked by title.
+  No backlog item changed state. A commercial readiness evidence report landed (PB-142), more Databricks/Spark edge
+  cases answer as Spark (PB-140), and the Spark 3.5.5 differential was recaptured twice (PB-103).
+- Morning check, 2026-12-13: 2 PRs merged after 44fd4347, both Databricks/Spark parity (PB-140): window frames the
+  wrong way round (#3924) and element_at under ANSI (#3925). No backlog item changed state.
+- Evening check, 2026-12-12: 22 PRs merged after b5de4a5f. 1 was product data, and the other 21 were linked by title.
+  New PB-142 records the commercialization program Chris started on 2026-12-11 (catalog, editions and entitlements,
+  Community Preview with nothing gated; #3880, #3899). OpenLineage events can go to a catalog address (PB-081, Preview),
+  more Databricks/Spark MAP and array forms answer as Spark (PB-140), and a Spark 3.5.3 query corpus tests windows,
+  GROUP BY and ORDER BY (PB-103). No other item changed state.
+- Morning check, 2026-12-12: 15 PRs merged after 56edebf6. 14 were linked by title; the commercial catalog (#3880,
+  WR-900 to WR-903, Community Preview with nothing gated) has no backlog item yet. No backlog item changed state.
+  Deployment preview names files it can't read (PB-041), a V-Order footer is read once (PB-104), Spark SQL is tested
+  differentially against Spark 3.5.5 (PB-103), and deltalake 1.7 is allowed and tested in CI (PB-101).
+- Evening check, 2026-12-11: 15 PRs merged after 7ed22afc. 1 was product data, and the other 14 were linked by title.
+  No backlog item changed state. Six features now have inventory rows of their own (WR-904), each with its tests run
+  here: Academy (FEAT-DEV-05), Ranks (FEAT-DEV-06), App Studio (FEAT-FAB-14), Fabric Excellence Assessment
+  (FEAT-ADM-12), Enterprise Savings Intelligence (FEAT-ADM-13, Partially Implemented: the ledger has no screen) and
+  semantic model analysis (FEAT-META-20, engine only). Merges: Databricks MAP and window fixes (PB-140), T-SQL
+  datetimeoffset and the Warehouse sign-in app message (PB-106), Restart sees the attached lakehouse and Monitor never
+  shows a negative time (PB-101).
+- Morning check, 2026-12-11: 5 PRs merged after 6cd02f86, all linked by title. No backlog item changed state.
+  FORMAT 'P', negative 'C', negative zero and TRY_PARSE now match Fabric (PB-106). Databricks median and percentile of
+  DISTINCT values run, and zip_with and array_sort comparators count nesting correctly (PB-140). A SQL translator sweep
+  writes Spark decimals, intervals, doubles and arrays as text the way Spark 3.5 does (PB-120).
+- Evening check, 2026-12-10: 10 PRs merged after 1af5fa7e. 1 was product data, and the other 9 were linked by title.
+  No backlog item changed state. Local T-SQL numbers 14 more common mistakes and stops on query shapes a Fabric
+  Warehouse refuses, and a divide by zero stops a warehouse batch as the 12-07 live run found (PB-106). Databricks
+  VARIANT percentiles stop by name and more array index paths are fixed (PB-140). A SQL translator sweep makes Spark
+  arrays, structs and maps compare as Spark 3.5 (PB-120).
+- Morning check, 2026-12-10: 13 PRs merged after 5957f56e. 1 was product data, and the other 12 were linked by title.
+  Side by side now runs only the TPC-H benchmark, with Prove checking notebooks (#3728), so PB-076 moves to In review.
+  Deployment preview reads a Fabric Git folder with parameter.yml and compares it with the workspace (#3838, #3843), so
+  PB-041 moves to In progress; its live read on kf_tenant_test still needs Chris's go. Also Databricks/Spark array and
+  Snowflake lambda fixes (PB-140), twelve more local T-SQL answers and ISNUMERIC (PB-106), Depends on… (PB-085) and
+  F.percentile (PB-103).
+- Evening check, 2026-12-09: 2 PRs merged after 2251880d. 1 was product data, and the other was a SQL translator sweep
+  (#3827). Chris accepted DP-700 offline practice (PB-128) with documented limits by card tap at 21:06Z: there are no
+  Fabric-verified checks and no local KQL engine. The PB-128 review records both. PB-128 stays Accepted.
+- Morning check, 2026-12-09: 8 PRs merged after aff1deb3. 1 was product data, and the other 7 were linked. Every
+  reviewed DP-700 exercise is now live, so Academy Practice lists all 102 (#3822). DATE_BUCKET runs on the local engine
+  (#3746), and the main window saves the open notebook before it closes (#3825). No item changed state.
+- Evening check, 2026-12-08: 24 PRs merged after c4b71696. 1 was product data, and the other 23 were linked. PB-060
+  moved to In progress on Chris's 12-03 go: KratosForge now scans an entity for sensitive columns and carries
+  classification to data products (#3777, #3778). PB-034 moved to In progress on the same go: New notebook from this
+  table opens the wizard on the table's templates (#3808). Academy added 40 DP-700 practice questions in four new types (#3804),
+  and a priority main fix lets the Academy sandbox start on Windows when Pillow can't be read (#3805). Two SQL translator
+  sweeps landed (#3802, #3818).
+- Morning check, 2026-12-08: 27 PRs merged after bf801dd7. 4 were product data, weekly review or docs, and the other 23
+  were linked. The PB-052 live harness now checks the caller, concurrent keys, join and domain import, and retries
+  UDF_Platform 500s (#3695, #3784). App Studio can ask for a change to a Fabric App (#3703). Promote finds the caller's
+  role in a new session (#3773), and no page shows null or undefined as text (#3789). No item changed state.
+- Evening check, 2026-12-07: 35 PRs merged after 40082b8f. 1 was product data, and the other 34 were linked. Local
+  Spark now matches Spark on decimal division, integer casts, -0.0 in nested keys and MERGE on one table version, and
+  Delta reads match on deltalake 1.6 and 1.7 (#3696, #3741, #3749, #3763, #3768, PB-103). App Studio deploys a Fabric
+  App once the workspace name is typed (#3697). The Excellence Assessment ranks workspaces by assured score (#3719).
+  SQL translator sweeps WR-278, WR-280 and WR-283 landed (#3731, #3753). No item changed state.
+- Morning check, 2026-12-07: 29 PRs merged after 5d5a87c0. 1 was product data, and the other 28 were linked. PB-085
+  moved to In progress on Chris's 12-03 go: notebook cells now go stale when a table they read gets a new version
+  (#3726). The Excellence Assessment verifies remediation with billed savings only (#3723), table maintenance waits
+  for a running job (#3738), SQL translator sweep WR-281 covers T-SQL windows and paging (#3729), and ISDATE runs
+  locally (#3658). The rest was hardening, fuzzing and tests under PB-101.
+- Weekend checks, 2026-12-06 (morning run missed, folded into the evening run): 37 PRs merged after d126dc08. 1 was
+  product data, and the other 36 were linked. The Excellence Assessment gained change-based reassessment, a planning
+  handoff and an Academy lesson map (#3686, #3699, #3709). Academy added a study planner (#3666). SQL translator sweeps
+  WR-275, WR-277 and WR-279 landed (#3644, #3647, #3711), table maintenance keeps a table's own retention (#3708), and
+  Settings and the CLI save the same support bundle (#3714, PB-062). The rest was hardening, fuzzing and mutation
+  scores under PB-101. No item changed state.
+- Evening check, 2026-12-05: 30 PRs merged after 542d5a41 once the App Studio pause lifted, all linked. App Studio
+  connects an AI from provider tiles and starts a new Fabric App with its own Node.js (#3675, #3676). Academy published
+  DP-700 batch 1, fifteen SQL exercises that run on this PC (#3671). The approved lanes are landing: central platform
+  dry run with Fabric faked (#3662, PB-052), Narrator checklist rows checked from the accessibility tree (#3650, #3672,
+  PB-063), local T-SQL date parts (#3649, PB-106) and Spark decimal and interval answers (#3656, #3660). Databricks
+  Compute view and Lakeflow update arrived in Preview (#3634, #3651). No item changed state.
+- Evening check, 2026-12-04: 1 PR merged after afdd92f3 while other lanes paused for the App Studio demo. App Studio
+  now opens, checks and dry-runs a Fabric App project (#3673, WR-772, WR-773, WR-775, PB-127). No item changed state.
+- Morning check, 2026-12-04: 15 PRs merged after aa25ca38. 1 was product data, and the other 14 were linked.
+  Academy gained a spaced review engine, planned DP-600, PL-300 and DP-900 packs hidden from learners, and exams that
+  count toward Readiness (#3612, #3614, #3617, PB-128). App Studio has a program plan and reads a Rayfin project into
+  an app manifest in the engine (#3652, #3654, PB-127). Local Spark matches Spark on decimal median and percentile and
+  on chained named windows (#3609, #3615). No item changed state.
+- Evening check, 2026-12-03: 19 PRs merged after be20c203. 1 was product data, and the other 18 were linked.
+  Databricks now stops by name on sets, ordering and nested VARIANTs, and a column declared VARIANT counts as one
+  (#3594, #3602, #3607, #3610). Local Spark binds window keys and named windows with ANSI casts on DuckDB 2 (#3593,
+  #3606, #3608) and casts nested types to string as Spark does (#3600). The Academy program plan landed as docs
+  (#3613, PB-128). Six platform and test fixes went under PB-101. No item changed state.
 - Morning check, 2026-12-03: 14 PRs merged after 9ef36fe6. 1 was product data, and the other 13 were linked. Most
   were VARIANT parity: Snowflake sorts and flattens VARIANT values as Snowflake does, and Databricks refuses grouping or
-  comparing a VARIANT by name (#3579 to #3592, WR-334b to WR-341). Local Spark writes decimal text as Spark does in
+  comparing a VARIANT by name (#3579, #3580, #3582, #3585, #3587, #3590, #3592;
+  WR-334b to WR-341). Local Spark writes decimal text as Spark does in
   concat, casts and nested values (#3583, #3584, #3588), and change impact reads each check once (#3591). No item
   changed state.
 - Evening check, 2026-12-02: 9 PRs merged after d5980e9d. 1 was product data, and the other 8 were linked. Local

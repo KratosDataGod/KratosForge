@@ -13,7 +13,7 @@ Preview.
 
 | Certification | Questions | Each question is based on |
 | --- | --- | --- |
-| DP-700 (Microsoft Fabric) | 534, at least 10 for each of the 49 objectives | A Microsoft Learn page |
+| DP-700 (Microsoft Fabric) | 574, at least 10 for each of the 49 objectives | A Microsoft Learn page |
 | Databricks Certified Data Engineer Associate (draft pack) | 165, 5 for each of the 33 objectives | A Databricks documentation page |
 
 ## Three ways to start
@@ -37,11 +37,14 @@ four kinds with several parts:
 | Matching | Choose an item for each requirement from its list, or drag the item onto it. An item can be used more than once. |
 | Hot area | Choose a value from the list at each numbered blank in a settings pane or snippet. |
 | Yes or no | Choose Yes or No for each statement. |
-| Code completion | Choose a token from the list at each numbered gap in PySpark or T-SQL code. Each token goes in one gap at most: choosing one already used moves it. |
+| Code completion | Choose a token from the list at each numbered gap in PySpark, T-SQL, DAX, KQL or TMDL code. Each token goes in one gap at most: choosing one already used moves it. |
 
 A question with several parts counts as answered only when every part has an answer.
 
 Some questions belong to a short case study, which stays above the question.
+
+A single or multiple answer question may show code to read above its choices, such as a DAX measure. The code
+is only shown, never run. You answer by choosing, as with any other question.
 
 Every attempt is a new random draw. Within each objective, a practice exam or diagnostic asks the questions
 you haven't seen in a finished exam on this PC first, then the ones you last got wrong, then the ones you

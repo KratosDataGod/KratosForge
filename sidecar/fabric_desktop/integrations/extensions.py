@@ -230,11 +230,16 @@ def _definitions(source: str) -> dict[str, list[str]]:
             "classes": [n.name for n in tree.body if isinstance(n, ast.ClassDef)]}
 
 
-def notebook_outline(svc: Any, ctx: CallContext, name: str) -> dict[str, Any]:
-    """Headings and top-level definitions per cell. Names only: no code, no outputs."""
+OUTLINE_PAGE = 500  # cells a page: an outline of 20,000 cells is more than a result may be
+
+
+def notebook_outline(svc: Any, ctx: CallContext, name: str, offset: int = 0, limit: int = OUTLINE_PAGE) -> dict[str, Any]:
+    """Headings and top-level definitions per cell, a page of cells at a time. Names only: no code, no outputs."""
     nb = svc.notebooks.load(name)  # a missing notebook is not_found, as for fabric_desktop_get_notebook
+    every = nb.get("cells") or []
+    offset, limit = max(0, offset), max(1, min(limit, OUTLINE_PAGE))
     cells = []
-    for number, cell in enumerate(nb.get("cells") or [], 1):
+    for number, cell in enumerate(every[offset:offset + limit], offset + 1):
         ctx.check()
         source = cell.get("source") or ""
         row: dict[str, Any] = {"number": number, "type": cell.get("type", "code"), "lines": len(source.splitlines())}
@@ -244,7 +249,9 @@ def notebook_outline(svc: Any, ctx: CallContext, name: str) -> dict[str, Any]:
         else:
             row |= _definitions(source)
         cells.append(row)
-    return {"name": name, "cells": cells}
+    end = offset + len(cells)
+    return {"name": name, "cells": cells, "total": len(every), "offset": offset,
+            "next_offset": end if end < len(every) else None}
 
 
 def _outline_capabilities() -> list[Capability]:
@@ -254,10 +261,16 @@ def _outline_capabilities() -> list[Capability]:
     return [Capability(
         "notebook_outline_get", "Get notebook outline",
         "A notebook's outline: the headings in its markdown cells and the functions and classes each code cell "
-        "defines. Names only, never code or outputs. From the built-in Notebook outline extension.",
+        "defines. Names only, never code or outputs. Up to 500 cells at a time: total counts them, and "
+        "next_offset, when not null, is the offset of the next page. From the built-in Notebook outline extension.",
         schema({"name": {"type": "string", "minLength": 1, "maxLength": 200,
-                         "description": "From fabric_desktop_list_notebooks."}}, ["name"]),
-        schema({"name": {"type": "string"}, "cells": {"type": "array", "items": cell}}, ["name", "cells"]),
+                         "description": "From fabric_desktop_list_notebooks."},
+                "offset": {"type": "integer", "minimum": 0, "default": 0,
+                           "description": "The first cell to return, counted from 0; use next_offset from the last page."},
+                "limit": {"type": "integer", "minimum": 1, "maximum": OUTLINE_PAGE, "default": OUTLINE_PAGE,
+                          "description": f"How many cells to return (at most {OUTLINE_PAGE})."}}, ["name"]),
+        schema({"name": {"type": "string"}, "cells": {"type": "array", "items": cell}, "total": {"type": "integer"},
+                "offset": {"type": "integer"}, "next_offset": {"type": ["integer", "null"]}}, ["name", "cells"]),
         "READ_METADATA", notebook_outline, artifact_types=("Notebook",), timeout=30, source=OUTLINE_ID, workspaces=scope.notebook,
         resource=f"{URI_SCHEME}ext/{OUTLINE_ID}/notebooks/{{name}}")]
 

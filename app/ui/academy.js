@@ -4,8 +4,14 @@
 // in the rail; Learn's lessons and labs open from Practice and rank and profile picture stay in Profile.
 // Exercises use data generated here; nothing reads or writes OneLake or starts anything in Fabric.
 
-const academyPage = { tab: "home", pack: "dp-700", open: null, panel: "task", left: false, open2: {},
-  run: null, check: null, hint: null, busy: false };
+// The chosen certification is kept on this PC, so the next start opens the same one (a pack no longer
+// offered falls back to the first in the catalog, academyData).
+const ACADEMY_PACK_KEY = "academy.pack";
+function academySavedPack() {
+  try { return localStorage.getItem(ACADEMY_PACK_KEY); } catch { return null; /* storage blocked: DP-700 */ }
+}
+const academyPage = { tab: "home", pack: academySavedPack() || "dp-700", open: null, panel: "task", left: false, open2: {},
+  run: null, check: null, hint: null, busy: false, planned: null };
 const ACADEMY_TABS = [["home", "Home"], ["path", "Path"], ["practice", "Practice"], ["assessments", "Assessments"],
   ["readiness", "Readiness"], ["portfolio", "Portfolio"]];
 const ACADEMY_CLASS = { local_verified: "LOCAL VERIFIED", simulated: "SIMULATED", knowledge_only: "KNOWLEDGE ONLY",
@@ -25,13 +31,23 @@ function academyMeta(e) {
 }
 
 function academyOpen(eid) {
+  academyCatalogCache.at = 0;              // a pass in the exercise changes what the cards say is proved
   Object.assign(academyPage, { open: eid, panel: "task", run: null, check: null, hint: null });
   go("academy");
 }
 
 async function academyData() {
-  const [cat, ready] = await Promise.all([rpc("academy_catalog"), rpc("academy_readiness", { pack_id: academyPage.pack })]);
-  return { cat, ready: academyReady(ready), pack: cat.packs.find((p) => p.pack.id === academyPage.pack) || cat.packs[0] };
+  const [cat, ready] = await Promise.all([rpc("academy_catalog"),
+    rpc("academy_readiness", { pack_id: academyPage.pack }).catch((err) => ({ failed: err }))]);
+  const pack = cat.packs.find((p) => p.pack.id === academyPage.pack);
+  if (pack && !ready?.failed) return { cat, ready: academyReady(ready), pack };
+  if (pack) throw ready.failed;   // the engine's own message
+  if (!cat.packs.length) throw new Error("Couldn't load your readiness for this certification");
+  // A saved certification this build no longer offers: open the first one and forget the old choice.
+  try { localStorage.removeItem(ACADEMY_PACK_KEY); } catch { /* nothing kept */ }
+  academyPage.pack = cat.packs.find((p) => p.pack.id === "dp-700")?.pack.id || cat.packs[0].pack.id;
+  return { cat, ready: academyReady(await rpc("academy_readiness", { pack_id: academyPage.pack })),
+    pack: cat.packs.find((p) => p.pack.id === academyPage.pack) };
 }
 
 // Readiness names its platform's keys platform_* once a pack can be on another platform (#1784); an
@@ -73,7 +89,7 @@ async function renderAcademy() {
   const data = await academyData().catch((err) => { if (body.isConnected) fill(body, errorPanel(err, { label: "Couldn't load Academy", retry: () => render() })); return null; });
   if (!data || state.view !== "academy" || !body.isConnected) return;
   const tab = academyPage.tab;
-  if (tab === "path") fill(body, ...academyPath(data));
+  if (tab === "path") fill(body, academyCatalog(), ...academyPath(data));
   else if (tab === "practice") fill(body, ...academyPractice(data));
   else if (tab === "readiness") fill(body, ...academyReadiness(data));
   else if (tab === "portfolio") fill(body, ...academyPortfolio(data));
@@ -111,7 +127,12 @@ function academyHome({ pack, ready }) {
     h("div", { class: "row wrap" }, academyPill(first.class), h("span", { class: "academy-chip" }, first.objective), h("span", { class: "academy-chip" }, academyMeta(first))),
     h("div", { class: "row" }, btn("Continue", null, () => academyOpen(first.id), "tool primary"),
       btn("See the path", null, () => { academyPage.tab = "path"; render(); }, "tool outline")))
-    : emptyState({ icon: "beaker", title: "Every published exercise is passed", text: "New exercises arrive with app updates. Readiness shows what's still open." });
+    : Object.keys(live).length
+      ? emptyState({ icon: "beaker", title: "Every published exercise is passed", text: "New exercises arrive with app updates. Readiness shows what's still open." })
+      // No exercise of this certification is published yet, so nothing has been passed: say so (WR-1107).
+      : emptyState({ icon: "beaker", title: "Exercises for this certification are still drafts",
+        text: "None has been published yet. Practice questions are ready in Assessments, and exercises arrive with app updates.",
+        action: btn("Open Assessments", null, () => { academyPage.tab = "assessments"; render(); }, "tool outline") });
   const domains = h("section", { class: "card pad", "aria-labelledby": "academy-cert" },
     h("h2", { id: "academy-cert", class: "academy-cert-title" }, `${cert.id.toUpperCase()}: ${cert.title || cert.id}`),
     h("p", { class: "muted-text small academy-cert-sub" }, `Study guide of ${cert.version} · ${pack.coverage.objectives} objectives`),
@@ -149,9 +170,129 @@ function academyLegend() {
 
 // ---------- Path ----------
 
-function academyPath({ cat, pack, ready }) {
-  const picker = h("select", { "aria-label": "Certification", onchange: (e) => { academyPage.pack = e.target.value; render(); } },
-    cat.packs.map((p) => h("option", { value: p.pack.id, selected: p.pack.id === pack.pack.id ? "" : null }, p.certification.title || p.pack.id)));
+// Choose a certification (board 11 of docs/academy/program mockups, ACP-07): one card per pack. A pack with
+// exercises opens as your path; a planned one shows its objectives and the skills it shares, and can't be
+// started. Reads only (academy_certifications, academy_certification).
+const ACADEMY_RENEWAL = { yearly_assessment: "Renew yearly, free online", none: "Doesn't expire" };
+
+function academyCode(pid) {
+  return /^[a-z]{2}-\d{3}$/.test(pid) ? pid.toUpperCase() : pid === "dbx-de-associate" ? "Databricks DE Associate" : pid;
+}
+
+function academyDate(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
+  if (!m) return iso || "";
+  return `${Number(m[3])} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(m[2]) - 1]} ${m[1]}`;
+}
+
+// What the engine said, kept for a minute so redrawing Path (a click on See objectives, Show more) neither
+// flickers nor reads every pack's readiness again.
+const academyCatalogCache = { list: null, at: 0, detail: {} };
+const ACADEMY_CATALOG_TTL = 60000;
+
+function academyCached(key, call) {
+  const c = academyCatalogCache, now = Date.now();
+  if (now - c.at > ACADEMY_CATALOG_TTL) Object.assign(c, { list: null, detail: {}, at: now });
+  const slot = key === "list" ? c.list : c.detail[key];
+  if (slot) return slot;
+  const p = call().catch((err) => { if (key === "list") c.list = null; else delete c.detail[key]; throw err; });
+  if (key === "list") c.list = p; else c.detail[key] = p;
+  return p;
+}
+
+function academyCatalog() {
+  const host = h("section", { class: "academy-catalog", "aria-labelledby": "academy-choose" },
+    h("h2", { id: "academy-choose" }, "Choose a certification"), h("p", { class: "muted-text" }, "Reading the certifications…"));
+  academyCached("list", () => rpc("academy_certifications")).then(({ certifications }) => {
+    if (!host.isConnected) return;
+    const checked = certifications.map((c) => c.verified_on).filter(Boolean).sort().pop();
+    fill(host, h("div", { class: "row wrap academy-catalog-head" }, h("h2", { id: "academy-choose" }, "Choose a certification"),
+      h("span", { class: "spacer" }), checked ? h("span", { class: "muted-text small" }, `Checked against Microsoft Learn on ${academyDate(checked)}`) : null),
+    h("ul", { class: "academy-cards" }, certifications.map(academyCertCard)),
+    academyPage.planned ? academyPlannedPanel(academyPage.planned) : null);
+  }).catch((err) => { if (host.isConnected) fill(host, errorPanel(err, { label: "Couldn't load the certifications", retry: () => render() })); });
+  return host;
+}
+
+function academyCertCard(c) {
+  const mine = c.id === academyPage.pack;
+  const chip = mine ? "Your path" : c.state === "planned" ? "Planned" : c.state === "draft" ? "Draft" : null;
+  const credential = [c.credential ? c.credential.replace(/^Microsoft Certified: /, "") : null,
+    c.lifecycle === "active" ? "Active" : null, ACADEMY_RENEWAL[c.renewal] || null].filter(Boolean).join(" · ");
+  // The skills it shares with your path come first; otherwise the pack it shares most with.
+  const shared = c.shared_with[academyPage.pack] ? [academyPage.pack, c.shared_with[academyPage.pack]]
+    : Object.entries(c.shared_with).sort((a, b) => b[1] - a[1])[0];
+  const head = h("div", { class: "row academy-card-head" }, h("h3", {}, academyCode(c.id)), h("span", { class: "spacer" }),
+    chip ? h("span", { class: `academy-chip${mine ? " mine" : ""}` }, chip) : null);
+  if (c.state === "planned") {
+    const open = academyPage.planned === c.id;
+    return h("li", { class: `card pad academy-cert-card planned${open ? " sel" : ""}` }, head, h("p", {}, c.title),
+      credential ? h("p", { class: "muted-text small" }, credential) : null,
+      h("p", { class: "small" }, `${c.objectives} objectives listed. No exercises yet.` +
+        (shared ? ` ${shared[1]} objectives share skills with ${academyCode(shared[0])}.` : "")),
+      h("div", { class: "row" }, btn(open ? "Hide objectives" : "See objectives", null, () => {
+        // Opening redraws Path: focus goes to the panel's heading once it's filled, so it's announced.
+        academyPage.planned = open ? null : c.id; academyPage.focusPlanned = !open; render(); }, "tool outline", { "aria-expanded": open ? "true" : "false" })));
+  }
+  const pct = c.objectives ? Math.round((100 * c.proved) / c.objectives) : 0;
+  const counts = [`${c.proved} of ${c.objectives} objectives proved`, c.exercises ? `${c.exercises} exercises` : "Exercises are still being written",
+    c.questions ? `${c.questions} questions` : null].filter(Boolean).join(" · ");
+  return h("li", { class: `card pad academy-cert-card${mine ? " sel" : ""}` }, head, h("p", {}, c.title),
+    credential ? h("p", { class: "muted-text small" }, credential) : null,
+    h("div", { class: "academy-bar", role: "img", "aria-label": `${c.proved} of ${c.objectives} proved` }, h("div", { style: `width:${pct}%` })),
+    h("p", { class: "muted-text small" }, counts),
+    mine ? null : h("div", { class: "row" }, btn("Open", null, () => {
+      Object.assign(academyPage, { pack: c.id, planned: null, open2: {} });
+      try { localStorage.setItem(ACADEMY_PACK_KEY, c.id); } catch { /* this session only */ }
+      render(); }, "tool primary", { "aria-label": `Open ${academyCode(c.id)}` })));
+}
+
+function academyPlannedPanel(pid) {
+  const host = h("section", { class: "card pad academy-planned", "aria-labelledby": "academy-planned-title" },
+    h("p", { class: "muted-text" }, "Reading the objectives…"));
+  academyCached(pid, () => rpc("academy_certification", { pack_id: pid })).then((d) => {
+    if (!host.isConnected) return;
+    const code = academyCode(d.id);
+    const links = d.domains.flatMap((dm) => dm.objectives.flatMap((o) => o.shared.map((s) => ({ ...s, mine: o }))));
+    const byPack = {};
+    for (const l of links) (byPack[l.pack] = byPack[l.pack] || []).push(l);
+    const showAll = academyPage.open2[`planned-all-${pid}`];
+    fill(host, h("div", { class: "row academy-card-head" },
+      h("div", {}, h("div", { class: "learn-eyebrow" }, "Planned path"), h("h2", { id: "academy-planned-title", tabindex: "-1" }, `${code}: ${d.title}`)),
+      h("span", { class: "spacer" }), btn("Close", null, () => { academyPage.planned = null; render(); }, "tool outline")),
+    h("p", { class: "academy-note" }, "This path is planned. Its objectives are listed so you can see what's coming, but there's nothing to practice yet." +
+      (byPack[academyPage.pack] ? ` Skills it shares with ${academyCode(academyPage.pack)} already count when you practice them there.` : "")),
+    h("div", { class: "academy-planned-grid" },
+      h("div", {}, h("table", { class: "list academy-table" },
+        h("thead", {}, h("tr", {}, h("th", { scope: "col" }, `Skills measured (study guide as of ${academyDate(d.version)})`),
+          h("th", { scope: "col", class: "num" }, "Weight"), h("th", { scope: "col", class: "num" }, "Objectives"))),
+        h("tbody", {}, d.domains.map((dm) => h("tr", {}, h("th", { scope: "row" }, `${dm.id} ${dm.title}`),
+          h("td", { class: "num" }, dm.weight ? `${dm.weight.min}–${dm.weight.max}%` : ""), h("td", { class: "num" }, String(dm.objectives.length)))))),
+      h("button", { type: "button", class: "academy-link", "aria-expanded": showAll ? "true" : "false",
+        onclick: () => { academyPage.open2[`planned-all-${pid}`] = !showAll; render(); } },
+      showAll ? "Hide the objectives" : `See all ${d.objectives} objectives word for word`)),
+      h("div", { class: "academy-planned-side" },
+        Object.entries(byPack).sort((a, b) => b[1].length - a[1].length).map(([p, ls]) => {
+          const more = academyPage.open2[`planned-shared-${pid}-${p}`];
+          return h("div", { class: "card pad" }, h("h3", {}, `Shared with ${academyCode(p)}`),
+            (more ? ls : ls.slice(0, 2)).map((l) => h("p", { class: "small" }, `${l.mine.id} ${l.mine.text} ↔ ${academyCode(p)} ${l.objective}`,
+              l.proved ? h("span", { class: "academy-ok" }, " · you've proved it there") : null)),
+            ls.length > 2 ? h("button", { type: "button", class: "academy-link small", "aria-expanded": more ? "true" : "false",
+              onclick: () => { academyPage.open2[`planned-shared-${pid}-${p}`] = !more; render(); } }, more ? "Show fewer" : `See all ${ls.length}`) : null);
+        }),
+        d.hours_estimate ? h("div", { class: "card pad" }, h("h3", {}, `About ${d.hours_estimate.low} to ${d.hours_estimate.high} hours`),
+          h("p", { class: "muted-text small" }, "KratosForge's own estimate for someone with the prerequisites. Microsoft publishes no study hours.")) : null)),
+    showAll ? d.domains.map((dm) => h("table", { class: "list academy-table" }, h("caption", {}, `${dm.id} ${dm.title}`),
+      h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Id"), h("th", { scope: "col" }, "Objective"), h("th", { scope: "col" }, "Shared with"))),
+      h("tbody", {}, dm.objectives.map((o) => h("tr", {}, h("td", {}, o.id), h("th", { scope: "row" }, o.text),
+        h("td", { class: "small" }, o.shared.length ? o.shared.map((s) => `${academyCode(s.pack)} ${s.objective}`).join(", ") : "")))))) : null);
+    if (academyPage.focusPlanned) { academyPage.focusPlanned = false; host.querySelector("#academy-planned-title")?.focus(); }
+  }).catch((err) => { if (host.isConnected) fill(host, errorPanel(err, { label: "Couldn't load the objectives", retry: () => render() })); });
+  return host;
+}
+
+
+function academyPath({ pack, ready }) {
   const leftBox = h("input", { type: "checkbox", onchange: (e) => { academyPage.left = e.target.checked; render(); } });
   leftBox.checked = academyPage.left;
   const plat = academyPlatform(ready);
@@ -188,7 +329,7 @@ function academyPath({ cat, pack, ready }) {
           })));
       }) : null);
   });
-  return [h("div", { class: "row wrap academy-path-head" }, h("label", { class: "row" }, h("b", {}, "Certification"), picker),
+  return [h("div", { class: "row wrap academy-path-head" }, h("h2", { class: "academy-path-title" }, `${academyCode(pack.pack.id)} objectives`),
     h("span", { class: "spacer" }), h("label", { class: "row small" }, leftBox, "Show only what's left")),
   h("p", { class: "muted-text small" }, `Objectives are the vendor's, word for word, from the study guide of ${ready.version}. An objective that needs ${plat} stays incomplete until you pass a ${plat.toUpperCase()} VERIFIED exercise in your own workspace; local work still counts as practice. Exercises in ${plat} aren't available yet: when they are, each asks first and shows its risk check, because their OneLake reads and writes use your capacity.`),
   ...sections];
@@ -250,7 +391,8 @@ function academyReadiness({ pack, ready }) {
   const nextTile = h("div", { class: "card pad academy-tile academy-tile-next" }, h("span", { class: "muted-text small" }, "Next exercise"),
     next ? [h("a", { href: "#", onclick: (e) => { e.preventDefault(); academyOpen(next.id); } }, `${next.id} ${next.title}`),
       h("span", { class: "muted-text small" }, `${next.objective} · ${academyMeta(next)}`)]
-      : h("span", { class: "muted-text" }, "You've passed every published exercise."));
+      : h("span", { class: "muted-text" }, Object.keys(live).length ? "You've passed every published exercise."
+        : "No published exercises yet. They're still drafts."));
   const cell = (o, key) => {
     if (key === "knowledge") {
       const k = o.measures.knowledge;
@@ -342,7 +484,7 @@ async function renderAcademyExercise(eid) {
   const save = () => rpc("academy_save", { pack_id: pack, exercise_id: eid, text: editor.value })
     .then(() => { saved.textContent = `Saved on this PC ${timeText(new Date())}`; })
     .catch(() => { saved.textContent = "Not saved yet"; });
-  const out = h("div", { class: "learn-result" }, learnResult(academyPage.run));
+  const out = h("div", { class: "learn-result" }, academyRunResult(academyPage.run));
   editor.addEventListener("input", () => {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(save, 1500);
@@ -358,7 +500,7 @@ async function renderAcademyExercise(eid) {
     try { academyPage.run = await rpc("academy_run", { pack_id: pack, exercise_id: eid, sql: boxChosenText(editor) }); }
     catch (err) { academyPage.run = { error: friendlyError(err).text }; }
     finally { academyPage.busy = false; }
-    if (out.isConnected) fill(out, learnResult(academyPage.run));
+    if (out.isConnected) fill(out, academyRunResult(academyPage.run));
   };
   const checkIt = async () => {
     if (academyPage.busy) return;
@@ -379,10 +521,31 @@ async function renderAcademyExercise(eid) {
   ]), "tool outline", { "aria-label": "More actions", "aria-haspopup": "menu", "aria-expanded": "false" });
   editor.addEventListener("keydown", (e) => { if (isRunKey(e)) { e.preventDefault(); runIt(); } });
   fill(work, h("div", { role: "toolbar", "aria-label": "Exercise", class: "row wrap" },
-    btn("Run", "play", runIt, "tool primary", RUN_BOX_TIP), btn("Check my work", "ok", checkIt, "tool outline"), more,
+    btn("Run", "play", runIt, "tool primary", RUN_BOX_TIP), btn("Check my work", "ok", checkIt, "tool outline"), forgeLessonButton(ex, pack), more,
     h("span", { class: "spacer" }), saved),
   editor, h("p", { class: "muted-text small" }, "F5 or Ctrl+Enter runs (just the selected text, when you select some). Changes are undone after each run, so the exercise's data stays as it was."), out);
   academyPanel(aside, ex, ws);
+}
+
+// What Run gave: rows for SQL and the other table-shaped results (learnResult), or for a script (Python,
+// Delta, PySpark) its status in words and what it printed. A script's result has no columns.
+const ACADEMY_RUN_STATUS = {
+  ok: "Your script ran to the end.",
+  error: "Your script stopped with an error. Its output is below.",
+  time_limit: "Your script ran past its time limit and was stopped.",
+  memory_limit: "Your script used more memory than the exercise allows and was stopped.",
+  refused: "Your script wasn't run. The app couldn't start it inside its limits. Run it again, and if it's refused again, restart KratosForge.",
+};
+
+function academyRunResult(r) {
+  if (!r || r.error || Array.isArray(r.columns)) return learnResult(r);
+  const said = ACADEMY_RUN_STATUS[r.status] || "Your script finished.";
+  const ms = typeof r.ms === "number" ? ` It took ${(r.ms / 1000).toFixed(1)} s on this PC.` : "";
+  const block = (label, text) => text ? h("div", {}, h("div", { class: "learn-eyebrow" }, label), h("pre", { class: "academy-output", tabindex: "0", "aria-label": label }, text)) : null;
+  return h("div", {},
+    h("p", { class: r.status === "ok" ? "muted-text" : "learn-error", role: r.status === "ok" ? "status" : "alert" }, `${said}${ms}`),
+    block("Output", r.stdout), block("Errors", r.stderr),
+    !r.stdout && !r.stderr ? h("p", { class: "muted-text small" }, "It printed nothing.") : null);
 }
 
 // The exercise's How this works panel (board 5 of the Academy mockup): opens from the title bar's ⓘ, or

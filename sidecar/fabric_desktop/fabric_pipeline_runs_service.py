@@ -17,6 +17,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
+from .auth import FABRIC_SCOPES
 from .fabric_api import FabricClient
 from .redact import describe, one_line, secrets
 
@@ -125,22 +126,45 @@ class FabricPipelineRunsMixin:
         ({"pending": True} meanwhile).
 
         Workspaces: ``workspace_ids`` when given, else the ones Schedules lists (pinned, environments,
-        notebooks), or every one with ``all_workspaces``. Reads only: no job starts."""
+        notebooks), or every one with ``all_workspaces``. Reads only: no job starts, and no sign-in: signed
+        out, the answer says ``signed_out`` and no scan starts."""
         scope = {"all_workspaces": bool(all_workspaces), "workspace_ids": sorted(set(workspace_ids or []))}
         with self._fabric_pipeline_runs_lock:
+            account = self._pipeline_runs_account()
             cached = self._fabric_pipeline_runs
+            if cached is not None and cached.get("account") != account:
+                # Read for another account, or before Sign out: never shown to this one.
+                cached = self._fabric_pipeline_runs = None
             same = cached is not None and cached.get("scope") == scope
             if not same or refresh:
                 if cached and cached.get("pending") and same:
                     return dict(cached)  # a scan for this scope is already going
                 try:
-                    token = self.auth.fabric_token()  # type: ignore[attr-defined]  # here: MSAL isn't thread-safe
+                    # Only a saved sign-in: Monitor opens with this, and a sign-in window opened here would
+                    # hold this lock, and every engine call behind it, until it was finished or timed out.
+                    token = self.auth.silent_token(FABRIC_SCOPES)  # type: ignore[attr-defined]  # here: MSAL isn't thread-safe
                 except Exception as exc:  # noqa: BLE001 - the list shows the error instead of runs
-                    self._fabric_pipeline_runs = {"pending": False, "runs": [], "scope": scope, "error": describe(exc)}
+                    self._fabric_pipeline_runs = {"pending": False, "runs": [], "scope": scope, "account": account,
+                                                  "error": describe(exc)}
                 else:
-                    self._fabric_pipeline_runs = {"pending": True, "runs": [], "scope": scope}
-                    threading.Thread(target=self._scan_fabric_pipeline_runs, args=(token, scope), daemon=True).start()
-            return dict(self._fabric_pipeline_runs or {})
+                    if not token:  # signed out: Monitor asks the person to sign in; nothing is kept
+                        return {"pending": False, "runs": [], "scope": scope, "signed_out": True}
+                    self._fabric_pipeline_runs = {"pending": True, "runs": [], "scope": scope, "account": account}
+                    threading.Thread(target=self._scan_fabric_pipeline_runs, args=(token, scope),
+                                     kwargs={"account": account}, daemon=True).start()
+            return {k: v for k, v in (self._fabric_pipeline_runs or {}).items() if k != "account"}
+
+    def _pipeline_runs_account(self) -> list[str | None]:
+        """Who a scan is read for: the signed-in account and the organization it works in (a guest's host
+        after Switch organization). [None, None] signed out."""
+        auth = self.auth  # type: ignore[attr-defined]
+        return [auth.signed_in_user(), auth.signed_in_tenant()]
+
+    def forget_fabric_pipeline_runs(self) -> None:
+        """Sign out: the scan read for that account is dropped. A scan that ends after this is stored under
+        its own account, and only that account is ever shown it again."""
+        with self._fabric_pipeline_runs_lock:
+            self._fabric_pipeline_runs = None
 
     def _pipeline_run_workspaces(self, token: str, scope: dict[str, Any]) -> list[dict[str, str]]:
         if scope["workspace_ids"]:
@@ -149,12 +173,13 @@ class FabricPipelineRunsMixin:
                     for w in FabricClient(lambda: token).list_workspaces() if w["id"] in wanted]
         return self._schedule_workspaces(scope["all_workspaces"], token)  # type: ignore[attr-defined]
 
-    def _scan_fabric_pipeline_runs(self, token: str, scope: dict[str, Any]) -> None:
+    def _scan_fabric_pipeline_runs(self, token: str, scope: dict[str, Any], account: list[str | None] | None = None) -> None:
         client = FabricClient(lambda: token)
         try:
             workspaces = self._pipeline_run_workspaces(token, scope)
         except Exception as exc:  # noqa: BLE001 - the list shows the error instead of runs
-            self._set_pipeline_runs({"pending": False, "runs": [], "scope": scope, "error": describe(exc)})
+            self._set_pipeline_runs({"pending": False, "runs": [], "scope": scope, "account": account,
+                                     "error": describe(exc)})
             return
         missed: list[str] = []  # one log line per scan, not one per pipeline
 
@@ -182,7 +207,13 @@ class FabricPipelineRunsMixin:
         if missed:
             _log.warning("Fabric pipeline runs: %d reads failed; the first was %s", len(missed), missed[0])
         rows.sort(key=lambda r: str(r.get("started") or ""), reverse=True)
-        self._set_pipeline_runs({"pending": False, "runs": rows[:MAX_RUNS], "scope": scope,
+        # Runs not ended yet are all kept (one not started has no start time and sorts last); the cap
+        # drops the oldest ended runs. The list stays newest first, and can pass MAX_RUNS only by the runs
+        # not ended yet (bounded by what Fabric returns: RUNS_PER_PIPELINE per item).
+        going = sum(1 for r in rows if r["state"] in ("pending", "running"))
+        kept = {id(r) for r in [r for r in rows if r["state"] not in ("pending", "running")][:max(0, MAX_RUNS - going)]}
+        rows = [r for r in rows if r["state"] in ("pending", "running") or id(r) in kept]
+        self._set_pipeline_runs({"pending": False, "runs": rows, "scope": scope, "account": account,
                                  "workspaces": len(workspaces), "items": len(found),
                                  "pipelines": sum(p["type"] == "DataPipeline" for p in found), "missed": len(missed),
                                  "scanned": _iso(_now())})
@@ -190,7 +221,10 @@ class FabricPipelineRunsMixin:
     def _set_pipeline_runs(self, value: dict[str, Any]) -> None:
         with self._fabric_pipeline_runs_lock:
             current = self._fabric_pipeline_runs
-            if current is None or current.get("scope") == value.get("scope"):  # a newer scope's scan wins
+            # A newer scope's scan wins, and so does another account's. One that ends after Sign out is
+            # kept with its account, which fabric_pipeline_runs never shows to anyone else.
+            if current is None or (current.get("scope") == value.get("scope")
+                                   and current.get("account") == value.get("account")):
                 self._fabric_pipeline_runs = value
 
     def fabric_pipeline_activity_runs(self, workspace_id: str, job_id: str, started: str = "",

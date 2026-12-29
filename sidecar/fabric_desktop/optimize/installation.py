@@ -33,12 +33,11 @@ class Installation:
         self.path = Path(folder) / "installation.json"
         self._lock = threading.Lock()
 
-    def _load(self) -> dict[str, Any]:
-        try:
-            data = jsonfile.read_json(self.path, {})
-            return data if isinstance(data, dict) else {}
-        except (OSError, ValueError):
-            return {}
+    def _load(self, for_save: bool = False) -> dict[str, Any]:
+        """``for_save``: a file that couldn't be read raises (jsonfile.read_store), so this PC doesn't get a
+        new installation id, or lose its label, because the file was out of reach for a moment."""
+        data = jsonfile.read_store(self.path, {}, for_save)
+        return data if isinstance(data, dict) else {}
 
     def _save(self, data: dict[str, Any]) -> None:
         jsonfile.write_text(self.path, json.dumps(data, indent=1))
@@ -46,7 +45,7 @@ class Installation:
     @property
     def id(self) -> str:
         with self._lock:
-            data = self._load()
+            data = self._load(for_save=True)
             if not _is_uuid(data.get("installation_id")):
                 data = {"installation_id": str(uuid.uuid4()), "created_at": now(), "label": data.get("label", "")}
                 self._save(data)
@@ -60,14 +59,14 @@ class Installation:
         """An optional name people in the organization will see, such as "Build server". Empty by default."""
         self.id  # noqa: B018 - make sure there is one to label
         with self._lock:
-            data = self._load()
+            data = self._load(for_save=True)
             data["label"] = str(label or "").strip()[:80]
             self._save(data)
 
     def reset(self) -> str:
         """A new random id. What the old one wrote stays in the lakehouse under the old id."""
         with self._lock:
-            data = {"installation_id": str(uuid.uuid4()), "created_at": now(), "label": self._load().get("label", "")}
+            data = {"installation_id": str(uuid.uuid4()), "created_at": now(), "label": self._load(for_save=True).get("label", "")}
             self._save(data)
             return data["installation_id"]
 

@@ -69,7 +69,7 @@ def _object(value: Any, what: str) -> dict[str, Any]:
 def warehouse_row(w: dict[str, Any]) -> dict[str, Any]:
     w = _object(w, "a warehouse")
     auto_stop = _minutes(w.get("auto_stop_mins"))
-    notes = [] if auto_stop else ["No auto-stop: once started, it bills DBUs until someone stops it."]
+    notes = [] if auto_stop else ["No auto-stop. Once started, it bills DBUs until someone stops it."]
     return {"id": _text(w.get("id")), "name": _text(w.get("name")), "state": _text(w.get("state")),
             "size": _text(w.get("cluster_size")), "type": _text(w.get("warehouse_type")),
             "serverless": bool(w.get("enable_serverless_compute")), "auto_stop_mins": auto_stop, "notes": notes}
@@ -88,8 +88,8 @@ def connect_problems(spark_version: str, access_mode: str) -> list[str]:
     except Unsupported as exc:
         problems.append(str(exc))
     if access_mode not in CONNECT_MODES:
-        problems.append(f"Its access mode ({access_mode or 'not set'}) has no Unity Catalog: Databricks Connect "
-                        "needs Dedicated or Standard access mode.")
+        problems.append(f"Its access mode ({access_mode or 'not set'}) has no Unity Catalog, and Databricks "
+                        "Connect needs Dedicated or Standard access mode.")
     return problems
 
 
@@ -103,7 +103,7 @@ def cluster_row(c: dict[str, Any]) -> dict[str, Any]:
             "state": _text(c.get("state")), "spark_version": version,
             "access_mode": CONNECT_MODES.get(mode, mode), "auto_stop_mins": auto_stop,
             "connect": {"usable": not problems, "problems": problems},
-            "notes": [] if auto_stop else ["No auto-termination: once started, it bills DBUs until someone stops it."]}
+            "notes": [] if auto_stop else ["No auto-termination. Once started, it bills DBUs until someone stops it."]}
 
 
 class Discovery:

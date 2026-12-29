@@ -25,7 +25,9 @@ An integer operand counts as decimal(3,0), (5,0), (10,0) or (20,0) for TINYINT t
 literal as decimal(digits, 0); a number literal with a point is a decimal, as in Spark. Division and avg
 are exact, rounded half up as Spark rounds, whenever the scaled dividend fits in 38 digits; a larger
 one is computed through DOUBLE and cast to Spark's type. ``+``, ``-`` and ``*`` are exact when Spark's
-precision fits in 38 digits; otherwise they keep DuckDB's own type. An operand of any other type, or one
+precision fits in 38 digits; past it, Spark's exact result is worked out by __kf_decimal_op (a Python function
+each Spark SQL connection has, WR-174) and rounded half up to Spark's narrower scale, NULL when it doesn't fit
+(ANSI off) or Spark's NUMERIC_VALUE_OUT_OF_RANGE (ANSI on). An operand of any other type, or one
 whose type can't be worked out, leaves the expression as it was. What still differs is listed in
 docs/sql-compatibility.md (LOC-005).
 """
@@ -55,7 +57,9 @@ _ROUNDING = (exp.Round, exp.Ceil, exp.Floor)
 # the CASE as a whole takes Spark's type for the function: Remainder's for pmod, RoundBase's for bround.
 _WRITTEN = ("PMOD", "BROUND")
 # round, bround, ceil and floor calls (a double's round and ceil are Spark's), not a column named "around"
-_ROUND_CALL = re.compile(r"\b(?:B?ROUND|CEIL(?:ING)?|FLOOR)\s*\(", re.I)
+# median, percentile and quantile calls, as the DataFrame API writes them (spark_compat.median)
+_QUANTILE_CALL = re.compile(r"\b(?:MEDIAN|QUANTILE(?:_CONT)?|PERCENTILE(?:_CONT)?)\s*\(", re.I)
+_ROUND_CALL = re.compile(r"\b(?:B?ROUND|ROUND_EVEN|CEIL(?:ING)?|FLOOR)\s*\(", re.I)
 
 
 # Each rewritten operation nests its operands a few brackets deeper (a whole-number + is written out as
@@ -82,7 +86,8 @@ def _too_nested(targets: list[Any]) -> bool:
 
 def _targets(statement: exp.Expr) -> list[Any]:
     """The nodes whose result type Spark's rules set, outermost first (as find_all walks)."""
-    return [n for n in statement.walk() if isinstance(n, (*_ARITHMETIC, *_AGGREGATES, *_ROUNDING)) or _written(n)]
+    return [n for n in statement.walk() if isinstance(n, (*_ARITHMETIC, *_AGGREGATES, *_ROUNDING)) or _written(n)
+            or (isinstance(n, exp.Anonymous) and _BROUND in n.meta)]
 
 
 def _written(node: exp.Expr) -> str | None:
@@ -99,11 +104,18 @@ def _zero_guard(node: Any) -> bool:
 
 
 ZERO_GUARD = "kf_zero_guard"
+# sql._read_once_forms' marks on a division's operands and on pmod's: an operand rewritten here keeps them,
+# so the form can still find it.
+READ_ONCE_MARKS = ("kf_dividend", "kf_divisor", "kf_pmod_n", "kf_pmod_a")
 
 
 def _operands(node: exp.Expr) -> list[Any]:
+    if isinstance(node, exp.Anonymous):  # a marked round_even (_read_bround_calls)
+        return list(node.expressions)
     if _written(node):
         last = node.args.get("default")  # ELSE (a) % (b), or ELSE ROUND(x, places)
+        while last is not None and _zero_guard(last):  # Databricks SQL's check of pmod's % (sql._ansi_divisions)
+            last = last.args.get("default")
         if isinstance(last, exp.Mod):
             return [last.this, last.expression]
         if isinstance(last, exp.Round):
@@ -117,7 +129,7 @@ def _operands(node: exp.Expr) -> list[Any]:
 _KEY = "kf_decimal"
 # The rewrite's lambda parameters. DuckDB takes a column of the same name before a lambda parameter, so a
 # statement that can see a column of either name is left as it was.
-_LAMBDAS = ("kf_decv", "kf_decn", "kf_decsum", "kf_decd")
+_LAMBDAS = ("kf_decv", "kf_decn", "kf_decsum", "kf_decd", "kf_decq")
 
 
 def _adjust(precision: int, scale: int) -> tuple[int, int]:
@@ -195,9 +207,12 @@ def _unscaled(value: str, scale: int) -> str:
     return f"CAST(REPLACE(CAST(CAST({value} AS DECIMAL(38, {scale})) AS VARCHAR), '.', '') AS HUGEINT)"
 
 
-def _divide(dividend: str, divisor: str, s1: int, s2: int, precision: int, scale: int) -> str | None:
+def _divide(dividend: str, divisor: str, s1: int, s2: int, precision: int, scale: int, exact_op: bool = False,
+            ansi: bool = False) -> str | None:
     """DuckDB SQL for Spark's decimal division of ``dividend`` (scale s1) by ``divisor`` (scale s2),
-    as decimal(precision, scale), rounded half up; NULL for a zero divisor (ANSI off)."""
+    as decimal(precision, scale), rounded half up; NULL for a zero divisor (ANSI off). A dividend that, scaled,
+    needs more than 38 digits is worked out by __kf_decimal_op with ``exact_op`` (WR-190), else through DOUBLE; on
+    that path a quotient past the type is NULL, or with ``ansi`` Spark's NUMERIC_VALUE_OUT_OF_RANGE."""
     shift = scale + s2 - s1
     if shift < 0 or shift > MAX or scale >= MAX:
         return None
@@ -209,10 +224,95 @@ def _divide(dividend: str, divisor: str, s1: int, s2: int, precision: int, scale
              f"* CAST('{unit}' AS DECIMAL({scale + 1}, {scale})) AS DECIMAL({precision}, {scale}))")
     limit = "1" + "0" * (MAX - shift)
     rough = f"CAST(CAST(kf_decn.a AS DOUBLE) / CAST(kf_decn.b AS DOUBLE) AS DECIMAL({precision}, {scale}))"
+    if exact_op:
+        message = exp.Literal.string(_PAST_TYPE_CODE).sql("duckdb")
+        tail = exp.Literal.string(PAST_TYPE.format(precision=precision, scale=scale)).sql("duckdb")
+        over = f"ERROR({message} || ltrim(kf_decq, '!') || {tail})" if ansi else "NULL"
+        rough = (f"(LIST_TRANSFORM([__kf_decimal_op(CAST(kf_decn.a AS VARCHAR), CAST(kf_decn.b AS VARCHAR), '/', {scale})], "
+                 f"kf_decq -> CASE WHEN kf_decq IS NULL THEN NULL WHEN TRY_CAST(ltrim(kf_decq, '!') AS DECIMAL({precision}, "
+                 f"{scale})) IS NULL THEN {over} ELSE CAST(ltrim(kf_decq, '!') AS DECIMAL({precision}, {scale})) END))[1]")
     return (f"(LIST_TRANSFORM([{{'a': {dividend}, 'b': {divisor}}}], kf_decv -> "
             f"(LIST_TRANSFORM([{{'a': kf_decv.a, 'b': kf_decv.b, 'n': {_unscaled('kf_decv.a', s1)}, "
             f"'d': {_unscaled('kf_decv.b', s2)}}}], kf_decn -> CASE WHEN kf_decn.n IS NULL OR kf_decn.d IS NULL OR kf_decn.d = 0 "
             f"THEN NULL WHEN ABS(kf_decn.n) < {limit}::HUGEINT THEN {exact} ELSE {rough} END))[1]))[1]")
+
+
+# Spark's error for a decimal +, - or * whose rounded result doesn't fit its type, with ANSI mode on (Decimal.toPrecision,
+# as Databricks SQL runs); with ANSI off, as Fabric runs Spark, it is NULL. The value is put in front of it.
+PAST_TYPE = (" cannot be represented as Decimal({precision}, {scale}). If necessary set ansi_mode to \"false\" to "
+             "bypass this error, and return NULL instead.")
+_PAST_TYPE_CODE = "[NUMERIC_VALUE_OUT_OF_RANGE] "
+
+
+# The places each operand of a product past 38 digits is tried at natively, before __kf_decimal_op (_past_max)
+_NATIVE_PLACES = 9
+
+
+def _past_max(op: str, scale: int, ansi: bool, s1: int, s2: int) -> str:
+    """DuckDB SQL for Spark's ``fj_arg0 op fj_arg1`` (decimals of scale ``s1`` and ``s2``, or whole numbers) when its
+    exact result needs more than 38 digits: rounded half up to ``scale`` places as Spark 3.5 rounds, as
+    DECIMAL(38, scale). NULL when that doesn't fit, or with ``ansi`` Spark's error.
+
+    A row whose exact result DuckDB can hold is worked out natively: for ``+`` and ``-`` at the larger scale, for
+    ``*`` with each operand at no more than _NATIVE_PLACES places when it has no digits past them, while the
+    result is below half of what that type holds (checked in DOUBLE, so with room to spare). DuckDB's cast to
+    ``scale`` rounds half away from zero, as Spark's HALF_UP. Any other row is worked out by __kf_decimal_op."""
+    message = exp.Literal.string(_PAST_TYPE_CODE).sql("duckdb")
+    tail = exp.Literal.string(PAST_TYPE.format(precision=MAX, scale=scale)).sql("duckdb")
+    over = f"ERROR({message} || substr(kf_decv, 2) || {tail})" if ansi else "NULL"
+    a, b = "kf_decn.a", "kf_decn.b"
+    if op == "*":
+        u, v = min(s1, _NATIVE_PLACES), min(s2, _NATIVE_PLACES)
+        left, right = f"TRY_CAST({a} AS DECIMAL({MAX}, {u}))", f"TRY_CAST({b} AS DECIMAL({MAX}, {v}))"
+        room = MAX - max(u + v, scale)
+        fits = (f"abs(CAST({a} AS DOUBLE)) * abs(CAST({b} AS DOUBLE)) < 5e{room - 1} AND "
+                f"{left} = {a} AND {right} = {b}")  # the cheapest test first
+        native = f"CAST({left} * {right} AS DECIMAL({MAX}, {scale}))"
+    else:
+        room = MAX - max(s1, s2, scale)
+        fits = f"abs(CAST({a} AS DOUBLE)) + abs(CAST({b} AS DOUBLE)) < 5e{room - 1}"
+        native = f"CAST(CAST({a} AS DECIMAL({MAX}, {s1})) {op} CAST({b} AS DECIMAL({MAX}, {s2})) AS DECIMAL({MAX}, {scale}))"
+    exact = (f"(LIST_TRANSFORM([__kf_decimal_op(CAST({a} AS VARCHAR), CAST({b} AS VARCHAR), '{op}', {scale})], "
+             f"kf_decv -> CASE WHEN kf_decv IS NULL THEN NULL WHEN starts_with(kf_decv, '!') THEN {over} "
+             f"ELSE CAST(kf_decv AS DECIMAL({MAX}, {scale})) END))[1]")
+    return (f"(LIST_TRANSFORM([{{'a': fj_arg0, 'b': fj_arg1}}], kf_decn -> CASE WHEN {a} IS NULL OR {b} IS NULL "
+            f"THEN NULL WHEN {fits} THEN {native} ELSE {exact} END))[1]")
+
+
+def _decimal_op(left: Any, right: Any, op: Any, scale: Any) -> Any:
+    """__kf_decimal_op: each row's ``left op right`` (decimal text; op is +, -, * or /) exactly, rounded half up to
+    ``scale`` places, as plain text; the same with "!" in front when it has more than 38 digits; NULL when either side
+    is NULL, or for a zero divisor."""
+    import decimal
+
+    import pyarrow as pa
+    context = decimal.Context(prec=200, rounding=decimal.ROUND_HALF_UP)
+    out: list[str | None] = []
+    for a, b, o, s in zip(left.to_pylist(), right.to_pylist(), op.to_pylist(), scale.to_pylist(), strict=True):
+        if a is None or b is None or o is None or s is None:
+            out.append(None)
+            continue
+        x, y = decimal.Decimal(a), decimal.Decimal(b)
+        if o == "/":
+            if not y:
+                out.append(None)
+                continue
+            # cut, not rounded, at 200 digits (more than any quotient's whole digits and scale), so the one
+            # rounding below is the only one: a quotient just under a half stays under it
+            exact = decimal.Context(prec=200, rounding=decimal.ROUND_DOWN).divide(x, y)
+        else:
+            exact = context.multiply(x, y) if o == "*" else context.add(x, y) if o == "+" else context.subtract(x, y)
+        rounded = exact.quantize(decimal.Decimal(1).scaleb(-s), context=context)
+        text = format(rounded, "f")
+        out.append(text if abs(rounded) < decimal.Decimal(10) ** (MAX - s) else "!" + text)
+    return pa.array(out, pa.string())
+
+
+def register(con: Any) -> None:
+    """Add __kf_decimal_op (_decimal_op) to DuckDB connection ``con``, as each Spark SQL connection does."""
+    from duckdb.sqltypes import INTEGER, VARCHAR
+    con.create_function("__kf_decimal_op", _decimal_op, [VARCHAR, VARCHAR, VARCHAR, INTEGER], VARCHAR, type="arrow",
+                        null_handling="special", side_effects=False)
 
 
 # Spark's error for a decimal sum (or an average's) past its type with ANSI mode on, which Databricks SQL runs
@@ -272,14 +372,19 @@ def _schema(conn: Any) -> MappingSchema:
     rows = conn.execute("SELECT table_name, column_name, data_type FROM duckdb_columns() "
                         "WHERE NOT internal ORDER BY database_name = 'temp' DESC, column_index").fetchall()
     for table, column, kind in rows:
-        tables.setdefault(table.lower(), {}).setdefault(column.lower(), kind)
+        # DuckDB names the type of an untyped NULL "NULL", quoted (a view's array() column is "NULL"[]), which
+        # sqlglot can't read, so the column was of no known type: an array, map or struct of it is one (WR-398)
+        tables.setdefault(table.lower(), {}).setdefault(column.lower(), kind.replace('"NULL"', "NULL"))
     return MappingSchema(cast(dict[str, object], tables), dialect="duckdb", normalize=False)
 
 
 def spark_decimal_types(statement: exp.Expr, conn: Any, ansi: bool = False) -> exp.Expr:
     """``statement`` with Spark's decimal result types (see the module docstring). Its tables must be
     bound to the connection's views already. A statement whose types can't be worked out is returned
-    as it was."""
+    as it was. median, percentile and percentile_cont of an interval are Spark's here too (WR-178), as this is
+    where each Spark SQL statement is typed against its connection."""
+    from .spark_aggregates import interval_quantiles
+    statement = interval_quantiles(statement, conn)
     targets = _targets(statement)
     if not targets or _too_nested(targets):
         return statement
@@ -291,7 +396,7 @@ def spark_decimal_types(statement: exp.Expr, conn: Any, ansi: bool = False) -> e
         names = _output_names(statement, conn, targets)
         if names is None:
             return statement
-        root = _retype(statement, targets, schema, ansi)
+        root = _retype(statement, targets, schema, ansi, past_max=_has_decimal_op(conn))
     except Refused:
         _unmark(statement)
         raise
@@ -307,44 +412,100 @@ def spark_decimal_types(statement: exp.Expr, conn: Any, ansi: bool = False) -> e
 
 
 _FRAME = "kf_frame"
+# DuckDB writes a column's lambda back as (lambda x: ...); quoted text is matched first and kept
+# a variable is a name, or one in quotes as sql.duckdb_sql writes this PC's own, "=cast" (WR-385)
+_PAREN_LAMBDA = re.compile(r"""'(?:[^']|'')*'|"(?:[^"]|"")*"|\(lambda (?:[A-Za-z_]\w*|"[^"]+")(?:, (?:[A-Za-z_]\w*|"[^"]+"))*: """)
+_TWO_VARIABLE_LAMBDA = re.compile(r"""\(lambda (?:[A-Za-z_]\w*|"[^"]+"), """)
+_QUOTED_OR_PAREN = re.compile(r"""'(?:[^']|'')*'|"(?:[^"]|"")*"|[()]""")
 
 
-def spark_decimal_columns(expressions: list[str], columns: list[tuple[str, str]]
-                          ) -> list[tuple[str, str | None] | None]:
+def _bare_lambdas(text: str) -> str:
+    """``text`` with each (lambda x: ...) DuckDB wrote as a function's argument written without its parentheses,
+    lambda x: ..., which sqlglot reads as a lambda (in parentheses it doesn't, and x -> ... in parentheses is
+    JSON's arrow there). ``text`` as it was when a parenthesis isn't closed. One pass over ``text``."""
+    opened: list[tuple[int, bool]] = []  # each open parenthesis's place, and whether it opens a lambda
+    drop: list[int] = []
+    for q in _QUOTED_OR_PAREN.finditer(text):
+        if q[0] == "(":
+            opened.append((q.start(), _PAREN_LAMBDA.match(text, q.start()) is not None))
+        elif q[0] == ")" and opened:
+            start, is_lambda = opened.pop()
+            if is_lambda:
+                drop += [start, q.start()]
+    if any(is_lambda for _, is_lambda in opened):
+        return text
+    if not drop:
+        return text
+    drop.sort()
+    return "".join(text[a + 1:b] for a, b in zip([-1, *drop], [*drop, len(text)], strict=True))
+
+
+def decimal_rules_apply(expressions: list[str], columns: list[tuple[str, str]]) -> bool:
+    """Whether spark_decimal_columns can change any of ``expressions``: Spark's rules only change an
+    expression with a decimal operand, a double's round and bround (_double_round), which may be a
+    literal or a cast in a frame with no double, or F.median of an interval column (WR-192)."""
+    return bool(expressions) and (any(_ROUND_CALL.search(e) for e in expressions)
+                                  or any(t.upper().startswith("DECIMAL") for _, t in columns)
+                                  or _interval_quantiles_apply(expressions, columns))
+
+
+def _interval_quantiles_apply(expressions: list[str], columns: list[tuple[str, str]]) -> bool:
+    """Whether any of ``expressions`` may be F.median of an interval column: Spark gives an interval, where its
+    cast to DOUBLE gave NULL here (WR-192)."""
+    return any(t.upper().startswith("INTERVAL") for _, t in columns) and any(
+        _QUANTILE_CALL.search(e) for e in expressions)
+
+
+def spark_decimal_columns(expressions: list[str], columns: list[tuple[str, str]], conn: Any = None,
+                          past_max: bool | None = None) -> list[tuple[str, str | None] | None]:
     """The DataFrame API's side of EA-004 (#1682): for each DuckDB SQL expression over a frame whose
     columns are ``columns`` (name, DuckDB type), the same expression with Spark's decimal result types
     as (DuckDB SQL, its ``AS`` name or None), or None when that changes nothing. Expressions whose
-    types can't be worked out are None too, and keep DuckDB's types (logged)."""
+    types can't be worked out are None too, and keep DuckDB's types (logged). ``conn`` is the frame's
+    connection: a result past 38 digits is worked out by __kf_decimal_op only when it has it (None: it has).
+    ``past_max``, when given, says that in place of reading ``conn``."""
     unchanged: list[tuple[str, str | None] | None] = [None] * len(expressions)
-    # round and bround of a double (_double_round), which may be a literal or a cast in a frame with no double
-    rounds = any(_ROUND_CALL.search(e) for e in expressions)
-    if not expressions or not (rounds or any(t.upper().startswith("DECIMAL") for _, t in columns)):
-        return unchanged  # Spark's rules only change an expression with a decimal operand, or a double's round
+    if not decimal_rules_apply(expressions, columns):
+        return unchanged
+    intervals = _interval_quantiles_apply(expressions, columns)
     from sqlglot import parse_one
 
     from .sql import duckdb_sql
+    if intervals:  # F.median's cast to DOUBLE (WR-172) is written back as (lambda x: ...), which sqlglot can't read
+        expressions = [_bare_lambdas(e) for e in expressions]
+    # A two-variable lambda (F.transform's index, WR-1053) doesn't survive sqlglot's read and write, in parentheses
+    # or bare: such a column keeps DuckDB's types, and NULL holds its place in the statement read here.
+    aside = {i for i, e in enumerate(expressions) if _TWO_VARIABLE_LAMBDA.search(e)}
+    expressions = ["NULL" if i in aside else e for i, e in enumerate(expressions)]
     try:
         statement = parse_one(f"SELECT {', '.join(expressions)} FROM {_FRAME}", read="duckdb")
         if not isinstance(statement, exp.Select) or len(statement.expressions) != len(expressions):
             return unchanged
         _read_places_calls(statement)
         before = [duckdb_sql(p) for p in statement.expressions]
-        targets = _targets(statement)
-        if not targets or _too_nested(targets):
-            return unchanged
+        _read_bround_calls(statement)  # after before: a bround of any kind is written as Spark's
         frame: dict[str, str] = {}
         for name, kind in columns:
             frame.setdefault(name.lower(), kind)  # qualify reads Spark's names in lower case (#2663)
         schema = MappingSchema(cast(dict[str, object], {_FRAME: frame}), dialect="duckdb", normalize=False)
+        if intervals:
+            from .spark_aggregates import interval_quantiles
+            statement = interval_quantiles(statement, None, schema=schema)
+        targets = _targets(statement)
+        if (not targets and not intervals) or _too_nested(targets):
+            return unchanged
         if _sees_lambda_name(statement, schema):
             log.info("Spark decimal types not applied: a column is named like the rewrite's lambdas %s", _LAMBDAS)
             return unchanged
-        root = _retype(statement, targets, schema)
+        # past 38 digits only through the frame's connection's __kf_decimal_op: an Academy lab's session has none
+        if past_max is None:
+            past_max = conn is None or _has_decimal_op(conn)
+        root = _retype(statement, targets, schema, past_max=past_max) if targets else statement
         if not isinstance(root, exp.Select):
             return unchanged
         out = unchanged.copy()
         for i, (projection, was) in enumerate(zip(root.expressions, before, strict=True)):
-            if duckdb_sql(projection) != was:
+            if i not in aside and duckdb_sql(projection) != was:
                 named = isinstance(projection, exp.Alias)
                 out[i] = (duckdb_sql(projection.this if named else projection), projection.alias if named else None)
     except Refused:
@@ -372,15 +533,67 @@ def _read_places_calls(statement: exp.Expr) -> None:
             node.replace(type(call)(this=times.this, decimals=places))
 
 
+_BROUND = "kf_bround_places"  # on a DataFrame round_even call: the places of the F.bround it was written for
+
+
+def _read_bround_calls(statement: exp.Expr) -> None:
+    """F.bround(x, n), which the DataFrame API writes as DuckDB's round_even(x, n), marked so _retype writes it as
+    Spark's bround once its argument's Spark type is known (_bround_of): a double is rounded from its decimal text
+    there (spark_decimals._double_round). round_even rounds a double's binary value, which DuckDB 2.0.1 does
+    exactly, so bround(2.675D, 2) was 2.67 where Spark gives 2.68 (WR-1061)."""
+    for node in statement.find_all(exp.Anonymous):
+        if node.name.upper() != "ROUND_EVEN" or len(node.expressions) != 2:
+            continue
+        places = node.expressions[1]
+        digits = places.this if isinstance(places, exp.Neg) else places
+        if isinstance(digits, exp.Literal) and not digits.is_string and digits.this.isdigit():
+            node.meta[_BROUND] = int(places.sql())
+
+
+def _bround_of(node: exp.Anonymous, typed: dict[int, tuple[int, int] | tuple[str, int]],
+               annotated: dict[int, exp.Expr]) -> tuple[exp.Expr, exp.Expr, Any]:
+    """A marked round_even (_read_bround_calls) as Spark's bround of its argument, which is already written as
+    Spark's (_retype goes innermost first): the half-even CASE sql.parse writes for bround, typed by _rounding,
+    with the argument read once. The CASE names it six times, so bround(bround(x, 2), 2) wrote x 36 times."""
+    from .spark_builtins_sql import _read_once
+    from .sql import SPARK_FUNCTION, _bround
+    operand, places = node.expressions
+    marker = exp.Case()  # what _rounding reads bround from; the CASE itself is put in below
+    marker.meta[SPARK_FUNCTION] = "BROUND"
+    case = _read_once(_bround(node.meta[_BROUND]).format("fj_arg0"), [operand])
+    found = _rounding(marker, typed, annotated, [operand, places])
+    if found is None:
+        kind = _decimal(operand, typed, annotated)
+        return case, node, kind if kind is not None and kind[0] == "int" else None  # an int's bround is that int
+    written, _top, kind = found
+    for copy in list(written.find_all(exp.Case)):
+        if _written(copy) == "BROUND" and not copy.args.get("default"):
+            copy.replace(case)
+    return written, node, kind
+
+
 def _power_of_ten(node: exp.Expr, places: exp.Expr | None) -> bool:
     """``node`` is POWER(10, places) (never so for no places)."""
     return (isinstance(node, exp.Pow) and isinstance(node.this, exp.Literal) and not node.this.is_string
             and node.this.this == "10" and node.expression == places)
 
 
-def _retype(statement: exp.Expr, targets: list[Any], schema: MappingSchema, ansi: bool = False) -> exp.Expr:
+def _has_decimal_op(conn: Any) -> bool:
+    """Whether ``conn`` has __kf_decimal_op (register), as every Spark SQL connection here does."""
+    try:
+        # fetchall, not fetchone: DuckDB 2 keeps an unfinished result on the connection until it is read to the end
+        return bool(conn.execute("SELECT count(*) FROM duckdb_functions() WHERE function_name = '__kf_decimal_op'"
+                                 ).fetchall()[0][0])
+    except Exception:  # noqa: BLE001 - without it, a result past 38 digits keeps DuckDB's type, as before; logged
+        log.info("Spark decimal types past 38 digits not applied: the connection's functions can't be read")
+        return False
+
+
+def _retype(statement: exp.Expr, targets: list[Any], schema: MappingSchema, ansi: bool = False,
+            past_max: bool = True) -> exp.Expr:
     """``statement`` with each of ``targets`` (its arithmetic and sums) given Spark's decimal type, typed
-    against ``schema``. Raises when sqlglot can't qualify or type it."""
+    against ``schema``. Raises when sqlglot can't qualify or type it. ``past_max``: a +, - or * past 38 digits
+    is worked out by __kf_decimal_op, which the connection has (else it keeps DuckDB's type)."""
     marked = 0
     for node in targets:
         for operand in _operands(node):
@@ -419,17 +632,28 @@ def _retype(statement: exp.Expr, targets: list[Any], schema: MappingSchema, ansi
             else:
                 node.replace(day)
             continue
-        replacement = _rewrite(node, typed, annotated, written.get(id(node)) or _operands(node), ansi)
+        replacement = (_bround_of(node, typed, annotated) if isinstance(node, exp.Anonymous) else
+                       _rewrite(node, typed, annotated, written.get(id(node)) or _operands(node), ansi, past_max))
         if replacement is None:
             continue
         top = replacement[1]
         new = exp.paren(replacement[0])
+        new.meta.update({key: top.meta[key] for key in READ_ONCE_MARKS if key in top.meta})
         typed[id(new)] = replacement[2]
         typed[id(new.this)] = replacement[2]
+        written_as = new.this.to if isinstance(new.this, exp.Cast) else None
+        if replacement[2] is None and written_as is not None and written_as.this in (
+                exp.DataType.Type.DOUBLE, exp.DataType.Type.FLOAT):
+            # a double's round or bround is still one to the call around it (WR-938: round(round(x, 0), -1) of
+            # NaN was DuckDB's ROUND of the rewrite, 0.0)
+            new.this.type = written_as
+            annotated[id(new.this)] = new.this
         if top is root:
             root = new
         else:
             top.replace(new)
+        for operands in written.values():  # a bround of a bround: the outer one reads the inner's rewrite
+            operands[:] = [new if operand is top else operand for operand in operands]
     return root
 
 
@@ -502,7 +726,8 @@ def _output_names(statement: exp.Expr, conn: Any, targets: list[Any]
 
 
 def _rewrite(node: exp.Expr, typed: dict[int, tuple[int, int] | tuple[str, int]], annotated: dict[int, exp.Expr],
-             operands: list[Any], ansi: bool = False) -> tuple[exp.Expr, exp.Expr, tuple[int, int] | tuple[str, int]] | None:
+             operands: list[Any], ansi: bool = False, past_max: bool = True
+             ) -> tuple[exp.Expr, exp.Expr, tuple[int, int] | tuple[str, int]] | None:
     if isinstance(node, _AGGREGATES):
         argument = node.this
         bare = argument.expressions[0] if isinstance(argument, exp.Distinct) and len(argument.expressions) == 1 \
@@ -524,7 +749,7 @@ def _rewrite(node: exp.Expr, typed: dict[int, tuple[int, int] | tuple[str, int]]
             return _with_args(_summed(value, total, ansi), [summed]), top, total
         result = (min(MAX, p + 4), min(MAX, s + 4))
         counted = _rewrap(top, node, exp.Count(this=argument.copy()))
-        mean = _divide(_summed(value, total, ansi), "fj_arg1", s, 0, *result)
+        mean = _divide(_summed(value, total, ansi), "fj_arg1", s, 0, *result, exact_op=past_max, ansi=ansi)
         if mean is None:
             return None
         return _with_args(mean, [summed, counted]), top, result
@@ -539,7 +764,16 @@ def _rewrite(node: exp.Expr, typed: dict[int, tuple[int, int] | tuple[str, int]]
     if isinstance(node, exp.IntDiv):
         return _integral_divide(node, left, right, a, b, ansi)
     if a[0] == "int" and b[0] == "int":
-        return None if ansi else _whole_wrapped(node, left, right, a, b)
+        # with ANSI off, where a sum doesn't wrap around (inside try_add, or a filter) it is still widened
+        if ansi:
+            return _whole_widened(node, left, right, a, b)
+        if isinstance(node, exp.Mod) and isinstance(right, exp.Nullif):
+            # Spark SQL's guard for a zero divisor (NULLIF(x, 0)) is typed an int by sqlglot: the divisor's own type
+            inner = _decimal(right.this, typed, annotated)
+            if inner is None or inner[0] != "int":
+                return None
+            b = inner
+        return _whole_wrapped(node, left, right, a, b) or _whole_widened(node, left, right, a, b, remainder=True)
     (p1, s1), (p2, s2) = _operand(a), _operand(b)
     if isinstance(node, (exp.Mod, exp.Case)):  # % and pmod: Spark's Remainder rule
         scale = max(s1, s2)
@@ -555,7 +789,7 @@ def _rewrite(node: exp.Expr, typed: dict[int, tuple[int, int] | tuple[str, int]]
     if isinstance(node, exp.Div):
         scale = max(6, s1 + p2 + 1)
         precision, scale = _adjust(p1 - s1 + s2 + scale, scale)
-        quotient = _divide("fj_arg0", "fj_arg1", s1, s2, precision, scale)
+        quotient = _divide("fj_arg0", "fj_arg1", s1, s2, precision, scale, exact_op=past_max, ansi=ansi)
         if quotient is None:
             return None
         return _with_args(quotient, [left, right]), node, (precision, scale)
@@ -566,8 +800,13 @@ def _rewrite(node: exp.Expr, typed: dict[int, tuple[int, int] | tuple[str, int]]
         precision = max(p1 - s1, p2 - s2) + scale + 1
     if precision > MAX:
         # Spark rounds to a narrower scale here (DecimalType.adjustPrecisionScale), and the exact result
-        # needs more than DuckDB's 38 digits: DuckDB's own type and value are kept (LOC-005).
-        return None
+        # needs more than DuckDB's 38 digits: it is worked out exactly by __kf_decimal_op (WR-174). A connection
+        # without that function keeps DuckDB's own type and value.
+        if not past_max:
+            return None
+        op = "*" if isinstance(node, exp.Mul) else "+" if isinstance(node, exp.Add) else "-"
+        precision, scale = _adjust(precision, scale)
+        return _with_args(_past_max(op, scale, ansi, s1, s2), [left, right]), node, (precision, scale)
     op = "*" if isinstance(node, exp.Mul) else "+" if isinstance(node, exp.Add) else "-"
     text = (f"CAST(CAST(fj_arg0 AS DECIMAL(38, {s1})) {op} CAST(fj_arg1 AS DECIMAL(38, {s2})) "
             f"AS DECIMAL({precision}, {scale}))")
@@ -651,6 +890,31 @@ def _whole_wrapped(
         f"AS {duck_type})"
     )
     return _with_args(text, [left, right]), node, ("int", rank)
+
+
+def _whole_widened(
+    node: exp.Expr,
+    left: exp.Expr,
+    right: exp.Expr,
+    a: tuple[int, int] | tuple[str, int],
+    b: tuple[int, int] | tuple[str, int],
+    remainder: bool = False,
+) -> tuple[exp.Expr, exp.Expr, tuple[str, int]] | None:
+    """``+``, ``-`` and ``*`` of two whole numbers of different Spark types, with ANSI mode on (or off where they
+    don't wrap around: try_add, try_multiply, a filter), and with ``remainder`` (Spark SQL) ``%``: in the wider type,
+    as Spark computes them. DuckDB sizes a whole-number literal to the other side, so a TINYINT plus 1 stayed a
+    TINYINT and CAST(127 AS TINYINT) * 3 stopped with DuckDB's overflow, where Spark's int literal makes it an INT
+    (381) (WR-1088). Two values of one type keep DuckDB's own, which stops on an overflow as Spark does."""
+    # Databricks SQL's % is typed so already: its divisor check writes the operands into a struct, which widens them
+    if not isinstance(node, (exp.Add, exp.Sub, exp.Mul)) and not (remainder and isinstance(node, exp.Mod)):
+        return None
+    ranks = (_whole_rank(left, a), _whole_rank(right, b))
+    if None in ranks or ranks[0] == ranks[1]:
+        return None
+    duck_type = _WHOLE[max(r for r in ranks if r is not None)][0]
+    op = {exp.Mul: "*", exp.Add: "+", exp.Sub: "-", exp.Mod: "%"}[type(node)]
+    return (_with_args(f"CAST(fj_arg0 AS {duck_type}) {op} CAST(fj_arg1 AS {duck_type})", [left, right]), node,
+            ("int", max(r for r in ranks if r is not None)))
 
 
 def _integral_divide(node: exp.Expr, left: exp.Expr, right: exp.Expr, a: tuple[int, int] | tuple[str, int],
@@ -798,6 +1062,15 @@ def _float_kind(node: exp.Expr, annotated: dict[int, exp.Expr]) -> Any:
     kind = copy.type if copy is not None else None
     if isinstance(kind, exp.DataType) and kind.this in (exp.DataType.Type.DOUBLE, exp.DataType.Type.FLOAT):
         return kind.this
+    from .spark_complex import TYPED
+    given = node.type if node.meta.get(TYPED) else None  # a rewrite typed as Spark's (WR-938: ceil(rint(x)))
+    if isinstance(given, exp.DataType) and given.this in (exp.DataType.Type.DOUBLE, exp.DataType.Type.FLOAT):
+        return given.this
+    if isinstance(node, (exp.Add, exp.Sub, exp.Mul, exp.Div)) and (kind is None or kind.is_type(exp.DataType.Type.UNKNOWN)):
+        # sqlglot couldn't type it because an operand is a rewrite (bround(bround(x, 3) * 1, 2)): Spark's
+        # arithmetic with a double is a double
+        if exp.DataType.Type.DOUBLE in (_float_kind(node.this, annotated), _float_kind(node.expression, annotated)):
+            return exp.DataType.Type.DOUBLE
     return None
 
 

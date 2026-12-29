@@ -24,6 +24,7 @@ def test_each_provider_has_the_capabilities_its_adapter_uses():
         "openai": {"structured_output": "json_schema", "tool_calling": True, "streaming": True},
         "azure-openai": {"structured_output": "json_schema", "tool_calling": True, "streaming": True},
         "gemini": {"structured_output": "json_mime", "tool_calling": True, "streaming": True},
+        "mistral": {"structured_output": "json_schema", "tool_calling": True, "streaming": True},
         "ollama": {"structured_output": "format_schema", "tool_calling": False, "streaming": True},
         "openai-compatible": {"structured_output": "json_object", "tool_calling": False, "streaming": False},
     }

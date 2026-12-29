@@ -1,4 +1,4 @@
-# Local pipeline coverage (Preview)
+# Local pipeline coverage
 
 This page lists every Data Factory pipeline activity type the local runner knows and every function in Microsoft's [pipeline expression reference](https://learn.microsoft.com/fabric/data-factory/expression-language), with what a local run does with each. It is generated from the runner's activity registry and expression evaluator (`sidecar/fabric_desktop/orchestration/coverage.py`), and a test fails when it is out of date. Nothing here has been compared with a run in Fabric yet.
 

@@ -18,6 +18,7 @@ from fabric_desktop import http_session, kernel_proc
 from fabric_desktop.kernel_proc import ProcessKernel
 from fabric_desktop.kernel_sessions import KernelSessions
 from fabric_desktop.notebook import Kernel
+from tests._untraced import no_hook
 
 
 @pytest.fixture(params=["engine", "process"])
@@ -450,7 +451,7 @@ def test_restart_racing_an_evaluation_in_the_engine_kernel_ends_the_cell():
     t.start()
     time.sleep(0.3)
     in_time(k.restart, 15)
-    assert k.poll()["status"] == "cancelled" and sys.gettrace() is None
+    assert k.poll()["status"] == "cancelled" and no_hook()
     t.join(15)
     assert not t.is_alive()
     assert k.run("print(1)")["status"] == "ok"

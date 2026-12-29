@@ -62,6 +62,8 @@ function dfRefreshes(rows) {
     }))));
 }
 
+onAccountChange(() => Object.assign(dfFlowPage, { workspace: null, list: null, selected: null, detail: null, refreshes: null }));  // features.js
+
 async function dfOpenDataflow(ws, d) {
   dfFlowPage.selected = d;
   dfFlowPage.detail = null;

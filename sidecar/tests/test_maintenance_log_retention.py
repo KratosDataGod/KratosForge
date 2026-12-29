@@ -67,7 +67,7 @@ def test_a_commit_that_checkpoints_cleans_the_log_of_a_version_whose_files_are_k
     uri = str(tmp_path / "t")
     _history(uri, {}, [40, 35, 2])
     write_deltalake(uri, pa.table({"id": [9], "region": ["EU"]}), mode="append")
-    with pytest.raises(Exception, match="(?i)no files in log segment|not found"):
+    with pytest.raises(Exception, match="(?i)no files in log segment|not found|no table version found"):
         DeltaTable(uri, version=1)
     assert _ids_at(uri, 3) != [1]  # a time travel to three days ago doesn't read version 1
 
@@ -214,7 +214,7 @@ def test_compact_keeps_the_history_kept_whatever_words_another_engine_used(tmp_p
                     post_commithook_properties=maintenance.KEEP_LOG)
     version = DeltaTable(uri).version()
     maintenance.compact_local(uri, 7)
-    assert DeltaTable(uri).history(1)[0]["operation"] == "OPTIMIZE" and DeltaTable(uri).version() > version
+    assert list(DeltaTable(uri).history(1))[0]["operation"] == "OPTIMIZE" and DeltaTable(uri).version() > version
     assert _ids(uri, 1) == [1] and _ids_at(uri, 3) == [1]
 
 
@@ -321,6 +321,6 @@ def test_the_retention_keep_log_raises_is_named_in_the_tables_history(tmp_path):
     uri = str(tmp_path / "t")
     _history(uri, {}, [40, 35, 2])
     assert maintenance.keep_log(uri, maintenance.retention_hours(7)) is True
-    newest = DeltaTable(uri).history(1)[0]
+    newest = list(DeltaTable(uri).history(1))[0]
     assert newest.get("operation") == "SET TBLPROPERTIES"
     assert newest.get("fabric_desktop.operation") == "keep_log"

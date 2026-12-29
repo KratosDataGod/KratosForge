@@ -269,7 +269,8 @@ def test_an_eight_kilobyte_multiline_value_is_remembered_in_little_memory():
         _, peak = tracemalloc.get_traced_memory()
     finally:
         tracemalloc.stop()
-    assert peak < 20 * 1024 * 1024, peak
+    # Seven forms of each value (a repr of its repr among them): linear in its length, about 20 MB.
+    assert peak < 24 * 1024 * 1024, peak
     out = _through(["key: ", values[0][:3000], values[0][3000:], "\n", repr(values[1]), "\n"])
     # Every 16 characters of either value are its own random run; none of them may show.
     pieces = {v[i:i + 16] for v in values for i in range(0, len(v) - 16, 16)}

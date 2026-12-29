@@ -75,3 +75,13 @@ def test_declared_dependencies_are_kept_apart_from_detected_ones():
 
 def test_builtins_and_notebook_globals_are_not_dependencies():
     assert depgraph.analyze("display(spark.range(3)); print(len([1]))")["uses"] == []
+
+
+def test_except_as_and_match_captures_define_their_names():
+    a = depgraph.analyze("try:\n    1 / 0\nexcept ZeroDivisionError as err:\n    print(err)\n"
+                         "match point:\n    case [x, *rest]:\n        print(x, rest)\n"
+                         "    case {'k': 1, **others}:\n        print(others)\n    case int() as n:\n        print(n)\n")
+    assert sorted(a["uses"]) == ["point"]
+    assert {"err", "x", "rest", "others", "n"} <= set(a["defines"])
+    inside = depgraph.analyze("def f():\n    try:\n        g()\n    except (KeyError, Missing) as e:\n        return e\n")
+    assert sorted(inside["uses"]) == ["Missing", "g"] and "e" not in inside["defines"]  # local to f

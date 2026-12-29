@@ -132,14 +132,17 @@ class ProjectStore:
         self.root = Path(root)  # <data>/local-data
         self.index_file = self.root / "projects.json"  # id -> folder, for projects kept elsewhere
 
-    def _index(self) -> dict[str, str]:
+    def _index(self, for_save: bool = False) -> dict[str, str]:
+        """id -> folder. A list that can't be read (a network folder or drive gone, held open) reads as
+        empty, except ``for_save``: then the error is raised, so the save doesn't replace every project
+        on the list with the one being added or removed."""
         try:
             index = json.loads(jsonfile.read_text(self.index_file))
-        except FileNotFoundError:
-            return {}
         except (ValueError, RecursionError):  # cut off by a power cut, NUL bytes, nested too deeply: rebuilt,
             return self._rebuild_index()        # rather than every project dropped
-        except OSError:
+        except OSError as exc:
+            if for_save and not jsonfile.missing(exc):
+                raise
             return {}
         if not isinstance(index, dict):  # parses, but isn't the list: rebuilt too, or the next save keeps one project
             return self._rebuild_index()
@@ -238,7 +241,7 @@ class ProjectStore:
             raise ValueError("Give the project a name (up to 100 characters).")
         if storage not in STORAGE:
             raise ValueError(f"storage must be one of {STORAGE}, got {storage!r}")
-        index = self._index()
+        index = self._index(for_save=True)
         if any(p.name.lower() == name.lower() for p in self.list()):
             raise ValueError(f"There is already a local data project called {name!r}.")
         base = _SLUG_BAD.sub("-", name.lower()).strip("-") or "project"
@@ -269,7 +272,7 @@ class ProjectStore:
 
     def forget(self, pid: str) -> None:
         """Remove the project from the list. Its folder and database stay where they are."""
-        index = self._index()
+        index = self._index(for_save=True)
         index.pop(pid, None)
         self._save_index(index)
 

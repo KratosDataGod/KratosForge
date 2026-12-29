@@ -177,4 +177,4 @@ def test_the_rules_version_is_given_with_every_answer(monkeypatch):
     from fabric_desktop import progress
     monkeypatch.setattr(progress, "included", lambda profile: [])
     out = levels.evaluate({}, {"version": 9, "skills": {}, "classes": {}})
-    assert (out["rules_version"], out["catalog_version"]) == (1, 9)
+    assert (out["rules_version"], out["catalog_version"]) == (2, 9)

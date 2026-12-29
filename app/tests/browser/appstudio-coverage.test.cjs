@@ -429,6 +429,7 @@ test("a policy that turns connections off says so on the start view and on Model
   assert.strictEqual(await page().locator(".as-describe a", { hasText: "Model connections" }).count(), 0);
   await page().getByRole("button", { name: "Model connections" }).click();
   await page().getByText("No model connections yet.", { exact: false }).waitFor();
+  await page().locator(".as-conn-byhand > summary").click();
   assert.match(await page().locator(".callout.warn").innerText(), /policy turns off AI model connections/);
   assert.strictEqual(await page().getByRole("button", { name: "Save connection" }).isDisabled(), true);
   assert.match(await page().locator(".as-consent").innerText(), /Sample rows: off by your organization's policy\./);
@@ -545,7 +546,7 @@ test("Model connections: Test, Make default, a refused row and this month's use"
 
 test("a connection to Azure OpenAI sends its address and deployment; Ollama needs no key", { skip }, async () => {
   conns = connsWith([CONN("c1", "Work Claude")]);
-  await page().evaluate(() => { appStudio.connections = true; render(); });
+  await page().evaluate(() => { appStudio.connections = true; appStudio.byHand = true; render(); });
   const form = page().getByRole("region", { name: "Add a model connection" });
   await form.waitFor();
   await form.getByLabel("Provider").selectOption("ollama");

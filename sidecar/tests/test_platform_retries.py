@@ -14,7 +14,7 @@ import pytest
 import requests
 
 from fabric_desktop.central import core, policy, udf  # noqa: F401  (policy adds its operations)
-from fabric_desktop.central.client import FabricPlatform, LocalPlatform
+from fabric_desktop.central.client import CALL_ATTEMPTS, FabricPlatform, LocalPlatform
 
 ADMIN, DEV = "ana@contoso.com", "dev@contoso.com"
 
@@ -111,10 +111,10 @@ def test_a_read_is_sent_again_after_trouble_and_answers(fabric, client, waits, t
 
 
 def test_a_read_that_keeps_failing_says_the_platform_could_not_be_reached(fabric, client):
-    fabric.script = ["503"] * 3
+    fabric.script = ["503"] * CALL_ATTEMPTS
     with pytest.raises(requests.HTTPError, match="couldn't be reached to list domains"):
         client.call("list_domains")
-    assert len(fabric.sent) == 3
+    assert len(fabric.sent) == CALL_ATTEMPTS
 
 
 # ----------------------------------------------------------------------------- changes

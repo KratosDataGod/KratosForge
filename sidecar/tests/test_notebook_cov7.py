@@ -490,7 +490,7 @@ def test_write_atomic_says_a_folder_it_cant_write(tmp_path, monkeypatch):
     real_open = open
 
     def refuse(p, *a, **kw):
-        if str(p).endswith(".tmp"):
+        if str(p).endswith(".tmp") and Path(p).is_relative_to(tmp_path):  # not another thread's: open is process-wide
             raise PermissionError(13, "Access is denied", str(p))
         return real_open(p, *a, **kw)
     monkeypatch.setattr("builtins.open", refuse)

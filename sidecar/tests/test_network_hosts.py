@@ -28,7 +28,8 @@ NOT_CALLED: dict[str, str] = {
     "database.windows.net": _AUDIENCE,
     "kusto.kusto.windows.net": _AUDIENCE,
     "storage.azure.com": _AUDIENCE,
-    "vault.azure.net": _AUDIENCE,  # Key Vault calls go to <name>.vault.azure.net, which the table lists
+    "vault.azure.net": _AUDIENCE,
+    "cognitiveservices.azure.com": _AUDIENCE,  # Azure AI calls go to <name>.cognitiveservices.azure.com or <name>.openai.azure.com, which the table lists  # Key Vault calls go to <name>.vault.azure.net, which the table lists
     "adaptivecards.io": _SCHEMA,  # the Teams card's $schema
     "developer.microsoft.com": _SCHEMA,  # Fabric item definition $schema
     "schemas.microsoft.com": _SCHEMA,  # Task Scheduler XML namespace
@@ -48,6 +49,7 @@ NOT_CALLED: dict[str, str] = {
     "evil.example": _EXAMPLE,  # a docstring on how a lookalike host is refused
     "files.contoso.com": _EXAMPLE,  # engine_download_url
     "contoso.com": _EXAMPLE,  # orchestration/coverage.py: the reference's encodeUriComponent examples
+    "lineage.example": _EXAMPLE,  # meta/lineage_push.py: the openlineage_url example in its docs and messages
     "www.snowflake.com": _EXAMPLE,  # snowflake_sql_parity: PARSE_URL's documented example URLs, parsed as text
 }
 

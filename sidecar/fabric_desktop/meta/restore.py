@@ -13,6 +13,7 @@ from typing import Any
 from deltalake import CommitProperties, DeltaTable
 
 from .. import delta_profile, maintenance
+from .. import delta_history
 
 _MAINTENANCE = ("OPTIMIZE", "VACUUM START", "VACUUM END", "SET TBLPROPERTIES")
 _KEEPS_FILES = ("VACUUM", "SET TBLPROPERTIES")
@@ -50,10 +51,10 @@ def versions(uri: str, options: dict[str, str] | None, retention_days: int, limi
     could is the safe way to be wrong.
     Without any VACUUM, every version still in the log can be restored."""
     table = DeltaTable(uri, storage_options=options)
-    history = table.history(limit)  # newest first
+    history = delta_history.history(table, limit)  # newest first
     current = table.version()
     horizon: dt.datetime | None = None
-    for h in table.history(1000):
+    for h in delta_history.history(table, 1000):
         if h.get("operation") != "VACUUM START" or not h.get("timestamp"):
             continue
         params = h.get("operationParameters") or {}

@@ -19,6 +19,7 @@ import pytest
 
 from fabric_desktop.kernel_proc import ProcessKernel
 from fabric_desktop.notebook import Kernel
+from tests._untraced import NO_HOOK, NO_THREAD_HOOK
 
 SIDECAR = Path(__file__).resolve().parents[1]
 
@@ -79,7 +80,7 @@ def run_out(k, limit=50):
 
 def untraced(k):
     """The next plain cell runs with no trace hook on its thread and none set for new threads."""
-    k.start("import sys, threading\nprint(sys.gettrace() is None, threading.gettrace() is None)")
+    k.start("import sys, threading\nprint(" + NO_HOOK + ", " + NO_THREAD_HOOK + ")")
     assert text(finished(k)).strip() == "True True"
 
 

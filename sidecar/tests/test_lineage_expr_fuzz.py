@@ -157,7 +157,7 @@ def test_statement_level_ideas_are_unknown_not_guessed(expr):
 
 def stand_in(name, columns, spec, sources=("bronze.raw",)):
     return SimpleNamespace(name=name, columns=list(columns), spec=spec, mode="append", mode_columns=lambda: set(),
-                           surrogate_key=None, sources=lambda: list(sources))
+                           surrogate_key=None, sources=lambda: list(sources), table_columns=lambda: set(columns))
 
 
 def test_entity_columns_upstream_and_downstream_on_every_expression():

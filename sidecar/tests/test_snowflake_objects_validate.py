@@ -495,6 +495,16 @@ def test_a_scripting_block_after_as_or_on_its_own_stays_one_statement():
     assert len(validate("BEGIN SELECT 1; BEGIN SELECT 2; END; END; SELECT 3")) == 2
 
 
+def test_a_long_task_header_still_keeps_its_scripting_block_in_one_statement():
+    # The header runs past 64 tokens (the old look-ahead): the AS after it must still open the block.
+    tags = " ".join(f"COMMENT = 'note {i}'" for i in range(30))
+    body = (f"CREATE OR REPLACE TASK t WAREHOUSE = wh SCHEDULE = '5 MINUTES' {tags} "
+            "AS DECLARE n INT; BEGIN n := 1; RETURN n; END")
+    assert len(sov.Snowflake().tokenize(body.split(" AS ")[0])) > 64
+    parts = sov._split(body + "; CREATE STREAM s ON TABLE x")
+    assert len(parts) == 2 and parts[0].endswith("RETURN n; END") and parts[1] == "CREATE STREAM s ON TABLE x"
+
+
 def test_an_unknown_dynamic_table_property_is_refused_on_both_paths():
     for sql in ("CREATE DYNAMIC TABLE d TARGET_LAG = '5 minutes' WAREHOUSE = wh FOO = 1 AS SELECT a FROM s",
                 "CREATE DYNAMIC TABLE d (a) TARGET_LAG = '5 minutes' WAREHOUSE = wh FOO = 1 AS SELECT a FROM s"):

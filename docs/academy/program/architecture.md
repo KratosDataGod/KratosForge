@@ -37,8 +37,8 @@ computed from evidence. Everything new below is a module beside the existing one
 
 | Component | Module | What it does | Depends on | Needs |
 | --- | --- | --- | --- | --- |
-| Registry `@2` | `academy/registry.py` | Lifecycle, credential type, renewal, verified date, shared competencies, sequence, hours estimate | none | Engine PR |
-| More packs | `packs/dp-600`, `packs/pl-300`, `packs/dp-900` | Objectives word for word, gap records, status `draft` | Registry `@2` | Engine PR; hidden from learners while draft |
+| Registry catalog fields | `academy/registry.py` | Lifecycle, credential type, renewal, verified date, shared competencies, sequence, hours estimate | none | Engine PR |
+| More packs | `packs/dp-600`, `packs/pl-300`, `packs/dp-900` | Objectives word for word, status `planned` | Registry catalog fields | Engine PR; hidden from learners while planned |
 | Spaced review | `academy/review.py` | Per-item schedule (Leitner boxes, fixed intervals 1, 3, 7, 16, 35 days), confidence ratings, "recognised" vs "did it" | Evidence rows | Chris card (new subsystem) |
 | Flashcards | `packs/<id>/flashcards/` + `review.py` | Short recall prompts linked to objectives; reviewed through spaced review | Spaced review | Chris card; mockup for the screen |
 | Study planner | `academy/planner.py` | Deterministic plan from target date, weekly hours, diagnostic and evidence; schedule templates 7/14/30/60/90 days and self-paced; recalculates on new evidence | Readiness, registry | Chris card; mockup |

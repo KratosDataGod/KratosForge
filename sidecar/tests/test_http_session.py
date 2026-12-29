@@ -11,7 +11,7 @@ import requests
 from requests.adapters import BaseAdapter, HTTPAdapter
 
 from fabric_desktop import http_session
-from fabric_desktop.central.client import FabricPlatform
+from fabric_desktop.central.client import CALL_ATTEMPTS, FabricPlatform
 from fabric_desktop.fabric_api import FabricClient, FabricError
 from fabric_desktop.leases import OneLakeBackend
 from fabric_desktop.onelake import FileStore, TableCatalog
@@ -157,7 +157,7 @@ def test_a_platform_read_is_sent_again_on_503(shared):
     sent = transport(shared, 503)
     with pytest.raises(requests.HTTPError):
         FabricPlatform(token, "ws", "fn", sleep=no_sleep).call("key_stats", name="customer")
-    assert [m for m, _, _ in sent.sent] == ["POST"] * 3
+    assert [m for m, _, _ in sent.sent] == ["POST"] * CALL_ATTEMPTS
 
 
 def test_an_injected_session_wins(shared):

@@ -212,8 +212,21 @@ function matches(text) {
 
 // The open dialog's onClose: closeDialog, or a new dialog replacing it, runs it once (UI-4).
 let dialogOnClose = null;
+// A dialog that only the code that opened it closes (showDialog opts.hold), such as Switch organization's
+// wait, which covers the page until the sign-in answers. Code already running when it opened can still
+// end by closing its own dialog (newNotebook does once the engine answers) or by opening a confirm.
+// Either would take the wait away and leave the page usable before the switch answers. So while it is
+// up, closeDialog leaves it, and a new dialog isn't shown: it closes at once, which counts as Cancel.
+// releaseDialog closes it.
+let dialogHeld = null;
+
+function releaseDialog(overlay) {
+  if (dialogHeld === overlay) dialogHeld = null;
+  if (overlay.isConnected) closeDialog();
+}
 
 function closeDialog() {
+  if (dialogHeld?.isConnected) return;
   const onClose = dialogOnClose;
   dialogOnClose = null;
   const root = document.getElementById("dialog-root");
@@ -267,17 +280,22 @@ new MutationObserver(() => {
 }).observe(document.getElementById("dialog-root"), { childList: true });
 
 // onClose runs once however the dialog goes: overlay click, the X, Escape, an action or a new dialog.
-function showDialog(title, body, actions = [], onClose = null) {
-  const overlay = h("div", { class: "overlay", "data-dismiss": true, onmousedown: (e) => { if (e.target === overlay) closeDialog(); } },
+// opts.dismiss false: no X, and Escape or a click outside leaves it open, for a wait nothing may interrupt.
+// opts.hold: only releaseDialog closes it, and no other dialog replaces it meanwhile (dialogHeld).
+function showDialog(title, body, actions = [], onClose = null, opts = {}) {
+  const dismiss = opts.dismiss !== false;
+  const overlay = h("div", { class: "overlay", "data-dismiss": dismiss, onmousedown: (e) => { if (dismiss && e.target === overlay) closeDialog(); } },
     h("div", { class: "dialog", role: "dialog", "aria-modal": "true", "aria-label": title },
       h("div", { class: "dialog-head" }, title,
-        h("button", { class: "tool small", "aria-label": "Close", onclick: closeDialog }, icon("dismiss", 16))),
+        dismiss ? h("button", { class: "tool small", "aria-label": "Close", onclick: closeDialog }, icon("dismiss", 16)) : null),
       body,
       actions.length ? h("div", { class: "dialog-actions" }, actions) : null));
   describeDialog(overlay.querySelector(".dialog"), body);
+  if (dialogHeld?.isConnected) { onClose?.(); return overlay; }
   const previous = dialogOnClose;
   dialogOnClose = onClose;
   document.getElementById("dialog-root").replaceChildren(overlay);
+  if (opts.hold) dialogHeld = overlay;
   // A dialog's How this works says what its button changes, so it opens unfolded.
   overlay.querySelectorAll(".how-it-works.folded").forEach((p) => {
     p.classList.remove("folded");
@@ -869,7 +887,7 @@ function foldable(id, head, body, { cls = "card pad", always = null, start = fal
 const HOME_REUSE_MS = 5 * 60 * 1000;
 const homeCache = { page: null, key: "", at: 0, stamp: null, done: false };
 function homeKey() {
-  return JSON.stringify([state.user, state.query, previewShown(), state.meta?.project?.path, activity.items.filter((i) => i.status === "running" && !i.stale).map((i) => i.id)]);
+  return JSON.stringify([state.user, state.tenant, state.query, previewShown(), state.meta?.project?.path, activity.items.filter((i) => i.status === "running" && !i.stale).map((i) => i.id)]);
 }
 function homeUpdatedText() {
   const min = Math.floor((Date.now() - homeCache.at) / 60000);
@@ -1060,8 +1078,9 @@ async function renderHome() {
       const total = problems + late;
       summary.textContent = [
         total ? `${total} ${total === 1 ? "thing needs" : "things need"} your attention`
-          // Signed out, Fabric wasn't checked at all: say how to change that, not that all is well.
-          : !state.user ? "Sign in so KratosForge can check Fabric. Notebooks run on this PC either way"
+          // Signed out, Fabric wasn't checked at all, so don't say all is well. Home asks to sign in once:
+          // the status strip's Sign in, or with it hidden the sign-in callout (which says notebooks run here).
+          : !state.user ? (ready ? "Notebooks run on this PC either way" : "Fabric isn't checked until you sign in")
           : unread.length ? "Nothing found that needs your attention" : "Nothing needs your attention",
         live.length ? `${live.length} running` : "",
         unread.length && state.user ? `couldn't check ${unread.join(", ")}` : "",
@@ -1124,6 +1143,7 @@ function renderCreate() {
     h("h2", {}, "Data engineering"),
     h("div", { class: "tiles" },
       tile("notebook", "Notebook", "Explore, transform and write Delta tables with Python", newNotebook),
+      tile("code", "SQL query", "Query a lakehouse's tables with SQL, run on this PC", () => newSqlQueryDialog()),  // WR-1182 (newsql.js)
       preview("wizard", tile("notebook", "Notebook from a template", "Templates to load, clean, check, model and compare data, with checks and a proof contract", openWizard)),
       preview("replay", tile("history", "Open replay bundle", "Run a notebook that failed again, up to the failed cell, against the same table versions", replayOpenDialog)),
       tile("lakehouse", "Lakehouse", "Store tables and files in OneLake, organized by schema", () => newLakehouse()),
@@ -1308,6 +1328,8 @@ async function renderMonitor() {
     pipelines.error ? `Pipeline runs not shown: they couldn't be read (${pipelines.error.replace(/\.$/, "")})` : "",
     fabricPipelineRunNote(fabricPipelines),
   ].filter(Boolean).join(" · ");
+  // Signed out, the engine reads no Fabric runs and opens no sign-in (CPC-006): Sign in is offered here.
+  if (fabricPipelines?.signed_out) note.append(" ", btn("Sign in", null, async () => { if (await signIn()) render(); }, "tool link small"));
   // The Fabric pipeline scan runs in the background: ask only for it until it's done, then draw Runs again.
   clearTimeout(monitorPage.fabricPipelinesTimer);
   const wait = monitorPage.fabricPipelinesWait = (monitorPage.fabricPipelinesWait || 0) + 1;  // a newer draw takes over
@@ -1331,7 +1353,7 @@ async function renderMonitor() {
     })),
     ...(cloud || []).map((r) => ({
       at: r.started_at, status: fabricStatus(r.status), pill: fabricPill(r), activity: r.name, kind: r.kind, env: r.env || "", where: "fabric",
-      seconds: r.finished_at ? (new Date(r.finished_at) - new Date(r.started_at)) / 1000 : "", rows: "",
+      seconds: fabricRunSeconds(r), rows: "",
       note: r.workspace_name || "", reason: r.status === "Failed" ? r.message || "" : "",
       open: r.url ? () => openInFabric(r.url) : null,
       cancel: cancelFabricRunShown() && !FABRIC_DONE.has(r.status) && !r.cancel_requested && r.workspace_id && r.item_id ? r.job_id : null,
@@ -1422,7 +1444,9 @@ function fabricPill(r) {
 // over the slot's box. It is a native view, so it is hidden whenever the slot isn't showing or a
 // dialog is open over it. owner is the app view showing it; page is "monitor", "catalog" or a
 // Fabric item link.
-const fabricView = { slot: null, observer: null, frame: 0, owner: null, page: "monitor", force: false };
+// open: the person chose Open Fabric here, after the shell held the view back because the last run
+// ended with it open (main.rs, FABRIC_HELD_BACK).
+const fabricView = { slot: null, observer: null, frame: 0, owner: null, page: "monitor", force: false, open: false };
 
 function dockFabricView(slot, owner, page) {
   fabricView.observer?.disconnect();
@@ -1431,6 +1455,12 @@ function dockFabricView(slot, owner, page) {
   fabricView.page = page;
   fabricView.observer = new ResizeObserver(placeFabricView);
   fabricView.observer.observe(slot);
+}
+
+// The shell's own sentences (held back after a freeze, didn't start in time) say what happened
+// themselves; anything else gets a short lead-in.
+function fabricViewFailed(text) {
+  return /^(KratosForge closed with Fabric|The Fabric view)/.test(text) ? text : `The Fabric view couldn't open. ${text}`;
 }
 
 function placeFabricView() {
@@ -1444,11 +1474,27 @@ function placeFabricView() {
     }
     const r = slot.getBoundingClientRect();
     if (r.width < 2 || r.height < 2) return;
-    const force = fabricView.force;
+    const { force, open } = fabricView;
     fabricView.force = false;
+    fabricView.open = false;
     invoke("fabric_view_show", { x: r.left, y: r.top, width: r.width, height: r.height, tenant: state.tenant || null,
-      page: fabricView.page, force }).catch((err) => {
-      slot.replaceChildren(h("p", { class: "muted-text" }, `The Fabric view could not open: ${friendlyError(err).text}`));
+      page: fabricView.page, force, open }).then(() => {
+      slot.querySelector(".fabric-view-failed")?.remove();
+    }).catch((err) => {
+      const text = fabricViewFailed(friendlyError(err).text);
+      const shown = slot.querySelector(".fabric-view-failed");
+      // Asked again (the window resized, say) and failed the same way: the message stays as it is, so
+      // keyboard focus on Open Fabric here isn't lost to a redraw. A press of Open Fabric here that
+      // fails the same way says so again, so the press isn't met with silence.
+      if (shown && shown.querySelector("p")?.textContent === text) {
+        if (open) announce(text);
+        return;
+      }
+      // Open Fabric here asks again, and starts the view even when the shell held it back. A new
+      // message keeps the focus on it too.
+      keepFocus(slot, () => slot.replaceChildren(h("div", { class: "fabric-view-failed" },
+        h("p", { class: "muted-text" }, text),
+        btn("Open Fabric here", "open", () => { fabricView.open = true; placeFabricView(); }, "tool outline"))));
     });
   });
 }
@@ -1470,12 +1516,22 @@ const workspacesPage = { marks: null, filter: "all", open: new Set(), items: {},
 const workspacesWho = () => JSON.stringify([state.user || "", state.tenant || ""]);
 function workspacesForAccount() {
   const who = workspacesWho();
-  if (workspacesPage.who === who) return;
+  const before = workspacesPage.who;
+  if (before === who) return;
+  // A dialog opened for the last account, such as a Run in Fabric confirm, would act on its items. Closing
+  // it counts as Cancel. Before anyone was signed in, there was no account for it to act for.
+  if (before && JSON.parse(before)[0]) closeDialog();
   Object.assign(workspacesPage, { who, open: new Set(), items: {}, drawn: {} });
   Object.assign(catalogPage, { data: null, tables: null, open: new Set() });
   Object.assign(accessPage, { extra: [], data: null, lakehouse: null, lh: null });  // estate.js
   Object.assign(itemPreview, { target: null, parent: null, cache: new Map() });  // item-preview.js: cells, rows, file text
-  Object.assign(state, { workspaces: null, endorsements: null });
+  Object.assign(state, { workspaces: null, endorsements: null, openWorkspace: null, lakehouseView: null, tree: {} });
+  // The workspace or lakehouse page on screen, and Back and Forward, were the last account's.
+  if (["workspace", "lakehouse"].includes(state.view)) state.view = "workspaces";
+  Object.assign(nav, { stack: [], index: -1 });
+  for (const reset of accountResets) {  // features.js: each page's own, told who was signed in before
+    try { reset(before); } catch (err) { console.error(err); }
+  }
 }
 const ITEM_ROWS_STEP = 200;
 
@@ -1687,7 +1743,9 @@ function renderFabric() {
     h("p", { class: "muted-text" }, "Opening Fabric. Sign in once and the app keeps it between launches."));
   const action = (name) => attempt(() => invoke("fabric_view_action", { action: name, page: fabricPage.page }), "Fabric view");
   const full = fabricFullScreen();
-  setView(h("div", { class: "page monitor fabric-page" }, workspacesTabs("fabric"), withHowItWorks(
+  // The portal fills the page, so its Workspaces heading is for screen readers only: Narrator's H and the
+  // page change's focus find the same level 1 heading as on the page's other tabs (EA-030).
+  setView(h("div", { class: "page monitor fabric-page" }, h("h1", { class: "sr-only" }, "Workspaces"), workspacesTabs("fabric"), withHowItWorks(
     h("section", { class: "card monitor-fabric" },
       h("div", { class: "monitor-band" },
         h("h2", {}, "Fabric"),
@@ -2095,7 +2153,7 @@ async function renderOneLake() {
       if (open) {
         const tree = h("div", { class: "explorer-content", style: "padding:0" });
         body.push(h("tr", { class: "sub-row" }, h("td", {}), h("td", {}), h("td", { colspan: 6 }, tree)));
-        renderTree(tree, r, null);
+        renderTree(tree, r, null, null, true);
       }
     };
     if (cp.groupBy === "none") rows.forEach(itemRow);
@@ -2147,7 +2205,7 @@ function renderLakehouse() {
   const tree = h("div", { class: "explorer-content", style: "padding:0" });
   if (itemPreview.target && itemPreview.target.ref?.lakehouse_id !== ref.lakehouse_id) itemPreview.target = null;
   const pick = itemPreviewOn() ? (p) => selectPreview({ ...p, ref }) : null;
-  const draw = () => renderTree(tree, ref, null, pick);
+  const draw = () => renderTree(tree, ref, null, pick, true);
   const box = h("div", { class: "lakehouse-tree" }, tree,
     pick ? h("p", { class: "muted-text tree-hint" }, "Click a table or file to preview it.") : null);
   setView(h("div", { class: "page" }, h("h1", {}, ref.name),
@@ -2173,7 +2231,7 @@ async function newLakehouse(ws) {
   if (!(await ensureSignedIn())) return;
   if (!ws) {
     const workspaces = await loadWorkspaces();
-    ws = await pickWorkspace(workspaces);
+    ws = await pickWorkspace(workspaces, { needsCapacity: true });
     if (!ws) return;
   }
   const name = await askText("New lakehouse", `Name (created in ${ws.displayName} with schemas enabled)`, "", "Create",
@@ -2188,12 +2246,26 @@ async function newLakehouse(ws) {
   return lh ? lakehouseRef(ws, lh) : null;
 }
 
-function pickWorkspace(workspaces, { title = "Choose a workspace", selected = null, okLabel = "Next", note = null } = {}) {
+// needsCapacity: what's made there needs a Fabric capacity (a lakehouse). Fabric lists capacityId only for a
+// workspace on one; the others are listed but can't be chosen, so the person isn't left with Fabric's refusal.
+function pickWorkspace(workspaces, { title = "Choose a workspace", selected = null, okLabel = "Next", note = null, needsCapacity = false } = {}) {
   return new Promise((resolve) => {
-    const select = h("select", {}, workspaces.map((w) => h("option", { value: w.id, selected: w.id === selected }, w.displayName)));
-    showDialog(title, h("div", {}, note ? h("p", { class: "text" }, note) : null, h("label", { class: "field" }, "Workspace", select)), [
+    const usable = (w) => !needsCapacity || !!w.capacityId;
+    const select = h("select", {}, workspaces.map((w) => h("option", { value: w.id, selected: w.id === selected && usable(w), disabled: !usable(w) },
+      usable(w) ? w.displayName : `${w.displayName} (no capacity)`)));
+    const none = !workspaces.some(usable);
+    const capacityNote = workspaces.every(usable) ? null : h("p", { class: "text muted-text" }, none
+      ? "None of your workspaces is on a Fabric capacity, so a lakehouse can't be created yet. Assign a capacity to a workspace in Fabric, then try again."
+      : "Workspaces marked (no capacity) can't hold a lakehouse yet. Pick another, or assign a capacity to that workspace in Fabric.");
+    if (capacityNote) {  // read with the select, so a screen reader hears why options or Next are off
+      capacityNote.id = "pick-workspace-capacity-note";
+      select.setAttribute("aria-describedby", capacityNote.id);
+    }
+    const next = btn(okLabel, null, () => { resolve(workspaces.find((w) => w.id === select.value && usable(w)) || null); closeDialog(); }, "tool primary");
+    if (none) next.disabled = true;
+    showDialog(title, h("div", {}, note ? h("p", { class: "text" }, note) : null, h("label", { class: "field" }, "Workspace", select), capacityNote), [
       btn("Cancel", null, () => { resolve(null); closeDialog(); }, "tool outline"),
-      btn(okLabel, null, () => { resolve(workspaces.find((w) => w.id === select.value)); closeDialog(); }, "tool primary"),
+      next,
     ], () => resolve(null));
   });
 }
@@ -2222,8 +2294,9 @@ function chevron(open) {
 }
 
 // onPick({kind: "table", schema, table} | {kind: "file", path, size}): a click previews instead.
-function renderTree(container, ref, onInsert, onPick = null) {
-  const rerender = () => renderTree(container, ref, onInsert, onPick);
+// tableMenu: each table also has a menu (right-click, or its … button) of what to do with it (lakehouseTableMenu).
+function renderTree(container, ref, onInsert, onPick = null, tableMenu = false) {
+  const rerender = () => renderTree(container, ref, onInsert, onPick, tableMenu);
   const rows = [];
   const tablesKey = treeKey(ref, "tables");
   const tables = state.tree[tablesKey] || {};
@@ -2242,19 +2315,45 @@ function renderTree(container, ref, onInsert, onPick = null) {
         if (!names.length) rows.push(h("div", { class: "tree-row muted", style: "padding-left:46px" }, "No tables"));
         names.forEach((t) => {
           const pick = { kind: "table", schema, table: t };
-          rows.push(h("button", {
+          const row = h("button", {
             class: `tree-row${onPick && isPreviewed({ ...pick, ref }) ? " selected" : ""}`, style: "padding-left:44px",
             "data-preview": onPick ? previewKey({ ...pick, ref }) : null,
             title: onInsert ? "Click to add a cell that loads this table. Drag it into a cell, or right-click for other ways to load it." : onPick ? `Preview ${schema}.${t}` : `${schema}.${t}`,
             onclick: () => onInsert ? onInsert(`df = lakehouse.read_table(${JSON.stringify(`${schema}.${t}`)})\ndf`) : onPick && onPick(pick),
             ...(onInsert ? dataItemAttrs(pick) : {}),  // nbdrag.js
-          }, icon("table", 15), h("span", { class: "label" }, t)));
+          }, icon("table", 15), h("span", { class: "label" }, t));
+          if (!tableMenu || onInsert) { rows.push(row); return; }
+          // The … is for the mouse; from the keyboard, Shift+F10 or the menu key on the table opens the same menu.
+          const open = () => showMenu(row, lakehouseTableMenu(ref, pick, onPick));
+          row.setAttribute("aria-haspopup", "menu");
+          row.addEventListener("keydown", (e) => {
+            if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) { e.preventDefault(); open(); }
+          });
+          const more = h("button", { class: "tree-row lh-more", "aria-hidden": "true", tabindex: "-1", title: "More actions",
+            onclick: (e) => { e.stopPropagation(); open(); } }, "…");
+          rows.push(h("div", { class: "lh-table-row", oncontextmenu: (e) => { e.preventDefault(); open(); } }, row, more));
         });
       }
     }
   }
   rows.push(...fileRows(ref, "Files", 6, onInsert, rerender, onPick));
   container.replaceChildren(...rows);
+}
+
+// A table's menu in a lakehouse's tree: preview it (where the tree previews), the quick notebook, a
+// notebook from a template that starts from it (Preview, as the wizard is), a SQL query, its name.
+function lakehouseTableMenu(ref, pick, onPick) {
+  const item = (label, sub, action, cls = "tool") => h("button", { class: `${cls} lh-menu-item`, onclick: action },
+    h("span", {}, label, sub ? h("span", { class: "lh-menu-sub" }, sub) : null));
+  const name = `${pick.schema || "dbo"}.${pick.table}`;
+  return [
+    onPick ? item("Preview", null, () => onPick(pick)) : null,
+    item("Open in notebook", null, () => newNotebook(ref)),
+    previewShown() ? item("New notebook from this table…", "Pick a template to clean, check, model or compare it",
+      () => openWizard({ ref, schema: pick.schema, table: pick.table })) : null,
+    item("New SQL query", null, () => openSqlQuery(ref)),
+    item("Copy name", null, () => copyText(name, "Name"), "tool sql-menu-group"),
+  ].filter(Boolean);
 }
 
 function fileRows(ref, path, indent, onInsert, rerender, onPick = null) {
@@ -2586,7 +2685,7 @@ function computeMenu(nb) {
     { info: "Where Run all runs this notebook." },
     option("local", "This PC (no Fabric job)", "desktop"),
     previewShown() || where.choice === "fabric"
-      ? option("fabric", `Fabric${nbLakehouse(nb) ? ` (${publishWorkspaceName(nb)})` : " (attach a lakehouse first)"} · Preview`, "cloud") : null,
+      ? option("fabric", `Fabric${nbLakehouse(nb) ? ` (${publishWorkspaceName(nb)})` : " (attach a lakehouse first)"}`, "cloud") : null,
     option("default", `Same as ${env} (${where.envFabric ? "Fabric" : "this PC"})`, "sync"),
     { info: `Python ${state.python || "3"} on this PC. Fabric runs publish the notebook first.` },
     ...(where.fabric ? [] : oneLakeWritesMenu(nb)),
@@ -3152,9 +3251,9 @@ registerFeature({
   ],
 });
 registerFeature({
-  id: "workspaces", rail: { label: "Workspaces", icon: "workspaces", order: 30, also: ["workspace", "lakehouse", "query", "fabric", "databricks_sync", "databricks_volumes", "databricks_catalog", "snowflake_objects", "powerbi", "embedstudio"] },
+  id: "workspaces", rail: { label: "Workspaces", icon: "workspaces", order: 30, also: ["workspace", "lakehouse", "query", "fabric", "databricks_sync", "databricks_volumes", "databricks_catalog", "databricks_compute", "snowflake_objects", "powerbi", "embedstudio"] },
   views: { workspaces: renderWorkspaces, workspace: renderWorkspace, lakehouse: renderLakehouse, query: renderQuery,
-    databricks_sync: () => renderDatabricksSync(), databricks_catalog: () => renderDatabricksCatalog(), snowflake_objects: () => renderSnowflakeObjects() },
+    databricks_sync: () => renderDatabricksSync(), databricks_catalog: () => renderDatabricksCatalog(), databricks_compute: () => renderDatabricksCompute(), snowflake_objects: () => renderSnowflakeObjects() },
 });
 registerFeature({
   id: "onelake", rail: { label: "OneLake", icon: "onelake", order: 40 }, views: { onelake: renderOneLake },
@@ -3230,6 +3329,17 @@ document.addEventListener("keydown", (e) => {
   }
 });
 window.addEventListener("beforeunload", () => { if (state.notebook?.dirty) saveNotebook(); });
+
+// WR-829: the shell closes the main window by destroying it, which runs no beforeunload, so it asks
+// first (main.rs, app-closing). What must be kept is saved, then the page says so (close_ready). The
+// shell waits a few seconds at most. Other pages add their own step to beforeClose.
+const beforeClose = [() => (state.notebook?.dirty ? saveNotebook() : null)];
+async function readyToClose() {
+  await Promise.allSettled(beforeClose.map(async (step) => step()));
+  return invoke("close_ready").catch(() => {});
+}
+const listenForClose = window.__TAURI__?.event?.listen;
+if (!POP_OUT && listenForClose) listenForClose("app-closing", readyToClose);
 
 // ---------- startup component check ----------
 
@@ -3435,6 +3545,14 @@ renderChrome();
 if (POP_OUT) addEventListener("DOMContentLoaded", () => startPopOut());
 else startMain();
 
+// Notebook writes still waiting for OneLake when the engine last ended (pending_writes.py): each line
+// is kept in Activity as a notice, and a toast says it (or how many there are). The engine says them once.
+function showPendingWrites(res) {
+  const notes = (res?.notes || []).filter(Boolean);
+  for (const n of notes) logActivity({ status: "info", notice: true, title: "A table write may not have been written", text: n });
+  if (notes.length) toast(notes.length === 1 ? notes[0] : `${notes.length} table writes may not have been written. Activity lists them.`, true);
+}
+
 function startMain() {
   // Nothing may start the sidecar until the check is done: pip cannot replace files it has open.
   // Home draws at once with placeholders while the check runs (UX-020), then fills in when it returns.
@@ -3461,6 +3579,7 @@ function startMain() {
       render();
       trackFabricJobs();
       checkFreshness();
+      rpc("pending_writes_left").then(showPendingWrites).catch(() => {});  // the main window only, once
       scheduleUpdateWatch();  // settings.js: the new build banner, every 4 hours while open
       // After an update the engine lives in a new folder: point this PC's scheduled runs at it.
       rpc("sync_pc_schedules").then((r) => r.error && toast(`Scheduled runs on this PC: ${friendlyError(r.error).text}`, true)).catch(() => {});

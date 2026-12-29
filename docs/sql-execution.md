@@ -134,6 +134,41 @@ A warehouse run may also **change** the warehouse, when it's started as a change
 
 On a lakehouse (editor parity S39, S40), `estimated_plan = true` runs `EXPLAIN (FORMAT JSON)` in the run's worker after the tables are bound, so nothing runs, and `profile = true` runs `EXPLAIN ANALYZE` with DuckDB's JSON profiling, which runs the query once more. Each answers with one row of JSON in a column named `plan` or `profile`, read with `sql_page`: the plan as `{steps: [{depth, name, rows, details}], more_steps}` with estimated rows (or null), the profile as a notebook's query profile. Both are for one query that only reads: more than one statement, or one that changes even the run's own session, fails with "A plan or profile is for one query that reads", and `allow` beyond reading is refused before anything starts. Profiling is turned on before the run locks its settings, and writes to a file in the run's own folder, never to the worker's output. A profile isn't for a warehouse, and isn't an estimated plan too. The status adds `plan: true` or `profile: true`, and so does the audit line.
 
+## Runs on a Databricks or Snowflake warehouse (Preview)
+
+With Preview on, **Runs on** at the top of the SQL page lists this page's lakehouse or warehouse and the
+Databricks and Snowflake connections in **Settings > Connections** that name a warehouse (a SQL
+warehouse for Databricks). Picking one runs the page's queries there, with the connection's sign-in.
+It works alongside the platform's own editor: build and check SQL here, keep the results on this PC.
+
+- **Reads only.** KratosForge sends only queries that read: SELECT, WITH, SHOW, DESCRIBE and EXPLAIN.
+  Each statement is read before anything is sent, judged by what it is, not by its first word, and
+  anything else is refused with the result **Not sent** and nothing sent to the warehouse. A Databricks
+  session is opened read-only ([engines](engines.md#databricks-sql-warehouse-preview)); the Snowflake
+  engine only reads. What your sign-in may do on the warehouse is still up to the platform.
+- **The first run asks.** A run can start a stopped Databricks SQL warehouse (DBUs) or resume a
+  suspended Snowflake one (credits), so the first run on each warehouse asks, naming the warehouse,
+  the workspace or account, the role and its state, read without starting it. **Don't ask again**
+  (per platform, account or host, warehouse and role, on this PC) skips the question only while the
+  warehouse is running. IT can take it away with `sql_platform_remember: false`, and a profile's
+  execution policy still applies: `never` refuses, and `policy` with the engine allowed runs without
+  asking.
+- **Results** stay on this PC, in the run's snapshot like any other run: up to 10,000 rows (narrow the
+  query for more), paged, exported and charted the same way. **Stop** cancels the statement on the
+  warehouse, and the time limit applies.
+- **Saved queries and history** are kept as on a Fabric warehouse: **Save query** writes a `.sql` file
+  with `-- warehouse:` and `-- platform:` lines, listed only on that platform's connections, and the
+  **History** tab keeps this PC's runs per connection, with their SQL and no results, until you clear it.
+- **Catalog pages.** A table in **Workspaces > Databricks > Catalog** or **Workspaces > Snowflake** has
+  **Open in SQL editor** (a new tab with a SELECT, names quoted for the platform) and **Preview rows**,
+  which reads the first 100 rows after a click and the same first-run question. Preview rows are never
+  cached or mixed with this PC's tables.
+- **Check it on this PC** (Databricks) opens the same SQL as Spark SQL on the lakehouse you last had open,
+  run by DuckDB over tables already on this PC. Nothing is copied down.
+
+The audit line for each run names the engine, connection, warehouse, account or host and role, never the
+SQL or a token.
+
 ## Several statements in one run (Preview)
 
 With Preview features shown, **Run** on a script of several statements runs them one after another and gives each its own result tab above the grid: `1 SELECT · 5 rows`, `2 UPDATE · 14 rows changed`, and so on. Statements are split on `;` and, for T-SQL, on `GO` lines; a semicolon or a `GO` line inside a string, a comment (comments can nest) or a quoted name (`"a;b"`, `` `a;b` ``, and `[a;b]` in T-SQL) doesn't split, nor does one inside a Spark SQL string after a backslash (`'it\'s;'`) or a DuckDB `$$...$$` string, and a T-SQL batch that declares variables or creates a procedure, function, trigger or view stays one statement. On a local data project, a T-SQL `GO` line inside a string or comment is refused instead. **Ctrl+Shift+Enter**, a selection, and a single statement run as before, with one result.
@@ -154,6 +189,21 @@ The values never become part of the SQL text. On a lakehouse each is bound to Du
 The **History** view beside **Results** lists the last 20 runs of the tab: when each ran, its SQL, its parameter values, its rows and how long it took. Clicking a run's SQL shows its result again, read from its snapshot on this PC, without running the query; a note says so, with **Back to the latest**, **Pin it** and **Compare with latest**. The history lasts until the tab closes.
 
 The engine keeps the newest 20 results of the whole page, for the retention time in [Limits](#limits). **Pin** keeps a result past both until you unpin it or close its tab, up to 10 pinned results. A result the engine no longer has says it needs running again; opening the history never runs anything.
+
+## Saved queries on a lakehouse
+
+With Preview features shown, a lakehouse's SQL page has **Save query** and an Explorer tab called **Queries**, as on the [Warehouse page](warehouse.md#saved-and-shared-queries). Save query keeps the tab as a `.sql` file in My queries on this PC or in a Git repository's `sql-queries` folder. The file names the lakehouse by its id:
+
+<!-- example: illustrative -->
+```sql
+-- query: Top customers
+-- lakehouse: Sales
+-- lakehouse_id: 0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0
+
+SELECT customer, SUM(amount) AS total FROM sales GROUP BY customer ORDER BY total DESC LIMIT 10;
+```
+
+The Queries tab lists only the queries saved on this lakehouse. A query saved on a warehouse, or on another lakehouse, isn't listed here, and the Warehouse page doesn't list a lakehouse's queries. Open, Save, Save as new and delete work as on the Warehouse page. Saving runs nothing.
 
 ## Compare data (Preview)
 
@@ -193,6 +243,8 @@ Set them in **Settings › Advanced › SQL queries**. Your IT team can set any 
 | Temp folder | `sql_temp_dir` | `sql-runs` in the app's data folder | Any full folder path |
 
 A query's memory is the smaller of its share and three quarters of the memory free when it starts, so on a busy PC (other apps holding most of its memory) a large query works within what is left instead of pushing the PC into paging. DuckDB gets half of that as its memory limit and spills what doesn't fit to the temp folder; the other half is for reading the lakehouse's tables, which happens outside DuckDB's limit. The query's process is held to the whole amount: past it, the query stops with a message saying how much memory was free and what to do (close other apps, or narrow the query), instead of being ended by Windows. When even spilling isn't enough within DuckDB's half, the query fails with DuckDB's own out-of-memory message. Results past their retention time, and all but the newest 20, are deleted. Results left by an earlier session are deleted the first time a query runs.
+
+The temp folder holds those spilled results. When you choose one that isn't on a drive inside this PC (a network share, or a mapped or removable drive), Settings shows a warning under the field, because others who can open that location may be able to read what's written there. The folder still saves. A folder your organization sets by policy shows no warning.
 
 ## The audit trail
 

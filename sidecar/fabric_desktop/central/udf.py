@@ -436,14 +436,6 @@ def set_tags(sqlDB: fn.FabricSqlConnection, ctx: fn.UserDataFunctionContext, tar
 @udf.connection(argName="sqlDB", alias="platform")
 @udf.context(argName="ctx")
 @udf.function()
-def set_classification(sqlDB: fn.FabricSqlConnection, ctx: fn.UserDataFunctionContext, target: str,
-                       classification: str) -> str:
-    _run(sqlDB, "save_enrichment", ctx, target=target, fields={"classification": classification})
-    return f"{target} is now {classification}"
-
-@udf.connection(argName="sqlDB", alias="platform")
-@udf.context(argName="ctx")
-@udf.function()
 def record_shortcuts(sqlDB: fn.FabricSqlConnection, ctx: fn.UserDataFunctionContext, lakehouses: list, shortcuts: list) -> dict:
     return _run(sqlDB, "record_shortcuts", ctx, lakehouses=lakehouses, shortcuts=shortcuts)
 

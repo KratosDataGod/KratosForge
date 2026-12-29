@@ -19,7 +19,9 @@ Keys:
     client_id        the Microsoft Entra app (client) ID the app signs in with; only for an
                      organization that wants its own app registration
     channel          "stable" (default) or "preview": which release the app updates to
-    show_preview     true to show features still in preview (default true)
+    show_preview     false turns off the features that were in Preview until 2026-12-28 (default true).
+                     Nothing is in Preview since WR-1375: Settings no longer offers it, and the app puts a
+                     person's own false back to true, so in practice only the organization's policy sets it
     forge_animations  the first motion switch, kept so older settings and policy files still work:
                      false means motion_level 0 unless motion_level itself is set
     motion_level     experience mode (docs/forge-animations.md): 0 Professional, 1 Subtle (functional
@@ -31,8 +33,8 @@ Keys:
     ui_explanations  "on_request" (default): each page's How this works panel and its one-line
                      explanation open from the title bar's info button; "beside": they show on the
                      page (Settings > Appearance > Layout)
-    ui_preview_marks  "tags" (default): Preview features carry a Preview tag; "dots": a small dot,
-                     with the tag kept on page titles
+    ui_preview_marks  "tags" (default) or "dots": how Preview features were marked. Nothing is in
+                     Preview since WR-1375, so Settings no longer shows it and it changes nothing
     ui_density       "comfortable" (default) or "compact": spacing in tables, lists and toolbars
     ui_skin          the platform skin's id (skins.py): "kratosforge" (default) or another built-in or
                      saved skin. A skin is appearance and page arrangement only
@@ -87,6 +89,10 @@ Keys:
                      checking a KratosForge Environment (controlplane_service.py) (default true)
     allow_replay_samples  IT only: false removes "A sample of the input data" from replay bundles
                      (replay.py), so a bundle never holds lakehouse data (default true)
+    allow_lineage_send  IT only: false stops the app and the agent sending run lineage to a catalog address
+                     a project sets (meta/lineage_push.py); the export to a file still works (default true)
+    lineage_hosts    the catalog host names this PC sends run lineage to; the person adds one when they
+                     choose Allow on a run's "Lineage not sent" result (default: none)
     allowed_tenants  IT only: Microsoft Entra tenant ids people may sign in to; any other account is
                      signed out again (default: any)
     sign_in_tenant   the organization sign-in goes to, as a tenant id or a domain like northwind.com:
@@ -125,6 +131,8 @@ Keys:
                      change still needs its own confirm)
     wh_monitoring_views  the Warehouse page's Monitoring tab: false stops the app creating monitoring
                      views (KQL querysets) in Fabric; reading monitoring still works (default true)
+    sql_platform_remember  the SQL page on a Databricks or Snowflake warehouse: false takes away
+                     "Don't ask again", so every run there asks first (default true; policy only)
     wh_monitoring_auto  the workspaces whose warehouses get monitoring views without asking again,
                      by workspace id; the person adds one when they tick it on the build confirm
     wh_open_in       what opening a warehouse or SQL analytics endpoint by its name does: "kratosforge"
@@ -225,6 +233,15 @@ USER_KEYS += (*SQL_RANGES, "sql_temp_dir", "sql_warehouse_writes")
 DEFAULTS.update({"wh_monitoring_views": True, "wh_monitoring_auto": []})
 TYPES.update({"wh_monitoring_views": bool, "wh_monitoring_auto": list})
 USER_KEYS += ("wh_monitoring_views", "wh_monitoring_auto")
+# The SQL page on a Databricks or Snowflake warehouse (WR-1091): false takes away "Don't ask again", so every
+# run there asks first. Policy only.
+DEFAULTS["sql_platform_remember"] = True
+TYPES["sql_platform_remember"] = bool
+# Sending lineage to a catalog (meta/lineage_push.py, WR-695): IT's off switch, and the catalog hosts the person
+# said yes to on this PC. The project only names the address; this PC decides whether it may be reached.
+DEFAULTS.update({"allow_lineage_send": True, "lineage_hosts": []})
+TYPES.update({"allow_lineage_send": bool, "lineage_hosts": list})
+USER_KEYS += ("lineage_hosts",)
 
 # Motion and effects (app/ui/motion.js): the visual intensity level and one switch per family.
 MOTION_LEVELS = (0, 3)
@@ -328,7 +345,9 @@ APPSTUDIO_KEYS = ("appstudio_models", "appstudio_providers", "appstudio_hosts", 
 POLICY_KEYS = (*DEFAULTS, *INTEGRATION_KEYS, *APPSTUDIO_KEYS, *SHELL_KEYS)
 # Settings that widen what KratosForge trusts or where it sends or fetches things: sign-in hosts, a
 # package source, the sign-in app, the organization sign-in goes to, a telemetry or help-desk address,
-# and the Platform workspaces whose functions run as the person (platform). Only a source the person
+# the Platform workspaces whose functions run as the person (platform), the catalogs run lineage goes to
+# without asking (lineage_hosts), the workspaces whose warehouses get monitoring views without asking
+# (wh_monitoring_auto) and the folder query results spill to (sql_temp_dir). Only a source the person
 # using the PC couldn't change may set them (Chris, 2026-11-10): from a policy file or Group Policy key
 # they could change, or the last good copy in their own profile, they are ignored and reported; that
 # source's restrictions still apply, with a warning.
@@ -336,20 +355,21 @@ POLICY_KEYS = (*DEFAULTS, *INTEGRATION_KEYS, *APPSTUDIO_KEYS, *SHELL_KEYS)
 RETENTION_MIN_DAYS = 30
 LOOSENING = ("fabric_view_sign_in_hosts", "dbconnect_index_url", "snowpark_index_url", "notebook_package_folder",
              "client_id", "telemetry_connection_string", "support_url", "audit_retention_days",
-             "receipt_retention_days", "sign_in_tenant", "platform")
+             "receipt_retention_days", "sign_in_tenant", "platform", "lineage_hosts", "wh_monitoring_auto",
+             "sql_temp_dir")
 # No real tenant has the nil GUID, so allowed_tenants of just this lets no account sign in.
 NO_TENANT = "00000000-0000-0000-0000-000000000000"
 # The restrictions among DEFAULTS, and the value each takes when the policy file or that key can't
 # be read. Updates (auto_update, channel) are enforced by the shell, which reads the file itself.
 RESTRICTED: dict[str, Any] = {"allow_fabric_runs": False, "allowed_tenants": [NO_TENANT], "show_preview": False,
                               "telemetry": False, "sql_warehouse_writes": False,
-                              "wh_monitoring_views": False,
+                              "wh_monitoring_views": False, "sql_platform_remember": False,
                               "allow_dbconnect_install": False, "allow_snowpark_install": False,
                               "platform_presence": False,
                               "allow_replay_samples": False, "allow_optimize_lakehouse": False,
                               "allow_notebook_packages": False, "allow_pypi_packages": False,
                               "allow_signed_out_schedules": False, "allow_staging_cleanup": False,
-                              "allow_central_environment": False}
+                              "allow_central_environment": False, "allow_lineage_send": False}
 
 # What each policy setting does when a policy source sets it, so a new setting can't be added without
 # someone deciding (tests/test_policy_classes.py fails until it is listed here):
@@ -392,9 +412,12 @@ def user_path() -> Path:
     return Path(base) / "FabricDesktop" / "app-settings.json"
 
 
-def _read(path: Path) -> dict[str, Any]:
+def _read(path: Path, for_save: bool = False) -> dict[str, Any]:
     """The person's own settings. A file that can't be parsed (a write cut short, a bad hand edit) is
-    moved aside as ``<name>.corrupt-<timestamp>`` rather than left for the next save to overwrite (QA-011)."""
+    moved aside as ``<name>.corrupt-<timestamp>`` rather than left for the next save to overwrite (QA-011).
+    One that can't be read (a network folder or drive gone, OneDrive offline, held open) reads as no
+    settings, except ``for_save``: then the error is raised, so the save doesn't replace every setting
+    in it with the one being changed."""
     try:
         data = json.loads(jsonfile.read_text(path).lstrip("\ufeff"))
         if not isinstance(data, dict):
@@ -406,7 +429,9 @@ def _read(path: Path) -> dict[str, Any]:
         except OSError:
             pass
         return {}
-    except OSError:
+    except OSError as exc:
+        if for_save and not jsonfile.missing(exc):
+            raise
         return {}
     return {k: v for k, v in data.items() if k in DEFAULTS}
 
@@ -470,6 +495,8 @@ def _policy_sources(digest: dict[str, str | None] | None = None
         if why:
             ignored["registry"] = (sorted(k for k in registry if k in LOOSENING), why)
             registry = {k: v for k, v in registry.items() if k not in LOOSENING}
+    if digest is not None:  # for the record of policy changes (policy_fingerprint, WR-452): names only
+        digest["ignored"] = {where: keys for where, (keys, _) in sorted(ignored.items())}  # type: ignore[assignment]
     return data, reason, from_copy, registry, ignored
 
 
@@ -496,7 +523,9 @@ def _file_policy(digest: dict[str, str | None] | None = None) -> tuple[dict[str,
             digest["sha256"] = hashlib.sha256(raw).hexdigest()
         text = raw.decode("utf-8-sig")
         data = json.loads(text)
-    except FileNotFoundError:
+    except FileNotFoundError as exc:
+        if not jsonfile.missing(exc):  # out of reach (a network folder gone), not removed: the saved copy stays
+            return _unusable_policy(path, saved, "can't be reached (the network folder or drive it's on isn't answering)")
         try:  # IT removed the policy: an old copy mustn't come back later
             jsonfile.unlink(saved)
             _REMOVED_COPY_KEPT.discard(saved)
@@ -513,6 +542,12 @@ def _file_policy(digest: dict[str, str | None] | None = None) -> tuple[dict[str,
             _save_copy(saved, text)
             return data, None, False
         reason = "must hold one JSON object"
+    return _unusable_policy(path, saved, reason)
+
+
+def _unusable_policy(path: Path, saved: Path, reason: str) -> tuple[dict[str, Any], str | None, bool]:
+    """The policy when its file exists but can't be used (``reason``): the last copy that could be read,
+    or none of it and every restrictable setting at its most restrictive value."""
     try:
         copy = None if saved in _REMOVED_COPY_KEPT else json.loads(saved.read_text(encoding="utf-8"))
     except (OSError, ValueError, RecursionError):
@@ -557,8 +592,9 @@ def policy_fingerprint() -> dict[str, Any]:
     """What the policy file holds now, for the record of its changes (policy_watch.py): the SHA-256 of
     its bytes, the same as PowerShell's Get-FileHash (None with no file, or one that can't be opened);
     which settings apply ("applied", "last_good" when the saved copy stands in for a broken file,
-    "fail_closed" when nothing can, "none" with no file); and whether the account running the app
-    could change or replace it."""
+    "fail_closed" when nothing can, "none" with no file); whether the account running the app
+    could change or replace it; and, as ``ignored``, the LOOSENING settings left out because their source
+    isn't admin-only ({"file" or "registry": [keys]}; absent when none are)."""
     from . import registry_policy
     path = policy_path()
     digest: dict[str, str | None] = {}
@@ -572,6 +608,8 @@ def policy_fingerprint() -> dict[str, Any]:
            "registry_sha256": registry}
     if digest.get("registry_unreadable"):  # recorded with the change: "*" for the whole key, else list names
         out["registry_unreadable"] = digest["registry_unreadable"]
+    if digest.get("ignored"):  # the trust-widening settings left out, by where they were set (WR-452)
+        out["ignored"] = digest["ignored"]
     return out
 
 
@@ -928,15 +966,19 @@ def load() -> dict[str, Any]:
     """Each setting's value and where it came from: policy, environment, user, built_in or default."""
     policy, error = read_policy()
     user = _read(user_path())
+    unknown = group_policy_unknown()
     out: dict[str, Any] = {}
     for key, default in DEFAULTS.items():
         if _restricted(key, policy, error):
             out[key] = {"value": RESTRICTED[key], "source": "policy"}
             continue
         candidates = [("policy", policy.get(key))]
-        if key in ENV_VARS:
+        # What Group Policy says about a LOOSENING setting is unknown: neither the environment nor the person's
+        # own value takes its place, as the policy file's doesn't (_policy_sources), so it takes its default.
+        held = bool(unknown) and key in LOOSENING and _unknown(key, unknown)
+        if key in ENV_VARS and not held:
             candidates.append(("environment", os.environ.get(ENV_VARS[key])))
-        if key in USER_KEYS:
+        if key in USER_KEYS and not held:
             candidates.append(("user", user.get(key)))
         if key == "client_id":
             candidates.append(("built_in", built_in_client_id()))
@@ -969,16 +1011,21 @@ def value(key: str) -> Any:
 def save(changes: dict[str, Any]) -> dict[str, Any]:
     """Saves this person's choices. A setting the organization fixed can't be changed here."""
     current = load()
-    user = _read(user_path())
+    user = _read(user_path(), for_save=True)
     unknown = group_policy_unknown()
     for key, new in changes.items():
         if key not in USER_KEYS:
             raise ValueError(f"{key} is not a setting you can change")
         if unknown and _unknown(key, unknown) and not (key in RESTRICTED and new == RESTRICTED[key]):
             # What Group Policy says about it is unknown: it stays as it is, unless it's made stricter.
-            raise ValueError(f"Group Policy on this PC couldn't be read, and it may set {key}, so {key} can only be made "
-                             "stricter until Group Policy can be read. Try again later. If it doesn't clear, ask IT to "
-                             "check that this PC can read the Group Policy key.")
+            from .registry_policy import ALL
+            if ALL in unknown:
+                raise ValueError(f"Group Policy on this PC couldn't be read, and it may set {key}, so {key} can only be "
+                                 "made stricter until Group Policy can be read. Try again later. If it doesn't clear, "
+                                 "ask IT to check that this PC can read the Group Policy key.")
+            raise ValueError(f"Group Policy on this PC sets {key}, but KratosForge can't read or use its value, so {key} "
+                             + ("can only be made stricter" if key in RESTRICTED else "can't be changed here")
+                             + f" until IT fixes it. Ask IT to check {key} in Group Policy.")
         if current[key]["source"] == "policy":
             raise ValueError(f"Your organization sets {key}, so it can't be changed here. {ask_it(key)}")
         if current[key]["source"] == "environment":

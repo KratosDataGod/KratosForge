@@ -36,7 +36,7 @@ test("Learn opens from Academy > Practice, and the rail lights Academy while it'
   await page().locator("button", { hasText: "Open lessons and labs" }).click();
   await page().locator(".learn-continue h2").waitFor();
   assert.strictEqual(await page().locator("#rail-bottom .rail-item[aria-current=page]").textContent().then((t) => t.trim()), "Academy");
-  assert.match(await page().locator(".page.learn h1").textContent(), /Learn\s*Preview/);
+  assert.match(await page().locator(".page.learn h1").textContent(), /^Learn\s*$/);
   assert.strictEqual(await page().locator(".head-actions button").count(), 0, "Home's card is the one Start");
   assert.match(await page().locator(".learn-body").textContent(), /never read or write OneLake/);
   const labs = await page().locator(".learn-grid .learn-card b").allTextContents();
@@ -78,7 +78,7 @@ test("a lesson starts its lab on this PC, runs SQL, and checks the answer", { sk
   await page().locator("textarea.learn-editor").press("End");
   await page().locator("textarea.learn-editor").type(" ");
   assert.strictEqual(await page().locator(".learn-result table").count(), 0, "editing clears the last run's result");
-  assert.match(await page().locator(".page-head h1").textContent(), /Preview/);
+  assert.match(await page().locator(".page-head h1").textContent(), /^LM-01 · Your first query on this PC\s*$/, "no Preview tag (WR-1375)");
   assert.strictEqual(await page().locator("#view h1").count(), 1, "the lesson's own title is a level down");
   await page().locator(".learn-work button", { hasText: "Check my answer" }).click();
   await page().locator(".learn-checks li.no").waitFor();

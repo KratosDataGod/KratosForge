@@ -48,8 +48,6 @@ function drawWizard() {
   if (w.step === 3) actions.push(btn("Create notebook", "notebook", wizardCreate, "tool primary"));
   const overlay = showDialog("New notebook from a template", h("div", { class: "wizard" }, nav, body), actions);
   overlay.querySelector(".dialog").classList.add("wide");
-  const head = overlay.querySelector(".dialog-head");
-  head.insertBefore(previewTag(), head.lastChild);
 }
 
 // Templates in the chosen group whose title or description has every word of the search.

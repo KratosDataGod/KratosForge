@@ -44,6 +44,9 @@ def test_the_time_to_rewrite_grows_linearly_with_nesting(form: str) -> None:
     # old growth took 4 to the 12th times as long. The 0.1 s added covers a loaded runner's noise. Collection is
     # paused while it times: a full collection of a long test run's heap counts as this thread's CPU time, and
     # landed more often in the longer depth-16 samples (8.6 times as long on CI; 10.5 here beside 10M objects).
+    # The depths take turns, three rounds, so a busy spell on the runner (other test workers sharing its cores
+    # and caches) slows both depths' samples rather than only the depth-16 ones (8.8 times as long on CI with
+    # collection paused, when depth 16 was sampled after depth 4).
     def took(depth: int) -> float:
         code = _nested(form, depth)
         collecting = gc.isenabled()
@@ -56,7 +59,11 @@ def test_the_time_to_rewrite_grows_linearly_with_nesting(form: str) -> None:
         finally:
             if collecting:
                 gc.enable()
-    four, sixteen = min(took(4) for _ in range(2)), min(took(16) for _ in range(2))
+    fours, sixteens = [], []
+    for _ in range(3):
+        fours.append(took(4))
+        sixteens.append(took(16))
+    four, sixteen = min(fours), min(sixteens)
     assert sixteen < 8 * four + 0.1
 
 

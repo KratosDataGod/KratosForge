@@ -94,6 +94,7 @@ function fabricPipelineRunRows(result, cloud) {
 function fabricPipelineRunNote(result) {
   if (!result) return "";
   if (result.pending) return "Reading pipeline, copy job and dataflow runs in Fabric...";
+  if (result.signed_out) return "Sign in to see pipeline, copy job and dataflow runs in Fabric.";
   if (result.error) return `Runs in Fabric not shown: ${String(result.error).replace(/\.$/, "")}`;
   return result.missed ? `Runs of ${result.missed} item${result.missed === 1 ? "" : "s"} in Fabric couldn't be read` : "";
 }

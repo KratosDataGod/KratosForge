@@ -1,4 +1,4 @@
-// Settings > Editions (Preview, WR-906/907): My KratosForge, View as, and Compare editions.
+// Settings > Editions (WR-906/907): My KratosForge, View as, and Compare editions.
 // Engine: commercial_service.py. Everything here only reads. View as is a preview of what an edition or
 // plan includes: it never grants or removes anything (Chris, 2026-12-11: "always a way to toggle between
 // the different licensing types and see the features"). While KratosForge is in Community Preview every
@@ -6,7 +6,7 @@
 
 const editionsView = { target: null, from: "community", to: "professional", licenseResult: null };
 
-// Only Experimental is marked in View as: the whole tab is already Preview.
+// Only Experimental is marked in View as.
 const READINESS_TEXT = {
   concept: "Planned", experimental: "Experimental", community_preview: "Community Preview",
   public_preview: "Public Preview", commercially_ready: "Ready", enterprise_ready: "Enterprise ready",

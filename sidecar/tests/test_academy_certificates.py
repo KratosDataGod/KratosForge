@@ -175,7 +175,7 @@ def test_methods_are_served_and_only_save_is_audited():
 
 
 def test_requirements_follow_the_learners_own_progress(home, rows):
-    out = make(LIVE[:10], [55, 62]).academy_certificates("dp-700")
+    out = make(LIVE[:10], [55, 61.6]).academy_certificates("dp-700")
     req = out["requirements"]
     assert (req["exercises_passed"], req["exercises_total"], req["best_exam_percent"]) == (10, len(LIVE), 62)
     assert not out["complete"] and out["gives_certificates"] and out["service"] == "not_set_up"
@@ -222,5 +222,8 @@ def test_kept_certificates_are_listed_and_saved_as_signed(home, rows, signer):
     assert second.name == "DP-700 certificate 2026-12-27 (2).json"
     with pytest.raises(ValueError, match="isn't on this PC"):
         make().academy_certificate_save("kfc_aaaa-bbbb-cccc")
+    (folder / "kfc_dddd-eeee-ffff.json").write_bytes(doc + b" " * cf.MAX_BYTES)   # too large: never read
+    with pytest.raises(ValueError, match="isn't on this PC"):
+        make().academy_certificate_save("kfc_dddd-eeee-ffff")
     with pytest.raises(ValueError, match="isn't a certificate ID"):
         make().academy_certificate_save("../../x")

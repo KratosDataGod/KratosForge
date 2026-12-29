@@ -67,7 +67,7 @@ class AcademyCertificateMixin:
                 passed.add(ref.split("/", 1)[1])
         scores = [s.get("result", {}).get("percent") for s in self._exam_store().finished(pack_id)  # type: ignore[attr-defined]
                   if s.get("kind") == "practice"]
-        best = max((p for p in scores if isinstance(p, (int, float))), default=None)
+        best = max((round(p) for p in scores if isinstance(p, (int, float)) and not isinstance(p, bool)), default=None)
         done = len(passed & live)
         return {"exercises_passed": done, "exercises_total": len(live), "best_exam_percent": best, "exam_pass": EXAM_PASS,
                 "exercises_done": bool(live) and done == len(live), "exam_done": best is not None and best >= EXAM_PASS}
@@ -107,7 +107,7 @@ class AcademyCertificateMixin:
         if not cf.CERTIFICATE_ID.fullmatch(cid):
             raise ValueError("That isn't a certificate ID.")
         src = _kept_folder() / f"{cid}.json"
-        data = src.read_bytes() if src.is_file() else b""
+        data = src.read_bytes() if src.is_file() and src.stat().st_size <= cf.MAX_BYTES else b""
         check = cf.verify(data)
         if not check.ok or not check.certificate or check.certificate["certificate_id"] != cid:
             raise ValueError("That certificate isn't on this PC, or its file was changed.")

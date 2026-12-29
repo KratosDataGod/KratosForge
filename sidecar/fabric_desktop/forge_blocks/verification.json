@@ -1,0 +1,213 @@
+{
+  "about": "Recorded local test runs of each Forge Block (fabric-desktop blocks verify --record). A runtime shows verified only when listed here; tests re-run every local claim.",
+  "results": {
+    "cleansing.deduplicate@1.0.0": {
+      "polars": {
+        "local_polars": {
+          "status": "verified",
+          "tests": 4,
+          "engine_version": "polars 2.2.0",
+          "date": "2026-12-09"
+        }
+      },
+      "duckdb": {
+        "local_duckdb": {
+          "status": "verified",
+          "tests": 4,
+          "engine_version": "duckdb 2.0.1",
+          "date": "2026-12-09"
+        }
+      },
+      "pyspark": {
+        "local_spark": {
+          "status": "verified",
+          "tests": 4,
+          "engine_version": "Apache Spark 4.1.4",
+          "date": "2026-12-09"
+        }
+      }
+    },
+    "cleansing.standardize_text@1.0.0": {
+      "polars": {
+        "local_polars": {
+          "status": "verified",
+          "tests": 3,
+          "engine_version": "polars 2.2.0",
+          "date": "2026-12-09"
+        }
+      },
+      "duckdb": {
+        "local_duckdb": {
+          "status": "verified",
+          "tests": 3,
+          "engine_version": "duckdb 2.0.1",
+          "date": "2026-12-09"
+        }
+      },
+      "pyspark": {
+        "local_spark": {
+          "status": "verified",
+          "tests": 3,
+          "engine_version": "Apache Spark 4.1.4",
+          "date": "2026-12-09"
+        }
+      }
+    },
+    "incremental.watermark_filter@1.0.0": {
+      "polars": {
+        "local_polars": {
+          "status": "verified",
+          "tests": 4,
+          "engine_version": "polars 2.2.0",
+          "date": "2026-12-09"
+        }
+      },
+      "duckdb": {
+        "local_duckdb": {
+          "status": "verified",
+          "tests": 4,
+          "engine_version": "duckdb 2.0.1",
+          "date": "2026-12-09"
+        }
+      },
+      "pyspark": {
+        "local_spark": {
+          "status": "verified",
+          "tests": 4,
+          "engine_version": "Apache Spark 4.1.4",
+          "date": "2026-12-09"
+        }
+      }
+    },
+    "keys.hash_key@1.0.0": {
+      "polars": {
+        "local_polars": {
+          "status": "verified",
+          "tests": 5,
+          "engine_version": "polars 2.2.0",
+          "date": "2026-12-09"
+        }
+      },
+      "duckdb": {
+        "local_duckdb": {
+          "status": "verified",
+          "tests": 5,
+          "engine_version": "duckdb 2.0.1",
+          "date": "2026-12-09"
+        }
+      },
+      "pyspark": {
+        "local_spark": {
+          "status": "verified",
+          "tests": 5,
+          "engine_version": "Apache Spark 4.1.4",
+          "date": "2026-12-09"
+        }
+      }
+    },
+    "operations.row_count_reconcile@1.0.0": {
+      "polars": {
+        "local_polars": {
+          "status": "verified",
+          "tests": 3,
+          "engine_version": "polars 2.2.0",
+          "date": "2026-12-09"
+        }
+      },
+      "duckdb": {
+        "local_duckdb": {
+          "status": "verified",
+          "tests": 3,
+          "engine_version": "duckdb 2.0.1",
+          "date": "2026-12-09"
+        }
+      },
+      "pyspark": {
+        "local_spark": {
+          "status": "verified",
+          "tests": 3,
+          "engine_version": "Apache Spark 4.1.4",
+          "date": "2026-12-09"
+        }
+      }
+    },
+    "quality.accepted_values@1.0.0": {
+      "polars": {
+        "local_polars": {
+          "status": "verified",
+          "tests": 5,
+          "engine_version": "polars 2.2.0",
+          "date": "2026-12-09"
+        }
+      },
+      "duckdb": {
+        "local_duckdb": {
+          "status": "verified",
+          "tests": 5,
+          "engine_version": "duckdb 2.0.1",
+          "date": "2026-12-09"
+        }
+      },
+      "pyspark": {
+        "local_spark": {
+          "status": "verified",
+          "tests": 5,
+          "engine_version": "Apache Spark 4.1.4",
+          "date": "2026-12-09"
+        }
+      }
+    },
+    "quality.required_fields@1.0.0": {
+      "polars": {
+        "local_polars": {
+          "status": "verified",
+          "tests": 6,
+          "engine_version": "polars 2.2.0",
+          "date": "2026-12-09"
+        }
+      },
+      "duckdb": {
+        "local_duckdb": {
+          "status": "verified",
+          "tests": 6,
+          "engine_version": "duckdb 2.0.1",
+          "date": "2026-12-09"
+        }
+      },
+      "pyspark": {
+        "local_spark": {
+          "status": "verified",
+          "tests": 6,
+          "engine_version": "Apache Spark 4.1.4",
+          "date": "2026-12-09"
+        }
+      }
+    },
+    "quality.unique_key@1.0.0": {
+      "polars": {
+        "local_polars": {
+          "status": "verified",
+          "tests": 3,
+          "engine_version": "polars 2.2.0",
+          "date": "2026-12-09"
+        }
+      },
+      "duckdb": {
+        "local_duckdb": {
+          "status": "verified",
+          "tests": 3,
+          "engine_version": "duckdb 2.0.1",
+          "date": "2026-12-09"
+        }
+      },
+      "pyspark": {
+        "local_spark": {
+          "status": "verified",
+          "tests": 3,
+          "engine_version": "Apache Spark 4.1.4",
+          "date": "2026-12-09"
+        }
+      }
+    }
+  }
+}

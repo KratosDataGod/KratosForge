@@ -32,7 +32,7 @@ test("Create > Applications opens App Studio without a rail item of its own", { 
   await page().locator("#rail-main .rail-item", { hasText: "Create" }).click();
   await page().locator(".tile", { hasText: "App Studio" }).click();
   await page().locator(".as-create").waitFor();
-  assert.match(await page().locator(".page.appstudio h1").textContent(), /App Studio\s*Preview/);
+  assert.match(await page().locator(".page.appstudio h1").textContent(), /^App Studio\s*$/);
   assert.match(await page().locator(".as-projects").textContent(), /No apps yet/);
   assert.strictEqual(await page().locator(".rail-item.active").textContent(), "Create");
   if (SHOTS) await page().screenshot({ path: path.join(SHOTS, "appstudio-start.png") });

@@ -1,0 +1,29 @@
+import polars as pl
+
+column = {{column|py}}
+accepted = {{accepted|py}}
+max_failure_pct = {{max_failure_pct|num}}
+
+value = pl.col(column).cast(pl.String)
+{% if ignore_case %}value = value.str.to_lowercase()
+accepted_set = [v.lower() for v in accepted]
+{% else %}accepted_set = accepted
+{% endif %}reason = (
+    pl.when(pl.col(column).is_null()).then({% if allow_missing %}pl.lit(None, pl.String){% else %}pl.lit(f"{column} is missing"){% endif %})
+    .when(~value.is_in(accepted_set)).then(pl.format("{} '{}' isn't accepted", pl.lit(column), pl.col(column).cast(pl.String)))
+)
+checked = {{source|py_ident}}.with_columns(reason.alias("_reject_reason"))
+{{valid_name|py_ident}} = checked.filter(pl.col("_reject_reason").is_null()).drop("_reject_reason")
+{{rejected_name|py_ident}} = checked.filter(pl.col("_reject_reason").is_not_null())
+
+rows = checked.height
+failed = {{rejected_name|py_ident}}.height
+failed_pct = round(100 * failed / rows, 4) if rows else 0.0
+{{metrics_name|py_ident}} = {"check": "accepted_values", "rows": rows, "failed": failed, "failed_pct": failed_pct,
+    "max_failure_pct": max_failure_pct, "passed": failed_pct <= max_failure_pct}
+print({{metrics_name|py_ident}})
+if not {{metrics_name|py_ident}}["passed"]:
+    message = f"Accepted values check failed: {failed} of {rows} rows ({failed_pct}%) in {column!r}; {max_failure_pct}% allowed."
+{% if severity == "error" %}    raise ValueError(message)
+{% else %}    print("Warning:", message)
+{% endif %}

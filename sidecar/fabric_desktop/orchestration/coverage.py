@@ -215,7 +215,7 @@ def markdown(cov: dict[str, list[dict[str, Any]]]) -> str:
         return ", ".join(f"{sum(r['status'] == s for r in rows)} {s}" for s in statuses)
 
     out = [
-        "# Local pipeline coverage (Preview)",
+        "# Local pipeline coverage",
         "",
         ("This page lists every Data Factory pipeline activity type the local runner knows and every function "
         f"in Microsoft's [pipeline expression reference]({REFERENCE}), with what a local run does with each. "

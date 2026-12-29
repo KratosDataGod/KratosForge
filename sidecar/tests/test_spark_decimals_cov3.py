@@ -1,5 +1,5 @@
 """spark_decimals.py's remaining paths: operands too wide for Spark's rule (DuckDB's type is kept), whole
-numbers past BIGINT, avg with FILTER and OVER, round/ceil/floor places that can't be read, ceil/floor places that don't fit,
+numbers past BIGINT, avg with FILTER (refused over a window, as in Spark), round/ceil/floor places that can't be read, ceil/floor places that don't fit,
 a bare expression as the statement, and pmod/bround CASEs whose ELSE isn't what sql.parse writes."""
 
 from __future__ import annotations
@@ -48,16 +48,41 @@ def test_a_whole_number_literal_past_bigint_keeps_duckdbs_sum(conn):
     assert run(conn, "i + 99999999999999999999")[1] == 100000000000000000006
 
 
-def test_avg_with_filter_and_over_keeps_both_and_gives_sparks_type(conn):
-    kind, value = run(conn, "avg(x) FILTER (WHERE x > 0) OVER ()")
+def test_avg_with_filter_and_over_is_refused_as_in_spark(conn):
+    # Spark stops on a FILTER over a window (WR-1050); sql.parse refuses it before spark_decimals sees it
+    with pytest.raises(ValueError, match=r"^avg\(\) has a FILTER clause over a window"):
+        run(conn, "avg(x) FILTER (WHERE x > 0) OVER ()")
+
+
+def test_avg_with_filter_keeps_it_and_gives_sparks_type(conn):
+    kind, value = run(conn, "avg(x) FILTER (WHERE x > 0)")
     assert kind == "DECIMAL(14,6)" and str(value) == "2.250000"
-    kind, value = run(conn, "avg(y) FILTER (WHERE y > 0) OVER ()")
+    kind, value = run(conn, "avg(y) FILTER (WHERE y > 0)")
     assert kind == "DECIMAL(14,6)" and value is None   # the filter leaves no rows
 
 
+def test_avg_over_a_window_of_a_case_gives_sparks_type(conn):
+    kind, value = run(conn, "avg(CASE WHEN x > 0 THEN x END) OVER ()")
+    assert kind == "DECIMAL(14,6)" and str(value) == "2.250000"
+
+
 def test_places_that_arent_a_literal_number_leave_round_as_it_was(conn):
-    assert unchanged(conn, "round(x, n)")
-    assert unchanged(conn, "round(x, '1')")
+    # sql.parse now folds such places or refuses them (the next test); spark_decimals on its own leaves them
+    for expression in ("round(x, n)", "round(x, '1')"):
+        tree = parse_one(f"SELECT {expression} AS v FROM t", read="spark")
+        assert sql.duckdb_sql(sd.spark_decimal_types(tree.copy(), conn)) == sql.duckdb_sql(tree)
+    assert sd._places(exp.Literal.string("1")) is None
+    assert sd._places(exp.column("n")) is None
+    assert sd._places(None) == 0
+    assert sd._places(exp.Neg(this=exp.Literal.number(2))) == -2
+
+
+def test_places_that_arent_a_literal_number_are_folded_or_refused_before_the_types(conn):
+    # sql.parse folds constant places to a literal ('1' is 1), as Spark does, and refuses a column's, as Spark
+    # stops on it (test_spark_text_of_values.py), so only literal places reach spark_decimals
+    assert "ROUND(X, 1)" in sql.duckdb_sql(sql.parse("SELECT round(x, '1') AS v FROM t")[0]).upper()
+    with pytest.raises(ValueError, match="NON_FOLDABLE_INPUT"):
+        sql.parse("SELECT round(x, n) AS v FROM t")
     assert sd._places(exp.Literal.string("1")) is None
     assert sd._places(exp.column("n")) is None
     assert sd._places(None) == 0

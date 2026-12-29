@@ -155,7 +155,7 @@ def test_a_number_column_in_a_text_function_is_its_text(engine, table):
 
 @pytest.mark.parametrize("sql, name", [("SELECT CONCAT('a')", "CONCAT"), ("SELECT CONCAT_WS(',', 'a')", "CONCAT_WS")])
 def test_concat_of_one_value_stops(engine, sql, name):
-    with pytest.raises(ValueError, match=f"Msg 189, Level 16: The {name.lower()} function requires"):
+    with pytest.raises(ValueError, match=f"Msg 189, Level 15: The {name.lower()} function requires"):
         engine.execute(sql, dialect="tsql")
 
 

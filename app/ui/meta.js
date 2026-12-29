@@ -768,8 +768,13 @@ function showRunResults(results, decision) {
     r.maintenance === "queued" ? h("span", { class: "pill-s info", title: "Fabric's table maintenance job: OPTIMIZE with V-Order, then VACUUM" }, "Optimize queued") : null,
     r.maintenance === "Failed" ? h("span", { class: "pill-s wrn", title: r.maintenance_message }, "Optimize not started") : null,
     r.maintenance === "skipped" ? h("span", { class: "pill-s wrn", title: r.maintenance_message }, "Not optimized (capacity warning)") : null,
+    r.maintenance === "not_started" ? h("span", { class: "pill-s neu", title: r.maintenance_message }, "Optimize skipped") : null,
+    r.lineage === "sent" ? h("span", { class: "pill-s info", title: r.lineage_message }, "Lineage sent") : null,
+    r.lineage === "not sent" ? h("span", { class: "pill-s wrn", title: r.lineage_message }, "Lineage not sent") : null,
     r.run_id && r.status !== "needs_decision" ? btn("Details", null, () => showRun(r.run_id), "tool link small") : null));
   const actions = [btn("Close", null, closeDialog, decision ? "tool outline" : "tool primary")];
+  // WR-695: a project names the catalog address, but this PC sends to a host only once the person says yes.
+  if (previewShown()) [...new Set(results.map((r) => r.lineage_host).filter(Boolean))].forEach((host) => actions.unshift(btn(`Allow ${host}`, null, () => allowLineageHost(host), "tool outline")));
   let body = h("div", { class: "scroll" }, rows);
   if (decision) {
     const opts = decision.options;
@@ -787,6 +792,14 @@ function showRunResults(results, decision) {
   }
   const ok = results.filter((r) => r.status === "ok").length;
   showDialog(decision ? "One table needs a decision" : `${ok} of ${results.length} succeeded`, body, actions);
+}
+
+async function allowLineageHost(host) {
+  if (!(await confirmDialog(`Send lineage to ${host}?`,
+    "From now on, each run on this PC sends this host the run's lineage: table and column names, where each table is kept, the tables it read and its derive expressions. No rows or files are sent. The address comes from this project's environments.toml. Allow it only if you trust this host.",
+    "Allow"))) return;
+  const res = await metaCall("meta_allow_lineage_host", { host }, "Host not allowed");
+  if (res) toast(`Runs on this PC now send lineage to ${res.host}. Run again to send this run's lineage.`);
 }
 
 async function showRun(runId, env = state.meta.env) {
@@ -1517,17 +1530,23 @@ async function renderHealthTab(body) {
     toast(hl.local ? "Compacting on this PC..." : "Starting Fabric's table maintenance...");
     const res = await metaCall("meta_optimize", { env: m.env, entities, risk_ids: riskIds || null }, "Optimize failed");
     if (!res) return;
-    const warned = res.filter((r) => r.status === "Failed" && r.warning);
+    // WR-957: a table nothing was started on (another run has it, or its capacity stopped it) is Skipped, which
+    // is neither done nor failed, so it doesn't turn the toast red.
+    const warned = res.filter((r) => r.warning);
     const failed = res.filter((r) => r.status === "Failed" && !r.warning);
-    const queued = res.length - warned.length - failed.length;
+    const skipped = res.filter((r) => r.status === "Skipped" && !r.warning);
+    const queued = res.length - warned.length - failed.length - skipped.length;
     const jobs = `${queued} maintenance job${queued === 1 ? "" : "s"}`;
-    if (hl.local) toast(failed.length ? `${failed.length} of ${res.length} didn't start: ${failed[0].message}` : `Compacted ${res.length} table${res.length === 1 ? "" : "s"}`, failed.length > 0);
+    const tables = (n) => `${n} table${n === 1 ? "" : "s"}`;
+    const skippedText = skipped.length ? `${skipped.length} skipped: ${skipped[0].message}` : "";
+    if (failed.length && (hl.local || !warned.length)) toast(`${failed.length} of ${res.length} didn't start: ${failed[0].message}`, true);
+    else if (hl.local) toast(queued || !skipped.length ? `Compacted ${tables(queued)}${skipped.length ? `, ${skippedText}` : ""}` : `Skipped ${tables(skipped.length)}: ${skipped[0].message}`);
     else if (warned.length) {
       const parts = [queued ? `Queued ${jobs} in Fabric.` : "", maintainWarnedText(check, warned.length),
-        failed.length ? `${failed.length} didn't start: ${failed[0].message}` : ""];
+        failed.length ? `${failed.length} didn't start: ${failed[0].message}` : skipped.length ? `${skippedText}` : ""];
       toast(parts.filter(Boolean).join(" "), failed.length > 0);
     }
-    else toast(failed.length ? `${failed.length} of ${res.length} didn't start: ${failed[0].message}` : `Queued ${jobs} in Fabric`, failed.length > 0);
+    else toast(queued || !skipped.length ? `Queued ${jobs} in Fabric${skipped.length ? `, ${skippedText}` : ""}` : `Skipped ${tables(skipped.length)}: ${skipped[0].message}`);
     renderHealthTab(body);
   };
   // A capacity Warning asks first, as X-ray does (Chris, 2026-11-18); Blocked, Pass and Unknown start as before.
@@ -1627,9 +1646,9 @@ async function renderModelTab(body) {
     }
     if (res.confirm) {  // the model exists: nothing is written until the user says to replace it
       const c = res.confirm;
-      if (await confirmDialog(`Replace ${c.name}?`,
-        `${c.name} already exists in ${c.workspace_name || plan.workspace_name || "the workspace"}. Its definition will be replaced by this layer's tables and relationships; measures, tables and relationships added to it in Fabric are lost.`,
-        `Replace ${c.name}`, { danger: true })) build(true);
+      if (await confirmDialog(`Update ${c.name}?`,
+        `${c.name} already exists in ${c.workspace_name || plan.workspace_name || "the workspace"}. The tables, columns, measures and relationships KratosForge made are rebuilt from this layer, so changes made to them in Fabric are replaced. Measures, tables, relationships and roles added in Fabric are kept. If any can't be kept, nothing is written and you'll see which.`,
+        `Update ${c.name}`, { danger: true })) build(true);
       return;
     }
     toast(`${res.created ? "Created" : "Updated"} ${res.name}`);
@@ -1638,6 +1657,7 @@ async function renderModelTab(body) {
       res.skipped.length ? ` Not written yet, so left out: ${res.skipped.join(", ")}.` : "",
       res.columns_left_out?.length ? ` Direct Lake can't read these column types, so they were left out: ${res.columns_left_out.map((c) => `${c.table}.${c.column} (${c.type})`).join(", ")}.` : "",
       res.relationships_left_out?.length ? ` Relationships left out because their column isn't in the model: ${res.relationships_left_out.join(", ")}.` : "",
+      res.kept_from_fabric?.length ? ` Kept from Fabric: ${res.kept_from_fabric.join(", ")}.` : "",
       res.endpoint_refreshed ? "" : " The SQL endpoint refresh didn't run; if a table is missing, refresh the lakehouse in Fabric and build again.",
       res.url ? btn("Open in Fabric", "open", () => openInFabric(res.url), "tool link small") : null));
     forgeEvent("model.built", result.firstChild);  // Forge Spark once Fabric has the model (motion.js)
@@ -2500,7 +2520,7 @@ function svBody(st, plan, folders, reload) {
         h("ul", { class: "sv-list" },
           h("li", {}, "To create the folder and upload or save files, Write on the lakehouse. ", svLearn(SV_LEARN.createAccess, "Learn", "Learn: permissions to create and upload")),
           h("li", {}, "To publish, Write on the lakehouse and the Contributor role or higher on the workspace. ", svLearn(SV_LEARN.publishAccess, "Learn", "Learn: permissions to publish")))),
-      h("div", {}, h("h3", { class: "sv-h" }, "Before you publish (Preview)"),
+      h("div", {}, h("h3", { class: "sv-h" }, "Before you publish"),
         h("ul", { class: "sv-list" },
           h("li", {}, "Semantic views are in Preview in Fabric."),
           h("li", {}, "A workspace connected to Git, deployment pipelines or Power Platform solutions, or with workspace-level private links, can't publish a view."),

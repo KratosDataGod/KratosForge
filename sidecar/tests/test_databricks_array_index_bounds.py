@@ -11,6 +11,7 @@ import pytest
 
 from fabric_desktop.engines import local_sql
 from fabric_desktop.engines.contract import CellRequest, SessionConfig
+from tests.cpu_time import gc_paused
 
 TABLE = ("CREATE TABLE q (a ARRAY<INT>, n INT, z INT, aa ARRAY<ARRAY<INT>>, am ARRAY<MAP<INT, STRING>>, "
          "m MAP<INT, STRING>); INSERT INTO q VALUES (array(7, 8), -1, 0, array(array(1, 2), array(3, 4)), "
@@ -82,6 +83,7 @@ def test_databricks_stops_on_an_index_out_of_range(databricks, code, index, size
     ("SELECT am[z + 1][-1], am[1][n], m[-1], m[n] FROM q", [["q", "q", "minus", "minus"]]),  # a map's key stays a key
     ("SELECT a[NULL], CAST(NULL AS ARRAY<INT>)[0], CAST(NULL AS ARRAY<INT>)[n] FROM q", [[None, None, None]]),
     ("SELECT element_at(a, -1), element_at(a, n), get(a, -1), get(a, 5) FROM q", [[8, 8, None, None]]),
+    ("SELECT get(a, 2), get(a, z + 2), get(a, n), get(a, z + 1) FROM q", [[None, None, None, 8]]),  # just past the end
     ("SELECT transform(a, (x, i) -> a[i]) FROM q", [["[7, 8]"]]),
     ("SELECT transform(aa, x -> x[z + 1]) FROM q", [["[2, 4]"]]),
     # a lambda variable that shadows another of the same name: each is typed from its own array
@@ -106,10 +108,13 @@ def test_a_deep_index_chain_stays_linear(databricks):
         value = "aa"
         for _ in range(depth):
             value = f"array({value})"
-        start = time.thread_time()
-        got = databricks(f"SELECT {value}{'[z]' * depth}[z][z + 1] FROM q")
-        assert got == [[2]], got
-        return time.thread_time() - start
+        with gc_paused():  # tests/cpu_time.py: a collection isn't this work's time
+            start = time.thread_time()
+            got = databricks(f"SELECT {value}{'[z]' * depth}[z][z + 1] FROM q")
+            assert got == [[2]], got
+            return time.thread_time() - start
     took(2)
-    small, large = took(4), took(12)
+    # the best of three each: one slow read on a loaded CI runner failed a single run (RM, #3865's compat job: 1.79 s
+    # against 6 x 0.06 s). The 0.05 s floor stays, so a quadratic read (9 times) still fails
+    small, large = min(took(4) for _ in range(3)), min(took(12) for _ in range(3))
     assert large < max(small, 0.05) * 6  # 3 times as deep: well under the 9 times a quadratic read would take

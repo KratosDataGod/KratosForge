@@ -17,6 +17,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
+from .auth import FABRIC_SCOPES
 from .fabric_api import FabricClient
 from .redact import describe, one_line, secrets
 
@@ -125,7 +126,8 @@ class FabricPipelineRunsMixin:
         ({"pending": True} meanwhile).
 
         Workspaces: ``workspace_ids`` when given, else the ones Schedules lists (pinned, environments,
-        notebooks), or every one with ``all_workspaces``. Reads only: no job starts."""
+        notebooks), or every one with ``all_workspaces``. Reads only: no job starts, and no sign-in: signed
+        out, the answer says ``signed_out`` and no scan starts."""
         scope = {"all_workspaces": bool(all_workspaces), "workspace_ids": sorted(set(workspace_ids or []))}
         with self._fabric_pipeline_runs_lock:
             cached = self._fabric_pipeline_runs
@@ -134,10 +136,14 @@ class FabricPipelineRunsMixin:
                 if cached and cached.get("pending") and same:
                     return dict(cached)  # a scan for this scope is already going
                 try:
-                    token = self.auth.fabric_token()  # type: ignore[attr-defined]  # here: MSAL isn't thread-safe
+                    # Only a saved sign-in: Monitor opens with this, and a sign-in window opened here would
+                    # hold this lock, and every engine call behind it, until it was finished or timed out.
+                    token = self.auth.silent_token(FABRIC_SCOPES)  # type: ignore[attr-defined]  # here: MSAL isn't thread-safe
                 except Exception as exc:  # noqa: BLE001 - the list shows the error instead of runs
                     self._fabric_pipeline_runs = {"pending": False, "runs": [], "scope": scope, "error": describe(exc)}
                 else:
+                    if not token:  # signed out: Monitor asks the person to sign in; nothing is kept
+                        return {"pending": False, "runs": [], "scope": scope, "signed_out": True}
                     self._fabric_pipeline_runs = {"pending": True, "runs": [], "scope": scope}
                     threading.Thread(target=self._scan_fabric_pipeline_runs, args=(token, scope), daemon=True).start()
             return dict(self._fabric_pipeline_runs or {})
@@ -182,7 +188,13 @@ class FabricPipelineRunsMixin:
         if missed:
             _log.warning("Fabric pipeline runs: %d reads failed; the first was %s", len(missed), missed[0])
         rows.sort(key=lambda r: str(r.get("started") or ""), reverse=True)
-        self._set_pipeline_runs({"pending": False, "runs": rows[:MAX_RUNS], "scope": scope,
+        # Runs not ended yet are all kept (one not started has no start time and sorts last); the cap
+        # drops the oldest ended runs. The list stays newest first, and can pass MAX_RUNS only by the runs
+        # not ended yet (bounded by what Fabric returns: RUNS_PER_PIPELINE per item).
+        going = sum(1 for r in rows if r["state"] in ("pending", "running"))
+        kept = {id(r) for r in [r for r in rows if r["state"] not in ("pending", "running")][:max(0, MAX_RUNS - going)]}
+        rows = [r for r in rows if r["state"] in ("pending", "running") or id(r) in kept]
+        self._set_pipeline_runs({"pending": False, "runs": rows, "scope": scope,
                                  "workspaces": len(workspaces), "items": len(found),
                                  "pipelines": sum(p["type"] == "DataPipeline" for p in found), "missed": len(missed),
                                  "scanned": _iso(_now())})

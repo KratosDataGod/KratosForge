@@ -34,9 +34,9 @@ test("Home holds one row: the moved buttons sit under Check, Share and Schedule"
     .map((b) => b.textContent.trim()));
   for (const moved of ["Save a copy", "Versions", "Validate"]) assert.ok(!ribbon.includes(moved), `${moved} is still on Home`);
   // Side by side is only on the TPC-H benchmark notebooks (PB-076); this one checks with Validate and Prove.
-  assert.deepStrictEqual(await items("Check"), ["ValidatePreview", "ProvePreview"]);
-  assert.deepStrictEqual(await items("Share"), ["Save a copy", "Versions", "ExportPreview", "Open as reportPreview"]);
-  assert.deepStrictEqual(await items("Schedule"), ["SchedulePreview", "Recent runsPreview"]);
+  assert.deepStrictEqual(await items("Check"), ["Validate", "Prove"]);
+  assert.deepStrictEqual(await items("Share"), ["Save a copy", "Versions", "Export", "Open as report"]);
+  assert.deepStrictEqual(await items("Schedule"), ["Schedule", "Recent runs"]);
   if (SHOTS) {
     await page().getByRole("button", { name: "Check", exact: true }).click();
     await page().screenshot({ path: path.join(SHOTS, "notebook-ribbon-check.png") });

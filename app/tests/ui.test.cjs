@@ -1382,7 +1382,7 @@ function replayHelpers() {
   const src = fs.readFileSync(path.join(ui, "replay.js"), "utf8");
   const code = src.slice(0, src.indexOf("// ---------- the button and the dialog ----------"));
   const ctx = {};
-  vm.runInNewContext(`${code}; Object.assign(this, { replayCells, replayInputLines, replayEnvironmentLine });`, ctx);
+  vm.runInNewContext(`${code}; Object.assign(this, { replayCells, replayInputLines, replayEnvironmentLine, replaySetupError });`, ctx);
   return ctx;
 }
 
@@ -1409,6 +1409,32 @@ test("the replay dialog lists inputs and the environment plainly", () => {
   assert.strictEqual(replayEnvironmentLine({ python: "3.11.9", packages: { polars: "1.9.0" },
     kernel: { process: true, limits: { cell_seconds: 3600, memory_bytes: null } } }),
   "Python 3.11.9, polars 1.9.0, kernel in its own process, 60 min cell limit");
+});
+
+test("signed out, Home's summary line doesn't ask to sign in again under the status strip (WR-1184)", () => {
+  const app = fs.readFileSync(path.join(ui, "app.js"), "utf8");
+  const fn = app.match(/state\.homeSummary = \(\) => \{[\s\S]*?\n    \};/)[0];
+  assert.match(fn, /!state\.user \? \(ready \? "Notebooks run on this PC either way" : "Fabric isn't checked until you sign in"\)/);
+  assert.doesNotMatch(fn, /Sign in so/);
+  assert.match(fn, /\.filter\(Boolean\)\.join\(" · "\) \+ "\."/);
+  assert.match(app, /ready \? null : signInCallout\(\)/);
+});
+
+test("Save replay bundle isn't offered when a cell couldn't run for a setup reason (WR-1185)", () => {
+  const { replaySetupError } = replayHelpers();
+  const err = (ename, evalue = "") => ({ outputs: [{ type: "text", text: "partial" }, { type: "error", ename, evalue }] });
+  for (const cell of [err("RuntimeError", "No lakehouse is attached. Use Add data items to attach one."),
+    err("Kernel error", "The engine stopped answering"), err("KernelStopped", "Stopped. The engine was ended."),
+    err("SignInRequired", "expired"), err("RuntimeError", "Sign in first: tokens come from your Fabric sign-in."),
+    err("RuntimeError", "KratosForge isn't signed in to Fabric, or the sign-in has expired."), err("RunsInFabric", "x")]) {
+    assert.strictEqual(replaySetupError(cell), true, cell.outputs[1].evalue || cell.outputs[1].ename);
+  }
+  // The cell's own code failing, or hitting a Settings limit, still offers it.
+  for (const cell of [err("ZeroDivisionError", "division by zero"), err("AnalysisException", "Table not found: dbo.x"),
+    err("KernelStopped", "Stopped: this cell used more than the memory limit set in Settings."), err("TimeLimit", "Stopped"), { outputs: [] }, {}]) {
+    assert.strictEqual(replaySetupError(cell), false, JSON.stringify(cell));
+  }
+  assert.match(fs.readFileSync(path.join(ui, "replay.js"), "utf8"), /nbWhere\(nb\)\.fabric \|\| replaySetupError\(cell\)\) return null/);
 });
 
 test("Save replay bundle is a Preview feature, offered only under a cell that failed on this PC", () => {
@@ -1772,24 +1798,28 @@ test("with platform keys, no Keys button makes a project key table", () => {
   assert.deepStrictEqual([platform.label, local.label, ...opened], ["Use a key table", "New key table", "use", "new"]);
 });
 
-test("promote, sync keys, the variable library and quarantine replay carry the Preview tag", () => {
+test("promote, sync keys, the variable library and quarantine replay stay visible, with no Preview tag (WR-1375)", () => {
   const read = (f) => fs.readFileSync(path.join(ui, f), "utf8");
   const features = read("features.js");
   for (const [id, file] of [["promote", "meta.js"], ["syncKeys", "meta.js"], ["varlib", "estate.js"], ["quarantineReplay", "dataops.js"]]) {
     assert.match(features, new RegExp(`\\n  ${id}: "`), `${id} is in PREVIEW_FEATURES`);
     assert.ok(read(file).includes(`previewMarked("${id}", `), `${file} tags ${id}`);
   }
-  // A marked step stays, and keeps its tag, when someone hides preview features.
+  // A marked step stays, with no tag, whether or not the organization's policy turns the listed features off.
   const ctx = { PREVIEW_FEATURES: { promote: "Promote" }, shown: true, previewTag: () => "tag" };
   vm.runInNewContext(`const previewShown = () => this.shown; ${features.match(/function previewMarked\([\s\S]*?\n}\n/)[0]}; this.previewMarked = previewMarked;`, ctx);
   const node = () => { const n = { kids: [], append: (x) => n.kids.push(x) }; return n; };
-  assert.deepStrictEqual(ctx.previewMarked("promote", node()).kids, ["tag"]);
+  const shown = node();
+  assert.strictEqual(ctx.previewMarked("promote", shown), shown);
+  assert.deepStrictEqual(shown.kids, []);
   ctx.shown = false;
-  assert.deepStrictEqual(ctx.previewMarked("promote", node()).kids, ["tag"]);
+  const off = node();
+  assert.strictEqual(ctx.previewMarked("promote", off), off, "policy off still shows a core step");
+  assert.deepStrictEqual(off.kids, []);
   // and Settings names them as staying
   const always = JSON.parse(features.match(/const PREVIEW_ALWAYS_SHOWN = (\[[^\]]*\])/)[1].replace(/'/g, '"'));
   assert.deepStrictEqual(always, ["promote", "syncKeys", "varlib", "quarantineReplay", "risk", "vscode", "createWorkspace"]);
-  assert.ok(read("settings.js").includes("PREVIEW_ALWAYS_SHOWN"), "Settings explains the steps that stay");
+  assert.ok(read("settings.js").includes("PREVIEW_ALWAYS_SHOWN"), "Settings leaves the steps that stay out of what policy turns off");
 });
 
 // QA review of #173: only a cancelled sign-in is silent; an error with no message still says something.
@@ -3807,8 +3837,8 @@ test("the documentation's Preview list matches PREVIEW_FEATURES", () => {
   const ids = entries.map(([id]) => id);
   assert.deepStrictEqual(ids.filter((id, i) => ids.indexOf(id) !== i), [], "an id listed twice keeps only its last name");
   const readme = fs.readFileSync(path.join(__dirname, "..", "..", "docs", "README.md"), "utf8");
-  const table = readme.split("| Preview feature | Where |")[1];
-  assert.ok(table, "docs/README.md has the Preview feature table");
+  const table = readme.split("| Not yet tried on a live tenant | Where |")[1];
+  assert.ok(table, "docs/README.md has the table of features not yet tried on a live tenant");
   const rows = [];
   for (const line of table.split("\n").slice(2)) {
     if (!line.startsWith("|")) break;
@@ -4643,7 +4673,7 @@ test("Profile opens from the account menu and the command bar, and Validate pass
   assert.match(p, /const RECORDING_ON = "Recording is on: [^"]*Turn it off in Profile > Settings\."/);
   assert.match(p, /a\.first\) \? ` \$\{RECORDING_ON\}`/, "the first achievement toast doesn't say recording is on");
   const s = fs.readFileSync(path.join(ui, "settings.js"), "utf8");
-  assert.match(s, /previewShown\(\) \? \{ label: "Profile \(Preview\)"/);
+  assert.match(s, /previewShown\(\) \? \{ label: "Profile", /);
   assert.match(s, /showMenu\(anchor, items\.filter\(Boolean\)\)/);
   const v = fs.readFileSync(path.join(ui, "validate.js"), "utf8");
   assert.match(v, /toast\(`\$\{nb\.name\}: \$\{r\.summary \|\| r\.state\}`, r\.state === "failed"\);\n  profileEarned\(r\.earned\);/);
@@ -6669,6 +6699,7 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
     "Keep the engine in a folder only administrators can write": ["docs/enterprise-install.md", /a setting in the policy file, not a screen/],
     "Notebook templates for Silver and Gold": ["docs/notebook-templates.md", /There is no page in the app to pick a template/],
     "Check a bundle on this PC": ["docs/engines.md", /a command, with no screen in the app yet/],
+    "Project checks in your CI pipeline": ["docs/ci.md", /a command for your pipeline, with no screen in the app/],
     "Continuous access evaluation": ["docs/permissions.md", /part of sign-in rather than a screen/],
   };
   const idOf = new Map(Object.entries(BY_ID).flatMap(([id, names]) => names.map((n) => [n, id])));
@@ -7019,6 +7050,10 @@ test("the diagram's SVG escapes names and has nothing the engine's export refuse
 // exactly one place: FABRIC_WRITES, with the Preview tag on the step that makes the call or the
 // docs/live-testing.md check that has run it on a tenant; FABRIC_READS, with why it changes nothing in Fabric;
 // or NOT_YET, the known untested writes that still need a tag or a live run. A new method fails until listed.
+// Since WR-1375 (2026-12-28) previewTag() draws nothing and nothing shows a Preview tag: the calls stay in the code
+// as markers of what hasn't run on a live tenant, and preview()/previewMarked() with PREVIEW_FEATURES still let an
+// organization's policy (show_preview false) turn those features off. This test keeps every Fabric write at such a
+// marker or gate until docs/live-testing.md records a live run.
 // A UI call whose name looks like a Fabric write (FABRIC_WRITE_NAME) must be listed too, matrix or not.
 const FABRIC_WRITES = {
   // [file that calls it, Preview tag id ("page": the file is a Preview page with its heading tagged) or null,
@@ -7111,7 +7146,7 @@ const FABRIC_WRITES = {
   platform_join: ["mesh.js", "page", null, "platform.js"], // Join existing, on Platform > Settings
   platform_keys_join: ["mesh.js", "page", null, "platform.js"],
   platform_import_fabric_domains: ["mesh.js", "page", null, "platform.js"], // Import from Fabric, on Platform > Domains
-  platform_create_domain: ["mesh.js", null, null, "mesh.js: Also create it in Fabric (Preview)"],
+  platform_create_domain: ["mesh.js", null, null, "mesh.js: Also create it in Fabric"],
   mesh_publish: ["mesh.js", "mesh", null, 'meta.js: ["products", "Data products", "mesh"]'], // a Preview tab
   meta_build_model: ["meta.js", "model", null, 'meta.js: ["model", "Semantic model", "model"]'],
   meta_optimize: ["meta.js", "health", null, 'meta.js: ["health", "Table health", "health"]'],
@@ -7765,4 +7800,22 @@ test("a pop-out window never answers the main window's close", () => {
   assert.match(src, /if \(!POP_OUT && listenForClose\) listenForClose\("app-closing", readyToClose\);/);
   const academy = fs.readFileSync(path.join(ui, "academy-assessments.js"), "utf8");
   assert.match(academy, /beforeClose\.push\(assessPauseOnClose\)/, "a running exam is paused on close too");
+});
+
+// WR-1011: a schedule on this PC that didn't run at its latest due time says Missed, and why, in place of its last result.
+test("a PC schedule that missed its due time shows a Missed pill that says why and what to do", () => {
+  const s = fs.readFileSync(path.join(ui, "schedules.js"), "utf8");
+  const ctx = { h: (tag, attrs, ...kids) => ({ tag, attrs, kids: kids.flat(), text: kids.flat().map((k) => (typeof k === "string" ? k : k.text)).join("") }),
+    dateTimeText: (iso) => `at:${iso}` };
+  vm.runInNewContext(`${s.match(/function pcMissedPill\([\s\S]*?\n}\n/)[0]}; this.f = pcMissedPill;`, ctx);
+  const pill = ctx.f({ due: "2026-12-19T06:00:00", since: null });
+  assert.strictEqual(pill.kids[0], "Missed");  // what's shown
+  assert.strictEqual(pill.attrs.class, "pill-s warn");  // the tone Queue gives an agent's missed schedule
+  assert.strictEqual(pill.attrs.title, "Didn't run at at:2026-12-19T06:00:00. PC schedules run only while this PC is on and you're signed in. Check both, then select Run now if you need this run.");
+  assert.strictEqual(pill.attrs["aria-label"], undefined);  // not allowed on a span with no role (ARIA 1.2)
+  assert.deepStrictEqual([pill.kids[1].attrs.class, pill.kids[1].text], ["sr-only", `. ${pill.attrs.title}`]);
+  assert.strictEqual(pill.text, `Missed. ${pill.attrs.title}`);  // keyboard, touch and screen reader users get the reason too
+  assert.match(s, /h\("td", \{\}, s\.missed \? pcMissedPill\(s\.missed\) : scheduleRunPill\(s\.last\), /);
+  assert.match(s, /btn\("Run now", "play", async \(\) => \{\n\s+if \(await attempt\(\(\) => rpc\("run_pc_schedule_now"/);  // the button the text names
+  assert.match(fs.readFileSync(path.join(ui, "queue.js"), "utf8"), /missed: \["warn", "Missed"\]/);
 });

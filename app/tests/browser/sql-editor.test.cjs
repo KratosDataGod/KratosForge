@@ -498,7 +498,7 @@ test("T-SQL is formatted but not run on this PC, and the dialect is kept with th
 
 test("Messages, Chart, Plan, Profile and History carry the Preview tag on a lakehouse page and go when preview features are hidden", { skip }, async () => {
   const views = () => page().locator('.sql-views[aria-label="Result views"] [role=tab]').allTextContents();
-  assert.deepStrictEqual(await views(), ["Results", "MessagesPreview", "ChartPreview", "PlanPreview", "ProfilePreview", "HistoryPreview"]);
+  assert.deepStrictEqual(await views(), ["Results", "Messages", "Chart", "Plan", "Profile", "History"]);
   await page().evaluate(() => { state.settings = { ...state.settings, show_preview: { value: false } }; sqlPage.redraw(); });
   assert.deepStrictEqual(await views(), ["Results"]);
   await page().evaluate(() => { state.settings.show_preview = { value: true }; sqlPage.redraw(); });

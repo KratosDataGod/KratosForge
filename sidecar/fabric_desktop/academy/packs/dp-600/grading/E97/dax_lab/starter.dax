@@ -1,0 +1,10 @@
+DEFINE
+    MEASURE Sales[Rank] = // rank among all products, ties skip
+    MEASURE Sales[Dense rank] = // ties don't skip
+EVALUATE
+SUMMARIZECOLUMNS (
+    'Product'[Product],
+    TREATAS ( { 2025 }, 'Date'[Year] ),
+    "Sales", [Sales Amount], "Rank", [Rank], "Dense", [Dense rank]
+)
+ORDER BY [Sales] DESC, 'Product'[Product]

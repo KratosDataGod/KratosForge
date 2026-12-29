@@ -1,0 +1,39 @@
+table Product
+	lineageTag: t-product
+
+	column ProductKey
+		dataType: int64
+		isKey
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [ProductKey]
+		lineageTag: c-product-productkey
+
+	column Product
+		dataType: string
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Product]
+		lineageTag: c-product-product
+
+	column Category
+		dataType: string
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Category]
+		lineageTag: c-product-category
+
+	partition Product = calculated
+		mode: import
+		source = ```
+				DATATABLE(
+					"ProductKey", INTEGER, "Product", STRING, "Category", STRING,
+					{
+					{1, "Trail Pack", "Bags"},
+					{2, "Day Pack", "Bags"},
+					{3, "Rain Shell", "Jackets"},
+					{4, "Fleece", "Jackets"},
+					{5, "Headlamp", "Gear"}
+					}
+				)
+				```

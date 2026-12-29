@@ -1,0 +1,39 @@
+table Inventory
+	lineageTag: t-inventory
+
+	column SnapshotDate
+		dataType: dateTime
+		formatString: yyyy-mm-dd
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [SnapshotDate]
+		lineageTag: c-inventory-snapshotdate
+
+	column ProductKey
+		dataType: int64
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [ProductKey]
+		lineageTag: c-inventory-productkey
+
+	column OnHand
+		dataType: int64
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [OnHand]
+		lineageTag: c-inventory-onhand
+
+	partition Inventory = calculated
+		mode: import
+		source = ```
+				DATATABLE(
+					"SnapshotDate", DATETIME, "ProductKey", INTEGER, "OnHand", INTEGER,
+					{
+					{"2025-01-31", 1, 40},
+					{"2025-02-28", 1, 35},
+					{"2025-03-31", 1, 50},
+					{"2025-01-31", 3, 20},
+					{"2025-02-28", 3, 25}
+					}
+				)
+				```

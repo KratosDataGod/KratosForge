@@ -19,7 +19,9 @@ Keys:
     client_id        the Microsoft Entra app (client) ID the app signs in with; only for an
                      organization that wants its own app registration
     channel          "stable" (default) or "preview": which release the app updates to
-    show_preview     true to show features still in preview (default true)
+    show_preview     false turns off the features that were in Preview until 2026-12-28 (default true).
+                     Nothing is in Preview since WR-1375: Settings no longer offers it, and the app puts a
+                     person's own false back to true, so in practice only the organization's policy sets it
     forge_animations  the first motion switch, kept so older settings and policy files still work:
                      false means motion_level 0 unless motion_level itself is set
     motion_level     experience mode (docs/forge-animations.md): 0 Professional, 1 Subtle (functional
@@ -31,8 +33,8 @@ Keys:
     ui_explanations  "on_request" (default): each page's How this works panel and its one-line
                      explanation open from the title bar's info button; "beside": they show on the
                      page (Settings > Appearance > Layout)
-    ui_preview_marks  "tags" (default): Preview features carry a Preview tag; "dots": a small dot,
-                     with the tag kept on page titles
+    ui_preview_marks  "tags" (default) or "dots": how Preview features were marked. Nothing is in
+                     Preview since WR-1375, so Settings no longer shows it and it changes nothing
     ui_density       "comfortable" (default) or "compact": spacing in tables, lists and toolbars
     ui_skin          the platform skin's id (skins.py): "kratosforge" (default) or another built-in or
                      saved skin. A skin is appearance and page arrangement only
@@ -964,15 +966,19 @@ def load() -> dict[str, Any]:
     """Each setting's value and where it came from: policy, environment, user, built_in or default."""
     policy, error = read_policy()
     user = _read(user_path())
+    unknown = group_policy_unknown()
     out: dict[str, Any] = {}
     for key, default in DEFAULTS.items():
         if _restricted(key, policy, error):
             out[key] = {"value": RESTRICTED[key], "source": "policy"}
             continue
         candidates = [("policy", policy.get(key))]
-        if key in ENV_VARS:
+        # What Group Policy says about a LOOSENING setting is unknown: neither the environment nor the person's
+        # own value takes its place, as the policy file's doesn't (_policy_sources), so it takes its default.
+        held = bool(unknown) and key in LOOSENING and _unknown(key, unknown)
+        if key in ENV_VARS and not held:
             candidates.append(("environment", os.environ.get(ENV_VARS[key])))
-        if key in USER_KEYS:
+        if key in USER_KEYS and not held:
             candidates.append(("user", user.get(key)))
         if key == "client_id":
             candidates.append(("built_in", built_in_client_id()))
@@ -1012,9 +1018,14 @@ def save(changes: dict[str, Any]) -> dict[str, Any]:
             raise ValueError(f"{key} is not a setting you can change")
         if unknown and _unknown(key, unknown) and not (key in RESTRICTED and new == RESTRICTED[key]):
             # What Group Policy says about it is unknown: it stays as it is, unless it's made stricter.
-            raise ValueError(f"Group Policy on this PC couldn't be read, and it may set {key}, so {key} can only be made "
-                             "stricter until Group Policy can be read. Try again later. If it doesn't clear, ask IT to "
-                             "check that this PC can read the Group Policy key.")
+            from .registry_policy import ALL
+            if ALL in unknown:
+                raise ValueError(f"Group Policy on this PC couldn't be read, and it may set {key}, so {key} can only be "
+                                 "made stricter until Group Policy can be read. Try again later. If it doesn't clear, "
+                                 "ask IT to check that this PC can read the Group Policy key.")
+            raise ValueError(f"Group Policy on this PC sets {key}, but KratosForge can't read or use its value, so {key} "
+                             + ("can only be made stricter" if key in RESTRICTED else "can't be changed here")
+                             + f" until IT fixes it. Ask IT to check {key} in Group Policy.")
         if current[key]["source"] == "policy":
             raise ValueError(f"Your organization sets {key}, so it can't be changed here. {ask_it(key)}")
         if current[key]["source"] == "environment":

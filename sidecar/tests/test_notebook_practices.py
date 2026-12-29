@@ -186,3 +186,19 @@ def test_rules_list_and_bad_input():
     assert all(r["kind"] == "notebook" and r["severity"] in np_.SEVERITIES for r in listed)
     with pytest.raises(ValueError):
         np_.check("rows = df.collect()")  # type: ignore[arg-type]
+
+
+def test_sql_top_level_flattening_keeps_its_meaning():
+    assert np_._top_level("SELECT a, f(b) FROM (SELECT x FROM (t)) t") == "SELECT a, f\x01 FROM \x01 t"
+    assert np_._top_level("(a(b)") == "(a\x01"           # an unclosed "(" stays; the part inside still goes
+    assert np_._top_level("a)b(c)") == "a)b\x01"         # a ")" with no "(" stays
+    assert np_._top_level("(a))(b)") == "\x01)\x01"
+    assert np_._top_level("no parens") == "no parens"
+
+
+def test_sql_top_level_flattening_is_one_pass_over_deep_nesting():
+    # Deep nesting is flattened in one pass: work grows with the text's length, not with length times depth.
+    n = 100_000
+    sql = "SELECT count" + "(" * n + "1" + ")" * n + " FROM t"
+    assert np_._top_level(sql) == "SELECT count\x01 FROM t"
+    assert np_._sql_aggregated(sql)

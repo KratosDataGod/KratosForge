@@ -76,10 +76,10 @@ before(async () => {
 
 after(async () => { await app?.close(); });
 
-test("Workspaces > Power BI lists only reports, paginated reports and dashboards, with Preview", { skip }, async () => {
+test("Workspaces > Power BI lists only reports, paginated reports and dashboards, with no Preview tag", { skip }, async () => {
   await page().evaluate(() => go("workspaces"));
   const tab = page().getByRole("tab", { name: /Power BI/ });
-  assert.match(await tab.textContent(), /Preview/);
+  assert.doesNotMatch(await tab.textContent(), /Preview/);
   await tab.click();
   await page().locator(".pbi-list").getByText("Executive overview").waitFor();
   const names = await page().locator(".pbi-list tbody tr td:nth-child(2)").allTextContents();
@@ -208,11 +208,23 @@ test("a report in Your workspaces opens in Embed Studio by its name or its butto
   assert.strictEqual(await page().evaluate(() => pbiStudio.item.workspace_name), "Sales Analytics [Prod]");
 });
 
-test("with preview features hidden, there's no Power BI tab", { skip }, async () => {
+test("a saved choice to hide preview features is put back once, so the Power BI tab shows (WR-1375)", { skip }, async () => {
   settings.show_preview = { value: false, source: "user" };
   await page().evaluate(() => loadSettings().then(() => go("workspaces")));
   await page().getByRole("tab", { name: "Your workspaces" }).waitFor();
+  assert.deepStrictEqual(settings.show_preview, { value: true, source: "user" }, "the old Settings switch's false is saved as true");
+  assert.strictEqual(await page().getByRole("tab", { name: /Power BI/ }).count(), 1);
+  settings.show_preview = { value: true, source: "default" };
+  await page().evaluate(() => loadSettings());
+  assert.deepStrictEqual(app.errors, []);
+});
+
+test("with preview features turned off by the organization's policy, there's no Power BI tab", { skip }, async () => {
+  settings.show_preview = { value: false, source: "policy" };
+  await page().evaluate(() => loadSettings().then(() => go("workspaces")));
+  await page().getByRole("tab", { name: "Your workspaces" }).waitFor();
   assert.strictEqual(await page().getByRole("tab", { name: /Power BI/ }).count(), 0);
+  assert.deepStrictEqual(settings.show_preview, { value: false, source: "policy" }, "a policy value is never saved over");
   settings.show_preview = { value: true, source: "default" };
   await page().evaluate(() => loadSettings());
   assert.deepStrictEqual(app.errors, []);

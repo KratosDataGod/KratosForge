@@ -86,7 +86,7 @@ DATABRICKS_CONNECT = EngineDescriptor(
                   "A cluster on Databricks Runtime 16 or later, and CAN ATTACH TO on it",
                   "databricks-connect for that runtime, installed by KratosForge into its own folder",
                   "A sign-in: the Databricks CLI (databricks auth login) or a service principal's secret reference"),
-    limitations=("Preview: tested against fakes, not yet against a live workspace.",
+    limitations=("Tested against fakes, not yet against a live workspace.",
                  "Connecting to a terminated cluster starts it; a running cluster bills DBUs.",
                  "Spark Connect: no RDDs, SparkContext or sc; DataFrame and SQL APIs work.",
                  "Results show the first rows only; counting them all would run another Spark job.",

@@ -117,8 +117,8 @@ test("Refresh reads again; a role that sees none and a failed read say so", { sk
   assert.match(await page().locator(".sf-compute .sf-status").textContent(), /Snowflake refused the sign-in\./);
 });
 
-test("with Preview hidden, there's no Compute view", { skip }, async () => {
-  await page().evaluate(() => { state.settings = { ...state.settings, show_preview: { value: false } }; go("snowflake_compute"); });
+test("with preview features turned off by policy, there's no Compute view", { skip }, async () => {
+  await page().evaluate(() => { state.settings = { ...state.settings, show_preview: { value: false, source: "policy" } }; go("snowflake_compute"); });
   await page().waitForFunction(() => state.view !== "snowflake_compute");
   assert.strictEqual(await page().getByRole("tablist", { name: "Snowflake views" }).count(), 0);
   await page().evaluate(() => { state.settings = { ...state.settings, show_preview: { value: true } }; });

@@ -1,0 +1,11 @@
+DEFINE
+    MEASURE Sales[Prev month] = // OFFSET
+    MEASURE Sales[Last 3 months] = // WINDOW
+    MEASURE Sales[First month] = // INDEX
+EVALUATE
+SUMMARIZECOLUMNS (
+    'Date'[YearMonth],
+    TREATAS ( { "2025-01", "2025-02", "2025-03", "2025-04", "2025-05", "2025-06" }, 'Date'[YearMonth] ),
+    "Sales", [Sales Amount], "Prev", [Prev month], "Last 3", [Last 3 months], "First", [First month]
+)
+ORDER BY 'Date'[YearMonth]

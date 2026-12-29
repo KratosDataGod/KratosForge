@@ -686,7 +686,7 @@ says so and points to Settings > Connections.
 - **Not confirmed yet.** The screens are tested against fakes of the engine calls, which are tested
   against a fake of the SQL API, not a live account.
 
-### Snowflake compute (Preview)
+### Snowflake compute
 
 **Workspaces > Snowflake > Compute**, beside Objects, lists the warehouses the connection's role can see
 (`engines/snowflake_compute.py`, read by the `snowflake_warehouses` call). It uses the same Connection

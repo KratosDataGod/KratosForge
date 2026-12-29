@@ -8,7 +8,7 @@ from fabric_desktop import app_settings, registry_policy
 from fabric_desktop.meta import lineage_push
 from tests.test_lineage_push import URL, Catalog, run, set_url, svc, this_pc  # noqa: F401  # fixtures
 
-SAID = ("Group Policy's lineage hosts couldn't be read just now, so nothing was sent to lineage.example. "
+SAID = ("Group Policy's lineage hosts can't be read or used just now, so nothing was sent to lineage.example. "
         "The next run tries again. If this keeps happening, ask IT to check the KratosForge policy on this PC.")
 
 

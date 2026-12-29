@@ -209,7 +209,7 @@ def _send(project: Any, env: str, store: Any, results: list[dict[str, Any]], htt
         return _refuse(finished, OFF_BY_POLICY)
     if agent_hosts is not None:
         if _hosts_unknown():  # IT's list may be fixed but can't be read: an agent sends nowhere (WR-454)
-            return _refuse(finished, f"Group Policy's lineage hosts couldn't be read just now, so nothing was sent to "
+            return _refuse(finished, f"Group Policy's lineage hosts can't be read or used just now, so nothing was sent to "
                                      f"{host}. The next run tries again. If this keeps happening, ask IT to check "
                                      "the KratosForge policy on this PC.")
         if _hosts_set_by_it() and host not in pc_hosts():  # IT's list binds agents too (WR-451)
@@ -219,7 +219,7 @@ def _send(project: Any, env: str, store: Any, results: list[dict[str, Any]], htt
         if host not in {str(h).strip().rstrip(".").lower() for h in agent_hosts}:
             return _refuse(finished, f"{host} isn't in agent.lineage_hosts in agent.toml, so nothing was sent. Add it there to send lineage to it.")
     elif _hosts_unknown():  # IT's list may be fixed but is unknown: no Allow, which save() would refuse (WR-1012, WR-456)
-        return _refuse(finished, f"Group Policy's lineage hosts couldn't be read just now, so nothing was sent to "
+        return _refuse(finished, f"Group Policy's lineage hosts can't be read or used just now, so nothing was sent to "
                                  f"{host}. The next run tries again. If this keeps happening, ask IT to check the KratosForge "
                                  "policy on this PC.")
     elif host not in pc_hosts():

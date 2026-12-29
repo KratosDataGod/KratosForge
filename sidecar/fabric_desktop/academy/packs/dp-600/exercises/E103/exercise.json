@@ -1,0 +1,51 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "knowledge_only",
+  "adapter": "quiz",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "mode": "guided",
+  "engine_label": "Knowledge check: you predict DAX results; nothing runs on this PC",
+  "prerequisites": [],
+  "id": "E103",
+  "title": "Rolling three-month average with DATESINPERIOD",
+  "objectives": [
+    "3.1.4"
+  ],
+  "objective_text": "Build a rolling window with DATESINPERIOD and predict it, including months whose window reaches before the first sale.",
+  "scenario": "Harbor Outfitters' sales jump around month to month, so planners want a smoothed line: the average of the last three months, ending with the month on each row.",
+  "minutes": 25,
+  "verifies": [
+    "KNOWLEDGE ONLY: you can predict a rolling three-month total and average built with DATESINPERIOD."
+  ],
+  "does_not_verify": [
+    "That your own DAX runs and returns these rows: nothing runs here. A graded lab in Power BI Desktop's engine (dax_lab) comes later."
+  ],
+  "expected": {
+    "description": "All 3 questions answered correctly."
+  },
+  "validation": [
+    {
+      "kind": "quiz_score",
+      "pass": "All right.",
+      "fail": "Not all right yet: work through the lesson's rows again and try again."
+    }
+  ],
+  "hints": [
+    "Which three months end at April?",
+    "Which months does January's window cover?",
+    "What's the last date on a month row?"
+  ],
+  "explanation": "DATESINPERIOD gives the dates in a window ending at the row's last date; CALCULATE applies it, and dividing by 3 gives the rolling average, counting months with no sales as zero.",
+  "remediation": [
+    "https://learn.microsoft.com/dax/datesinperiod-function-dax",
+    "https://learn.microsoft.com/power-bi/transform-model/desktop-date-tables"
+  ],
+  "reset": "Reset clears your answers.",
+  "review_notes": [
+    "Expected values were worked out by hand from the seeded rows (WR-891 generator, private Python oracle); none was recorded from Power BI Desktop yet. dax_lab (WR-890) re-checks grading/E103/dax_lab/expected.json against the engine before the lab goes live."
+  ]
+}

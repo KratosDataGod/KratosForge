@@ -1,0 +1,19 @@
+{
+  "note": "Worked out by hand from the seeded rows; to be confirmed in Power BI Desktop (dax_lab, WR-890).",
+  "ordered": true,
+  "tolerance": 1e-06,
+  "columns": [
+    "[Summed]",
+    "[LASTDATE]",
+    "[Last count]",
+    "[By product]"
+  ],
+  "rows": [
+    [
+      170,
+      50,
+      50,
+      75
+    ]
+  ]
+}

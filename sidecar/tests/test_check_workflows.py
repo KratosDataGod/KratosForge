@@ -180,6 +180,14 @@ def test_a_self_hosted_choice_without_a_top_level_same_repository_check_is_refus
     for guard in ("true", f"github.event_name == 'pull_request' || {_SAME}", f"(true && {_SAME}) || true"):
         got = check.problems(_write(tmp_path, _job(guard)))
         assert len(got) == 1 and "without the same-repository check" in got[0], guard
+    # The check listed as a term but not depended on: && binds tighter than ||, so a top-level ||
+    # anywhere in the condition ("true || x && guard" is "true || (x && guard)") is refused.
+    for cond in (f"true || github.ref == 'refs/heads/main' && ({_SAME})", f"({_SAME}) && true || true"):
+        text = GOOD.replace("    runs-on: ubuntu-24.04\n", _CHOICE.replace(
+            "vars.KF_SELF_HOSTED == 'true'\n          && (github.event_name != 'push' || github.ref == 'refs/heads/main')\n"
+            "          && (GUARD)", cond))
+        got = check.problems(_write(tmp_path, text))
+        assert len(got) == 1 and "without the same-repository check" in got[0], cond
     # A pull_request_target workflow never gets one, guard or not: it runs with secrets and a write token.
     target = _job(_SAME).replace("  push:\n", "  pull_request_target:\n")
     assert any("without the same-repository check" in p for p in check.problems(_write(tmp_path, target)))

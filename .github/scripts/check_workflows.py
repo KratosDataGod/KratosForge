@@ -51,8 +51,8 @@ _SAME_REPO = "github.event.pull_request.head.repo.full_name == github.repository
 _GUARDS = {_SAME_REPO, f"github.event_name != 'pull_request' || {_SAME_REPO}"}
 
 
-def _terms(cond: str) -> list[str]:
-    """The top-level && terms of an expression, each without its outer brackets and spacing."""
+def _split(cond: str, op: str) -> list[str]:
+    """The parts of an expression between top-level ``op`` (outside brackets and quotes)."""
     out, depth, quote, start = [], 0, False, 0
     for i, ch in enumerate(cond):
         if ch == "'":
@@ -61,11 +61,21 @@ def _terms(cond: str) -> list[str]:
             depth += 1
         elif not quote and ch == ")":
             depth -= 1
-        elif not quote and depth == 0 and cond.startswith("&&", i):
+        elif not quote and depth == 0 and cond.startswith(op, i):
             out.append(cond[start:i])
-            start = i + 2
+            start = i + len(op)
     out.append(cond[start:])
-    return [_unwrap(term) for term in out]
+    return out
+
+
+def _terms(cond: str) -> list[str]:
+    """The top-level && terms of an expression, each without its outer brackets and spacing.
+
+    Empty when the expression has a top-level ||: && binds tighter, so "a || b && guard" is
+    "a || (b && guard)" and holds without the guard. Such a condition has no terms to trust."""
+    if len(_split(cond, "||")) > 1:
+        return []
+    return [_unwrap(term) for term in _split(cond, "&&")]
 
 
 def _unwrap(term: str) -> str:

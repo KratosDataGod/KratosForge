@@ -437,7 +437,7 @@ class ScheduleMixin:
             row |= {"ended": _now(), "seconds": 0, "status": "skipped", "message": refusal}
             schedules.log_run(row)
             return row
-        self.pinned_account = s.get("account") or NO_ACCOUNT  # type: ignore[attr-defined]  # this run's tokens: that account's only
+        self.pinned_account = s.get("account") or NO_ACCOUNT  # this run's tokens: that account's only
         params = {"schedule_id": schedule_id, "trigger": trigger, "target": s["target"]}
         prod = audit.fails_closed("run_schedule", {"target": s["target"]})  # before the lock: nothing can leave it held
         lock = self._lock(schedule_id, {"started": row["started"], "trigger": trigger})

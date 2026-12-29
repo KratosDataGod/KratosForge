@@ -166,7 +166,7 @@ class Service(NotebookBatchMixin, TrustMixin, AccessCacheMixin, LocalWritesMixin
         self.root = root or data_dir()
         self._auth: Authenticator | None = None
         self._auth_lock = threading.Lock()
-        self._auth_failed: tuple[BaseException, tuple[str, str, bool], float] | None = None  # see auth
+        self._auth_failed: tuple[BaseException, tuple[str, str, bool, str], float] | None = None  # see auth
         self._auth_building: tuple[tuple[str, str, bool, str], Future] | None = None  # (app ID, organization, continuous access, account)
         self.pinned_account = ""  # a scheduled run's: the account its schedule was made under, never the chosen one
         self.sessions = KernelSessions(self._new_kernel, lambda: bool(app_settings.value("kernel_process")),

@@ -633,7 +633,7 @@ class Authenticator:
 
     def saved_accounts(self) -> list[dict[str, str]]:
         """Every account in the saved sign-in, for the account menu: its id, username and own organization."""
-        out = []
+        out: list[dict[str, str]] = []
         for a in self.app.get_accounts():
             home = a.get("home_account_id") or ""
             if home and all(home != o["id"] for o in out):

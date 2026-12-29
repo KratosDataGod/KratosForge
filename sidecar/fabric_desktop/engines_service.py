@@ -406,7 +406,7 @@ class EnginesMixin:
         return redact.walk(page | {"ok": True})
 
     def snowflake_warehouses(self, connection: str) -> dict[str, Any]:
-        """Workspaces > Snowflake > Compute (Preview): the warehouses the connection's role sees, from SHOW
+        """Workspaces > Snowflake > Compute: the warehouses the connection's role sees, from SHOW
         WAREHOUSES as that role, with no warehouse: nothing resumes and no warehouse credits are used.
         Read only: nothing here starts, stops or changes a warehouse."""
         from .engines import snowflake_auth, snowflake_compute, snowflake_remote

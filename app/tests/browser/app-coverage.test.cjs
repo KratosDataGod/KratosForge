@@ -17,7 +17,7 @@ const page = () => app.page;
 const ME = "chris@contoso.com";
 const copy = (x) => JSON.parse(JSON.stringify(x));
 
-const WORKSPACES = [{ id: "w1", displayName: "Sales" }, { id: "w2", displayName: "Ops" }];
+const WORKSPACES = [{ id: "w1", displayName: "Sales", capacityId: "c1" }, { id: "w2", displayName: "Ops", capacityId: "c1" }];  // on a capacity, so New lakehouse can pick them
 // service.catalog: lakehouses across every workspace, with this PC's favorites.
 const CATALOG = {
   workspaces: WORKSPACES,

@@ -135,6 +135,32 @@ def test_the_invalid_name_step_sends_no_request(tmp_path, monkeypatch):
     assert calls == [] and step.startswith("Refused:")
 
 
+def test_each_step_is_named_as_it_starts_so_a_run_that_stops_says_where(tmp_path):
+    said, seen = [], []
+
+    class Watched(Credential):
+        def warehouse_token(self):
+            seen.append(said[-1])  # named before it ran, not after
+            return super().warehouse_token()
+    test = smoke(tmp_path, credential=Watched())
+    test.progress = said.append
+    result = test.run()
+    assert seen == ["Flow 2: Token for Azure SQL (warehouse queries)..."]
+    assert said[:3] == ["Flow 1: The engine and its data libraries load...",
+                        "Flow 2: Sign-in uses Microsoft's Fabric CLI client, not an own app registration...",
+                        "Flow 2: Token for the Fabric API..."]
+    assert len(said) == len([s for s in result["steps"] if not s["id"].startswith("live.")])
+    assert not any(TOKEN in line for line in said)
+
+
+def test_progress_that_cant_be_shown_never_stops_the_run(tmp_path):
+    def closed(line):
+        raise ValueError("I/O operation on closed file")
+    test = smoke(tmp_path)
+    test.progress = closed
+    assert test.run()["outcome"] == "passed"
+
+
 def test_a_refused_kusto_token_is_recorded_without_failing_sign_in(tmp_path):
     result = smoke(tmp_path, credential=Credential(kusto=False)).run()
     step = next(s for s in result["steps"] if s["id"] == "auth.kusto")

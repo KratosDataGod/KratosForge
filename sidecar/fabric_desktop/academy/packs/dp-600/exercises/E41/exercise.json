@@ -84,7 +84,7 @@
     "Customer 3's city was NULL and is now Chicago; a plain <> misses it, ISNULL on both sides doesn't.",
     "The procedure file starts with CREATE PROCEDURE and lives in dbo/StoredProcedures; it updates from the view, then inserts from it."
   ],
-  "explanation": "The view starts from staging and left-joins the dimension, so a new customer (5) comes through with no match and is labelled insert. Changed rows are found by comparing name and city with ISNULL on both sides, which catches customer 3, whose city was empty. The procedure applies the view: an UPDATE for the changed rows and an INSERT for the new ones, so the pipeline needs one call. Keeping both in their own files, and leaving the tables alone, means the deploy only adds objects.",
+  "explanation": "The view starts from staging and left-joins the dimension, so a new customer (5) comes through with no match and is labeled insert. Changed rows are found by comparing name and city with ISNULL on both sides, which catches customer 3, whose city was empty. The procedure applies the view: an UPDATE for the changed rows and an INSERT for the new ones, so the pipeline needs one call. Keeping both in their own files, and leaving the tables alone, means the deploy only adds objects.",
   "remediation": [
     "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
     "https://learn.microsoft.com/fabric/data-warehouse/source-control",

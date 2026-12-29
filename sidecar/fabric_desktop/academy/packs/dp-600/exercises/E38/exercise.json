@@ -32,7 +32,7 @@
     {
       "kind": "notebook_ran",
       "pass": "Your script ran to the end.",
-      "fail": "Your script stopped with an error; read its output."
+      "fail": "Your script stopped with an error. Read its output."
     },
     {
       "kind": "config_matches",

@@ -257,8 +257,17 @@ def _typed_columns(df: DataFrame, cols: Any, generators: bool = True) -> list[An
             continue
         kind, args = _TYPED[text] if text in _TYPED else ("", ())
         if generators and kind in _GENERATORS:
-            out.extend(_generator_columns(df, kind, args[0]) or [c])
-            continue
+            # The array a generator reads takes its own typed form first: explode(sequence(1, n)) counts down
+            # for a negative n, as sequence(1, n) alone does (WR-1058)
+            a = args[0]
+            for key in found:
+                new = _typed_sql(df, *_TYPED[key]) if key != text else None
+                if new is not None:
+                    a = a.replace(key, new)
+            made_columns = _generator_columns(df, kind, a)
+            if made_columns:
+                out.extend(made_columns)
+                continue
         for key in found:
             new = _typed_sql(df, *_TYPED[key])
             if new is not None:
@@ -688,6 +697,7 @@ def _expr(read: exp.Expression, text: str) -> Column:
     select = spark_sql.spark_legacy_times(spark_sql.spark_fixes(spark_sql.spark_legacy_casts(exp.select(read.copy()))))
     item = cast(exp.Select, select).expressions[0]
     body = item.this if isinstance(item, exp.Alias) else item
+    _typed_sequences(body)
     if isinstance(read, exp.Alias):
         aliased = _sql(spark_sql.duckdb_sql(body)).alias(read.alias)
         aliased._fd_spark, aliased._fd_spark_text = read, text  # type: ignore[attr-defined]  # MISSING_GROUP_BY
@@ -706,6 +716,20 @@ def _expr(read: exp.Expression, text: str) -> Column:
                 return _named(col, literal.this)
             literal.replace(exp.Var(this=literal.this))
     return _named(col, spark_sql.spark_name(shown))
+
+
+def _typed_sequences(body: exp.Expression) -> None:
+    """Each sequence(start, stop[, step]) in an F.expr or selectExpr text, noted as F.sequence notes it, so a
+    select gives it the form its arguments' types call for: generate_series alone counts up only, so
+    sequence(1, a) gave [] for a negative a (WR-1058)."""
+    for node in body.find_all(exp.GenerateSeries):
+        if node.args.get("is_end_exclusive"):
+            continue
+        parts = [node.args[k] for k in ("start", "end", "step") if node.args.get(k) is not None]
+        key = str(duckdb.SQLExpression(spark_sql.duckdb_sql(node)))
+        if len(_TYPED) >= _TYPED_KEPT:
+            _TYPED.pop(next(iter(_TYPED)))
+        _TYPED[key] = ("sequence", tuple(f"({spark_sql.duckdb_sql(p)})" for p in parts))
 
 
 def to_date(col: Any, format: str | None = None) -> Column:  # noqa: A002 - PySpark's name

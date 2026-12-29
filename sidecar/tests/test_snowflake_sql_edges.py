@@ -14,7 +14,7 @@ from fabric_desktop import snowflake_sql as s
     ("SELECT TO_VARCHAR(d, 'YYYY-MM-DD hello') FROM t", "Date or time format"),
     ("SELECT WIDTH_BUCKET(x, 0, 10) FROM t", "WIDTH_BUCKET takes a value, min_value, max_value and num_buckets"),
     ("SELECT TO_OBJECT(a, b) FROM t", "TO_OBJECT takes one value"),
-    ("SELECT * FROM TABLE(FLATTEN(input => x, mode => 'ARRAY'))", "FLATTEN's MODE argument has no DuckDB equivalent"),
+    ("SELECT * FROM TABLE(FLATTEN(input => x, mode => 'LIST'))", "FLATTEN with this MODE"),
 ])
 def test_refused_snowflake_sql_says_why(code, says):
     t = s.translate(code)

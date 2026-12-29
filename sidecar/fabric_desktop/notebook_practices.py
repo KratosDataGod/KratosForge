@@ -341,13 +341,22 @@ _GROWING = {"join", "crossJoin", "union", "unionAll", "unionByName", "explode", 
 
 
 def _top_level(sql: str) -> str:
-    """``sql`` with each parenthesised part, innermost first, replaced by \\x01:
-    SELECT a, f(b) FROM (SELECT ...) t -> SELECT a, f\\x01 FROM \\x01 t."""
-    while True:
-        flat = re.sub(r"\([^()]*\)", "\x01", sql)
-        if flat == sql:
-            return flat
-        sql = flat
+    """``sql`` with each parenthesised part replaced by \\x01:
+    SELECT a, f(b) FROM (SELECT ...) t -> SELECT a, f\\x01 FROM \\x01 t.
+    One pass over the text, so deep nesting costs no more than its length. A ``(`` that is never closed
+    stays, and a closed part inside it is still replaced; a ``)`` with no ``(`` stays."""
+    out: list[str] = []
+    opened: list[int] = []  # where each still-open "(" sits in out
+    for ch in sql:
+        if ch == "(":
+            opened.append(len(out))
+            out.append(ch)
+        elif ch == ")" and opened:
+            del out[opened.pop():]
+            out.append("\x01")
+        else:
+            out.append(ch)
+    return "".join(out)
 
 
 def _sql_aggregated(sql: str) -> bool:

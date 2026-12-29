@@ -108,32 +108,32 @@ on quality.
 | [FEAT-NB-04](#feat-nb-04) | Spark DataFrame API on this PC | Partially Implemented | Partially Verified | Notebook cells | Close the gaps the supported-API table in notebook-spark-on-this-pc.md lists; a Prove run of a MERGE, UPDATE and DELETE notebook is still to do (PB-015). |
 | [FEAT-NB-05](#feat-nb-05) | notebookutils and mssparkutils on this PC | Partially Implemented | Partially Verified | Notebook cells | Blocked only by a live tenant run (WR-502, 2026-11-09): the Preview rows on a tenant. |
 | [FEAT-NB-07](#feat-nb-07) | Where a notebook can run (compute check) | Implemented | Partially Verified | Notebook ribbon > Runs on | AST analyzer with an Unknown outcome (PB-014). |
-| [FEAT-PRV-04](#feat-prv-04) | Environment profile | Partially Implemented | Partially Verified | Prove > Packages only (Preview) | Package source is decided (IT wheel folder, then PyPI if policy allows; #1765). Next: Fabric Environment items and drift shown before a run (PB-016). |
+| [FEAT-PRV-04](#feat-prv-04) | Environment profile | Partially Implemented | Partially Verified | Prove > Packages only | Package source is decided (IT wheel folder, then PyPI if policy allows; #1765). Next: Fabric Environment items and drift shown before a run (PB-016). |
 | [FEAT-META-02](#feat-meta-02) | Metadata runs on this PC | Implemented | Partially Verified | Data mesh > Entities > Run | Keep; add late-arriving rows and source deletes (FD-117). |
 | [FEAT-META-14](#feat-meta-14) | Environments: Tables in and Runs on | Implemented | Partially Verified | Data mesh > Deploy > Environments | Blocked only by a live tenant run (WR-502, 2026-11-09): the runner notebook on a tenant (PB-002). |
-| [FEAT-LDE-01](#feat-lde-01) | Local data projects | Implemented but Not Exposed | Partially Verified | None yet (engine calls only) (Preview) | local_query, local_explain, Delta writes and transformation steps are checked like a managed local run; screens still wait on the mockup. |
-| [FEAT-NB-21](#feat-nb-21) | Notebook environments | Implemented | Partially Verified | Notebook status bar > Environment (Preview) | Blocked only by a live tenant run (WR-502, 2026-11-10): run on a tenant before the Preview tag comes off. #421 and #539 claimed no backlog item, so no implementation review is owed. |
-| [FEAT-NB-22](#feat-nb-22) | Notebook sessions | Implemented | Partially Verified | Notebook status bar > Sessions (Preview) | Blocked only by a live tenant run (WR-502, 2026-11-10): run on a tenant before the Preview tag comes off. #561 claimed no backlog item, so no implementation review is owed. |
+| [FEAT-LDE-01](#feat-lde-01) | Local data projects | Implemented but Not Exposed | Partially Verified | None yet (engine calls only) | local_query, local_explain, Delta writes and transformation steps are checked like a managed local run; screens still wait on the mockup. |
+| [FEAT-NB-21](#feat-nb-21) | Notebook environments | Implemented | Partially Verified | Notebook status bar > Environment | Blocked only by a live tenant run (WR-502, 2026-11-10): run on a tenant before the Preview tag comes off. #421 and #539 claimed no backlog item, so no implementation review is owed. |
+| [FEAT-NB-22](#feat-nb-22) | Notebook sessions | Implemented | Partially Verified | Notebook status bar > Sessions | Blocked only by a live tenant run (WR-502, 2026-11-10): run on a tenant before the Preview tag comes off. #561 claimed no backlog item, so no implementation review is owed. |
 | [FEAT-NB-26](#feat-nb-26) | Databricks notebooks on this PC | Implemented | Partially Verified | Notebook cells | Implementation review of PR #371. |
 
 ### SQL, Python, and Notebook Development
 
 | Id | Feature | Status | Verification | Where people reach it | Next action |
 | --- | --- | --- | --- | --- | --- |
-| [FEAT-FAB-11](#feat-fab-11) | Fabric Warehouse development | Partially Implemented | Partially Verified | Workspaces > warehouse > Warehouse page (Preview) | Blocked only by a live tenant run (WR-502, 2026-11-09): a warehouse query from the app itself on a tenant. The WH-19 Monitoring tab and phases 4-5 are additions that need Chris's go. |
+| [FEAT-FAB-11](#feat-fab-11) | Fabric Warehouse development | Partially Implemented | Partially Verified | Workspaces > warehouse > Warehouse page | Blocked only by a live tenant run (WR-502, 2026-11-09): a warehouse query from the app itself on a tenant. The WH-19 Monitoring tab and phases 4-5 are additions that need Chris's go. |
 | [FEAT-NB-01](#feat-nb-01) | Notebooks on this PC | Implemented | Partially Verified | Create > Notebook, notebook page | The Parameters bar now applies to Fabric and side by side runs (#635), which closes Chris's 2026-10-23 'later' ask. |
 | [FEAT-NB-06](#feat-nb-06) | Run other notebooks and magics | Implemented | Partially Verified | Notebook cells | Implementation review of the magics PRs. |
 | [FEAT-SQL-01](#feat-sql-01) | SQL query page | Implemented | Partially Verified | Workspaces > lakehouse > SQL query | SQL editor rows are tracked by the warehouse program now (WH-08 Messages and Chart merged). |
 | [FEAT-SQL-02](#feat-sql-02) | %%sql cells | Partially Implemented | Partially Verified | Notebook cells | Make a MERGE/UPDATE/DELETE cell end with a visible 'skipped on this PC' status instead of ok (PB-013). |
-| [FEAT-EXT-04](#feat-ext-04) | Debugger for notebooks | Partially Implemented | Partially Verified | Notebook line numbers, Variables pane, View tab (Preview) | Implementation review of PR #387; decide whether pipeline runs need step-through. |
+| [FEAT-EXT-04](#feat-ext-04) | Debugger for notebooks | Partially Implemented | Partially Verified | Notebook line numbers, Variables pane, View tab | Implementation review of PR #387; decide whether pipeline runs need step-through. |
 | [FEAT-SQL-03](#feat-sql-03) | Fabric SQL dialect compatibility analyzer | Implemented | Partially Verified | SQL page | Blocked only by a live tenant run (WR-502, 2026-11-09): its verdicts compared with a Fabric Warehouse run on a tenant (HD-054). |
-| [FEAT-NB-12](#feat-nb-12) | Notebook import and export formats | Implemented | Partially Verified | Home > Import; a notebook's Home tab > Export (Preview) | Blocked only by a live tenant run (WR-502, 2026-11-10): run on a tenant before the Preview tag comes off. #350 claimed no backlog item; the feature's review was done with PB-118 (Accepted). |
+| [FEAT-NB-12](#feat-nb-12) | Notebook import and export formats | Implemented | Partially Verified | Home > Import; a notebook's Home tab > Export | Blocked only by a live tenant run (WR-502, 2026-11-10): run on a tenant before the Preview tag comes off. #350 claimed no backlog item; the feature's review was done with PB-118 (Accepted). |
 | [FEAT-NB-13](#feat-nb-13) | Notebook folders | Implemented | Partially Verified | All notebooks | Implementation review of PR #444. |
 | [FEAT-NB-14](#feat-nb-14) | Notebook version history | Implemented | Partially Verified | Notebook ribbon > Versions | Implementation review of PR #346, #461. |
 | [FEAT-NB-15](#feat-nb-15) | Notebook comments | Implemented | Partially Verified | Notebook cells and the Comments panel | Implementation review of PR #388. |
 | [FEAT-NB-16](#feat-nb-16) | Notebook resources | Implemented | Partially Verified | Notebook > Resources | Implementation review of PR #376. |
-| [FEAT-NB-17](#feat-nb-17) | Notebook files and editing Fabric notebooks on this PC | Implemented | Partially Verified | All notebooks; Workspaces item preview > Edit on this PC (Preview) | Run on a tenant before the Preview tag comes off, and the PB-109 implementation review when that item moves to In review. #320 claimed notebook program ids, not a backlog item. |
-| [FEAT-NB-25](#feat-nb-25) | Rich notebook outputs and charts | Implemented | Partially Verified | Notebook cell output (Preview) | Blocked only by a live tenant run (WR-502, 2026-11-10): run on a tenant before the Preview tag comes off. #385 to #552 claimed no backlog item, so no implementation review is owed. |
+| [FEAT-NB-17](#feat-nb-17) | Notebook files and editing Fabric notebooks on this PC | Implemented | Partially Verified | All notebooks; Workspaces item preview > Edit on this PC | Run on a tenant before the Preview tag comes off, and the PB-109 implementation review when that item moves to In review. #320 claimed notebook program ids, not a backlog item. |
+| [FEAT-NB-25](#feat-nb-25) | Rich notebook outputs and charts | Implemented | Partially Verified | Notebook cell output | Blocked only by a live tenant run (WR-502, 2026-11-10): run on a tenant before the Preview tag comes off. #385 to #552 claimed no backlog item, so no implementation review is owed. |
 
 ### Data Engineering and Transformation
 
@@ -148,17 +148,17 @@ on quality.
 
 | Id | Feature | Status | Verification | Where people reach it | Next action |
 | --- | --- | --- | --- | --- | --- |
-| [FEAT-FAB-08](#feat-fab-08) | Fabric schedules | Implemented | Partially Verified | Notebook ribbon, Monitor > Fabric > Schedules (Preview) | Allow editing a schedule's time; use the quiet token path in all_schedules. |
-| [FEAT-FAB-10](#feat-fab-10) | Data Factory items: pipelines, copy jobs, dataflows and connections | Partially Implemented | Partially Verified | Pipelines page > Open from workspace, Copy jobs, Dataflows and Connections tabs (Preview) | DF-8 deploy through the platform repo needs Chris's go; confirm the copy job and dataflow portal addresses for Open in Fabric. |
-| [FEAT-MESH-03](#feat-mesh-03) | Landing zone and source registry | Partially Implemented | Partially Verified | Platform > Landing zone (Preview) | Landing copy job requests (stage 4.1) and platform-repo landing zones merged; try on a tenant. |
-| [FEAT-ORC-01](#feat-orc-01) | PC schedules | Implemented | Partially Verified | Notebook ribbon, Data mesh, Monitor > KratosForge > Schedules (Preview) | Agent schedules cover Linux; Windows Task Scheduler runs need a Windows check. |
+| [FEAT-FAB-08](#feat-fab-08) | Fabric schedules | Implemented | Partially Verified | Notebook ribbon, Monitor > Fabric > Schedules | Allow editing a schedule's time; use the quiet token path in all_schedules. |
+| [FEAT-FAB-10](#feat-fab-10) | Data Factory items: pipelines, copy jobs, dataflows and connections | Partially Implemented | Partially Verified | Pipelines page > Open from workspace, Copy jobs, Dataflows and Connections tabs | DF-8 deploy through the platform repo needs Chris's go; confirm the copy job and dataflow portal addresses for Open in Fabric. |
+| [FEAT-MESH-03](#feat-mesh-03) | Landing zone and source registry | Partially Implemented | Partially Verified | Platform > Landing zone | Landing copy job requests (stage 4.1) and platform-repo landing zones merged; try on a tenant. |
+| [FEAT-ORC-01](#feat-orc-01) | PC schedules | Implemented | Partially Verified | Notebook ribbon, Data mesh, Monitor > KratosForge > Schedules | Agent schedules cover Linux; Windows Task Scheduler runs need a Windows check. |
 | [FEAT-ORC-02](#feat-orc-02) | Headless agent | Implemented | Partially Verified | CLI and agent.toml (no UI) | Blocked only by a live tenant run (WR-502, 2026-11-09): the headless agent on a tenant. |
-| [FEAT-ORC-04](#feat-orc-04) | Fabric pipeline mailbox | Implemented | Partially Verified | Fabric pipeline notebook + agent (Preview) | Blocked only by a live tenant run (WR-502, 2026-11-09): the mailbox once on a tenant, recording the writer's identity. |
-| [FEAT-ORC-06](#feat-orc-06) | Multiple workers | Partially Implemented | Partially Verified | agent.toml settings; no screen (Preview) | Run the mailbox on a tenant (PB-049), then build the app labels (multi-worker.md step 4). |
+| [FEAT-ORC-04](#feat-orc-04) | Fabric pipeline mailbox | Implemented | Partially Verified | Fabric pipeline notebook + agent | Blocked only by a live tenant run (WR-502, 2026-11-09): the mailbox once on a tenant, recording the writer's identity. |
+| [FEAT-ORC-06](#feat-orc-06) | Multiple workers | Partially Implemented | Partially Verified | agent.toml settings; no screen | Run the mailbox on a tenant (PB-049), then build the app labels (multi-worker.md step 4). |
 | [FEAT-ORC-07](#feat-orc-07) | Fabric pipeline definitions on this PC | Implemented | Partially Verified | fabric-desktop pipeline (CLI) and the external-tool capabilities; no screen | ORCH-002 activity registry, after Chris approves |
-| [FEAT-ORC-08](#feat-orc-08) | Running pipelines on this PC | Implemented | Partially Verified | Create > Pipeline, Pipelines page, Monitor > Runs (Preview) | P6 PC schedules for pipelines merged (#791); P5 Copy data and P7 rerun from failure need Chris's go. |
+| [FEAT-ORC-08](#feat-orc-08) | Running pipelines on this PC | Implemented | Partially Verified | Create > Pipeline, Pipelines page, Monitor > Runs | P6 PC schedules for pipelines merged (#791); P5 Copy data and P7 rerun from failure need Chris's go. |
 | [FEAT-ORC-09](#feat-orc-09) | Pipeline activity compatibility registry | Implemented | Partially Verified | fabric-desktop pipeline (CLI); no screen | Registry v7 on main; review with ORC-08. |
-| [FEAT-ORC-10](#feat-orc-10) | Fabric pipeline runs and activity runs | Implemented | Partially Verified | Monitor > Runs (pipeline, copy job and dataflow runs in Fabric) (Preview) | Run on a tenant before Preview comes off, and #640 and #653 reviewed with PB-107 when that item moves to In review. |
+| [FEAT-ORC-10](#feat-orc-10) | Fabric pipeline runs and activity runs | Implemented | Partially Verified | Monitor > Runs (pipeline, copy job and dataflow runs in Fabric) | Run on a tenant before Preview comes off, and #640 and #653 reviewed with PB-107 when that item moves to In review. |
 
 ### Fabric Integration and Deployment
 
@@ -169,75 +169,75 @@ on quality.
 | [FEAT-FAB-03](#feat-fab-03) | Create lakehouses | Implemented | Partially Verified | Create, Home, workspace page, command bar | Keep. |
 | [FEAT-FAB-05](#feat-fab-05) | Embedded Fabric portal and Monitoring hub | Implemented | Partially Verified | Fabric, Monitor | Check in the Windows app that a look-alike host opens in the browser (PB-008 review). |
 | [FEAT-FAB-06](#feat-fab-06) | Publish notebooks to Fabric | Implemented | Partially Verified | Notebook ribbon > Publish to OneLake | Blocked only by a live tenant run (WR-502, 2026-11-09): publish, and publish after a rename, in the tenant smoke test (PB-002). |
-| [FEAT-FAB-07](#feat-fab-07) | Run in Fabric | Implemented | Partially Verified | Notebook ribbon (Runs on: Fabric) (Preview) | Blocked only by a live tenant run (WR-502, 2026-11-09): Run in Fabric in the tenant smoke test (PB-002). Cancel in Monitor > Runs and the tray (PB-043) is an addition, not a verification gap. |
-| [FEAT-FAB-09](#feat-fab-09) | Fabric Environment items and Spark settings | Partially Implemented | Unverified | Engine and CLI: fabric-desktop env-drift (read only); no screen yet (Preview) | Read on a tenant (PB-002 run); show drift in the run dialog after a UX check; part 2 (pin from an item, attach a notebook) needs Chris's go (PB-016). |
+| [FEAT-FAB-07](#feat-fab-07) | Run in Fabric | Implemented | Partially Verified | Notebook ribbon (Runs on: Fabric) | Blocked only by a live tenant run (WR-502, 2026-11-09): Run in Fabric in the tenant smoke test (PB-002). Cancel in Monitor > Runs and the tray (PB-043) is an addition, not a verification gap. |
+| [FEAT-FAB-09](#feat-fab-09) | Fabric Environment items and Spark settings | Partially Implemented | Unverified | Engine and CLI: fabric-desktop env-drift (read only); no screen yet | Read on a tenant (PB-002 run); show drift in the run dialog after a UX check; part 2 (pin from an item, attach a notebook) needs Chris's go (PB-016). |
 | [FEAT-FAB-12](#feat-fab-12) | Fabric workspace Git integration | Planned | Unverified | None | Owned by the Git-native program (Phase 2). |
 | [FEAT-FAB-13](#feat-fab-13) | Deployment pipelines and item-definition deploy | Planned | Unverified | None | Owned by the Git-native program (Phase 3, FD-120); reuse metadata promote gates. |
 | [FEAT-ONE-01](#feat-one-01) | OneLake catalog | Implemented | Partially Verified | OneLake > Catalog | Unify environment-word lists between Python and JS (catalog-groups.js vs shortcut_center.py). |
 | [FEAT-META-08](#feat-meta-08) | Compare, meaningful diffs and promote impact | Implemented | Partially Verified | Entity > Compare, Deploy > promote impact | Batch the compare for large tables. |
 | [FEAT-META-09](#feat-meta-09) | Promote Dev to Test to Prod | Implemented | Partially Verified | Data mesh > Deploy > Environments | Release rollback (scale plan 5.3) and decision D1 (require a pushed commit for Test/Prod). |
 | [FEAT-META-10](#feat-meta-10) | Release records | Implemented | Partially Verified | Promote card notes | Merge PR #113 (release records read Git through the Git layer); add a release list view. |
-| [FEAT-META-13](#feat-meta-13) | Direct Lake semantic model | Implemented | Partially Verified | Data mesh > Deploy > Semantic model (Preview) | Blocked only by a live tenant run (WR-502, 2026-11-09): the Direct Lake model in the tenant smoke test (PB-002). |
-| [FEAT-NB-23](#feat-nb-23) | Run the last cell on Fabric | Implemented | Partially Verified | Notebook cell ⋯ menu > Run on Fabric (Spark) (Preview) | Blocked only by a live tenant run (WR-502, 2026-11-09): the Fabric step on a tenant before Preview comes off. |
-| [FEAT-META-19](#feat-meta-19) | Semantic models to and from Apache Ossie | Implemented | Partially Verified | Semantic model tab > Apache Ossie card (Preview) | Blocked only by a live tenant run (WR-502, 2026-11-09): a round trip on a real semantic model before Preview comes off. |
-| [FEAT-FAB-14](#feat-fab-14) | App Studio | Implemented | Partially Verified | Create > Applications > App Studio (Preview) | Live publish on kf_tenant_test, then the acceptance card. |
+| [FEAT-META-13](#feat-meta-13) | Direct Lake semantic model | Implemented | Partially Verified | Data mesh > Deploy > Semantic model | Blocked only by a live tenant run (WR-502, 2026-11-09): the Direct Lake model in the tenant smoke test (PB-002). |
+| [FEAT-NB-23](#feat-nb-23) | Run the last cell on Fabric | Implemented | Partially Verified | Notebook cell ⋯ menu > Run on Fabric (Spark) | Blocked only by a live tenant run (WR-502, 2026-11-09): the Fabric step on a tenant before Preview comes off. |
+| [FEAT-META-19](#feat-meta-19) | Semantic models to and from Apache Ossie | Implemented | Partially Verified | Semantic model tab > Apache Ossie card | Blocked only by a live tenant run (WR-502, 2026-11-09): a round trip on a real semantic model before Preview comes off. |
+| [FEAT-FAB-14](#feat-fab-14) | App Studio | Implemented | Partially Verified | Create > Applications > App Studio | Live publish on kf_tenant_test, then the acceptance card. |
 | [FEAT-META-20](#feat-meta-20) | Semantic model analysis | Implemented but Not Exposed | Partially Verified | None (engine only) | Owned by the TMDL thread; a screen needs a mockup and Chris's tap. |
 
 ### Enterprise Shared Services
 
 | Id | Feature | Status | Verification | Where people reach it | Next action |
 | --- | --- | --- | --- | --- | --- |
-| [FEAT-ONE-03](#feat-one-03) | OneLake shortcut command center | Implemented | Partially Verified | OneLake > Shortcuts (Preview) | Blocked only by a live tenant run (WR-502, 2026-11-09): the agent's scheduled shortcut check on a tenant (docs/agent.md, Verify on your tenant step 10; PB-053). |
+| [FEAT-ONE-03](#feat-one-03) | OneLake shortcut command center | Implemented | Partially Verified | OneLake > Shortcuts | Blocked only by a live tenant run (WR-502, 2026-11-09): the agent's scheduled shortcut check on a tenant (docs/agent.md, Verify on your tenant step 10; PB-053). |
 | [FEAT-META-05](#feat-meta-05) | Surrogate keys | Implemented | Partially Verified | Data mesh > Surrogate keys | Merge the batch-limited key reads (PB-068, #847). |
 | [FEAT-META-15](#feat-meta-15) | Variable library and source systems | Implemented | Partially Verified | Data mesh > Source systems | Keep. |
-| [FEAT-MESH-01](#feat-mesh-01) | Central platform | Implemented | Partially Verified | Platform (Preview) | Blocked only by a live tenant run (WR-502, 2026-11-09): setup, the UDF executing_user and T-SQL on a tenant (platform.md lists these unverified). |
-| [FEAT-MESH-02](#feat-mesh-02) | Central business keys | Implemented | Partially Verified | Settings > Platform > Keys (Create, Join existing, Move keys in); Data mesh > Surrogate keys > Move keys; Platform > Business keys (Preview) | Blocked only by a live tenant run (WR-502, 2026-11-09): keys moved into the shared Keys workspace on a tenant (PB-002). azure-setup.md and metadata-guide.md already describe the shared keys database first. |
-| [FEAT-MESH-04](#feat-mesh-04) | Data mesh: domains, products, links, glossary | Implemented | Partially Verified | Data mesh: Home, Domains, Products, Requests and Project tabs (Preview) | Blocked only by a live tenant run (WR-502, 2026-11-09): the endorsement live checks on Chris's tenant run. |
+| [FEAT-MESH-01](#feat-mesh-01) | Central platform | Implemented | Partially Verified | Platform | Blocked only by a live tenant run (WR-502, 2026-11-09): setup, the UDF executing_user and T-SQL on a tenant (platform.md lists these unverified). |
+| [FEAT-MESH-02](#feat-mesh-02) | Central business keys | Implemented | Partially Verified | Settings > Platform > Keys (Create, Join existing, Move keys in); Data mesh > Surrogate keys > Move keys; Platform > Business keys | Blocked only by a live tenant run (WR-502, 2026-11-09): keys moved into the shared Keys workspace on a tenant (PB-002). azure-setup.md and metadata-guide.md already describe the shared keys database first. |
+| [FEAT-MESH-04](#feat-mesh-04) | Data mesh: domains, products, links, glossary | Implemented | Partially Verified | Data mesh: Home, Domains, Products, Requests and Project tabs | Blocked only by a live tenant run (WR-502, 2026-11-09): the endorsement live checks on Chris's tenant run. |
 
 ### Data Governance and Quality
 
 | Id | Feature | Status | Verification | Where people reach it | Next action |
 | --- | --- | --- | --- | --- | --- |
 | [FEAT-ONE-02](#feat-one-02) | Endorsed items scope | Missing | Unverified | OneLake > Catalog (greyed out) | The filter stays off and its reason now says where endorsement shows (#856): the admin tenant scan reads only data products' items (#627, FEAT-MESH-04). Reading it for every catalog item is still missing (PB-083). |
-| [FEAT-ONE-04](#feat-one-04) | OneLake access review and data access roles | Implemented | Partially Verified | OneLake > Access (Preview) | Blocked only by a live tenant run (WR-502, 2026-11-09): access review and data access roles in the tenant smoke test (PB-002). |
-| [FEAT-PRV-02](#feat-prv-02) | Output verification rules | Implemented | Partially Verified | Prove panel (Preview) | Reuse for SQL and metadata compare (one comparison engine). |
+| [FEAT-ONE-04](#feat-one-04) | OneLake access review and data access roles | Implemented | Partially Verified | OneLake > Access | Blocked only by a live tenant run (WR-502, 2026-11-09): access review and data access roles in the tenant smoke test (PB-002). |
+| [FEAT-PRV-02](#feat-prv-02) | Output verification rules | Implemented | Partially Verified | Prove panel | Reuse for SQL and metadata compare (one comparison engine). |
 | [FEAT-META-03](#feat-meta-03) | Checks, quarantine and replay | Implemented | Partially Verified | Entity page > Quarantine | QA-002: replay open and compute change now check the save first (#661). |
 | [FEAT-META-07](#feat-meta-07) | Schema drift review and schema evolution | Implemented | Partially Verified | Entity page > Drift | Cover landing and link sources (inference: not read); widen in place once delta-rs writes typeWidening and Fabric readers are proven on such a table. |
 | [FEAT-META-16](#feat-meta-16) | Profiling and rule suggestions | Implemented | Partially Verified | Entity > Profile | Keep. |
-| [FEAT-META-17](#feat-meta-17) | Column lineage | Implemented | Partially Verified | Entity page > Lineage > Columns (Preview) | Implementation review of PR #124. |
+| [FEAT-META-17](#feat-meta-17) | Column lineage | Implemented | Partially Verified | Entity page > Lineage > Columns | Implementation review of PR #124. |
 | [FEAT-GOV-01](#feat-gov-01) | Freshness promises and Teams alerts | Implemented | Partially Verified | Entity > Freshness, Home | Merge with incidents so a late table posts once (agent.md notes duplicates). |
-| [FEAT-GOV-02](#feat-gov-02) | Project tests gate promote | Implemented | Partially Verified | Data mesh > Quality > Tests (Preview) | Fold into the Git program's validation framework (FD-113). |
-| [FEAT-GOV-03](#feat-gov-03) | Governance exceptions | Implemented | Partially Verified | Data mesh > Quality > Exceptions, Data mesh > Requests, Platform > Govern > Governance (Preview) | Product owner decides whether exceptions.toml joins the request flow or FD-129 is narrowed to policy exceptions (PB-059 review finding 1). |
+| [FEAT-GOV-02](#feat-gov-02) | Project tests gate promote | Implemented | Partially Verified | Data mesh > Quality > Tests | Fold into the Git program's validation framework (FD-113). |
+| [FEAT-GOV-03](#feat-gov-03) | Governance exceptions | Implemented | Partially Verified | Data mesh > Quality > Exceptions, Data mesh > Requests, Platform > Govern > Governance | Product owner decides whether exceptions.toml joins the request flow or FD-129 is narrowed to policy exceptions (PB-059 review finding 1). |
 | [FEAT-GOV-05](#feat-gov-05) | Enterprise governance policy registry and offline validation | Partially Implemented | Partially Verified | None | Block deploy on a Block policy too (promote is gated by GOV-003), and the governance stories that follow it |
 | [FEAT-GOV-06](#feat-gov-06) | Sensitive data classification | Missing | Unverified | None | Owned by the governance foundation thread; complement Fabric's sensitivity labels, don't duplicate them. |
 | [FEAT-GOV-07](#feat-gov-07) | Reliability objectives | Implemented but Not Exposed | Partially Verified | None (agent incidents only) | Show in the workload page with incidents (PB-047). |
 | [FEAT-MESH-05](#feat-mesh-05) | Breaking-change check for data products | Implemented | Partially Verified | Promote card | Versioned contracts (#701): accepted versions and deprecation dates block only readers that need it. |
-| [FEAT-GOV-08](#feat-gov-08) | Governance requests | Implemented | Partially Verified | Data mesh > Requests (Preview) | Governance steps 8 and 12 wait on Chris's two read-only PC checks. |
-| [FEAT-GOV-09](#feat-gov-09) | Best-practice checks and templates | Implemented | Partially Verified | Platform > Governance > Best practices; data product checklist (Preview) | Blocked only by a live tenant run (WR-502, 2026-11-09): a live BPA run and central policies on a tenant. |
+| [FEAT-GOV-08](#feat-gov-08) | Governance requests | Implemented | Partially Verified | Data mesh > Requests | Governance steps 8 and 12 wait on Chris's two read-only PC checks. |
+| [FEAT-GOV-09](#feat-gov-09) | Best-practice checks and templates | Implemented | Partially Verified | Platform > Governance > Best practices; data product checklist | Blocked only by a live tenant run (WR-502, 2026-11-09): a live BPA run and central policies on a tenant. |
 
 ### Developer Experience and Productivity
 
 | Id | Feature | Status | Verification | Where people reach it | Next action |
 | --- | --- | --- | --- | --- | --- |
 | [FEAT-SHL-04](#feat-shl-04) | Left rail, pages and command bar | Implemented | Partially Verified | Rail, Ctrl+K | Keep; add keyboard tests for the command bar. |
-| [FEAT-SHL-05](#feat-shl-05) | Preview tags and hiding Preview features | Implemented | Partially Verified | Settings > Preview features | None for Preview ids: a UI test maps every docs (Preview) heading to an id or to the reason its page gives (PB-078). |
+| [FEAT-SHL-05](#feat-shl-05) | No Preview tags; organization policy can turn off untried features | Implemented | Partially Verified | Settings (a note only when the organization's policy turns features off) | A later clean-up removes the previewTag(), preview() and previewMarked() calls that no longer mark anything. |
 | [FEAT-SHL-06](#feat-shl-06) | Plain-language errors and activity tray | Implemented | Partially Verified | Top bar bell | Feed incidents and agent status into the bell once incident screens exist (PB-047). |
-| [FEAT-FAB-04](#feat-fab-04) | Item preview panel | Implemented | Partially Verified | Workspaces > item (Preview) | None for downloads: a previewed file is removed once read, a download stops at 200 MB, and one left behind goes at the next start (PB-087). |
+| [FEAT-FAB-04](#feat-fab-04) | Item preview panel | Implemented | Partially Verified | Workspaces > item | None for downloads: a previewed file is removed once read, a download stops at 200 MB, and one left behind goes at the next start (PB-087). |
 | [FEAT-NB-08](#feat-nb-08) | Autocomplete and variables pane | Implemented | Partially Verified | Notebook editor, View > Variables | Merge the %%sql column completion PR for PB-027, then verify it on a real lakehouse. |
-| [FEAT-NB-09](#feat-nb-09) | Cell dependencies and stale cells | Implemented | Partially Verified | Notebook View and Run tabs (Preview) | Add UI to declare depends_on (engine reads it, no UI sets it); mark stale on a new Delta version. |
-| [FEAT-NB-10](#feat-nb-10) | New notebook wizard | Implemented | Partially Verified | Create > Notebook from a template (Preview) | Add the entry point from a lakehouse table (plan Stage 3). |
+| [FEAT-NB-09](#feat-nb-09) | Cell dependencies and stale cells | Implemented | Partially Verified | Notebook View and Run tabs | Add UI to declare depends_on (engine reads it, no UI sets it); mark stale on a new Delta version. |
+| [FEAT-NB-10](#feat-nb-10) | New notebook wizard | Implemented | Partially Verified | Create > Notebook from a template | Add the entry point from a lakehouse table (plan Stage 3). |
 | [FEAT-ADM-04](#feat-adm-04) | Ready to work checklist | Implemented | Partially Verified | None | Implementation review of PR #94 |
 | [FEAT-REL-02](#feat-rel-02) | Documentation site | Implemented | Unverified | GitHub Pages | Docs audit about every 50 merged PRs; audit 16 (WR-502, 2026-11-09) covers to #2312. |
-| [FEAT-GIT-01](#feat-git-01) | Source control | Implemented | Partially Verified | Source control (bottom of the rail) (Preview) | Capacity repository drift report against Fabric (#696, Preview); Fabric workspace Git (FEAT-FAB-12) still planned. |
+| [FEAT-GIT-01](#feat-git-01) | Source control | Implemented | Partially Verified | Source control (bottom of the rail) | Capacity repository drift report against Fabric (#696, Preview); Fabric workspace Git (FEAT-FAB-12) still planned. |
 | [FEAT-NB-18](#feat-nb-18) | Notebook cell editing | Implemented | Partially Verified | Notebook editor | Implementation review of PR #338, #347, #383, #390, #473. |
 | [FEAT-NB-19](#feat-nb-19) | Notebook IntelliSense | Implemented | Partially Verified | Notebook code cells | Implementation review of PR #354. |
 | [FEAT-NB-20](#feat-nb-20) | Format code in notebooks | Implemented | Partially Verified | Notebook: Format button on each code cell; Edit and Home tabs > Format notebook; cell ··· menu > Format cell | Implementation review of PR #470, #486, #491. |
-| [FEAT-DEV-01](#feat-dev-01) | Profile | Implemented | Partially Verified | Account menu > Profile (Preview) | Proof Forged from Prove, Journey and Achievements tabs (KF-DX-002); implementation review of #598. |
+| [FEAT-DEV-01](#feat-dev-01) | Profile | Implemented | Partially Verified | Account menu > Profile | Proof Forged from Prove, Journey and Achievements tabs (KF-DX-002); implementation review of #598. |
 | [FEAT-DEV-02](#feat-dev-02) | Motion and effects | Implemented | Partially Verified | Settings > Motion and effects | Draft #449 style guide waits on Chris; keep effects subordinate to work (brief section 8). |
-| [FEAT-DEV-03](#feat-dev-03) | Pop-out windows | Implemented | Partially Verified | Monitor > Pop out (Preview) | Blocked only by a live tenant run (WR-502, 2026-11-10): run on a tenant before the Preview tag comes off. #557 and #558 claimed no backlog item, so no implementation review is owed. |
-| [FEAT-DEV-04](#feat-dev-04) | Learn | Implemented | Partially Verified | Learn (bottom of the left rail) (Preview) | Quality reads PB-119 (Learn v1) for the next acceptance card; GD-07 and GD-09 are not built (PB-122). |
-| [FEAT-DEV-05](#feat-dev-05) | Academy | Implemented | Partially Verified | Academy (bottom of the left rail) (Preview) | The DP-600 Academy program extends it; Fabric-verified checks (ACD-014) and a Kusto emulator need Chris's go. |
-| [FEAT-DEV-06](#feat-dev-06) | Ranks | Implemented | Partially Verified | Profile > Ranks (when progression is on) (Preview) | Mastery lane owns further work; rank art comes from Chris. |
+| [FEAT-DEV-03](#feat-dev-03) | Pop-out windows | Implemented | Partially Verified | Monitor > Pop out | Blocked only by a live tenant run (WR-502, 2026-11-10): run on a tenant before the Preview tag comes off. #557 and #558 claimed no backlog item, so no implementation review is owed. |
+| [FEAT-DEV-04](#feat-dev-04) | Learn | Implemented | Partially Verified | Learn (bottom of the left rail) | Quality reads PB-119 (Learn v1) for the next acceptance card; GD-07 and GD-09 are not built (PB-122). |
+| [FEAT-DEV-05](#feat-dev-05) | Academy | Implemented | Partially Verified | Academy (bottom of the left rail) | The DP-600 Academy program extends it; Fabric-verified checks (ACD-014) and a Kusto emulator need Chris's go. |
+| [FEAT-DEV-06](#feat-dev-06) | Ranks | Implemented | Partially Verified | Profile > Ranks (when progression is on) | Mastery lane owns further work; rank art comes from Chris. |
 
 ### Enterprise Administration and FinOps
 
@@ -246,21 +246,21 @@ on quality.
 | [FEAT-SHL-08](#feat-shl-08) | Settings and the organization policy file | Implemented | Partially Verified | Settings (locked values show 'Set by your organization') | Missing keys through the enterprise program (PB-061); #569 closed the ten audit bugs #411 to #420. |
 | [FEAT-SHL-10](#feat-shl-10) | Report a problem with redaction | Implemented | Partially Verified | Account menu, Settings > Help, command bar | Keep. The user guide says what a report takes out (tenant name, email addresses), which matches the code. |
 | [FEAT-SHL-11](#feat-shl-11) | Support bundle | Implemented | Verified | Settings > Help and about > Save support bundle; CLI fabric-desktop support-bundle | Keep. Settings saves the bundle after showing what it holds (#1679), as FD-138 asks. |
-| [FEAT-PRV-05](#feat-prv-05) | Scorecard and run measurement | Implemented | Partially Verified | Prove > Full scorecard (Preview) | Measure the kernel child process when it is on (FD-119). |
-| [FEAT-META-18](#feat-meta-18) | Estate X-ray and adopt | Implemented | Partially Verified | Home > Estate X-ray (Preview) | Keep. |
-| [FEAT-ORC-05](#feat-orc-05) | Agent status records | Implemented | Partially Verified | Monitor > KratosForge > Operations > Agents (Preview) | Implementation review of PR #133. |
-| [FEAT-OPS-01](#feat-ops-01) | Workload inventory and workload page | Implemented | Partially Verified | Monitor > KratosForge > Operations > Workloads, Home > Your workloads (Preview) | Shared ownership (stage 2B); an 'on agents' view. |
+| [FEAT-PRV-05](#feat-prv-05) | Scorecard and run measurement | Implemented | Partially Verified | Prove > Full scorecard | Measure the kernel child process when it is on (FD-119). |
+| [FEAT-META-18](#feat-meta-18) | Estate X-ray and adopt | Implemented | Partially Verified | Home > Estate X-ray | Keep. |
+| [FEAT-ORC-05](#feat-orc-05) | Agent status records | Implemented | Partially Verified | Monitor > KratosForge > Operations > Agents | Implementation review of PR #133. |
+| [FEAT-OPS-01](#feat-ops-01) | Workload inventory and workload page | Implemented | Partially Verified | Monitor > KratosForge > Operations > Workloads, Home > Your workloads | Shared ownership (stage 2B); an 'on agents' view. |
 | [FEAT-OPS-02](#feat-ops-02) | Incidents | Implemented | Partially Verified | Monitor > KratosForge > Operations > Incidents (Chris used it in unit testing, 2026-10-18) | Simplified incident management (PB-105) builds on these incidents; implementation review of PRs #125 and #127 |
 | [FEAT-OPS-03](#feat-ops-03) | Monitor: runs from every place | Implemented | Partially Verified | Monitor > Runs | Fabric pipeline runs (FEAT-ORC-10) join this list after the Data Factory mockup. |
-| [FEAT-ADM-01](#feat-adm-01) | Cost estimates | Implemented | Partially Verified | Optimize > Cost and savings (Preview) | Calibrate against the Capacity Metrics app and label every number (PB-050) |
-| [FEAT-ADM-06](#feat-adm-06) | Opt-in telemetry | Implemented | Partially Verified | None (Preview) | Implementation review of PR #121; nothing is sent until someone opts in and a connection string exists |
-| [FEAT-ADM-07](#feat-adm-07) | Capacity of each environment | Implemented | Partially Verified | Optimize > Cost and savings; Data mesh > Environments (Preview) | Blocked only by a live tenant run (WR-502, 2026-11-09): a check against a live tenant's capacities (PB-002). |
-| [FEAT-ADM-08](#feat-adm-08) | Risk check before a run | Implemented | Partially Verified | Run in Fabric and Data mesh deploy confirms; Settings (Preview) | Blocked only by a live tenant run (WR-502, 2026-11-09): the risk check on a tenant before the Preview tag comes off. |
-| [FEAT-ADM-09](#feat-adm-09) | Where to run a notebook (placement advice) | Implemented | Partially Verified | MCP and local API tool fabric_desktop_placement_advice (read only); no screen yet (Preview) | Blocked only by a live tenant run (WR-502, 2026-11-10): run on a tenant before the Preview tag comes off. #276's review was done with PB-017 (Accepted). |
-| [FEAT-ADM-10](#feat-adm-10) | Measured usage import | Implemented | Partially Verified | Optimize > Cost and savings (Preview) | Blocked only by a live tenant run (WR-502, 2026-11-10): run on a tenant before the Preview tag comes off. #153's review was done with PB-089 (Accepted). |
-| [FEAT-ADM-11](#feat-adm-11) | Optimize and the central lakehouse | Implemented | Partially Verified | Optimize (Preview) | Blocked only by a live tenant run (WR-502, 2026-11-09): Optimize's central lakehouse set up on a tenant. |
-| [FEAT-ADM-12](#feat-adm-12) | Fabric Excellence Assessment | Implemented | Partially Verified | Optimize > Assessment > Excellence (Preview) | Owned by the FEA thread; a live read on kf_tenant_test needs Chris's go. |
-| [FEAT-ADM-13](#feat-adm-13) | Enterprise Savings Intelligence | Partially Implemented | Partially Verified | Optimize > Cost and savings > Compare platforms (Preview) | Owned by the ESI thread; a ledger view needs a mockup and Chris's tap. |
+| [FEAT-ADM-01](#feat-adm-01) | Cost estimates | Implemented | Partially Verified | Optimize > Cost and savings | Calibrate against the Capacity Metrics app and label every number (PB-050) |
+| [FEAT-ADM-06](#feat-adm-06) | Opt-in telemetry | Implemented | Partially Verified | None | Implementation review of PR #121; nothing is sent until someone opts in and a connection string exists |
+| [FEAT-ADM-07](#feat-adm-07) | Capacity of each environment | Implemented | Partially Verified | Optimize > Cost and savings; Data mesh > Environments | Blocked only by a live tenant run (WR-502, 2026-11-09): a check against a live tenant's capacities (PB-002). |
+| [FEAT-ADM-08](#feat-adm-08) | Risk check before a run | Implemented | Partially Verified | Run in Fabric and Data mesh deploy confirms; Settings | Blocked only by a live tenant run (WR-502, 2026-11-09): the risk check on a tenant before the Preview tag comes off. |
+| [FEAT-ADM-09](#feat-adm-09) | Where to run a notebook (placement advice) | Implemented | Partially Verified | MCP and local API tool fabric_desktop_placement_advice (read only); no screen yet | Blocked only by a live tenant run (WR-502, 2026-11-10): run on a tenant before the Preview tag comes off. #276's review was done with PB-017 (Accepted). |
+| [FEAT-ADM-10](#feat-adm-10) | Measured usage import | Implemented | Partially Verified | Optimize > Cost and savings | Blocked only by a live tenant run (WR-502, 2026-11-10): run on a tenant before the Preview tag comes off. #153's review was done with PB-089 (Accepted). |
+| [FEAT-ADM-11](#feat-adm-11) | Optimize and the central lakehouse | Implemented | Partially Verified | Optimize | Blocked only by a live tenant run (WR-502, 2026-11-09): Optimize's central lakehouse set up on a tenant. |
+| [FEAT-ADM-12](#feat-adm-12) | Fabric Excellence Assessment | Implemented | Partially Verified | Optimize > Assessment > Excellence | Owned by the FEA thread; a live read on kf_tenant_test needs Chris's go. |
+| [FEAT-ADM-13](#feat-adm-13) | Enterprise Savings Intelligence | Partially Implemented | Partially Verified | Optimize > Cost and savings > Compare platforms | Owned by the ESI thread; a ledger view needs a mockup and Chris's tap. |
 
 ### Extensibility, APIs, CLI, and MCP
 
@@ -269,8 +269,8 @@ on quality.
 | [FEAT-EXT-01](#feat-ext-01) | Command-line interface | Implemented | Verified | Terminal | Add backup/restore (PR #91) and an mcp command (PR-AI-002). |
 | [FEAT-EXT-02](#feat-ext-02) | MCP server and local API for external AI tools | Implemented | Partially Verified | None | Finish the client checklist on Windows with a Fabric sign-in for each named AI tool (PB-096); HD-006 and HD-014 harden approvals and workspace limits |
 | [FEAT-EXT-03](#feat-ext-03) | Extensions | Planned | Unverified | None | Owned by the Git-native program (FD-132..135). |
-| [FEAT-EXT-05](#feat-ext-05) | Engines and connection profiles | Implemented | Partially Verified | Notebook > engine picker (Preview); Settings > Connection profiles (Preview) | Screens after a mockup; never install databricks-connect into the engine (ADR-004). |
-| [FEAT-EXT-06](#feat-ext-06) | VS Code integration | Implemented | Partially Verified | Notebook Home > Open in VS Code; Settings > Integrations (Preview) | Phase 2b (KratosForge · This PC in VS Code's kernel picker) merged; Windows check by a person, then Marketplace. |
+| [FEAT-EXT-05](#feat-ext-05) | Engines and connection profiles | Implemented | Partially Verified | Notebook > engine picker; Settings > Connection profiles | Screens after a mockup; never install databricks-connect into the engine (ADR-004). |
+| [FEAT-EXT-06](#feat-ext-06) | VS Code integration | Implemented | Partially Verified | Notebook Home > Open in VS Code; Settings > Integrations | Phase 2b (KratosForge · This PC in VS Code's kernel picker) merged; Windows check by a person, then Marketplace. |
 | [FEAT-EXT-07](#feat-ext-07) | Mobile companion | Implemented but Not Exposed | Unverified | Settings > Mobile companion tab, shown only when the engine's developer flag is on; phone screens in Expo Go | Chris's own PoC trial on his PC and phone; then decide on the cloud relay (needs his go). |
 
 ### Security and Enterprise Readiness
@@ -284,7 +284,7 @@ on quality.
 | [FEAT-AUTH-02](#feat-auth-02) | Own app registration and tenant allow-list | Implemented | Partially Verified | Settings > Account | Keep. |
 | [FEAT-AUTH-03](#feat-auth-03) | Token cache | Implemented | Partially Verified | None (background) | Chris restarts and signs in on Windows on Stable 3633b4a to confirm (PB-005 review). |
 | [FEAT-AUTH-04](#feat-auth-04) | Unattended credentials for the agent | Implemented | Partially Verified | agent.toml (no UI) | Blocked only by a live tenant run (WR-502, 2026-11-09): a service principal on a tenant with the live test's --agent-config (PB-002). |
-| [FEAT-PRV-03](#feat-prv-03) | Run receipts | Implemented | Partially Verified | Prove > Receipt (Preview) | Feed receipts into the audit trail (FD-125, PR #89). |
+| [FEAT-PRV-03](#feat-prv-03) | Run receipts | Implemented | Partially Verified | Prove > Receipt | Feed receipts into the audit trail (FD-125, PR #89). |
 | [FEAT-GOV-04](#feat-gov-04) | Who can promote and separation of duties | Implemented | Partially Verified | Promote card | The HD-030 switch still lives in each project's environments.toml, where a project can turn it off (#744 moves it to the organization's policy); test the same Entra user promoting from two PCs. |
 | [FEAT-ADM-02](#feat-adm-02) | Audit trail | Implemented | Partially Verified | None | HD-017: the chain notices lines deleted from the end, and the user guide says how to clear a reported gap. |
 | [FEAT-ADM-05](#feat-adm-05) | Local data retention | Implemented | Partially Verified | None | Implementation review of PR #95 |
@@ -298,17 +298,17 @@ on quality.
 | --- | --- | --- | --- | --- | --- |
 | [FEAT-SHL-01](#feat-shl-01) | Desktop shell and local engine | Implemented | Partially Verified | Whole app | Blocked only by a live tenant run (WR-502, 2026-11-09): the Windows smoke test of ten core flows on a non-production tenant (PB-002). |
 | [FEAT-SHL-03](#feat-shl-03) | Watchdog time limits on engine calls | Partially Implemented | Unverified | Every page (implicit) | Move long calls (sign-in, Fabric calls) off the single pipe (PB-072); cargo test runs in CI since #244. |
-| [FEAT-NB-03](#feat-nb-03) | Notebooks in their own process | Implemented | Partially Verified | Settings > Preview features (off by default) (Preview) | Make it the default after a Windows trial; add per-cell time and memory limits (Prove FD-110). |
-| [FEAT-PRV-01](#feat-prv-01) | Prove this notebook | Implemented | Partially Verified | Notebook ribbon > Prove (Preview) | Blocked only by a live tenant run (WR-502, 2026-11-09): one proof on a tenant (PB-002). The column heatmap (plan Stage 3) is an addition. |
-| [FEAT-PRV-06](#feat-prv-06) | Side by side and the TPC-H benchmark | Implemented | Partially Verified | Notebook ribbon > Side by side (Preview) | Chris's SF1 local run is 65 s vs 101 s before (1.9x); keep the benchmark and retire correctness checks into Prove (PB-076). |
+| [FEAT-NB-03](#feat-nb-03) | Notebooks in their own process | Implemented | Partially Verified | Settings > Preview features (off by default) | Make it the default after a Windows trial; add per-cell time and memory limits (Prove FD-110). |
+| [FEAT-PRV-01](#feat-prv-01) | Prove this notebook | Implemented | Partially Verified | Notebook ribbon > Prove | Blocked only by a live tenant run (WR-502, 2026-11-09): one proof on a tenant (PB-002). The column heatmap (plan Stage 3) is an addition. |
+| [FEAT-PRV-06](#feat-prv-06) | Side by side and the TPC-H benchmark | Implemented | Partially Verified | Notebook ribbon > Side by side | Chris's SF1 local run is 65 s vs 101 s before (1.9x); keep the benchmark and retire correctness checks into Prove (PB-076). |
 | [FEAT-META-06](#feat-meta-06) | Large tables: preflight, batches, merge writes and file manifest | Implemented | Partially Verified | Automatic in runs; batch_by in entity TOML | Build the run dialog (mockup first) and vacuum orphan files after a stopped batch (FD-114). |
-| [FEAT-META-11](#feat-meta-11) | Table history and restore | Implemented | Partially Verified | Entity > History (Preview) | Keep; downstream rebuild guidance in the dialog. |
-| [FEAT-META-12](#feat-meta-12) | Table health, optimize and retention | Implemented | Partially Verified | Data mesh > Quality > Table health (Preview) | Keep. |
+| [FEAT-META-11](#feat-meta-11) | Table history and restore | Implemented | Partially Verified | Entity > History | Keep; downstream rebuild guidance in the dialog. |
+| [FEAT-META-12](#feat-meta-12) | Table health, optimize and retention | Implemented | Partially Verified | Data mesh > Quality > Table health | Keep. |
 | [FEAT-ORC-03](#feat-orc-03) | OneLake write leases | Implemented | Partially Verified | None (agent) | Blocked only by a live tenant run (WR-502, 2026-11-09): OneLake conditional requests in the live test (PB-003). |
 | [FEAT-OPS-04](#feat-ops-04) | Live test harness | Implemented | Partially Verified | CLI only | Blocked only by a live tenant run (WR-502, 2026-11-09): Chris runs it on a non-production workspace (PB-002). |
 | [FEAT-ADM-03](#feat-adm-03) | Backup and restore of local state | Implemented | Partially Verified | None | Implementation review of PR #91; HD-005 (restore removes the stale WAL and verifies) is a P0 fix |
 | [FEAT-REL-01](#feat-rel-01) | Continuous release channels | Implemented | Unverified | Settings > Updates | Per-build release assets for pinning and rollback (PB-064). |
-| [FEAT-NB-24](#feat-nb-24) | Validate a notebook | Implemented | Partially Verified | Notebook ribbon > Validate (Preview) | Blocked only by a live tenant run (WR-502, 2026-11-10): run on a tenant before the Preview tag comes off. #282 claimed no backlog item, so no implementation review is owed. |
+| [FEAT-NB-24](#feat-nb-24) | Validate a notebook | Implemented | Partially Verified | Notebook ribbon > Validate | Blocked only by a live tenant run (WR-502, 2026-11-10): run on a tenant before the Preview tag comes off. #282 claimed no backlog item, so no implementation review is owed. |
 <!-- END GENERATED: index -->
 
 ## Feature details
@@ -321,7 +321,7 @@ on quality.
 - **Pillar and category:** Platform foundation; Reliability, Testing, and Performance
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Whole app
-- **Evidence:** test: sidecar/tests/test_local.py::test_server_reports_errors_without_crashing (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_notebook.py::test_server_keeps_prints_out_of_the_protocol_and_speaks_utf8; smoke: python -m fabric_desktop.server driven over stdin in this assessment (environment, notebooks, cells, jobs, metadata calls answered; an unknown method was refused); absent: Windows app not run: this assessment ran on Linux; app/src-tauri cargo test could not build (gdk-3.0 missing)
+- **Evidence:** test: sidecar/tests/test_local.py::test_server_reports_errors_without_crashing (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_notebook.py::test_server_keeps_prints_out_of_the_protocol_and_speaks_utf8; smoke: python -m fabric_desktop.server driven over stdin in this assessment (environment, notebooks, cells, jobs, metadata calls answered; an unknown method was refused); absent: Windows app not run: this assessment ran on Linux; app/src-tauri cargo test could not build (gdk-3.0 missing); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Smoke flows passed on all three builds; the app restarted its engine by itself after the engine process was stopped)
 - **Source:** `app/src-tauri/src/main.rs`, `sidecar/fabric_desktop/server.py`, `sidecar/fabric_desktop/service.py`
 - **Tests:** `sidecar/tests/test_local.py`, `sidecar/tests/test_notebook.py`
 - **Docs:** [docs/architecture.md](../architecture.md)
@@ -338,7 +338,7 @@ on quality.
 - **Pillar and category:** Platform foundation; Security and Enterprise Readiness
 - **Status:** Implemented. **Verification:** Verified.
 - **Where people reach it:** Engine boundary (no UI)
-- **Evidence:** test: sidecar/tests/test_redact.py::test_errors_sent_to_the_ui_carry_no_tokens (sidecar suite passed in this assessment (656 passed, 2 skipped)); smoke: no_such_method call returned "unknown method 'no_such_method'"
+- **Evidence:** test: sidecar/tests/test_redact.py::test_errors_sent_to_the_ui_carry_no_tokens (sidecar suite passed in this assessment (656 passed, 2 skipped)); smoke: no_such_method call returned "unknown method 'no_such_method'"; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Unknown and private method names (os_system, __init__, _save_settings) refused; a token inside an error came back removed)
 - **Source:** `sidecar/fabric_desktop/server.py`, `sidecar/fabric_desktop/redact.py`
 - **Tests:** `sidecar/tests/test_redact.py`
 - **Docs:** [docs/security.md](../security.md)
@@ -354,7 +354,7 @@ on quality.
 - **Pillar and category:** Platform foundation; Reliability, Testing, and Performance
 - **Status:** Partially Implemented. **Verification:** Unverified.
 - **Where people reach it:** Every page (implicit)
-- **Evidence:** code: app/src-tauri/src/watchdog.rs QUICK list and read_reply; absent: Rust tests in watchdog.rs are never run by CI (.github/workflows/ci.yml has cargo build, no cargo test) and could not build here
+- **Evidence:** code: app/src-tauri/src/watchdog.rs QUICK list and read_reply; absent: Rust tests in watchdog.rs are never run by CI (.github/workflows/ci.yml has cargo build, no cargo test) and could not build here; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Froze the engine: a quick call (open a notebook) ended it after about 60 s, a new engine started, and the bell said the engine had stopped answering; the notebook then opened)
 - **Source:** `app/src-tauri/src/watchdog.rs`, `app/src-tauri/src/main.rs`
 - **Known limitations:** Only about 22 methods are on the quick list; sign-in, Fabric calls and runs have no limit.
 - **Pull requests and issues:** [#83](https://github.com/KratosDataGod/KratosForge/pull/83), [#114](https://github.com/KratosDataGod/KratosForge/pull/114), [#115](https://github.com/KratosDataGod/KratosForge/pull/115)
@@ -369,7 +369,7 @@ on quality.
 - **Pillar and category:** Local development; Developer Experience and Productivity
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Rail, Ctrl+K
-- **Evidence:** test: app/tests/ui.test.cjs every UI script parses (sidecar suite passed in this assessment (656 passed, 2 skipped)); code: app/ui/features.js registerFeature, paletteItems, openPalette; test: app/tests/browser/command-bar.test.cjs (Passed at b19b7456 in the 2026-10-28 23:42 product check)
+- **Evidence:** test: app/tests/ui.test.cjs every UI script parses (sidecar suite passed in this assessment (656 passed, 2 skipped)); code: app/ui/features.js registerFeature, paletteItems, openPalette; test: app/tests/browser/command-bar.test.cjs (Passed at b19b7456 in the 2026-10-28 23:42 product check); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Rail pages and Ctrl+K: Monitor, Settings actions, Power BI in Embed Studio)
 - **Source:** `app/ui/features.js`, `app/ui/app.js`
 - **Tests:** `app/tests/ui.test.cjs`, `app/tests/browser/command-bar.test.cjs`
 - **Docs:** [docs/ui-guidelines.md](../ui-guidelines.md), [docs/user-guide.md](../user-guide.md)
@@ -380,19 +380,19 @@ on quality.
 
 ### FEAT-SHL-05
 
-**Preview tags and hiding Preview features.** Features not tried on a live tenant carry a Preview tag (71 ids) and can be hidden in Settings or by policy.
+**No Preview tags; organization policy can turn off untried features.** Nothing carries a Preview tag since 2026-12-28 (WR-1375). The features that did (app/ui/features.js PREVIEW_FEATURES) show for everyone; an organization's policy (show_preview false) can still turn them off, and Settings says so when it does.
 
 - **Pillar and category:** Platform foundation; Developer Experience and Productivity
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Settings > Preview features
-- **Evidence:** test: app/tests/ui.test.cjs Workloads is a Preview feature (sidecar suite passed in this assessment (656 passed, 2 skipped)); code: app/ui/features.js PREVIEW_FEATURES; test: app/tests/ui.test.cjs every feature the docs call Preview has a Preview id, or the docs say why not
+- **Where people reach it:** Settings (a note only when the organization's policy turns features off)
+- **Evidence:** test: app/tests/ui.test.cjs Workloads is a Preview feature (sidecar suite passed in this assessment (656 passed, 2 skipped)); code: app/ui/features.js PREVIEW_FEATURES; test: app/tests/ui.test.cjs every feature the docs call Preview has a Preview id, or the docs say why not; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Preview off hid Preview rail items, tabs and settings; on restored them; Quiet dots and Tags)
 - **Source:** `app/ui/features.js`, `app/ui/settings.js`
 - **Tests:** `app/tests/ui.test.cjs`
 - **Docs:** [docs/README.md](../README.md), [docs/metadata-guide.md](../metadata-guide.md)
-- **Known limitations:** Hiding only hides UI; engine methods stay callable. Preview settings in project and agent files (batch_by, objectives, shared schedules) can't be hidden: the docs say so.
+- **Known limitations:** Turning features off by policy hides UI only; engine methods stay callable. Most of the listed features haven't been tried on a live tenant: docs/README.md lists them.
 - **Pull requests and issues:** [#699](https://github.com/KratosDataGod/KratosForge/pull/699), [#874](https://github.com/KratosDataGod/KratosForge/pull/874), [#972](https://github.com/KratosDataGod/KratosForge/pull/972)
 - **Backlog:** [PB-078](PRODUCT_BACKLOG.md#pb-078)
-- **Recommended next action:** None for Preview ids: a UI test maps every docs (Preview) heading to an id or to the reason its page gives (PB-078).
+- **Recommended next action:** A later clean-up removes the previewTag(), preview() and previewMarked() calls that no longer mark anything.
 
 ### FEAT-SHL-06
 
@@ -401,7 +401,7 @@ on quality.
 - **Pillar and category:** Local development; Developer Experience and Productivity
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Top bar bell
-- **Evidence:** test: app/tests/ui.test.cjs an engine ended for not answering says so (sidecar suite passed in this assessment (656 passed, 2 skipped)); code: app/ui/activity.js friendlyError, renderBell, trackFabricJobs
+- **Evidence:** test: app/tests/ui.test.cjs an engine ended for not answering says so (sidecar suite passed in this assessment (656 passed, 2 skipped)); code: app/ui/activity.js friendlyError, renderBell, trackFabricJobs; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Bell lists failures, running Fabric jobs with Open in Monitor and Cancel, and engine restarts)
 - **Source:** `app/ui/activity.js`
 - **Tests:** `app/tests/ui.test.cjs`
 - **Known limitations:** Tray lives in this webview's localStorage only (80 items). Not fed by incidents or agent status.
@@ -416,7 +416,7 @@ on quality.
 - **Pillar and category:** Platform foundation; Security and Enterprise Readiness
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Whole app. Accessibility: Static checks only; no screen-reader or contrast audit recorded
-- **Evidence:** test: app/tests/ui.test.cjs every icon-only button has a name (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: app/tests/ui.test.cjs the page has a skip link and labelled controls; test: app/tests/ui.test.cjs dialogs are modal for keyboard users and focus shows; test: app/tests/browser/a11y-audit.test.cjs (Passed at b19b7456 in the 2026-10-28 23:42 product check)
+- **Evidence:** test: app/tests/ui.test.cjs every icon-only button has a name (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: app/tests/ui.test.cjs the page has a skip link and labelled controls; test: app/tests/ui.test.cjs dialogs are modal for keyboard users and focus shows; test: app/tests/browser/a11y-audit.test.cjs (Passed at b19b7456 in the 2026-10-28 23:42 product check); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Keyboard only: Tab shows a focus ring, Enter opens a Settings tab)
 - **Source:** `app/ui/index.html`, `app/ui/app.js`, `app/ui/styles.css`
 - **Tests:** `app/tests/ui.test.cjs`, `app/tests/browser/a11y-audit.test.cjs`
 - **Docs:** [docs/ux/accessibility-audit.md](../ux/accessibility-audit.md)
@@ -433,7 +433,7 @@ on quality.
 - **Pillar and category:** Enterprise services; Enterprise Administration and FinOps
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Settings (locked values show 'Set by your organization')
-- **Evidence:** test: sidecar/tests/test_policy.py::test_policy_problems_are_reported_not_applied (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_policy.py::test_fabric_runs_can_be_turned_off; test: sidecar/tests/test_app_settings.py::test_policy_locks_a_setting; smoke: app_settings RPC returned each key with its source
+- **Evidence:** test: sidecar/tests/test_policy.py::test_policy_problems_are_reported_not_applied (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_policy.py::test_fabric_runs_can_be_turned_off; test: sidecar/tests/test_app_settings.py::test_policy_locks_a_setting; smoke: app_settings RPC returned each key with its source; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): A test policy file (show_preview false, auto_update false) applied; Help and about showed its path, SHA-256 and that the signed-in account could change it)
 - **Source:** `sidecar/fabric_desktop/app_settings.py`, `app/ui/settings.js`, `app/src-tauri/src/policy_file.rs`
 - **Tests:** `sidecar/tests/test_policy.py`, `sidecar/tests/test_app_settings.py`
 - **Docs:** [docs/azure-setup.md](../azure-setup.md), [docs/enterprise-install.md](../enterprise-install.md)
@@ -450,7 +450,7 @@ on quality.
 - **Pillar and category:** Platform foundation; Security and Enterprise Readiness
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Startup check, Settings > Updates
-- **Evidence:** test: sidecar/tests/test_updater.py::test_download_app_checks_the_checksum (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_updater.py::test_download_app_refuses_when_the_checksum_cant_be_read; test: sidecar/tests/test_updater.py::test_no_stable_release_yet_follows_preview; test: sidecar/tests/test_whats_new.py (passed in the 2026-10-17 refresh run at 9715e28); test: sidecar/tests/test_updater.py (passed in the 2026-10-17 refresh run at 9715e28); code: app/ui/settings.js showWhatsNew; test: sidecar/tests/test_updater.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: app/tests/browser/update-check.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs))
+- **Evidence:** test: sidecar/tests/test_updater.py::test_download_app_checks_the_checksum (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_updater.py::test_download_app_refuses_when_the_checksum_cant_be_read; test: sidecar/tests/test_updater.py::test_no_stable_release_yet_follows_preview; test: sidecar/tests/test_whats_new.py (passed in the 2026-10-17 refresh run at 9715e28); test: sidecar/tests/test_updater.py (passed in the 2026-10-17 refresh run at 9715e28); code: app/ui/settings.js showWhatsNew; test: sidecar/tests/test_updater.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: app/tests/browser/update-check.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Check for updates: Stable's and Preview's latest builds named; a local build doesn't update itself)
 - **Source:** `app/src-tauri/src/updater.py`, `app/src-tauri/src/main.rs`, `app/src-tauri/src/update_guard.rs`, `app/src-tauri/src/exe_name.rs`
 - **Tests:** `sidecar/tests/test_updater.py`, `sidecar/tests/test_whats_new.py`, `app/tests/browser/update-check.test.cjs`
 - **Docs:** [docs/install.md](../install.md), [docs/enterprise-install.md](../enterprise-install.md), [docs/security.md](../security.md)
@@ -467,7 +467,7 @@ on quality.
 - **Pillar and category:** Platform foundation; Enterprise Administration and FinOps
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Account menu, Settings > Help, command bar
-- **Evidence:** test: sidecar/tests/test_redact.py::test_shared_cases (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: app/tests/ui.test.cjs Report a problem takes out secrets
+- **Evidence:** test: sidecar/tests/test_redact.py::test_shared_cases (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: app/tests/ui.test.cjs Report a problem takes out secrets; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Report a problem shows what is sent, with request ids removed; cancelled, nothing sent)
 - **Source:** `app/ui/settings.js`, `sidecar/fabric_desktop/redact.py`, `app/tests/redact-cases.json`
 - **Tests:** `sidecar/tests/test_redact.py`, `app/tests/ui.test.cjs`
 - **Docs:** [docs/user-guide.md](../user-guide.md)
@@ -483,7 +483,7 @@ on quality.
 - **Pillar and category:** Enterprise services; Enterprise Administration and FinOps
 - **Status:** Implemented. **Verification:** Verified.
 - **Where people reach it:** Settings > Help and about > Save support bundle; CLI fabric-desktop support-bundle
-- **Evidence:** test: sidecar/tests/test_redact.py::test_support_bundle_holds_versions_and_logs_with_personal_details_taken_out (sidecar suite passed in this assessment (656 passed, 2 skipped)); smoke: fabric-desktop support-bundle --out <dir> wrote about.json and CONTENTS.txt; test: app/tests/browser/support-bundle.test.cjs (the dialog lists each file with its size; Save writes the zip and Show in folder reveals it); test: sidecar/tests/test_support_bundle_save.py (support_bundle_preview and support_bundle_save RPCs)
+- **Evidence:** test: sidecar/tests/test_redact.py::test_support_bundle_holds_versions_and_logs_with_personal_details_taken_out (sidecar suite passed in this assessment (656 passed, 2 skipped)); smoke: fabric-desktop support-bundle --out <dir> wrote about.json and CONTENTS.txt; test: app/tests/browser/support-bundle.test.cjs (the dialog lists each file with its size; Save writes the zip and Show in folder reveals it); test: sidecar/tests/test_support_bundle_save.py (support_bundle_preview and support_bundle_save RPCs); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Bundle from Settings and from Ctrl+K holds about.json, sidecar.log, engine-crash logs and CONTENTS.txt; scanned: no email, tenant, workspace or item ids)
 - **Source:** `sidecar/fabric_desktop/support_bundle.py`, `sidecar/fabric_desktop/cli.py`, `sidecar/fabric_desktop/service.py`, `app/ui/settings.js`
 - **Tests:** `sidecar/tests/test_redact.py`, `sidecar/tests/test_support_bundle_save.py`, `app/tests/browser/support-bundle.test.cjs`
 - **Known limitations:** Non-Windows data folder differs from app_settings' folder.
@@ -499,7 +499,7 @@ on quality.
 - **Pillar and category:** Platform foundation; Security and Enterprise Readiness
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Sign-in callout, account menu
-- **Evidence:** test: sidecar/tests/test_local.py::test_microsofts_sign_in_asks_for_default_scopes_and_an_own_app_for_narrow_ones (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_local.py::test_signed_in_tenant_comes_from_the_msal_account; doc: docs/README.md (Not yet tried on a live tenant with Microsoft's app; the maintainer's tenant results used an own app registration); report: docs/platforms.md#live-runs (2026-10-29 KUDP comparison on a Trial capacity test workspace: sign-in, workspace and lakehouse listing, 10 Spark SQL queries in one Fabric Spark session compared with DuckDB (8 match; 2 differ, one fixed by #1144)); code: sidecar/fabric_desktop/claims.py (Continuous access evaluation for sign-in, behind Preview (#2417) on main at ba0bcac7); test: sidecar/tests/test_continuous_access.py (Claims challenges and Preview gating (#2417) on main at ba0bcac7)
+- **Evidence:** test: sidecar/tests/test_local.py::test_microsofts_sign_in_asks_for_default_scopes_and_an_own_app_for_narrow_ones (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_local.py::test_signed_in_tenant_comes_from_the_msal_account; doc: docs/README.md (Not yet tried on a live tenant with Microsoft's app; the maintainer's tenant results used an own app registration); report: docs/platforms.md#live-runs (2026-10-29 KUDP comparison on a Trial capacity test workspace: sign-in, workspace and lakehouse listing, 10 Spark SQL queries in one Fabric Spark session compared with DuckDB (8 match; 2 differ, one fixed by #1144)); code: sidecar/fabric_desktop/claims.py (Continuous access evaluation for sign-in, behind Preview (#2417) on main at ba0bcac7); test: sidecar/tests/test_continuous_access.py (Claims challenges and Preview gating (#2417) on main at ba0bcac7); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Signed in with Microsoft's Fabric CLI client; Fabric and OneLake tokens (Azure SQL and Kusto tokens need an own app registration))
 - **Source:** `sidecar/fabric_desktop/auth.py`, `sidecar/fabric_desktop/service.py`
 - **Tests:** `sidecar/tests/test_local.py`
 - **Docs:** [docs/permissions.md](../permissions.md), [docs/troubleshooting.md](../troubleshooting.md)
@@ -516,7 +516,7 @@ on quality.
 - **Pillar and category:** Enterprise services; Security and Enterprise Readiness
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Settings > Account
-- **Evidence:** test: sidecar/tests/test_app_settings.py::test_client_id_order (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_policy.py::test_other_tenants_are_signed_out
+- **Evidence:** test: sidecar/tests/test_app_settings.py::test_client_id_order (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_policy.py::test_other_tenants_are_signed_out; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Own app registration from the environment variable, shown and explained in Settings > Advanced)
 - **Source:** `sidecar/fabric_desktop/app_settings.py`, `sidecar/fabric_desktop/auth.py`, `app/ui/settings.js`
 - **Tests:** `sidecar/tests/test_app_settings.py`, `sidecar/tests/test_policy.py`
 - **Docs:** [docs/permissions.md](../permissions.md), [docs/azure-setup.md](../azure-setup.md)
@@ -530,7 +530,7 @@ on quality.
 - **Pillar and category:** Platform foundation; Security and Enterprise Readiness
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** None (background)
-- **Evidence:** test: sidecar/tests/test_local.py::test_token_cache_survives_damage_and_is_swapped_in_whole (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_token_cache_dpapi.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs))
+- **Evidence:** test: sidecar/tests/test_local.py::test_token_cache_survives_damage_and_is_swapped_in_whole (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_token_cache_dpapi.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Token cache protected with DPAPI; a fresh engine reached Fabric with no prompt)
 - **Source:** `sidecar/fabric_desktop/auth.py`
 - **Tests:** `sidecar/tests/test_local.py`, `sidecar/tests/test_token_cache_dpapi.py`
 - **Docs:** [docs/security.md](../security.md)
@@ -563,7 +563,7 @@ on quality.
 - **Pillar and category:** Platform foundation; Fabric Integration and Deployment
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Used by most pages
-- **Evidence:** test: sidecar/tests/test_fabric_api.py::test_create_lakehouse_enables_schemas_and_follows_lro (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_fabric_api.py::test_create_workspace_puts_it_on_a_capacity_and_explains_a_taken_name; doc: docs/README.md (Listing workspaces and items used on the maintainer's tenant); test: sidecar/tests/test_retry_after.py (Passed at b19b7456 in the 2026-10-28 23:42 product check)
+- **Evidence:** test: sidecar/tests/test_fabric_api.py::test_create_lakehouse_enables_schemas_and_follows_lro (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_fabric_api.py::test_create_workspace_puts_it_on_a_capacity_and_explains_a_taken_name; doc: docs/README.md (Listing workspaces and items used on the maintainer's tenant); test: sidecar/tests/test_retry_after.py (Passed at b19b7456 in the 2026-10-28 23:42 product check); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Fabric, OneLake, Azure SQL and Kusto tokens; ItemNotFound and 401 reported)
 - **Source:** `sidecar/fabric_desktop/fabric_api.py`
 - **Tests:** `sidecar/tests/test_fabric_api.py`, `sidecar/tests/test_cloud.py`, `sidecar/tests/test_retry_after.py`
 - **Docs:** [docs/permissions.md](../permissions.md)
@@ -579,7 +579,7 @@ on quality.
 - **Pillar and category:** Local development; Fabric Integration and Deployment
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Workspaces
-- **Evidence:** test: sidecar/tests/test_local.py::test_workspace_marks_keep_favorites_and_pin_order (sidecar suite passed in this assessment (656 passed, 2 skipped)); doc: docs/README.md (used on the maintainer's tenant); report: docs/platforms.md#live-runs (2026-10-29 KUDP comparison on a Trial capacity test workspace: sign-in, workspace and lakehouse listing, 10 Spark SQL queries in one Fabric Spark session compared with DuckDB (8 match; 2 differ, one fixed by #1144))
+- **Evidence:** test: sidecar/tests/test_local.py::test_workspace_marks_keep_favorites_and_pin_order (sidecar suite passed in this assessment (656 passed, 2 skipped)); doc: docs/README.md (used on the maintainer's tenant); report: docs/platforms.md#live-runs (2026-10-29 KUDP comparison on a Trial capacity test workspace: sign-in, workspace and lakehouse listing, 10 Spark SQL queries in one Fabric Spark session compared with DuckDB (8 match; 2 differ, one fixed by #1144)); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Workspaces and the test workspace's items listed)
 - **Source:** `sidecar/fabric_desktop/service.py`, `app/ui/app.js`
 - **Tests:** `sidecar/tests/test_local.py`
 - **Docs:** [docs/user-guide.md](../user-guide.md)
@@ -594,7 +594,7 @@ on quality.
 - **Pillar and category:** Local development; Fabric Integration and Deployment
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Create, Home, workspace page, command bar
-- **Evidence:** test: sidecar/tests/test_fabric_api.py::test_create_lakehouse_refuses_a_name_fabric_would_reject_before_calling_fabric (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: app/tests/ui.test.cjs a lakehouse name Fabric would refuse is caught
+- **Evidence:** test: sidecar/tests/test_fabric_api.py::test_create_lakehouse_refuses_a_name_fabric_would_reject_before_calling_fabric (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: app/tests/ui.test.cjs a lakehouse name Fabric would refuse is caught; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Invalid name refused before Fabric was called; schema-enabled lakehouse created, read and deleted)
 - **Source:** `sidecar/fabric_desktop/fabric_api.py`, `app/ui/app.js`
 - **Tests:** `sidecar/tests/test_fabric_api.py`
 - **Docs:** [docs/user-guide.md](../user-guide.md)
@@ -608,8 +608,8 @@ on quality.
 
 - **Pillar and category:** Local development; Developer Experience and Productivity
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Workspaces > item (Preview)
-- **Evidence:** test: sidecar/tests/test_preview.py::test_table_preview_rows_types_and_count (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_preview.py::test_service_guards_files; test: sidecar/tests/test_preview.py (Passed at b19b7456 in the 2026-10-28 23:42 product check)
+- **Where people reach it:** Workspaces > item
+- **Evidence:** test: sidecar/tests/test_preview.py::test_table_preview_rows_types_and_count (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_preview.py::test_service_guards_files; test: sidecar/tests/test_preview.py (Passed at b19b7456 in the 2026-10-28 23:42 product check); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Table preview, also through a shortcut)
 - **Source:** `sidecar/fabric_desktop/preview.py`, `sidecar/fabric_desktop/preview_service.py`, `app/ui/item-preview.js`
 - **Tests:** `sidecar/tests/test_preview.py`
 - **Docs:** [docs/user-guide.md](../user-guide.md)
@@ -625,7 +625,7 @@ on quality.
 - **Pillar and category:** Local development; Fabric Integration and Deployment
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Fabric, Monitor
-- **Evidence:** code: app/src-tauri/src/main.rs fabric_view_show, mod signin, dpapi; report: docs/README.md: embedded Fabric pages and saved sign-in used on the maintainer's tenant; test: app/src-tauri/src/main.rs (fabric_nav_tests, run by cargo test in the ci.yml shell job (PB-008 review)); test: app/tests/browser/fabric-full-screen.test.cjs (product check 2026-10-27 23:42 at 2225e28: test file named by the merged PR; CI on main runs it)
+- **Evidence:** code: app/src-tauri/src/main.rs fabric_view_show, mod signin, dpapi; report: docs/README.md: embedded Fabric pages and saved sign-in used on the maintainer's tenant; test: app/src-tauri/src/main.rs (fabric_nav_tests, run by cargo test in the ci.yml shell job (PB-008 review)); test: app/tests/browser/fabric-full-screen.test.cjs (product check 2026-10-27 23:42 at 2225e28: test file named by the merged PR; CI on main runs it); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Fabric's Monitoring hub inside the app, and popped out)
 - **Source:** `app/src-tauri/src/main.rs`, `app/ui/app.js`
 - **Tests:** `app/tests/browser/fabric-full-screen.test.cjs`
 - **Docs:** [docs/user-guide.md](../user-guide.md)
@@ -641,7 +641,7 @@ on quality.
 - **Pillar and category:** Local development; Fabric Integration and Deployment
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Notebook ribbon > Publish to OneLake
-- **Evidence:** test: sidecar/tests/test_notebook_publish.py::test_publish_takes_the_app_payload_and_defaults_to_the_lakehouse_workspace (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_cloud.py::test_notebook_using_the_local_module_gets_a_setup_cell_and_a_python_kernel
+- **Evidence:** test: sidecar/tests/test_notebook_publish.py::test_publish_takes_the_app_payload_and_defaults_to_the_lakehouse_workspace (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_cloud.py::test_notebook_using_the_local_module_gets_a_setup_cell_and_a_python_kernel; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Notebook published and its cells read back)
 - **Source:** `sidecar/fabric_desktop/fabric_run.py`, `sidecar/fabric_desktop/cloud_service.py`, `app/ui/app.js`
 - **Tests:** `sidecar/tests/test_notebook_publish.py`, `sidecar/tests/test_cloud.py`
 - **Docs:** [docs/notebooks.md](../notebooks.md)
@@ -656,8 +656,8 @@ on quality.
 
 - **Pillar and category:** Enterprise services; Fabric Integration and Deployment
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Notebook ribbon (Runs on: Fabric) (Preview)
-- **Evidence:** test: sidecar/tests/test_cloud.py::test_run_item_job_returns_the_job_id_from_location (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_policy.py::test_fabric_runs_can_be_turned_off; test: sidecar/tests/test_cloud.py::test_cancel_fabric_run_asks_fabric_and_marks_the_run_until_it_ends (Passed at b19b7456 in the 2026-10-28 23:42 product check); test: app/tests/browser/fabric-cancel.test.cjs (Passed at b19b7456 in the 2026-10-28 23:42 product check)
+- **Where people reach it:** Notebook ribbon (Runs on: Fabric)
+- **Evidence:** test: sidecar/tests/test_cloud.py::test_run_item_job_returns_the_job_id_from_location (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_policy.py::test_fabric_runs_can_be_turned_off; test: sidecar/tests/test_cloud.py::test_cancel_fabric_run_asks_fabric_and_marks_the_run_until_it_ends (Passed at b19b7456 in the 2026-10-28 23:42 product check); test: app/tests/browser/fabric-cancel.test.cjs (Passed at b19b7456 in the 2026-10-28 23:42 product check); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Notebook ran in Fabric and completed)
 - **Source:** `sidecar/fabric_desktop/cloud_service.py`, `sidecar/fabric_desktop/fabric_api.py`, `app/ui/app.js`
 - **Tests:** `sidecar/tests/test_cloud.py`, `sidecar/tests/test_cloud.py::test_cancel_fabric_run_asks_fabric_and_marks_the_run_until_it_ends`, `app/tests/browser/fabric-cancel.test.cjs`
 - **Docs:** [docs/notebooks.md](../notebooks.md)
@@ -672,8 +672,8 @@ on quality.
 
 - **Pillar and category:** Enterprise services; Pipelines and Orchestration
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Notebook ribbon, Monitor > Fabric > Schedules (Preview)
-- **Evidence:** test: sidecar/tests/test_cloud.py::test_schedule_configuration (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_schedules.py::test_one_list_has_this_pc_and_fabric; test: sidecar/tests/test_time_zones.py (Passed at b19b7456 in the 2026-10-28 23:42 product check); test: sidecar/tests/test_schedules.py (Passed at b19b7456 in the 2026-10-28 23:42 product check); test: app/tests/browser/schedules-edit.test.cjs (Passed at b19b7456 in the 2026-10-28 23:42 product check); test: app/tests/browser/schedules-time-zones.test.cjs (Passed at b19b7456 in the 2026-10-28 23:42 product check)
+- **Where people reach it:** Notebook ribbon, Monitor > Fabric > Schedules
+- **Evidence:** test: sidecar/tests/test_cloud.py::test_schedule_configuration (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_schedules.py::test_one_list_has_this_pc_and_fabric; test: sidecar/tests/test_time_zones.py (Passed at b19b7456 in the 2026-10-28 23:42 product check); test: sidecar/tests/test_schedules.py (Passed at b19b7456 in the 2026-10-28 23:42 product check); test: app/tests/browser/schedules-edit.test.cjs (Passed at b19b7456 in the 2026-10-28 23:42 product check); test: app/tests/browser/schedules-time-zones.test.cjs (Passed at b19b7456 in the 2026-10-28 23:42 product check); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Daily schedule made, listed and deleted)
 - **Source:** `sidecar/fabric_desktop/schedule_service.py`, `sidecar/fabric_desktop/fabric_run.py`, `app/ui/schedules.js`, `sidecar/fabric_desktop/time_zones.py`
 - **Tests:** `sidecar/tests/test_schedules.py`, `sidecar/tests/test_time_zones.py`, `app/tests/browser/schedules-edit.test.cjs`, `app/tests/browser/schedules-time-zones.test.cjs`
 - **Docs:** [docs/notebooks.md](../notebooks.md)
@@ -688,8 +688,8 @@ on quality.
 
 - **Pillar and category:** Local development; Fabric Integration and Deployment
 - **Status:** Partially Implemented. **Verification:** Unverified.
-- **Where people reach it:** Engine and CLI: fabric-desktop env-drift (read only); no screen yet (Preview)
-- **Evidence:** code: sidecar/fabric_desktop/fabric_environment.py; test: sidecar/tests/test_fabric_environment.py (passed at the PB-016 part 1 head; fakes only, not yet read on a tenant)
+- **Where people reach it:** Engine and CLI: fabric-desktop env-drift (read only); no screen yet
+- **Evidence:** code: sidecar/fabric_desktop/fabric_environment.py; test: sidecar/tests/test_fabric_environment.py (passed at the PB-016 part 1 head; fakes only, not yet read on a tenant); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Environment item made and its drift read)
 - **Source:** `sidecar/fabric_desktop/fabric_environment.py`, `sidecar/fabric_desktop/environment_service.py`, `sidecar/fabric_desktop/fabric_api.py`
 - **Pull requests and issues:** [#942](https://github.com/KratosDataGod/KratosForge/pull/942)
 - **Owning workstream:** Microsoft Fabric
@@ -702,8 +702,8 @@ on quality.
 
 - **Pillar and category:** Enterprise services; Pipelines and Orchestration
 - **Status:** Partially Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Pipelines page > Open from workspace, Copy jobs, Dataflows and Connections tabs (Preview)
-- **Evidence:** test: sidecar/tests/test_workspace_pipelines.py (daily check 2026-10-25 at 5ae85e5: engine test files passed here (137 tests); browser test files run by CI on main); test: sidecar/tests/test_fabric_connections.py (daily check 2026-10-25 at 5ae85e5: engine test files passed here (137 tests); browser test files run by CI on main); test: sidecar/tests/test_workspace_dataflows.py (daily check 2026-10-25 at 5ae85e5: engine test files passed here (137 tests); browser test files run by CI on main); test: app/tests/browser/workspace-pipelines.test.cjs (daily check 2026-10-25 at 5ae85e5: engine test files passed here (137 tests); browser test files run by CI on main); test: app/tests/browser/df-connections.test.cjs (daily check 2026-10-25 at 5ae85e5: engine test files passed here (137 tests); browser test files run by CI on main); test: sidecar/tests/test_workspace_copy_jobs.py (product check 2026-10-26 at bb084c6: test file named by the merged PR; CI on main runs it); test: app/tests/browser/df-copy-jobs.test.cjs (product check 2026-10-26 at bb084c6: test file named by the merged PR; CI on main runs it); test: app/tests/browser/df-dataflows.test.cjs (product check 2026-10-26 at bb084c6: test file named by the merged PR; CI on main runs it); doc: docs/orchestration/data-factory.md#tested-on-a-tenant (tenant run 2026-10-27 at 21d318fc: the DF-6 engine checks passed (copy job run, dataflow refresh, a second run deduped by Fabric); the viewer check was skipped)
+- **Where people reach it:** Pipelines page > Open from workspace, Copy jobs, Dataflows and Connections tabs
+- **Evidence:** test: sidecar/tests/test_workspace_pipelines.py (daily check 2026-10-25 at 5ae85e5: engine test files passed here (137 tests); browser test files run by CI on main); test: sidecar/tests/test_fabric_connections.py (daily check 2026-10-25 at 5ae85e5: engine test files passed here (137 tests); browser test files run by CI on main); test: sidecar/tests/test_workspace_dataflows.py (daily check 2026-10-25 at 5ae85e5: engine test files passed here (137 tests); browser test files run by CI on main); test: app/tests/browser/workspace-pipelines.test.cjs (daily check 2026-10-25 at 5ae85e5: engine test files passed here (137 tests); browser test files run by CI on main); test: app/tests/browser/df-connections.test.cjs (daily check 2026-10-25 at 5ae85e5: engine test files passed here (137 tests); browser test files run by CI on main); test: sidecar/tests/test_workspace_copy_jobs.py (product check 2026-10-26 at bb084c6: test file named by the merged PR; CI on main runs it); test: app/tests/browser/df-copy-jobs.test.cjs (product check 2026-10-26 at bb084c6: test file named by the merged PR; CI on main runs it); test: app/tests/browser/df-dataflows.test.cjs (product check 2026-10-26 at bb084c6: test file named by the merged PR; CI on main runs it); doc: docs/orchestration/data-factory.md#tested-on-a-tenant (tenant run 2026-10-27 at 21d318fc: the DF-6 engine checks passed (copy job run, dataflow refresh, a second run deduped by Fabric); the viewer check was skipped); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Pipelines, copy jobs and dataflows listed; definitions and runs read)
 - **Source:** `sidecar/fabric_desktop/workspace_pipelines_service.py`, `sidecar/fabric_desktop/fabric_connections_service.py`, `sidecar/fabric_desktop/workspace_dataflows_service.py`, `sidecar/fabric_desktop/orchestration/mashup.py`, `app/ui/df-connections.js`, `sidecar/fabric_desktop/orchestration/copyjob.py`, `app/ui/df-copy-jobs.js`, `app/ui/df-dataflows.js`
 - **Tests:** `sidecar/tests/test_workspace_pipelines.py`, `sidecar/tests/test_fabric_connections.py`, `sidecar/tests/test_workspace_dataflows.py`, `app/tests/browser/workspace-pipelines.test.cjs`, `app/tests/browser/df-connections.test.cjs`, `sidecar/tests/test_workspace_copy_jobs.py`, `app/tests/browser/df-copy-jobs.test.cjs`, `app/tests/browser/df-dataflows.test.cjs`
 - **Docs:** [docs/orchestration/data-factory.md](../orchestration/data-factory.md)
@@ -719,8 +719,8 @@ on quality.
 
 - **Pillar and category:** Local development; SQL, Python, and Notebook Development
 - **Status:** Partially Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Workspaces > warehouse > Warehouse page (Preview)
-- **Evidence:** doc: SQL development sprint thread (SQL-001..006), 2026-10-17; test: sidecar/tests/test_warehouse_queries.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: sidecar/tests/test_warehouse_driver.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: sidecar/tests/test_sql_templates.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: app/tests/browser/warehouse-page.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: app/tests/browser/sql-templates.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: sidecar/tests/test_sql_queries.py (daily check 2026-10-25 at 5ae85e5: engine test files passed here (137 tests); browser test files run by CI on main); test: app/tests/browser/saved-queries.test.cjs (daily check 2026-10-25 at 5ae85e5: engine test files passed here (137 tests); browser test files run by CI on main); test: app/tests/browser/query-history.test.cjs (daily check 2026-10-25 at 5ae85e5: engine test files passed here (137 tests); browser test files run by CI on main); test: app/tests/browser/warehouse-changes.test.cjs (product check 2026-10-26 at bb084c6: test file named by the merged PR; CI on main runs it); test: app/tests/browser/warehouse-project.test.cjs (product check 2026-10-26 at bb084c6: test file named by the merged PR; CI on main runs it); test: app/tests/browser/warehouse-deploy.test.cjs (product check 2026-10-26 at bb084c6: test file named by the merged PR; CI on main runs it); test: app/tests/browser/warehouse-plan.test.cjs (product check 2026-10-26 at bb084c6: test file named by the merged PR; CI on main runs it); test: sidecar/tests/test_warehouse_monitoring.py (product check 2026-10-26 23:42 at 73c4ae4: test file named by the merged PR; CI on main runs it); test: app/tests/browser/warehouse-monitoring.test.cjs (product check 2026-10-26 23:42 at 73c4ae4: test file named by the merged PR; CI on main runs it); doc: docs/warehouse.md#tested-on-a-tenant (tenant run 2026-10-27 at 21d318fc: 25 of 26 checks passed; WH-10.7 failed and was fixed by #808); test: sidecar/tests/test_warehouse_connect.py (Passed at b19b7456 in the 2026-10-28 23:42 product check)
+- **Where people reach it:** Workspaces > warehouse > Warehouse page
+- **Evidence:** doc: SQL development sprint thread (SQL-001..006), 2026-10-17; test: sidecar/tests/test_warehouse_queries.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: sidecar/tests/test_warehouse_driver.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: sidecar/tests/test_sql_templates.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: app/tests/browser/warehouse-page.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: app/tests/browser/sql-templates.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: sidecar/tests/test_sql_queries.py (daily check 2026-10-25 at 5ae85e5: engine test files passed here (137 tests); browser test files run by CI on main); test: app/tests/browser/saved-queries.test.cjs (daily check 2026-10-25 at 5ae85e5: engine test files passed here (137 tests); browser test files run by CI on main); test: app/tests/browser/query-history.test.cjs (daily check 2026-10-25 at 5ae85e5: engine test files passed here (137 tests); browser test files run by CI on main); test: app/tests/browser/warehouse-changes.test.cjs (product check 2026-10-26 at bb084c6: test file named by the merged PR; CI on main runs it); test: app/tests/browser/warehouse-project.test.cjs (product check 2026-10-26 at bb084c6: test file named by the merged PR; CI on main runs it); test: app/tests/browser/warehouse-deploy.test.cjs (product check 2026-10-26 at bb084c6: test file named by the merged PR; CI on main runs it); test: app/tests/browser/warehouse-plan.test.cjs (product check 2026-10-26 at bb084c6: test file named by the merged PR; CI on main runs it); test: sidecar/tests/test_warehouse_monitoring.py (product check 2026-10-26 23:42 at 73c4ae4: test file named by the merged PR; CI on main runs it); test: app/tests/browser/warehouse-monitoring.test.cjs (product check 2026-10-26 23:42 at 73c4ae4: test file named by the merged PR; CI on main runs it); doc: docs/warehouse.md#tested-on-a-tenant (tenant run 2026-10-27 at 21d318fc: 25 of 26 checks passed; WH-10.7 failed and was fixed by #808); test: sidecar/tests/test_warehouse_connect.py (Passed at b19b7456 in the 2026-10-28 23:42 product check); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Warehouse queries, plan and a dry-run DELETE refused; 39 T-SQL cases compared (flow 17))
 - **Source:** `sidecar/fabric_desktop/warehouse.py`, `sidecar/fabric_desktop/sql_worker.py`, `sidecar/fabric_desktop/sql_templates_service.py`, `app/ui/warehouse.js`, `app/ui/query.js`, `app/ui/sqltemplates.js`, `app/ui/sqlchart.js`, `app/ui/sqlqueries.js`, `app/ui/sqlhistory.js`, `app/ui/sqlchanges.js`, `app/ui/whproject.js`, `app/ui/sqlplan.js`, `sidecar/fabric_desktop/warehouse_monitoring.py`
 - **Tests:** `sidecar/tests/test_warehouse_queries.py`, `sidecar/tests/test_warehouse_driver.py`, `sidecar/tests/test_sql_templates.py`, `app/tests/browser/warehouse-page.test.cjs`, `app/tests/browser/sql-templates.test.cjs`, `sidecar/tests/test_sql_queries.py`, `app/tests/browser/saved-queries.test.cjs`, `app/tests/browser/query-history.test.cjs`, `app/tests/browser/warehouse-changes.test.cjs`, `app/tests/browser/warehouse-project.test.cjs`, `app/tests/browser/warehouse-deploy.test.cjs`, `app/tests/browser/warehouse-plan.test.cjs`, `sidecar/tests/test_warehouse_monitoring.py`, `app/tests/browser/warehouse-monitoring.test.cjs`, `sidecar/tests/test_warehouse_connect.py`
 - **Docs:** [docs/warehouse.md](../warehouse.md), [docs/sql-execution.md](../sql-execution.md)
@@ -763,7 +763,7 @@ on quality.
 - **Pillar and category:** Local development; Fabric Integration and Deployment
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** OneLake > Catalog
-- **Evidence:** test: sidecar/tests/test_local.py::test_catalog_lists_lakehouses_across_workspaces_and_keeps_favorites (sidecar suite passed in this assessment (656 passed, 2 skipped)); doc: docs/README.md (used on the maintainer's tenant)
+- **Evidence:** test: sidecar/tests/test_local.py::test_catalog_lists_lakehouses_across_workspaces_and_keeps_favorites (sidecar suite passed in this assessment (656 passed, 2 skipped)); doc: docs/README.md (used on the maintainer's tenant); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Tables, files and the catalog index of a lakehouse)
 - **Source:** `sidecar/fabric_desktop/service.py`, `app/ui/app.js`, `app/ui/catalog-groups.js`
 - **Tests:** `sidecar/tests/test_local.py`
 - **Docs:** [docs/user-guide.md](../user-guide.md)
@@ -786,12 +786,12 @@ on quality.
 
 ### FEAT-ONE-03
 
-**OneLake shortcut command center.** Every shortcut with health checks, readers, rules (no Dev to Prod), change history with undo, repoint (one or many), finding a moved lakehouse, accepting a crossed environment, and requests. The agent can check its environments' shortcuts on a schedule and post each break to Teams once (Preview).
+**OneLake shortcut command center.** Every shortcut with health checks, readers, rules (no Dev to Prod), change history with undo, repoint (one or many), finding a moved lakehouse, accepting a crossed environment, and requests. The agent can check its environments' shortcuts on a schedule and post each break to Teams once.
 
 - **Pillar and category:** Enterprise services; Enterprise Shared Services
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** OneLake > Shortcuts (Preview)
-- **Evidence:** test: sidecar/tests/test_shortcut_center.py::test_repoint_puts_the_old_shortcut_back_when_the_new_one_fails (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_shortcut_center.py::test_rules_stop_dev_pointing_at_prod_and_flag_it; test: sidecar/tests/test_shortcut_fixes.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: app/tests/browser/shortcut-fixes.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: sidecar/tests/test_shortcut_watch.py (Passed at b19b7456 in the 2026-10-28 23:42 product check)
+- **Where people reach it:** OneLake > Shortcuts
+- **Evidence:** test: sidecar/tests/test_shortcut_center.py::test_repoint_puts_the_old_shortcut_back_when_the_new_one_fails (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_shortcut_center.py::test_rules_stop_dev_pointing_at_prod_and_flag_it; test: sidecar/tests/test_shortcut_fixes.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: app/tests/browser/shortcut-fixes.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: sidecar/tests/test_shortcut_watch.py (Passed at b19b7456 in the 2026-10-28 23:42 product check); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Shortcut made, listed with health, read through and deleted)
 - **Source:** `sidecar/fabric_desktop/shortcut_service.py`, `sidecar/fabric_desktop/shortcut_center.py`, `sidecar/fabric_desktop/shortcut_watch.py`, `app/ui/shortcuts.js`
 - **Tests:** `sidecar/tests/test_shortcut_center.py`, `sidecar/tests/test_shortcut_fixes.py`, `sidecar/tests/test_shortcut_watch.py`, `app/tests/browser/shortcut-fixes.test.cjs`
 - **Docs:** [docs/shortcuts.md](../shortcuts.md), [docs/agent.md](../agent.md)
@@ -806,8 +806,8 @@ on quality.
 
 - **Pillar and category:** Enterprise services; Data Governance and Quality
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** OneLake > Access (Preview)
-- **Evidence:** test: sidecar/tests/test_estate.py::test_access_review_flags_what_needs_a_second_look (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_estate.py::test_data_access_roles_and_who_can_read
+- **Where people reach it:** OneLake > Access
+- **Evidence:** test: sidecar/tests/test_estate.py::test_access_review_flags_what_needs_a_second_look (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_estate.py::test_data_access_roles_and_who_can_read; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Who can read a table explained; a schema-level role saved and deleted; schema-less paths handled (#3782))
 - **Source:** `sidecar/fabric_desktop/access.py`, `sidecar/fabric_desktop/estate_service.py`, `app/ui/estate.js`
 - **Tests:** `sidecar/tests/test_estate.py`
 - **Docs:** [docs/user-guide.md](../user-guide.md)
@@ -822,7 +822,7 @@ on quality.
 - **Pillar and category:** Local development; Data Engineering and Transformation
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Every write path
-- **Evidence:** smoke: Direct Lake live check on the test workspace, 2026-11-03 (a 100-row zstd Delta table written by publish() framed in a Direct Lake model; a DAX COUNTROWS and SUM returned the rows written); test: sidecar/tests/test_meta.py::test_00b_tables_follow_the_fabric_delta_profile (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_local.py::test_profile_rejects_v2_checkpoints; test: sidecar/tests/test_agent.py::test_an_overwrite_from_a_stale_read_is_refused; doc: docs/README.md (writing tables to OneLake used on the maintainer's tenant); test: sidecar/tests/test_onelake_writes.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: sidecar/tests/test_delta_profile_writes.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: app/tests/browser/onelake-writes.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs))
+- **Evidence:** smoke: Direct Lake live check on the test workspace, 2026-11-03 (a 100-row zstd Delta table written by publish() framed in a Direct Lake model; a DAX COUNTROWS and SUM returned the rows written); test: sidecar/tests/test_meta.py::test_00b_tables_follow_the_fabric_delta_profile (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_local.py::test_profile_rejects_v2_checkpoints; test: sidecar/tests/test_agent.py::test_an_overwrite_from_a_stale_read_is_refused; doc: docs/README.md (writing tables to OneLake used on the maintainer's tenant); test: sidecar/tests/test_onelake_writes.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: sidecar/tests/test_delta_profile_writes.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: app/tests/browser/onelake-writes.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Delta write, append, MERGE, time travel, two writers at once, Fabric-safe profile kept)
 - **Source:** `sidecar/fabric_desktop/publish.py`, `sidecar/fabric_desktop/delta_profile.py`, `sidecar/fabric_desktop/meta/store.py`, `sidecar/fabric_desktop/write_queue.py`
 - **Tests:** `sidecar/tests/test_meta.py`, `sidecar/tests/test_local.py`, `sidecar/tests/test_onelake_writes.py`, `sidecar/tests/test_delta_profile_writes.py`, `app/tests/browser/onelake-writes.test.cjs`
 - **Docs:** [docs/architecture.md](../architecture.md)
@@ -838,7 +838,7 @@ on quality.
 - **Pillar and category:** Local development; SQL, Python, and Notebook Development
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Create > Notebook, notebook page
-- **Evidence:** test: sidecar/tests/test_notebook.py::test_ipynb_round_trip_keeps_cells_and_lakehouse (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_notebook.py::test_saving_keeps_metadata_other_tools_wrote; smoke: new_notebook and list_notebooks over the engine pipe; test: sidecar/tests/test_notebook_publish.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs))
+- **Evidence:** test: sidecar/tests/test_notebook.py::test_ipynb_round_trip_keeps_cells_and_lakehouse (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_notebook.py::test_saving_keeps_metadata_other_tools_wrote; smoke: new_notebook and list_notebooks over the engine pipe; test: sidecar/tests/test_notebook_publish.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Notebooks on this PC reading OneLake tables)
 - **Source:** `sidecar/fabric_desktop/notebook.py`, `app/ui/notebook.js`
 - **Tests:** `sidecar/tests/test_notebook.py`, `sidecar/tests/test_notebook_publish.py`
 - **Docs:** [docs/notebooks.md](../notebooks.md)
@@ -854,7 +854,7 @@ on quality.
 - **Pillar and category:** Local development; Local Development and Execution
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Notebook page
-- **Evidence:** test: sidecar/tests/test_notebook.py::test_kernel_keeps_state_and_shows_last_expression (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_notebook_parity.py::test_output_streams_while_a_cell_runs_and_cancel_keeps_variables; smoke: run_cell ran DuckDB and Polars code, reported a ZeroDivisionError and kept the kernel alive
+- **Evidence:** test: sidecar/tests/test_notebook.py::test_kernel_keeps_state_and_shows_last_expression (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_notebook_parity.py::test_output_streams_while_a_cell_runs_and_cancel_keeps_variables; smoke: run_cell ran DuckDB and Polars code, reported a ZeroDivisionError and kept the kernel alive; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Cells on this PC, state kept after a failing cell)
 - **Source:** `sidecar/fabric_desktop/notebook.py`, `app/ui/notebook.js`
 - **Tests:** `sidecar/tests/test_notebook.py`, `sidecar/tests/test_notebook_parity.py`
 - **Docs:** [docs/notebooks.md](../notebooks.md)
@@ -867,8 +867,8 @@ on quality.
 
 - **Pillar and category:** Local development; Reliability, Testing, and Performance
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Settings > Preview features (off by default) (Preview)
-- **Evidence:** test: sidecar/tests/test_kernel_process.py::test_cancel_keeps_variables_and_stop_ends_only_the_process (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_kernel_process.py::test_a_crash_ends_the_cell_with_a_reason_and_the_next_cell_gets_a_fresh_kernel; test: sidecar/tests/test_kernel_process.py (passed in the 2026-10-17 refresh run at 9715e28)
+- **Where people reach it:** Settings > Preview features (off by default)
+- **Evidence:** test: sidecar/tests/test_kernel_process.py::test_cancel_keeps_variables_and_stop_ends_only_the_process (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_kernel_process.py::test_a_crash_ends_the_cell_with_a_reason_and_the_next_cell_gets_a_fresh_kernel; test: sidecar/tests/test_kernel_process.py (passed in the 2026-10-17 refresh run at 9715e28); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Two notebooks in separate processes)
 - **Source:** `sidecar/fabric_desktop/kernel_proc.py`, `sidecar/fabric_desktop/kernel_host.py`
 - **Tests:** `sidecar/tests/test_kernel_process.py`
 - **Docs:** [docs/notebooks.md](../notebooks.md)
@@ -880,12 +880,12 @@ on quality.
 
 ### FEAT-NB-04
 
-**Spark DataFrame API on this PC.** `spark` is DuckDB's Spark-compatible API wired to the lakehouse, with KratosForge's additions written as the Spark SQL they stand for: windows, aggregates, pivot, time travel and history, structured streaming as availableNow (Preview), and Spark's argument checks. A supported-API table is published.
+**Spark DataFrame API on this PC.** `spark` is DuckDB's Spark-compatible API wired to the lakehouse, with KratosForge's additions written as the Spark SQL they stand for: windows, aggregates, pivot, time travel and history, structured streaming as availableNow, and Spark's argument checks. A supported-API table is published.
 
 - **Pillar and category:** Local development; Local Development and Execution
 - **Status:** Partially Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Notebook cells
-- **Evidence:** test: sidecar/tests/test_spark_local.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_spark_compat.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_spark_writer.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_spark_stream.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_time_travel.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_notebook_parity.py::test_spark_reads_and_writes_lakehouse_tables (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_notebook_parity.py::test_pyspark_runs_locally_but_scala_rdds_and_merge_stay_in_fabric; smoke: SparkSession.builder.getOrCreate().createDataFrame(...).filter(...).count() ran and returned 1; test: sidecar/tests/test_spark_compat.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs))
+- **Evidence:** test: sidecar/tests/test_spark_local.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_spark_compat.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_spark_writer.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_spark_stream.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_time_travel.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_notebook_parity.py::test_spark_reads_and_writes_lakehouse_tables (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_notebook_parity.py::test_pyspark_runs_locally_but_scala_rdds_and_merge_stay_in_fabric; smoke: SparkSession.builder.getOrCreate().createDataFrame(...).filter(...).count() ran and returned 1; test: sidecar/tests/test_spark_compat.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Spark DataFrame API (groupBy, window) on OneLake data)
 - **Source:** `sidecar/fabric_desktop/spark_local.py`, `sidecar/fabric_desktop/spark_compat.py`, `sidecar/fabric_desktop/spark_stream.py`
 - **Tests:** `sidecar/tests/test_notebook_parity.py`, `sidecar/tests/test_spark_local.py`, `sidecar/tests/test_spark_compat.py`, `sidecar/tests/test_spark_writer.py`, `sidecar/tests/test_spark_stream.py`, `sidecar/tests/test_time_travel.py`
 - **Docs:** [docs/notebooks.md](../notebooks.md), [docs/notebook-spark-on-this-pc.md](../notebook-spark-on-this-pc.md)
@@ -901,7 +901,7 @@ on quality.
 - **Pillar and category:** Local development; Local Development and Execution
 - **Status:** Partially Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Notebook cells
-- **Evidence:** test: sidecar/tests/test_notebookutils_fs.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_notebookutils_helpers.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_notebook_parity.py::test_notebookutils_fs_runtime_and_exit (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_notebook_parity.py::test_notebookutils_get_token_uses_the_sign_in; smoke: notebookutils was present in a fresh kernel namespace; test: sidecar/tests/test_notebookutils_fs.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs))
+- **Evidence:** test: sidecar/tests/test_notebookutils_fs.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_notebookutils_helpers.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_notebook_parity.py::test_notebookutils_fs_runtime_and_exit (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_notebook_parity.py::test_notebookutils_get_token_uses_the_sign_in; smoke: notebookutils was present in a fresh kernel namespace; test: sidecar/tests/test_notebookutils_fs.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): notebookutils fs.ls and runtime context)
 - **Source:** `sidecar/fabric_desktop/notebookutils_local.py`
 - **Tests:** `sidecar/tests/test_notebook_parity.py`, `sidecar/tests/test_notebookutils_fs.py`, `sidecar/tests/test_notebookutils_helpers.py`
 - **Docs:** [docs/notebooks.md](../notebooks.md)
@@ -917,7 +917,7 @@ on quality.
 - **Pillar and category:** Local development; SQL, Python, and Notebook Development
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Notebook cells
-- **Evidence:** test: sidecar/tests/test_notebook_magics.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_notebook_magics_windows.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_notebook_autoreload.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_notebook_history.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_notebook_parity.py::test_run_another_notebook_with_parameters_and_percent_run (sidecar suite passed in this assessment (656 passed, 2 skipped))
+- **Evidence:** test: sidecar/tests/test_notebook_magics.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_notebook_magics_windows.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_notebook_autoreload.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_notebook_history.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_notebook_parity.py::test_run_another_notebook_with_parameters_and_percent_run (sidecar suite passed in this assessment (656 passed, 2 skipped)); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): %%sql, %time and %run)
 - **Source:** `sidecar/fabric_desktop/notebook.py`, `sidecar/fabric_desktop/magics.py`, `sidecar/fabric_desktop/pip_magic.py`, `sidecar/fabric_desktop/autoreload.py`
 - **Tests:** `sidecar/tests/test_notebook_parity.py`, `sidecar/tests/test_notebook_magics.py`, `sidecar/tests/test_notebook_magics_windows.py`, `sidecar/tests/test_notebook_autoreload.py`, `sidecar/tests/test_notebook_history.py`
 - **Docs:** [docs/notebooks.md](../notebooks.md), [docs/notebook-magics.md](../notebook-magics.md)
@@ -933,7 +933,7 @@ on quality.
 - **Pillar and category:** Local development; Local Development and Execution
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Notebook ribbon > Runs on
-- **Evidence:** test: sidecar/tests/test_fabric_compute.py (passed in the 2026-10-22 refresh run at be3e45b); code: sidecar/fabric_desktop/fabric_run.py _FABRIC_ONLY no longer lists variableLibrary; test: sidecar/tests/test_notebook.py::test_open_and_save_say_where_the_notebook_can_run (sidecar suite passed in this assessment (656 passed, 2 skipped)); code: sidecar/fabric_desktop/fabric_run.py _FABRIC_ONLY lists notebookutils.variableLibrary, which notebookutils_local implements; test: sidecar/tests/test_compute_check_ast.py (30 tests (aliases, Unknown, Prove/validate/advice/risk read the same result); passed on the PB-014 branch, fail on main)
+- **Evidence:** test: sidecar/tests/test_fabric_compute.py (passed in the 2026-10-22 refresh run at be3e45b); code: sidecar/fabric_desktop/fabric_run.py _FABRIC_ONLY no longer lists variableLibrary; test: sidecar/tests/test_notebook.py::test_open_and_save_say_where_the_notebook_can_run (sidecar suite passed in this assessment (656 passed, 2 skipped)); code: sidecar/fabric_desktop/fabric_run.py _FABRIC_ONLY lists notebookutils.variableLibrary, which notebookutils_local implements; test: sidecar/tests/test_compute_check_ast.py (30 tests (aliases, Unknown, Prove/validate/advice/risk read the same result); passed on the PB-014 branch, fail on main); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Compute check names the cell that blocks this PC or Fabric)
 - **Source:** `sidecar/fabric_desktop/fabric_run.py`, `app/ui/app.js`
 - **Tests:** `sidecar/tests/test_notebook.py`, `sidecar/tests/test_fabric_compute.py`, `sidecar/tests/test_compute_check_ast.py`
 - **Docs:** [docs/notebooks.md](../notebooks.md)
@@ -950,7 +950,7 @@ on quality.
 - **Pillar and category:** Local development; Developer Experience and Productivity
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Notebook editor, View > Variables
-- **Evidence:** test: sidecar/tests/test_notebook_parity.py::test_variables_hide_secrets_and_completion_lists_attributes (sidecar suite passed in this assessment (656 passed, 2 skipped)); smoke: kernel_variables listed df; kernel_complete returned items only for names in the namespace; test: sidecar/tests/test_debugging.py (passed in the 2026-10-17 refresh run at 9715e28)
+- **Evidence:** test: sidecar/tests/test_notebook_parity.py::test_variables_hide_secrets_and_completion_lists_attributes (sidecar suite passed in this assessment (656 passed, 2 skipped)); smoke: kernel_variables listed df; kernel_complete returned items only for names in the namespace; test: sidecar/tests/test_debugging.py (passed in the 2026-10-17 refresh run at 9715e28); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Completion after reading OneLake data; Variables hides secrets)
 - **Source:** `sidecar/fabric_desktop/notebook.py`, `app/ui/notebook.js`, `app/ui/debugging.js`, `sidecar/fabric_desktop/kernel_host.py`, `sidecar/fabric_desktop/schema_cache.py`
 - **Tests:** `sidecar/tests/test_notebook_parity.py`, `sidecar/tests/test_debugging.py`, `app/tests/browser/notebook-sql-complete.test.cjs`, `sidecar/tests/test_schema_cache.py`
 - **Docs:** [docs/notebooks.md](../notebooks.md)
@@ -965,8 +965,8 @@ on quality.
 
 - **Pillar and category:** Local development; Developer Experience and Productivity
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Notebook View and Run tabs (Preview)
-- **Evidence:** test: sidecar/tests/test_depgraph.py::test_tables_written_by_one_cell_and_read_by_another (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: app/tests/ui.test.cjs stale cells
+- **Where people reach it:** Notebook View and Run tabs
+- **Evidence:** test: sidecar/tests/test_depgraph.py::test_tables_written_by_one_cell_and_read_by_another (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: app/tests/ui.test.cjs stale cells; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Uses and defines shown; a cell marked stale after the cell it uses ran again; Run stale cells)
 - **Source:** `sidecar/fabric_desktop/depgraph.py`, `app/ui/deps.js`
 - **Tests:** `sidecar/tests/test_depgraph.py`
 - **Docs:** [docs/notebooks.md](../notebooks.md)
@@ -982,8 +982,8 @@ on quality.
 
 - **Pillar and category:** Local development; Developer Experience and Productivity
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Create > Notebook from a template (Preview)
-- **Evidence:** test: sidecar/tests/test_wizard.py::test_every_template_writes_code_that_parses_and_uses_the_lakehouse_module (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_wizard.py::test_a_wizard_notebook_proves_the_same_with_its_contract; smoke: wizard_templates listed clean, join_aggregate, load_file
+- **Where people reach it:** Create > Notebook from a template
+- **Evidence:** test: sidecar/tests/test_wizard.py::test_every_template_writes_code_that_parses_and_uses_the_lakehouse_module (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_wizard.py::test_a_wizard_notebook_proves_the_same_with_its_contract; smoke: wizard_templates listed clean, join_aggregate, load_file; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Wizard cells ran on OneLake data; the overwrite waited for the typed confirm)
 - **Source:** `sidecar/fabric_desktop/wizard.py`, `app/ui/wizard.js`
 - **Tests:** `sidecar/tests/test_wizard.py`
 - **Docs:** [docs/notebooks.md](../notebooks.md)
@@ -1016,7 +1016,7 @@ on quality.
 - **Pillar and category:** Local development; SQL, Python, and Notebook Development
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Workspaces > lakehouse > SQL query
-- **Evidence:** test: sidecar/tests/test_notebook.py::test_sql_runs_spark_sql_over_lakehouse_tables (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_notebook.py::test_sql_result_saves_as_a_table_and_exports_csv; test: sidecar/tests/test_sql_editor.py (passed in the 2026-10-17 refresh run at 9715e28); test: sidecar/tests/test_sql_exec.py (passed in the 2026-10-17 refresh run at 9715e28); test: app/tests/browser/sql-editor.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs))
+- **Evidence:** test: sidecar/tests/test_notebook.py::test_sql_runs_spark_sql_over_lakehouse_tables (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_notebook.py::test_sql_result_saves_as_a_table_and_exports_csv; test: sidecar/tests/test_sql_editor.py (passed in the 2026-10-17 refresh run at 9715e28); test: sidecar/tests/test_sql_exec.py (passed in the 2026-10-17 refresh run at 9715e28); test: app/tests/browser/sql-editor.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Read-only query on a lakehouse table with its snapshot version)
 - **Source:** `sidecar/fabric_desktop/sql.py`, `sidecar/fabric_desktop/service.py`, `app/ui/app.js`, `app/ui/sqleditor.js`, `sidecar/fabric_desktop/sql_exec.py`, `sidecar/fabric_desktop/sql_worker.py`, `sidecar/fabric_desktop/sql_format.py`
 - **Tests:** `sidecar/tests/test_notebook.py`, `sidecar/tests/test_sql_editor.py`, `sidecar/tests/test_sql_exec.py`, `app/tests/browser/sql-editor.test.cjs`
 - **Docs:** [docs/notebooks.md](../notebooks.md), [docs/sql-execution.md](../sql-execution.md)
@@ -1033,7 +1033,7 @@ on quality.
 - **Pillar and category:** Local development; SQL, Python, and Notebook Development
 - **Status:** Partially Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Notebook cells
-- **Evidence:** test: sidecar/tests/test_notebook_parity.py::test_spark_session_builder_and_temp_views_and_sql_cells (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_notebook.py::test_sql_uses_utc_whatever_this_pc_time_zone_is
+- **Evidence:** test: sidecar/tests/test_notebook_parity.py::test_spark_session_builder_and_temp_views_and_sql_cells (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_notebook.py::test_sql_uses_utc_whatever_this_pc_time_zone_is; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): %%sql cells on OneLake data)
 - **Source:** `sidecar/fabric_desktop/notebook.py`, `sidecar/fabric_desktop/sql.py`
 - **Tests:** `sidecar/tests/test_notebook_parity.py`
 - **Docs:** [docs/notebooks.md](../notebooks.md)
@@ -1047,8 +1047,8 @@ on quality.
 
 - **Pillar and category:** Local development; Reliability, Testing, and Performance
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Notebook ribbon > Prove (Preview)
-- **Evidence:** test: sidecar/tests/test_prove.py::test_a_proof_runs_both_sides_from_pinned_inputs_without_touching_shared_tables (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_prove.py::test_a_write_to_an_input_during_the_proof_makes_it_inconclusive
+- **Where people reach it:** Notebook ribbon > Prove
+- **Evidence:** test: sidecar/tests/test_prove.py::test_a_proof_runs_both_sides_from_pinned_inputs_without_touching_shared_tables (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_prove.py::test_a_write_to_an_input_during_the_proof_makes_it_inconclusive; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Same results on this PC and in Fabric, every row compared (fixed by #3772))
 - **Source:** `sidecar/fabric_desktop/prove_service.py`, `sidecar/fabric_desktop/proof.py`, `sidecar/fabric_desktop/proof_runtime.py`, `sidecar/fabric_desktop/proof_spark.py`, `app/ui/prove.js`
 - **Tests:** `sidecar/tests/test_prove.py`, `sidecar/tests/test_prove_spark.py`
 - **Docs:** [docs/prove/how-proofs-work.md](../prove/how-proofs-work.md), [docs/prove/plan.md](../prove/plan.md)
@@ -1064,8 +1064,8 @@ on quality.
 
 - **Pillar and category:** Local development; Data Governance and Quality
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Prove panel (Preview)
-- **Evidence:** test: sidecar/tests/test_prove.py::test_tiny_floating_point_drift_passes_the_default_tolerance (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_prove.py::test_verify_whole_rows_counts_duplicates_and_reports_levels
+- **Where people reach it:** Prove panel
+- **Evidence:** test: sidecar/tests/test_prove.py::test_tiny_floating_point_drift_passes_the_default_tolerance (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_prove.py::test_verify_whole_rows_counts_duplicates_and_reports_levels; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Rules set and read back; a bad rule name refused)
 - **Source:** `sidecar/fabric_desktop/verify.py`
 - **Tests:** `sidecar/tests/test_prove.py`
 - **Docs:** [docs/prove/how-proofs-work.md](../prove/how-proofs-work.md)
@@ -1078,8 +1078,8 @@ on quality.
 
 - **Pillar and category:** Enterprise services; Security and Enterprise Readiness
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Prove > Receipt (Preview)
-- **Evidence:** test: sidecar/tests/test_receipts_env.py::test_store_writes_once_and_detects_tampering (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_receipts_env.py::test_export_redacts_what_was_chosen_and_keeps_the_id
+- **Where people reach it:** Prove > Receipt
+- **Evidence:** test: sidecar/tests/test_receipts_env.py::test_store_writes_once_and_detects_tampering (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_receipts_env.py::test_export_redacts_what_was_chosen_and_keeps_the_id; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Receipt with cost and limits)
 - **Source:** `sidecar/fabric_desktop/receipts.py`, `sidecar/fabric_desktop/prove_service.py`
 - **Tests:** `sidecar/tests/test_receipts_env.py`
 - **Docs:** [docs/prove/how-proofs-work.md](../prove/how-proofs-work.md)
@@ -1094,8 +1094,8 @@ on quality.
 
 - **Pillar and category:** Local development; Local Development and Execution
 - **Status:** Partially Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Prove > Packages only (Preview)
-- **Evidence:** test: sidecar/tests/test_receipts_env.py::test_check_classifies_each_module_for_both_places (sidecar suite passed in this assessment (656 passed, 2 skipped))
+- **Where people reach it:** Prove > Packages only
+- **Evidence:** test: sidecar/tests/test_receipts_env.py::test_check_classifies_each_module_for_both_places (sidecar suite passed in this assessment (656 passed, 2 skipped)); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Environment check per module)
 - **Source:** `sidecar/fabric_desktop/envprofile.py`
 - **Tests:** `sidecar/tests/test_receipts_env.py`
 - **Docs:** [docs/prove/how-proofs-work.md](../prove/how-proofs-work.md)
@@ -1110,8 +1110,8 @@ on quality.
 
 - **Pillar and category:** Local development; Enterprise Administration and FinOps
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Prove > Full scorecard (Preview)
-- **Evidence:** test: app/tests/ui.test.cjs a scorecard never shows an estimate or a missing number as measured (sidecar suite passed in this assessment (656 passed, 2 skipped)); code: sidecar/fabric_desktop/measure.py RunMeter; test: sidecar/tests/test_kernel_process.py (Passed at b19b7456 in the 2026-10-28 23:42 product check)
+- **Where people reach it:** Prove > Full scorecard
+- **Evidence:** test: app/tests/ui.test.cjs a scorecard never shows an estimate or a missing number as measured (sidecar suite passed in this assessment (656 passed, 2 skipped)); code: sidecar/fabric_desktop/measure.py RunMeter; test: sidecar/tests/test_kernel_process.py (Passed at b19b7456 in the 2026-10-28 23:42 product check); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Scorecard with measured PC and Fabric times)
 - **Source:** `sidecar/fabric_desktop/scorecard.py`, `sidecar/fabric_desktop/measure.py`
 - **Tests:** `app/tests/ui.test.cjs`, `sidecar/tests/test_kernel_process.py`
 - **Docs:** [docs/prove/how-proofs-work.md](../prove/how-proofs-work.md)
@@ -1127,8 +1127,8 @@ on quality.
 
 - **Pillar and category:** Local development; Reliability, Testing, and Performance
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Notebook ribbon > Side by side (Preview)
-- **Evidence:** test: sidecar/tests/test_side_by_side.py::test_side_by_side_runs_only_with_the_tables_it_overwrites_confirmed (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_side_by_side.py::test_benchmark_notebooks_run_end_to_end; test: sidecar/tests/test_side_by_side.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: sidecar/tests/test_side_by_side_cores.py (product check 2026-10-28 11:42 at cdbb967: test file named by the merged PR; CI on main runs it); test: app/tests/browser/sbs-cores.test.cjs (product check 2026-10-28 11:42 at cdbb967: test file named by the merged PR; CI on main runs it)
+- **Where people reach it:** Notebook ribbon > Side by side
+- **Evidence:** test: sidecar/tests/test_side_by_side.py::test_side_by_side_runs_only_with_the_tables_it_overwrites_confirmed (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_side_by_side.py::test_benchmark_notebooks_run_end_to_end; test: sidecar/tests/test_side_by_side.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: sidecar/tests/test_side_by_side_cores.py (product check 2026-10-28 11:42 at cdbb967: test file named by the merged PR; CI on main runs it); test: app/tests/browser/sbs-cores.test.cjs (product check 2026-10-28 11:42 at cdbb967: test file named by the merged PR; CI on main runs it); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Side by side on this PC and in Fabric, same answers)
 - **Source:** `sidecar/fabric_desktop/side_by_side.py`, `sidecar/fabric_desktop/side_by_side_service.py`, `sidecar/fabric_desktop/benchmark.py`, `app/ui/sidebyside.js`, `sidecar/fabric_desktop/cpu_cap.py`
 - **Tests:** `sidecar/tests/test_side_by_side.py`, `sidecar/tests/test_side_by_side_cores.py`, `app/tests/browser/sbs-cores.test.cjs`
 - **Docs:** [docs/side-by-side.md](../side-by-side.md)
@@ -1145,7 +1145,7 @@ on quality.
 - **Pillar and category:** Local development; Data Engineering and Transformation
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Data mesh > Design
-- **Evidence:** test: sidecar/tests/test_meta.py::test_06_no_reads_from_a_later_layer (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_meta.py::test_templates_meet_the_standards; smoke: meta_init created a 3-layer sample project; meta_project returned its layers
+- **Evidence:** test: sidecar/tests/test_meta.py::test_06_no_reads_from_a_later_layer (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_meta.py::test_templates_meet_the_standards; smoke: meta_init created a 3-layer sample project; meta_project returned its layers; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Three-layer project promoted to Test and run in OneLake)
 - **Source:** `sidecar/fabric_desktop/meta/project.py`, `sidecar/fabric_desktop/meta/templates.py`, `sidecar/fabric_desktop/meta_service.py`, `app/ui/meta.js`
 - **Tests:** `sidecar/tests/test_meta.py`
 - **Docs:** [docs/metadata-guide.md](../metadata-guide.md)
@@ -1160,7 +1160,7 @@ on quality.
 - **Pillar and category:** Local development; Local Development and Execution
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Data mesh > Entities > Run
-- **Evidence:** test: sidecar/tests/test_meta.py::test_04_type1_dimension_becomes_type2 (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_large_tables.py::test_an_update_merges_into_the_table_and_rewrites_only_the_files_it_touches; test: sidecar/tests/test_meta_late_rows_deletes.py::test_a_late_row_inside_the_lookback_lands_exactly_once (PB-019: [load] lookback and deletes (soft or hard), MERGE and rewrite paths); smoke: meta_run env=dev ran every sample entity locally with status ok in under a second
+- **Evidence:** test: sidecar/tests/test_meta.py::test_04_type1_dimension_becomes_type2 (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_large_tables.py::test_an_update_merges_into_the_table_and_rewrites_only_the_files_it_touches; test: sidecar/tests/test_meta_late_rows_deletes.py::test_a_late_row_inside_the_lookback_lands_exactly_once (PB-019: [load] lookback and deletes (soft or hard), MERGE and rewrite paths); smoke: meta_run env=dev ran every sample entity locally with status ok in under a second; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): All six Test entities ran in OneLake (fixed by #3780))
 - **Source:** `sidecar/fabric_desktop/meta/engine.py`, `sidecar/fabric_desktop/meta/store.py`
 - **Tests:** `sidecar/tests/test_meta.py`, `sidecar/tests/test_large_tables.py`, `sidecar/tests/test_meta_late_rows_deletes.py`
 - **Docs:** [docs/metadata-guide.md](../metadata-guide.md)
@@ -1176,7 +1176,7 @@ on quality.
 - **Pillar and category:** Local development; Data Governance and Quality
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Entity page > Quarantine
-- **Evidence:** test: sidecar/tests/test_dataops.py::test_fix_and_replay_a_quarantined_row (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_meta.py::test_03b_a_stop_check_writes_nothing
+- **Evidence:** test: sidecar/tests/test_dataops.py::test_fix_and_replay_a_quarantined_row (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_meta.py::test_03b_a_stop_check_writes_nothing; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): A quarantined row replayed and merged on Test)
 - **Source:** `sidecar/fabric_desktop/meta/engine.py`, `sidecar/fabric_desktop/dataops_service.py`, `app/ui/dataops.js`
 - **Tests:** `sidecar/tests/test_dataops.py`, `sidecar/tests/test_meta.py`
 - **Docs:** [docs/metadata-guide.md](../metadata-guide.md)
@@ -1191,7 +1191,7 @@ on quality.
 - **Pillar and category:** Local development; Data Engineering and Transformation
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Entity TOML
-- **Evidence:** test: sidecar/tests/test_meta.py::test_05b_hook_guardrails (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_meta.py::test_05d_custom_step_output_is_still_checked
+- **Evidence:** test: sidecar/tests/test_meta.py::test_05b_hook_guardrails (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_meta.py::test_05d_custom_step_output_is_still_checked; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Hook with owner and test; a hook column missing from the contract refused by name (#3790))
 - **Source:** `sidecar/fabric_desktop/meta/engine.py`, `sidecar/fabric_desktop/meta/project.py`
 - **Tests:** `sidecar/tests/test_meta.py`
 - **Docs:** [docs/metadata-guide.md](../metadata-guide.md)
@@ -1204,7 +1204,7 @@ on quality.
 - **Pillar and category:** Enterprise services; Enterprise Shared Services
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Data mesh > Surrogate keys
-- **Evidence:** test: sidecar/tests/test_keys.py::test_runs_at_once_never_give_two_business_keys_one_key (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_keys.py::test_merge_keys_never_gives_a_business_key_two_keys
+- **Evidence:** test: sidecar/tests/test_keys.py::test_runs_at_once_never_give_two_business_keys_one_key (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_keys.py::test_merge_keys_never_gives_a_business_key_two_keys; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Surrogate key lookup on Test)
 - **Source:** `sidecar/fabric_desktop/meta/keys.py`, `sidecar/fabric_desktop/meta_service.py`, `app/ui/meta.js`
 - **Tests:** `sidecar/tests/test_keys.py`
 - **Docs:** [docs/metadata-guide.md](../metadata-guide.md)
@@ -1221,7 +1221,7 @@ on quality.
 - **Pillar and category:** Local development; Reliability, Testing, and Performance
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Automatic in runs; batch_by in entity TOML
-- **Evidence:** test: sidecar/tests/test_preflight.py::test_a_run_shows_the_estimate_and_stops_when_it_cannot_fit (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_batches.py::test_a_batched_full_load_writes_the_same_rows_in_one_commit; test: sidecar/tests/test_landing_manifest.py::test_a_run_reads_only_files_it_has_not_loaded; smoke: meta_runs step detail showed 'about 5 rows ... 0.1 MB in memory' estimates
+- **Evidence:** test: sidecar/tests/test_preflight.py::test_a_run_shows_the_estimate_and_stops_when_it_cannot_fit (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_batches.py::test_a_batched_full_load_writes_the_same_rows_in_one_commit; test: sidecar/tests/test_landing_manifest.py::test_a_run_reads_only_files_it_has_not_loaded; smoke: meta_runs step detail showed 'about 5 rows ... 0.1 MB in memory' estimates; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Preflight on Test with the memory guard)
 - **Source:** `sidecar/fabric_desktop/meta/preflight.py`, `sidecar/fabric_desktop/meta/batches.py`, `sidecar/fabric_desktop/meta/engine.py`
 - **Tests:** `sidecar/tests/test_preflight.py`, `sidecar/tests/test_batches.py`, `sidecar/tests/test_landing_manifest.py`
 - **Docs:** [docs/metadata-guide.md](../metadata-guide.md), [docs/scale-and-operations-plan.md](../scale-and-operations-plan.md)
@@ -1233,12 +1233,12 @@ on quality.
 
 ### FEAT-META-07
 
-**Schema drift review and schema evolution.** Detects renamed, new and retyped columns against the contract with evolve, ignore_new or strict per layer, and settles them through the save gate. Runs add new columns in place, rewrite the table to widen a type, refuse a narrowing or a change of kind unless [contract] overwrite_schema = true (Preview), and record each schema change in meta.schema_history with its Delta version and schema version (Preview).
+**Schema drift review and schema evolution.** Detects renamed, new and retyped columns against the contract with evolve, ignore_new or strict per layer, and settles them through the save gate. Runs add new columns in place, rewrite the table to widen a type, refuse a narrowing or a change of kind unless [contract] overwrite_schema = true, and record each schema change in meta.schema_history with its Delta version and schema version.
 
 - **Pillar and category:** Local development; Data Governance and Quality
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Entity page > Drift
-- **Evidence:** test: sidecar/tests/test_dataops.py::test_drift_review_shows_renamed_new_and_retyped_columns_and_settles_them (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_schema_evolution.py (PB-031: added columns in place, widening rewrite inside the Fabric-safe profile, narrowing refused without overwrite_schema, versioned schema history; on this PC only)
+- **Evidence:** test: sidecar/tests/test_dataops.py::test_drift_review_shows_renamed_new_and_retyped_columns_and_settles_them (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_schema_evolution.py (PB-031: added columns in place, widening rewrite inside the Fabric-safe profile, narrowing refused without overwrite_schema, versioned schema history; on this PC only); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Drift check on Test)
 - **Source:** `sidecar/fabric_desktop/meta/drift.py`, `sidecar/fabric_desktop/meta/engine.py`, `sidecar/fabric_desktop/dataops_service.py`, `app/ui/dataops.js`
 - **Tests:** `sidecar/tests/test_dataops.py`, `sidecar/tests/test_schema_evolution.py`
 - **Docs:** [docs/metadata-guide.md](../metadata-guide.md)
@@ -1254,7 +1254,7 @@ on quality.
 - **Pillar and category:** Local development; Fabric Integration and Deployment
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Entity > Compare, Deploy > promote impact
-- **Evidence:** test: sidecar/tests/test_dataops.py::test_compare_dev_with_test_shows_what_a_logic_change_does (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_meaningful_diffs.py::test_comments_order_and_spacing_are_not_changes; test: sidecar/tests/test_dataops.py (Passed at b19b7456 in the 2026-10-28 23:42 product check)
+- **Evidence:** test: sidecar/tests/test_dataops.py::test_compare_dev_with_test_shows_what_a_logic_change_does (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_meaningful_diffs.py::test_comments_order_and_spacing_are_not_changes; test: sidecar/tests/test_dataops.py (Passed at b19b7456 in the 2026-10-28 23:42 product check); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Compare Dev and Test, promote impact)
 - **Source:** `sidecar/fabric_desktop/meta/compare.py`, `sidecar/fabric_desktop/meta/diff.py`, `sidecar/fabric_desktop/dataops_service.py`, `app/ui/dataops.js`
 - **Tests:** `sidecar/tests/test_dataops.py`, `sidecar/tests/test_meaningful_diffs.py`
 - **Docs:** [docs/metadata-guide.md](../metadata-guide.md)
@@ -1270,7 +1270,7 @@ on quality.
 - **Pillar and category:** Enterprise services; Fabric Integration and Deployment
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Data mesh > Deploy > Environments
-- **Evidence:** test: sidecar/tests/test_meta.py::test_08_promote_dev_to_test_to_prod (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_meta.py::test_08b_a_failed_run_blocks_promote; smoke: meta_promote_check dev->test returned a plain error (no Keys workspace) and a Git note
+- **Evidence:** test: sidecar/tests/test_meta.py::test_08_promote_dev_to_test_to_prod (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_meta.py::test_08b_a_failed_run_blocks_promote; smoke: meta_promote_check dev->test returned a plain error (no Keys workspace) and a Git note; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Promote Dev to Test with the typed confirm; promote_check clean (#3773))
 - **Source:** `sidecar/fabric_desktop/meta/promote.py`, `sidecar/fabric_desktop/meta_service.py`, `app/ui/meta.js`
 - **Tests:** `sidecar/tests/test_meta.py`
 - **Docs:** [docs/metadata-guide.md](../metadata-guide.md)
@@ -1287,7 +1287,7 @@ on quality.
 - **Pillar and category:** Enterprise services; Fabric Integration and Deployment
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Promote card notes
-- **Evidence:** test: sidecar/tests/test_release.py::test_a_promote_from_a_pushed_commit_records_it_and_the_record_checks_out (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_release.py::test_uncommitted_files_are_a_note_unless_the_target_requires_a_commit
+- **Evidence:** test: sidecar/tests/test_release.py::test_a_promote_from_a_pushed_commit_records_it_and_the_record_checks_out (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_release.py::test_uncommitted_files_are_a_note_unless_the_target_requires_a_commit; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Release record with a verified receipt hash)
 - **Source:** `sidecar/fabric_desktop/meta/release.py`, `sidecar/fabric_desktop/meta_service.py`
 - **Tests:** `sidecar/tests/test_release.py`
 - **Docs:** [docs/metadata-guide.md](../metadata-guide.md)
@@ -1303,8 +1303,8 @@ on quality.
 
 - **Pillar and category:** Enterprise services; Reliability, Testing, and Performance
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Entity > History (Preview)
-- **Evidence:** test: sidecar/tests/test_estate.py::test_restore_a_bad_load_and_move_the_watermark_back (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_estate.py::test_versions_vacuumed_away_cannot_be_restored
+- **Where people reach it:** Entity > History
+- **Evidence:** test: sidecar/tests/test_estate.py::test_restore_a_bad_load_and_move_the_watermark_back (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_estate.py::test_versions_vacuumed_away_cannot_be_restored; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Restore of a table version in OneLake)
 - **Source:** `sidecar/fabric_desktop/meta/restore.py`, `sidecar/fabric_desktop/estate_service.py`, `app/ui/estate.js`
 - **Tests:** `sidecar/tests/test_estate.py`
 - **Docs:** [docs/metadata-guide.md](../metadata-guide.md)
@@ -1317,8 +1317,8 @@ on quality.
 
 - **Pillar and category:** Enterprise services; Reliability, Testing, and Performance
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Data mesh > Quality > Table health (Preview)
-- **Evidence:** test: sidecar/tests/test_cloud.py::test_health_advises_compaction_and_compact_local_fixes_it (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_estate.py::test_layer_retention_is_saved_checked_and_used_by_maintenance
+- **Where people reach it:** Data mesh > Quality > Table health
+- **Evidence:** test: sidecar/tests/test_cloud.py::test_health_advises_compaction_and_compact_local_fixes_it (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_estate.py::test_layer_retention_is_saved_checked_and_used_by_maintenance; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Health and Optimize; the app's own maintenance jobs no longer block it (#3786))
 - **Source:** `sidecar/fabric_desktop/maintenance.py`, `sidecar/fabric_desktop/cloud_service.py`, `app/ui/meta.js`
 - **Tests:** `sidecar/tests/test_cloud.py`, `sidecar/tests/test_estate.py`
 - **Docs:** [docs/metadata-guide.md](../metadata-guide.md)
@@ -1327,12 +1327,12 @@ on quality.
 
 ### FEAT-META-13
 
-**Direct Lake semantic model.** Builds a Direct Lake semantic model over a layer's tables, with measures, relationships and catalog descriptions written into the TMDL. The Semantic model tab adds Direct Lake fallback risk (a verdict for the model, a forecast from the Delta log, the smallest capacity that fits, blank rows from facts with no match) and a data dictionary to export, edit and import descriptions (Preview).
+**Direct Lake semantic model.** Builds a Direct Lake semantic model over a layer's tables, with measures, relationships and catalog descriptions written into the TMDL. The Semantic model tab adds Direct Lake fallback risk (a verdict for the model, a forecast from the Delta log, the smallest capacity that fits, blank rows from facts with no match) and a data dictionary to export, edit and import descriptions.
 
 - **Pillar and category:** Enterprise services; Fabric Integration and Deployment
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Data mesh > Deploy > Semantic model (Preview)
-- **Evidence:** test: sidecar/tests/test_cloud.py::test_save_semantic_model_updates_an_existing_one (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_cloud.py::test_onelake_run_queues_maintenance_and_builds_the_model; test: sidecar/tests/test_model_directlake.py (product check 2026-10-26 23:42 at 73c4ae4: test file named by the merged PR; CI on main runs it); test: sidecar/tests/test_model_dictionary.py (product check 2026-10-26 23:42 at 73c4ae4: test file named by the merged PR; CI on main runs it); test: app/tests/browser/directlake-card.test.cjs (product check 2026-10-26 23:42 at 73c4ae4: test file named by the merged PR; CI on main runs it); test: app/tests/browser/dictionary-card.test.cjs (product check 2026-10-26 23:42 at 73c4ae4: test file named by the merged PR; CI on main runs it); test: sidecar/tests/test_model_date_table.py (product check 2026-10-27 at 6159e50: test file named by the merged PR; CI on main runs it)
+- **Where people reach it:** Data mesh > Deploy > Semantic model
+- **Evidence:** test: sidecar/tests/test_cloud.py::test_save_semantic_model_updates_an_existing_one (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_cloud.py::test_onelake_run_queues_maintenance_and_builds_the_model; test: sidecar/tests/test_model_directlake.py (product check 2026-10-26 23:42 at 73c4ae4: test file named by the merged PR; CI on main runs it); test: sidecar/tests/test_model_dictionary.py (product check 2026-10-26 23:42 at 73c4ae4: test file named by the merged PR; CI on main runs it); test: app/tests/browser/directlake-card.test.cjs (product check 2026-10-26 23:42 at 73c4ae4: test file named by the merged PR; CI on main runs it); test: app/tests/browser/dictionary-card.test.cjs (product check 2026-10-26 23:42 at 73c4ae4: test file named by the merged PR; CI on main runs it); test: sidecar/tests/test_model_date_table.py (product check 2026-10-27 at 6159e50: test file named by the merged PR; CI on main runs it); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Direct Lake model built on Gold)
 - **Source:** `sidecar/fabric_desktop/semantic.py`, `sidecar/fabric_desktop/cloud_service.py`, `app/ui/meta.js`
 - **Tests:** `sidecar/tests/test_cloud.py`, `sidecar/tests/test_model_directlake.py`, `sidecar/tests/test_model_dictionary.py`, `app/tests/browser/directlake-card.test.cjs`, `app/tests/browser/dictionary-card.test.cjs`, `sidecar/tests/test_model_date_table.py`
 - **Docs:** [docs/metadata-guide.md](../metadata-guide.md), [docs/direct-lake-check.md](../direct-lake-check.md), [docs/data-dictionary.md](../data-dictionary.md)
@@ -1347,7 +1347,7 @@ on quality.
 - **Pillar and category:** Enterprise services; Local Development and Execution
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Data mesh > Deploy > Environments
-- **Evidence:** test: sidecar/tests/test_fabric_compute.py::test_run_in_fabric_uploads_once_starts_the_runner_and_reads_results (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_fabric_compute.py::test_bundle_has_the_engine_and_the_project_but_no_local_data
+- **Evidence:** test: sidecar/tests/test_fabric_compute.py::test_run_in_fabric_uploads_once_starts_the_runner_and_reads_results (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_fabric_compute.py::test_bundle_has_the_engine_and_the_project_but_no_local_data; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Test set to OneLake and run from this PC)
 - **Source:** `sidecar/fabric_desktop/meta_service.py`, `sidecar/fabric_desktop/cloud_service.py`, `sidecar/fabric_desktop/fabric_compute.py`, `app/ui/meta.js`
 - **Tests:** `sidecar/tests/test_fabric_compute.py`
 - **Docs:** [docs/metadata-guide.md](../metadata-guide.md)
@@ -1363,7 +1363,7 @@ on quality.
 - **Pillar and category:** Enterprise services; Enterprise Shared Services
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Data mesh > Source systems
-- **Evidence:** test: sidecar/tests/test_estate.py::test_variable_library_definition_has_a_value_set_per_environment (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_estate.py::test_publish_variable_library_and_read_it_in_a_notebook
+- **Evidence:** test: sidecar/tests/test_estate.py::test_variable_library_definition_has_a_value_set_per_environment (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_estate.py::test_publish_variable_library_and_read_it_in_a_notebook; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Variable library updated by promote)
 - **Source:** `sidecar/fabric_desktop/meta/varlib.py`, `sidecar/fabric_desktop/estate_service.py`, `sidecar/fabric_desktop/meta/keys.py`
 - **Tests:** `sidecar/tests/test_estate.py`
 - **Docs:** [docs/metadata-guide.md](../metadata-guide.md)
@@ -1377,7 +1377,7 @@ on quality.
 - **Pillar and category:** Local development; Data Governance and Quality
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Entity > Profile
-- **Evidence:** test: sidecar/tests/test_cloud.py::test_profile_suggests_rules_the_engine_runs (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_cloud.py::test_profile_preview_and_add_rules_round_trip
+- **Evidence:** test: sidecar/tests/test_cloud.py::test_profile_suggests_rules_the_engine_runs (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_cloud.py::test_profile_preview_and_add_rules_round_trip; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Profile on Test found untrimmed values; trim rule previewed)
 - **Source:** `sidecar/fabric_desktop/profiling.py`, `sidecar/fabric_desktop/cloud_service.py`
 - **Tests:** `sidecar/tests/test_cloud.py`
 - **Docs:** [docs/metadata-guide.md](../metadata-guide.md)
@@ -1390,8 +1390,8 @@ on quality.
 
 - **Pillar and category:** Enterprise services; Data Governance and Quality
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Entity page > Lineage > Columns (Preview)
-- **Evidence:** test: sidecar/tests/test_lineage.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_lineage.py::test_every_column_says_where_it_comes_from (sidecar suite passed in this assessment (656 passed, 2 skipped)); code: sidecar/fabric_desktop/meta_service.py meta_lineage has no caller in app/ui
+- **Where people reach it:** Entity page > Lineage > Columns
+- **Evidence:** test: sidecar/tests/test_lineage.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_lineage.py::test_every_column_says_where_it_comes_from (sidecar suite passed in this assessment (656 passed, 2 skipped)); code: sidecar/fabric_desktop/meta_service.py meta_lineage has no caller in app/ui; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Column lineage, hook columns opaque)
 - **Source:** `sidecar/fabric_desktop/meta/lineage.py`, `app/ui/dataops.js`
 - **Tests:** `sidecar/tests/test_lineage.py`
 - **Docs:** [docs/metadata-guide.md](../metadata-guide.md)
@@ -1407,8 +1407,8 @@ on quality.
 
 - **Pillar and category:** Enterprise services; Enterprise Administration and FinOps
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Home > Estate X-ray (Preview)
-- **Evidence:** test: sidecar/tests/test_xray.py::test_scan_finds_what_needs_attention (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_xray.py::test_vacuum_preview_counts_what_it_would_delete; test: sidecar/tests/test_xray.py::test_adopt_writes_entities_and_skips_what_exists
+- **Where people reach it:** Home > Estate X-ray
+- **Evidence:** test: sidecar/tests/test_xray.py::test_scan_finds_what_needs_attention (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_xray.py::test_vacuum_preview_counts_what_it_would_delete; test: sidecar/tests/test_xray.py::test_adopt_writes_entities_and_skips_what_exists; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Read-only scan of every visible workspace; nothing changed)
 - **Source:** `sidecar/fabric_desktop/xray.py`, `sidecar/fabric_desktop/xray_service.py`, `app/ui/xray.js`
 - **Tests:** `sidecar/tests/test_xray.py`
 - **Docs:** [docs/xray-fixes.md](../xray-fixes.md)
@@ -1423,7 +1423,7 @@ on quality.
 - **Pillar and category:** Enterprise services; Data Governance and Quality
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Entity > Freshness, Home
-- **Evidence:** test: sidecar/tests/test_dataops.py::test_late_tables_are_posted_to_teams_once (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_dataops.py::test_freshness_within_hours; test: sidecar/tests/test_sealed_settings.py (Passed at b19b7456 in the 2026-10-28 23:42 product check)
+- **Evidence:** test: sidecar/tests/test_dataops.py::test_late_tables_are_posted_to_teams_once (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_dataops.py::test_freshness_within_hours; test: sidecar/tests/test_sealed_settings.py (Passed at b19b7456 in the 2026-10-28 23:42 product check); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Freshness promise on Test shown fresh with its due time)
 - **Source:** `sidecar/fabric_desktop/meta/freshness.py`, `sidecar/fabric_desktop/dataops_service.py`, `app/ui/dataops.js`
 - **Tests:** `sidecar/tests/test_dataops.py`, `sidecar/tests/test_sealed_settings.py`
 - **Docs:** [docs/metadata-guide.md](../metadata-guide.md)
@@ -1438,8 +1438,8 @@ on quality.
 
 - **Pillar and category:** Enterprise services; Data Governance and Quality
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Data mesh > Quality > Tests (Preview)
-- **Evidence:** test: sidecar/tests/test_estate.py::test_failing_project_test_blocks_promote (sidecar suite passed in this assessment (656 passed, 2 skipped)); smoke: meta_promote_check reported 1 test passed in the sample project
+- **Where people reach it:** Data mesh > Quality > Tests
+- **Evidence:** test: sidecar/tests/test_estate.py::test_failing_project_test_blocks_promote (sidecar suite passed in this assessment (656 passed, 2 skipped)); smoke: meta_promote_check reported 1 test passed in the sample project; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Project tests ran in promote_check)
 - **Source:** `sidecar/fabric_desktop/meta/testing.py`, `sidecar/fabric_desktop/estate_service.py`, `app/ui/estate.js`
 - **Tests:** `sidecar/tests/test_estate.py`
 - **Docs:** [docs/metadata-guide.md](../metadata-guide.md)
@@ -1449,12 +1449,12 @@ on quality.
 
 ### FEAT-GOV-03
 
-**Governance exceptions.** exceptions.toml with reason, approver and expiry that lets a gate pass until it expires, shown on Data mesh > Quality > Exceptions and warned about before they end. Policy exceptions are requested on Data mesh > Requests and approved by a platform admin (Preview); Check now marks the findings they cover as excepted, they warn the requester and the project 14 days before they end, and a platform admin can end one early with a reason (ended ones stay listed with Include ended).
+**Governance exceptions.** exceptions.toml with reason, approver and expiry that lets a gate pass until it expires, shown on Data mesh > Quality > Exceptions and warned about before they end. Policy exceptions are requested on Data mesh > Requests and approved by a platform admin; Check now marks the findings they cover as excepted, they warn the requester and the project 14 days before they end, and a platform admin can end one early with a reason (ended ones stay listed with Include ended).
 
 - **Pillar and category:** Enterprise services; Data Governance and Quality
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Data mesh > Quality > Exceptions, Data mesh > Requests, Platform > Govern > Governance (Preview)
-- **Evidence:** test: sidecar/tests/test_meta.py::test_05e_exceptions_expire (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_meta.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: sidecar/tests/test_requests_core_four.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: app/tests/browser/policy-exceptions.test.cjs (product check 2026-10-28 11:42 at cdbb967: test file named by the merged PR; CI on main runs it)
+- **Where people reach it:** Data mesh > Quality > Exceptions, Data mesh > Requests, Platform > Govern > Governance
+- **Evidence:** test: sidecar/tests/test_meta.py::test_05e_exceptions_expire (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_meta.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: sidecar/tests/test_requests_core_four.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: app/tests/browser/policy-exceptions.test.cjs (product check 2026-10-28 11:42 at cdbb967: test file named by the merged PR; CI on main runs it); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Policy exception asked, approved, active and ended (flow 15))
 - **Source:** `sidecar/fabric_desktop/meta/project.py`, `sidecar/fabric_desktop/central/policy.py`, `sidecar/fabric_desktop/central/governance_service.py`
 - **Tests:** `sidecar/tests/test_meta.py`, `sidecar/tests/test_requests_core_four.py`, `app/tests/browser/policy-exceptions.test.cjs`
 - **Docs:** [docs/metadata-guide.md](../metadata-guide.md), [docs/governance.md](../governance.md), [docs/governance-guide.md](../governance-guide.md)
@@ -1471,7 +1471,7 @@ on quality.
 - **Pillar and category:** Enterprise services; Security and Enterprise Readiness
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Promote card
-- **Evidence:** test: sidecar/tests/test_duties.py::test_the_person_who_promoted_to_test_cant_promote_to_prod (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_duties.py::test_promote_checks_roles_in_every_target_workspace
+- **Evidence:** test: sidecar/tests/test_duties.py::test_the_person_who_promoted_to_test_cant_promote_to_prod (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_duties.py::test_promote_checks_roles_in_every_target_workspace; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Separation of duties refused the same person promoting to Prod in a second test workspace)
 - **Source:** `sidecar/fabric_desktop/duties.py`, `sidecar/fabric_desktop/meta_service.py`
 - **Tests:** `sidecar/tests/test_duties.py`
 - **Docs:** [docs/metadata-guide.md](../metadata-guide.md)
@@ -1488,7 +1488,7 @@ on quality.
 - **Pillar and category:** Enterprise services; Data Governance and Quality
 - **Status:** Partially Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** None
-- **Evidence:** doc: Enterprise governance foundation thread (GOV-001..005), 2026-10-17; test: sidecar/tests/test_governance.py (passed in the 2026-10-17 refresh run at 9715e28); code: sidecar/fabric_desktop/central/policy.py; code: sidecar/fabric_desktop/central/governance_service.py; test: sidecar/tests/test_policy_package.py (GOV-002: policy package, tamper check, offline Check now, CLI exit codes and no platform, Fabric or OneLake call (PB-057)); code: sidecar/fabric_desktop/central/policy_package.py; test: sidecar/tests/test_policy_promote_gate.py (GOV-003: a Block finding no exception covers stops promote and names the policy and finding; Warn and Advisory never do; an exception lets it through and is named; Prod fails closed when the policies can't be read, Test warns); test: sidecar/tests/test_policy_package.py (Passed at b19b7456 in the 2026-10-28 23:42 product check)
+- **Evidence:** doc: Enterprise governance foundation thread (GOV-001..005), 2026-10-17; test: sidecar/tests/test_governance.py (passed in the 2026-10-17 refresh run at 9715e28); code: sidecar/fabric_desktop/central/policy.py; code: sidecar/fabric_desktop/central/governance_service.py; test: sidecar/tests/test_policy_package.py (GOV-002: policy package, tamper check, offline Check now, CLI exit codes and no platform, Fabric or OneLake call (PB-057)); code: sidecar/fabric_desktop/central/policy_package.py; test: sidecar/tests/test_policy_promote_gate.py (GOV-003: a Block finding no exception covers stops promote and names the policy and finding; Warn and Advisory never do; an exception lets it through and is named; Prod fails closed when the policies can't be read, Test warns); test: sidecar/tests/test_policy_package.py (Passed at b19b7456 in the 2026-10-28 23:42 product check); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Governance registry overview)
 - **Source:** `sidecar/fabric_desktop/central/policy.py`, `sidecar/fabric_desktop/central/governance_service.py`, `app/ui/governance.js`, `sidecar/fabric_desktop/central/policy_package.py`, `sidecar/fabric_desktop/central/checks_service.py`, `sidecar/fabric_desktop/cli.py`, `sidecar/fabric_desktop/meta_service.py`
 - **Tests:** `sidecar/tests/test_governance.py`, `sidecar/tests/test_policy_package.py`, `sidecar/tests/test_policy_promote_gate.py`
 - **Docs:** [docs/governance.md](../governance.md), [docs/governance-guide.md](../governance-guide.md)
@@ -1519,7 +1519,7 @@ on quality.
 - **Pillar and category:** Enterprise services; Data Governance and Quality
 - **Status:** Implemented but Not Exposed. **Verification:** Partially Verified.
 - **Where people reach it:** None (agent incidents only)
-- **Evidence:** test: sidecar/tests/test_incidents.py::test_success_rate_against_the_objective (sidecar suite passed in this assessment (656 passed, 2 skipped))
+- **Evidence:** test: sidecar/tests/test_incidents.py::test_success_rate_against_the_objective (sidecar suite passed in this assessment (656 passed, 2 skipped)); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Objective set on an entity; after one forced failure an incident said it was below its objective (5 of 6 runs); resolved)
 - **Source:** `sidecar/fabric_desktop/meta/objectives.py`, `sidecar/fabric_desktop/workloads/evaluate.py`
 - **Tests:** `sidecar/tests/test_incidents.py`
 - **Docs:** [docs/metadata-guide.md](../metadata-guide.md)
@@ -1534,8 +1534,8 @@ on quality.
 
 - **Pillar and category:** Enterprise services; Enterprise Shared Services
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Platform (Preview)
-- **Evidence:** test: sidecar/tests/test_platform.py::test_only_platform_admins_create_domains_key_tables_and_sources (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_platform.py::test_requests_for_key_tables_sources_and_access
+- **Where people reach it:** Platform
+- **Evidence:** test: sidecar/tests/test_platform.py::test_only_platform_admins_create_domains_key_tables_and_sources (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_platform.py::test_requests_for_key_tables_sources_and_access; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Platform built from empty, repaired, joined and deleted (flows 11, 12, 18))
 - **Source:** `sidecar/fabric_desktop/central/core.py`, `sidecar/fabric_desktop/central/service.py`, `sidecar/fabric_desktop/central/setup.py`, `sidecar/fabric_desktop/central/udf.py`, `app/ui/platform.js`
 - **Tests:** `sidecar/tests/test_platform.py`
 - **Docs:** [docs/platform.md](../platform.md)
@@ -1550,8 +1550,8 @@ on quality.
 
 - **Pillar and category:** Enterprise services; Enterprise Shared Services
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Settings > Platform > Keys (Create, Join existing, Move keys in); Data mesh > Surrogate keys > Move keys; Platform > Business keys (Preview)
-- **Evidence:** test: sidecar/tests/test_platform.py::test_keys_are_issued_in_batches (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_platform.py::test_keys_move_to_the_platform_with_their_numbers; test: sidecar/tests/test_shared_keys.py (PR #293) (18 passed when run on 2026-10-26 against main bb084c6b; SQLite stand-in, no tenant)
+- **Where people reach it:** Settings > Platform > Keys (Create, Join existing, Move keys in); Data mesh > Surrogate keys > Move keys; Platform > Business keys
+- **Evidence:** test: sidecar/tests/test_platform.py::test_keys_are_issued_in_batches (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_platform.py::test_keys_move_to_the_platform_with_their_numbers; test: sidecar/tests/test_shared_keys.py (PR #293) (18 passed when run on 2026-10-26 against main bb084c6b; SQLite stand-in, no tenant); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Keys issued and looked up; 4 parallel issues of 200 keys got the same keys (flow 14, fixed for 721121c))
 - **Source:** `sidecar/fabric_desktop/central/core.py`, `sidecar/fabric_desktop/central/client.py`, `sidecar/fabric_desktop/central/migrate.py`, `sidecar/fabric_desktop/central/keys_home.py`
 - **Tests:** `sidecar/tests/test_platform.py`, `sidecar/tests/test_shared_keys.py`
 - **Docs:** [docs/platform.md](../platform.md)
@@ -1562,12 +1562,12 @@ on quality.
 
 ### FEAT-MESH-03
 
-**Landing zone and source registry.** One central landing workspace for Dev, Test and Prod with one lakehouse per zone, optional domain zones and Prod-only secure zones, registered sources and late-file flags (Preview).
+**Landing zone and source registry.** One central landing workspace for Dev, Test and Prod with one lakehouse per zone, optional domain zones and Prod-only secure zones, registered sources and late-file flags.
 
 - **Pillar and category:** Enterprise services; Pipelines and Orchestration
 - **Status:** Partially Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Platform > Landing zone (Preview)
-- **Evidence:** test: sidecar/tests/test_platform.py::test_teams_build_bronze_from_the_one_landing_zone (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_landing_zones.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: app/tests/browser/landing-zones.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: sidecar/tests/test_landing_copy_requests.py (product check 2026-10-27 at 6159e50: test file named by the merged PR; CI on main runs it)
+- **Where people reach it:** Platform > Landing zone
+- **Evidence:** test: sidecar/tests/test_platform.py::test_teams_build_bronze_from_the_one_landing_zone (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_landing_zones.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: app/tests/browser/landing-zones.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: sidecar/tests/test_landing_copy_requests.py (product check 2026-10-27 at 6159e50: test file named by the merged PR; CI on main runs it); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Landing zones in a second test workspace; a late source flagged)
 - **Source:** `sidecar/fabric_desktop/central/service.py`, `app/ui/platform.js`
 - **Tests:** `sidecar/tests/test_platform.py`, `sidecar/tests/test_landing_zones.py`, `app/tests/browser/landing-zones.test.cjs`, `sidecar/tests/test_landing_copy_requests.py`
 - **Docs:** [docs/platform.md](../platform.md)
@@ -1583,8 +1583,8 @@ on quality.
 
 - **Pillar and category:** Enterprise services; Enterprise Shared Services
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Data mesh: Home, Domains, Products, Requests and Project tabs (Preview)
-- **Evidence:** test: sidecar/tests/test_platform.py::test_an_entity_reads_another_teams_table_through_a_link (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_platform.py::test_mesh_map_lists_domains_projects_products_and_links; test: sidecar/tests/test_domain_in_fabric.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: sidecar/tests/test_trust_badges.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: app/tests/browser/domain-in-fabric.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: app/tests/browser/trust-badges.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: app/tests/browser/follow-product.test.cjs (product check 2026-10-26 23:42 at 73c4ae4: test file named by the merged PR; CI on main runs it); test: app/tests/browser/data-requests.test.cjs (product check 2026-10-26 23:42 at 73c4ae4: test file named by the merged PR; CI on main runs it); test: sidecar/tests/test_versioned_contracts.py (product check 2026-10-27 at 6159e50: test file named by the merged PR; CI on main runs it); test: sidecar/tests/test_entra_groups.py (product check 2026-10-27 at 6159e50: test file named by the merged PR; CI on main runs it); test: app/tests/browser/access-reviews.test.cjs (product check 2026-10-27 at 6159e50: test file named by the merged PR; CI on main runs it); test: app/tests/browser/owner-coverage.test.cjs (product check 2026-10-27 at 6159e50: test file named by the merged PR; CI on main runs it); test: app/tests/browser/mesh-home.test.cjs (product check 2026-10-27 at 6159e50: test file named by the merged PR; CI on main runs it); test: app/tests/browser/mesh-products.test.cjs (product check 2026-10-27 at 6159e50: test file named by the merged PR; CI on main runs it); test: app/tests/browser/mesh-requests.test.cjs (product check 2026-10-27 at 6159e50: test file named by the merged PR; CI on main runs it); test: app/tests/browser/mesh-layout.test.cjs (product check 2026-10-27 23:42 at 2225e28: test file named by the merged PR; CI on main runs it); test: sidecar/tests/test_mesh_home.py (product check 2026-10-27 23:42 at 2225e28: test file named by the merged PR; CI on main runs it); test: app/tests/browser/mesh-members.test.cjs (product check 2026-10-28 11:42 at cdbb967: test file named by the merged PR; CI on main runs it)
+- **Where people reach it:** Data mesh: Home, Domains, Products, Requests and Project tabs
+- **Evidence:** test: sidecar/tests/test_platform.py::test_an_entity_reads_another_teams_table_through_a_link (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_platform.py::test_mesh_map_lists_domains_projects_products_and_links; test: sidecar/tests/test_domain_in_fabric.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: sidecar/tests/test_trust_badges.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: app/tests/browser/domain-in-fabric.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: app/tests/browser/trust-badges.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: app/tests/browser/follow-product.test.cjs (product check 2026-10-26 23:42 at 73c4ae4: test file named by the merged PR; CI on main runs it); test: app/tests/browser/data-requests.test.cjs (product check 2026-10-26 23:42 at 73c4ae4: test file named by the merged PR; CI on main runs it); test: sidecar/tests/test_versioned_contracts.py (product check 2026-10-27 at 6159e50: test file named by the merged PR; CI on main runs it); test: sidecar/tests/test_entra_groups.py (product check 2026-10-27 at 6159e50: test file named by the merged PR; CI on main runs it); test: app/tests/browser/access-reviews.test.cjs (product check 2026-10-27 at 6159e50: test file named by the merged PR; CI on main runs it); test: app/tests/browser/owner-coverage.test.cjs (product check 2026-10-27 at 6159e50: test file named by the merged PR; CI on main runs it); test: app/tests/browser/mesh-home.test.cjs (product check 2026-10-27 at 6159e50: test file named by the merged PR; CI on main runs it); test: app/tests/browser/mesh-products.test.cjs (product check 2026-10-27 at 6159e50: test file named by the merged PR; CI on main runs it); test: app/tests/browser/mesh-requests.test.cjs (product check 2026-10-27 at 6159e50: test file named by the merged PR; CI on main runs it); test: app/tests/browser/mesh-layout.test.cjs (product check 2026-10-27 23:42 at 2225e28: test file named by the merged PR; CI on main runs it); test: sidecar/tests/test_mesh_home.py (product check 2026-10-27 23:42 at 2225e28: test file named by the merged PR; CI on main runs it); test: app/tests/browser/mesh-members.test.cjs (product check 2026-10-28 11:42 at cdbb967: test file named by the merged PR; CI on main runs it); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Data product registered (flow 13); Fabric's domains imported (flow 19))
 - **Source:** `sidecar/fabric_desktop/meta/mesh.py`, `sidecar/fabric_desktop/central/service.py`, `app/ui/mesh.js`, `app/ui/meshmap.js`, `sidecar/fabric_desktop/central/trust_service.py`
 - **Tests:** `sidecar/tests/test_platform.py`, `sidecar/tests/test_domain_in_fabric.py`, `sidecar/tests/test_trust_badges.py`, `app/tests/browser/domain-in-fabric.test.cjs`, `app/tests/browser/trust-badges.test.cjs`, `app/tests/browser/follow-product.test.cjs`, `app/tests/browser/data-requests.test.cjs`, `sidecar/tests/test_versioned_contracts.py`, `sidecar/tests/test_entra_groups.py`, `app/tests/browser/access-reviews.test.cjs`, `app/tests/browser/owner-coverage.test.cjs`, `app/tests/browser/mesh-home.test.cjs`, `app/tests/browser/mesh-products.test.cjs`, `app/tests/browser/mesh-requests.test.cjs`, `app/tests/browser/mesh-layout.test.cjs`, `sidecar/tests/test_mesh_home.py`, `app/tests/browser/mesh-members.test.cjs`
 - **Docs:** [docs/data-mesh.md](../data-mesh.md)
@@ -1600,7 +1600,7 @@ on quality.
 - **Pillar and category:** Enterprise services; Data Governance and Quality
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Promote card
-- **Evidence:** test: sidecar/tests/test_breaking_changes.py::test_dropping_a_column_another_project_reads_blocks_the_promote (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_versioned_contracts.py (product check 2026-10-28 11:42 at cdbb967: test file named by the merged PR; CI on main runs it)
+- **Evidence:** test: sidecar/tests/test_breaking_changes.py::test_dropping_a_column_another_project_reads_blocks_the_promote (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_versioned_contracts.py (product check 2026-10-28 11:42 at cdbb967: test file named by the merged PR; CI on main runs it); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Breaking-change check lists what breaks)
 - **Source:** `sidecar/fabric_desktop/meta/mesh.py`, `sidecar/fabric_desktop/meta_service.py`
 - **Tests:** `sidecar/tests/test_breaking_changes.py`, `sidecar/tests/test_versioned_contracts.py`
 - **Docs:** [docs/data-mesh.md](../data-mesh.md)
@@ -1616,8 +1616,8 @@ on quality.
 
 - **Pillar and category:** Local development; Pipelines and Orchestration
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Notebook ribbon, Data mesh, Monitor > KratosForge > Schedules (Preview)
-- **Evidence:** test: sidecar/tests/test_schedules.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_schedules.py::test_task_definition_runs_the_sidecar_quietly (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_schedules.py::test_a_run_still_going_is_not_started_twice
+- **Where people reach it:** Notebook ribbon, Data mesh, Monitor > KratosForge > Schedules
+- **Evidence:** test: sidecar/tests/test_schedules.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_schedules.py::test_task_definition_runs_the_sidecar_quietly (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_schedules.py::test_a_run_still_going_is_not_started_twice; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): PC schedule ran a Test metadata run into OneLake)
 - **Source:** `sidecar/fabric_desktop/local_schedules.py`, `sidecar/fabric_desktop/schedule_service.py`, `app/ui/schedules.js`
 - **Tests:** `sidecar/tests/test_schedules.py`
 - **Docs:** [docs/notebooks.md](../notebooks.md)
@@ -1632,7 +1632,7 @@ on quality.
 - **Pillar and category:** Enterprise services; Pipelines and Orchestration
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** CLI and agent.toml (no UI)
-- **Evidence:** test: sidecar/tests/test_agent.py::test_queue_retries_with_backoff_then_gives_up (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_agent.py::test_a_job_from_a_crashed_agent_runs_again_after_restart; smoke: fabric-desktop agent check without a config said where to put agent.toml
+- **Evidence:** test: sidecar/tests/test_agent.py::test_queue_retries_with_backoff_then_gives_up (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_agent.py::test_a_job_from_a_crashed_agent_runs_again_after_restart; smoke: fabric-desktop agent check without a config said where to put agent.toml; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Headless agent ran a Test job)
 - **Source:** `sidecar/fabric_desktop/agent.py`, `sidecar/fabric_desktop/jobqueue.py`, `sidecar/fabric_desktop/agent_config.py`, `sidecar/fabric_desktop/runtime.py`, `deploy/agent.example.toml`
 - **Tests:** `sidecar/tests/test_agent.py`
 - **Docs:** [docs/agent.md](../agent.md)
@@ -1648,7 +1648,7 @@ on quality.
 - **Pillar and category:** Enterprise services; Reliability, Testing, and Performance
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** None (agent)
-- **Evidence:** test: sidecar/tests/test_agent.py::test_leases_block_a_second_writer_until_released_or_expired (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_agent.py::test_onelake_leases_use_conditional_requests; test: sidecar/tests/test_lease_before_commit.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs))
+- **Evidence:** test: sidecar/tests/test_agent.py::test_leases_block_a_second_writer_until_released_or_expired (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_agent.py::test_onelake_leases_use_conditional_requests; test: sidecar/tests/test_lease_before_commit.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Write lease refused a second writer and a stale replace)
 - **Source:** `sidecar/fabric_desktop/leases.py`
 - **Tests:** `sidecar/tests/test_agent.py`, `sidecar/tests/test_lease_before_commit.py`
 - **Docs:** [docs/agent.md](../agent.md)
@@ -1663,8 +1663,8 @@ on quality.
 
 - **Pillar and category:** Enterprise services; Pipelines and Orchestration
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Fabric pipeline notebook + agent (Preview)
-- **Evidence:** test: sidecar/tests/test_mailbox.py::test_a_pipeline_request_runs_and_reports_back (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_mailbox.py::test_the_same_request_runs_once_however_often_it_is_sent_or_read
+- **Where people reach it:** Fabric pipeline notebook + agent
+- **Evidence:** test: sidecar/tests/test_mailbox.py::test_a_pipeline_request_runs_and_reports_back (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_mailbox.py::test_the_same_request_runs_once_however_often_it_is_sent_or_read; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Pipeline request taken by one agent only, then cancelled)
 - **Source:** `sidecar/fabric_desktop/mailbox.py`, `examples/pipeline/run_on_agent.ipynb`
 - **Tests:** `sidecar/tests/test_mailbox.py`
 - **Docs:** [docs/agent.md](../agent.md)
@@ -1679,8 +1679,8 @@ on quality.
 
 - **Pillar and category:** Enterprise services; Enterprise Administration and FinOps
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Monitor > KratosForge > Operations > Agents (Preview)
-- **Evidence:** test: sidecar/tests/test_agent_status.py::test_the_agent_publishes_what_it_is_doing (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_agent_fleet.py (passed in the 2026-10-17 refresh run at 9715e28); code: app/ui/agents.js
+- **Where people reach it:** Monitor > KratosForge > Operations > Agents
+- **Evidence:** test: sidecar/tests/test_agent_status.py::test_the_agent_publishes_what_it_is_doing (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_agent_fleet.py (passed in the 2026-10-17 refresh run at 9715e28); code: app/ui/agents.js; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Agent status records by environment)
 - **Source:** `sidecar/fabric_desktop/agent_status.py`, `sidecar/fabric_desktop/workloads/agents.py`, `app/ui/agents.js`
 - **Tests:** `sidecar/tests/test_agent_status.py`, `sidecar/tests/test_agent_fleet.py`
 - **Docs:** [docs/agent.md](../agent.md)
@@ -1695,8 +1695,8 @@ on quality.
 
 - **Pillar and category:** Enterprise services; Pipelines and Orchestration
 - **Status:** Partially Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** agent.toml settings; no screen (Preview)
-- **Evidence:** test: sidecar/tests/test_shared_schedules.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_agent_takeover.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_agent_fleet.py (passed in the 2026-10-22 refresh run at be3e45b)
+- **Where people reach it:** agent.toml settings; no screen
+- **Evidence:** test: sidecar/tests/test_shared_schedules.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_agent_takeover.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_agent_fleet.py (passed in the 2026-10-22 refresh run at be3e45b); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Two agents shared a 5-minute schedule: each slot ran once)
 - **Source:** `sidecar/fabric_desktop/shared_schedules.py`, `sidecar/fabric_desktop/agent.py`, `sidecar/fabric_desktop/agent_config.py`, `sidecar/fabric_desktop/mailbox.py`
 - **Tests:** `sidecar/tests/test_shared_schedules.py`, `sidecar/tests/test_agent_takeover.py`, `sidecar/tests/test_agent_fleet.py`
 - **Docs:** [docs/agent.md](../agent.md), [docs/workloads/multi-worker.md](../workloads/multi-worker.md)
@@ -1712,8 +1712,8 @@ on quality.
 
 - **Pillar and category:** Enterprise services; Enterprise Administration and FinOps
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Monitor > KratosForge > Operations > Workloads, Home > Your workloads (Preview)
-- **Evidence:** test: sidecar/tests/test_workloads.py::test_a_source_that_cant_be_read_is_unknown_never_failing (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_workloads.py::test_ten_thousand_workloads_filter_and_page_quickly
+- **Where people reach it:** Monitor > KratosForge > Operations > Workloads, Home > Your workloads
+- **Evidence:** test: sidecar/tests/test_workloads.py::test_a_source_that_cant_be_read_is_unknown_never_failing (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_workloads.py::test_ten_thousand_workloads_filter_and_page_quickly; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Workloads and their views)
 - **Source:** `sidecar/fabric_desktop/workload_service.py`, `sidecar/fabric_desktop/workloads/inventory.py`, `sidecar/fabric_desktop/workloads/store.py`, `app/ui/workloads.js`
 - **Tests:** `sidecar/tests/test_workloads.py`
 - **Docs:** [docs/workloads/plan.md](../workloads/plan.md)
@@ -1730,7 +1730,7 @@ on quality.
 - **Pillar and category:** Enterprise services; Enterprise Administration and FinOps
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Monitor > KratosForge > Operations > Incidents (Chris used it in unit testing, 2026-10-18)
-- **Evidence:** test: sidecar/tests/test_incidents.py::test_the_app_and_the_agent_share_one_incident_list (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_incidents.py::test_quiet_hours_hold_messages_until_they_end_except_critical_and_escalations; test: sidecar/tests/test_incidents.py (passed in the 2026-10-17 refresh run at 9715e28); code: app/ui/incidents.js; test: sidecar/tests/test_incident_desk.py (19 tests, Fabric faked; incidents stage 1); test: app/tests/browser/incident-impact.test.cjs (product check 2026-10-26 23:42 at 73c4ae4: test file named by the merged PR; CI on main runs it)
+- **Evidence:** test: sidecar/tests/test_incidents.py::test_the_app_and_the_agent_share_one_incident_list (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_incidents.py::test_quiet_hours_hold_messages_until_they_end_except_critical_and_escalations; test: sidecar/tests/test_incidents.py (passed in the 2026-10-17 refresh run at 9715e28); code: app/ui/incidents.js; test: sidecar/tests/test_incident_desk.py (19 tests, Fabric faked; incidents stage 1); test: app/tests/browser/incident-impact.test.cjs (product check 2026-10-26 23:42 at 73c4ae4: test file named by the merged PR; CI on main runs it); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Incidents evaluated and listed)
 - **Source:** `sidecar/fabric_desktop/workloads/incidents.py`, `sidecar/fabric_desktop/workloads/notify.py`, `sidecar/fabric_desktop/incident_service.py`, `app/ui/incidents.js`, `sidecar/fabric_desktop/workloads/sla.py`, `sidecar/fabric_desktop/incident_desk.py`
 - **Tests:** `sidecar/tests/test_incidents.py`, `sidecar/tests/test_incident_desk.py`, `app/tests/browser/incident-impact.test.cjs`
 - **Docs:** [docs/agent.md](../agent.md), [docs/incidents.md](../incidents.md)
@@ -1747,7 +1747,7 @@ on quality.
 - **Pillar and category:** Local development; Enterprise Administration and FinOps
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Monitor > Runs
-- **Evidence:** test: sidecar/tests/test_cloud.py::test_monitor_never_signs_in_to_refresh (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_fabric_compute.py::test_runs_from_every_environment
+- **Evidence:** test: sidecar/tests/test_cloud.py::test_monitor_never_signs_in_to_refresh (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_fabric_compute.py::test_runs_from_every_environment; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Monitor lists runs; Fabric run times read as UTC (WR-441))
 - **Source:** `sidecar/fabric_desktop/cloud_service.py`, `app/ui/app.js`
 - **Tests:** `sidecar/tests/test_cloud.py`
 - **Docs:** [docs/user-guide.md](../user-guide.md)
@@ -1762,7 +1762,7 @@ on quality.
 - **Pillar and category:** Enterprise services; Reliability, Testing, and Performance
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** CLI only
-- **Evidence:** test: sidecar/tests/test_livetest.py::test_refuses_a_workspace_not_marked_for_tests_or_that_looks_like_production (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_livetest.py::test_a_failure_midway_still_cleans_up_and_keeps_tokens_out; smoke: fabric-desktop live-test --help listed --dry-run, --cleanup and --agent-config; test: sidecar/tests/test_livetest.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs))
+- **Evidence:** test: sidecar/tests/test_livetest.py::test_refuses_a_workspace_not_marked_for_tests_or_that_looks_like_production (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_livetest.py::test_a_failure_midway_still_cleans_up_and_keeps_tokens_out; smoke: fabric-desktop live-test --help listed --dry-run, --cleanup and --agent-config; test: sidecar/tests/test_livetest.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Live test passed and left nothing behind)
 - **Source:** `sidecar/fabric_desktop/livetest.py`, `sidecar/fabric_desktop/cli.py`
 - **Tests:** `sidecar/tests/test_livetest.py`
 - **Docs:** [docs/live-testing.md](../live-testing.md)
@@ -1778,8 +1778,8 @@ on quality.
 
 - **Pillar and category:** Enterprise services; Enterprise Administration and FinOps
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Optimize > Cost and savings (Preview)
-- **Evidence:** test: sidecar/tests/test_estate.py::test_cost_estimates_fabric_runs_and_what_local_runs_saved (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_measurement.py (passed in the 2026-10-17 refresh run at 9715e28)
+- **Where people reach it:** Optimize > Cost and savings
+- **Evidence:** test: sidecar/tests/test_estate.py::test_cost_estimates_fabric_runs_and_what_local_runs_saved (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: sidecar/tests/test_measurement.py (passed in the 2026-10-17 refresh run at 9715e28); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Cost estimates labelled Estimated)
 - **Source:** `sidecar/fabric_desktop/costs.py`, `sidecar/fabric_desktop/estate_service.py`, `app/ui/estate.js`, `sidecar/fabric_desktop/measurement.py`
 - **Tests:** `sidecar/tests/test_estate.py`, `sidecar/tests/test_measurement.py`
 - **Docs:** [docs/finops/cost-evidence.md](../finops/cost-evidence.md)
@@ -1796,7 +1796,7 @@ on quality.
 - **Pillar and category:** Enterprise services; Security and Enterprise Readiness
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** None
-- **Evidence:** test: sidecar/tests/test_audit.py (passed in the 2026-10-17 refresh run at 9715e28); code: sidecar/fabric_desktop/audit.py; test: sidecar/tests/test_audit_chain.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs))
+- **Evidence:** test: sidecar/tests/test_audit.py (passed in the 2026-10-17 refresh run at 9715e28); code: sidecar/fabric_desktop/audit.py; test: sidecar/tests/test_audit_chain.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Audit chain intact after live calls; an edited line found)
 - **Source:** `sidecar/fabric_desktop/audit.py`
 - **Tests:** `sidecar/tests/test_audit.py`, `sidecar/tests/test_audit_chain.py`
 - **Pull requests and issues:** [#89](https://github.com/KratosDataGod/KratosForge/pull/89), [#623](https://github.com/KratosDataGod/KratosForge/pull/623), [#629](https://github.com/KratosDataGod/KratosForge/pull/629), [#1259](https://github.com/KratosDataGod/KratosForge/pull/1259), [#1351](https://github.com/KratosDataGod/KratosForge/pull/1351), [#1354](https://github.com/KratosDataGod/KratosForge/pull/1354)
@@ -1811,7 +1811,7 @@ on quality.
 - **Pillar and category:** Enterprise services; Reliability, Testing, and Performance
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** None
-- **Evidence:** test: sidecar/tests/test_backup.py (passed in the 2026-10-17 refresh run at 9715e28); code: sidecar/fabric_desktop/backup.py
+- **Evidence:** test: sidecar/tests/test_backup.py (passed in the 2026-10-17 refresh run at 9715e28); code: sidecar/fabric_desktop/backup.py; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Backup without the sign-in cache; restore preview changed nothing)
 - **Source:** `sidecar/fabric_desktop/backup.py`
 - **Tests:** `sidecar/tests/test_backup.py`
 - **Docs:** [docs/backup.md](../backup.md)
@@ -1827,7 +1827,7 @@ on quality.
 - **Pillar and category:** Enterprise services; Developer Experience and Productivity
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** None
-- **Evidence:** test: sidecar/tests/test_readiness.py (passed in the 2026-10-17 refresh run at 9715e28); code: sidecar/fabric_desktop/readiness.py
+- **Evidence:** test: sidecar/tests/test_readiness.py (passed in the 2026-10-17 refresh run at 9715e28); code: sidecar/fabric_desktop/readiness.py; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Ready to work checklist)
 - **Source:** `sidecar/fabric_desktop/readiness.py`
 - **Tests:** `sidecar/tests/test_readiness.py`
 - **Pull requests and issues:** [#94](https://github.com/KratosDataGod/KratosForge/pull/94)
@@ -1842,7 +1842,7 @@ on quality.
 - **Pillar and category:** Enterprise services; Security and Enterprise Readiness
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** None
-- **Evidence:** test: sidecar/tests/test_retention.py (passed in the 2026-10-17 refresh run at 9715e28); code: sidecar/fabric_desktop/retention.py
+- **Evidence:** test: sidecar/tests/test_retention.py (passed in the 2026-10-17 refresh run at 9715e28); code: sidecar/fabric_desktop/retention.py; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Retention sweep of aged landing copies)
 - **Source:** `sidecar/fabric_desktop/retention.py`
 - **Tests:** `sidecar/tests/test_retention.py`
 - **Pull requests and issues:** [#95](https://github.com/KratosDataGod/KratosForge/pull/95), [#687](https://github.com/KratosDataGod/KratosForge/pull/687), [#706](https://github.com/KratosDataGod/KratosForge/pull/706), [#3963](https://github.com/KratosDataGod/KratosForge/pull/3963)
@@ -1856,8 +1856,8 @@ on quality.
 
 - **Pillar and category:** Enterprise services; Enterprise Administration and FinOps
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** None (Preview)
-- **Evidence:** test: sidecar/tests/test_telemetry.py (passed in the 2026-10-17 refresh run at 9715e28); doc: docs/telemetry.md (off until turned on in Settings > Usage data)
+- **Where people reach it:** None
+- **Evidence:** test: sidecar/tests/test_telemetry.py (passed in the 2026-10-17 refresh run at 9715e28); doc: docs/telemetry.md (off until turned on in Settings > Usage data); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Telemetry off, nothing waiting)
 - **Source:** `sidecar/fabric_desktop/telemetry.py`, `app/ui/settings.js`
 - **Tests:** `sidecar/tests/test_telemetry.py`
 - **Docs:** [docs/telemetry.md](../telemetry.md)
@@ -1887,7 +1887,7 @@ on quality.
 - **Pillar and category:** Platform foundation; Security and Enterprise Readiness
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** None
-- **Evidence:** test: app/tests/browser/csp.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); code: app/src-tauri/tauri.conf.json security.csp (default-src 'none', script-src 'self', frame-src nbout:)
+- **Evidence:** test: app/tests/browser/csp.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); code: app/src-tauri/tauri.conf.json security.csp (default-src 'none', script-src 'self', frame-src nbout:); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): CSP built into the exe; the app runs under it)
 - **Source:** `app/src-tauri/tauri.conf.json`
 - **Tests:** `app/tests/browser/csp.test.cjs`
 - **Docs:** [docs/security.md](../security.md)
@@ -1904,7 +1904,7 @@ on quality.
 - **Pillar and category:** Platform foundation; Security and Enterprise Readiness
 - **Status:** Implemented. **Verification:** Unverified.
 - **Where people reach it:** Releases
-- **Evidence:** code: .github/workflows/ci.yml audit, sbom-app, engine, release jobs; test: sidecar/tests/test_audit_exceptions.py (Passed at b19b7456 in the 2026-10-28 23:42 product check)
+- **Evidence:** code: .github/workflows/ci.yml audit, sbom-app, engine, release jobs; test: sidecar/tests/test_audit_exceptions.py (Passed at b19b7456 in the 2026-10-28 23:42 product check); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): SBOMs and build attestations on the release)
 - **Source:** `.github/workflows/ci.yml`, `sidecar/constraints.txt`
 - **Tests:** `sidecar/tests/test_audit_exceptions.py`
 - **Docs:** [docs/security.md](../security.md), `.github/audit-exceptions.txt`
@@ -1921,7 +1921,7 @@ on quality.
 - **Pillar and category:** Platform foundation; Reliability, Testing, and Performance
 - **Status:** Implemented. **Verification:** Unverified.
 - **Where people reach it:** Settings > Updates
-- **Evidence:** code: .github/workflows/ci.yml release job; code: .github/workflows/promote.yml
+- **Evidence:** code: .github/workflows/ci.yml release job; code: .github/workflows/promote.yml; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Preview serves the newest build, Stable the release; the in-app channel switch reads each)
 - **Source:** `.github/workflows/ci.yml`, `.github/workflows/promote.yml`
 - **Docs:** [docs/install.md](../install.md)
 - **Known limitations:** No policy setting pins one build: IT turns off auto_update and installs the build-<commit> release it wants.
@@ -1936,7 +1936,7 @@ on quality.
 - **Pillar and category:** Platform foundation; Developer Experience and Productivity
 - **Status:** Implemented. **Verification:** Unverified.
 - **Where people reach it:** GitHub Pages
-- **Evidence:** code: .github/workflows/docs.yml; code: zensical.toml strict = true
+- **Evidence:** code: .github/workflows/docs.yml; code: zensical.toml strict = true; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Docs site loads, links fixed (#3779))
 - **Source:** `zensical.toml`, `.github/workflows/docs.yml`
 - **Docs:** [docs/README.md](../README.md), [docs/end-user-terms.md](../end-user-terms.md)
 - **Pull requests and issues:** [#40](https://github.com/KratosDataGod/KratosForge/pull/40), [#562](https://github.com/KratosDataGod/KratosForge/pull/562), [#590](https://github.com/KratosDataGod/KratosForge/pull/590), [#617](https://github.com/KratosDataGod/KratosForge/pull/617), [#998](https://github.com/KratosDataGod/KratosForge/pull/998)
@@ -1948,8 +1948,8 @@ on quality.
 
 - **Pillar and category:** Local development; Developer Experience and Productivity
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Source control (bottom of the rail) (Preview)
-- **Evidence:** test: sidecar/tests/test_git.py::test_notebook_diffs_compare_code_and_leave_outputs_out (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: app/tests/browser/git-hunks.test.cjs (product check 2026-10-27 at 6159e50: test file named by the merged PR; CI on main runs it)
+- **Where people reach it:** Source control (bottom of the rail)
+- **Evidence:** test: sidecar/tests/test_git.py::test_notebook_diffs_compare_code_and_leave_outputs_out (sidecar suite passed in this assessment (656 passed, 2 skipped)); test: app/tests/browser/git-hunks.test.cjs (product check 2026-10-27 at 6159e50: test file named by the merged PR; CI on main runs it); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Commit, branch, log; a staged secret blocked)
 - **Source:** `sidecar/fabric_desktop/git_service.py`, `sidecar/fabric_desktop/git/repo.py`, `sidecar/fabric_desktop/git/secrets.py`, `app/ui/git.js`
 - **Tests:** `sidecar/tests/test_git.py`, `app/tests/browser/git-hunks.test.cjs`
 - **Docs:** [docs/source-control.md](../source-control.md)
@@ -1965,7 +1965,7 @@ on quality.
 - **Pillar and category:** Platform foundation; Extensibility, APIs, CLI, and MCP
 - **Status:** Implemented. **Verification:** Verified.
 - **Where people reach it:** Terminal
-- **Evidence:** test: sidecar/tests/test_agent.py::test_cli_check_enqueue_and_status (sidecar suite passed in this assessment (656 passed, 2 skipped)); smoke: fabric-desktop --help listed all nine commands
+- **Evidence:** test: sidecar/tests/test_agent.py::test_cli_check_enqueue_and_status (sidecar suite passed in this assessment (656 passed, 2 skipped)); smoke: fabric-desktop --help listed all nine commands; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): CLI live-test: all 14 checks passed)
 - **Source:** `sidecar/fabric_desktop/cli.py`
 - **Tests:** `sidecar/tests/test_agent.py`
 - **Docs:** [docs/agent.md](../agent.md)
@@ -1979,7 +1979,7 @@ on quality.
 - **Pillar and category:** Enterprise services; Extensibility, APIs, CLI, and MCP
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** None
-- **Evidence:** test: sidecar/tests/test_integrations_mcp.py (passed in the 2026-10-17 refresh run at 9715e28); test: sidecar/tests/test_integrations_http.py (passed in the 2026-10-17 refresh run at 9715e28); test: sidecar/tests/test_integrations_conformance.py (passed in the 2026-10-17 refresh run at 9715e28); test: sidecar/tests/test_integrations_permissions.py (passed in the 2026-10-17 refresh run at 9715e28); test: sidecar/tests/test_integrations_executions.py (passed in the 2026-10-17 refresh run at 9715e28); test: sidecar/tests/test_integrations_audit.py (passed in the 2026-10-17 refresh run at 9715e28); report: docs/product/ai-integration-compatibility.md#checklist-runs (Claude Code 2.1.314 and curl partly tested by hand on Linux, 2026-10-30 (PB-096)); absent: No named AI tool has run the whole checklist on Windows with a Fabric sign-in (docs/product/ai-integration-client-checklist.md, PB-096)
+- **Evidence:** test: sidecar/tests/test_integrations_mcp.py (passed in the 2026-10-17 refresh run at 9715e28); test: sidecar/tests/test_integrations_http.py (passed in the 2026-10-17 refresh run at 9715e28); test: sidecar/tests/test_integrations_conformance.py (passed in the 2026-10-17 refresh run at 9715e28); test: sidecar/tests/test_integrations_permissions.py (passed in the 2026-10-17 refresh run at 9715e28); test: sidecar/tests/test_integrations_executions.py (passed in the 2026-10-17 refresh run at 9715e28); test: sidecar/tests/test_integrations_audit.py (passed in the 2026-10-17 refresh run at 9715e28); report: docs/product/ai-integration-compatibility.md#checklist-runs (Claude Code 2.1.314 and curl partly tested by hand on Linux, 2026-10-30 (PB-096)); absent: No named AI tool has run the whole checklist on Windows with a Fabric sign-in (docs/product/ai-integration-client-checklist.md, PB-096); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): MCP client limited to one workspace; another workspace denied)
 - **Source:** `sidecar/fabric_desktop/integrations/mcp_server.py`, `sidecar/fabric_desktop/integrations/http_server.py`, `sidecar/fabric_desktop/integrations/registry.py`, `sidecar/fabric_desktop/integrations/permissions.py`, `sidecar/fabric_desktop/integrations/executions.py`, `app/ui/integrations.js`
 - **Tests:** `sidecar/tests/test_integrations_conformance.py`
 - **Docs:** [docs/architecture/ai-integration.md](../architecture/ai-integration.md), [docs/ai/README.md](../ai/README.md)
@@ -2002,12 +2002,12 @@ on quality.
 
 ### FEAT-EXT-04
 
-**Debugger for notebooks.** Breakpoints on notebook line numbers, F5/F10/F11 stepping, variable history and watches in the notebook's own process (Preview). Pipelines have no debugger.
+**Debugger for notebooks.** Breakpoints on notebook line numbers, F5/F10/F11 stepping, variable history and watches in the notebook's own process. Pipelines have no debugger.
 
 - **Pillar and category:** Local development; SQL, Python, and Notebook Development
 - **Status:** Partially Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Notebook line numbers, Variables pane, View tab (Preview)
-- **Evidence:** test: sidecar/tests/test_debugger.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_debugging.py (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/debugger.test.cjs (passed in the 2026-10-22 refresh run at be3e45b)
+- **Where people reach it:** Notebook line numbers, Variables pane, View tab
+- **Evidence:** test: sidecar/tests/test_debugger.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_debugging.py (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/debugger.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Breakpoint paused a cell, Continue finished it; Variables pane)
 - **Source:** `sidecar/fabric_desktop/debugger.py`, `app/ui/debugging.js`
 - **Tests:** `sidecar/tests/test_debugger.py`, `sidecar/tests/test_debugging.py`, `app/tests/browser/debugger.test.cjs`
 - **Docs:** [docs/notebooks.md](../notebooks.md)
@@ -2024,7 +2024,7 @@ on quality.
 - **Pillar and category:** Local development; SQL, Python, and Notebook Development
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** SQL page
-- **Evidence:** test: sidecar/tests/test_sql_compat.py (passed in the 2026-10-17 refresh run at 9715e28); absent: app/tests/browser/*.test.cjs not run: Playwright is not installed here and CI does not run them (HD-052); code: sidecar/fabric_desktop/sqlcompat/analyzer.py
+- **Evidence:** test: sidecar/tests/test_sql_compat.py (passed in the 2026-10-17 refresh run at 9715e28); absent: app/tests/browser/*.test.cjs not run: Playwright is not installed here and CI does not run them (HD-052); code: sidecar/fabric_desktop/sqlcompat/analyzer.py; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Analyzer flags what the warehouse rejects)
 - **Source:** `sidecar/fabric_desktop/sqlcompat/analyzer.py`, `sidecar/fabric_desktop/sqlcompat/profiles.py`, `sidecar/fabric_desktop/sqlcompat/rules.py`, `app/ui/sqleditor.js`
 - **Tests:** `sidecar/tests/test_sql_compat.py`
 - **Docs:** [docs/sql-compatibility.md](../sql-compatibility.md)
@@ -2038,8 +2038,8 @@ on quality.
 
 - **Pillar and category:** Enterprise services; Enterprise Administration and FinOps
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Optimize > Cost and savings; Data mesh > Environments (Preview)
-- **Evidence:** test: sidecar/tests/test_capacity.py (passed in the 2026-10-17 refresh run at 9715e28); doc: docs/finops/capacity.md (running is not the same as having room)
+- **Where people reach it:** Optimize > Cost and savings; Data mesh > Environments
+- **Evidence:** test: sidecar/tests/test_capacity.py (passed in the 2026-10-17 refresh run at 9715e28); doc: docs/finops/capacity.md (running is not the same as having room); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Capacity of each environment)
 - **Source:** `sidecar/fabric_desktop/capacity.py`, `sidecar/fabric_desktop/estate_service.py`, `app/ui/estate.js`
 - **Tests:** `sidecar/tests/test_capacity.py`
 - **Docs:** [docs/finops/capacity.md](../finops/capacity.md)
@@ -2054,8 +2054,8 @@ on quality.
 
 - **Pillar and category:** Local development; Local Development and Execution
 - **Status:** Implemented but Not Exposed. **Verification:** Partially Verified.
-- **Where people reach it:** None yet (engine calls only) (Preview)
-- **Evidence:** test: sidecar/tests/test_local_data.py (passed in the 2026-10-17 refresh run at 9715e28); doc: docs/local-data.md (the screens come after the mockup is agreed); test: sidecar/tests/test_local_data.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: sidecar/tests/test_local_transform.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: sidecar/tests/test_sql_exec.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs))
+- **Where people reach it:** None yet (engine calls only)
+- **Evidence:** test: sidecar/tests/test_local_data.py (passed in the 2026-10-17 refresh run at 9715e28); doc: docs/local-data.md (the screens come after the mockup is agreed); test: sidecar/tests/test_local_data.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: sidecar/tests/test_local_transform.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: sidecar/tests/test_sql_exec.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Local project over a copy of a OneLake table)
 - **Source:** `sidecar/fabric_desktop/localdata/engine.py`, `sidecar/fabric_desktop/localdata/discovery.py`, `sidecar/fabric_desktop/localdata/projects.py`, `sidecar/fabric_desktop/localdata_service.py`
 - **Tests:** `sidecar/tests/test_local_data.py`, `sidecar/tests/test_local_transform.py`, `sidecar/tests/test_sql_exec.py`
 - **Docs:** [docs/local-data.md](../local-data.md), [docs/local-data-engine-plan.md](../local-data-engine-plan.md)
@@ -2070,7 +2070,7 @@ on quality.
 - **Pillar and category:** Local development; Pipelines and Orchestration
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** fabric-desktop pipeline (CLI) and the external-tool capabilities; no screen
-- **Evidence:** test: sidecar/tests/test_pipeline_definitions.py (passed in the 2026-10-17 refresh run at 9715e28); code: sidecar/fabric_desktop/cli.py pipeline command
+- **Evidence:** test: sidecar/tests/test_pipeline_definitions.py (passed in the 2026-10-17 refresh run at 9715e28); code: sidecar/fabric_desktop/cli.py pipeline command; report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Pipeline definition made, read back and re-exported)
 - **Source:** `sidecar/fabric_desktop/orchestration/definition.py`, `sidecar/fabric_desktop/orchestration/expressions.py`, `sidecar/fabric_desktop/orchestration/validate.py`, `sidecar/fabric_desktop/pipeline_service.py`, `sidecar/fabric_desktop/cli.py`
 - **Tests:** `sidecar/tests/test_pipeline_definitions.py`
 - **Docs:** [docs/orchestration/pipeline-definitions.md](../orchestration/pipeline-definitions.md)
@@ -2084,8 +2084,8 @@ on quality.
 
 - **Pillar and category:** Local development; SQL, Python, and Notebook Development
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Home > Import; a notebook's Home tab > Export (Preview)
-- **Evidence:** test: sidecar/tests/test_notebook_formats.py (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/notebook-formats.test.cjs (passed in the 2026-10-22 refresh run at be3e45b)
+- **Where people reach it:** Home > Import; a notebook's Home tab > Export
+- **Evidence:** test: sidecar/tests/test_notebook_formats.py (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/notebook-formats.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Export as .ipynb, Fabric and Databricks source; import back)
 - **Source:** `sidecar/fabric_desktop/notebook_formats.py`, `sidecar/fabric_desktop/notebook_formats_service.py`, `app/ui/notebook-formats.js`
 - **Tests:** `sidecar/tests/test_notebook_formats.py`, `app/tests/browser/notebook-formats.test.cjs`
 - **Docs:** [docs/notebook-import-export.md](../notebook-import-export.md)
@@ -2095,12 +2095,12 @@ on quality.
 
 ### FEAT-NB-13
 
-**Notebook folders.** Group notebooks into folders, move notebooks between them, rename and delete empty folders; publish names the item without its folder (Preview).
+**Notebook folders.** Group notebooks into folders, move notebooks between them, rename and delete empty folders; publish names the item without its folder.
 
 - **Pillar and category:** Local development; SQL, Python, and Notebook Development
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** All notebooks
-- **Evidence:** test: sidecar/tests/test_notebook_folders.py (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/notebook-folders.test.cjs (passed in the 2026-10-22 refresh run at be3e45b)
+- **Evidence:** test: sidecar/tests/test_notebook_folders.py (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/notebook-folders.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Folders)
 - **Source:** `sidecar/fabric_desktop/notebook_folders.py`, `sidecar/fabric_desktop/notebook_folders_service.py`
 - **Tests:** `sidecar/tests/test_notebook_folders.py`, `app/tests/browser/notebook-folders.test.cjs`
 - **Docs:** [docs/notebook-folders.md](../notebook-folders.md)
@@ -2115,7 +2115,7 @@ on quality.
 - **Pillar and category:** Local development; SQL, Python, and Notebook Development
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Notebook ribbon > Versions
-- **Evidence:** test: sidecar/tests/test_notebook_versions.py (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/notebook-versions.test.cjs (passed in the 2026-10-22 refresh run at be3e45b)
+- **Evidence:** test: sidecar/tests/test_notebook_versions.py (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/notebook-versions.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Checkpoint, compare and restore)
 - **Source:** `sidecar/fabric_desktop/notebook_versions.py`, `sidecar/fabric_desktop/notebook_versions_service.py`, `app/ui/notebook-versions.js`
 - **Tests:** `sidecar/tests/test_notebook_versions.py`, `app/tests/browser/notebook-versions.test.cjs`
 - **Docs:** [docs/notebook-versions.md](../notebook-versions.md)
@@ -2130,7 +2130,7 @@ on quality.
 - **Pillar and category:** Local development; SQL, Python, and Notebook Development
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Notebook cells and the Comments panel
-- **Evidence:** test: sidecar/tests/test_notebook_comments.py (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/notebook-comments.test.cjs (passed in the 2026-10-22 refresh run at be3e45b)
+- **Evidence:** test: sidecar/tests/test_notebook_comments.py (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/notebook-comments.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Comment on a cell, then resolved)
 - **Source:** `sidecar/fabric_desktop/comments_service.py`, `app/ui/notebook-comments.js`
 - **Tests:** `sidecar/tests/test_notebook_comments.py`, `app/tests/browser/notebook-comments.test.cjs`
 - **Docs:** [docs/notebook-comments.md](../notebook-comments.md)
@@ -2145,7 +2145,7 @@ on quality.
 - **Pillar and category:** Local development; SQL, Python, and Notebook Development
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Notebook > Resources
-- **Evidence:** test: sidecar/tests/test_notebook_resources.py (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/notebook-resources.test.cjs (passed in the 2026-10-22 refresh run at be3e45b)
+- **Evidence:** test: sidecar/tests/test_notebook_resources.py (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/notebook-resources.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Resource added and used with %run -b)
 - **Source:** `sidecar/fabric_desktop/notebook_resources.py`, `sidecar/fabric_desktop/notebook_resources_service.py`, `app/ui/nbresources.js`
 - **Tests:** `sidecar/tests/test_notebook_resources.py`, `app/tests/browser/notebook-resources.test.cjs`
 - **Docs:** [docs/notebook-resources.md](../notebook-resources.md)
@@ -2155,12 +2155,12 @@ on quality.
 
 ### FEAT-NB-17
 
-**Notebook files and editing Fabric notebooks on this PC.** Search inside notebooks, open a notebook file, save a copy, delete and restore, and edit a Fabric notebook item on this PC (Preview).
+**Notebook files and editing Fabric notebooks on this PC.** Search inside notebooks, open a notebook file, save a copy, delete and restore, and edit a Fabric notebook item on this PC.
 
 - **Pillar and category:** Local development; SQL, Python, and Notebook Development
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** All notebooks; Workspaces item preview > Edit on this PC (Preview)
-- **Evidence:** test: sidecar/tests/test_notebook_files.py (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/notebook-files.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/notebook-disk-change.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: sidecar/tests/test_notebook_versions.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs))
+- **Where people reach it:** All notebooks; Workspaces item preview > Edit on this PC
+- **Evidence:** test: sidecar/tests/test_notebook_files.py (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/notebook-files.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/notebook-disk-change.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: sidecar/tests/test_notebook_versions.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Fabric notebook opened, copied, deleted and restored)
 - **Source:** `sidecar/fabric_desktop/notebook_files.py`, `sidecar/fabric_desktop/notebook_files_service.py`, `app/ui/notebook-files.js`
 - **Tests:** `sidecar/tests/test_notebook_files.py`, `app/tests/browser/notebook-files.test.cjs`, `app/tests/browser/notebook-disk-change.test.cjs`, `sidecar/tests/test_notebook_versions.py`
 - **Docs:** [docs/notebook-files.md](../notebook-files.md)
@@ -2176,7 +2176,7 @@ on quality.
 - **Pillar and category:** Local development; Developer Experience and Productivity
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Notebook editor
-- **Evidence:** test: app/tests/browser/notebook-select.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/notebook-cells.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/notebook-find.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/notebook-drag.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/notebook-folded.test.cjs (passed in the 2026-10-22 refresh run at be3e45b)
+- **Evidence:** test: app/tests/browser/notebook-select.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/notebook-cells.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/notebook-find.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/notebook-drag.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/notebook-folded.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Cells added, edited, run and moved between modes)
 - **Source:** `app/ui/nbselect.js`, `app/ui/nbcells.js`, `app/ui/nbfind.js`, `app/ui/nbdrag.js`
 - **Tests:** `app/tests/browser/notebook-select.test.cjs`, `app/tests/browser/notebook-cells.test.cjs`, `app/tests/browser/notebook-find.test.cjs`, `app/tests/browser/notebook-drag.test.cjs`, `app/tests/browser/notebook-folded.test.cjs`
 - **Docs:** [docs/notebook-editor/select-and-run-parts.md](../notebook-editor/select-and-run-parts.md), [docs/notebook-editor/organise-cells.md](../notebook-editor/organise-cells.md), [docs/notebook-editor/find-and-replace.md](../notebook-editor/find-and-replace.md), [docs/notebook-editor/load-data-items.md](../notebook-editor/load-data-items.md)
@@ -2191,7 +2191,7 @@ on quality.
 - **Pillar and category:** Local development; Developer Experience and Productivity
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Notebook code cells
-- **Evidence:** test: sidecar/tests/test_intellisense.py (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/notebook-intellisense.test.cjs (passed in the 2026-10-22 refresh run at be3e45b)
+- **Evidence:** test: sidecar/tests/test_intellisense.py (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/notebook-intellisense.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Completion with signature docs)
 - **Source:** `sidecar/fabric_desktop/intellisense.py`, `app/ui/nbintel.js`
 - **Tests:** `sidecar/tests/test_intellisense.py`, `app/tests/browser/notebook-intellisense.test.cjs`
 - **Docs:** [docs/notebook-editor/intellisense.md](../notebook-editor/intellisense.md)
@@ -2206,7 +2206,7 @@ on quality.
 - **Pillar and category:** Local development; Developer Experience and Productivity
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Notebook: Format button on each code cell; Edit and Home tabs > Format notebook; cell ··· menu > Format cell
-- **Evidence:** test: sidecar/tests/test_code_format.py (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/notebook-format.test.cjs (passed in the 2026-10-22 refresh run at be3e45b)
+- **Evidence:** test: sidecar/tests/test_code_format.py (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/notebook-format.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Format rewrote a cell)
 - **Source:** `sidecar/fabric_desktop/code_format.py`, `app/ui/nbformat.js`
 - **Tests:** `sidecar/tests/test_code_format.py`, `app/tests/browser/notebook-format.test.cjs`
 - **Docs:** [docs/notebook-editor/format-code.md](../notebook-editor/format-code.md)
@@ -2220,8 +2220,8 @@ on quality.
 
 - **Pillar and category:** Local development; Local Development and Execution
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Notebook status bar > Environment (Preview)
-- **Evidence:** test: sidecar/tests/test_environments.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_environment_isolation.py (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/environments.test.cjs (passed in the 2026-10-22 refresh run at be3e45b)
+- **Where people reach it:** Notebook status bar > Environment
+- **Evidence:** test: sidecar/tests/test_environments.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_environment_isolation.py (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/environments.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Environment with a PyPI package attached)
 - **Source:** `sidecar/fabric_desktop/environments.py`, `sidecar/fabric_desktop/environment_service.py`, `app/ui/nbenv.js`
 - **Tests:** `sidecar/tests/test_environments.py`, `sidecar/tests/test_environment_isolation.py`, `app/tests/browser/environments.test.cjs`
 - **Docs:** [docs/notebooks.md](../notebooks.md)
@@ -2232,12 +2232,12 @@ on quality.
 
 ### FEAT-NB-22
 
-**Notebook sessions.** A session per notebook, several running at once, with limits in Settings; notebooks can share one session like Fabric's high-concurrency mode (Preview).
+**Notebook sessions.** A session per notebook, several running at once, with limits in Settings; notebooks can share one session like Fabric's high-concurrency mode.
 
 - **Pillar and category:** Local development; Local Development and Execution
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Notebook status bar > Sessions (Preview)
-- **Evidence:** test: sidecar/tests/test_kernel_sessions.py (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/sessions.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_shared_sessions.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs))
+- **Where people reach it:** Notebook status bar > Sessions
+- **Evidence:** test: sidecar/tests/test_kernel_sessions.py (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/sessions.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_shared_sessions.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Sessions of two notebooks)
 - **Source:** `sidecar/fabric_desktop/kernel_sessions.py`, `app/ui/sessions.js`
 - **Tests:** `sidecar/tests/test_kernel_sessions.py`, `app/tests/browser/sessions.test.cjs`, `sidecar/tests/test_shared_sessions.py`
 - **Docs:** [docs/notebooks.md](../notebooks.md)
@@ -2251,8 +2251,8 @@ on quality.
 
 - **Pillar and category:** Local development; Fabric Integration and Deployment
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Notebook cell ⋯ menu > Run on Fabric (Spark) (Preview)
-- **Evidence:** test: sidecar/tests/test_fabric_step.py (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/fabric-step.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_fabric_step.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: app/tests/browser/fabric-step.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs))
+- **Where people reach it:** Notebook cell ⋯ menu > Run on Fabric (Spark)
+- **Evidence:** test: sidecar/tests/test_fabric_step.py (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/fabric-step.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_fabric_step.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: app/tests/browser/fabric-step.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Last cell ran in Fabric)
 - **Source:** `sidecar/fabric_desktop/fabric_step.py`, `app/ui/fabricstep.js`
 - **Tests:** `sidecar/tests/test_fabric_step.py`, `app/tests/browser/fabric-step.test.cjs`
 - **Docs:** [docs/notebook-fabric-step.md](../notebook-fabric-step.md)
@@ -2267,8 +2267,8 @@ on quality.
 
 - **Pillar and category:** Local development; Reliability, Testing, and Performance
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Notebook ribbon > Validate (Preview)
-- **Evidence:** test: sidecar/tests/test_validate.py (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/validate.test.cjs (passed in the 2026-10-22 refresh run at be3e45b)
+- **Where people reach it:** Notebook ribbon > Validate
+- **Evidence:** test: sidecar/tests/test_validate.py (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/validate.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Validate names the reads and writes)
 - **Source:** `sidecar/fabric_desktop/validate.py`, `sidecar/fabric_desktop/validate_service.py`, `app/ui/validate.js`
 - **Tests:** `sidecar/tests/test_validate.py`, `app/tests/browser/validate.test.cjs`
 - **Docs:** [docs/validate-notebook.md](../validate-notebook.md)
@@ -2282,8 +2282,8 @@ on quality.
 
 - **Pillar and category:** Local development; SQL, Python, and Notebook Development
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Notebook cell output (Preview)
-- **Evidence:** test: sidecar/tests/test_rich_outputs.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_chart_libraries.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_display_handles.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_ipywidgets.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_wrangler.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_outputs_hardening.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_output_cap.py (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/altair.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/ipywidgets.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/several-charts.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/result-viewer.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/plotly.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs))
+- **Where people reach it:** Notebook cell output
+- **Evidence:** test: sidecar/tests/test_rich_outputs.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_chart_libraries.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_display_handles.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_ipywidgets.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_wrangler.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_outputs_hardening.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_output_cap.py (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/altair.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/ipywidgets.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/several-charts.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/result-viewer.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/plotly.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): display() table and a chart)
 - **Source:** `sidecar/fabric_desktop/ipython_display.py`, `sidecar/fabric_desktop/chart_output.py`, `sidecar/fabric_desktop/widgets.py`, `sidecar/fabric_desktop/wrangler.py`, `app/ui/charts.js`, `app/ui/ipywidgets.js`, `app/ui/wrangler.js`
 - **Tests:** `sidecar/tests/test_rich_outputs.py`, `sidecar/tests/test_chart_libraries.py`, `sidecar/tests/test_display_handles.py`, `sidecar/tests/test_ipywidgets.py`, `sidecar/tests/test_wrangler.py`, `sidecar/tests/test_outputs_hardening.py`, `sidecar/tests/test_output_cap.py`, `app/tests/browser/altair.test.cjs`, `app/tests/browser/ipywidgets.test.cjs`, `app/tests/browser/several-charts.test.cjs`, `app/tests/browser/result-viewer.test.cjs`, `app/tests/browser/plotly.test.cjs`
 - **Docs:** [docs/notebooks.md](../notebooks.md)
@@ -2299,7 +2299,7 @@ on quality.
 - **Pillar and category:** Local development; Local Development and Execution
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Notebook cells
-- **Evidence:** test: sidecar/tests/test_dbutils.py (passed in the 2026-10-22 refresh run at be3e45b)
+- **Evidence:** test: sidecar/tests/test_dbutils.py (passed in the 2026-10-22 refresh run at be3e45b); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Databricks notebook APIs on this PC)
 - **Source:** `sidecar/fabric_desktop/dbutils_local.py`
 - **Tests:** `sidecar/tests/test_dbutils.py`
 - **Docs:** [docs/notebooks.md](../notebooks.md)
@@ -2310,12 +2310,12 @@ on quality.
 
 ### FEAT-ORC-08
 
-**Running pipelines on this PC.** Runs a Fabric pipeline's control flow on the PC (dependencies, conditions, loops, variables, failure handling, child pipelines); Lookup and Get Metadata read a lakehouse and Script runs through the SQL runner; Create > Pipeline, the Pipelines page, a Run dialog and run view, and runs in Monitor > Runs (Preview). Starts no Fabric job.
+**Running pipelines on this PC.** Runs a Fabric pipeline's control flow on the PC (dependencies, conditions, loops, variables, failure handling, child pipelines); Lookup and Get Metadata read a lakehouse and Script runs through the SQL runner; Create > Pipeline, the Pipelines page, a Run dialog and run view, and runs in Monitor > Runs. Starts no Fabric job.
 
 - **Pillar and category:** Local development; Pipelines and Orchestration
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Create > Pipeline, Pipelines page, Monitor > Runs (Preview)
-- **Evidence:** test: sidecar/tests/test_pipeline_runs.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_pipeline_notebooks.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_pipeline_runs.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: app/tests/browser/pipelines-page.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: app/tests/browser/pipeline-runs.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: sidecar/tests/test_pipeline_script.py (daily check 2026-10-25 at 5ae85e5: engine test files passed here (137 tests); browser test files run by CI on main); test: sidecar/tests/test_pipeline_schedules.py (product check 2026-10-26 23:42 at 73c4ae4: test file named by the merged PR; CI on main runs it)
+- **Where people reach it:** Create > Pipeline, Pipelines page, Monitor > Runs
+- **Evidence:** test: sidecar/tests/test_pipeline_runs.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_pipeline_notebooks.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_pipeline_runs.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: app/tests/browser/pipelines-page.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: app/tests/browser/pipeline-runs.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: sidecar/tests/test_pipeline_script.py (daily check 2026-10-25 at 5ae85e5: engine test files passed here (137 tests); browser test files run by CI on main); test: sidecar/tests/test_pipeline_schedules.py (product check 2026-10-26 23:42 at 73c4ae4: test file named by the merged PR; CI on main runs it); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Local pipeline read OneLake with no Fabric job)
 - **Source:** `sidecar/fabric_desktop/orchestration/runner.py`, `sidecar/fabric_desktop/orchestration/runs.py`, `sidecar/fabric_desktop/pipeline_notebooks.py`, `app/ui/pipelines.js`, `app/ui/pipeline-runs.js`, `sidecar/fabric_desktop/pipeline_service.py`
 - **Tests:** `sidecar/tests/test_pipeline_runs.py`, `sidecar/tests/test_pipeline_notebooks.py`, `app/tests/browser/pipelines-page.test.cjs`, `app/tests/browser/pipeline-runs.test.cjs`, `sidecar/tests/test_pipeline_script.py`, `sidecar/tests/test_pipeline_schedules.py`
 - **Docs:** [docs/orchestration/local-runs.md](../orchestration/local-runs.md)
@@ -2332,7 +2332,7 @@ on quality.
 - **Pillar and category:** Local development; Pipelines and Orchestration
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** fabric-desktop pipeline (CLI); no screen
-- **Evidence:** test: sidecar/tests/test_activity_registry.py (passed in the 2026-10-22 refresh run at be3e45b)
+- **Evidence:** test: sidecar/tests/test_activity_registry.py (passed in the 2026-10-22 refresh run at be3e45b); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Activities of a pipeline read from Fabric classified)
 - **Source:** `sidecar/fabric_desktop/orchestration/registry.py`
 - **Tests:** `sidecar/tests/test_activity_registry.py`
 - **Docs:** [docs/orchestration/activity-registry.md](../orchestration/activity-registry.md)
@@ -2347,8 +2347,8 @@ on quality.
 
 - **Pillar and category:** Enterprise services; Enterprise Administration and FinOps
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Run in Fabric and Data mesh deploy confirms; Settings (Preview)
-- **Evidence:** test: sidecar/tests/test_risk.py (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/risk.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_risk.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: app/tests/browser/risk.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs))
+- **Where people reach it:** Run in Fabric and Data mesh deploy confirms; Settings
+- **Evidence:** test: sidecar/tests/test_risk.py (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/risk.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_risk.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: app/tests/browser/risk.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Risk check with evidence before a Fabric run)
 - **Source:** `sidecar/fabric_desktop/risk.py`, `sidecar/fabric_desktop/risk_service.py`, `app/ui/risk.js`
 - **Tests:** `sidecar/tests/test_risk.py`, `app/tests/browser/risk.test.cjs`
 - **Docs:** [docs/finops/risk-check.md](../finops/risk-check.md)
@@ -2363,8 +2363,8 @@ on quality.
 
 - **Pillar and category:** Enterprise services; Enterprise Administration and FinOps
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** MCP and local API tool fabric_desktop_placement_advice (read only); no screen yet (Preview)
-- **Evidence:** test: sidecar/tests/test_advisor.py (passed in the 2026-10-22 refresh run at be3e45b)
+- **Where people reach it:** MCP and local API tool fabric_desktop_placement_advice (read only); no screen yet
+- **Evidence:** test: sidecar/tests/test_advisor.py (passed in the 2026-10-22 refresh run at be3e45b); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): After a proof: run it on this PC, with the measured speed-up)
 - **Source:** `sidecar/fabric_desktop/advisor.py`
 - **Tests:** `sidecar/tests/test_advisor.py`
 - **Docs:** [docs/finops/placement-advice.md](../finops/placement-advice.md)
@@ -2379,7 +2379,7 @@ on quality.
 
 - **Pillar and category:** Enterprise services; Enterprise Administration and FinOps
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Optimize > Cost and savings (Preview)
+- **Where people reach it:** Optimize > Cost and savings
 - **Evidence:** test: sidecar/tests/test_usage_import.py (passed in the 2026-10-22 refresh run at be3e45b)
 - **Source:** `sidecar/fabric_desktop/usage_service.py`, `sidecar/fabric_desktop/usage`
 - **Tests:** `sidecar/tests/test_usage_import.py`
@@ -2395,8 +2395,8 @@ on quality.
 
 - **Pillar and category:** Enterprise services; Enterprise Administration and FinOps
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Optimize (Preview)
-- **Evidence:** test: sidecar/tests/test_optimize_service.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_optimize_setup.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_optimize_roles.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_optimize_shared.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_optimize_local_runs.py (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/optimize.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/settings-history.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs))
+- **Where people reach it:** Optimize
+- **Evidence:** test: sidecar/tests/test_optimize_service.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_optimize_setup.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_optimize_roles.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_optimize_shared.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_optimize_local_runs.py (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/optimize.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/settings-history.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Central lakehouse made and connected; limiting who reads it (flow 16) showed the change, waited for a confirm, and Fabric's roles matched)
 - **Source:** `sidecar/fabric_desktop/optimize`, `sidecar/fabric_desktop/optimize_service.py`, `app/ui/optimize.js`
 - **Tests:** `sidecar/tests/test_optimize_service.py`, `sidecar/tests/test_optimize_setup.py`, `sidecar/tests/test_optimize_roles.py`, `sidecar/tests/test_optimize_shared.py`, `sidecar/tests/test_optimize_local_runs.py`, `app/tests/browser/optimize.test.cjs`, `app/tests/browser/settings-history.test.cjs`
 - **Docs:** [docs/optimize/README.md](../optimize/README.md)
@@ -2412,8 +2412,8 @@ on quality.
 
 - **Pillar and category:** Local development; Developer Experience and Productivity
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Account menu > Profile (Preview)
-- **Evidence:** test: sidecar/tests/test_profile.py (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/profile.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/profile.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs))
+- **Where people reach it:** Account menu > Profile
+- **Evidence:** test: sidecar/tests/test_profile.py (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/profile.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/profile.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Profile with accomplishments from proofs)
 - **Source:** `app/ui/profile.js`
 - **Tests:** `sidecar/tests/test_profile.py`, `app/tests/browser/profile.test.cjs`
 - **Docs:** [docs/profile.md](../profile.md)
@@ -2428,7 +2428,7 @@ on quality.
 - **Pillar and category:** Local development; Developer Experience and Productivity
 - **Status:** Implemented. **Verification:** Partially Verified.
 - **Where people reach it:** Settings > Motion and effects
-- **Evidence:** test: app/tests/browser/forge-animations.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/motion-effects.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/forge-animations.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: app/tests/browser/cooling-spark.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: app/tests/browser/pipeline-flow.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs))
+- **Evidence:** test: app/tests/browser/forge-animations.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/motion-effects.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); test: app/tests/browser/forge-animations.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: app/tests/browser/cooling-spark.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: app/tests/browser/pipeline-flow.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Effects previewed from Settings and Ctrl+K)
 - **Source:** `app/ui/motion.js`
 - **Tests:** `app/tests/browser/forge-animations.test.cjs`, `app/tests/browser/motion-effects.test.cjs`
 - **Docs:** [docs/forge-animations.md](../forge-animations.md)
@@ -2442,8 +2442,8 @@ on quality.
 
 - **Pillar and category:** Local development; Developer Experience and Productivity
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Monitor > Pop out (Preview)
-- **Evidence:** test: app/tests/browser/pop-out.test.cjs (passed in the 2026-10-22 refresh run at be3e45b)
+- **Where people reach it:** Monitor > Pop out
+- **Evidence:** test: app/tests/browser/pop-out.test.cjs (passed in the 2026-10-22 refresh run at be3e45b); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Pop-out window closes with its X and the app restarts cleanly (fixed by #3810))
 - **Source:** `app/ui/popout.js`
 - **Tests:** `app/tests/browser/pop-out.test.cjs`
 - **Docs:** [docs/user-guide.md](../user-guide.md)
@@ -2458,8 +2458,8 @@ on quality.
 
 - **Pillar and category:** Local development; Extensibility, APIs, CLI, and MCP
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Notebook > engine picker (Preview); Settings > Connection profiles (Preview)
-- **Evidence:** test: sidecar/tests/test_engines.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_connprofiles.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_databricks_sql.py (product check 2026-10-26 23:42 at 73c4ae4: test file named by the merged PR; CI on main runs it); report: docs/platforms.md#live-runs (2026-10-29 KUDP comparison on a Trial capacity test workspace: sign-in, workspace and lakehouse listing, 10 Spark SQL queries in one Fabric Spark session compared with DuckDB (8 match; 2 differ, one fixed by #1144))
+- **Where people reach it:** Notebook > engine picker; Settings > Connection profiles
+- **Evidence:** test: sidecar/tests/test_engines.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_connprofiles.py (passed in the 2026-10-22 refresh run at be3e45b); test: sidecar/tests/test_databricks_sql.py (product check 2026-10-26 23:42 at 73c4ae4: test file named by the merged PR; CI on main runs it); report: docs/platforms.md#live-runs (2026-10-29 KUDP comparison on a Trial capacity test workspace: sign-in, workspace and lakehouse listing, 10 Spark SQL queries in one Fabric Spark session compared with DuckDB (8 match; 2 differ, one fixed by #1144)); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Connection profile check: Ready)
 - **Source:** `sidecar/fabric_desktop/engines`, `sidecar/fabric_desktop/connprofiles.py`
 - **Tests:** `sidecar/tests/test_engines.py`, `sidecar/tests/test_connprofiles.py`, `sidecar/tests/test_databricks_sql.py`, `sidecar/tests/test_engine_conformance.py`, `sidecar/tests/test_engine_compare.py`, `sidecar/tests/test_fabric_spark.py`, `app/tests/browser/engine-picker.test.cjs`
 - **Docs:** [docs/engines.md](../engines.md), [docs/platforms.md](../platforms.md)
@@ -2474,8 +2474,8 @@ on quality.
 
 - **Pillar and category:** Enterprise services; Pipelines and Orchestration
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Monitor > Runs (pipeline, copy job and dataflow runs in Fabric) (Preview)
-- **Evidence:** test: sidecar/tests/test_fabric_pipeline_runs.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: app/tests/browser/fabric-pipeline-runs.test.cjs (daily check 2026-10-25 at 5ae85e5: engine test files passed here (137 tests); browser test files run by CI on main); test: app/tests/browser/fabric-pipeline-runs.test.cjs (product check 2026-10-26 at bb084c6: test file named by the merged PR; CI on main runs it)
+- **Where people reach it:** Monitor > Runs (pipeline, copy job and dataflow runs in Fabric)
+- **Evidence:** test: sidecar/tests/test_fabric_pipeline_runs.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: app/tests/browser/fabric-pipeline-runs.test.cjs (daily check 2026-10-25 at 5ae85e5: engine test files passed here (137 tests); browser test files run by CI on main); test: app/tests/browser/fabric-pipeline-runs.test.cjs (product check 2026-10-26 at bb084c6: test file named by the merged PR; CI on main runs it); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Copy job run through the workload with a preflight)
 - **Source:** `sidecar/fabric_desktop/fabric_pipeline_runs_service.py`, `sidecar/fabric_desktop/fabric_api.py`
 - **Tests:** `sidecar/tests/test_fabric_pipeline_runs.py`, `app/tests/browser/fabric-pipeline-runs.test.cjs`
 - **Docs:** [docs/orchestration/data-factory.md](../orchestration/data-factory.md)
@@ -2490,8 +2490,8 @@ on quality.
 
 - **Pillar and category:** Enterprise services; Data Governance and Quality
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Data mesh > Requests (Preview)
-- **Evidence:** test: sidecar/tests/test_requests_core_four.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: app/tests/browser/requests-core-four.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs))
+- **Where people reach it:** Data mesh > Requests
+- **Evidence:** test: sidecar/tests/test_requests_core_four.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); test: app/tests/browser/requests-core-four.test.cjs (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Requests asked and decided (flow 15))
 - **Source:** `sidecar/fabric_desktop/central/requests_service.py`, `sidecar/fabric_desktop/central/governance_service.py`, `app/ui/governance.js`
 - **Tests:** `sidecar/tests/test_requests_core_four.py`, `app/tests/browser/requests-core-four.test.cjs`
 - **Docs:** [docs/governance.md](../governance.md), [docs/governance-guide.md](../governance-guide.md), [docs/platform.md](../platform.md)
@@ -2506,8 +2506,8 @@ on quality.
 
 - **Pillar and category:** Enterprise services; Fabric Integration and Deployment
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Semantic model tab > Apache Ossie card (Preview)
-- **Evidence:** test: sidecar/tests/test_model_ossie.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs))
+- **Where people reach it:** Semantic model tab > Apache Ossie card
+- **Evidence:** test: sidecar/tests/test_model_ossie.py (CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Model exported to Ossie YAML and previewed back)
 - **Source:** `sidecar/fabric_desktop/model_ossie.py`, `sidecar/fabric_desktop/model_ossie_service.py`, `sidecar/fabric_desktop/_vendor/ossie_microsoft`
 - **Tests:** `sidecar/tests/test_model_ossie.py`
 - **Docs:** [docs/semantic-model-ossie.md](../semantic-model-ossie.md)
@@ -2518,12 +2518,12 @@ on quality.
 
 ### FEAT-GOV-09
 
-**Best-practice checks and templates.** Notebook rules NB001-NB012 and NB018-NB020, T-SQL rules SQ001-SQ010 read on this PC without running anything; governance policies name the rules they check, people add their own templates, and Check now runs them with a product checklist (Preview). Naming checks use RE2, so no pattern can stall a check.
+**Best-practice checks and templates.** Notebook rules NB001-NB012 and NB018-NB020, T-SQL rules SQ001-SQ010 read on this PC without running anything; governance policies name the rules they check, people add their own templates, and Check now runs them with a product checklist. Naming checks use RE2, so no pattern can stall a check.
 
 - **Pillar and category:** Enterprise services; Data Governance and Quality
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Platform > Governance > Best practices; data product checklist (Preview)
-- **Evidence:** test: sidecar/tests/test_notebook_practices.py (daily check 2026-10-25 at 5ae85e5: engine test files passed here (137 tests); browser test files run by CI on main); test: sidecar/tests/test_sql_practices.py (daily check 2026-10-25 at 5ae85e5: engine test files passed here (137 tests); browser test files run by CI on main); test: sidecar/tests/test_best_practice_checks.py (daily check 2026-10-25 at 5ae85e5: engine test files passed here (137 tests); browser test files run by CI on main); test: sidecar/tests/test_best_practice_checkers.py (daily check 2026-10-25 at 5ae85e5: engine test files passed here (137 tests); browser test files run by CI on main); test: app/tests/browser/best-practice-checks.test.cjs (daily check 2026-10-25 at 5ae85e5: engine test files passed here (137 tests); browser test files run by CI on main); doc: docs/product/reviews/PB-108-643.md (implementation review: Accepted with Documented Limitations, 2026-10-26); test: sidecar/tests/test_model_practices.py (product check 2026-10-26 23:42 at 73c4ae4: test file named by the merged PR; CI on main runs it); test: sidecar/tests/test_notebook_practices.py (product check 2026-10-26 23:42 at 73c4ae4: test file named by the merged PR; CI on main runs it); test: app/tests/browser/notebook-practices.test.cjs (product check 2026-10-26 23:42 at 73c4ae4: test file named by the merged PR; CI on main runs it); test: sidecar/tests/test_model_bpa.py (product check 2026-10-27 at 6159e50: test file named by the merged PR; CI on main runs it); test: app/tests/browser/sql-practices.test.cjs (product check 2026-10-27 at 6159e50: test file named by the merged PR; CI on main runs it)
+- **Where people reach it:** Platform > Governance > Best practices; data product checklist
+- **Evidence:** test: sidecar/tests/test_notebook_practices.py (daily check 2026-10-25 at 5ae85e5: engine test files passed here (137 tests); browser test files run by CI on main); test: sidecar/tests/test_sql_practices.py (daily check 2026-10-25 at 5ae85e5: engine test files passed here (137 tests); browser test files run by CI on main); test: sidecar/tests/test_best_practice_checks.py (daily check 2026-10-25 at 5ae85e5: engine test files passed here (137 tests); browser test files run by CI on main); test: sidecar/tests/test_best_practice_checkers.py (daily check 2026-10-25 at 5ae85e5: engine test files passed here (137 tests); browser test files run by CI on main); test: app/tests/browser/best-practice-checks.test.cjs (daily check 2026-10-25 at 5ae85e5: engine test files passed here (137 tests); browser test files run by CI on main); doc: docs/product/reviews/PB-108-643.md (implementation review: Accepted with Documented Limitations, 2026-10-26); test: sidecar/tests/test_model_practices.py (product check 2026-10-26 23:42 at 73c4ae4: test file named by the merged PR; CI on main runs it); test: sidecar/tests/test_notebook_practices.py (product check 2026-10-26 23:42 at 73c4ae4: test file named by the merged PR; CI on main runs it); test: app/tests/browser/notebook-practices.test.cjs (product check 2026-10-26 23:42 at 73c4ae4: test file named by the merged PR; CI on main runs it); test: sidecar/tests/test_model_bpa.py (product check 2026-10-27 at 6159e50: test file named by the merged PR; CI on main runs it); test: app/tests/browser/sql-practices.test.cjs (product check 2026-10-27 at 6159e50: test file named by the merged PR; CI on main runs it); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Best-practice findings on Fabric notebooks and warehouse SQL)
 - **Source:** `sidecar/fabric_desktop/notebook_practices.py`, `sidecar/fabric_desktop/sqlcompat/practices.py`, `sidecar/fabric_desktop/governance_checks.py`, `sidecar/fabric_desktop/best_practice_checkers.py`, `sidecar/fabric_desktop/central/checks_service.py`, `app/ui/governance-checks.js`
 - **Tests:** `sidecar/tests/test_notebook_practices.py`, `sidecar/tests/test_sql_practices.py`, `sidecar/tests/test_best_practice_checks.py`, `sidecar/tests/test_best_practice_checkers.py`, `app/tests/browser/best-practice-checks.test.cjs`, `sidecar/tests/test_model_practices.py`, `app/tests/browser/notebook-practices.test.cjs`, `sidecar/tests/test_model_bpa.py`, `app/tests/browser/sql-practices.test.cjs`
 - **Docs:** [docs/notebook-best-practices.md](../notebook-best-practices.md), [docs/sql-best-practices.md](../sql-best-practices.md), [docs/governance.md](../governance.md), [docs/governance-guide.md](../governance-guide.md), [docs/semantic-model-rules.md](../semantic-model-rules.md), [docs/semantic-model-best-practices.md](../semantic-model-best-practices.md)
@@ -2535,11 +2535,11 @@ on quality.
 
 ### FEAT-EXT-06
 
-**VS Code integration.** Open a notebook or folder in VS Code from the notebook's Home tab, set up a repository for VS Code with `kratosforge nb validate`, kratosforge:// links back into the app (local drive paths only, one running copy), and Add to VS Code for the MCP tools (Preview).
+**VS Code integration.** Open a notebook or folder in VS Code from the notebook's Home tab, set up a repository for VS Code with `kratosforge nb validate`, kratosforge:// links back into the app (local drive paths only, one running copy), and Add to VS Code for the MCP tools.
 
 - **Pillar and category:** Local development; Extensibility, APIs, CLI, and MCP
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Notebook Home > Open in VS Code; Settings > Integrations (Preview)
+- **Where people reach it:** Notebook Home > Open in VS Code; Settings > Integrations
 - **Evidence:** test: app/tests/browser/notebook-vscode.test.cjs (daily check 2026-10-25 at 5ae85e5: engine test files passed here (137 tests); browser test files run by CI on main); test: app/tests/browser/notebook-disk-change.test.cjs (daily check 2026-10-25 at 5ae85e5: engine test files passed here (137 tests); browser test files run by CI on main); test: app/tests/browser/deep-link.test.cjs (product check 2026-10-26 at bb084c6: test file named by the merged PR; CI on main runs it); test: app/tests/browser/vscode-setup.test.cjs (product check 2026-10-26 at bb084c6: test file named by the merged PR; CI on main runs it); test: app/tests/browser/editor-pairing.test.cjs (product check 2026-10-26 23:42 at 73c4ae4: test file named by the merged PR; CI on main runs it); test: sidecar/tests/test_editor_channel.py (product check 2026-10-27 at 6159e50: test file named by the merged PR; CI on main runs it)
 - **Source:** `app/src-tauri/src/vscode_link.rs`, `app/ui/vscode.js`, `app/ui/integrations.js`, `app/src-tauri/src/deep_link.rs`
 - **Tests:** `app/tests/browser/notebook-vscode.test.cjs`, `app/tests/browser/notebook-disk-change.test.cjs`, `app/tests/browser/deep-link.test.cjs`, `app/tests/browser/vscode-setup.test.cjs`, `app/tests/browser/editor-pairing.test.cjs`, `sidecar/tests/test_editor_channel.py`
@@ -2555,8 +2555,8 @@ on quality.
 
 - **Pillar and category:** Local development; Developer Experience and Productivity
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Learn (bottom of the left rail) (Preview)
-- **Evidence:** test: app/tests/browser/learn.test.cjs (Passed at 02118fa4 in the 2026-10-29 23:42 product check); test: sidecar/tests/test_learn_content.py (Passed at 02118fa4 in the 2026-10-29 23:42 product check); test: sidecar/tests/test_learn_labs.py (Passed at 02118fa4 in the 2026-10-29 23:42 product check); test: sidecar/tests/test_learn_service.py (Passed at 02118fa4 in the 2026-10-29 23:42 product check); test: sidecar/tests/test_profile_learn.py (Passed at 02118fa4 in the 2026-10-29 23:42 product check)
+- **Where people reach it:** Learn (bottom of the left rail)
+- **Evidence:** test: app/tests/browser/learn.test.cjs (Passed at 02118fa4 in the 2026-10-29 23:42 product check); test: sidecar/tests/test_learn_content.py (Passed at 02118fa4 in the 2026-10-29 23:42 product check); test: sidecar/tests/test_learn_labs.py (Passed at 02118fa4 in the 2026-10-29 23:42 product check); test: sidecar/tests/test_learn_service.py (Passed at 02118fa4 in the 2026-10-29 23:42 product check); test: sidecar/tests/test_profile_learn.py (Passed at 02118fa4 in the 2026-10-29 23:42 product check); report: docs/product/smoke-test/results-2026-12-08.md#every-feature (2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): A Learn lab checked and passed)
 - **Source:** `sidecar/fabric_desktop/learn_service.py`, `sidecar/fabric_desktop/learn/`, `app/ui/learn.js`
 - **Tests:** `app/tests/browser/learn.test.cjs`, `sidecar/tests/test_learn_content.py`, `sidecar/tests/test_learn_labs.py`, `sidecar/tests/test_learn_service.py`, `sidecar/tests/test_profile_learn.py`
 - **Docs:** [docs/learn.md](../learn.md), [docs/learn/writing-lessons.md](../learn/writing-lessons.md)
@@ -2589,7 +2589,7 @@ on quality.
 
 - **Pillar and category:** Local development; Developer Experience and Productivity
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Academy (bottom of the left rail) (Preview)
+- **Where people reach it:** Academy (bottom of the left rail)
 - **Evidence:** test: sidecar/tests/test_academy_exercises.py (Academy engine: 170 passed at 56edebf6 in the 2026-12-11 23:42 product check (test_academy_exercises.py, test_academy_exam_service.py, test_academy_offline.py)); test: app/tests/browser/academy.test.cjs (8 passed at 56edebf6 in the 2026-12-11 23:42 product check); doc: docs/product/reviews/PB-128-academy.md (PB-128 accepted with documented limits by Chris, 2026-12-09)
 - **Source:** `sidecar/fabric_desktop/academy/`, `sidecar/fabric_desktop/academy_service.py`, `sidecar/fabric_desktop/academy_exam_service.py`, `app/ui/academy.js`, `app/ui/academy-assessments.js`
 - **Tests:** `sidecar/tests/test_academy_exercises.py`, `sidecar/tests/test_academy_exam_service.py`, `sidecar/tests/test_academy_offline.py`, `app/tests/browser/academy.test.cjs`, `app/tests/browser/academy-assessments.test.cjs`
@@ -2606,7 +2606,7 @@ on quality.
 
 - **Pillar and category:** Enterprise services; Fabric Integration and Deployment
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Create > Applications > App Studio (Preview)
+- **Where people reach it:** Create > Applications > App Studio
 - **Evidence:** test: sidecar/tests/test_appstudio.py (App Studio engine: 103 passed at 56edebf6 in the 2026-12-11 23:42 product check (test_appstudio.py, test_appstudio_service.py, test_appstudio_publish.py)); test: app/tests/browser/appstudio.test.cjs (6 passed at 56edebf6 in the 2026-12-11 23:42 product check)
 - **Source:** `sidecar/fabric_desktop/appstudio/`, `sidecar/fabric_desktop/appstudio_service.py`, `sidecar/fabric_desktop/appstudio_ai_service.py`, `app/ui/appstudio.js`, `app/ui/appstudio-ai.js`, `app/ui/appstudio-fabric.js`
 - **Tests:** `sidecar/tests/test_appstudio.py`, `sidecar/tests/test_appstudio_service.py`, `sidecar/tests/test_appstudio_publish.py`, `app/tests/browser/appstudio.test.cjs`, `app/tests/browser/appstudio-publish.test.cjs`
@@ -2622,7 +2622,7 @@ on quality.
 
 - **Pillar and category:** Enterprise services; Enterprise Administration and FinOps
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Optimize > Assessment > Excellence (Preview)
+- **Where people reach it:** Optimize > Assessment > Excellence
 - **Evidence:** test: sidecar/tests/test_excellence.py (FEA engine: 82 passed at 56edebf6 in the 2026-12-11 23:42 product check (test_excellence.py, test_excellence_catalog.py)); test: app/tests/browser/optimize-excellence.test.cjs (4 passed at 56edebf6 in the 2026-12-11 23:42 product check)
 - **Source:** `sidecar/fabric_desktop/excellence/`, `sidecar/fabric_desktop/excellence_service.py`, `app/ui/optimize-excellence.js`
 - **Tests:** `sidecar/tests/test_excellence.py`, `sidecar/tests/test_excellence_catalog.py`, `app/tests/browser/optimize-excellence.test.cjs`
@@ -2638,7 +2638,7 @@ on quality.
 
 - **Pillar and category:** Enterprise services; Enterprise Administration and FinOps
 - **Status:** Partially Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Optimize > Cost and savings > Compare platforms (Preview)
+- **Where people reach it:** Optimize > Cost and savings > Compare platforms
 - **Evidence:** test: sidecar/tests/test_savings_attribution.py (Savings engine: 74 passed at 56edebf6 in the 2026-12-11 23:42 product check (test_savings_attribution.py, test_savings_accruals.py, test_compare_service.py)); test: app/tests/browser/platform-compare.test.cjs (11 passed at 56edebf6 in the 2026-12-11 23:42 product check); code: sidecar/fabric_desktop/savings/ (Only Compare platforms (compare_service.py, compare_store.py) and the Excellence pricing check (excellence/verification.py) use the savings package; the ledger has no screen of its own)
 - **Source:** `sidecar/fabric_desktop/savings/`, `sidecar/fabric_desktop/compare_service.py`, `sidecar/fabric_desktop/compare_store.py`, `app/ui/platform-compare.js`
 - **Tests:** `sidecar/tests/test_savings_attribution.py`, `sidecar/tests/test_savings_accruals.py`, `sidecar/tests/test_compare_service.py`, `app/tests/browser/platform-compare.test.cjs`
@@ -2671,7 +2671,7 @@ on quality.
 
 - **Pillar and category:** Local development; Developer Experience and Productivity
 - **Status:** Implemented. **Verification:** Partially Verified.
-- **Where people reach it:** Profile > Ranks (when progression is on) (Preview)
+- **Where people reach it:** Profile > Ranks (when progression is on)
 - **Evidence:** test: sidecar/tests/test_ranks.py (21 passed at 56edebf6 in the 2026-12-11 23:42 product check); test: app/tests/browser/profile.test.cjs (10 passed at 56edebf6 in the 2026-12-11 23:42 product check)
 - **Source:** `sidecar/fabric_desktop/ranks.py`, `sidecar/fabric_desktop/progress_service.py`, `app/ui/profile.js`
 - **Tests:** `sidecar/tests/test_ranks.py`, `sidecar/tests/test_ranks_mutation.py`, `app/tests/browser/profile.test.cjs`

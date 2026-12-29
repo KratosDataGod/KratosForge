@@ -1,0 +1,23 @@
+import duckdb
+
+# Rank each key's rows by the order column ({{keep|option}} first; rows with no value last).
+ranked = duckdb.sql({% pystr %}
+    SELECT *,
+        row_number() OVER w AS _rn,
+        rank() OVER w AS _rank
+    FROM {{source|sql_ident}}
+    WINDOW w AS (PARTITION BY {% for c in keys sep ", " %}{{c|sql_ident}}{% endfor %} ORDER BY {{order_column|sql_ident}} {% if keep == "latest" %}DESC{% else %}ASC{% endif %} NULLS LAST)
+{% endpystr %})
+# A key is tied when more than one row shares its first rank.
+keys_with_ties = duckdb.sql({% pystr %}
+    SELECT count(DISTINCT ({% for c in keys sep ", " %}{{c|sql_ident}}{% endfor %}, 1)) FROM ranked WHERE _rank = 1 AND _rn > 1
+{% endpystr %}).fetchall()[0][0]
+{% if on_tie == "error" %}if keys_with_ties:
+    raise ValueError(f"{keys_with_ties} keys have more than one row with the {{keep|option}} " + {{order_column|py}} + "; "
+                     "add a column that breaks the tie or check why the source repeats them.")
+{% endif %}
+{{output_name|py_ident}} = duckdb.sql("SELECT * EXCLUDE (_rn, _rank) FROM ranked WHERE _rn = 1")
+{{removed_name|py_ident}} = duckdb.sql("SELECT * EXCLUDE (_rn, _rank) FROM ranked WHERE _rn > 1")
+rows, kept = duckdb.sql("SELECT count(*), count(*) FILTER (WHERE _rn = 1) FROM ranked").fetchall()[0]
+{{metrics_name|py_ident}} = {"rows": rows, "kept": kept, "removed": rows - kept, "keys_with_ties": keys_with_ties}
+print({{metrics_name|py_ident}})

@@ -242,6 +242,8 @@ function academyCatalog() {
       h("span", { class: "spacer" }), checked ? h("span", { class: "muted-text small" }, `Checked against Microsoft Learn on ${academyDate(checked)}`) : null),
     h("ul", { class: "academy-cards" }, certifications.map(academyCertCard)),
     academyPage.planned ? academyPlannedPanel(academyPage.planned) : null);
+    const cert = academyPage.focusCert;
+    if (cert) { academyPage.focusCert = null; host.querySelector(`h3[data-cert="${CSS.escape(cert)}"]`)?.focus(); }
   }).catch((err) => { if (host.isConnected) fill(host, errorPanel(err, { label: "Couldn't load the certifications", retry: () => render() })); });
   return host;
 }
@@ -254,7 +256,7 @@ function academyCertCard(c) {
   // The skills it shares with your path come first; otherwise the pack it shares most with.
   const shared = c.shared_with[academyPage.pack] ? [academyPage.pack, c.shared_with[academyPage.pack]]
     : Object.entries(c.shared_with).sort((a, b) => b[1] - a[1])[0];
-  const head = h("div", { class: "row academy-card-head" }, h("h3", {}, academyCode(c.id)), h("span", { class: "spacer" }),
+  const head = h("div", { class: "row academy-card-head" }, h("h3", { tabindex: "-1", "data-cert": c.id }, academyCode(c.id)), h("span", { class: "spacer" }),
     chip ? h("span", { class: `academy-chip${mine ? " mine" : ""}` }, chip) : null);
   if (c.state === "planned") {
     const open = academyPage.planned === c.id;
@@ -274,7 +276,8 @@ function academyCertCard(c) {
     h("div", { class: "academy-bar", role: "img", "aria-label": `${c.proved} of ${c.objectives} proved` }, h("div", { style: `width:${pct}%` })),
     h("p", { class: "muted-text small" }, counts),
     mine ? null : h("div", { class: "row" }, btn("Open", null, () => {
-      Object.assign(academyPage, { pack: c.id, planned: null, open2: {} });
+      // Open goes with the redraw (this card is now the chosen one): focus moves to its heading (WR-1168).
+      Object.assign(academyPage, { pack: c.id, planned: null, open2: {}, focusCert: c.id });
       try { localStorage.setItem(ACADEMY_PACK_KEY, c.id); } catch { /* this session only */ }
       render(); }, "tool primary", { "aria-label": `Open ${academyCode(c.id)}` })));
 }

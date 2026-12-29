@@ -10,7 +10,7 @@ const assert = require("node:assert");
 const { playwright, openApp, axeSource, axeFindings } = require("./harness.cjs");
 
 const skip = !playwright && "Playwright is not installed";
-const ENGINE = ["app_settings", "save_app_settings", "academy_catalog", "academy_exercise", "academy_start", "academy_save",
+const ENGINE = ["app_settings", "save_app_settings", "academy_catalog", "academy_certifications", "academy_certification", "academy_exercise", "academy_start", "academy_save",
   "academy_run", "academy_validate", "academy_hint", "academy_explanation", "academy_reset", "academy_readiness",
   "profile_get", "learn_catalog", "academy_exam_home", "academy_exam_start", "academy_exam_open", "academy_exam_answer",
   "academy_exam_flag", "academy_exam_check", "academy_exam_heartbeat", "academy_exam_pause", "academy_exam_finish",
@@ -54,7 +54,8 @@ async function press(locator, key = "Enter") {
 }
 
 test("Path: a section, Show only what's left and an exercise link keep the keyboard; the crumb comes back", { skip }, async () => {
-  await page().evaluate(() => { academyPage.open = null; academyPage.tab = "path"; academyPage.open2 = {}; go("academy"); });
+  // DP-700, whatever an earlier test chose: the chosen certification is kept on this PC (#4145).
+  await page().evaluate(() => { localStorage.removeItem("academy.pack"); Object.assign(academyPage, { pack: "dp-700", planned: null, open: null, tab: "path", open2: {} }); go("academy"); });
   await page().locator(".academy-acc").nth(1).waitFor();
   await press(page().locator(".academy-acc").nth(1));
   await page().waitForFunction(() => document.querySelectorAll(".academy-acc")[1]?.getAttribute("aria-expanded") === "true");
@@ -65,14 +66,16 @@ test("Path: a section, Show only what's left and an exercise link keep the keybo
   await page().waitForFunction((f) => academyPage.left && new Function(`return (${f})()`)(), onLeftBox.toString());
   await page().keyboard.press("Space");
   await page().waitForFunction((f) => !academyPage.left && new Function(`return (${f})()`)(), onLeftBox.toString());
-  // The certification select keeps focus too.
-  const pick = page().locator(".academy-path-head select");
-  const other = await pick.evaluate((s) => [...s.options].map((o) => o.value).find((v) => v !== "dp-700"));
-  for (const v of [other, "dp-700"].filter(Boolean)) {
-    await pick.focus();
-    await pick.selectOption(v);
-    await page().waitForFunction((x) => academyPage.pack === x && document.activeElement?.matches(".academy-path-head select")
-      && document.activeElement.value === x, v);
+  // Another certification through its card's Open, then DP-700 again (#3866's cards took the picker's place).
+  for (const code of ["__OTHER__", "DP-700"]) {
+    const open = code === "__OTHER__" ? page().locator(".academy-cert-card:not(.planned):not(.sel) button", { hasText: "Open" }).first()
+      : page().getByRole("button", { name: `Open ${code}` });
+    await open.waitFor();
+    const before = await page().evaluate(() => academyPage.pack);
+    await press(open);
+    await page().waitForFunction((b) => academyPage.pack !== b, before);
+    // Focus moves to the chosen card's heading, so the change is read and the keyboard isn't sent back to the top.
+    await page().waitForFunction(() => document.activeElement?.matches("h3[data-cert]") && document.activeElement.dataset.cert === academyPage.pack);
   }
   await page().locator(".academy-table a").first().waitFor();
   // Open the first exercise link: focus lands on the exercise's heading.

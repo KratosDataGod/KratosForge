@@ -461,7 +461,7 @@ lakehouse = "Sales"          # created as a schema-enabled lakehouse if missing
 schema = "dbo"
 table = "sales_by_region"
 mode = "overwrite"           # or "append"
-v_order = false              # true: V-Order the table in Fabric after each run (Preview)
+v_order = false              # true: V-Order the table in Fabric after each run (uses capacity)
 ```
 
 Relative paths in a job resolve from the job file's folder.

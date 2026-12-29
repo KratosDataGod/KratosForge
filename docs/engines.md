@@ -606,7 +606,7 @@ lists Snowflake connections.
 
 Two engine calls read a Snowflake connection's objects and your own recent queries. Workspaces >
 Snowflake and Monitor > Snowflake show them (see
-[Snowflake in Workspaces, Monitor and Optimize > Cost](#snowflake-in-workspaces-monitor-and-optimize--cost)).
+[Snowflake in Workspaces, Monitor and Optimize > Cost](#snowflake-in-workspaces-monitor-and-optimize-cost)).
 
 - **Objects** (`engines/snowflake_objects.py`) lists databases, schemas, tables and views, and the
   columns of a table or view you pick, with `SHOW` commands as the connection's role. They never send

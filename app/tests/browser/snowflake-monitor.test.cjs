@@ -210,11 +210,15 @@ test("2e: Loads reads COPY_HISTORY for the table you name, after the confirm", {
   await shot("2e-built-loads.png");
 });
 
-test("with Preview hidden, Monitor > Snowflake shows only your queries", { skip }, async () => {
+// A policy that turns untried features off hides all of Monitor > Snowflake; without this feature id, the panel is queries only.
+test("without the sfMonitor feature, Monitor > Snowflake shows only your queries", { skip }, async () => {
   await page().evaluate(() => { window.__sfMon = PREVIEW_FEATURES.sfMonitor; delete PREVIEW_FEATURES.sfMonitor; monitorPage.panel = "snowflake"; go("monitor"); });
-  await page().locator(".sf-history").waitFor();
-  assert.strictEqual(await page().locator(".sf-mon-tabs").count(), 0);
-  await page().evaluate(() => { PREVIEW_FEATURES.sfMonitor = window.__sfMon; });
+  try {
+    await page().locator(".sf-history").waitFor();
+    assert.strictEqual(await page().locator(".sf-mon-tabs").count(), 0);
+  } finally {
+    await page().evaluate(() => { PREVIEW_FEATURES.sfMonitor = window.__sfMon; });
+  }
 });
 
 test("with no Snowflake connection, every view keeps the tabs and says Not set up", { skip }, async () => {

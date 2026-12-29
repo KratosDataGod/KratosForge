@@ -686,7 +686,7 @@ says so and points to Settings > Connections.
 - **Not confirmed yet.** The screens are tested against fakes of the engine calls, which are tested
   against a fake of the SQL API, not a live account.
 
-### Snowflake tasks, dynamic tables and loads (Preview)
+### Snowflake tasks, dynamic tables and loads
 
 Monitor > Snowflake has Tasks, Dynamic tables and Loads beside Queries. They only read: nothing on them
 runs, resumes, suspends or refreshes a task or a dynamic table, and no task's or table's SQL is read.

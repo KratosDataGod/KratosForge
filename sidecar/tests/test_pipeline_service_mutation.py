@@ -175,7 +175,7 @@ def test_a_runs_thread_is_a_daemon(tmp_path, monkeypatch):
     svc = Svc(tmp_path)
     run_id = svc.pipeline_run_start(text=SIMPLE)["run_id"]
     finish(svc, run_id)
-    mine = [t for t in made if t.name == f"pipeline-run-{run_id[:8]}"]
+    mine = [t for t in made if t.name == f"pipeline-run-{run_id}"]
     assert [t.daemon for t in mine] == [True]
 
 
@@ -202,7 +202,7 @@ def test_a_running_run_is_saved_at_most_twice_a_second_but_its_end_at_once(tmp_p
     # The record turns final on the run's own last save, and the run's thread then saves it once more.
     # Wait for that thread, so its save can't land among the writes counted below.
     for thread in threading.enumerate():
-        if thread.name == f"pipeline-run-{run_id[:8]}":
+        if thread.name == f"pipeline-run-{run_id}":
             thread.join(30)
     store, live = svc._runs()
     save = live[run_id].on_change

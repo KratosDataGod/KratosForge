@@ -1,0 +1,96 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "quality.required_fields",
+  "version": "1.0.0",
+  "name": "Check required fields",
+  "description": "Finds rows where a required column is missing (null, or blank text), moves them to a rejected table with the reason, and stops the run when more fail than you allow.",
+  "category": "quality",
+  "tags": ["completeness", "not null", "required", "missing values", "quarantine", "reject", "data quality"],
+  "purpose": "Downstream joins, keys and reports silently drop or mis-count rows with missing required values. Catching them at the boundary, with a reason per row, keeps bad rows out without losing them.",
+  "learning_objectives": [
+    "Tell a null from a blank string and decide which counts as missing.",
+    "Quarantine failing rows with a reason instead of dropping them.",
+    "Use a failure threshold and severity to decide when a run must stop."
+  ],
+  "inputs": [{"name": "source", "kind": "dataframe", "description": "The data to check."}],
+  "outputs": [
+    {"name": "valid_name", "kind": "dataframe", "description": "Rows with every required column present."},
+    {"name": "rejected_name", "kind": "dataframe", "description": "Rows with a missing value, plus _reject_reason (for example \"missing: email, country\")."},
+    {"name": "metrics_name", "kind": "dict", "description": "check, rows, failed, failed_pct, max_failure_pct, passed."}
+  ],
+  "parameters": [
+    {"name": "source", "label": "Data", "type": "dataframe", "default": "df", "help": "The DataFrame variable to check."},
+    {"name": "columns", "label": "Required columns", "type": "columns", "help": "Each row must have a value in every one of these."},
+    {"name": "blank_is_missing", "label": "Blank text counts as missing", "type": "bool", "default": true, "help": "Text that is empty or only spaces, tabs or line breaks counts as missing. Other types are only missing when null."},
+    {"name": "max_failure_pct", "label": "Failures allowed (%)", "type": "number", "default": 0, "min": 0, "max": 100, "help": "The share of rows that may fail before the check fails."},
+    {"name": "severity", "label": "When the check fails", "type": "option", "options": ["error", "warning"], "default": "error", "help": "error stops the run with a message; warning prints it and carries on."},
+    {"name": "valid_name", "label": "Valid rows variable", "type": "variable", "default": "valid_df", "help": "Name for the rows that pass."},
+    {"name": "rejected_name", "label": "Rejected rows variable", "type": "variable", "default": "rejected_df", "help": "Name for the rows that fail, with their reason."},
+    {"name": "metrics_name", "label": "Metrics variable", "type": "variable", "default": "dq_metrics", "help": "Name for the check's counts."}
+  ],
+  "implementations": {
+    "polars": {"dependencies": ["polars>=1.20"], "runtimes": ["local_polars", "fabric_python"]},
+    "duckdb": {"dependencies": ["duckdb>=1.1"], "runtimes": ["local_duckdb", "fabric_python"]},
+    "pyspark": {"dependencies": ["pyspark>=3.5"], "runtimes": ["local_spark", "fabric_spark", "databricks_spark"]}
+  },
+  "example": {"config": {"source": "customers", "columns": ["customer_id", "email"], "max_failure_pct": 5}},
+  "expected_results": "valid_df holds the complete rows; rejected_df the others with _reject_reason; dq_metrics counts them. With severity error the cell stops when failed_pct is over max_failure_pct.",
+  "error_handling": "Raises ValueError naming the counts and the allowed share when the check fails with severity error. A column that isn't in the data stops the cell with the engine's own column-not-found error.",
+  "limitations": [
+    "Blank means empty after trimming spaces, tabs, carriage returns and line feeds only; other Unicode spaces are kept as values.",
+    "Only text columns can be blank; a number or date is missing only when null.",
+    "Counts read the data twice on Spark; cache the source first for large inputs."
+  ],
+  "performance": "One pass to tag rows plus one count per output. On Spark, cache the source when it is expensive to recompute.",
+  "security": "Column names reach the code as quoted literals. The rejected table keeps the original row values, so store it where the source data is allowed to be.",
+  "owner": "Data Governance agent (quality standards) with the Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": ["dq-required-fields"],
+  "tests": [
+    {
+      "name": "quarantine with reasons",
+      "config": {"source": "df", "columns": ["id", "email"], "max_failure_pct": 100},
+      "inputs": {"df": {"columns": {"id": "int", "email": "string"}, "rows": [[1, "a@x.com"], [2, null], [null, " \t"], [4, "d@x.com"]]}},
+      "expect": {
+        "tables": {
+          "valid_df": {"columns": ["id", "email"], "rows": [[1, "a@x.com"], [4, "d@x.com"]]},
+          "rejected_df": {"columns": ["id", "email", "_reject_reason"], "rows": [[2, null, "missing: email"], [null, " \t", "missing: id, email"]]}
+        },
+        "values": {"dq_metrics": {"rows": 4, "failed": 2, "failed_pct": 50.0, "passed": true}}
+      }
+    },
+    {
+      "name": "blank kept when blank_is_missing is off",
+      "config": {"source": "df", "columns": ["email"], "blank_is_missing": false, "max_failure_pct": 100},
+      "inputs": {"df": {"columns": {"email": "string"}, "rows": [[""], [null], ["x"]]}},
+      "expect": {
+        "tables": {"valid_df": {"columns": ["email"], "rows": [[""], ["x"]]}},
+        "values": {"dq_metrics": {"failed": 1}}
+      }
+    },
+    {
+      "name": "error severity stops over threshold",
+      "config": {"source": "df", "columns": ["id"], "max_failure_pct": 10},
+      "inputs": {"df": {"columns": {"id": "int"}, "rows": [[1], [null]]}},
+      "expect": {"raises": "Required fields check failed"}
+    },
+    {
+      "name": "warning severity carries on",
+      "config": {"source": "df", "columns": ["id"], "max_failure_pct": 10, "severity": "warning"},
+      "inputs": {"df": {"columns": {"id": "int"}, "rows": [[1], [null]]}},
+      "expect": {"values": {"dq_metrics": {"passed": false, "failed": 1}}}
+    },
+    {
+      "name": "odd column names are quoted",
+      "config": {"source": "df", "columns": ["a \"b\" 'c' `d`"], "max_failure_pct": 100},
+      "inputs": {"df": {"columns": {"a \"b\" 'c' `d`": "string"}, "rows": [["v"], [null]]}},
+      "expect": {"values": {"dq_metrics": {"failed": 1}}}
+    },
+    {
+      "name": "empty input passes",
+      "config": {"source": "df", "columns": ["id"]},
+      "inputs": {"df": {"columns": {"id": "int"}, "rows": []}},
+      "expect": {"values": {"dq_metrics": {"rows": 0, "failed": 0, "failed_pct": 0.0, "passed": true}}}
+    }
+  ]
+}

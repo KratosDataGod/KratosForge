@@ -429,7 +429,7 @@ def _placeholder(node: exp.Expr, check: str | None = None) -> str | None:
 _SPARK_INTS = (exp.Year, exp.Month, exp.Day, exp.DayOfMonth, exp.DayOfYear, exp.WeekOfYear, exp.DayOfWeek,
                exp.Quarter, exp.Hour, exp.Minute, exp.Second, exp.DateDiff, exp.UnixDate)
 # The units Spark's trunc(date, unit) and date_trunc(unit, ts) take (DateTimeUtils.parseTruncLevel);
-# any other is NULL with ANSI off.
+# any other is NULL, with ANSI on or off.
 _TRUNC_UNITS = {"YEAR", "YYYY", "YY", "QUARTER", "MONTH", "MM", "MON", "WEEK"}
 _DATE_TRUNC_UNITS = _TRUNC_UNITS | {"DAY", "DD", "HOUR", "MINUTE", "SECOND", "MILLISECOND", "MICROSECOND"}
 
@@ -515,13 +515,25 @@ def _dated(node: exp.Expression) -> None:
     node.meta[spark_complex.TYPED] = True
 
 
+def _unknown_trunc_unit(node: exp.Expression, statement: exp.Expression,
+                        wrap: Callable[[exp.Expression, str, list[exp.Expression]], exp.Expression]) -> None:
+    """trunc(date, unit) or date_trunc(unit, ts) as NULL where Spark doesn't take the unit, or the unit was written
+    as a letter sqlglot spells out ('Q'): Spark gives NULL there with ANSI on or off."""
+    unit = node.args.get("unit")
+    trunc = isinstance(unit, exp.Literal)  # trunc(date, 'MM'); date_trunc('MM', ts) has a Var
+    allowed = _TRUNC_UNITS if trunc else _DATE_TRUNC_UNITS
+    if isinstance(unit, (exp.Literal, exp.Var)) and node is not statement and (
+            unit.name.upper() not in allowed or _abbreviated_unit(node, 1 if trunc else 0)):
+        wrap(node, "CAST(NULL AS DATE)" if trunc else "CAST(NULL AS TIMESTAMPTZ)", [])
+
+
 def _spark_date_results(statement: exp.Expression, ansi: bool) -> exp.Expression:
     """Spark's result types and NULLs for its date and time functions (WR-106). year, month, day,
     dayofyear, weekofyear, dayofweek, quarter, hour, minute, second, datediff and unix_date are an
     int, as in Spark (Databricks SQL too). With ANSI off, the Spark SQL path only: text that isn't a
-    date gives NULL in date_add, date_sub, datediff, last_day and the functions above; a unit trunc or
-    date_trunc doesn't take, and a day name next_day doesn't know, give NULL; make_date of a day
-    that doesn't exist is NULL."""
+    date gives NULL in date_add, date_sub, datediff, last_day and the functions above; a day name
+    next_day doesn't know gives NULL; make_date of a day that doesn't exist is NULL. With ANSI on or off, a
+    unit trunc or date_trunc doesn't take gives NULL."""
     def wrap(node: exp.Expression, sql_text: str, args: list[exp.Expression]) -> exp.Expression:
         new = _with_args(sql_text, args)
         new.meta.update(spark_sql_names.kept(node))
@@ -545,18 +557,17 @@ def _spark_date_results(statement: exp.Expression, ansi: bool) -> exp.Expression
                 if node is not statement:
                     _dated(wrap(node, _NEXT_DAY, [node.this, node.expression]))
             elif isinstance(node, (exp.DateTrunc, exp.TimestampTrunc)):
-                unit = node.args.get("unit")
-                trunc = isinstance(unit, exp.Literal)  # trunc(date, 'MM'); date_trunc('MM', ts) has a Var
-                allowed = _TRUNC_UNITS if trunc else _DATE_TRUNC_UNITS
-                if isinstance(unit, (exp.Literal, exp.Var)) and node is not statement and (
-                        unit.name.upper() not in allowed or _abbreviated_unit(node, 1 if trunc else 0)):
-                    wrap(node, "CAST(NULL AS DATE)" if trunc else "CAST(NULL AS TIMESTAMPTZ)", [])
+                _unknown_trunc_unit(node, statement, wrap)
             elif node.name.upper() == "MAKE_DATE" and len(node.expressions) == 3 and node is not statement:
                 _dated(wrap(node, _MAKE_DATE, list(node.expressions)))
     else:  # Databricks SQL stops on a day that doesn't exist, or a day name it doesn't know, with Spark's message
-        for call in reversed(list(statement.find_all(exp.Anonymous, exp.NextDay))):
+        for call in reversed(list(statement.find_all(exp.Anonymous, exp.NextDay, exp.DateTrunc, exp.TimestampTrunc))):
             held = cast(exp.Expression, call)
-            if isinstance(held, exp.NextDay):  # WR-972
+            if isinstance(held, (exp.DateTrunc, exp.TimestampTrunc)):
+                # a unit trunc or date_trunc doesn't take is NULL with ANSI on too (WR-1211): DuckDB stopped with
+                # 'extract specifier "BOGUS" not recognized', and read trunc(d, 'Q') as QUARTER
+                _unknown_trunc_unit(held, statement, wrap)
+            elif isinstance(held, exp.NextDay):  # WR-972
                 # inside try() a day name it doesn't know is NULL, as Spark SQL's (TRY refuses an ERROR())
                 _dated(held if held is statement else wrap(held, _TRY_NEXT_DAY if _inside_try(held) else _ANSI_NEXT_DAY,
                                                            [held.this, held.expression]))
@@ -568,7 +579,10 @@ def _spark_date_results(statement: exp.Expression, ansi: bool) -> exp.Expression
     ints = [cast(exp.Expression, n) for n in statement.find_all(*_SPARK_INTS, exp.Anonymous)
             if not isinstance(n, exp.Anonymous) or n.name.upper() == "WEEKDAY"]
     for node in ints:
-        if node is statement or (isinstance(node, exp.DateDiff) and node.args.get("unit") is not None):
+        # Databricks' dialect reads the two-argument datediff(end, start) with a DAY unit (WR-1210: it stayed a
+        # BIGINT there); timestampdiff and the three-argument spellings are a TimestampDiff, not a DateDiff
+        unit = node.args.get("unit") if isinstance(node, exp.DateDiff) else None
+        if node is statement or (unit is not None and unit.name.upper() != "DAY"):
             continue
         if isinstance(node.parent, exp.Cast) and node.parent.to.is_type(exp.DataType.Type.INT):
             continue
@@ -1520,9 +1534,14 @@ def _from_json_value(v: str, dtype: exp.DataType, depth: int) -> str:
         return (f"CASE WHEN json_type({v}) = 'VARCHAR' THEN TRY_CAST(({v}) ->> '$' AS TIMESTAMPTZ) "
                 f"WHEN json_type({v}) IN ('BIGINT', 'UBIGINT') THEN TRY(TO_TIMESTAMP(({v})::VARCHAR::BIGINT)) END")
     if t == _T.ARRAY and len(dtype.expressions) == 1:
-        element = f"fj_e{depth}"
-        inner = _from_json_value(element, dtype.expressions[0], depth + 1)
-        return f"CASE WHEN json_type({v}) = 'ARRAY' THEN LIST_TRANSFORM(CAST({v} AS JSON[]), {element} -> {inner}) END"
+        # An element that fails to read makes the whole array NULL, as Spark's reader does (WR-1215): [1, {"a": 3}]
+        # as ARRAY<INT> is NULL, not [1, NULL]. The same form as _spark_json_value's.
+        e, x, items = f"fj_e{depth}", f"fj_x{depth}", f"fj_l{depth}"
+        inner = _from_json_value(e, dtype.expressions[0], depth + 1)
+        read = f"LIST_TRANSFORM(CAST({v} AS JSON[]), {e} -> {{'j': {e}, 'v': {inner}}})"
+        return (f"CASE WHEN json_type({v}) = 'ARRAY' THEN (LIST_TRANSFORM([{read}], {items} -> CASE WHEN "
+                f"LIST_BOOL_OR(LIST_TRANSFORM({items}, {x} -> {_failed(f'{x}.j', f'{x}.v')})) THEN NULL "
+                f"ELSE LIST_TRANSFORM({items}, {x} -> {x}.v) END))[1] END")
     if t == _T.STRUCT:
         return f"CASE WHEN json_type({v}) = 'OBJECT' THEN {_from_json_struct(v, dtype, depth)} END"
     raise ValueError(f"from_json can't read a {dtype.sql('databricks')} field on this PC, so nothing ran. "
@@ -1572,23 +1591,32 @@ def _from_json_schema(schema: exp.Expression) -> exp.DataType:
         raise ValueError("from_json's schema must be written out as text (such as 'a INT, b STRING') to run on "
                          "this PC, so nothing ran.")
     ddl = schema.name.strip()
-    try:
+    error: Exception | None = None
+    dtype, whole = None, False
+    # A type ('ARRAY<INT>') first, then a field list ('a INT'): 'map INT' reads as a type only in part (a field
+    # named map), so the field list is tried whenever the type doesn't take the whole text.
+    for text in (ddl, f"STRUCT<{ddl}>"):
         try:
-            text = ddl
-            dtype = exp.DataType.build(text, dialect="databricks")
-        except (ParseError, TokenError, ValueError):
-            text = f"STRUCT<{ddl}>"
-            dtype = exp.DataType.build(text, dialect="databricks")
-        whole = _ddl_signature(text) == _ddl_signature(dtype.sql("databricks")) and (
-            text == ddl or not _top_level_colon(ddl))  # Spark's field list is 'a INT', not 'a: INT'
-    except (ParseError, TokenError, ValueError) as exc:
-        raise ValueError(f"from_json's schema {ddl!r} couldn't be read here, so nothing ran.") from exc
+            built = exp.DataType.build(text, dialect="databricks")
+        except (ParseError, TokenError, ValueError) as exc:
+            error = error or exc
+            continue
+        dtype = dtype or built
+        if _ddl_signature(text) == _ddl_signature(built.sql("databricks")) and (
+                text == ddl or not _top_level_colon(ddl)):  # Spark's field list is 'a INT', not 'a: INT'
+            dtype, whole = built, True
+            break
+    if dtype is None:
+        raise ValueError(f"from_json's schema {ddl!r} couldn't be read here, so nothing ran.") from error
     if not whole and (dtype.this != _T.STRUCT or dtype.expressions):  # struct<> is refused for having no fields
         # sqlglot reads a struct's fields leniently: 'a INT, b' and 'a INT b INT' came back as just a, and the
         # rest was dropped without a word. Spark stops on such a schema (ParseException).
         raise ValueError(f"from_json's schema {ddl!r} isn't a schema Spark reads. Spark stops on it, so nothing "
                          "ran here either. Write each field as a name and a type, with commas between them, "
                          "such as 'a INT, b STRING'.")
+    for field in dtype.find_all(exp.ColumnDef):  # a field named map or struct reads back only when quoted
+        if isinstance(field.this, exp.Identifier):
+            field.this.set("quoted", True)
     return dtype
 
 
@@ -1633,8 +1661,9 @@ def _from_json_template(schema: exp.Expression) -> str:
     else:
         raise ValueError(f"from_json reads a STRUCT or ARRAY schema on this PC, not {dtype.sql('databricks')}, "
                          "so nothing ran.")
-    return ("(LIST_TRANSFORM([CAST(fj_arg0 AS VARCHAR)], fj_t -> CASE WHEN fj_t IS NULL OR TRIM(fj_t) = '' THEN NULL "
-            f"ELSE (LIST_TRANSFORM([TRY_CAST(fj_t AS JSON)], fj_j -> {body}))[1] END))[1]")
+    # cast to the schema's type, so what reads it (to_json, WR-1214) can tell its type through the error() branches
+    return ("CAST((LIST_TRANSFORM([CAST(fj_arg0 AS VARCHAR)], fj_t -> CASE WHEN fj_t IS NULL OR TRIM(fj_t) = '' THEN NULL "
+            f"ELSE (LIST_TRANSFORM([TRY_CAST(fj_t AS JSON)], fj_j -> {body}))[1] END))[1] AS {duckdb_sql(dtype)})")
 
 
 # Spark 3.5's from_json (JsonToStructs over JacksonParser and FailureSafeParser), for spark.sql and %%sql

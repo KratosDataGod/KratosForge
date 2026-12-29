@@ -169,15 +169,30 @@ function pcScheduleRows(rows, changed, { showWhat = false, onEdit = null } = {})
 function runsAsNote(s, changed) {
   const saved = state.accounts?.accounts || [];
   const name = saved.find((a) => a.id === s.account);
+  const key = `runs-as-${s.id}`;
+  // After a pick the row is drawn again: focus goes back to its new button (by data-menu-key), not to the page.
+  const refocus = () => {
+    const until = performance.now() + 1000;
+    const keep = () => {
+      const el = document.querySelector(`[data-menu-key="${CSS.escape(key)}"]`);
+      if (!document.activeElement || document.activeElement === document.body) el?.focus();
+      else if (!document.activeElement.matches(`[data-menu-key="${CSS.escape(key)}"]`)) return;
+      if (performance.now() < until) requestAnimationFrame(keep);
+    };
+    requestAnimationFrame(keep);
+  };
   const choose = (anchor) => showMenu(anchor, saved.map((a) => ({ label: `${a.username} (${a.organization})`, icon: "person",
-    action: async () => { if (await attempt(() => rpc("set_pc_schedule_account", { schedule_id: s.id, account: a.id }), "Not saved")) changed(); } })));
+    action: async () => { if (await attempt(() => rpc("set_pc_schedule_account", { schedule_id: s.id, account: a.id }), "Not saved")) { changed(); refocus(); } } })));
+  const opener = (label, aria) => btn(label, null, (e) => choose(e.currentTarget), "tool link small",
+    { "aria-haspopup": "menu", "aria-expanded": "false", "aria-label": aria, "data-menu-key": key });
+  const what = s.label || "this schedule";
   if (s.needs_account) {
     return h("div", { class: "reason" }, "Needs an account: it doesn't run until you choose one. ",
-      saved.length ? h("a", { href: "#", onclick: (e) => { e.preventDefault(); choose(e.currentTarget); } }, "Choose account") : "Open the account menu to sign in.");
+      saved.length ? opener("Choose account", `Choose the account ${what} runs as`) : "Open the account menu to sign in.");
   }
   if (!name || saved.length < 2) return null;
   return h("div", { class: "muted-text small" }, `Runs as ${name.username} (${name.organization}) `,
-    h("a", { href: "#", onclick: (e) => { e.preventDefault(); choose(e.currentTarget); } }, "Change"));
+    opener("Change", `Change the account ${what} runs as`));
 }
 
 // Under a signed-out schedule's times: that it runs signed out too, and what Windows needs when it can't.

@@ -94,7 +94,9 @@ test("a schedule that needs an account says so, and Choose account sends the one
     row.id = "runs-as"; document.body.append(row);
   });
   await page().getByText("Needs an account: it doesn't run until you choose one.").waitFor();
-  await page().click("#runs-as a");
+  const opener = page().getByRole("button", { name: "Choose the account this schedule runs as" });
+  assert.strictEqual(await opener.getAttribute("aria-haspopup"), "menu");
+  await opener.click();
   await page().locator("#menu").getByRole("menuitem", { name: "chris@fabrikam.com (Fabrikam)" }).click();
   await page().waitForFunction(() => window.__changed === true);
   assert.deepStrictEqual(sent(from, "set_pc_schedule_account").map((c) => c.params), [{ schedule_id: "s1", account: B.id }]);

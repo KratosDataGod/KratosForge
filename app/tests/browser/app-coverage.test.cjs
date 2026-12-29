@@ -88,6 +88,8 @@ beforeEach(async () => {
   db = fresh();
   await page().evaluate((me) => {
     window.__shellSpec = null; window.__fdShellCalls.length = 0;
+    // An autosave an earlier test left pending (markDirty waits 1.5 s) would save the next test's notebook.
+    clearTimeout(saveTimer);
     document.getElementById("dialog-root").replaceChildren();
     const t = document.getElementById("toast"); t.hidden = true; t.textContent = "";
     state.user = me; state.workspaces = null; state.endorsements = null; state.tree = {};

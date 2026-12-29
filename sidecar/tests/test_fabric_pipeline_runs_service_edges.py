@@ -9,7 +9,7 @@ SCOPE = {"all_workspaces": False, "workspace_ids": ["ws1", "ws2"]}
 def test_a_refresh_while_the_same_scan_is_going_returns_the_pending_one(svc, monkeypatch):  # noqa: F811
     started = []
     monkeypatch.setattr(fpr.threading, "Thread", lambda **kw: started.append(kw))
-    svc._fabric_pipeline_runs = {"pending": True, "runs": [], "scope": SCOPE}
+    svc._fabric_pipeline_runs = {"pending": True, "runs": [], "scope": SCOPE, "account": ["ana@contoso.com", "t1"]}
     out = svc.fabric_pipeline_runs(refresh=True, workspace_ids=["ws2", "ws1"])
     assert out["pending"] is True and started == []
 

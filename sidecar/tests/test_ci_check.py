@@ -112,7 +112,7 @@ def test_a_project_that_cant_be_opened_or_a_check_that_breaks_is_refused_not_fai
 
 
 def test_a_check_that_raises_is_refused_and_the_others_still_run(project, tmp_path, capsys, monkeypatch):
-    def broken(*_args):
+    def broken(*_args, **_kwargs):
         raise RuntimeError("the plan broke")
     monkeypatch.setattr(ci, "deploy_plan", broken)
     code, rep = report(["--project", str(project), "--deploy-env", "TEST", "--repo", str(source(tmp_path))], capsys)

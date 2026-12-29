@@ -29,8 +29,7 @@ DUP = "spark.createDataFrame([(1, 5.0), (1, 6.0)], 'id INT, amount DOUBLE').crea
 MULTIPLE = ("[DELTA_MULTIPLE_SOURCE_ROW_MATCHING_TARGET_ROW_IN_MERGE] More than one source row matches the same row "
             "of sales ({}), so which one changes it is undefined. Delta refuses this MERGE in Fabric and Databricks "
             "too, and nothing was changed.")
-PREVIEW_OFF = ("{} on this PC is a Preview feature, and Preview features are off in Settings or by your "
-               "organization's policy. Run the cell in Fabric.")
+PREVIEW_OFF = "{} on this PC is turned off by your organization's policy. Run the cell in Fabric."
 
 
 @pytest.fixture
@@ -207,7 +206,7 @@ def test_with_preview_off(lake, monkeypatch, code, what):
 def test_the_sql_line_magic_with_preview_off(lake, monkeypatch):
     preview_off(monkeypatch)
     refused(lake, "%sql DELETE FROM sales", "This MERGE, UPDATE or DELETE runs in Fabric only: on this PC they change "
-            "tables of the attached lakehouse, with Preview features on.")
+            "tables of the attached lakehouse, unless your organization's policy turns that off.")
 
 
 @pytest.mark.parametrize("statement", [

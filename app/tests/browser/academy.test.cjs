@@ -12,7 +12,7 @@ const noAxe = skip || (!axeSource && "axe-core is not installed");
 const ENGINE = ["app_settings", "save_app_settings", "academy_catalog", "academy_exercise", "academy_start", "academy_save",
   "academy_run", "academy_validate", "academy_hint", "academy_explanation", "academy_reset", "academy_readiness",
   "profile_get", "learn_catalog", "academy_exam_home", "academy_exam_start", "academy_exam_open", "academy_exam_heartbeat",
-  "academy_exam_pause", "academy_readiness_export"];
+  "academy_exam_pause", "academy_readiness_export", "academy_certifications", "academy_certification"];
 const SOLUTION = `CREATE OR REPLACE TABLE silver_orders AS
 SELECT order_id, status, amount, loaded_at
 FROM (
@@ -44,7 +44,7 @@ test("Academy takes Learn's spot in the rail, with six tabs and the next step fi
   assert.ok(await page().locator("#rail-main .rail-item").count() <= 8);
   await page().locator("#rail-bottom .rail-item", { hasText: "Academy" }).click();
   await page().locator(".academy-next h2").waitFor();
-  assert.match(await page().locator(".page.academy h1").textContent(), /Academy\s*Preview/);
+  assert.match(await page().locator(".page.academy h1").textContent(), /^Academy\s*$/);
   assert.deepStrictEqual((await page().locator(".subtabs [role=tab]").allTextContents()).map((t) => t.trim()),
     ["Home", "Path", "Practice", "Assessments", "Readiness", "Portfolio"]);
   const text = await page().locator(".academy-body").textContent();
@@ -189,4 +189,42 @@ test("Readiness is a dashboard: totals, each domain's measures, the chosen domai
   await page().waitForFunction(() => /Saved to/.test(document.getElementById("toast")?.textContent || ""));
   assert.ok(app.calls.some((c) => c.method === "academy_readiness_export" && c.params.pack_id === "dp-700"));
   if (SHOTS) await page().screenshot({ path: path.join(SHOTS, "academy-readiness.png"), fullPage: true });
+});
+
+test("a certification with no published exercise says they're drafts, not that every one is passed, and the choice is kept", { skip }, async () => {
+  await openTab("path");
+  await page().locator("button[aria-label='Open Databricks DE Associate']").click();
+  await page().waitForFunction(() => academyPage.pack === "dbx-de-associate");
+  assert.strictEqual(await page().evaluate(() => localStorage.getItem("academy.pack")), "dbx-de-associate");
+  await openTab("home");
+  const empty = page().locator(".academy-body .empty");
+  await empty.waitFor();
+  assert.match(await empty.textContent(), /Exercises for this certification are still drafts/);
+  assert.doesNotMatch(await page().locator(".academy-body").textContent(), /Every published exercise is passed/);
+  await openTab("readiness");
+  await page().locator(".academy-tile-next").waitFor();
+  assert.match(await page().locator(".academy-tile-next").textContent(), /No published exercises yet/);
+  await openTab("home");
+  await empty.waitFor();
+  await empty.locator(".tool", { hasText: "Open Assessments" }).click();
+  await page().waitForFunction(() => document.querySelector(".subtabs [role=tab][aria-selected=true]")?.textContent === "Assessments");
+  // A saved certification this build doesn't offer opens the first one and forgets the old choice.
+  await page().evaluate(() => { localStorage.setItem("academy.pack", "gone"); academyPage.pack = "gone"; });
+  await openTab("home");
+  await page().locator(".academy-next h2").waitFor();
+  assert.strictEqual(await page().evaluate(() => [academyPage.pack, localStorage.getItem("academy.pack")].join()), "dp-700,");
+});
+
+test("a certification saved on this PC is the one Academy opens with at the next start", { skip }, async () => {
+  const again = await openApp({ engine: ENGINE, mocks: { readiness_check: () => [] }, storage: { "academy.pack": "dbx-de-associate" } });
+  try {
+    await again.page.waitForFunction(() => state.settings && "show_preview" in state.settings);
+    assert.strictEqual(await again.page.evaluate(() => academyPage.pack), "dbx-de-associate");
+    await again.page.evaluate(() => { academyPage.tab = "path"; go("academy"); });
+    const mine = again.page.locator(".academy-cert-card.sel");
+    await mine.waitFor();
+    assert.match(await mine.textContent(), /Databricks DE Associate[\s\S]*Your path/);
+  } finally {
+    await again.close();
+  }
 });

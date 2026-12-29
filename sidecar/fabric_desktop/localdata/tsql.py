@@ -1223,7 +1223,7 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
              exp.Ceil, exp.Floor, exp.Degrees, exp.Radians,
              tsql_format.TsqlFormat, exp.Concat, exp.ConcatWs, exp.Mod, exp.Round, exp.Coalesce, exp.WithinGroup,
              exp.Case, exp.If, exp.TsOrDsToDate, exp.TimeStrToTime, exp.Min, exp.Max, exp.Sum, exp.Lag, exp.Lead,
-             exp.GroupConcat, *_ARGUMENT_KINDS, *_WHOLE_ARGUMENTS, exp.Sign)
+             exp.GroupConcat, *_ARGUMENT_KINDS, *_WHOLE_ARGUMENTS, exp.Sign, exp.Exp)
     here = _typed_calls(_in_order(tree, kinds))
     compared = _in_order(tree, _COMPARISONS)
     sized_ints = _sized_ints(tree)
@@ -1292,26 +1292,26 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
     for node, info in reversed(pairs):  # WR-275, inner first, before a rewrite around a value copies it
         if _text_or_number_date(node, info):
             done.add(id(node))
-    # Decimal arithmetic first, and inner before outer: a rewrite copies its operands, which by then carry theirs.
+    for node, info in reversed(pairs):  # WR-1039: a number's cut to an integer, before arithmetic around it copies it
+        if isinstance(node, (exp.Cast, exp.TryCast)) and id(node) not in done:
+            _cut_decimal(node, info)
+    _finite_floats([(node, info) for node, info in pairs if id(node) not in done])
+    # One pass, inner before outer, so a rewrite that copies its operands copies them after their own rewrites: decimal
+    # arithmetic used to go first, and copied a ROUND, a % or a CAST to INT inside it before its check or cut was
+    # written (Fuzz round 8).
     for node, info in reversed(pairs):
+        if id(node) in done:
+            continue
         if isinstance(node, tuple(_DECIMAL_OPS)) and (sides := _decimal_operands(info)) is not None:
             if _decimal_math(node, *sides) and _FLOAT_NOTE not in notes:
                 notes.append(_FLOAT_NOTE)
-            done.add(id(node))
-        elif isinstance(node, exp.Avg) and (number := _tsql_number(info.this)) is not None and number[2]:
+            continue
+        if isinstance(node, exp.Avg) and (number := _tsql_number(info.this)) is not None and number[2]:
             # T-SQL's AVG of decimal(p, s) is decimal(38, max(s, 6)); DuckDB's is a double.
             whole = node.parent if isinstance(node.parent, exp.Window) and node.parent.this is node else node
             _cast_in_place(whole, 38, max(number[1], 6))
             if _FLOAT_NOTE not in notes:
                 notes.append(_FLOAT_NOTE)
-            done.add(id(node))
-        elif (isinstance(node, exp.Coalesce) and not node.args.get("is_null")
-              or isinstance(node, exp.Case | exp.If) and not isinstance(node.parent, exp.Case)):
-            # Before the arithmetic around it copies it: COALESCE(s, i) + 1 took the text and int as they were.
-            _values_by_precedence(_branch_values(node), _branch_values(info))
-            done.add(id(node))
-    for node, info in reversed(pairs):
-        if id(node) in done:
             continue
         _whole_arguments(node, info)
         _no_bit_arithmetic(node, info)
@@ -1327,12 +1327,8 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
                 node.meta[_ORDER_TYPE] = ordered[0].this.type  # for _percentiles
         elif isinstance(node, exp.Div):
             a, b = info.this.type, info.expression.type
-            if _is(a, _INTEGERS) and _is(b, _INTEGERS):
-                _by_zero(node, "//")
-                assert a is not None and b is not None
-                wider = [k for k in (a, b) if k.this in _INT_RANK]
-                if wider:  # an integer for the rewrite around it, as T-SQL gives (WR-711)
-                    info.type = max(wider, key=lambda k: _INT_RANK.index(k.this)).copy()
+            if _integer_division(node, info):
+                pass
             elif _is(a, _NUMBERS) and _is(b, _NUMBERS):
                 _by_zero(node, "/")  # a float, or a number with one: an error too, not inf or NULL
             elif _unknown(a) or _unknown(b):
@@ -1358,7 +1354,7 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
                 # WR-748: language-elements/modulo-transact-sql takes integers, money and numeric only
                 raise ValueError(_NOT_YET + _MODULO_FLOAT)
             _float_columns_stop(node, info)
-            if _is(info.this.type, _NUMBERS) and _is(info.expression.type, _NUMBERS):
+            if _numeric(info.this) and _numeric(info.expression):
                 _by_zero(node, "%")
         elif isinstance(node, exp.Round):
             _round_keeps_type(node, info)
@@ -1438,8 +1434,10 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
             if (unchecked := node.meta.pop("tsql_unchecked_style", None)) is not None:
                 notes.append(_unchecked_style(unchecked))
             _empty_text(node, info.this.type)
+            _no_exponent_decimal(node, info.this.type)
             _truncated(node, info.this.type)
             _sized_text(node, source)  # a no-op for the integer casts _truncated may replace
+            _finite_text(node, info.this.type)
     _set_operation_types(tree, typed)
     for again in later:
         again()
@@ -1790,6 +1788,102 @@ def _by_zero(node: exp.Expression, op: str) -> None:
         return
     # NULL / 0 is NULL in T-SQL: the error is only for a value divided by zero.
     _fill_in(node, f"CASE WHEN (__b) = 0 AND (__a) IS NOT NULL THEN error('{_BY_ZERO}') ELSE (__a) {op} (__b) END")
+
+
+def _integer_division(node: exp.Expression, info: exp.Expression) -> bool:
+    """WR-1035: ``a / b`` of two integers divided as integers, cut toward zero, as T-SQL divides them, and whether it
+    was. A side written as text ('2') meets the integer as an integer, since text ranks below every number
+    (data-types/data-type-precedence-transact-sql): ``7 / '2'`` is 3, where DuckDB gave 3.5, and ``7 / '2.5'`` is
+    T-SQL's conversion error. The pass it's in goes inner before outer, so the decimal arithmetic around it copies it
+    once it's written (``w * (7 / 2)`` of a decimal(28,10) multiplied by 3.5 when decimals went first)."""
+    a, b = info.this.type, info.expression.type
+    for side, other in (("this", b), ("expression", a)):
+        written = info.args[side]
+        if _is(other, _INTEGERS - _BITS) and isinstance(written, exp.Literal) and written.is_string:
+            assert other is not None
+            _text_converted(node.args[side], other)
+            written.type = other.copy()
+            a, b = info.this.type, info.expression.type
+    if not (_is(a, _INTEGERS) and _is(b, _INTEGERS)):
+        return False
+    _by_zero(node, "//")
+    assert a is not None and b is not None
+    wider = [k for k in (a, b) if k.this in _INT_RANK]
+    if wider:  # an integer for the rewrite around it, as T-SQL gives (WR-711)
+        info.type = max(wider, key=lambda k: _INT_RANK.index(k.this)).copy()
+    return True
+
+
+_FLOAT_OPS = (exp.Add, exp.Sub, exp.Mul, exp.Div, exp.Pow, exp.Exp, exp.Sum)
+_FLOAT_TYPES = {exp.DataType.Type.DOUBLE, exp.DataType.Type.FLOAT}
+_INVALID_FLOAT = "An invalid floating point operation occurred."
+
+
+def _float_result(node: exp.Expression, info: exp.Expression) -> bool:
+    """Whether ``node`` is float arithmetic, POWER, EXP or SUM whose result is a float in T-SQL. POWER of an integer
+    or decimal keeps its argument's type, a windowed SUM is left as it is, and an operand of % is left to %'s own
+    refusal of floats (WR-748)."""
+    up = info.parent
+    while isinstance(up, exp.Paren):
+        up = up.parent
+    def floaty(typed: exp.Expression) -> bool:
+        return _is(typed.type, _FLOAT_TYPES) and _tsql_number(typed) is None
+
+    return (isinstance(node, _FLOAT_OPS) and floaty(info)
+            and (not isinstance(info, exp.Binary) or floaty(info.this) or floaty(info.expression))
+            and not (isinstance(node, exp.Sum) and isinstance(node.parent, exp.Window))
+            and not (isinstance(node, exp.Pow) and not _is(info.this.type, _FLOAT_TYPES))
+            and not isinstance(up, exp.Mod))
+
+
+def _finite_floats(pairs: list[tuple[exp.Expression, exp.Expression]]) -> None:
+    """WR-1038: a float result past float's range stops, as in T-SQL, which has no infinity or NaN: arithmetic, POWER
+    and SUM with error 8115 ("Arithmetic overflow error converting expression to data type float."), and EXP with
+    3623. DuckDB gave inf or nan. Only the outermost of a chain of float arithmetic is checked, since inf and nan
+    carry through the rest; the value is read once, from a one-element list, and the node stays in the tree for the
+    rewrites after this one (a zero divisor's error, say)."""
+    floats = [(node, info) for node, info in pairs if _float_result(node, info)]
+    inner = {id(info) for _, info in floats}
+    for node, info in floats:
+        up = info.parent
+        while isinstance(up, exp.Paren):
+            up = up.parent
+        if id(up) in inner and not isinstance(node, exp.Exp):
+            continue
+        kind = "real" if _is(info.type, {exp.DataType.Type.FLOAT}) else "float"
+        message = _INVALID_FLOAT if isinstance(node, exp.Exp) else _OVERFLOW.format(kind=kind)
+        _finite(node, exp.func("ERROR", exp.Literal.string(message)))
+
+
+def _finite(node: exp.Expression, otherwise: exp.Expr) -> None:
+    """``node`` (a float) as it is, or ``otherwise`` when it is infinite or NaN. ``node`` is read once, from a
+    one-element list, and stays in the tree."""
+    v = exp.to_identifier("kf_float")
+    bad = exp.or_(exp.func("ISINF", v.copy()), exp.func("ISNAN", v.copy()))
+    # ERROR() and NULL take the value's type, so a value that is a decimal after all stays one (Fuzz round 8)
+    check = exp.Case(ifs=[exp.If(this=bad, true=otherwise)], default=v.copy())
+    bound = exp.Bracket(this=exp.func("LIST_TRANSFORM", exp.Array(expressions=[]), exp.Lambda(this=check,
+                                                                                               expressions=[v])),
+                        expressions=[exp.Literal.number(1)], offset=1)
+    listed = bound.find(exp.Array)  # exp.func copies its arguments, so the list is found in the result
+    assert listed is not None
+    node.replace(bound)
+    listed.append("expressions", node)
+
+
+def _finite_text(node: exp.Expression, source: exp.DataType | None) -> None:
+    """WR-1038: text to FLOAT or REAL that names infinity or NaN ('inf', 'NaN'), or overflows ('1e400'), isn't a
+    float in T-SQL, which has neither: CAST and CONVERT stop with error 8114, and TRY_CAST and TRY_CONVERT give
+    NULL. DuckDB gave inf or nan."""
+    to = node.args.get("to")
+    if not isinstance(to, exp.DataType) or to.this not in _FLOAT_TYPES or not _is(source, _TEXT):
+        return
+    if isinstance(node.this, exp.Literal) and node.this.is_string and re.fullmatch(
+            r" *[+-]?[0-9]{0,30}(?:\.[0-9]*)? *", node.this.name):
+        return  # plain text, which can't be past float's range or name infinity or NaN
+    name = "real" if to.this == exp.DataType.Type.FLOAT else "float"
+    _finite(node, exp.Null() if isinstance(node, exp.TryCast) else exp.func(
+        "ERROR", exp.Literal.string(f"Error converting data type varchar to {name}.")))
 
 
 _OVERFLOW = "Arithmetic overflow error converting expression to data type {kind}."
@@ -2303,12 +2397,49 @@ def tsql_decimal(op: str, p1: int, s1: int, p2: int, s2: int) -> tuple[int, int]
     return precision, scale
 
 
+def _as_typed(value: exp.Expression) -> tuple[int, int, bool] | None:
+    """``value``'s number as a function or CASE gives it on: a whole number written in the query meets a decimal as
+    decimal(its digits, 0), but ABS(2) or CEILING(2) is an int, decimal(10, 0)."""
+    number = _tsql_number(value)
+    bare = value
+    while isinstance(bare, (exp.Paren, exp.Neg)):
+        bare = bare.this
+    if number is None or number[2] or not isinstance(bare, exp.Literal):
+        return number
+    return 10, 0, False
+
+
 def _tsql_number(node: exp.Expression) -> tuple[int, int, bool] | None:
     """``(precision, scale, is_decimal)`` of a number as T-SQL types it, from the typed copy of the tree; None when
     it isn't a decimal or an integer. sqlglot types ``1.5`` as a float, ``a / b`` of decimals as DuckDB does, and
     ``SUM`` or ``AVG`` of a decimal as its argument, so those are worked out here by T-SQL's rules."""
     if isinstance(node, (exp.Paren, exp.Neg)):
         return _tsql_number(node.this)
+    if isinstance(node, exp.Abs):  # WR-1036: ABS gives its argument's type
+        return _as_typed(node.this)
+    if isinstance(node, exp.Mod):
+        # WR-1036: language-elements/modulo-transact-sql gives % the type of its operands; for decimals that is
+        # decimal(min(p1 - s1, p2 - s2) + max(s1, s2), max(s1, s2))
+        a, b = _tsql_number(node.this), _tsql_number(node.expression)
+        if a is not None and b is not None and (a[2] or b[2]):
+            scale = max(a[1], b[1])
+            return min(min(a[0] - a[1], b[0] - b[1]) + scale, 38), scale, True
+    if isinstance(node, exp.Coalesce) and not node.args.get("is_null") or isinstance(node, exp.Case | exp.If):
+        # WR-1036: COALESCE, CASE and IIF have the type of highest precedence among their values; decimals and
+        # integers meet as decimal(max(s) + max(p - s), max(s))
+        numbers = [_tsql_number(v) for v in _branch_values(node)]
+        if numbers and all(n is not None for n in numbers) and any(n[2] for n in numbers if n is not None):
+            known = [n for n in numbers if n is not None]
+            scale = max(n[1] for n in known)
+            return min(scale + max(n[0] - n[1] for n in known), 38), scale, True
+    if isinstance(node, (exp.Ceil, exp.Floor, exp.Round)) and not node.args.get("decimals" if isinstance(
+            node, (exp.Ceil, exp.Floor)) else "truncate"):
+        # WR-1039: CEILING, FLOOR and ROUND give their argument's type (functions/ceiling-transact-sql,
+        # floor-transact-sql, round-transact-sql); CEILING and FLOOR of a decimal have no places left
+        inner = _as_typed(node.this)
+        if inner is not None and not isinstance(node, exp.Round):
+            return inner[0], 0, inner[2]
+        return inner
     if isinstance(node, exp.Literal) and node.is_number:
         text = node.name.lstrip("-+")
         if "e" in text.lower():
@@ -2641,11 +2772,56 @@ def _empty_text(node: exp.Expression, source: exp.DataType | None) -> None:
     node.set("this", _once([value], build))
 
 
+def _no_exponent_decimal(node: exp.Expression, source: exp.DataType | None) -> None:
+    """WR-1037: text in scientific notation ('1e3') doesn't convert to a decimal in T-SQL, which converts it only to a
+    float or real: CAST and CONVERT stop with error 8114, and TRY_CAST and TRY_CONVERT give NULL. DuckDB read it as
+    1000. The text is read once, so nesting grows linearly."""
+    to = node.args.get("to")
+    if not isinstance(to, exp.DataType) or to.this != exp.DataType.Type.DECIMAL or not _is(source, _TEXT):
+        return
+    value = node.this
+    if not isinstance(value, exp.Expression) or isinstance(value, exp.Null) or _volatile(value):
+        return
+    if isinstance(value, exp.Literal) and value.is_string and not re.search("[eE]", value.name):
+        return
+    text = "nvarchar" if any(n.meta.get(_NATIONAL) for n in value.walk()) else "varchar"
+    other: exp.Expression = exp.Null() if isinstance(node, exp.TryCast) else exp.Cast(
+        this=exp.func("ERROR", exp.Literal.string(f"Error converting data type {text} to numeric.")),
+        to=exp.DataType.build("VARCHAR"))
+
+    def build(v: exp.Expression) -> exp.Expression:
+        exponent = exp.func("REGEXP_MATCHES", exp.Cast(this=v.copy(), to=exp.DataType.build("VARCHAR")),
+                            exp.Literal.string("[eE]"))
+        return exp.Case(ifs=[exp.If(this=exponent, true=other.copy())], default=v.copy())
+
+    node.set("this", _once([value], build))
+
+
+def _numeric(typed: exp.Expression) -> bool:
+    """Whether ``typed`` is a number: by sqlglot's type, or by T-SQL's rules where sqlglot can't tell (WR-1039:
+    sqlglot types CEILING and FLOOR of a decimal, and arithmetic on them, as unknown)."""
+    return _is(typed.type, _NUMBERS) or _tsql_number(typed) is not None
+
+
+def _cut_decimal(node: exp.Expression, info: exp.Expression) -> bool:
+    """WR-1039: ``CAST(x AS INT)`` of a decimal or float cut toward zero before the arithmetic around it copies it
+    (``CAST(w AS INT) * w`` of a decimal(28,10) 99.5 multiplied 100 by it), and whether it was."""
+    to = node.args.get("to")
+    if not (isinstance(to, exp.DataType) and to.this in _INTEGERS - {exp.DataType.Type.BIT}):
+        return False
+    number = _tsql_number(info.this)
+    if not (number is not None and number[2] or _is(info.this.type, _NUMBERS - _INTEGERS) and number is None):
+        return False  # neither a decimal nor a float
+    node.set("this", exp.Trunc(this=node.this))
+    node.meta["kf_cut"] = True
+    return True
+
+
 def _truncated(node: exp.Expression, source: exp.DataType | None) -> None:
     """``CAST(3.7 AS INT)`` is 3 in T-SQL, which cuts a decimal or float toward zero on the way to an
     integer type; DuckDB rounds it to 4. TRUNC first, so -3.7 is -3 as well."""
     to = node.args.get("to")
-    if not (isinstance(to, exp.DataType) and to.this in _INTEGERS - {exp.DataType.Type.BIT}):
+    if not (isinstance(to, exp.DataType) and to.this in _INTEGERS - {exp.DataType.Type.BIT}) or node.meta.get("kf_cut"):
         return
     if _is(source, _NUMBERS - _INTEGERS):
         node.set("this", exp.Trunc(this=node.this))

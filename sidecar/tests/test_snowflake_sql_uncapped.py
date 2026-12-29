@@ -131,7 +131,7 @@ def test_date_arithmetic_says_a_date_may_come_back_as_a_timestamp_unless_the_val
 @pytest.mark.parametrize(("code", "rule"), [
     ("CREATE DYNAMIC TABLE d TARGET_LAG = '1 minute' WAREHOUSE = w AS SELECT 1", "SFN-003"),
     ("CREATE TABLE d TARGET_LAG = '1 minute' AS SELECT 1", "SFN-003"),
-    ("CREATE STAGE s", "SFN-011"), ("CREATE SEQUENCE s", "SFN-011"),
+    ("CREATE STAGE s", "SFN-011"),  # CREATE SEQUENCE runs since SFX-093 (WR-1046)
     ("ALTER TABLE a SWAP WITH b", "SFN-029"),
     ("select snowflake.cortex.complete('m', 'x')", "SFN-012"),
 ])

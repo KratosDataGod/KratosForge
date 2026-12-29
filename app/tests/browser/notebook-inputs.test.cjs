@@ -40,7 +40,7 @@ test("the bar lists parameters and widgets with their values from the code", { s
   assert.strictEqual(await bar.getByLabel(/^run_date/).inputValue(), "2026-01-01");
   assert.strictEqual(await bar.getByLabel(/^Environment/).inputValue(), "dev");
   assert.match(await bar.innerText(), /From the parameter cell \(cell 1\)/);
-  assert.match(await bar.innerText(), /Preview/);
+  assert.doesNotMatch(await bar.innerText(), /Preview/);
 });
 
 test("a changed value is kept and used by the run, and the code doesn't change", { skip }, async () => {

@@ -1,0 +1,14 @@
+DEFINE
+    MEASURE Sales[Prev month] =
+        CALCULATE ( [Sales Amount], OFFSET ( 1, ALLSELECTED ( 'Date'[YearMonth] ), ORDERBY ( 'Date'[YearMonth] ) ) )
+    MEASURE Sales[Last 3 months] =
+        CALCULATE ( [Sales Amount], WINDOW ( -2, REL, 0, REL, ALLSELECTED ( 'Date'[YearMonth] ), ORDERBY ( 'Date'[YearMonth] ) ) )
+    MEASURE Sales[First month] =
+        CALCULATE ( [Sales Amount], INDEX ( 1, ALLSELECTED ( 'Date'[YearMonth] ), ORDERBY ( 'Date'[YearMonth] ) ) )
+EVALUATE
+SUMMARIZECOLUMNS (
+    'Date'[YearMonth],
+    TREATAS ( { "2025-01", "2025-02", "2025-03", "2025-04", "2025-05", "2025-06" }, 'Date'[YearMonth] ),
+    "Sales", [Sales Amount], "Prev", [Prev month], "Last 3", [Last 3 months], "First", [First month]
+)
+ORDER BY 'Date'[YearMonth]

@@ -1309,10 +1309,16 @@ def _from_csv(node: exp.Expression, args: list[exp.Expression]) -> exp.Expressio
     types (a value that doesn't fit is NULL, as in Spark's default PERMISSIVE mode). Text with a quote
     in it stops the query with a message, since quoted values aren't read here."""
     from .sql import duckdb_sql  # sql imports this module
-    if len(args) != 2 or not args[1].is_string:
+    if len(args) not in (2, 3) or not args[1].is_string:
         return None
+    if len(args) == 3 and isinstance(args[2], exp.VarMap) and not args[2].args["keys"].expressions:
+        return None  # map(): Spark stops on it too (INVALID_OPTIONS.NON_STRING_TYPE); left for DuckDB to refuse
+    sep = _from_csv_separator(args[2]) if len(args) == 3 else ","
+    text = args[1].name.strip()
+    if whole := _STRUCT_DDL.fullmatch(text):
+        text = whole.group(1)  # 'STRUCT<a: INT>', as F.from_csv writes a StructType: Spark reads it as 'a INT'
     try:
-        schema = sqlglot.parse_one(f"STRUCT<{args[1].name}>", read="spark", into=exp.DataType)
+        schema = sqlglot.parse_one(f"STRUCT<{text}>", read="spark", into=exp.DataType)
     except sqlglot.errors.ParseError:
         return None
     fields: list[tuple[str, exp.Expression]] = []
@@ -1320,12 +1326,45 @@ def _from_csv(node: exp.Expression, args: list[exp.Expression]) -> exp.Expressio
         if not isinstance(column, exp.ColumnDef) or column.args.get("kind") is None:
             return None
         kind = duckdb_sql(column.args["kind"])
-        fields.append((column.name, _with_args(f"TRY_CAST(NULLIF(STRING_SPLIT(fj_arg0, ',')[{i + 1}], '') AS {kind})", args)))
+        fields.append((column.name, _with_args(f"TRY_CAST(NULLIF(STRING_SPLIT(fj_arg0, {_quoted(sep)})[{i + 1}], '') "
+                                               f"AS {kind})", args[:1])))
     tree = _with_args("CASE WHEN fj_arg0 IS NULL THEN NULL WHEN STRPOS(fj_arg0, '\"') > 0 THEN ERROR('from_csv() "
                       "can''t run on this PC the way it runs in Fabric, so nothing ran: quoted values aren''t read "
-                      "here. Run the cell in Fabric.') ELSE kf_struct END", args)
+                      "here. Run the cell in Fabric.') ELSE kf_struct END", args[:1])
     next(c for c in tree.find_all(exp.Column) if c.name == "kf_struct").replace(_struct(fields))
     return tree
+
+
+_STRUCT_DDL = re.compile(r"(?is)struct\s*<(.*)>")
+
+
+def _quoted(text: str) -> str:
+    return "'" + text.replace("'", "''") + "'"
+
+
+_CSV_OPTIONS_REFUSED = ("from_csv's {option} option isn't read on this PC, so nothing ran. Leave it out, or run the "
+                        "cell in Fabric (this PC reads sep, also called delimiter, as one character, and mode "
+                        "PERMISSIVE).")
+
+
+def _from_csv_separator(options: exp.Expression) -> str:
+    """from_csv's options map (WR-1052): the separator, from sep or delimiter, one character other than a quote, as
+    Spark's default reader takes it. mode PERMISSIVE (Spark's default) is read and changes nothing; any other option,
+    or another mode, stops the query by name rather than reading the text another way than Spark would."""
+    keys, values = options.args.get("keys"), options.args.get("values")
+    pairs = list(zip(keys.expressions, values.expressions, strict=True)) \
+        if isinstance(options, exp.VarMap) and isinstance(keys, exp.Array) and isinstance(values, exp.Array) else None
+    if pairs is None or not all(isinstance(p, exp.Literal) and p.is_string for pair in pairs for p in pair):
+        raise ValueError("from_csv's options must be written out as map('name', 'value', ...) to run on this PC, so "
+                         "nothing ran. Write each option as text, such as map('sep', ';').")
+    sep = ","
+    for key, value in pairs:
+        option = key.name.lower()
+        if option in ("sep", "delimiter") and len(value.name) == 1 and value.name not in "\"'\\":
+            sep = value.name
+        elif not (option == "mode" and value.name.upper() == "PERMISSIVE"):
+            raise ValueError(_CSV_OPTIONS_REFUSED.format(option=repr(key.name)))
+    return sep
 
 
 def _try_to_binary(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression | None:
@@ -2331,6 +2370,9 @@ def _rewrite(statement: exp.Expression) -> exp.Expression:
         if replacement is not None:
             if node.meta.get("kf_complex_arg"):  # spark_complex._ARG: still a text cast's argument (WR-392)
                 replacement.meta["kf_complex_arg"] = True
+            if "kf_coerce" in node.meta and replacement.meta.get(_TEXT_KEY):  # spark_coercion._KEY: upper(s),
+                # lower(s), initcap(s) are still values of a set operation or call it types, as text (WR-1149)
+                replacement.meta["kf_coerce"] = node.meta["kf_coerce"]
             if _gives_double(node) and not replacement.meta.get("kf_complex_typed"):
                 # a DOUBLE in Spark, which sqlglot can't type once written out: ceil(rint(x)) is then Spark's
                 # BIGINT ceil of a double (spark_decimals), not DuckDB's DOUBLE one (WR-938)

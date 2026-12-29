@@ -85,7 +85,7 @@ METHODS = {"engine_catalog", "engine_connections", "engine_prepare", "engine_sel
             "snowflake_check", "connection_check", "databricks_catalog", "databricks_catalog_item", "databricks_compute",
            "databricks_job_validate", "databricks_job_create", "databricks_job_run", "databricks_jobs_named",
            "snowflake_query_credits", "snowpark_api_check",
-           "snowflake_objects", "snowflake_object", "snowflake_history", "snowflake_credits"}
+           "snowflake_objects", "snowflake_object", "access_platform_grants", "snowflake_history", "snowflake_credits"}
 # One JobAuthoring per workspace and sign-in for the life of the process. Each confirmed call makes its own
 # grant (authorization.confirmed), so the single-use step is the app's confirm dialog with its busy guard,
 # as for every confirmed action; JobAuthoring's spent set only stops one grant object being used twice.
@@ -509,6 +509,41 @@ class EnginesMixin:
         except (snowflake_auth.SnowflakeAuthError, snowflake_remote.SnowflakeError) as exc:
             return {"ok": False, "kind": kind, "items": [], "next": "", "error": redact.secrets(str(exc))}
         return redact.walk(page | {"ok": True})
+
+    def access_platform_grants(self, databricks: str = "", databricks_objects: list[Any] | None = None,
+                               snowflake: str = "", snowflake_objects: list[Any] | None = None) -> dict[str, Any]:
+        """OneLake > Access > Databricks and Snowflake (PB-146, Preview): who holds grants on these Unity Catalog
+        and Snowflake objects, read with each connection (keys from engine_connections). Read only: GETs on the
+        Unity Catalog permissions API and SHOW GRANTS with no warehouse. Nothing is granted or revoked."""
+        from . import grants_review
+        from .engines import databricks_auth, snowflake_auth
+        from .engines import snowflake_objects as sf_objects
+        if not (databricks and databricks_objects) and not (snowflake and snowflake_objects):
+            raise ValueError("Choose a Databricks or Snowflake connection and name at least one object to review.")
+        parts: list[dict[str, Any]] = []
+        failed: list[dict[str, Any]] = []
+        if databricks and databricks_objects:
+            conn, _, _ = self._connection(databricks)
+            label = str(conn.get("name") or conn.get("host") or databricks)
+            try:
+                if not conn.get("host"):
+                    raise ValueError("That connection isn't a Databricks workspace connection. Choose another in "
+                                     "Settings > Connections.")
+                client = self._discovery_client(conn)
+            except (databricks_auth.DatabricksAuthError, ValueError) as exc:
+                failed.append({"platform": "databricks", "connection": label, "error": redact.secrets(str(exc))})
+            else:
+                parts.append(grants_review.databricks(client, databricks_objects, connection=label))
+        if snowflake and snowflake_objects:
+            conn, _, _ = self._snowflake_connection(snowflake)
+            label = str(conn.get("name") or conn.get("account") or snowflake)
+            try:
+                browser = sf_objects.Browser(conn, self._snowflake_client(conn))
+            except snowflake_auth.SnowflakeAuthError as exc:
+                failed.append({"platform": "snowflake", "connection": label, "error": redact.secrets(str(exc))})
+            else:
+                parts.append(grants_review.snowflake(browser, snowflake_objects, connection=label))
+        return redact.walk(grants_review.review(parts) | {"not_signed_in": failed})
 
     def snowflake_object(self, connection: str, database: str, schema: str, name: str, view: bool = False,
                          offset: int = 0, limit: int = 200) -> dict[str, Any]:

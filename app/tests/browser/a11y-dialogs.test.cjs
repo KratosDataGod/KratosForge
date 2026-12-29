@@ -15,6 +15,7 @@ const { playwright, openApp, axeSource, axeFindings } = require("./harness.cjs")
 // axe covers dialogs: notebook-files.js:nbRenameWarning, notebook-files.js:nbFolderRefusal, notebook-files.js:nbFabricChangeGate
 // axe covers dialogs: notebook-files.js:nbOpenFileDialog, notebook-files.js:nbEditFromFabric, engines.js:engineSwitchDialog
 // axe covers dialogs: engines.js:engineRemoteDialog, home-notebooks.js:homeRunNotebooks, sqlplatform.js:sqlPlatformConfirm, sqlqueries.js:saveSqlQuery
+// axe covers dialogs: newsql.js:newSqlQueryDialog, newsql.js:newSqlQueryNeedsLakehouse
 // axe covers dialogs: schedules.js:editScheduleDialog, incidents.js:priorityIncident, meta.js:showGateError
 // axe covers dialogs: workloads.js:confirmWorkloadAction, platform.js:requestDialog, settings.js:usageDialog, settings.js:writeTestDialog
 // axe covers dialogs: settings.js:showMotionGallery, meta.js:newKeyTableDialog, meta.js:useKeyTableDialog, meta.js:pickEnvWorkspace
@@ -196,6 +197,10 @@ const CASES = [
   ["sqlplatform.js:sqlPlatformConfirm", "Run on ANALYST_WH?", () => {
     sqlPlatformConfirm({ kind: "snowflake", connection: "profile:p:sf", name: "ANALYST_WH", where: "acme-dev", role: "ANALYST", warehouse: "ANALYST_WH" },
       { account: "acme-dev", role: "ANALYST", remember: true, warehouse: { name: "ANALYST_WH", state: "suspended", auto_suspend: 600 } }); }],
+  ["newsql.js:newSqlQueryDialog", "New SQL query", () => {
+    localStorage.setItem("kf.sql.recent", JSON.stringify([{ ref: { workspace_id: "w1", workspace_name: "Sales Dev", lakehouse_id: "lh1", name: "Sales_LH" }, at: Date.now() }]));
+    newSqlQueryDialog(); }],
+  ["newsql.js:newSqlQueryNeedsLakehouse", "New SQL query", () => { localStorage.removeItem("kf.sql.recent"); newSqlQueryNeedsLakehouse(); }],
   ["sqlqueries.js:saveSqlQuery", "Save query", () => { saveSqlQuery({ kind: "lakehouse", name: "LH_Bronze" }, { name: "Query 1", sql: "SELECT 1" }, true); }],
   ["schedules.js:editScheduleDialog", "Edit the schedule for Daily sales", () => {
     editScheduleDialog({ title: "Edit the schedule for Daily sales", text: "Every day at 06:00", fabric: false, signedOut: false,

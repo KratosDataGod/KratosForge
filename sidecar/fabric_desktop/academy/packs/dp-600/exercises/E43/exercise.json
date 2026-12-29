@@ -1,0 +1,85 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E43",
+  "version": 1,
+  "status": "draft",
+  "title": "Date and fiscal calendar table",
+  "objectives": [
+    "2.2.2"
+  ],
+  "objective_text": "Generate a date table for one fiscal year with a date key, calendar and fiscal attributes and a weekend flag, with exactly one row per day.",
+  "scenario": "The model has no date table, so every report groups by its own date expressions and fiscal months don't line up. You'll build dim_date for fiscal year 2026 (1 July 2025 to 30 June 2026).",
+  "prerequisites": [],
+  "minutes": 25,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "duckdb_lab",
+  "engine_label": "DuckDB on this PC",
+  "lesson": "lesson.md",
+  "starter": "starter.sql",
+  "verifies": [
+    "Your SQL ran on this PC with DuckDB; dim_date has one row per day of fiscal 2026 with the right fiscal months and weekend flags."
+  ],
+  "does_not_verify": [
+    "Marking the table as a date table in a Power BI model, which happens in the model, not in SQL.",
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names."
+  ],
+  "datasets": [],
+  "expected": {
+    "tables": {
+      "dim_date": {
+        "columns": [
+          "date_key",
+          "date",
+          "year",
+          "month",
+          "month_name",
+          "fiscal_year",
+          "fiscal_month",
+          "is_weekend"
+        ],
+        "unique": [
+          "date_key"
+        ]
+      }
+    },
+    "result": "Days and weekend days per fiscal month."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "ordered": true,
+      "pass": "Twelve fiscal months, each with the right days and weekends.",
+      "fail": "Check the end of the range (30 June is the last day), fiscal_month (July is 1) and which days are weekends."
+    },
+    {
+      "kind": "table_shape",
+      "table": "dim_date",
+      "columns": {
+        "date_key": "INTEGER",
+        "date": "DATE",
+        "is_weekend": "BOOLEAN"
+      },
+      "unique": [
+        "date_key"
+      ],
+      "not_null": [
+        "date"
+      ],
+      "pass": "One row per day with an integer key.",
+      "fail": "dim_date has a repeated day, an empty date or a key that isn't an integer."
+    }
+  ],
+  "hints": [
+    "range(TIMESTAMP '2025-07-01', TIMESTAMP '2026-07-01', INTERVAL 1 DAY) stops before its end; generate_series includes it.",
+    "(month + 5) % 12 + 1 makes July 1 and June 12.",
+    "In DuckDB, dayofweek is 0 for Sunday and 6 for Saturday."
+  ],
+  "explanation": "Generating the days makes the table complete even for days with no sales, which time intelligence needs. The half-open range gives exactly 365 days; an inclusive generator adds 1 July 2026, a day of the next fiscal year. Shifting the month by six puts July first, so fiscal months sort and group correctly, and the weekend flag uses Saturday and Sunday.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/guidance/model-date-tables",
+    "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area"
+  ],
+  "reset": "Reset drops dim_date.",
+  "parity": null
+}

@@ -764,7 +764,16 @@ def _rewrite(node: exp.Expr, typed: dict[int, tuple[int, int] | tuple[str, int]]
     if isinstance(node, exp.IntDiv):
         return _integral_divide(node, left, right, a, b, ansi)
     if a[0] == "int" and b[0] == "int":
-        return None if ansi else _whole_wrapped(node, left, right, a, b)
+        # with ANSI off, where a sum doesn't wrap around (inside try_add, or a filter) it is still widened
+        if ansi:
+            return _whole_widened(node, left, right, a, b)
+        if isinstance(node, exp.Mod) and isinstance(right, exp.Nullif):
+            # Spark SQL's guard for a zero divisor (NULLIF(x, 0)) is typed an int by sqlglot: the divisor's own type
+            inner = _decimal(right.this, typed, annotated)
+            if inner is None or inner[0] != "int":
+                return None
+            b = inner
+        return _whole_wrapped(node, left, right, a, b) or _whole_widened(node, left, right, a, b, remainder=True)
     (p1, s1), (p2, s2) = _operand(a), _operand(b)
     if isinstance(node, (exp.Mod, exp.Case)):  # % and pmod: Spark's Remainder rule
         scale = max(s1, s2)
@@ -881,6 +890,31 @@ def _whole_wrapped(
         f"AS {duck_type})"
     )
     return _with_args(text, [left, right]), node, ("int", rank)
+
+
+def _whole_widened(
+    node: exp.Expr,
+    left: exp.Expr,
+    right: exp.Expr,
+    a: tuple[int, int] | tuple[str, int],
+    b: tuple[int, int] | tuple[str, int],
+    remainder: bool = False,
+) -> tuple[exp.Expr, exp.Expr, tuple[str, int]] | None:
+    """``+``, ``-`` and ``*`` of two whole numbers of different Spark types, with ANSI mode on (or off where they
+    don't wrap around: try_add, try_multiply, a filter), and with ``remainder`` (Spark SQL) ``%``: in the wider type,
+    as Spark computes them. DuckDB sizes a whole-number literal to the other side, so a TINYINT plus 1 stayed a
+    TINYINT and CAST(127 AS TINYINT) * 3 stopped with DuckDB's overflow, where Spark's int literal makes it an INT
+    (381) (WR-1088). Two values of one type keep DuckDB's own, which stops on an overflow as Spark does."""
+    # Databricks SQL's % is typed so already: its divisor check writes the operands into a struct, which widens them
+    if not isinstance(node, (exp.Add, exp.Sub, exp.Mul)) and not (remainder and isinstance(node, exp.Mod)):
+        return None
+    ranks = (_whole_rank(left, a), _whole_rank(right, b))
+    if None in ranks or ranks[0] == ranks[1]:
+        return None
+    duck_type = _WHOLE[max(r for r in ranks if r is not None)][0]
+    op = {exp.Mul: "*", exp.Add: "+", exp.Sub: "-", exp.Mod: "%"}[type(node)]
+    return (_with_args(f"CAST(fj_arg0 AS {duck_type}) {op} CAST(fj_arg1 AS {duck_type})", [left, right]), node,
+            ("int", max(r for r in ranks if r is not None)))
 
 
 def _integral_divide(node: exp.Expr, left: exp.Expr, right: exp.Expr, a: tuple[int, int] | tuple[str, int],

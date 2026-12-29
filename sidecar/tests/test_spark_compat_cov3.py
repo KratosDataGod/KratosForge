@@ -42,7 +42,7 @@ def test_pivot_avg_min_max_and_count(df):
     assert rows(pivoted.avg("v").orderBy("g")) == [(1, 2.0, 3.0), (2, 4.0, None)]
     assert rows(pivoted.min("v").orderBy("g")) == [(1, 2.0, 3.0), (2, 4.0, None)]
     assert rows(df.groupBy("g").pivot("k").max("v").orderBy("g")) == [(1, 2.0, 3.0), (2, 4.0, None)]
-    assert rows(df.groupBy("g").pivot("k").count().orderBy("g")) == [(1, 1, 1), (2, 1, 0)]
+    assert rows(df.groupBy("g").pivot("k").count().orderBy("g")) == [(1, 1, 1), (2, 1, None)]  # an empty cell is NULL, as in Spark (WR-1057)
 
 
 def test_expr_names_drop_a_string_literals_quotes(df, F):

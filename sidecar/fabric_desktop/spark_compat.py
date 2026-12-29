@@ -2370,7 +2370,8 @@ def _same(self: DataFrame, *_args: Any, **_kwargs: Any) -> DataFrame:
 
 class PivotedData:
     """``df.groupBy(...).pivot(column, values)`` then an aggregate: one column per value, each the
-    aggregate over that value's rows (``sum(x) FILTER (WHERE column = value)``)."""
+    aggregate over that value's rows (``sum(x) FILTER (WHERE column IS NOT DISTINCT FROM value)``), NULL where
+    the value has no rows."""
 
     def __init__(self, grouped: GroupedData, column: str, values: list[Any] | None):
         self._grouped, self._column, self._values = grouped, column, values
@@ -2380,14 +2381,20 @@ class PivotedData:
         if len(exprs) == 1 and isinstance(exprs[0], dict):
             exprs = tuple(_dict_agg(df, exprs[0]))
         values = self._values
-        if values is None:  # Spark finds them, sorted
-            values = sorted(r[0] for r in df.select(self._column).distinct().collect() if r[0] is not None)
+        if values is None:  # Spark finds them, sorted, NULL first and named null (WR-1057)
+            found = [r[0] for r in df.select(self._column).distinct().collect()]
+            values = ([None] if None in found else []) + sorted(v for v in found if v is not None)
+        atomics = [_atomic_result(df, e) for e in exprs]
         cols = []
         for v in values:
-            for e in exprs:
-                name = str(v) if len(exprs) == 1 else f"{v}_{e.expr.get_name()}"
-                cols.append(_sql(f"{e.expr} FILTER (WHERE {_col_sql(self._column)} = "
-                                 f"{exp.convert(v).sql('duckdb')})").alias(name))
+            # NULL matches NULL, as in Spark's pivot; a cell with no rows is NULL, so a count there is NULL, not 0
+            match = f"{_col_sql(self._column)} IS NOT DISTINCT FROM {exp.convert(v).sql('duckdb')}"
+            label = "null" if v is None else str(v)
+            for e, atomic in zip(exprs, atomics, strict=True):
+                name = label if len(exprs) == 1 else f"{label}_{e.expr.get_name()}"
+                filtered = f"{e.expr} FILTER (WHERE {match})"
+                cols.append(_sql(f"CASE WHEN count(*) FILTER (WHERE {match}) = 0 THEN NULL ELSE {filtered} END"
+                                 if atomic else filtered).alias(name))
         return self._grouped.agg(*cols) if self._grouped._grouping._cols else _agg(df, *cols)
 
     def _simple(self, fn: str, *cols: str) -> DataFrame:
@@ -2409,6 +2416,16 @@ class PivotedData:
 
     def count(self) -> DataFrame:
         return self.agg(_sql("count(*)").alias("count"))
+
+
+def _atomic_result(df: DataFrame, e: Column) -> bool:
+    """Whether the aggregate ``e`` gives a single value (not an array, map or struct). Spark pivots those after
+    aggregating, so a cell with no rows is NULL (count's too); collect_list's empty cell stays []."""
+    try:  # binding an aggregate runs nothing
+        kind = str(df.relation.aggregate(str(e.expr)).types[0])
+    except duckdb.Error:
+        return True
+    return not (kind.endswith("]") or kind.startswith(("MAP(", "STRUCT(", "UNION(")))
 
 
 def _pivot(self: GroupedData, pivot_col: str, values: list[Any] | None = None) -> PivotedData:

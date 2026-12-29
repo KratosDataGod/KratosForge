@@ -18,17 +18,16 @@ import base64
 import datetime as dt
 import json
 import os
-import re
 from functools import lru_cache
 
 import azure.functions as func
 from azure.data.tables import TableServiceClient
 from azure.identity import DefaultAzureCredential
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from kf_issuer import routes
 from kf_issuer.issuer import Issuer, Product
 from kf_issuer.table_store import TableStore
 
-ORDER_REF = re.compile(r"txn_[a-z0-9]{26}")
 app = func.FunctionApp(http_auth_level=func.AuthLevel.ANONYMOUS)
 
 
@@ -54,20 +53,19 @@ def _now() -> dt.datetime:
     return dt.datetime.now(dt.UTC)
 
 
+def _response(result: tuple[int, bytes, dict[str, str]]) -> func.HttpResponse:
+    status, body, headers = result
+    return func.HttpResponse(body, status_code=status, headers=headers)
+
+
 @app.route(route="paddle/webhook", methods=["POST"])
 def paddle_webhook(req: func.HttpRequest) -> func.HttpResponse:
-    status, outcome = issuer().handle(dict(req.headers), req.get_body(), _now())
-    return func.HttpResponse(outcome, status_code=status)
+    return _response(routes.webhook(issuer(), dict(req.headers), req.get_body(), _now()))
 
 
 @app.route(route="licence/{order_ref}", methods=["GET"])
 def licence(req: func.HttpRequest) -> func.HttpResponse:
     order_ref = req.route_params.get("order_ref", "")
-    if not ORDER_REF.fullmatch(order_ref):
-        return func.HttpResponse("not found", status_code=404)
-    try:
-        document = issuer().document(order_ref, _now())
-    except LookupError:
-        return func.HttpResponse("not found", status_code=404)
-    return func.HttpResponse(document, status_code=200, mimetype="application/json",
-                             headers={"Cache-Control": "no-store"})
+    if not routes.ORDER_REF.fullmatch(order_ref or ""):
+        return _response(routes.NOT_FOUND)   # refused before the issuer (and its store) is even built
+    return _response(routes.licence(order_ref, issuer(), _now()))

@@ -303,3 +303,37 @@ def test_a_new_schedule_takes_the_chosen_account(monkeypatch):
     monkeypatch.setattr(app_settings, "value", lambda key: auth.NO_ACCOUNT)
     with pytest.raises(ValueError, match="choose an account"):
         mixin._schedule_account()
+
+
+def test_a_switch_add_or_sign_out_forgets_what_was_read_for_the_last_account(monkeypatch, tmp_path):
+    saved = [{"id": f"{A}.{TID}", "username": "a", "tenant": TID}, {"id": f"{B}.{TID}", "username": "b", "tenant": TID}]
+
+    class Auth(_Auth):
+        def __init__(self):
+            super().__init__([])
+            self.account_home = f"{A}.{TID}"
+
+        def saved_accounts(self):
+            return saved
+
+        def add_account(self):
+            return f"{B}.{TID}"
+
+        def sign_out(self):
+            pass
+
+    class Svc(accounts_service.AccountsMixin):
+        root = tmp_path
+        auth = Auth()
+        forgotten = 0
+
+        def forget_fabric_pipeline_runs(self):
+            self.forgotten += 1
+
+    monkeypatch.setattr(app_settings, "save", lambda changes: None)
+    svc = Svc()
+    for call in (lambda: svc.account_switch(f"{B}.{TID}"), svc.account_add, svc.account_sign_out):
+        svc._tables = {"t": 1}
+        call()
+        assert svc._tables is None
+    assert svc.forgotten == 3  # Monitor's Fabric pipeline runs read for the last account

@@ -1,6 +1,7 @@
-"""WR-1012: while Group Policy's lineage_hosts can't be read, no policy list applies (app_settings leaves a
-trust-widening setting at its default), so the person's own list would stand in for one IT may have fixed. A run
-in the app then sends nothing and says Group Policy couldn't be read, with no Allow, as an agent does (WR-454)."""
+"""WR-1012: while Group Policy's lineage_hosts is unknown (its key can't be read, or since WR-456 its value has the
+wrong type), the person's own list doesn't stand in for one IT may have fixed: app_settings leaves the setting at its
+default and save() refuses to change it. A run in the app then sends nothing and says Group Policy couldn't be read,
+with no Allow (allowing couldn't help), as an agent does (WR-454)."""
 import pytest
 
 from fabric_desktop import app_settings, registry_policy
@@ -18,7 +19,7 @@ def unreadable(monkeypatch, which=frozenset({"lineage_hosts"})):
 def test_the_person_s_own_list_doesn_t_stand_in_while_group_policy_can_t_be_read(svc, monkeypatch):
     set_url(svc, URL)
     unreadable(monkeypatch)
-    assert lineage_push.pc_hosts() == ["lineage.example"]  # the person allowed it, and their list is what applies
+    assert lineage_push.pc_hosts() == []  # the person allowed it, but their list doesn't apply while it's unknown (WR-456)
     catalog = Catalog()
     results = run(svc, monkeypatch, catalog)
     assert catalog.posts == [] and all(r["status"] == "ok" for r in results)
@@ -45,9 +46,16 @@ def test_another_unreadable_list_doesn_t_stop_lineage(svc, monkeypatch):
 
 def test_allow_changes_nothing_while_group_policy_can_t_be_read(monkeypatch):
     unreadable(monkeypatch)
+    with pytest.raises(ValueError, match="lineage_hosts can't be changed here until IT fixes it"):
+        lineage_push.allow_host("new.example")
+    unreadable(monkeypatch, frozenset())  # once Group Policy can be read again, the person's own list is untouched
+    assert app_settings.value("lineage_hosts") == ["lineage.example"]
+
+
+def test_allow_says_so_while_all_of_group_policy_can_t_be_read(monkeypatch):
+    unreadable(monkeypatch, frozenset({registry_policy.ALL}))
     with pytest.raises(ValueError, match="Group Policy on this PC couldn't be read"):
         lineage_push.allow_host("new.example")
-    assert app_settings.value("lineage_hosts") == ["lineage.example"]
 
 
 def test_it_turning_sending_off_is_still_said_first(svc, monkeypatch, tmp_path):

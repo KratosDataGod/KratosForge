@@ -258,3 +258,18 @@ def test_decimal_division_and_average_run_in_having(engine, having, want):
 def test_every_spelling_of_an_engine_function_is_refused(call):
     with pytest.raises(ValueError, match="kept for the local engine's own use"):
         translate(f"SELECT {call}", {})
+
+
+@pytest.mark.parametrize("op", ["*", "/"])
+def test_nested_wide_products_in_having_grow_linearly_and_run(engine, op):
+    # Under HAVING each wide side is bound by a lambda of its own (no struct): read once, so 10 levels stay small
+    columns = {"dbo": {"t": {"id": "INT", "x": "DECIMAL(25,20)"}}}
+    sql, sizes = "x", []
+    for _ in range(10):
+        sql = f"({sql} {op} x)"
+        sizes.append(len(translate(f"SELECT id FROM dbo.t GROUP BY id HAVING MAX({sql}) > 0", columns)[0][0]))
+    assert sizes[-1] < 50_000, sizes
+    steps = [b - a for a, b in zip(sizes[2:], sizes[3:], strict=False)]
+    assert max(steps) <= 2 * min(steps), sizes
+    rows = result(engine, "SELECT id FROM dbo.t GROUP BY id HAVING MAX((w * w) * w) > 1e15 ORDER BY id")["rows"]
+    assert rows == [[1]]  # 123456.0123456789 cubed is about 1.9e15; 99.5 cubed isn't

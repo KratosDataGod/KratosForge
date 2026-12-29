@@ -2581,8 +2581,8 @@ def _fill_in_once(node: exp.Expression, text: str) -> None:
 
     if node.find_ancestor(exp.Having):
         # DuckDB's HAVING binder reads the bound struct's fields as columns (column a must appear in the GROUP BY),
-        # so there each side is written where it is used, as before
-        _fill_in(node, text)
+        # so there each side is bound by a lambda of its own, one inside the other
+        node.replace(_once_each([node.this, node.expression], build))
         return
     node.replace(_once([node.this, node.expression], build))
 
@@ -4792,6 +4792,21 @@ def _once(values: list[exp.Expression | None], build: Callable[..., exp.Expressi
     bound = exp.func("LIST_TRANSFORM", exp.Array(expressions=[pack]),
                      exp.Lambda(this=build(*args), expressions=[exp.to_identifier(_BOUND)]))
     return exp.Bracket(this=bound, expressions=[exp.Literal.number(1)], offset=1)  # DuckDB lists count from 1
+
+
+def _once_each(values: list[exp.Expression], build: Callable[..., exp.Expression]) -> exp.Expression:
+    """``_once`` without a struct, for HAVING: each value that isn't small is bound by its own one-element
+    LIST_TRANSFORM, the later ones inside the earlier ones' lambdas, so each is still read once."""
+    args: list[exp.Expression] = [v.copy() if _small(v) else exp.column(f"{_BOUND}_{'abcdefgh'[i]}")
+                                  for i, v in enumerate(values)]
+    out = build(*args)
+    for i in reversed(range(len(values))):
+        if _small(values[i]):
+            continue
+        bound = exp.func("LIST_TRANSFORM", exp.Array(expressions=[values[i].copy()]),
+                         exp.Lambda(this=out, expressions=[exp.to_identifier(f"{_BOUND}_{'abcdefgh'[i]}")]))
+        out = exp.Bracket(this=bound, expressions=[exp.Literal.number(1)], offset=1)
+    return out
 
 
 def _whole_count(count: exp.Expression) -> exp.Expression:

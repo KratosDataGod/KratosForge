@@ -178,7 +178,7 @@ KratosForge is new, and it's honest about what has been proven.
 | Run in Fabric | Notebook ribbon, Data mesh > Environments (notebooks and environments), Run all in Fabric and an entity page's Run in Fabric |
 | Notebook engine picker | Notebook ribbon: Engine beside Run all, which replaces Runs on ([engines.md](engines.md#engine-picker-preview)) |
 | Skins | Settings > Appearance > Skin: the KratosForge and Fabric-familiar skins ([skins.md](skins.md#choosing-a-skin-preview)) |
-| Native menus for the platform skins | Create, under the Fabric, Databricks or Snowflake skin: that platform's own New menu, with what KratosForge has and hasn't ([native-commands.md](native-commands.md#native-menus-preview)) |
+| Native menus for the platform skins | Create, under the Fabric, Databricks or Snowflake skin: that platform's own New menu, with what KratosForge has and hasn't ([native-commands.md](native-commands.md#native-menus)) |
 | Schedules | Notebook ribbon, Data mesh, Monitor (on this PC and in Fabric) |
 | Side by side | Notebook ribbon (this PC and Fabric, and the TPC-H benchmark) |
 | Prove this notebook | Notebook ribbon (isolated runs on this PC and in Fabric, verification, receipts) |

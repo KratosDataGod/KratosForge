@@ -37,7 +37,7 @@ with a date. Built commands start as `unverified` until a reviewer verifies them
 Where the current interface couldn't be checked, the record says `inferred`, or the command is left out,
 rather than guessed.
 
-## Native menus (Preview)
+## Native menus
 
 Under the Fabric, Databricks or Snowflake skin, the Create page also shows that platform's own New menu,
 in its words and order: New item in Fabric, + New in Databricks and Add New in Snowflake. It is drawn

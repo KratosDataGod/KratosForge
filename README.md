@@ -10,7 +10,7 @@ Build, test and run your Microsoft Fabric data engineering on your own Windows P
 
 ## Where it stands
 
-- **New, and not every feature has run on a live Fabric tenant yet.** What talks only to your PC is tested on every build. Since 2026-12-28 nothing in the app carries a Preview tag; the features that talk to Fabric and haven't been tried on a live tenant are listed in [What is tested and what isn't](docs/README.md#what-is-tested-and-what-isnt).
+- **New, and not every feature has run on a live Fabric tenant yet.** What talks only to your PC is tested on every build. Nothing in the app carries a Preview tag. The features that talk to Fabric and haven't been tried on a live tenant are listed in [What is tested and what isn't](docs/README.md#what-is-tested-and-what-isnt).
 - **The exe isn't code-signed yet,** so Windows SmartScreen warns the first time you start it.
 - **`spark` on your PC is DuckDB's PySpark-style API, not Spark.** Of PySpark's 102 DataFrame methods, 89 work, 9 are accepted and do nothing on one PC (such as `cache` and `repartition`) and 4 run only in Fabric. 15 of SparkSession's 17 work. The same notebook runs on real Spark in Fabric. The full list is in [Spark on this PC](docs/notebook-spark-on-this-pc.md).
 - **Capacity savings shown in the app are estimates** (run time × the configured CUs), not measured bills. See [Cost evidence](docs/finops/cost-evidence.md).
@@ -42,7 +42,7 @@ Next: [Install](docs/install.md) has the details and what to do if Windows block
 - **Tables use a conservative Delta profile** (reader 1, writer 2, no deletion vectors or column mapping) so the SQL analytics endpoint and Direct Lake can read them.
 - **Pipelines run on your PC with mocks.** **Create > Pipeline** opens a Fabric pipeline and runs its control flow on your PC, with stand-ins for activities that only run in Fabric. Its results haven't been compared with a run in Fabric yet ([Running pipelines on your PC](docs/orchestration/local-runs.md)). A Fabric pipeline asking the agent to run an environment hasn't been run on a live tenant yet either ([Run from a Fabric pipeline](docs/agent.md#run-from-a-fabric-pipeline)).
 - **Git is partly built.** **Source control** works with Git repositories on your PC, links a repository to a Fabric workspace, checks the workspace's Git status and runs Update from Git ([Source control](docs/source-control.md)). Committing to Fabric Git still happens in Fabric's own Source control panel, and deploying through Fabric deployment pipelines is planned ([plan](docs/git-integration-plan.md)).
-- **No Preview switch.** Every feature shows for everyone; only an organization's policy (`show_preview` set to `false`) can turn off the features that used to carry the tag ([Configure Azure and Fabric](docs/azure-setup.md)).
+- **No Preview switch.** Every feature shows for everyone. Only an organization's policy (`show_preview` set to `false`) can turn off the features that used to carry the tag ([Configure Azure and Fabric](docs/azure-setup.md)).
 
 ## How it works
 

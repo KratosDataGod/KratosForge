@@ -2248,7 +2248,7 @@ async function newLakehouse(ws) {
   if (!(await ensureSignedIn())) return;
   if (!ws) {
     const workspaces = await loadWorkspaces();
-    ws = await pickWorkspace(workspaces);
+    ws = await pickWorkspace(workspaces, { needsCapacity: true });
     if (!ws) return;
   }
   const name = await askText("New lakehouse", `Name (created in ${ws.displayName} with schemas enabled)`, "", "Create",
@@ -2263,12 +2263,26 @@ async function newLakehouse(ws) {
   return lh ? lakehouseRef(ws, lh) : null;
 }
 
-function pickWorkspace(workspaces, { title = "Choose a workspace", selected = null, okLabel = "Next", note = null } = {}) {
+// needsCapacity: what's made there needs a Fabric capacity (a lakehouse). Fabric lists capacityId only for a
+// workspace on one; the others are listed but can't be chosen, so the person isn't left with Fabric's refusal.
+function pickWorkspace(workspaces, { title = "Choose a workspace", selected = null, okLabel = "Next", note = null, needsCapacity = false } = {}) {
   return new Promise((resolve) => {
-    const select = h("select", {}, workspaces.map((w) => h("option", { value: w.id, selected: w.id === selected }, w.displayName)));
-    showDialog(title, h("div", {}, note ? h("p", { class: "text" }, note) : null, h("label", { class: "field" }, "Workspace", select)), [
+    const usable = (w) => !needsCapacity || !!w.capacityId;
+    const select = h("select", {}, workspaces.map((w) => h("option", { value: w.id, selected: w.id === selected && usable(w), disabled: !usable(w) },
+      usable(w) ? w.displayName : `${w.displayName} (no capacity)`)));
+    const none = !workspaces.some(usable);
+    const capacityNote = workspaces.every(usable) ? null : h("p", { class: "text muted-text" }, none
+      ? "None of your workspaces is on a Fabric capacity, so a lakehouse can't be created yet. Assign a capacity to a workspace in Fabric, then try again."
+      : "Workspaces marked (no capacity) can't hold a lakehouse yet. Pick another, or assign a capacity to that workspace in Fabric.");
+    if (capacityNote) {  // read with the select, so a screen reader hears why options or Next are off
+      capacityNote.id = "pick-workspace-capacity-note";
+      select.setAttribute("aria-describedby", capacityNote.id);
+    }
+    const next = btn(okLabel, null, () => { resolve(workspaces.find((w) => w.id === select.value && usable(w)) || null); closeDialog(); }, "tool primary");
+    if (none) next.disabled = true;
+    showDialog(title, h("div", {}, note ? h("p", { class: "text" }, note) : null, h("label", { class: "field" }, "Workspace", select), capacityNote), [
       btn("Cancel", null, () => { resolve(null); closeDialog(); }, "tool outline"),
-      btn(okLabel, null, () => { resolve(workspaces.find((w) => w.id === select.value)); closeDialog(); }, "tool primary"),
+      next,
     ], () => resolve(null));
   });
 }

@@ -60,7 +60,7 @@ test("Move to folder moves a notebook in, and refuses a name the folder already 
   const dialog = page().getByRole("dialog", { name: "Move Daily load" });
   await dialog.getByRole("combobox", { name: "Folder" }).selectOption("Sales");
   assert.match(await dialog.innerText(), /It becomes Sales\/Daily load, in This PC/);
-  assert.match(await dialog.innerText(), /Preview/);  // publishing from a folder is untested on a tenant
+  assert.doesNotMatch(await dialog.innerText(), /Preview/);  // no Preview tag (WR-1375), though publishing from a folder is untested on a tenant
   if (SHOTS) await page().screenshot({ path: path.join(SHOTS, "notebook-folders-move.png") });
   await dialog.getByRole("button", { name: "Move" }).click();
   await page().getByRole("button", { name: "More actions for Sales/Daily load" }).waitFor();

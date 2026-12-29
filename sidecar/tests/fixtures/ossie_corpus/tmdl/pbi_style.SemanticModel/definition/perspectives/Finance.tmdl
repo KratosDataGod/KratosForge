@@ -1,0 +1,9 @@
+perspective Finance
+
+	perspectiveTable Sales
+		perspectiveColumn Amount
+		perspectiveMeasure 'Total Sales'
+
+	perspectiveTable Date
+		includeAll
+

@@ -187,7 +187,8 @@ class Service(NotebookBatchMixin, TrustMixin, AccessCacheMixin, LocalWritesMixin
         # Built once: building it asks Microsoft for its sign-in endpoints (and on Windows starts the
         # sign-in broker), so calls arriving together, as a tool's do, must not each build one.
         with self._auth_lock:
-            # Continuous Access Evaluation is a Preview feature (claims.py): it follows show_preview, and
+            # Continuous Access Evaluation (claims.py) follows show_preview, which only the organization's policy
+            # can turn off since WR-1375, and
             # turning it on or off builds the sign-in again, since MSAL takes it when it starts.
             if (self._auth is not None and getattr(self._auth, "client_id", client_id) == client_id
                     and getattr(self._auth, "tenant", tenant) == tenant
@@ -850,6 +851,7 @@ class Service(NotebookBatchMixin, TrustMixin, AccessCacheMixin, LocalWritesMixin
         self._attach(lakehouse_ref)
         kernel = self.sessions.kernel(notebook)
         kernel.onelake_writes = self._onelake_writes(notebook)
+        kernel.prod_allowed = frozenset()  # no typed-name allowance reaches a cell run this way
         return kernel.run(code)
 
     # The app runs cells with start_cell, then polls: output shows while the cell runs, and

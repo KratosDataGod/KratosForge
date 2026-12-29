@@ -1,0 +1,16 @@
+DEFINE
+    MEASURE Sales[Budget] =
+        CALCULATE (
+            SUM ( Budget[Budget] ),
+            TREATAS ( VALUES ( 'Product'[Category] ), Budget[Category] ),
+            TREATAS ( VALUES ( 'Date'[Year] ), Budget[Year] )
+        )
+    MEASURE Sales[Budget (no TREATAS)] = SUM ( Budget[Budget] )
+    MEASURE Sales[Variance] = [Sales Amount] - [Budget]
+EVALUATE
+SUMMARIZECOLUMNS (
+    'Product'[Category],
+    TREATAS ( { 2025 }, 'Date'[Year] ),
+    "Sales", [Sales Amount], "Budget", [Budget], "Plain sum", [Budget (no TREATAS)], "Variance", [Variance]
+)
+ORDER BY 'Product'[Category]

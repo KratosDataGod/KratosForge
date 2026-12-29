@@ -231,7 +231,6 @@ function drawProve(nb) {
 
 function proveHead(title) {
   const head = h("div", { class: "explorer-head" }, h("span", { class: "row" }, title));
-  head.firstChild.append(previewTag());
   head.append(h("button", { class: "tool small", "aria-label": "Close", onclick: () => closeProve(state.notebook) }, icon("dismiss", 14)));
   return head;
 }

@@ -1,0 +1,5 @@
+DEFINE
+    MEASURE Sales[Avg Order Value] = // amount per order
+EVALUATE
+SUMMARIZECOLUMNS ( 'Region'[Region], "AOV", [Avg Order Value] )
+ORDER BY 'Region'[Region]

@@ -91,7 +91,7 @@ def test_one_unreadable_list_leaves_only_that_setting_unknown(policy, gp):  # no
     assert out == {"telemetry": False, "allowed_tenants": ["contoso.com"]}
     assert unknown == {"fabric_view_sign_in_hosts"}
     assert problems == [("Group Policy key fabric_view_sign_in_hosts couldn't be read ([Errno 5] Access is denied), "
-                        "so fabric_view_sign_in_hosts is kept as it is and can't be changed here until the key can be read. "
+                        "so fabric_view_sign_in_hosts takes its default and can't be changed here until the key can be read. "
                         "Ask IT to check that this PC can read the fabric_view_sign_in_hosts key in Group Policy.")]
     policy({"fabric_view_sign_in_hosts": HOSTS, "support_url": "https://help.contoso.example"})
     data, _ = app_settings.read_policy()

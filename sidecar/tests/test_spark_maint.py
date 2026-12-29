@@ -117,7 +117,7 @@ def test_a_table_a_metadata_project_manages_is_refused(table, monkeypatch):
 def test_with_preview_off_it_runs_in_fabric(table, monkeypatch):
     monkeypatch.setattr(lakehouse, "_setting", lambda key, default: False if key == "show_preview" else default)
     status, text = run("spark.sql('OPTIMIZE dbo.sales')")
-    assert status == "error" and "Preview feature" in text
+    assert status == "error" and "turned off by your organization's policy" in text
     from fabric_desktop import spark_local
     assert spark_local.sql_refusal("VACUUM dbo.sales")[0] == "blocked"
 

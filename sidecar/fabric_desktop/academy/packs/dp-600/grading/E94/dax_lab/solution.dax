@@ -1,0 +1,8 @@
+EVALUATE
+SUMMARIZECOLUMNS (
+    'Product'[Category],
+    "Sales", [Sales Amount],
+    "Jackets", CALCULATE ( [Sales Amount], 'Product'[Category] = "Jackets" ),
+    "Jackets kept", CALCULATE ( [Sales Amount], KEEPFILTERS ( 'Product'[Category] = "Jackets" ) )
+)
+ORDER BY 'Product'[Category]

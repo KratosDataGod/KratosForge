@@ -23,7 +23,7 @@ fabric-desktop smoke-test --workspace <workspace id> --run-in-fabric        # as
 - `--run-in-fabric` also runs the test notebook in Fabric (flow 6), which spends Spark capacity. Without it, that step is skipped.
 - `--platform` adds the central platform flows 11 to 16, 18 and 19 (see [The platform flows](#the-platform-flows-11-to-16)).
 - `--warehouse <warehouse id>` adds flow 17, the warehouse live check (see [Flow 17](#flow-17-the-warehouse-live-check)).
-- `--yes` skips the question. `--out` picks the results folder (default `smoke-test-results`).
+- `--yes` skips the question. Run with no terminal to answer in (a CI runner, a remote session), it never opens a sign-in window: sign in to KratosForge on that PC first, or a token it can't get without a window fails its step at once. Each step's name is printed as it starts, so a run that stops says where. `--out` picks the results folder (default `smoke-test-results`).
 - The exit code is 0 when every automated step passed, 1 when one failed, and 2 when it wasn't run.
 
 The run takes about 10 minutes, or up to 40 with `--run-in-fabric`. The by-hand part takes about an hour.

@@ -124,8 +124,11 @@ class SmokeTest:
                  live_test: Callable[[Path], Any] | None = None, run_in_fabric: bool = False,
                  support_bundle: Callable[[Path], Path] | None = None, run_id: str = "", client_id: str = "",
                  platform_test: Callable[[Path], Any] | None = None,
-                 warehouse_check: Callable[[Path], Any] | None = None):
+                 warehouse_check: Callable[[Path], Any] | None = None,
+                 progress: Callable[[str], None] | None = None):
         self.workspace_id = workspace_id
+        # Told each step's name as it starts (the CLI prints it), so a run that stops says where.
+        self.progress = progress
         self.credential, self.fabric = credential, fabric
         self.run_id = run_id or uuid.uuid4().hex[:12]
         self.dir = Path(out_dir) / self.run_id
@@ -164,6 +167,8 @@ class SmokeTest:
 
     def _step(self, flow: int, id: str, title: str, fn: Callable[[], str | None], required: bool = True) -> Step:
         step = Step(flow, id, title, required=required)
+        if self.progress is not None:
+            self.progress(f"Flow {flow}: {title}...")
         try:
             step.detail = fn() or ""
             step.status = "passed"

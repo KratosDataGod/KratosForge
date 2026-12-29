@@ -169,9 +169,9 @@ KratosForge is new, and it's honest about what has been proven.
 
 **Used on the maintainer's own Fabric tenant (with an own app registration):** sign-in and admin consent, listing workspaces and items, the OneLake catalog, the embedded Fabric pages (Fabric and the Monitoring hub) and their saved sign-in, and writing tables to OneLake from the PC. That is one tenant; yours may differ in settings and permissions.
 
-**Preview features.** Every feature tagged **Preview** in the app is in this table, which a test keeps the same as the app's own list. Most are built to Fabric's documented APIs but not yet tried on a live tenant. **Settings > Preview features** hides them, except the ones marked "always shown": those are core steps, so they stay visible with their Preview tag.
+**Features not yet tried on a live tenant.** Nothing in the app is marked Preview: since 2026-12-28 every feature is generally available, with no Preview tag and no Settings switch to hide it. This table, which a test keeps the same as the app's own list, is the features that carried the tag until then. Most are built to Fabric's documented APIs but not yet tried on a live tenant. An organization's policy (`show_preview` set to `false`) turns them off, except the ones marked "always shown": those are core steps, so they stay visible.
 
-| Preview feature | Where |
+| Not yet tried on a live tenant | Where |
 | --- | --- |
 | Breakpoints, variable history and watches | Notebook line numbers (breakpoints, F5/F10/F11 stepping), Variables pane, View tab (with hidden-state warnings) |
 | Run in Fabric | Notebook ribbon, Data mesh > Environments (notebooks and environments), Run all in Fabric and an entity page's Run in Fabric |

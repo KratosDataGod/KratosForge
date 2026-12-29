@@ -96,7 +96,7 @@ BILLS = {"databricks_dbu": "bills DBUs", "fabric_capacity": "uses Fabric capacit
          "snowflake_credits": "uses Snowflake credits", "none": ""}
 # Engines with an adapter that the notebook's engine menu doesn't offer yet, and why. The menu picks
 # Databricks connections only, so it lists these as planned, and choosing one is refused here.
-NOT_IN_PICKER = {"snowflake-sql": "Read-only SQL cells on a Snowflake warehouse are built (Preview), and choosing "
+NOT_IN_PICKER = {"snowflake-sql": "Read-only SQL cells on a Snowflake warehouse are built, and choosing "
                                   "them for a notebook comes when the engine menu lists Snowflake connections."}
 _MAGIC = re.compile(r"^\s*(%%sql|%sql)[^\n]*\n?", re.IGNORECASE)
 _WRITES = re.compile(r"\b(INSERT|UPDATE|DELETE|MERGE|CREATE|DROP|ALTER|TRUNCATE|OPTIMIZE|VACUUM)\b|"

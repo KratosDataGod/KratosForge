@@ -15,6 +15,7 @@ import functools
 import inspect
 import itertools
 import logging
+import json
 import re
 import sys
 import types
@@ -243,6 +244,22 @@ def _typed(kind: str, col: Column, *args: Any) -> Column:
     return col
 
 
+_TO_JSON = "to_json:"  # a _TYPED kind, then the options as JSON text
+
+
+def _typed_to_json(original: Any) -> Any:
+    """F.to_json(col, options), noted so a select writes it by col's type (_typed_sql)."""
+    def to_json(col: Any, options: dict[str, Any] | None = None) -> Column:
+        from . import spark_json
+        if options is not None and not isinstance(options, dict):
+            raise TypeError(f"to_json's options take a dict, such as {{'timestampFormat': 'yyyy-MM-dd'}}, not "
+                            f"{type(options).__name__}.")
+        named = spark_json.named_options({str(k): str(v) for k, v in (options or {}).items()})
+        return _typed(_TO_JSON + json.dumps(named, sort_keys=True), original(col), col)
+    to_json.__doc__ = original.__doc__
+    return to_json
+
+
 def _typed_columns(df: DataFrame, cols: Any, generators: bool = True) -> list[Any]:
     """``cols`` with each function in _TYPED given the form its arguments' types call for: size of a map
     counts its keys, reverse of an array reverses it, sequence of whole numbers counts down, and explode
@@ -308,6 +325,16 @@ def _typed_sql(df: DataFrame, kind: str, args: tuple[str, ...]) -> str | None:
         # timestamp without a time zone; plus hours, minutes or seconds it is Spark's timestamp (WR-1314)
         _, _, sign, result = kind.split("_")
         return f"CAST({a} {'+' if sign == 'plus' else '-'} {args[1]} AS {'DATE' if result == 'date' else 'TIMESTAMPTZ'})"
+    if kind.startswith(_TO_JSON):
+        # to_json written by its argument's type, as spark.sql writes it (spark_json): a NULL struct field is left
+        # out, as Spark leaves it out; DuckDB's to_json wrote "x":null (WR-1316)
+        from . import spark_json
+        options = json.loads(kind[len(_TO_JSON):])
+        body = spark_json.to_json_sql("kf_once.kf_a", exp.DataType.build(types[0], dialect="duckdb"), options)
+        # read and written again as spark.sql writes it, so its lambdas suit this DuckDB (spark_complex._to_json)
+        from . import spark_complex
+        return spark_complex._sql(spark_complex._parse(
+            f"(LIST_TRANSFORM([{{'kf_a': kf_json_value}}], kf_once -> {body}))[1]")).replace("kf_json_value", a, 1)
     if kind == "sequence" and all(t in _WHOLE_TYPES for t in types):
         whole = "BIGINT" if "BIGINT" in types else "INTEGER"
         s, e = args[:2]
@@ -646,8 +673,7 @@ def _printed(rounded: str, d: int, negative: str) -> str:
 
 
 def to_json(col: Any, options: Any = None) -> Column:
-    if options:
-        print(f"Note: to_json options ({', '.join(options)}) are ignored on this PC.")
+    """DuckDB's to_json; install wraps it (_typed_to_json) so a select writes it as Spark does, options and all."""
     return _call("to_json({0})", col)
 
 
@@ -3158,4 +3184,6 @@ def install() -> None:
         for name in names:
             if hasattr(owner, name):
                 setattr(owner, name, _refusing_struct_edits(getattr(owner, name)))
+    # written as Spark writes it, by its argument's type (WR-1316)
+    F.to_json = _typed_to_json(F.to_json)  # type: ignore[attr-defined]
     DataFrame._fd_compat = True  # type: ignore[attr-defined]

@@ -66,7 +66,8 @@ test("the page says how it works, naming every write", { skip }, async () => {
   const how = await page().textContent(".how-it-works");
   assert.match(how, /Scan now writes what the scan read to catalog\.endorsement/);
   assert.match(how, /Nothing changes in Fabric: KratosForge can't set endorsement\./);
-  assert.ok(await page().$("h2.trust-name ~ .preview-tag"), "the page shows it is in Preview");
+  assert.ok(await page().$("h2.trust-name"));
+  assert.strictEqual(await page().$("h2.trust-name ~ .preview-tag"), null, "no Preview tag beside the name (WR-1375)");
 });
 
 test("a platform admin scans; the badge, who certified it and the scan's age show, with no way to set it here", { skip }, async () => {

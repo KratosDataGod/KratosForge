@@ -1,0 +1,52 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "knowledge_only",
+  "adapter": "quiz",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "mode": "guided",
+  "engine_label": "Knowledge check: you predict DAX results; nothing runs on this PC",
+  "prerequisites": [],
+  "id": "E116",
+  "title": "Read a query trace: storage engine and formula engine",
+  "objectives": [
+    "3.1.4"
+  ],
+  "objective_text": "Tell the storage engine from the formula engine in a query trace, spot a callback, and check a rewrite gives identical results.",
+  "scenario": "A Harbor Outfitters measure is slow on the full model. The BI lead captures a query trace and sees long storage engine queries with callbacks. Before rewriting, the team needs to read the trace and be sure the rewrite returns the same numbers.",
+  "minutes": 45,
+  "verifies": [
+    "KNOWLEDGE ONLY: you can read storage engine and formula engine work in a query trace and check a rewrite's results."
+  ],
+  "does_not_verify": [
+    "That your own DAX runs and returns these rows: nothing runs here. A graded lab in Power BI Desktop's engine (dax_lab) comes later.",
+    "How fast either version runs: the lab model is far too small to time, and timings vary by machine."
+  ],
+  "expected": {
+    "description": "All 3 questions answered correctly."
+  },
+  "validation": [
+    {
+      "kind": "quiz_score",
+      "pass": "All right.",
+      "fail": "Not all right yet: work through the lesson's rows again and try again."
+    }
+  ],
+  "hints": [
+    "Which engine works on compressed columns?",
+    "Who calls back whom?",
+    "Add up Bags in both years."
+  ],
+  "explanation": "Traces split time between the storage engine's scans and the formula engine's work. Callbacks push row-by-row work back into the formula engine; a rewrite that filters columns avoids them, and must return the same numbers.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/create-reports/desktop-performance-analyzer",
+    "https://learn.microsoft.com/power-bi/transform-model/dax-query-view"
+  ],
+  "reset": "Reset clears your answers.",
+  "review_notes": [
+    "Expected values were worked out by hand from the seeded rows (WR-891 generator, private Python oracle); none was recorded from Power BI Desktop yet. dax_lab (WR-890) re-checks grading/E116/dax_lab/expected.json against the engine before the lab goes live."
+  ]
+}

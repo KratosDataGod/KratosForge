@@ -22,6 +22,7 @@ import datetime as dt
 import hashlib
 import hmac
 import json
+from collections import deque
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
@@ -33,6 +34,8 @@ from .store import Record, Store
 
 FORMAT = "kratosforge-licence@1"
 
+
+LOG_KEEP = 200
 
 @dataclass(frozen=True)
 class Product:
@@ -53,7 +56,8 @@ class Issuer:
     subject_salt: bytes                 # turns a Paddle customer id into a pseudonymous subject
     products: Mapping[str, Product]     # Paddle price id -> what it sells
     store: Store
-    log: list[str] = field(default_factory=list)   # short outcomes only: no bodies, ids of people or secrets
+    # Short outcomes only (no bodies, ids of people or secrets), and only the latest LOG_KEEP, so junk posts can't grow memory.
+    log: deque[str] = field(default_factory=lambda: deque(maxlen=LOG_KEEP))
 
     def handle(self, headers: Mapping[str, str], body: bytes, now: dt.datetime) -> tuple[int, str]:
         signature = next((v for k, v in headers.items() if k.lower() == "paddle-signature"), None)

@@ -151,7 +151,7 @@ def test_the_document_names_no_customer_and_revalidates_on_fetch(issuer):
 def test_the_log_holds_outcomes_only(issuer):
     post(issuer, completed())
     post(issuer, completed(), secret=b"x")
-    assert issuer.log == ["issued", "rejected: signature"]
+    assert list(issuer.log) == ["issued", "rejected: signature"]
 
 
 # ---- cancel and refund ----------------------------------------------------------------------------------

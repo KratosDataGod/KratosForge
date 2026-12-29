@@ -39,9 +39,12 @@ def verify_signature(header: str | None, body: bytes, secret: bytes, now: dt.dat
             ts = value
         elif key == "h1" and value:
             h1s.append(value)
-    if ts is None or not ts.isdigit() or not h1s:
+    if ts is None or not ts.isascii() or not ts.isdigit() or len(ts) > 12 or not h1s:
         raise SignatureError("malformed signature header")
-    signed_at = dt.datetime.fromtimestamp(int(ts), dt.UTC)
+    try:
+        signed_at = dt.datetime.fromtimestamp(int(ts), dt.UTC)
+    except (ValueError, OverflowError, OSError) as exc:
+        raise SignatureError("malformed signature header") from exc
     if abs(now - signed_at) > tolerance:
         raise SignatureError("signature timestamp outside tolerance")
     expected = hmac.new(secret, ts.encode("ascii") + b":" + body, hashlib.sha256).hexdigest()

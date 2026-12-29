@@ -33,7 +33,7 @@ def test_a_malformed_or_missing_header_is_401_and_changes_nothing(issuer, header
     headers = {} if header is None else {"Paddle-Signature": header}
     assert issuer.handle(headers, completed(), NOW) == (401, "invalid signature")
     _unchanged(issuer)
-    assert issuer.log == ["rejected: signature"]
+    assert list(issuer.log) == ["rejected: signature"]
 
 
 def test_spaces_around_parts_and_any_header_case_are_read(issuer):  # noqa: F811
@@ -161,4 +161,20 @@ def _envelope(**change):
 def test_a_signed_body_that_isnt_an_event_is_400_and_not_marked(issuer, body):  # noqa: F811
     assert post(issuer, body) == (400, "not an event")
     _unchanged(issuer)
-    assert issuer.log == ["rejected: not an event"]
+    assert list(issuer.log) == ["rejected: not an event"]
+
+
+# ---- Security should-fixes (#4208) ---------------------------------------------------------------------
+
+@pytest.mark.parametrize("ts", ["\u0661\u0662\u0663", "\uff11\uff12\uff13", "9" * 40, "9" * 13])
+def test_a_non_ascii_or_huge_timestamp_is_401_not_a_crash(issuer, ts):  # noqa: F811
+    headers = {"Paddle-Signature": f"ts={ts};h1=" + "0" * 64}
+    assert issuer.handle(headers, completed(), NOW) == (401, "invalid signature")
+    _unchanged(issuer)
+
+
+def test_the_outcome_log_keeps_only_the_latest_entries(issuer):  # noqa: F811
+    from kf_issuer.issuer import LOG_KEEP
+    for _ in range(LOG_KEEP + 50):
+        issuer.handle({}, completed(), NOW)
+    assert len(issuer.log) == LOG_KEEP

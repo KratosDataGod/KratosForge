@@ -1,0 +1,22 @@
+import duckdb
+
+source = duckdb.sql({% pystr %}SELECT * FROM {{source|sql_ident}}{% endpystr %})
+member = {{member_column|py}}
+member_type = str(dict(zip(source.columns, source.types))[member])
+if member_type not in {"TINYINT", "SMALLINT", "INTEGER", "BIGINT", "HUGEINT", "UTINYINT", "USMALLINT", "UINTEGER", "UBIGINT", "VARCHAR"}:
+    raise TypeError(f"Column {member!r} is {member_type}. Members must be whole numbers or text.")
+
+links = duckdb.sql({% pystr %}
+    SELECT DISTINCT {{entity_column|sql_ident}}, {{member_column|sql_ident}} FROM source
+    WHERE {{entity_column|sql_ident}} IS NOT NULL AND {{member_column|sql_ident}} IS NOT NULL
+{% endpystr %})
+{{groups_name|py_ident}} = duckdb.sql({% pystr %}
+    SELECT {{entity_column|sql_ident}},
+        sha256(string_agg(CAST({{member_column|sql_ident}} AS VARCHAR), chr(31) ORDER BY CAST({{member_column|sql_ident}} AS VARCHAR))) AS group_key,
+        CAST(count(*) AS BIGINT) AS members
+    FROM links GROUP BY {{entity_column|sql_ident}}
+{% endpystr %})
+{{bridge_name|py_ident}} = duckdb.sql({% pystr %}
+    SELECT DISTINCT g.group_key, l.{{member_column|sql_ident}}, CAST(1.0 / g.members AS DOUBLE) AS weight
+    FROM links AS l JOIN {{groups_name|py_ident}} AS g USING ({{entity_column|sql_ident}})
+{% endpystr %})

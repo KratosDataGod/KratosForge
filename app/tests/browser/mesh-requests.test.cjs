@@ -41,7 +41,8 @@ test("with no project open, Requests opens on what waits on you", { skip }, asyn
   assert.match(await page().textContent('.mesh-views .seg button:has-text("Waiting on you")'), /\(1\)/);
   assert.deepStrictEqual(await rows(), ["r1"]);
   assert.match(await page().textContent(".how-it-works"), /access to a data product given in the catalog/);
-  assert.ok(await page().$('.meta-groups .tab.active:has-text("Requests") .preview-tag'));
+  assert.ok(await page().$('.meta-groups .tab.active:has-text("Requests")'));
+  assert.strictEqual(await page().$(".meta-groups .preview-tag"), null, "the tab carries no Preview tag (WR-1375)");
 });
 
 test("Sent by you lists your own requests, which you can withdraw", { skip }, async () => {

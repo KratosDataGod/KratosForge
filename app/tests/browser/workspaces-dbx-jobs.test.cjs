@@ -84,7 +84,7 @@ const posts = (method, from) => app.calls.slice(from).filter((c) => c.method ===
 test("2a: Jobs sits after Compute and starts with the spec, Create waiting for Validate", { skip }, async () => {
   await openJobs();
   assert.deepStrictEqual(await page().locator('.dbx-views [role="tab"]').allTextContents(),
-    ["CatalogPreview", "ComputePreview", "JobsPreview", "Synced folders", "Volumes on this PCPreview"]);
+    ["Catalog", "Compute", "Jobs", "Synced folders", "Volumes on this PC"]);
   assert.strictEqual(await page().locator(".jobs .uc-banner").textContent(),
     "WorkspaceJobs are made in the Databricks workspace, not on this PC. Every job is created paused, and each write asks you first.");
   assert.strictEqual(await card().locator("h2").textContent(), "New job from a spec");

@@ -139,12 +139,12 @@ class Plan:
 # The Fabric-, Databricks- and Snowflake-familiar skins (skins.py, Preview) change the whole app's accent and the
 # rail's order and names, so every area looks partly familiar; the pages keep KratosForge's own layout.
 _SKIN_LOOK = {
-    "fabric": Cell("partial", ("test_skins.py",), note="The Fabric-familiar skin (Preview) gives a teal "
+    "fabric": Cell("partial", ("test_skins.py",), note="The Fabric-familiar skin gives a teal "
                    "accent and Fabric's page order on the rail (Home, Create, Workspaces, OneLake and Monitor first); pages keep "
                    "KratosForge's own layout."),
-    "databricks": Cell("partial", ("test_skins.py",), note="The Databricks-familiar skin (Preview) gives a blue "
+    "databricks": Cell("partial", ("test_skins.py",), note="The Databricks-familiar skin gives a blue "
                        "accent and Databricks' page names on the rail; pages keep KratosForge's own layout."),
-    "snowflake": Cell("partial", ("test_skins.py",), note="The Snowflake-familiar skin (Preview) gives a blue "
+    "snowflake": Cell("partial", ("test_skins.py",), note="The Snowflake-familiar skin gives a blue "
                       "accent and Snowsight's page names on the rail; pages keep KratosForge's own layout."),
 }
 

@@ -3,8 +3,8 @@
 //   - The left rail holds at most RAIL_LIMIT pages. A new feature becomes a tab or group inside
 //     an existing page; the rail grows only for a new kind of work.
 //   - Every page and action registers commands, so the command bar (Ctrl+K) finds it.
-//   - A feature not yet tried on a real tenant is marked preview: it shows a Preview tag, and
-//     people can hide all of them in Settings.
+//   - Nothing is in Preview (WR-1375, 2026-12-28): no feature carries a Preview tag, and only an
+//     organization's policy (show_preview false) can still turn off the features listed below.
 // Loaded before app.js; the functions here run only after every script has loaded.
 
 const RAIL_LIMIT = 8;
@@ -54,7 +54,9 @@ function railItem(f) {
 
 // ---------- preview ----------
 
-// Features not yet tried on a live Fabric tenant. Each loses its tag once it has been.
+// The features that carried a Preview tag until every feature moved out of Preview on 2026-12-28
+// (WR-1375). None shows a tag now. Pages still read this list, through previewShown(), to turn these
+// off when an organization's policy sets show_preview to false; for everyone else they always show.
 const PREVIEW_FEATURES = {
   skins: "Skins",
   fabricRun: "Run in Fabric",
@@ -163,35 +165,35 @@ const PREVIEW_FEATURES = {
   dbxJobs: "Databricks jobs in Workspaces",
 };
 
+// False only when the organization's policy turns the listed features off: people can't hide them
+// themselves any more (show_preview isn't a setting they can change, app_settings.USER_KEYS).
 function previewShown() {
   return state.settings?.show_preview?.value !== false;
 }
 
+// No feature carries a Preview tag any more, so this is nothing; h() leaves a null child out.
 function previewTag() {
-  return h("span", { class: "preview-tag", title: "In preview: this may change as it's tried on more tenants. Settings can hide preview features." }, "Preview");
+  return null;
 }
 
-// The node with a Preview tag, or null when this person hides preview features.
+// The node, or null for a listed feature while the organization's policy turns those off.
 function preview(id, node) {
-  if (!PREVIEW_FEATURES[id]) return node;
-  if (!previewShown()) return null;
-  node.append(previewTag());
+  if (PREVIEW_FEATURES[id] && !previewShown()) return null;
   return node;
 }
 
-// Core steps that are untested on a tenant but must not disappear when preview features are hidden:
-// they always show, always with the Preview tag (previewMarked).
+// Core steps that stay visible even when the organization's policy turns the listed features off:
+// they use previewMarked, which never hides anything (Settings leaves them out of what policy turns off).
 const PREVIEW_ALWAYS_SHOWN = ["promote", "syncKeys", "varlib", "quarantineReplay", "risk", "vscode", "createWorkspace"];
 
-// The node with a Preview tag, whatever the Settings switch says.
+// The node as it is, whatever the policy says: no tag any more, and never hidden.
 function previewMarked(id, node) {
-  if (PREVIEW_FEATURES[id]) node.append(previewTag());
   return node;
 }
 
-// A Fabric-run button carries the Run in Fabric tag; the same button on this PC carries none.
+// A Fabric-run button, as it is: Run in Fabric no longer carries a tag either.
 function fabricMarked(inFabric, node) {
-  return inFabric ? previewMarked("fabricRun", node) : node;
+  return node;
 }
 
 // A small "Learn more" link to a section of the user guide.
@@ -230,26 +232,24 @@ function withHowItWorks(main, panel) {
 
 // ---------- Settings > Appearance > Layout ----------
 
-// Three choices (app_settings ui_explanations, ui_preview_marks, ui_density) that change how every
-// page shows the same things, as classes on <body>; styles.css does the rest. Nothing is hidden for
-// good: with explanations "on request" (the default), a page's How this works panel and its one-line
-// explanation (pageIntro) open as a drawer from the title bar's info button, and a Preview dot keeps
-// the tag's words for screen readers and as its tooltip.
+// Two choices (app_settings ui_explanations, ui_density) that change how every page shows the same
+// things, as classes on <body>; styles.css does the rest. Nothing is hidden for good: with
+// explanations "on request" (the default), a page's How this works panel and its one-line explanation
+// (pageIntro) open as a drawer from the title bar's info button. (ui_preview_marks chose tags or dots
+// for Preview features; with nothing in Preview it is no longer shown.)
 const LAYOUT_CHOICES = {
   // Shown under Skin in Appearance (settings.js), not with the layout choices.
-  ui_color_mode: ["Color mode (Preview)", "Light or dark. Follow the skin uses the skin's own mode, which is light for KratosForge. Your organization can set it for everyone.",
+  ui_color_mode: ["Color mode", "Light or dark. Follow the skin uses the skin's own mode, which is light for KratosForge. Your organization can set it for everyone.",
     [["skin", "Follow the skin"], ["light", "Light"], ["dark", "Dark"]]],
   ui_explanations: ["Explanations", "Each page's one-line explanation and How this works panel: what it reads, what it changes and where results go.",
     [["beside", "Beside the page"], ["on_request", "On request"]]],
-  ui_preview_marks: ["Preview marks", "How features still in preview are marked. Page titles keep the full tag.",
-    [["tags", "Tags"], ["dots", "Quiet dots"]]],
   ui_density: ["Density", "Spacing in tables, lists and toolbars.", [["comfortable", "Comfortable"], ["compact", "Compact"]]],
-  learn_mode: ["Learning guidance (Preview)", "Expert shows findings, their About link and Dismiss. Professional, the default, adds a line on why each finding matters, with Explain and Show example when you want them. Guided opens the explanation, adds the Learn lesson that covers each finding and suggests your next lesson on Learn. A preference only: checks and your organization's rules are the same at every level.",
+  learn_mode: ["Learning guidance", "Expert shows findings, their About link and Dismiss. Professional, the default, adds a line on why each finding matters, with Explain and Show example when you want them. Guided opens the explanation, adds the Learn lesson that covers each finding and suggests your next lesson on Learn. A preference only: checks and your organization's rules are the same at every level.",
     [["expert", "Expert"], ["professional", "Professional"], ["guided", "Guided"]]],
   // GD-08: a level for one subject, under Learning guidance. Same follows it.
-  learn_mode_sql: ["SQL guidance (Preview)", "Beside SQL best-practice findings, on the SQL and warehouse pages. Same follows Learning guidance.",
+  learn_mode_sql: ["SQL guidance", "Beside SQL best-practice findings, on the SQL and warehouse pages. Same follows Learning guidance.",
     [["same", "Same"], ["expert", "Expert"], ["professional", "Professional"], ["guided", "Guided"]]],
-  learn_mode_notebooks: ["Notebook guidance (Preview)", "Beside notebook best-practice findings. Same follows Learning guidance.",
+  learn_mode_notebooks: ["Notebook guidance", "Beside notebook best-practice findings. Same follows Learning guidance.",
     [["same", "Same"], ["expert", "Expert"], ["professional", "Professional"], ["guided", "Guided"]]],
 };
 const LAYOUT_DEFAULTS = { ui_explanations: "on_request", learn_mode: "professional", learn_mode_sql: "same", learn_mode_notebooks: "same" };  // as app_settings.DEFAULTS; others: the first choice
@@ -259,7 +259,6 @@ const howView = { open: null };  // the view the drawer was opened on
 function applyAppearance() {
   const body = document.body;
   body.classList.toggle("explain-on-request", layoutChoice("ui_explanations") === "on_request");
-  body.classList.toggle("preview-dots", layoutChoice("ui_preview_marks") === "dots");
   body.classList.toggle("density-compact", layoutChoice("ui_density") === "compact");
   if (typeof applySkin === "function") applySkin();  // skins.js
   syncHowToggle();

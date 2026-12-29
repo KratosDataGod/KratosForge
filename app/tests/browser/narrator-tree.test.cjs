@@ -135,20 +135,20 @@ const PAGES = [
   { row: "2.1", rail: "Home", h1: "Welcome back, ana" },
   { row: "2.2", rail: "Create", h1: "Create" },
   { row: "2.3", rail: "Workspaces", h1: "Workspaces", list: "Workspaces views",
-    tabs: ["Your workspaces", "Fabric portal", "Power BI Preview", "Databricks Preview", "Snowflake Preview"] },
-  { row: "2.4", rail: "OneLake", h1: "OneLake", list: "OneLake", tabs: ["Catalog", "Shortcuts Preview", "Access Preview"],
-    h1On: { "Access Preview": "Access" } },
+    tabs: ["Your workspaces", "Fabric portal", "Power BI", "Databricks", "Snowflake"] },
+  { row: "2.4", rail: "OneLake", h1: "OneLake", list: "OneLake", tabs: ["Catalog", "Shortcuts", "Access"],
+    h1On: { "Access": "Access" } },
   { row: "2.5", rail: "Data mesh", h1: "Data mesh", list: "Data mesh",
-    tabs: ["Home Preview", "Products Preview", "Requests Preview", "Domains Preview"] },
-  { row: "2.6", rail: "Platform", h1: "Platform Preview", list: "Platform", tabs: ["Overview", "Set up", "Govern", "Settings"] },
-  { row: "2.7", rail: "Optimize", h1: "Optimize Preview", list: "Optimize views",
+    tabs: ["Home", "Products", "Requests", "Domains"] },
+  { row: "2.6", rail: "Platform", h1: "Platform", list: "Platform", tabs: ["Overview", "Set up", "Govern", "Settings"] },
+  { row: "2.7", rail: "Optimize", h1: "Optimize", list: "Optimize views",
     tabs: ["Overview", "Opportunities", "Assessment", "Cost and savings", "Settings history"] },
   { row: "2.8", rail: "Monitor", h1: "Monitor", list: "Monitor", tabs: ["KratosForge", "Fabric", "Databricks", "Snowflake"] },
-  { row: "2.9", rail: "Academy", h1: "Academy Preview", list: "Academy",
+  { row: "2.9", rail: "Academy", h1: "Academy", list: "Academy",
     tabs: ["Home", "Path", "Practice", "Assessments", "Readiness", "Portfolio"] },
-  { row: "2.10", rail: "Source control", h1: "Source control Preview" },
+  { row: "2.10", rail: "Source control", h1: "Source control" },
   { row: "2.11", rail: "Settings", h1: "Settings", list: "Settings",
-    tabs: ["General", "Connections Preview", "Environment Preview", "Integrations Preview", "Platform parity Preview"] },
+    tabs: ["General", "Connections", "Environment", "Integrations", "Platform parity"] },
 ];
 
 const heading = () => page().evaluate(() => document.querySelector("#view h1")?.textContent.trim().replace(/\s+/g, " "));
@@ -211,9 +211,9 @@ async function onTab(rail, list, name) {
 }
 
 test("2.3.4 Databricks views: a tab list of its own, read with places", { skip }, async () => {
-  await onTab("Workspaces", "Workspaces views", "Databricks Preview");
+  await onTab("Workspaces", "Workspaces views", "Databricks");
   assert.ok(await tabToList("Databricks views"), "Tab reaches the Databricks views");
-  const tabs = ["Catalog Preview", "Compute Preview", "Jobs Preview", "Synced folders", "Volumes on this PC Preview"];
+  const tabs = ["Catalog", "Compute", "Jobs", "Synced folders", "Volumes on this PC"];
   await page().keyboard.press("Home");
   await settle();
   for (let i = 0; i < tabs.length; i++) {
@@ -237,7 +237,7 @@ test("2.4.3 and 2.4.4: Access has its own heading; the catalog's search box read
 });
 
 test("2.5.3 Data mesh: the View buttons say which one is shown", { skip }, async () => {
-  await onTab("Data mesh", "Data mesh", "Home Preview");
+  await onTab("Data mesh", "Data mesh", "Home");
   const at = await tabTo((f) => f.role === "button" && "pressed" in f, 20);
   assert.deepStrictEqual(at, { role: "button", name: "My team", pressed: "true" });
   assert.strictEqual(await page().evaluate(() => document.activeElement.closest("[role=group]")?.getAttribute("aria-label")), "View");

@@ -45,13 +45,13 @@ Fabric. Nothing is sent to a platform.
 - **Ctrl+Tab** and **Ctrl+Shift+Tab** move between tabs. **Ctrl+W**, a middle click or the tab's **×** closes one.
 - A dot marks a notebook with changes that aren't saved. Closing its tab asks first: **Save and close**,
   **Close without saving** or **Cancel**. A notebook that is still running keeps running in its session.
-- Up to 20 tabs. KratosForge never closes a tab for you. With 20 open, it says so and opens nothing until
+- Up to 20 tabs. KratosForge closes a tab for you only when you sign out (below). With 20 open, it says so and opens nothing until
   you close one. **N open** at the end of the strip lists every tab, and **Close tabs with no changes**
   closes every tab without unsaved changes in one go.
 - The rail doesn't list open items while tabs are on. The tabs are the one place to see and close them.
   Turn tabs off in **Settings > Appearance > Open items as tabs** to bring the rail's list back.
 - Your tabs come back the next time KratosForge starts. Nothing opens, runs or reads until you pick a tab.
-- When you sign out or switch accounts, the tabs for that account's workspaces, lakehouses and SQL warehouses close. Notebook tabs and SQL on files on this PC stay.
+- When you sign out or switch accounts, the tabs for that account's workspaces, lakehouses and SQL warehouses close. Notebook tabs and tabs for SQL on files on this PC stay.
 
 ### Command bar (Ctrl+K)
 

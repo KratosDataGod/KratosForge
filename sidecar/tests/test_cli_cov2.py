@@ -95,7 +95,7 @@ def test_smoke_test_warehouse_flow_connects_with_the_signed_in_token(
     from fabric_desktop import warehouse as wh
 
     class Cred:
-        def __init__(self, client_id):
+        def __init__(self, client_id, **kwargs):  # --yes with no terminal: interactive=False
             self.client_id = client_id
 
         def fabric_token(self):

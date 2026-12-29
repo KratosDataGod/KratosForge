@@ -292,7 +292,7 @@ function domainDialog(o, d, done) {
     fromFabric ? h("p", { class: "muted-text small" }, "From Fabric. Its name and parent follow Fabric's domains; owners and description are the platform's.") : null,
     h("label", { class: "field" }, "Name", name), h("label", { class: "field" }, "Part of", parent),
     h("label", { class: "field" }, "Description", description), h("label", { class: "field" }, "Owners", owners),
-    inFabric ? h("label", { class: "check" }, inFabric, h("span", {}, h("strong", {}, "Also create it in Fabric (Preview)"), " ", fabricNote)) : null), [
+    inFabric ? h("label", { class: "check" }, inFabric, h("span", {}, h("strong", {}, "Also create it in Fabric"), " ", fabricNote)) : null), [
     btn("Cancel", null, closeDialog, "tool outline"), save]);
   sync();
 }
@@ -437,7 +437,7 @@ function productDialog(p, x, done) {
       h("label", { class: "field" }, "Classification", classification)),
     h("p", { class: "muted-text small" }, "At least as strict as the strictest table or column it shares. Publishing is refused when its data is stricter."),
     h("label", { class: "field" }, "Description", description),
-    h("fieldset", { class: "field product-promise-fields" }, h("legend", {}, "Promise to readers (optional, Preview)"),
+    h("fieldset", { class: "field product-promise-fields" }, h("legend", {}, "Promise to readers (optional)"),
       h("div", { class: "form-grid" }, h("label", { class: "field" }, "Loaded at least every (hours)", within),
         h("label", { class: "field" }, "Loaded by, each day", by), h("label", { class: "field" }, "Under this % of rows rejected", rejected),
         h("label", { class: "field" }, "Applies in", promiseEnvs)),

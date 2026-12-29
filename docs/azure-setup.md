@@ -84,7 +84,7 @@ A policy file that sets everything an organization usually wants:
 | `fabric_view_sign_in_hosts` | A list of exact host names, for example `["adfs.contoso.com", "contoso.okta.com"]` | Only if your tenant's sign-in hands off to your own identity provider (AD FS, Okta, Ping and similar). The Fabric view (Monitor and Fabric pages) opens only Fabric and Microsoft sign-in pages and sends every other page to the default browser, so without this key people can't sign in inside it. Hosts here are treated like Microsoft's sign-in hosts: `https` only, default port, no user name in the link. Each entry must be a whole host name: no `*`, `https://`, port or path. Entries that aren't are skipped and listed in **Settings > Help and about**. Read by the app itself when the view opens; a missing or unreadable file adds no hosts ([Security](security.md#threats-and-what-stops-them)) |
 | `motion_level` | `0` to `3` (default `1`) | Experience mode: 0 Professional, 1 Subtle, 2 Heroic, 3 Legendary ([Living Experience](forge-animations.md)). Progress and results show the same at every level |
 | `ui_explanations` | `"on_request"` or `"beside"` (default `"on_request"`) | Where each page's How this works panel and one-line explanation show: from the title bar's info button, or on the page ([Layout](user-guide.md#layout)) |
-| `ui_preview_marks` | `"tags"` or `"dots"` (default `"tags"`) | How features still in preview are marked: a Preview tag, or a small dot with the tag kept on page titles |
+| `ui_preview_marks` | `"tags"` or `"dots"` (default `"tags"`) | How Preview features were marked. Nothing is in Preview since 2026-12-28, so Settings no longer shows it and it changes nothing |
 | `ui_density` | `"comfortable"` or `"compact"` (default `"comfortable"`) | Spacing in tables, lists and toolbars |
 | `ui_skin` | a skin id (default `"kratosforge"`) | Which [platform skin](skins.md) the app uses. Appearance and page arrangement only: it never changes engines, connections or projects |
 | `ui_color_mode` | `"skin"`, `"light"` or `"dark"` (default `"skin"`) | Light or dark for everyone. `"skin"` follows the skin's own mode, which is light for KratosForge. Set here, it applies even with Preview features hidden, and Settings shows it locked |
@@ -158,7 +158,7 @@ With no policy file at all, nothing is restricted. **Settings > Help and about**
 
 Every key is optional. More detail is in [permissions.md: Rolling out to your organization](permissions.md#rolling-out-to-your-organization).
 
-> With about 5,000 people, consider `"show_preview": false` for most of them and a pilot group with Preview features on. Preview features haven't been tried on a live tenant ([what is tested](README.md#what-is-tested-and-what-isnt)).
+> With about 5,000 people, consider `"show_preview": false` for most of them and a pilot group with it on. The features it turns off haven't been tried on a live tenant ([what is tested](README.md#what-is-tested-and-what-isnt)).
 
 ## 5. Plan workspaces and capacity
 

@@ -1,0 +1,553 @@
+{
+ "schema": "kratosforge/academy-question@1",
+ "objective": "3.1.5",
+ "questions": [
+  {
+   "id": "3.1.5-q1",
+   "type": "single",
+   "stem": "A model has 40 base measures and the business wants MTD, QTD, YTD and prior-year versions of each. What keeps the model maintainable?",
+   "options": [
+    {
+     "id": "a",
+     "text": "A field parameter listing the 40 measures so readers pick the period"
+    },
+    {
+     "id": "b",
+     "text": "A calculated column per time period on the fact table, summed by measures"
+    },
+    {
+     "id": "c",
+     "text": "Write 160 extra measures, one for each measure and time calculation"
+    },
+    {
+     "id": "d",
+     "text": "A calculation group with one calculation item per time calculation, using SELECTEDMEASURE()"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "A calculation group applies each calculation item to whatever measure is in context, so four items replace 160 measures. (c) is the measure sprawl calculation groups exist to remove. A field parameter (a) lets readers choose fields, not apply time logic. Calculated columns (b) are evaluated per row at refresh and can't respond to report filters.",
+   "source": "https://learn.microsoft.com/analysis-services/tabular-models/calculation-groups",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.5-q2",
+   "type": "single",
+   "stem": "Two calculation groups are applied to Measure = 10: group A (precedence 100) has item SELECTEDMEASURE() + 2 and group B (precedence 200) has item SELECTEDMEASURE() * 2. What value is shown?",
+   "options": [
+    {
+     "id": "a",
+     "text": "24"
+    },
+    {
+     "id": "b",
+     "text": "20"
+    },
+    {
+     "id": "c",
+     "text": "14"
+    },
+    {
+     "id": "d",
+     "text": "22"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "The higher-precedence item wraps the lower one: (SELECTEDMEASURE() + 2) * 2, with the measure substituted, gives (10 + 2) * 2 = 24. 14 (c) is the arithmetic without nesting. 22 (d) applies the groups in the wrong order: 10 * 2 + 2. 20 (b) ignores group A.",
+   "source": "https://learn.microsoft.com/analysis-services/tabular-models/calculation-groups",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.5-q3",
+   "type": "single",
+   "stem": "A currency conversion calculation item must show each currency's own format, and fall back to the measure's format when several currencies are in context. Which expression goes in its format string expression?",
+   "options": [
+    {
+     "id": "a",
+     "text": "MAX(DimCurrency[FormatString]) & SELECTEDMEASUREFORMATSTRING()"
+    },
+    {
+     "id": "b",
+     "text": "SELECTEDVALUE(DimCurrency[FormatString], SELECTEDMEASUREFORMATSTRING())"
+    },
+    {
+     "id": "c",
+     "text": "FORMAT(SELECTEDMEASURE(), SELECTEDVALUE(DimCurrency[FormatString], \"Currency\"))"
+    },
+    {
+     "id": "d",
+     "text": "IF(HASONEVALUE(DimCurrency[CurrencyName]), SELECTEDMEASURENAME(), \"#,0.00\")"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "SELECTEDVALUE returns the single currency's format string, and SELECTEDMEASUREFORMATSTRING() is the fallback for several currencies. (c) turns the value into text instead of setting a format string. (a) glues two format strings together, which isn't a valid format string. (d) returns a measure name, not a format.",
+   "source": "https://learn.microsoft.com/analysis-services/tabular-models/calculation-groups",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.5-q4",
+   "type": "single",
+   "stem": "Report readers want a slicer that switches one chart between Sales, Margin and Units without bookmarks. What do you add?",
+   "options": [
+    {
+     "id": "a",
+     "text": "A perspective for each measure, switched with bookmarks"
+    },
+    {
+     "id": "b",
+     "text": "A calculation group with one item for each of the three measures"
+    },
+    {
+     "id": "c",
+     "text": "A field parameter with the three measures"
+    },
+    {
+     "id": "d",
+     "text": "A what-if parameter placed on the chart's value field"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "Field parameters let readers change the measures or dimensions a visual uses. A calculation group (b) modifies the measure in context but doesn't swap which measure a visual shows by itself. A what-if parameter (d) supplies a single numeric value; it can't stand in for a measure on a visual. Perspectives (a) hide fields from authors; they don't change visuals.",
+   "source": "https://learn.microsoft.com/power-bi/create-reports/power-bi-field-parameters",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.5-q5",
+   "type": "yesno",
+   "stem": "After a calculation group is added to a model, which statements are true?",
+   "explanation": "With a calculation group in the model, reports treat all measures as the variant data type, which can break a dynamic format string that reuses a measure (wrap it in FORMAT(..., \"\")). A calculation group applies only when one of its items is in filter context. A measure's own dynamic format string has lower precedence than any calculation group's.",
+   "source": "https://learn.microsoft.com/analysis-services/tabular-models/calculation-groups",
+   "parts": [
+    {
+     "text": "Measures are returned to reports with the variant data type."
+    },
+    {
+     "text": "A calculation group applies even when two of its items are selected together."
+    },
+    {
+     "text": "A measure's own dynamic format string wins over a calculation group's format string."
+    }
+   ],
+   "answer": [
+    "yes",
+    "no",
+    "no"
+   ],
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.5-q6",
+   "type": "single",
+   "stem": "How is a field parameter stored in the semantic model?",
+   "options": [
+    {
+     "id": "a",
+     "text": "As a report-level setting outside the model"
+    },
+    {
+     "id": "b",
+     "text": "As a calculation group"
+    },
+    {
+     "id": "c",
+     "text": "As a calculated table whose rows reference fields with NAMEOF"
+    },
+    {
+     "id": "d",
+     "text": "As a what-if parameter with a GENERATESERIES table"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "Creating a field parameter adds a calculated table; each row names a field with NAMEOF, plus display text and order. (b) calculation groups apply logic to measures, which is a different feature. (d) describes numeric what-if parameters. (a) is wrong: the table is part of the model and other reports can use it.",
+   "source": "https://learn.microsoft.com/power-bi/create-reports/power-bi-field-parameters",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.5-q7",
+   "type": "single",
+   "stem": "Why use a dynamic format string on a measure instead of wrapping the measure in FORMAT()?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Dynamic format strings are evaluated once at refresh, so visuals render without extra work"
+    },
+    {
+     "id": "b",
+     "text": "FORMAT() can't use currency symbols"
+    },
+    {
+     "id": "c",
+     "text": "FORMAT() runs only in calculated columns"
+    },
+    {
+     "id": "d",
+     "text": "The measure stays numeric, so it still sorts and charts as a number"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "A dynamic format string changes only how the value is displayed; FORMAT() returns text, which breaks charts and numeric sorting. (c) is wrong: FORMAT works in measures. (a) is wrong: the format string expression is evaluated in each filter context at query time. (b) is wrong: FORMAT supports currency formats.",
+   "source": "https://learn.microsoft.com/power-bi/create-reports/desktop-dynamic-format-strings",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.5-q8",
+   "type": "single",
+   "stem": "A Year-to-date calculation item must leave a [Margin %] measure unchanged. Which function inside the calculation item tests for that measure?",
+   "options": [
+    {
+     "id": "a",
+     "text": "ISSELECTEDMEASURE([Margin %])"
+    },
+    {
+     "id": "b",
+     "text": "HASONEVALUE([Margin %])"
+    },
+    {
+     "id": "c",
+     "text": "SELECTEDVALUE('Time Intelligence'[Name])"
+    },
+    {
+     "id": "d",
+     "text": "SELECTEDMEASUREFORMATSTRING()"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "ISSELECTEDMEASURE returns TRUE when the measure in context is one of those listed, so the item can return SELECTEDMEASURE() unchanged for it. (d) returns the format string, not which measure is active. (b) works on columns, not measures. (c) returns the selected calculation item, not the measure.",
+   "source": "https://learn.microsoft.com/analysis-services/tabular-models/calculation-groups",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.5-q9",
+   "type": "single",
+   "stem": "Where can a modeler create calculation groups for a Power BI semantic model?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Only in Power Query Editor"
+    },
+    {
+     "id": "b",
+     "text": "In Desktop's Model view, or with a tool such as Tabular Editor"
+    },
+    {
+     "id": "c",
+     "text": "Only by editing the report's visual JSON"
+    },
+    {
+     "id": "d",
+     "text": "Only in a Fabric notebook that writes the model definition with semantic link"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "Calculation groups can be authored in Desktop's Model view and with tools that edit the model's metadata, such as Tabular Editor. (a) Power Query shapes data, not model calculations. (c) report JSON holds visuals, not model objects. (d) is wrong: no notebook is required.",
+   "source": "https://learn.microsoft.com/power-bi/transform-model/calculation-groups",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.5-q10",
+   "type": "single",
+   "stem": "Which calculation item expression returns the prior year's value of whatever measure it is applied to?",
+   "options": [
+    {
+     "id": "a",
+     "text": "CALCULATE([Sales], SAMEPERIODLASTYEAR('Date'[Date]))"
+    },
+    {
+     "id": "b",
+     "text": "CALCULATE(SELECTEDMEASURE(), SAMEPERIODLASTYEAR('Date'[Date]))"
+    },
+    {
+     "id": "c",
+     "text": "SELECTEDMEASURE() - 1"
+    },
+    {
+     "id": "d",
+     "text": "CALCULATE(SAMEPERIODLASTYEAR(SELECTEDMEASURE()), ALL('Date'))"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "SELECTEDMEASURE() stands for the measure in context, and CALCULATE shifts the dates a year back. (a) always returns Sales, whatever the measure. (c) subtracts one from the value. (d) is invalid: SAMEPERIODLASTYEAR takes dates, not a measure.",
+   "source": "https://learn.microsoft.com/analysis-services/tabular-models/calculation-groups",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.5-q11",
+   "type": "single",
+   "stem": "Calculation items must show as Current, MTD, QTD, YTD in a slicer instead of alphabetically. What do you set?",
+   "options": [
+    {
+     "id": "a",
+     "text": "A sort by column on the measure"
+    },
+    {
+     "id": "b",
+     "text": "Display folders for each item"
+    },
+    {
+     "id": "c",
+     "text": "Each calculation item's Ordinal"
+    },
+    {
+     "id": "d",
+     "text": "The calculation group's Precedence"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "The Ordinal property orders calculation items. (a) applies to columns, not calculation items. (b) groups fields in the field list. (d) decides which calculation group applies first when several are active.",
+   "source": "https://learn.microsoft.com/power-bi/transform-model/calculation-groups",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.5-q12",
+   "type": "single",
+   "stem": "In a calculation item's format string expression, which function returns the format string of the measure the item is applied to?",
+   "options": [
+    {
+     "id": "a",
+     "text": "SELECTEDMEASURENAME"
+    },
+    {
+     "id": "b",
+     "text": "FORMAT"
+    },
+    {
+     "id": "c",
+     "text": "ISSELECTEDMEASURE"
+    },
+    {
+     "id": "d",
+     "text": "SELECTEDMEASUREFORMATSTRING"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "SELECTEDMEASUREFORMATSTRING returns the current measure's format string, so an item can keep or adapt it. (a) returns the measure's name. (b) turns a value into text. (c) tests which measure is in context.",
+   "source": "https://learn.microsoft.com/analysis-services/tabular-models/calculation-groups",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.5-q13",
+   "type": "single",
+   "stem": "A measure should show values over a million as $1.2M and smaller ones as $950K, and stay a number for charts. What do you use?",
+   "options": [
+    {
+     "id": "a",
+     "text": "A dynamic format string on the measure, with a DAX expression that returns the format"
+    },
+    {
+     "id": "b",
+     "text": "FORMAT() inside the measure"
+    },
+    {
+     "id": "c",
+     "text": "A calculated column that stores each value's formatted text, such as $1.2M, refreshed with the model every night"
+    },
+    {
+     "id": "d",
+     "text": "A field parameter"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "A dynamic format string changes how the number is shown while the measure stays numeric. (b) and (c) return text, which charts can't plot as numbers. (d) switches fields; it doesn't format values.",
+   "source": "https://learn.microsoft.com/power-bi/create-reports/desktop-dynamic-format-strings",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.5-q14",
+   "type": "single",
+   "stem": "Where in Power BI Desktop do you create a field parameter?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Transform data > Manage parameters"
+    },
+    {
+     "id": "b",
+     "text": "Modeling > New parameter > Fields"
+    },
+    {
+     "id": "c",
+     "text": "Model view > New calculation group"
+    },
+    {
+     "id": "d",
+     "text": "Format visual > Field formatting"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "Field parameters are created from the New parameter menu with Fields. (a) makes Power Query parameters. (c) makes calculation groups. (d) only formats fields already on a visual.",
+   "source": "https://learn.microsoft.com/power-bi/create-reports/power-bi-field-parameters",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.5-q15",
+   "type": "single",
+   "stem": "Which creates the field parameter's table when you finish the Fields dialog?",
+   "options": [
+    {
+     "id": "a",
+     "text": "A Power Query query that lists the chosen fields, loaded as a hidden table and refreshed with the rest of the model"
+    },
+    {
+     "id": "b",
+     "text": "A hidden calculation group"
+    },
+    {
+     "id": "c",
+     "text": "A table defined in DAX, with a row per field that references it with NAMEOF"
+    },
+    {
+     "id": "d",
+     "text": "A JSON file stored next to the report"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "The field parameter is a table defined by a DAX expression: each row holds a field's display name, a NAMEOF reference to it and its order. (a) is wrong: nothing is loaded through Power Query. (b) is wrong: it isn't a calculation group. (d) is wrong: it lives in the model.",
+   "source": "https://learn.microsoft.com/power-bi/create-reports/power-bi-field-parameters",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.5-q16",
+   "type": "yesno",
+   "stem": "For each statement about dynamic format strings on measures, choose Yes if it is true.",
+   "explanation": "A dynamic format string changes only how the value is displayed, so the measure stays numeric; its expression returns the format as text. Measures can have their own dynamic format strings without any calculation group.",
+   "source": "https://learn.microsoft.com/power-bi/create-reports/desktop-dynamic-format-strings",
+   "parts": [
+    {
+     "text": "The measure keeps a numeric data type."
+    },
+    {
+     "text": "The format string expression is a DAX expression that returns text."
+    },
+    {
+     "text": "A measure needs a calculation group before it can have a dynamic format string."
+    }
+   ],
+   "answer": [
+    "yes",
+    "yes",
+    "no"
+   ],
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.5-q17",
+   "type": "matching",
+   "stem": "Match each requirement to the feature that meets it.",
+   "explanation": "A field parameter lets readers switch fields or measures. A calculation group applies one calculation to any measure. A bookmark saves a page state. A dynamic format string changes a measure's display format.",
+   "source": "https://learn.microsoft.com/power-bi/create-reports/power-bi-field-parameters",
+   "options": [
+    {
+     "id": "a",
+     "text": "Calculation group"
+    },
+    {
+     "id": "b",
+     "text": "Dynamic format string"
+    },
+    {
+     "id": "c",
+     "text": "Field parameter"
+    },
+    {
+     "id": "d",
+     "text": "Bookmark"
+    }
+   ],
+   "parts": [
+    {
+     "text": "Let readers choose which measure a chart shows"
+    },
+    {
+     "text": "Apply year-to-date to any measure without one measure per base measure"
+    },
+    {
+     "text": "Return to a saved slicer state with a button"
+    },
+    {
+     "text": "Show the selected currency's symbol on a sales measure"
+    }
+   ],
+   "answer": [
+    "c",
+    "a",
+    "d",
+    "b"
+   ],
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.5-q18",
+   "type": "single",
+   "stem": "A calculation group's column is in a slicer and nothing is selected. What do measures return?",
+   "options": [
+    {
+     "id": "a",
+     "text": "BLANK"
+    },
+    {
+     "id": "b",
+     "text": "Their normal values, because no calculation item applies"
+    },
+    {
+     "id": "c",
+     "text": "The first calculation item's result"
+    },
+    {
+     "id": "d",
+     "text": "An error until one item is selected"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "A calculation item only applies when it is in filter context; with none selected, measures are evaluated unchanged. (a), (c) and (d) aren't how calculation groups behave.",
+   "source": "https://learn.microsoft.com/analysis-services/tabular-models/calculation-groups",
+   "version": 1,
+   "status": "draft"
+  }
+ ]
+}

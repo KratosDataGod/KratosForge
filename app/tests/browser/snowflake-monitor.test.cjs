@@ -217,6 +217,20 @@ test("with Preview hidden, Monitor > Snowflake shows only your queries", { skip 
   await page().evaluate(() => { PREVIEW_FEATURES.sfMonitor = window.__sfMon; });
 });
 
+test("with no Snowflake connection, every view keeps the tabs and says Not set up", { skip }, async () => {
+  await page().evaluate(() => { window.__sfConns = sfConnections; sfConnections = async () => []; });
+  try {
+    for (const label of ["Tasks", "Queries", "Dynamic tables"]) {
+      await openView(label);
+      await page().locator(".sf-monitor .sf-none").waitFor();
+      assert.deepStrictEqual(await page().locator(".sf-mon-tabs [role=tab]").allTextContents(), ["Queries", "Tasks", "Dynamic tables", "Loads"], label);
+      assert.match(await page().locator(".sf-monitor .sf-none").textContent(), /Not set up/);
+    }
+  } finally {
+    await page().evaluate(() => { sfConnections = window.__sfConns; sfState.monitor.view = "queries"; });
+  }
+});
+
 test("no page errors", { skip }, () => {
   assert.deepStrictEqual(app.errors, []);
 });

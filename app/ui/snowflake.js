@@ -342,7 +342,8 @@ function snowflakeHistoryPanel() {
 async function sfHistoryLoad(box) {
   const conns = await sfConnections(true);
   if (state.view !== "monitor" || monitorPage.panel !== "snowflake") return;
-  if (!conns.length) { (box.isConnected ? box : document.querySelector(".sf-monitor") || box).replaceChildren(sfNoConnection()); return; }
+  // With no connection, each Snowflake view says so under the same tabs, so the tabs don't come and go.
+  if (!conns.length) { (box.isConnected ? box : sfMonBox() || box).replaceChildren(sfNoConnection()); return; }
   if (conns.length > 1) {
     monitorSlots.views?.replaceChildren(h("select", { class: "group-select", "aria-label": "Snowflake connection",
       onchange: (e) => { sfUse(e.target.value); sfMonForget(); render(); } },

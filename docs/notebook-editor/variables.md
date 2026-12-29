@@ -36,4 +36,4 @@ reopen with the new values when you open them again.
 
 Clicking a variable's row still adds a cell that displays it.
 
-When the debugging Preview features are on, the same table is the pane's **Now** tab, beside watches and history.
+Unless your organization's policy turns the debugging features off, the same table is the pane's **Now** tab, beside watches and history.

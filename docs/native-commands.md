@@ -55,7 +55,7 @@ command isn't verified yet keeps its KratosForge name. The tab also starts with 
 first, then KratosForge's own and the ones that need a connection. Choosing a grayed-out command says
 why, with a link to the platform's page.
 
-It shows while **Settings > Preview features** is on.
+It is on unless your organization turns preview features off by policy.
 
 ## Scorecard
 

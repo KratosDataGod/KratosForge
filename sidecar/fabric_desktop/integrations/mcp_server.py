@@ -148,7 +148,7 @@ class _Server(Server[Any]):
 def _tool(cap: Capability, status: str) -> types.Tool:
     return types.Tool(
         name=cap.id, title=cap.title,
-        description=cap.description + (" (Preview: not yet tried on a live Fabric tenant.)" if status == "preview" else ""),
+        description=cap.description + (" (Not yet tried on a live Fabric tenant.)" if status == "preview" else ""),
         input_schema=cap.input_schema, output_schema=cap.output_schema,
         annotations=types.ToolAnnotations(
             title=cap.title, read_only_hint=cap.read_only, destructive_hint=cap.destructive,

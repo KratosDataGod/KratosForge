@@ -1,0 +1,52 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E63",
+  "version": 1,
+  "status": "draft",
+  "title": "NULLs in aggregates, joins and comparisons",
+  "objectives": [
+    "2.2.7"
+  ],
+  "objective_text": "Write a regional customer summary that handles NULLs correctly in counts, averages, comparisons and grouping: count only real emails, average only given ratings, count customers not in Gold including those with no tier, and label a missing region.",
+  "scenario": "The customer summary disagrees with the CRM. Some customers have no email, no rating, no tier or no region, and each of those NULLs is handled differently by SQL.",
+  "prerequisites": [],
+  "minutes": 20,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "duckdb_lab",
+  "engine_label": "DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "starter.sql",
+  "verifies": [
+    "Your SQL ran on this PC with DuckDB; the summary's counts, average and comparison treat NULLs correctly."
+  ],
+  "does_not_verify": [
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ. T-SQL has no FILTER clause; use SUM(CASE WHEN ... THEN 1 ELSE 0 END).",
+    "Blank versus NULL in a Power BI model, where DAX treats BLANK differently."
+  ],
+  "datasets": [],
+  "expected": {
+    "result": "The summary by region."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "ordered": true,
+      "pass": "Every count and average handles NULLs correctly.",
+      "fail": "Check East: 3 customers, 2 with email, an average rating of 4, and 2 not in Gold (one has no tier)."
+    }
+  ],
+  "hints": [
+    "count(email) counts customers who have one; count(*) counts every row.",
+    "avg(rating) already skips missing ratings.",
+    "tier <> 'Gold' is unknown when tier is NULL; use tier IS DISTINCT FROM 'Gold'."
+  ],
+  "explanation": "Each NULL rule shows up once. count(email) gives East 2, not 3. avg(rating) averages the two ratings East has, 4; treating the missing one as 0 says 2.67. Customer 2 has no tier, so tier <> 'Gold' is unknown and drops them, while IS DISTINCT FROM counts them as not Gold. COALESCE names the NULL region group.",
+  "remediation": [
+    "https://learn.microsoft.com/power-query/data-profiling-tools",
+    "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area"
+  ],
+  "reset": "Reset restores customers.",
+  "parity": null
+}

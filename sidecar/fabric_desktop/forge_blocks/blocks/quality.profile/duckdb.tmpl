@@ -1,0 +1,33 @@
+import duckdb
+
+source = duckdb.sql({% pystr %}SELECT * FROM {{source|sql_ident}}{% endpystr %})
+existing = source.columns
+picked = {{columns|py}} or list(existing)
+for name in picked:
+    if name not in existing:
+        raise ValueError(f"Column {name!r} isn't in the data. Pick a column it has.")
+
+
+def ident(name):
+    """A column name as a quoted SQL identifier."""
+    return '"' + name.replace('"', '""') + '"'
+
+
+def text(value):
+    """A name as a quoted SQL text literal."""
+    return "'" + value.replace("'", "''") + "'"
+
+
+kinds = {n: str(k) for n, k in zip(source.columns, source.types)}
+NUMBERS = {"TINYINT", "SMALLINT", "INTEGER", "BIGINT", "HUGEINT", "UTINYINT", "USMALLINT", "UINTEGER", "UBIGINT", "FLOAT", "DOUBLE"}
+selects = []
+for name in picked:
+    c = ident(name)
+    numeric = kinds[name] in NUMBERS or kinds[name].startswith("DECIMAL")
+    stats = (f"CAST(min({c}) AS DOUBLE), CAST(max({c}) AS DOUBLE), CAST(avg({c}) AS DOUBLE)" if numeric
+             else "CAST(NULL AS DOUBLE), CAST(NULL AS DOUBLE), CAST(NULL AS DOUBLE)")
+    selects.append(f"SELECT {text(name)}, count(*), count(*) - count({c}), "
+                   f"CASE WHEN count(*) > 0 THEN round(CAST(100.0 * (count(*) - count({c})) / count(*) AS DOUBLE), 4) END, "
+                   f"count(DISTINCT {c}), {stats} FROM source")
+{{output_name|py_ident}} = duckdb.sql(
+    'SELECT * FROM (' + " UNION ALL ".join(selects) + ') AS p("column", "rows", "missing", "missing_pct", "distinct", "min", "max", "mean")')

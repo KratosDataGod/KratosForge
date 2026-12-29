@@ -1,0 +1,88 @@
+{
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "stem": "Which engine scans the compressed column data and can use several threads?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The formula engine"
+        },
+        {
+          "id": "b",
+          "text": "Power Query"
+        },
+        {
+          "id": "c",
+          "text": "The storage engine"
+        },
+        {
+          "id": "d",
+          "text": "The report's visual layer"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The storage engine does the scans and aggregations; the formula engine is single-threaded and works on its results.",
+      "source": "https://learn.microsoft.com/power-bi/create-reports/desktop-performance-analyzer"
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "stem": "A trace shows `CallbackDataID` inside an xmSQL query. What does it mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The query was answered from cache"
+        },
+        {
+          "id": "b",
+          "text": "The storage engine called back to the formula engine row by row for an expression it couldn't evaluate itself"
+        },
+        {
+          "id": "c",
+          "text": "The model has a relationship error"
+        },
+        {
+          "id": "d",
+          "text": "The query ran in DirectQuery mode"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Callbacks are a common cause of slow storage engine queries and a sign the expression could be simplified.",
+      "source": "https://learn.microsoft.com/dax/best-practices/dax-avoid-avoid-filter-as-filter-argument"
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "stem": "What do both columns of Query 1 return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1,090 and 605"
+        },
+        {
+          "id": "b",
+          "text": "605 and 605"
+        },
+        {
+          "id": "c",
+          "text": "2,635 and 1,090"
+        },
+        {
+          "id": "d",
+          "text": "1,090 and 1,090"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Both add Qty * UnitPrice over every Bags row in all years, 1,090. The rewrite filters a column instead of iterating Sales.",
+      "source": "https://learn.microsoft.com/dax/calculate-function-dax"
+    }
+  ]
+}

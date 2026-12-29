@@ -1,0 +1,15 @@
+DEFINE
+    MEASURE Sales[Bonus] =
+        VAR ProductSales = [Sales Amount]
+        RETURN SUMX ( VALUES ( 'Product'[Product] ), IF ( ProductSales > 300, ProductSales * 0.1 ) )
+    MEASURE Sales[Bonus (VAR outside)] =
+        VAR ProductSales = [Sales Amount]
+        RETURN
+            SUMX ( VALUES ( 'Product'[Product] ), IF ( ProductSales > 300, ProductSales * 0.1 ) )
+EVALUATE
+SUMMARIZECOLUMNS (
+    ROLLUPADDISSUBTOTAL ( 'Product'[Product], "Is total" ),
+    TREATAS ( { 2025 }, 'Date'[Year] ),
+    "Sales", [Sales Amount], "Bonus", [Bonus], "VAR outside", [Bonus (VAR outside)]
+)
+ORDER BY [Is total], 'Product'[Product]

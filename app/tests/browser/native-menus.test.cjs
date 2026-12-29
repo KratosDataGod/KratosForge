@@ -125,13 +125,14 @@ test("inventory text goes in as text, never as markup", { skip }, async () => {
   await page().evaluate(() => { nativeState.data = null; nativeState.open = null; });
 });
 
-test("Preview off hides the platform menu", { skip }, async () => {
-  await page().evaluate(() => { state.settings.show_preview.value = false; });
+test("preview features turned off by policy hide the platform menu", { skip }, async () => {
+  // Only a policy turns preview features off now (WR-1375).
+  await page().evaluate(() => { state.settings.show_preview = { value: false, source: "policy" }; });
   await createIn("kratosforge");
   await page().evaluate(() => { state.settings.ui_skin.value = "fabric"; applySkin(); go("create"); });
   await page().waitForSelector("text=Data engineering");
   assert.strictEqual(await page().$(".native-menu"), null);
-  await page().evaluate(() => { state.settings.show_preview.value = true; });
+  await page().evaluate(() => { state.settings.show_preview = { value: true }; });
 });
 
 test("the menu has no accessibility findings", { skip: skip || (!axeSource && "axe-core is not installed") }, async () => {

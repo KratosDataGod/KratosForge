@@ -49,7 +49,7 @@ from this inventory.
   that it isn't in KratosForge yet, with a link to the platform's own page about it. Press Esc to close.
 - A command only KratosForge has carries the wolf-and-forge mark.
 
-It shows while preview features are shown (Settings > Preview features), which is the default.
+It is on unless your organization turns preview features off by policy.
 
 ## Scorecard
 

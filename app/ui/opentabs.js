@@ -30,6 +30,17 @@ function openTabKept(t) {
 // them or on a Databricks or Snowflake warehouse. Notebooks and SQL on files on this PC are this PC's.
 const openTabAccounts = (t) => t.kind === "workspace" || t.kind === "lakehouse" || (t.kind === "query" && t.data?.kind !== "local");
 
+// Settings > Appearance > Layout: on this PC only, so turning it off needs no engine call.
+function openTabsSettingRow() {
+  return settingRow("Open items as tabs",
+    "A tab under the top bar for each workspace, lakehouse, notebook or SQL page you open, as in Fabric. When it's off, the rail lists open items instead.",
+    h("label", { class: "switch" }, h("input", { type: "checkbox", checked: openTabsSettingOn() ? true : null, "aria-label": "Open items as tabs",
+      onchange: (e) => {
+        try { localStorage.setItem(OPEN_TABS_OFF, e.target.checked ? "0" : "1"); } catch { /* kept for this start */ }
+        render();
+      } }), h("span", {}, openTabsSettingOn() ? "On" : "Off")));
+}
+
 function openTabsList() {
   if (!openTabs.list) {
     let kept = [];

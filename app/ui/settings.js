@@ -860,6 +860,7 @@ function motionSettingsCard(s, locked) {
     h("h3", {}, "Layout"),
     h("p", { class: "muted-text small" }, "How much every page shows. Nothing is removed: what you tuck away is one click from where it was."),
     Object.keys(LAYOUT_CHOICES).filter((key) => key !== "ui_color_mode").map(choice),
+    preview("openTabs", openTabsSettingRow()),  // opentabs.js
     h("h3", {}, "Living Experience"),
     h("p", { class: "muted-text small" }, "Quiet while you work, epic when you achieve. Effects only follow real work as it finishes; they never delay a run, take focus or cover your code. ",
       reduced ? h("b", {}, "Still now: Windows asks apps to reduce motion. ") : null, learnMore("motion-and-effects")),
@@ -1058,15 +1059,6 @@ async function renderSettings() {
   const display = s.motion_level ? motionSettingsCard(s, locked) : null;
   const editor = s.editor_word_wrap ? editorSettingsCard(s, locked) : null;  // editorprefs.js
 
-  // Open items as tabs (opentabs.js): on this PC only, so turning it off needs no engine call.
-  const windowCard = preview("openTabs", h("section", { class: "card pad" }, h("h2", {}, "Window"),
-    settingRow("Open items as tabs",
-      "A tab under the top bar for each workspace, lakehouse, notebook or SQL page you open, as in Fabric. When it's off, the rail lists open items instead.",
-      h("label", { class: "switch" }, h("input", { type: "checkbox", checked: openTabsSettingOn() ? true : null,
-        onchange: (e) => {
-          try { localStorage.setItem(OPEN_TABS_OFF, e.target.checked ? "0" : "1"); } catch { /* kept for this start */ }
-          render();
-        } }), h("span", {}, openTabsSettingOn() ? "On" : "Off")))));
   // Nothing is in Preview (WR-1375), so there is no switch here. Only the organization's policy can still
   // turn off the features that were (features.js PREVIEW_FEATURES); this says so when it does.
   const previews = previewShown() ? null : h("section", { class: "card pad" }, h("h2", {}, "Turned off by your organization"),
@@ -1145,7 +1137,7 @@ async function renderSettings() {
   if (state.view !== "settings") return;
   setView(settingsPageView(pageIntro("How KratosForge signs in, updates and talks to you. ", learnMore("settings")),
     tabs, tab === "integrations" ? integrations : tab === "connections" ? connections : tab === "environment" ? environment
-      : tab === "parity" ? parity : tab === "companion" ? companionBox : [account, updates, display, editor, windowCard, previews, usage, platform, notify, about, advanced].filter(Boolean)));
+      : tab === "parity" ? parity : tab === "companion" ? companionBox : [account, updates, display, editor, previews, usage, platform, notify, about, advanced].filter(Boolean)));
   if (tab === "integrations") {
     renderIntegrationsTab(integrations);
     return;

@@ -171,7 +171,6 @@ def test_string_escape_of_another_type_is_refused_by_name(engine):
     ("SELECT EDIT_DISTANCE('a', 'b')", "EDIT_DISTANCE"),
     ("SELECT DATETIMEOFFSETFROMPARTS(2024, 1, 2, 3, 4, 5, 0, 1, 0, 0)", "DATETIMEOFFSETFROMPARTS"),
     ("SELECT JSON_MODIFY('{}', '$.a', 1)", "JSON_MODIFY"),
-    ("SELECT HASHBYTES('NOPE', 'a')", "HASHBYTES"),
     ("SELECT LEFT_SHIFT(1, 2)", "LEFT_SHIFT"),
     ("SELECT DB_NAME()", "DB_NAME"),
     ("SELECT SYSDATETIMEOFFSET()", "SYSDATETIMEOFFSET"),

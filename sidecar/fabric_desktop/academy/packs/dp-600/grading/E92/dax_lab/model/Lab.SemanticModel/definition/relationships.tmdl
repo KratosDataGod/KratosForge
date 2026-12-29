@@ -1,0 +1,24 @@
+relationship r-sales-orderdate
+	fromColumn: Sales.OrderDate
+	toColumn: Date.Date
+
+relationship r-sales-shipdate
+	isActive: false
+	fromColumn: Sales.ShipDate
+	toColumn: Date.Date
+
+relationship r-sales-product
+	fromColumn: Sales.ProductKey
+	toColumn: Product.ProductKey
+
+relationship r-sales-region
+	fromColumn: Sales.Region
+	toColumn: Region.Region
+
+relationship r-inventory-date
+	fromColumn: Inventory.SnapshotDate
+	toColumn: Date.Date
+
+relationship r-inventory-product
+	fromColumn: Inventory.ProductKey
+	toColumn: Product.ProductKey

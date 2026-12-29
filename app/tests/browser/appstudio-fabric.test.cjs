@@ -171,7 +171,7 @@ test("no Deploy button for a workspace other than the test one, even after its d
   await page().locator("button", { hasText: "Run dry run" }).click();
   await page().locator("text=Dry run for eagle. Nothing was deployed.").waitFor();
   assert.strictEqual(await page().locator("button", { hasText: /^Deploy to/ }).count(), 0);
-  await page().locator("text=In this Preview, App Studio deploys only to kf_tenant_test.").waitFor();
+  await page().locator("text=App Studio deploys only to kf_tenant_test.").waitFor();
   assert.deepStrictEqual(app.errors, []);
 });
 

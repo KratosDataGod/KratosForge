@@ -1,0 +1,88 @@
+{
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "stem": "What does Rank return for Headlamp in Query 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4"
+        },
+        {
+          "id": "b",
+          "text": "5"
+        },
+        {
+          "id": "c",
+          "text": "3"
+        },
+        {
+          "id": "d",
+          "text": "1"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Fleece and Day Pack tie at 285 and share rank 3; with SKIP the next rank is 5.",
+      "source": "https://learn.microsoft.com/dax/rankx-function-dax"
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "stem": "What does Dense return for Headlamp in Query 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "2"
+        },
+        {
+          "id": "d",
+          "text": "4"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "DENSE doesn't skip after a tie: 1, 2, 3, 3, then 4.",
+      "source": "https://learn.microsoft.com/dax/rankx-function-dax"
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "stem": "A slicer selects only Bags (Trail Pack and Day Pack). With `RANKX(ALL('Product'[Product]), ...)`, what is Day Pack's rank?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "1"
+        },
+        {
+          "id": "d",
+          "text": "(blank)"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "ALL ignores the slicer, so Day Pack still ranks against all five products. ALLSELECTED would rank it 2 of 2.",
+      "source": "https://learn.microsoft.com/dax/allselected-function-dax"
+    }
+  ]
+}

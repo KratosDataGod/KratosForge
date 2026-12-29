@@ -325,7 +325,7 @@ test("a run's results say whether each table's lineage event reached the catalog
   await page().locator(".page-head").getByRole("button", { name: "Run all" }).click();
   const rows = dialog().locator(".result-row");
   await rows.nth(2).waitFor();
-  assert.match(await rows.nth(0).textContent(), /bronze\.customers.*5 rows written.*Lineage sent \(Preview\)/);
+  assert.match(await rows.nth(0).textContent(), /bronze\.customers.*5 rows written.*Lineage sent/);
   assert.strictEqual(await rows.nth(0).locator(".pill-s.info").getAttribute("title"), "Lineage event sent to lineage.example.");
   assert.match(await rows.nth(1).textContent(), /Lineage not sent/);
   assert.match(await rows.nth(1).locator(".pill-s.wrn").getAttribute("title"), /couldn't be reached/);

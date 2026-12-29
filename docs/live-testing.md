@@ -22,7 +22,7 @@ fabric-desktop live-test --workspace <workspace id> --dry-run   # lists what it 
 fabric-desktop live-test --workspace <workspace id>             # asks "Run it?", then runs
 ```
 
-Add `--yes` to skip the question (for a scheduled run), `--out <folder>` to choose where results go (default `live-test-results`), and `--agent-config <agent.toml>` to sign in as the [headless agent's](agent.md) service principal or managed identity instead of as you.
+Add `--yes` to skip the question (for a scheduled run). A `--yes` run with no terminal to answer in (a CI runner, a remote session) never opens a sign-in window, since nobody is there to finish one: sign in to KratosForge on that PC first, or a check that needs a token fails at once and says so. Add `--out <folder>` to choose where results go (default `live-test-results`), and `--agent-config <agent.toml>` to sign in as the [headless agent's](agent.md) service principal or managed identity instead of as you.
 
 The exit code is 0 when every check passed, 1 when one failed, and 2 when the workspace was refused or the run wasn't started.
 

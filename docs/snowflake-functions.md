@@ -22,9 +22,9 @@ the known differences in more detail.
 
 | Status | Functions |
 | --- | ---: |
-| Runs | 414 |
+| Runs | 415 |
 | Differs | 5 |
-| Refused | 89 |
+| Refused | 88 |
 | Fails | 0 |
 | Not checked | 1 |
 | **All** | **509** |
@@ -611,4 +611,4 @@ the known differences in more detail.
 | `DESCRIBE` | Refused | `DESCRIBE TABLE t` | SHOW and DESCRIBE. These list Snowflake's own objects, in columns DuckDB's SHOW and DESCRIBE don't give. To see a table this session made, query information_schema.columns or information_schema.tables. |
 | `GRANT` | Refused | `GRANT SELECT ON TABLE t TO ROLE r` | Access control. Roles and grants exist only in Snowflake. |
 | `CREATE STAGE` | Refused | `CREATE STAGE sg` | Stage objects. A stage exists only in Snowflake. |
-| `CREATE SEQUENCE` | Refused | `CREATE SEQUENCE sq` | Sequence objects. A sequence exists only in Snowflake. |
+| `CREATE SEQUENCE` | Runs |  | 1 value check |

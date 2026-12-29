@@ -122,7 +122,7 @@ test("a run on this PC isn't blocked, and says when Fabric Spark may differ", { 
   await setDoc(sql);
   await checked(sql);
   assert.match(await panel(), /Regular expressions differ on this PC/);
-  await page().getByRole("button", { name: "Run" }).click();
+  await page().getByRole("button", { name: "Run", exact: true }).click();
   await page().waitForFunction(() => document.querySelector(".sql-local-note"));
   assert.strictEqual(runs.at(-1).query, sql);
   const note = await page().locator(".sql-local-note").textContent();

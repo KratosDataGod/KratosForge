@@ -1,0 +1,51 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "knowledge_only",
+  "adapter": "quiz",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "mode": "guided",
+  "engine_label": "Knowledge check: you predict DAX results; nothing runs on this PC",
+  "prerequisites": [],
+  "id": "E89",
+  "title": "Inactive relationship and USERELATIONSHIP for ship date",
+  "objectives": [
+    "3.1.3"
+  ],
+  "objective_text": "Use USERELATIONSHIP to report on an inactive relationship and predict how the results differ from the active one.",
+  "scenario": "Harbor Outfitters' warehouse team counts sales in the month an order ships, finance in the month it's ordered. The model has one Date table with an active relationship on OrderDate and an inactive one on ShipDate.",
+  "minutes": 25,
+  "verifies": [
+    "KNOWLEDGE ONLY: you can predict results over an inactive relationship turned on with USERELATIONSHIP."
+  ],
+  "does_not_verify": [
+    "That your own DAX runs and returns these rows: nothing runs here. A graded lab in Power BI Desktop's engine (dax_lab) comes later."
+  ],
+  "expected": {
+    "description": "All 3 questions answered correctly."
+  },
+  "validation": [
+    {
+      "kind": "quiz_score",
+      "pass": "All right.",
+      "fail": "Not all right yet: work through the lesson's rows again and try again."
+    }
+  ],
+  "hints": [
+    "Read each order's ShipDate, not its OrderDate.",
+    "Which order placed in January ships in February?",
+    "What does USERELATIONSHIP need to exist first?"
+  ],
+  "explanation": "USERELATIONSHIP, as a CALCULATE modifier, makes an existing inactive relationship the one used for that calculation, so ship-date months pick up orders by when they shipped.",
+  "remediation": [
+    "https://learn.microsoft.com/dax/userelationship-function-dax",
+    "https://learn.microsoft.com/power-bi/guidance/relationships-active-inactive"
+  ],
+  "reset": "Reset clears your answers.",
+  "review_notes": [
+    "Expected values were worked out by hand from the seeded rows (WR-891 generator, private Python oracle); none was recorded from Power BI Desktop yet. dax_lab (WR-890) re-checks grading/E89/dax_lab/expected.json against the engine before the lab goes live."
+  ]
+}

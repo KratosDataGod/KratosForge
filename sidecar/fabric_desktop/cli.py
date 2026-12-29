@@ -29,6 +29,23 @@ QUIET_SIGN_IN = {"serve", "mcp", "integrations", "agent", "run-schedule", "run-n
 _identity_said = False
 
 
+def _unattended(args: argparse.Namespace) -> bool:
+    """--yes with no terminal to answer in (a CI runner, a remote session): nobody is there to finish a sign-in
+    window, and Windows sign-in waits for its window with no limit. Such a run opens none: a token it can't get
+    without one fails its step at once and says to sign in first."""
+    stdin = sys.stdin
+    return bool(getattr(args, "yes", False)) and not (stdin is not None and not stdin.closed and stdin.isatty())
+
+
+def _sign_in_options(args: argparse.Namespace, tenant: str | None) -> dict[str, Any]:
+    """The Authenticator's options for a tenant command: the organization picked in Settings, and no windows
+    for an unattended run."""
+    options: dict[str, Any] = {"tenant": tenant} if tenant else {}
+    if _unattended(args):
+        options["interactive"] = False
+    return options
+
+
 def _say_identity(credential: Any) -> None:
     """Before a command's first Fabric call, one line on stderr naming the account and tenant it uses.
     Windows sign-in can sign in with no window at all, even with an empty data folder."""
@@ -701,7 +718,7 @@ def _smoke_test(args: argparse.Namespace) -> int:
         return 0
     client_id = app_settings.value("client_id")
     tenant = app_settings.value("sign_in_tenant")
-    credential = Authenticator(client_id, **({"tenant": tenant} if tenant else {}))
+    credential = Authenticator(client_id, **_sign_in_options(args, tenant))
     fabric = FabricClient(credential.fabric_token)
 
     def live(out: Path) -> livetest.LiveTest:
@@ -737,7 +754,8 @@ def _smoke_test(args: argparse.Namespace) -> int:
     test = smoketest.SmokeTest(args.workspace, credential, fabric, Path(args.out), live_test=live,
                                run_in_fabric=args.run_in_fabric, client_id=client_id,
                                platform_test=platform if args.platform else None,
-                               warehouse_check=warehouse if args.warehouse else None)
+                               warehouse_check=warehouse if args.warehouse else None,
+                               progress=lambda line: print(line, flush=True))
     print("The smoke test will:")
     for step in test.plan():
         print(f"  - {step}")
@@ -1165,7 +1183,7 @@ def _live_test(args: argparse.Namespace) -> int:
         from . import app_settings
         from .auth import Authenticator
         tenant = app_settings.value("sign_in_tenant")
-        credential = Authenticator(app_settings.value("client_id"), **({"tenant": tenant} if tenant else {}))
+        credential = Authenticator(app_settings.value("client_id"), **_sign_in_options(args, tenant))
     fabric = FabricClient(credential.fabric_token)
     if args.cleanup:
         result = livetest.cleanup_from_ledger(Path(args.cleanup), fabric, credential)

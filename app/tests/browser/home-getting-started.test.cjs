@@ -19,10 +19,12 @@ async function home(storage = {}, notebooks = []) {
 
 const shownTitles = (p) => p.$$eval(".get-started .gs-tile b", (els) => els.filter((e) => e.offsetParent).map((e) => e.textContent));
 
-test("shows three starting points, open the first time, and the rest aren't drawn", { skip }, async () => {
+test("shows Pick a lakehouse and two starting points, open the first time, and the rest aren't drawn", { skip }, async () => {
   const p = await home();
   assert.match(await p.textContent(".get-started .fold-toggle"), /Getting started with KratosForge/);
-  assert.deepStrictEqual(await shownTitles(p), ["Bring your notebooks", "Explore OneLake", "Build medallion tables"]);
+  // Until a lakehouse is opened, Pick a lakehouse stands in for the Explore OneLake tile (WR-1181).
+  assert.ok(await p.isVisible('.get-started .gs-connect button:has-text("Pick a lakehouse")'));
+  assert.deepStrictEqual(await shownTitles(p), ["Bring your notebooks", "Build medallion tables"]);
   assert.strictEqual(await p.getAttribute(".get-started .gs-more-toggle", "aria-expanded"), "false");
   assert.ok(await p.$eval("#gs-more", (e) => e.hidden));
   for (const label of ["Data mesh", "Optimize", "Platform", "Read the user guide"]) {
@@ -57,8 +59,8 @@ test("More starting points opens the rest in place, and Fewer starting points hi
   await p.click(".get-started .gs-more-toggle");
   assert.strictEqual(await p.getAttribute(".get-started .gs-more-toggle", "aria-expanded"), "true");
   assert.match(await p.textContent(".get-started .gs-more-toggle"), /Fewer starting points/);
-  assert.deepStrictEqual(await shownTitles(p), ["Bring your notebooks", "Explore OneLake", "Build medallion tables",
-    "Data mesh", "Spend less Fabric capacity", "Set up the platform"]);
+  assert.deepStrictEqual(await shownTitles(p), ["Bring your notebooks", "Build medallion tables",
+    "Explore OneLake", "Data mesh", "Spend less Fabric capacity", "Set up the platform"]);
   assert.ok(await p.isVisible('.get-started a:has-text("Read the user guide")'));
   await p.click('.get-started button:text-is("Data mesh")');
   await p.waitForFunction(() => state.view === "metadata");
@@ -74,6 +76,9 @@ test("ticks an opened lakehouse, and each tile opens its place", { skip }, async
   await p.waitForSelector(".get-started .gs-tile.done");
   const done = await p.$$eval(".get-started .gs-tile.done b", (els) => els.map((e) => e.textContent));
   assert.deepStrictEqual(done, ["Explore OneLake"]);
+  // With a lakehouse opened, the tile is back among the three and Pick a lakehouse is gone.
+  assert.deepStrictEqual(await shownTitles(p), ["Bring your notebooks", "Explore OneLake", "Build medallion tables"]);
+  assert.strictEqual(await p.locator(".get-started .gs-connect").count(), 0);
   await p.click('.get-started .gs-tile:has-text("Explore OneLake") button');
   await p.waitForFunction(() => state.view === "onelake");
 });

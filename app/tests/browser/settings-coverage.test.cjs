@@ -283,9 +283,7 @@ test("each switch saves only its own change, and the update switches are kept on
   await page().locator(".advanced-group", { hasText: "SQL queries" }).getByRole("link", { name: "Learn more" }).click();
   assert.deepStrictEqual(await shellCalls("open_doc"), [{ page: "sql-execution.md" }]);
 
-  r = await flip("Show features in preview");
-  assert.deepStrictEqual(r.saved, [{ show_preview: !r.was }]);
-  await flip("Show features in preview");
+  assert.strictEqual(await row("Show features in preview").count(), 0, "no Preview switch any more (WR-1375)");
   assert.deepStrictEqual(app.errors, []);
 });
 

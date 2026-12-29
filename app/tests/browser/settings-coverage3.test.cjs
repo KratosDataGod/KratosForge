@@ -150,7 +150,7 @@ test("Help and about opens the user guide and the IT admins' guide; the account 
 
   await page().evaluate(() => accountMenu(document.getElementById("account")));
   const items = (await page().locator("#menu [role=menuitem]").allInnerTexts()).map((t) => t.trim());
-  assert.ok(items.includes("Profile (Preview)") && items.includes("Help and user guide") && items.includes("Sign out"), items.join(" | "));
+  assert.ok(items.includes("Profile") && items.includes("Help and user guide") && items.includes("Sign out"), items.join(" | "));
   await page().locator("#menu [role=menuitem]", { hasText: "Help and user guide" }).click();
   await page().waitForFunction(() => window.__fdShellCalls.filter((c) => c.cmd === "open_doc").length === 3);
   await page().evaluate(() => closeMenu());

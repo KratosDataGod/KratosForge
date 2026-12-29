@@ -92,8 +92,8 @@ test("Runs on lists this page's lakehouse and each platform connection with a wa
   const menu = page().locator("#menu");
   await menu.waitFor();
   const text = (await menu.locator(".info, [role=menuitem]").allTextContents()).map((t) => t.trim());
-  assert.deepStrictEqual(text, ["This PC", "Sales_LH · Fabric lakehouse, runs on this PC", "Databricks (Preview)", "Analytics · adb-dev.azuredatabricks.net",
-    "Snowflake (Preview)", "ANALYST_WH · acme-dev · ANALYST", "Add a connection in Settings > Connections"], "a connection without a warehouse isn't offered");
+  assert.deepStrictEqual(text, ["This PC", "Sales_LH · Fabric lakehouse, runs on this PC", "Databricks", "Analytics · adb-dev.azuredatabricks.net",
+    "Snowflake", "ANALYST_WH · acme-dev · ANALYST", "Add a connection in Settings > Connections"], "a connection without a warehouse isn't offered");
   await shot("1d-picker.png");
   await menu.getByRole("menuitem", { name: /ANALYST_WH/ }).click();
   await page().locator(".platform-page .sql-edit .cm-editor").waitFor();

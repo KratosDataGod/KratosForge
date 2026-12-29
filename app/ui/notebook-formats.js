@@ -174,8 +174,6 @@ function nbfImportDialog() {
       results: "The first new notebook opens. All of them are listed under Recent notebooks.",
       anchor: "fabric-and-databricks-notebook-formats-preview" })),
   [btn("Cancel", null, closeDialog, "tool outline"), go]);
-  const head = overlay.querySelector(".dialog-head");
-  head.insertBefore(previewTag(), head.lastChild);
   return overlay;
 }
 

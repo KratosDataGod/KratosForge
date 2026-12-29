@@ -58,10 +58,11 @@ async function openTab() {
   await page().getByLabel("Unity Catalog objects").waitFor();
 }
 
-test("the tab is a Preview view of Access that says it's read only", { skip }, async () => {
+test("the tab is a view of Access, with no Preview tag (WR-1375), that says it's read only", { skip }, async () => {
   await openTab();
   const seg = page().getByRole("group", { name: "Show" });
-  assert.match(await seg.innerText(), /Databricks and Snowflake\s*Preview/);
+  assert.match(await seg.innerText(), /Databricks and Snowflake/);
+  assert.doesNotMatch(await seg.innerText(), /Preview/, "no Preview tag (WR-1375)");
   assert.match(await page().locator("#view .page-head .sub").innerText(),
     /^Who holds grants on your Databricks and Snowflake objects, read with each connection\. It's read only, so change grants in Catalog Explorer or in Snowflake\.$/);
   assert.strictEqual(await page().getByLabel("Databricks connection").inputValue(), "cli:dev");

@@ -259,7 +259,7 @@ The app runs on a PC with Windows' FIPS policy turned on ("System cryptography: 
 
 ## Application control
 
-This covers AppLocker and App Control for Business (WDAC). It comes from reading the code and hasn't yet been tested on a PC with either enforced, so run it in audit mode on a pilot PC first.
+This covers AppLocker and App Control for Business (WDAC). For antivirus, EDR, Defender's ASR rules and SmartScreen, see [Antivirus, EDR and SmartScreen](antivirus-and-edr.md). It comes from reading the code and hasn't yet been tested on a PC with either enforced, so run it in audit mode on a pilot PC first.
 
 Until releases are code signed, Windows' default rules block the app on a standard user's PC:
 

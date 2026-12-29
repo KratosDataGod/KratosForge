@@ -25,7 +25,7 @@ Nothing, in most tenants. These are the things that can stop it:
 
 ### Continuous access evaluation (Preview)
 
-While Preview features are on (`show_preview`, on unless your policy turns it off), KratosForge's sign-in tells Microsoft Entra that it supports [continuous access evaluation](https://learn.microsoft.com/entra/identity/conditional-access/concept-continuous-access-evaluation). Fabric and the other Microsoft APIs it calls can then end a sign-in before its token expires, for example when an account is disabled, its sessions are revoked, or it moves to a location Conditional Access blocks. KratosForge then asks Entra for a new token with what the API asked for. If Entra wants the person to sign in again, the app opens the sign-in window, and a scheduled run or AI tool says that a person must sign in. Entra may issue longer-lived tokens to an app that supports it, since they can be ended this way. Nothing changes for IT: the policies are the same. Turning Preview features off turns it off. It is part of sign-in rather than a screen, so Settings > Preview features doesn't list it on its own.
+Unless your policy turns it off (`show_preview`), KratosForge's sign-in tells Microsoft Entra that it supports [continuous access evaluation](https://learn.microsoft.com/entra/identity/conditional-access/concept-continuous-access-evaluation). Fabric and the other Microsoft APIs it calls can then end a sign-in before its token expires, for example when an account is disabled, its sessions are revoked, or it moves to a location Conditional Access blocks. KratosForge then asks Entra for a new token with what the API asked for. If Entra wants the person to sign in again, the app opens the sign-in window, and a scheduled run or AI tool says that a person must sign in. Entra may issue longer-lived tokens to an app that supports it, since they can be ended this way. Nothing changes for IT: the policies are the same. A policy with `show_preview` false turns it off. It is part of sign-in rather than a screen, so Settings > Preview features doesn't list it on its own.
 
 ### What each feature uses
 
@@ -179,6 +179,10 @@ The agent runs with nobody signed in, so it can't use a person's sign-in. A **ma
 | Key Vault (only if the agent reads secrets, roadmap M2) | **Key Vault Secrets User** role for the identity | Reading source secrets |
 
 Schedules on a PC (Windows Task Scheduler) are different: they run as the person who set them up, with their saved sign-in, and need nothing here.
+
+### Comparing a deploy plan from your CI pipeline (Preview)
+
+[`ci check --compare-workspace`](ci.md#compare-with-the-workspace-preview) runs in your own GitHub Actions or Azure DevOps pipeline and signs in as the pipeline's identity, an app registration or user-assigned managed identity your organization owns, with a federated credential (GitHub OpenID Connect, or an Azure DevOps workload identity service connection) and no secret. KratosForge registers no app for it and stores no secret. It asks the Azure CLI for one Fabric token (`https://api.fabric.microsoft.com`), keeps it in memory for the run and only sends reads. Like the agent, the registration needs no entries on the **API permissions** page. Give the identity **Viewer** on the Test workspace for `items`, or **Contributor** for `definitions` (reading an item's definition needs it), never a role on Prod, and enable **Service principals can use Fabric APIs** for a group containing it. It runs in your pipeline, with no screen in the app.
 
 ### The T-SQL contract job (maintainers only)
 

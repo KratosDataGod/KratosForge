@@ -198,6 +198,7 @@ function renderNotebook() {
   const scroller = document.querySelector(".cells");
   const scrollTop = scroller ? scroller.scrollTop : 0;
   const busy = state.kernel === "busy";
+  const ribbonFocus = document.activeElement?.closest?.(".ribbon") ? document.activeElement : null;
   if (nbLakehouse(nb)) loadTableNames(nbLakehouse(nb));
 
   const tabs = ["home", "edit", "run", "view"].map((t) => h("button", {
@@ -205,7 +206,10 @@ function renderNotebook() {
     onclick: () => { state.ribbonTab = t; renderNotebook(); },
   }, t[0].toUpperCase() + t.slice(1)));
 
-  const runAllBtn = btn("Run all", "play", runAll, "tool primary", { disabled: busy, "data-run": true });
+  // Run all stays focusable while cells run (aria-disabled, not disabled), so focus never moves off it: a second
+  // Enter from the keyboard (a double press, key repeat) then does nothing, rather than landing on Cancel (WR-542).
+  const runAllBtn = btn("Run all", "play", () => { if (state.kernel !== "busy") runAll(); }, "tool primary",
+    { "aria-disabled": busy ? "true" : null, "data-run": true, "data-run-all": true });
   runAllBtn.querySelector("svg").classList.add("play");
   const cancelBtn = btn("Cancel", "stop", cancelRun, "tool", { disabled: !busy, "data-stop": true,
     title: "Stop the running cell. Variables from earlier cells are kept." });
@@ -294,7 +298,7 @@ function renderNotebook() {
       h("div", { class: "toolbar" }, toolbars[state.ribbonTab])),
     ...[nbNextLine(nb)].filter(Boolean),  // replaceChildren would write "null"
     h("div", { class: "nb-body" }, state.showExplorer ? renderExplorer() : null, cells,
-      state.showVariables ? renderVariables() : null, consolePanel(nb), commentsPanel(nb), practicesPanel(nb), runsPanel(nb), provePanel(nb), validatePanel(nb)),
+      state.showVariables ? renderVariables() : null, consolePanel(nb), commentsPanel(nb), practicesPanel(nb), forgeBlockPanel(nb), forgeLessonPanel(nb), runsPanel(nb), provePanel(nb), validatePanel(nb)),
     h("footer", { class: "statusbar" },
       h("span", {}, h("span", { class: `dot ${state.kernel}` }), kernelLabel()),
       sessionsButton(), environmentButton(nb),
@@ -305,9 +309,23 @@ function renderNotebook() {
         : `Compute: Python ${state.python || "3"} on this PC, no Fabric job`),
       nbFabricRunStatus(nb)));
   document.querySelector(".cells").scrollTop = scrollTop;
+  if (ribbonFocus && !document.activeElement?.closest?.(".ribbon")) nbRibbonRefocus(ribbonFocus);
   observeNear(document.querySelector(".cells"));
   editors.forEach((v) => { if (v.dom.isConnected) v.requestMeasure(); });
   depsChanged();
+}
+
+// The notebook is drawn afresh (a run starting, a ribbon tab), or a ribbon button turns off: focus that
+// was on `had` goes to the same control in the ribbon now, by its label. If that one is off, it goes to
+// Cancel while a cell runs, to Run all otherwise, or to the selected cell, never to the page.
+function nbRibbonRefocus(had) {
+  const ribbon = document.querySelector(".ribbon");
+  if (!ribbon) return;
+  const id = (el) => el.getAttribute("aria-label") || el.textContent;
+  const same = had.isConnected ? had : [...ribbon.querySelectorAll(had.tagName)].find((el) => id(el) === id(had));
+  const to = same && !same.disabled ? same
+    : ribbon.querySelector(state.kernel === "busy" ? "[data-stop]:not(:disabled)" : "[data-run]:not(:disabled)");
+  (to || document.querySelector(`[data-cell="${state.selected}"]`))?.focus({ preventScroll: true });
 }
 
 function kernelLabel() {
@@ -347,11 +365,14 @@ function renderExplorer() {
   const fromLocations = nbData(state.notebook).from === "locations";
   const tab = (id, label) => h("button", { class: `tab${state.explorerTab === id ? " active" : ""}`, role: "tab",
     "aria-selected": String(state.explorerTab === id), onclick: () => { state.explorerTab = id; renderNotebook(); } }, label);
-  const tabs = h("div", { class: "explorer-tabs", role: "tablist", "aria-label": "Explorer" }, tab("data", "Data items"), tab("outline", "Outline"), tab("resources", "Resources"), tab("notebooks", "Notebooks"));
+  const tabs = h("div", { class: "explorer-tabs", role: "tablist", "aria-label": "Explorer" }, tab("data", "Data items"), tab("outline", "Outline"), tab("resources", "Resources"), tab("notebooks", "Notebooks"),
+    forgeBlocksShown() ? tab("blocks", "Blocks") : null);  // forge-blocks.js (Preview)
   const content = h("div", { class: "explorer-content" });
 
   if (state.explorerTab === "outline") {
     content.append(renderOutline());
+  } else if (state.explorerTab === "blocks" && forgeBlocksShown()) {
+    content.append(fbExplorer());
   } else if (state.explorerTab === "notebooks") {
     content.append(nbExplorerNotebooks());  // grouped by folder (notebook-files.js)
   } else if (state.explorerTab === "resources") {
@@ -1215,6 +1236,7 @@ function renderOutput(o, cell) {
   if (o.type === "widget") return renderWidgetOutput(o, cell);  // ipywidgets.js
   if (o.type === "fabric_step") return fabricStepOutput(o, cell);  // fabricstep.js
   if (o.type === "error" && cell && limitStop(o)) return limitOutput(o, cell);
+  if (o.type === "error" && noLakehouseError(o)) return noLakehouseOutput(o);
   if (o.type === "error") {
     return h("div", { class: "output error" }, h("div", { class: "ename" }, `${o.ename}: ${o.evalue}`),
       o.traceback ? h("details", {}, h("summary", {}, "Traceback"), h("pre", {}, o.traceback)) : null);
@@ -1267,6 +1289,22 @@ function limitOutput(o, cell) {
       kind === "time" ? btn("Run again without the limit", "play", () => runCell(cell, { timeLimit: false }), "tool outline small") : null,
       kind === "memory" && typeof depsOn === "function" && depsOn() ? btn("Run stale cells", "restart", () => runStale(state.notebook), "tool outline small") : null,
       btn("Open Settings", "settings", () => go("settings"), "tool outline small")));
+}
+
+// A cell that read or wrote a table with no lakehouse attached (lakehouse.py _current, kernel_proc.py):
+// the first error a new notebook usually meets (WR-1181), so it says why and offers Add data items,
+// which asks for sign-in first when signed out. The output keeps its ename and evalue for find and export.
+function noLakehouseError(o) {
+  return /^No lakehouse is attached\b/.test(o.evalue || "");
+}
+
+function noLakehouseOutput(o) {
+  return h("div", { class: "output error no-lakehouse" },
+    h("b", {}, "This cell reads or writes a table, and no lakehouse is attached."),
+    h("div", {}, "Tables are written to a lakehouse in OneLake. Attach one and run the cell again. Code that doesn't read or write tables runs without one."),
+    h("div", { class: "row wrap" }, btn("Add data items", "lakehouse", openDataItems, "tool primary small"),
+      state.user ? null : h("span", { class: "muted-text small" }, "Signed out? It asks you to sign in first.")),
+    o.traceback ? h("details", {}, h("summary", {}, "Traceback"), h("pre", {}, o.traceback)) : null);
 }
 
 // HTML output is untrusted (anyone can write a notebook), so it never runs in the app's origin.
@@ -2008,8 +2046,16 @@ function setKernel(status, nb = state.notebook) {
   if (state.view !== "notebook" || nb !== state.notebook) return;
   const bar = document.querySelector(".statusbar span");
   if (bar) bar.replaceChildren(h("span", { class: `dot ${status}` }), kernelLabel());
-  document.querySelectorAll("[data-run]").forEach((b) => { b.disabled = status === "busy" || b.hasAttribute("data-local-only"); });
+  const had = document.activeElement;
+  document.querySelectorAll("[data-run]").forEach((b) => {
+    if (!b.hasAttribute("data-run-all")) b.disabled = status === "busy" || b.hasAttribute("data-local-only");
+    else if (status === "busy") b.setAttribute("aria-disabled", "true");  // stays focusable (WR-542)
+    else b.removeAttribute("aria-disabled");
+  });
   document.querySelectorAll("[data-stop]").forEach((b) => { b.disabled = status !== "busy"; });
+  // A toolbar button pressed from the keyboard that turns off (Run all as the run starts, Cancel as it
+  // ends) would drop focus to the page (nbRibbonRefocus).
+  if (had?.disabled && had.closest?.(".ribbon")) nbRibbonRefocus(had);
   refreshSkinCommandGroup();  // a skin's run buttons say "A run is already going." while busy
 }
 

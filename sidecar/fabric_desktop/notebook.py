@@ -1578,7 +1578,7 @@ class Kernel:
 
         It reads lakehouse tables and the session's temp views; CREATE TABLE AS and INSERT INTO
         write lakehouse tables, and MERGE INTO, UPDATE and DELETE change one (Preview). A change to
-        another lakehouse, or with Preview features off, runs in Fabric. A query's result stays in
+        another lakehouse, or turned off by the organization's policy, runs in Fabric. A query's result stays in
         ``_sqldf`` as a spark DataFrame, as in Databricks, so the next Python cell can use it."""
         if _SQL_IN_PLACE.search(query) and not _change_runs_here(query):
             text = ("This cell changes tables, so it runs in Fabric once the notebook is published. "
@@ -1728,7 +1728,7 @@ class Kernel:
             raise ValueError("%sql needs a query after it, like: df = %sql SELECT * FROM sales")
         if _SQL_IN_PLACE.search(query) and not _change_runs_here(query):
             raise ValueError("This MERGE, UPDATE or DELETE runs in Fabric only: on this PC they change tables of the "
-                             "attached lakehouse, with Preview features on. "
+                             "attached lakehouse, unless your organization's policy turns that off. "
                              "Put the statement in a %%sql cell; it runs once the notebook is published.")
         from . import spark_local
         return spark_local.session().sql(query)

@@ -12,7 +12,7 @@ const noAxe = skip || (!axeSource && "axe-core is not installed");
 const ENGINE = ["app_settings", "save_app_settings", "academy_catalog", "academy_exercise", "academy_start", "academy_save",
   "academy_run", "academy_validate", "academy_hint", "academy_explanation", "academy_reset", "academy_readiness",
   "profile_get", "learn_catalog", "academy_exam_home", "academy_exam_start", "academy_exam_open", "academy_exam_heartbeat",
-  "academy_exam_pause", "academy_readiness_export"];
+  "academy_exam_pause", "academy_readiness_export", "academy_certifications", "academy_certification"];
 const SOLUTION = `CREATE OR REPLACE TABLE silver_orders AS
 SELECT order_id, status, amount, loaded_at
 FROM (
@@ -44,7 +44,7 @@ test("Academy takes Learn's spot in the rail, with six tabs and the next step fi
   assert.ok(await page().locator("#rail-main .rail-item").count() <= 8);
   await page().locator("#rail-bottom .rail-item", { hasText: "Academy" }).click();
   await page().locator(".academy-next h2").waitFor();
-  assert.match(await page().locator(".page.academy h1").textContent(), /Academy\s*Preview/);
+  assert.match(await page().locator(".page.academy h1").textContent(), /^Academy\s*$/);
   assert.deepStrictEqual((await page().locator(".subtabs [role=tab]").allTextContents()).map((t) => t.trim()),
     ["Home", "Path", "Practice", "Assessments", "Readiness", "Portfolio"]);
   const text = await page().locator(".academy-body").textContent();

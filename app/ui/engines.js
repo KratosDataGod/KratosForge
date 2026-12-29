@@ -53,11 +53,10 @@ function engineToolbar(nb) {
   return [button, badge, connBtn, scope].filter(Boolean);
 }
 
-// A menu row for one engine: its name, a Preview tag when remote, what it bills, and an ⓘ.
+// A menu row for one engine: its name, what it bills, and an ⓘ.
 function engineRow(e, current, onPick) {
   const row = btn(e.label, e.location === "remote" ? "cloud" : "desktop", onPick, "tool engine-row",
     { "aria-checked": String(current), role: "menuitemradio" });
-  if (e.location === "remote") row.append(previewTag());
   const note = (e.limitations || [])[0] || "";
   if (note) row.append(engineInfo(note));
   if (current) row.append(icon("ok", 14));
@@ -91,7 +90,7 @@ async function openEngineMenu(anchor, nb) {
     (() => {
       const row = kernelRow("fabric", `Fabric job${nbLakehouse(nb) ? ` (${publishWorkspaceName(nb)})` : " (attach a lakehouse first)"}`, "cloud",
         onKernel && where.choice === "fabric");
-      row.append(previewTag(), h("span", { class: "engine-bills" }, "Run all publishes and runs it · uses Fabric capacity"));
+      row.append(h("span", { class: "engine-bills" }, "Run all publishes and runs it · uses Fabric capacity"));
       return row;
     })(),
     ...remote.map((e) => engineRow(e, st.engine === e.id, () => chooseEngine(nb, e))),

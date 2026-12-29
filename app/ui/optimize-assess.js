@@ -35,7 +35,7 @@ function fixtureChip(result) {
 
 async function optimizeAssessPanel(body) {
   if (!previewShown()) {
-    fill(body, h("p", { class: "muted-text" }, "The assessment is a Preview feature. Turn on preview features in Settings to use it."));
+    fill(body, h("p", { class: "muted-text" }, "Your organization's policy turns the assessment off."));
     return;
   }
   const a = optimizeAssess;

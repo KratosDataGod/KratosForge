@@ -1,0 +1,11 @@
+DEFINE
+    MEASURE Sales[Rolling 3 months] =
+        CALCULATE ( [Sales Amount], DATESYTD ( 'Date'[Date] ) )
+    MEASURE Sales[Rolling 3-month avg] = DIVIDE ( [Rolling 3 months], 3 )
+EVALUATE
+SUMMARIZECOLUMNS (
+    'Date'[YearMonth],
+    TREATAS ( { "2025-01", "2025-02", "2025-03", "2025-04", "2025-05", "2025-06" }, 'Date'[YearMonth] ),
+    "Sales", [Sales Amount], "Rolling", [Rolling 3 months], "Avg", [Rolling 3-month avg]
+)
+ORDER BY 'Date'[YearMonth]

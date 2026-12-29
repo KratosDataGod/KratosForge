@@ -36,8 +36,8 @@ test("with no project open, Domains lists every domain with its projects and pro
   assert.match(await row("hr"), /HR.*not set\s*0\s*0/);
   assert.ok(await page().$('.mesh-org-domains tr[data-domain="sales"] button:has-text("Access groups")'));
   assert.strictEqual(await page().$('.page-head button:has-text("New domain")'), null, "only platform admins edit domains");
-  assert.ok(await page().$('.meta-groups .tab.active:has-text("Domains") .preview-tag'), "the tab carries the Preview tag");
-  assert.strictEqual(await page().$(".meta-tabs .preview-tag"), null, "once, on the tab, not again on Domains and Map");
+  assert.ok(await page().$('.meta-groups .tab.active:has-text("Domains")'), "Domains is the open tab");
+  assert.strictEqual(await page().$(".meta-groups .preview-tag, .meta-tabs .preview-tag"), null, "no Preview tag on the tab, Domains or Map (WR-1375)");
 });
 
 test("a platform admin imports, adds and edits domains here", { skip }, async () => {

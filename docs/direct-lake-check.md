@@ -169,7 +169,8 @@ size.
   no match, so you can fix its load. A `[[lookup]]` sends keys it can't find to the Unknown
   member (-1), so rows with no match usually mean the fact's key isn't looked up.
 
-For any other model, make the change in Fabric or in Power BI Desktop.
+For any other model, make the change in Fabric or in Power BI Desktop. KratosForge has no DAX query pane and
+no DAX or TMDL editor ([what it covers for Power BI](semantic-model-ossie.md#semantic-models-and-apache-ossie)).
 
 ## Where the idea comes from
 

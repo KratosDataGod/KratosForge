@@ -125,7 +125,7 @@ def docs_table() -> str:
     for cap in CAPABILITIES:
         for e in capability(cap.id)["engines"]:
             label = registry.ENGINES[e["engine"]].label
-            how = CLASSIFICATIONS[e["classification"]] + (" (Preview)" if e["preview"] else "")
+            how = CLASSIFICATIONS[e["classification"]]  # no Preview mark since WR-1375; the notes below keep each limit
             lines.append(f"| {cap.label} | {label} | {how} | {e['where']} |")
     # Known differences, from the engines' own notes: everything that isn't the platform's own runtime.
     notes = []

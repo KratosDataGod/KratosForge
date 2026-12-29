@@ -180,6 +180,10 @@ The agent runs with nobody signed in, so it can't use a person's sign-in. A **ma
 
 Schedules on a PC (Windows Task Scheduler) are different: they run as the person who set them up, with their saved sign-in, and need nothing here.
 
+### Comparing a deploy plan from your CI pipeline (Preview)
+
+[`ci check --compare-workspace`](ci.md#compare-with-the-workspace-preview) runs in your own GitHub Actions or Azure DevOps pipeline and signs in as the pipeline's identity, an app registration or user-assigned managed identity your organization owns, with a federated credential (GitHub OpenID Connect, or an Azure DevOps workload identity service connection) and no secret. KratosForge registers no app for it and stores no secret. It asks the Azure CLI for one Fabric token (`https://api.fabric.microsoft.com`), keeps it in memory for the run and only sends reads. Like the agent, the registration needs no entries on the **API permissions** page. Give the identity **Viewer** on the Test workspace for `items`, or **Contributor** for `definitions` (reading an item's definition needs it), never a role on Prod, and enable **Service principals can use Fabric APIs** for a group containing it. It runs in your pipeline, with no screen in the app.
+
 ### The T-SQL contract job (maintainers only)
 
 The scheduled [T-SQL contract job](live-testing.md#t-sql-contract-cases) isn't part of the app. It signs in as a service principal kept in the repository's secrets and asks for two tokens: Fabric (`https://api.fabric.microsoft.com/.default`, to read the test workspace and find the warehouse's server) and Azure SQL (`https://database.windows.net/.default`, to run read-only queries). Like the agent, its registration needs no entries on the **API permissions** page. Give the identity **Viewer** on the dedicated test workspace only, and enable **Service principals can use Fabric APIs** for a group containing it.

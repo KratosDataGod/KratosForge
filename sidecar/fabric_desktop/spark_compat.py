@@ -2816,7 +2816,10 @@ def _time_cast(original: Any) -> Any:
         # Only text, a date or a timestamp can fail to be one: those give NULL. Anything else (a number)
         # keeps DuckDB's own cast, so it is never NULL without a word.
         value = _col_sql(self)
-        return _sql(f"(LIST_TRANSFORM([{value}], lambda kf_t: CASE WHEN typeof(kf_t) = 'VARCHAR' OR typeof(kf_t) "
+        # 'infinity' text is NULL in Spark, where DuckDB's cast reads it as its own infinity (WR-1315)
+        return _sql(f"(LIST_TRANSFORM([{value}], lambda kf_t: CASE WHEN typeof(kf_t) = 'VARCHAR' AND "
+                    f"lower(trim(CAST(kf_t AS VARCHAR))) IN ({spark_sql._INFINITY_WORDS}) THEN NULL "
+                    f"WHEN typeof(kf_t) = 'VARCHAR' OR typeof(kf_t) "
                     f"IN ({spark_sql._TIME_TYPES}) THEN TRY_CAST(kf_t AS {target}) ELSE CAST(kf_t AS {target}) END))[1]"
                     ).alias(plain.expr.get_name())
     return cast

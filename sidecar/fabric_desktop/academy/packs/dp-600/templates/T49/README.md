@@ -16,7 +16,7 @@ A composite model with a user-defined aggregation table. Every table reads one S
 
 - Sales has four measures: Sales Amount, Total Quantity, Sales Lines (COUNTROWS) and Average Line Amount (DIVIDE).
 - Sales Agg groups the detail rows by OrderDate and ProductKey in Power Query at refresh. You can also point it at a summary table or view in the source.
-- Each Sales Agg column carries an `alternateOf` block that maps it to the detail table. The Manage aggregations dialog in Power BI Desktop shows the same mappings. The two groupBy rows are optional here because Date and Product reach Sales Agg through relationships. They help DISTINCTCOUNT and make the mapping easy to read.
+- Each Sales Agg column carries an `alternateOf` block that maps it to the detail table. The Manage aggregations dialog in Power BI Desktop shows the same mappings. The two groupBy rows are optional here because Date and Product reach Sales Agg through relationships. Learn says groupBy mappings are optional when relationships cover them, except for distinct counts. They also make the mapping easy to read.
 
 | Sales Agg column | Summarization | Detail |
 | --- | --- | --- |

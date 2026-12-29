@@ -46,8 +46,8 @@ from .project import Project, entity_name_problem, validate
 _KEEP_TOP = {"name", "owner", "description"}
 _KEEP_SOURCE = {"files", "landing", "table", "link", "entity", "mirrors", "rename"}
 _FIXABLE_HOW = {"source", "derived", "lookup"}
-_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")
-_HEADER = re.compile(r"^\s*\[\[?\s*([^\]]+?)\s*\]\]?\s*(#.*)?$")
+_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}")
+_HEADER = re.compile(r"\s*\[\[?\s*([^\]]+?)\s*\]\]?\s*(#.*)?")  # fullmatch on a line without its line break
 _KEY_LINE = re.compile(r"""^(\s*)("?)([A-Za-z0-9_.-]+)\2(\s*=)""")
 
 
@@ -107,7 +107,7 @@ def _set_rename(lines: list[str], mapping: dict[str, str], eol: str) -> list[str
     line put right after the ``[source]`` header."""
     section = None
     for n, line in enumerate(lines):
-        m = _HEADER.match(line)
+        m = _HEADER.fullmatch(line.rstrip("\r\n"))
         if m:
             section = m.group(1)
             continue
@@ -116,7 +116,7 @@ def _set_rename(lines: list[str], mapping: dict[str, str], eol: str) -> list[str
             end = line[len(line.rstrip("\r\n")):] or eol
             return [*lines[:n], f"{indent}rename = {_inline(mapping)}{end}", *lines[n + 1:]]
     for n, line in enumerate(lines):
-        m = _HEADER.match(line)
+        m = _HEADER.fullmatch(line.rstrip("\r\n"))
         if m and m.group(1) == "source":
             if not line.endswith(("\n", "\r")):
                 lines = [*lines[:n], line + eol, *lines[n + 1:]]
@@ -130,7 +130,7 @@ def _owner_lines(lines: list[str], column: str, new: str) -> list[str]:
     out: list[str] = []
     section = None
     for line in lines:
-        m = _HEADER.match(line)
+        m = _HEADER.fullmatch(line.rstrip("\r\n"))
         if m:
             section = m.group(1)
             out.append(line)
@@ -183,7 +183,7 @@ def _fingerprint(data: bytes) -> str:
 def _plan(project: Project, name: str, column: str, new: str) -> dict[str, Any]:
     if name not in project.entities:
         raise LookupError(f"No entity {name}")
-    if not isinstance(new, str) or not _NAME.match(new):
+    if not isinstance(new, str) or not _NAME.fullmatch(new):
         raise RenameFixError(f"{str(new)[:80]!r} can't be a column name here. Use letters, digits and underscores, "
                              "starting with a letter or underscore.")
     cols = lineage.entity_columns(project, name)

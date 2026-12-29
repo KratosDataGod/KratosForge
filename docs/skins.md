@@ -41,9 +41,9 @@ A skin is a small JSON file, checked by `fabric_desktop/skins.py` whether it shi
 imports it. It holds two things:
 
 - **appearance**: the color mode it starts in, its density, colors for the tokens above, for light and
-  dark, and its look (see [Look](#look-preview)).
+  dark, and its look (see [Look](#look)).
 - **workflow**: the order of the left rail's pages, by page id, and short labels for them, and which
-  notebook commands go on the Home ribbon (see [Notebook commands](#notebook-commands-preview)).
+  notebook commands go on the Home ribbon (see [Notebook commands](#notebook-commands)).
 
 ```json
 {
@@ -71,7 +71,7 @@ What a skin file can't do, because the check refuses it:
 - Make text unreadable. Text colors must reach 4.5:1 contrast on the surfaces they sit on.
 - Be larger than 64 KB.
 
-## Look (Preview)
+## Look
 
 `appearance.style` sets how the app is drawn, part by part, with fixed choices only. The app draws each
 choice with its own styles and the fonts it ships with, so a skin never carries CSS, fonts or images. A
@@ -131,7 +131,7 @@ type or data panels; the KratosForge skin keeps its light shell.
 Two settings choose the skin: `ui_skin` (its id, `kratosforge` by default) and `ui_color_mode`
 (`skin` follows the skin's own mode, or `light` or `dark`). See [the settings file](azure-setup.md).
 
-### Color mode (Preview)
+### Color mode
 
 Settings > Appearance > Color mode chooses Follow the skin, Light or Dark. Follow the skin is the default,
 and KratosForge's own mode is light, so nothing changes for anyone who doesn't choose. The choice is
@@ -148,7 +148,7 @@ skin without them draws with KratosForge's dark. Every skin's accent must also r
 because the accent is link text too. The code editors, charts and notebook output follow the mode. The
 Power BI embed shows Power BI's own colors.
 
-## Notebook commands (Preview)
+## Notebook commands
 
 A skin can place the notebook's commands on the left of the Home ribbon, the way its platform's
 notebooks put them. It sets `workflow.commands.notebook`:
@@ -199,7 +199,7 @@ they've always been. The three platform skins place them like this:
 
 A skin that breaks these rules is refused with every reason listed, and the skin in use stays on.
 
-## Choosing a skin (Preview)
+## Choosing a skin
 
 **Settings > Appearance > Skin** shows one card per built-in skin. Choosing one changes the colors and
 the order of the left rail at once. Nothing else changes: the page you're on, open notebooks and their

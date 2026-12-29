@@ -199,7 +199,7 @@ def markdown(rows: list[dict[str, Any]]) -> str:
         "  results that use it in Snowflake. The note says why it has no check here.",
         "",
         "Geospatial, Cortex AI, table, system and file functions aren't listed: they need Snowflake's own",
-        "objects or services. [Engines](engines.md#snowflake-sql-on-this-pc-preview) lists the rules and",
+        "objects or services. [Engines](engines.md#snowflake-sql-on-this-pc) lists the rules and",
         "the known differences in more detail.",
         "",
         "| Status | Functions |",

@@ -28,7 +28,7 @@ async function renderOptimize() {
   const actions = h("div", { class: "head-actions" });
   const body = h("div", { class: "optimize-body" });
   const intro = pageIntro("What your Fabric estate could do better, what was fixed and what it could save, shared with everyone on your optimization lakehouse. ",
-    learnMore("optimize-preview"));
+    learnMore("optimize"));
   // Living Experience (home-hero.js, Preview): Chris's header art with the page's name on its sky. The
   // shared-lakehouse line and its setup buttons stay under it, buttons at the right.
   const hero = typeof pageHero === "function" ? pageHero("optimize", "Optimize ", { tag: previewTag() }) : null;
@@ -362,7 +362,7 @@ async function optimizeSettingsSection() {
       }, "tool outline small")));
   const label = h("input", { value: s.label || "", maxlength: "80", placeholder: "For example: Build server" });
   section.append(
-    h("p", { class: "muted-text small" }, "This PC writes what it finds, fixes and saves to the active lakehouse. ", learnMore("optimize-preview")),
+    h("p", { class: "muted-text small" }, "This PC writes what it finds, fixes and saves to the active lakehouse. ", learnMore("optimize")),
     ...(s.connections.length ? s.connections.map(line) : [h("p", { class: "muted-text small" }, "Not connected to an optimization lakehouse.")]),
     h("div", { class: "row" },
       btn("Connect to a lakehouse", null, () => optimizeConnectFlow(), "tool outline"),
@@ -521,7 +521,7 @@ function settingsHistoryBody(hist) {
     reads: "The settings history tables in your central lakehouse. Read capacities calls Fabric's GET /v1/capacities (Capacity.Read.All), and with Include capacity overrides ticked also GET /v1/admin/capacities/delegatedTenantSettingOverrides (Tenant.Read.All, Fabric administrators only); Read tenant settings calls GET /v1/admin/tenantsettings, which only a Fabric administrator can.",
     changes: "Nothing in Fabric: no tenant or capacity setting is ever changed. Each read adds rows to FabricDesktop_Central: fdcap_snapshot, fdcap_change and fdcap_read for capacities, fdten_snapshot, fdten_change and fdten_read for the tenant. A snapshot row is added only when a value differs from the last one; a read row is added every time, failed reads included. The first read asks before it creates the tables. Writing to OneLake uses capacity; no Fabric job is started.",
     results: "This tab, for everyone who can read the central lakehouse: once an administrator reads the tenant settings, everyone with read access to it sees them. Nothing reads on a schedule.",
-    anchor: "optimize-preview",
+    anchor: "optimize",
   }))];
 }
 

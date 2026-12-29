@@ -1,4 +1,4 @@
-# SQL best practices (Preview)
+# SQL best practices
 
 KratosForge checks T-SQL for a Fabric Warehouse, SQL analytics endpoint or SQL database against
 best-practice rules on this PC. It reads the SQL with the same reader as the

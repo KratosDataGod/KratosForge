@@ -9,7 +9,7 @@ Part of the [workload operations plan](plan.md). KratosForge identifiers are unc
 Each agent keeps its own queue (`jobqueue.py`, SQLite on its machine). So:
 
 - A schedule runs on the one agent whose `agent.toml` names it. If that agent is down, the schedule waits for it, however many other agents are idle.
-- Two agents given the same schedule both run it. Table leases stop them writing at the same moment, but not the second run. [Agents](../user-guide.md#agents-preview) now warns about this as "Scheduled in two places".
+- Two agents given the same schedule both run it. Table leases stop them writing at the same moment, but not the second run. [Agents](../user-guide.md#agents) now warns about this as "Scheduled in two places".
 - Pipeline requests already go to exactly one agent: the claim is a conditional create of `status/<id>.json`. But an agent claims every request it sees, busy or not, and a request whose agent dies stays with that agent until it is back.
 
 ## What already exists to build on
@@ -35,7 +35,7 @@ Shared work goes through the environment's mailbox, which every agent serving th
    - Before each table, once its lease is held, a running agent reads the request's status. If another agent has it, it stops without writing or recording that table. That catches an agent that comes back mid-run.
    - An agent with no status record, or one that can't be read, is never judged lost. A minute's grace past `stale_after` covers clock differences. In OneLake the record's age is judged on OneLake's clock instead of the reading PC's.
    - A takeover counts as one attempt, using the existing `max_attempts`. After that many, the request is `failed`, with every agent that tried it named, so a request that crashes every agent doesn't move round the pool forever.
-4. **What the app shows.** [Queue](../user-guide.md#queue-preview) shows a shared schedule as one row, "Shared by etl-01, etl-02: runs once, on whichever claims it", and the agent page tags it Shared. "Scheduled in two places" no longer flags agents that share a schedule this way. Built in the PR after takeover. Not built: naming both agents on a run that was taken over. Agent status records list running jobs, not their mailbox status, so the app would have to read `status/` files. That waits until someone asks for it.
+4. **What the app shows.** [Queue](../user-guide.md#queue) shows a shared schedule as one row, "Shared by etl-01, etl-02: runs once, on whichever claims it", and the agent page tags it Shared. "Scheduled in two places" no longer flags agents that share a schedule this way. Built in the PR after takeover. Not built: naming both agents on a run that was taken over. Agent status records list running jobs, not their mailbox status, so the app would have to read `status/` files. That waits until someone asks for it.
 
 ## What it does not do
 

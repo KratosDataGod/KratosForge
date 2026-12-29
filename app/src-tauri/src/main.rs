@@ -2968,7 +2968,7 @@ async fn fabric_view_sign_out(app: tauri::AppHandle) -> Result<(), String> {
 // ---- Pop-out windows (Preview): a section of a page in a window of its own, to keep on another
 // screen. Each is the app's own page (index.html?popout=<section>) in a second window, with the same
 // policy as the main window; the UI draws only that section there. The Fabric one shows its own
-// Fabric view (FABRIC_POP_OUT_VIEW). A window closes with the main window. docs/user-guide.md#pop-out-windows-preview
+// Fabric view (FABRIC_POP_OUT_VIEW). A window closes with the main window. docs/user-guide.md#pop-out-windows
 
 /// The sections that pop out, with their window titles: Monitor's From KratosForge list and
 /// Fabric's Monitoring hub.

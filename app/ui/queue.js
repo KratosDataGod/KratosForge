@@ -70,7 +70,7 @@ function queuePanel() {
     changes: "Nothing. It never starts, stops or reorders work; each row's scheduler (Windows Task Scheduler, the agent's queue or Fabric's) owns it.",
     results: "Nothing is stored. A run Task Scheduler started on this PC shows in Runs when it finishes. Fabric work this app didn't start is in Fabric's Monitoring hub.",
     more: [["Unknown and Missed", "For an agent that stopped reporting, what it was running shows as Unknown from its last report, and a schedule it should have run since shows as Missed. It runs each missed schedule once when it is back."]],
-    anchor: "queue-preview",
+    anchor: "queue",
   })));
 }
 

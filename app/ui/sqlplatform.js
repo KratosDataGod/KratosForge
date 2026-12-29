@@ -229,7 +229,7 @@ function sqlPlatformPage({ ref, P, explorerOpen, asideView, asideTab, whSaved, w
         title: `Queries run in ${P.name} on ${ref.name} and use ${P.spend}. KratosForge sends only queries that read.` },
       `Runs in ${P.name} · uses ${P.spend} · reads only`),
       previewTag(),
-      learnMore("sql-on-databricks-and-snowflake-preview"))),
+      learnMore("sql-on-databricks-and-snowflake"))),
     h("div", { class: "nb-body" },
       sqlExplorerStrip(explorerOpen), h("aside", { class: "explorer sql-explorer", hidden: !explorerOpen },
         h("div", { class: "explorer-head sql-views-head" },

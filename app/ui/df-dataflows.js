@@ -149,7 +149,7 @@ async function renderDfDataflows() {
       reads: "The dataflows in the workspace you pick, the definition of the one you open (its Power Query queries, destinations and connections) and its refresh history. Reading starts no Fabric job.",
       changes: "Nothing until you press Refresh in Fabric, which starts the dataflow's refresh in Fabric after a confirm and the risk check: it uses capacity and writes to every destination the dataflow has. If Workloads doesn't list the workspace yet, Pin and read again pins it on this PC first. To change a query, Open in Fabric shows Fabric's editor inside the app.",
       results: "Shown here only, kept in memory while the page is open. Only the workspace you pick is remembered.",
-      anchor: "data-factory-dataflows-preview",
+      anchor: "data-factory-dataflows",
     }))));
   if (!state.user) {
     fill(body, btn("Sign in to list dataflows", "person", async () => { await loadWorkspaces(); render(); }, "tool outline"));

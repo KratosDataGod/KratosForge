@@ -1,4 +1,4 @@
-# Academy (Preview)
+# Academy
 
 **Academy** is at the bottom of the left rail, above Source control and Settings, where Learn used to
 be. It prepares you for a certification, starting with DP-700 (Implementing Data Engineering Solutions

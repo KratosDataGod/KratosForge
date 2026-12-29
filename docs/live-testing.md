@@ -125,7 +125,7 @@ When a live run finds a new refusal, add it there with the run it came from, and
 
 ## KratosForge Environment live run (CP-012)
 
-The [KratosForge Environment](user-guide.md#kratosforge-environment-preview) stays Preview until this run is recorded. It runs only in the test workspace `kf_tenant_test`, never a Prod workspace, and only after the product owner types the go for it. It runs on a PC that is signed in to KratosForge, from a separate worktree of `main`.
+The [KratosForge Environment](user-guide.md#kratosforge-environment) stays Preview until this run is recorded. It runs only in the test workspace `kf_tenant_test`, never a Prod workspace, and only after the product owner types the go for it. It runs on a PC that is signed in to KratosForge, from a separate worktree of `main`.
 
 Part 1, one PC:
 

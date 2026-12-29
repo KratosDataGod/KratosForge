@@ -166,9 +166,9 @@ function agGuide() {
         "), install it as a service on Windows or Linux or run the container (", agDoc("install", "Install"),
         "), then check it shows in this list within a minute of starting (", agDoc("verify-on-your-tenant", "Verify"), ")."]],
       ["Where this is going", ["Now, an agent per server with its own durable queue, retries and a write lease per table. Off by default, several agents sharing a schedule and taking over from one that stops reporting (",
-        agDoc("shared-schedules-preview", "Shared schedules"), "). Agents haven't been run against a live tenant yet."]],
+        agDoc("shared-schedules", "Shared schedules"), "). Agents haven't been run against a live tenant yet."]],
     ],
-    anchor: "agents-preview",
+    anchor: "agents",
   });
 }
 
@@ -289,7 +289,7 @@ function agAdvice(a, appVersion) {
       h("code", {}, "fabric-desktop agent status"), ". When it starts again it runs each missed schedule once and picks up any job it was running.") : null,
     a.state === "stopped" ? h("div", {}, "It shut down cleanly, so nothing was lost. Start it again on its server if its schedules should run.") : null,
     a.version_compare === "older" ? h("div", {}, `It runs ${a.version}; this app is ${appVersion}. Update it the way it was installed.`) : null,
-    learnMore("agents-preview"));
+    learnMore("agents"));
 }
 
 registerFeature({

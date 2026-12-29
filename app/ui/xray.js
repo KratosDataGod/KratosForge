@@ -168,7 +168,7 @@ function xrayHow() {
       + "Optimize > Opportunities, and anyone who can read that lakehouse can read them, including the workspace, "
       + "lakehouse and table names of every workspace this scan reached; the app hides items you can't open, but "
       + "that is a courtesy, not security. Optimize and Vacuum run as jobs in Fabric; follow them in Monitor.",
-    anchor: "estate-x-ray-preview",
+    anchor: "estate-x-ray",
   });
 }
 

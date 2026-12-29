@@ -269,8 +269,8 @@ function gitPageView(cls, ...children) {
 
 // The page's title, beside the repository's buttons: the h1 and its marks, or only Learn more under the art.
 function gitTitle() {
-  return gitHero() ? [null, learnMore("source-control-preview")]
-    : [h("h1", {}, "Source control"), preview("sourceControl", h("span")), learnMore("source-control-preview")];
+  return gitHero() ? [null, learnMore("source-control")]
+    : [h("h1", {}, "Source control"), preview("sourceControl", h("span")), learnMore("source-control")];
 }
 
 async function renderSourceControl() {

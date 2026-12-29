@@ -51,7 +51,7 @@ async function renderDfConnections() {
       reads: "The connections you can use (names, types and gateways, never credentials), and the pipeline, copy job and dataflow definitions in each environment's workspace, to see which connections they name. No Fabric job starts and no capacity is used.",
       changes: "Nothing. KratosForge never stores, creates or changes a connection or its credentials. Manage connections in Fabric opens Fabric's own page to add or fix one.",
       results: "Shown here only, kept in memory until Refresh.",
-      anchor: "data-factory-connections-preview",
+      anchor: "data-factory-connections",
     }))));
   const refresh = dfConnPage.refresh;
   dfConnPage.refresh = false;

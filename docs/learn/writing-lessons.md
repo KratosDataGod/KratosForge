@@ -1,4 +1,4 @@
-# Writing a Learn lesson (Preview)
+# Writing a Learn lesson
 
 KratosForge Learn is built from lessons and labs that ship inside the app. They run on this PC,
 work offline, and never publish anything to Fabric. This page is for people who write or review

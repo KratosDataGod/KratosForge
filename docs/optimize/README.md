@@ -12,7 +12,7 @@ Optimize keeps optimization results in one Microsoft Fabric lakehouse that every
 
 ## Where it is in the app
 
-**Optimize** in the left rail (Preview), in the place the Fabric page had; the Fabric portal is now a tab of Workspaces. It has five tabs: **Overview**, **Opportunities**, **Assessment** (shown only while Preview features are shown), **Cost and savings** and **Settings history** ([user guide](../user-guide.md#optimize-preview)). The lakehouses this PC uses are in **Settings > Optimize lakehouses**.
+**Optimize** in the left rail, in the place the Fabric page had; the Fabric portal is now a tab of Workspaces. It has five tabs: **Overview**, **Opportunities**, **Assessment** (shown only while Preview features are shown), **Cost and savings** and **Settings history** ([user guide](../user-guide.md#optimize)). The lakehouses this PC uses are in **Settings > Optimize lakehouses**.
 
 ## Setting it up
 
@@ -112,7 +112,7 @@ The commit that writes these three rows isn't counted in them. Bytes written are
 
 Every installation adds what its analysis finds to the shared lakehouse, and everyone connected sees the combined picture.
 
-Today the analysis is the [Estate X-ray](../user-guide.md#estate-x-ray-preview): every finished scan on a PC connected with write access adds its lakehouse and table findings as one run (rule ids `xray.small_files`, `xray.unidentified`, `xray.stale`, `xray.vacuum`, `xray.empty`, `xray.staging`; the target is `schema.table`, or empty for a finding about a whole lakehouse), with an `optimize` or `vacuum` recommendation where X-ray has that fix. Access findings name people and cost findings are estimates for one PC, so neither is added. The rows name the workspaces, lakehouses and tables the scan reached, and anyone who can read the central lakehouse can read them all, whatever they can open in Fabric ([Who can see what](#who-can-see-what)). Give the central lakehouse's readers no more than they may know about those workspaces, or use separate optimization lakehouses. A scan that can't write keeps its results on the PC and says why.
+Today the analysis is the [Estate X-ray](../user-guide.md#estate-x-ray): every finished scan on a PC connected with write access adds its lakehouse and table findings as one run (rule ids `xray.small_files`, `xray.unidentified`, `xray.stale`, `xray.vacuum`, `xray.empty`, `xray.staging`; the target is `schema.table`, or empty for a finding about a whole lakehouse), with an `optimize` or `vacuum` recommendation where X-ray has that fix. Access findings name people and cost findings are estimates for one PC, so neither is added. The rows name the workspaces, lakehouses and tables the scan reached, and anyone who can read the central lakehouse can read them all, whatever they can open in Fabric ([Who can see what](#who-can-see-what)). Give the central lakehouse's readers no more than they may know about those workspaces, or use separate optimization lakehouses. A scan that can't write keeps its results on the PC and says why.
 
 Other features can add their own analysis the same way, through Optimize's one writer: they shape the run, items, findings and recommendations, and Optimize asks first. The ask says how many findings and recommendations, about how many items in how many workspaces, and that everyone who can read the lakehouse sees them. Writing needs the person's confirmation of exactly those rows: if anything changed since they looked, it asks again. Titles, details, evidence, reasons and impact are written with anything credential-shaped removed, whichever feature wrote them. The optimization engine's assessment (rule ids `oe.*`) is the first to use this. Its Share button comes after a mockup.
 
@@ -170,9 +170,9 @@ The central lakehouse holds more than Optimize's tables. Each feature that keeps
 | Prefix | Owner | Holds |
 | --- | --- | --- |
 | `fdopt_` | Optimize | Findings, recommendations, measurements and savings, plus the installations, audit and settings every family shares |
-| `fdacc_` | Governance (Preview) | The access cache: who can reach what, updated with changes only ([below](#the-access-cache-fdacc_)) |
-| `fdcap_` | FinOps (Preview) | [Capacity settings history](#capacity-settings-history) |
-| `fdten_` | Enterprise readiness (Preview) | [Tenant settings history](#tenant-settings-history) |
+| `fdacc_` | Governance | The access cache: who can reach what, updated with changes only ([below](#the-access-cache-fdacc_)) |
+| `fdcap_` | FinOps | [Capacity settings history](#capacity-settings-history) |
+| `fdten_` | Enterprise readiness | [Tenant settings history](#tenant-settings-history) |
 | `fdinc_` | Incident management (planned) | Incident history |
 
 Every family follows the same rules: insert-only rows with a `record_id`, provenance on every row, upgrades that only add, and a newer schema opening that family read-only (the others keep working). A family never writes to or migrates another family's tables; reading them, for example a view that combines two families, is fine. Each family has one owner, so two features that store rows of the same shape still use two families (and can share the column definitions). The first time a feature writes to a connected central lakehouse, it asks you, then adds its own tables beside the others; nothing that is already there changes. Tables that name people, such as the access cache, also get their own OneLake security role at table level, set up by the feature that adds them.
@@ -198,7 +198,7 @@ A refresh changes nothing in the workspaces it looks at. When a workspace's role
 
 Keeping the cache to some people: **Who may read it** (`access_cache_protect`) uses the central lakehouse's `central_restrict`. DefaultReader stops reading the `access` schema and keeps its members and everything else it read. A new role, `AccessCacheReaders`, lets the people and groups you pick read it. It shows the planned change and asks first, and the change is recorded in `fdopt_audit`. It needs OneLake security turned on for the central lakehouse, and a lakehouse with schemas. Until you protect it, anyone who can read the central lakehouse's tables can read the cache.
 
-The cache is shown in OneLake > Access > **All workspaces** ([user guide](../user-guide.md#access-preview)).
+The cache is shown in OneLake > Access > **All workspaces** ([user guide](../user-guide.md#access)).
 
 ### Tenant settings history
 
@@ -215,7 +215,7 @@ A Fabric administrator's read of Fabric's tenant settings (`GET /v1/admin/tenant
 - **People.** `read_by` holds the reader's Microsoft Entra object id, never a name or email.
 - **Who sees it.** Anyone who can read the central lakehouse can see the tenant settings an administrator read, and their history.
 - **Only reads.** It never changes a setting. A read by someone who isn't a Fabric administrator is recorded as `unreadable`, so a gap in the history shows as a gap, not as "nothing changed".
-- **What's built.** The engine calls `tenant_settings_read` and `tenant_settings_history`, untested on a live tenant, and the **Settings history** tab (Preview) below.
+- **What's built.** The engine calls `tenant_settings_read` and `tenant_settings_history`, untested on a live tenant, and the **Settings history** tab below.
 
 ### Capacity settings history
 
@@ -237,7 +237,7 @@ A read of the capacities you can see (`GET /v1/capacities`, `Capacity.Read.All`,
 
 ### Settings history tab
 
-**Optimize > Settings history** (Preview) shows both histories in one list. It only reads the six tables above until you press a button:
+**Optimize > Settings history** shows both histories in one list. It only reads the six tables above until you press a button:
 
 - **Capacities last read** and **Tenant settings last read**: the newest successful read of each.
 - **Read capacities now** calls `capacity_settings_read`, with `admin=True` when **Include capacity overrides (administrators)** is ticked (off each time the app starts). When the capacities were read but the overrides weren't, the message says so instead of only "nothing changed"; **Read tenant settings (administrators)** calls `tenant_settings_read`. Each reads Fabric once and adds rows. The first read in a lakehouse asks once before it creates the tables. One read runs at a time: the buttons are off until it ends. Cancel is remembered on this PC for that lakehouse: later reads don't ask again, and the tab offers **Set up history** inline, which creates the tables and reads.

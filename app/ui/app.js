@@ -1163,17 +1163,17 @@ const POP_OUT = ["runs", "fabric", "report"].find((s) => new URLSearchParams(loc
 const popOuts = new Set();
 // Monitor > Operations holds the workload views (UX-010). Each keeps its own panel id, so links to it still work.
 const MONITOR_OPS = [
-  { panel: "workloads", feature: "workloads", label: "Workloads", anchor: "workloads-preview",
+  { panel: "workloads", feature: "workloads", label: "Workloads", anchor: "workloads",
     text: "Everything you build and run: on this PC, on agents and in Fabric, with its health and owner" },
-  { panel: "queue", feature: "queue", label: "Queue", anchor: "queue-preview",
+  { panel: "queue", feature: "queue", label: "Queue", anchor: "queue",
     text: "What is running and what runs next, on this PC, on agents and in Fabric, and who owns it" },
-  { panel: "agents", feature: "agents", label: "Agents", anchor: "agents-preview",
+  { panel: "agents", feature: "agents", label: "Agents", anchor: "agents",
     text: "KratosForge on your own servers, from the status they report" },
-  { panel: "runas", feature: "runAs", label: "Run as", anchor: "run-as-preview",
+  { panel: "runas", feature: "runAs", label: "Run as", anchor: "run-as",
     text: "Which identity runs your workloads in each place, and with what credential" },
-  { panel: "incidents", feature: "incidents", label: "Incidents", anchor: "incidents-preview",
+  { panel: "incidents", feature: "incidents", label: "Incidents", anchor: "incidents",
     text: "One record per problem, shared by everyone who can read the environment" },
-  { panel: "data_health", feature: "dataHealth", label: "Data health", anchor: "data-health-preview",
+  { panel: "data_health", feature: "dataHealth", label: "Data health", anchor: "data-health",
     text: "The tables you watch: freshness, rows per load and schema, read from each table's Delta log" },
 ];
 // Monitor's tabs are by source, the way Data mesh groups its pages: what KratosForge ran and schedules, and

@@ -169,7 +169,7 @@ function whMonitorView(ref, actions) {
   const s = m.status;
   const head = h("div", { class: "wh-mon-head" }, h("b", {}, "Monitoring"), previewTag(), h("span", { class: "spacer" }),
     btn("Refresh", "sync", () => { m.status = null; whMonitorLoad(ref); }, "tool outline small", { disabled: m.loading || null }),
-    learnMore("warehouse-monitoring-preview"));
+    learnMore("warehouse-monitoring"));
   if (m.loading && !s) return h("div", { class: "wh-mon" }, head, h("p", { class: "muted-text wh-note" }, "Looking for workspace monitoring…"));
   if (m.error && !s?.monitored) return h("div", { class: "wh-mon" }, head, h("p", { class: "error-text", role: "alert" }, `Could not read monitoring: ${m.error}`));
   if (!s) return h("div", { class: "wh-mon" }, head);

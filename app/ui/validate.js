@@ -395,6 +395,6 @@ function validateHow() {
     reads: "The notebook's cells. A clean run also reads the attached lakehouse's tables, as they are when it starts.",
     changes: "Code checks and suggestions change nothing. A clean run writes tables only to Files/_fabric_desktop/proofs/validate-<id>/pc in the attached lakehouse and deletes that folder when it ends; what a cell does outside the lakehouse (files on this PC, network calls) really happens, so you're asked first. Applying tidy-ups changes the notebook's cells, saved to the notebook file on this PC.",
     results: "Shown here and kept on this PC (the last 100). Save report writes a new file to Downloads.",
-    anchor: "validate-a-notebook-preview",
+    anchor: "validate-a-notebook",
   }));
 }

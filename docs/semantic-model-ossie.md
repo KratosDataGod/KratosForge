@@ -93,7 +93,7 @@ filter, a member, an expression or the file's text. Any of those in the file or 
 The preview is the dry run. It writes no record, and neither does an import that isn't confirmed. The engine reads
 the records back with `ossie_deployments(env, name=None, limit=50)`, newest first. A damaged line is skipped. It isn't an RPC method yet, and the screen for it needs a mockup.
 
-## Ossie file to TMDL (Preview)
+## Ossie file to TMDL
 
 **Ossie file to TMDL...** writes a model's TMDL into the project straight from an Ossie file,
 on this PC with no Fabric call. Pick the file and the model folder name. The dialog shows
@@ -435,7 +435,7 @@ Open questions for the live `verify_only` run (OSSIE-010b): which `vendor_name` 
 values Snowflake accepts, whether it accepts `datatype` on fields, whether metrics may sit inside
 datasets, and whether `semantic_model` may also be one object instead of a list.
 
-## Semantic View files (Preview)
+## Semantic View files
 
 Fabric Semantic Views (Preview) take Fabric's own profile of Ossie: version 0.2.0.dev0, a flat
 root and a DAX expression on every metric. KratosForge can write the files of a view on this PC
@@ -446,7 +446,7 @@ the steps to publish them.
 where Fabric reads a view's YAML, and it never calls Fabric for a view. Publishing is manual, in
 Fabric: a person uploads the files to the view's folder in the lakehouse, then saves and
 publishes it. The steps, with links to each Learn page, are on the card in
-[Publish the view in Fabric](#publish-the-view-in-fabric-preview).
+[Publish the view in Fabric](#publish-the-view-in-fabric).
 
 What's written:
 
@@ -514,7 +514,7 @@ returned. Everything the view leaves out is **Unsupported** in that report, neve
 the view leaves out is worked out again from the other side, so a report passed in is never
 trusted: a metric taken out of the files by hand stays **Different results**.
 
-## Publish the view in Fabric (Preview)
+## Publish the view in Fabric
 
 On **Data mesh > Deploy > Semantic model**, under the Apache Ossie card, the card **Publish the
 `<view>` semantic view in Fabric** shows the steps to publish a view's saved files by hand
@@ -989,7 +989,7 @@ same, but it can't confirm a guessed name or filter by hashing it. The redacted 
 | --- | --- | --- |
 | `meta_model_ossie_models` | Models in the environment's workspace | Nothing |
 | `meta_model_ossie_export` | A model as Ossie YAML, with counts and the report | Nothing |
-| `meta_model_ossie_to_tmdl` | An Ossie file as TMDL in `semantic/<model>.SemanticModel/`, on this PC with no Fabric call (Preview). It shows the files, removals and report first, and writes only when confirmed with the preview's token, so a confirm never removes files the preview didn't list | Files |
+| `meta_model_ossie_to_tmdl` | An Ossie file as TMDL in `semantic/<model>.SemanticModel/`, on this PC with no Fabric call. It shows the files, removals and report first, and writes only when confirmed with the preview's token, so a confirm never removes files the preview didn't list | Files |
 | `meta_model_ossie_save` | Saves an Ossie file under the project's folder | The file |
 | `meta_model_ossie_read` | Reads an Ossie file from the project's folder | Nothing |
 | `meta_model_ossie_preview` | What an import changes, and what it can't carry | Nothing |
@@ -998,5 +998,5 @@ same, but it can't confirm a guessed name or filter by hashing it. The redacted 
 | `meta_model_ossie_folders` | Models kept under `semantic/` in the project's folder | Nothing |
 | `meta_model_ossie_export_folder` | A model kept in Git as Ossie YAML, read on this PC | Nothing |
 | `meta_model_semantic_view_save` | A Fabric Semantic View's YAML files in `semantic-views/<view>/`, made on this PC from an Ossie file or a model (Preview; **Save view files** on the publish-steps card). It shows the files, removals and report first, and writes only when confirmed with the preview's token. It never publishes and never writes a lakehouse's `Context/` folder | Files |
-| `meta_model_semantic_view_status` | The saved view's files: what each holds and Fabric's documented checks, and, given its model, whether the files still match and what the view leaves out (Preview) | Nothing |
+| `meta_model_semantic_view_status` | The saved view's files: what each holds and Fabric's documented checks, and, given its model, whether the files still match and what the view leaves out | Nothing |
 | `meta_model_semantic_view_reveal` | Opens one saved view's folder, `semantic-views/<view>/`, in File Explorer, only if it exists (Preview; **Open folder** on the publish-steps card). Audited | Nothing |

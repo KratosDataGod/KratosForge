@@ -1,4 +1,4 @@
-# Source control (Preview)
+# Source control
 
 **Source control** keeps a folder on your PC in Git without leaving KratosForge. You can clone a repository, change notebooks and metadata files, see exactly what changed, make a branch, commit and push. It works with GitHub, Azure DevOps and any other Git server, over HTTPS or SSH.
 
@@ -167,7 +167,7 @@ A notebook saved inside a repository shows its branch and whether it has uncommi
 
 ## Fabric workspace
 
-Fabric's own Git integration connects a workspace to one branch and folder of a GitHub or Azure DevOps repository. The **Fabric workspace** tab (Preview) shows that relationship next to the repository on this PC. It never treats a push as a workspace update.
+Fabric's own Git integration connects a workspace to one branch and folder of a GitHub or Azure DevOps repository. The **Fabric workspace** tab shows that relationship next to the repository on this PC. It never treats a push as a workspace update.
 
 - **Link a workspace** for Dev, Test or Prod. KratosForge asks Fabric what the workspace follows and says whether one of this repository's remotes points there. A workspace that isn't connected to Git, or that follows another repository, asks before linking. The link is saved in `fabric-desktop.toml` at the repository root as a change to commit, so the team shares it. It holds the workspace id and name, and the provider, owner, project, repository, branch and folder Fabric follows. For GitHub Enterprise it also holds the ghe.com host, which the repository's own remote address already shows. It never holds a sign-in, a secret or the tenant id.
 - **Three commits side by side**: this PC (branch, commit, what isn't pushed or committed), the Git remote's copy of the branch Fabric follows (as of your last fetch), and the commit the workspace last synced, with how far apart they are where Git on this PC can tell.

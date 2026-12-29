@@ -1983,12 +1983,18 @@ def _fillna(self: DataFrame, value: Any, subset: Any = None) -> DataFrame:
     cols = []
     for c, t in _types(self):
         if c in fills:
-            v = fills[c]
-            # An int into a double column stays a double; a float into an int column is truncated, as in Spark.
-            cols.append(_sql(f"coalesce({_col_sql(c)}, CAST({exp.convert(v).sql('duckdb')} AS {t}))").alias(c))
+            # The value cast as Spark casts it to the column's type: a float into an int column is cut toward
+            # zero, not rounded, and NaN or infinity give what Spark's cast gives (WR-1056)
+            cols.append(F.coalesce(F.col(c), _cast_value(fills[c], t)).alias(c))
         else:
             cols.append(F.col(c))
     return self.select(*cols)
+
+
+def _cast_value(value: Any, dtype: str) -> Column:
+    """``value`` as a column of ``dtype``, through this engine's Spark cast (which cuts a float toward zero
+    for a whole-number type). None is a NULL of that type."""
+    return F.lit(value).cast(dtype)
 
 
 def _types(df: DataFrame) -> list[tuple[str, str]]:
@@ -2018,9 +2024,13 @@ def _replace(self: DataFrame, to_replace: Any, value: Any = None, subset: Any = 
     cols = []
     for c, t in _types(self):
         if c in wanted and _fillable(t, sample):
-            whens = " ".join(f"WHEN {_col_sql(c)} = {exp.convert(k).sql('duckdb')} THEN {exp.convert(v).sql('duckdb')}"
-                             for k, v in mapping.items())
-            cols.append(_sql(f"CASE {whens} ELSE {_col_sql(c)} END").alias(c))
+            # Each new value is cast to the column's type, as in Spark: an int column stays an int column, and
+            # 11.5 into it is 11 (WR-1056)
+            replaced = None
+            for k, v in mapping.items():
+                hit = F.col(c) == F.lit(k)
+                replaced = F.when(hit, _cast_value(v, t)) if replaced is None else replaced.when(hit, _cast_value(v, t))
+            cols.append((replaced.otherwise(F.col(c)) if replaced is not None else F.col(c)).alias(c))
         else:
             cols.append(F.col(c))
     return self.select(*cols)

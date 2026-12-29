@@ -1331,6 +1331,8 @@ async function renderMonitor() {
     pipelines.error ? `Pipeline runs not shown: they couldn't be read (${pipelines.error.replace(/\.$/, "")})` : "",
     fabricPipelineRunNote(fabricPipelines),
   ].filter(Boolean).join(" · ");
+  // Signed out, the engine reads no Fabric runs and opens no sign-in (CPC-006): Sign in is offered here.
+  if (fabricPipelines?.signed_out) note.append(" ", btn("Sign in", null, async () => { if (await signIn()) render(); }, "tool link small"));
   // The Fabric pipeline scan runs in the background: ask only for it until it's done, then draw Runs again.
   clearTimeout(monitorPage.fabricPipelinesTimer);
   const wait = monitorPage.fabricPipelinesWait = (monitorPage.fabricPipelinesWait || 0) + 1;  // a newer draw takes over
@@ -2675,7 +2677,7 @@ function computeMenu(nb) {
     { info: "Where Run all runs this notebook." },
     option("local", "This PC (no Fabric job)", "desktop"),
     previewShown() || where.choice === "fabric"
-      ? option("fabric", `Fabric${nbLakehouse(nb) ? ` (${publishWorkspaceName(nb)})` : " (attach a lakehouse first)"} · Preview`, "cloud") : null,
+      ? option("fabric", `Fabric${nbLakehouse(nb) ? ` (${publishWorkspaceName(nb)})` : " (attach a lakehouse first)"}`, "cloud") : null,
     option("default", `Same as ${env} (${where.envFabric ? "Fabric" : "this PC"})`, "sync"),
     { info: `Python ${state.python || "3"} on this PC. Fabric runs publish the notebook first.` },
     ...(where.fabric ? [] : oneLakeWritesMenu(nb)),

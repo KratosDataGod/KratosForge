@@ -124,8 +124,8 @@ test("on any other Fabric page Open in KratosForge says what it needs and opens 
   }
 });
 
-test("with preview features hidden there's no Open in KratosForge and a name opens Fabric", { skip }, async () => {
-  settings.show_preview = { value: false, source: "user" };
+test("with preview features turned off by policy there's no Open in KratosForge and a name opens Fabric", { skip }, async () => {
+  settings.show_preview = { value: false, source: "policy" };  // only a policy turns them off now (WR-1375)
   await page().evaluate(() => loadSettings());
   await page().evaluate(() => go("fabric"));
   await page().waitForSelector(".fabric-page .fabric-slot");

@@ -115,6 +115,15 @@
       "note": "WR-900 is the commercial catalog and feature registry (sidecar/fabric_desktop/commercial/catalog.json). WR-901 is licence states, WR-902 the entitlement interface and operating modes, WR-903 the program docs (docs/product/commercial/). WR-904 onward are planned in docs/product/commercial/backlog.md."
     },
     {
+      "key": "commercial-2",
+      "name": "Commercialization: licence issuing and checkout",
+      "thread": "Build KratosForge commercialization foundation",
+      "workstream": "platform",
+      "blocks": [{"first": "WR-1240", "last": "WR-1249"}],
+      "next": "WR-1241",
+      "note": "Granted 2026-12-27. WR-1240 is the licence issuer hosting note (docs/product/commercial/issuer-hosting.md). WR-1241 is the Paddle issuer adapter behind the billing boundary (sandbox only)."
+    },
+    {
       "key": "pc-live-test",
       "name": "PC live test",
       "thread": "PC live test on kf_tenant_test",
@@ -137,6 +146,15 @@
       "workstream": "devex",
       "blocks": [{"first": "WR-880", "last": "WR-899"}],
       "note": "Chris's master prompt 2026-12-09. Some ids are built by other lanes (WR-884, WR-887 Workload management; WR-885, WR-888 Governance)."
+    },
+    {
+      "key": "native-ui",
+      "name": "Native platform UI fidelity",
+      "thread": "Make each platform mode feel native",
+      "workstream": "devex",
+      "blocks": [{"first": "WR-1250", "last": "WR-1269"}],
+      "next": "WR-1251",
+      "note": "Chris's master prompt 2026-12-27; block granted by the Orchestrator 12-27. WR-1250 = native command inventory (native_commands.py)."
     }
   ],
   "exceptions": [

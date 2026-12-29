@@ -83,6 +83,7 @@ Some files, folders and settings keep a legacy name so nothing breaks: [which on
 | [platforms.md](platforms.md) | Engineers | What KratosForge supports on Fabric, Databricks, Snowflake and this PC, at which level, and the evidence behind each level |
 | [engines.md](engines.md) | Engineers | Execution engines and what each can do, remote compute approval, the Databricks SQL warehouse and Snowflake SQL warehouse engines, Databricks SQL and Snowflake SQL tried on DuckDB, usage figures, connection profiles for Fabric, Databricks, Snowflake or a mix (Preview) |
 | [parity.md](parity.md) | Engineers, platform owners | How close KratosForge comes to Fabric, Databricks and Snowflake, area by area, at five levels judged separately |
+| [native-commands.md](native-commands.md) | Engineers, product, UX | Each platform's own commands (navigation, New menu, notebook, SQL editor), where they sit, and KratosForge's state on each (A to G), with a scorecard |
 | [notebook-comments.md](notebook-comments.md) | Engineers, analysts | Comments on notebook cells: threads, replies, resolve, and where they are kept |
 | [notebook-editor/find-and-replace.md](notebook-editor/find-and-replace.md) | Engineers, analysts | Find and replace across every cell of a notebook, with Replace all and undo |
 | [notebook-editor/load-data-items.md](notebook-editor/load-data-items.md) | Engineers, analysts | Drag tables and files into cells; Load with Polars, Spark, SQL or pandas |
@@ -168,9 +169,9 @@ KratosForge is new, and it's honest about what has been proven.
 
 **Used on the maintainer's own Fabric tenant (with an own app registration):** sign-in and admin consent, listing workspaces and items, the OneLake catalog, the embedded Fabric pages (Fabric and the Monitoring hub) and their saved sign-in, and writing tables to OneLake from the PC. That is one tenant; yours may differ in settings and permissions.
 
-**Preview features.** Every feature tagged **Preview** in the app is in this table, which a test keeps the same as the app's own list. Most are built to Fabric's documented APIs but not yet tried on a live tenant. **Settings > Preview features** hides them, except the ones marked "always shown": those are core steps, so they stay visible with their Preview tag.
+**Features not yet tried on a live tenant.** Nothing in the app is marked Preview: since 2026-12-28 every feature is generally available, with no Preview tag and no Settings switch to hide it. This table, which a test keeps the same as the app's own list, is the features that carried the tag until then. Most are built to Fabric's documented APIs but not yet tried on a live tenant. An organization's policy (`show_preview` set to `false`) turns them off, except the ones marked "always shown": those are core steps, so they stay visible.
 
-| Preview feature | Where |
+| Not yet tried on a live tenant | Where |
 | --- | --- |
 | Breakpoints, variable history and watches | Notebook line numbers (breakpoints, F5/F10/F11 stepping), Variables pane, View tab (with hidden-state warnings) |
 | Run in Fabric | Notebook ribbon, Data mesh > Environments (notebooks and environments), Run all in Fabric and an entity page's Run in Fabric |
@@ -271,7 +272,7 @@ KratosForge is new, and it's honest about what has been proven.
 | Platform parity | Settings > Platform parity ([parity](parity.md#platform-parity-in-settings-preview)) |
 | Unity Catalog in Workspaces | Workspaces > Databricks > Catalog ([engines.md](engines.md#unity-catalog-in-workspaces-preview)) |
 | Databricks compute | Workspaces > Databricks > Compute: clusters and SQL warehouses, read only ([engines.md](engines.md#databricks-compute-preview)) |
-| Open items as tabs | A tab under the top bar for each open item ([user-guide.md](user-guide.md#open-items-as-tabs-preview)) |
+| Open items as tabs | A tab under the top bar for each open item ([user-guide.md](user-guide.md#open-items-as-tabs)) |
 | Unity Catalog volumes on this PC | Workspaces > Databricks > Volumes on this PC ([engines.md](engines.md#unity-catalog-volumes-on-this-pc-preview)) |
 | VS Code pairing | Settings > Integrations > VS Code ([vscode.md](vscode.md); always shown, so a pairing that is on can always be turned off) |
 | Academy | Academy at the bottom of the left rail: certification prep for DP-700 with exercises on this PC, readiness by objective ([academy-guide.md](academy-guide.md)) |

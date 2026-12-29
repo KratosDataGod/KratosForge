@@ -159,7 +159,7 @@ test("turned off in Settings, the strip goes and the rail lists open items again
   assert.strictEqual(await strip().isHidden(), false);
 });
 
-test("with Preview hidden there's no strip", { skip }, async () => {
+test("without the openTabs feature there's no strip", { skip }, async () => {
   await page().evaluate(() => { window.__t = PREVIEW_FEATURES.openTabs; delete PREVIEW_FEATURES.openTabs; renderChrome(); });
   assert.strictEqual(await strip().isHidden(), true);
   assert.ok(await page().locator("#rail-open .rail-open-item").count() >= 1);

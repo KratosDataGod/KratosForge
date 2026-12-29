@@ -27,6 +27,12 @@ async function loadSettings() {
   applyMotion();  // motion.js
   applyAppearance();  // features.js
   applyEditorPrefs();  // editorprefs.js
+  // Nothing is in Preview (WR-1375) and Settings no longer has the switch that hid those features, so a
+  // person's own earlier choice to hide them is put back here: only the organization's policy turns them off.
+  if (state.settings?.show_preview?.source === "user" && state.settings.show_preview.value === false) {
+    const back = await rpc("save_app_settings", { changes: { show_preview: true } }).catch(() => null);
+    if (back) state.settings = back;
+  }
   if (!skinState.list) loadSkins().then(() => typeof render === "function" && render());  // skins.js: once; the rail then takes the skin's order
   return state.settings;
 }
@@ -226,7 +232,7 @@ function accountMenu(anchor) {
     ? [{ info: `Signed in as ${state.user}` }]
     : [{ label: "Sign in", icon: "person", action: () => signIn().then((ok) => ok && render()) }];
   items.push(
-    previewShown() ? { label: "Profile (Preview)", icon: "person", action: () => { profilePage.tab = "overview"; go("profile"); } } : null,
+    previewShown() ? { label: "Profile", icon: "person", action: () => { profilePage.tab = "overview"; go("profile"); } } : null,
     { label: "Settings", icon: "settings", action: () => go("settings") },
     { label: "Help and user guide", icon: "help", action: () => invoke("open_doc", { page: "user-guide.md" }).catch(() => {}) },
     { label: "Report a problem", icon: "bug", action: reportProblem },
@@ -642,6 +648,12 @@ function renderUpdateBanner() {
 
 // ---------- What's new ----------
 
+// Whether this PC has started KratosForge before: the build it last announced (or, on its first
+// start, quietly marked) is kept in fd.whatsnew.seen. Unreadable storage counts as an earlier start.
+function whatsNewSeen() {
+  try { return !!localStorage.getItem("fd.whatsnew.seen"); } catch { return true; }
+}
+
 // After an update, the release notes of the build now running, once. From the account menu,
 // whenever asked. Below the notes, everything that reached main in the 30 days before the build
 // (version.json "history", newest first): the 10 newest show, the rest behind Show more.
@@ -729,6 +741,10 @@ function showRenameSplash(then = () => {}, asked = false) {
   try { seen = localStorage.getItem(RENAME_SEEN) === "1"; } catch { /* show it */ }
   if (seen && !asked) return false;
   try { localStorage.setItem(RENAME_SEEN, "1"); } catch { /* shown again next start */ }
+  // A first start on this PC is an install, not an update: someone new never knew the old name and
+  // has nothing "where you left it", so it stays quiet, as the update splash does. Every start after
+  // the first has fd.whatsnew.seen (showUpdateSplash keeps it).
+  if (!asked && !whatsNewSeen()) return false;
   const done = () => { closeDialog(); then(); };
   forgeSplash({
     kicker: [h("s", {}, "Fabric Desktop"), " is now"],
@@ -1042,22 +1058,19 @@ async function renderSettings() {
   const display = s.motion_level ? motionSettingsCard(s, locked) : null;
   const editor = s.editor_word_wrap ? editorSettingsCard(s, locked) : null;  // editorprefs.js
 
-  // Preview features
-  const previews = h("section", { class: "card pad" }, h("h2", {}, "Preview features"),
-    settingRow("Show features in preview",
-      `These work but haven't been tried on many Fabric tenants yet, so they may change: ${Object.entries(PREVIEW_FEATURES).filter(([id]) => !PREVIEW_ALWAYS_SHOWN.includes(id)).map(([, name]) => name).join(", ")}. `
-        + `${PREVIEW_ALWAYS_SHOWN.map((id) => PREVIEW_FEATURES[id]).join(", ")} are core steps: they stay visible, tagged Preview, either way.`,
-      h("label", { class: "switch" }, h("input", { type: "checkbox", checked: previewShown() ? true : null, disabled: locked("show_preview") ? true : null,
-        onchange: async (e) => { if (await saveSettings({ show_preview: e.target.checked })) render(); } }), h("span", {}, previewShown() ? "On" : "Off")),
-      s.show_preview.source === "policy" ? "policy" : null),
-    // Open items as tabs (opentabs.js): on this PC only, so turning it off needs no engine call.
-    preview("openTabs", settingRow("Open items as tabs",
+  // Open items as tabs (opentabs.js): on this PC only, so turning it off needs no engine call.
+  const windowCard = preview("openTabs", h("section", { class: "card pad" }, h("h2", {}, "Window"),
+    settingRow("Open items as tabs",
       "A tab under the top bar for each workspace, lakehouse, notebook or SQL page you open, as in Fabric. When it's off, the rail lists open items instead.",
       h("label", { class: "switch" }, h("input", { type: "checkbox", checked: openTabsSettingOn() ? true : null,
         onchange: (e) => {
           try { localStorage.setItem(OPEN_TABS_OFF, e.target.checked ? "0" : "1"); } catch { /* kept for this start */ }
           render();
         } }), h("span", {}, openTabsSettingOn() ? "On" : "Off")))));
+  // Nothing is in Preview (WR-1375), so there is no switch here. Only the organization's policy can still
+  // turn off the features that were (features.js PREVIEW_FEATURES); this says so when it does.
+  const previews = previewShown() ? null : h("section", { class: "card pad" }, h("h2", {}, "Turned off by your organization"),
+    h("p", { class: "muted-text" }, `Your organization's policy turns these off: ${Object.entries(PREVIEW_FEATURES).filter(([id]) => !PREVIEW_ALWAYS_SHOWN.includes(id)).map(([, name]) => name).join(", ")}. Ask your IT team if you need one of them.`));
 
   // A limit from Settings: a fixed list, plus the current value when the policy file set another.
   function limitRow(key, title, help, options) {
@@ -1132,7 +1145,7 @@ async function renderSettings() {
   if (state.view !== "settings") return;
   setView(settingsPageView(pageIntro("How KratosForge signs in, updates and talks to you. ", learnMore("settings")),
     tabs, tab === "integrations" ? integrations : tab === "connections" ? connections : tab === "environment" ? environment
-      : tab === "parity" ? parity : tab === "companion" ? companionBox : [account, updates, display, editor, previews, usage, platform, notify, about, advanced].filter(Boolean)));
+      : tab === "parity" ? parity : tab === "companion" ? companionBox : [account, updates, display, editor, windowCard, previews, usage, platform, notify, about, advanced].filter(Boolean)));
   if (tab === "integrations") {
     renderIntegrationsTab(integrations);
     return;
@@ -1663,12 +1676,19 @@ function gettingStarted() {
     tiles.set(key, tile);
     return tile;
   }));
+  // Until this PC has opened a lakehouse, Fabric comes first: a notebook writes no table without one
+  // (WR-1181). Picking one signs in first when needed; Home's status strip is the one Sign in button.
+  const connect = done("lakehouse") ? null : h("div", { class: "row wrap gs-connect" },
+    h("div", { class: "grow" }, h("b", {}, "Connect to Fabric to write tables"),
+      h("div", { class: "muted-text small" },
+        "Pick a lakehouse with your work account and notebooks write Delta tables straight to OneLake. Code runs on this PC either way.")),
+    btn("Pick a lakehouse", "onelake", async () => { if (await ensureSignedIn()) go("onelake"); }, "tool primary small"));
   const learn = PREVIEW_FEATURES.academy && previewShown()
     ? btn("New to SQL or data work? Try the lessons in Academy", "beaker", () => { if (typeof academyPage === "object") academyPage.open = null; go("academy"); }, "tool link small") : null;
   const el = foldable("home.getstarted",
     h("span", { class: "row gs-head" }, h("h2", {}, "Getting started with KratosForge"),
       h("span", { class: "muted-text small gs-again" }, "Open it again any time.")),
-    h("div", { class: "gs-body" }, grid,
+    h("div", { class: "gs-body" }, connect, grid,
       h("div", { class: "row wrap gs-foot" }, learn, learnMore("get-started", "Read the user guide"))),
     { cls: "card pad get-started", start: hidden || !first });
   const mark = (project, notebookCount) => {

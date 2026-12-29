@@ -343,8 +343,8 @@ test("a page change the host refuses is toasted", { skip }, async () => {
   await page().locator("#toast", { hasText: "That page is hidden." }).waitFor();
 });
 
-test("with preview features hidden, Power BI and Embed Studio go back to Your workspaces", { skip }, async () => {
-  settings.show_preview = { value: false, source: "user" };
+test("with preview features turned off by policy, Power BI and Embed Studio go back to Your workspaces", { skip }, async () => {
+  settings.show_preview = { value: false, source: "policy" };  // only a policy turns them off now (WR-1375)
   await page().evaluate(() => loadSettings());
   await page().evaluate(() => go("powerbi"));
   await page().waitForFunction(() => state.view === "workspaces");

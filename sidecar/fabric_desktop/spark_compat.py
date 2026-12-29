@@ -647,8 +647,10 @@ def to_json(col: Any, options: Any = None) -> Column:
 
 
 def substring(str: Any, pos: int, len: int) -> Column:  # noqa: A002
-    """Position 0 counts as 1, as in Spark."""
-    return _call(f"substring({{0}}, {int(pos)}, {int(len)})", str).alias(f"substring({_name_of(str)}, {int(pos)}, {int(len)})")
+    """Position 0 counts as 1, and a negative length takes nothing (WR-1313; DuckDB counted back from pos), as in
+    Spark."""
+    return _call(f"substring({{0}}, {int(pos)}, {max(int(len), 0)})", str).alias(
+        f"substring({_name_of(str)}, {int(pos)}, {int(len)})")
 
 
 def concat(*cols: Any) -> Column:
@@ -1191,15 +1193,16 @@ def _between(self: Column, lowerBound: Any, upperBound: Any) -> Column:  # noqa:
 
 def _substr(self: Column, startPos: Any, length: Any) -> Column:  # noqa: N803 - PySpark's names
     """Column.substr: ``length`` characters from 1-based ``startPos`` (Spark's substring), both ints or
-    both Columns, as PySpark requires."""
+    both Columns, as PySpark requires; none for a negative length."""
     ints = all(isinstance(v, int) and not isinstance(v, bool) for v in (startPos, length))
     if not ints and not (isinstance(startPos, Column) and isinstance(length, Column)):
         raise TypeError(f"startPos and length must both be ints or both be Columns, got "
                         f"{type(startPos).__name__} and {type(length).__name__}")
     name = f"substring({_spark_text(self)}, {_spark_text(startPos)}, {_spark_text(length)})"
+    # a negative length takes nothing, as in Spark (DuckDB counted back from startPos, WR-1313)
     if ints:
-        return _named(_call(f"substring({{0}}, {startPos}, {length})", self), name)
-    return _named(_call("substring({0}, {1}, {2})", self, startPos, length), name)
+        return _named(_call(f"substring({{0}}, {startPos}, {max(length, 0)})", self), name)
+    return _named(_call("substring({0}, {1}, CASE WHEN {2} < 0 THEN 0 ELSE {2} END)", self, startPos, length), name)
 
 
 def _bitwise(operator: str) -> Any:

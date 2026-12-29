@@ -34,7 +34,7 @@ failed_pct = round(100 * failed / rows, 4) if rows else 0.0
     "max_failure_pct": max_failure_pct, "passed": failed_pct <= max_failure_pct}
 print({{metrics_name|py_ident}})
 if not {{metrics_name|py_ident}}["passed"]:
-    message = f"Range check failed: {failed} of {rows} rows ({failed_pct}%) in {column!r}; {max_failure_pct}% allowed."
+    message = f"Range check failed: {failed} of {rows} rows ({failed_pct}%) in {column!r}, more than the {max_failure_pct}% allowed."
 {% if severity == "error" %}    raise ValueError(message)
 {% else %}    print("Warning:", message)
 {% endif %}

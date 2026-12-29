@@ -17,7 +17,7 @@
   "purpose": "Sources change: a column is renamed, a number arrives as text, a new column appears. Checking the shape at the start of a pipeline catches schema drift where it is cheap to fix.",
   "learning_objectives": [
     "Write a simple data contract as columns and types.",
-    "Recognise schema drift and decide whether extra columns are allowed.",
+    "Recognize schema drift and decide whether extra columns are allowed.",
     "Compare types across engines by family rather than exact name."
   ],
   "inputs": [
@@ -119,10 +119,10 @@
   "error_handling": "Raises ValueError when the check fails with severity error, or when an expected entry isn't name: type with a known type.",
   "limitations": [
     "Types are compared by family: int covers every integer width, float covers float and double, timestamp covers every precision and time zone.",
-    "Nested types (lists, structs, maps) aren't a family; check them with any.",
+    "Nested types (lists, structs, maps) aren't a family. Check them with any.",
     "Column names must match exactly, including case."
   ],
-  "performance": "Reads only the schema; no rows are scanned.",
+  "performance": "Reads only the schema and scans no rows.",
   "security": "Column names and types reach the code as quoted literals and are only compared.",
   "owner": "Data Governance agent (quality standards) with the Data Engineering agent",
   "license": "Apache-2.0",

@@ -123,12 +123,12 @@
   "expected_results": "dq_metrics holds the newest loaded_at, its age in hours and passed; the run stops when the newest row is older than allowed.",
   "error_handling": "Raises ValueError when the newest value is too old or the column has no values (severity error), when as_of isn't a date and time, or when the column isn't a date or timestamp.",
   "limitations": [
-    "Timestamps without a time zone are read as UTC; with a time zone they are converted to UTC. Spark reads them in its session time zone, so set spark.sql.session.timeZone to UTC.",
+    "Timestamps without a time zone are read as UTC, and ones with a time zone are converted to UTC. Spark reads them in its session time zone, so set spark.sql.session.timeZone to UTC.",
     "A date counts as midnight at the start of that day.",
-    "Checks only the newest value; it doesn't find gaps in older data."
+    "Checks only the newest value, so it doesn't find gaps in older data."
   ],
   "performance": "One max over the column. On partitioned data, filter to recent partitions first.",
-  "security": "The column name and as_of reach the code as quoted literals; as_of is parsed as a date, never run.",
+  "security": "The column name and as_of reach the code as quoted literals, and as_of is parsed as a date, never run.",
   "owner": "Data Governance agent (quality standards) with the Data Engineering agent",
   "license": "Apache-2.0",
   "academy": [
@@ -249,7 +249,7 @@
         }
       },
       "expect": {
-        "raises": "Freshness check failed: the newest 'loaded_at' is 30.0 hours old; 24 allowed."
+        "raises": "Freshness check failed: the newest 'loaded_at' is 30.0 hours old, more than the 24 allowed."
       }
     },
     {

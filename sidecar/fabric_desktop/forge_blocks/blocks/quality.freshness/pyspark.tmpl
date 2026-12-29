@@ -35,7 +35,7 @@ if not {{metrics_name|py_ident}}["passed"]:
     if age_hours is None:
         message = f"Freshness check failed: {column!r} has no values."
     else:
-        message = f"Freshness check failed: the newest {column!r} is {age_hours} hours old; {max_age_hours} allowed."
+        message = f"Freshness check failed: the newest {column!r} is {age_hours} hours old, more than the {max_age_hours} allowed."
 {% if severity == "error" %}    raise ValueError(message)
 {% else %}    print("Warning:", message)
 {% endif %}

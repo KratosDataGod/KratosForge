@@ -23,7 +23,7 @@
     {
       "name": "metrics_1",
       "kind": "dict",
-      "description": "Metrics written by a quality check; up to six."
+      "description": "Metrics written by quality checks, up to six."
     }
   ],
   "outputs": [
@@ -145,12 +145,12 @@
   "expected_results": "dq_score holds the mean score, the number of checks and the names of those that failed.",
   "error_handling": "Raises ValueError when the score is below the minimum (severity error) or when an input isn't a check's metrics dict.",
   "limitations": [
-    "Every check counts the same; a table-level check (schema, freshness) scores 100 or 0.",
-    "Give each check its own metrics variable name; a check that reuses dq_metrics overwrites the one before it.",
+    "Every check counts the same. A table-level check (schema, freshness) scores 100 or 0.",
+    "Give each check its own metrics variable name. A check that reuses dq_metrics overwrites the one before it.",
     "Plain Python over the metrics dicts: the same code on every engine."
   ],
-  "performance": "No data is read; it only combines the metrics the checks already wrote.",
-  "security": "Reads only variables you name; nothing is run from their contents.",
+  "performance": "No data is read. It only combines the metrics the checks already wrote.",
+  "security": "Reads only variables you name. Nothing is run from their contents.",
   "owner": "Data Governance agent (quality standards) with the Data Engineering agent",
   "license": "Apache-2.0",
   "academy": [

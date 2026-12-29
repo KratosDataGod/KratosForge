@@ -168,11 +168,11 @@
   "error_handling": "Raises ValueError with the counts when the check fails with severity error. A key column missing from either table stops the cell with the engine's own error.",
   "limitations": [
     "Keys are compared with the engine's equality: text keys are case- and space-sensitive.",
-    "Keep both key columns the same type. Polars casts the reference keys to the checked column's type; DuckDB and Spark use their own implicit casts.",
-    "Checks one key column; for a key made of several columns, check a combined key (for example from Build a hash key)."
+    "Keep both key columns the same type. Polars casts the reference keys to the checked column's type, and DuckDB and Spark use their own implicit casts.",
+    "Checks one key column. For a key made of several columns, check a combined key (for example from Build a hash key)."
   ],
   "performance": "One semi join and one anti join against the distinct reference keys, plus one count per output. The reference keys are small next to most fact tables.",
-  "security": "Column names reach the code as quoted literals or quoted identifiers; key values are only compared, never run.",
+  "security": "Column names reach the code as quoted literals or quoted identifiers. Key values are only compared, never run.",
   "owner": "Data Governance agent (quality standards) with the Data Engineering agent",
   "license": "Apache-2.0",
   "academy": [
@@ -497,7 +497,7 @@
         }
       },
       "expect": {
-        "raises": "Reference check failed: 1 of 5 rows (20.0%) in 'customer_id'; 10% allowed."
+        "raises": "Reference check failed: 1 of 5 rows (20.0%) in 'customer_id', more than the 10% allowed."
       }
     },
     {

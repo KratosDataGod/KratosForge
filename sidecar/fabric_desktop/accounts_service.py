@@ -43,7 +43,10 @@ def settle(auth: Any, account: str, pinned: bool = False) -> None:
     if pinned:
         return
     if account == "":
-        saved = auth.saved_accounts()
+        try:
+            saved = auth.saved_accounts()
+        except AttributeError:  # a stand-in with no saved sign-in (tests): left as built
+            return
         if len(saved) == 1:
             auth.account_home = saved[0]["id"]
             _save_choice(saved[0]["id"])

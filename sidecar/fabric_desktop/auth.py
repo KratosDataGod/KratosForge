@@ -548,6 +548,10 @@ def cached_account(cache_path: Path | None = None) -> dict[str, Any] | None:
 class Authenticator:
     tenant = ""  # the organization sign-in goes to; "" for the account's own (see __init__)
     tenant_id: str | None = None
+    # Set in __init__; defaults here for a stand-in built without it (tests use __new__).
+    account_home = ""
+    chosen: Callable[[str], None] | None = None
+
     def __init__(self, client_id: str = "", cache_path: Path | None = None, interactive: bool = True,
                  tenant: str = "", continuous_access: bool = False, account: str | None = None):
         self.client_id = client_id or MICROSOFT_CLIENT_ID

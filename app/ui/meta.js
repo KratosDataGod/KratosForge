@@ -2663,7 +2663,7 @@ function metricsAcrossCard(plan) {
       changes: "Nothing in Fabric. Sharing adds findings and recommendations to the central Optimize lakehouse, only after you confirm what the dialog shows.",
       results: "Optimize > Opportunities, for everyone who can read the central lakehouse. Model, metric and table names are shared, but no expression text. Each expression is sent as its length and a fingerprint.",
       more: [["What it finds", "A metric name with definitions that don't agree, one expression under several names, and one table with the same columns in several models. Duplicates are inferred, so check them before you merge anything. Nothing here claims a saving."]],
-      anchor: "metrics-across-models-preview",
+      anchor: "metrics-across-models",
     }));
   const key = env;
   let names = null;  // the models chosen when the workspace has too many for one check

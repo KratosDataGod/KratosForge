@@ -108,7 +108,7 @@ The left side lists the warehouse's schemas, and in each its **Tables**, **Views
 - Click a table or view to run `SELECT TOP (100) *` on it (in the current tab when it's empty, else a new one).
 - Open a table or view to see its columns with their T-SQL types, such as `decimal(18,2)` or `nvarchar(100)`. Click a column, procedure or function to type its quoted name in the editor.
 - **Script as** (an object's **⋯** button, or right-click): **Select top 100 rows**, **Script as CREATE**, **Script as ALTER** (views, procedures and functions) and **Script as DROP**. The script opens in a new tab, headed *Opened, not run*: running it is up to you, and a script that changes the warehouse needs **Allow changes** and a confirm ([Changing the warehouse](#changing-the-warehouse)). Objects in Fabric's own schemas (`queryinsights`, `_rsc`, `sys`) have no ALTER or DROP. A table's CREATE is built from the columns already listed, so it asks Fabric nothing. A view, procedure or function's definition is read from `sys.sql_modules` (one catalog query in Fabric), and ALTER turns its leading `CREATE` or `CREATE OR ALTER` into `ALTER`. A table's CREATE carries column names, types and NULL or NOT NULL only, not constraints.
-- **Compare data**, under the tree, or **Compare with…** on a table or view's **⋯** menu, compares the rows of two tables, views or queries. Each runs in Fabric as a read after a confirm, and the rows are compared on this PC ([Compare data](sql-execution.md#compare-data-preview)).
+- **Compare data**, under the tree, or **Compare with…** on a table or view's **⋯** menu, compares the rows of two tables, views or queries. Each runs in Fabric as a read after a confirm, and the rows are compared on this PC ([Compare data](sql-execution.md#compare-data)).
 - **Filter objects** narrows the tree by name or schema. **Refresh** lists them again.
 - **With the keyboard:** Tab reaches the tree, the up and down arrows move, right opens a row (or goes into it), left closes it (or goes to its parent), Home and End jump to the first and last row, and Enter does what a click does. Shift+F10 or the menu key opens **Script as** on an object.
 - The editor completes table, view and column names from the same list, without asking Fabric again.
@@ -276,11 +276,11 @@ Above the result, three views on every SQL page (lakehouse, local project and wa
 - **Profile** (lakehouse page, Preview): **Profile the query** runs it again under DuckDB's profiler and shows each step's rows, time and share of the time, the slowest step marked, with the total time, rows read and peak memory: the same view as a notebook result's Query profile. It reads the tables again, which uses capacity. One query that only reads.
 - **Chart**: a quick bar, stacked bar, line, area, pie, scatter or histogram of the result, with X axis, values, aggregate (sum, average, count, max, min) and series. It reads the rows already on this PC from the run's snapshot, up to the first 50,000, so nothing runs again and no capacity is used. It draws the first 60 X axis values (the note says how many more there are) and up to 7 series (the rest as Other).
 
-With Preview features shown, **Run** on a script of several statements gives each statement its own result tab, here as on the other SQL pages. See [Several statements in one run](sql-execution.md#several-statements-in-one-run-preview). **Ctrl+Shift+Enter** runs only the statement at the cursor, with one result.
+With Preview features shown, **Run** on a script of several statements gives each statement its own result tab, here as on the other SQL pages. See [Several statements in one run](sql-execution.md#several-statements-in-one-run). **Ctrl+Shift+Enter** runs only the statement at the cursor, with one result.
 
 The page stays tagged Preview until the app's own sign-in has run a query on a tenant: the [tenant run](#tested-on-a-tenant) used another sign-in. Settings can hide preview features.
 
-How a run works underneath (states, limits, what is refused): [Running SQL queries](sql-execution.md#queries-on-a-warehouse-preview).
+How a run works underneath (states, limits, what is refused): [Running SQL queries](sql-execution.md#queries-on-a-warehouse).
 
 ## Tested on a tenant
 

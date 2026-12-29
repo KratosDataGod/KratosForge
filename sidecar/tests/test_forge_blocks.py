@@ -59,9 +59,9 @@ def test_every_parameter_named_in_outputs_exists(block_id):
 def test_search_and_category():
     assert [b["id"] for b in fb.search("hash")] == ["keys.hash_key"]
     assert {b["id"] for b in fb.search("", "quality")} == {
-        "quality.required_fields", "quality.accepted_values", "quality.unique_key", "quality.range_check",
-        "quality.pattern_check", "quality.referential_integrity", "quality.freshness", "quality.schema_check",
-        "quality.quality_score"}
+        "quality.required_fields", "quality.accepted_values", "quality.unique_key", "quality.totals_reconcile",
+        "quality.profile", "quality.range_check", "quality.pattern_check", "quality.referential_integrity",
+        "quality.freshness", "quality.schema_check", "quality.quality_score"}
     assert fb.search("no such words anywhere") == []
     with pytest.raises(KeyError):
         fb.get("nope.nope")

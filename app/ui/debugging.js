@@ -324,10 +324,15 @@ function dbgWatch(nb, d, expr) {
   const v = d.values[expr];
   const paused = d.paused.has(expr);
   const drop = async () => {
+    const at = d.watches.indexOf(expr);
     if (await dbgSave(nb, { watches: d.watches.filter((w) => w !== expr) })) {
       delete d.values[expr];
       d.paused.delete(expr);
       dbgPaint();
+      // The pane is drawn afresh: focus goes to the next watch's Remove (the last one's, or the box when
+      // none is left), not to the page, so watches can be removed one after another from the keyboard.
+      const left = document.querySelectorAll(".varpane .dbg-watch-head button");
+      (left[Math.min(at, left.length - 1)] || document.querySelector(".varpane .dbg-add"))?.focus();
     }
   };
   const remove = btn("", "dismiss", drop, "tool small", { "aria-label": `Remove watch ${expr}`, title: "Remove this watch" });
@@ -345,8 +350,11 @@ function dbgWatch(nb, d, expr) {
 
 function dbgHistory(d) {
   if (!d.history.length) return h("div", { class: "muted-text dbg-empty" }, "Run a cell to see what it adds, changes and removes.");
-  const row = (cls, sign, r) => h("div", { class: cls, title: cls === "del" ? null : "Click to display it in a new cell",
-    onclick: cls === "del" ? null : () => insertCell(`display(${r.name})`) },
+  // A row for a name still there displays it in a new cell, from the keyboard too (Enter or Space).
+  const show = (r) => () => insertCell(`display(${r.name})`);
+  const keys = (r) => (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); show(r)(); } };
+  const row = (cls, sign, r) => h("div", cls === "del" ? { class: cls }
+    : { class: cls, title: "Click to display it in a new cell", role: "button", tabindex: "0", onclick: show(r), onkeydown: keys(r) },
   `${sign} ${r.name}  ${r.type || ""}  ${r.size || ""}${r.was ? `  (was ${r.was})` : ""}${cls === "del" ? "  removed" : ""}`);
   return h("div", { class: "dbg-history" }, d.history.map((e) => h("div", { class: "dbg-run" },
     h("b", {}, `Cell ${e.n} · ${e.at || ""} · ${typeof e.seconds === "number" ? `${e.seconds.toFixed(1)} s` : ""}${e.status && e.status !== "ok" ? ` · ${e.status}` : ""}`),
@@ -770,6 +778,10 @@ registerShortcuts("Notebook debugger", [
 document.addEventListener("keydown", (e) => {
   const action = dbgKeyAction(e);
   if (!action || state.view !== "notebook" || !dbgPausedCell()) return;
+  // Not behind a dialog or the command bar: the key belongs to what's open, not to the paused cell.
+  // (app.js's F5 handler skips them the same way.)
+  if (document.getElementById("dialog-root")?.childElementCount || document.getElementById("palette")
+    || e.target?.closest?.('[aria-modal="true"]')) return;
   e.preventDefault();
   dbgCommand(action);
 });

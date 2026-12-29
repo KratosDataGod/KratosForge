@@ -1,0 +1,10 @@
+EVALUATE
+SUMMARIZECOLUMNS (
+    'Product'[Category],
+    TREATAS ( { 2025 }, 'Date'[Year] ),
+    TREATAS ( { "Bags", "Jackets" }, 'Product'[Category] ),
+    "Sales", [Sales Amount],
+    "% of all", DIVIDE ( [Sales Amount], CALCULATE ( [Sales Amount], REMOVEFILTERS ( 'Product'[Category] ) ) ),
+    "% of selected", DIVIDE ( [Sales Amount], CALCULATE ( [Sales Amount], ALLSELECTED ( 'Product'[Category] ) ) )
+)
+ORDER BY 'Product'[Category]

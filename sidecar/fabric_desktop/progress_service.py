@@ -101,7 +101,7 @@ class ProgressMixin:
                          then: Callable[[dict[str, Any]], dict[str, Any] | None] | None = None) -> list[dict[str, Any]]:
         """Add ``row``, then the row ``then`` makes from the profile with it (if any), in one write."""
         if row is None or not app_settings.value("show_preview"):
-            return []  # Profile is a Preview feature: nothing is recorded while it's hidden
+            return []  # Profile is off while the organization's policy sets show_preview to false: nothing is recorded
         path = self._profile_path()
         with _LOCK:
             profile = progress.load(path)

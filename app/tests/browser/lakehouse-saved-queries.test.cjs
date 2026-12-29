@@ -63,8 +63,11 @@ test("Save query on the lakehouse keeps the lakehouse as the query's place", { s
 
 test("Save writes back to the file, Save as new keeps a copy, and both stay on this lakehouse", { skip }, async () => {
   await setDoc("SELECT customer, SUM(amount) AS total FROM sales GROUP BY customer ORDER BY total DESC LIMIT 10");
+  // The last test's toast says the same words: close it, so the wait is for this Save's own toast.
+  await page().evaluate(() => toastClose());
   await page().getByRole("button", { name: "Save query" }).click();
-  await page().waitForFunction(() => /Saved Top customers to My queries/.test(document.querySelector(".toast")?.textContent || ""));
+  await page().waitForFunction(() => { const t = document.getElementById("toast");
+    return !t.hidden && /Saved Top customers to My queries/.test(t.textContent); });
   await page().getByRole("button", { name: "Save as new" }).click();
   const dialog = page().getByRole("dialog", { name: "Save query" });
   await dialog.getByLabel("Name").fill("Top 10 customers");
@@ -85,6 +88,37 @@ test("a saved query opens in its own tab, and the Warehouse page doesn't list th
   const whAside = page().locator(".warehouse-page aside.explorer");
   await whAside.locator(".wh-q-row", { hasText: "Warehouse revenue" }).waitFor();
   assert.doesNotMatch(await whAside.textContent(), /Top customers|Top 10 customers|Other lakehouse/);
+});
+
+test("a list read that answers after a newer one never replaces the newer list", { skip }, async () => {
+  // A Save's list read that started before a Save as new, and answered after it, dropped the new query.
+  const shown = await page().evaluate(async () => {
+    const core = window.__TAURI__.core, real = core.invoke;
+    let release, held = false;
+    const gate = new Promise((r) => { release = r; });
+    core.invoke = async (cmd, args) => {
+      const out = await real(cmd, args);
+      if (cmd === "rpc" && args.method === "sql_queries_list" && !held) { held = true; await gate; }
+      return out;
+    };
+    try {
+      const older = sqlLoadQueries();  // read now, answered last
+      await new Promise((r) => setTimeout(r, 50));
+      await rpc("sql_query_save", { place: "mine", title: "Late answer", sql: "SELECT 2", lakehouse: "Sales", lakehouse_id: "lh1" });
+      const newer = sqlLoadQueries();
+      await new Promise((r) => setTimeout(r, 50));
+      release();
+      await Promise.all([older, newer]);
+      return [sqlQueries.state, sqlQueries.queries.map((q) => q.title)];
+    } finally { core.invoke = real; }
+  });
+  assert.strictEqual(shown[0], "done");
+  assert.ok(shown[1].includes("Late answer"), `the older read's list replaced the newer one: ${shown[1]}`);
+  await page().evaluate(async () => {
+    const q = sqlQueries.queries.find((x) => x.title === "Late answer");
+    await rpc("sql_query_delete", { place: q.place, name: q.name });
+    await sqlLoadQueries();
+  });
 });
 
 test("with Preview features hidden, the lakehouse page has no Queries tab and no Save query", { skip }, async () => {

@@ -1,0 +1,13 @@
+DEFINE
+    MEASURE Inventory[Units summed] = SUM ( Inventory[OnHand] )
+    MEASURE Inventory[Closing (LASTDATE)] = CALCULATE ( SUM ( Inventory[OnHand] ), LASTDATE ( 'Date'[Date] ) )
+    MEASURE Inventory[Closing (last count)] =
+        CALCULATE ( SUM ( Inventory[OnHand] ), LASTNONBLANK ( 'Date'[Date], CALCULATE ( SUM ( Inventory[OnHand] ) ) ) )
+    MEASURE Inventory[Closing by product] = [Closing (LASTDATE)]
+EVALUATE
+SUMMARIZECOLUMNS (
+    TREATAS ( { 2025 }, 'Date'[Year] ),
+    TREATAS ( { "Q1" }, 'Date'[Quarter] ),
+    "Summed", [Units summed], "LASTDATE", [Closing (LASTDATE)],
+    "Last count", [Closing (last count)], "By product", [Closing by product]
+)

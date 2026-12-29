@@ -126,9 +126,9 @@ def _payload_problems(data: Any, catalog: Catalog) -> list[str]:
         values = data.get(name) or []
         if not all(isinstance(v, str) and v in known for v in values):
             problems.append(f"payload.{name} has an unknown entry")
-    for name in ("seats", "grace_days"):
+    for name, low in (("seats", 1), ("grace_days", 0)):
         value = data.get(name)
-        if value is not None and not (0 <= value <= 1_000_000):
+        if value is not None and not (low <= value <= 1_000_000):
             problems.append(f"payload.{name} is out of range")
     for name in ("issued_at", "validated_at", "starts", "ends"):
         if data.get(name) is not None:
@@ -191,7 +191,7 @@ def verify(document: bytes | str, catalog: Catalog, now: dt.datetime, *,
         starts=_time(data["starts"], "starts") if data.get("starts") else None,
         ends=_time(data["ends"], "ends") if data.get("ends") else None,
         grace_days=data.get("grace_days") if data.get("grace_days") is not None else DEFAULT_GRACE_DAYS,
-        seats=data.get("seats") or 1, trial=bool(data.get("trial")), revoked=bool(data.get("revoked")),
+        seats=data["seats"] if data.get("seats") is not None else 1, trial=bool(data.get("trial")), revoked=bool(data.get("revoked")),
         organization=data.get("organization"), attributes=tuple(data.get("attributes") or ()),
         features=tuple(data.get("features") or ()),
         # Security condition: from the signed response only, and never later than now.

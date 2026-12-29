@@ -1,0 +1,16 @@
+DEFINE
+    MEASURE Sales[Level] =
+        IF ( ISINSCOPE ( 'Product'[Product] ), "Product",
+            IF ( ISINSCOPE ( 'Product'[Category] ), "Category", "Total" ) )
+    MEASURE Sales[Share of parent] =
+        IF ( ISINSCOPE ( 'Product'[Product] ),
+            DIVIDE ( [Sales Amount], CALCULATE ( [Sales Amount], REMOVEFILTERS ( 'Product' ) ) ),
+            IF ( ISINSCOPE ( 'Product'[Category] ),
+                DIVIDE ( [Sales Amount], CALCULATE ( [Sales Amount], REMOVEFILTERS ( 'Product'[Category], 'Product'[Product] ) ) ) ) )
+EVALUATE
+SUMMARIZECOLUMNS (
+    ROLLUPADDISSUBTOTAL ( 'Product'[Category], "Category total", 'Product'[Product], "Product total" ),
+    TREATAS ( { 2025 }, 'Date'[Year] ),
+    "Sales", [Sales Amount], "Level", [Level], "Share", [Share of parent]
+)
+ORDER BY [Category total], 'Product'[Category], [Product total], 'Product'[Product]

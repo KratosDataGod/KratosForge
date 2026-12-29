@@ -73,7 +73,8 @@ test("F32, mixed: the verdict, the tiles, each table's risk, and the checks of t
   const { page, card, errors } = await open(STATES.f32, calls);
   assert.deepStrictEqual(calls.filter(([n]) => n === "check"), [], "nothing is checked until asked");
   const head = await card.textContent();
-  assert.match(head, /Direct Lake fallback risk\s*Preview/);
+  assert.match(head, /Direct Lake fallback risk/);
+  assert.doesNotMatch(head, /Preview/);
   assert.match(head, /Predicted from metadata on this PC\. Fabric hasn't run a query\./);
   const pickers = await card.locator("label.field").evaluateAll((ls) => ls.map((l) => [l.firstChild.textContent, l.querySelectorAll("select").length]));
   assert.deepStrictEqual(pickers, [["Model", 1], ["Limits for capacity", 1], ["Fallback setting", 1]], "each picker has its label");

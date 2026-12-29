@@ -147,6 +147,7 @@ def test_last_validated_comes_from_the_signed_time_not_the_clock(issuer):
     ({"attributes": ["data_god"]}, "attributes"),
     ({"features": ["platform.nope.nothing"]}, "features"),
     ({"seats": -1}, "seats"),
+    ({"seats": 0}, "seats"),
     ({"seats": True}, "seats"),
     ({"email": "someone@example.com"}, "not a known field"),
     ({"validated_at": "yesterday"}, "validated_at"),
@@ -248,3 +249,22 @@ def test_cli_verify_a_nested_file_prints_no_traceback(tmp_path, capsys):
     path.write_bytes(b"[" * 40_000)
     assert cli_main(["licence", "verify", str(path)]) == 1
     assert "malformed" in capsys.readouterr().out
+
+
+def test_an_envelope_with_an_extra_key_is_malformed(issuer):
+    env = json.loads(issuer.sign(payload()))
+    env["note"] = "hello"
+    assert check(issuer, json.dumps(env)).reason == "malformed"
+
+
+def test_a_valid_looking_document_over_the_size_cap_is_malformed(issuer):
+    env = json.loads(issuer.sign(payload()))
+    env["key_id"] = issuer.key_id
+    big = json.dumps(env).replace('"format"', " " * (lf.MAX_BYTES + 1) + '"format"', 1)
+    assert json.loads(big) == env  # still a valid, correctly signed document apart from its size
+    assert check(issuer, big).reason == "malformed"
+
+
+def test_signed_seats_are_kept_as_signed(issuer):
+    assert check(issuer, issuer.sign(payload(seats=7))).licence.seats == 7
+    assert check(issuer, issuer.sign(payload())).licence.seats == 1

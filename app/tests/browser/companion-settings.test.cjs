@@ -93,7 +93,7 @@ test("off: one switch, Pair a phone can't be used, phones listed", { skip: noAxe
   await openTab();
   assert.match(await page().locator('.page.settings [role="tab"][aria-selected="true"]').textContent(), /^Mobile companion/);
   const text = await box().textContent();
-  assert.match(text, /Mobile companion.*Preview.*Developer build only/);
+  assert.match(text, /Mobile companion\s*Developer build only/);
   assert.match(text, /Let phones connect to this PC.*Off\. No phone can reach this PC\./);
   assert.ok(await box().getByRole("button", { name: "Pair a phone" }).isDisabled());
   assert.match(text, /Chris's iPhone.*iOS.*Monitor only/);

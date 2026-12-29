@@ -129,3 +129,40 @@ def test_an_operand_another_rewrite_replaces_is_still_read_once(session, code, w
 def test_the_query_s_own_placeholder_name_is_not_taken_for_a_check(session):
     got = _run(session, "CASE WHEN KF_PMOD_CHECK() THEN NULL ELSE 1 END")
     assert isinstance(got, str) and "KeyError" not in got and "kf_pmod_check" in got.lower(), got
+
+
+def _lambda_depth(text):
+    """How deep lambdas sit inside other lambdas' bodies in DuckDB SQL ``text``."""
+    import sqlglot
+    from sqlglot import exp
+
+    def depth(node):
+        d, child, parent = 0, node, node.parent
+        while parent is not None:
+            d += isinstance(parent, exp.Lambda) and child.arg_key == "this"
+            child, parent = parent, parent.parent
+        return d
+    return max((depth(n) for n in sqlglot.parse_one(text, read="duckdb").find_all(exp.Lambda)), default=0)
+
+
+@pytest.mark.parametrize("dialect", ["databricks", "spark"])
+@pytest.mark.parametrize("form", ["pmod({}, 5)", "pmod(100, abs({}) + 1)", "pmod({} / z, 3)", "({} / z)"])
+def test_nested_pmod_and_divisions_keep_their_lambdas_out_of_each_other(session, monkeypatch, form, dialect):
+    """A form's operands are bound outside its lambdas, so a nested one never sits in a lambda's body: there DuckDB
+    2.0 took memory exponentially in the depth (nested pmod, ~10 GB at 16 levels), though the SQL grew linearly."""
+    from fabric_desktop import sql
+    written = []
+    real = sql.duckdb_sql
+
+    def keep(statement):
+        text = real(statement)
+        written.append(text)
+        return text
+    monkeypatch.setattr(sql, "duckdb_sql", keep)
+    depths = []
+    for depth in (1, 3):  # deeper outruns sqlglot's recursive parser
+        written.clear()
+        got = _run(session, _nested(form, depth), dialect, z=2)
+        assert not (isinstance(got, str) and got.startswith("error")), got
+        depths.append(max(map(_lambda_depth, written)))
+    assert depths[1] == depths[0], depths

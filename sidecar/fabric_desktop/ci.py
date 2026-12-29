@@ -38,12 +38,11 @@ import datetime as dt
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import urlsplit
@@ -78,10 +77,26 @@ class WriteRefused(RuntimeError):
     """Something tried to send a request that isn't a read. ci check never writes to Fabric."""
 
 
-def pipeline_token(run: Callable[..., Any] = subprocess.run, which: Callable[[str], str | None] = shutil.which) -> str:
+def azure_cli(environ: Mapping[str, str] | None = None) -> str | None:
+    """The Azure CLI from PATH's absolute folders only, never the current folder (which the checkout is). On Windows
+    it is ``az.cmd``, in a folder that starts with a drive letter; its arguments here are fixed, so cmd.exe reading
+    them changes nothing."""
+    from .engines.runtimes import DRIVE, trusted_cli
+
+    if sys.platform != "win32":
+        return trusted_cli("az", environ)
+    env = os.environ if environ is None else environ
+    for folder in (env.get("PATH") or "").split(os.pathsep):
+        path = os.path.join(folder, "az.cmd")
+        if folder and os.path.isabs(folder) and DRIVE.match(folder) and os.path.isfile(path):
+            return path
+    return None
+
+
+def pipeline_token(run: Callable[..., Any] = subprocess.run, which: Callable[[], str | None] = azure_cli) -> str:
     """A Fabric token for the identity the pipeline signed the Azure CLI in as. It is returned, never written
     or printed; az's own sign-in belongs to the pipeline, not to KratosForge."""
-    az = which("az")
+    az = which()
     if not az:
         raise SignInError("The Azure CLI (az) isn't on this runner, so the pipeline's identity can't be used. Sign "
                           "the job in first, with azure/login (GitHub Actions) or an AzureCLI@2 task (Azure DevOps): "

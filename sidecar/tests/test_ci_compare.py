@@ -283,7 +283,7 @@ def test_the_token_comes_from_az_for_fabric_and_nothing_else_is_asked():
         calls.append((cmd, kwargs))
         return Done(0, TOKEN + "\n")
 
-    assert ci.pipeline_token(run=fake_run, which=lambda _: "/usr/bin/az") == TOKEN
+    assert ci.pipeline_token(run=fake_run, which=lambda: "/usr/bin/az") == TOKEN
     (cmd, kwargs), = calls
     assert cmd == ["/usr/bin/az", "account", "get-access-token", "--resource", "https://api.fabric.microsoft.com",
                    "--query", "accessToken", "--output", "tsv"]
@@ -298,13 +298,13 @@ def test_the_token_comes_from_az_for_fabric_and_nothing_else_is_asked():
 ])
 def test_az_failing_or_giving_something_odd_is_a_sign_in_error(done, says):
     with pytest.raises(ci.SignInError, match="couldn't get a Fabric token") as err:
-        ci.pipeline_token(run=lambda *a, **k: done, which=lambda _: "az")
+        ci.pipeline_token(run=lambda *a, **k: done, which=lambda: "az")
     assert says in str(err.value) and TOKEN not in str(err.value)
 
 
 def test_no_az_on_the_runner_says_how_to_sign_the_job_in():
     with pytest.raises(ci.SignInError, match="azure/login .* AzureCLI@2"):
-        ci.pipeline_token(run=lambda *a, **k: pytest.fail("ran"), which=lambda _: None)
+        ci.pipeline_token(run=lambda *a, **k: pytest.fail("ran"), which=lambda: None)
 
 
 def test_az_hanging_is_a_sign_in_error():
@@ -312,7 +312,7 @@ def test_az_hanging_is_a_sign_in_error():
         raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
 
     with pytest.raises(ci.SignInError, match="within 120 seconds"):
-        ci.pipeline_token(run=hang, which=lambda _: "az")
+        ci.pipeline_token(run=hang, which=lambda: "az")
 
 
 def test_the_token_is_asked_for_again_only_when_fabric_refuses_it(tmp_path, capsys, monkeypatch):
@@ -401,3 +401,20 @@ def test_the_compare_examples_use_the_pipelines_identity_and_no_secret(name):
         assert task["inputs"]["addSpnToEnvironment"] is False and task["inputs"]["scriptType"] == "pscore"
         assert pipeline["pool"] == {"vmImage": "windows-latest"}
         assert all(s["persistCredentials"] is False for s in job["steps"] if "checkout" in s)
+
+
+def test_az_is_found_only_in_paths_absolute_folders(tmp_path, monkeypatch):
+    planted = tmp_path / "checkout"
+    planted.mkdir()
+    for name in ("az", "az.cmd"):
+        (planted / name).write_text("")
+        (planted / name).chmod(0o755)
+    monkeypatch.chdir(planted)
+    assert ci.azure_cli({"PATH": "."}) is None
+    assert ci.azure_cli({"PATH": ""}) is None
+    real = tmp_path / "bin"
+    real.mkdir()
+    for name in ("az", "az.cmd"):
+        (real / name).write_text("")
+        (real / name).chmod(0o755)
+    assert ci.azure_cli({"PATH": str(real)}) == str(real / ("az.cmd" if sys.platform == "win32" else "az"))

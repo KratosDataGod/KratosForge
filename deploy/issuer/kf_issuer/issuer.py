@@ -88,6 +88,8 @@ class Issuer:
         if action.kind == "issue":
             products = [self.products[p] for p in action.price_ids if p in self.products]
             if not products or action.transaction_id is None:
+                # Marked as seen like any handled event, so fixing PADDLE_PRICES later does not issue it on a
+                # replay: re-send that transaction from Paddle as a new event, or issue it by hand.
                 return "ignored: no known price"
             product = products[0]
             existing = self.store.get(action.transaction_id)
@@ -102,6 +104,8 @@ class Issuer:
         if action.kind == "end" and action.subscription_id:
             record = self.store.by_subscription(action.subscription_id)
             if record is None:
+                # Also the answer for a cancel of a purchase that was ignored (unknown price): Paddle retries
+                # with backoff and then stops, which is harmless; nothing is stored for it.
                 return "retry: unknown subscription"
             if record.updated_at and occurred < record.updated_at:
                 return "ignored: stale"

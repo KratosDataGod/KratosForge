@@ -178,3 +178,49 @@ def test_the_outcome_log_keeps_only_the_latest_entries(issuer):  # noqa: F811
     for _ in range(LOG_KEEP + 50):
         issuer.handle({}, completed(), NOW)
     assert len(issuer.log) == LOG_KEEP
+
+
+# ---- Second's mutation survivors (#4208) ---------------------------------------------------------------
+
+def _table_issuer():
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from kf_issuer.issuer import Issuer
+    from kf_issuer.table_store import TableStore
+
+    from tests.test_issuer_paddle import PRICES, FakeTable
+    return Issuer(signing_key=Ed25519PrivateKey.generate(), key_id="sandbox-t", webhook_secret=SECRET,
+                  subject_salt=b"s", products=PRICES, store=TableStore(FakeTable(), FakeTable()))
+
+
+def test_a_refund_stays_revoked_after_a_table_storage_round_trip():
+    issuer = _table_issuer()  # noqa: F811
+    post(issuer, completed())
+    refund = event("adjustment.updated", {"action": "refund", "status": "approved", "transaction_id": "txn_1"},
+                   event_id="evt_r")
+    assert post(issuer, refund) == (200, "revoked")
+    assert issuer.store.get("txn_1").revoked is True
+    assert licence_of(issuer).licence.revoked is True
+
+
+@pytest.mark.parametrize("make", ["memory", "table"])
+def test_a_cancel_cuts_the_newest_order_on_the_subscription(issuer, make):  # noqa: F811
+    if make == "table":
+        issuer = _table_issuer()
+    later = NOW + dt.timedelta(days=30)
+    post(issuer, completed(txn="txn_old"))
+    post(issuer, completed(txn="txn_new", event_id="evt_2", occurred=later), now=later)
+    cancel_at = NOW + dt.timedelta(days=40)
+    cancel = event("subscription.canceled", {"id": "sub_1", "canceled_at": cancel_at.isoformat()},
+                   event_id="evt_c", occurred=cancel_at)
+    assert post(issuer, cancel, now=cancel_at) == (200, "ended")
+    assert issuer.store.get("txn_new").ends == cancel_at
+    assert issuer.store.get("txn_old").ends == NOW + dt.timedelta(days=365)
+
+
+def test_a_timestamp_without_a_zone_is_read_as_utc(issuer):  # noqa: F811
+    assert paddle._time("2026-12-29T10:00:00") == dt.datetime(2026, 12, 29, 10, tzinfo=dt.UTC)
+    body = json.dumps({"event_id": "evt_n", "event_type": "transaction.completed",
+                       "occurred_at": NOW.replace(tzinfo=None).isoformat(), "notification_id": "ntf_1",
+                       "data": json.loads(completed())["data"]}).encode()
+    assert post(issuer, body) == (200, "issued")
+    assert issuer.store.get("txn_1").issued_at.tzinfo is not None

@@ -403,34 +403,45 @@ class PipelineRun:
         names = {a.name for a in acts}
         status: dict[str, str] = {}
         threads: list[threading.Thread] = []
-        with self._cond:
-            while True:
-                for a in acts:
-                    if a.name in status:
-                        continue
-                    deps = [d for d in a.depends_on if d.activity in names]
-                    if any(status.get(d.activity) in (None, "running") for d in deps):
-                        continue
-                    if self.cancelled or _past(until):
-                        status[a.name] = "cancelled"
-                        self._record(a, label, parent, "cancelled", executed_by="not_started")
-                        self._cond.notify_all()
-                    elif any(status[d.activity] == "cancelled" for d in deps):
-                        status[a.name] = "cancelled"
-                        self._record(a, label, parent, "cancelled", executed_by="not_started")
-                    elif not all(_matches(status[d.activity], d.conditions) for d in deps):
-                        status[a.name] = "skipped"
-                        self._record(a, label, parent, "skipped", executed_by="not_started")
-                        self._cond.notify_all()
-                    else:
-                        status[a.name] = "running"
-                        t = threading.Thread(target=self._execute, args=(a, scope, label, parent, status, until),
-                                             name=f"pipeline-{a.name}", daemon=True)
-                        threads.append(t)
-                        t.start()
-                if len(status) == len(acts) and "running" not in status.values():
-                    break
-                self._cond.wait(0.2)
+        try:
+            with self._cond:
+                while True:
+                    for a in acts:
+                        if a.name in status:
+                            continue
+                        deps = [d for d in a.depends_on if d.activity in names]
+                        if any(status.get(d.activity) in (None, "running") for d in deps):
+                            continue
+                        if self.cancelled or _past(until):
+                            status[a.name] = "cancelled"
+                            self._record(a, label, parent, "cancelled", executed_by="not_started")
+                            self._cond.notify_all()
+                        elif any(status[d.activity] == "cancelled" for d in deps):
+                            status[a.name] = "cancelled"
+                            self._record(a, label, parent, "cancelled", executed_by="not_started")
+                        elif not all(_matches(status[d.activity], d.conditions) for d in deps):
+                            status[a.name] = "skipped"
+                            self._record(a, label, parent, "skipped", executed_by="not_started")
+                            self._cond.notify_all()
+                        else:
+                            status[a.name] = "running"
+                            t = threading.Thread(target=self._execute, args=(a, scope, label, parent, status, until),
+                                                 name=f"pipeline-{a.name}", daemon=True)
+                            threads.append(t)
+                            t.start()
+                    if len(status) == len(acts) and "running" not in status.values():
+                        break
+                    self._cond.wait(0.2)
+        except BaseException:
+            # This list can't go on (a thread that wouldn't start, say), so run() raises and the caller
+            # ends the run on the error. At the top, the activities already running are cancelled first;
+            # at any level, they're waited for, so none goes on to change its record after that end.
+            if parent is None:
+                self.cancel("error")
+            for t in threads:
+                if t.ident is not None:  # started
+                    t.join()
+            raise
         for t in threads:
             t.join()
         if any(v == "cancelled" for v in status.values()) and self.cancelled:

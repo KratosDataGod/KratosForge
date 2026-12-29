@@ -116,5 +116,5 @@ test("closing the panel stops it", { skip }, async () => {
   await pane().getByRole("button", { name: "Close best practices" }).click();
   assert.strictEqual(await pane().count(), 0);
   assert.strictEqual(await page().locator(".practice-strip:not([hidden])").count(), 0, "no findings under the cells once closed");
-  assert.match(await page().locator("button[data-practices]").innerText(), /^Best practices\n?Preview$/, "no count once closed");
+  assert.match(await page().locator("button[data-practices]").innerText(), /^Best practices$/, "no count once closed");
 });

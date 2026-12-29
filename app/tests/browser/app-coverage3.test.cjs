@@ -92,7 +92,7 @@ test("choosing This PC saves the notebook with it, and the button still says Thi
   await page().evaluate(() => { state.notebook.compute = "fabric"; renderNotebook(); });
   await page().locator(".compute-btn").click();
   const items = (await menuItems()).map((t) => t.trim());
-  assert.ok(items.includes("Fabric (attach a lakehouse first) · Preview"), items.join(" | "));
+  assert.ok(items.includes("Fabric (attach a lakehouse first)"), items.join(" | "));
   assert.ok(!items.includes("Open the folder of local writes"), "a Fabric run writes no tables on this PC");
   await page().evaluate(() => closeMenu());
   assert.deepStrictEqual(app.errors, []);

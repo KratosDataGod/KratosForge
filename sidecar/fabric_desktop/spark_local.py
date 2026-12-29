@@ -675,7 +675,7 @@ _SCHEMA_EVOLUTION_WORDS = re.compile(r"(?<!\s)\s+WITH\s+SCHEMA\s+EVOLUTION\b", r
 def change_runs_here(query: str, lakehouse_name: str | None = None) -> bool:
     """Whether ``query`` is a change this PC runs (PB-015): one MERGE INTO, UPDATE or DELETE of a
     table of the attached lakehouse, named table or schema.table (or with the attached lakehouse's
-    name in front), with Preview features on. A change to another lakehouse (a Data mesh template's
+    name in front), unless the organization's policy turns that off. A change to another lakehouse (a Data mesh template's
     keys MERGE, LH_Keys.keys.customer) still runs in Fabric only. ``lakehouse_name``: the notebook's
     own lakehouse, for a check made with none attached (fabric_run.compute_check)."""
     import sqlglot
@@ -702,7 +702,7 @@ def change_runs_here(query: str, lakehouse_name: str | None = None) -> bool:
 # added here without an entry, so Runs on can't say "runs on this PC" for code this PC refuses.
 CHECKED_REFUSALS = {
     "_check_options": "an option saveAsTable or insertInto doesn't take, by its literal name (writer_option_refusal)",
-    "_preview_on": "change_runs_here, with Preview features off",
+    "_preview_on": "change_runs_here, with show_preview turned off by the organization's policy",
     "schema": "read.schema() given a string (READ_SCHEMA_TEXT)",
     "_no_schema": "read.schema() on a read of a table or text files (READ_SCHEMA_ON)",
     "_statement": "sql_refusal: INSERT with PARTITION or REPLACE WHERE",
@@ -764,9 +764,10 @@ REFUSED_CODE: list[tuple["re.Pattern[str] | _OnOneLine", str]] = [
     (re.compile(r"\.applyInPandasWithState\s*\("),
      "calls applyInPandasWithState, which this PC's Spark refuses: state across a stream's micro-batches runs in Fabric"),
 ]
-# DeltaTable maintenance (spark_maint, Preview): runs on this PC only with Preview features on (_preview_on).
+# DeltaTable maintenance (spark_maint): runs on this PC unless the organization's policy sets show_preview to
+# false (_preview_on).
 DELTA_MAINTENANCE = ("restoreToVersion", "restoreToTimestamp", "vacuum", "optimize")
-MAINTENANCE_PREVIEW_TEXT = "runs {}, which this PC runs only with Preview features on"
+MAINTENANCE_PREVIEW_TEXT = "runs {}, which your organization's policy turns off on this PC"
 READ_SCHEMA_TEXT = "gives read.schema() a DDL string, which this PC's Spark refuses (give it a StructType)"
 READ_SCHEMA_ON = "applies read.schema() to a read of {}, which this PC's Spark refuses (leave it out and cast the columns after)"
 READ_FORMATS = ("delta", "csv", "json", "parquet", "text")
@@ -1024,11 +1025,10 @@ def _auto_merge_on(session: Any) -> bool:
 
 
 def _preview_on(what: str) -> None:
-    """Changing a table in place on this PC is in Preview (PB-015): with Preview features off
-    (Settings, or the organization's policy) it runs in Fabric only, as before."""
+    """Changing a table in place on this PC (PB-015) runs here unless the organization's policy sets
+    show_preview to false (people can't turn it off themselves since WR-1375); then it runs in Fabric only."""
     if not lakehouse._setting("show_preview", True):
-        raise NotImplementedError(f"{what} on this PC is a Preview feature, and Preview features are off in Settings "
-                                  "or by your organization's policy. Run the cell in Fabric.")
+        raise NotImplementedError(f"{what} on this PC is turned off by your organization's policy. Run the cell in Fabric.")
 
 
 def _store_assign(data: pa.Table, table: str) -> pa.Table:

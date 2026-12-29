@@ -2579,6 +2579,11 @@ def _fill_in_once(node: exp.Expression, text: str) -> None:
         assert isinstance(filled, exp.Expression)
         return filled
 
+    if node.find_ancestor(exp.Having):
+        # DuckDB's HAVING binder reads the bound struct's fields as columns (column a must appear in the GROUP BY),
+        # so there each side is written where it is used, as before
+        _fill_in(node, text)
+        return
     node.replace(_once([node.this, node.expression], build))
 
 

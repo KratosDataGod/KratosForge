@@ -233,3 +233,28 @@ def test_a_nested_round_still_overflows_and_answers(engine):
     with pytest.raises(Exception) as caught:
         result(engine, "SELECT ROUND(CASE WHEN id > 0 THEN CAST(999.95 AS DECIMAL(5,2)) END, 1) FROM dbo.t")
     assert str(caught.value).startswith(_OVERFLOW_8115)
+
+
+@pytest.mark.parametrize("having, want", [
+    ("AVG(d) > 6", [[1]]),  # (12.35 + 0.05) / 2 = 6.200000
+    ("AVG(d) = 6.2", [[1]]),
+    ("SUM(d) / COUNT(d) > 6.19", [[1]]),
+    ("SUM(d) / CAST(2 AS DECIMAL(5,2)) = 6.2", [[1]]),
+    ("AVG(w) > 61777", [[1]]),
+    ("SUM(w) * SUM(w) > 0", [[1]]),
+    ("AVG(d) > 7", []),
+])
+def test_decimal_division_and_average_run_in_having(engine, having, want):
+    # A wide side is bound once through a struct elsewhere; DuckDB's HAVING binder reads its fields as columns
+    # ("column b must appear in the GROUP BY clause"), so under HAVING each side is written where it is used.
+    sql = f"SELECT 1 AS one FROM dbo.t GROUP BY 1 HAVING {having}"
+    assert result(engine, sql)["rows"] == want
+
+
+@pytest.mark.parametrize("call", ["__kf_decimal_exact('+', '1', '2', 0)", "dbo.__kf_decimal_exact('+', '1', '2', 0)",
+                                  '"__kf_decimal_exact"(\'+\', \'1\', \'2\', 0)',
+                                  "[__KF_DECIMAL_EXACT]('+', '1', '2', 0)"],
+                         ids=["bare", "qualified", "quoted", "bracketed"])
+def test_every_spelling_of_an_engine_function_is_refused(call):
+    with pytest.raises(ValueError, match="kept for the local engine's own use"):
+        translate(f"SELECT {call}", {})

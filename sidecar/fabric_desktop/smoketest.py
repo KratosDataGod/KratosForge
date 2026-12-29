@@ -16,6 +16,7 @@ under ``live/``. None of them holds a token.
 from __future__ import annotations
 
 import json
+import logging
 import re
 import tempfile
 import uuid
@@ -27,6 +28,8 @@ from typing import Any, Callable
 
 from . import __version__, fabric_api, livetest
 from .auth import MICROSOFT_CLIENT_ID
+
+_log = logging.getLogger(__name__)
 
 SCHEMA = "smoke-test-result@1"
 _TOKEN = re.compile(r"eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}")
@@ -168,7 +171,10 @@ class SmokeTest:
     def _step(self, flow: int, id: str, title: str, fn: Callable[[], str | None], required: bool = True) -> Step:
         step = Step(flow, id, title, required=required)
         if self.progress is not None:
-            self.progress(f"Flow {flow}: {title}...")
+            try:
+                self.progress(f"Flow {flow}: {title}...")
+            except Exception as exc:  # noqa: BLE001 - saying where the run is never stops it (stdout closed)
+                _log.warning("Couldn't show the smoke test's progress: %s", exc)
         try:
             step.detail = fn() or ""
             step.status = "passed"

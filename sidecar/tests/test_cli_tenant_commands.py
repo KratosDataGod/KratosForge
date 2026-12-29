@@ -128,10 +128,12 @@ def test_smoke_test_not_confirmed_runs_nothing(signed_in, monkeypatch, capsys):
 
 
 class Stdin:
-    def __init__(self, tty):
-        self.tty, self.closed = tty, False
+    def __init__(self, tty, closed=False):
+        self.tty, self.closed = tty, closed
 
     def isatty(self):
+        if self.closed:
+            raise ValueError("I/O operation on closed file")  # as a real closed stdin does
         return self.tty
 
 
@@ -139,9 +141,10 @@ class Stdin:
 @pytest.mark.parametrize("yes, stdin, opens", [
     (True, Stdin(False), False),  # a CI runner or remote session: nobody can finish a sign-in window
     (True, None, False),
+    (True, Stdin(True, closed=True), False),  # closed: asking it would raise before the run starts
     (True, Stdin(True), True),  # someone at a terminal can
     (False, Stdin(False), True),  # it asks first, so someone is there to answer
-], ids=["--yes, no terminal", "--yes, no stdin", "--yes at a terminal", "asks first"])
+], ids=["--yes, no terminal", "--yes, no stdin", "--yes, stdin closed", "--yes at a terminal", "asks first"])
 def test_an_unattended_run_never_opens_a_sign_in_window(signed_in, monkeypatch, command, yes, stdin, opens):
     """Windows sign-in waits for its window with no limit: smoke-test --yes run with no one there hung for hours."""
     from fabric_desktop import livetest, smoketest

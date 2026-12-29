@@ -163,6 +163,11 @@ const EXTRA = [
   // The Fabric portal is Fabric's own web page in a window of its own; this audits the app's bar above it.
   { id: "fabric", name: "Fabric portal (the app's bar)", open: (p) => p.evaluate(() => go("fabric")), ready: "#view" },
   { id: "notebooks", name: "All notebooks", open: (p) => p.evaluate(() => go("notebooks")), ready: "#view .page" },
+  { id: "forgeLibrary", name: "Forge Blocks library", open: (p) => p.evaluate(async () => {
+    await rpc("forge_library_save_block", { place: "mine", block: "quality.required_fields", name: "Customer required fields",
+      config: { source: "customers", columns: ["customer_id", "email"] }, engine: "polars" });
+    go("forgeLibrary");
+  }), ready: "#view .fb-library table.list" },
   { id: "pipelines", name: "A pipeline", open: (p) => p.evaluate((text) => openPipeline({ text }, { label: "This PC" }), PIPELINE),
     ready: "#view .page" },
   { id: "pipelineRun", name: "A pipeline run", open: (p) => p.evaluate(async ([text, mocks]) => {
@@ -188,7 +193,8 @@ before(async () => {
     engine: ["app_settings", "profile_get", "profile_mastery", "learn_catalog", "learn_module", "learn_lab_start", "learn_patterns", "integrations_status",
       "integrations_activity", "integrations_pending", "integrations_set_enabled", "editor_status",
       "pipeline_import", "pipeline_run_start", "pipeline_run_status", "pipeline_runs", "appstudio_home", "appstudio_connections",
-      "databricks_sync_pairs", "engine_connections", "notebook_listing", "notebook_folders", "notebook_deleted"],
+      "databricks_sync_pairs", "engine_connections", "notebook_listing", "notebook_folders", "notebook_deleted",
+      "forge_library_list", "forge_library_save_block", "forge_blocks_catalog"],
     mocks: {
       environment: () => ({ python: "Python 3 (test)", user: "ana@contoso.com", tenant: "t1" }),
       list_workspaces: () => [{ id: "w1", displayName: "Sales Dev", capacityId: "c1" }, { id: "w2", displayName: "Finance", capacityId: null }],

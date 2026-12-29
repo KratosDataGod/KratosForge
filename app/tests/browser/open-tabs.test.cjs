@@ -166,6 +166,42 @@ test("without the openTabs feature there's no strip", { skip }, async () => {
   await page().evaluate(() => { PREVIEW_FEATURES.openTabs = window.__t; renderChrome(); });
 });
 
+test("signing out or switching accounts drops the last account's workspace, lakehouse and SQL tabs; notebooks stay", { skip }, async () => {
+  await page().evaluate(() => {
+    openTabs.list = [
+      { key: "ws:ws-1", kind: "workspace", label: "Sales", data: { id: "ws-1", displayName: "Sales" } },
+      { key: "lh:lh-1", kind: "lakehouse", label: "Sales_LH", data: { lakehouse_id: "lh-1", name: "Sales_LH" } },
+      { key: "sql:sf", kind: "query", label: "SQL · ANALYST_WH", data: { kind: "snowflake", warehouse: "ANALYST_WH" } },
+      { key: "sql:local", kind: "query", label: "SQL · Scratch", data: { kind: "local", project: "Scratch", name: "Scratch" } },
+      { key: "nb:orders_clean", kind: "notebook", label: "orders_clean", data: { name: "orders_clean" } },
+    ];
+    openTabsSave();
+    // Starting the app signed in (no account before) drops nothing.
+    Object.assign(state, { user: null, tenant: null }); workspacesForAccount();
+    Object.assign(state, { user: "dana@contoso.com", tenant: "t1" }); workspacesForAccount();
+  });
+  assert.strictEqual(await page().evaluate(() => openTabsList().length), 5);
+  await page().evaluate(() => { Object.assign(state, { user: "lee@fabrikam.com", tenant: "t2" }); workspacesForAccount(); go("home"); });
+  const kept = () => page().evaluate(() => JSON.parse(localStorage.getItem("kf.tabs.open")).map((t) => t.key));
+  assert.deepStrictEqual(await kept(), ["sql:local", "nb:orders_clean"]);
+  await page().evaluate(() => { Object.assign(state, { user: null, tenant: null }); workspacesForAccount(); });
+  assert.deepStrictEqual(await kept(), ["sql:local", "nb:orders_clean"]);
+  assert.deepStrictEqual(await labels(), ["Home", "SQL · Scratch", "orders_clean"]);
+  await page().evaluate(() => { openTabs.list = []; openTabsSave(); renderChrome(); });
+});
+
+test("damaged tabs kept on this PC are dropped, not opened", { skip }, async () => {
+  const kept = await page().evaluate(() => {
+    localStorage.setItem("kf.tabs.open", JSON.stringify([null, "junk", { key: "nb:a", kind: "notebook" }, { key: "nb:b", kind: "notebook", data: { name: 7 } },
+      { key: "ws:c", kind: "workspace", data: [1] }, { key: 3, kind: "notebook", data: { name: "x" } }, { key: "x:y", kind: "nope", data: {} },
+      { key: "nb:good", kind: "notebook", label: "good", data: { name: "good" } }]));
+    openTabs.list = null;
+    return openTabsList().map((t) => t.key);
+  });
+  assert.deepStrictEqual(kept, ["nb:good"]);
+  await page().evaluate(() => { openTabs.list = []; openTabsSave(); renderChrome(); });
+});
+
 test("no page errors", { skip }, () => {
   assert.deepStrictEqual(app.errors, []);
 });

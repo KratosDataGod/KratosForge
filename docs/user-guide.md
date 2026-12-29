@@ -51,6 +51,7 @@ Fabric. Nothing is sent to a platform.
 - The rail doesn't list open items while tabs are on. The tabs are the one place to see and close them.
   Turn tabs off in **Settings > Window > Open items as tabs** to bring the rail's list back.
 - Your tabs come back the next time KratosForge starts. Nothing opens, runs or reads until you pick a tab.
+- When you sign out or switch accounts, the tabs for that account's workspaces, lakehouses and SQL warehouses close. Notebook tabs and SQL on files on this PC stay.
 
 ### Command bar (Ctrl+K)
 

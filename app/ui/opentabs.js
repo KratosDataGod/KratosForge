@@ -20,11 +20,21 @@ function openTabsOn() {
   return previewShown() && !!PREVIEW_FEATURES.openTabs && openTabsSettingOn();
 }
 
+// A kept tab is used only if it has the shape openTabHere gives: a damaged one is dropped, not opened.
+function openTabKept(t) {
+  if (!t || typeof t !== "object" || typeof t.key !== "string" || !OPEN_TAB_ICON[t.kind]) return false;
+  if (!t.data || typeof t.data !== "object" || Array.isArray(t.data)) return false;
+  return t.kind !== "notebook" || typeof t.data.name === "string";
+}
+// A tab that names the signed-in account's items: Fabric workspaces and lakehouses, and a SQL page on one of
+// them or on a Databricks or Snowflake warehouse. Notebooks and SQL on files on this PC are this PC's.
+const openTabAccounts = (t) => t.kind === "workspace" || t.kind === "lakehouse" || (t.kind === "query" && t.data?.kind !== "local");
+
 function openTabsList() {
   if (!openTabs.list) {
     let kept = [];
     try { kept = JSON.parse(localStorage.getItem(OPEN_TABS_KEY) || "[]"); } catch { /* none kept */ }
-    openTabs.list = (Array.isArray(kept) ? kept : []).filter((t) => t && typeof t.key === "string" && OPEN_TAB_ICON[t.kind]).slice(0, OPEN_TABS_MAX);
+    openTabs.list = (Array.isArray(kept) ? kept : []).filter(openTabKept).slice(0, OPEN_TABS_MAX);
   }
   return openTabs.list;
 }
@@ -208,4 +218,17 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     openTabClose(t);
   }
+});
+
+// Sign out or a switch to another account: the last account's workspaces, lakehouses and warehouses leave the
+// strip and this PC's kept list, so the next person doesn't see them. Starting the app signed in drops nothing.
+onAccountChange((before) => {
+  let had = false;
+  try { had = !!(before && JSON.parse(before)[0]); } catch { /* no account before */ }
+  if (!had) return;
+  const list = openTabsList();
+  if (!list.some(openTabAccounts)) return;
+  list.filter(openTabAccounts).forEach(openTabForget);
+  openTabs.list = list.filter((t) => !openTabAccounts(t));
+  openTabsSave();
 });

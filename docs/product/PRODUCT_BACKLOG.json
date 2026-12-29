@@ -82,6 +82,7 @@
         "The ten-flow smoke-test harness merged (#884) on main at 188d5a93; the live run waits on Chris's yes",
         "Run 10 on the non-production Trial workspace, 2026-11-13 at e9e8e3e8: flows 1 to 6, 9, 10 and 11 passed (schema v5, 37 tables), the 401 check passed and cleanup left the workspace as it was; flow 12 failed when Fabric refused the UDF library list on update (fixed in #2591), and flows 13 to 15 were skipped. Run 11 waits on the product owner's typed go",
         "Run 11 (product owner's typed 'yes, run it' 2026-11-17 20:53Z): local T-SQL takes a Fabric Warehouse's answers from the live check (#2922) on main at 7be2906d",
+        "Live test of every feature on a test workspace, 2026-12-07 to 08, Stable candidate 721121c (smoke-test/results-2026-12-08.md): flows 1, 3 to 15 and 17 to 19 passed, flow 16 passed by hand; flow 2 failed only because the test PC sets an app registration, and passed on 1b80681 with it cleared; defects WR-823, WR-826 and WR-830 recorded; the workspace ended with its original items",
         "The product owner made the seven tier-1 live journeys the Stable release gate on a card, 2026-12-27 12:35Z: a fresh run on the test workspace on release management's next candidate, then the evidence PR for PB-002 and PB-052"
       ],
       "features": [
@@ -2269,7 +2270,8 @@
         "UDF_Platform: the SQL connection's type in artifactType as Fabric documents, and parameter names without underscores (#1813, #1819) on main at 03d2b53a",
         "Central platform dry run with Fabric faked, plus the live check plan (#3662); no tenant run yet on main at d126dc08",
         "Live harness checks the caller, concurrent keys, join and domain import (#3695); UDF_Platform 500s retried and unchanged builds not republished (#3784, WR-675) on main at c4b71696",
-        "issue_keys works inside UDF_Platform again (#3811, WR-826) on main at aff1deb3"
+        "issue_keys works inside UDF_Platform again (#3811, WR-826) on main at aff1deb3",
+        "Live run on a test workspace, 2026-12-08, Stable candidate 721121c (smoke-test/results-2026-12-08.md): setup from empty and again (flows 11, 12), the UDF named its caller as the signed-in admin, four concurrent issues of 200 keys on the Fabric SQL database got the same keys with none shared (flow 14, after WR-826), a policy exception was asked, approved and ended (flow 15), join found the same items (flow 18) and Fabric's domains imported with a second import changing nothing (flow 19); the second-PC join and the Admin portal domain count are by-hand checks not yet ticked"
       ],
       "features": [
         "FEAT-MESH-01",

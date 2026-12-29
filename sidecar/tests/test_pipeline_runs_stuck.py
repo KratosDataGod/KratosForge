@@ -11,7 +11,7 @@ from fabric_desktop import schedule_service
 from fabric_desktop.orchestration import runner
 from fabric_desktop.schedule_service import ScheduleMixin
 
-from test_pipeline_runs import MOCKS, REFERENCE, Svc, finish, saved, no_network  # noqa: F401 - fixture
+from test_pipeline_runs import MOCKS, REFERENCE, Svc, finish, pipeline, saved, wait, no_network  # noqa: F401 - fixture
 
 
 class Scheduled(Svc, ScheduleMixin):
@@ -84,7 +84,7 @@ def test_the_schedule_keeps_waiting_while_the_run_thread_lives(tmp_path, monkeyp
     svc = Scheduled(tmp_path)
     done = threading.Event()
     worker = threading.Thread(
-        target=done.wait, name="pipeline-run-live0000", daemon=True
+        target=done.wait, name="pipeline-run-live0000-run", daemon=True
     )
     worker.start()
     svc.pipeline_run_start = lambda **kw: {"ok": True, "run_id": "live0000-run"}
@@ -137,3 +137,18 @@ def test_an_error_after_the_run_reached_its_own_end_keeps_that_end(tmp_path, mon
     record = finish(svc, rid, limit=5.0)
     assert (record["state"], record["stop_reason"]) == ("cancelled", "cancelled")
     assert any("unexpected bug in an adapter" in p["message"] for p in record["problems"])
+
+
+def test_another_live_run_sharing_the_id_prefix_doesnt_keep_a_dead_run_waiting(tmp_path, monkeypatch):
+    # Run ids are uuid4s, so two can share their first 8 characters. Only the run's own thread counts.
+    monkeypatch.setattr(schedule_service, "_PIPELINE_POLL", 0.01)
+    svc = Scheduled(tmp_path)
+    live = svc.pipeline_run_start(text=pipeline(wait("W", 30)))["run_id"]
+    try:
+        dead = live[:8] + "-0000-4000-8000-000000000000"
+        svc.pipeline_run_start = lambda **kw: {"ok": True, "run_id": dead}
+        svc.pipeline_run_status = lambda rid, values=True: {"state": "running", "pipeline": "Load", "activities": []}
+        out = _in_thread(lambda: svc._run_pipeline_here({"path": "p"}), limit=5.0)
+        assert out["status"] == "failed" and out["run_id"] == dead
+    finally:
+        Scheduled.pipeline_run_cancel(svc, live)

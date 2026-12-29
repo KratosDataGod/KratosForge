@@ -47,7 +47,7 @@ test("Members lists owners first, with what an owner can change", { skip }, asyn
   assert.match(await rowText("chris@contoso.com"), /Owner\s*You/);
   assert.match(await rowText("lee@contoso.com"), /Member\s*Make owner\s*Remove/);
   assert.ok(await page().$('.mesh-members button:has-text("Add member")'));
-  assert.ok(await page().$(".mesh-members .preview-tag"), "Members is Preview");
+  assert.strictEqual(await page().$(".mesh-members .preview-tag"), null, "Members carries no Preview tag (WR-1375)");
   assert.match(await page().textContent(".how-it-works"), /catalog\.project_member/);
   assert.match(await page().textContent(".how-it-works"), /catalog\.request/);
 });

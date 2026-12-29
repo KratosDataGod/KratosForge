@@ -252,6 +252,12 @@
         <list id="wh_monitoring_auto" key="Software\Policies\KratosBI\KratosForge\wh_monitoring_auto" valuePrefix="" />
       </elements>
     </policy>
+    <policy name="sql_platform_remember" class="Machine" displayName="$(string.sql_platform_remember)" explainText="$(string.sql_platform_remember_Help)" key="Software\Policies\KratosBI\KratosForge" valueName="sql_platform_remember">
+      <parentCategory ref="cat_sql" />
+      <supportedOn ref="SUPPORTED_KratosForge" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
     <policy name="allow_lineage_send" class="Machine" displayName="$(string.allow_lineage_send)" explainText="$(string.allow_lineage_send_Help)" key="Software\Policies\KratosBI\KratosForge" valueName="allow_lineage_send">
       <parentCategory ref="cat_fabric" />
       <supportedOn ref="SUPPORTED_KratosForge" />

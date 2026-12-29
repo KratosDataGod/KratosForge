@@ -328,8 +328,8 @@ def test_a_read_option_without_a_value_is_read_as_none():
 
 
 MERGE_KEYS = "MERGE INTO LH_Keys.keys.customer t USING s ON t.id = s.id WHEN MATCHED THEN DELETE"
-IN_PLACE = "changes table rows in place (MERGE, UPDATE or DELETE of another lakehouse, or with Preview features off), " \
-           "which runs in Fabric only"
+IN_PLACE = "changes table rows in place (MERGE, UPDATE or DELETE of another lakehouse, or turned off by your " \
+           "organization's policy), which runs in Fabric only"
 
 
 def _local(source):
@@ -339,7 +339,7 @@ def _local(source):
 def test_spark_sql_by_its_sql_query_keyword_is_read():
     [reason] = _local(f'spark.sql(sqlQuery="{MERGE_KEYS}")')["reasons"]
     assert reason["text"] == ("changes table rows in place with spark.sql (MERGE, UPDATE or DELETE of another lakehouse, "
-                              "or with Preview features off), which runs in Fabric only")
+                              "or turned off by your organization's policy), which runs in Fabric only")
 
 
 def test_a_sql_cell_this_pc_may_refuse_is_unknown_on_its_first_line():

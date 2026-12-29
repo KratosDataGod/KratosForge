@@ -72,7 +72,7 @@ function workloadsPanel() {
   const box = h("div", { class: "wl-panel" }, h("p", { class: "muted-text monitor-empty" }, "Reading your workloads..."));
   loadWorkloads(box, false);
   return h("div", { class: "mon-how" }, withHowItWorks(box, howItWorks("monitor.workloads", {
-    reads: "Your project's metadata entities, notebooks on this PC, pipelines on this PC (the Git folders this PC opened, its schedules and local run records; Preview), and the pipelines, notebooks and Spark job definitions in the workspaces the app works in (pinned, your environments' and the ones your notebooks publish to), with their run records and Fabric's job history. Never your whole tenant. It reads when this view opens and when you press Refresh.",
+    reads: "Your project's metadata entities, notebooks on this PC, pipelines on this PC (the Git folders this PC opened, its schedules and local run records), and the pipelines, notebooks and Spark job definitions in the workspaces the app works in (pinned, your environments' and the ones your notebooks publish to), with their run records and Fabric's job history. Never your whole tenant. It reads when this view opens and when you press Refresh.",
     changes: "Nothing from the list. On a workload's page, Edit changes its owner, criticality and tags on this PC, and Run, Retry and Cancel the run first say which environment, where it runs, as whom and what it writes.",
     results: "Ownership, tags, links and the action log stay on this PC in workloads.sqlite and aren't shared with your team yet. When there's a platform, each action and change is also written to its audit (Platform > Govern > Audit) with who, where, before, after and how it ended; until the platform takes a line, this PC keeps it and sends it again. A run you start writes where that environment's runs always write.",
     more: [["Not observed is not failing", "When your sign-in has expired or a workspace refuses access, a workload shows Not observed with the reason, never Failing. Its last reading shows as Cached, then Stale after an hour."]],
@@ -109,7 +109,7 @@ async function loadWorkloads(box, refresh) {
       current = r.group_key;
       const g = groups.get(current) || { label: current, count: 0, health: {} };
       const bad = ["failing", "late", "attention"].filter((x) => g.health?.[x]).map((x) => `${g.health[x]} ${x === "attention" ? "need attention" : x}`);
-      rows.push(h("tr", { class: "wl-group" }, h("td", { colspan: 7 }, h("b", {}, g.label), current === "pipelines" ? [" ", previewTag()] : null,
+      rows.push(h("tr", { class: "wl-group" }, h("td", { colspan: 7 }, h("b", {}, g.label),
         h("span", { class: "muted-text small" }, ` · ${g.count} ${g.count === 1 ? "workload" : "workloads"}${bad.length ? ` · ${bad.join(", ")}` : ""}`))));
     }
     rows.push(workloadRow(r));
@@ -153,7 +153,7 @@ function workloadRow(r) {
   return h("tr", { class: "click", onclick: () => openWorkload(r.id) },
     h("td", {}, healthPill(r.health, r.health_label)),
     h("td", {}, h("div", {}, h("b", {}, r.name)),
-      h("div", { class: "muted-text small" }, [r.kind_label, r.description].filter(Boolean).join(" · "), r.preview ? [" ", previewTag()] : null),
+      h("div", { class: "muted-text small" }, [r.kind_label, r.description].filter(Boolean).join(" · ")),
       head ? h("div", { class: head.level === "failing" ? "reason" : "muted-text small" }, head.title, head.text ? `: ${head.text}` : "") : null),
     h("td", {}, ownerLine(r.owners), r.criticality ? h("div", { class: "muted-text small" }, `${r.criticality.value} criticality`) : null),
     h("td", {}, deploymentChips(r.deployments)),
@@ -185,7 +185,7 @@ async function renderWorkload() {
     h("div", { class: "row wrap wl-head" },
       h("div", { class: "grow" },
         h("h1", {}, w.name, " ", healthPill(w.health, w.health_label), preview("workloads", h("span", {}))),
-        h("p", { class: "sub" }, workloadSubtitle(w), w.preview ? [" ", previewTag()] : null, " ", learnMore("workloads-preview")),
+        h("p", { class: "sub" }, workloadSubtitle(w), " ", learnMore("workloads-preview")),
         capabilityChips(w.capabilities)),
       h("div", { class: "row" },
         primary ? btn(`Retry${primary.env ? ` in ${ENV_LABEL[primary.env] || primary.env}` : ""}`,
@@ -617,15 +617,17 @@ function yourWorkloadsCard() {
     if (!box.isConnected) return;
     const rows = data.rows || [];
     const unowned = (data.views || []).find((v) => v.id === "unowned")?.count || 0;
+    // Signed out, Home already offers sign-in once; this card doesn't ask again (WR-547).
+    // With nothing it can show yet, it leaves Home altogether.
+    if (!data.user && !rows.length && !unowned) { box.remove(); return; }
     const counts = {};
     for (const r of rows) counts[r.health] = (counts[r.health] || 0) + 1;
     const order = ["failing", "late", "attention", "unknown", "healthy", "idle"];
     const labels = { failing: "Failing", late: "Late", attention: "Need attention", unknown: "Not observed", healthy: "Healthy", idle: "No recorded runs" };
     const problems = rows.filter((r) => ["failing", "late", "attention"].includes(r.health)).slice(0, 4);
     const next = h("div", {},
-      h("p", { class: "muted-text small" }, data.user
-        ? `You own ${data.total}: declared in project files or assigned on this PC.`
-        : "Sign in so KratosForge knows which workloads are yours."),
+      data.user ? h("p", { class: "muted-text small" },
+        `You own ${data.total}, declared in project files or assigned on this PC.`) : null,
       rows.length ? h("div", { class: "row wrap wl-counts" }, order.filter((k) => counts[k]).map((k) =>
         h("button", { class: "chip", onclick: () => { wlPage.view = k === "unknown" || k === "healthy" || k === "idle" ? "mine" : "attention"; wlPage.offset = 0; backToWorkloads(); } },
           `${counts[k]} ${labels[k]}`))) : null,
@@ -640,7 +642,7 @@ function yourWorkloadsCard() {
       unowned ? h("div", { class: "callout" }, icon("person", 20),
         h("span", {}, `${unowned} ${unowned === 1 ? "workload has" : "workloads have"} no owner, so nobody is told when ${unowned === 1 ? "it fails" : "they fail"}.`),
         h("span", { class: "spacer" }), btn("Review", null, () => { wlPage.view = "unowned"; wlPage.offset = 0; backToWorkloads(); }, "tool outline")) : null,
-      !rows.length && !unowned ? h("p", { class: "muted-text" }, "Nothing is assigned to you yet. Open a workload in Monitor > KratosForge > Operations > Workloads to set its owner.") : null);
+      data.user && !rows.length && !unowned ? h("p", { class: "muted-text" }, "Nothing is assigned to you yet. Open a workload in Monitor > KratosForge > Operations > Workloads to set its owner.") : null);
     body.replaceWith(next);
   };
   return box;

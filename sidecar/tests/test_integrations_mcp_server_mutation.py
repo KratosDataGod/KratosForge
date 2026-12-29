@@ -67,7 +67,7 @@ def test_results_are_json_indented_by_one_with_text_as_it_is():
 
 def test_a_preview_tool_says_so_and_a_stable_one_doesnt():
     c = cap("ext_t", lambda svc, ctx: {})
-    assert mcp_server._tool(c, "preview").description == "ext_t does it. (Preview: not yet tried on a live Fabric tenant.)"
+    assert mcp_server._tool(c, "preview").description == "ext_t does it. (Not yet tried on a live Fabric tenant.)"
     assert mcp_server._tool(c, "stable").description == "ext_t does it."
 
 

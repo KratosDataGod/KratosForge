@@ -342,11 +342,21 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
     map_args = {a.meta[_ID] for n in marked if n.meta[_KEY] in ("size", "explode", "lateral", "text")
                 for a in n.walk() if _ID in a.meta}
     def worked_out(keep: Any, alike: bool = False, overwrite: bool = False) -> dict[int, Any]:
-        copy = qualify(statement.copy(), schema=schema, dialect="spark", validate_qualify_columns=False,
+        copy = statement.copy()
+        for n in copy.walk():
+            # a struct's field names keep their case: Spark's lowercase-insensitive names are compared so, but
+            # typeof and to_json write them as given (named_struct('A', 9) is {"A":9}, R8C-S5)
+            if isinstance(n, exp.Identifier) and isinstance(n.parent, (exp.PropertyEQ, exp.ColumnDef)) \
+                    and n.parent.this is n and (isinstance(n.parent.parent, exp.Struct)
+                                                or n.parent.find_ancestor(exp.DataType) is not None):
+                n.meta["case_sensitive"] = True
+        copy = qualify(copy, schema=schema, dialect="spark", validate_qualify_columns=False,
                        quote_identifiers=False, identify=False)
         for n in copy.walk():  # only the types rewrites gave (``keep``) are kept; the rest are worked out here
             if not keep(n):
                 n.type = None
+                if (literal := _decimal_literal_type(n)) is not None:
+                    n.type = literal  # sqlglot types 1.50 as a double; Spark's is decimal(3,2) (WR-1216)
         stand_ins = []
         for n in [n for n in copy.find_all(exp.Cast) if n.meta.get(_KEY) == "bool_cast"]:
             # sqlglot doesn't type inside a cast (nor inside any typed node): its argument is typed on its own, and
@@ -523,7 +533,15 @@ def _reverse_arrays(statement: exp.Expr, conn: Any) -> exp.Expr:
 
         from .spark_decimals import _schema
         schema = _schema(conn)
-        copy = qualify(statement.copy(), schema=schema, dialect="spark", validate_qualify_columns=False,
+        copy = statement.copy()
+        for n in copy.walk():
+            # a struct's field names keep their case: Spark's lowercase-insensitive names are compared so, but
+            # typeof and to_json write them as given (named_struct('A', 9) is {"A":9}, R8C-S5)
+            if isinstance(n, exp.Identifier) and isinstance(n.parent, (exp.PropertyEQ, exp.ColumnDef)) \
+                    and n.parent.this is n and (isinstance(n.parent.parent, exp.Struct)
+                                                or n.parent.find_ancestor(exp.DataType) is not None):
+                n.meta["case_sensitive"] = True
+        copy = qualify(copy, schema=schema, dialect="spark", validate_qualify_columns=False,
                        quote_identifiers=False, identify=False)
         annotate_types(copy, schema=schema, dialect="spark")
         seen: dict[int, Any] = {}
@@ -567,7 +585,15 @@ def _index_offsets(statement: exp.Expr, conn: Any, ansi: bool = False) -> exp.Ex
 
         from .spark_decimals import _schema
         schema = _schema(conn)
-        copy = qualify(statement.copy(), schema=schema, dialect="spark", validate_qualify_columns=False,
+        copy = statement.copy()
+        for n in copy.walk():
+            # a struct's field names keep their case: Spark's lowercase-insensitive names are compared so, but
+            # typeof and to_json write them as given (named_struct('A', 9) is {"A":9}, R8C-S5)
+            if isinstance(n, exp.Identifier) and isinstance(n.parent, (exp.PropertyEQ, exp.ColumnDef)) \
+                    and n.parent.this is n and (isinstance(n.parent.parent, exp.Struct)
+                                                or n.parent.find_ancestor(exp.DataType) is not None):
+                n.meta["case_sensitive"] = True
+        copy = qualify(copy, schema=schema, dialect="spark", validate_qualify_columns=False,
                        quote_identifiers=False, identify=False)
         annotate_types(copy, schema=schema, dialect="spark")
         seen: dict[int, Any] = {}
@@ -1145,6 +1171,23 @@ def _arg_type(arg: exp.Expr, types: dict[int, Any]) -> Any:
     if isinstance(parent, exp.Cast) and parent.meta.get(TYPED) and parent.this is arg and parent.type is not None:
         return parent.type
     return _int_shift_type(arg, types) or types.get(arg.meta.get(_ID, -1))
+
+
+def _decimal_literal_type(node: exp.Expr) -> exp.DataType | None:
+    """DECIMAL(p,s) for a number literal with a point and no exponent (1.50 is decimal(3,2) in Spark, as in
+    DuckDB), else None. sqlglot types it as a double, so typeof(named_struct('a', 1.5)) said struct<a:double>
+    and CAST(named_struct('a', 1.50) AS STRING) wrote {1.5}, where Spark writes {1.50} (WR-1216)."""
+    if not isinstance(node, exp.Literal) or node.is_string:
+        return None
+    text = node.name
+    if "." not in text or not text.replace(".", "", 1).isdigit():
+        return None
+    whole, frac = text.split(".")
+    scale = len(frac)
+    precision = max(len(whole.lstrip("0")) + scale, 1)
+    if precision > 38:
+        return None
+    return exp.DataType.build(f"DECIMAL({precision}, {scale})")
 
 
 def _int_shift_type(value: exp.Expr, types: dict[int, Any]) -> exp.DataType | None:

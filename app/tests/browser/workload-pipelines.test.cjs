@@ -39,10 +39,10 @@ after(async () => { if (app) await app.close(); });
 test("local pipelines are one group tagged Preview, each row tagged too", { skip }, async () => {
   const group = await page().locator("tr.wl-group").first().textContent();
   assert.match(group, /^Local pipelines/);
-  assert.match(group, /Preview/);
+  assert.doesNotMatch(group, /Preview/, "no Preview tag (WR-1375)");
   const rows = page().locator("table.wl-list tbody tr:not(.wl-group)");
   assert.strictEqual(await rows.count(), 3);
-  for (const t of await rows.allTextContents()) assert.match(t, /Pipeline.*Preview/);
+  for (const t of await rows.allTextContents()) { assert.match(t, /Pipeline/); assert.doesNotMatch(t, /Preview/); }
   if (SHOTS) await page().locator("table.wl-list").screenshot({ path: path.join(SHOTS, "workload-pipelines.png") });
 });
 

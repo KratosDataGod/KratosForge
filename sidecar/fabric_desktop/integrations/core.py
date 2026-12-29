@@ -23,6 +23,7 @@ import math
 import ntpath
 import os
 import re
+import sqlite3
 import threading
 import time
 from dataclasses import dataclass, field
@@ -231,6 +232,9 @@ def error_from(exc: BaseException) -> IntegrationError:
         return IntegrationError("conflict" if busy else "failed", message, retryable=busy)
     if isinstance(exc, OSError):  # a file that is a folder, a folder that is a file, a disk that failed
         return IntegrationError("failed", message)
+    code = getattr(exc, "sqlite_errorname", None) if isinstance(exc, sqlite3.Error) else None
+    if code and code not in message:  # SQLite's extended code says which kind of failure one message covers
+        message = f"{message} ({code})"
     return IntegrationError("internal", f"{name}: {message}")
 
 
@@ -406,7 +410,8 @@ class CallContext:
         return self.started + self.timeout
 
     def remaining(self) -> float:
-        return max(0.0, self.deadline - time.monotonic())
+        # min: started + timeout - now rounds above timeout when now == started (a coarse Windows tick)
+        return max(0.0, min(self.timeout, self.deadline - time.monotonic()))
 
     @property
     def cancelled(self) -> bool:

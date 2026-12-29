@@ -21,9 +21,9 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 
 | Status | Functions |
 | --- | ---: |
-| Runs | 144 |
+| Runs | 145 |
 | Differs | 0 |
-| Refused | 23 |
+| Refused | 22 |
 | Fails | 0 |
 | Not checked | 11 |
 | **All** | **178** |
@@ -37,7 +37,7 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | `CHARINDEX` | Runs | 1 value check |
 | `CONCAT` | Runs | 3 value checks |
 | `CONCAT_WS` | Runs | 1 value check |
-| `DATALENGTH` | Runs | 3 value checks |
+| `DATALENGTH` | Runs | 6 value checks |
 | `DIFFERENCE` | Refused | DIFFERENCE isn't mapped yet, because Microsoft Learn gives its 0 to 4 scale but not how it scores two SOUNDEX codes |
 | `FORMAT` | Runs | 5 value checks |
 | `LEFT` | Runs | 1 value check |
@@ -125,7 +125,7 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 
 | Function | Status | Note |
 | --- | --- | --- |
-| `CAST` | Runs | 72 value checks |
+| `CAST` | Runs | 73 value checks |
 | `CONVERT` | Runs | 42 value checks |
 | `PARSE` | Runs | 1 value check |
 | `TRY_CAST` | Runs | 3 value checks |
@@ -201,7 +201,7 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | --- | --- | --- | --- |
 | `BINARY_CHECKSUM` | Refused | `SELECT BINARY_CHECKSUM(a) FROM dbo.t` | BINARY_CHECKSUM isn't mapped yet. |
 | `CHECKSUM` | Refused |  | CHECKSUM takes at least 1 argument, and this call has 0. Nothing ran. |
-| `HASHBYTES` | Refused | `SELECT HASHBYTES('SHA2_256', 'abc')` | HASHBYTES isn't mapped yet: T-SQL gives the hash as bytes (VARBINARY), and here it would be hex text, so comparison |
+| `HASHBYTES` | Runs |  | 12 value checks |
 | `ISNUMERIC` | Runs |  | 5 value checks |
 | `NEWID` | Runs |  | 2 value checks |
 
@@ -214,7 +214,7 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | `TOP ... PERCENT` | Runs |  | 3 value checks |
 | `OFFSET ... FETCH` | Runs |  | 1 value check |
 | `WITH (common table expression)` | Runs |  | 4 value checks |
-| `CASE` | Runs |  | 10 value checks |
+| `CASE` | Runs |  | 19 value checks |
 | `LIKE` | Runs |  | 4 value checks |
 | `LIKE with [ ] ranges` | Runs |  | 4 value checks |
 | `+ on text` | Runs |  | 1 value check |

@@ -1,0 +1,88 @@
+{
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "stem": "What does Query 1 return for YTD in 2025-03?",
+      "options": [
+        {
+          "id": "a",
+          "text": "260"
+        },
+        {
+          "id": "b",
+          "text": "1,115"
+        },
+        {
+          "id": "c",
+          "text": "1,430"
+        },
+        {
+          "id": "d",
+          "text": "920"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "January to March 2025: 360 + 300 + 260 = 920.",
+      "source": "https://learn.microsoft.com/dax/totalytd-function-dax"
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "stem": "What does Query 1 return for YoY % in 2025-04?",
+      "options": [
+        {
+          "id": "a",
+          "text": "25.00%"
+        },
+        {
+          "id": "b",
+          "text": "-33.33%"
+        },
+        {
+          "id": "c",
+          "text": "-25.00%"
+        },
+        {
+          "id": "d",
+          "text": "75.00%"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "April 2025 sold 165 against 220 in April 2024: (165 - 220) / 220 = -25.00%.",
+      "source": "https://learn.microsoft.com/dax/sameperiodlastyear-function-dax"
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "stem": "Why does TOTALYTD need the Date table's Date column rather than Sales[OrderDate]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sales[OrderDate] is a text column"
+        },
+        {
+          "id": "b",
+          "text": "TOTALYTD only accepts columns named Date"
+        },
+        {
+          "id": "c",
+          "text": "It doesn't: both give the same result in every case"
+        },
+        {
+          "id": "d",
+          "text": "Time intelligence needs a complete, contiguous column of dates; the fact table only has dates with orders"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The functions build ranges of dates; a column with gaps gives wrong or missing periods.",
+      "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-date-tables"
+    }
+  ]
+}

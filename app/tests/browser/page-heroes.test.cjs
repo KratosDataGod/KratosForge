@@ -42,8 +42,14 @@ before(async () => {
 after(async () => { if (app) await app.close(); });
 
 const open = (view) => page().evaluate((v) => go(v), view);
-// Saved in the real engine, since Settings reads them again when it opens.
-const mode = (motion, preview) => page().evaluate(([m, pv]) => saveSettings({ motion_level: m, show_preview: pv }), [motion, preview]);
+// The motion level is saved in the real engine, since Settings reads it again when it opens. Preview off is an
+// organization's policy now (WR-1375): a person's saved false is put back when Settings loads, and the policy file
+// is outside the test's reach, so preview off stands in for that policy the way incident-bell.test.cjs does.
+const mode = (motion, preview) => page().evaluate(([m, pv]) => {
+  if (!window.realPreviewShown) window.realPreviewShown = previewShown;
+  previewShown = pv ? window.realPreviewShown : () => false;
+  return saveSettings({ motion_level: m });
+}, [motion, preview]);
 
 for (const p of PAGES) for (const art of heroArt().filter((e) => e.page === p.name)) {
   test(`${p.title} shows ${art.id} whole, with its name on the sky`, { skip }, async () => {

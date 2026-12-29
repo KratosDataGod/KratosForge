@@ -12,6 +12,7 @@ Community Preview nothing is blocked. Reads the learner's profile and exam resul
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 from typing import Any
 
@@ -67,10 +68,13 @@ class AcademyCertificateMixin:
                 passed.add(ref.split("/", 1)[1])
         scores = [s.get("result", {}).get("percent") for s in self._exam_store().finished(pack_id)  # type: ignore[attr-defined]
                   if s.get("kind") == "practice"]
-        best = max((round(p) for p in scores if isinstance(p, (int, float)) and not isinstance(p, bool)), default=None)
+        raw = max((float(p) for p in scores if isinstance(p, (int, float)) and not isinstance(p, bool) and math.isfinite(p)),
+                  default=None)
+        # Rounded down for showing, so the shown score never passes the bar when the real one doesn't.
+        best = math.floor(raw) if raw is not None else None
         done = len(passed & live)
         return {"exercises_passed": done, "exercises_total": len(live), "best_exam_percent": best, "exam_pass": EXAM_PASS,
-                "exercises_done": bool(live) and done == len(live), "exam_done": best is not None and best >= EXAM_PASS}
+                "exercises_done": bool(live) and done == len(live), "exam_done": raw is not None and raw >= EXAM_PASS}
 
     def academy_certificates(self, pack: str = "dp-700") -> dict[str, Any]:
         """The Certificates card for one path: whether it gives certificates, the two requirements and how far

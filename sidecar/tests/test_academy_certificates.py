@@ -175,13 +175,20 @@ def test_methods_are_served_and_only_save_is_audited():
 
 
 def test_requirements_follow_the_learners_own_progress(home, rows):
-    out = make(LIVE[:10], [55, 61.6]).academy_certificates("dp-700")
+    out = make(LIVE[:10], [55, 62.4]).academy_certificates("dp-700")
     req = out["requirements"]
     assert (req["exercises_passed"], req["exercises_total"], req["best_exam_percent"]) == (10, len(LIVE), 62)
     assert not out["complete"] and out["gives_certificates"] and out["service"] == "not_set_up"
     assert out["kept"] == [] and "isn't a Microsoft" in out["disclaimer"]
     done = make([*LIVE, "not-a-live-one"], [70]).academy_certificates("dp-700")
     assert done["complete"] and done["requirements"]["exercises_passed"] == len(LIVE)
+
+
+def test_a_score_just_under_the_bar_never_passes(home, rows):
+    req = make(LIVE, [69.5, float("nan"), float("inf"), True]).academy_certificates("dp-700")["requirements"]
+    assert req["best_exam_percent"] == 69 and req["exam_done"] is False
+    assert make(LIVE, [70.0]).academy_certificates("dp-700")["requirements"]["exam_done"] is True
+    assert make(LIVE, [69.5]).academy_certificate_request("dp-700", "Alex") == {"result": "not_complete"}
 
 
 def test_a_diagnostic_never_counts_as_the_practice_exam(home, rows):

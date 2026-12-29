@@ -1,0 +1,2 @@
+-- Sales by region and category, a subtotal per region and a grand total. Columns: region, category, sales.
+-- Subtotal rows say 'All categories' (and 'All regions' for the grand total); a sale with no category is 'Uncategorized'.

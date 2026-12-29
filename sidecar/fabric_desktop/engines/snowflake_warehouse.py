@@ -81,7 +81,7 @@ SNOWFLAKE_SQL = EngineDescriptor(
     },
     requirements=("A Snowflake account and a warehouse, with USAGE on it for the connection's role",
                   "Key-pair sign-in or a programmatic access token in a connection profile"),
-    limitations=("Preview: tested against fakes of the documented API, not yet against a live account.",
+    limitations=("Tested against fakes of the documented API, not yet against a live account.",
                  "A statement on a suspended warehouse resumes it, and a running warehouse uses credits until it suspends.",
                  f"Read-only for now. {READ_ONLY} run, and anything else is refused before it is sent.",
                  "The read-only check reads the SQL. A user-defined function a query calls runs whatever it holds.",
@@ -139,7 +139,10 @@ def read_only_statements(code: str) -> list[str]:
         if isinstance(tree, exp.Select) and tree.args.get("into"):
             name = "SELECT ... INTO"
         elif isinstance(tree, exp.Query) and tree.args.get("locks"):
-            name = "SELECT ... FOR UPDATE"
+            # A row lock reads too, so it isn't called a change: it's refused because it locks what it reads.
+            lock = "FOR UPDATE" if any(x.args.get("update") for x in tree.args["locks"]) else "FOR SHARE"
+            raise Unsupported(f"SELECT ... {lock} locks the rows it reads, so it isn't a plain read. This engine "
+                              f"runs only statements that just read for now ({READ_ONLY}). Run it in Snowflake.")
         elif not query:
             name = str(tree.this).upper() if isinstance(tree, exp.Command) else _first_word(text)
             if name in ("WITH", "This statement"):
@@ -239,6 +242,9 @@ class SnowflakeSqlSession:
         self._client = client
         self._max_seconds = max_seconds
         self._lock = threading.Lock()
+        # Taken around starting a cell and around Cancel, so a Cancel can't land between the cell taking
+        # _lock and clearing _cancelled (it would answer True and then be wiped).
+        self._flag = threading.Lock()
         self._cancelled = False
         self._closed = False
         client.stopped = lambda: self._cancelled
@@ -304,9 +310,10 @@ class SnowflakeSqlSession:
         statements = read_only_statements(request.code)
         if not statements:
             raise Unsupported("The cell has no SQL to run.")
-        if not self._lock.acquire(blocking=False):
-            raise RuntimeError("A cell is already running in this session. Wait for it, or Cancel it.")
-        self._cancelled = False
+        with self._flag:
+            if not self._lock.acquire(blocking=False):
+                raise RuntimeError("A cell is already running in this session. Wait for it, or Cancel it.")
+            self._cancelled = False
         started = time.perf_counter()
         whole = request.result_rows > 0
         try:
@@ -366,9 +373,10 @@ class SnowflakeSqlSession:
 
     def cancel(self) -> bool:
         """Cancel the running cell: the client stops following its statement and cancels it on Snowflake."""
-        if not self._lock.locked():
-            return False
-        self._cancelled = True
+        with self._flag:
+            if not self._lock.locked():
+                return False
+            self._cancelled = True
         return True
 
     def variables(self) -> list[dict[str, Any]]:

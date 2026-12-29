@@ -1,0 +1,40 @@
+from pyspark.sql import functions as F
+from pyspark.sql import types as T
+
+existing = {{source|py_ident}}.columns
+picked = {{columns|py}} or list(existing)
+for name in picked:
+    if name not in existing:
+        raise ValueError(f"Column {name!r} isn't in the data. Pick a column it has.")
+
+
+def pct(missing, rows):
+    return round(100.0 * missing / rows, 4) if rows else None
+
+
+def col(name):
+    """A column by its exact name, even with dots or spaces in it."""
+    return F.col("`" + name.replace("`", "``") + "`")
+
+
+kinds = dict({{source|py_ident}}.dtypes)
+NUMBERS = {"tinyint", "smallint", "int", "bigint", "float", "double"}
+numeric = {n for n in picked if kinds[n] in NUMBERS or kinds[n].startswith("decimal")}
+parts = [F.count(F.lit(1))]
+for name in picked:
+    parts += [F.count(col(name)), F.countDistinct(col(name))]
+    if name in numeric:
+        parts += [F.min(col(name)).cast("double"), F.max(col(name)).cast("double"), F.avg(col(name)).cast("double")]
+counts = list({{source|py_ident}}.agg(*parts).first())
+rows = counts.pop(0)
+profile = []
+for name in picked:
+    present, distinct = counts.pop(0), counts.pop(0)
+    low = high = mean = None
+    if name in numeric:
+        low, high, mean = counts.pop(0), counts.pop(0), counts.pop(0)
+    profile.append((name, rows, rows - present, pct(rows - present, rows), distinct, low, high, mean))
+schema = T.StructType([T.StructField("column", T.StringType()), T.StructField("rows", T.LongType()), T.StructField("missing", T.LongType()),
+                       T.StructField("missing_pct", T.DoubleType()), T.StructField("distinct", T.LongType()),
+                       T.StructField("min", T.DoubleType()), T.StructField("max", T.DoubleType()), T.StructField("mean", T.DoubleType())])
+{{output_name|py_ident}} = {{source|py_ident}}.sparkSession.createDataFrame(profile, schema)

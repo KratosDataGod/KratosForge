@@ -305,8 +305,13 @@ def main(argv: list[str] | None = None) -> None:
                    help="with --deploy-env: the items' folder inside the repository (default: its root)")
     p.add_argument("--workspace-id", default="", metavar="GUID",
                    help="with --deploy-env: the target workspace's id, for $workspace.$id and the other-workspace check "
-                        "(a pipeline variable; nothing reads Fabric)")
+                        "(a pipeline variable; Fabric is read only with --compare-workspace)")
     p.add_argument("--workspace-name", default="", metavar="NAME", help="with --deploy-env: for $workspace.$name")
+    p.add_argument("--compare-workspace", choices=("items", "definitions"), default="",
+                   help="with --deploy-env and --workspace-id: also compare the plan with the workspace, signed in as "
+                        "the pipeline's own identity through the Azure CLI it signed in (azure/login or AzureCLI@2). "
+                        "items: list its items (Viewer role); definitions: also read each matching item's definition "
+                        "(Contributor role). Only reads are sent; no token is written")
     p.add_argument("--part", choices=("all", "policy", "code"), default="all",
                    help="policy: governance and the deploy plan, importing none of the project's Python; code: the "
                         "save gate and tests, which import it, in a child process. Run each in its own required job "
@@ -1609,11 +1614,20 @@ def _ci_check(args: argparse.Namespace) -> int:
         print("Governance checks a metadata project: give --project too.")
         return 2
     policy, code = args.part in ("all", "policy"), args.part in ("all", "code")
+    if args.compare_workspace and not (args.deploy_env and args.workspace_id.strip() and policy):
+        print("--compare-workspace compares the deploy plan with a workspace: give --deploy-env and --workspace-id, "
+              "and run it in the policy part.")
+        return 2
+    if args.compare_workspace and code:
+        print("--compare-workspace signs in, so run it with --part policy, in a job that runs none of the pull "
+              "request's code.")
+        return 2
     if args.part == "code" and not args.project:
         print("--part code runs the project's save gate and tests: give --project.")
         return 2
     checks: list[dict[str, Any]] = []
     folder = ""
+    fabric: Any = None
     if args.project:
         folder = str(Path(args.project).resolve())
         if not (Path(folder) / "layers.toml").exists():
@@ -1631,13 +1645,14 @@ def _ci_check(args: argparse.Namespace) -> int:
                 checks.append(ci.guarded("governance", lambda: ci.governance(
                     lambda: _ci_governance(project, args, expect), unexcepted_errors)))
         if args.deploy_env:
+            fabric = ci.fabric_reader() if args.compare_workspace else None
             checks.append(ci.guarded("deploy_plan", lambda: ci.deploy_plan(
                 Path(args.repo).resolve(), args.deploy_folder, args.deploy_env, args.workspace_id.strip(),
-                args.workspace_name.strip())))
+                args.workspace_name.strip(), fabric=fabric, compare=args.compare_workspace)))
     if code and folder:
         # Last, and in a child process: the save gate and the tests import the pull request's code.
         checks += ci.code_checks(folder)
-    rep = ci.report(checks, folder)
+    rep = ci.report(checks, folder, signed_in=bool(fabric is not None and fabric.signed_in()))
     print(json.dumps(rep, indent=2, default=str) if args.json else "\n".join(ci.text(rep)))
     if args.report:
         try:

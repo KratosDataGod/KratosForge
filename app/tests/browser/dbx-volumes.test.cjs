@@ -86,7 +86,7 @@ test("a volume with files: the mockup's view, its copy, and one file ticked", { 
   reset();
   await open();
   const pageText = await page().locator("#view").innerText();
-  assert.match(pageText, /Synced folders\s*Volumes on this PC\s*Preview/);
+  assert.match(pageText, /Synced folders\s*Volumes on this PC/);
   assert.match(pageText, /This PC\s*Unity Catalog volumes for notebooks and SQL on this PC\. They're folders here, not the workspace's volumes, and nothing is uploaded to Databricks\./);
   assert.match(await page().locator(".subtabs .tab.active").innerText(), /^Databricks/);
   assert.deepStrictEqual(await view().locator(".dbx-vol-tree li").allInnerTexts(),

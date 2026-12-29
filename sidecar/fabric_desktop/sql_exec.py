@@ -46,6 +46,13 @@ while the ``sql_warehouse_writes`` setting is off (Settings › SQL, or the orga
 Its batches run in one transaction (warehouse.py). Its status adds ``affected`` (rows changed) and
 ``committed``.
 
+A **platform** run (``start_platform``, WR-1091, Preview) runs on a Databricks SQL warehouse or a
+Snowflake warehouse, from the SQL page's Runs on picker. Its caller (platform_sql_service.py) holds the
+authorization and hands over a runner that opens a read-only session there, so only statements that
+read are ever sent (engines/databricks_read_only.py, engines/snowflake_warehouse.py). It runs in a
+thread of its own, Stop and the time limit cancel the statement on the warehouse, and its whole result
+(up to the runner's row limit) becomes the snapshot, read with ``page`` and ``export`` as any other.
+
 ``dry_run`` classifies the statements and says what would run, and what needs confirming, without
 running anything, for every target.
 
@@ -91,7 +98,7 @@ from typing import Any, Callable
 import pyarrow as pa
 from sqlglot import exp
 
-from . import app_settings, csv_cells, free_memory, jsonfile, sql, sql_params, sql_policy, sql_view, warehouse
+from . import app_settings, csv_cells, free_memory, jsonfile, redact, sql, sql_params, sql_policy, sql_view, warehouse
 from .awake_timer import AwakeTimer
 from .filenames import file_stem
 from .frames import EXCEL_MAX_COLUMNS, EXCEL_MAX_ROWS, ExportNotes, csv_ready_batch, csv_ready_schema, write_xlsx_batches
@@ -113,6 +120,11 @@ TARGET_ALLOWS = {"lakehouse": ("read_only", "local_mutation"),
                  "local": ("read_only", "local_mutation", "local_project_write"),
                  "warehouse": ("read_only", "warehouse_write")}
 LOCAL_DIALECTS = ("duckdb", "spark", "tsql")
+PLATFORM_DIALECTS = ("databricks", "snowflake")
+
+
+class PlatformStopped(Exception):
+    """A platform run was stopped (Stop or the time limit) before its rows were kept."""
 
 
 # How long closing the app waits, in all, for the runs it stopped to end and write their audit lines.
@@ -200,6 +212,7 @@ class Execution:
     timer: AwakeTimer | None = field(default=None, repr=False)
     reader: threading.Thread | None = field(default=None, repr=False)  # follows the run; writes the audit line
     stop_reason: str = ""  # "cancel" or "timeout" once the engine ended the process
+    cancel_sent: bool = False  # a platform run's session took the Stop (platform_sql_service watches for one it missed)
     time_limit_s: float = 0.0
     time_limit_from: str = ""  # "sql" (Settings › SQL), "policy" (the organization's); local also "caller" or "project"
     target: str = "lakehouse"  # or "local": a local data project's database
@@ -223,6 +236,11 @@ class Execution:
     failed_statement: int = 0  # S14: the statement that failed (1-based), 0 if none
     pinned: bool = False  # kept past MAX_KEPT and the retention time until unpinned (S27)
     versions: dict[str, int] = field(default_factory=dict)  # lakehouse target: each table's Delta version read
+    # platform target (WR-1091): where it runs, as the page names it ({engine, platform, connection, label,
+    # warehouse, account, role}), the runner that opens a read-only session there, and that session (for Stop).
+    platform: dict[str, Any] = field(default_factory=dict)
+    runner: Callable[[Execution], pa.Table | None] | None = field(default=None, repr=False)
+    session: Any = field(default=None, repr=False)
 
     def __setattr__(self, name: str, value: Any) -> None:
         # started, ended and created stay the wall-clock times the page shows; each is also stamped on the
@@ -267,6 +285,7 @@ class Execution:
                     "parts": [_part_status(p) for p in self.parts]} if self.units else {}),
                 **({"pinned": True} if self.pinned else {}),
                 **({"versions": dict(self.versions)} if self.versions else {}),
+                **({"platform": dict(self.platform)} if self.target == "platform" else {}),
                 "snapshot": self.state == "completed" and self.snapshot.exists()}
 
     def part_file(self, n: int) -> Path:
@@ -481,6 +500,105 @@ class SqlExecutions:
         self._pump()
         return run.status()
 
+    def start_platform(self, query: str, dialect: str, platform: dict[str, Any],
+                       runner: Callable[[Execution], pa.Table | None]) -> dict[str, Any]:
+        """Queue a read-only run on a platform warehouse (WR-1091, Preview): Databricks SQL or Snowflake.
+        ``runner`` opens a read-only session there under the authorization its caller already holds,
+        runs the query, and returns the whole result (or None for a statement with no rows); it may set
+        ``run.session`` so Stop can cancel the statement on the warehouse. The rows land in the run's
+        snapshot as any other run's, so paging, sorting, Chart, Export and Compare work the same."""
+        if not isinstance(query, str) or not query.strip():
+            raise ValueError("The query is empty.")
+        if dialect not in PLATFORM_DIALECTS:
+            raise ValueError(f"A platform warehouse runs {' or '.join(PLATFORM_DIALECTS)} SQL, not {dialect!r}.")
+        if not callable(runner):
+            raise ValueError("Platform queries aren't available here.")
+        if not self._cleaned_at_start:
+            self._cleaned_at_start = True
+            self.cleanup(earlier_sessions=True)
+        run_id = uuid.uuid4().hex[:12]
+        run = Execution(id=run_id, query=query, dialect=dialect, lakehouse={}, allow=("read_only",),
+                        folder=self.base() / run_id, target="platform", platform=dict(platform), runner=runner)
+        with self._lock:
+            self._runs[run_id] = run
+        self._pump()
+        return run.status()
+
+    def _launch_platform(self, run: Execution, limits: dict[str, Any]) -> None:
+        minutes = float(limits["sql_time_limit_minutes"] or 0)
+        if minutes:
+            run.time_limit_s, run.time_limit_from = minutes * 60, "policy" if limits.get("sql_time_limit_by_policy") else "sql"
+            # Kept on the run, as a Fabric run's is, and cancelled when the run ends (_run_platform).
+            run.timer = AwakeTimer(run.time_limit_s, self._platform_time_up, args=(run,))
+            run.timer.start()
+        run.state, run.started = "running", time.time()
+        run.reader = threading.Thread(target=self._run_platform, args=(run,), daemon=True, name=f"sql-run-{run.id}")
+        run.reader.start()
+
+    def _platform_time_up(self, run: Execution) -> None:
+        with self._lock:
+            if run.state != "running":
+                return
+            run.state, run.stop_reason = "cancelling", "timeout"
+        self._cancel_platform(run)
+
+    @staticmethod
+    def _cancel_platform(run: Execution) -> None:
+        """Stop the statement on the warehouse, so it stops using credits or DBUs. A run whose session
+        isn't open yet stops as it opens (_run_platform checks stop_reason)."""
+        session = run.session
+        if session is not None:
+            try:
+                run.cancel_sent = bool(session.cancel())
+            except Exception as exc:  # noqa: BLE001 - the run reports how it ended either way
+                run.cancel_sent = True  # the warehouse answered; asking again won't help
+                print(f"sql: couldn't cancel on the warehouse: {type(exc).__name__}", file=sys.stderr)
+
+    def _run_platform(self, run: Execution) -> None:
+        from .engines.contract import Unsupported
+        state, kind, error = "completed", "", ""
+        rows, batches, columns = 0, [], []
+        try:
+            assert run.runner is not None
+            table = run.runner(run)
+            if run.stop_reason:
+                raise PlatformStopped()
+            if table is None:
+                table = pa.table({})
+            with pa.ipc.new_file(str(run.snapshot), table.schema) as writer:
+                for batch in table.to_batches(max_chunksize=LOCAL_BATCH_ROWS):
+                    if batch.num_rows:
+                        writer.write_batch(batch)
+                        rows += batch.num_rows
+                        batches.append(batch.num_rows)
+            columns = [{"name": f.name, "type": str(f.type)} for f in table.schema]
+        except PlatformStopped:
+            state, error = "cancelled", "Stopped."
+        except Unsupported as exc:  # refused before anything was sent (read-only check, or the engine's own)
+            state, kind, error = "failed", "permission", str(exc)
+        except Exception as exc:  # noqa: BLE001 - the warehouse's own error, shown in place of the rows
+            state, kind, error = "failed", "platform", redact.secrets(str(exc))[:4000]
+        if run.stop_reason and state != "completed":
+            state = "timed_out" if run.stop_reason == "timeout" else "cancelled"
+            if state == "timed_out":
+                kind, error = "timeout", time_limit_message(run.time_limit_from, run.time_limit_s) or error
+        with self._lock:
+            if run.timer is not None:
+                run.timer.cancel()
+            run.ended = time.time()
+            run.session = None
+            run.runner = None
+            run.state, run.error_kind, run.error = state, kind, error
+            if kind == "permission":
+                run.permission = "refused"
+            if state == "completed":
+                run.rows, run.batches, run.columns = rows, batches, columns
+                run.offsets = list(itertools.accumulate([0, *batches[:-1]])) if batches else []
+            else:
+                shutil.rmtree(run.folder, ignore_errors=True)
+            self._finished(run)
+        self._pump()
+
     def _find_warehouse(self, run: Execution) -> None:
         assert self._resolve_warehouse is not None
         try:
@@ -588,14 +706,18 @@ class SqlExecutions:
                 export.cancel.set()
         # Every process was told to end above, so they all stop at once; waiting for each against one
         # shared deadline (not 10 s apiece) keeps the close to about the slowest run, however many are open.
+        # min(): when the clock hasn't moved, deadline - now can round to a hair over the wait itself.
         deadline = time.monotonic() + SHUTDOWN_WAIT_SECONDS
+
+        def left() -> float:
+            return max(0.0, min(SHUTDOWN_WAIT_SECONDS, deadline - time.monotonic()))
         for proc in procs:
             try:
-                proc.wait(max(0.0, deadline - time.monotonic()))
+                proc.wait(left())
             except subprocess.TimeoutExpired:
                 pass
         for reader in readers:
-            reader.join(max(0.0, deadline - time.monotonic()))
+            reader.join(left())
 
     def _get(self, run_id: str) -> Execution:
         with self._lock:
@@ -618,6 +740,9 @@ class SqlExecutions:
         run.folder.mkdir(parents=True, exist_ok=True)
         if run.target == "local":
             self._launch_local(run, limits)
+            return
+        if run.target == "platform":
+            self._launch_platform(run, limits)
             return
         lh = run.lakehouse
         minutes = float(limits["sql_time_limit_minutes"] or 0)
@@ -709,6 +834,9 @@ class SqlExecutions:
     def _end_process(self, run: Execution) -> None:
         """End this run's own process: the Popen this manager started for it, nothing else. A local
         run has no process: its query is interrupted in the project's database (con.interrupt())."""
+        if run.target == "platform":
+            self._cancel_platform(run)
+            return
         if run.target == "local":
             if self._local_engine is not None:
                 # not_started: the run's thread may not have reached the engine yet; it stops as it starts.
@@ -905,7 +1033,9 @@ class SqlExecutions:
                                  **({"affected": run.affected, "committed": run.committed}
                                     if "warehouse_write" in run.allow else {}),
                                  **({"failed_batch": run.failed_batch, "error_kind": run.error_kind}
-                                    if run.failed_batch else {})} if run.target == "warehouse" else {})})
+                                    if run.failed_batch else {})} if run.target == "warehouse" else {}),
+                             **({k: run.platform.get(k, "") for k in ("engine", "connection", "warehouse", "account", "role")}
+                                if run.target == "platform" else {})})
             except Exception as exc:  # noqa: BLE001 - an audit problem never fails the run
                 print(f"audit: could not record sql_execution: {type(exc).__name__}", file=sys.stderr)
         run.query = ""  # the SQL isn't kept once the run is over

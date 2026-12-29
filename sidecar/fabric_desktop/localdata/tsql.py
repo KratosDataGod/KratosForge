@@ -58,8 +58,8 @@ from sqlglot.helper import seq_get
 from sqlglot.tokens import Token, TokenType
 
 from ..sql import KfDuckDB, duckdb_sql
-from . import (tsql_arity, tsql_ctes, tsql_dates, tsql_format, tsql_hints, tsql_math, tsql_merge, tsql_offsets, tsql_parts,
-               tsql_routines, tsql_shapes, tsql_tables, tsql_types, tsql_windows)
+from . import (tsql_arity, tsql_ctes, tsql_dates, tsql_format, tsql_hashbytes, tsql_hints, tsql_math, tsql_merge,
+               tsql_offsets, tsql_parts, tsql_precision, tsql_routines, tsql_shapes, tsql_tables, tsql_types, tsql_windows)
 from .. import sql_dialects, tsql_clone
 
 _GO = re.compile(r"^[ \t]*GO[ \t]*(?:--[^\n]*)?\r?$", re.IGNORECASE | re.MULTILINE)
@@ -218,6 +218,12 @@ _DATENAME_WORDS = {"MONTH", "MM", "M", "WEEKDAY", "DW", "W"}
 
 
 def _datename(args: list[exp.Expression]) -> exp.Expression:
+    named = _datename_of(args)
+    named.meta[tsql_hashbytes.NVARCHAR] = True  # DATENAME is nvarchar (WR-1032: HASHBYTES of it is refused)
+    return named
+
+
+def _datename_of(args: list[exp.Expression]) -> exp.Expression:
     """``DATENAME(part, d)``: the month's and the weekday's names, and every other part as DATEPART's number written
     as text (functions/datename-transact-sql: ``DATENAME(day, ...)`` is ``'2'``, ``DATENAME(millisecond, ...)``
     ``'123'``). sqlglot read the other parts as strftime patterns, so ``DATENAME(hour, d)`` was the month's short
@@ -244,6 +250,7 @@ def _one(batch: str, tree: exp.Expression, columns: dict[str, dict[str, dict[str
     _top_in_a_change(tree)  # WR-748: before any rewrite reads the TOP as a table
     _refuse(tree)
     tsql_merge.check(tree, columns)  # WR-244: MERGE's clauses as a warehouse takes them
+    tsql_hashbytes.rewrite(tree)  # WR-1032: before N'' text and the casts are rewritten, which hide UTF-16
     notes += _collations(tree)
     _replicate_inputs(tree)  # WR-235: before N'' text and CONVERT's (MAX) are rewritten
     _national_text(tree)
@@ -260,6 +267,7 @@ def _one(batch: str, tree: exp.Expression, columns: dict[str, dict[str, dict[str
     notes += _names(tree, columns)
     notes += _as_of(tree)
     _table_columns(tree)
+    tsql_precision.round_writes(tree, columns)  # WR-800: before the casts' rounding is written
     notes += tsql_offsets.rewrite(tree, schema)  # WR-241: datetimeoffset, before CONVERT's rewrite
     for parts in list(tree.find_all(exp.TimeFromParts)):  # before CONVERT's rewrite reads it again
         parts.replace(_timefromparts(parts))
@@ -332,7 +340,7 @@ class KfTSQL(TSQL):
         FUNCTION_PARSERS = {**TSQL.Parser.FUNCTION_PARSERS, "PARSE": tsql_format.parser(False),
                             "TRY_PARSE": tsql_format.parser(True)}
         FUNCTIONS = {**TSQL.Parser.FUNCTIONS, "FORMAT": tsql_format.build, "DATENAME": _datename,
-                     "SYSDATETIME": _sysdatetime,
+                     "SYSDATETIME": _sysdatetime, "HASHBYTES": tsql_hashbytes.build,
                      "SQUARE": lambda args: exp.Pow(this=exp.Cast(this=seq_get(args, 0), to=exp.DataType.build("DOUBLE")),
                                                     expression=exp.Literal.number(2)),
                      "JSON_VALUE": lambda args: exp.JSONExtractScalar(this=seq_get(args, 0), expression=seq_get(args, 1),
@@ -1064,6 +1072,8 @@ def _table_columns(tree: exp.Expression) -> None:
                              "aren't supported in a Fabric Warehouse either. Use a #temp table.")
     if isinstance(tree, exp.Alter) and (tree.args.get("kind") or "").upper() == "TABLE":
         for column in tree.args.get("actions") or []:
+            if isinstance(column, exp.ColumnDef):
+                tsql_precision.refuse_added(column)  # WR-800
             if isinstance(column, exp.ColumnDef) and _sized(column) is not None:
                 raise ValueError(_NOT_YET + f"ALTER TABLE ... ADD of a column with a length ({column.name}) isn't "
                                  "mapped yet: the local engine can't hold an added column to its length. Declare "
@@ -1093,6 +1103,7 @@ def _table_columns(tree: exp.Expression) -> None:
             raise ValueError(_NOT_YET + f"IDENTITY isn't mapped yet (column {column.name}). A Fabric Warehouse takes "
                              "only BIGINT IDENTITY, with no seed or increment; until the local engine numbers rows "
                              "that way, give the column its values in the INSERT.")
+        tsql_precision.add_check(column)  # WR-800: datetime2(n) and time(n) keep n digits of a second
         size = _sized(column)
         if size is None:
             continue
@@ -1112,6 +1123,7 @@ def _table_columns(tree: exp.Expression) -> None:
 
 
 _SIZED_TEXT = re.compile(r"VARCHAR\(\d+\)")
+_ROUNDED_TIMES = re.compile(r"(DATETIME2|TIME)\([1245]\)")
 
 
 def _schema(columns: dict[str, dict[str, dict[str, str]]]) -> Any:
@@ -1121,13 +1133,19 @@ def _schema(columns: dict[str, dict[str, dict[str, str]]]) -> Any:
         for table, cols in tables.items():
             kept: dict[str, object] = {}
             for col, kind in cols.items():
+                # WR-800: the n is tsql_precision's; typed as DuckDB holds it. Before the build, which can't read
+                # DATETIME2(n) in DuckDB's dialect.
+                if _ROUNDED_TIMES.fullmatch(kind):
+                    kept[col] = exp.DataType.build("TIME" if kind.startswith("TIME(") else "TIMESTAMP")
+                    continue
                 try:
                     built = exp.DataType.build(kind, dialect="duckdb")
                 except SqlglotError:
                     continue  # a nested type sqlglot can't read; that column stays untyped
                 # WR-717: sqlglot's DuckDB reading drops VARCHAR(n)'s length; T-SQL's keeps it
                 kept[col] = exp.DataType.build(kind, dialect="tsql") if _SIZED_TEXT.fullmatch(kind) else built
-            clean.setdefault(schema, {})[table] = kept
+            if kept:  # sqlglot refuses every statement when a table of the schema has no columns
+                clean.setdefault(schema, {})[table] = kept
     return MappingSchema(cast(dict[str, object], clean), dialect="duckdb", normalize=True)
 
 
@@ -4162,10 +4180,8 @@ def _not_text_separator(separator: exp.Expression) -> bool:
 
 def _refused_by_name(tree: exp.Expression) -> None:
     """Functions DuckDB has under the same name with another meaning (WR-203): each gave a different
-    answer (HASHBYTES' hex text, the engine's user name) or DuckDB's own error. Refused by T-SQL's name."""
-    if any(True for _ in tree.find_all(exp.MD5, exp.SHA, exp.SHA2)):  # T-SQL reads these only from HASHBYTES
-        raise ValueError(_NOT_YET + "HASHBYTES isn't mapped yet: T-SQL gives the hash as bytes (VARBINARY), and "
-                         "here it would be hex text, so comparisons and lengths would differ. Run it in a Fabric Warehouse.")
+    answer (the engine's user name) or DuckDB's own error. Refused by T-SQL's name. HASHBYTES, which gave hex text,
+    runs as T-SQL's bytes from WR-1032 (tsql_hashbytes)."""
     user = any(True for _ in tree.find_all(exp.CurrentUser, exp.SessionUser)) or any(
         c.name.upper() == "USER" and not c.table and not c.this.args.get("quoted") for c in tree.find_all(exp.Column))
     if user:
@@ -4362,6 +4378,8 @@ def _datalength(value: exp.Expression) -> exp.Expr:
         return exp.Literal.number(len(value.name.encode("utf-16-le")))
     if isinstance(value, exp.Literal) and not value.is_string:
         raise ValueError(_NOT_YET + "DATALENGTH runs here only on text: a number's size depends on its T-SQL type.")
+    if tsql_hashbytes.is_hash(value):  # WR-1032: already bytes
+        return exp.func("OCTET_LENGTH", value)
     return exp.func("OCTET_LENGTH", exp.Anonymous(this="ENCODE", expressions=[value]))
 
 

@@ -327,12 +327,12 @@ function appStudioFabricDryRun() {
         btn(asFab.busy === "dry" ? "Running…" : "Run dry run", "play", run, "tool primary", { disabled: !asFab.workspace || !!asFab.busy, "data-fab-focus": "dry" })),
     asFab.plan ? appStudioFabricPlan(asFab.plan.plan, wsName) : null,
     asFab.plan && trusted && !asFab.deployTo.includes(wsName) ? h("p", { class: "small", role: "status" },
-      `In this Preview, App Studio deploys only to ${asFab.deployTo.join(" or ") || "the test workspace"}.`) : null,
+      `App Studio deploys only to ${asFab.deployTo.join(" or ") || "the test workspace"}.`) : null,
     asFab.plan && trusted && asFab.deployTo.includes(wsName) ? h("div", { class: "row wrap" },
       btn(asFab.busy === "deploy" ? "Deploying…" : `Deploy to ${wsName}…`, "rocket", () => appStudioFabricDeploy(wsName), "tool primary",
         { disabled: !!asFab.busy, "data-fab-focus": "deploy" })) : null,
     asFab.deployed ? appStudioFabricDeployed(asFab.deployed) : null,
-    h("p", { class: "muted-text small" }, "Deploy runs the dry run's plan for real, after you type the workspace's name. In this Preview it deploys only to the test workspace, never to Prod."));
+    h("p", { class: "muted-text small" }, "Deploy runs the dry run's plan for real, after you type the workspace's name. It deploys only to the test workspace, never to Prod."));
 }
 
 // The typed name is the approval: the engine checks it again and runs nothing without it (fabricapps_deploy).

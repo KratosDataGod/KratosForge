@@ -36,6 +36,7 @@ When a page or panel couldn't load something, the error shows in place with **Re
 | "The local engine keeps stopping as it starts" | The engine stopped 3 times in a row within a minute of starting, so the app stopped starting it for 5 minutes instead of starting it again for every action. Your files and settings are untouched. | Wait for it to try again, or restart KratosForge. If it still stops, send IT `sidecar.log`, `sidecar.prev.log`, `engine-crash.log` and `app-crash.log` from `%LOCALAPPDATA%\FabricDesktop` (the support bundle can't be made while the engine won't start). |
 | "The local engine stopped answering, so the app restarted it" | A quick request (opening a notebook, reading variables, checking a running cell) had no answer for 60 seconds, so the app ended the engine instead of freezing. Notebook variables are gone. | Run the notebook's cells again. If it keeps happening, report it with the request named in the details and `%LOCALAPPDATA%\FabricDesktop\sidecar.log`. |
 | A setting can't be changed: "Group Policy on this PC couldn't be read, and it may set ..." | The Group Policy key can't be read right now, so the setting can only be made stricter. | Try again later. Ask IT if it doesn't clear. |
+| A setting can't be changed: "Group Policy on this PC sets ..., but KratosForge can't read or use its value" | It's set in Group Policy with the wrong type, or its key can't be read, so it takes its default. | Ask IT to fix that setting in Group Policy. |
 
 ## Signing in
 
@@ -90,7 +91,7 @@ When a page or panel couldn't load something, the error shows in place with **Re
 
 | What you see | What it means | What to do |
 | --- | --- | --- |
-| "This notebook only runs in Fabric" | A cell uses something this PC's Spark doesn't have: RDDs or `sparkContext`, a Java UDF, a continuous stream or one from Kafka, Event Hubs or a socket, a Fabric-only `notebookutils` call, Scala or R, or a SQL MERGE, UPDATE or DELETE into another lakehouse (or with Preview features off). The note names the cell. | Rewrite that cell, or set **Runs on** to Fabric. |
+| "This notebook only runs in Fabric" | A cell uses something this PC's Spark doesn't have: RDDs or `sparkContext`, a Java UDF, a continuous stream or one from Kafka, Event Hubs or a socket, a Fabric-only `notebookutils` call, Scala or R, or a SQL MERGE, UPDATE or DELETE into another lakehouse (or one your organization's policy turns off). The note names the cell. | Rewrite that cell, or set **Runs on** to Fabric. |
 | "This notebook can't run in Fabric yet" | No lakehouse is attached, or a cell reads a path on your PC like `C:\data`. | Attach a lakehouse, or read the file from the lakehouse's `Files`. |
 | A `%pip install` line is skipped | The engine's packages are fixed. | Use the packages the engine has (Polars, DuckDB, pandas, pyarrow, deltalake and more), or run the notebook in Fabric. |
 | Writing a table says it is managed by the framework | The table belongs to a metadata entity. | Change the entity instead, or write to a `scratch_` table. |

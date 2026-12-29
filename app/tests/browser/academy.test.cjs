@@ -44,7 +44,7 @@ test("Academy takes Learn's spot in the rail, with six tabs and the next step fi
   assert.ok(await page().locator("#rail-main .rail-item").count() <= 8);
   await page().locator("#rail-bottom .rail-item", { hasText: "Academy" }).click();
   await page().locator(".academy-next h2").waitFor();
-  assert.match(await page().locator(".page.academy h1").textContent(), /Academy\s*Preview/);
+  assert.match(await page().locator(".page.academy h1").textContent(), /^Academy\s*$/);
   assert.deepStrictEqual((await page().locator(".subtabs [role=tab]").allTextContents()).map((t) => t.trim()),
     ["Home", "Path", "Practice", "Assessments", "Readiness", "Portfolio"]);
   const text = await page().locator(".academy-body").textContent();

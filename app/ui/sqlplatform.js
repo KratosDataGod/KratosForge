@@ -70,7 +70,7 @@ async function sqlRunsOnMenu(anchor, ref) {
   // WR-1094 (Preview): files on this PC or the scratch database, with no sign-in (sqllocal.js).
   if (typeof sqlLocalOn === "function" && sqlLocalOn()) {
     const mine = sqlPage.localRef;
-    items.push({ info: "This PC · no sign-in (Preview)" });
+    items.push({ info: "This PC · no sign-in" });
     if (mine) items.push({ label: `${sqlLocalLabel(mine)}${sqlRefKey(mine) === sqlRefKey(ref) ? " (open)" : ""}`, action: () => openSqlQuery(mine) });
     items.push({ label: "Files in a folder…", action: async () => { const path = await sqlLocalPickFolder(); if (path) sqlLocalOpen(() => sqlLocalFolderRef(path), "Couldn't open that folder"); } },
       { label: "Empty scratch database", action: () => sqlLocalOpen(sqlLocalScratchRef, "Couldn't open the scratch database") });
@@ -78,7 +78,7 @@ async function sqlRunsOnMenu(anchor, ref) {
   for (const kind of Object.keys(SQL_PLATFORMS)) {
     const mine = conns.filter((c) => c.kind === kind);
     if (!mine.length) continue;
-    items.push({ info: `${SQL_PLATFORMS[kind].name} (Preview)` });
+    items.push({ info: SQL_PLATFORMS[kind].name });
     for (const c of mine) {
       items.push({ label: `${c.name} · ${c.where}${c.role ? ` · ${c.role}` : ""}${sqlRefKey(c) === sqlRefKey(ref) ? " (open)" : ""}`,
         action: () => openSqlQuery(c) });

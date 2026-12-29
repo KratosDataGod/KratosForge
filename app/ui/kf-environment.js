@@ -142,7 +142,7 @@ function kfeProviders() {
       h("thead", {}, h("tr", {}, h("th", {}, "Provider"), h("th", {}, "State"), h("th", {}, "What it uses"))),
       h("tbody", {}, shown.map((p) => h("tr", {},
         h("td", {}, p.label),
-        h("td", {}, p.available ? (p.preview ? previewTag() : h("span", { class: "pill-s pass" }, "Available"))
+        h("td", {}, p.available ? h("span", { class: "pill-s pass" }, "Available")
           : h("span", { class: "pill-s neu" }, "Not available yet")),
         h("td", { class: p.available ? null : "muted-text" }, KFE_USES[p.id] || p.planned || ""))))),
     h("p", { class: "small muted-text" }, "A provider becomes available after its tests and a live run pass."));
@@ -225,7 +225,7 @@ function kfeCreate(el) {
       "Shown in KratosForge only. Fabric items keep their own names."),
     field("Provider", h("select", { onchange: changed("provider") }, providers.map((p) => h("option", {
       value: p.id, disabled: p.available ? null : true, selected: f.provider === p.id ? true : null },
-    `${p.label} (${p.available ? (p.preview ? "Preview" : "available") : "not available yet"})`)))),
+    `${p.label} (${p.available ? "available" : "not available yet"})`)))),
     field("Workspace", wsChoice),
     f.workspace === "new" ? field("New workspace name", h("input", { value: f.workspaceName, maxlength: "256", oninput: changed("workspaceName") })) : null,
     f.workspace === "new" ? field("Capacity for the new workspace", !caps?.length

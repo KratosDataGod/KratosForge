@@ -66,7 +66,7 @@ async function runSql(sql) {
 test("signed out, the dialog offers files on this PC first, with no sign-in", { skip }, async () => {
   await openTile();
   const groups = await dialog().locator(".new-sql-group-head").allTextContents();
-  assert.deepStrictEqual(groups.map((g) => g.trim()), ["On this PC · no sign-in Preview", "Lakehouses · runs on this PC"]);
+  assert.deepStrictEqual(groups.map((g) => g.trim()), ["On this PC · no sign-in", "Lakehouses · runs on this PC"]);
   const rows = await dialog().locator(".new-sql-choice").allTextContents();
   assert.deepStrictEqual(rows, ["Files in a folder Each CSV, Parquet, JSON or Delta file is a table", "Empty scratch database Try SQL with no tables yet"]);
   assert.ok(await dialog().locator(".new-sql-choice input").first().isChecked(), "files in a folder is picked");
@@ -159,15 +159,15 @@ test("Runs on offers an empty scratch database, which lists only the tables made
   await shot("8e-built-scratch.png");
 });
 
-test("signed in, the group sits below lakehouses; with Preview hidden it isn't offered", { skip }, async () => {
+test("signed in, the group sits below lakehouses; with preview features turned off by policy it isn't offered", { skip }, async () => {
   await page().evaluate(() => { state.user = "dana@contoso.com"; });
   await openTile();
   const groups = await dialog().locator(".new-sql-group-head").allTextContents();
-  assert.deepStrictEqual(groups.map((g) => g.trim()), ["Lakehouses · runs on this PC", "On this PC · no sign-in Preview"]);
+  assert.deepStrictEqual(groups.map((g) => g.trim()), ["Lakehouses · runs on this PC", "On this PC · no sign-in"]);
   assert.match(await dialog().locator(".new-sql-path").textContent(), new RegExp(DATA.replace(/[\\.]/g, "\\$&")), "the last folder is offered");
   await shot("8b-built-signed-in.png");
   await dialog().getByRole("button", { name: "Cancel" }).click();
-  await page().evaluate(() => { state.settings = { ...state.settings, show_preview: { value: false } }; });
+  await page().evaluate(() => { state.settings = { ...state.settings, show_preview: { value: false, source: "policy" } }; });
   await openTile();
   assert.strictEqual(await dialog().locator(".new-sql-group-head", { hasText: "On this PC" }).count(), 0);
   await dialog().getByRole("button", { name: /Close|Cancel/ }).first().click();

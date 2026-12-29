@@ -18,12 +18,12 @@ const ROOT = path.join(__dirname, "..", "..", "..");
 const INDEX = path.join(ROOT, "app", "ui", "index.html");
 
 // The Python engine, one JSON request per line, as the shell runs it.
-function startEngine() {
+function startEngine(engineEnv = {}) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "fd-engine-"));
   const python = process.env.FABRIC_DESKTOP_PYTHON || (process.platform === "win32" ? "python" : "python3");
   const proc = spawn(python, ["-m", "fabric_desktop.server"], {
     cwd: path.join(ROOT, "sidecar"),
-    env: { ...process.env, LOCALAPPDATA: home, HOME: home, USERPROFILE: home },
+    env: { ...process.env, LOCALAPPDATA: home, HOME: home, USERPROFILE: home, ...engineEnv },
     stdio: ["pipe", "pipe", "inherit"],
   });
   const waiting = new Map();
@@ -88,14 +88,15 @@ async function serveWithCsp(page) {
 // search: added to the page's address, as the shell opens a pop-out window with ?popout=<section>.
 // video: a folder to record the session into as a .webm (the skins demo); saved when close() ends it.
 // scale: the device pixel ratio, for a sharper screenshot (2 for a review image).
+// engine: "all" sends every call to the real engine (mocks are then unused); engineEnv adds to its environment.
 // Shell commands (anything but rpc) are recorded in window.__fdShellCalls; window.__fdEmit(event, payload)
 // delivers an event to the page's listeners, as the shell's emit does.
 async function openApp({ mocks = {}, engine = [], storage = {}, viewport = { width: 1440, height: 940 }, holdCheck = false,
-  csp = false, search = "", video = null, scale = 1, nullText = [] } = {}) {
+  csp = false, search = "", video = null, scale = 1, nullText = [], engineEnv = {} } = {}) {
   // Start the engine and wait for it (Python and its imports, seconds on a busy runner) before the browser
   // opens, so that time isn't counted against the first test's own waits, and a failure leaves no browser
   // open. Any method answers once it is up; this one is unknown, so the engine only refuses it.
-  const real = engine.length ? startEngine() : null;
+  const real = engine.length ? startEngine(engineEnv) : null;
   if (real) {
     let timer;
     const up = await Promise.race([real.call("test_harness_engine_started", {}),
@@ -113,7 +114,7 @@ async function openApp({ mocks = {}, engine = [], storage = {}, viewport = { wid
   mocks = { environment: () => ({ python: "Python 3 (test)", user: null }), ...mocks };
   await page.exposeFunction("__fdCall", async (method, params) => {
     calls.push({ method, params });
-    if (real && engine.includes(method)) {
+    if (real && (engine === "all" || engine.includes(method))) {
       const reply = await real.call(method, params);
       return reply.error ? { error: reply.error } : { result: reply.result };
     }

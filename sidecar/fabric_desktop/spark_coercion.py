@@ -562,6 +562,11 @@ def _text_sql(value: str, t: Type, depth: int) -> str:
     if t[0] == "interval":  # INTERVAL '1' DAY, as Spark writes it (WR-981)
         from .spark_intervals import text_sql
         return f"CAST({text_sql(value, (t[1], t[2], t[3]))} AS VARCHAR)"  # a cast, so what reads it sees text
+    if t[0] == "dec":
+        # Java's BigDecimal.toString, as Spark's CAST to STRING with ANSI off writes it: '0.10' for a decimal(2,2),
+        # where DuckDB wrote '.10', and '6E-8' for 0.00000006 (WR-1212); read once, through a lambda
+        from .spark_builtins_sql import decimal_text_once
+        return decimal_text_once(value, f"kf_coerce_t{depth}")
     return f"CAST({value} AS VARCHAR)"
 
 

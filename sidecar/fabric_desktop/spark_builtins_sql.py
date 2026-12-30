@@ -496,7 +496,66 @@ def _typeof(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression 
     arg.meta["kf_complex_arg"] = True  # spark_complex._mark: named from its type there
     named = _with_args(whole, [arg])
     named.meta["kf_complex"] = "typeof"
-    return named
+    return _interval_typeof(args[0], named)
+
+
+# Spark's interval types run over one of these, as INTERVAL DAY TO HOUR does; DuckDB has a single INTERVAL.
+_INTERVAL_UNITS = (("year", "month"), ("day", "hour", "minute", "second"))
+
+
+def _interval_parts(node: exp.Expression) -> tuple[list[str], list[exp.Sub]] | None:
+    """The fields of the interval literals (INTERVAL 1 DAY 2 HOURS: day, hour) and the subtractions of two values
+    (dt - dt) in a sum or difference of intervals; None for anything else. Each subtraction is a leaf, so the
+    SQL _interval_typeof writes from them grows with the value, not faster."""
+    while isinstance(node, (exp.Paren, exp.Neg)):
+        node = node.this
+    def unit(var: Any) -> str | None:
+        name = var.name.lower() if isinstance(var, exp.Expression) else ""
+        name = name[:-1] if name.endswith("s") else name
+        return name if any(name in family for family in _INTERVAL_UNITS) else None
+    if isinstance(node, exp.Interval):
+        written = node.args.get("unit")
+        ends = [written.this, written.expression] if isinstance(written, exp.IntervalSpan) else [written]
+        units = [unit(e) for e in ends]
+        return None if None in units else (cast(list[str], units), [])
+    if not isinstance(node, (exp.Add, exp.Sub)):
+        return None
+    left, right = _interval_parts(node.this), _interval_parts(node.expression)
+    if left is not None and right is not None:
+        return left[0] + right[0], left[1] + right[1]
+    return ([], [node]) if isinstance(node, exp.Sub) else None
+
+
+def _interval_name(units: list[str]) -> str | None:
+    family = next((f for f in _INTERVAL_UNITS if units and all(u in f for u in units)), None)
+    if family is None:
+        return None
+    first, last = min(units, key=family.index), max(units, key=family.index)
+    return f"interval {first}" if first == last else f"interval {first} to {last}"
+
+
+def _interval_typeof(value: exp.Expression, named: exp.Expression) -> exp.Expression:
+    """typeof of an interval as Spark names it (interval day for dt - dt, interval day to second for ts - ts,
+    interval year to month for INTERVAL '1-2' YEAR TO MONTH), where DuckDB says interval (WR-1365). A
+    subtraction's operands are checked in DuckDB (TYPEOF), since a value minus a value is a date difference only
+    for two dates; ``named`` (DuckDB's own name) answers otherwise."""
+    parts = _interval_parts(value)
+    if parts is None:
+        return named
+    units, subs = parts
+    if not subs:
+        name = _interval_name(units)
+        return exp.Literal.string(name) if name is not None else named
+    sides = [s.copy() for sub in subs for s in (sub.this, sub.expression)]
+    whens = []
+    for test, more in (("TYPEOF(fj_arg{}) = 'DATE'", ["day"]),
+                       ("(TYPEOF(fj_arg{0}) = 'DATE' OR TYPEOF(fj_arg{0}) LIKE 'TIMESTAMP%')", ["day", "second"])):
+        name = _interval_name(units + more)
+        if name is not None:
+            whens.append("WHEN " + " AND ".join(test.format(i) for i in range(len(sides))) + f" THEN '{name}'")
+    if not whens:
+        return named
+    return _with_args(f"CASE {' '.join(whens)} ELSE fj_arg{len(sides)} END", [*sides, named])
 
 
 def _sign(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression | None:

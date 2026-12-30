@@ -238,12 +238,15 @@ def spark_complex_results(statement: exp.Expression, ansi: bool = False) -> exp.
             lateral.meta[_KEY] = "lateral"
             lateral.meta["kf_complex_source"] = call.this.copy()
             lateral.meta[_POS] = isinstance(call, exp.Posexplode)
-            if lateral.args.get("outer"):
+            # LATERAL VIEW OUTER posexplode(array) is written as a LEFT JOIN (sql.py's KfDuckDB, WR-1301): its
+            # array stays as it is, so an empty or NULL one gives a row whose position is NULL too
+            outer_rows = lateral.args.get("outer") and not isinstance(call, exp.Posexplode)
+            if outer_rows:
                 # placed, read once when it holds a call written later (array(size(m)), WR-387)
                 later = any(n.meta.get(_WRITTEN) for n in call.this.walk())
                 call.set("this", _placed("CASE WHEN {a} IS NULL OR ARRAY_LENGTH({a}) = 0 THEN [NULL] ELSE {a} END",
                                          read_once=later or bool(call.this.find(*_VOLATILE)), a=call.this))
-            source = (_once_arg(call.this) or call.this.find(exp.Is).this) if lateral.args.get("outer") else call.this
+            source = (_once_arg(call.this) or call.this.find(exp.Is).this) if outer_rows else call.this
             source.meta[_ARG] = True
     for node in _mine(list(statement.find_all(exp.Explode))):
         if not isinstance(node.parent, exp.Lateral) and type(node) in (exp.Explode, exp.Posexplode):
@@ -274,12 +277,64 @@ def spark_complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] |
         statement = _complex_types(statement, conn, kinds)
         if kinds is None or "reverse" in kinds:
             statement = _reverse_arrays(statement, conn)
-        return _lambda_fields(_index_offsets(statement, conn, ansi=kinds is not None and "ansi_index" in kinds))
+        return _lambda_fields(_having_aliases(_index_offsets(statement, conn,
+                                                             ansi=kinds is not None and "ansi_index" in kinds)))
     finally:
         _ANSI_TYPES.reset(token)
 
 
 _ANSI_TYPES: contextvars.ContextVar[bool] = contextvars.ContextVar("kf_complex_ansi_types", default=False)
+
+
+def _having_aliases(statement: exp.Expr) -> exp.Expr:
+    """HAVING r, where r names an aggregate in the select list, as that aggregate (WR-1306). DuckDB 2.0 refuses an
+    alias whose expression may raise an error there ("the expression has side effects"), as Databricks SQL's
+    checked arithmetic does, and Spark reads HAVING r as the select list's r. A name the query groups by is a
+    column, and stays one."""
+    for select in list(statement.find_all(exp.Select)):
+        having = select.args.get("having")
+        if having is None:
+            continue
+        aliases = {p.alias.lower(): p.this for p in select.expressions
+                   if isinstance(p, exp.Alias) and p.this.find(exp.AggFunc) is not None}
+        group = select.args.get("group")
+        grouped = {c.name.lower() for c in group.find_all(exp.Column)} if group is not None else set()
+        for column in list(having.find_all(exp.Column)):
+            name = column.name.lower()
+            if column.table or name not in aliases or name in grouped or column.find_ancestor(exp.Select) is not select:
+                continue
+            column.replace(exp.paren(aliases[name].copy()))
+    return statement
+
+
+def _read_fields(lam: exp.Lambda, names: set[str]) -> None:
+    """Each r.l in ``lam``'s body, where r is one of ``names``, as STRUCT_EXTRACT(r, 'l')."""
+    for node in list(lam.this.find_all(exp.Column, exp.Dot)):
+        field = _lambda_field(node)
+        if field is None or field[0].lower() not in names or node.parent is None:
+            continue
+        root = node.find(exp.Identifier) if isinstance(node, exp.Dot) else (
+            node.args.get("catalog") or node.args.get("db") or node.args.get("table"))
+        value: exp.Expr = exp.column(exp.to_identifier(field[0], quoted=bool(root and root.args.get("quoted"))))
+        for name in field[1]:
+            value = exp.Anonymous(this="STRUCT_EXTRACT", expressions=[value, exp.Literal.string(name)])
+        value.type = node.type
+        node.replace(value)
+
+
+def own_lambda_fields_in_having(statement: exp.Expr) -> exp.Expr:
+    """In a query with a HAVING, each r.l the rewrites' own kf_ lambdas read, as STRUCT_EXTRACT(r, 'l') (WR-1306).
+    There DuckDB binds r.l as a table's column, so a HAVING over a decimal's avg, count_if or Databricks SQL's
+    checked division stopped with "column a must appear in the GROUP BY clause". Run last (sql.duckdb_sql), after
+    every rewrite has written its lambdas."""
+    for select in list(statement.find_all(exp.Select)):
+        if select.args.get("having") is None:
+            continue
+        for lam in list(select.find_all(exp.Lambda)):
+            names = {v.name.lower() for v in lam.expressions if v.name.lower().startswith("kf_")}
+            if names and lam.find_ancestor(exp.Select) is select:
+                _read_fields(lam, names)
+    return statement
 
 
 def _lambda_fields(statement: exp.Expr) -> exp.Expr:
@@ -294,17 +349,7 @@ def _lambda_fields(statement: exp.Expr) -> exp.Expr:
         names = {v.name.lower() for v in lam.expressions if not v.name.lower().startswith("kf_")}
         if not names:
             continue
-        for node in list(lam.this.find_all(exp.Column, exp.Dot)):
-            field = _lambda_field(node)
-            if field is None or field[0].lower() not in names or node.parent is None:
-                continue
-            root = node.find(exp.Identifier) if isinstance(node, exp.Dot) else (
-                node.args.get("catalog") or node.args.get("db") or node.args.get("table"))
-            value: exp.Expr = exp.column(exp.to_identifier(field[0], quoted=bool(root and root.args.get("quoted"))))
-            for name in field[1]:
-                value = exp.Anonymous(this="STRUCT_EXTRACT", expressions=[value, exp.Literal.string(name)])
-            value.type = node.type
-            node.replace(value)
+        _read_fields(lam, names)
         for struct in list(lam.this.find_all(exp.Struct)):  # {'i': n}: DuckDB reads a struct's bare n from the column
             for field in struct.expressions:
                 bare = field.expression if isinstance(field, exp.PropertyEQ) else None

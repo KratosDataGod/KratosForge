@@ -27,8 +27,10 @@ def test_a_window_in_the_select_list_is_named_window():
     query = ("SELECT window(t, '1 hour'), count(*) FROM (SELECT TIMESTAMP '2024-01-01 00:10:00' AS t) "
              "GROUP BY window(t, '1 hour')")
     out = sql.run(query).to_pylist()
-    assert out == [{"window": {"start": dt.datetime(2024, 1, 1, 0, 0), "end": dt.datetime(2024, 1, 1, 1, 0)},
-                    "count(1)": 1}]
+    window = out[0]["window"]  # Spark timestamps: they collect with a zone on DuckDB 1.x (WR-1304)
+    assert {k: v.replace(tzinfo=None) for k, v in window.items()} == {
+        "start": dt.datetime(2024, 1, 1, 0, 0), "end": dt.datetime(2024, 1, 1, 1, 0)}
+    assert out[0]["count(1)"] == 1 and list(out[0]) == ["window", "count(1)"]
 
 
 def test_hash_of_the_smallest_int_hashes_it_as_an_int():

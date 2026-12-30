@@ -516,8 +516,13 @@ class FabricSparkAdapter:
         if not (_GUID.fullmatch(ws) and _GUID.fullmatch(lh)):
             raise Unsupported("Pick the workspace and lakehouse for the Spark session first.")
         require(FABRIC_SPARK, f"{ws}/{lh}", authorization)
-        from ..fabric_api import _check_fabric_runs_allowed
-        _check_fabric_runs_allowed("interactive Spark sessions")
+        from ..fabric_api import FabricClient, _check_fabric_runs_allowed
+
+        def capacity_of(workspace: str) -> str:  # asked only when IT lists the capacities runs may use
+            if self._token is None:
+                return ""
+            return FabricClient(self._token, refresh=self._refresh).workspace_capacity(workspace)
+        _check_fabric_runs_allowed("interactive Spark sessions", ws, capacity_of)
         if self._client_for is not None:
             client = self._client_for(ws, lh)
         elif self._token is not None:

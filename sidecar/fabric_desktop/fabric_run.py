@@ -23,7 +23,10 @@ from . import check_cache, magics
 from .onelake import DFS_HOST
 from .notebook import _RUN_SCRIPT, MAX_RUN_DEPTH, _run_target, configure_report, fs_magic_blocker, to_ipynb
 
-SHIM_MARKER = "# Fabric Desktop setup"
+SHIM_MARKER = "# KratosForge setup"
+# The setup cell's first line as earlier versions published it: still read as the setup cell in notebooks
+# already in Fabric, so taking one back from Fabric drops it and the next Publish replaces it.
+SETUP_MARKERS = (SHIM_MARKER, "# Fabric Desktop setup")
 # Another notebook by name: its cells, or {"cells", "lakehouse"} (compute_check).
 Loader = Callable[[str], "list[dict[str, Any]] | dict[str, Any]"]
 TERMINAL = {"Completed", "Failed", "Cancelled", "Deduped"}
@@ -36,8 +39,8 @@ PYTHON_NOTEBOOK_METADATA = {
     "microsoft": {"language": "python", "language_group": "jupyter_python"},
 }
 
-_SHIM = '''# Fabric Desktop setup: lets `from fabric_desktop import lakehouse` run in Fabric.
-# Added when the notebook is published from Fabric Desktop; it isn't in the local copy.
+_SHIM = '''# Lets `from fabric_desktop import lakehouse` run in Fabric. KratosForge adds this cell when it publishes the
+# notebook. It isn't in the copy on your PC. For a notebook without it, use Export > Fabric notebook, Spark only, in KratosForge.
 import os as _os, sys as _sys, types as _types
 import polars as _pl
 from deltalake import DeltaTable as _DeltaTable, write_deltalake as _write_deltalake
@@ -214,6 +217,11 @@ _USES_MODULE = re.compile(r"\b(from\s+fabric_desktop\b|import\s+fabric_desktop\b
 
 def uses_local_module(cells: list[dict[str, Any]]) -> bool:
     return any(c.get("type") != "markdown" and _USES_MODULE.search(c.get("source", "")) for c in cells)
+
+
+def is_setup_cell(cell: dict[str, Any]) -> bool:
+    """Whether a cell is the setup cell Publish adds (shim_cell), as this version or an earlier one wrote it."""
+    return cell.get("type") == "code" and cell.get("source", "").startswith(SETUP_MARKERS)
 
 
 def shim_cell(lakehouse: dict[str, Any], schemas_enabled: bool = True) -> dict[str, Any]:

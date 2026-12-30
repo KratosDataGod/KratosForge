@@ -387,6 +387,10 @@ def _converted(value: exp.Expr, have: Kind, want: Kind) -> exp.Expr:
         return exp.paren(_with_args(f"(LIST_TRANSFORM([fj_arg0], {_LAMBDA} -> {to}))[1]", [cast(Any, value)]))
     if want[0] == "text":
         if have[0] == "days":  # a date minus a date as Spark writes an INTERVAL DAY (WR-1161)
+            from .sql import DAYS_AS_TEXT
+            difference = value.unnest()
+            if isinstance(difference, exp.Sub):  # written out here, so spark_decimals keeps it DuckDB's count of days
+                difference.meta[DAYS_AS_TEXT] = True
             return exp.paren(_with_args("PRINTF('INTERVAL ''%d'' DAY', fj_arg0)", [cast(Any, value)]))
         if have[0] in ("double", "float", "timestamp"):
             # spark_text_cast names its value several times: it is read once, through a lambda.

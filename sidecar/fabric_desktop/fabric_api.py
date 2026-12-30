@@ -349,13 +349,50 @@ _MAINTENANCE_STARTED: dict[str, tuple[str, str, str]] = {}
 _MAINTENANCE_LOCK = threading.Lock()
 
 
-def _check_fabric_runs_allowed(what: str) -> None:
-    """The organization's policy can keep work off Fabric capacity (allow_fabric_runs: false)."""
+def _check_fabric_runs_allowed(what: str, workspace_id: str = "",
+                               capacity_of: Callable[[str], str] | None = None) -> None:
+    """The organization's policy can keep work off Fabric capacity (allow_fabric_runs: false), or allow it
+    only in the workspaces it lists (allowed_run_workspaces) and on the capacities it lists
+    (allowed_capacities). ``capacity_of`` reads a workspace's capacity id, asked only when that list is set.
+    Anything that can't be checked against a list that is set is refused, before anything is sent."""
     from . import app_settings
     if not app_settings.value("allow_fabric_runs"):
         raise FabricError(f"Your organization doesn't allow {what} from KratosForge, so it wasn't "
                           f"started. Run it on this PC instead, or ask IT to change allow_fabric_runs in "
                           f"{app_settings.policy_source('allow_fabric_runs')}.", POLICY_BLOCKED)
+    workspaces = {str(w).lower() for w in app_settings.value("allowed_run_workspaces") or []}
+    if workspaces and str(workspace_id).lower() not in workspaces:
+        raise FabricError(f"Your organization allows {what} from KratosForge only in the workspaces it lists, "
+                          f"and this one isn't listed, so nothing was started. Choose a listed workspace or run it "
+                          f"on this PC, or ask IT to add the workspace to allowed_run_workspaces in "
+                          f"{app_settings.policy_source('allowed_run_workspaces')}.", POLICY_BLOCKED)
+    capacities = {str(c).lower() for c in app_settings.value("allowed_capacities") or []}
+    if not capacities:
+        return
+    capacity = ""
+    if workspace_id and capacity_of is not None:
+        try:
+            capacity = str(capacity_of(workspace_id) or "").lower()
+        except FabricError:
+            capacity = ""
+    if capacity not in capacities:
+        why = ("this workspace is on another capacity" if capacity
+               else "KratosForge couldn't read which capacity this workspace is on")
+        raise FabricError(f"Your organization allows {what} from KratosForge only on the capacities it lists, and "
+                          f"{why}, so nothing was started. Run it on this PC instead, or ask IT to add the capacity "
+                          f"to allowed_capacities in {app_settings.policy_source('allowed_capacities')}.",
+                          POLICY_BLOCKED)
+
+
+def _check_tenant_admin_writes_allowed(what: str) -> None:
+    """The organization's policy can stop changes made for the whole organization with Fabric's admin API
+    (allow_tenant_admin_writes: false). Reads aren't affected."""
+    from . import app_settings
+    if not app_settings.value("allow_tenant_admin_writes"):
+        raise FabricError(f"Your organization doesn't allow {what} from KratosForge, so nothing was changed in "
+                          f"Fabric. A Fabric administrator can do it in the Fabric admin portal, or ask IT to change "
+                          f"allow_tenant_admin_writes in {app_settings.policy_source('allow_tenant_admin_writes')}.",
+                          POLICY_BLOCKED)
 
 
 _COOLDOWN_SECONDS = re.compile(r"wait (\d{1,4}) ?(?:s\b|secs?\b|second)", re.IGNORECASE)
@@ -655,7 +692,7 @@ class FabricClient:
 
     def run_item_execute(self, workspace_id: str, item_id: str, item_type: str) -> str:
         """Start a copy job or a Dataflow Gen2 refresh and return the job instance id."""
-        _check_fabric_runs_allowed("starting jobs in Fabric")
+        _check_fabric_runs_allowed("starting jobs in Fabric", workspace_id, self.workspace_capacity)
         path = self.EXECUTE_PATHS[item_type]
         resp = self._request("POST", f"/workspaces/{workspace_id}/{path}/{item_id}/jobs/execute/instances")
         location = resp.headers.get("Location", "")
@@ -666,7 +703,7 @@ class FabricClient:
     def run_item_job(self, workspace_id: str, item_id: str, job_type: str,
                      execution_data: dict[str, Any] | None = None, item_path: str = "items") -> str:
         """Start a job instance and return its id (the last part of the Location header)."""
-        _check_fabric_runs_allowed("starting jobs in Fabric")
+        _check_fabric_runs_allowed("starting jobs in Fabric", workspace_id, self.workspace_capacity)
         body = {"executionData": execution_data} if execution_data else None
         resp = self._request("POST", f"/workspaces/{workspace_id}/{item_path}/{item_id}/jobs/instances",
                              params={"jobType": job_type}, json=body)
@@ -687,14 +724,14 @@ class FabricClient:
     def create_schedule(self, workspace_id: str, item_id: str, job_type: str,
                         configuration: dict[str, Any], enabled: bool = True) -> dict[str, Any]:
         if enabled:
-            _check_fabric_runs_allowed("scheduling jobs in Fabric")
+            _check_fabric_runs_allowed("scheduling jobs in Fabric", workspace_id, self.workspace_capacity)
         url = f"/workspaces/{workspace_id}/items/{item_id}/jobs/{job_type}/schedules"
         return _reply(self._request("POST", url, json={"enabled": enabled, "configuration": configuration}))
 
     def update_schedule(self, workspace_id: str, item_id: str, job_type: str, schedule_id: str,
                         enabled: bool, configuration: dict[str, Any]) -> dict[str, Any]:
         if enabled:  # turning a schedule off is always allowed
-            _check_fabric_runs_allowed("scheduling jobs in Fabric")
+            _check_fabric_runs_allowed("scheduling jobs in Fabric", workspace_id, self.workspace_capacity)
         url = f"/workspaces/{workspace_id}/items/{item_id}/jobs/{job_type}/schedules/{schedule_id}"
         return _reply(self._request("PATCH", url, json={"enabled": enabled, "configuration": configuration}))
 
@@ -744,7 +781,8 @@ class FabricClient:
             data["optimizeSettings"]["zOrderBy"] = list(z_order_by)
         if vacuum_retention:
             data["vacuumSettings"] = {"retentionPeriod": vacuum_retention}
-        _check_fabric_runs_allowed("starting jobs in Fabric")  # before the list below, so a blocked run sends nothing
+        # before the list below, so a blocked run sends nothing
+        _check_fabric_runs_allowed("starting jobs in Fabric", workspace_id, self.workspace_capacity)
         key = maintenance_jobs.key(lakehouse_id, schema, table)
         with _MAINTENANCE_LOCK:  # one start at a time here, so two clicks can't both pass the check
             self._check_no_maintenance_running(workspace_id, lakehouse_id, key, f"{schema}.{table}" if schema else table)
@@ -916,6 +954,7 @@ class FabricClient:
     def create_admin_domain(self, name: str, description: str = "", parent_id: str = "") -> dict[str, Any]:
         """Create a domain, or a subdomain of ``parent_id``, in Fabric: {id, displayName, description,
         parentDomainId}. Fabric administrators only (Tenant.ReadWrite.All); anyone else gets 401/403."""
+        _check_tenant_admin_writes_allowed("creating a domain in Fabric")
         body: dict[str, Any] = {"displayName": name}
         if description:
             body["description"] = description
@@ -963,6 +1002,10 @@ class FabricClient:
 
     def get_workspace(self, workspace_id: str) -> dict[str, Any]:
         return _reply(self._request("GET", f"/workspaces/{workspace_id}"))
+
+    def workspace_capacity(self, workspace_id: str) -> str:
+        """The id of the capacity a workspace is on, or "" when it has none."""
+        return str(self.get_workspace(workspace_id).get("capacityId") or "")
 
     def admin_get_workspace(self, workspace_id: str) -> dict[str, Any]:
         """A workspace as Fabric's admin API sees it, member or not: {id, name, state, ...}, where state

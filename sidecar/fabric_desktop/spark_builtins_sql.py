@@ -494,6 +494,7 @@ def _typeof(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression 
              f"(LIST_TRANSFORM([kf_b], kf_t -> {scalar}))[1] || REPEAT('>', (LENGTH(kf_x) - LENGTH(kf_b)) // 2)))[1]))[1]")
     arg = args[0].copy()
     arg.meta["kf_complex_arg"] = True  # spark_complex._mark: named from its type there
+    arg.meta[_TYPEOF_VALUE] = True  # interval_typeof_names finds the value here
     named = _with_args(whole, [arg])
     named.meta["kf_complex"] = "typeof"
     return _interval_typeof(args[0], named)
@@ -534,11 +535,18 @@ def _interval_name(units: list[str]) -> str | None:
     return f"interval {first}" if first == last else f"interval {first} to {last}"
 
 
+INTERVAL_TYPEOF = "kf_interval_typeof"  # on a typeof of a difference: Spark's names for two dates, for timestamps
+_TYPEOF_VALUE = "kf_typeof_value"
+_TIMESTAMPS = (exp.DataType.Type.TIMESTAMP, exp.DataType.Type.TIMESTAMPTZ, exp.DataType.Type.TIMESTAMPLTZ,
+               exp.DataType.Type.TIMESTAMPNTZ)
+
+
 def _interval_typeof(value: exp.Expression, named: exp.Expression) -> exp.Expression:
     """typeof of an interval as Spark names it (interval day for dt - dt, interval day to second for ts - ts,
     interval year to month for INTERVAL '1-2' YEAR TO MONTH), where DuckDB says interval (WR-1365). A
-    subtraction's operands are checked in DuckDB (TYPEOF), since a value minus a value is a date difference only
-    for two dates; ``named`` (DuckDB's own name) answers otherwise."""
+    difference of two values is named by interval_typeof_names, once the operands' types are known from the
+    connection; ``named`` (DuckDB's own name) answers until then, and for anything but dates and timestamps.
+    Nothing is copied, so the SQL grows with the value."""
     parts = _interval_parts(value)
     if parts is None:
         return named
@@ -546,16 +554,74 @@ def _interval_typeof(value: exp.Expression, named: exp.Expression) -> exp.Expres
     if not subs:
         name = _interval_name(units)
         return exp.Literal.string(name) if name is not None else named
-    sides = [s.copy() for sub in subs for s in (sub.this, sub.expression)]
-    whens = []
-    for test, more in (("TYPEOF(fj_arg{}) = 'DATE'", ["day"]),
-                       ("(TYPEOF(fj_arg{0}) = 'DATE' OR TYPEOF(fj_arg{0}) LIKE 'TIMESTAMP%')", ["day", "second"])):
-        name = _interval_name(units + more)
-        if name is not None:
-            whens.append("WHEN " + " AND ".join(test.format(i) for i in range(len(sides))) + f" THEN '{name}'")
-    if not whens:
-        return named
-    return _with_args(f"CASE {' '.join(whens)} ELSE fj_arg{len(sides)} END", [*sides, named])
+    names = (_interval_name(units + ["day"]), _interval_name(units + ["day", "second"]))
+    if names != (None, None):
+        named.meta[INTERVAL_TYPEOF] = names
+    return named
+
+
+def _time_kind(node: exp.Expr, copies: dict[int, exp.Expr]) -> str | None:
+    while isinstance(node, exp.Paren):
+        node = node.this
+    copy = copies.get(id(node))
+    if copy is None:
+        return None
+    if copy.is_type(exp.DataType.Type.DATE):
+        return "date"
+    return "timestamp" if copy.is_type(*_TIMESTAMPS) else None
+
+
+def interval_typeof_names(statement: exp.Expression, schema: Any) -> exp.Expression:
+    """Each typeof of a difference _interval_typeof marked, named as Spark names it from its operands' types
+    (``schema``, the connection's tables): interval day for two dates, interval day to second for dates and
+    timestamps. The types are read from a typed copy, so nothing is added to the SQL (WR-1365). A statement
+    that can't be typed, or an operand of another type, keeps DuckDB's name."""
+    marked = [n for n in statement.walk() if n.meta.get(INTERVAL_TYPEOF)]
+    if not marked:
+        return statement
+    found: list[tuple[exp.Expr, tuple[str | None, str | None], list[exp.Expr]]] = []
+    operands: list[exp.Expr] = []
+    for node in marked:
+        value = next((n for n in node.walk() if n.meta.get(_TYPEOF_VALUE)), None)
+        parts = _interval_parts(value) if isinstance(value, exp.Expression) else None
+        if parts is None:
+            continue
+        sides = [s for sub in parts[1] for s in (sub.this, sub.expression)]
+        for side in sides:
+            while isinstance(side, exp.Paren):
+                side = side.this
+            side.meta[_TYPEOF_SIDE] = len(operands)
+            operands.append(side)
+        found.append((node, node.meta[INTERVAL_TYPEOF], sides))
+    try:
+        from sqlglot.optimizer.annotate_types import annotate_types
+        from sqlglot.optimizer.qualify import qualify
+        copy = qualify(statement.copy(), schema=schema, dialect="spark", validate_qualify_columns=False,
+                       quote_identifiers=False, identify=False, expand_stars=False)
+        annotate_types(copy, schema=schema, dialect="spark")
+        by_mark = {n.meta[_TYPEOF_SIDE]: n for n in copy.walk() if _TYPEOF_SIDE in n.meta}
+        copies = {id(o): by_mark[i] for i, o in enumerate(operands) if i in by_mark}
+    except Exception as exc:  # noqa: BLE001 - a name only: an untyped statement keeps DuckDB's names; logged
+        log.info("Spark interval names of typeof not applied: %s: %s", type(exc).__name__, exc)
+        return statement
+    finally:
+        for operand in operands:
+            operand.meta.pop(_TYPEOF_SIDE, None)
+    root = statement
+    for node, (dates, times), sides in reversed(found):  # inner first; each is replaced by a literal
+        kinds = {_time_kind(side, copies) for side in sides}
+        name = dates if kinds == {"date"} else times if kinds <= {"date", "timestamp"} else None
+        if name is None:
+            continue
+        literal = exp.Literal.string(name)
+        if node is root:
+            root = literal
+        else:
+            node.replace(literal)
+    return root
+
+
+_TYPEOF_SIDE = "kf_typeof_side"
 
 
 def _sign(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression | None:

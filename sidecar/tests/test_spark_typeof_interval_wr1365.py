@@ -65,3 +65,20 @@ def test_nesting_grows_the_sql_linearly():
         return len(sql.duckdb_sql(sql.parse(query, "spark")[0]))
     small, middle, large = size(2), size(4), size(8)
     assert large - middle < 2.5 * (middle - small)
+
+
+@pytest.mark.parametrize("dialect", ["spark", "databricks"])
+def test_a_typeof_nested_in_a_difference_grows_the_session_s_sql_linearly(session, dialect):
+    # typeof(date_add(dt, length(typeof(...dt - dt...))) - dt): each difference is named from its operands'
+    # types, not by copying them, so each level adds about the same SQL
+    def value(depth: int) -> str:
+        text = "dt - dt"
+        for _ in range(depth):
+            text = f"date_add(dt, length(typeof({text}))) - dt"
+        return text
+
+    def size(depth: int) -> int:
+        return len(session._sql(f"SELECT typeof({value(depth)}) FROM t", dialect))
+    small, middle, large = size(2), size(4), size(8)
+    assert large - middle < 2.5 * (middle - small)
+    assert _typeof(session, value(3), dialect) == "interval day"  # Spark 3.5.3: typeof(date_add(...) - dt)

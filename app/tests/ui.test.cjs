@@ -6647,7 +6647,7 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
   const ids = new Set([...features.match(/const PREVIEW_FEATURES = \{([\s\S]*?)\n\};/)[1].matchAll(/^ {2}(\w+): "/gm)].map(([, id]) => id));
   // A "(Preview)" heading's text (without the tag) and the id that hides its screens.
   const BY_ID = {
-    runSeveral: ["Run several notebooks"], modelBpa: ["Semantic model best practices"], itemPins: ["Pinned items"], skins: ["Choosing a skin", "Notebook commands", "Look", "Color mode"], nativeMenus: ["Native menus"],
+    runSeveral: ["Run several notebooks"], modelBpa: ["Semantic model best practices"], semanticShare: ["Metrics across models", "Semantic findings for Optimize"], itemPins: ["Pinned items"], skins: ["Choosing a skin", "Notebook commands", "Look", "Color mode"], nativeMenus: ["Native menus"],
     validate: ["Validate a notebook"], forgeBlocks: ["Forge Blocks and the Library"], sqlPractices: ["SQL best practices"], nbConsole: ["Scratch console"], nbReport: ["Notebook as a read-only report"], nbPresent: ["Present mode"], mdToolbar: ["Formatting Markdown cells"], sqlDiagram: ["Table diagram"], nbFormats: ["Fabric and Databricks notebook formats"],
     sessions: ["Notebook sessions"], environments: ["Notebook environments"], deps: ["Cell dependencies and stale outputs"],
     debug: ["Variable history, watches and hidden state", "Breakpoints and stepping", "Debug a notebook"], replay: ["Failure replay bundles"],
@@ -7068,6 +7068,7 @@ const FABRIC_WRITES = {
   run_notebook_fabric_step: ["fabricstep.js", "fabricStep", null],
   model_bpa_check: ["meta.js", "modelBpa", null],
   model_bpa_share: ["meta.js", "modelBpa", null], // Share with your team on the Preview-only Best practices card
+  model_semantic_share: ["meta.js", "semanticShare", null], // Share with your team on the Preview-only Metrics across models card
   cancel_fabric_run: ["activity.js", "cancelFabricRun", null],
   add_notebook_schedule: ["app.js", "schedules", null, "notebook.js"],
   delete_notebook_schedule: ["app.js", "schedules", null, "notebook.js"],

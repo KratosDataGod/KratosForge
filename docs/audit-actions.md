@@ -533,7 +533,10 @@ aren't recorded.
 | `sign_out` | app | nothing |  |
 | `snowflake_credits` | engines | connection, days, confirmed | When aimed at Prod or given a go-ahead |
 | `snowflake_history` | engines | connection, hours, confirmed, remembered | When aimed at Prod or given a go-ahead |
+| `snowflake_loads` | engines | connection, table, hours, confirmed, remembered | When aimed at Prod or given a go-ahead |
 | `snowflake_query_credits` | engines | connection, warehouse, days, tags, confirmed | When aimed at Prod or given a go-ahead |
+| `snowflake_refreshes` | engines | connection, hours, confirmed, remembered | When aimed at Prod or given a go-ahead |
+| `snowflake_task_runs` | engines | connection, hours, confirmed, remembered | When aimed at Prod or given a go-ahead |
 | `sql_cancel` | app | execution |  |
 | `sql_compare_export` | app | a, b, keys, tolerance, name |  |
 | `sql_compat_export` | app | query (given), target, name | When aimed at Prod |

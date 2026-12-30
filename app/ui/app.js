@@ -2605,7 +2605,7 @@ async function renameNotebook() {
   }
 }
 
-// ---------- Publish to OneLake ----------
+// ---------- Publish to Fabric ----------
 
 // Each notebook remembers the workspace it is published to (saved in the .ipynb). The first
 // Publish asks for it, starting from the attached lakehouse's workspace; later ones reuse it.
@@ -3008,6 +3008,17 @@ async function openDataItems() {
     : pick.scope === "fav" ? favorites().has(key(r))
     : pick.scope === "endorsed" ? !!endorsed()[key(r)]
     : r.workspace_id === pick.scope.slice(3);
+  // With nothing typed, an empty list isn't "no match": say there are none yet, and offer New lakehouse
+  // right there as well as in the footer (WR-1169). A filter that hides everything still says so.
+  function emptyList() {
+    const box = (text, offer) => h("div", { class: "catalog-empty", style: "padding:16px" }, h("p", { class: "muted-text" }, text),
+      offer ? btn("New lakehouse", "add", () => newBtn.click(), "tool outline") : "");
+    if (pick.query) return box("No lakehouses match.");
+    if (pick.scope === "fav") return box("No favorites yet. Click the star next to a lakehouse.");
+    if (pick.scope === "endorsed") return box("No endorsed lakehouses yet.");
+    return box(pick.scope === "all" ? "There are no lakehouses in your workspaces yet. Make one to hold this notebook's files and tables."
+      : "This workspace has no lakehouses yet. Make one to hold this notebook's files and tables.", true);
+  }
   const shown = () => (pick.catalog?.items || []).filter((r) => inScope(r)
     && `${r.name} ${r.workspace_name}`.toLowerCase().includes(pick.query.toLowerCase()));
 
@@ -3069,8 +3080,7 @@ async function openDataItems() {
           h("td", {}, endorsementPill(r)),
           h("td", {}, pick.layers[r.name] || ""),
           h("td", {}, r.lakehouse_id === attachedId ? h("span", { class: "pill-s pass" }, "Attached") : ""));
-      }))) : h("p", { class: "muted-text", style: "padding:16px" },
-      pick.scope === "fav" && !pick.query ? "No favorites yet. Click the star next to a lakehouse." : "No lakehouses match."));
+      }))) : emptyList());
     const skipped = c.skipped.length ? `Skipped ${c.skipped.length} workspace${c.skipped.length === 1 ? "" : "s"} that could not be read: ${c.skipped.join(", ")}.` : "";
     note.textContent = [skipped, end && !end.pending && !end.available ? end.reason : ""].filter(Boolean).join(" ");
   }

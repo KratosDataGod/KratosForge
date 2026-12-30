@@ -38,11 +38,13 @@ KINDS = {st.key: st.kind for st in policy_schema.settings()}
 SAFEST = {**registry_policy._safest(), **app_settings.RESTRICTED}
 # Each list restriction: a narrow value (one item, since a Group Policy list subkey with none sets
 # nothing) and a wide one the person might prefer.
-NARROW = {"allowed_tenants": [TENANT], "integrations_max_permissions": ["READ_METADATA"],
+NARROW = {"allowed_tenants": [TENANT], "allowed_run_workspaces": [OTHER_TENANT], "allowed_capacities": [OTHER_TENANT],
+          "integrations_max_permissions": ["READ_METADATA"],
           "integrations_extensions": ["notebook-outline"], "receipt_redactions": [next(iter(REDACTIONS))],
           "appstudio_providers": ["ollama"], "appstudio_hosts": ["contoso.openai.azure.com"],
           "keep_in_fabric_workspaces": ["*"]}
-WIDE = {"allowed_tenants": [TENANT, OTHER_TENANT], "integrations_max_permissions": list(PERMISSIONS),
+WIDE = {"allowed_tenants": [TENANT, OTHER_TENANT], "allowed_run_workspaces": [TENANT, OTHER_TENANT],
+        "allowed_capacities": [TENANT, OTHER_TENANT], "integrations_max_permissions": list(PERMISSIONS),
         "integrations_extensions": ["notebook-outline", "another-extension"], "receipt_redactions": [],
         "appstudio_providers": list(PROVIDERS),
         "appstudio_hosts": ["contoso.openai.azure.com", "fabrikam.openai.azure.com"],

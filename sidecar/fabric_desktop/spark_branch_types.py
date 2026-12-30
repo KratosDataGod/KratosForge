@@ -169,8 +169,11 @@ def _kind_of(node: exp.Expr, copies: dict[int, exp.Expr]) -> Kind | None:
         copy = copy.args.get("default")
         while isinstance(copy, exp.Paren):
             copy = copy.this
-    if isinstance(copy, exp.Sub) and all(isinstance(o.type, exp.DataType) and o.type.this == _T.DATE
-                                         for o in (copy.this, copy.expression)):
+    difference = copy
+    while isinstance(difference, exp.Paren):  # (dt - dt): the parenthesis's copy holds the subtraction (WR-1364)
+        difference = difference.this
+    if isinstance(difference, exp.Sub) and all(isinstance(o.type, exp.DataType) and o.type.this == _T.DATE
+                                               for o in (difference.this, difference.expression)):
         return ("days",)  # a date minus a date: Spark's INTERVAL DAY, where sqlglot typed it a DATE (WR-1146)
     kind = copy.type if copy is not None else None
     if not isinstance(kind, exp.DataType):

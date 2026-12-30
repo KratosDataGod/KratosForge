@@ -59,6 +59,7 @@ function railItem(f) {
 // off when an organization's policy sets show_preview to false; for everyone else they always show.
 const PREVIEW_FEATURES = {
   skins: "Skins",
+  nativeMenus: "Native menus for the platform skins",
   fabricRun: "Run in Fabric",
   schedules: "Schedules",
   sideBySide: "Side by side",

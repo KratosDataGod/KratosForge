@@ -297,6 +297,13 @@
         <list id="lineage_hosts" key="Software\Policies\KratosBI\KratosForge\lineage_hosts" valuePrefix="" />
       </elements>
     </policy>
+    <policy name="keep_in_fabric_workspaces" class="Machine" displayName="$(string.keep_in_fabric_workspaces)" explainText="$(string.keep_in_fabric_workspaces_Help)" key="Software\Policies\KratosBI\KratosForge" presentation="$(presentation.keep_in_fabric_workspaces)">
+      <parentCategory ref="cat_fabric" />
+      <supportedOn ref="SUPPORTED_KratosForge" />
+      <elements>
+        <list id="keep_in_fabric_workspaces" key="Software\Policies\KratosBI\KratosForge\keep_in_fabric_workspaces" valuePrefix="" />
+      </elements>
+    </policy>
     <policy name="motion_level" class="Machine" displayName="$(string.motion_level)" explainText="$(string.motion_level_Help)" key="Software\Policies\KratosBI\KratosForge" presentation="$(presentation.motion_level)">
       <parentCategory ref="cat_appearance" />
       <supportedOn ref="SUPPORTED_KratosForge" />

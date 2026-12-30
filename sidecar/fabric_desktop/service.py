@@ -25,7 +25,7 @@ from .telemetry import Telemetry
 from .auth import CAPACITY_SCOPES, EXECUTE_SCOPES, FABRIC_SCOPES, Authenticator, cached_account
 from .claims import Refresh
 from .fabric_api import FabricClient
-from . import app_settings, csv_cells, jsonfile, lakehouse, net_trust, organizations, schema_cache, sql, sql_compare, sql_dialects, sql_exec, sql_files, sql_format, sql_function_help, sql_view, sqlcompat, warehouse
+from . import app_settings, csv_cells, jsonfile, keep_in_fabric, lakehouse, net_trust, organizations, schema_cache, sql, sql_compare, sql_dialects, sql_exec, sql_files, sql_format, sql_function_help, sql_view, sqlcompat, warehouse
 from .learn import evidence
 from .filenames import file_stem
 from .frames import DOWNLOAD_FORMATS, GONE, FrameGone
@@ -240,6 +240,7 @@ class Service(NotebookBatchMixin, TrustMixin, AccessCacheMixin, LocalWritesMixin
         """This PC's audit trail (audit.py): one line per call that changes or runs something."""
         if getattr(self, "_audit_log", None) is None:
             self._audit_log = AuditLog(self.root / "audit", app="agent" if self.headless else "desktop")
+            keep_in_fabric.use_audit_log(self._audit_log)  # its refusals go in this trail too
         return self._audit_log
 
     @property
@@ -541,7 +542,8 @@ class Service(NotebookBatchMixin, TrustMixin, AccessCacheMixin, LocalWritesMixin
 
     def app_settings(self) -> dict[str, Any]:
         return {**app_settings.load(), "policy_file": str(app_settings.policy_path()),
-                "policy_problems": app_settings.policy_problems(), "policy_record": self.policy_record()}
+                "policy_problems": app_settings.policy_problems(), "policy_record": self.policy_record(),
+                "keep_in_fabric": keep_in_fabric.summary()}
 
     def folder_on_this_pc(self, path: str) -> dict[str, Any]:
         """Settings > SQL > Temp folder (WR-449): whether ``path`` is on a drive inside this PC, so the

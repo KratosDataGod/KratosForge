@@ -209,6 +209,7 @@ nav = [
       { "Release status" = "release-management/release-status.md" },
       { "Release history" = "release-management/release-history.md" },
       { "Update rollback check" = "release-management/update-rollback-check.md" },
+      { "Self-hosted Windows runner" = "release-management/self-hosted-runner.md" },
     ] },
     { "Product management" = [
       { "Process" = "product/PRODUCT_MANAGEMENT_PROCESS.md" },

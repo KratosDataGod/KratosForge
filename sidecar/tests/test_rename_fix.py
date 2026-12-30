@@ -177,3 +177,52 @@ def test_sql_text_in_single_quotes_keeps_the_old_word(svc):
     assert "status <> 'amount' or gross < 0 or note = 'it''s amount'" in path.read_text()
     assert rf._swap("x = 'amount' and amount > 0", "amount", "gross") == "x = 'amount' and gross > 0"
     assert rf._swap("amount", "amount", "gross") == "gross"
+
+
+def _source_line(svc, name, extra, **swap):
+    """Add ``extra`` under the entity's [source] line, and make each ``old=new`` text swap."""
+    path = entity_path(svc, name)
+    text = path.read_text().replace('entity = "silver.orders"\n', f'entity = "silver.orders"\n{extra}\n', 1)
+    for old, new in swap.items():
+        text = text.replace(old, new)
+    path.write_text(text)
+    return path
+
+
+def test_a_reader_whose_rename_already_uses_the_new_name_is_left_for_the_person(svc):
+    _source_line(svc, "gold.fact_sales", 'rename = { cust_id = "cust_old" }')
+    plan = svc.meta_rename_preview("silver.orders", "customer_id", "cust_id")
+    assert [f["entity"] for f in plan["files"]] == ["silver.orders"]
+    assert [s["entity"] for s in plan["skipped"]] == ["gold.fact_sales"]
+
+
+def test_a_reader_that_already_renamed_the_column_now_renames_the_new_name(svc):
+    path = _source_line(svc, "gold.fact_sales", 'rename = { customer_id = "cust" }', **{'on = "customer_id"': 'on = "cust"'})
+    assert validate(svc._project()) == []
+    plan = svc.meta_rename_preview("silver.orders", "customer_id", "cust_id")
+    assert plan["gate"] == [] and plan["skipped"] == []
+    svc.meta_rename_apply("silver.orders", "customer_id", "cust_id", {f["entity"]: f["fingerprint"] for f in plan["files"]})
+    assert tomllib.loads(path.read_text())["source"]["rename"] == {"cust_id": "cust"}
+    assert validate(svc._project()) == []
+
+
+def test_the_gate_names_only_problems_the_change_would_add(svc):
+    folder = entity_path(svc, "gold.fact_sales").parent
+    (folder / "gold.broken.toml").write_text('name = "gold.broken"\nowner = "me"\n\n[source]\nentity = "gold.nope"\n\n'
+                                             '[contract]\nkeys = ["a"]\n\n[contract.columns]\na = "int64"\n')
+    assert validate(svc._project())  # the project already has problems
+    assert svc.meta_rename_preview("silver.orders", "customer_id", "cust_id")["gate"] == []
+
+
+def test_a_check_past_a_fixed_reader_isn_t_left_for_the_person(svc):
+    folder = entity_path(svc, "gold.fact_sales").parent
+    (folder / "gold.fact_copy.toml").write_text(
+        'name = "gold.fact_copy"\nowner = "me"\n\n[source]\nentity = "gold.fact_sales"\n\n[contract]\nkeys = ["order_id"]\n\n'
+        '[contract.columns]\norder_id = "int64"\ncustomer_sk = "int64"\n\n'
+        '[[check]]\ncolumn = "order_id"\nnot_null = true\nunique = true\n\n[[check]]\ncolumn = "customer_sk"\nnot_null = true\n')
+    project = svc._project()
+    impact = rf.change_impact.column_impact(project, "silver.orders", "customer_id", "rename", "cust_id")
+    assert any(i["entity"] == "gold.fact_copy" and i["severity"] == "check" for i in impact["items"])
+    plan = svc.meta_rename_preview("silver.orders", "customer_id", "cust_id")
+    assert "gold.fact_sales" in [f["entity"] for f in plan["files"]]
+    assert plan["left"] == []  # gold.fact_copy reads customer_sk as it did, through the fixed reader

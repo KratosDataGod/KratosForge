@@ -6647,7 +6647,7 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
   const ids = new Set([...features.match(/const PREVIEW_FEATURES = \{([\s\S]*?)\n\};/)[1].matchAll(/^ {2}(\w+): "/gm)].map(([, id]) => id));
   // A "(Preview)" heading's text (without the tag) and the id that hides its screens.
   const BY_ID = {
-    runSeveral: ["Run several notebooks"], modelBpa: ["Semantic model best practices"], itemPins: ["Pinned items"], skins: ["Choosing a skin", "Notebook commands", "Look", "Color mode"],
+    runSeveral: ["Run several notebooks"], modelBpa: ["Semantic model best practices"], itemPins: ["Pinned items"], skins: ["Choosing a skin", "Notebook commands", "Look", "Color mode"], nativeMenus: ["Native menus"],
     validate: ["Validate a notebook"], forgeBlocks: ["Forge Blocks and the Library"], sqlPractices: ["SQL best practices"], nbConsole: ["Scratch console"], nbReport: ["Notebook as a read-only report"], nbPresent: ["Present mode"], mdToolbar: ["Formatting Markdown cells"], sqlDiagram: ["Table diagram"], nbFormats: ["Fabric and Databricks notebook formats"],
     sessions: ["Notebook sessions"], environments: ["Notebook environments"], deps: ["Cell dependencies and stale outputs"],
     debug: ["Variable history, watches and hidden state", "Breakpoints and stepping", "Debug a notebook"], replay: ["Failure replay bundles"],
@@ -7803,6 +7803,20 @@ test("a pop-out window never answers the main window's close", () => {
   assert.match(src, /if \(!POP_OUT && listenForClose\) listenForClose\("app-closing", readyToClose\);/);
   const academy = fs.readFileSync(path.join(ui, "academy-assessments.js"), "utf8");
   assert.match(academy, /beforeClose\.push\(assessPauseOnClose\)/, "a running exam is paused on close too");
+});
+
+// Native menus (native.js): every New-menu command the inventory says KratosForge has (any state but
+// native_missing) has a handler, so the menu never draws a built command as missing; and every handler
+// names a command the inventory has.
+test("every built New-menu command in the native inventory has a handler in native.js", () => {
+  const inv = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", "sidecar", "fabric_desktop", "native_commands.json"), "utf8"));
+  const src = fs.readFileSync(path.join(ui, "native.js"), "utf8");
+  const block = src.match(/const NATIVE_HANDLERS = \{([\s\S]*?)\n\};/)[1];
+  const handlers = [...block.matchAll(/^ {2}"([a-z0-9_.]+)":/gm)].map(([, id]) => id);
+  const built = inv.commands.filter((c) => c.surface === "new_item" && c.kf.state !== "native_missing").map((c) => c.id);
+  assert.deepStrictEqual(built.filter((id) => !handlers.includes(id)), [], "built commands with no handler");
+  const ids = new Set(inv.commands.map((c) => c.id));
+  assert.deepStrictEqual(handlers.filter((id) => !ids.has(id)), [], "handlers for commands the inventory doesn't have");
 });
 
 // WR-1011: a schedule on this PC that didn't run at its latest due time says Missed, and why, in place of its last result.

@@ -235,6 +235,7 @@ CLAIMS: list[Claim] = [
     _ts("ISNUMERIC('1' + CHAR(9))"),
     _ts("LOWER(1)"),  # WR-278
     _ts("ABS('-1.5')"),
+    _ts("ASCII('æ')"),  # WR-1030
     _ts("REGEXP_REPLACE(12, '1', 'z')"),  # WR-280
     _ts("QUOTENAME(12)"),
     _ts("DATALENGTH(12)"),

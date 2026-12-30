@@ -138,6 +138,7 @@ def test_runtime_paths_name_the_interpreter_stdlib_sites_and_a_venv(monkeypatch,
 
 
 real_grant = ac._grant
+real_keep_out = ac.check_grants_keep_out
 
 
 @pytest.fixture
@@ -222,13 +223,15 @@ def test_a_replaced_package_folder_is_granted_again_on_a_skipped_grant(granting,
     ac.grant_runtime(None, "S-1", None, granting.data)   # the record
     assert granted == [(granting.a, "S-1", False)]
     granted.clear()
-    ac.grant_runtime(None, "S-1", None, granting.data)   # both hold the grant: nothing written
+    monkeypatch.setattr(ac, "check_grants_keep_out", lambda paths, root: pytest.fail(f"checked {paths}"))
+    ac.grant_runtime(None, "S-1", None, granting.data)   # both hold the grant: nothing checked or written
     assert granted == []
 
 
 def test_a_skipped_grant_checks_no_path_outside_site_packages(granting, monkeypatch):
     ac.grant_runtime(None, "S-1", None, granting.data)
     granting.calls.clear()
+    monkeypatch.setattr(acl, "has_grant", lambda p, sid, inherit: False)
     monkeypatch.setattr(ac, "_sites", lambda: {granting.a.parent / "elsewhere"})
     ac.grant_runtime(None, "S-1", None, granting.data)
     monkeypatch.setattr(ac, "_granted", {})
@@ -240,9 +243,48 @@ def test_a_replaced_package_folder_thats_gone_is_passed_over(granting, monkeypat
     monkeypatch.setattr(ac, "_sites", lambda: {granting.a.parent})
     ac.grant_runtime(None, "S-1", None, granting.data)
     granting.calls.clear()
+    monkeypatch.setattr(acl, "has_grant", lambda p, sid, inherit: False)
     granting.a.rmdir()
     ac.grant_runtime(None, "S-1", None, granting.data)
     assert granting.calls == [(granting.b, True)]
+
+
+def test_a_replaced_package_entry_thats_a_link_is_never_granted(granting, monkeypatch):
+    # A replaced entry could now be a link or junction into the data folder: it's passed over.
+    monkeypatch.setattr(ac, "_sites", lambda: {granting.a.parent})
+    ac.grant_runtime(None, "S-1", None, granting.data)
+    granting.calls.clear()
+    monkeypatch.setattr(acl, "has_grant", lambda p, sid, inherit: False)
+    granting.a.rmdir()
+    granting.data.mkdir(exist_ok=True)
+    try:
+        granting.a.symlink_to(granting.data, target_is_directory=True)
+    except OSError:
+        pytest.skip("this account can't make a symbolic link")
+    ac.grant_runtime(None, "S-1", None, granting.data)
+    assert granting.calls == [(granting.b, True)]
+    monkeypatch.setattr(ac.os.path, "islink", lambda p: False)   # a junction reads as no link
+    monkeypatch.setattr(ac.os.path, "isjunction", lambda p: Path(p) == granting.a)
+    granting.calls.clear()
+    ac.grant_runtime(None, "S-1", None, granting.data)
+    assert granting.calls == [(granting.b, True)]
+
+
+def test_a_replaced_package_folder_holding_the_data_folder_is_refused(granting, monkeypatch):
+    # What a re-grant would write passes the same keep-out check as a full grant: an inherited grant
+    # on a folder that holds the data folder would let the runtime read it.
+    pkg = granting.a.parent / "site" / "pkg"
+    data = pkg / "kf-data"
+    data.mkdir(parents=True)
+    monkeypatch.setattr(ac, "runtime_paths", lambda: [(pkg, True)])
+    monkeypatch.setattr(ac, "_sites", lambda: {pkg.parent})
+    ac.grant_runtime(None, "S-1", None, data)   # the first grant: the check is patched out here
+    granting.calls.clear()
+    monkeypatch.setattr(ac, "check_grants_keep_out", real_keep_out)
+    monkeypatch.setattr(acl, "has_grant", lambda p, sid, inherit: False)
+    with pytest.raises(OSError, match="data folder"):
+        ac.grant_runtime(None, "S-1", None, data)
+    assert granting.calls == []
 
 
 # ---- the record and revoking

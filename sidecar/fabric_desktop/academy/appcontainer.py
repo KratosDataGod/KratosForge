@@ -328,7 +328,7 @@ def grant_runtime(api: Any, cap_string: str, lib_roots: list[Path] | None = None
     key = cap_string + "|" + "|".join(wanted)
     record = _grants_file(data_root) if data_root else None
     if _granted.get(key) and (record is None or record.exists()):
-        _grant_replaced_packages(api, paths, cap_string)
+        _grant_replaced_packages(api, paths, cap_string, data_root)
         return
     check_grants_keep_out(paths, data_root)   # only when granting: it reads the granted files
     had = jsonfile.read_json(record, {}) if record else {}
@@ -345,20 +345,28 @@ def grant_runtime(api: Any, cap_string: str, lib_roots: list[Path] | None = None
             record.parent.mkdir(parents=True, exist_ok=True)
             jsonfile.write_json(record, {"sid": cap_string, "capability": CAPABILITY, "paths": sorted(done)})
     else:
-        _grant_replaced_packages(api, paths, cap_string)
+        _grant_replaced_packages(api, paths, cap_string, data_root)
     _granted[key] = True
 
 
-def _grant_replaced_packages(api: Any, paths: list[tuple[Path, bool]], cap_string: str) -> None:
+def _grant_replaced_packages(api: Any, paths: list[tuple[Path, bool]], cap_string: str,
+                             data_root: Path | None) -> None:
     """Grant again any learner package folder that has lost its grant. Upgrading or reinstalling a
     package replaces its folders in site-packages, and a new folder doesn't carry the old one's ACE,
     while the interpreter's own ACE and the record stay. Without the grant, Python inside the
     AppContainer imports the folder as an empty namespace package (pandas then fails on
-    ``pyarrow.__version__``). Only these few folders are checked on each start; ``_grant`` checks
-    each one's ACE first and writes only when it is missing."""
+    ``pyarrow.__version__``). Only these few entries are checked on each start. A link or junction
+    is never granted (the new entry could point anywhere), and what is granted passes
+    ``check_grants_keep_out`` first, as a full grant does."""
+    from . import acl
     sites = _sites()
-    for path, inherit in paths:
-        if path.parent in sites and os.path.exists(path):
+    lost = [(path, inherit) for path, inherit in paths
+            if path.parent in sites and os.path.lexists(path)
+            and not (os.path.islink(path) or os.path.isjunction(path))
+            and not acl.has_grant(path, cap_string, inherit)]
+    if lost:
+        check_grants_keep_out(lost, data_root)
+        for path, inherit in lost:
             _grant(api, path, cap_string, inherit)
 
 

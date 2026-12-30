@@ -4889,6 +4889,11 @@ html[data-motion="on"] .tree-ach.earned .tree-ach-badge { filter: drop-shadow(0 
 .fl-where { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; }
 .fb-actions-inline { display: flex; flex-wrap: wrap; gap: 8px; }
 
+/* WR-455: Declare in the project (workloads.js) */
+.callout.wl-declare { align-items: flex-start; margin: 12px 0 8px; }
+.wl-diff { margin: 0; padding: 6px 8px; border-radius: var(--r-sm); background: var(--hover); font-size: 12px; white-space: pre-wrap; }
+.wl-diff-add { color: var(--ok); }
+
 /* The SQL page on a Databricks or Snowflake warehouse (sqlplatform.js, WR-1091, Preview) */
 .sql-platform-about { padding: 4px 8px; }
 .sql-platform-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 4px 0 8px; font-size: 13px; }
@@ -4898,6 +4903,22 @@ html[data-motion="on"] .tree-ach.earned .tree-ach-badge { filter: drop-shadow(0 
 .sql-platform-preview .table-wrap { max-height: 360px; overflow: auto; }
 .sql-not-sent { margin: 0; white-space: normal; }
 
+/* Native menus (native.js, Preview): a platform's own New menu on Create. Greyed items stay focusable. */
+.native-menu { margin: 8px 0 20px; }
+.native-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px 20px; }
+.native-group h3 { font-size: 12px; font-weight: 600; color: var(--muted); margin: 4px 0; }
+.native-list { list-style: none; margin: 0; padding: 0; }
+.native-line { display: flex; align-items: center; gap: 6px; }
+.native-item { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 2px 8px; border: 0;
+  background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; border-radius: 4px; }
+.native-item:hover { background: var(--accent-soft); }
+.native-item[aria-disabled="true"] { color: var(--muted); cursor: default; }
+.native-exclusive { box-shadow: inset 3px 0 0 var(--accent); }
+.native-wolf { width: 15px; height: 15px; flex: none; }
+.native-mark { border: 1px dashed var(--border-input); background: none; color: var(--muted); font-size: 11px;
+  padding: 0 6px; border-radius: 8px; cursor: pointer; }
+.native-note { margin: 2px 0 6px 8px; padding: 6px 8px; border-left: 2px solid var(--border-input); font-size: 12px; color: var(--text); }
+.native-note p { margin: 0 0 4px; }
 /* Create > SQL query (WR-1182, newsql.js): where a new query runs. */
 .new-sql-group { margin: 10px 0 2px; }
 .new-sql-group-head { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-bottom: 4px; }
@@ -4905,3 +4926,11 @@ html[data-motion="on"] .tree-ach.earned .tree-ach-badge { filter: drop-shadow(0 
 .new-sql-other { margin-left: 22px; }
 .callout.new-sql-needs { flex-direction: column; align-items: stretch; gap: 8px; margin: 10px 0; }
 .callout.new-sql-needs p { margin: 0; }
+
+/* SQL page Profile tab for a Databricks or Snowflake run (PB-152, sqlplatform.js). */
+.sql-platform-profile { padding: 12px 16px; }
+.sql-platform-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; }
+.sql-platform-facts dt { color: var(--muted); }
+.sql-platform-facts dd { margin: 0; }
+.callout.sql-platform-profile-warn { background: var(--warn-soft); color: var(--warn-ink-2); margin-bottom: 8px; }
+.callout.sql-platform-profile-warn p { margin: 0; }

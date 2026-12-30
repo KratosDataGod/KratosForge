@@ -473,6 +473,7 @@ class DatabricksSqlSession:
         self._statement = ""
         self._cancelled = False
         self._closed = False
+        self.last_statement = ""  # the statement id of the cell's last statement (the SQL page's Profile tab)
         client.stopped = lambda: self._cancelled
         info = client.warehouse(warehouse_id)
         self.warehouse_name = str(info.get("name") or warehouse_id)
@@ -502,6 +503,7 @@ class DatabricksSqlSession:
         started = self._clock()
         reply = self._client.submit(body)
         self._statement = str(reply.get("statement_id") or "")
+        self.last_statement = self._statement
         if not isinstance(reply.get("status"), dict):
             reply["status"] = {}
         if not self._statement and reply["status"].get("state") not in TERMINAL:

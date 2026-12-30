@@ -162,3 +162,10 @@ def test_snowflake_records_cite_snowflakes_own_site():
     rec = copy.deepcopy(next(r for r in data["commands"] if r["id"] == "snowflake.navigation.compute"))
     rec["native"]["doc"] = DOC_URL
     assert "docs.snowflake.com" in _problems(rec)
+
+
+def test_the_engine_serves_the_inventory_read_only():
+    from fabric_desktop import audit, server
+    from fabric_desktop.service import Service
+    assert "native_commands_list" in server.METHODS and "native_commands_list" in audit.READ_ONLY
+    assert Service.native_commands_list(object()) == nc.listing()  # type: ignore[arg-type]

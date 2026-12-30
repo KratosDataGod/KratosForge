@@ -81,7 +81,7 @@ METHODS = {"environment", "pending_writes_left", "readiness_check", "readiness_w
            "xray_adopt_plan", "xray_adopt",
            "preview_table", "preview_file", "preview_notebook",
            "side_by_side_start", "side_by_side_status", "side_by_side_list", "side_by_side_cancel", "benchmark_notebooks",
-           "workloads_list", "workload_detail", "workload_assign", "workload_link", "workload_unlink",
+           "workloads_list", "workload_detail", "workload_assign", "workload_declare_criticality", "workload_link", "workload_unlink",
            "workload_preflight", "workload_act", "workload_capacity_use",
            "agents_list", "queue_list", "run_as_list", "incidents_list", "incidents_summary", "incidents_watch", "incidents_evaluate", "incident_acknowledge", "incident_assign", "incident_note",
            "incident_resolve",

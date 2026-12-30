@@ -1,0 +1,122 @@
+{
+  "_about": "A model of a visual query and the two tables it reads. tables and steps are data: read them, don't change them. Fill in predict with what the query returns: numbers, the order_ids dropped, and one result entry per row as {\"region\", \"total_amount\", \"order_count\"} in any order. Under statements answer true or false, or one of View SQL, Save as table, Visualize results.",
+  "tables": {
+    "Orders": [
+      {
+        "order_id": "o1",
+        "store_id": "S1",
+        "amount": 120,
+        "status": "Shipped"
+      },
+      {
+        "order_id": "o2",
+        "store_id": "S1",
+        "amount": 80,
+        "status": "Shipped"
+      },
+      {
+        "order_id": "o3",
+        "store_id": "S2",
+        "amount": 200,
+        "status": "Shipped"
+      },
+      {
+        "order_id": "o4",
+        "store_id": "S2",
+        "amount": 50,
+        "status": "Cancelled"
+      },
+      {
+        "order_id": "o5",
+        "store_id": "S3",
+        "amount": 75,
+        "status": "Shipped"
+      },
+      {
+        "order_id": "o6",
+        "store_id": "S3",
+        "amount": 75,
+        "status": "Shipped"
+      },
+      {
+        "order_id": "o7",
+        "store_id": "S9",
+        "amount": 300,
+        "status": "Shipped"
+      },
+      {
+        "order_id": "o8",
+        "store_id": "S1",
+        "amount": 40,
+        "status": "Pending"
+      }
+    ],
+    "Stores": [
+      {
+        "store_id": "S1",
+        "region": "North"
+      },
+      {
+        "store_id": "S2",
+        "region": "South"
+      },
+      {
+        "store_id": "S3",
+        "region": "West"
+      },
+      {
+        "store_id": "S4",
+        "region": "East"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "step": 1,
+      "query": "Orders",
+      "action": "Filter rows",
+      "detail": "Keep rows where status equals Shipped."
+    },
+    {
+      "step": 2,
+      "query": "Orders",
+      "action": "Merge queries as new",
+      "detail": "Merge with Stores on store_id. Join kind: Inner. Expand region."
+    },
+    {
+      "step": 3,
+      "query": "Merge",
+      "action": "Group by",
+      "detail": "Group by region. total_amount = Sum of amount. order_count = Count rows."
+    }
+  ],
+  "predict": {
+    "rows_after_filter": 6,
+    "rows_after_merge": 5,
+    "order_ids_dropped_by_merge": [
+      "o7"
+    ],
+    "result": [
+      {
+        "region": "West",
+        "total_amount": 150,
+        "order_count": 2
+      },
+      {
+        "region": "North",
+        "total_amount": 200,
+        "order_count": 2
+      },
+      {
+        "region": "South",
+        "total_amount": 200,
+        "order_count": 1
+      }
+    ],
+    "rows_after_merge_if_left_outer": 6
+  },
+  "statements": {
+    "query_can_update_rows": true,
+    "see_the_t_sql_with": "View SQL"
+  }
+}

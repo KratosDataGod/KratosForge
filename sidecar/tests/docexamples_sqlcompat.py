@@ -28,6 +28,13 @@ def _column_type(select: str, table: str, column: str = "v") -> dict:
 
 
 CLAIMS: list[Claim] = [
+    # WR-1111: binary conversions, the bytes read back as text with style 1
+    Claim(P, "CONVERT(BINARY(8), 'Name', 0)", "local-tsql",
+          query="SELECT CONVERT(VARCHAR(MAX), CONVERT(BINARY(8), 'Name', 0), 1)"),
+    _ts("CONVERT(CHAR(8), 0x4E616d65, 1)"),
+    _ts("DATALENGTH(CAST('ab' AS BINARY(6)))"),
+    _ts("CAST(0xC3A9 AS VARCHAR)"),
+    Claim(P, "CAST(123456 AS BINARY(2))", "local-tsql", query="SELECT CONVERT(VARCHAR(MAX), CAST(123456 AS BINARY(2)), 1)"),
     # T-SQL fractions made a bigint and DATETRUNC by its value's type; Spark dates past the year 9999
     _ts("SUBSTRING('abcdef', 2.7, 2.9)"),
     _ts("CHARINDEX('c', 'abcabc', 3.9)"),
@@ -190,7 +197,11 @@ CLAIMS: list[Claim] = [
     _ts("CONCAT('a', 1.50)"),
     _ts("N'a' + N'b'"),
     _ts("DATALENGTH(N'ab')"),
-    _ts("DATALENGTH(N'a' + N'b')"),
+    # WR-723, WR-724 (revived as WR-1112): char(n) padding, nvarchar's UTF-16 bytes
+    _ts("DATALENGTH(N'é😀')"),
+    _ts("DATALENGTH(CAST('ab' AS NVARCHAR(4)))"),
+    _ts("DATALENGTH(CAST('ab' AS NCHAR(4)))"),
+    _ts("DATALENGTH(CAST('é' AS CHAR(3)))"),
     # Local T-SQL tables: CREATE TABLE AS SELECT / SELECT INTO keep the select's types
     _ts("1", **_column_type("SELECT 1 AS v", "t_int")),
     # Local T-SQL decimals

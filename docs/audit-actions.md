@@ -355,6 +355,8 @@ aren't recorded.
 | `meta_profile` | cloud | name, env, source (given) | When aimed at Prod |
 | `meta_promote` | meta | source (given), target, confirm_name | Always |
 | `meta_publish_varlib` | estate | env | When aimed at Prod |
+| `meta_rename_apply` | meta | name, column, new_name, fingerprints |  |
+| `meta_rename_preview` | meta | name, column, new_name |  |
 | `meta_replay` | dataops | name, env, ids, edits | When aimed at Prod |
 | `meta_restore` | estate | name, env, version, reason, confirm_name | Always |
 | `meta_rollback` | meta | env, version, confirm_name | Always |

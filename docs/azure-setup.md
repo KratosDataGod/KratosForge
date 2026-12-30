@@ -127,6 +127,7 @@ A policy file that sets everything an organization usually wants:
 | `wh_monitoring_auto` | A list of workspace ids | Workspaces where a warehouse's Monitoring tab builds the monitoring views without asking. Set here, the list is fixed: people can't add or remove a workspace |
 | `wh_open_in` | `"kratosforge"` or `"fabric"` (default `"kratosforge"`) | What clicking a warehouse's or SQL analytics endpoint's name opens: the app's Warehouse page or Fabric's own editor in the Fabric portal tab. **Open in Fabric** stays on every row ([Warehouse page](warehouse.md#the-warehouse-page)) |
 | `fabric_full_screen` | `true` or `false` (default `false`) | Whether **Workspaces > Fabric portal** opens filling the window; its **Full screen** button sets it ([Fabric](user-guide.md#fabric)) |
+| `find_platforms` | `true` or `false` (default `true`) | Whether **Find** (Ctrl+K) also lists Databricks, Snowflake and OneLake tables and items that this PC has already read. `false` turns that off; pages, notebooks and commands are still found. It does nothing while `show_preview` is `false` |
 | `sql_temp_dir` | A full folder path (default: the app's data folder) | Where SQL page queries spill data and keep results |
 | `sql_time_limit_minutes` | 0 to 1440 (default `10`; `0` for no limit) | Minutes an SQL page query may run before it's stopped |
 | `support_url` | An `https://` link or a `mailto:` address | Where **Report a problem** sends people, instead of GitHub |

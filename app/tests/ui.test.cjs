@@ -7806,6 +7806,27 @@ test("a pop-out window never answers the main window's close", () => {
   assert.match(academy, /beforeClose\.push\(assessPauseOnClose\)/, "a running exam is paused on close too");
 });
 
+// S36: a lakehouse keeps its query history apart from a warehouse's and from its own SQL analytics endpoint's.
+test("a lakehouse's query history has a key of its own (S36)", () => {
+  const ctx = {};
+  vm.createContext(ctx);
+  const q = fs.readFileSync(path.join(ui, "query.js"), "utf8");
+  const s = fs.readFileSync(path.join(ui, "sqlhistory.js"), "utf8");
+  const plat = fs.readFileSync(path.join(ui, "sqlplatform.js"), "utf8");
+  vm.runInContext("const SQL_PLATFORMS = { databricks: {}, snowflake: {} };\n" + /function isPlatformRef\(ref\) \{[\s\S]*?\n}\n/.exec(plat)[0] + /function isWarehouseRef\(ref\) \{[\s\S]*?\n}\n/.exec(q)[0] + /function sqlRefKey\(ref\) \{[\s\S]*?\n}\n/.exec(q)[0] +
+    /const SQL_HISTORY_PREFIX = .*\n/.exec(s)[0] + /const sqlHistoryKey = .*\n/.exec(s)[0] + "\nthis.f = sqlHistoryKey;", ctx);
+  assert.strictEqual(ctx.f({ workspace_id: "ws1", lakehouse_id: "lh1", name: "Sales" }), "fabric-desktop.sqlhistory.lh1");
+  assert.strictEqual(ctx.f({ kind: "endpoint", workspace_id: "ws1", item_id: "lh1", name: "Sales" }), "fabric-desktop.sqlhistory.endpoint.lh1");
+  assert.strictEqual(ctx.f({ kind: "warehouse", workspace_id: "ws1", item_id: "wh1", name: "WH_Gold" }), "fabric-desktop.sqlhistory.warehouse.wh1");
+  assert.strictEqual(ctx.f({ kind: "snowflake", connection: "c1", name: "WH" }), "fabric-desktop.sqlhistory.snowflake.c1");
+  // Every connection's history is keyed by sqlRefKey, the one key scheme: no page builds its own history key.
+  assert.match(/const sqlHistoryKey = .*\n/.exec(s)[0], /\$\{SQL_HISTORY_PREFIX\}\$\{sqlRefKey\(ref\)\}/);
+  for (const f of fs.readdirSync(ui).filter((n) => n.endsWith(".js"))) {
+    const src = fs.readFileSync(path.join(ui, f), "utf8");
+    assert.doesNotMatch(src, /["'`]fabric-desktop\.sqlhistory\.(?!["'`])/, `${f} builds a history key by hand`);
+  }
+});
+
 // Native menus (native.js): every New-menu command the inventory says KratosForge has (any state but
 // native_missing) has a handler, so the menu never draws a built command as missing; and every handler
 // names a command the inventory has.

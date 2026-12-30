@@ -39,6 +39,7 @@ NOT_CALLED: dict[str, str] = {
     "openlineage.io": _SCHEMA,  # OpenLineage schemaURL / _schemaURL values in exported events (meta/openlineage.py)
     "docs.databricks.com": _LINK,
     "docs.snowflake.com": _LINK,  # snowflake_sql: SQL reference links in its conversion notes
+    "app.snowflake.com": _LINK,  # platform_profile: the SQL page's "Open in Snowflake" link to a query's own profile
     "duckdb.org": _LINK,
     "kratosdatagod.github.io": _LINK,  # the KratosForge docs site, cited in assessment findings
     "learn.microsoft.com": _LINK,

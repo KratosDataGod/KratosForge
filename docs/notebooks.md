@@ -8,17 +8,18 @@ Notebooks in KratosForge look and work like Fabric's, but every cell runs in a P
 2. **Add data items** in the ribbon opens a OneLake catalog of every lakehouse you can reach. Select one to see its tables and files on the right, then **Attach** (or double-click it). The attached lakehouse shows in the **Explorer** on the left. **New lakehouse** at the bottom creates one and attaches it. A cell that reads or writes a table before one is attached stops with **This cell reads or writes a table, and no lakehouse is attached**, and its own **Add data items** button. Code that doesn't touch tables runs without one. The left side filters by Favorites, Endorsed or one workspace, as on the [OneLake catalog](user-guide.md#catalog): Favorites are the stars you click in the list, saved on this PC, and Endorsed is greyed out. A running cell keeps the lakehouse it started with: starting a cell from another notebook, or an external tool's run against another lakehouse, waits or is refused until it finishes.
 3. In the Explorer, click a table to insert code that loads it, or a file to insert code that reads it.
 4. Run the cell with **Shift+Enter**. Output shows below it.
-5. Write a result back:
+5. Make a small table and write it to the lakehouse. The cell makes its own rows, so it works in a new, empty lakehouse, and the same code runs in a Fabric notebook:
 
    <!-- example: illustrative -->
    ```python
-   import polars as pl
-   from fabric_desktop import lakehouse
+   from pyspark.sql import functions as F
 
-   sales = lakehouse.read_csv("Files/raw/sales.csv")          # from the attached lakehouse
-   by_region = sales.group_by("region").agg(pl.col("amount").sum())
-   lakehouse.write_table(by_region, "dbo.sales_by_region")     # a Delta table in OneLake
+   sales = spark.createDataFrame([("EU", 120.0), ("US", 80.0), ("EU", 40.0)], ["region", "amount"])
+   by_region = sales.groupBy("region").agg(F.sum("amount").alias("amount"))
+   by_region.write.mode("overwrite").saveAsTable("dbo.sales_by_region")   # a Delta table in OneLake
    ```
+
+   To read your own data instead, click a table or file in the Explorer (step 3) and use the code it inserts.
 
 6. The notebook saves itself a second or two after each change. **Ctrl+S** saves right away. Rename it by clicking its name in the breadcrumb at the top.
 
@@ -371,12 +372,13 @@ While you edit a Markdown cell, a toolbar above it has **Bold** (Ctrl+B), **Ital
 1. The first time, it asks which workspace (starting from the attached lakehouse's). The choice is saved in the notebook, so later publishes go straight there.
 2. The arrow next to **Publish** shows where it goes and has **Change workspace...**.
 3. The attached lakehouse stays the notebook's default lakehouse in Fabric, even when it lives in another workspace. **Run in Fabric** and **Schedule** use the same workspace.
-4. Later publishes update the same Fabric notebook, found by its item id, so renaming it here or in Fabric doesn't make a second one. A rename here renames the Fabric notebook too; a rename in Fabric is kept. If that notebook was deleted in Fabric, publish updates one with the notebook's name in that workspace, or makes a new one, and says so.
+4. Before anything is sent, a dialog shows **What Fabric will get**: each cell as Fabric will receive it, marked **Added** (the setup cell below), **Changed** (with the cell on your PC beside the cell in Fabric, and **Why it changes**) or **Same**, and whether it's published as a Python or a Spark notebook. Click **Publish** to send it, or **Cancel** to send nothing. When a cell imports `fabric_desktop`, the dialog says why a Spark-only version isn't available. Otherwise **Export Spark-only version…** saves one, as **Share > Export** does. If someone changed the notebook in Fabric since it was last published from here, the same dialog shows those changes first and asks before replacing them.
+5. Later publishes update the same Fabric notebook, found by its item ID, so renaming it here or in Fabric doesn't make a second one. A rename here renames the Fabric notebook too; a rename in Fabric is kept. If that notebook was deleted in Fabric, publish updates one with the notebook's name in that workspace, or makes a new one, and says so.
 
 How it is published:
 
 - A notebook that uses `spark` or `%%sql` is published as a **Spark notebook**, where `spark` and `%%sql` are Fabric's own.
-- A notebook that uses `fabric_desktop.lakehouse` is published as a **Fabric Python notebook** with a setup cell first. That cell defines the same `lakehouse` module from libraries Fabric's Python notebooks already have (Polars, deltalake, DuckDB), so the notebook runs there unchanged. Its `%%sql` cells become `lakehouse.sql(...)`. The setup cell is only in the published copy, not in your notebook.
+- A notebook that uses `fabric_desktop.lakehouse` is published as a **Fabric Python notebook** with a setup cell first. That cell defines the same `lakehouse` module from libraries Fabric's Python notebooks already have (Polars, deltalake, DuckDB), so the notebook runs there unchanged. Its `%%sql` cells become `lakehouse.sql(...)`. The setup cell starts with `# KratosForge setup` and is only in the published copy, not in your notebook. For a notebook with nothing from KratosForge in it, use Spark in your cells and export it with **Share > Export > Fabric notebook, Spark only (.ipynb)** ([Export](notebook-import-export.md#export)).
 - Other notebooks, such as the surrogate key templates, are published as they are, for Spark.
 
 ## Where a notebook runs

@@ -62,6 +62,9 @@ class FakeCon:
         self.closed = True
 
 
+_REAL_CONNECT = Service._wh_running_connect  # saved before the fixture fakes it
+
+
 @pytest.fixture
 def svc(tmp_path, monkeypatch):
     s = Service(root=tmp_path / "app")
@@ -241,11 +244,10 @@ def test_with_warehouse_changes_off_the_list_still_reads_and_says_stop_is_off(sv
 def test_the_connection_is_tried_once_with_a_short_login(svc, monkeypatch):
     from fabric_desktop import warehouse
     seen = {}
-    monkeypatch.undo()  # the real connection maker, with Fabric and the driver faked
     monkeypatch.setattr(warehouse, "resolve", lambda fabric, ref: warehouse.Endpoint("x.datawarehouse.fabric.microsoft.com", "SalesWH"))
     monkeypatch.setattr(warehouse, "connect", lambda server, db, token, login_timeout: seen.update(t=login_timeout) or FakeCon())
     monkeypatch.setattr(warehouse, "open_connection", lambda *a, **k: pytest.fail("retried open_connection"))
     monkeypatch.setattr(Service, "auth", property(lambda self: type("A", (), {"warehouse_token": staticmethod(lambda: "tok")})()))
     monkeypatch.setattr(Service, "fabric", property(lambda self: None))
-    con, name = svc._wh_running_connect(WS, WH, "warehouse")
+    con, name = _REAL_CONNECT(svc, WS, WH, "warehouse")  # the real connection maker, with Fabric and the driver faked
     assert name == "SalesWH" and seen == {"t": wrs.LOGIN_TIMEOUT_S}

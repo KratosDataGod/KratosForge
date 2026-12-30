@@ -539,8 +539,9 @@ function renderQuery() {
       sqlResultHistoryAdd(tab, { id: status.id, at: startedAt, sql: query, rows: status.rows ?? 0, seconds: status.seconds ?? null,
         multi: tab.multi ? { units: tab.multi.units, change: tab.multi.change } : null, params: used, pinned: false });
     }
-    // WH-07: each run that reached the engine goes into this PC's history for the warehouse.
-    if (wh && status?.state) {
+    // WH-07: each run that reached the engine goes into this PC's history for the warehouse. S36
+    // (Preview): a lakehouse's runs go into its own, with Preview features shown.
+    if ((wh || previewShown()) && status?.state) {
       sqlHistoryAdd(ref, { at: startedAt, sql: query, state: status.state, seconds: status.seconds ?? null, rows: status.rows ?? null,
         change: change || undefined, affected: change ? status.affected ?? null : undefined,
         error: status.state === "completed" ? undefined : sqlHistoryError(status.error),
@@ -1837,8 +1838,10 @@ function renderQuery() {
     saveQueryTabs();
     renderQuery();
   };
+  // S36 (Preview): the lakehouse page's Query history: this PC's runs on this lakehouse, with a filter.
+  // It sits in the Explorer, apart from the result pane's History, which keeps one tab's results.
   const whRuns = wh ? whHistory(ref, { open: (name, text) => openTab(name, text), insight: openInsight })
-    : plat ? whHistory(ref, { open: (name, text) => openTab(name, text), insight: null }) : null;
+    : plat || previewShown() ? whHistory(ref, { open: (name, text) => openTab(name, text), insight: null }) : null;
   const saveQuery = async (asNew) => {
     const file = await saveSqlQuery(ref, tab, asNew);
     if (!file) return;
@@ -1957,7 +1960,7 @@ function renderQuery() {
   };
   const whProj = wh && ref.kind === "warehouse" ? (p.whProjectView = whProject(ref, { open: openProjectFile })) : null;
   const saveFile = async () => { if (await whProjectSave(tab)) { saveQueryTabs(); whProj?.refresh(); } };
-  const lhViews = !wh && !plat && savedOn ? ["queries"] : [];  // the lakehouse page's explorer views, besides Explorer
+  const lhViews = !wh && !plat && savedOn ? ["queries", "history"] : [];  // the lakehouse page's explorer views, besides Explorer
   const asideView = plat ? (["queries", "history"].includes(p.whAside) ? p.whAside : "explorer")
     : wh ? (["queries", "history", ...(whProj ? ["project"] : [])].includes(p.whAside) ? p.whAside : "explorer")
     : lhViews.includes(p.whAside) ? p.whAside : "explorer";
@@ -1967,7 +1970,7 @@ function renderQuery() {
     // renderQuery focuses the editor: give focus back to the view that was picked, as the result tabs do.
     onclick: () => { p.whAside = id; renderQuery(); document.querySelector(".sql-views[aria-label=\"Explorer views\"] [role=tab][aria-selected=true]")?.focus(); } }, label);
   p.whRedraw = plat ? () => { whSaved.draw(); whRuns.draw(); if (here()) editor.refresh(); } : wh ? () => { whTree.draw(); whSaved.draw(); whRuns.draw(); whProj?.draw(); if (here()) editor.refresh(); }
-    : savedOn ? () => { whSaved.draw(); if (here()) editor.refresh(); } : null;
+    : savedOn ? () => { whSaved.draw(); whRuns?.draw(); if (here()) editor.refresh(); } : null;
   const lhSaveButtons = () => savedOn ? [
     btn("Save query", "save", () => saveQuery(false), "tool", { title: tab.file ? `Save to ${tab.file.name} in ${tab.file.place === "mine" ? "My queries" : tab.file.place_label}` : "Save this tab as a .sql file in My queries or a Git repository" }),
     tab.file ? btn("Save as new", null, () => saveQuery(true), "tool") : null] : [];
@@ -2037,10 +2040,12 @@ function renderQuery() {
       sqlExplorerStrip(explorerOpen), h("aside", { class: "explorer sql-explorer", hidden: !explorerOpen },
         lhViews.length ? h("div", { class: "explorer-head sql-views-head" },
           h("div", { class: "sql-views", role: "tablist", "aria-label": "Explorer views" },
-            asideTab("explorer", "Explorer"), lhViews.includes("queries") ? asideTab("queries", "Queries") : null),
+            asideTab("explorer", "Explorer"), lhViews.includes("queries") ? asideTab("queries", "Queries") : null,
+            lhViews.includes("history") ? asideTab("history", "Query history") : null),
           sqlExplorerHide())
           : h("div", { class: "explorer-head" }, "Explorer", sqlExplorerHide()),
         asideView === "queries" ? whSaved.el : null,
+        asideView === "history" ? whRuns.el : null,
         asideView !== "explorer" ? null : h("div", { class: "tree-row", style: "margin:4px 8px 0;font-weight:600;cursor:default" }, icon("lakehouse", 16),
           h("span", { class: "label" }, ref.name)),
         asideView !== "explorer" ? null : tablesBox),

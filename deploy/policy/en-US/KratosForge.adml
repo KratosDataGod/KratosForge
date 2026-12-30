@@ -35,6 +35,8 @@
       <string id="allow_replay_samples_Help">False removes the sample of input data from replay bundles, so a bundle never holds lakehouse data. Policy file key: allow_replay_samples. Set here, it wins over the same key in %ProgramData%\FabricDesktop\policy.json.</string>
       <string id="allowed_tenants">Allowed tenants</string>
       <string id="allowed_tenants_Help">Microsoft Entra tenant IDs people may sign in to. Any other account is signed out again. Add one item per line. Policy file key: allowed_tenants. Set here, it wins over the same key in %ProgramData%\FabricDesktop\policy.json.</string>
+      <string id="allowed_tenants_fail_closed">Allowed tenants fail closed</string>
+      <string id="allowed_tenants_fail_closed_Help">True refuses sign-in while the list of allowed tenants can't be read (the policy file, this Group Policy key or its allowed_tenants subkey). Off by default: people can still sign in then. Policy file key: allowed_tenants_fail_closed. Set here, it wins over the same key in %ProgramData%\FabricDesktop\policy.json.</string>
       <string id="local_retention_days">Local retention days</string>
       <string id="local_retention_days_Help">Days unused before local copies of lakehouse data are deleted; 0 keeps them. Policy file key: local_retention_days. Set here, it wins over the same key in %ProgramData%\FabricDesktop\policy.json.</string>
       <string id="telemetry">Telemetry</string>

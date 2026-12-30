@@ -359,7 +359,7 @@ aren't recorded.
 | `meta_restore` | estate | name, env, version, reason, confirm_name | Always |
 | `meta_rollback` | meta | env, version, confirm_name | Always |
 | `meta_run` | meta | names, env, backfill, cascade | When aimed at Prod |
-| `meta_save_entity` | meta | name, text (given), confirm_name | When aimed at Prod or given a go-ahead |
+| `meta_save_entity` | meta | name, text (given), confirm_name, keep_line_endings | When aimed at Prod or given a go-ahead |
 | `meta_save_source_system` | meta | system, original_id, env | When aimed at Prod |
 | `meta_set_alerts` | dataops | teams_webhook (given), test |  |
 | `meta_set_compute` | cloud | env, compute | When aimed at Prod |
@@ -567,6 +567,7 @@ aren't recorded.
 | `wizard_create` | prove | template, values (given), lakehouse_ref, name |  |
 | `workload_act` | workload | id, action, env, schedule_id, job_id | When aimed at Prod |
 | `workload_assign` | workload | id, changes (given) |  |
+| `workload_declare_criticality` | workload | id, criticality, remove_local |  |
 | `workload_link` | workload | notebook, workspace_id, item_id, workspace_name |  |
 | `workload_unlink` | workload | notebook |  |
 | `xray_adopt` | xray | workspace_id, lakehouse_id, lakehouse_name, workspace_name, tables, layer |  |

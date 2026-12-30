@@ -230,6 +230,13 @@ def learner_paths(site: Path) -> list[Path]:
     return sorted(site / t for t in tops if (site / t).exists())
 
 
+def _sites() -> set[Path]:
+    """This interpreter's site-packages folders, resolved."""
+    import sysconfig
+    sites = {Path(p).resolve() for p in (sysconfig.get_paths()["purelib"], sysconfig.get_paths()["platlib"])}
+    return sites | {Path(p).resolve() for p in sys.path if p and p.endswith("site-packages") and os.path.isdir(p)}
+
+
 def runtime_paths() -> list[tuple[Path, bool]]:
     """What a learner process must read to start Python and import the learner packages, as
     ``(path, inherit)``: the interpreter's folder and files, its standard library, and the learner
@@ -237,8 +244,7 @@ def runtime_paths() -> list[tuple[Path, bool]]:
     import sysconfig
     out: list[tuple[Path, bool]] = []
     base = Path(sys.base_prefix)
-    sites = {Path(p).resolve() for p in (sysconfig.get_paths()["purelib"], sysconfig.get_paths()["platlib"])}
-    sites |= {Path(p).resolve() for p in sys.path if p and p.endswith("site-packages") and os.path.isdir(p)}
+    sites = _sites()
     out.append((base, False))
     for entry in base.iterdir():
         if entry.is_file():
@@ -322,6 +328,7 @@ def grant_runtime(api: Any, cap_string: str, lib_roots: list[Path] | None = None
     key = cap_string + "|" + "|".join(wanted)
     record = _grants_file(data_root) if data_root else None
     if _granted.get(key) and (record is None or record.exists()):
+        _grant_replaced_packages(api, paths, cap_string)
         return
     check_grants_keep_out(paths, data_root)   # only when granting: it reads the granted files
     had = jsonfile.read_json(record, {}) if record else {}
@@ -337,7 +344,22 @@ def grant_runtime(api: Any, cap_string: str, lib_roots: list[Path] | None = None
         if record:
             record.parent.mkdir(parents=True, exist_ok=True)
             jsonfile.write_json(record, {"sid": cap_string, "capability": CAPABILITY, "paths": sorted(done)})
+    else:
+        _grant_replaced_packages(api, paths, cap_string)
     _granted[key] = True
+
+
+def _grant_replaced_packages(api: Any, paths: list[tuple[Path, bool]], cap_string: str) -> None:
+    """Grant again any learner package folder that has lost its grant. Upgrading or reinstalling a
+    package replaces its folders in site-packages, and a new folder doesn't carry the old one's ACE,
+    while the interpreter's own ACE and the record stay. Without the grant, Python inside the
+    AppContainer imports the folder as an empty namespace package (pandas then fails on
+    ``pyarrow.__version__``). Only these few folders are checked on each start; ``_grant`` checks
+    each one's ACE first and writes only when it is missing."""
+    sites = _sites()
+    for path, inherit in paths:
+        if path.parent in sites and os.path.exists(path):
+            _grant(api, path, cap_string, inherit)
 
 
 def _plain_path(p: Any) -> bool:

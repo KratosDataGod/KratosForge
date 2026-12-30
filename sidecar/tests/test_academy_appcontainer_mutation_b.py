@@ -137,6 +137,9 @@ def test_runtime_paths_name_the_interpreter_stdlib_sites_and_a_venv(monkeypatch,
 # ---- granting the runtime
 
 
+real_grant = ac._grant
+
+
 @pytest.fixture
 def granting(monkeypatch, tmp_path):
     a, b = tmp_path / "a", tmp_path / "b"
@@ -198,6 +201,48 @@ def test_a_reinstalled_interpreter_is_granted_again(granting, monkeypatch):
     monkeypatch.setattr(ac, "_has_grant", lambda p, s: False)
     ac.grant_runtime(None, "S-1", None, granting.data)
     assert len(granting.calls) == 2
+
+
+def test_a_replaced_package_folder_is_granted_again_on_a_skipped_grant(granting, monkeypatch):
+    # Upgrading a package replaces its folder: the new folder lacks the ACE while the interpreter's
+    # ACE and the record stay. Both kinds of skip (the record, and this process's cache) check the
+    # site-packages entries again, and only those.
+    monkeypatch.setattr(ac, "_sites", lambda: {granting.a.parent})   # a and b are "in site-packages"
+    ac.grant_runtime(None, "S-1", None, granting.data)
+    monkeypatch.setattr(ac, "_grant", real_grant)
+    held = {granting.b}                           # a was replaced and lost its grant; b still has it
+    granted = []
+    monkeypatch.setattr(acl, "has_grant", lambda p, sid, inherit: p in held)
+    monkeypatch.setattr(acl, "grant", lambda p, sid, inherit: granted.append((p, sid, inherit)) or held.add(p))
+    ac.grant_runtime(None, "S-1", None, granting.data)   # this process's cache
+    assert granted == [(granting.a, "S-1", False)]
+    held.discard(granting.a)
+    granted.clear()
+    monkeypatch.setattr(ac, "_granted", {})
+    ac.grant_runtime(None, "S-1", None, granting.data)   # the record
+    assert granted == [(granting.a, "S-1", False)]
+    granted.clear()
+    ac.grant_runtime(None, "S-1", None, granting.data)   # both hold the grant: nothing written
+    assert granted == []
+
+
+def test_a_skipped_grant_checks_no_path_outside_site_packages(granting, monkeypatch):
+    ac.grant_runtime(None, "S-1", None, granting.data)
+    granting.calls.clear()
+    monkeypatch.setattr(ac, "_sites", lambda: {granting.a.parent / "elsewhere"})
+    ac.grant_runtime(None, "S-1", None, granting.data)
+    monkeypatch.setattr(ac, "_granted", {})
+    ac.grant_runtime(None, "S-1", None, granting.data)
+    assert granting.calls == []
+
+
+def test_a_replaced_package_folder_thats_gone_is_passed_over(granting, monkeypatch):
+    monkeypatch.setattr(ac, "_sites", lambda: {granting.a.parent})
+    ac.grant_runtime(None, "S-1", None, granting.data)
+    granting.calls.clear()
+    granting.a.rmdir()
+    ac.grant_runtime(None, "S-1", None, granting.data)
+    assert granting.calls == [(granting.b, True)]
 
 
 # ---- the record and revoking

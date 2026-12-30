@@ -61,7 +61,10 @@ if ($RemoveAuditTrail -and -not $RemoveData) {
 # The audit trails, relative to the data folder: -RemoveData keeps them unless -RemoveAuditTrail is given.
 $AuditTrails = @("audit", "integrations\audit")
 
-$running = Get-Process -Name kratosforge, fabric-desktop -ErrorAction SilentlyContinue
+# Only a KratosForge in this Windows session: the data folders are this person's own, and another
+# signed-in account's KratosForge (or one beside a service, such as a CI runner) holds none of them.
+$session = (Get-Process -Id $PID).SessionId
+$running = Get-Process -Name kratosforge, fabric-desktop -ErrorAction SilentlyContinue | Where-Object SessionId -eq $session
 if ($running -and -not $WhatIfPreference) {
     throw "Close KratosForge first (it is running as process $($running.Id -join ', '))."
 }

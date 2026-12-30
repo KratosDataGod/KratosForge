@@ -4937,6 +4937,17 @@ html[data-motion="on"] .tree-ach.earned .tree-ach-badge { filter: drop-shadow(0 
 .callout.new-sql-needs { flex-direction: column; align-items: stretch; gap: 8px; margin: 10px 0; }
 .callout.new-sql-needs p { margin: 0; }
 
+/* Keep in Fabric (Preview): the notebook banner and the table preview's empty state (keep_in_fabric.py). */
+.callout.kept-in-fabric { align-items: center; }
+.callout.kept-in-fabric.warn { background: var(--warn-soft); color: var(--warn-ink); }
+.kept-in-fabric .kept-text { display: flex; flex-direction: column; gap: 2px; line-height: 1.45; }
+.kept-in-fabric .kept-text b { font-weight: 600; }
+.kept-in-fabric .kept-run { min-height: 36px; }
+.kept-preview { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; }
+.kept-preview.no-schema { grid-template-columns: minmax(0, 1fr); }
+.kept-preview .kept-schema { padding: 12px; border-right: 1px solid var(--border-soft); }
+.kept-preview .kept-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 16px; text-align: center; background: var(--surface-2); color: var(--text-2); }
+.kept-preview .kept-empty b { color: var(--text); font-weight: 600; }
 /* SQL page Profile tab for a Databricks or Snowflake run (PB-152, sqlplatform.js). */
 .sql-platform-profile { padding: 12px 16px; }
 .sql-platform-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; }

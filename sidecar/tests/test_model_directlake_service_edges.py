@@ -30,7 +30,7 @@ class Bare(mds.ModelDirectLakeMixin):
 
 
 def test_a_direct_lake_table_is_read_from_its_lakehouse_with_the_storage_token(monkeypatch):
-    monkeypatch.setattr(onelake, "storage_options", lambda token: {"bearer_token": token})
+    monkeypatch.setattr(onelake, "storage_options", lambda token, *_a, **_k: {"bearer_token": token})
     uri, options = Bare()._directlake_uri("ws1", "lh1", "gold", "fact_sales")
     assert uri == f"abfss://ws1@{onelake.DFS_HOST}/lh1/Tables/gold/fact_sales"
     assert options == {"bearer_token": "storage-tok"}

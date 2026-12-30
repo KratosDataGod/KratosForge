@@ -102,6 +102,11 @@ Keys:
                      choose Allow on a run's "Lineage not sent" result (default: none)
     allowed_tenants  IT only: Microsoft Entra tenant ids people may sign in to; any other account is
                      signed out again (default: any)
+    keep_in_fabric_workspaces  IT only (Preview): workspace ids whose data KratosForge never reads onto
+                     this PC, or ["*"] for every workspace (keep_in_fabric.py); work there runs in Fabric.
+                     A guardrail, not a boundary: Fabric's own access decides who can read the data.
+                     A list that can't be read, or holds anything but workspace ids and "*", keeps every
+                     workspace in Fabric (default: none)
     allowed_tenants_fail_closed  IT only: true refuses sign-in while the tenant list can't be read (the policy
                      file, the Group Policy key or its allowed_tenants subkey can't be read just now), instead of
                      letting any account sign in (default false: people can still sign in, Chris 2026-10-18)
@@ -253,6 +258,10 @@ TYPES["sql_platform_remember"] = bool
 # said yes to on this PC. The project only names the address; this PC decides whether it may be reached.
 DEFAULTS.update({"allow_lineage_send": True, "lineage_hosts": []})
 TYPES.update({"allow_lineage_send": bool, "lineage_hosts": list})
+# Workspaces whose data stays in Fabric (keep_in_fabric.py): a policy-only list restriction.
+KEEP_IN_FABRIC = "keep_in_fabric_workspaces"
+DEFAULTS.update({KEEP_IN_FABRIC: []})
+TYPES.update({KEEP_IN_FABRIC: list})
 USER_KEYS += ("lineage_hosts",)
 
 # Motion and effects (app/ui/motion.js): the visual intensity level and one switch per family.
@@ -387,6 +396,7 @@ RESTRICTED: dict[str, Any] = {"allow_fabric_runs": False, "allowed_tenants": [NO
                               "allow_signed_out_schedules": False, "allow_staging_cleanup": False,
                               "allow_central_environment": False, "allow_lineage_send": False,
                               "allow_tenant_admin_writes": False,
+                              KEEP_IN_FABRIC: ["*"],
                               **{k: [NO_TENANT] for k in RUN_ALLOWLISTS}}
 
 # What each policy setting does when a policy source sets it, so a new setting can't be added without
@@ -579,7 +589,8 @@ def _unusable_policy(path: Path, saved: Path, reason: str) -> tuple[dict[str, An
         return copy, (f"{path} {reason}, so the last copy that could be read ({_saved_at(saved)}) applies "
                       "until it's fixed. Ask IT to fix or push the policy file again"), True
     return {}, (f"{path} {reason}, so none of it applies and every setting it can restrict takes its most "
-                "restrictive value until it's fixed: no runs in Fabric, Preview features, telemetry, "
+                "restrictive value until it's fixed: no workspace's data is read onto this PC, and no runs in Fabric, "
+                "Preview features, telemetry, "
                 "external AI tools, package installs, the Optimize lakehouse, KratosForge Environments and data samples "
                 "in replay bundles off. "
                 "Sign-in still works, and accounts from any tenant can sign in. Ask IT to fix or push the policy "
@@ -646,7 +657,14 @@ def _restricted(key: str, policy: dict[str, Any], error: str | None) -> bool:
     if key not in policy:
         return False
     v = policy[key]
-    return not _typed(key, v) or (key in ID_LISTS and not all(isinstance(t, str) for t in v))
+    return (not _typed(key, v) or (key in ID_LISTS and not all(isinstance(t, str) for t in v))
+            or (key == KEEP_IN_FABRIC and not keep_in_fabric_list_ok(v)))
+
+
+def keep_in_fabric_list_ok(value: Any) -> bool:
+    """keep_in_fabric_workspaces holds only workspace ids (GUIDs) and "*". A name is refused: OneLake
+    takes a workspace's name in an address too, so a list of names couldn't be matched safely."""
+    return isinstance(value, list) and all(isinstance(t, str) and (t == "*" or valid_client_id(t)) for t in value)
 
 
 def built_in_client_id() -> str:
@@ -777,6 +795,9 @@ def _policy_problems() -> list[str]:
             problems.append("allowed_tenants must list tenant ids, like 11111111-2222-3333-4444-555555555555"
                             + ("; with other values in it, no account can sign in"
                                if not all(isinstance(t, str) for t in value) else ""))
+        elif key == KEEP_IN_FABRIC and not keep_in_fabric_list_ok(value):
+            problems.append("keep_in_fabric_workspaces must list workspace ids, like 11111111-2222-3333-4444-555555555555, "
+                            'or "*" for every workspace; until it does, every workspace is kept in Fabric')
         elif key in RUN_ALLOWLISTS and not all(isinstance(t, str) and valid_client_id(t) for t in value):
             what = "workspace" if key == "allowed_run_workspaces" else "capacity"
             problems.append(f"{key} must list {what} ids, like 11111111-2222-3333-4444-555555555555"

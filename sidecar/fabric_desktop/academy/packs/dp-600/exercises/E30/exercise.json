@@ -1,0 +1,50 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "knowledge_only",
+  "adapter": "quiz",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "mode": "guided",
+  "engine_label": "Knowledge check: questions checked on this PC; nothing runs",
+  "prerequisites": [],
+  "id": "E30",
+  "title": "Cloud connection, on-premises gateway or VNet gateway?",
+  "objectives": [
+    "2.1.1"
+  ],
+  "objective_text": "Choose between an on-premises data gateway, its personal mode and a virtual network data gateway for a data source, and know what each needs and supports.",
+  "scenario": "Rowan Builders is moving its reporting into Fabric. One database sits in the company's data centre, another is an Azure SQL Database behind a private endpoint, an analyst already runs a personal gateway, and a three-hour nightly copy keeps failing. The data lead asks which connection path each one needs.",
+  "minutes": 10,
+  "verifies": [
+    "You can pick the gateway or connection each scenario needs, and what it requires and supports, with the reason and source page shown afterwards."
+  ],
+  "does_not_verify": [
+    "That you can set up a connection or gateway: nothing is installed, connected or run here. This is knowledge only.",
+    "Network, firewall and Azure subscription set-up for a VNet data gateway."
+  ],
+  "expected": {
+    "description": "All 6 questions answered correctly."
+  },
+  "validation": [
+    {
+      "kind": "quiz_score",
+      "pass": "All right.",
+      "fail": "Not all right yet: reread the lesson's notes and try again."
+    }
+  ],
+  "explanation": "Each question's answer, reason and source page are shown after a pass or on request.",
+  "remediation": [
+    "https://learn.microsoft.com/en-us/data-integration/gateway/service-gateway-onprem",
+    "https://learn.microsoft.com/en-us/data-integration/vnet/overview",
+    "https://learn.microsoft.com/en-us/fabric/data-factory/data-source-management",
+    "https://learn.microsoft.com/en-us/fabric/data-factory/how-to-access-on-premises-data"
+  ],
+  "reset": "Reset clears your answers.",
+  "review_notes": [
+    "Every claim was re-read on its source page on Learn 2026-12-11 with WebFetch: service-gateway-onprem (bridge; standard vs personal mode, personal is one user and Power BI only; VNet gateway needs no installation), vnet/overview (private endpoints; supported items; P, F, A4+ SKUs; Power BI dataflows and datamarts unsupported), data-source-management (cloud connection methods; OAuth2 long-running queries may fail), how-to-access-on-premises-data (gateway connections for Dataflow Gen2, pipelines and Copy job).",
+    "Left out on purpose: when a cloud source needs no gateway at all. None of the cited pages states it, and the data source management page's note on which items take cloud connections reads as dated."
+  ]
+}

@@ -377,7 +377,7 @@ While you edit a Markdown cell, a toolbar above it has **Bold** (Ctrl+B), **Ital
 How it is published:
 
 - A notebook that uses `spark` or `%%sql` is published as a **Spark notebook**, where `spark` and `%%sql` are Fabric's own.
-- A notebook that uses `fabric_desktop.lakehouse` is published as a **Fabric Python notebook** with a setup cell first. That cell defines the same `lakehouse` module from libraries Fabric's Python notebooks already have (Polars, deltalake, DuckDB), so the notebook runs there unchanged. Its `%%sql` cells become `lakehouse.sql(...)`. The setup cell is only in the published copy, not in your notebook.
+- A notebook that uses `fabric_desktop.lakehouse` is published as a **Fabric Python notebook** with a setup cell first. That cell defines the same `lakehouse` module from libraries Fabric's Python notebooks already have (Polars, deltalake, DuckDB), so the notebook runs there unchanged. Its `%%sql` cells become `lakehouse.sql(...)`. The setup cell starts with `# KratosForge setup` and is only in the published copy, not in your notebook. For a notebook with nothing from KratosForge in it, use Spark in your cells and export it with **Share > Export > Fabric notebook, Spark only (.ipynb)** ([Export](notebook-import-export.md#export)).
 - Other notebooks, such as the surrogate key templates, are published as they are, for Spark.
 
 ## Where a notebook runs

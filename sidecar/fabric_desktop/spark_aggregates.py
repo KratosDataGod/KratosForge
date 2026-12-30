@@ -26,6 +26,8 @@ from typing import Any
 
 from sqlglot import exp
 
+from . import spark_sql_names
+
 # The aggregates whose empty answer is an empty array in Spark.
 _ARRAYS = (exp.ArrayAgg, exp.ArrayUniqueAgg)
 
@@ -552,3 +554,73 @@ def _typed(wrapper: exp.Expr, replacement: exp.Expr, many: bool, depth: int) -> 
         return wrapper, replacement
     wrapper.replace(replacement)
     return None
+
+
+# ---- PIVOT (WR-1158)
+
+_NOT_ATOMIC = ("collect_list", "collect_set", "array_agg")
+
+
+def name_pivot_aggregates(statement: exp.Expression) -> exp.Expression:
+    """Each aggregate of a PIVOT with more than one, without AS, named as Spark names it (x_count(a), x_sum(a));
+    the AS of a PIVOT's only aggregate left out, as Spark names those columns by the value alone (x, not x_c).
+
+    sqlglot writes such a PIVOT for DuckDB with its first aggregate's name on every value ('x' AS "x_count(a)"),
+    and DuckDB adds each aggregate's own name after it (x_count(a)_sum(a)). Run before the rewrites, which
+    change the calls Spark's names are read from."""
+    for pivot in list(statement.find_all(exp.Pivot)):
+        aggregates = pivot.expressions
+        if pivot.args.get("unpivot"):
+            continue
+        if len(aggregates) == 1:
+            if isinstance(aggregates[0], exp.Alias):  # one aggregate: Spark names each column by its value only
+                aggregates[0].replace(aggregates[0].this.copy())
+            continue
+        for aggregate in [a for a in aggregates if not isinstance(a, exp.Alias)]:
+            name = spark_sql_names.column_name(aggregate)
+            if name:
+                aggregate.replace(exp.alias_(aggregate.copy(), name, quoted=True))
+    return statement
+
+
+def _not_atomic(aggregate: exp.Expr) -> bool:
+    return bool(aggregate.find(*_ARRAYS)) or any(
+        isinstance(node, exp.Anonymous) and node.name.lower() in _NOT_ATOMIC for node in aggregate.find_all(exp.Anonymous))
+
+
+def _non_null(arguments: list[exp.Expr]) -> exp.Expr:
+    checks = [exp.Not(this=exp.Is(this=a.copy(), expression=exp.Null())) for a in arguments
+              if not isinstance(a, (exp.Star, exp.Literal))]  # count(*) and count(1) count every row
+    return exp.and_(*checks) if checks else exp.true()
+
+
+def _empty_cell_null(count: exp.Expr) -> exp.Expr | None:
+    """A count in a PIVOT, as one aggregate that is NULL when the cell has no rows: Spark's PIVOT gives NULL
+    there, DuckDB's count 0. A cell with rows and only NULL values still counts 0, as in Spark."""
+    if isinstance(count, exp.CountIf):
+        condition: exp.Expr = count.this.copy()
+    elif isinstance(count.this, exp.Distinct):
+        values = count.this.expressions
+        if len(values) != 1:
+            return None
+        # LIST of no rows is NULL; LIST_UNIQUE counts the distinct values that aren't NULL
+        return exp.cast(exp.Anonymous(this="LIST_UNIQUE", expressions=[
+            exp.Anonymous(this="LIST", expressions=[values[0].copy()])]), "BIGINT")
+    else:
+        condition = _non_null([count.this, *count.expressions])
+    one = exp.Case(ifs=[exp.If(this=condition, true=exp.Literal.number(1))], default=exp.Literal.number(0))
+    return exp.cast(exp.Sum(this=one), "BIGINT")  # SUM of no rows is NULL
+
+
+def spark_pivot_counts(statement: exp.Expression) -> exp.Expression:
+    """count, count(DISTINCT x) and count_if in a PIVOT give NULL for a pivot value with no rows, as Spark's
+    does when every aggregate gives an atomic value (it pivots the grouped results, PivotFirst). Beside an
+    aggregate that gives an array (collect_list), Spark counts each value's rows with IF(...), so 0 stays."""
+    for pivot in list(statement.find_all(exp.Pivot)):
+        if pivot.args.get("unpivot") or any(_not_atomic(a) for a in pivot.expressions):
+            continue
+        for aggregate in pivot.expressions:
+            call = aggregate.this if isinstance(aggregate, exp.Alias) else aggregate
+            if isinstance(call, (exp.Count, exp.CountIf)) and (new := _empty_cell_null(call)) is not None:
+                call.replace(new)
+    return statement

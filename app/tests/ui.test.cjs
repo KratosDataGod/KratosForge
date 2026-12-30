@@ -5008,7 +5008,7 @@ this.payload = nbfExportPayload; this.menu = nbfExportMenu; this.b64 = nbfBase64
   const items = ctx.menu();
   assert.match(items[0].info, /new file in your Downloads folder\. A file already there is never replaced/);
   assert.deepStrictEqual(JSON.parse(JSON.stringify(items.slice(1).map((i) => i.label))), ["Jupyter notebook (.ipynb)", "Jupyter notebook with outputs (.ipynb)",
-    "Fabric source (.py)", "Databricks source (.py)", "Web page (.html)", "PDF (print to PDF)"]);
+    "Fabric notebook, Spark only (.ipynb)", "Fabric source (.py)", "Databricks source (.py)", "Web page (.html)", "PDF (print to PDF)"]);
   const bytes = new Uint8Array(70000).map((_, i) => i % 251);
   assert.strictEqual(ctx.b64(bytes.buffer), Buffer.from(bytes).toString("base64"));
   assert.match(fs.readFileSync(path.join(ui, "notebook.js"), "utf8"), /ribbonMenu\("Share", [^\n]*btn\("Save a copy", "add", \(\) => nbSaveCopyDialog\(nb\.name\)\),[^\n]*nbfExportButton\(menu\),/);
@@ -7174,6 +7174,7 @@ const FABRIC_READS = {
   notebook_from_fabric: "reads a Fabric notebook into a file on this PC", shortcut_export: "a CSV in Downloads",
   xray_pause: "pauses this PC's scan",
   organization_switch: "signs the same account in to another organization (a token there); nothing in Fabric changes",
+  workload_declare_criticality: "writes one line in the table's entity file in the project folder; nothing in Fabric changes",
 };
 // Untested writes still to tag or run live. Taking one out of this list is the goal; adding one needs a reason.
 const NOT_YET = [

@@ -9,6 +9,7 @@ import pytest
 from fabric_desktop import app_settings, keep_in_fabric as kif, onelake
 
 WS = "11111111-2222-3333-4444-555555555555"
+KEY_GP = "keep_in_fabric_workspaces"
 OTHER = "66666666-7777-8888-9999-000000000000"
 HOST = "onelake.dfs.fabric.microsoft.com"
 
@@ -149,3 +150,20 @@ def test_an_audit_failure_never_turns_a_refusal_into_an_allow(policy, monkeypatc
             kif.check(table(), "read")
     finally:
         kif.use_audit_log(None)
+
+
+
+@pytest.mark.parametrize("raw", [({KEY_GP: (WS, 1)}, {}),  # one REG_SZ value, not a subkey of items
+                                 ({}, {KEY_GP: [WS, 7]})],  # an item that isn't text
+                         ids=["one value", "item not text"])
+def test_group_policy_setting_the_list_the_wrong_way_keeps_every_workspace_in_fabric(policy, monkeypatch, raw):
+    """Set the wrong way in Group Policy, the list takes its most restrictive value, ["*"]: not ignored (which
+    would let IT's list silently not apply), and the policy file's own value doesn't stand in for it."""
+    from fabric_desktop import registry_policy
+    out, problems, _ = registry_policy.read_all(lambda: raw)
+    assert out[kif.KEY] == ["*"], (out, problems)
+    assert any(kif.KEY in p for p in problems), problems
+    policy([])  # the policy file keeps no workspace
+    monkeypatch.setattr(registry_policy, "_reader", lambda: (lambda: raw))
+    now = kif.policy()
+    assert now.active and now.every, now

@@ -119,11 +119,17 @@ def test_databricks_intersect_with_text_names_intersect(session):
 @pytest.mark.parametrize("dialect", ["spark", "databricks"])
 @pytest.mark.parametrize("sql, want", [
     ("SELECT CAST(i AS SMALLINT) AS r FROM t UNION ALL SELECT CAST(2 AS SMALLINT)", [["7"], ["2"]]),
-    ("SELECT dt - dt AS r FROM t UNION ALL SELECT NULL", [["0"], [None]]),
     ("SELECT CAST(dt - dt AS STRING) FROM t", [["INTERVAL '0' DAY"]]),
 ])
 def test_values_with_one_type_still_answer(session, sql, want, dialect):
     assert _query(session, sql, dialect) == want
+
+
+@pytest.mark.parametrize("dialect", ["spark", "databricks"])
+def test_a_date_difference_beside_null_is_an_interval_of_days(session, dialect):
+    # Spark 3.5: struct<r:interval day>, [timedelta(0), None]. It was DuckDB's count of days (0) before WR-1303.
+    day = _query(session, "SELECT INTERVAL '0' DAY", dialect)
+    assert _query(session, "SELECT dt - dt AS r FROM t UNION ALL SELECT NULL", dialect) == day + [[None]]
 
 
 @pytest.mark.parametrize("sql, spark, databricks", [

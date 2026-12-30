@@ -362,7 +362,7 @@ def test_owners_assigned_on_this_pc_and_declared_ones_win(svc, project):
     assert [h["field"] for h in out["assignment_history"]].count("technical_owner") == 1
     assert [r["name"] for r in svc.workloads_list(view="mine")["rows"]] == ["Daily load"]
     entity = model.meta_id("proj", sorted(project.entities)[0])
-    with pytest.raises(ValueError, match="entity file"):
+    with pytest.raises(ValueError, match=r"is set in [^ ]*entities/[^ ]+\.toml, so change it there"):
         svc.workload_assign(entity, {"technical_owner": "someone"})
     svc.workload_assign(entity, {"business_contact": "Dana"})  # project.toml has no contacts: allowed
     with pytest.raises(ValueError):

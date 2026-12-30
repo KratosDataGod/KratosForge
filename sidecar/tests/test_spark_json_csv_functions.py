@@ -172,3 +172,15 @@ def test_struct_field_name_with_a_backtick(F, T, spark):
 def test_from_json_map_with_int_keys_is_refused_as_spark(F, T, df):
     with pytest.raises(Exception, match="from_json reads a MAP with STRING keys"):
         df.select(F.from_json("j", T.MapType(T.IntegerType(), T.LongType()))).collect()
+
+
+@pytest.mark.parametrize(("schema", "text", "kind", "value"), [
+    ("map INT", '{"map": 1}', "struct<map:int>", (1,)),
+    ("map MAP<STRING,INT>", '{"map": {"a": 1}}', "struct<map:map<string,int>>", ({"a": 1},)),
+    ("struct STRING, array INT", '{"struct": "s", "array": 2}', "struct<struct:string,array:int>", ("s", 2)),
+])
+def test_a_field_named_as_a_type_reads_as_spark(spark, schema, text, kind, value):
+    """Spark 4.0.1 reads a field named map, struct or array; sqlglot read 'map INT' as a type only in part."""
+    frame = spark.sql(f"SELECT from_json('{text}', '{schema}') AS r")
+    assert frame.dtypes == [("r", kind)]
+    assert tuple(frame.collect()[0][0]) == value

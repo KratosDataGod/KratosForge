@@ -59,6 +59,7 @@ function railItem(f) {
 // off when an organization's policy sets show_preview to false; for everyone else they always show.
 const PREVIEW_FEATURES = {
   skins: "Skins",
+  nativeMenus: "Native menus for the platform skins",
   fabricRun: "Run in Fabric",
   schedules: "Schedules",
   sideBySide: "Side by side",
@@ -69,6 +70,7 @@ const PREVIEW_FEATURES = {
   wizard: "New notebook wizard",
   deps: "Cell dependencies",
   practices: "Notebook best practices",
+  forgeBlocks: "Forge Blocks and the Library",
   debug: "Breakpoints, variable history and watches",
   replay: "Failure replay bundles",
   inputs: "Parameters and widgets bar",

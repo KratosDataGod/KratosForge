@@ -38,6 +38,7 @@ Some files, folders and settings keep a legacy name so nothing breaks: [which on
 | [install.md](install.md) | Everyone | Requirements, download, first start, Windows blocking the engine, updates and channels, where files live, uninstalling |
 | [backup.md](backup.md) | Everyone | Backing up and restoring notebooks, settings, schedules and history on a PC |
 | [enterprise-install.md](enterprise-install.md) | Admins | Deploying with Intune or Configuration Manager, managed updates, hosting the engine on your own server, rollback, failed updates, network access |
+| [antivirus-and-edr.md](antivirus-and-edr.md) | Admins | What to allow so antivirus, EDR, ASR and SmartScreen let the app run: paths, hashes, the signer once releases are signed, and how to find what blocked it |
 | [azure-setup.md](azure-setup.md) | Admins | Fabric tenant settings, sign-in policies, the optional policy file, workspaces and capacity, access, optional extras, a check that it works |
 | [permissions.md](permissions.md) | Admins | How sign-in works with no app registration; what each feature uses; an optional own app registration and its permissions, in alphabetical order; what the agent needs |
 | [telemetry.md](telemetry.md) | Everyone, admins | Opt-in usage data: every field sent, what is never sent, where it goes, the policy keys |
@@ -49,6 +50,7 @@ Some files, folders and settings keep a legacy name so nothing breaks: [which on
 | [notebooks.md](notebooks.md) | Engineers, analysts | Notebooks on your PC, Fabric code that works here, publishing, Run in Fabric, schedules, SQL query |
 | [notebook-spark-on-this-pc.md](notebook-spark-on-this-pc.md) | Engineers | Which PySpark methods and Spark settings work on this PC |
 | [sql-compatibility.md](sql-compatibility.md) | Engineers, analysts | Checking SQL against Fabric Warehouse, SQL analytics endpoint, SQL database and Spark before running it; the rules and their sources |
+| [local-platform-differences.md](local-platform-differences.md) | Engineers, analysts | Where runs on this PC differ from Fabric, Databricks and Snowflake, area by area, and which differences were checked live |
 | [semantic-model-rules.md](semantic-model-rules.md) | Engineers, BI developers | Best Practice Analyzer rules for the semantic model Update model writes, checked on this PC (Preview) |
 | [sql-best-practices.md](sql-best-practices.md) | Engineers, analysts | Best-practice checks on Warehouse and SQL endpoint T-SQL, read on this PC without running it (Preview) |
 | [warehouse.md](warehouse.md) | Engineers, analysts | Warehouses (Preview): the Warehouse page, T-SQL on a Fabric warehouse or SQL analytics endpoint, changes after a preview and confirm, the warehouse project in Git with compare and deploy, Monitoring from Fabric's workspace monitoring with views built in Fabric, what runs in Fabric, the plan |
@@ -177,6 +179,7 @@ KratosForge is new, and it's honest about what has been proven.
 | Run in Fabric | Notebook ribbon, Data mesh > Environments (notebooks and environments), Run all in Fabric and an entity page's Run in Fabric |
 | Notebook engine picker | Notebook ribbon: Engine beside Run all, which replaces Runs on ([engines.md](engines.md#engine-picker-preview)) |
 | Skins | Settings > Appearance > Skin: the KratosForge and Fabric-familiar skins ([skins.md](skins.md#choosing-a-skin-preview)) |
+| Native menus for the platform skins | Create, under the Fabric, Databricks or Snowflake skin: that platform's own New menu, with what KratosForge has and hasn't ([native-commands.md](native-commands.md#native-menus-preview)) |
 | Schedules | Notebook ribbon, Data mesh, Monitor (on this PC and in Fabric) |
 | Side by side | Notebook ribbon (this PC and Fabric, and the TPC-H benchmark) |
 | Prove this notebook | Notebook ribbon (isolated runs on this PC and in Fabric, verification, receipts) |
@@ -196,6 +199,7 @@ KratosForge is new, and it's honest about what has been proven.
 | New notebook wizard | Create > Notebook from a template |
 | Notebook import and export formats | Home > Import from Fabric or Databricks; a notebook's Home tab > Share > Export ([notebook-import-export.md](notebook-import-export.md)) |
 | Cell dependencies | Notebook ribbon, View and Run tabs (with Run stale cells) |
+| Forge Blocks and the Library | Notebook Explorer > Blocks tab, Library page (Ctrl+K "Forge Blocks library") ([forge-blocks/guide.md](forge-blocks/guide.md)) |
 | Notebook best practices | Notebook ribbon, View tab > Best practices ([notebook-best-practices.md](notebook-best-practices.md)) |
 | Parameters and widgets bar | Notebook, above the cells (parameter cell values and Databricks widgets) |
 | Failure replay bundles | Under a cell that failed on this PC; Create > Open replay bundle |

@@ -23,7 +23,10 @@ from . import check_cache, magics
 from .onelake import DFS_HOST
 from .notebook import _RUN_SCRIPT, MAX_RUN_DEPTH, _run_target, configure_report, fs_magic_blocker, to_ipynb
 
-SHIM_MARKER = "# Fabric Desktop setup"
+SHIM_MARKER = "# KratosForge setup"
+# The setup cell's first line as earlier versions published it: still read as the setup cell in notebooks
+# already in Fabric, so taking one back from Fabric drops it and the next Publish replaces it.
+SETUP_MARKERS = (SHIM_MARKER, "# Fabric Desktop setup")
 # Another notebook by name: its cells, or {"cells", "lakehouse"} (compute_check).
 Loader = Callable[[str], "list[dict[str, Any]] | dict[str, Any]"]
 TERMINAL = {"Completed", "Failed", "Cancelled", "Deduped"}
@@ -36,8 +39,8 @@ PYTHON_NOTEBOOK_METADATA = {
     "microsoft": {"language": "python", "language_group": "jupyter_python"},
 }
 
-_SHIM = '''# Fabric Desktop setup: lets `from fabric_desktop import lakehouse` run in Fabric.
-# Added when the notebook is published from Fabric Desktop; it isn't in the local copy.
+_SHIM = '''# Lets `from fabric_desktop import lakehouse` run in Fabric. KratosForge adds this cell when it publishes the
+# notebook. It isn't in the copy on your PC. For a notebook without it, use Export > Fabric notebook, Spark only, in KratosForge.
 import os as _os, sys as _sys, types as _types
 import polars as _pl
 from deltalake import DeltaTable as _DeltaTable, write_deltalake as _write_deltalake
@@ -216,6 +219,11 @@ def uses_local_module(cells: list[dict[str, Any]]) -> bool:
     return any(c.get("type") != "markdown" and _USES_MODULE.search(c.get("source", "")) for c in cells)
 
 
+def is_setup_cell(cell: dict[str, Any]) -> bool:
+    """Whether a cell is the setup cell Publish adds (shim_cell), as this version or an earlier one wrote it."""
+    return cell.get("type") == "code" and cell.get("source", "").startswith(SETUP_MARKERS)
+
+
 def shim_cell(lakehouse: dict[str, Any], schemas_enabled: bool = True) -> dict[str, Any]:
     return {"type": "code", "source": SHIM_MARKER + "\n" + _SHIM % {
         "workspace_id": lakehouse["workspace_id"], "lakehouse_id": lakehouse["lakehouse_id"],
@@ -358,7 +366,7 @@ def _in_comment(source: str, offset: int) -> bool:
 
 def _sql_in_place(sql: str, lakehouse_name: str | None = None) -> bool:
     """SQL that changes rows in place in a way this PC doesn't run, and so runs in Fabric only: a
-    MERGE, UPDATE or DELETE of another lakehouse, or with Preview features off (spark_local.change_runs_here)."""
+    MERGE, UPDATE or DELETE of another lakehouse, or turned off by the organization's policy (spark_local.change_runs_here)."""
     if not _SQL_CHANGE.search(sql):
         return False
     from . import spark_local
@@ -746,7 +754,7 @@ def _read_python(tree: ast.AST, utils: dict[str, str], values: dict[str, list[as
             verdicts = {_sql_where(t, own) for t in texts}
             if "fabric" in verdicts:
                 out["fabric"].append((line, ("changes table rows in place with spark.sql (MERGE, UPDATE or DELETE of another "
-                                            "lakehouse, or with Preview features off), which runs in Fabric only")))
+                                            "lakehouse, or turned off by your organization's policy), which runs in Fabric only")))
             elif refused := next((r for t in texts if (r := _sql_refused(t)) and r[0] == "blocked"), None):
                 out["fabric"].append((line, refused[1]))
             elif verdicts & {"statement", "table"}:
@@ -922,7 +930,7 @@ def compute_check(cells: list[dict[str, Any]], lakehouse: dict[str, Any] | None,
         elif language == "sql":
             body = magics.cell(source).body
             if _sql_in_place(body, own):
-                local.append({"cell": n, "text": "changes table rows in place (MERGE, UPDATE or DELETE of another lakehouse, or with Preview features off), which runs in Fabric only",
+                local.append({"cell": n, "text": "changes table rows in place (MERGE, UPDATE or DELETE of another lakehouse, or turned off by your organization's policy), which runs in Fabric only",
                               "code": _snippet(source)})
             elif refused := _sql_refused(body):
                 if refused[0] == "blocked":
@@ -933,7 +941,7 @@ def compute_check(cells: list[dict[str, Any]], lakehouse: dict[str, Any] | None,
             hit = next(((m, text) for rx, text in refused_code if (m := rx.search(source))), None)
             if read is None:  # not parsed: the literal spark.sql calls in its text
                 hit = hit or next(((m, ("changes table rows in place with spark.sql (MERGE, UPDATE or DELETE of another "
-                                       "lakehouse, or with Preview features off), which runs in Fabric only"))
+                                       "lakehouse, or turned off by your organization's policy), which runs in Fabric only"))
                                    for m in _SPARK_SQL_LITERAL.finditer(source)
                                    if not _in_comment(source, m.start()) and _sql_in_place(_literal_sql(m), own)), None)
                 hit = hit or next(((m, r[1]) for m in _SPARK_SQL_LITERAL.finditer(source)
@@ -945,7 +953,7 @@ def compute_check(cells: list[dict[str, Any]], lakehouse: dict[str, Any] | None,
                 line, text = read["fabric"][0]
                 local.append({"cell": n, "text": text, "code": _line(source, line)})
             elif sql_magic := next((m for m in magics.find(source) if m.name == "sql" and _sql_in_place(m.rest, own)), None):
-                local.append({"cell": n, "text": "changes table rows in place (MERGE, UPDATE or DELETE of another lakehouse, or with Preview features off), which runs in Fabric only",
+                local.append({"cell": n, "text": "changes table rows in place (MERGE, UPDATE or DELETE of another lakehouse, or turned off by your organization's policy), which runs in Fabric only",
                               "code": _snippet(source.split("\n", sql_magic.line - 1)[-1])})
             else:
                 for line_magic in magics.find(source):

@@ -63,6 +63,12 @@
       <string id="allow_staging_cleanup_Help">False stops the Estate X-ray deleting leftover Dataflow Gen2 staging lakehouses; it still lists them. Policy file key: allow_staging_cleanup. Set here, it wins over the same key in %ProgramData%\FabricDesktop\policy.json.</string>
       <string id="allow_central_environment">Allow central environment</string>
       <string id="allow_central_environment_Help">False stops the app creating, adopting, connecting to or checking a KratosForge Environment. Policy file key: allow_central_environment. Set here, it wins over the same key in %ProgramData%\FabricDesktop\policy.json.</string>
+      <string id="allow_tenant_admin_writes">Allow tenant admin writes</string>
+      <string id="allow_tenant_admin_writes_Help">False stops the app making changes for the whole organization with Fabric's admin API, such as creating a domain in Fabric. Reads still work. Policy file key: allow_tenant_admin_writes. Set here, it wins over the same key in %ProgramData%\FabricDesktop\policy.json.</string>
+      <string id="allowed_run_workspaces">Allowed run workspaces</string>
+      <string id="allowed_run_workspaces_Help">Workspace IDs the app may start Fabric jobs and Spark sessions in. Any other workspace is refused before anything is sent. Empty: any. Add one item per line. Policy file key: allowed_run_workspaces. Set here, it wins over the same key in %ProgramData%\FabricDesktop\policy.json.</string>
+      <string id="allowed_capacities">Allowed capacities</string>
+      <string id="allowed_capacities_Help">Capacity IDs those jobs may run on, checked against the workspace's capacity before a run starts. Empty: any. Add one item per line. Policy file key: allowed_capacities. Set here, it wins over the same key in %ProgramData%\FabricDesktop\policy.json.</string>
       <string id="sql_page_rows">Sql page rows</string>
       <string id="sql_page_rows_Help">Rows on each page of a SQL result. People can change it in Settings unless this policy sets it. Policy file key: sql_page_rows. Set here, it wins over the same key in %ProgramData%\FabricDesktop\policy.json.</string>
       <string id="sql_time_limit_minutes">Sql time limit minutes</string>
@@ -223,6 +229,8 @@
       <presentation id="kernel_memory_limit_gb"><decimalTextBox refId="kernel_memory_limit_gb" defaultValue="0">kernel_memory_limit_gb</decimalTextBox></presentation>
       <presentation id="kernel_max_sessions"><decimalTextBox refId="kernel_max_sessions" defaultValue="0">kernel_max_sessions</decimalTextBox></presentation>
       <presentation id="kernel_idle_minutes"><decimalTextBox refId="kernel_idle_minutes" defaultValue="0">kernel_idle_minutes</decimalTextBox></presentation>
+      <presentation id="allowed_run_workspaces"><listBox refId="allowed_run_workspaces">allowed_run_workspaces</listBox></presentation>
+      <presentation id="allowed_capacities"><listBox refId="allowed_capacities">allowed_capacities</listBox></presentation>
       <presentation id="sql_page_rows"><decimalTextBox refId="sql_page_rows" defaultValue="100">sql_page_rows</decimalTextBox></presentation>
       <presentation id="sql_time_limit_minutes"><decimalTextBox refId="sql_time_limit_minutes" defaultValue="0">sql_time_limit_minutes</decimalTextBox></presentation>
       <presentation id="sql_memory_limit_percent"><decimalTextBox refId="sql_memory_limit_percent" defaultValue="10">sql_memory_limit_percent</decimalTextBox></presentation>

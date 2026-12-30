@@ -164,6 +164,7 @@ const PREVIEW_FEATURES = {
   ucVolumes: "Unity Catalog volumes on this PC",
   ucCatalog: "Unity Catalog in Workspaces",
   dbxCompute: "Databricks compute",
+  sfMonitor: "Snowflake tasks, dynamic tables and loads",
 };
 
 // False only when the organization's policy turns the listed features off: people can't hide them

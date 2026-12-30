@@ -51,6 +51,7 @@ _TEXT: dict[str, tuple[str, str]] = {
     "channel": ("signin", "Which release the app updates to: stable or preview."),
     "auto_update": ("signin", "False stops the app updating itself; IT then rolls out new builds."),
     "allowed_tenants": ("signin", "Microsoft Entra tenant IDs people may sign in to. Any other account is signed out again."),
+    "allowed_tenants_fail_closed": ("signin", "True refuses sign-in while the list of allowed tenants can't be read (the policy file, this Group Policy key or its allowed_tenants subkey). Off by default: people can still sign in then."),
     "sign_in_tenant": ("signin", "The organization sign-in goes to, as a tenant ID or a domain like northwind.com, for guest (B2B) accounts working in the company that invited them. Trusted only from an admin-only source."),
     "support_url": ("signin", "Where Report a problem goes: an https link or a mailto: address."),
     "engine_download_url": ("signin", "An https folder the app downloads its engine from instead of GitHub, with auto_update false. Read by the app itself; trusted only when the policy file is admin-only."),

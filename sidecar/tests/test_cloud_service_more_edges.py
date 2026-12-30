@@ -47,7 +47,7 @@ def test_a_publish_check_without_a_workspace_doesnt_know(svc, monkeypatch):
         raise ValueError("Pick a workspace")
 
     monkeypatch.setattr(svc, "_publish_workspace", nowhere)
-    assert svc.notebook_publish_check("nb", []) == {"changed": False, "known": False}
+    assert svc.notebook_publish_check("nb", []) == {"changed": False, "known": False, "preview": {"kind": "spark", "cells": [], "local_module": []}}
 
 
 def test_a_linked_item_that_cant_be_looked_up_stops_the_publish(svc, monkeypatch):

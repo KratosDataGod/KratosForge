@@ -1140,6 +1140,7 @@ function renderCreate() {
       btn("New lakehouse", "lakehouse", () => newLakehouse(), "tool hero-outline")] }) : null;
   setView(h("div", { class: hero ? "page living-head" : "page" },
     hero || h("h1", {}, "Create"), pageIntro("Items you create here run on this PC and store their data in OneLake. ", learnMore("create")),
+    typeof nativeNewMenu === "function" ? nativeNewMenu() : null,
     h("h2", {}, "Data engineering"),
     h("div", { class: "tiles" },
       tile("notebook", "Notebook", "Explore, transform and write Delta tables with Python", newNotebook),
@@ -2646,7 +2647,7 @@ async function publishNotebook() {
   if (!(await ensureSignedIn())) return;
   if (!nb.workspace?.workspace_id && !(await chooseNotebookWorkspace(nb, "Publish"))) return;
   const ws = nb.workspace.workspace_name;
-  const gate = await nbFabricChangeGate(nb);  // someone changed it in Fabric: they decide first
+  const gate = await nbFabricChangeGate(nb, { publish: true });  // what Fabric will get; changed in Fabric: they decide first
   if (!gate) return;
   toast(`Publishing ${nb.name} to ${ws}...`);
   let failed = false;

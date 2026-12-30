@@ -528,6 +528,12 @@ class Service(NotebookBatchMixin, TrustMixin, AccessCacheMixin, LocalWritesMixin
         from . import skins
         return skins.listing()
 
+    def native_commands_list(self) -> dict[str, Any]:
+        """Each platform's own commands and where KratosForge stands on each (native_commands.py): what the
+        platform skins' menus draw. Reads a file shipped with the app; changes nothing."""
+        from . import native_commands
+        return native_commands.listing()
+
     def parity_matrix(self) -> dict[str, Any]:
         """Settings > Platform parity (Preview, PAR-004): every area's five levels and its plan, straight
         from parity.py in this build. Reading it changes nothing and calls no platform."""

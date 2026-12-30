@@ -213,12 +213,15 @@ def test_a_plain_path_is_absolute_text_icacls_cant_read_as_an_option(monkeypatch
 def test_granted_count_counts_plain_paths_that_are_there(monkeypatch, tmp_path):
     monkeypatch.setattr(own_module(monkeypatch, ac, "os.path"), "isabs", ntpath.isabs)
     monkeypatch.chdir(tmp_path)
-    Path("C:\\here").write_text("", encoding="utf-8")   # a file of that name, here
+    # Elsewhere "C:\\here" is a file of that name in this folder; on Windows it would be the drive's root,
+    # which an account that isn't an administrator can't write, so the file is made in tmp_path instead.
+    here = str(tmp_path / "here") if os.name == "nt" else "C:\\here"
+    Path(here).write_text("", encoding="utf-8")
     record = tmp_path / "academy" / ac.GRANTS_FILE
     record.parent.mkdir()
-    record.write_text(json.dumps({"paths": ["C:\\here", "C:\\here", "C:\\gone", "rel"]}), encoding="utf-8")
+    record.write_text(json.dumps({"paths": [here, here, "C:\\gone", "rel"]}), encoding="utf-8")
     assert ac.granted_count(tmp_path) == 1
-    record.write_text(json.dumps(["C:\\here"]), encoding="utf-8")
+    record.write_text(json.dumps([here]), encoding="utf-8")
     assert ac.granted_count(tmp_path) == 0
 
 

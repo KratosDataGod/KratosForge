@@ -653,7 +653,6 @@ def _restricted(key: str, policy: dict[str, Any], error: str | None) -> bool:
             or (key == KEEP_IN_FABRIC and not keep_in_fabric_list_ok(v)))
 
 
-
 def keep_in_fabric_list_ok(value: Any) -> bool:
     """keep_in_fabric_workspaces holds only workspace ids (GUIDs) and "*". A name is refused: OneLake
     takes a workspace's name in an address too, so a list of names couldn't be matched safely."""

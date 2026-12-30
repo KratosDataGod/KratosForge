@@ -23,6 +23,7 @@ def policy(tmp_path, monkeypatch):
     path = app_settings.policy_path()
     path.parent.mkdir(parents=True)
     kif._LAST.clear()
+    monkeypatch.setattr(kif, "_LOG", None)  # a Service built by an earlier test in this worker set it
 
     def set_(value, raw: str | None = None) -> None:
         path.write_text(raw if raw is not None else json.dumps({kif.KEY: value}), encoding="utf-8")

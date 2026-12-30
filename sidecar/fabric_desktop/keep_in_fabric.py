@@ -21,12 +21,17 @@ in Fabric (app_settings.RESTRICTED), and the message says the setting couldn't b
 
 from __future__ import annotations
 
+import logging
 import re
 import threading
 import time
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
+
+from .redact import describe
+
+_log = logging.getLogger(__name__)
 
 KEY = "keep_in_fabric_workspaces"
 EVERY = "*"
@@ -200,5 +205,5 @@ def _audit(refused: KeptInFabric) -> None:
         log.record("keep_in_fabric_refused", "refused", 0.0,
                    {"workspace_id": refused.workspace_id[:64], "purpose": refused.purpose[:80],
                     "unreadable": refused.unreadable})
-    except Exception:  # noqa: BLE001 - the refusal stands whether or not the line is written
-        pass
+    except Exception as exc:  # noqa: BLE001 - the refusal stands whether or not the line is written
+        _log.warning("Couldn't record a Keep in Fabric refusal in the audit trail: %s", describe(exc))

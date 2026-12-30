@@ -37,6 +37,8 @@ def _typeof(session, value, dialect):
     ("-(dt - dt)", "interval day"),
     ("dt - dt + INTERVAL '1' DAY", "interval day"),
     ("ts - ts", "interval day to second"),
+    ("ts - dt", "interval day to second"),  # a timestamp and a date: Spark 3.5.3 gives day to second
+    ("dt - ts", "interval day to second"),
     ("INTERVAL '1' DAY", "interval day"),
     ("INTERVAL 3 DAYS", "interval day"),
     ("INTERVAL '1' MONTH", "interval month"),

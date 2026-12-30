@@ -515,8 +515,8 @@ Reached only by the app window, over the engine's own pipe. "What it changes" an
 | `platform_scan_endorsement` | `sidecar/fabric_desktop/central/trust_service.py:69` | platform: record_endorsements; Fabric or OneLake | platform's check per operation; Fabric's own rights; PermissionError; confirm or approve argument; platform admin (in app) |
 | `platform_setup` | `sidecar/fabric_desktop/central/service.py:280` | platform: register_project; Fabric or OneLake | platform's check per operation; Fabric's own rights; PermissionError; confirm or approve argument; organization policy |
 | `platform_share_keys` | `sidecar/fabric_desktop/central/service.py:174` | platform: add_admin, claim_admin, close_keys, stage_keys | platform's check per operation; PermissionError; confirm or approve argument; organization policy |
-| `platform_sql_preview` | `sidecar/fabric_desktop/platform_sql_service.py:174` | Databricks, Snowflake or a Git remote | that service's own rights; confirm or approve argument |
-| `platform_sql_start` | `sidecar/fabric_desktop/platform_sql_service.py:165` | Databricks, Snowflake or a Git remote | that service's own rights; confirm or approve argument |
+| `platform_sql_preview` | `sidecar/fabric_desktop/platform_sql_service.py:176` | Databricks, Snowflake or a Git remote | that service's own rights; confirm or approve argument |
+| `platform_sql_start` | `sidecar/fabric_desktop/platform_sql_service.py:167` | Databricks, Snowflake or a Git remote | that service's own rights; confirm or approve argument |
 | `platform_switch_landing_reads` | `sidecar/fabric_desktop/central/service.py:740` | platform: switch_landing_reads | platform's check per operation |
 | `platform_withdraw` | `sidecar/fabric_desktop/central/requests_service.py:242` | this PC | the signed-in Windows user's own files |
 | `profile_avatar_remove` | `sidecar/fabric_desktop/progress_service.py:293` | this PC | the signed-in Windows user's own files |

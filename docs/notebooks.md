@@ -8,17 +8,18 @@ Notebooks in KratosForge look and work like Fabric's, but every cell runs in a P
 2. **Add data items** in the ribbon opens a OneLake catalog of every lakehouse you can reach. Select one to see its tables and files on the right, then **Attach** (or double-click it). The attached lakehouse shows in the **Explorer** on the left. **New lakehouse** at the bottom creates one and attaches it. A cell that reads or writes a table before one is attached stops with **This cell reads or writes a table, and no lakehouse is attached**, and its own **Add data items** button. Code that doesn't touch tables runs without one. The left side filters by Favorites, Endorsed or one workspace, as on the [OneLake catalog](user-guide.md#catalog): Favorites are the stars you click in the list, saved on this PC, and Endorsed is greyed out. A running cell keeps the lakehouse it started with: starting a cell from another notebook, or an external tool's run against another lakehouse, waits or is refused until it finishes.
 3. In the Explorer, click a table to insert code that loads it, or a file to insert code that reads it.
 4. Run the cell with **Shift+Enter**. Output shows below it.
-5. Write a result back:
+5. Make a small table and write it to the lakehouse. The cell makes its own rows, so it works in a new, empty lakehouse, and the same code runs in a Fabric notebook:
 
    <!-- example: illustrative -->
    ```python
-   import polars as pl
-   from fabric_desktop import lakehouse
+   from pyspark.sql import functions as F
 
-   sales = lakehouse.read_csv("Files/raw/sales.csv")          # from the attached lakehouse
-   by_region = sales.group_by("region").agg(pl.col("amount").sum())
-   lakehouse.write_table(by_region, "dbo.sales_by_region")     # a Delta table in OneLake
+   sales = spark.createDataFrame([("EU", 120.0), ("US", 80.0), ("EU", 40.0)], ["region", "amount"])
+   by_region = sales.groupBy("region").agg(F.sum("amount").alias("amount"))
+   by_region.write.mode("overwrite").saveAsTable("dbo.sales_by_region")   # a Delta table in OneLake
    ```
+
+   To read your own data instead, click a table or file in the Explorer (step 3) and use the code it inserts.
 
 6. The notebook saves itself a second or two after each change. **Ctrl+S** saves right away. Rename it by clicking its name in the breadcrumb at the top.
 

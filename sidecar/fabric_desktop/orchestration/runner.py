@@ -234,7 +234,9 @@ class PipelineRun:
         problems = [_problem(d.code, d.message, d.activity, d.path) for d in validate(self.imp) if d.severity == "error"]
         problems += self._parameters()
         names = {a.name for a in self.pipeline.all_activities()}
-        for name in self.mocks:
+        # A child run gets the whole run's mocks (they name activities across the run), so one naming the
+        # parent's activity isn't a mistake there: only the top-level run says a mock names nothing (WR-1291).
+        for name in self.mocks if self.depth == 0 else ():
             if name not in names:
                 problems.append(_problem("unknown_mock", f"There is no activity {name!r} to mock."))
         ctx = CheckContext(self.pipeline.parameters, self.pipeline.variables)

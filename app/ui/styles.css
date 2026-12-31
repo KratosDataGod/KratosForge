@@ -1704,6 +1704,16 @@ input.days { width: 64px; min-height: 28px; padding: 0 6px; border: 1px solid va
 .palette-item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 34px; padding: 0 10px; border: 0; border-radius: var(--r-md); background: transparent; text-align: left; cursor: pointer; }
 .palette-item.on { background: var(--accent-soft); color: var(--accent-dark); }
 .palette-empty { padding: 16px 10px; color: var(--muted); }
+.palette-scopes { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 14px; border-bottom: 1px solid var(--border); }
+.palette-row { display: flex; align-items: center; gap: 4px; }
+.palette-row .palette-item { flex: 1; min-width: 0; }
+.palette-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.palette-detail { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
+.palette-item.on .palette-detail { color: inherit; }
+.palette-platform { margin: 0 0 0 auto; }
+.palette-alt { flex: none; white-space: nowrap; }
+.palette-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 14px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+.palette-read { white-space: nowrap; }
 
 /* Settings */
 .page.settings > * { max-width: 796px; }
@@ -3262,6 +3272,8 @@ html[data-motion-level="0"] .mo-ghost { display: none; }
   border: 1px solid var(--border); border-radius: var(--r-md); }
 .wh-mon-head, .wh-mon-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .wh-mon-head .spacer { flex: 1; }
+.wh-mon-views { display: flex; gap: 6px; flex-wrap: wrap; }
+.wh-run-q { display: block; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wh-mon-on { margin: 0; padding: 8px 12px; border-radius: var(--r-sm); background: var(--ok-soft); color: var(--ok-ink-2); font-size: 13px; }
 .wh-mon-off { display: flex; flex-direction: column; gap: 6px; max-width: 640px; font-size: 13px; }
 .wh-mon-off p { margin: 0; }
@@ -4794,6 +4806,12 @@ html[data-motion="on"] .tree-ach.earned .tree-ach-badge { filter: drop-shadow(0 
 .assess-share-would { background: var(--surface-2); border: 1px solid var(--border-soft); border-radius: 6px; padding: 10px 12px; margin: 0; }
 /* Share with your team on the Best practices card (meta.js bpaShare); its line and dialog reuse assess-share-*. */
 .bpa-share-acts { display: inline-flex; gap: 8px; align-items: center; }
+.sem-share-line:empty { display: none; }
+.sem-share-line { margin-top: 8px; }
+.sem-rule-tiles { grid-template-columns: repeat(3, 1fr); margin-bottom: 10px; }
+@media (max-width: 600px) { .sem-rule-tiles { grid-template-columns: 1fr; } }
+.sem-choose input[type=search] { width: 100%; min-height: 32px; padding: 0 8px; margin-bottom: 6px; border: 1px solid var(--border-input); border-radius: var(--r-sm); background: var(--surface); color: inherit; }
+.sem-pick { max-height: 260px; overflow: auto; border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px; display: grid; gap: 4px; }
 .bpa-share-line:empty { display: none; }
 .bpa-share-line { margin: 8px 0; }
 /* App Studio > Fabric App (WR-775) */

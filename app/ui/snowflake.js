@@ -12,7 +12,7 @@
 const sfState = {
   conns: null, connection: "", who: "", filter: "", filterTyped: null,
   // Workspaces > Snowflake: the tree, keyed by "db" and "db/schema", and the object on the right.
-  open: {}, lists: {}, pick: null, detail: null, notice: null,
+  open: {}, lists: {}, pick: null, detail: null, notice: null, reveal: null,
   history: { hours: 24, read: null, error: "", reading: false, query: null },
   credits: { read: null, error: "", reading: false },
   // Workspaces > Snowflake > Compute: the warehouses SHOW WAREHOUSES listed, and the one opened.
@@ -99,6 +99,23 @@ async function renderSnowflakeObjects() {
   if (!conns.length) { body.replaceChildren(sfNoConnection()); return; }
   sfObjectsDraw(body);
   if (!sfState.lists[""]) sfLoad(body, "", { kind: "databases" });
+  sfRevealPick(body);
+}
+
+// A table or view Find (Ctrl+K) opened (find-lists.js): its database and schema are open, their lists are read
+// if they aren't yet, and it's picked, as a click on it in the tree would.
+function sfRevealPick(body) {
+  const r = sfState.reveal;
+  sfState.reveal = null;
+  if (!r || !sfState.connection) return;
+  const key = `${r.database}/${r.schema}`;
+  Object.assign(sfState.open, { [r.database]: true, [key]: true });
+  if (!sfState.lists[r.database]) sfLoad(body, r.database, { kind: "schemas", database: r.database });
+  if (!sfState.lists[`${key}/tables`]) {
+    sfLoad(body, `${key}/tables`, { kind: "tables", database: r.database, schema: r.schema });
+    sfLoad(body, `${key}/views`, { kind: "views", database: r.database, schema: r.schema });
+  }
+  sfOpenObject(body, { database: r.database, schema: r.schema, name: r.name, view: !!r.view });
 }
 
 function sfRole() {
@@ -146,6 +163,12 @@ async function sfLoad(body, key, params, more = false) {
     .catch((err) => ({ ok: false, error: friendlyError(err).text, items: [] }));
   if (who !== sfState.who) return;
   sfState.lists[key] = out.ok ? { items: [...(more ? was?.items || [] : []), ...out.items], next: out.next } : { items: [], error: out.error };
+  // Find (Ctrl+K) finds the tables and views read here, every page of them (find-lists.js, PB-149).
+  if (out.ok && (params.kind === "tables" || params.kind === "views")) {
+    const c = (sfState.conns || []).find((x) => x.key === conn);
+    findRecord("snowflake", { key: conn, name: c?.name || conn, role: c?.role || "" }, who,
+      { kind: params.kind, database: params.database, schema: params.schema, prefix }, sfState.lists[key].items);
+  }
   if (!out.ok && params.kind === "schemas") sfState.notice = { key, text: out.error };
   sfObjectsDraw(body);
 }

@@ -47,7 +47,10 @@
               "competency": "Choose workspace roles that give each person the least access their work needs.",
               "fabric_required": true,
               "best_local": "simulated",
-              "exercises": [],
+              "exercises": [
+                "E01",
+                "E02"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -70,7 +73,10 @@
               "competency": "Share and permission individual items without widening workspace access.",
               "fabric_required": true,
               "best_local": "simulated",
-              "exercises": [],
+              "exercises": [
+                "E03",
+                "E04"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -94,7 +100,10 @@
               "fabric_required": true,
               "best_local": "simulated",
               "exercises": [
-                "E10"
+                "E08",
+                "E09",
+                "E10",
+                "E11"
               ],
               "capstones": [],
               "lessons": [],
@@ -118,7 +127,9 @@
               "competency": "Label items so their protection follows the data.",
               "fabric_required": true,
               "best_local": "simulated",
-              "exercises": [],
+              "exercises": [
+                "E12"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -140,7 +151,9 @@
               "competency": "Promote or certify items so people find trusted content.",
               "fabric_required": true,
               "best_local": "simulated",
-              "exercises": [],
+              "exercises": [
+                "E13"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -168,7 +181,10 @@
               "competency": "Connect a workspace to Git and work in branches with commits and updates.",
               "fabric_required": true,
               "best_local": "local_verified",
-              "exercises": [],
+              "exercises": [
+                "E14",
+                "E15"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -190,7 +206,9 @@
               "competency": "Save, read and change a Power BI project as source-controlled files.",
               "fabric_required": false,
               "best_local": "local_verified",
-              "exercises": [],
+              "exercises": [
+                "E18"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -207,7 +225,10 @@
               "competency": "Promote content through development, test and production stages with the right rules.",
               "fabric_required": true,
               "best_local": "simulated",
-              "exercises": [],
+              "exercises": [
+                "E19",
+                "E20"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -230,7 +251,8 @@
               "fabric_required": false,
               "best_local": "simulated",
               "exercises": [
-                "E21"
+                "E21",
+                "E22"
               ],
               "capstones": [],
               "lessons": [],
@@ -249,7 +271,10 @@
               "competency": "Deploy and manage a semantic model through the XMLA endpoint with external tools.",
               "fabric_required": true,
               "best_local": "knowledge_only",
-              "exercises": [],
+              "exercises": [
+                "E23",
+                "E24"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -268,7 +293,9 @@
               "competency": "Build templates, data source files and shared models others can reuse.",
               "fabric_required": false,
               "best_local": "local_verified",
-              "exercises": [],
+              "exercises": [
+                "E27"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -303,7 +330,9 @@
               "fabric_required": false,
               "best_local": "simulated",
               "exercises": [
-                "E29"
+                "E28",
+                "E29",
+                "E30"
               ],
               "capstones": [],
               "lessons": [],
@@ -322,7 +351,10 @@
               "competency": "Find existing data before copying or rebuilding it.",
               "fabric_required": true,
               "best_local": "knowledge_only",
-              "exercises": [],
+              "exercises": [
+                "E31",
+                "E32"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -343,6 +375,7 @@
               "fabric_required": false,
               "best_local": "local_verified",
               "exercises": [
+                "E33",
                 "E34",
                 "E35"
               ],
@@ -366,7 +399,9 @@
               "competency": "Pick lakehouse, warehouse, eventhouse or semantic model for the workload.",
               "fabric_required": false,
               "best_local": "knowledge_only",
-              "exercises": [],
+              "exercises": [
+                "E36"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -387,6 +422,7 @@
               "fabric_required": true,
               "best_local": "simulated",
               "exercises": [
+                "E37",
                 "E38"
               ],
               "capstones": [],
@@ -631,6 +667,7 @@
               "fabric_required": true,
               "best_local": "knowledge_only",
               "exercises": [
+                "E68",
                 "E69"
               ],
               "capstones": [],

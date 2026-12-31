@@ -13,6 +13,7 @@ import duckdb
 import pytest
 
 from fabric_desktop import snowflake_sql as sf, snowflake_udf
+from tests.cpu_time import gc_paused
 
 SETUP = """CREATE OR REPLACE TABLE orders (id INT, cust STRING, amt NUMBER(10,2), payload VARIANT);
 INSERT INTO orders SELECT 1, 'a', 10.50, PARSE_JSON('{"ship":{"city":"Austin","zip":"78701"},"tags":["new","vip"]}');
@@ -109,9 +110,10 @@ def test_each_level_of_nesting_adds_about_the_same(template: str) -> None:
     # a pair of levels adds the same, as TO_VARCHAR of TO_VARCHAR is read once at every other level
     steps = [b - a for a, b in zip(sizes, sizes[2:], strict=False)]
     assert max(steps) <= 1.2 * min(steps) + 40, sizes
-    started = time.thread_time()
-    sf.translate(_nested(template, 24))
-    assert time.thread_time() - started < 10
+    with gc_paused():
+        started = time.thread_time()
+        sf.translate(_nested(template, 24))
+        assert time.thread_time() - started < 10
 
 
 # Review of #4047: DuckDB 1.5.6's TO_JSON wrote a VARIANT number or boolean in a list as a JSON string

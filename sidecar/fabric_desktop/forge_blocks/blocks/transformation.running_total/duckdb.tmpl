@@ -1,0 +1,23 @@
+import duckdb
+
+source = duckdb.sql({% pystr %}SELECT * FROM {{source|sql_ident}}{% endpystr %})
+existing = source.columns
+total_column = {{total_column|py}}
+if not total_column:
+    raise ValueError("The total column needs a name.")
+if total_column in existing:
+    raise ValueError(f"There's already a column {total_column!r}; pick another name for the total.")
+value_column = {{value_column|py}}
+value_type = str(dict(zip(source.columns, source.types))[value_column])
+NUMBERS = {"TINYINT", "SMALLINT", "INTEGER", "BIGINT", "HUGEINT", "UTINYINT", "USMALLINT", "UINTEGER", "UBIGINT", "FLOAT", "DOUBLE"}
+if value_type not in NUMBERS and not value_type.startswith("DECIMAL"):
+    raise TypeError(f"Column {value_column!r} is {value_type}, which isn't a number.")
+
+# The default window frame (RANGE ... CURRENT ROW) gives rows that tie on the order the same total.
+{{output_name|py_ident}} = duckdb.sql({% pystr %}
+    SELECT *,
+        CASE WHEN {{order_column|sql_ident}} IS NOT NULL THEN
+            sum({{value_column|sql_ident}}) OVER ({% if partition_by %}PARTITION BY {% for c in partition_by sep ", " %}{{c|sql_ident}}{% endfor %} {% endif %}ORDER BY {{order_column|sql_ident}} ASC NULLS LAST)
+        END AS {{total_column|sql_ident}}
+    FROM source
+{% endpystr %})

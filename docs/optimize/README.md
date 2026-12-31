@@ -36,7 +36,7 @@ With more than one lakehouse (OPT-007), Settings > Optimize lakehouses also has:
 
 - **Check all.** Reads each lakehouse this PC is connected to and shows the result on its line: **Checked** (every table found), **Older schema**, **Setup unfinished**, **Read only** (a newer schema than this app), **Can't use** (tables named fdopt_ that aren't Optimize's), **No access**, or **Couldn't check** with the error. It writes nothing to any lakehouse. Reading proves read access only, so "Can read and write" means the last Connect or Check on this PC proved writing.
 - **Upgrade…** on a lakehouse on an older schema (or one whose setup didn't finish). It asks first and lists exactly what it adds: new tables, new columns on existing tables, and a row in fdopt_schema_version and fdopt_audit. It never removes or changes data, and installations on an older version keep reading the lakehouse. If the lakehouse changed between the dialog and the click, the engine refuses and you look again. Upgrading doesn't switch the active lakehouse.
-- **Rows waiting to send** on each line (the offline outbox below), with the last error, and **Discard…** to drop them. Discard is a danger confirm. It removes only the rows you were shown from this PC; rows queued after you looked stay, and nothing already in the lakehouse changes.
+- **Rows waiting to send** on each line (the offline outbox below), with the last error, and **Discard…** to drop them. Discard is a danger confirm. It removes from this PC only the rows you were shown. Rows queued after you looked stay, and nothing already in the lakehouse changes.
 
 ## Permissions
 

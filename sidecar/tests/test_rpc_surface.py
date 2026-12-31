@@ -114,7 +114,7 @@ REMOVED = ("export_sql_csv", "integrations_approvals", "all_shortcuts", "git_pat
            # Slice 4 (#1049): only the MCP tools, the local HTTP API, the CLI and the headless agent
            # used these, and they call the Service methods in-process (integrations/services.py,
            # cli.py, agent.py), never by RPC name.
-           "placement_advice", "notebook_environment", "pipeline_activity_registry", "pipeline_inspect",
+           "notebook_environment", "pipeline_activity_registry", "pipeline_inspect",
            "pipeline_validate", "receipt_export", "receipts_list", "run_sql", "preview_job", "run_job",
            "environment_fabric_drift",
            # Slice 5 (#1087, QA-017): nothing called these, in-process or by RPC name. The Service

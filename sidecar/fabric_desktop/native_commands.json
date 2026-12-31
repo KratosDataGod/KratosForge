@@ -954,7 +954,7 @@
    "surface": "notebook",
    "menu": [
     "Home",
-    "Publish to OneLake"
+    "Publish to Fabric"
    ],
    "order": 10,
    "native": null,

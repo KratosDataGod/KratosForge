@@ -330,7 +330,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .tool.primary:hover:not(:disabled) { background: var(--accent-dark); }
 /* A primary button that can't be pressed looks like it: no accent, muted text, no hover. */
 .tool.primary:disabled { background: var(--border); border-color: var(--border); color: var(--muted); }
-/* A button with a chevron for its options (Publish to OneLake). */
+/* A button with a chevron for its options (Publish to Fabric). */
 .split { display: inline-flex; gap: 1px; }
 .split > .tool:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .split > .split-more { border-top-left-radius: 0; border-bottom-left-radius: 0; padding-left: 6px; padding-right: 6px; }
@@ -4960,6 +4960,13 @@ html[data-motion="on"] .tree-ach.earned .tree-ach-badge { filter: drop-shadow(0 
 .dialog-actions:has(.nbp-unavail) { flex-wrap: wrap; justify-content: flex-start; }
 .dialog:has(.nbp-form) { max-width: 760px; }
 .nbp-form { overflow: auto; min-height: 0; }
+
+/* Where-to-run advice beside Runs on (prove.js, OPT-013): a chip, never a warning. */
+.placement-chip { gap: 4px; }
+.placement-chip.ok { color: var(--success, var(--ok-2)); }
+.placement-advice .placement-reason { margin: 6px 0; padding-top: 6px; border-top: 1px solid var(--border); }
+.placement-advice .link-btn { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
+
 
 /* Native menus (native.js, Preview): a platform's own New menu on Create. Greyed items stay focusable. */
 .native-menu { margin: 8px 0 20px; }

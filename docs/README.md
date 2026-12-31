@@ -182,6 +182,7 @@ KratosForge is new, and it's honest about what has been proven.
 | Native menus for the platform skins | Create, under the Fabric, Databricks or Snowflake skin: that platform's own New menu, with what KratosForge has and hasn't ([native-commands.md](native-commands.md#native-menus)) |
 | Schedules | Notebook ribbon, Data mesh, Monitor (on this PC and in Fabric) |
 | Side by side | Notebook ribbon (this PC and Fabric, and the TPC-H benchmark) |
+| Where-to-run advice | Notebook ribbon: the advice chip beside Runs on, with its evidence ([finops/cost-evidence.md](finops/cost-evidence.md)) |
 | Prove this notebook | Notebook ribbon (isolated runs on this PC and in Fabric, verification, receipts) |
 | Validate notebook | Notebook ribbon |
 | Notebook runs | Notebook ribbon > Schedule > Recent runs, or the Run tab ([notebooks.md](notebooks.md#recent-runs-preview)) |
@@ -279,6 +280,7 @@ KratosForge is new, and it's honest about what has been proven.
 | Databricks jobs in Workspaces | Workspaces > Databricks > Jobs: validate a job spec, create it paused and start a run, each confirmed ([engines.md](engines.md#databricks-job-authoring-preview)) |
 | Tables and items on every platform in Find (Ctrl+K) | Find (Ctrl+K): tables and items from the OneLake catalog, Unity Catalog and Snowflake lists this PC has read ([user-guide.md](user-guide.md#tables-and-items-on-every-platform-in-find-preview)) |
 | Databricks compute | Workspaces > Databricks > Compute: clusters and SQL warehouses, read only ([engines.md](engines.md#databricks-compute-preview)) |
+| Snowflake tasks, dynamic tables and loads | Monitor > Snowflake: Tasks, Dynamic tables and Loads beside Queries, read only ([engines.md](engines.md#snowflake-tasks-dynamic-tables-and-loads)) |
 | Deploy preview | Source control > Deploy: what deploying a repository folder to a linked workspace would do, read only ([source-control.md](source-control.md#deploy-preview)) |
 | Unity Catalog volumes on this PC | Workspaces > Databricks > Volumes on this PC ([engines.md](engines.md#unity-catalog-volumes-on-this-pc-preview)) |
 | VS Code pairing | Settings > Integrations > VS Code ([vscode.md](vscode.md); always shown, so a pairing that is on can always be turned off) |

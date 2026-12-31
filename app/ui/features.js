@@ -63,6 +63,7 @@ const PREVIEW_FEATURES = {
   fabricRun: "Run in Fabric",
   schedules: "Schedules",
   sideBySide: "Side by side",
+  placementAdvice: "Where-to-run advice",
   prove: "Prove this notebook",
   validate: "Validate notebook",
   notebookRuns: "Notebook runs",
@@ -166,6 +167,7 @@ const PREVIEW_FEATURES = {
   ucCatalog: "Unity Catalog in Workspaces",
   dbxCompute: "Databricks compute",
   dbxJobs: "Databricks jobs in Workspaces",
+  sfMonitor: "Snowflake tasks, dynamic tables and loads",
   findPlatforms: "Tables and items on every platform in Find (Ctrl+K)",
   deployPreview: "Deploy preview",
 };

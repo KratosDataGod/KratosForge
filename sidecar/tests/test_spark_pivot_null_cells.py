@@ -100,3 +100,20 @@ def test_collect_list_and_collect_set_alone(spark, F):
     assert [tuple(r) for r in got.collect()] == [(1, [], [2], [3]), (2, [5], [4], [])]
     sets = df.groupBy("g").pivot("k", ["a", "b"]).agg(F.collect_set("v")).orderBy("g")
     assert [tuple(r) for r in sets.collect()] == [(1, [2], [3]), (2, [4], [])]
+
+
+def test_an_aggregates_own_filter_is_kept(spark, F):
+    # collect_list leaves out a NULL v (its own FILTER) and takes the pivot value's FILTER too; Spark 3.5.3, 4.0.1
+    df = spark.createDataFrame([(1, "a", 2), (1, "b", 3), (2, "a", 4), (2, None, 5), (2, "a", None)],
+                               "g int, k string, v int")
+    got = df.groupBy("g").pivot("k").agg(F.collect_list("v")).orderBy("g")
+    assert [tuple(r) for r in got.collect()] == [(1, [], [2], [3]), (2, [5], [4], [])]
+
+
+def test_an_expression_of_a_filtered_and_a_bare_aggregate(spark, F):
+    # each aggregate inside the expression is over the pivot value's rows, the bare count(v) too; Spark 3.5.3, 4.0.1
+    df = spark.createDataFrame([(1, "a", 2), (1, "b", 3), (2, "a", 4), (2, None, 5), (2, "a", None)],
+                               "g int, k string, v int")
+    got = df.groupBy("g").pivot("k").agg(F.size(F.collect_list("v")) + F.count("v")).orderBy("g")
+    assert got.columns == ["g", "null", "a", "b"]
+    assert [tuple(r) for r in got.collect()] == [(1, None, 2, 2), (2, 2, 2, None)]

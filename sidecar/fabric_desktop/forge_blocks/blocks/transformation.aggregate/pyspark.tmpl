@@ -1,0 +1,29 @@
+from pyspark.sql import functions as F
+
+group_by = {{group_by|py}}
+measures = {{measures|py}}
+functions = [f for f, on in [("count", {{count|py}}), ("sum", {{sum|py}}), ("mean", {{mean|py}}), ("min", {{min|py}}), ("max", {{max|py}})] if on]
+if not functions:
+    raise ValueError("Choose at least one of count, sum, average, minimum and maximum.")
+both = sorted(set(group_by) & set(measures))
+if both:
+    raise ValueError(f"These columns are both grouped and measured: {both}")
+outputs = ["rows"] + [f"{c}_{f}" for c in measures for f in functions]
+clash = sorted(set(outputs) & set(group_by))
+if clash:
+    raise ValueError(f"These summary names are already group columns: {clash}")
+column_types = dict({{source|py_ident}}.dtypes)
+NUMBERS = {"tinyint", "smallint", "int", "bigint", "float", "double"}
+for name in measures:
+    if ("sum" in functions or "mean" in functions) and column_types[name] not in NUMBERS and not column_types[name].startswith("decimal"):
+        raise TypeError(f"Column {name!r} is {column_types[name]}, which isn't a number, so it can't be summed or averaged.")
+
+
+def col(name):
+    """A column by its exact name, even with dots or spaces in it."""
+    return F.col("`" + name.replace("`", "``") + "`")
+
+
+SUMMARY = {"count": F.count, "sum": F.sum, "mean": F.avg, "min": F.min, "max": F.max}
+{{output_name|py_ident}} = {{source|py_ident}}.groupBy(*[col(c) for c in group_by]).agg(
+    F.count(F.lit(1)).alias("rows"), *[SUMMARY[f](col(c)).alias(f"{c}_{f}") for c in measures for f in functions])

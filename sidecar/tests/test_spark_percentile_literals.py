@@ -7,6 +7,7 @@ import time
 import pytest
 
 from fabric_desktop import spark_compat
+from tests.cpu_time import gc_paused
 
 
 @pytest.fixture(autouse=True)
@@ -99,12 +100,14 @@ def test_long_text_is_read_in_linear_time(F):
     """A cast of a long expression isn't a constant; it is refused at once, not after quadratic backtracking (Security:
     50k spaces took 4 s through a (.*) regex)."""
     column = (F.lit(0.5).cast("double") + F.lit(" " * 50_000)).cast("real")
-    start = time.thread_time()
-    with pytest.raises(ValueError, match="percentage must be a number"):
-        F.percentile_approx("n", column)
-    assert time.thread_time() - start < 0.1
+    with gc_paused():
+        start = time.thread_time()
+        with pytest.raises(ValueError, match="percentage must be a number"):
+            F.percentile_approx("n", column)
+        assert time.thread_time() - start < 0.1
     long = "CAST(( " + " " * 50_000 + "x) AS DOUBLE)"
-    start = time.thread_time()
-    assert spark_compat._peel_number_cast(long) is not None
-    assert spark_compat._percentage_value(_Text(long)) == long
-    assert time.thread_time() - start < 0.1
+    with gc_paused():
+        start = time.thread_time()
+        assert spark_compat._peel_number_cast(long) is not None
+        assert spark_compat._percentage_value(_Text(long)) == long
+        assert time.thread_time() - start < 0.1

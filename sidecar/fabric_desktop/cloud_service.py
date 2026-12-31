@@ -21,13 +21,13 @@ from typing import Any
 import polars as pl
 from deltalake.exceptions import DeltaError, TableNotFoundError
 
-from . import fabric_step, jsonfile, maintenance, maintenance_jobs, notebook_files, profiling, retrying, risk, semantic
+from . import fabric_step, jsonfile, keep_in_fabric, maintenance, maintenance_jobs, notebook_files, profiling, retrying, risk, semantic
 from .auth import FABRIC_SCOPES, STORAGE_SCOPES
 from .errors import NotSetUp
 from .fabric_api import MAINTENANCE_BUSY, FabricClient, FabricError, definition_text
 from .fabric_compute import BUNDLE_DIR, RESULTS_DIR, RUNNER, bundle_files, bundle_hash, run_parameters, runner_ipynb
 from .leases import LeaseBusy
-from .fabric_run import TERMINAL, describe_schedule, fabric_ipynb, schedule_configuration, uses_local_module, uses_spark
+from .fabric_run import TERMINAL, describe_schedule, fabric_ipynb, publish_preview, schedule_configuration, uses_local_module, uses_spark
 from .meta.engine import Engine, RunResult, apply_clean
 from .meta.project import ENVIRONMENTS, GateError, validate
 from .meta import keys as keys_mod
@@ -351,14 +351,15 @@ class CloudMixin:
         """Before Publish or Run in Fabric: whether the Fabric item changed since this app last
         published it, what changed there and what changed here. Reads only."""
         lakehouse_ref = lakehouse_ref or location_ref
+        preview = {"preview": publish_preview(cells, lakehouse_ref)}  # what Fabric will get, for the Publish dialog
         try:
             ws = self._publish_workspace(name, lakehouse_ref, workspace)
         except ValueError:
-            return {"changed": False, "known": False}
+            return {"changed": False, "known": False} | preview
         schemas = (self._schemas_enabled(lakehouse_ref["workspace_id"], lakehouse_ref["lakehouse_id"])  # type: ignore[attr-defined]
                    if lakehouse_ref else True)
         change = self._fabric_change(name, ws["workspace_id"], fabric_ipynb(cells, lakehouse_ref, schemas))
-        return change | {"known": True} if change else {"changed": False, "known": False}
+        return (change | {"known": True} if change else {"changed": False, "known": False}) | preview
 
     def run_notebook_in_fabric(self, name: str, cells: list[dict[str, Any]], lakehouse_ref: dict[str, str] | None,
                                compute: str | None = None, workspace: dict[str, str] | None = None,
@@ -455,7 +456,7 @@ class CloudMixin:
                 schema, _, name = table.rpartition(".")
                 try:
                     uri = TableRef(run["workspace_id"], run["lakehouse_id"], schema or "dbo", name, flat=flat).uri
-                    options = storage_options(token)
+                    options = storage_options(token, uri, "read a table's log after a Fabric run")
                     loaded = maintenance.load(uri, options)  # its log, read once for health and the footers
                     if loaded is None:  # not written yet
                         out["tables"].append({"table": table, "v_ordered": None, "files": None, "last_optimize": None})
@@ -852,8 +853,12 @@ class CloudMixin:
             raise LookupError(f"This PC has no record of the Fabric run {request_id}. Monitor lists the runs this app started.")
         out: dict[str, Any] = {"status": run["status"], "message": run.get("message", ""), "results": None}
         if run["status"] in TERMINAL:
-            data = FileStore(lambda: self.auth.storage_token()).read_bytes(  # type: ignore[attr-defined]
-                run["workspace_id"], run["meta_lakehouse_id"], f"{RESULTS_DIR}/{request_id}.json")
+            try:
+                data = FileStore(lambda: self.auth.storage_token()).read_bytes(  # type: ignore[attr-defined]
+                    run["workspace_id"], run["meta_lakehouse_id"], f"{RESULTS_DIR}/{request_id}.json")
+            except keep_in_fabric.KeptInFabric as exc:  # the run happened; its results stay in Fabric
+                out["message"] = " ".join(filter(None, [out["message"], str(exc)]))
+                data = None
             if data:
                 out["results"] = json.loads(data)["results"]
                 self._remember_run_maintenance(run, out["results"])  # its Optimize after the run is this app's own

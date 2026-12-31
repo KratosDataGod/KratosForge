@@ -1,0 +1,88 @@
+{
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "stem": "What does Report return on the total row of Query 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "433.67"
+        },
+        {
+          "id": "b",
+          "text": "146.39"
+        },
+        {
+          "id": "c",
+          "text": "144.56"
+        },
+        {
+          "id": "d",
+          "text": "2,635"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "SUMX adds the three regions' averages: 150 + 117 + 166.67 = 433.67.",
+      "source": "https://learn.microsoft.com/dax/sumx-function-dax"
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "stem": "What does Avg order return on the total row of Query 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "144.56"
+        },
+        {
+          "id": "b",
+          "text": "433.67"
+        },
+        {
+          "id": "c",
+          "text": "150"
+        },
+        {
+          "id": "d",
+          "text": "146.39"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Total sales 2,635 / 18 orders.",
+      "source": "https://learn.microsoft.com/dax/divide-function-dax"
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "stem": "A colleague changes SUMX to AVERAGEX. What does the total show now?",
+      "options": [
+        {
+          "id": "a",
+          "text": "146.39"
+        },
+        {
+          "id": "b",
+          "text": "433.67"
+        },
+        {
+          "id": "c",
+          "text": "144.56"
+        },
+        {
+          "id": "d",
+          "text": "166.67"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "AVERAGEX takes the mean of the three regions' averages, 144.56. It's closer, but each region counts the same whatever its number of orders, so it still isn't 146.39.",
+      "source": "https://learn.microsoft.com/dax/averagex-function-dax"
+    }
+  ]
+}

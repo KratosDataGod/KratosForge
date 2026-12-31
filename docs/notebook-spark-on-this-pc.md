@@ -6,7 +6,7 @@ In a notebook on this PC, `spark` is DuckDB's PySpark-compatible API wired to th
 
 `spark.conf.set`, `get`, `unset`, `getAll` and `isModifiable` work, and so does `SparkSession.builder.config(...)`. Every key you set is kept and returned, so a notebook that sets Fabric settings still runs here:
 
-- **Applied on this PC:** `spark.sql.session.timeZone` (UTC unless you set it) and `spark.app.name`.
+- **Applied on this PC:** `spark.sql.session.timeZone` (UTC unless you set it), `spark.sql.sources.partitionOverwriteMode` and `spark.app.name`.
 - **Kept, take effect in Fabric:** everything else, such as `spark.sql.shuffle.partitions`, `spark.sql.parquet.vorder.default`, `spark.microsoft.delta.optimizeWrite.enabled`, `spark.sql.ansi.enabled` and executor or driver settings. Known keys return Fabric's defaults until you set them.
 
 `spark.conf.explain()` prints each setting and whether it applies here. `spark.conf.get` of a key that isn't set and has no default stops with a message, as in Spark; pass a default to avoid it.
@@ -73,6 +73,14 @@ inner column first with `withColumn`, then pass its name.
 PySpark: `from_json` takes the options its SQL function takes, and `from_csv` reads `sep` (or `delimiter`, one
 character) and mode `PERMISSIVE`. It stops on any other `from_csv` option by name, in SQL too. `schema_of_csv`
 stops, since this PC doesn't infer a CSV schema the way Spark does, so write the schema out for `from_csv`.
+
+The higher-order functions take a Python lambda, as in PySpark (WR-1053): `transform` (with the element's
+0-based position as an optional second argument), `filter`, `exists`, `forall`, `aggregate` and `reduce` (with
+an optional finish function), `zip_with`, `transform_keys`, `transform_values`, `map_filter`, `map_zip_with`, and
+`array_sort` with a comparator. The lambda is built from Column methods and `F` functions, and it can use other
+columns of the row. A struct field read in the lambda (`lambda r: r.price`) gives Spark's values, but its column
+name shows the field as `[price]`, where Spark writes `.price`. Give the column a name with `.alias(...)` if
+that matters.
 
 ## DataFrame methods
 

@@ -1,0 +1,22 @@
+from pyspark.sql import functions as F
+
+existing = {{source|py_ident}}.columns
+column = {{column|py}}
+flag_column = {{flag_column|py}}
+threshold = {{threshold|num}}
+if not flag_column:
+    raise ValueError("The flag column needs a name. Type one in Flag column name.")
+# Spark and DuckDB match column names without regard to case.
+if flag_column.lower() in {c.lower() for c in existing}:
+    raise ValueError(f"There's already a column named {flag_column!r}, since names here ignore case. Pick another name for the flag column.")
+kind = dict({{source|py_ident}}.dtypes)[column]
+if kind not in {"tinyint", "smallint", "int", "bigint", "float", "double"} and not kind.startswith("decimal"):
+    raise TypeError(f"Column {column!r} is {kind}, which isn't a number. Pick a number column, or convert it first.")
+value = F.col("`" + column.replace("`", "``") + "`").cast("double")
+rows, checked, mean, std = {{source|py_ident}}.agg(F.count(F.lit(1)), F.count(value), F.avg(value), F.stddev_samp(value)).first()
+spread = std if std is not None and std > 0 else None
+flag = (F.abs(value - F.lit(mean)) > F.lit(threshold * spread)) if spread else F.lit(False)
+{{output_name|py_ident}} = {{source|py_ident}}.withColumn(flag_column, F.when(value.isNotNull(), flag))
+outliers = {{output_name|py_ident}}.filter(F.col("`" + flag_column.replace("`", "``") + "`")).count()
+{{metrics_name|py_ident}} = {"rows": rows, "checked": checked, "outliers": outliers, "mean": mean, "std": std}
+print({{metrics_name|py_ident}})

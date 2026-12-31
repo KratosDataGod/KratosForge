@@ -4,7 +4,13 @@
 // in the rail; Learn's lessons and labs open from Practice and rank and profile picture stay in Profile.
 // Exercises use data generated here; nothing reads or writes OneLake or starts anything in Fabric.
 
-const academyPage = { tab: "home", pack: "dp-700", open: null, panel: "task", left: false, open2: {},
+// The chosen certification is kept on this PC, so the next start opens the same one (a pack no longer
+// offered falls back to the first in the catalog, academyData).
+const ACADEMY_PACK_KEY = "academy.pack";
+function academySavedPack() {
+  try { return localStorage.getItem(ACADEMY_PACK_KEY); } catch { return null; /* storage blocked: DP-700 */ }
+}
+const academyPage = { tab: "home", pack: academySavedPack() || "dp-700", open: null, panel: "task", left: false, open2: {},
   run: null, check: null, hint: null, busy: false, planned: null };
 const ACADEMY_TABS = [["home", "Home"], ["path", "Path"], ["practice", "Practice"], ["assessments", "Assessments"],
   ["readiness", "Readiness"], ["portfolio", "Portfolio"]];
@@ -31,8 +37,17 @@ function academyOpen(eid) {
 }
 
 async function academyData() {
-  const [cat, ready] = await Promise.all([rpc("academy_catalog"), rpc("academy_readiness", { pack_id: academyPage.pack })]);
-  return { cat, ready: academyReady(ready), pack: cat.packs.find((p) => p.pack.id === academyPage.pack) || cat.packs[0] };
+  const [cat, ready] = await Promise.all([rpc("academy_catalog"),
+    rpc("academy_readiness", { pack_id: academyPage.pack }).catch((err) => ({ failed: err }))]);
+  const pack = cat.packs.find((p) => p.pack.id === academyPage.pack);
+  if (pack && !ready?.failed) return { cat, ready: academyReady(ready), pack };
+  if (pack) throw ready.failed;   // the engine's own message
+  if (!cat.packs.length) throw new Error("Couldn't load your readiness for this certification");
+  // A saved certification this build no longer offers: open the first one and forget the old choice.
+  try { localStorage.removeItem(ACADEMY_PACK_KEY); } catch { /* nothing kept */ }
+  academyPage.pack = cat.packs.find((p) => p.pack.id === "dp-700")?.pack.id || cat.packs[0].pack.id;
+  return { cat, ready: academyReady(await rpc("academy_readiness", { pack_id: academyPage.pack })),
+    pack: cat.packs.find((p) => p.pack.id === academyPage.pack) };
 }
 
 // Readiness names its platform's keys platform_* once a pack can be on another platform (#1784); an
@@ -71,6 +86,8 @@ async function renderAcademy() {
     }))));
   // The Assessment Center (academy-assessments.js, its own PR) draws into the tab when it's there.
   if (academyPage.tab === "assessments") return typeof renderAssessments === "function" ? renderAssessments(body, academyPage.pack) : fill(body, academyAssessments());
+  // Home > Study plan (academy-plan.js, WR-757) replaces Home's body while it's open.
+  if (academyPage.tab === "home" && typeof academyPlanUi !== "undefined" && academyPlanUi.open) return renderAcademyPlan(body);
   const data = await academyData().catch((err) => { if (body.isConnected) fill(body, errorPanel(err, { label: "Couldn't load Academy", retry: () => render() })); return null; });
   if (!data || state.view !== "academy" || !body.isConnected) return;
   const tab = academyPage.tab;
@@ -136,8 +153,14 @@ function academyHome({ pack, ready }) {
     h("h2", { id: "academy-next" }, `${first.id} ${first.title}`),
     h("div", { class: "row wrap" }, academyPill(first.class), h("span", { class: "academy-chip" }, first.objective), h("span", { class: "academy-chip" }, academyMeta(first))),
     h("div", { class: "row" }, btn("Continue", null, () => academyOpen(first.id), "tool primary"),
-      btn("See the path", null, () => { academyPage.tab = "path"; render(); }, "tool outline")))
-    : emptyState({ icon: "beaker", title: "Every published exercise is passed", text: "New exercises arrive with app updates. Readiness shows what's still open." });
+      btn("See the path", null, () => { academyPage.tab = "path"; render(); }, "tool outline"),
+      typeof academyPlanOpen === "function" ? btn("Open the study plan", null, academyPlanOpen, "tool link", { title: "Make or change a week-by-week study plan" }) : null))
+    : Object.keys(live).length
+      ? emptyState({ icon: "beaker", title: "Every published exercise is passed", text: "New exercises arrive with app updates. Readiness shows what's still open." })
+      // No exercise of this certification is published yet, so nothing has been passed: say so (WR-1107).
+      : emptyState({ icon: "beaker", title: "Exercises for this certification are still drafts",
+        text: "None has been published yet. Practice questions are ready in Assessments, and exercises arrive with app updates.",
+        action: btn("Open Assessments", null, () => { academyPage.tab = "assessments"; render(); }, "tool outline") });
   const domains = h("section", { class: "card pad", "aria-labelledby": "academy-cert" },
     h("h2", { id: "academy-cert", class: "academy-cert-title" }, `${cert.id.toUpperCase()}: ${cert.title || cert.id}`),
     h("p", { class: "muted-text small academy-cert-sub" }, `Study guide of ${cert.version} · ${pack.coverage.objectives} objectives`),
@@ -247,7 +270,9 @@ function academyCertCard(c) {
     h("div", { class: "academy-bar", role: "img", "aria-label": `${c.proved} of ${c.objectives} proved` }, h("div", { style: `width:${pct}%` })),
     h("p", { class: "muted-text small" }, counts),
     mine ? null : h("div", { class: "row" }, btn("Open", null, () => {
-      Object.assign(academyPage, { pack: c.id, planned: null, open2: {} }); render(); }, "tool primary", { "aria-label": `Open ${academyCode(c.id)}` })));
+      Object.assign(academyPage, { pack: c.id, planned: null, open2: {} });
+      try { localStorage.setItem(ACADEMY_PACK_KEY, c.id); } catch { /* this session only */ }
+      render(); }, "tool primary", { "aria-label": `Open ${academyCode(c.id)}` })));
 }
 
 function academyPlannedPanel(pid) {
@@ -394,7 +419,8 @@ function academyReadiness({ pack, ready }) {
   const nextTile = h("div", { class: "card pad academy-tile academy-tile-next" }, h("span", { class: "muted-text small" }, "Next exercise"),
     next ? [h("a", { href: "#", onclick: (e) => { e.preventDefault(); academyOpen(next.id); } }, `${next.id} ${next.title}`),
       h("span", { class: "muted-text small" }, `${next.objective} · ${academyMeta(next)}`)]
-      : h("span", { class: "muted-text" }, "You've passed every published exercise."));
+      : h("span", { class: "muted-text" }, Object.keys(live).length ? "You've passed every published exercise."
+        : "No published exercises yet. They're still drafts."));
   const cell = (o, key) => {
     if (key === "knowledge") {
       const k = o.measures.knowledge;
@@ -523,7 +549,7 @@ async function renderAcademyExercise(eid) {
   ]), "tool outline", { "aria-label": "More actions", "aria-haspopup": "menu", "aria-expanded": "false" });
   editor.addEventListener("keydown", (e) => { if (isRunKey(e)) { e.preventDefault(); runIt(); } });
   fill(work, h("div", { role: "toolbar", "aria-label": "Exercise", class: "row wrap" },
-    btn("Run", "play", runIt, "tool primary", RUN_BOX_TIP), btn("Check my work", "ok", checkIt, "tool outline"), more,
+    btn("Run", "play", runIt, "tool primary", RUN_BOX_TIP), btn("Check my work", "ok", checkIt, "tool outline"), forgeLessonButton(ex, pack), more,
     h("span", { class: "spacer" }), saved),
   editor, h("p", { class: "muted-text small" }, "F5 or Ctrl+Enter runs (just the selected text, when you select some). Changes are undone after each run, so the exercise's data stays as it was."), out);
   academyPanel(aside, ex, ws);

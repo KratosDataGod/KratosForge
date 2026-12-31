@@ -48,7 +48,8 @@ test("without one landing workspace the tab keeps its environment picker and off
   await open();
   await page().waitForSelector('text="Move to one landing workspace"');
   assert.ok(await headPicker());
-  assert.match(await page().textContent(".callout"), /Preview/);
+  assert.match(await page().textContent(".callout"), /One landing workspace for Dev, Test and Prod/);
+  assert.doesNotMatch(await page().textContent(".callout"), /Preview/, "no Preview tag (WR-1375)");
 });
 
 test("the move says what it creates and that files aren't copied, and asks before creating", { skip }, async () => {

@@ -25,6 +25,8 @@ names the connection, warehouse, account and role, never the SQL or a token.
 from __future__ import annotations
 
 import re
+import sys
+import threading
 import time
 from typing import Any
 
@@ -125,16 +127,26 @@ class PlatformSqlMixin:
             session = adapter.open_session(SessionConfig("sql-page", options=options), authorization)
             run.session = session
             try:
-                # A Stop (or the time limit) that came while the session opened: send nothing. One that lands
-                # between this check and execute reaches a session with no statement yet, which ignores it,
-                # and the run still ends as stopped (_run_platform drops the result).
+                # A Stop (or the time limit) that came while the session opened: send nothing.
                 if run.stop_reason:
                     return None
-                result = session.execute(CellRequest(run.query, language="sql", dialect=platform,
-                                                     result_rows=PLATFORM_ROWS))
+                # One that lands between that check and execute reaches a session with no cell running yet,
+                # which ignores it; the watcher sends it again until the session takes it, so the statement
+                # is cancelled on the warehouse and doesn't run on to the end.
+                done = threading.Event()
+                watcher = threading.Thread(target=_cancel_when_stopped, args=(run, session, done), daemon=True,
+                                           name=f"sql-stop-{run.id}")
+                watcher.start()
+                try:
+                    result = session.execute(CellRequest(run.query, language="sql", dialect=platform,
+                                                         result_rows=PLATFORM_ROWS))
+                finally:
+                    done.set()
+                    watcher.join(1.0)
             finally:
                 run.session = None
                 session.close()
+            run.platform["statement"] = str(getattr(session, "last_statement", "") or "")  # for the Profile tab
             if result.status == "cancelled":
                 return None
             if result.status != "ok":
@@ -145,7 +157,8 @@ class PlatformSqlMixin:
         warehouse = about["warehouse"].get("name") or about["warehouse"].get("id") or ""
         label = str(conn.get("label") or conn.get("id") or "")
         status = self.sql_runs.start_platform(  # type: ignore[attr-defined]
-            query, platform, {"engine": engine.id, "platform": platform, "connection": label, "warehouse": warehouse,
+            query, platform, {"engine": engine.id, "platform": platform, "connection": label, "key": connection,
+                              "warehouse": warehouse,
                               "account": about.get("account") or about.get("host") or "", "role": about.get("role") or ""},
             runner)
         return redact.walk(about | {"ok": True, "run": status,
@@ -167,8 +180,68 @@ class PlatformSqlMixin:
         conn, _, _ = self._connection(str(connection))  # type: ignore[attr-defined]
         return self._platform_run(str(connection), select_sql(_dialect(conn), parts), bool(confirmed), bool(remembered))
 
+    def platform_sql_profile(self, run_id: str, confirmed: bool = False) -> dict[str, Any]:
+        """The Profile tab (PB-152, Preview) of a finished run on a Databricks or Snowflake warehouse: its
+        steps and totals, read from the warehouse by the run's statement id only now, when the tab opens.
+        Snowflake reads it with one more SELECT on the same warehouse (credits, as the run used); Databricks
+        from query history, a GET request that uses no compute. Covered by the run's own go-ahead for that
+        warehouse: a run that was never confirmed (or allowed by policy) has no profile to read.
+
+        On Snowflake that SELECT can resume a suspended warehouse, so unless the profile's policy allows the
+        engine it runs only with ``confirmed`` (the person clicked Read profile, which names the warehouse and
+        the credits); without it the answer is ``needs_confirm`` and nothing is sent."""
+        from .engines import platform_profile
+        run = self.sql_runs._get(str(run_id))  # type: ignore[attr-defined]
+        if run.target != "platform":
+            raise ValueError("Only a run on a Databricks or Snowflake warehouse has a profile here.")
+        if run.state != "completed":
+            raise ValueError("Only a run that finished has a profile. Run the query again.")
+        statement = platform_profile.checked_id(run.platform.get("statement"))
+        connection = str(run.platform.get("key") or "")
+        conn, policy, profile, platform, engine, target = self._platform_target(connection)
+        if platform != run.platform.get("platform"):
+            raise ValueError("This connection changed since the run. Run the query again to see its profile.")
+        seconds = round(run.ended - run.started, 3) if run.ended and run.started else None
+        out: dict[str, Any] = {"run": run.id, "platform": platform}
+        try:
+            # The profile's policy still applies: one that now forbids remote compute reads nothing.
+            standing = auth.from_policy(policy, profile, engine.id, target)
+            if platform == "snowflake":
+                if not standing and not confirmed:
+                    return redact.walk(out | {"ok": False, "needs_confirm": True,
+                                              "warehouse": str(run.platform.get("warehouse") or "")})
+                authorization = standing or auth.confirmed(engine.id, target, "Read profile on this run")
+                result = platform_profile.snowflake_profile(conn, authorization, statement,
+                                                            self._snowflake_client(conn), seconds)  # type: ignore[attr-defined]
+            else:
+                result = platform_profile.databricks_profile(self._discovery_client(conn),  # type: ignore[attr-defined]
+                                                             str(conn.get("host") or ""), statement)
+        except auth.RemoteNotAuthorized as exc:
+            return redact.walk(out | {"ok": False, "refused": True, "error": str(exc)})
+        except platform_profile.ProfileUnavailable as exc:
+            return redact.walk(out | {"ok": False, "error": str(exc)})
+        return redact.walk(out | {"ok": True} | result)
+
     def platform_sql_select(self, connection: str, parts: list[str]) -> dict[str, Any]:
         """``SELECT * FROM <table> LIMIT 100`` for the connection's platform, its names quoted. Runs nothing."""
         conn, _, _ = self._connection(str(connection))  # type: ignore[attr-defined]
         platform = _dialect(conn)
         return {"sql": select_sql(platform, parts) + ";", "dialect": platform}
+
+
+STOP_WATCH_SECONDS = 0.1  # how often a running platform statement checks for a Stop its session missed
+
+
+def _cancel_when_stopped(run: Any, session: Any, done: threading.Event) -> None:
+    """While the statement runs: once the run is stopped, cancel it on the session, again until the session
+    takes it (a session with no cell running yet answers False). Ends when execute returns."""
+    while not done.wait(STOP_WATCH_SECONDS):
+        if not run.stop_reason or run.cancel_sent:
+            continue
+        try:
+            if session.cancel():
+                run.cancel_sent = True
+                return
+        except Exception as exc:  # noqa: BLE001 - the run reports how it ended either way
+            print(f"sql: couldn't cancel on the warehouse: {type(exc).__name__}", file=sys.stderr)
+            return

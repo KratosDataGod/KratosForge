@@ -29,6 +29,23 @@ QUIET_SIGN_IN = {"serve", "mcp", "integrations", "agent", "run-schedule", "run-n
 _identity_said = False
 
 
+def _unattended(args: argparse.Namespace) -> bool:
+    """--yes with no terminal to answer in (a CI runner, a remote session): nobody is there to finish a sign-in
+    window, and Windows sign-in waits for its window with no limit. Such a run opens none: a token it can't get
+    without one fails its step at once and says to sign in first."""
+    stdin = sys.stdin
+    return bool(getattr(args, "yes", False)) and not (stdin is not None and not stdin.closed and stdin.isatty())
+
+
+def _sign_in_options(args: argparse.Namespace, tenant: str | None) -> dict[str, Any]:
+    """The Authenticator's options for a tenant command: the organization picked in Settings, and no windows
+    for an unattended run."""
+    options: dict[str, Any] = {"tenant": tenant} if tenant else {}
+    if _unattended(args):
+        options["interactive"] = False
+    return options
+
+
 def _say_identity(credential: Any) -> None:
     """Before a command's first Fabric call, one line on stderr naming the account and tenant it uses.
     Windows sign-in can sign in with no window at all, even with an empty data folder."""
@@ -305,8 +322,13 @@ def main(argv: list[str] | None = None) -> None:
                    help="with --deploy-env: the items' folder inside the repository (default: its root)")
     p.add_argument("--workspace-id", default="", metavar="GUID",
                    help="with --deploy-env: the target workspace's id, for $workspace.$id and the other-workspace check "
-                        "(a pipeline variable; nothing reads Fabric)")
+                        "(a pipeline variable; Fabric is read only with --compare-workspace)")
     p.add_argument("--workspace-name", default="", metavar="NAME", help="with --deploy-env: for $workspace.$name")
+    p.add_argument("--compare-workspace", choices=("items", "definitions"), default="",
+                   help="with --deploy-env and --workspace-id: also compare the plan with the workspace, signed in as "
+                        "the pipeline's own identity through the Azure CLI it signed in (azure/login or AzureCLI@2). "
+                        "items: list its items (Viewer role); definitions: also read each matching item's definition "
+                        "(Contributor role). Only reads are sent; no token is written")
     p.add_argument("--part", choices=("all", "policy", "code"), default="all",
                    help="policy: governance and the deploy plan, importing none of the project's Python; code: the "
                         "save gate and tests, which import it, in a child process. Run each in its own required job "
@@ -349,6 +371,39 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("path", help="an .ipynb file whose handover was requested")
     p.add_argument("--by", required=True, help="who in the enterprise accepts it")
     p.add_argument("--record", help="the handover record the enterprise reviewed (default: <notebook>.handover.json)")
+    fb = sub.add_parser("blocks", help="Forge Blocks: reusable engineering components that write notebook code "
+                                       "(nothing reaches a platform)")
+    fb_sub = fb.add_subparsers(dest="blocks_command", required=True)
+    p = fb_sub.add_parser("list", help="list the standard blocks, with each engine's compatibility")
+    p.add_argument("--search", default="", help="only blocks whose name, description or tags hold these words")
+    p.add_argument("--category", default="", help="only this category (quality, keys, incremental, ...)")
+    p.add_argument("--json", action="store_true", help="print the whole result as JSON")
+    p = fb_sub.add_parser("matrix", help="where each block's code runs: This PC, Microsoft Fabric, Databricks and "
+                                         "Snowflake (verified only where a recorded test run passed)")
+    p.add_argument("--json", action="store_true", help="print each platform's runtimes and notes as JSON")
+    p.add_argument("block", nargs="?", help="one block id (default: all)")
+    p = fb_sub.add_parser("show", help="a block's parameters, inputs, outputs, limits and compatibility")
+    p.add_argument("block", help="the block id, for example quality.required_fields")
+    p = fb_sub.add_parser("generate", help="write a block's code for one engine from a configuration")
+    p.add_argument("block", help="the block id")
+    p.add_argument("--engine", required=True, choices=["polars", "duckdb", "pyspark"])
+    p.add_argument("--config", default="{}", help="the configuration as JSON, or @file.json")
+    p.add_argument("--json", action="store_true", help="print the cells and compatibility as JSON instead of the code")
+    p = fb_sub.add_parser("verify", help="run blocks' own tests on this PC's engines (Polars, DuckDB, and Apache "
+                                         "Spark when installed)")
+    p.add_argument("block", nargs="?", help="one block id (default: all)")
+    p.add_argument("--engine", action="append", choices=["polars", "duckdb", "pyspark"],
+                   help="an engine to run (repeatable; default: polars and duckdb, plus pyspark when installed)")
+    p.add_argument("--record", metavar="FILE", help="merge green runs into this verification.json (for maintainers)")
+    p = fb_sub.add_parser("save", help="save a configured block as an asset in a library folder")
+    p.add_argument("block", help="the block id")
+    p.add_argument("--engine", required=True, choices=["polars", "duckdb", "pyspark"])
+    p.add_argument("--config", default="{}", help="the configuration as JSON, or @file.json")
+    p.add_argument("--name", required=True, help="the asset's name")
+    p.add_argument("--folder", required=True, help="the library folder (a repository's forge-library folder, say)")
+    p = fb_sub.add_parser("library", help="list the assets in a library folder")
+    p.add_argument("folder", help="the library folder")
+    p.add_argument("--search", default="", help="only assets whose name, description or tags hold these words")
     args = parser.parse_args(argv)
     if args.command not in QUIET_SIGN_IN:
         from . import auth
@@ -383,6 +438,8 @@ def main(argv: list[str] | None = None) -> None:
         raise SystemExit(_ci_check(args))
     if args.command == "templates":
         raise SystemExit(_templates(args))
+    if args.command == "blocks":
+        raise SystemExit(_blocks(args))
     if args.command == "nb":
         raise SystemExit(_nb_open(args) if args.nb_command == "open" else _nb_validate(args))
     if args.command == "serve":
@@ -661,7 +718,7 @@ def _smoke_test(args: argparse.Namespace) -> int:
         return 0
     client_id = app_settings.value("client_id")
     tenant = app_settings.value("sign_in_tenant")
-    credential = Authenticator(client_id, **({"tenant": tenant} if tenant else {}))
+    credential = Authenticator(client_id, **_sign_in_options(args, tenant))
     fabric = FabricClient(credential.fabric_token)
 
     def live(out: Path) -> livetest.LiveTest:
@@ -697,7 +754,8 @@ def _smoke_test(args: argparse.Namespace) -> int:
     test = smoketest.SmokeTest(args.workspace, credential, fabric, Path(args.out), live_test=live,
                                run_in_fabric=args.run_in_fabric, client_id=client_id,
                                platform_test=platform if args.platform else None,
-                               warehouse_check=warehouse if args.warehouse else None)
+                               warehouse_check=warehouse if args.warehouse else None,
+                               progress=lambda line: print(line, flush=True))
     print("The smoke test will:")
     for step in test.plan():
         print(f"  - {step}")
@@ -1125,7 +1183,7 @@ def _live_test(args: argparse.Namespace) -> int:
         from . import app_settings
         from .auth import Authenticator
         tenant = app_settings.value("sign_in_tenant")
-        credential = Authenticator(app_settings.value("client_id"), **({"tenant": tenant} if tenant else {}))
+        credential = Authenticator(app_settings.value("client_id"), **_sign_in_options(args, tenant))
     fabric = FabricClient(credential.fabric_token)
     if args.cleanup:
         result = livetest.cleanup_from_ledger(Path(args.cleanup), fabric, credential)
@@ -1228,6 +1286,117 @@ def _nb_open(args: argparse.Namespace) -> int:
         return 0
     os.startfile(link)  # type: ignore[attr-defined]  # Windows only
     return 0
+
+
+def _blocks(args: argparse.Namespace) -> int:
+    """Forge Blocks (forge_blocks): list, show, generate, verify and save. Nothing reaches a platform."""
+    from pathlib import Path
+
+    from . import forge_blocks as fb
+
+    def config() -> dict:
+        text = args.config
+        if text.startswith("@"):
+            text = Path(text[1:]).read_text(encoding="utf-8")
+        value = json.loads(text)
+        if not isinstance(value, dict):
+            raise ValueError("--config must be a JSON object, like --config '{\"source\": \"customers\"}'")
+        return value
+
+    try:
+        if args.blocks_command == "list":
+            items = fb.search(args.search, args.category)
+            if args.json:
+                print(json.dumps(items, indent=2))
+                return 0
+            for b in items:
+                shown = ", ".join(f"{e} ({_compat_word(fb, b['compatibility'][e])})" for e in b["engines"])
+                print(f"{b['id']:<34} {b['name']}  [{shown}]")
+            return 0
+        if args.blocks_command == "matrix":
+            if args.block:
+                print(json.dumps(fb.portability(args.block), indent=2))
+                return 0
+            rows = fb.matrix()
+            if args.json:
+                print(json.dumps(rows, indent=2))
+                return 0
+            plats = list(fb.PLATFORMS)
+            print(f"{'block':<34} " + " ".join(f"{fb.PLATFORMS[p]:<17}" for p in plats).rstrip())
+            for r in rows:
+                print(f"{r['id']:<34} " + " ".join(f"{r[p]:<17}" for p in plats).rstrip())
+            print("verified = a recorded test run passed there. unverified = the code is written for it but no run "
+                  "is recorded yet.")
+            return 0
+        if args.blocks_command == "show":
+            print(json.dumps(fb.describe(args.block), indent=2))
+            return 0
+        if args.blocks_command in ("generate", "save"):
+            gen = fb.generate(args.block, config(), args.engine)
+            if args.blocks_command == "save":
+                from .forge_blocks import library
+                saved = library.save(Path(args.folder), library.from_generated(gen, args.name, origin="cli"))
+                print(f"Saved {saved['name']} as {saved['id']} (version {saved['version']}) in {args.folder}")
+                return 0
+            print(json.dumps(gen, indent=2) if args.json else gen["code"], end="" if not args.json else "\n")
+            return 0
+        if args.blocks_command == "library":
+            from .forge_blocks import library
+            for a in library.list_assets(Path(args.folder), args.search):
+                flags = " ".join(f for f, on in (("favorite", a.get("favorite")), ("customized", a.get("customized")),
+                                                 ("update available", a.get("upgrade_available")),
+                                                 ("untrusted", a.get("trusted") is False), ("damaged", a.get("damaged")),
+                                                 ("not read (listing size limit)", a.get("unread"))) if on)
+                version = f"v{a['version']}" if a.get("version") else ""
+                print("  ".join(str(x) for x in (a["id"], a.get("name"), version, a.get("block") or "", flags) if x))
+            return 0
+        if args.blocks_command == "verify":
+            from .forge_blocks import verify as fv
+            ids = [args.block] if args.block else [b["id"] for b in fb.catalog()]
+            engines: list[str] = args.engine or ["polars", "duckdb", "pyspark"]
+            results: list[dict] = []
+            bad = 0
+            for block_id in ids:
+                for engine in engines:
+                    if engine not in fb.get(block_id).templates:
+                        continue
+                    try:
+                        r = fv.verify(block_id, engine)
+                    except fv.Unavailable as exc:
+                        if args.engine:
+                            print(f"{engine}: {exc}")
+                            bad += 1
+                        continue
+                    results.append(r)
+                    if r["failures"]:
+                        bad += 1
+                        print(f"FAIL {block_id} {engine} ({r['engine_version']})")
+                        for test, problems in r["failures"].items():
+                            for problem in problems:
+                                print(f"  {test}: {problem}")
+                    else:
+                        print(f"ok   {block_id} {engine} ({r['engine_version']}, {r['tests']} tests)")
+            if args.record:
+                import datetime as dt
+                from .jsonfile import write_text
+                path = Path(args.record)
+                existing = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+                write_text(path, json.dumps(fv.record(results, existing, dt.date.today().isoformat()), indent=2) + "\n", newline="\n")
+                print(f"Recorded {len(results)} runs in {path}")
+            return 1 if bad else 0
+    except (KeyError, ValueError, OSError) as exc:
+        print(exc.args[0] if isinstance(exc, KeyError) and exc.args else exc)
+        return 2
+    return 2
+
+
+def _compat_word(fb: Any, rows: dict) -> str:
+    """The best status an engine has on any runtime, as one word."""
+    statuses = [r["status"] for r in rows.values()]
+    for word in fb.STATUSES:
+        if word in statuses:
+            return f"{word} on {sum(1 for s in statuses if s == word)} of {len(statuses)}" if word == "verified" else word
+    return "unverified"
 
 
 def _templates(args: argparse.Namespace) -> int:
@@ -1463,11 +1632,20 @@ def _ci_check(args: argparse.Namespace) -> int:
         print("Governance checks a metadata project: give --project too.")
         return 2
     policy, code = args.part in ("all", "policy"), args.part in ("all", "code")
+    if args.compare_workspace and not (args.deploy_env and args.workspace_id.strip() and policy):
+        print("--compare-workspace compares the deploy plan with a workspace: give --deploy-env and --workspace-id, "
+              "and run it in the policy part.")
+        return 2
+    if args.compare_workspace and code:
+        print("--compare-workspace signs in, so run it with --part policy, in a job that runs none of the pull "
+              "request's code.")
+        return 2
     if args.part == "code" and not args.project:
         print("--part code runs the project's save gate and tests: give --project.")
         return 2
     checks: list[dict[str, Any]] = []
     folder = ""
+    fabric: Any = None
     if args.project:
         folder = str(Path(args.project).resolve())
         if not (Path(folder) / "layers.toml").exists():
@@ -1485,13 +1663,14 @@ def _ci_check(args: argparse.Namespace) -> int:
                 checks.append(ci.guarded("governance", lambda: ci.governance(
                     lambda: _ci_governance(project, args, expect), unexcepted_errors)))
         if args.deploy_env:
+            fabric = ci.fabric_reader() if args.compare_workspace else None
             checks.append(ci.guarded("deploy_plan", lambda: ci.deploy_plan(
                 Path(args.repo).resolve(), args.deploy_folder, args.deploy_env, args.workspace_id.strip(),
-                args.workspace_name.strip())))
+                args.workspace_name.strip(), fabric=fabric, compare=args.compare_workspace)))
     if code and folder:
         # Last, and in a child process: the save gate and the tests import the pull request's code.
         checks += ci.code_checks(folder)
-    rep = ci.report(checks, folder)
+    rep = ci.report(checks, folder, signed_in=bool(fabric is not None and fabric.signed_in()))
     print(json.dumps(rep, indent=2, default=str) if args.json else "\n".join(ci.text(rep)))
     if args.report:
         try:

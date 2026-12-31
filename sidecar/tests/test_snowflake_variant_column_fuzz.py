@@ -14,6 +14,7 @@ import duckdb
 import pytest
 
 from fabric_desktop import snowflake_sql as sf, snowflake_udf
+from tests.cpu_time import gc_paused
 
 _SETUP = """CREATE TABLE t (k INT, a ARRAY, w VARIANT, s ARRAY, b ARRAY, m ARRAY, n INT);
 INSERT INTO t SELECT 1, ARRAY_CONSTRUCT(-1, 0, 7, 1), PARSE_JSON('[3,-1,2.5]'), ARRAY_CONSTRUCT('b', 'a', 'c'),
@@ -122,35 +123,55 @@ def test_the_time_to_rewrite_grows_linearly_with_nesting(form: str) -> None:
     # As in test_snowflake_array_nesting: 8 rewrites a sample, 16 levels against 4
     def took(depth: int) -> float:
         code = _nested(form, depth)
-        start = time.thread_time()
-        for _ in range(8):
-            sf.translate(code)
-        return time.thread_time() - start
+        with gc_paused():
+            start = time.thread_time()
+            for _ in range(8):
+                sf.translate(code)
+            return time.thread_time() - start
     four, sixteen = min(took(4) for _ in range(2)), min(took(16) for _ in range(2))
     assert sixteen < 8 * four + 0.1
+
+
+def _nested_index(column: str, depth: int) -> str:
+    code = "n"
+    for _ in range(depth):
+        code = f"{column}[{code}]"
+    return f"SELECT {code} FROM u"
+
+
+@pytest.mark.parametrize("column", ["a", "w"])
+def test_nested_index_reads_grow_the_sql_by_the_same_amount_per_level(session, column: str) -> None:
+    # WR-1075: the SQL grows by a fixed amount per level. The old doubling wasn't in the SQL text (it grew 47
+    # characters per level too) but in DuckDB's expansion of NULLIF into a CASE holding the index twice, and in
+    # its binding of -> once per overload; so neither may come back in the index guard. Exact, so no clock.
+    _, tables = session
+    sqls = [sf.translate(_nested_index(column, depth), tables=tables).duckdb_sql for depth in range(4, 12)]
+    steps = {len(b) - len(a) for a, b in zip(sqls, sqls[1:], strict=False)}
+    assert len(steps) == 1, [len(sql) for sql in sqls]
+    assert "NULLIF" not in sqls[-1].upper() and "->" not in sqls[-1]
 
 
 @pytest.mark.parametrize("column", ["a", "w"])
 def test_nested_index_reads_take_linear_time_to_run(session, column: str) -> None:
     # WR-1075 (Security on #4098): the negative-index guard was NULLIF(GREATEST(i, -1), -1), which DuckDB expands
-    # to a CASE holding i twice, so a[a[...a[n]]] did twice the work at each level (88 s at 14 levels). The index
-    # is now read once. GET is written json_extract, as DuckDB bound -> again for each overload it tried (w[...]
-    # 20 deep took 9 s to bind). process_time counts DuckDB's worker threads too; 20 levels against 5, with a
-    # floor for Windows' 15.6 ms clock tick.
+    # to a CASE holding i twice, so a[a[...a[n]]] did twice the work at each level (88 s at 14 levels): 20 levels
+    # would cost about 1,000 times 10. The index is now read once. GET is written json_extract, as DuckDB bound
+    # -> again for each overload it tried (w[...] 20 deep took 9 s to bind). The SQL is linear (above), but
+    # DuckDB's own binding of nested calls isn't: plain LEAST(GREATEST(...)) nesting costs about 4 times as much
+    # at each doubling of the depth, and Windows CI measured 21 times for 20 levels against 5. So 20 levels are
+    # held against 10, with room for DuckDB's own growth and a floor for Windows' 15.6 ms clock tick, which
+    # still stops any doubling per level. process_time counts DuckDB's worker threads too.
     con, tables = session
 
     def took(depth: int) -> float:
-        code = "n"
-        for _ in range(depth):
-            code = f"{column}[{code}]"
-        translation = sf.translate(f"SELECT {code} FROM u", tables=tables)
+        translation = sf.translate(_nested_index(column, depth), tables=tables)
         assert translation.runnable, translation.first_refusal()
         start = time.process_time()
         for _ in range(8):
             con.execute(translation.duckdb_sql).fetchall()
         return time.process_time() - start
-    five, twenty = min(took(5) for _ in range(2)), min(took(20) for _ in range(2))
-    assert twenty < 8 * five + 0.5
+    ten, twenty = min(took(10) for _ in range(3)), min(took(20) for _ in range(3))
+    assert twenty < 8 * ten + 0.5
 
 
 @pytest.mark.parametrize("expression, want", [

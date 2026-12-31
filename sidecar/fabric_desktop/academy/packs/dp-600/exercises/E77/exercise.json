@@ -1,0 +1,51 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "knowledge_only",
+  "adapter": "quiz",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "mode": "guided",
+  "engine_label": "Knowledge check: you predict DAX results; nothing runs on this PC",
+  "prerequisites": [],
+  "id": "E77",
+  "title": "DAX query: DEFINE MEASURE to test a measure",
+  "objectives": [
+    "2.3.4"
+  ],
+  "objective_text": "Use DEFINE MEASURE in a DAX query to try a measure, predict its results, and know what the definition does to the model.",
+  "scenario": "Before adding an Avg Order Value measure to the shared model, Harbor Outfitters' BI lead wants it tested in a DAX query, by region and overall, so a mistake never reaches the published model.",
+  "minutes": 25,
+  "verifies": [
+    "KNOWLEDGE ONLY: you can predict a query-defined measure's results and know it doesn't change the model."
+  ],
+  "does_not_verify": [
+    "That your own DAX runs and returns these rows: nothing runs here. A graded lab in Power BI Desktop's engine (dax_lab) comes later."
+  ],
+  "expected": {
+    "description": "All 3 questions answered correctly."
+  },
+  "validation": [
+    {
+      "kind": "quiz_score",
+      "pass": "All right.",
+      "fail": "Not all right yet: work through the lesson's rows again and try again."
+    }
+  ],
+  "hints": [
+    "Count East's orders and add up their amounts.",
+    "Query 2 has no grouping: which orders does it see?",
+    "Where does a DEFINE MEASURE live?"
+  ],
+  "explanation": "A DEFINE MEASURE is evaluated like a model measure in each row's filter context, but it only exists for the query. Overall it divides total amount by total orders, not the average of regional averages.",
+  "remediation": [
+    "https://learn.microsoft.com/dax/dax-queries",
+    "https://learn.microsoft.com/power-bi/transform-model/dax-query-view"
+  ],
+  "reset": "Reset clears your answers.",
+  "review_notes": [
+    "Expected values were worked out by hand from the seeded rows (WR-891 generator, private Python oracle); none was recorded from Power BI Desktop yet. dax_lab (WR-890) re-checks grading/E77/dax_lab/expected.json against the engine before the lab goes live."
+  ]
+}

@@ -43,7 +43,7 @@ GENESIS = audit_chain.GENESIS
 # whose writes are rolled back, so they change nothing a person would audit; pbi_embed_token is
 # left off because it issues a credential.
 READ_ONLY = frozenset("""
-skins_list parity_matrix databricks_catalog databricks_catalog_item databricks_compute access_cache access_find_person access_lakehouse access_review access_who_can_read agents_list all_schedules cached_schemas app_settings
+skins_list native_commands_list parity_matrix access_platform_grants databricks_catalog databricks_catalog_item databricks_compute access_cache access_find_person access_lakehouse access_review access_who_can_read agents_list all_schedules cached_schemas app_settings
 editor_pending editor_status telemetry_status support_bundle_preview folder_on_this_pc benchmark_notebooks capacity_health catalog catalog_tables cost_report endorsements environment fabric_runs
 governance_applicability governance_overview governance_policy governance_resolve history
 governance_templates governance_last_check governance_practice_settings governance_product_checklist
@@ -67,7 +67,7 @@ shortcut_rules side_by_side_list side_by_side_status table_columns wizard_previe
 workload_capacity_use workload_detail workload_preflight workloads_list workspace_marks item_pins notebook_details notebook_batch xray xray_adopt_plan
 xray_optimize_check xray_vacuum_preview xray_staging_preview
 sql_analyze sql_practices sql_practice_rules sql_export_status sql_format sql_function_help sql_page sql_column_stats sql_status sql_file_info sql_file_read sql_compare sql_grid_edit_check
-sql_templates_list sql_queries_list wh_projects_list wh_project_files wh_project_read wh_project_compare wh_project_diff wh_project_deploy_plan wh_monitoring_status wh_connection
+sql_templates_list sql_queries_list wh_projects_list wh_project_files wh_project_read wh_project_compare wh_project_diff wh_project_deploy_plan wh_monitoring_status wh_running wh_connection forge_blocks_catalog forge_block_describe forge_block_generate forge_library_list forge_library_get forge_lesson_info
 fabric_item_support deploy_preview fabric_git_links fabric_git_check fabric_git_overview fabric_git_status git_branches git_capacity_diff git_commit_detail git_locations git_compare git_diff git_file_at git_info git_log git_notebook_info git_op_status git_platform_diff git_settings git_status git_vscode_plan side_by_side_writes side_by_side_cores
 local_delta_history local_explain local_query_status local_transform_plan local_transform_runs
 pipeline_compatibility pipeline_export pipeline_import
@@ -168,6 +168,8 @@ FAIL_CLOSED = frozenset({"meta_promote", "meta_rollback", "meta_restore", "xray_
                          "platform_revoke", "platform_remove_admin", "integrations_revoke_client",
                          # a paired phone removed (Settings > Mobile companion, a developer preview)
                          "companion_remove",
+                         # someone's warehouse session stopped (KILL), which rolls back its open work (PB-150)
+                         "wh_running_stop",
                          # an access review's confirmation that projects still need a product's data: it
                          # keeps their access, and takes no go-ahead parameter to be read (WR-410)
                          "platform_confirm_access"})

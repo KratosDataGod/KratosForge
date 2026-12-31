@@ -540,6 +540,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .output.error details { margin-top: 6px; }
 .output.limit-stop { display: flex; flex-direction: column; gap: 4px; }
 .output.limit-stop .row { margin-top: 4px; }
+.output.no-lakehouse { display: flex; flex-direction: column; gap: 6px; }
+.output.no-lakehouse > b { color: var(--danger); }
+.output.no-lakehouse .row { margin-top: 4px; gap: 10px; align-items: center; }
 .output.error summary { cursor: pointer; font-size: 12px; color: var(--muted); }
 .output table { border-collapse: collapse; font-size: 13px; }
 .output th { text-align: left; padding: 6px 16px 6px 0; border-bottom: 1px solid var(--border); font-weight: 600; white-space: nowrap; }
@@ -1329,6 +1332,7 @@ h2.flush { margin: 0; }
 @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
 @media (prefers-reduced-motion: reduce) { .progress .bar.indeterminate { animation: none; width: 100%; opacity: 0.4; } }
 .reason { color: var(--danger); font-size: 12.5px; }
+.grant-flag { color: var(--warn-ink-2); }  /* PB-146: advisory, not a failure */
 .link-text { color: var(--accent); }
 .run-line { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--border-soft); font-size: 13px; }
 .lineage3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; align-items: start; }
@@ -1718,6 +1722,16 @@ input.days { width: 64px; min-height: 28px; padding: 0 6px; border: 1px solid va
 .palette-item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 34px; padding: 0 10px; border: 0; border-radius: var(--r-md); background: transparent; text-align: left; cursor: pointer; }
 .palette-item.on { background: var(--accent-soft); color: var(--accent-dark); }
 .palette-empty { padding: 16px 10px; color: var(--muted); }
+.palette-scopes { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 14px; border-bottom: 1px solid var(--border); }
+.palette-row { display: flex; align-items: center; gap: 4px; }
+.palette-row .palette-item { flex: 1; min-width: 0; }
+.palette-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.palette-detail { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
+.palette-item.on .palette-detail { color: inherit; }
+.palette-platform { margin: 0 0 0 auto; }
+.palette-alt { flex: none; white-space: nowrap; }
+.palette-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 14px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+.palette-read { white-space: nowrap; }
 
 /* Settings */
 .page.settings > * { max-width: 796px; }
@@ -1757,6 +1771,7 @@ input.days { width: 64px; min-height: 28px; padding: 0 6px; border: 1px solid va
 .whatsnew-history li { display: flex; flex-direction: column; gap: 1px; }
 
 /* Getting started with KratosForge (Home): starting points that fold to one line */
+.get-started .gs-connect { gap: 12px; align-items: center; margin-bottom: 10px; padding: 10px 12px; border: 2px solid var(--accent); border-radius: var(--r-md); background: var(--accent-soft); }
 .get-started .gs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; }
 .get-started .gs-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; border: 1px solid var(--border-soft); border-radius: var(--r-md); }
 .get-started .gs-title { gap: 6px; width: 100%; }
@@ -3275,6 +3290,8 @@ html[data-motion-level="0"] .mo-ghost { display: none; }
   border: 1px solid var(--border); border-radius: var(--r-md); }
 .wh-mon-head, .wh-mon-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .wh-mon-head .spacer { flex: 1; }
+.wh-mon-views { display: flex; gap: 6px; flex-wrap: wrap; }
+.wh-run-q { display: block; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wh-mon-on { margin: 0; padding: 8px 12px; border-radius: var(--r-sm); background: var(--ok-soft); color: var(--ok-ink-2); font-size: 13px; }
 .wh-mon-off { display: flex; flex-direction: column; gap: 6px; max-width: 640px; font-size: 13px; }
 .wh-mon-off p { margin: 0; }
@@ -4805,6 +4822,12 @@ html[data-motion="on"] .tree-ach.earned .tree-ach-badge { filter: drop-shadow(0 
 .assess-share-would { background: var(--surface-2); border: 1px solid var(--border-soft); border-radius: 6px; padding: 10px 12px; margin: 0; }
 /* Share with your team on the Best practices card (meta.js bpaShare); its line and dialog reuse assess-share-*. */
 .bpa-share-acts { display: inline-flex; gap: 8px; align-items: center; }
+.sem-share-line:empty { display: none; }
+.sem-share-line { margin-top: 8px; }
+.sem-rule-tiles { grid-template-columns: repeat(3, 1fr); margin-bottom: 10px; }
+@media (max-width: 600px) { .sem-rule-tiles { grid-template-columns: 1fr; } }
+.sem-choose input[type=search] { width: 100%; min-height: 32px; padding: 0 8px; margin-bottom: 6px; border: 1px solid var(--border-input); border-radius: var(--r-sm); background: var(--surface); color: inherit; }
+.sem-pick { max-height: 260px; overflow: auto; border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px; display: grid; gap: 4px; }
 .bpa-share-line:empty { display: none; }
 .bpa-share-line { margin: 8px 0; }
 /* App Studio > Fabric App (WR-775) */
@@ -4828,6 +4851,50 @@ html[data-motion="on"] .tree-ach.earned .tree-ach-badge { filter: drop-shadow(0 
 .as-fab-runs { color: var(--warn); font-weight: 600; }
 .as-fab-diff .add { color: var(--ok); }
 .as-fab-diff .del { color: var(--danger); }
+/* Forge Blocks (forge-blocks.js, Preview): the notebook's Blocks tab and configure pane, and the Library page. */
+.fb-explorer { display: flex; flex-direction: column; gap: 10px; padding: 4px; }
+.fb-cats { display: flex; flex-wrap: wrap; gap: 6px; }
+.fb-cat { padding: 3px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font: inherit; font-size: 12px; cursor: pointer; }
+.fb-cat.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-dark); }
+.fb-list { display: flex; flex-direction: column; gap: 6px; }
+.fb-item { text-align: left; padding: 10px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); font: inherit; cursor: pointer; }
+.fb-item.active, .fb-item:hover { border-color: var(--accent); }
+.fb-item .t { font-size: 13px; font-weight: 600; }
+.fb-item .d { margin-top: 2px; color: var(--text-2); font-size: 12px; }
+.fb-item .e { margin-top: 6px; color: var(--text-2); font-size: 11px; }
+.fbpane { width: 460px; }
+.fb-pane-body { display: flex; flex-direction: column; gap: 10px; padding: 12px 16px; min-height: 0; }
+.fb-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.fb-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.fb-form > .field, .fb-form > .fb-check { margin: 0; }
+.fb-form > .fb-check, .fb-form > .link-btn { grid-column: span 2; }
+.fb-help { display: block; margin-top: 2px; color: var(--text-2); font-size: 11px; font-weight: 400; }
+.fb-check { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
+.fb-check .fb-help { flex-basis: 100%; }
+.fb-code { margin: 0; max-height: 360px; overflow: auto; padding: 10px 12px; border-radius: var(--r-md); background: var(--hover); color: var(--text); font-family: var(--mono, monospace); font-size: 11.5px; line-height: 1.5; white-space: pre; }
+.fb-code.md { background: var(--surface); border: 1px solid var(--border-soft); white-space: pre-wrap; }
+.fb-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border-soft); }
+.fb-library .fb-tabs { margin-bottom: 12px; }
+.fb-filter { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.fb-filter input[type="search"] { width: 280px; }
+.fb-name { font-weight: 600; }
+.fb-star { border: 0; background: none; color: var(--accent); font-size: 16px; cursor: pointer; }
+.fb-row-actions { display: flex; justify-content: flex-end; gap: 6px; white-space: nowrap; }
+.fb-notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin-top: 16px; }
+.fb-view { display: flex; flex-direction: column; gap: 8px; max-height: 60vh; overflow: auto; }
+.fl-pane { width: 380px; }
+.fl-h { margin: 6px 0 0; font-size: 13px; }
+.fl-result { padding: 8px 10px; border-radius: var(--r-md); border: 1px solid var(--border); font-size: 12.5px; }
+.fl-result.pass { background: var(--ok-soft); border-color: var(--ok); }
+.fl-result.fail { background: var(--warn-soft-2); border-color: var(--warn); }
+.fl-result ul, .fl-list { margin: 6px 0 0; padding-left: 18px; }
+.fl-where { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; }
+.fb-actions-inline { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* WR-455: Declare in the project (workloads.js) */
+.callout.wl-declare { align-items: flex-start; margin: 12px 0 8px; }
+.wl-diff { margin: 0; padding: 6px 8px; border-radius: var(--r-sm); background: var(--hover); font-size: 12px; white-space: pre-wrap; }
+.wl-diff-add { color: var(--ok); }
 
 /* The SQL page on a Databricks or Snowflake warehouse (sqlplatform.js, WR-1091, Preview) */
 .sql-platform-about { padding: 4px 8px; }
@@ -4837,7 +4904,50 @@ html[data-motion="on"] .tree-ach.earned .tree-ach-badge { filter: drop-shadow(0 
 .sql-runs-on b { font-weight: 600; }
 .sql-platform-preview .table-wrap { max-height: 360px; overflow: auto; }
 .sql-not-sent { margin: 0; white-space: normal; }
+/* Publish: what Fabric will get (notebook-files.js nbpWhatFabricGets) */
+.nbp-form { max-width: 720px; }
+.nbp-sum { margin: 0; }
+.nbp-cells { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.nbp-cell { border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }
+.nbp-cell.added { border-left: 4px solid var(--ok-ink); }
+.nbp-cell.changed { border-left: 4px solid var(--warn-ink); }
+.nbp-top { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 8px 12px; font-size: 13px; }
+.nbp-mark { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
+.nbp-mark.added { color: var(--ok-ink); background: var(--ok-soft); border-color: var(--ok-ink); }
+.nbp-mark.changed { color: var(--warn-ink); background: var(--warn-soft); border-color: var(--warn-ink); }
+.nbp-cell pre { margin: 0; padding: 8px 12px; background: var(--surface-3); font: 12px/1.45 var(--mono); white-space: pre; overflow: auto; max-height: 220px; }
+.nbp-ba { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); border-top: 1px solid var(--border); }
+.nbp-ba > div + div { border-left: 1px solid var(--border); }
+.nbp-ba p { margin: 0; padding: 4px 12px; font-size: 12px; color: var(--muted); background: var(--surface-3); }
+.nbp-why { border-top: 1px solid var(--border); font-size: 13px; }
+.nbp-why summary { padding: 6px 12px; cursor: pointer; color: var(--accent); }
+.nbp-why p { margin: 0; padding: 0 12px 10px; }
+.nbp-unavail { flex-basis: 100%; margin: 0; font-size: 13px; color: var(--muted); }
+.dialog-actions button[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
+.dialog-actions:has(.nbp-unavail) { flex-wrap: wrap; justify-content: flex-start; }
+.dialog:has(.nbp-form) { max-width: 760px; }
+.nbp-form { overflow: auto; min-height: 0; }
 
+/* Native menus (native.js, Preview): a platform's own New menu on Create. Greyed items stay focusable. */
+.native-menu { margin: 8px 0 20px; }
+.native-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px 20px; }
+.native-group h3 { font-size: 12px; font-weight: 600; color: var(--muted); margin: 4px 0; }
+.native-list { list-style: none; margin: 0; padding: 0; }
+.native-line { display: flex; align-items: center; gap: 6px; }
+.native-item { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 2px 8px; border: 0;
+  background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; border-radius: 4px; }
+.native-item:hover { background: var(--accent-soft); }
+.native-item[aria-disabled="true"] { color: var(--muted); cursor: default; }
+.native-exclusive { box-shadow: inset 3px 0 0 var(--accent); }
+.native-wolf { width: 15px; height: 15px; flex: none; }
+.native-mark { border: 1px dashed var(--border-input); background: none; color: var(--muted); font-size: 11px;
+  padding: 0 6px; border-radius: 8px; cursor: pointer; }
+.native-note { margin: 2px 0 6px 8px; padding: 6px 8px; border-left: 2px solid var(--border-input); font-size: 12px; color: var(--text); }
+.native-note p { margin: 0 0 4px; }
+.native-mi { display: flex; align-items: center; gap: 6px; width: 100%; }
+.native-mi.native-sub { padding-left: 24px; }
+.native-mi[aria-disabled="true"] { color: var(--muted); }
+.native-mi-mark { margin-left: auto; font-size: 11px; color: var(--muted); }
 /* Create > SQL query (WR-1182, newsql.js): where a new query runs. */
 .new-sql-group { margin: 10px 0 2px; }
 .new-sql-group-head { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-bottom: 4px; }
@@ -4845,3 +4955,11 @@ html[data-motion="on"] .tree-ach.earned .tree-ach-badge { filter: drop-shadow(0 
 .new-sql-other { margin-left: 22px; }
 .callout.new-sql-needs { flex-direction: column; align-items: stretch; gap: 8px; margin: 10px 0; }
 .callout.new-sql-needs p { margin: 0; }
+
+/* SQL page Profile tab for a Databricks or Snowflake run (PB-152, sqlplatform.js). */
+.sql-platform-profile { padding: 12px 16px; }
+.sql-platform-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; }
+.sql-platform-facts dt { color: var(--muted); }
+.sql-platform-facts dd { margin: 0; }
+.callout.sql-platform-profile-warn { background: var(--warn-soft); color: var(--warn-ink-2); margin-bottom: 8px; }
+.callout.sql-platform-profile-warn p { margin: 0; }

@@ -109,7 +109,10 @@ before(async () => {
         { kind: "added", position: 2, diff: ["+# Orders"] }] }),
       save_notebook: () => ({ saved: true }),
       notebook_publish_check: () => ({ changed: true, item_id: "i1", published_at: "2026-11-03T16:00:00Z",
-        fabric: [{ kind: "changed", position: 1, diff: ["-x = 1", "+x = 2"] }], mine: [{ kind: "changed", position: 2 }] }),
+        fabric: [{ kind: "changed", position: 1, diff: ["-x = 1", "+x = 2"] }], mine: [{ kind: "changed", position: 2 }],
+        preview: { kind: "python", local_module: [1], cells: [{ mark: "added", type: "code", source: "# KratosForge setup\n..." },
+          { position: 1, type: "code", language: "python", mark: "same", source: "from fabric_desktop import lakehouse" },
+          { position: 2, type: "code", language: "sql", mark: "changed", change: "python_sql", before: "%%sql\nSELECT 1", after: 'lakehouse.sql("SELECT 1")', after_type: "code" }] } }),
       notebook_fabric_check: () => ({ here: null, taken: false, cells: 4, lakehouse: { name: "LH_Bronze" }, notes: ["2 cells use %run, which runs here as a plain cell."] }),
       notebook_vorder_cell: () => ({ candidates: ["dbo.orders"] }),
       meta_replay: () => ({ status: "ok", rows_written: 2, held: 0, downstream: ["gold.sales"] }),
@@ -184,7 +187,7 @@ const CASES = [
   ["notebook-files.js:nbRenameWarning", "Moved, but some things didn't follow", () => {
     nbRenameWarning([{ notebook: "reports/Weekly", was: "Weekly", step: "schedule", error: "the schedule file is read-only" }]); }],
   ["notebook-files.js:nbFolderRefusal", "Can't delete reports", () => { nbFolderRefusal({ name: "reports" }, "It still holds 2 notebooks. Move or delete them first."); }],
-  ["notebook-files.js:nbFabricChangeGate", "Daily sales changed in Fabric", () => { nbFabricChangeGate(state.notebook); }],
+  ["notebook-files.js:nbFabricChangeGate", "Daily sales changed in Fabric", () => { nbFabricChangeGate(state.notebook, { publish: true }); }],  // with What Fabric will get
   ["notebook-files.js:nbOpenFileDialog", "Open a notebook file", () => {
     nbOpenFileDialog({ name: "orders.ipynb", path: "C:/Downloads/orders.ipynb", size: 4096 }, "{}", { name: "orders", cells: 4, code: 3, markdown: 1, outputs_dropped: true, notes: [] }); }],
   ["notebook-files.js:nbEditFromFabric", "Edit Daily load on this PC", () => {

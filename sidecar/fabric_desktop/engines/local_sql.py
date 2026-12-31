@@ -505,7 +505,14 @@ class DuckDBSession(_SqlSession):
         Spark SQL's a STRING (WR-1062). DuckDB kept the number's own type, so '2.5' was rounded to 3, and a mix
         Spark stops on (true beside 1) answered."""
         from ..spark_branch_types import spark_branch_types
-        return spark_branch_types(statement, self._con, ansi=dialect == "databricks")
+        statement = spark_branch_types(statement, self._con, ansi=dialect == "databricks")
+        if dialect == "spark":
+            from ..spark_text_compare import spark_text_comparisons
+            # WR-1213: text compared with a number as Spark SQL compares them, after the branch types as a notebook's
+            # spark.sql does (sql._decimal_types): 1 IN ('1.0', 'x') compares text, so it is false, where DuckDB read
+            # '1.0' as 1
+            statement = spark_text_comparisons(statement, self._con)
+        return statement
 
     def _read_volumes(self, statements: list[Any]) -> list[Any]:
         """read_files('/Volumes/...') and csv.`/Volumes/...` read now, each as a table of this cell's own; the
@@ -527,8 +534,9 @@ class DuckDBSession(_SqlSession):
         In both, an array, map or struct holding a decimal cast to STRING is written as Spark writes it (WR-163)."""
         from ..spark_complex import spark_complex_types
         return spark_complex_types(statement, self._con,
-                                   kinds=("to_json_or_duckdb", "text", "bool_cast", "reverse", "ansi_index", *_MAP_FORMS) if dialect == "databricks"
-                                   else ("to_json", "int_shift", "text", "bool_cast", "reverse", *_MAP_FORMS))
+                                   kinds=("to_json_or_duckdb", "text", "bool_cast", "reverse", "ansi_index", "typeof",
+                                          *_MAP_FORMS) if dialect == "databricks"
+                                   else ("to_json", "int_shift", "text", "bool_cast", "reverse", "typeof", *_MAP_FORMS))
 
     def _run(self, request: CellRequest) -> tuple[pa.Table | None, int]:
         try:

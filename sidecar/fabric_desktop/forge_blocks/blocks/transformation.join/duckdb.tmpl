@@ -1,0 +1,31 @@
+import duckdb
+
+left_table = duckdb.sql({% pystr %}SELECT * FROM {{left|sql_ident}}{% endpystr %})
+right_table = duckdb.sql({% pystr %}SELECT * FROM {{right|sql_ident}}{% endpystr %})
+left_columns, right_columns = left_table.columns, right_table.columns
+keys = {{keys|py}}
+missing = {"left": [k for k in keys if k not in left_columns], "right": [k for k in keys if k not in right_columns]}
+if missing["left"] or missing["right"]:
+    raise ValueError(f"Key columns missing: {missing}")
+shared = [c for c in right_columns if c in left_columns and c not in keys]
+if shared:
+    raise ValueError(f"Both tables have these columns, which aren't keys: {shared}; rename one side first.")
+# Keys with a missing part never match, so they can't be duplicates either.
+right_duplicate_keys = duckdb.sql({% pystr %}
+    SELECT count(*) FROM (
+        SELECT 1 FROM right_table WHERE {% for k in keys sep " AND " %}{{k|sql_ident}} IS NOT NULL{% endfor %}
+        GROUP BY {% for k in keys sep ", " %}{{k|sql_ident}}{% endfor %} HAVING count(*) > 1)
+{% endpystr %}).fetchall()[0][0]
+{% if on_duplicate_keys == "error" %}{% if how != "semi" %}{% if how != "anti" %}if right_duplicate_keys:
+    raise ValueError(f"The right table repeats {right_duplicate_keys} key value(s), so the join would multiply rows; "
+                     "deduplicate it first or set on_duplicate_keys to allow.")
+{% endif %}{% endif %}{% endif %}# USING keeps the left key columns once, in the left table's order, then the right table's other columns.
+{{output_name|py_ident}} = duckdb.sql({% pystr %}
+    SELECT * FROM left_table {% if how == "inner" %}INNER{% endif %}{% if how == "left" %}LEFT{% endif %}{% if how == "semi" %}SEMI{% endif %}{% if how == "anti" %}ANTI{% endif %} JOIN right_table USING ({% for k in keys sep ", " %}{{k|sql_ident}}{% endfor %})
+{% endpystr %})
+left_unmatched = duckdb.sql({% pystr %}
+    SELECT count(*) FROM left_table ANTI JOIN right_table USING ({% for k in keys sep ", " %}{{k|sql_ident}}{% endfor %})
+{% endpystr %}).fetchall()[0][0]
+{{metrics_name|py_ident}} = {"left_rows": len(left_table), "right_rows": len(right_table), "output_rows": len({{output_name|py_ident}}),
+    "left_unmatched": left_unmatched, "right_duplicate_keys": right_duplicate_keys}
+print({{metrics_name|py_ident}})

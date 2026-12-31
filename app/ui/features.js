@@ -3,8 +3,8 @@
 //   - The left rail holds at most RAIL_LIMIT pages. A new feature becomes a tab or group inside
 //     an existing page; the rail grows only for a new kind of work.
 //   - Every page and action registers commands, so the command bar (Ctrl+K) finds it.
-//   - A feature not yet tried on a real tenant is marked preview: it shows a Preview tag, and
-//     people can hide all of them in Settings.
+//   - Nothing is in Preview (WR-1375, 2026-12-28): no feature carries a Preview tag, and only an
+//     organization's policy (show_preview false) can still turn off the features listed below.
 // Loaded before app.js; the functions here run only after every script has loaded.
 
 const RAIL_LIMIT = 8;
@@ -54,9 +54,12 @@ function railItem(f) {
 
 // ---------- preview ----------
 
-// Features not yet tried on a live Fabric tenant. Each loses its tag once it has been.
+// The features that carried a Preview tag until every feature moved out of Preview on 2026-12-28
+// (WR-1375). None shows a tag now. Pages still read this list, through previewShown(), to turn these
+// off when an organization's policy sets show_preview to false; for everyone else they always show.
 const PREVIEW_FEATURES = {
   skins: "Skins",
+  nativeMenus: "Native menus for the platform skins",
   fabricRun: "Run in Fabric",
   schedules: "Schedules",
   sideBySide: "Side by side",
@@ -67,6 +70,7 @@ const PREVIEW_FEATURES = {
   wizard: "New notebook wizard",
   deps: "Cell dependencies",
   practices: "Notebook best practices",
+  forgeBlocks: "Forge Blocks and the Library",
   debug: "Breakpoints, variable history and watches",
   replay: "Failure replay bundles",
   inputs: "Parameters and widgets bar",
@@ -83,6 +87,7 @@ const PREVIEW_FEATURES = {
   semanticView: "Semantic View files and publish steps",
   directLakeCheck: "Direct Lake fallback risk",
   modelBpa: "Semantic model best practices check",
+  semanticShare: "Metrics across models",
   dataDictionary: "Data dictionary",
   tests: "Tests",
   xray: "Estate X-ray",
@@ -161,37 +166,38 @@ const PREVIEW_FEATURES = {
   ucVolumes: "Unity Catalog volumes on this PC",
   ucCatalog: "Unity Catalog in Workspaces",
   dbxCompute: "Databricks compute",
+  findPlatforms: "Tables and items on every platform in Find (Ctrl+K)",
 };
 
+// False only when the organization's policy turns the listed features off: people can't hide them
+// themselves any more (show_preview isn't a setting they can change, app_settings.USER_KEYS).
 function previewShown() {
   return state.settings?.show_preview?.value !== false;
 }
 
+// No feature carries a Preview tag any more, so this is nothing; h() leaves a null child out.
 function previewTag() {
-  return h("span", { class: "preview-tag", title: "In preview: this may change as it's tried on more tenants. Settings can hide preview features." }, "Preview");
+  return null;
 }
 
-// The node with a Preview tag, or null when this person hides preview features.
+// The node, or null for a listed feature while the organization's policy turns those off.
 function preview(id, node) {
-  if (!PREVIEW_FEATURES[id]) return node;
-  if (!previewShown()) return null;
-  node.append(previewTag());
+  if (PREVIEW_FEATURES[id] && !previewShown()) return null;
   return node;
 }
 
-// Core steps that are untested on a tenant but must not disappear when preview features are hidden:
-// they always show, always with the Preview tag (previewMarked).
+// Core steps that stay visible even when the organization's policy turns the listed features off:
+// they use previewMarked, which never hides anything (Settings leaves them out of what policy turns off).
 const PREVIEW_ALWAYS_SHOWN = ["promote", "syncKeys", "varlib", "quarantineReplay", "risk", "vscode", "createWorkspace"];
 
-// The node with a Preview tag, whatever the Settings switch says.
+// The node as it is, whatever the policy says: no tag any more, and never hidden.
 function previewMarked(id, node) {
-  if (PREVIEW_FEATURES[id]) node.append(previewTag());
   return node;
 }
 
-// A Fabric-run button carries the Run in Fabric tag; the same button on this PC carries none.
+// A Fabric-run button, as it is: Run in Fabric no longer carries a tag either.
 function fabricMarked(inFabric, node) {
-  return inFabric ? previewMarked("fabricRun", node) : node;
+  return node;
 }
 
 // A small "Learn more" link to a section of the user guide.
@@ -230,26 +236,24 @@ function withHowItWorks(main, panel) {
 
 // ---------- Settings > Appearance > Layout ----------
 
-// Three choices (app_settings ui_explanations, ui_preview_marks, ui_density) that change how every
-// page shows the same things, as classes on <body>; styles.css does the rest. Nothing is hidden for
-// good: with explanations "on request" (the default), a page's How this works panel and its one-line
-// explanation (pageIntro) open as a drawer from the title bar's info button, and a Preview dot keeps
-// the tag's words for screen readers and as its tooltip.
+// Two choices (app_settings ui_explanations, ui_density) that change how every page shows the same
+// things, as classes on <body>; styles.css does the rest. Nothing is hidden for good: with
+// explanations "on request" (the default), a page's How this works panel and its one-line explanation
+// (pageIntro) open as a drawer from the title bar's info button. (ui_preview_marks chose tags or dots
+// for Preview features; with nothing in Preview it is no longer shown.)
 const LAYOUT_CHOICES = {
   // Shown under Skin in Appearance (settings.js), not with the layout choices.
-  ui_color_mode: ["Color mode (Preview)", "Light or dark. Follow the skin uses the skin's own mode, which is light for KratosForge. Your organization can set it for everyone.",
+  ui_color_mode: ["Color mode", "Light or dark. Follow the skin uses the skin's own mode, which is light for KratosForge. Your organization can set it for everyone.",
     [["skin", "Follow the skin"], ["light", "Light"], ["dark", "Dark"]]],
   ui_explanations: ["Explanations", "Each page's one-line explanation and How this works panel: what it reads, what it changes and where results go.",
     [["beside", "Beside the page"], ["on_request", "On request"]]],
-  ui_preview_marks: ["Preview marks", "How features still in preview are marked. Page titles keep the full tag.",
-    [["tags", "Tags"], ["dots", "Quiet dots"]]],
   ui_density: ["Density", "Spacing in tables, lists and toolbars.", [["comfortable", "Comfortable"], ["compact", "Compact"]]],
-  learn_mode: ["Learning guidance (Preview)", "Expert shows findings, their About link and Dismiss. Professional, the default, adds a line on why each finding matters, with Explain and Show example when you want them. Guided opens the explanation, adds the Learn lesson that covers each finding and suggests your next lesson on Learn. A preference only: checks and your organization's rules are the same at every level.",
+  learn_mode: ["Learning guidance", "Expert shows findings, their About link and Dismiss. Professional, the default, adds a line on why each finding matters, with Explain and Show example when you want them. Guided opens the explanation, adds the Learn lesson that covers each finding and suggests your next lesson on Learn. A preference only: checks and your organization's rules are the same at every level.",
     [["expert", "Expert"], ["professional", "Professional"], ["guided", "Guided"]]],
   // GD-08: a level for one subject, under Learning guidance. Same follows it.
-  learn_mode_sql: ["SQL guidance (Preview)", "Beside SQL best-practice findings, on the SQL and warehouse pages. Same follows Learning guidance.",
+  learn_mode_sql: ["SQL guidance", "Beside SQL best-practice findings, on the SQL and warehouse pages. Same follows Learning guidance.",
     [["same", "Same"], ["expert", "Expert"], ["professional", "Professional"], ["guided", "Guided"]]],
-  learn_mode_notebooks: ["Notebook guidance (Preview)", "Beside notebook best-practice findings. Same follows Learning guidance.",
+  learn_mode_notebooks: ["Notebook guidance", "Beside notebook best-practice findings. Same follows Learning guidance.",
     [["same", "Same"], ["expert", "Expert"], ["professional", "Professional"], ["guided", "Guided"]]],
 };
 const LAYOUT_DEFAULTS = { ui_explanations: "on_request", learn_mode: "professional", learn_mode_sql: "same", learn_mode_notebooks: "same" };  // as app_settings.DEFAULTS; others: the first choice
@@ -259,7 +263,6 @@ const howView = { open: null };  // the view the drawer was opened on
 function applyAppearance() {
   const body = document.body;
   body.classList.toggle("explain-on-request", layoutChoice("ui_explanations") === "on_request");
-  body.classList.toggle("preview-dots", layoutChoice("ui_preview_marks") === "dots");
   body.classList.toggle("density-compact", layoutChoice("ui_density") === "compact");
   if (typeof applySkin === "function") applySkin();  // skins.js
   syncHowToggle();
@@ -464,15 +467,25 @@ registerShortcuts("Window", [
 
 // ---------- command bar (Ctrl+K) ----------
 
-const palette = { notebooks: null, selected: 0, opener: null };
+const palette = { notebooks: null, selected: 0, opener: null, scope: "all" };
 
-// Everything the bar can find for this text: commands, then notebooks, workspaces and entities.
-function paletteItems(text) {
+// Tables and items on every platform (Preview, find-lists.js), with Preview shown and find_platforms not off.
+function findPlatformsOn() {
+  return previewShown() && !!PREVIEW_FEATURES.findPlatforms && typeof findHits === "function"
+    && state.settings?.find_platforms?.value !== false;  // Settings > Preview features, or IT's find_platforms
+}
+
+// Everything the bar can find for this text: commands, then notebooks, workspaces and entities, then (Preview,
+// find-lists.js) tables and items in the lists this PC has read from Fabric, Databricks and Snowflake. Each row
+// has a scope, one of the bar's chips (FIND_SCOPES): `scope` keeps only its rows.
+function paletteItems(text, scope = palette.scope) {
+  const platforms = findPlatformsOn();
+  if (!platforms) scope = "all";
   const q = text.trim().toLowerCase();
   const hit = (...parts) => !q || parts.join(" ").toLowerCase().includes(q);
   const items = [];
   for (const f of railFeatures().concat(railFeatures(true))) {
-    if (hit("go to", f.rail.label)) items.push({ group: "Pages", label: f.rail.label, icon: f.rail.icon, run: () => go(Object.keys(f.views)[0]) });
+    if (hit("go to", f.rail.label)) items.push({ group: "Pages", scope: "pages", label: f.rail.label, icon: f.rail.icon, run: () => go(Object.keys(f.views)[0]) });
   }
   // The skin's primary and bar commands for this page come first, under the skin's names (skins.js).
   const placed = typeof skinPlacedCommands === "function" ? skinPlacedCommands(state.view) : [];
@@ -484,21 +497,37 @@ function paletteItems(text) {
     if (hit(c.label, c.keywords || "")) actions.push(c);
   }
   actions.sort((x, y) => rank(x) - rank(y));  // stable: definition order otherwise
-  for (const c of actions) items.push({ group: "Actions", label: c.label, icon: c.icon || "flash", run: c.run });
+  for (const c of actions) items.push({ group: "Actions", scope: "pages", label: c.label, icon: c.icon || "flash", run: c.run });
   if (q) {
     for (const n of (palette.notebooks || []).filter((n) => hit(n.name)).slice(0, 6)) {
-      items.push({ group: "Notebooks", label: n.name, icon: "notebook", run: () => openNotebook(n.name) });
+      items.push({ group: "Notebooks", scope: "pc", label: n.name, icon: "notebook", run: () => openNotebook(n.name) });
     }
     for (const ws of (state.workspaces || []).filter((w) => hit(w.displayName)).slice(0, 6)) {
-      items.push({ group: "Workspaces", label: ws.displayName, icon: "workspace", run: () => openWorkspace(ws) });
+      items.push({ group: "Workspaces", scope: "fabric", label: ws.displayName, icon: "workspace", run: () => openWorkspace(ws) });
     }
     for (const e of (state.meta?.project?.entities || []).filter((e) => hit(e.name)).slice(0, 6)) {
-      items.push({ group: "Entities", label: e.name, icon: "table", run: () => openEntity(e.name) });
+      items.push({ group: "Entities", scope: "pc", label: e.name, icon: "table", run: () => openEntity(e.name) });
     }
-    items.push({ group: "Filter", label: `Show only items matching "${text.trim()}" on this page`, icon: "dataFunnel",
+    if (platforms) {
+      for (const p of Object.keys(FIND_PLATFORMS)) items.push(...findHits(p, text, scope === p ? FIND_ONE_PLATFORM : FIND_PER_GROUP));
+    }
+    items.push({ group: "Filter", scope: "pages", label: `Show only items matching "${text.trim()}" on this page`, icon: "dataFunnel",
       run: () => { state.query = text.trim(); syncSearchBox(); render(); } });
   }
-  return items;
+  return scope === "all" ? items : items.filter((it) => it.scope === scope);
+}
+
+// Below the list (Preview): what the bar searches, when each platform's lists were read, and Read lists again.
+function paletteFoot(redraw) {
+  const times = findReadTimes();
+  const shown = Object.entries(times).map(([p, at]) => h("span", { class: "palette-read" }, `${FIND_PLATFORMS[p].place}: ${relTime(at)}`));
+  const again = times.databricks || times.snowflake;
+  return h("div", { class: "palette-foot" },
+    h("span", { class: "grow" }, shown.length ? "Searches the lists this PC already read. Nothing is sent as you type."
+      : "Tables show here once you've opened them in the OneLake catalog, Unity Catalog or Snowflake under Workspaces."),
+    ...shown,
+    again ? btn(findLists.reading ? "Reading…" : "Read lists again", null, () => findReadAgain(redraw), "tool outline small",
+      { disabled: findLists.reading || null, title: "Reads the Unity Catalog and Snowflake lists again, as their pages do. No cluster or warehouse starts." }) : null);
 }
 
 // A modal dialog: focus moves in, Tab stays in, Escape closes it and focus goes back to where it was.
@@ -508,10 +537,15 @@ function openPalette(initial = "") {
   const opener = document.getElementById("palette") ? palette.opener : document.activeElement;
   palette.opener = opener;
   closeMenu();
-  const input = h("input", { type: "text", value: initial, placeholder: "Search pages, actions, notebooks, workspaces and entities",
+  const platforms = findPlatformsOn();
+  if (!document.getElementById("palette")) palette.scope = "all";
+  const input = h("input", { type: "text", value: initial,
+    placeholder: platforms ? "Find a page, command, table or item" : "Search pages, actions, notebooks, workspaces and entities",
     "aria-label": "Command bar", role: "combobox", "aria-expanded": "true", "aria-autocomplete": "list",
     "aria-controls": "palette-list" });
   const list = h("div", { class: "palette-list", id: "palette-list", role: "listbox", "aria-label": "Results" });
+  const scopes = platforms ? h("div", { class: "palette-scopes", role: "group", "aria-label": "Where to find" }) : null;
+  const foot = platforms ? h("div", { class: "palette-foot-box" }) : null;
   const close = () => {
     const open = document.getElementById("palette");
     if (!open) return;
@@ -524,15 +558,28 @@ function openPalette(initial = "") {
     palette.selected = Math.min(palette.selected, Math.max(0, items.length - 1));
     let group = null;
     // Typed text always offers the page filter, so the list is never empty: say nothing matched when it is all there is.
-    const empty = items.every((it) => it.group === "Filter") ? [h("div", { class: "palette-empty" }, "Nothing matches. Try fewer letters.")] : [];
+    const platform = platforms ? FIND_PLATFORMS[palette.scope] : null;
+    const empty = !items.every((it) => it.group === "Filter") ? []
+      : [h("div", { class: "palette-empty" }, platform && !input.value.trim() ? `Type to find a table or item on ${platform.label}.` : "Nothing matches. Try fewer letters.")];
     list.replaceChildren(...empty, ...items.flatMap((it, i) => {
       const head = it.group !== group ? h("div", { class: "palette-group" }, (group = it.group)) : null;
       const row = h("button", { class: `palette-item${i === palette.selected ? " on" : ""}`, role: "option",
         id: `palette-item-${i}`, "aria-selected": String(i === palette.selected),
+        title: it.alt ? `Enter: Open. Shift+Enter: ${it.alt.label}` : null,
         onmousemove: () => { if (palette.selected !== i) { palette.selected = i; draw(); } },
-        onclick: () => { close(); it.run(); } }, icon(it.icon, 16), it.label);
-      return head ? [head, row] : [row];  // replaceChildren would print a null as the text "null"
+        onclick: () => { close(); it.run(); } }, icon(it.icon, 16), h("span", { class: "palette-label" }, it.label),
+      it.detail ? h("span", { class: "palette-detail" }, it.detail) : null,
+      it.platform ? h("span", { class: "pill-s neu palette-platform" }, FIND_PLATFORMS[it.platform].label) : null);
+      // The second action is for the mouse; from the keyboard it's Shift+Enter, which the row's title says.
+      const line = it.alt ? h("div", { class: "palette-row", role: "none" }, row,
+        h("button", { class: "tool small link palette-alt", tabindex: "-1", "aria-hidden": "true",
+          onclick: () => { close(); it.alt.run(); } }, it.alt.label)) : row;
+      return head ? [head, line] : [line];  // replaceChildren would print a null as the text "null"
     }));
+    scopes?.replaceChildren(...FIND_SCOPES.map(([id, label]) => h("button", { type: "button", class: `chip${palette.scope === id ? " on" : ""}`,
+      "aria-pressed": String(palette.scope === id),
+      onclick: () => { palette.scope = id; palette.selected = 0; draw(); input.focus(); } }, label)));
+    foot?.replaceChildren(paletteFoot(() => { if (box.isConnected) draw(); }));
     list.querySelector(".on")?.scrollIntoView({ block: "nearest" });
     // Focus stays in the box; a screen reader follows the highlighted result through aria-activedescendant.
     if (items.length) input.setAttribute?.("aria-activedescendant", `palette-item-${palette.selected}`);
@@ -544,6 +591,7 @@ function openPalette(initial = "") {
     const items = paletteItems(input.value);
     if (e.key === "ArrowDown") { e.preventDefault(); palette.selected = Math.min(items.length - 1, palette.selected + 1); draw(); }
     else if (e.key === "ArrowUp") { e.preventDefault(); palette.selected = Math.max(0, palette.selected - 1); draw(); }
+    else if (e.key === "Enter" && e.shiftKey && items[palette.selected]?.alt) { e.preventDefault(); close(); items[palette.selected].alt.run(); }
     else if (e.key === "Enter" && items[palette.selected]) { e.preventDefault(); close(); items[palette.selected].run(); }
   });
   document.getElementById("palette")?.remove();  // reopening keeps the first opener
@@ -554,7 +602,7 @@ function openPalette(initial = "") {
       else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
     } },
     h("div", { class: "palette", role: "dialog", "aria-modal": "true", "aria-label": "Command bar" },
-      h("label", { class: "palette-input" }, icon("search", 18), input, h("kbd", {}, "Esc")), list));
+      h("label", { class: "palette-input" }, icon("search", 18), input, h("kbd", {}, "Esc")), ...[scopes, list, foot].filter(Boolean)));
   document.body.append(box);
   palette.selected = 0;
   draw();

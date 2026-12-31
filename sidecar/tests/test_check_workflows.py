@@ -74,7 +74,9 @@ def test_a_latest_runner_label_is_refused_directly_or_through_the_matrix(tmp_pat
     unknown = GOOD.replace("runs-on: ubuntu-24.04", "runs-on: ${{ inputs.runner }}")
     assert check.problems(_write(tmp_path, unknown))[0].endswith("runs-on can't be checked; name the image or use ${{ matrix.<key> }}")
     labels = GOOD.replace("runs-on: ubuntu-24.04", "runs-on: [self-hosted, windows-latest]")
-    assert "runs on windows-latest" in check.problems(_write(tmp_path, labels))[0]
+    got = check.problems(_write(tmp_path, labels))
+    assert any("runs on windows-latest" in p for p in got)
+    assert any("without the same-repository check" in p for p in got), "an unguarded self-hosted list too"
 
 
 def test_an_action_or_reusable_workflow_named_by_a_tag_or_branch_is_refused(tmp_path):
@@ -148,3 +150,53 @@ def test_the_repositorys_workflows_name_every_runner_image():
 
 def test_an_empty_folder_fails(tmp_path):
     assert check.main(["x", str(tmp_path)]) == 1
+
+
+_SAME = "github.event.pull_request.head.repo.full_name == github.repository"
+_CHOICE = (
+    "    strategy:\n      matrix:\n        image: [windows-2025-vs2026]\n"
+    "    runs-on: >-\n"
+    "      ${{ vars.KF_SELF_HOSTED == 'true'\n"
+    "          && (github.event_name != 'push' || github.ref == 'refs/heads/main')\n"
+    "          && (GUARD)\n"
+    "          && fromJSON('[\"self-hosted\",\"Windows\",\"kf-pc\"]') || matrix.image }}\n"
+)
+
+
+def _job(guard: str) -> str:
+    return GOOD.replace("    runs-on: ubuntu-24.04\n", _CHOICE.replace("GUARD", guard))
+
+
+def test_a_self_hosted_choice_with_the_same_repository_check_is_read(tmp_path):
+    for guard in (_SAME, f"github.event_name != 'pull_request' || {_SAME}"):
+        ok = _job(guard)
+        assert check.problems(_write(tmp_path, ok)) == [], guard
+    job = check.yaml.safe_load(ok)["jobs"]["a"]
+    assert check.runners(job) == ["self-hosted", "Windows", "kf-pc", "windows-2025-vs2026"]
+
+
+def test_a_self_hosted_choice_without_a_top_level_same_repository_check_is_refused(tmp_path):
+    # Missing, or only on one side of an ||, where the other side lets a fork's pull request through.
+    for guard in ("true", f"github.event_name == 'pull_request' || {_SAME}", f"(true && {_SAME}) || true"):
+        got = check.problems(_write(tmp_path, _job(guard)))
+        assert len(got) == 1 and "without the same-repository check" in got[0], guard
+    # The check listed as a term but not depended on: && binds tighter than ||, so a top-level ||
+    # anywhere in the condition ("true || x && guard" is "true || (x && guard)") is refused.
+    for cond in (f"true || github.ref == 'refs/heads/main' && ({_SAME})", f"({_SAME}) && true || true"):
+        text = GOOD.replace("    runs-on: ubuntu-24.04\n", _CHOICE.replace(
+            "vars.KF_SELF_HOSTED == 'true'\n          && (github.event_name != 'push' || github.ref == 'refs/heads/main')\n"
+            "          && (GUARD)", cond))
+        got = check.problems(_write(tmp_path, text))
+        assert len(got) == 1 and "without the same-repository check" in got[0], cond
+    # A pull_request_target workflow never gets one, guard or not: it runs with secrets and a write token.
+    target = _job(_SAME).replace("  push:\n", "  pull_request_target:\n")
+    assert any("without the same-repository check" in p for p in check.problems(_write(tmp_path, target)))
+
+
+def test_a_self_hosted_job_with_secrets_or_an_environment_is_refused(tmp_path):
+    secret = _job(_SAME).replace("      - run: echo hi\n",
+                                 "      - run: echo hi\n        env:\n          K: ${{ secrets.SIGNING_KEY }}\n")
+    env = _job(_SAME).replace("    runs-on: >-\n", "    environment: release\n    runs-on: >-\n")
+    for text in (secret, env):
+        got = check.problems(_write(tmp_path, text))
+        assert len(got) == 1 and "uses secrets or an environment" in got[0]

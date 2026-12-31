@@ -71,7 +71,7 @@ SNOWPARK_LOCAL = EngineDescriptor(
         "compat": Support("unsupported", "Use the Snowpark API compatibility check (snowpark_api_check) first."),
     },
     requirements=(f"Snowpark Python {LINE} with local testing, installed by KratosForge into its own folder",),
-    limitations=(f"Preview: {SIMULATED}, never compared with Snowflake.",
+    limitations=(f"{SIMULATED[0].upper()}{SIMULATED[1:]}, never compared with Snowflake.",
                  "session.sql is refused; so is any call the local testing framework doesn't implement.",
                  "Tables last as long as the session; nothing is read from or written to a Snowflake account.",
                  ("Python code in the session's process can't open network connections, to Snowflake or anywhere "

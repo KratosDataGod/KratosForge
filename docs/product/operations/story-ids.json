@@ -224,7 +224,7 @@
       "workstream": "devex",
       "blocks": [{"first": "WR-1180", "last": "WR-1189"}],
       "next": "WR-1188",
-      "note": "Granted 12-21. WR-1180 = #4099, WR-1181 = #4121, WR-1182 goes to UI parity, WR-1183 to WR-1185 to UX, WR-1186 = release titles. WR-1187 = new installs start with Preview features hidden (Chris's 12-27 card)."
+      "note": "Granted 12-21. WR-1180 = #4099, WR-1181 = #4121, WR-1182 goes to UI parity, WR-1183 to WR-1185 to UX, WR-1186 = release titles. WR-1187 = new installs start with Preview features hidden (Chris's 12-27 card), dropped 12-29 because every feature left Preview (WR-1375)."
     },
     {
       "key": "native-ui",

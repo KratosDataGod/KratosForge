@@ -204,9 +204,6 @@
       ],
       "ready": [
         {
-          "story": "WR-1169"
-        },
-        {
           "story": "WR-1290"
         }
       ],
@@ -222,9 +219,9 @@
         "Embed Studio (#1136) is merged as Preview; Chris's live report test isn't recorded"
       ],
       "last_completed": "Week of 12-21: WR-1182 a SQL query tile on Create that asks where the query runs (#4131, UI parity), WR-1184 and WR-1185 Home asks to sign in once (#4111, UX), WR-539 to WR-542 keyboard and focus in the debugger and notebook runs (#4070), Academy WR-756 certification picker (#3866) and WR-883 DP-600 Domain 3 questions (#3844), the dp-700 study guide (#4004), Forge Blocks program docs WR-850 (#3828). Week of 12-14: WR-537 errors keep \"check first\" and show the engine's message (#4076), WR-538 (#4015), WR-1003 (#4014), WR-1005 browser tests (#4040), Academy WR-882 (#4022) and WR-884 (#3841). Week of 12-07: WR-518 to WR-529 (PB-034 notebook from a table #3808, WR-527 axe check, PB-041 engine and checks), WR-534 PB-085 picker (#3840). Week of 11-23: WR-130 kernel lifecycle (#3314), WR-132 .ipynb round trip (#3320), WR-133 display and show() (#3315), WR-134 to WR-138 (#3328, #3368, #3373, #3386, #3427), WR-510 VS Code cell statuses (#3413 in review), accessibility audit of every tab (#3439 in review). Week of 11-16: WR-131 Prod guard on every cell write path (#3168); WR-504 editor parity (#2908, #2956); WR-502 docs audits 22 to 25 (#2807, #2911, #3014, #3142) and the docs accuracy sweep (#3193); accessibility on every page (#3016, #3055, #3094, #3143, #3197); notebook debugger rounds 3 to 5 (#3011, #3090, #3161, #3196). Earlier: WR-501 (#2319, #2519, #2573), WR-503 (#2325)",
-      "next_action": "#4099 (WR-1180) and #4121 (WR-1181) are in today's last batch, and #4106 (WR-543 to WR-546, keyboard and screen-reader fixes on the SQL page and Academy) is in review; WR-1187 opens when #4099 merges (UX OK; Quality and Accessibility B). The notebook debugger lane opens WR-1169, then WR-1290, as #3842 and #3847 merge (Chris marked both ready). UI parity: #4151 and #4165, then a local scratch target in the new-query dialog so a signed-out user can run SQL on this PC (UX first; a mockup and Chris's card if it adds a screen). Accessibility B: #4149 (WR-1109), then WR-1280. UX: WR-547 (Home's Your workloads card no longer asks to sign in a second time) opens through Lakehouse optimize with credit; WR-548 (Home density) and WR-549 (Settings General density) start with mockups and Chris's card; #4160 (WR-535 batch 1) is a draft, then WR-536 and WR-537. Drafts waiting on Chris include #4141 to #4145, #4152, #4160 and #4167. Next free ids WR-550 (DevEx), WR-1188 (walkthrough), WR-1094 (UI parity), WR-1281 (Accessibility B), WR-1292 (notebook debugger).",
+      "next_action": "#4099 (WR-1180) and #4121 (WR-1181) are in today's last batch, and #4106 (WR-543 to WR-546, keyboard and screen-reader fixes on the SQL page and Academy) is in review; WR-1187 is dropped (Chris, 12-29): every feature left Preview on 12-28 (WR-1375, #4178), so there is nothing to hide. The notebook debugger lane opens WR-1169, then WR-1290, as #3842 and #3847 merge (Chris marked both ready). UI parity: #4151 and #4165, then a local scratch target in the new-query dialog so a signed-out user can run SQL on this PC (UX first; a mockup and Chris's card if it adds a screen). Accessibility B: #4149 (WR-1109), then WR-1280. UX: WR-547 (Home's Your workloads card no longer asks to sign in a second time) opens through Lakehouse optimize with credit; WR-548 (Home density) and WR-549 (Settings General density) start with mockups and Chris's card; #4160 (WR-535 batch 1) is a draft, then WR-536 and WR-537. Drafts waiting on Chris include #4141 to #4145, #4152, #4160 and #4167. Next free ids WR-550 (DevEx), WR-1188 (walkthrough), WR-1094 (UI parity), WR-1281 (Accessibility B), WR-1292 (notebook debugger).",
       "active": {
-        "story": "WR-1187"
+        "story": "WR-1169"
       }
     },
     {

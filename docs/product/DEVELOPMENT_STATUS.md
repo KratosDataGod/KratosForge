@@ -3,10 +3,12 @@
 The state of development at the end of the last product management cycle. It's replaced each
 cycle, and the history is in Git. The counts come from `python docs/product/tools/product_data.py summary`.
 
-**Product check of 2026-12-30 23:42 UTC, main 786b7fba.** Covers the PRs merged from #135 to #4211.
+**Product check of 2026-12-31 11:50 UTC, main 2845079c.** Covers the PRs merged from #135 to #4218.
 
 ## Summary
 
+- Morning check, 2026-12-31: 25 PRs merged after 786b7fba. 2 were product data or the weekly review, and the other 23 were linked by title.
+  Three gap items move to In progress as their builds merged: PB-149 Find across Databricks, Snowflake and Fabric (#4200), PB-150 Running now and Stop on a warehouse's Monitoring tab (#4140), and PB-151 query history and templates on the lakehouse SQL page (#4095, #4096). Each needs a live read and acceptance; a live stop on a warehouse needs its own card. Also: the Deploy tab in Source control (PB-041), the Metrics across models card (PB-110), Databricks Jobs writes with confirms (PB-140), Keep in Fabric for IT (PB-124), the licence issuer's sandbox adapter (PB-142), and more T-SQL and Spark SQL answers that match the platforms.
 - Evening check, 2026-12-30: 45 PRs merged after 2cd67587. 5 were product data or docs, and the other 40 were linked by title.
   PB-152 moves to In progress as its build merged: the SQL page's Profile tab for Databricks and Snowflake runs (#4181). PB-145 stage 2 merged (#4162). Every feature moved out of Preview (#4178), so verification and the Stable gate's live journeys now mark what is unproven. Warehouse SQL and Monitoring tokens come through the Azure CLI sign-in app (#4100), T-SQL arithmetic types no longer give silent wrong answers (PB-106), and IT gets policies for admin writes, sign-in and audit actions (PB-124). Five write features passed their automated steps live (verify-ga-writes runs bc3a35abe9 and 6f4668d992) and stay Partially Verified until their by-hand checks are done.
 - Evening check, 2026-12-28: 46 PRs merged after 5f1caa06. 1 was product data, and the other 45 were linked by title.

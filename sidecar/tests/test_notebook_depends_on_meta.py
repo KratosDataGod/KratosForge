@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from fabric_desktop import depgraph
 from fabric_desktop import notebook as N
+from tests.cpu_time import gc_paused
 
 
 def test_depends_on_round_trips_through_the_cell_metadata():
@@ -39,9 +40,10 @@ def test_a_saved_notebook_keeps_the_declaration_and_the_graph_reads_it():
 
 def test_a_huge_hand_edited_list_is_read_quickly():
     import time
-    started = time.thread_time()
-    out = N.depends_on_meta([f"c{i}" for i in range(200_000)])
-    assert out == [f"c{i}" for i in range(N.MAX_DEPENDS_ON)] and time.thread_time() - started < 0.5
+    with gc_paused():
+        started = time.thread_time()
+        out = N.depends_on_meta([f"c{i}" for i in range(200_000)])
+        assert out == [f"c{i}" for i in range(N.MAX_DEPENDS_ON)] and time.thread_time() - started < 0.5
 
 
 def test_an_id_ending_in_a_line_break_is_dropped():

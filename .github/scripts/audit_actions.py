@@ -69,6 +69,9 @@ ACTIONS = {
     "policy_file_changed": ("policy", ("IT's policy file or Group Policy changed since the last look (the hash "
                             "before and after)."), ("sha256, previous, state, managed, file, registry_sha256, "
                             "registry_previous, ignored")),
+    "keep_in_fabric_refused": ("policy", ("A read of a workspace's data on this PC that IT's Keep in Fabric policy "
+                               "refused (`refused`), at most once a minute for the same workspace and action. "
+                               "No data is recorded."), "workspace_id, purpose, unreadable"),
     "run_schedule": ("schedules", ("A schedule on this PC ran (by Windows Task Scheduler or Run now): `started` "
                      "first when aimed at Prod, then how it ended."), "schedule_id, trigger"),
     "sql_execution": ("SQL", ("How a SQL query run ended: `ok` when it completed, otherwise `error`. The query "

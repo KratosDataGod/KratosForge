@@ -509,7 +509,7 @@ def test_onelake_versions_skip_folders_that_arent_delta_tables(monkeypatch):
             return "dataset"
 
     monkeypatch.setattr(sbss, "DeltaTable", FakeDelta)
-    monkeypatch.setattr(sbss, "storage_options", lambda token: {"token": token})
+    monkeypatch.setattr(sbss, "storage_options", lambda token, *_a, **_k: {"token": token})
     t = OneLakeTables("w", "l", False, lambda: "tok")
     t.files = FakeStore({"Tables": [entry("sales"), entry("notdelta")]})
     assert t.versions() == {"dbo.sales": 3}

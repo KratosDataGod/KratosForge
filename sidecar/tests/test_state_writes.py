@@ -22,6 +22,8 @@ PACKAGE = Path(fabric_desktop.__file__).parent
 
 # file:function -> why it writes in place
 IN_PLACE = {
+    "meta/rename_fix.py:_gate_after": "writes the proposed entity files into a throwaway copy of the project in a "
+                                     "temporary folder, to run the save gate on it; the project itself is never written",
     "fabricapps/tools.py:download_node": "the Node.js zip goes to a .part file that is hashed and unpacked, "
                                          "never used in place, and removed after",
     "fabricapps/tools.py:unpack": "unpacks into a fresh staging folder that is swapped into place whole",

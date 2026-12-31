@@ -248,6 +248,7 @@ class SnowflakeSqlSession:
         self._cancelled = False
         self._closed = False
         client.stopped = lambda: self._cancelled
+        self.last_statement = ""  # the query id of the cell's last statement (the SQL page's Profile tab)
 
     @property
     def closed(self) -> bool:
@@ -322,6 +323,7 @@ class SnowflakeSqlSession:
                 if self._cancelled:
                     raise SnowflakeError("Cancelled.")
                 answer = self._run(statement)
+                self.last_statement = str(answer.get("statementHandle") or "")
             meta = answer.get("resultSetMetaData") or {}
             row_type = [c for c in meta.get("rowType") or [] if isinstance(c, dict)]
             rows = self._rows(answer, request.result_rows if whole else request.preview_rows, whole) \

@@ -1740,7 +1740,7 @@ test("Optimize is a rail page in Fabric's old slot, and the rail stays within it
   assert.ok(!rails.includes("Fabric"), "Fabric is a Workspaces tab, not a rail page");
   assert.ok(rails.length <= 8, rails.join(", "));
   const app = fs.readFileSync(path.join(ui, "app.js"), "utf8");
-  assert.match(app, /also: \["workspace", "lakehouse", "query", "fabric", "databricks_sync", "databricks_volumes", "databricks_catalog", "databricks_compute", "snowflake_objects", "powerbi", "embedstudio"\]/);  // Databricks (sync, volumes, catalog, compute), Snowflake and Power BI are Workspaces tabs too
+  assert.match(app, /also: \["workspace", "lakehouse", "query", "fabric", "databricks_sync", "databricks_volumes", "databricks_catalog", "databricks_compute", "databricks_jobs", "snowflake_objects", "powerbi", "embedstudio"\]/);  // Databricks (sync, volumes, catalog, compute), Snowflake and Power BI are Workspaces tabs too
   assert.match(app, /label: "Fabric portal"/);  // still found with Ctrl+K
   const opt = fs.readFileSync(path.join(ui, "optimize.js"), "utf8");
   assert.match(opt, /id: "optimize", preview: true/);
@@ -5008,7 +5008,7 @@ this.payload = nbfExportPayload; this.menu = nbfExportMenu; this.b64 = nbfBase64
   const items = ctx.menu();
   assert.match(items[0].info, /new file in your Downloads folder\. A file already there is never replaced/);
   assert.deepStrictEqual(JSON.parse(JSON.stringify(items.slice(1).map((i) => i.label))), ["Jupyter notebook (.ipynb)", "Jupyter notebook with outputs (.ipynb)",
-    "Fabric source (.py)", "Databricks source (.py)", "Web page (.html)", "PDF (print to PDF)"]);
+    "Fabric notebook, Spark only (.ipynb)", "Fabric source (.py)", "Databricks source (.py)", "Web page (.html)", "PDF (print to PDF)"]);
   const bytes = new Uint8Array(70000).map((_, i) => i % 251);
   assert.strictEqual(ctx.b64(bytes.buffer), Buffer.from(bytes).toString("base64"));
   assert.match(fs.readFileSync(path.join(ui, "notebook.js"), "utf8"), /ribbonMenu\("Share", [^\n]*btn\("Save a copy", "add", \(\) => nbSaveCopyDialog\(nb\.name\)\),[^\n]*nbfExportButton\(menu\),/);
@@ -6647,7 +6647,7 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
   const ids = new Set([...features.match(/const PREVIEW_FEATURES = \{([\s\S]*?)\n\};/)[1].matchAll(/^ {2}(\w+): "/gm)].map(([, id]) => id));
   // A "(Preview)" heading's text (without the tag) and the id that hides its screens.
   const BY_ID = {
-    runSeveral: ["Run several notebooks"], modelBpa: ["Semantic model best practices"], itemPins: ["Pinned items"], skins: ["Choosing a skin", "Notebook commands", "Look", "Color mode"],
+    deployPreview: ["Deploy"], runSeveral: ["Run several notebooks"], modelBpa: ["Semantic model best practices"], semanticShare: ["Metrics across models", "Semantic findings for Optimize"], itemPins: ["Pinned items"], skins: ["Choosing a skin", "Notebook commands", "Look", "Color mode"], nativeMenus: ["Native menus"],
     validate: ["Validate a notebook"], forgeBlocks: ["Forge Blocks and the Library"], sqlPractices: ["SQL best practices"], nbConsole: ["Scratch console"], nbReport: ["Notebook as a read-only report"], nbPresent: ["Present mode"], mdToolbar: ["Formatting Markdown cells"], sqlDiagram: ["Table diagram"], nbFormats: ["Fabric and Databricks notebook formats"],
     sessions: ["Notebook sessions"], environments: ["Notebook environments"], deps: ["Cell dependencies and stale outputs"],
     debug: ["Variable history, watches and hidden state", "Breakpoints and stepping", "Debug a notebook"], replay: ["Failure replay bundles"],
@@ -6672,7 +6672,7 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
     learn: ["Learn", "Writing a Learn lesson", "Decision patterns"], academy: ["Academy"],
     engines: ["Engines and connection profiles", "Databricks SQL warehouse", "Snowflake SQL warehouse", "Databricks Connect", "Fabric Spark", "Engine picker",
       "Databricks workspace discovery", "Connection profiles in Settings",
-      "Databricks jobs and Lakeflow in Monitor", "Databricks job authoring", "Databricks pipeline updates", "Databricks DBUs in Optimize > Cost", "Compare platforms for one workload",
+      "Databricks jobs and Lakeflow in Monitor", "Databricks pipeline updates", "Databricks DBUs in Optimize > Cost", "Compare platforms for one workload",
       "Databricks workspace sync", "Databricks Asset Bundles in Source control", "Checking a Snowflake connection",
       "Snowflake objects and query history", "Snowflake warehouse credits", "Snowpark API compatibility check",
       "Snowpark on this PC", "One answer from every connection check", "Snowflake tasks, streams and dynamic tables",
@@ -6683,7 +6683,8 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
     sqlPlatforms: ["SQL on Databricks and Snowflake", "Runs on a Databricks or Snowflake warehouse"],
     semanticView: ["Semantic View files", "Publish the view in Fabric"], ossie: ["Ossie file to TMDL"],
     kfEnvironment: ["KratosForge Environment"], deltaPerTable: ["Each table's own choice"], ucVolumes: ["Unity Catalog volumes on this PC"], ucCatalog: ["Unity Catalog in Workspaces"],
-    dbxCompute: ["Databricks compute"], platformParity: ["Platform parity in Settings"],
+    dbxCompute: ["Databricks compute"], dbxJobs: ["Databricks job authoring"], platformParity: ["Platform parity in Settings"],
+    findPlatforms: ["Tables and items on every platform in Find"],
   };
   // A "(Preview)" heading with no id, and the words in its own page that say why.
   const NO_ID = {
@@ -6693,6 +6694,7 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
     "Shared schedules": ["docs/agent.md", /a setting in the agents' schedules, not a screen/],
     "On a schedule": ["docs/shortcuts.md", /a setting in the agent's `agent\.toml`, not a screen/],
     "Local data projects": ["docs/local-data.md", /the screens for it come next/],
+    "Keep workspaces in Fabric": ["docs/security.md", /a policy setting, not a screen, so turning off Preview features doesn't hide it/],
     "Snowflake SQL on this PC": ["docs/engines.md", /No screen can pick Snowflake SQL yet/],
     "Where to run a notebook": ["docs/finops/placement-advice.md", /has no screen in the app yet/],
     "Compare with a Fabric Environment item": ["docs/notebooks.md", /a command, with no screen in the app yet/],
@@ -7069,6 +7071,7 @@ const FABRIC_WRITES = {
   run_notebook_fabric_step: ["fabricstep.js", "fabricStep", null],
   model_bpa_check: ["meta.js", "modelBpa", null],
   model_bpa_share: ["meta.js", "modelBpa", null], // Share with your team on the Preview-only Best practices card
+  model_semantic_share: ["meta.js", "semanticShare", null], // Share with your team on the Preview-only Metrics across models card
   cancel_fabric_run: ["activity.js", "cancelFabricRun", null],
   add_notebook_schedule: ["app.js", "schedules", null, "notebook.js"],
   delete_notebook_schedule: ["app.js", "schedules", null, "notebook.js"],
@@ -7154,6 +7157,7 @@ const FABRIC_WRITES = {
   meta_build_model: ["meta.js", "model", null, 'meta.js: ["model", "Semantic model", "model"]'],
   meta_optimize: ["meta.js", "health", null, 'meta.js: ["health", "Table health", "health"]'],
   wh_monitoring_build: ["whmonitor.js", null, null, "whmonitor.js: previewTag()"],
+  wh_running_stop: ["whmonitor.js", null, null, "whmonitor.js: previewTag()"],
   // Monitor > Fabric > Schedules: shown only with preview features on, its tab tagged Preview
   update_fabric_schedule: ["schedules.js", "schedules", null, 'app.js: ["fabric_schedules", ["Schedules", previewTag()]'],
   set_fabric_schedule_enabled: ["schedules.js", "schedules", null, 'app.js: ["fabric_schedules", ["Schedules", previewTag()]'],
@@ -7175,6 +7179,7 @@ const FABRIC_READS = {
   notebook_from_fabric: "reads a Fabric notebook into a file on this PC", shortcut_export: "a CSV in Downloads",
   xray_pause: "pauses this PC's scan",
   organization_switch: "signs the same account in to another organization (a token there); nothing in Fabric changes",
+  workload_declare_criticality: "writes one line in the table's entity file in the project folder; nothing in Fabric changes",
 };
 // Untested writes still to tag or run live. Taking one out of this list is the goal; adding one needs a reason.
 const NOT_YET = [
@@ -7803,6 +7808,70 @@ test("a pop-out window never answers the main window's close", () => {
   assert.match(src, /if \(!POP_OUT && listenForClose\) listenForClose\("app-closing", readyToClose\);/);
   const academy = fs.readFileSync(path.join(ui, "academy-assessments.js"), "utf8");
   assert.match(academy, /beforeClose\.push\(assessPauseOnClose\)/, "a running exam is paused on close too");
+});
+
+// S10: a lakehouse's templates only read, name their dialect in the title, and quote names in that dialect.
+test("a lakehouse's SQL templates are read-only Spark SQL and DuckDB, never T-SQL (S10)", () => {
+  const ctx = {};
+  vm.createContext(ctx);
+  vm.runInContext(`${fs.readFileSync(path.join(ui, "sqltemplates.js"), "utf8")}\nObject.assign(this, { SQL_TEMPLATES, SQL_LAKEHOUSE_TEMPLATES, SQL_LAKEHOUSE_TEMPLATE_GROUPS, sqlTemplateFill, sqlTemplateProblem, sqlTemplateParams });`, ctx);
+  const { SQL_TEMPLATES, SQL_LAKEHOUSE_TEMPLATES: lh, SQL_LAKEHOUSE_TEMPLATE_GROUPS: groups, sqlTemplateFill: fill, sqlTemplateProblem: problem } = ctx;
+  assert.strictEqual(lh.length, 10);
+  const label = { spark: "Spark SQL", duckdb: "DuckDB" };
+  for (const t of lh) {
+    assert.ok(label[t.dialect], `${t.id} has a lakehouse dialect`);
+    assert.ok(t.title.endsWith(`(${label[t.dialect]})`) && t.group === label[t.dialect], `${t.id} names its dialect`);
+    assert.match(t.sql, /^(SELECT|WITH)\b/, `${t.id} reads`);
+    assert.doesNotMatch(t.sql, /\b(INSERT|UPDATE|DELETE|MERGE|CREATE|DROP|ALTER|TRUNCATE|COPY|ATTACH|INSTALL|LOAD|SET)\b/i, `${t.id} only reads`);
+    assert.doesNotMatch(fill(t.sql, {}, t.dialect), /[[\]]|\bTOP\b|<\w+\s*,/, `${t.id} has no T-SQL quoting or placeholder left`);
+  }
+  assert.deepStrictEqual([...new Set(lh.map((t) => t.group))], [...groups]);
+  assert.ok(SQL_TEMPLATES.every((t) => !t.dialect), "the warehouse templates are T-SQL");
+  assert.ok(!SQL_TEMPLATES.some((t) => lh.some((x) => x.id === t.id)), "no template is in both lists");
+  const cols = "SELECT [<k, columns, a>] FROM t";
+  assert.strictEqual(fill(cols, { k: "a, b" }), "SELECT [a], [b] FROM t");
+  assert.strictEqual(fill("SELECT `<k, columns, a>`", { k: "a, b" }, "spark"), "SELECT `a`, `b`");
+  assert.strictEqual(fill("SELECT \"<k, columns, a>\"", { k: "a, b" }, "duckdb"), "SELECT \"a\", \"b\"");
+  assert.strictEqual(problem("sysname", "a]b"), "Use a name of up to 128 characters without ] or a line break.");
+  assert.strictEqual(problem("sysname", "a]b", "spark"), "");
+  assert.strictEqual(problem("sysname", "a`b", "spark"), "Use a name of up to 128 characters without ` or a line break.");
+  assert.strictEqual(problem("columns", "a, b\"c", "duckdb"), "List names separated by commas, without \".");
+  assert.strictEqual(fill("FROM `<t, sysname, sales>`", { t: "x` ; DROP TABLE y; --" }, "spark"), "FROM `<t, sysname, sales>`", "a value that breaks out stays a placeholder");
+});
+
+// S36: a lakehouse keeps its query history apart from a warehouse's and from its own SQL analytics endpoint's.
+test("a lakehouse's query history has a key of its own (S36)", () => {
+  const ctx = {};
+  vm.createContext(ctx);
+  const q = fs.readFileSync(path.join(ui, "query.js"), "utf8");
+  const s = fs.readFileSync(path.join(ui, "sqlhistory.js"), "utf8");
+  const plat = fs.readFileSync(path.join(ui, "sqlplatform.js"), "utf8");
+  vm.runInContext("const SQL_PLATFORMS = { databricks: {}, snowflake: {} };\n" + /function isPlatformRef\(ref\) \{[\s\S]*?\n}\n/.exec(plat)[0] + /function isWarehouseRef\(ref\) \{[\s\S]*?\n}\n/.exec(q)[0] + /function sqlRefKey\(ref\) \{[\s\S]*?\n}\n/.exec(q)[0] +
+    /const SQL_HISTORY_PREFIX = .*\n/.exec(s)[0] + /const sqlHistoryKey = .*\n/.exec(s)[0] + "\nthis.f = sqlHistoryKey;", ctx);
+  assert.strictEqual(ctx.f({ workspace_id: "ws1", lakehouse_id: "lh1", name: "Sales" }), "fabric-desktop.sqlhistory.lh1");
+  assert.strictEqual(ctx.f({ kind: "endpoint", workspace_id: "ws1", item_id: "lh1", name: "Sales" }), "fabric-desktop.sqlhistory.endpoint.lh1");
+  assert.strictEqual(ctx.f({ kind: "warehouse", workspace_id: "ws1", item_id: "wh1", name: "WH_Gold" }), "fabric-desktop.sqlhistory.warehouse.wh1");
+  assert.strictEqual(ctx.f({ kind: "snowflake", connection: "c1", name: "WH" }), "fabric-desktop.sqlhistory.snowflake.c1");
+  // Every connection's history is keyed by sqlRefKey, the one key scheme: no page builds its own history key.
+  assert.match(/const sqlHistoryKey = .*\n/.exec(s)[0], /\$\{SQL_HISTORY_PREFIX\}\$\{sqlRefKey\(ref\)\}/);
+  for (const f of fs.readdirSync(ui).filter((n) => n.endsWith(".js"))) {
+    const src = fs.readFileSync(path.join(ui, f), "utf8");
+    assert.doesNotMatch(src, /["'`]fabric-desktop\.sqlhistory\.(?!["'`])/, `${f} builds a history key by hand`);
+  }
+});
+
+// Native menus (native.js): every New-menu command the inventory says KratosForge has (any state but
+// native_missing) has a handler, so the menu never draws a built command as missing; and every handler
+// names a command the inventory has.
+test("every built New-menu command in the native inventory has a handler in native.js", () => {
+  const inv = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", "sidecar", "fabric_desktop", "native_commands.json"), "utf8"));
+  const src = fs.readFileSync(path.join(ui, "native.js"), "utf8");
+  const block = src.match(/const NATIVE_HANDLERS = \{([\s\S]*?)\n\};/)[1];
+  const handlers = [...block.matchAll(/^ {2}"([a-z0-9_.]+)":/gm)].map(([, id]) => id);
+  const built = inv.commands.filter((c) => c.surface === "new_item" && c.kf.state !== "native_missing").map((c) => c.id);
+  assert.deepStrictEqual(built.filter((id) => !handlers.includes(id)), [], "built commands with no handler");
+  const ids = new Set(inv.commands.map((c) => c.id));
+  assert.deepStrictEqual(handlers.filter((id) => !ids.has(id)), [], "handlers for commands the inventory doesn't have");
 });
 
 // WR-1011: a schedule on this PC that didn't run at its latest due time says Missed, and why, in place of its last result.

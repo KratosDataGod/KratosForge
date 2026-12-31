@@ -255,9 +255,9 @@ def build(source: Source, schema: pa.Schema, keys: list[str], changes: list[dict
             if not isinstance(values, dict) or not values or not all(c in base for c in values):
                 raise ValueError("A new row names columns of the result.")
             cols = [c for c in names if c in values]
-            node = exp.Insert(this=exp.Schema(this=table.copy(), expressions=[_name(base[c]) for c in cols]),
+            insert = exp.Insert(this=exp.Schema(this=table.copy(), expressions=[_name(base[c]) for c in cols]),
                               expression=exp.Values(expressions=[exp.Tuple(expressions=[new_value(values[c], fields[c]) for c in cols])]))
-            statements.append(node.sql("tsql"))
+            statements.append(insert.sql("tsql"))
             lines.append("Add a row: " + ", ".join(f"{c} {_shown(values[c])}" for c in cols))
             continue
         at = change.get("row")
@@ -270,8 +270,8 @@ def build(source: Source, schema: pa.Schema, keys: list[str], changes: list[dict
         key_match = [_match(base[k], row[k], fields[k]) for k in keys]
         if change.get("delete") is True:
             rest = [_match(base[n], row[n], fields[n]) for n in names if n in base and n not in keys and matchable(fields[n])]
-            node = exp.Delete(this=table.copy(), where=exp.Where(this=exp.and_(*key_match, *rest)))
-            statements.append(node.sql("tsql"))
+            delete = exp.Delete(this=table.copy(), where=exp.Where(this=exp.and_(*key_match, *rest)))
+            statements.append(delete.sql("tsql"))
             lines.append(f"Delete the row with {_row_label(keys, row)}")
             continue
         sets = change.get("set")
@@ -281,8 +281,8 @@ def build(source: Source, schema: pa.Schema, keys: list[str], changes: list[dict
             raise ValueError("Key columns can't be edited because they say which row to change.")
         assignments = [exp.EQ(this=_column(base[c]), expression=new_value(v, fields[c])) for c, v in sets.items()]
         old = [_match(base[c], row[c], fields[c]) for c in sets if matchable(fields[c])]
-        node = exp.Update(this=table.copy(), expressions=assignments, where=exp.Where(this=exp.and_(*key_match, *old)))
-        statements.append(node.sql("tsql"))
+        update = exp.Update(this=table.copy(), expressions=assignments, where=exp.Where(this=exp.and_(*key_match, *old)))
+        statements.append(update.sql("tsql"))
         lines.append(f"Row with {_row_label(keys, row)}: "
                      + "; ".join(f"{c} {_shown(row[c])} → {_shown(v)}" for c, v in sets.items()))
     return Built(statements, lines, unmatched)

@@ -17,6 +17,7 @@ import pytest
 from fabric_desktop import spark_local
 from fabric_desktop.duckdb_rows import duckdb_major
 from fabric_desktop.notebook import Kernel
+from tests.cpu_time import gc_paused
 
 
 @pytest.fixture()
@@ -84,20 +85,22 @@ _BIG = "SELECT range, md5(range::VARCHAR) FROM range(50000000)"  # seconds of wo
 def test_the_next_query_after_a_part_read_result_is_quick(spark):
     # the rest of a peeked result is dropped, not run (complete() took the whole query's time first)
     spark.conn.execute(_BIG).fetchone()
-    started = time.thread_time()
-    assert spark.conn.execute("SELECT 1").fetchall() == [(1,)]
-    spark.conn.execute(_BIG).fetchone()
-    assert spark.range(2).count() == 2
-    assert time.thread_time() - started < 1.0
+    with gc_paused():
+        started = time.thread_time()
+        assert spark.conn.execute("SELECT 1").fetchall() == [(1,)]
+        spark.conn.execute(_BIG).fetchone()
+        assert spark.range(2).count() == 2
+        assert time.thread_time() - started < 1.0
 
 
 def test_cancel_with_an_unread_result_is_quick(spark):
     # Cancel (spark_local.interrupt) goes straight to the connection: it doesn't run the open result first
     spark.conn.execute(_BIG)
-    started = time.thread_time()
-    spark_local.interrupt()
-    spark.conn.query_progress()
-    assert time.thread_time() - started < 1.0
+    with gc_paused():
+        started = time.thread_time()
+        spark_local.interrupt()
+        spark.conn.query_progress()
+        assert time.thread_time() - started < 1.0
     spark.conn.execute("SELECT 1").fetchall()  # the interrupt is used up by the dropped result or this
     assert spark.range(2).count() == 2
 

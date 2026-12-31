@@ -165,7 +165,9 @@ const PREVIEW_FEATURES = {
   ucVolumes: "Unity Catalog volumes on this PC",
   ucCatalog: "Unity Catalog in Workspaces",
   dbxCompute: "Databricks compute",
+  dbxJobs: "Databricks jobs in Workspaces",
   findPlatforms: "Tables and items on every platform in Find (Ctrl+K)",
+  deployPreview: "Deploy preview",
 };
 
 // False only when the organization's policy turns the listed features off: people can't hide them

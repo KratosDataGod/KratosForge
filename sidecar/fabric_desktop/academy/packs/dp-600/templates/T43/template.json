@@ -1,0 +1,28 @@
+{
+  "schema": "kratosforge/academy-template@1",
+  "id": "T43",
+  "title": "Analytics testing framework (measure tests)",
+  "objectives": [
+    "3.1.4"
+  ],
+  "files": [
+    "README.md",
+    "template.md",
+    "tests/01-model-totals.dax",
+    "tests/02-blank-when-no-sales.dax",
+    "tests/03-filter-context.dax",
+    "tests/04-total-equals-sum-of-parts.dax",
+    "tests/05-candidate-measure.dax"
+  ],
+  "sources": [
+    "https://learn.microsoft.com/en-us/power-bi/transform-model/dax-query-view",
+    "https://learn.microsoft.com/en-us/dax/dax-queries",
+    "https://learn.microsoft.com/en-us/dax/measure-statement-dax",
+    "https://learn.microsoft.com/en-us/dax/var-dax",
+    "https://learn.microsoft.com/en-us/dax/row-function-dax",
+    "https://learn.microsoft.com/en-us/dax/union-function-dax",
+    "https://learn.microsoft.com/en-us/dax/treatas-function",
+    "https://learn.microsoft.com/en-us/dax/divide-function-dax"
+  ],
+  "label": "Native local: DAX queries and a test plan you run in Power BI Desktop"
+}

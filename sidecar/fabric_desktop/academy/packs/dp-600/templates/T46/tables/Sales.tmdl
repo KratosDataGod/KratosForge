@@ -1,0 +1,67 @@
+/// Sales fact with an incremental refresh policy. Desktop loads only the RangeStart to RangeEnd window. The service creates the real partitions on the first refresh after publishing.
+table Sales
+	lineageTag: 46b2c3d4-e5f6-4a07-9b18-000000000010
+
+	measure 'Sales Amount' = SUM(Sales[SalesAmount])
+		formatString: #,##0.00
+		lineageTag: 46b2c3d4-e5f6-4a07-9b18-000000000011
+
+	measure 'Order Count' = COUNTROWS(Sales)
+		formatString: #,##0
+		lineageTag: 46b2c3d4-e5f6-4a07-9b18-000000000012
+
+	column OrderNumber
+		dataType: string
+		summarizeBy: none
+		sourceColumn: OrderNumber
+		lineageTag: 46b2c3d4-e5f6-4a07-9b18-000000000013
+
+	/// Date/Time column the policy partitions on. It must not change after a row is written.
+	column OrderDate
+		dataType: dateTime
+		formatString: General Date
+		summarizeBy: none
+		sourceColumn: OrderDate
+		lineageTag: 46b2c3d4-e5f6-4a07-9b18-000000000014
+
+	column SalesAmount
+		dataType: decimal
+		isHidden
+		summarizeBy: none
+		sourceColumn: SalesAmount
+		lineageTag: 46b2c3d4-e5f6-4a07-9b18-000000000015
+
+	/// Store 3 years, refresh the last 10 days. Applied only in the service.
+	refreshPolicy
+		policyType: basic
+		rollingWindowGranularity: year
+		rollingWindowPeriods: 3
+		incrementalGranularity: day
+		incrementalPeriods: 10
+		sourceExpression =
+				let
+				    Source = #table(type table [OrderNumber = text, OrderDate = datetime, SalesAmount = Currency.Type],
+				        {{"SO-2001", #datetime(2026, 11, 28, 10, 0, 0), 120},
+				         {"SO-2002", #datetime(2026, 12, 1, 0, 0, 0), 200},
+				         {"SO-2003", #datetime(2026, 12, 15, 14, 30, 0), 75.5},
+				         {"SO-2004", #datetime(2026, 12, 31, 23, 59, 0), 50},
+				         {"SO-2005", #datetime(2027, 1, 1, 0, 0, 0), 300}}),
+				    // Equal to on RangeStart only, so a row on a boundary lands in exactly one partition.
+				    Filtered = Table.SelectRows(Source, each [OrderDate] >= RangeStart and [OrderDate] < RangeEnd)
+				in
+				    Filtered
+
+	partition Sales = m
+		mode: import
+		source =
+				let
+				    Source = #table(type table [OrderNumber = text, OrderDate = datetime, SalesAmount = Currency.Type],
+				        {{"SO-2001", #datetime(2026, 11, 28, 10, 0, 0), 120},
+				         {"SO-2002", #datetime(2026, 12, 1, 0, 0, 0), 200},
+				         {"SO-2003", #datetime(2026, 12, 15, 14, 30, 0), 75.5},
+				         {"SO-2004", #datetime(2026, 12, 31, 23, 59, 0), 50},
+				         {"SO-2005", #datetime(2027, 1, 1, 0, 0, 0), 300}}),
+				    // Equal to on RangeStart only, so a row on a boundary lands in exactly one partition.
+				    Filtered = Table.SelectRows(Source, each [OrderDate] >= RangeStart and [OrderDate] < RangeEnd)
+				in
+				    Filtered

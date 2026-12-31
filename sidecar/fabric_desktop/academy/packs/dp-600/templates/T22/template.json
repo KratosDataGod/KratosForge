@@ -1,0 +1,26 @@
+{
+  "schema": "kratosforge/academy-template@1",
+  "id": "T22",
+  "title": "Financial statement lines",
+  "objectives": [
+    "3.1.4",
+    "3.1.5"
+  ],
+  "files": [
+    "README.md",
+    "relationships.tmdl",
+    "tables/Date.tmdl",
+    "tables/GL.tmdl",
+    "tables/Statement Line.tmdl"
+  ],
+  "sources": [
+    "https://learn.microsoft.com/en-us/dax/switch-function-dax",
+    "https://learn.microsoft.com/en-us/dax/sumx-function-dax",
+    "https://learn.microsoft.com/en-us/dax/calculate-function-dax",
+    "https://learn.microsoft.com/en-us/dax/best-practices/dax-variables",
+    "https://learn.microsoft.com/en-us/dax/best-practices/dax-divide-function-operator",
+    "https://learn.microsoft.com/en-us/power-bi/create-reports/desktop-dynamic-format-strings",
+    "https://learn.microsoft.com/en-us/analysis-services/tmdl/tmdl-overview"
+  ],
+  "label": "Native local: TMDL files you copy into a Power BI project"
+}

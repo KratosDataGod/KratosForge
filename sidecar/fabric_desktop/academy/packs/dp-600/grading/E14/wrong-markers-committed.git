@@ -1,0 +1,46 @@
+git switch feature/margin-blank
+write Sales.SemanticModel/definition/tables/Sales.tmdl
+table Sales
+	lineageTag: 3f6a2c10-0e14-4a00-9000-000000000001
+
+	measure 'Total Sales' = SUM(Sales[Amount])
+		formatString: #,0.00
+		lineageTag: 3f6a2c10-0e14-4a00-9000-000000000002
+
+	measure 'Total Cost' = SUM(Sales[Cost])
+		formatString: #,0.00
+		lineageTag: 3f6a2c10-0e14-4a00-9000-000000000003
+
+	measure 'Margin %' = IF(ISBLANK([Total Cost]), BLANK(), DIVIDE([Total Sales] - [Total Cost], [Total Sales]))
+		formatString: 0.00%
+		lineageTag: 3f6a2c10-0e14-4a00-9000-000000000004
+
+	column OrderID
+		dataType: int64
+		lineageTag: 3f6a2c10-0e14-4a00-9000-000000000010
+		summarizeBy: none
+		sourceColumn: OrderID
+
+	column Amount
+		dataType: decimal
+		lineageTag: 3f6a2c10-0e14-4a00-9000-000000000011
+		summarizeBy: sum
+		sourceColumn: Amount
+
+	column Cost
+		dataType: decimal
+		lineageTag: 3f6a2c10-0e14-4a00-9000-000000000012
+		summarizeBy: sum
+		sourceColumn: Cost
+
+	partition Sales = m
+		mode: import
+		source = #table(type table [OrderID = Int64.Type, Amount = Currency.Type, Cost = Currency.Type], {{1001, 120, 80}, {1002, 75, 50}, {1003, 60, null}})
+end
+git add Sales.SemanticModel/definition/tables/Sales.tmdl
+git commit -m "Margin %: blank when an order has no cost"
+git merge main
+git add Sales.SemanticModel/definition/tables/Sales.tmdl
+git commit -m "Merge main"
+git switch main
+git merge feature/margin-blank

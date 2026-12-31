@@ -27,6 +27,7 @@ from fabric_desktop import databricks_variant, snowflake_sql, snowflake_sql_pari
 from fabric_desktop.engines import databricks_sql_parity, local_sql, registry
 from fabric_desktop.engines.contract import CellRequest, SessionConfig
 from settings_fuzz import mutations
+from tests.cpu_time import gc_paused
 
 SNOWFLAKE = [c.sql for c in snowflake_sql_parity.CASES]
 DATABRICKS = [c.sql for c in databricks_sql_parity.CASES] + [
@@ -72,14 +73,15 @@ def _cases(corpus: list[str], seed: int, n: int) -> list[str]:
 
 
 def _timed(call, query: str) -> None:
-    start = time.thread_time()
-    try:
-        call(query)
-    except REFUSALS:
-        pass
-    except Exception as exc:  # noqa: BLE001 - the point of the test
-        pytest.fail(f"{type(exc).__name__}: {exc} for {query!r}")
-    assert time.thread_time() - start < SLOW, f"took {time.thread_time() - start:.1f}s: {query!r}"
+    with gc_paused():
+        start = time.thread_time()
+        try:
+            call(query)
+        except REFUSALS:
+            pass
+        except Exception as exc:  # noqa: BLE001 - the point of the test
+            pytest.fail(f"{type(exc).__name__}: {exc} for {query!r}")
+        assert time.thread_time() - start < SLOW, f"took {time.thread_time() - start:.1f}s: {query!r}"
 
 
 def _translate_snowflake(query: str) -> None:
@@ -201,10 +203,11 @@ def test_a_snowflake_path_with_a_name_after_an_index_reads_the_json(session):
     ("SELECT 1" + "::string" * 1200, "nested too deeply"),  # RecursionError
 ])
 def test_databricks_queries_that_crashed_or_hung_are_refused_by_name(query, says):
-    start = time.thread_time()
-    with pytest.raises(ValueError, match=says):
-        local_sql._databricks(query)
-    assert time.thread_time() - start < SLOW
+    with gc_paused():
+        start = time.thread_time()
+        with pytest.raises(ValueError, match=says):
+            local_sql._databricks(query)
+        assert time.thread_time() - start < SLOW
 
 
 def test_a_map_whose_arguments_spark_reads_another_way_is_named(session):

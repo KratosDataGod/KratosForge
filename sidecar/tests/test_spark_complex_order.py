@@ -17,6 +17,7 @@ from sqlglot.schema import MappingSchema
 
 from fabric_desktop import spark_ordering, sql
 from fabric_desktop.notebook import Kernel
+from tests.cpu_time import gc_paused
 
 
 @pytest.fixture(scope="module")
@@ -140,10 +141,11 @@ def test_a_key_past_the_limits_is_refused_by_name_and_quickly(spark, query):
 
     _stacked(spark, 18)
     for k, w in ((9, 6), (14, 9), (18, 12)):
-        started = time.thread_time()  # translating happens on this thread
-        with pytest.raises(ValueError, match="can't order as Spark does in a reasonable time, so nothing ran"):
-            spark.sql(query.format(k=k, w=w)).collect()
-        assert time.thread_time() - started < 5  # 22 s at 18 deep before; each level about doubled it
+        with gc_paused():
+            started = time.thread_time()  # translating happens on this thread
+            with pytest.raises(ValueError, match="can't order as Spark does in a reasonable time, so nothing ran"):
+                spark.sql(query.format(k=k, w=w)).collect()
+            assert time.thread_time() - started < 5  # 22 s at 18 deep before; each level about doubled it
 
 
 def test_a_cte_named_like_the_table_it_reads_still_orders_as_spark(spark):
@@ -168,9 +170,10 @@ def test_a_wide_column_the_query_does_not_read_costs_one_catalog_read(spark, que
             spark.sql(f"SELECT named_struct('x', s, 'y', s) AS s, d FROM dwide{k - 1}").createOrReplaceTempView(
                 f"dwide{k}")
         spark._kf_dwide = True
-    started = time.thread_time()  # translating happens on this thread
-    assert [tuple(r) for r in spark.sql(query).collect()] == [(1.5,)]
-    assert time.thread_time() - started < 2.5  # about 0.2 s here (0.4 s with GROUP BY's own -0.0 key)
+    with gc_paused():
+        started = time.thread_time()  # translating happens on this thread
+        assert [tuple(r) for r in spark.sql(query).collect()] == [(1.5,)]
+        assert time.thread_time() - started < 2.5  # about 0.2 s here (0.4 s with GROUP BY's own -0.0 key)
 
 
 @pytest.mark.parametrize("query", ["SELECT i FROM ord8 ORDER BY i", "SELECT max(i) FROM ord8",
@@ -181,9 +184,10 @@ def test_a_key_within_the_limits_still_runs(spark, query):
     import time
 
     _stacked(spark, 18)
-    started = time.thread_time()  # translating happens on this thread
-    assert len(spark.sql(query).collect()) == 1
-    assert time.thread_time() - started < 5
+    with gc_paused():
+        started = time.thread_time()  # translating happens on this thread
+        assert len(spark.sql(query).collect()) == 1
+        assert time.thread_time() - started < 5
 
 
 def test_a_query_with_no_complex_or_floating_value_skips_the_typed_copy(spark, monkeypatch):

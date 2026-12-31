@@ -112,12 +112,14 @@ def test_a_filter_on_text_ignores_trailing_spaces_and_keeps_case(engine):
 GROUPED = "T-SQL counts text that differs only in trailing spaces ('a' and 'a  ') as one value"
 
 
-@pytest.mark.parametrize("sql", ["SELECT s, COUNT(*) FROM dbo.t GROUP BY s", "SELECT DISTINCT s FROM dbo.t",
-                                 "SELECT 'a' UNION SELECT 'a '",
-                                 "SELECT s FROM dbo.t INTERSECT SELECT 'a'", "SELECT s FROM dbo.t EXCEPT SELECT 'a'"])
-def test_grouping_text_says_trailing_spaces_stay_apart(engine, sql):
-    notes = engine.execute(sql, dialect="tsql")["translation"]["notes"]
-    assert any(n.startswith(GROUPED) for n in notes), notes
+# WR-803 grouped GROUP BY s and DISTINCT s, and WR-1112 the set operations: trailing spaces don't split them, as in
+# T-SQL, so there's no note. dbo.t holds 'a', 'B', 'A', 'b ' and 'a  '.
+@pytest.mark.parametrize("sql, count", [("SELECT 'a' UNION SELECT 'a '", 1), ("SELECT s FROM dbo.t INTERSECT SELECT 'a'", 1),
+                                        ("SELECT s FROM dbo.t EXCEPT SELECT 'a'", 3)])
+def test_set_operations_count_trailing_spaces_as_one_value(engine, sql, count):
+    got = engine.execute(sql, dialect="tsql")
+    assert len(got["rows"]) == count
+    assert not any(n.startswith(GROUPED) for n in got["translation"]["notes"])
 
 
 @pytest.mark.parametrize("sql", ["SELECT n, COUNT(*) FROM dbo.t GROUP BY n", "SELECT DISTINCT n FROM dbo.t",

@@ -119,11 +119,17 @@ def test_databricks_intersect_with_text_names_intersect(session):
 @pytest.mark.parametrize("dialect", ["spark", "databricks"])
 @pytest.mark.parametrize("sql, want", [
     ("SELECT CAST(i AS SMALLINT) AS r FROM t UNION ALL SELECT CAST(2 AS SMALLINT)", [["7"], ["2"]]),
-    ("SELECT dt - dt AS r FROM t UNION ALL SELECT NULL", [["0"], [None]]),
     ("SELECT CAST(dt - dt AS STRING) FROM t", [["INTERVAL '0' DAY"]]),
 ])
 def test_values_with_one_type_still_answer(session, sql, want, dialect):
     assert _query(session, sql, dialect) == want
+
+
+@pytest.mark.parametrize("dialect", ["spark", "databricks"])
+def test_a_date_difference_beside_null_is_an_interval_of_days(session, dialect):
+    # Spark 3.5: struct<r:interval day>, [timedelta(0), None]. It was DuckDB's count of days (0) before WR-1303.
+    day = _query(session, "SELECT INTERVAL '0' DAY", dialect)
+    assert _query(session, "SELECT dt - dt AS r FROM t UNION ALL SELECT NULL", dialect) == day + [[None]]
 
 
 @pytest.mark.parametrize("sql, spark, databricks", [
@@ -493,3 +499,16 @@ def test_typing_nested_division_grows_linearly(session, monkeypatch, level, dial
         _query(session, f"SELECT {expression} AS r FROM t UNION ALL SELECT 'x'", dialect)
         counts.append(calls["n"])
     assert 0 < counts[1] <= 2.5 * counts[0], counts
+
+
+@pytest.mark.parametrize("sql", ["SELECT (dt - dt) AS r FROM t UNION ALL SELECT 'x'",
+                                 "SELECT ((dt - dt)) AS r FROM t UNION ALL SELECT 'x'"])
+def test_a_date_difference_in_parentheses_beside_text_is_spark_s_text(session, sql):
+    # Spark 3.5: struct<r:string> ["INTERVAL '0' DAY", 'x'], as without the parentheses. It was '0' before WR-1364.
+    assert _query(session, sql, "spark") == [["INTERVAL '0' DAY"], ["x"]]
+
+
+def test_databricks_stops_on_a_date_difference_in_parentheses_beside_text(session):
+    # Spark 3.5 with ANSI on: [INCOMPATIBLE_COLUMN_TYPE]. It was CAST_INVALID_INPUT before WR-1364.
+    answer = _query(session, "SELECT (dt - dt) AS r FROM t UNION ALL SELECT 'x'", "databricks")
+    assert answer.startswith("error:") and "INCOMPATIBLE_COLUMN_TYPE" in answer

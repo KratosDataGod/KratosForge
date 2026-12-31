@@ -1,0 +1,30 @@
+import duckdb
+
+source = duckdb.sql({% pystr %}SELECT * FROM {{source|sql_ident}}{% endpystr %})
+existing = source.columns
+column = {{column|py}}
+flag_column = {{flag_column|py}}
+threshold = {{threshold|num}}
+if not flag_column:
+    raise ValueError("The flag column needs a name. Type one in Flag column name.")
+# Spark and DuckDB match column names without regard to case.
+if flag_column.lower() in {c.lower() for c in existing}:
+    raise ValueError(f"There's already a column named {flag_column!r}, since names here ignore case. Pick another name for the flag column.")
+kind = str(dict(zip(source.columns, source.types))[column])
+NUMBERS = {"TINYINT", "SMALLINT", "INTEGER", "BIGINT", "HUGEINT", "UTINYINT", "USMALLINT", "UINTEGER", "UBIGINT", "FLOAT", "DOUBLE"}
+if kind not in NUMBERS and not kind.startswith("DECIMAL"):
+    raise TypeError(f"Column {column!r} is {kind}, which isn't a number. Pick a number column, or convert it first.")
+rows, checked, mean, std = duckdb.sql({% pystr %}
+    SELECT count(*), count({{column|sql_ident}}), avg(CAST({{column|sql_ident}} AS DOUBLE)), stddev_samp(CAST({{column|sql_ident}} AS DOUBLE)) FROM source
+{% endpystr %}).fetchall()[0]
+spread = std if std is not None and std > 0 else None
+# The average, spread and threshold are bound as parameters, never pasted into the SQL.
+{{output_name|py_ident}} = duckdb.sql({% pystr %}
+    SELECT *, CASE WHEN {{column|sql_ident}} IS NULL THEN NULL
+                   WHEN CAST($spread AS DOUBLE) IS NULL THEN false
+                   ELSE abs(CAST({{column|sql_ident}} AS DOUBLE) - $mean) > $threshold * $spread END AS {{flag_column|sql_ident}}
+    FROM source
+{% endpystr %}, params={"mean": mean, "spread": spread, "threshold": threshold})
+outliers = duckdb.sql({% pystr %}SELECT count(*) FROM {{output_name|py_ident}} WHERE {{flag_column|sql_ident}}{% endpystr %}).fetchall()[0][0]
+{{metrics_name|py_ident}} = {"rows": rows, "checked": checked, "outliers": outliers, "mean": mean, "std": std}
+print({{metrics_name|py_ident}})

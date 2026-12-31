@@ -26,6 +26,7 @@ from fabric_desktop import backup, replay
 from fabric_desktop.service import Service
 
 from tests.settings_fuzz import ODD_VALUES, mutations
+from tests.cpu_time import gc_paused
 
 CASES = 400
 EMPTY_SHA = hashlib.sha256(b"").hexdigest()
@@ -143,10 +144,11 @@ def test_a_backup_of_many_files_is_checked_in_linear_time(tmp_path):
     """Duplicate names were found with a list count and a set rebuilt per entry: 8,000 files took 4 s."""
     files = [(f"app/notebooks/n{i}.ipynb", b"") for i in range(12_000)]
     zp = _backup(tmp_path / "b.zip", files)
-    start = time.thread_time()
-    manifest, problems = backup.validate(zp)
-    assert problems == [] and len(manifest["files"]) == 12_000
-    assert time.thread_time() - start < 4
+    with gc_paused():
+        start = time.thread_time()
+        manifest, problems = backup.validate(zp)
+        assert problems == [] and len(manifest["files"]) == 12_000
+        assert time.thread_time() - start < 4
 
 
 @pytest.mark.parametrize("extra", [

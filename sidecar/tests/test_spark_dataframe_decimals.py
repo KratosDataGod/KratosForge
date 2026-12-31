@@ -109,8 +109,8 @@ def test_a_frame_without_decimals_is_never_parsed():
 def lake(tmp_path, monkeypatch):
     root = tmp_path / "Tables"
     monkeypatch.setattr(onelake.TableRef, "uri", property(lambda self: (root / self.schema / self.table).as_posix()))
-    monkeypatch.setattr(publish_mod, "storage_options", lambda token: {})
-    monkeypatch.setattr(lakehouse, "storage_options", lambda token: {})
+    monkeypatch.setattr(publish_mod, "storage_options", lambda token, *_a, **_k: {})
+    monkeypatch.setattr(lakehouse, "storage_options", lambda token, *_a, **_k: {})
     lakehouse.attach(lakehouse.Attached("ws1", "lh1", "Sales", lambda: "tok", tmp_path))
     write_deltalake(str(root / "dbo" / "seed"), pa.table({"id": [1]}))
     yield root

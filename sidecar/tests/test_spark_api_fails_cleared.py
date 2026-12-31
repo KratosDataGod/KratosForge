@@ -90,7 +90,7 @@ def test_the_coverage_run_attaches_a_scratch_lakehouse_and_puts_everything_back(
     with spark_api_coverage._scratch_lakehouse():
         lh = lakehouse._attached
         assert lh is not None and lh.name == "Scratch" and lh.work_dir.is_dir()
-        assert onelake.TableRef.uri is not before[1] and lakehouse.storage_options("tok") == {}
+        assert onelake.TableRef.uri is not before[1] and lakehouse.storage_options("tok", "abfss://ws@onelake.dfs.fabric.microsoft.com/lh") == {}
         work = lh.work_dir
     assert (lakehouse._attached, onelake.TableRef.uri, lakehouse.storage_options, publish.storage_options) == before
     assert not work.exists()

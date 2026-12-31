@@ -159,7 +159,7 @@ Products: SSMS, ADS = Azure Data Studio / VS Code MSSQL, DG = DataGrip, DBv = DB
 | S32 | Diagram of tables and their relationships | Y | N | Y | Y | N | Have | Explorer › Diagram, from warehouse keys and names, read only, Preview (#2795) |
 | S33 | Schema compare and deploy | Y | Y | Y | Y | N | Have | `whproject.js` |
 | S34 | Data compare between two tables | Y | N | Y | Y | N | Have | Explorer › Compare data, or a table's menu › Compare with, on the lakehouse and warehouse SQL pages: two tables or queries, rows matched on key columns, number tolerances, read only, compared on this PC (a warehouse's runs in Fabric, after a confirm), Preview (`sqlcompare.js`, `sql_compare.py`) |
-| S35 | Edit rows in the result grid | Y | N | Y | Y | N | Have | on a Fabric warehouse, with Allow changes checked: change, add and delete rows of a result from one table, reviewed as T-SQL and saved through the change confirm in one transaction, each statement changing exactly one row (`sqledit.js`, `sql_grid_edit.py`, Preview, WR-1371); not on a lakehouse, a SQL analytics endpoint, Databricks or Snowflake |
+| S35 | Edit rows in the result grid | Y | N | Y | Y | N | Have | on a Fabric warehouse, with Allow changes checked: change, add and delete rows of a result from one table, reviewed as T-SQL and saved through the change confirm in one transaction, each statement changing exactly one row (`sqledit.js`, `sql_grid_edit.py`, WR-1371); not on a lakehouse, a SQL analytics endpoint, Databricks or Snowflake |
 | S36 | Query history with search | P | Y | Y | Y | Y | Have | `whHistory` with search (`sqlhistory.js`) on the warehouse, SQL endpoint and lakehouse SQL pages; on a lakehouse it is the Explorer's Query history tab, without query insights (Preview) |
 | S37 | Saved and shared queries | Y | Y | Y | Y | Y | Have | `sqlqueries.js` on the warehouse, SQL endpoint and lakehouse SQL pages; a lakehouse lists only the queries saved on it (Preview) |
 | S38 | Open and save .sql files on disk | Y | Y | Y | Y | P | Have | open and save `.sql` files on this PC, Preview (#2799) |
@@ -215,7 +215,7 @@ Wave 1 closes 24 Gap rows and 11 Partial rows. Afterwards: 94.5 of 99 rows, **95
 | Rich-text Markdown editing (toolbar, live preview) | N23 | Lower use; Markdown source stays the format saved |
 | Presentation (slide) mode | N49 | Lower use |
 | Data compare between two tables | S34 | Builds on the result grid and several result sets |
-| Edit rows in the result grid | S35 | Writes to lakehouse and warehouse tables are guarded on purpose; needs Chris's decision and a Security read |
+| Edit rows in the result grid | S35 | Built for a Fabric warehouse (WR-1371) after Chris's go and a Security read; lakehouse tables stay read-only on the SQL page |
 | Connect to other engines (Azure SQL Database first) | S42 | Databricks SQL and Snowflake are built (WR-1091, Preview); Azure SQL Database needs a Security read (token audience, SQL auth) and Chris's go |
 
 ## Execution plan

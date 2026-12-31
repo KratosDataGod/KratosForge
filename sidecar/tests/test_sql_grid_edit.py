@@ -121,8 +121,8 @@ def test_datetimes_and_times_use_their_exact_values_as_read():
     source = g.Source("dbo", "e", ["id", "at", "t"])
     row = {"id": 1, "at": dt.datetime(2026, 12, 3, 14, 30, 0, 123456), "t": dt.time(9, 5, 1, 7)}
     built = g.build(source, schema, ["id"], [{"row": 0, "delete": True}], {0: row})
-    assert built.statements == ["DELETE FROM [dbo].[e] WHERE [id] = 1 AND [at] = CAST(N'2026-12-03 14:30:00.123456' "
-                                "AS DATETIME2(6)) AND [t] = CAST(N'09:05:01.000007' AS TIME(6))"]
+    assert built.statements == [("DELETE FROM [dbo].[e] WHERE [id] = 1 AND [at] = CAST(N'2026-12-03 14:30:00.123456' "
+                                 "AS DATETIME2(6)) AND [t] = CAST(N'09:05:01.000007' AS TIME(6))")]
 
 
 def test_a_time_with_digits_the_result_didnt_keep_is_left_out_of_the_match_and_cant_be_a_key():

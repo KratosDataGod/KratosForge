@@ -6729,7 +6729,6 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
     "Notebook templates for Silver and Gold": ["docs/notebook-templates.md", /There is no page in the app to pick a template/],
     "Check a bundle on this PC": ["docs/engines.md", /a command, with no screen in the app yet/],
     "Project checks in your CI pipeline": ["docs/ci.md", /a command for your pipeline, with no screen in the app/],
-    "Run a notebook in your pipeline": ["docs/ci.md", /with no screen and no sign-in/],
     "Compare with the workspace": ["docs/ci.md", /an option of the pipeline command, with no screen in the app/],
     "Comparing a deploy plan from your CI pipeline": ["docs/permissions.md", /runs in your pipeline, with no screen in the app/],
     "Continuous access evaluation": ["docs/permissions.md", /part of sign-in rather than a screen/],

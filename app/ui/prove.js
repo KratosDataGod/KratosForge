@@ -647,3 +647,70 @@ registerFeature({
       run: () => openProve(state.notebook) },
   ],
 });
+
+// ---------- where to run it (OPT-013) ----------
+
+// The advice chip beside Runs on: where the evidence says this notebook should run (FINOPS-005,
+// placement_advice), with the evidence one click away. Advice only: it never changes Runs on.
+const PLACEMENT_CHIP = { pc: ["Advice: this PC", "ok"], fabric: ["Advice: Fabric", "neu"], either: ["Advice: either", "neu"],
+  unknown: ["Advice: not enough evidence", "neu"] };
+
+async function loadPlacementAdvice(nb) {
+  if (!nb?.name || nb.placementLoading) return nb?.placement;
+  nb.placementLoading = true;
+  try {
+    nb.placement = await rpc("placement_advice", { name: nb.name });
+  } catch {
+    nb.placement = null;  // a notebook not saved yet, or one the engine can't read: no chip
+  } finally {
+    nb.placementLoading = false;
+  }
+  // Fill the chip in where it waits rather than redraw the notebook, so a cell being edited keeps its
+  // place and nothing the notebook reads on open is asked again.
+  if (state.notebook === nb) {
+    for (const slot of document.querySelectorAll(".placement-slot")) {
+      const chip = placementChipFor(nb);
+      if (chip) slot.replaceWith(chip); else slot.remove();
+    }
+  }
+  return nb.placement;
+}
+
+function placementChip(nb) {
+  if (!nb || !previewShown()) return null;
+  if (nb.placement === undefined) {
+    loadPlacementAdvice(nb);
+    return h("span", { class: "placement-slot", hidden: true });
+  }
+  return placementChipFor(nb);
+}
+
+function placementChipFor(nb) {
+  const advice = nb.placement;
+  if (!advice) return null;
+  const [label, tone] = PLACEMENT_CHIP[advice.place] || PLACEMENT_CHIP.unknown;
+  return preview("placementAdvice", h("button", { class: `tool outline placement-chip ${tone}`, "aria-haspopup": "dialog",
+    title: "Where the evidence says this notebook should run. It doesn't change Runs on.",
+    onclick: async () => showPlacementAdvice(nb, (await loadPlacementAdvice(nb)) || advice) }, label, icon("chevronDown", 14)));
+}
+
+// A reason's evidence, as a link to where it is: the proof's receipt, the side-by-side comparison, or Prove's check.
+function placementEvidence(nb, reason) {
+  const ev = reason.evidence || {};
+  const go = (label, fn) => h("button", { class: "link-btn small", onclick: () => { closeDialog(); fn(); } }, label);
+  if (ev.receipt_id) return go(reason.kind === "cu" ? "See the measurement" : "Open the proof", () => showReceipt(nb, ev.receipt_id));
+  if (ev.comparison_id && sbsAllowed(nb)) return go("Open the comparison", () => setSbsOn(nb, true));
+  if (reason.kind === "compatibility") return go("See the check", () => openProve(nb));
+  return null;
+}
+
+function showPlacementAdvice(nb, advice) {
+  const body = h("div", { class: "dialog-text placement-advice" },
+    h("p", { class: "muted-text small" }, `Code revision ${String(advice.revision || "").slice(0, 8)}`),
+    ...(advice.reasons || []).map((r) => h("p", { class: "placement-reason" }, r.text, " ", placementEvidence(nb, r))),
+    advice.next_step ? h("p", {}, h("b", {}, "Next: "), advice.next_step) : null,
+    h("p", { class: "muted-text small" }, advice.caveat));
+  const proveIt = advice.place === "unknown" && !proveOpen(nb)
+    ? btn("Prove it…", null, () => { closeDialog(); openProve(nb); }, "tool primary") : null;
+  showDialog(advice.headline, body, [btn("Close", null, closeDialog, "tool outline"), proveIt].filter(Boolean));
+}

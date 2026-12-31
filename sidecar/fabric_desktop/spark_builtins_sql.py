@@ -2062,7 +2062,7 @@ def _typed() -> list[tuple[type, Callable[..., exp.Expression | None]]]:
         ("Contains", _contains),
         ("Replace", _replace),
         ("ToBase64", _base64),
-        ("FromBase64", lambda n, a: None if _ANSI.get() else _with_args(_UNBASE64, [n.this])),
+        ("FromBase64", lambda n, a: _with_args(_UNBASE64, [n.this])),  # ANSI too: Spark reads it the same (WR-1217)
         ("Hex", lambda n, a: _with_args(_HEX.replace("kf_spark_whole", _spark_whole("fj_arg0", "BIGINT")), [n.this])),
         ("Unhex", _template(_UNHEX, 1)),
         ("SHA2", _sha2),

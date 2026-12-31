@@ -170,8 +170,8 @@ def test_not_matched_by_source_updates_and_deletes_and_the_log_counts_them(delta
 def lake(tmp_path, monkeypatch):
     root = tmp_path / "Tables"
     monkeypatch.setattr(onelake.TableRef, "uri", property(lambda self: (root / self.schema / self.table).as_posix()))
-    monkeypatch.setattr(publish_mod, "storage_options", lambda token: {})
-    monkeypatch.setattr(lakehouse, "storage_options", lambda token: {})
+    monkeypatch.setattr(publish_mod, "storage_options", lambda token, *_a, **_k: {})
+    monkeypatch.setattr(lakehouse, "storage_options", lambda token, *_a, **_k: {})
     monkeypatch.setattr(lakehouse, "_setting", lambda key, default: default)
     lakehouse.attach(lakehouse.Attached("ws1", "lh1", "Sales", lambda: "tok", tmp_path))
     write_deltalake(str(root / "dbo" / "sales"), TABLE)

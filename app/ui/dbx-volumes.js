@@ -11,14 +11,14 @@ const dbxVolKey = (v) => `${v.database}.${v.name}`;
 const dbxVolFull = (v) => `main.${v.database}.${v.name}`;
 const dbxVolHere = (v) => [v.path, ...dbxVol.parts].join("/");
 
-// Catalog | Compute | Synced folders | Volumes on this PC: the views of Workspaces > Databricks, under its tab.
+// Catalog | Compute | Jobs | Synced folders | Volumes on this PC: the views of Workspaces > Databricks, under its tab.
 // The Databricks tab of Workspaces opens the view it was last on.
 let dbxLastView = "databricks_sync";
 
 function dbxViews(active, extra = null) {
   dbxLastView = active;
-  const views = [["databricks_catalog", "Catalog"], ["databricks_compute", "Compute"], ["databricks_sync", "Synced folders"], ["databricks_volumes", "Volumes on this PC"]];
-  const ids = { databricks_catalog: "ucCatalog", databricks_compute: "dbxCompute", databricks_volumes: "ucVolumes" };
+  const views = [["databricks_catalog", "Catalog"], ["databricks_compute", "Compute"], ["databricks_jobs", "Jobs"], ["databricks_sync", "Synced folders"], ["databricks_volumes", "Volumes on this PC"]];
+  const ids = { databricks_catalog: "ucCatalog", databricks_compute: "dbxCompute", databricks_jobs: "dbxJobs", databricks_volumes: "ucVolumes" };
   return h("div", { class: "row dbx-views" },
     h("div", { class: "seg", role: "tablist", "aria-label": "Databricks views" }, views.map(([view, label]) => {
       const b = h("button", { class: active === view ? "on" : null, role: "tab", "aria-selected": String(active === view),

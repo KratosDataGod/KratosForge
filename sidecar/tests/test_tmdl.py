@@ -4,6 +4,7 @@ read into TMSL model.bim with no Fabric call, then exported to Apache Ossie."""
 import pytest
 
 from fabric_desktop import model_ossie, semantic, tmdl
+from tests.cpu_time import gc_paused
 
 T = "\t"
 SALES = "\n".join([
@@ -171,16 +172,17 @@ def test_refuses_what_it_cant_read():
 
 def test_a_long_dotted_reference_is_refused_fast():
     import time
-    start = time.thread_time()
-    rel = "relationship r\n\tfromColumn: " + ".".join(["a"] * 400_000) + "'\n"
-    with pytest.raises(ValueError, match="longer than 1,024"):
-        tmdl.to_bim({"definition/relationships.tmdl": rel})
-    assert tmdl.column_ref("'a.b''c'.'d.e'") == ("a.b'c", "d.e")
-    assert tmdl.column_ref("t.'col.x'") == ("t", "col.x")
-    for bad in ("'open.col", "'t'col", "t.", ".c"):
-        with pytest.raises(ValueError, match="not a column reference"):
-            tmdl.column_ref(bad)
-    assert time.thread_time() - start < 2
+    with gc_paused():
+        start = time.thread_time()
+        rel = "relationship r\n\tfromColumn: " + ".".join(["a"] * 400_000) + "'\n"
+        with pytest.raises(ValueError, match="longer than 1,024"):
+            tmdl.to_bim({"definition/relationships.tmdl": rel})
+        assert tmdl.column_ref("'a.b''c'.'d.e'") == ("a.b'c", "d.e")
+        assert tmdl.column_ref("t.'col.x'") == ("t", "col.x")
+        for bad in ("'open.col", "'t'col", "t.", ".c"):
+            with pytest.raises(ValueError, match="not a column reference"):
+                tmdl.column_ref(bad)
+        assert time.thread_time() - start < 2
 
 
 def test_deep_nesting_is_refused_not_a_crash():

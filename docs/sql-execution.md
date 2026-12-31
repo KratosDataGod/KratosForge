@@ -156,6 +156,13 @@ It works alongside the platform's own editor: build and check SQL here, keep the
 - **Results** stay on this PC, in the run's snapshot like any other run: up to 10,000 rows (narrow the
   query for more), paged, exported and charted the same way. **Stop** cancels the statement on the
   warehouse, and the time limit applies.
+- **Profile** (PB-152) reads a finished run's profile by the statement ID the warehouse gave it, only
+  when the tab opens and once per run (`platform_sql_profile`). Snowflake: one SELECT on
+  `TABLE(GET_QUERY_OPERATOR_STATS('<query id>'))` on the same warehouse, only after **Read profile**
+  (it uses credits and can resume a suspended warehouse), unless the profile's policy allows the engine. The role needs MONITOR on the warehouse or must own the query, and a query answered from the
+  result cache has no steps. Databricks: `GET /api/2.0/sql/history/queries` filtered to the statement ID
+  with its metrics, which uses no compute. Only numbers, operator names and table names come back, never
+  rows or the query's text. A profile's execution policy of `never` reads nothing.
 - **Saved queries and history** are kept as on a Fabric warehouse: **Save query** writes a `.sql` file
   with `-- warehouse:` and `-- platform:` lines, listed only on that platform's connections, and the
   **History** tab keeps this PC's runs per connection, with their SQL and no results, until you clear it.
@@ -204,6 +211,28 @@ SELECT customer, SUM(amount) AS total FROM sales GROUP BY customer ORDER BY tota
 ```
 
 The Queries tab lists only the queries saved on this lakehouse. A query saved on a warehouse, or on another lakehouse, isn't listed here, and the Warehouse page doesn't list a lakehouse's queries. Open, Save, Save as new and delete work as on the Warehouse page. Saving runs nothing.
+
+## Query history on a lakehouse
+
+With Preview features shown, a lakehouse's SQL page has an Explorer tab called **Query history**. It is the warehouse page's [history of this PC's runs](warehouse.md#history-and-query-insights), for this lakehouse: every query you ran here from the app, newest first, with when it ran, how it ended, how long it took and how many rows it returned. **Filter by text or table** narrows the list. Click a run to open its SQL in a new tab; it doesn't run again until you press **Run**. **Clear history** removes the lakehouse's runs after asking.
+
+The SQL is kept in the app's storage on this PC only, with the same limits as a warehouse's: up to 200 runs per lakehouse, and about 1 MB across all warehouses and lakehouses. A failed run keeps only the first line of its error, with quoted text and numbers taken out. There are no query insights here, since a lakehouse's SQL page runs on this PC.
+
+Query history is not the result pane's **History** view (see [Result history and pinned results](#result-history-and-pinned-results-preview)). Query history keeps every run's SQL on this lakehouse until you clear it, across tabs and app restarts, and has no results. History keeps one tab's last 20 results, until the tab closes.
+
+## SQL from a template on a lakehouse
+
+With Preview features shown, the arrow beside **New SQL query** on a lakehouse's SQL page has **SQL from a template**, as on the [Warehouse page](warehouse.md#sql-from-a-template). The gallery here has two groups, **Spark SQL** and **DuckDB**, and starts on the current tab's dialect. Each title names its dialect. Every template only reads:
+
+| Template | What it reads |
+| --- | --- |
+| Top N rows | The first rows of a table, by one column |
+| Row count by group | How many rows each value of a column has |
+| Find duplicates on a key | Key values that more than one row has |
+| Null counts per column | How many rows have no value: three columns you name in Spark SQL, every column in DuckDB |
+| Latest row per key | The newest row for each key value |
+
+Fill in the fields and **Open in a new tab** puts the script in a new tab of the template's own dialect. Opening a template runs nothing. A name is written inside the dialect's quotes, `` `name` `` in Spark SQL and `"name"` in DuckDB, so a name can't hold that quote or a line break. A T-SQL template is never offered here. Your own templates are T-SQL, so the lakehouse gallery doesn't list them and has no **New template** or **Import**. Every lakehouse template is checked against its own dialect's rules of the [compatibility check](sql-compatibility.md) by the app's tests.
 
 ## Compare data (Preview)
 

@@ -1,0 +1,29 @@
+import duckdb
+
+columns = {{columns|py}}
+source = duckdb.sql({% pystr %}SELECT * FROM {{source|sql_ident}}{% endpystr %})
+column_types = {name: str(kind) for name, kind in zip(source.columns, source.types)}
+{% if kind == "number" %}fill = {{number|num}}
+WHOLE = {"TINYINT", "SMALLINT", "INTEGER", "BIGINT", "HUGEINT", "UTINYINT", "USMALLINT", "UINTEGER", "UBIGINT", "UHUGEINT"}
+for name in columns:
+    kind = column_types[name]
+    if kind not in WHOLE | {"FLOAT", "DOUBLE"} and not kind.startswith("DECIMAL"):
+        raise TypeError(f"Column {name!r} is {kind}, which isn't a number column.")
+    if kind in WHOLE and fill != int(fill):
+        raise TypeError(f"Column {name!r} holds whole numbers; fill it with a whole number, not {fill}.")
+{% else %}fill = {{text|py}}
+for name in columns:
+    if column_types[name] != "VARCHAR":
+        raise TypeError(f"Column {name!r} is {column_types[name]}, which isn't text.")
+{% endif %}
+counts = duckdb.sql({% pystr %}
+    SELECT count(*){% for c in columns %}, count(*) FILTER (WHERE {{c|sql_ident}} IS NULL){% endfor %} FROM source
+{% endpystr %}).fetchall()[0]
+{{output_name|py_ident}} = duckdb.sql({% pystr %}
+    SELECT * REPLACE (
+        {% for c in columns sep ",\n        " %}coalesce({{c|sql_ident}}, {% if kind == "number" %}{{number|num}}{% else %}{{text|sql_str}}{% endif %}) AS {{c|sql_ident}}{% endfor %}
+    )
+    FROM source
+{% endpystr %})
+{{metrics_name|py_ident}} = {"rows": counts[0], "filled": dict(zip(columns, counts[1:]))}
+print({{metrics_name|py_ident}})

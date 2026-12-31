@@ -1,0 +1,126 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "transformation.rename_columns",
+  "version": "1.0.0",
+  "name": "Rename columns",
+  "description": "Renames the columns you pick to the names you give, in one step, and refuses a rename that would leave two columns with the same name.",
+  "category": "transformation",
+  "tags": [
+    "rename",
+    "column names",
+    "mapping",
+    "schema",
+    "aliases",
+    "transformation"
+  ],
+  "purpose": "Source names like CUST_NM or 'Customer Name ' don't match the model. Renaming in one reviewed list, before anything else uses the names, keeps the rest of the notebook readable.",
+  "learning_objectives": [
+    "Map source names to model names in one place.",
+    "Catch a rename that collides with another column.",
+    "Keep column order while renaming."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "The data to rename."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output_name",
+      "kind": "dataframe",
+      "description": "The same rows and column order, with new names."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "source",
+      "label": "Data",
+      "type": "dataframe",
+      "default": "df",
+      "help": "The DataFrame variable to rename."
+    },
+    {
+      "name": "columns",
+      "label": "Columns",
+      "type": "columns",
+      "help": "The columns to rename."
+    },
+    {
+      "name": "new_names",
+      "label": "New names",
+      "type": "texts",
+      "help": "One new name per column, in the same order."
+    },
+    {
+      "name": "output_name",
+      "label": "Result variable",
+      "type": "variable",
+      "default": "renamed_df",
+      "help": "Name for the renamed data."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "source": "customers",
+      "columns": [
+        "CUST_ID",
+        "CUST_NM"
+      ],
+      "new_names": [
+        "customer_id",
+        "customer_name"
+      ]
+    }
+  },
+  "expected_results": "renamed_df has customer_id and customer_name where CUST_ID and CUST_NM were, in the same place.",
+  "error_handling": "Stops with ValueError when the two lists differ in length, a new name is empty or repeated, or a new name is already another column's.",
+  "limitations": [
+    "Names are matched exactly, case included. Spark treats names case-insensitively by default, so two names that differ only in case are refused there."
+  ],
+  "performance": "Renames only; no data is read.",
+  "security": "Names reach the code as quoted literals.",
+  "owner": "Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "transformation-rename-columns"
+  ],
+  "tests": [
+    {"name": "renames in place", "config": {"source": "df", "columns": ["B", "a b"], "new_names": ["b", "a_b"]}, "inputs": {"df": {"columns": {"id": "int", "a b": "string", "B": "int"}, "rows": [[1, "x", 2]]}}, "expect": {"tables": {"renamed_df": {"columns": ["id", "a_b", "b"], "rows": [[1, "x", 2]]}}}},
+    {"name": "swapping two names works", "config": {"source": "df", "columns": ["a", "b"], "new_names": ["b", "a"]}, "inputs": {"df": {"columns": {"a": "int", "b": "int"}, "rows": [[1, 2]]}}, "expect": {"tables": {"renamed_df": {"columns": ["b", "a"], "rows": [[1, 2]]}}}},
+    {"name": "a clash with another column is refused", "config": {"source": "df", "columns": ["a"], "new_names": ["id"]}, "inputs": {"df": {"columns": {"id": "int", "a": "int"}, "rows": [[1, 2]]}}, "expect": {"raises": "already"}},
+    {"name": "the lists must line up", "config": {"source": "df", "columns": ["a"], "new_names": ["x", "y"]}, "inputs": {"df": {"columns": {"a": "int"}, "rows": [[1]]}}, "expect": {"raises": "same length"}},
+    {"name": "a repeated new name is refused", "config": {"source": "df", "columns": ["a", "b"], "new_names": ["x", "x"]}, "inputs": {"df": {"columns": {"a": "int", "b": "int"}, "rows": [[1, 2]]}}, "expect": {"raises": "more than once"}}
+  ]
+}

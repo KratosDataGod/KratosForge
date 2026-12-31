@@ -16,6 +16,7 @@ import pytest
 from fabric_desktop.engines import local_sql as ls
 from fabric_desktop.engines.contract import CellRequest, SessionConfig
 from fabric_desktop.spark_aggregates import MAX_NESTED_QUANTILES, MIXED_INTERVALS, NESTED_INTERVALS
+from tests.cpu_time import gc_paused
 
 DAY_NS = 86_400_000_000_000
 
@@ -151,11 +152,12 @@ def test_two_quantiles_inside_one_another_in_a_filter(session, dialect):
 @pytest.mark.parametrize("depth", [3, 6])
 def test_deeper_filter_nesting_is_refused_without_growing(session, dialect, depth):
     """Each level used to copy the inner ones 4 times (depth 4 took minutes); refused past MAX_NESTED_QUANTILES."""
-    started = time.thread_time()
-    status, message = session_run(session, filter_nested(depth).replace("iv", f"iv_{dialect}"), dialect)
-    assert status == "error"
-    assert NESTED_INTERVALS.format(name="median", max=MAX_NESTED_QUANTILES) in message
-    assert time.thread_time() - started < 15  # a few seconds at most, however deep
+    with gc_paused():
+        started = time.thread_time()
+        status, message = session_run(session, filter_nested(depth).replace("iv", f"iv_{dialect}"), dialect)
+        assert status == "error"
+        assert NESTED_INTERVALS.format(name="median", max=MAX_NESTED_QUANTILES) in message
+        assert time.thread_time() - started < 15  # a few seconds at most, however deep
 
 
 def test_the_rewrite_grows_linearly_with_filter_and_derived_table_nesting():

@@ -1,0 +1,20 @@
+import polars as pl
+
+columns = {{columns|py}}
+{% if kind == "number" %}fill = {{number|num}}
+for name in columns:
+    dtype = {{source|py_ident}}.schema[name]
+    if not dtype.is_numeric():
+        raise TypeError(f"Column {name!r} is {dtype}, which isn't a number column.")
+    if dtype.is_integer() and fill != int(fill):
+        raise TypeError(f"Column {name!r} holds whole numbers; fill it with a whole number, not {fill}.")
+{% else %}fill = {{text|py}}
+for name in columns:
+    dtype = {{source|py_ident}}.schema[name]
+    if dtype != pl.String:
+        raise TypeError(f"Column {name!r} is {dtype}, which isn't text.")
+{% endif %}
+filled = {{source|py_ident}}.select([pl.col(c).is_null().sum().alias(c) for c in columns]).row(0, named=True)
+{{output_name|py_ident}} = {{source|py_ident}}.with_columns([pl.col(c).fill_null(pl.lit(fill).cast({{source|py_ident}}.schema[c])) for c in columns])
+{{metrics_name|py_ident}} = {"rows": {{source|py_ident}}.height, "filled": filled}
+print({{metrics_name|py_ident}})

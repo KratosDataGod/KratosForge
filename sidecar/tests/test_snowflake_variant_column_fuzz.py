@@ -14,6 +14,7 @@ import duckdb
 import pytest
 
 from fabric_desktop import snowflake_sql as sf, snowflake_udf
+from tests.cpu_time import gc_paused
 
 _SETUP = """CREATE TABLE t (k INT, a ARRAY, w VARIANT, s ARRAY, b ARRAY, m ARRAY, n INT);
 INSERT INTO t SELECT 1, ARRAY_CONSTRUCT(-1, 0, 7, 1), PARSE_JSON('[3,-1,2.5]'), ARRAY_CONSTRUCT('b', 'a', 'c'),
@@ -122,10 +123,11 @@ def test_the_time_to_rewrite_grows_linearly_with_nesting(form: str) -> None:
     # As in test_snowflake_array_nesting: 8 rewrites a sample, 16 levels against 4
     def took(depth: int) -> float:
         code = _nested(form, depth)
-        start = time.thread_time()
-        for _ in range(8):
-            sf.translate(code)
-        return time.thread_time() - start
+        with gc_paused():
+            start = time.thread_time()
+            for _ in range(8):
+                sf.translate(code)
+            return time.thread_time() - start
     four, sixteen = min(took(4) for _ in range(2)), min(took(16) for _ in range(2))
     assert sixteen < 8 * four + 0.1
 

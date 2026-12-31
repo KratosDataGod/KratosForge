@@ -14,7 +14,7 @@ import polars as pl
 import pyarrow as pa
 from deltalake import DeltaTable
 
-from . import app_settings, http_session, jsonfile, maintenance, redact, risk, xray
+from . import app_settings, http_session, jsonfile, keep_in_fabric, maintenance, redact, risk, xray
 from .auth import FABRIC_SCOPES, POWERBI_DATAFLOW_SCOPES
 from .fabric_api import FabricClient, definition_parts
 from .fabric_run import TERMINAL
@@ -162,12 +162,11 @@ class XRayMixin:
                 self._xray_state["progress"] = p
 
     def _xray_run(self, fabric_token: str, storage_token: str, gate: threading.Event | None = None) -> None:
-        options = storage_options(storage_token)
         files = FileStore(lambda: storage_token)
 
         def health(ws: str, lh: str, schema: str | None, table: str) -> dict[str, Any]:
             ref = TableRef(ws, lh, schema or "dbo", table, flat=schema is None)
-            return maintenance.health(ref.uri, options)
+            return maintenance.health(ref.uri, storage_options(storage_token, ref.uri, "read a table's log for X-ray"))
 
         scanner = xray.Scanner(FabricClient(lambda: fabric_token), files.list, health, self._xray_progress, gate=gate)
         try:
@@ -280,7 +279,7 @@ class XRayMixin:
 
     def _xray_table(self, workspace_id: str, lakehouse_id: str, schema: str | None, table: str) -> tuple[str, dict[str, str]]:
         ref = TableRef(workspace_id, lakehouse_id, schema or "dbo", table, flat=schema is None)
-        return ref.uri, storage_options(self.auth.storage_token())  # type: ignore[attr-defined]
+        return ref.uri, storage_options(self.auth.storage_token(), ref.uri)  # type: ignore[attr-defined]
 
     def _xray_table_days(self, uri: str, options: dict[str, str]) -> int | None:
         try:
@@ -607,6 +606,7 @@ class XRayMixin:
 
     def _source_table(self, workspace_id: str, lakehouse_id: str, schema: str | None, table: str) -> tuple[str, DeltaTable]:
         ref = TableRef(workspace_id, lakehouse_id, schema or "dbo", table, flat=schema is None)
+        keep_in_fabric.check(ref.uri, "read a source table on this PC")
         return ref.uri, DeltaTable(ref.uri, storage_options=self._source_options())  # type: ignore[attr-defined]
 
     def xray_adopt_plan(self, workspace_id: str, lakehouse_id: str, lakehouse_name: str,

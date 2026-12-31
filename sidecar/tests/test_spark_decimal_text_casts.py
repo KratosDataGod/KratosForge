@@ -13,6 +13,7 @@ import pytest
 
 from fabric_desktop import sql
 from fabric_desktop.notebook import Kernel
+from tests.cpu_time import gc_paused
 
 
 @pytest.fixture(autouse=True)
@@ -138,11 +139,12 @@ def test_a_long_run_of_blanks_in_a_cast_type_is_read_in_linear_time():
     import time
 
     from fabric_desktop.spark_compat import _decimal_cast_target
-    start = time.thread_time()  # CPU time on this thread: other suites sharing the CPU do not count
-    for text in ("decimal" + " " * 100_000 + "x", "decimal(" + " " * 100_000 + "x", " " * 100_000 + "decimal x",
-                 "decimal(10," + " " * 100_000 + ")x"):
-        assert _decimal_cast_target(text) is None
-    assert time.thread_time() - start < 0.5
+    with gc_paused():
+        start = time.thread_time()  # CPU time on this thread: other suites sharing the CPU do not count
+        for text in ("decimal" + " " * 100_000 + "x", "decimal(" + " " * 100_000 + "x", " " * 100_000 + "decimal x",
+                     "decimal(10," + " " * 100_000 + ")x"):
+            assert _decimal_cast_target(text) is None
+        assert time.thread_time() - start < 0.5
     assert _decimal_cast_target("  DECIMAL ( 7 , 2 )  ") == (7, 2) and _decimal_cast_target("numeric") == (10, 0)
 
 

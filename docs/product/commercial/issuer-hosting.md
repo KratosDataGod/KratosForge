@@ -57,6 +57,14 @@ porting the signer to JavaScript and using KV for idempotency.
 - Nothing goes live: Paddle sandbox only. A live Paddle account, live keys and published prices each
   need a new decision.
 
+## Before the issuer takes live payments
+
+The sandbox issuer is fine as it stands. These must be done before it is pointed at a live Paddle account:
+
+- `GET /api/licence/{txn}` takes no sign-in, so a transaction id works as a bearer credential for that one licence file. Keep transaction ids private (they appear only on the buyer's receipt), and put a rate limit in front of the route (Azure Front Door or API Management) before production.
+- Pin exact package versions in `deploy/issuer/requirements.txt`, with hashes.
+- Add `"type": "licence"` inside the signed licence payload on both the issue and verify sides, as certificates already do, in the same change that ships the production public key.
+
 Sources: [Azure Functions pricing](https://azure.microsoft.com/en-us/pricing/details/functions/),
 [Flex Consumption plan](https://learn.microsoft.com/en-us/azure/azure-functions/flex-consumption-plan),
 [Consumption plan (legacy)](https://learn.microsoft.com/en-us/azure/azure-functions/consumption-plan),

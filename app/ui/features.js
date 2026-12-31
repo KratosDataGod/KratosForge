@@ -172,6 +172,7 @@ const PREVIEW_FEATURES = {
   sfMonitor: "Snowflake tasks, dynamic tables and loads",
   findPlatforms: "Tables and items on every platform in Find (Ctrl+K)",
   deployPreview: "Deploy preview",
+  openTabs: "Open items as tabs",
 };
 
 // False only when the organization's policy turns the listed features off: people can't hide them

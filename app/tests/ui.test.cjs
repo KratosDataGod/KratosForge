@@ -3157,7 +3157,7 @@ test("Forge animations in the notebook: runs of several cells use the wolf track
 test("Motion & effects settings: four levels, family switches, reduced-motion choice, lockable, applied at once; CSS honours them", () => {
   const s = fs.readFileSync(path.join(ui, "settings.js"), "utf8");
   const card = s.match(/function motionSettingsCard\([\s\S]*?\n}\n/)[0];
-  assert.match(card, /h\("h2", \{\}, "Appearance"\),\n(?:\s+.*skinChooser\(locked\).*\n)?(?:\s+.*choice\("ui_color_mode"\).*\n)?\s+h\("h3", \{\}, "Layout"\)[\s\S]*Object\.keys\(LAYOUT_CHOICES\)\.filter\(\(key\) => key !== "ui_color_mode"\)\.map\(choice\),\n\s+h\("h3", \{\}, "Living Experience"\)/);
+  assert.match(card, /h\("h2", \{\}, "Appearance"\),\n(?:\s+.*skinChooser\(locked\).*\n)?(?:\s+.*choice\("ui_color_mode"\).*\n)?\s+h\("h3", \{\}, "Layout"\)[\s\S]*Object\.keys\(LAYOUT_CHOICES\)\.filter\(\(key\) => key !== "ui_color_mode"\)\.map\(choice\),\n(?:\s+preview\("openTabs", openTabsSettingRow\(\)\),.*\n)?\s+h\("h3", \{\}, "Living Experience"\)/);
   assert.match(card, /type: "radio", name: "motion_level"/);
   assert.match(card, /disabled: locked\("motion_level"\) \? true : null, onchange: \(\) => save\(\{ motion_level: n \}\)/);
   assert.match(card, /\[0, 1, 2, 3\]\.map\(levelRow\)/);
@@ -6711,7 +6711,7 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
     sqlLocal: ["SQL on files on this PC", "Local data projects"],
     semanticView: ["Semantic View files", "Publish the view in Fabric"], ossie: ["Ossie file to TMDL"],
     kfEnvironment: ["KratosForge Environment"], deltaPerTable: ["Each table's own choice"], ucVolumes: ["Unity Catalog volumes on this PC"], ucCatalog: ["Unity Catalog in Workspaces"],
-    dbxCompute: ["Databricks compute"], dbxJobs: ["Databricks job authoring"], sfMonitor: ["Snowflake tasks, dynamic tables and loads"], platformParity: ["Platform parity in Settings"],
+    dbxCompute: ["Databricks compute"], dbxJobs: ["Databricks job authoring"], openTabs: ["Open items as tabs"], sfMonitor: ["Snowflake tasks, dynamic tables and loads"], platformParity: ["Platform parity in Settings"],
     findPlatforms: ["Tables and items on every platform in Find"],
   };
   // A "(Preview)" heading with no id, and the words in its own page that say why.

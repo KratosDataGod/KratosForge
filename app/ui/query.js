@@ -69,6 +69,7 @@ function sqlRefKey(ref) {
 }
 
 function openSqlQuery(ref) {
+  if (typeof openTabsRoom === "function" && !openTabsRoom(`sql:${sqlRefKey(ref)}`, openTabSqlLabel(ref))) return;
   sqlPracticePolicies = null;  // policies may have changed since the last visit
   if (!isPlatformRef(ref) && !isLocalRef(ref)) sqlPage.fabricRef = ref;  // what "Runs on" offers to go back to
   if (isLocalRef(ref)) sqlPage.localRef = ref;  // likewise, for files on this PC (WR-1094)

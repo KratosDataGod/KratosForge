@@ -26,6 +26,7 @@ New here? Install first ([install.md](install.md)). Setting it up for others? St
 | Part | Where | What it does |
 | --- | --- | --- |
 | **Left rail** | Left edge | The pages: Home, Create, Workspaces, OneLake, Data mesh, Platform (Preview), Optimize (Preview), Monitor, and at the bottom Academy (Preview), Source control (Preview) and Settings. A [skin](skins.md#choosing-a-skin-preview) (Preview) can change their order and names. In a window under 640 px tall the rail shows icons only, so every page fits; each one's name shows as a tooltip. Below them are the items you opened recently (a workspace, a SQL query, a notebook), each with an **×** to close it. Closing a notebook saves it first. |
+| **Open item tabs** | Under the top bar | With [open items as tabs](#open-items-as-tabs) on, a tab for Home and for each item you open. The rail then doesn't list open items. |
 | **Back and Forward** | Top bar, left | Go back to the page you were on before, tab included, and forward again (**Alt+Left** and **Alt+Right**). The arrows appear once you have opened a second page, so there is somewhere to go back to. Back after **Open in Fabric** returns to the page you opened it from. When you start the app again, it opens on the page you were on last, or on Home if that page is hidden or gone. |
 | **Search box** | Top bar | Opens the command bar (below). When you pick **Show only items matching ...**, the current page is filtered by that text until you clear the box. |
 | **Environment picker** | Top bar, on Data mesh pages only | Dev, Test or Prod. Every Data mesh page shows the environment picked here. The pill next to it says where that environment runs, for example "Runs in Fabric · Sales - Test"; click it to change that. |
@@ -33,6 +34,24 @@ New here? Install first ([install.md](install.md)). Setting it up for others? St
 | **Account circle** | Top right | Your initial, or **?** when signed out. Opens the account menu. A **Guest** tag beside it means you're signed in to another company's organization as a guest. |
 | **Browse…** | Beside every box that asks for a folder on this PC | Opens the Windows folder dialog and puts the folder you pick in the box. **Cancel** leaves the box as it was, and you can still type or paste a path. A folder your organization sets has no **Browse…**. |
 | **Info button** | Title bar, beside the page's title | Opens the page's one-line explanation and its **How this works** panel (what the page reads, what it changes, where results go) as a drawer. With **Settings > Appearance > Layout > Explanations** set to **Beside the page**, they show on the page instead ([Layout](#layout)). |
+
+### Open items as tabs
+
+Each workspace, lakehouse, notebook or SQL page you open gets a tab under the top bar, after **Home**, as in
+Fabric. Nothing is sent to a platform.
+
+- Opening an item from anywhere (the rail, Workspaces, search, Home) opens its tab, or switches to its tab when
+  it's already open. The SQL page has one tab for each warehouse, lakehouse or connection it runs on.
+- **Ctrl+Tab** and **Ctrl+Shift+Tab** move between tabs. **Ctrl+W**, a middle click or the tab's **×** closes one.
+- A dot marks a notebook with changes that aren't saved. Closing its tab asks first: **Save and close**,
+  **Close without saving** or **Cancel**. A notebook that is still running keeps running in its session.
+- Up to 20 tabs. KratosForge closes a tab for you only when you sign out or switch accounts (below). With 20 open, it says so and opens nothing until
+  you close one. **N open** at the end of the strip lists every tab, and **Close tabs with no changes**
+  closes every tab without unsaved changes in one go.
+- The rail doesn't list open items while tabs are on. The tabs are the one place to see and close them.
+  Turn tabs off in **Settings > Appearance > Open items as tabs** to bring the rail's list back.
+- Your tabs come back the next time KratosForge starts. Nothing opens, runs or reads until you pick a tab.
+- When you sign out or switch accounts, the tabs for that account's workspaces, lakehouses and SQL warehouses close. Notebook tabs and tabs for SQL on files on this PC stay.
 
 ### Command bar (Ctrl+K)
 

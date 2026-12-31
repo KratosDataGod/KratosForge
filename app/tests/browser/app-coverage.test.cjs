@@ -136,9 +136,9 @@ test("a workspace's page lists its lakehouses; its lakehouse page shows the tabl
   await page().locator(".ws-list > tbody > tr", { hasText: "Ops" }).locator("td").nth(3).click();
   await page().getByRole("heading", { name: "Ops" }).waitFor();
   await page().getByText("No lakehouses in this workspace yet.").waitFor();
-  // The rail keeps the open workspace; the breadcrumb goes back to Workspaces.
+  // The open workspace keeps its tab (the rail's list when tabs are off); the breadcrumb goes back to Workspaces.
   assert.match(await page().locator("#breadcrumb").innerText(), /Workspaces\s*\/\s*Ops/);
-  await page().locator("#rail-open").getByRole("button", { name: "Close Ops" }).click();
+  await page().locator("#open-tabs").getByRole("button", { name: "Close Ops" }).click();
   await page().waitForFunction(() => state.view === "home" && !state.openWorkspace);
 
   await page().evaluate(() => go("workspaces"));

@@ -131,9 +131,10 @@ test("with no choice kept, a window under 900 px wide starts with the Explorer c
   await page().setViewportSize(SHORT);
   await page().evaluate(() => { localStorage.removeItem("fd.sql.explorer"); sqlPage.explorerOpen = undefined; renderQuery(); });
   await page().getByRole("button", { name: "Expand the Explorer" }).waitFor();
-  // The opened SQL page adds its own item to the rail; that still fits.
+  // The opened SQL page adds its own item to the rail, or to the open-item tabs when they're on; that still fits.
   const r = await rail();
-  assert.ok(r.count >= 12, `the rail had ${r.count} items`);
+  const tab = await page().locator('#open-tabs:not([hidden]) [data-tab^="sql:"]').count();
+  assert.ok(r.count + tab >= 12, `the rail had ${r.count} items and the tabs ${tab}`);
   assert.deepStrictEqual(r.offscreen, [], "rail items below the window with a page open");
   await page().setViewportSize(TALL);
   await page().evaluate(() => renderQuery());

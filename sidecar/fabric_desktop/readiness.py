@@ -121,7 +121,7 @@ def _volume_root(path: str) -> str | None:
     can't say. The path needn't exist: Windows walks up to the part that does."""
     import ctypes
     from ctypes import wintypes
-    get_root = ctypes.windll.kernel32.GetVolumePathNameW  # type: ignore[attr-defined]
+    get_root = ctypes.WinDLL("kernel32").GetVolumePathNameW  # type: ignore[attr-defined]  # its own handle, so these types are ours alone
     get_root.argtypes = [wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD]
     get_root.restype = wintypes.BOOL
     buf = ctypes.create_unicode_buffer(32768)
@@ -151,8 +151,9 @@ def folder_on_this_pc(text: str, drive_type: Callable[[str], int] | None = None,
         if sys.platform != "win32":
             return None
         drive_type = _drive_type
-    if volume_root is None and sys.platform == "win32":
-        volume_root = _volume_root
+        # Windows is asked for the mount folder only alongside its own drive types, so a caller (or test)
+        # that passes drive_type gets the same answer on every PC.
+        volume_root = volume_root or _volume_root
     root = f"{text[:2]}\\"
     try:
         found = volume_root(text) if volume_root is not None else None

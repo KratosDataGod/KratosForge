@@ -687,6 +687,13 @@ def run(job: dict[str, Any], token: Callable[[], str], say: Callable[..., None])
                 if failure is exc:
                     raise
                 raise failure from exc
+            if writes and job.get("expect_one") and changed != 1:
+                # S35: a grid edit's statement matches one row by its key and the values as read
+                found = "no row" if not changed else f"{changed} rows"
+                raise Interrupted("sql", f"Statement {at} of {len(sent)} ({_first_line(batch)}) matched {found}, not "
+                                  "one, so the whole save was rolled back and nothing was kept. The row changed after "
+                                  "your query read it, or the key columns don't pick out one row. Run the query "
+                                  "again, then redo the change.", at)
             if units:
                 if mine is None:  # a statement with no rows: an empty part, with what it changed
                     import pyarrow.ipc as ipc

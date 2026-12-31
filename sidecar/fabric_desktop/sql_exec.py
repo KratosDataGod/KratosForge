@@ -98,7 +98,7 @@ from typing import Any, Callable
 import pyarrow as pa
 from sqlglot import exp
 
-from . import app_settings, csv_cells, free_memory, jsonfile, redact, sql, sql_params, sql_policy, sql_view, warehouse
+from . import app_settings, csv_cells, free_memory, jsonfile, redact, sql, sql_grid_edit, sql_params, sql_policy, sql_view, warehouse
 from .awake_timer import AwakeTimer
 from .filenames import file_stem
 from .frames import EXCEL_MAX_COLUMNS, EXCEL_MAX_ROWS, ExportNotes, csv_ready_batch, csv_ready_schema, write_xlsx_batches
@@ -226,6 +226,7 @@ class Execution:
     plan: bool = False  # warehouse or lakehouse target: the estimated plan, not the rows (WH-09, S39)
     profile: bool = False  # lakehouse target: the query run under DuckDB's profiler, its steps not its rows (S40)
     precondition: dict[str, Any] | None = None  # a deploy change: the object as its preview saw it (#947)
+    expect_one: bool = False  # S35 grid edit: each statement must change exactly one row, or nothing is kept
     committed: bool = False
     committing: bool = False  # warehouse change: the commit was sent, so a Stop may come after it was kept
     failed_batch: int = 0  # warehouse run: the batch that was running when it failed (1-based), 0 if none
@@ -366,7 +367,7 @@ class SqlExecutions:
               warehouse_ref: dict[str, Any] | None = None, confirm_name: str = "",
               estimated_plan: bool = False, precondition: dict[str, Any] | None = None,
               profile: bool = False, statements: list[str] | None = None,
-              params: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+              params: list[dict[str, Any]] | None = None, expect_one: bool = False) -> dict[str, Any]:
         """Queue a run. ``target="local"`` runs it in local data project ``project`` instead of
         against ``lakehouse_ref``; ``confirm`` lets its DROP, TRUNCATE and DELETE or UPDATE without
         WHERE run; ``timeout`` (seconds, local only) replaces the SQL page's time limit, except that a
@@ -388,7 +389,10 @@ class SqlExecutions:
         ``statements`` (S14) runs the script as these statements, each with a result of its own (a part);
         ``query`` is then ignored. Not with a plan, a profile or a local data project.
 
-        ``params`` (S17) are the query's parameters, [{name, type, value}], bound as typed values."""
+        ``params`` (S17) are the query's parameters, [{name, type, value}], bound as typed values.
+
+        ``expect_one`` (S35, a warehouse change of ``statements``) requires each statement to change exactly
+        one row; one that changes none or several fails the run, and nothing is kept."""
         if params is not None:
             sql_params.typed(params)  # a value that doesn't fit its type fails here, before anything is queued
             if target == "local" or estimated_plan or profile:
@@ -457,6 +461,8 @@ class SqlExecutions:
             problem = warehouse.precondition_problem(precondition)
             if problem:
                 raise ValueError(f"The change wasn't sent: {problem}.")
+        if expect_one and not (change and units):
+            raise ValueError("expect_one is for a warehouse change of several statements.")
         writes_setting = app_settings.load()["sql_warehouse_writes"] if change else {}
         if change and not writes_setting["value"]:
             raise PermissionError("Warehouse changes are turned off in Settings › SQL"
@@ -478,6 +484,7 @@ class SqlExecutions:
             run.warehouse = {k: warehouse_ref[k] for k in ("workspace_id", "item_id", "kind")}
             run.confirm_name = confirm_name.strip() if change else ""
             run.plan = bool(estimated_plan)
+            run.expect_one = bool(expect_one)
             run.precondition = ({k: precondition[k] for k in warehouse.PRECONDITION_KEYS if k in precondition}
                                 if precondition is not None else None)
             stop = sql_policy.refused(warehouse.unit_verdicts(units, writes=change) if units
@@ -757,6 +764,8 @@ class SqlExecutions:
                 job["params"] = run.params
             if run.precondition:
                 job["precondition"] = run.precondition
+            if run.expect_one:
+                job["expect_one"] = True
         else:
             job = {"query": run.query, "dialect": run.dialect, "allow": list(run.allow),
                    "lakehouse": {k: lh[k] for k in ("workspace_id", "lakehouse_id", "name", "workspace_name") if k in lh},
@@ -1071,9 +1080,11 @@ class SqlExecutions:
         filters = [f for f in sql_view.entries(filters, "filter") if str(f.get("text") or "").strip()]
         if sort or filters:
             sql_view.check_size(res.rows, "Sorting and filtering")
-            rows, total = sql_view.view_page(_whole(res.path, res.rows), max(0, int(offset)), limit, sort, filters)
+            ids: list[int] = []
+            rows, total = sql_view.view_page(_whole(res.path, res.rows), max(0, int(offset)), limit, sort, filters, ids)
             offset = max(0, int(offset))
             return {"id": run.id, "offset": offset, "limit": limit, "rows": [[_json_value(v) for v in r] for r in rows],
+                    "row_ids": ids,
                     "columns": res.columns, "total": total, "all_rows": res.rows, "sort": sort or [], "filters": filters,
                     "has_previous": offset > 0, "has_next": offset + len(rows) < total, **part_of}
         offset = max(0, min(int(offset), max(0, res.rows - 1)))
@@ -1093,6 +1104,7 @@ class SqlExecutions:
                 raise RerunNeeded(f"This result's file on this PC holds fewer rows than the {res.rows:,} the query "
                                   "returned. Run the query again to see them.")
         return {"id": run.id, "offset": offset, "limit": limit, "rows": [[_json_value(v) for v in r] for r in rows],
+                "row_ids": list(range(offset, offset + len(rows))),
                 "columns": res.columns, "total": res.rows, "all_rows": res.rows, "has_previous": offset > 0,
                 "has_next": offset + len(rows) < res.rows, **part_of}
 
@@ -1106,6 +1118,70 @@ class SqlExecutions:
         sql_view.check_size(res.rows, "Column statistics")
         stats = sql_view.column_stats(_whole(res.path, res.rows), column)
         return {"id": run.id, **stats, **({"part": res.part} if res.part is not None else {})}
+
+    def grid_edit_check(self, run_id: str) -> dict[str, Any]:
+        """S35: whether a finished warehouse run's result can be edited (sql_grid_edit.editable), and its
+        columns: which can be keys, which take new values. Runs nothing."""
+        run = self._get(run_id)
+        why = self._grid_edit_why(run)
+        if why:
+            return {"id": run.id, "editable": False, "reason": why}
+        schema = self._grid_schema(run)
+        source, why = sql_grid_edit.editable(run.query, schema.names)
+        if source is None:
+            return {"id": run.id, "editable": False, "reason": why}
+        return {"id": run.id, "editable": True, "table": f"{source.schema}.{source.table}",
+                "columns": [{"name": f.name, "key": sql_grid_edit.matchable(f) and b is not None,
+                             "edit": sql_grid_edit.editable_type(f) and b is not None}
+                            for f, b in zip(schema, source.columns, strict=True)]}
+
+    def grid_edit(self, run_id: str, keys: list[str], changes: list[dict[str, Any]], confirm: bool = False,
+                  confirm_name: str = "", dry_run: bool = False) -> dict[str, Any]:
+        """S35: save edits to a finished warehouse run's rows. The statements are built here from the run's
+        own query and result (sql_grid_edit.build), never taken from the caller, and run as a warehouse
+        change: ``dry_run`` answers them with the change's plan and runs nothing; otherwise they run, after
+        ``confirm`` naming the warehouse, in one transaction, each changing exactly one row."""
+        run = self._get(run_id)
+        why = self._grid_edit_why(run)
+        if why:
+            raise ValueError(why)
+        schema = self._grid_schema(run)
+        source, why = sql_grid_edit.editable(run.query, schema.names)
+        if source is None:
+            raise ValueError(why)
+        if len(set(schema.names)) != len(schema.names):
+            raise ValueError("Edit rows needs each column name once in the result.")
+        wanted = sorted({c["row"] for c in changes if isinstance(c, dict) and type(c.get("row")) is int
+                         and 0 <= c["row"] < run.rows}) if isinstance(changes, list) else []
+        rows: dict[int, dict[str, Any]] = {}
+        if wanted:
+            table = _whole(run.snapshot, run.rows)
+            for at in wanted[:sql_grid_edit.MAX_CHANGES + 1]:
+                rows[at] = table.slice(at, 1).to_pylist()[0]
+        built = sql_grid_edit.build(source, schema, keys, changes, rows)
+        ref = {k: run.warehouse[k] for k in ("workspace_id", "item_id", "kind")}
+        started = self.start("", None, "tsql", ["warehouse_write"], target="warehouse", confirm=confirm,
+                             dry_run=dry_run, warehouse_ref=ref, confirm_name=confirm_name,
+                             statements=built.statements, expect_one=True)
+        return {**started, "grid_edit": {"table": f"{source.schema}.{source.table}", "statements": built.statements,
+                                         "changes": built.lines, "unmatched": built.unmatched}}
+
+    @staticmethod
+    def _grid_edit_why(run: Execution) -> str:
+        """Why a run's result can't be edited, or ""."""
+        if run.target != "warehouse" or run.warehouse.get("kind") != "warehouse":
+            return ("Only a Fabric warehouse's rows can be edited here. A SQL analytics endpoint is read-only, and "
+                    "a lakehouse table is changed from a notebook.")
+        if run.state != "completed" or run.units or run.plan or "warehouse_write" in run.allow:
+            return "Edit rows needs a finished query that read one table."
+        if not run.snapshot.exists():
+            return "This result was cleaned up. Run the query again to edit its rows."
+        return ""
+
+    @staticmethod
+    def _grid_schema(run: Execution) -> pa.Schema:
+        with pa.memory_map(str(run.snapshot)) as source:
+            return pa.ipc.open_file(source).schema
 
     def query_of(self, run_id: str) -> str:
         """The SQL a run ran, for the engine's own checks (GD-06); never sent to the page."""

@@ -224,16 +224,19 @@ def test_parameters_reach_the_notebook_when_the_parameters_cell_is_empty_or_froz
 
 
 def test_ci_credentials_dont_reach_the_notebook(tmp_path, capsys, monkeypatch):
-    for name in ("ACTIONS_ID_TOKEN_REQUEST_TOKEN", "System_AccessToken", "AZURE_CLIENT_SECRET", "ARM_OIDC_TOKEN",
-                 "IDENTITY_HEADER", "GITHUB_TOKEN"):
+    for name in ("ACTIONS_ID_TOKEN_REQUEST_TOKEN", "ACTIONS_ID_TOKEN_REQUEST_URL", "ACTIONS_RUNTIME_TOKEN",
+                 "System_AccessToken", "AZURE_CLIENT_SECRET", "ARM_OIDC_TOKEN", "IDENTITY_HEADER", "GITHUB_TOKEN",
+                 "GH_TOKEN"):
         monkeypatch.setenv(name, "x")
     monkeypatch.setenv("HTTPS_PROXY", "http://user:pw@proxy:8080")  # pragma: allowlist secret (a made-up proxy password)
     monkeypatch.setenv("KEEP_ME", "1")
-    # Only the credential variables: a runner also sets harmless ACTIONS_* ones, such as ACTIONS_ORCHESTRATION_ID.
-    names = sorted({n.upper() for n in nb_run.CREDENTIAL_ENV})
+    # Fixed names, not nb_run's own list, so dropping one from it fails here. Only credentials are checked: a runner
+    # also sets harmless ACTIONS_* variables, such as ACTIONS_ORCHESTRATION_ID.
+    names = ["ACTIONS_ID_TOKEN_REQUEST_TOKEN", "ACTIONS_ID_TOKEN_REQUEST_URL", "ACTIONS_RUNTIME_TOKEN",
+             "SYSTEM_ACCESSTOKEN", "GITHUB_TOKEN", "GH_TOKEN"]
     nb = notebook(tmp_path / "e.ipynb", code(
         f"import os\nleft = sorted(k for k in os.environ if k.upper() in {names!r} or k.upper().startswith("
-        f"{nb_run.CREDENTIAL_ENV_PREFIXES!r}))\nassert left == [], left\n"
+        "('AZURE_', 'ARM_', 'IDENTITY_')))\nassert left == [], left\n"
         "assert os.environ['KEEP_ME'] == '1' and os.environ['HTTPS_PROXY'] == 'http://proxy:8080'"))
     code_, rep = run([str(nb)], capsys)
     assert code_ == 0, rep

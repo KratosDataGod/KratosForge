@@ -15,14 +15,14 @@ for entry in entries:
         problems.append(f"{entry!r} isn't environment.setting = value")
     elif setting in by_environment.get(env, {}):
         problems.append(f"{env}.{setting} is set twice")
-    elif re.search(CREDENTIAL_SHAPES, value):
+    elif re.search(CREDENTIAL_SHAPES, value[:10000]):
         problems.append(f"{env}.{setting} looks like a credential; read those from your platform's key vault instead")
     else:
         by_environment.setdefault(env, {})[setting] = value
 if problems:
     raise ValueError("Environment config: " + "; ".join(problems) + ".")
 if environment not in by_environment:
-    raise ValueError(f"Environment config: no settings for {environment!r}; there are settings for {', '.join(sorted(by_environment))}.")
+    raise ValueError(f"Environment config: there are no settings for {environment!r}. Use one of {', '.join(sorted(by_environment))}.")
 if require_all:
     every_setting = sorted({s for env_settings in by_environment.values() for s in env_settings})
     missing = [f"{env} has no {s}" for env in sorted(by_environment) for s in every_setting if s not in by_environment[env]]

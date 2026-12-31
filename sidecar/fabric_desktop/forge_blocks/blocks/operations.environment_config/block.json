@@ -208,7 +208,7 @@
         ]
       },
       "expect": {
-        "raises": "no settings for 'uat'; there are settings for dev, prod, test."
+        "raises": "there are no settings for 'uat'. Use one of dev, prod, test."
       }
     },
     {

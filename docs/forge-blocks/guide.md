@@ -49,11 +49,11 @@ On the Academy page, a DuckDB SQL exercise has **Open in notebook**. The new not
 | `incremental.watermark_filter` | Only rows changed since the last watermark, and proposes the next one without saving it |
 | `operations.row_count_reconcile` | Compares rows read with rows written plus rejected |
 | `operations.execution_log` | One row per step in a run log: name, start, end, rows in and out, status |
-| `operations.audit_record` | An audit row: who, what, target, when and row counts; refuses credential-like text |
+| `operations.audit_record` | An audit row: who, what, target, when and row counts, and refuses credential-like text |
 | `operations.error_handling` | Runs your step function and records a failure, then stops the run or quarantines the input |
 | `operations.retry` | Retries your step function on the errors you name, with bounded attempts and backoff |
 | `operations.timing` | A start and stop stopwatch for a step, with an optional time limit |
-| `operations.environment_config` | Picks dev, test or prod settings from a table in the block; no environment variables |
+| `operations.environment_config` | Picks dev, test or prod settings from a table in the block, without environment variables |
 | `operations.synthetic_data` | Seeded, repeatable test rows from a column list |
 | `cleansing.map_values` | Recodes a text column from a list of codes, and keeps, blanks or stops on codes not in the list |
 | `cleansing.fill_missing` | Fills missing values in number or text columns with one value, and counts what it filled |

@@ -137,7 +137,7 @@
     }
   },
   "expected_results": "step_error says succeeded or failed, with the error class and message; with quarantine, quarantine_df holds the input rows and _error when the step failed.",
-  "error_handling": "Refuses a step named after a Python built-in (exec, open, print...) or starting with _. With raise, the step's own exception is raised again unchanged after the record is written. Errors from the block itself (a step name that isn't a function) stop the cell as usual.",
+  "error_handling": "Refuses a step named after a Python built-in (exec, open, print…) or starting with _. With raise, the step's own exception is raised again unchanged after the record is written. Errors from the block itself (a step name that isn't a function) stop the cell as usual.",
   "limitations": [
     "The whole input is quarantined when the step fails; to set aside only the rows that fail a rule, use a quality check block.",
     "Messages are cut to 500 characters. An exception message can include values from your data, so treat the record like the data.",

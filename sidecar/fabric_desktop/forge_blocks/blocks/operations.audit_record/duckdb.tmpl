@@ -13,8 +13,8 @@ if not actor:
         actor = "unknown"
 fields = {"actor": actor, "action": {{action|py}}, "target": {{target|py}}, "notes": {{notes|py}}}
 for label, text in fields.items():
-    if text and re.search(CREDENTIAL_SHAPES, text):
-        raise ValueError(f"Audit record: {label} looks like it holds a credential; keep keys and sign-in values out of audit records.")
+    if text and re.search(CREDENTIAL_SHAPES, text[:10000]):
+        raise ValueError(f"Audit record: {label} looks like it holds a credential. Keep keys and sign-in values out of audit records.")
 if recorded_text:
     try:
         recorded_at = datetime.fromisoformat(recorded_text)

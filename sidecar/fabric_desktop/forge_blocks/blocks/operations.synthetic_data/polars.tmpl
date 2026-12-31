@@ -16,7 +16,7 @@ def parse_range(kind, arg, convert):
         raise ValueError(f"Synthetic data: {kind} needs a range like LOW..HIGH, not {arg!r}.")
     low, high = convert(low.strip()), convert(high.strip())
     if low > high:
-        raise ValueError(f"Synthetic data: {kind} range {arg!r} goes from high to low.")
+        raise ValueError(f"Synthetic data: {kind} range {arg!r} goes from high to low. Write it as LOW..HIGH.")
     return low, high
 
 
@@ -30,7 +30,7 @@ for spec in specs:
     if not colon or not name or kind not in KINDS:
         raise ValueError(f"Synthetic data: write each column as name: kind ({', '.join(KINDS)}), not {spec!r}.")
     if name in [c[0] for c in columns]:
-        raise ValueError(f"Synthetic data: the column {name!r} appears twice.")
+        raise ValueError(f"Synthetic data: the column {name!r} appears twice. Give each column its own name.")
     try:
         if kind in ("int", "float"):
             arg = parse_range(kind, arg, int if kind == "int" else float)
@@ -41,7 +41,7 @@ for spec in specs:
         elif kind == "text":
             arg = int(arg or 8)
             if not 1 <= arg <= 100:
-                raise ValueError(f"Synthetic data: text length {arg} isn't between 1 and 100.")
+                raise ValueError(f"Synthetic data: text length {arg} isn't between 1 and 100. Use a length from 1 to 100.")
         elif kind == "choice":
             arg = [v.strip() for v in arg.split("|") if v.strip()]
             if not arg:

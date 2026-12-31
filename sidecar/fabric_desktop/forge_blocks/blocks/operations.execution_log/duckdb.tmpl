@@ -17,7 +17,7 @@ def log_time(text, label):
 started = log_time(started_text, "started") if started_text else None
 ended = log_time(ended_text, "ended") if ended_text else datetime.now(timezone.utc).replace(tzinfo=None)
 if started is not None and ended < started:
-    raise ValueError(f"Execution log: {step_name!r} ended ({ended}) before it started ({started}).")
+    raise ValueError(f"Execution log: {step_name!r} ended ({ended}) before it started ({started}). Check the start and end times.")
 
 rows_in = {% if source %}duckdb.sql({% pystr %}SELECT count(*) FROM {{source|sql_ident}}{% endpystr %}).fetchall()[0][0]{% else %}None{% endif %}
 rows_out = {% if result %}duckdb.sql({% pystr %}SELECT count(*) FROM {{result|sql_ident}}{% endpystr %}).fetchall()[0][0]{% else %}None{% endif %}

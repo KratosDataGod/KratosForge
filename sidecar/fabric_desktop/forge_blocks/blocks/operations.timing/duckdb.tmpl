@@ -11,7 +11,7 @@ except NameError:
 print({{timing_name|py_ident}})
 {% else %}max_seconds = {{max_seconds|py}}
 if step_name not in {{timers_name|py_ident}}:
-    raise ValueError(f"Timing: there's no timer running for {step_name!r}; add a start for it first.")
+    raise ValueError(f"Timing: there's no timer running for {step_name!r}. Add a start for it first.")
 seconds = round(time.perf_counter() - {{timers_name|py_ident}}[step_name], 3)
 {{timers_name|py_ident}} = {k: v for k, v in {{timers_name|py_ident}}.items() if k != step_name}
 {{timing_name|py_ident}} = {"step": step_name, "action": "stop", "seconds": seconds, "max_seconds": max_seconds,

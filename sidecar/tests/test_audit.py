@@ -292,6 +292,7 @@ LOCAL_REMOVALS = {
     "commercial_licence_remove": "forgets the license file kept on this PC; KratosForge goes back to Community",
     "academy_reset": "an exercise's own files on this PC",
     "academy_sandbox_remove_grants": "narrows the exercise sandbox's access on this PC; the next exercise grants it again",
+    "academy_plan_remove": "the learner's own study plan file on this PC",
     "appstudio_connection_delete": "a saved model connection on this PC",
     "databricks_sync_pair_remove": "a saved sync pair on this PC; neither side is touched",
     "databricks_volume_delete": "files in a volume on this PC, never in Databricks; confirm is a go-ahead (GUARD_PARAMS)",

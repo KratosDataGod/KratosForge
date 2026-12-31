@@ -65,7 +65,8 @@ class OneLakeTables(sbs.Tables):
         return names
 
     def _open(self, table: str, version: int | None = None) -> DeltaTable:
-        return DeltaTable(self._uri(table), version=version, storage_options=storage_options(self.token()))
+        uri = self._uri(table)
+        return DeltaTable(uri, version=version, storage_options=storage_options(self.token(), uri, "read a table for Side by side"))
 
     def versions(self) -> dict[str, int]:
         def one(name: str) -> tuple[str, int | None]:

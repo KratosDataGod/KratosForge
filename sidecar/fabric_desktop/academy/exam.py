@@ -110,7 +110,7 @@ DOCS_NAMES = {"fabric": "Microsoft Learn", "databricks": "Databricks documentati
 RESULT_LABEL = "KratosForge practice result"
 EXAMS_SCHEMA = "kratosforge/academy-exams@1"
 MAX_FORM_TEXT = 120          # longest form id or title a saved session may carry
-FORM_NOTE = ("This practice exam has the same questions every time you take it; only their order and the order "
+FORM_NOTE = ("This practice exam has the same questions every time you take it. Only their order and the order "
              "of the choices change.")
 
 
@@ -581,10 +581,11 @@ def _form_questions(bank: dict[str, Any], form: dict[str, Any], rng: random.Rand
     """A fixed form's questions in a seeded order; ExamError when the form names one the bank doesn't have."""
     qs = list(dict.fromkeys(form.get("questions") or []))
     if not qs:
-        raise ExamError("This practice exam has no questions")
+        raise ExamError("This practice exam has no questions yet. Choose another practice exam.")
     missing = [q for q in qs if q not in bank["questions"]]
     if missing:
-        raise ExamError(f"This practice exam needs questions that aren't available: {', '.join(missing[:5])}")
+        raise ExamError(f"Some of this practice exam's questions aren't available ({', '.join(missing[:5])}). "
+                        "Choose another practice exam.")
     return rng.sample(qs, len(qs))
 
 
@@ -597,7 +598,7 @@ def _pick(bank: dict[str, Any], rng: random.Random, objectives: list[str] | None
         if objectives is None or q["objective"] in objectives:
             by_objective.setdefault(q["objective"], []).append(qid)
     if not by_objective:
-        raise ExamError("There are no questions for those objectives yet")
+        raise ExamError("There are no questions for those objectives yet. Choose other objectives.")
     rank = {"wrong": 1, "right": 2}
     seen = history or {}
     # Each pool is popped from the end, so the questions to ask first go last: a stable sort keeps the

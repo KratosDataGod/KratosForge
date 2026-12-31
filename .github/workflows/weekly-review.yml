@@ -40,11 +40,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh label create weekly-review --color 5319e7 --description "Weekly product and engineering review" 2>/dev/null || true
-          TITLE="Weekly review: week ending $(date -u +%F)"
-          # A second run on the same day updates that day's issue instead of opening another.
+          # Titled by the week's Monday, so a run that starts a day late (as on 2026-12-08 and 12-15) updates
+          # that week's issue instead of opening a second one.
+          WEEK=$(python docs/product/operations/tools/queues.py week)
+          TITLE="Weekly review: week ending $WEEK"
           NUMBER=$(gh issue list --repo "$GITHUB_REPOSITORY" --label weekly-review --state all --search "\"$TITLE\" in:title" --json number,title --jq ".[] | select(.title == \"$TITLE\") | .number" | head -n 1)
           if [ -n "$NUMBER" ]; then
             gh issue edit "$NUMBER" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/report.md"
           else
-            gh issue create --repo "$GITHUB_REPOSITORY" --label weekly-review --title "$TITLE" --body-file "$RUNNER_TEMP/report.md"
+            URL=$(gh issue create --repo "$GITHUB_REPOSITORY" --label weekly-review --title "$TITLE" --body-file "$RUNNER_TEMP/report.md")
+            NUMBER=${URL##*/}
           fi
+          # Close the open review issues of earlier weeks; this week's issue is now the one to read.
+          gh issue list --repo "$GITHUB_REPOSITORY" --label weekly-review --state open --limit 100 --json number,title \
+            --jq ".[] | select(.title | startswith(\"Weekly review: week ending \")) | select(.title[27:] < \"$WEEK\") | .number" |
+          while read -r OLD; do
+            gh issue close "$OLD" --repo "$GITHUB_REPOSITORY" --comment "Superseded by #$NUMBER."
+          done

@@ -415,24 +415,32 @@ def test_bitmap_count_and_bitmap_or_agg():
 _TIMES = "VALUES ('A1', '2021-01-01 00:00:00'), ('A1', '2021-01-01 00:04:30'), ('A1', '2021-01-01 00:06:00'), ('A2', '2021-01-01 00:01:00') AS tab(a, b)"
 
 
+def _naive(found):
+    """Rows with each datetime's zone dropped: window() over a timestamp is a struct of Spark timestamps (WR-1304),
+    which collect with a zone on DuckDB 1.x, as any timestamp column does here."""
+    return [tuple(v.replace(tzinfo=None) if isinstance(v, dt.datetime) else v for v in row) for row in found]
+
+
 def test_window_groups_rows_into_tumbling_windows():
     t = dt.datetime
-    assert rows(f"SELECT a, window.start, window.end, count(*) as cnt FROM {_TIMES} "
-                "GROUP by a, window(b, '5 minutes') ORDER BY a, start") == [
+    assert _naive(rows(f"SELECT a, window.start, window.end, count(*) as cnt FROM {_TIMES} "
+                "GROUP by a, window(b, '5 minutes') ORDER BY a, start")) == [
         ("A1", t(2021, 1, 1, 0, 0), t(2021, 1, 1, 0, 5), 2), ("A1", t(2021, 1, 1, 0, 5), t(2021, 1, 1, 0, 10), 1),
         ("A2", t(2021, 1, 1, 0, 0), t(2021, 1, 1, 0, 5), 1)]
-    assert rows(f"SELECT a, window.start as start, window.end as end, window_time(window), cnt FROM (SELECT a, window, "
-                f"count(*) as cnt FROM {_TIMES} GROUP by a, window(b, '5 minutes') ORDER BY a, window.start)") == [
+    assert _naive(rows(f"SELECT a, window.start as start, window.end as end, window_time(window), cnt FROM (SELECT a, "
+                       f"window, count(*) as cnt FROM {_TIMES} GROUP by a, window(b, '5 minutes') ORDER BY a, "
+                       "window.start)")) == [
         ("A1", t(2021, 1, 1, 0, 0), t(2021, 1, 1, 0, 5), t(2021, 1, 1, 0, 4, 59, 999999), 2),
         ("A1", t(2021, 1, 1, 0, 5), t(2021, 1, 1, 0, 10), t(2021, 1, 1, 0, 9, 59, 999999), 1),
         ("A2", t(2021, 1, 1, 0, 0), t(2021, 1, 1, 0, 5), t(2021, 1, 1, 0, 4, 59, 999999), 1)]
     # window(...) first in GROUP BY, an 'interval ...' duration, and HAVING
-    assert rows(f"SELECT window.start, count(*) FROM {_TIMES} GROUP BY window(b, 'interval 5 minutes') "
-                "HAVING count(*) > 1") == [(t(2021, 1, 1, 0, 0), 3)]
+    assert _naive(rows(f"SELECT window.start, count(*) FROM {_TIMES} GROUP BY window(b, 'interval 5 minutes') "
+                       "HAVING count(*) > 1")) == [(t(2021, 1, 1, 0, 0), 3)]
     # a selected window is a struct named window; rows whose time is NULL or not a time are skipped, as in Spark
     result = sql.run("SELECT window(b, '1 hour') FROM VALUES ('2021-01-01 10:30:00'), (NULL), ('junk') t(b)")
     assert result.column_names == ["window"]
-    assert result.to_pylist() == [{"window": {"start": t(2021, 1, 1, 10, 0), "end": t(2021, 1, 1, 11, 0)}}]
+    assert [{k: v.replace(tzinfo=None) for k, v in r["window"].items()} for r in result.to_pylist()] == [
+        {"start": t(2021, 1, 1, 10, 0), "end": t(2021, 1, 1, 11, 0)}]
 
 
 @pytest.mark.parametrize("query, match", [

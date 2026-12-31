@@ -1,0 +1,151 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "settings.json",
+  "reset": "Reset puts the original settings.json back.",
+  "id": "E08",
+  "title": "Column-level security in a warehouse with GRANT on a column list",
+  "objectives": [
+    "1.1.3"
+  ],
+  "mode": "guided",
+  "minutes": 15,
+  "prerequisites": [],
+  "objective_text": "Plan GRANT SELECT on a column list so each of three roles reads only the customer columns its work needs, and predict how a SELECT * and a Direct Lake semantic model behave under column-level security.",
+  "scenario": "RetailDW's dbo.Customers feeds both T-SQL users and a Direct Lake semantic model. Marketing sizes campaigns, support agents call customers back and the credit team reviews limits. Personal contact details and credit limits must reach only the people who need them, from every tool they use.",
+  "engine_label": "Simulation of service behaviour: a model of GRANT SELECT column lists on one warehouse table, checked on this PC",
+  "verifies": [
+    "Simulation of service behaviour: each role's column list is exactly the columns its work needs, the full-table grant goes only where every column is needed, and your answers on SELECT * and Direct Lake follow the warehouse column-level security page, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That any GRANT runs: no T-SQL is executed against a warehouse here.",
+    "The exact error text, which the model doesn't reproduce.",
+    "Row-level security, dynamic data masking and access through OneLake or Spark, which column-level security doesn't cover.",
+    "Workspace Admin, Member and Contributor roles, which the scenario leaves out (members have only item Read)."
+  ],
+  "expected": {
+    "description": "MarketingAnalysts [CustomerID, Region, Segment, LoyaltyTier]; SupportAgents [CustomerID, FullName, Email, Phone, LoyaltyTier]; CreditTeam [\"*\"]. SELECT * fails; Direct Lake falls back to DirectQuery."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "fail": "A role can read a column it mustn't, or misses one it needs.",
+      "pass": "Each role reads exactly its columns.",
+      "rules": [
+        {
+          "path": "grants.MarketingAnalysts",
+          "contains": "CustomerID",
+          "why": "MarketingAnalysts need CustomerID for their work."
+        },
+        {
+          "path": "grants.MarketingAnalysts",
+          "contains": "Region",
+          "why": "MarketingAnalysts need Region for their work."
+        },
+        {
+          "path": "grants.MarketingAnalysts",
+          "contains": "Segment",
+          "why": "MarketingAnalysts need Segment for their work."
+        },
+        {
+          "path": "grants.MarketingAnalysts",
+          "contains": "LoyaltyTier",
+          "why": "MarketingAnalysts need LoyaltyTier for their work."
+        },
+        {
+          "path": "grants.MarketingAnalysts",
+          "count": 4,
+          "why": "Column-level security lists exactly the allowed columns; any extra column is one they mustn't see."
+        },
+        {
+          "path": "grants.MarketingAnalysts",
+          "not_contains": "*",
+          "why": "[\"*\"] grants the whole table, which defeats column-level security."
+        },
+        {
+          "path": "grants.SupportAgents",
+          "contains": "CustomerID",
+          "why": "SupportAgents need CustomerID for their work."
+        },
+        {
+          "path": "grants.SupportAgents",
+          "contains": "FullName",
+          "why": "SupportAgents need FullName for their work."
+        },
+        {
+          "path": "grants.SupportAgents",
+          "contains": "Email",
+          "why": "SupportAgents need Email for their work."
+        },
+        {
+          "path": "grants.SupportAgents",
+          "contains": "Phone",
+          "why": "SupportAgents need Phone for their work."
+        },
+        {
+          "path": "grants.SupportAgents",
+          "contains": "LoyaltyTier",
+          "why": "SupportAgents need LoyaltyTier for their work."
+        },
+        {
+          "path": "grants.SupportAgents",
+          "count": 5,
+          "why": "Column-level security lists exactly the allowed columns; any extra column is one they mustn't see."
+        },
+        {
+          "path": "grants.SupportAgents",
+          "not_contains": "*",
+          "why": "[\"*\"] grants the whole table, which defeats column-level security."
+        },
+        {
+          "path": "grants.CreditTeam",
+          "contains": "*",
+          "why": "The credit team reviews every column."
+        },
+        {
+          "path": "grants.CreditTeam",
+          "count": 1,
+          "why": "[\"*\"] already means every column; list nothing else."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "fail": "Your prediction of how column-level security behaves is off.",
+      "pass": "You know how a denied column and Direct Lake behave.",
+      "rules": [
+        {
+          "path": "questions.marketing_runs_select_star_answer",
+          "equals": "fails",
+          "why": "A query that includes a column the user wasn't granted fails with a SELECT permission denied error; SELECT * includes them."
+        },
+        {
+          "path": "questions.direct_lake_model_on_customers_answer",
+          "equals": "falls_back_to_directquery",
+          "why": "Power BI queries on a warehouse in Direct Lake mode fall back to DirectQuery to abide by column-level security."
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "Write each role's list from its needs line, then cross out anything the line says it must never see.",
+    "Column-level security is a GRANT on a column list, like GRANT SELECT ON dbo.Customers(CustomerID, Region) TO MarketingAnalysts. What does a query that asks for a column outside the list get back?",
+    "The column-level security page has a limitation about Power BI and Direct Lake. Which storage mode does a query use instead?"
+  ],
+  "explanation": "Column-level security is a GRANT SELECT on a column list, preferably to roles rather than individuals. Marketing gets the four segmentation columns, support the five contact columns, and only the credit team the whole table. A query fails if it includes a column the user wasn't granted, so SELECT * fails for marketing: they must name their columns. The rule applies from any tool, including Power BI, so a Direct Lake semantic model on the warehouse falls back to DirectQuery for those queries to honour it. Column-level security covers only queries on the warehouse or its endpoint, not reading the files through OneLake.",
+  "remediation": [
+    "https://learn.microsoft.com/en-us/fabric/data-warehouse/column-level-security",
+    "https://learn.microsoft.com/en-us/fabric/data-warehouse/sql-granular-permissions"
+  ],
+  "review_notes": [
+    "Checked on Learn 2026-12-11 (data-warehouse/column-level-security, last updated 2026-09-02): implement with GRANT on a column list, roles preferred; queries fail if they include a denied column (Msg 230); applies from any application or reporting platform including Power BI; only applies to queries on a warehouse or SQL analytics endpoint; Power BI queries on a warehouse in Direct Lake mode fall back to DirectQuery to abide by column-level security.",
+    "Checked on Learn 2026-12-11 (sql-granular-permissions): a user needs a workspace role or item Read to connect; GRANT creates the database user.",
+    "Distinct from DP-700 E13 (HR salary columns and a table with no grant): this one adds the SELECT * failure and the Direct Lake fallback that matter to semantic model authors. Workspace-role bypass is left out because the CLS page doesn't state it."
+  ]
+}

@@ -2462,8 +2462,8 @@ class PivotedData:
             where = f"FILTER (WHERE {_col_sql(self._column)} IS NOT DISTINCT FROM {exp.convert(v).sql('duckdb')})"
             label = "null" if v is None else str(v)
             for e in exprs:
-                name = label if len(exprs) == 1 else f"{label}_{e.expr.get_name()}"
-                cell = f"{e.expr} {where}"
+                name = label if len(exprs) == 1 else f"{label}_{vars(e).get('_fd_name') or e.expr.get_name()}"
+                cell = _pivot_cell(str(e.expr), where)
                 if empty_null:
                     cell = f"CASE WHEN count(*) {where} = 0 THEN NULL ELSE {cell} END"
                 cols.append(_sql(cell).alias(name))
@@ -2488,6 +2488,24 @@ class PivotedData:
 
     def count(self) -> DataFrame:
         return self.agg(_sql("count(*)").alias("count"))
+
+
+def _pivot_cell(agg: str, where: str) -> str:
+    """The aggregate ``agg`` (DuckDB SQL) over one pivot value's rows: ``agg FILTER (WHERE ...)``. An aggregate
+    that has a FILTER of its own (collect_list is COALESCE(array_agg(v) FILTER (WHERE v IS NOT NULL), [])) keeps
+    it, ANDed with the pivot value's, where FILTER after it was a parser error."""
+    if "FILTER" not in agg.upper():
+        return f"{agg} {where}"
+    tree = sql_dialects.parse_one(agg, read="duckdb")
+    value = sql_dialects.parse_one(f"count(*) {where}", read="duckdb").find(exp.Filter)
+    assert value is not None
+    condition = value.expression.this
+    for node in list(tree.find_all(exp.Filter)):
+        node.expression.set("this", exp.and_(node.expression.this, condition.copy()))
+    for node in list(tree.find_all(exp.AggFunc)):
+        if not isinstance(node.parent, exp.Filter):
+            node.replace(exp.Filter(this=node.copy(), expression=exp.Where(this=condition.copy())))
+    return tree.sql("duckdb")
 
 
 def _atomic_result(df: DataFrame, e: Column) -> bool:

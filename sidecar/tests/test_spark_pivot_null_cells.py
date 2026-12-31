@@ -90,3 +90,13 @@ def test_beside_collect_list_a_count_stays_zero(spark, F):
     assert [tuple(r) for r in got.collect()] == [(1, 0, [], 1, [2], 1, [3]), (2, 1, [5], 1, [4], 0, [])]
     beside_sum = df.groupBy("g").pivot("k").agg(F.count("v"), F.sum("v")).orderBy("g")
     assert [tuple(r) for r in beside_sum.collect()] == [(1, None, None, 1, 2, 1, 3), (2, 1, 5, 1, 4, None, None)]
+
+
+def test_collect_list_and_collect_set_alone(spark, F):
+    # an aggregate with a FILTER of its own takes the pivot value's too (a parser error before); Spark 3.5.3
+    df = spark.createDataFrame([(1, "a", 2), (1, "b", 3), (2, "a", 4), (2, None, 5)], "g int, k string, v int")
+    got = df.groupBy("g").pivot("k").agg(F.collect_list("v")).orderBy("g")
+    assert got.columns == ["g", "null", "a", "b"]
+    assert [tuple(r) for r in got.collect()] == [(1, [], [2], [3]), (2, [5], [4], [])]
+    sets = df.groupBy("g").pivot("k", ["a", "b"]).agg(F.collect_set("v")).orderBy("g")
+    assert [tuple(r) for r in sets.collect()] == [(1, [2], [3]), (2, [4], [])]

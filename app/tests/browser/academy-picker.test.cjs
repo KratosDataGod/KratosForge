@@ -50,7 +50,8 @@ test("Planned certifications are listed under Coming soon and can't be chosen", 
   assert.deepStrictEqual(coming, [["dp-600", "DP-600: Implementing Analytics Solutions Using Microsoft Fabric (coming)", true],
     ["dp-900", "DP-900: Microsoft Azure Data Fundamentals (coming)", true],
     ["pl-300", "PL-300: Microsoft Power BI Data Analyst (coming)", true]]);
-  await picker().selectOption("dp-600");   // forced past the disabled flag, as a script could: still refused
+  // Forced past the disabled flag, as a script could (Playwright itself refuses disabled options): still refused.
+  await picker().evaluate((sel) => { sel.value = "dp-600"; sel.dispatchEvent(new Event("change", { bubbles: true })); });
   await page().waitForFunction(() => document.querySelector(".page-head .academy-picker select").value === "dp-700");
   assert.strictEqual(await page().evaluate(() => academyPage.pack), "dp-700", "a planned certification never opens");
 });

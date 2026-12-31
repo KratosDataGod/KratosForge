@@ -23,7 +23,10 @@ from . import check_cache, magics
 from .onelake import DFS_HOST
 from .notebook import _RUN_SCRIPT, MAX_RUN_DEPTH, _run_target, configure_report, fs_magic_blocker, to_ipynb
 
-SHIM_MARKER = "# Fabric Desktop setup"
+SHIM_MARKER = "# KratosForge setup"
+# The setup cell's first line as earlier versions published it: still read as the setup cell in notebooks
+# already in Fabric, so taking one back from Fabric drops it and the next Publish replaces it.
+SETUP_MARKERS = (SHIM_MARKER, "# Fabric Desktop setup")
 # Another notebook by name: its cells, or {"cells", "lakehouse"} (compute_check).
 Loader = Callable[[str], "list[dict[str, Any]] | dict[str, Any]"]
 TERMINAL = {"Completed", "Failed", "Cancelled", "Deduped"}
@@ -36,8 +39,8 @@ PYTHON_NOTEBOOK_METADATA = {
     "microsoft": {"language": "python", "language_group": "jupyter_python"},
 }
 
-_SHIM = '''# Fabric Desktop setup: lets `from fabric_desktop import lakehouse` run in Fabric.
-# Added when the notebook is published from Fabric Desktop; it isn't in the local copy.
+_SHIM = '''# Lets `from fabric_desktop import lakehouse` run in Fabric. KratosForge adds this cell when it publishes the
+# notebook. It isn't in the copy on your PC. For a notebook without it, use Export > Fabric notebook, Spark only, in KratosForge.
 import os as _os, sys as _sys, types as _types
 import polars as _pl
 from deltalake import DeltaTable as _DeltaTable, write_deltalake as _write_deltalake
@@ -216,6 +219,11 @@ def uses_local_module(cells: list[dict[str, Any]]) -> bool:
     return any(c.get("type") != "markdown" and _USES_MODULE.search(c.get("source", "")) for c in cells)
 
 
+def is_setup_cell(cell: dict[str, Any]) -> bool:
+    """Whether a cell is the setup cell Publish adds (shim_cell), as this version or an earlier one wrote it."""
+    return cell.get("type") == "code" and cell.get("source", "").startswith(SETUP_MARKERS)
+
+
 def shim_cell(lakehouse: dict[str, Any], schemas_enabled: bool = True) -> dict[str, Any]:
     return {"type": "code", "source": SHIM_MARKER + "\n" + _SHIM % {
         "workspace_id": lakehouse["workspace_id"], "lakehouse_id": lakehouse["lakehouse_id"],
@@ -263,6 +271,47 @@ def fabric_ipynb(cells: list[dict[str, Any]], lakehouse: dict[str, Any] | None,
     nb["metadata"] = PYTHON_NOTEBOOK_METADATA | {k: v for k, v in nb["metadata"].items()
                                                  if k not in ("kernelspec", "language_info")}
     return nb
+
+
+def publish_preview(cells: list[dict[str, Any]], lakehouse: dict[str, Any] | None) -> dict[str, Any]:
+    """What Fabric will get when the notebook is published (fabric_ipynb), cell by cell, for the Publish dialog.
+
+    ``kind`` is "python" or "spark", as published. Each entry of ``cells`` is marked "added" (the setup cell),
+    "changed" or "same". ``position`` numbers the notebook's own cells as the editor does, Markdown too.
+    A changed cell has ``before`` and ``after`` and a ``change`` code naming what Fabric reads differently:
+    "python_sql" (%%sql in a Python notebook becomes lakehouse.sql), "sqldf" (a later cell uses _sqldf),
+    "sql_magic" (``df = %sql`` or a bare %sql line), "markdown" (%md), "python_header" (%python dropped) or
+    "header" (a Databricks header, with ``from`` and ``to``). ``local_module`` lists the cells that import
+    fabric_desktop, which Export > Fabric notebook, Spark only refuses. Reads only."""
+    module = bool(lakehouse) and uses_local_module(cells)
+    python = module and not uses_spark(cells)
+    first = [magics.fabric_cell(c) for c in cells]
+    second = fabric_sql_magics(first, spark=not python)
+    third = [_sql_cell(c["source"], c.get("cell_id")) if python and _is_sql(c) else c for c in second]
+    out: list[dict[str, Any]] = []
+    if module:
+        lines = shim_cell(lakehouse or {}, True)["source"].split("\n")
+        out.append({"mark": "added", "type": "code", "source": "\n".join(lines[:4] + ["..."])})
+    for n, (c, a, b, d) in enumerate(zip(cells, first, second, third, strict=True), 1):
+        entry: dict[str, Any] = {"position": n, "type": c.get("type") or "code",
+                                 "language": "markdown" if c.get("type") == "markdown" else magics.cell(c.get("source", "")).language}
+        if d.get("source", "") == c.get("source", "") and d.get("type") == c.get("type"):
+            out.append(entry | {"mark": "same", "source": c.get("source", "")})
+            continue
+        if d is not b:
+            change: dict[str, Any] = {"change": "python_sql"}
+        elif b.get("source") != a.get("source"):
+            change = {"change": "sqldf" if b.get("source", "").startswith("_sqldf = ") else "sql_magic"}
+        elif a.get("type") == "markdown":
+            change = {"change": "markdown"}
+        else:
+            header = magics.cell(c.get("source", "")).header
+            change = ({"change": "python_header"} if magics.cell(c.get("source", "")).language == "python"
+                      else {"change": "header", "from": header, "to": a.get("source", "").split("\n", 1)[0].strip()})
+        out.append(entry | change | {"mark": "changed", "before": c.get("source", ""), "after": d.get("source", ""),
+                                     "after_type": d.get("type") or "code"})
+    return {"kind": "python" if python else "spark", "cells": out,
+            "local_module": [n for n, c in enumerate(cells, 1) if c.get("type") != "markdown" and uses_local_module([c])]}
 
 
 def fabric_sql_magics(cells: list[dict[str, Any]], spark: bool, every: bool = False) -> list[dict[str, Any]]:

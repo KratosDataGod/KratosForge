@@ -1,0 +1,66 @@
+{
+  "_about": "A model of a breaking change and the lineage around it. lineage lists data flowing from one item to the next, each item as \"name (type, workspace)\". Fill plan: runs_impact_analysis is a person, start_from an item name, tab is \"Child items\" or \"All downstream items\", the two counts are numbers of items, impacted_workspaces lists workspace names, and the rest take true or false or the words the pane shows.",
+  "change": "Next Friday Lee drops the column email_opt_in from the table dim_customer in the lakehouse RetailLH, in the Retail Data workspace. Anything downstream of RetailLH might break.",
+  "people": {
+    "Lee": "Contributor in Retail Data. Has access to Marketing BI, Ops Data and Exec Reports, and none to Finance Analytics.",
+    "Mo": "Viewer in Retail Data. Offered to run the analysis because Lee is busy."
+  },
+  "lineage": [
+    {
+      "from": "Load customers (pipeline, Raw Landing)",
+      "to": "RetailLH (lakehouse, Retail Data)"
+    },
+    {
+      "from": "RetailLH (lakehouse, Retail Data)",
+      "to": "Customer 360 (semantic model, Marketing BI)"
+    },
+    {
+      "from": "RetailLH (lakehouse, Retail Data)",
+      "to": "Customer extract (dataflow, Ops Data)"
+    },
+    {
+      "from": "RetailLH (lakehouse, Retail Data)",
+      "to": "Churn model (semantic model, Finance Analytics)"
+    },
+    {
+      "from": "Customer 360 (semantic model, Marketing BI)",
+      "to": "Campaign results (report, Marketing BI)"
+    },
+    {
+      "from": "Customer 360 (semantic model, Marketing BI)",
+      "to": "Board pack (report, Exec Reports)"
+    },
+    {
+      "from": "Churn model (semantic model, Finance Analytics)",
+      "to": "Churn watch (report, Finance Analytics)"
+    },
+    {
+      "from": "Customer extract (dataflow, Ops Data)",
+      "to": "Ops KPIs (semantic model, Ops Data)"
+    },
+    {
+      "from": "Ops KPIs (semantic model, Ops Data)",
+      "to": "Depot dashboard (report, Ops Data)"
+    },
+    {
+      "from": "HR lake (lakehouse, HR BI)",
+      "to": "Headcount model (semantic model, HR BI)"
+    }
+  ],
+  "plan": {
+    "runs_impact_analysis": "Lee",
+    "start_from": "RetailLH",
+    "tab": "All downstream items",
+    "direct_children": 3,
+    "all_downstream_items": 8,
+    "impacted_workspaces": [
+      "Marketing BI",
+      "Ops Data",
+      "Finance Analytics",
+      "Exec Reports"
+    ],
+    "notify_contacts": true,
+    "finance_items_shown_to_lee_as": "Limited access",
+    "finance_contacts_get_the_email": true
+  }
+}

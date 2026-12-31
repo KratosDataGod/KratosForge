@@ -211,7 +211,8 @@ function renderNotebook() {
   const runAllBtn = btn("Run all", "play", () => { if (state.kernel !== "busy") runAll(); }, "tool primary",
     { "aria-disabled": busy ? "true" : null, "data-run": true, "data-run-all": true });
   runAllBtn.querySelector("svg").classList.add("play");
-  const cancelBtn = btn("Cancel", "stop", cancelRun, "tool", { disabled: !busy, "data-stop": true,
+  const nl = typeof nativeLabel === "function" ? nativeLabel : (l) => l;  // native.js: the platform's name (Preview)
+  const cancelBtn = btn(nl("Cancel"), "stop", cancelRun, "tool", { disabled: !busy, "data-stop": true,
     title: "Stop the running cell. Variables from earlier cells are kept." });
   const where = nbWhere(nb);
   const fabricMode = where.fabric;
@@ -259,9 +260,9 @@ function renderNotebook() {
       btn("Find and replace", "search", () => openFind(true), "tool", { title: "Find and replace in every cell (Ctrl+H)" }),
       btn("Format notebook", "code", formatNotebook, "tool", { title: FORMAT_NOTEBOOK_TITLE }),
       h("div", { class: "sep" }), btn("Clear all outputs", "clear", clearOutputs)],
-    run: [runAllBtn, btn("Run cell", "play", () => runCell(selectedCell()), "tool", localOnlyAttrs({ disabled: busy, "data-run": true })),
-      btn("Run all above", "up", runAbove, "tool", localOnlyAttrs({ disabled: busy, "data-run": true })),
-      btn("Run cell and below", "down", runBelow, "tool", localOnlyAttrs({ disabled: busy, "data-run": true })),
+    run: [typeof nativeRunMenuButton === "function" ? nativeRunMenuButton() : null, runAllBtn, btn("Run cell", "play", () => runCell(selectedCell()), "tool", localOnlyAttrs({ disabled: busy, "data-run": true })),
+      btn(nl("Run all above"), "up", runAbove, "tool", localOnlyAttrs({ disabled: busy, "data-run": true })),
+      btn(nl("Run cell and below"), "down", runBelow, "tool", localOnlyAttrs({ disabled: busy, "data-run": true })),
       btn("Run selected cells", "play", runSelectedCells, "tool", localOnlyAttrs({ disabled: busy, "data-run": true,
         title: "Run the cells you selected with Shift+click or Shift+Up/Down, in order" })),
       depsRunButton(nb, localOnlyAttrs({ disabled: busy, "data-run": true })), cancelBtn, ...engineCtl(), placementChip(nb), sbsToggle(nb), validateToggle(nb), proveToggle(nb), h("div", { class: "sep" }),
@@ -1957,6 +1958,10 @@ function cellFx(cell) {
 // next one too unless the last command was Continue.
 async function runCells(cells, { debug = false } = {}) {
   const nb = state.notebook;
+  if (keptInFabricBanner(nb)) {  // app.js: its data stays in Fabric, so no cell starts here
+    toast("This notebook's lakehouse is kept in Fabric by your organization. Use Run in Fabric.", true);
+    return;
+  }
   const code = cells.filter((c) => c.type === "code" && c.source.trim() && !c.meta?.frozen);
   if (!(await fabricStepPrecheck(nb, code))) return;  // fabricstep.js: before any cell runs
   if (!debug) dbgRemoteNote(nb, code);  // debugging.js: says so when breakpoints can't pause there

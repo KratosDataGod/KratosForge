@@ -167,6 +167,7 @@ const PREVIEW_FEATURES = {
   dbxCompute: "Databricks compute",
   dbxJobs: "Databricks jobs in Workspaces",
   findPlatforms: "Tables and items on every platform in Find (Ctrl+K)",
+  deployPreview: "Deploy preview",
 };
 
 // False only when the organization's policy turns the listed features off: people can't hide them

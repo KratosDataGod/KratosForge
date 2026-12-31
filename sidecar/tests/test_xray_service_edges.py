@@ -87,7 +87,7 @@ def test_a_table_is_read_with_the_sign_in_storage_token(tmp_path, monkeypatch):
     s = Service(root=tmp_path / "app")
     monkeypatch.setattr(Service, "auth", property(lambda self: SimpleNamespace(storage_token=lambda: "tok")), raising=False)
     uri, options = s._xray_table("ws", "lh", None, "events")
-    assert uri.endswith("/lh/Tables/events") and options == xs.storage_options("tok")
+    assert uri.endswith("/lh/Tables/events") and options == xs.storage_options("tok", uri)
     assert s._xray_table("ws", "lh", "sales", "orders")[0].endswith("/lh/Tables/sales/orders")
 
 

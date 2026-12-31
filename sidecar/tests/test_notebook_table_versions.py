@@ -26,7 +26,7 @@ def _service(tmp_path, monkeypatch, attached=None):
     write_deltalake(str(tables / "dbo" / "sales"), pa.table({"id": [1, 2]}))
     write_deltalake(str(tables / "dbo" / "regions"), pa.table({"id": [1]}))
     monkeypatch.setattr(onelake, "lakehouse_root", lambda ws, lh: str(tmp_path))
-    monkeypatch.setattr(lakehouse, "storage_options", lambda token: {})
+    monkeypatch.setattr(lakehouse, "storage_options", lambda token, *_a, **_k: {})
     monkeypatch.setattr(lakehouse, "_attached", attached if attached is not None else _attached())
     service = Service(client_id="x", root=tmp_path / "app")
     service._attach = lambda *a, **k: pytest.fail("a background check must not attach a lakehouse")
@@ -199,7 +199,7 @@ def test_table_version_reads_the_lakehouse_it_is_given_not_the_one_attached(tmp_
     write_deltalake(str(tmp_path / "lh1" / "Tables" / "dbo" / "sales"), pa.table({"id": [2]}), mode="append")
     tokens = []
     monkeypatch.setattr(onelake, "lakehouse_root", lambda ws, lh: str(tmp_path / lh))
-    monkeypatch.setattr(lakehouse, "storage_options", lambda token: tokens.append(token) or {})
+    monkeypatch.setattr(lakehouse, "storage_options", lambda token, *_a, **_k: tokens.append(token) or {})
     given = lakehouse.Attached("ws1", "lh1", "One", lambda: "tok-1", Path("."))
     monkeypatch.setattr(lakehouse, "_attached", lakehouse.Attached("ws1", "lh2", "Two", lambda: "tok-2", Path(".")))
     assert lakehouse.table_version("sales", given) == 1  # lh1 has two commits; lh2 one

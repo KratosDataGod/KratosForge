@@ -4989,6 +4989,17 @@ html[data-motion="on"] .tree-ach.earned .tree-ach-badge { filter: drop-shadow(0 
 .callout.new-sql-needs { flex-direction: column; align-items: stretch; gap: 8px; margin: 10px 0; }
 .callout.new-sql-needs p { margin: 0; }
 
+/* Keep in Fabric (Preview): the notebook banner and the table preview's empty state (keep_in_fabric.py). */
+.callout.kept-in-fabric { align-items: center; }
+.callout.kept-in-fabric.warn { background: var(--warn-soft); color: var(--warn-ink); }
+.kept-in-fabric .kept-text { display: flex; flex-direction: column; gap: 2px; line-height: 1.45; }
+.kept-in-fabric .kept-text b { font-weight: 600; }
+.kept-in-fabric .kept-run { min-height: 36px; }
+.kept-preview { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; }
+.kept-preview.no-schema { grid-template-columns: minmax(0, 1fr); }
+.kept-preview .kept-schema { padding: 12px; border-right: 1px solid var(--border-soft); }
+.kept-preview .kept-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 16px; text-align: center; background: var(--surface-2); color: var(--text-2); }
+.kept-preview .kept-empty b { color: var(--text); font-weight: 600; }
 /* SQL page Profile tab for a Databricks or Snowflake run (PB-152, sqlplatform.js). */
 .sql-platform-profile { padding: 12px 16px; }
 .sql-platform-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; }
@@ -4996,3 +5007,30 @@ html[data-motion="on"] .tree-ach.earned .tree-ach-badge { filter: drop-shadow(0 
 .sql-platform-facts dd { margin: 0; }
 .callout.sql-platform-profile-warn { background: var(--warn-soft); color: var(--warn-ink-2); margin-bottom: 8px; }
 .callout.sql-platform-profile-warn p { margin: 0; }
+
+/* Source control > Deploy (Preview, PB-041, deploy-preview.js) */
+.deploy-preview { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.deploy-preview h2 { margin: 0 0 6px; font-size: 15px; }
+.deploy-head p { margin: 0; }
+.card.pad.deploy-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 16px; }
+.deploy-form .field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.deploy-form .deploy-value { min-height: 32px; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; font-size: 13px; color: var(--text); overflow-wrap: anywhere; }
+.deploy-summary { display: flex; flex-direction: column; gap: 6px; }
+.deploy-summary p { margin: 0; }
+.deploy-count { font-size: 12px; padding: 3px 10px; }
+.deploy-cols { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+.deploy-items { flex: 999 1 560px; min-width: 0; }
+.deploy-items .table-scroll { overflow-x: auto; }
+.deploy-items td { vertical-align: top; }
+.deploy-side { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.deploy-preview ul.plain { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; overflow-wrap: anywhere; }
+.deploy-finding { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: var(--r-sm); background: var(--hover); font-size: 13px; }
+.deploy-finding.fail { background: var(--danger-soft-2); }
+.deploy-finding.fail b { color: var(--danger); }
+.deploy-finding.wrn { background: var(--warn-soft); }
+.deploy-finding.wrn b { color: var(--warn-ink-2); }
+.deploy-diff { margin-top: 6px; }
+.deploy-diff pre { margin: 2px 0 0; max-height: 320px; overflow: auto; padding: 6px 8px; border-radius: var(--r-sm); background: var(--surface-2); font-family: var(--mono); white-space: pre; }
+.deploy-diff .add { color: var(--ok-ink, var(--ok)); }
+.deploy-diff .del { color: var(--danger); }
+.deploy-later { margin: 0; }

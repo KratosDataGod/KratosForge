@@ -6647,7 +6647,7 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
   const ids = new Set([...features.match(/const PREVIEW_FEATURES = \{([\s\S]*?)\n\};/)[1].matchAll(/^ {2}(\w+): "/gm)].map(([, id]) => id));
   // A "(Preview)" heading's text (without the tag) and the id that hides its screens.
   const BY_ID = {
-    runSeveral: ["Run several notebooks"], modelBpa: ["Semantic model best practices"], semanticShare: ["Metrics across models", "Semantic findings for Optimize"], itemPins: ["Pinned items"], skins: ["Choosing a skin", "Notebook commands", "Look", "Color mode"], nativeMenus: ["Native menus"],
+    deployPreview: ["Deploy"], runSeveral: ["Run several notebooks"], modelBpa: ["Semantic model best practices"], semanticShare: ["Metrics across models", "Semantic findings for Optimize"], itemPins: ["Pinned items"], skins: ["Choosing a skin", "Notebook commands", "Look", "Color mode"], nativeMenus: ["Native menus"],
     validate: ["Validate a notebook"], forgeBlocks: ["Forge Blocks and the Library"], sqlPractices: ["SQL best practices"], nbConsole: ["Scratch console"], nbReport: ["Notebook as a read-only report"], nbPresent: ["Present mode"], mdToolbar: ["Formatting Markdown cells"], sqlDiagram: ["Table diagram"], nbFormats: ["Fabric and Databricks notebook formats"],
     sessions: ["Notebook sessions"], environments: ["Notebook environments"], deps: ["Cell dependencies and stale outputs"],
     debug: ["Variable history, watches and hidden state", "Breakpoints and stepping", "Debug a notebook"], replay: ["Failure replay bundles"],
@@ -6694,6 +6694,7 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
     "Shared schedules": ["docs/agent.md", /a setting in the agents' schedules, not a screen/],
     "On a schedule": ["docs/shortcuts.md", /a setting in the agent's `agent\.toml`, not a screen/],
     "Local data projects": ["docs/local-data.md", /the screens for it come next/],
+    "Keep workspaces in Fabric": ["docs/security.md", /a policy setting, not a screen, so turning off Preview features doesn't hide it/],
     "Snowflake SQL on this PC": ["docs/engines.md", /No screen can pick Snowflake SQL yet/],
     "Where to run a notebook": ["docs/finops/placement-advice.md", /has no screen in the app yet/],
     "Compare with a Fabric Environment item": ["docs/notebooks.md", /a command, with no screen in the app yet/],
@@ -7806,6 +7807,35 @@ test("a pop-out window never answers the main window's close", () => {
   assert.match(src, /if \(!POP_OUT && listenForClose\) listenForClose\("app-closing", readyToClose\);/);
   const academy = fs.readFileSync(path.join(ui, "academy-assessments.js"), "utf8");
   assert.match(academy, /beforeClose\.push\(assessPauseOnClose\)/, "a running exam is paused on close too");
+});
+
+// S10: a lakehouse's templates only read, name their dialect in the title, and quote names in that dialect.
+test("a lakehouse's SQL templates are read-only Spark SQL and DuckDB, never T-SQL (S10)", () => {
+  const ctx = {};
+  vm.createContext(ctx);
+  vm.runInContext(`${fs.readFileSync(path.join(ui, "sqltemplates.js"), "utf8")}\nObject.assign(this, { SQL_TEMPLATES, SQL_LAKEHOUSE_TEMPLATES, SQL_LAKEHOUSE_TEMPLATE_GROUPS, sqlTemplateFill, sqlTemplateProblem, sqlTemplateParams });`, ctx);
+  const { SQL_TEMPLATES, SQL_LAKEHOUSE_TEMPLATES: lh, SQL_LAKEHOUSE_TEMPLATE_GROUPS: groups, sqlTemplateFill: fill, sqlTemplateProblem: problem } = ctx;
+  assert.strictEqual(lh.length, 10);
+  const label = { spark: "Spark SQL", duckdb: "DuckDB" };
+  for (const t of lh) {
+    assert.ok(label[t.dialect], `${t.id} has a lakehouse dialect`);
+    assert.ok(t.title.endsWith(`(${label[t.dialect]})`) && t.group === label[t.dialect], `${t.id} names its dialect`);
+    assert.match(t.sql, /^(SELECT|WITH)\b/, `${t.id} reads`);
+    assert.doesNotMatch(t.sql, /\b(INSERT|UPDATE|DELETE|MERGE|CREATE|DROP|ALTER|TRUNCATE|COPY|ATTACH|INSTALL|LOAD|SET)\b/i, `${t.id} only reads`);
+    assert.doesNotMatch(fill(t.sql, {}, t.dialect), /[[\]]|\bTOP\b|<\w+\s*,/, `${t.id} has no T-SQL quoting or placeholder left`);
+  }
+  assert.deepStrictEqual([...new Set(lh.map((t) => t.group))], [...groups]);
+  assert.ok(SQL_TEMPLATES.every((t) => !t.dialect), "the warehouse templates are T-SQL");
+  assert.ok(!SQL_TEMPLATES.some((t) => lh.some((x) => x.id === t.id)), "no template is in both lists");
+  const cols = "SELECT [<k, columns, a>] FROM t";
+  assert.strictEqual(fill(cols, { k: "a, b" }), "SELECT [a], [b] FROM t");
+  assert.strictEqual(fill("SELECT `<k, columns, a>`", { k: "a, b" }, "spark"), "SELECT `a`, `b`");
+  assert.strictEqual(fill("SELECT \"<k, columns, a>\"", { k: "a, b" }, "duckdb"), "SELECT \"a\", \"b\"");
+  assert.strictEqual(problem("sysname", "a]b"), "Use a name of up to 128 characters without ] or a line break.");
+  assert.strictEqual(problem("sysname", "a]b", "spark"), "");
+  assert.strictEqual(problem("sysname", "a`b", "spark"), "Use a name of up to 128 characters without ` or a line break.");
+  assert.strictEqual(problem("columns", "a, b\"c", "duckdb"), "List names separated by commas, without \".");
+  assert.strictEqual(fill("FROM `<t, sysname, sales>`", { t: "x` ; DROP TABLE y; --" }, "spark"), "FROM `<t, sysname, sales>`", "a value that breaks out stays a placeholder");
 });
 
 // S36: a lakehouse keeps its query history apart from a warehouse's and from its own SQL analytics endpoint's.

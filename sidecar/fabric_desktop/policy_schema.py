@@ -114,6 +114,7 @@ _TEXT: dict[str, tuple[str, str]] = {
     "appstudio_hosts": ("appstudio", "Exact host names an Azure OpenAI or OpenAI-compatible connection may use."),
     "appstudio_sample_rows": ("appstudio", "False stops any connection sending sample rows."),
     "fabric_full_screen": ("appearance", "Whether the Fabric portal tab fills the window."),
+    "find_platforms": ("appearance", "False stops Find (Ctrl+K) from listing Databricks, Snowflake and OneLake tables and items that this PC has already read. Pages, notebooks and commands are still found."),
     "forge_animations": ("appearance", "The first motion switch: false means Professional (motion level 0) unless motion_level is set."),
     "motion_level": ("appearance", "Visual intensity: 0 Professional, 1 Subtle (the default), 2 Heroic, 3 Legendary."),
     "motion_wolf": ("appearance", "Whether the wolf effects show at Heroic and Legendary (motion levels 2 and 3)."),

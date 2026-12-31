@@ -238,9 +238,9 @@ class Service:
                 f"{self.endpoint}/__admin/{what}?{query}", timeout=30) as r:
             return json.load(r)
 
-    def options(self, token: str = "tok") -> dict[str, str]:
+    def options(self, token: str = "tok", *_where: str) -> dict[str, str]:
         """OneLake's own storage_options, sent to this service instead of onelake.dfs.fabric.microsoft.com."""
-        return onelake.storage_options(token) | {"azure_storage_endpoint": self.endpoint, "azure_allow_http": "true",
+        return onelake.options_for_checked(token) | {"azure_storage_endpoint": self.endpoint, "azure_allow_http": "true",
                                                  "max_retries": "1", "retry_timeout": "20s", "timeout": "20s"}
 
     def upload(self, folder: Path, prefix: str = TABLE) -> None:

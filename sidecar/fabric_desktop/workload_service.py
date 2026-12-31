@@ -28,7 +28,7 @@ from .meta import mesh as mesh_mod
 from .pipeline_service import _LIST_LIMIT as PIPELINE_LIST_LIMIT
 from . import measurement as ms
 from .redact import describe, secrets
-from .workloads import health, inventory, model, query
+from .workloads import evaluate, health, inventory, model, query
 from .workloads.store import ManagementStore
 
 _log = logging.getLogger(__name__)
@@ -36,9 +36,9 @@ _log = logging.getLogger(__name__)
 REMOTE_RUNS_MAX_AGE = 120          # seconds a OneLake run log read is reused without asking again
 RUNS_STALE_AFTER = 3600            # a cached run log older than this is shown as stale
 ITEMS_STALE_AFTER = 24 * 3600      # Fabric item listings
-RUN_LIMIT = 2000
 AUDIT_RETRY_AFTER = 600            # seconds before lines the platform didn't take are tried again on their own
 AUDIT_BATCH = 50
+DETAIL_RUNS = 50                   # runs a workload's page lists, newest first
 _RUN_ITEM_EFFECT = {
     "CopyJob": "It moves data: each of its tables is copied from the source into the destination, as the job is set to write.",
     "Dataflow": "The refresh writes its results to every destination the dataflow has.",
@@ -84,8 +84,11 @@ class WorkloadMixin:
 
     # ---- sources
 
-    def _wl_meta_env(self, project: Any, pname: str, env: str, refresh: bool) -> dict[str, Any]:
-        """One environment's run log and deployments, with how they were read."""
+    def _wl_meta_env(self, project: Any, pname: str, env: str, refresh: bool,
+                     per_entity: int = DETAIL_RUNS) -> dict[str, Any]:
+        """One environment's run log and deployments, with how they were read: each table's own newest
+        ``per_entity`` runs of any status plus the runs its checks need (meta_runs_by_entity), however
+        many runs other tables logged since."""
         cfg = project.environments.get(env, {})
         local = cfg.get("target", "onelake" if env != "dev" else "local") == "local"
         if not local and not cfg.get("workspace_id"):
@@ -102,7 +105,7 @@ class WorkloadMixin:
             if not (self._wl_token(STORAGE_SCOPES) and self._wl_token(FABRIC_SCOPES)):
                 return self._wl_cached_or(cached, source, "signed_out", "Sign in to read this environment's runs.")
         try:
-            runs = self.meta_runs(env, RUN_LIMIT)  # type: ignore[attr-defined]
+            runs = self.meta_runs_by_entity(env, per_entity, recent=per_entity)  # type: ignore[attr-defined]
             deployments = [] if env == "dev" else _rows(self._store(project, env).meta("deployments"))  # type: ignore[attr-defined]
         except Exception as exc:  # noqa: BLE001 - offline, no access, lakehouse gone
             state, message = model.classify_error(exc)
@@ -131,7 +134,9 @@ class WorkloadMixin:
             return [], model.observation("Metadata project", "error", None, detail=str(exc))
         summary = project.summary()
         pname = mesh_mod.project_name(project)
-        env_data = {env: self._wl_meta_env(project, pname, env, refresh) for env in ENVIRONMENTS}
+        # Enough of each table's runs for its page and any success objective's window (WR-1007's reader).
+        per_entity = max(DETAIL_RUNS, evaluate.runs_needed({n: e.spec for n, e in project.entities.items()}))
+        env_data = {env: self._wl_meta_env(project, pname, env, refresh, per_entity) for env in ENVIRONMENTS}
         runs = [r | {"env": env} for env, d in env_data.items() for r in d.get("runs") or []]
         runs.sort(key=lambda r: str(r.get("started_at") or ""), reverse=True)
         readable = [env for env, d in env_data.items() if d.get("configured")
@@ -332,7 +337,7 @@ class WorkloadMixin:
                                      latest_run=runs[0] if runs else w["deployments"][0].get("latest_run"))]
             w.update(health.assess(w))
         actions = store.actions(id, 50)
-        w["runs"] = runs[:50]
+        w["runs"] = runs[:DETAIL_RUNS]
         w["actions"] = actions
         w["assignment_history"] = store.history(id, 50)
         w["platform_audit"] = self.workload_audit_state()
@@ -445,7 +450,7 @@ class WorkloadMixin:
         declared = [r for r, o in (w.get("owners") or {}).items() if o.get("source") == "declared" and r in changes]
         if declared:
             o = w["owners"][declared[0]]
-            raise ValueError(f"{model.ROLE_LABELS[declared[0]]} is set in the {o['where']}, so change it there. "
+            raise ValueError(f"{model.ROLE_LABELS[declared[0]]} is set in {o['where']}, so change it there. "
                              "What's in the project's files wins over this PC.")
         store, user = self.workload_store, self._wl_user()
         before = store.assignments([id]).get(id, {})
@@ -456,6 +461,41 @@ class WorkloadMixin:
             if old != new:
                 self._wl_audit(id, "assign", "changed", {"name": w["name"], "target": field,
                                "before": _audit_text(old), "after": _audit_text(new), "identity": user})
+        self._wl_records = None
+        return self.workload_detail(id)
+
+    def workload_declare_criticality(self, id: str, criticality: str, remove_local: bool = True) -> dict[str, Any]:
+        """Declare a table's criticality in the project (WR-455): set ``criticality`` under [objectives] in its
+        entity file, through the same checks as saving the file, so the app and agents use one value. Nothing is
+        sent anywhere; the person commits and pushes it as usual. With ``remove_local``, the criticality kept on
+        this PC is cleared too, only once the file is written."""
+        w = self._wl_record(id)
+        if w.get("kind") != "meta_entity":
+            raise ValueError("Only a table in a metadata project can have its criticality declared in the project.")
+        if criticality not in model.CRITICALITY:
+            raise ValueError(f"criticality is one of {', '.join(model.CRITICALITY)}")
+        project = self._project()  # type: ignore[attr-defined]
+        entity = (w.get("definition") or {}).get("entity") or ""
+        if model.meta_id(mesh_mod.project_name(project), entity) != id or entity not in project.entities:
+            raise ValueError(f"{w['name']} isn't in the metadata project that's open, so nothing was changed. "
+                             "Open its project, then declare it again.")
+        from .meta.objectives import with_criticality
+        e = project.entities[entity]
+        if e.path.resolve() != (project.entities_dir / f"{entity}.toml").resolve():
+            raise ValueError(f"{w['name']} is in {e.path.name}, a file named differently from the table, so nothing "
+                             f"was changed. Rename the file to {entity}.toml, then declare it again.")
+        before = (w.get("criticality") or {}).get("value")
+        text = e.path.read_bytes().decode("utf-8")  # as written: its own line endings, kept by the save below
+        self.meta_save_entity(entity, with_criticality(text, criticality), keep_line_endings=True)  # type: ignore[attr-defined]
+        user = self._wl_user()
+        self._wl_audit(id, "declare_criticality", "changed", {"name": w["name"], "target": "criticality",
+                       "before": _audit_text(before), "after": criticality, "identity": user,
+                       "where": inventory._project_path(str(e.path), str(project.root))})
+        local = (self.workload_store.assignments([id]).get(id, {}).get("criticality") or {}).get("value")
+        if remove_local and local:
+            self.workload_store.assign(id, {"criticality": ""}, by=user)
+            self._wl_audit(id, "assign", "changed", {"name": w["name"], "target": "criticality",
+                           "before": _audit_text(local), "after": _audit_text(""), "identity": user})
         self._wl_records = None
         return self.workload_detail(id)
 

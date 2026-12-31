@@ -1,0 +1,160 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "transformation.previous_value",
+  "version": "1.0.0",
+  "name": "Previous or next value",
+  "description": "Adds the value from an earlier or later row in the order of a column, within groups if you like. Stops when the order has ties or missing values, because then there is no single previous row.",
+  "category": "transformation",
+  "tags": [
+    "previous value",
+    "next value",
+    "lag",
+    "lead",
+    "window",
+    "change",
+    "transformation"
+  ],
+  "purpose": "Comparing a row with the one before it gives day-on-day changes, gaps between events and status changes. Refusing ties keeps the answer the same on every engine and every run.",
+  "learning_objectives": [
+    "Use lag and lead in a window.",
+    "See why ties in the order make the previous row undefined.",
+    "Choose how far back or ahead to look."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "The data to read from."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output_name",
+      "kind": "dataframe",
+      "description": "The same rows with the new column added at the end."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "source",
+      "label": "Data",
+      "type": "dataframe",
+      "default": "df",
+      "help": "The DataFrame variable to read."
+    },
+    {
+      "name": "partition_by",
+      "label": "Within groups of (optional)",
+      "type": "columns",
+      "required": false,
+      "help": "Look only at rows with the same values in these. Leave empty to use all rows."
+    },
+    {
+      "name": "order_column",
+      "label": "In order of",
+      "type": "column",
+      "help": "Usually a date. Each group needs one row per value, with no missing values."
+    },
+    {
+      "name": "value_column",
+      "label": "Value",
+      "type": "column",
+      "help": "The column to read from the earlier or later row."
+    },
+    {
+      "name": "direction",
+      "label": "Read from",
+      "type": "option",
+      "options": [
+        "previous",
+        "next"
+      ],
+      "default": "previous",
+      "help": "previous reads an earlier row, and next reads a later row."
+    },
+    {
+      "name": "offset",
+      "label": "Rows away",
+      "type": "int",
+      "default": 1,
+      "min": 1,
+      "max": 1000,
+      "help": "1 reads the row right before or after."
+    },
+    {
+      "name": "new_column",
+      "label": "New column name",
+      "type": "text",
+      "default": "previous_value",
+      "help": "Name for the new column."
+    },
+    {
+      "name": "output_name",
+      "label": "Result variable",
+      "type": "variable",
+      "default": "with_previous_df",
+      "help": "Name for the result."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "source": "daily_balance",
+      "partition_by": [
+        "account_id"
+      ],
+      "order_column": "balance_date",
+      "value_column": "balance",
+      "new_column": "previous_balance"
+    }
+  },
+  "expected_results": "with_previous_df has previous_balance, the balance from each account's day before. The first day of each account has none.",
+  "error_handling": "Stops with ValueError when the order column has ties or missing values within a group, and when the new column name is empty or already a column.",
+  "limitations": [
+    "Rows away counts rows, not time, so a missing day is skipped over.",
+    "Rows with nothing that far back or ahead get a missing value."
+  ],
+  "performance": "A check for ties (one group by) and one window. On Spark each is a shuffle, or a single partition when there are no groups.",
+  "security": "Column names reach the code as quoted literals.",
+  "owner": "Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "transformation-previous-value"
+  ],
+  "tests": [
+    {"name": "previous value per group", "config": {"source": "df", "partition_by": ["g"], "order_column": "d", "value_column": "v"}, "inputs": {"df": {"columns": {"g": "string", "d": "date", "v": "int"}, "rows": [["a", "2026-01-02", 5], ["a", "2026-01-01", 3], ["a", "2026-01-04", null], ["a", "2026-01-05", 7], ["b", "2026-01-01", 2], [null, "2026-01-01", 1], [null, "2026-01-02", 4]]}}, "expect": {"tables": {"with_previous_df": {"columns": ["g", "d", "v", "previous_value"], "rows": [["a", "2026-01-02", 5, 3], ["a", "2026-01-01", 3, null], ["a", "2026-01-04", null, 5], ["a", "2026-01-05", 7, null], ["b", "2026-01-01", 2, null], [null, "2026-01-01", 1, null], [null, "2026-01-02", 4, 1]]}}}},
+    {"name": "next value two rows on, over all rows", "config": {"source": "df", "order_column": "n", "value_column": "s", "direction": "next", "offset": 2, "new_column": "later", "output_name": "out"}, "inputs": {"df": {"columns": {"n": "int", "s": "string"}, "rows": [[3, "c"], [1, "a"], [2, "b"], [4, "d"]]}}, "expect": {"tables": {"out": {"columns": ["n", "s", "later"], "rows": [[1, "a", "c"], [2, "b", "d"], [3, "c", null], [4, "d", null]]}}}},
+    {"name": "ties in the order are refused", "config": {"source": "df", "partition_by": ["g"], "order_column": "d", "value_column": "v"}, "inputs": {"df": {"columns": {"g": "string", "d": "int", "v": "int"}, "rows": [["a", 1, 1], ["a", 1, 2], ["b", 1, 3]]}}, "expect": {"raises": "more than one row"}},
+    {"name": "a missing order value is refused", "config": {"source": "df", "order_column": "d", "value_column": "v"}, "inputs": {"df": {"columns": {"d": "int", "v": "int"}, "rows": [[1, 1], [null, 2]]}}, "expect": {"raises": "missing"}},
+    {"name": "the new column can't replace a column", "config": {"source": "df", "order_column": "d", "value_column": "v", "new_column": "v"}, "inputs": {"df": {"columns": {"d": "int", "v": "int"}, "rows": [[1, 1]]}}, "expect": {"raises": "already"}}
+  ]
+}

@@ -51,7 +51,7 @@ def _cu_reason(cost: dict[str, Any]) -> dict[str, Any] | None:
         return _reason("cu", f"The Fabric run's job CU isn't known ({m.get('reason') or 'not recorded'}).", measurement=m)
     cu_h = ms.convert(m["value"], m["unit"], ms.CU_HOURS)
     label = m.get("label") or m.get("classification")
-    return _reason("cu", f"The proof's Fabric run used {cu_h:.3g} CU hours of Fabric job CU ({label.lower()}); a run "
+    return _reason("cu", f"The proof's Fabric run used {cu_h:.3g} CU hours of Fabric job compute ({label.lower()}). A run "
                          "on this PC starts no Fabric job. This is capacity use, not money saved.", measurement=m)
 
 
@@ -75,7 +75,7 @@ def advise(name: str, revision: str, compat: dict[str, Any], proofs: list[dict[s
             reasons.append(_reason("compatibility", f"Can't run {label} as it is: " + _cells(compat[key]["reasons"]),
                                    side=side, cells=compat[key]["reasons"]))
         elif compat[key].get("unknown"):
-            reasons.append(_reason("compatibility", f"Unknown whether it runs {label}: the check can't read "
+            reasons.append(_reason("compatibility", f"It isn't known whether it runs {label}, because the check can't read "
                                    + _cells(compat[key]["unknown"]), side=side, cells=compat[key]["unknown"], unknown=True))
     if compat["local"]["ok"] and compat["fabric"]["ok"]:
         reasons.append(_reason("compatibility", "No cell stops it on this PC or in Fabric.", side="both"))

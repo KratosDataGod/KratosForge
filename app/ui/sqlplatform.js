@@ -47,16 +47,18 @@ async function sqlPlatformConnections() {
 
 // "Runs on" at the head of the SQL page. Only with Preview on: without it the page is as it was.
 function sqlRunsOnPicker(ref) {
-  if (!sqlPlatformsOn()) return null;
+  const localOn = typeof sqlLocalOn === "function" && sqlLocalOn();
+  if (!sqlPlatformsOn() && !localOn) return null;
   const plat = isPlatformRef(ref);
-  const label = plat ? `${ref.name} · ${ref.where}` : `${ref.name} · ${isWarehouseRef(ref) ? "Fabric" : "This PC"}`;
+  const label = plat ? `${ref.name} · ${ref.where}` : isLocalRef(ref) ? `${sqlLocalLabel(ref)} · this PC`
+    : `${ref.name} · ${isWarehouseRef(ref) ? "Fabric" : "This PC"}`;
   return h("button", { class: "tool sql-runs-on", "aria-haspopup": "menu", "aria-expanded": "false", "data-menu-key": "sql-runs-on",
     title: "Where this page's queries run", onclick: (e) => sqlRunsOnMenu(e.currentTarget, ref) },
   "Runs on: ", h("b", {}, label), icon("chevronDown", 14));
 }
 
 async function sqlRunsOnMenu(anchor, ref) {
-  const conns = await sqlPlatformConnections();
+  const conns = sqlPlatformsOn() ? await sqlPlatformConnections() : [];
   if (!anchor.isConnected) return;
   const fabric = sqlPage.fabricRef;
   const items = [];
@@ -64,6 +66,14 @@ async function sqlRunsOnMenu(anchor, ref) {
     const wh = isWarehouseRef(fabric);
     items.push({ info: wh ? "Fabric" : "This PC" },
       { label: `${fabric.name} · ${wh ? "warehouse, uses capacity" : "Fabric lakehouse, runs on this PC"}`, action: () => openSqlQuery(fabric) });
+  }
+  // WR-1094 (Preview): files on this PC or the scratch database, with no sign-in (sqllocal.js).
+  if (typeof sqlLocalOn === "function" && sqlLocalOn()) {
+    const mine = sqlPage.localRef;
+    items.push({ info: "This PC · no sign-in" });
+    if (mine) items.push({ label: `${sqlLocalLabel(mine)}${sqlRefKey(mine) === sqlRefKey(ref) ? " (open)" : ""}`, action: () => openSqlQuery(mine) });
+    items.push({ label: "Files in a folder…", action: async () => { const path = await sqlLocalPickFolder(); if (path) sqlLocalOpen(() => sqlLocalFolderRef(path), "Couldn't open that folder"); } },
+      { label: "Empty scratch database", action: () => sqlLocalOpen(sqlLocalScratchRef, "Couldn't open the scratch database") });
   }
   for (const kind of Object.keys(SQL_PLATFORMS)) {
     const mine = conns.filter((c) => c.kind === kind);
@@ -74,7 +84,7 @@ async function sqlRunsOnMenu(anchor, ref) {
         action: () => openSqlQuery(c) });
     }
   }
-  items.push({ label: "Add a connection in Settings > Connections", action: () => { state.settingsTab = "connections"; go("settings"); } });
+  if (sqlPlatformsOn()) items.push({ label: "Add a connection in Settings > Connections", action: () => { state.settingsTab = "connections"; go("settings"); } });
   showMenu(anchor, items);
 }
 

@@ -2,7 +2,7 @@
 
 A local data project is a SQL database on your PC that reads the data files in folders you register. Point it at a folder of CSV, JSON and Parquet files and every file is a table you can query straight away. Tables and views you create are kept, so you can close KratosForge, open it again and carry on. The project can also write Delta tables, laid out as a Fabric lakehouse lays them out, and read any Delta table as it was at an earlier version. Nothing here signs in to Fabric or uses capacity.
 
-This is the first part of the [local data engine program](local-data-engine-plan.md). The engine works now; the screens for it come next, after the mockup is agreed. Until then the engine is reached through its calls (below), which is also how tests and external tools use it.
+This is the first part of the [local data engine program](local-data-engine-plan.md). The SQL page opens a folder of files or an empty scratch database as a project with no sign-in ([SQL on files on this PC](user-guide.md#sql-on-files-on-this-pc)). The rest is reached through the engine's calls (below), which is also how tests and external tools use it.
 
 ## What you can do
 

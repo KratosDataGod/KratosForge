@@ -13,6 +13,8 @@ This page is for IT teams that roll KratosForge out to many Windows PCs with Int
 | The local engine (Python and its packages, several hundred MB) | `%LOCALAPPDATA%\FabricDesktop\engine`, once per Windows user | The app downloads `fabric-desktop-engine.zip` from the release, or from [your own folder](#host-the-engine-yourself), on its first start and checks its SHA-256 ([Security](https://github.com/KratosDataGod/KratosForge/blob/main/docs/security.md)) |
 | `policy.json` (optional) | `%ProgramData%\FabricDesktop\policy.json` | You push it ([the keys](azure-setup.md#4-push-settings-to-everyone)) |
 
+Some folders, files and commands keep the app's earlier name, such as `%LOCALAPPDATA%\FabricDesktop`, `%ProgramData%\FabricDesktop\policy.json` and the `fabric-desktop` command. [Legacy names](kratosforge.md#names-that-stay-as-they-are) lists them and why they stay.
+
 Nothing needs admin rights at run time. The app writes to the registry only for the signed-in Windows user: the `kratosforge://` link registration under `HKCU\Software\Classes\kratosforge` (unless `"register_link_scheme": false`), and, when Academy exercises run in the Windows AppContainer, the profile Windows keeps for that container. The MSI adds its own uninstall entry and two values under `HKCU\Software\KratosBI\KratosForge`. The engine is per user, so a shared PC downloads it once for each person who uses the app.
 
 ## Pick an update model

@@ -11,6 +11,7 @@ import duckdb
 import pytest
 
 from fabric_desktop import snowflake_sql as sf, snowflake_udf
+from tests.cpu_time import gc_paused
 
 _DOC = '{"a":1, "b":[77,88], "c": {"d":"X"}}'
 
@@ -117,6 +118,7 @@ def test_the_rewrite_grows_linearly_with_chained_flattens(con) -> None:
     assert sizes[8] - sizes[4] <= 2 * step + 64 and sizes[16] - sizes[8] <= 4 * step + 128
     # {"x":{"b":[1,[2]]}}: the third FLATTEN reads [1,[2]] (3 rows) and [2] twice (1 row each)
     assert _run(con, _chained(3) + " WHERE t.id = 4 ORDER BY 1") == [("[0]",), ("[0]",), ("[0]",), ("[1]",), ("[1][0]",)]
-    start = time.thread_time()
-    sf.translate(_chained(32))
-    assert time.thread_time() - start < 5
+    with gc_paused():
+        start = time.thread_time()
+        sf.translate(_chained(32))
+        assert time.thread_time() - start < 5

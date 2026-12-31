@@ -194,11 +194,8 @@ class ModelDirectLakeMixin:
     def _directlake_uri(self, workspace_id: str, lakehouse_id: str, schema: str, table: str) -> tuple[str, dict[str, str]]:
         """Where a Direct Lake table's Delta table is, with the options to read it."""
         ref = TableRef(workspace_id, lakehouse_id, schema or "dbo", table, flat=not schema)
-        return ref.uri, self._onelake_options()
-
-    def _onelake_options(self) -> dict[str, str]:
         from .onelake import storage_options
-        return storage_options(self.auth.storage_token())  # type: ignore[attr-defined]
+        return ref.uri, storage_options(self.auth.storage_token(), ref.uri, "read a Direct Lake table's log")  # type: ignore[attr-defined]
 
     def _directlake_lakehouse(self, project: Any, env: str, cfg: dict[str, Any], found: dict[str, Any],
                               cache: dict[str, tuple[str, str] | None]) -> tuple[str, str] | None:

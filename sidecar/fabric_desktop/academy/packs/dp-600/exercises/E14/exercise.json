@@ -1,0 +1,185 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E14",
+  "version": 1,
+  "status": "draft",
+  "title": "Commit a .pbip project to Git and resolve a TMDL merge conflict",
+  "objectives": [
+    "1.2.1"
+  ],
+  "objective_text": "Commit a change to a Power BI project's TMDL on a feature branch, merge the team's main branch in, resolve the conflict in the table's .tmdl file so every change survives, and deliver the branch to main.",
+  "scenario": "The Sales report is saved as a Power BI project (.pbip), so its semantic model is a folder of TMDL text files in Git. On feature/margin-blank you're making Margin % show blank instead of 100% for orders whose cost hasn't arrived yet. Meanwhile a teammate's change landed on main: Margin % now shows one decimal, on the line right below your expression, and a new Order Count measure sits at the top of the same Sales.tmdl. Your branch has to carry all three changes before it goes back to main.",
+  "prerequisites": [],
+  "minutes": 25,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "git_lab",
+  "engine_label": "Git on this PC, in a repository made for this exercise from a small synthetic .pbip",
+  "lesson": "lesson.md",
+  "starter": "session.git",
+  "files": [
+    "definition.pbir",
+    "definition.pbism",
+    "model.tmdl",
+    "pbip-gitignore.txt",
+    "readme-margin.md",
+    "readme-v1.md",
+    "sales-main.tmdl",
+    "sales-v1.tmdl",
+    "sales.pbip"
+  ],
+  "repo": {
+    "commits": [
+      {
+        "branch": "main",
+        "message": "Save the Sales report as a Power BI project (PBIP, TMDL)",
+        "files": {
+          ".gitignore": "pbip-gitignore.txt",
+          "README.md": "readme-v1.md",
+          "Sales.pbip": "sales.pbip",
+          "Sales.Report/definition.pbir": "definition.pbir",
+          "Sales.SemanticModel/definition.pbism": "definition.pbism",
+          "Sales.SemanticModel/definition/model.tmdl": "model.tmdl",
+          "Sales.SemanticModel/definition/tables/Sales.tmdl": "sales-v1.tmdl"
+        }
+      },
+      {
+        "branch": "feature/margin-blank",
+        "from": "main",
+        "message": "Start the blank-safe margin",
+        "files": {
+          "README.md": "readme-margin.md"
+        }
+      },
+      {
+        "branch": "main",
+        "message": "Margin % with one decimal; add Order Count",
+        "files": {
+          "Sales.SemanticModel/definition/tables/Sales.tmdl": "sales-main.tmdl"
+        }
+      }
+    ],
+    "head": "main"
+  },
+  "datasets": [],
+  "parity": null,
+  "verifies": [
+    "Your Git session, replayed with Git on this PC, leaves main with your feature branch merged in and nothing left half done.",
+    "Sales.tmdl on main keeps your blank-safe Margin % expression, main's one-decimal formatString and main's Order Count measure, with no conflict markers, and the other PBIP files are unchanged."
+  ],
+  "does_not_verify": [
+    "That Power BI Desktop opens the project or that the DAX is valid: no TMDL is deserialized and no DAX is evaluated here; only the text of the file is checked.",
+    "A Fabric workspace's Git integration (Source control pane, Commit, Update): here you use Git directly on the files Desktop or Fabric would write.",
+    "Pull requests, reviews and branch policies in Azure DevOps or GitHub."
+  ],
+  "expected": {
+    "description": "main contains feature/margin-blank (with a merge of main in it). Sales.tmdl on main: 'Margin %' = IF(ISBLANK([Total Cost]), BLANK(), DIVIDE(...)) with formatString 0.0%, plus measure 'Order Count'. Work tree clean."
+  },
+  "validation": [
+    {
+      "kind": "repo_matches",
+      "fail": "Your branch isn't delivered to main yet, or something is left half done.",
+      "pass": "main has your branch merged in, and nothing is left uncommitted.",
+      "rules": [
+        {
+          "clean": true,
+          "why": "A merge isn't finished until its result is committed."
+        },
+        {
+          "branch": "feature/margin-blank",
+          "exists": true
+        },
+        {
+          "ancestor": "feature/margin-blank",
+          "of": "main",
+          "why": "The blank-safe margin is done when main contains your branch."
+        }
+      ]
+    },
+    {
+      "kind": "repo_matches",
+      "fail": "Sales.tmdl on main doesn't keep every change.",
+      "pass": "Sales.tmdl keeps your expression, main's format string and main's new measure, with no conflict markers.",
+      "rules": [
+        {
+          "conflict_markers": false,
+          "why": "A file with <<<<<<< in it isn't valid TMDL, so Desktop can't open the project."
+        },
+        {
+          "file": "Sales.SemanticModel/definition/tables/Sales.tmdl",
+          "ref": "main",
+          "contains": "ISBLANK([Total Cost])",
+          "why": "Your change: Margin % is blank when an order has no cost yet."
+        },
+        {
+          "file": "Sales.SemanticModel/definition/tables/Sales.tmdl",
+          "ref": "main",
+          "contains": "formatString: 0.0%",
+          "why": "Main's change to the format string must survive the merge."
+        },
+        {
+          "file": "Sales.SemanticModel/definition/tables/Sales.tmdl",
+          "ref": "main",
+          "not_contains": "formatString: 0.00%",
+          "why": "The old two-decimal format string is what main replaced."
+        },
+        {
+          "file": "Sales.SemanticModel/definition/tables/Sales.tmdl",
+          "ref": "main",
+          "contains": "measure 'Order Count'",
+          "why": "Git merged main's new measure in by itself; resolving the conflict mustn't drop it."
+        },
+        {
+          "file": "Sales.SemanticModel/definition/tables/Sales.tmdl",
+          "ref": "main",
+          "contains": "measure 'Total Sales' = SUM(Sales[Amount])"
+        },
+        {
+          "file": "Sales.SemanticModel/definition/tables/Sales.tmdl",
+          "ref": "main",
+          "contains": "partition Sales = m",
+          "why": "Rewriting the file mustn't lose the rest of the table."
+        }
+      ]
+    },
+    {
+      "kind": "repo_matches",
+      "fail": "Another file of the project changed.",
+      "pass": "The rest of the project is as it was.",
+      "rules": [
+        {
+          "file": "Sales.pbip",
+          "ref": "main",
+          "contains": "\"path\": \"Sales.Report\"",
+          "why": "The .pbip file points at the report folder; the merge has no reason to touch it."
+        },
+        {
+          "file": "Sales.Report/definition.pbir",
+          "ref": "main",
+          "contains": "../Sales.SemanticModel"
+        },
+        {
+          "file": "Sales.SemanticModel/definition/model.tmdl",
+          "ref": "main",
+          "contains": "ref table Sales"
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "git switch feature/margin-blank first, then write the whole Sales.tmdl with your new expression (copy it from the starting file and change one line), git add it and git commit.",
+    "git merge main stops on a conflict in Sales.tmdl: the two sides changed neighbouring lines of the Margin % measure. The Order Count measure further up merged by itself, and it's already in the file. Rewrite the whole file with a write block, then git add and git commit.",
+    "Keep both lines of the measure: your IF(ISBLANK([Total Cost]), BLANK(), DIVIDE(...)) expression and main's formatString: 0.0%, and leave measure 'Order Count' where Git put it. Finish with git switch main and git merge feature/margin-blank."
+  ],
+  "explanation": "A Power BI project stores the semantic model as TMDL text, one file per table, so a change to a measure is an ordinary line change that Git can diff and merge. Git merged the teammate's new measure by itself because it sits away from your change, but your expression line and their formatString line are neighbours, and Git won't guess how to combine neighbouring edits: it stops and leaves conflict markers. Resolving means writing the file as it should end up, with your expression and their format string, keeping what Git already merged, then committing the merge. Taking one side with -X ours or -X theirs ends the conflict by silently dropping someone's change, and committing the markers leaves TMDL that Desktop can't read. Merging main into your branch first means the conflict is settled on your branch, so main then just takes your finished branch.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/developer/projects/projects-overview",
+    "https://learn.microsoft.com/power-bi/developer/projects/projects-dataset",
+    "https://learn.microsoft.com/analysis-services/tmdl/tmdl-overview"
+  ],
+  "reset": "Reset rebuilds the repository from the exercise's history and puts the starter session back.",
+  "review_notes": [
+    "Synthetic, cut-down PBIP: Sales.pbip, Sales.Report/definition.pbir, Sales.SemanticModel/definition.pbism and a TMDL definition folder with model.tmdl and tables/Sales.tmdl. Real projects carry more files.",
+    "Checked on Microsoft Learn 2026-12-11: projects-overview (PBIP folder layout, the .pbip points at the report folder, TMDL in /definition is source-control ready, Desktop's default .gitignore), projects-dataset (definition folder holds TMDL with a file per table; TMDL is designed for git diffs and merge conflicts), tmdl-overview (measure with formatString, tab indentation, tables folder)."
+  ]
+}

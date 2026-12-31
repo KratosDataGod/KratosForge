@@ -1,0 +1,162 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "quality.totals_reconcile",
+  "version": "1.0.0",
+  "name": "Reconcile totals",
+  "description": "Compares the totals of number columns between a source and a target, overall or per group, and stops when they differ by more than a tolerance.",
+  "category": "quality",
+  "tags": [
+    "reconcile",
+    "totals",
+    "control totals",
+    "sum check",
+    "fact validation",
+    "quality"
+  ],
+  "purpose": "A load that keeps its row count can still lose money. Comparing control totals per group after each load catches dropped, doubled or changed amounts before anyone reports on them.",
+  "learning_objectives": [
+    "Reconcile a fact table against its source with control totals.",
+    "Find which group's totals differ.",
+    "Choose a tolerance for amounts with decimals."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "What was read."
+    },
+    {
+      "name": "target",
+      "kind": "dataframe",
+      "description": "What was written."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output_name",
+      "kind": "dataframe",
+      "description": "One row per group with each column's source total, target total and difference, and whether the group matches."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "source",
+      "label": "Source data",
+      "type": "dataframe",
+      "default": "source_df",
+      "help": "The data that was read."
+    },
+    {
+      "name": "target",
+      "label": "Target data",
+      "type": "dataframe",
+      "default": "target_df",
+      "help": "The data that was written."
+    },
+    {
+      "name": "measures",
+      "label": "Number columns to total",
+      "type": "columns",
+      "help": "Each must be a number column in both."
+    },
+    {
+      "name": "group_by",
+      "label": "Per group of (optional)",
+      "type": "columns",
+      "required": false,
+      "help": "Compare totals per combination of these. Leave empty for one overall total."
+    },
+    {
+      "name": "tolerance",
+      "label": "Allowed difference",
+      "type": "number",
+      "default": 0,
+      "min": 0,
+      "help": "A difference this size or smaller still matches. Use 0.01 for amounts in cents."
+    },
+    {
+      "name": "on_mismatch",
+      "label": "When totals differ",
+      "type": "option",
+      "options": [
+        "stop",
+        "report"
+      ],
+      "default": "stop",
+      "help": "stop ends the run, and report only marks the groups."
+    },
+    {
+      "name": "output_name",
+      "label": "Result variable",
+      "type": "variable",
+      "default": "totals_check",
+      "help": "Name for the comparison table."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.24"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "source": "staged_sales",
+      "target": "fact_sales",
+      "measures": [
+        "amount",
+        "quantity"
+      ],
+      "group_by": [
+        "sale_date"
+      ],
+      "tolerance": 0.01
+    }
+  },
+  "expected_results": "totals_check has one row per sale_date with amount_source, amount_target, amount_difference and the same for quantity, and matches. The run stops when any date differs by more than 0.01.",
+  "error_handling": "Stops with ValueError when a group's totals differ by more than the tolerance (unless on_mismatch is report) and when a column is missing from the target, and with TypeError when a column isn't a number.",
+  "limitations": [
+    "A group found on only one side counts as a total of 0 on the other.",
+    "Missing values add nothing, so a column with only missing values totals 0.",
+    "Floating-point totals can differ in the last digits between engines, so keep a small tolerance for them."
+  ],
+  "performance": "One group by on each side and one join of the totals, which are small.",
+  "security": "Column names reach the code as quoted literals.",
+  "owner": "Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "quality-totals-reconcile"
+  ],
+  "tests": [
+    {"name": "per group, a group missing from the target, reported", "config": {"source": "s", "target": "t", "measures": ["v"], "group_by": ["g"], "on_mismatch": "report"}, "inputs": {"s": {"columns": {"g": "string", "v": "int"}, "rows": [["a", 1], ["a", 2], ["b", 5], [null, 4], ["c", null]]}, "t": {"columns": {"g": "string", "v": "int"}, "rows": [["a", 3], [null, 4], ["c", null], ["d", 1]]}}, "expect": {"tables": {"totals_check": {"columns": ["g", "v_source", "v_target", "v_difference", "matches"], "rows": [["a", 3, 3, 0, true], ["b", 5, 0, -5, false], [null, 4, 4, 0, true], ["c", 0, 0, 0, true], ["d", 0, 1, 1, false]]}}}},
+    {"name": "overall, within tolerance", "config": {"source": "s", "target": "t", "measures": ["x", "n"], "tolerance": 0.25}, "inputs": {"s": {"columns": {"x": "float", "n": "int"}, "rows": [[0.5, 1], [0.25, 2]]}, "t": {"columns": {"x": "float", "n": "int"}, "rows": [[1.0, 3]]}}, "expect": {"tables": {"totals_check": {"columns": ["x_source", "x_target", "x_difference", "n_source", "n_target", "n_difference", "matches"], "rows": [[0.75, 1.0, 0.25, 3, 3, 0, true]]}}}},
+    {"name": "a difference stops the run", "config": {"source": "s", "target": "t", "measures": ["v"]}, "inputs": {"s": {"columns": {"v": "int"}, "rows": [[1], [2]]}, "t": {"columns": {"v": "int"}, "rows": [[2]]}}, "expect": {"raises": "differ by more than"}},
+    {"name": "text is refused", "config": {"source": "s", "target": "t", "measures": ["v"]}, "inputs": {"s": {"columns": {"v": "string"}, "rows": [["1"]]}, "t": {"columns": {"v": "string"}, "rows": [["1"]]}}, "expect": {"raises": "isn't a number"}},
+    {"name": "a group named like a result column", "config": {"source": "s", "target": "t", "measures": ["v"], "group_by": ["v_source"]}, "inputs": {"s": {"columns": {"v_source": "int", "v": "int"}, "rows": [[1, 1]]}, "t": {"columns": {"v_source": "int", "v": "int"}, "rows": [[1, 1]]}}, "expect": {"raises": "the comparison adds"}},
+    {"name": "a column missing from the target", "config": {"source": "s", "target": "t", "measures": ["v"]}, "inputs": {"s": {"columns": {"v": "int"}, "rows": [[1]]}, "t": {"columns": {"w": "int"}, "rows": [[1]]}}, "expect": {"raises": "isn't in the target"}}
+  ]
+}

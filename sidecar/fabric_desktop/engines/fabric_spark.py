@@ -87,7 +87,7 @@ FABRIC_SPARK = EngineDescriptor(
     },
     requirements=("A Fabric workspace on a capacity, and Contributor on it", "A lakehouse for the session",
                   "Signed in to Fabric in KratosForge"),
-    limitations=("Preview: tested against fakes of Fabric's Livy API, not yet against a live tenant.",
+    limitations=("Tested against fakes of Fabric's Livy API, not yet against a live tenant.",
                  ("A session uses Fabric capacity while it is open, including while idle, until it is closed or "
                  "Fabric ends it."),
                  "notebookutils and %magics are Fabric notebook features; a Livy session doesn't have all of them.",
@@ -516,8 +516,13 @@ class FabricSparkAdapter:
         if not (_GUID.fullmatch(ws) and _GUID.fullmatch(lh)):
             raise Unsupported("Pick the workspace and lakehouse for the Spark session first.")
         require(FABRIC_SPARK, f"{ws}/{lh}", authorization)
-        from ..fabric_api import _check_fabric_runs_allowed
-        _check_fabric_runs_allowed("interactive Spark sessions")
+        from ..fabric_api import FabricClient, _check_fabric_runs_allowed
+
+        def capacity_of(workspace: str) -> str:  # asked only when IT lists the capacities runs may use
+            if self._token is None:
+                return ""
+            return FabricClient(self._token, refresh=self._refresh).workspace_capacity(workspace)
+        _check_fabric_runs_allowed("interactive Spark sessions", ws, capacity_of)
         if self._client_for is not None:
             client = self._client_for(ws, lh)
         elif self._token is not None:

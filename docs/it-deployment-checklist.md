@@ -14,12 +14,13 @@ One page to follow when you roll KratosForge out to a pilot group, from first do
 - [ ] Download `kratosforge.exe` from the Stable release and check it ([deploy](enterprise-install.md#deploy), [check a download](install.md#check-a-download-yourself)).
 - [ ] Or assign `kratosforge.msi` per user, with the silent install, uninstall and detection values in [Silent install, uninstall and detection](enterprise-install.md#silent-install-uninstall-and-detection).
 - [ ] Package it per user as a Win32 app (Intune) or an application (Configuration Manager). No administrator rights are needed at run time, and the engine goes to `%LOCALAPPDATA%\FabricDesktop\engine` for each Windows user ([what you are deploying](enterprise-install.md#what-you-are-deploying)).
+- [ ] Allow it in your antivirus or EDR, and in Defender's ASR rules if you use them. Until releases are signed, that means a hash rule for each build ([Antivirus, EDR and SmartScreen](antivirus-and-edr.md)).
 
 ## Policy file
 
 - [ ] Push `%ProgramData%\FabricDesktop\policy.json` as SYSTEM, so only administrators can change it ([deploy, step 4](enterprise-install.md#deploy)). Save it as UTF-8. Group Policy can also set most settings through the ADMX templates in `deploy/policy`, and a value set there wins over the file ([Enterprise install](enterprise-install.md#deploy)).
 - [ ] Choose its keys ([all keys](azure-setup.md#4-push-settings-to-everyone)). The ones most pilots set:
-    - `auto_update` and `channel` pin the update model and the release channel. Set `channel` in the policy file, because the updater doesn't read it from Group Policy.
+    - `auto_update` and `channel` pin the update model and the release channel. Group Policy or the policy file can set either, and a Group Policy value wins.
     - `allowed_tenants` restricts sign-in to your tenant's ids.
     - `show_preview` hides Preview features.
     - `allow_fabric_runs` keeps work on the PC.

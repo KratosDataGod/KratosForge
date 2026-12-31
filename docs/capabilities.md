@@ -19,8 +19,8 @@ the cloud; reading or writing OneLake from this PC still uses Fabric capacity.
 
 Nothing here is claimed by this page itself. Each row comes from the engine's own description
 (`sidecar/fabric_desktop/engines/capabilities.py`), which refuses a claim without tests behind it. Engines
-that aren't built yet (Spark on this PC, Snowflake SQL and Snowpark) don't appear. Remote engines are
-Preview until a live run is recorded ([Platforms](platforms.md)). How close each platform's experience is,
+that aren't built yet (Spark on this PC, Snowflake SQL and Snowpark) don't appear. Remote engines that
+haven't had a live run recorded say so in their notes below ([Platforms](platforms.md)). How close each platform's experience is,
 level by level, is in [Platform experience parity](parity.md).
 
 <!-- BEGIN GENERATED: capabilities -->
@@ -28,20 +28,20 @@ level by level, is in [Platform experience parity](parity.md).
 | --- | --- | --- | --- |
 | Run SQL on this PC | DuckDB (this PC) | Native local execution | This PC · no Fabric job |
 | Run Spark SQL | DuckDB (this PC) | Compatible local execution, with documented differences | This PC · no Fabric job |
-| Run Spark SQL | Fabric Spark (remote) | Remote cloud execution (Preview) | Fabric · Fabric capacity |
-| Run Spark SQL | Databricks SQL warehouse (remote) | Remote cloud execution (Preview) | Databricks · Databricks DBUs |
+| Run Spark SQL | Fabric Spark (remote) | Remote cloud execution | Fabric · Fabric capacity |
+| Run Spark SQL | Databricks SQL warehouse (remote) | Remote cloud execution | Databricks · Databricks DBUs |
 | Run Databricks SQL | DuckDB (this PC) | Compatible local execution, with documented differences | This PC · no Fabric job |
-| Run Databricks SQL | Databricks SQL warehouse (remote) | Remote cloud execution (Preview) | Databricks · Databricks DBUs |
+| Run Databricks SQL | Databricks SQL warehouse (remote) | Remote cloud execution | Databricks · Databricks DBUs |
 | Run Snowflake SQL | DuckDB (this PC) | Compatible local execution, with documented differences | This PC · no Fabric job |
-| Run Snowflake SQL | Snowflake SQL warehouse (remote) | Remote cloud execution (Preview) | Snowflake · Snowflake credits |
+| Run Snowflake SQL | Snowflake SQL warehouse (remote) | Remote cloud execution | Snowflake · Snowflake credits |
 | Run a Python cell | Python (this PC) | Native local execution | This PC · no Fabric job |
-| Run a Python cell | Fabric Spark (remote) | Remote cloud execution (Preview) | Fabric · Fabric capacity |
-| Run a Python cell | Databricks Connect (remote) | Remote cloud execution (Preview) | Databricks · Databricks DBUs |
-| Run a Python cell | Snowpark (this PC, simulated) | Local simulation or validation (Preview) | This PC · no Fabric job |
+| Run a Python cell | Fabric Spark (remote) | Remote cloud execution | Fabric · Fabric capacity |
+| Run a Python cell | Databricks Connect (remote) | Remote cloud execution | Databricks · Databricks DBUs |
+| Run a Python cell | Snowpark (this PC, simulated) | Local simulation or validation | This PC · no Fabric job |
 | Run a PySpark cell | Python (this PC) | Local simulation or validation | This PC · no Fabric job |
-| Run a PySpark cell | Fabric Spark (remote) | Remote cloud execution (Preview) | Fabric · Fabric capacity |
-| Run a PySpark cell | Databricks Connect (remote) | Remote cloud execution (Preview) | Databricks · Databricks DBUs |
-| Run a Scala cell | Fabric Spark (remote) | Remote cloud execution (Preview) | Fabric · Fabric capacity |
+| Run a PySpark cell | Fabric Spark (remote) | Remote cloud execution | Fabric · Fabric capacity |
+| Run a PySpark cell | Databricks Connect (remote) | Remote cloud execution | Databricks · Databricks DBUs |
+| Run a Scala cell | Fabric Spark (remote) | Remote cloud execution | Fabric · Fabric capacity |
 
 Known differences:
 

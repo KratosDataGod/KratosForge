@@ -39,8 +39,9 @@ def signed_in(monkeypatch):
     made = SimpleNamespace(clients=[], stores=[])
 
     class Credential:
-        def __init__(self, client_id=None):
+        def __init__(self, client_id=None, **kwargs):
             made.client_id = client_id
+            made.kwargs = kwargs
             made.credential = self
 
         def fabric_token(self):
@@ -124,6 +125,50 @@ def test_smoke_test_not_confirmed_runs_nothing(signed_in, monkeypatch, capsys):
     assert _exit(["smoke-test", "--workspace", "ws-test"]) == 2
     assert capsys.readouterr().out.endswith("Not run.\n") and ran == []
     assert Smoke.last.kwargs["platform_test"] is None
+
+
+class Stdin:
+    def __init__(self, tty, closed=False):
+        self.tty, self.closed = tty, closed
+
+    def isatty(self):
+        if self.closed:
+            raise ValueError("I/O operation on closed file")  # as a real closed stdin does
+        return self.tty
+
+
+@pytest.mark.parametrize("command", [["smoke-test"], ["live-test", "--check", "notebook.publish"]])
+@pytest.mark.parametrize("yes, stdin, opens", [
+    (True, Stdin(False), False),  # a CI runner or remote session: nobody can finish a sign-in window
+    (True, None, False),
+    (True, Stdin(True, closed=True), False),  # closed: asking it would raise before the run starts
+    (True, Stdin(True), True),  # someone at a terminal can
+    (False, Stdin(False), True),  # it asks first, so someone is there to answer
+], ids=["--yes, no terminal", "--yes, no stdin", "--yes, stdin closed", "--yes at a terminal", "asks first"])
+def test_an_unattended_run_never_opens_a_sign_in_window(signed_in, monkeypatch, command, yes, stdin, opens):
+    """Windows sign-in waits for its window with no limit: smoke-test --yes run with no one there hung for hours."""
+    from fabric_desktop import livetest, smoketest
+    monkeypatch.setattr(smoketest, "SmokeTest", FakeTest)
+    monkeypatch.setattr(livetest, "LiveTest", FakeTest)
+    monkeypatch.setattr(smoketest, "summary", lambda result: "")
+    monkeypatch.setattr(livetest, "summary", lambda result: "")
+    monkeypatch.setattr(sys, "stdin", stdin)
+    _answer(monkeypatch, "y")
+    _exit([command[0], "--workspace", "ws-test", *command[1:], *(["--yes"] if yes else [])])
+    assert signed_in.kwargs == ({} if opens else {"interactive": False})
+
+
+def test_smoke_test_prints_each_step_as_it_starts(signed_in, monkeypatch, capsys):
+    from fabric_desktop import smoketest
+
+    class Smoke(FakeTest):
+        def run(self):
+            self.kwargs["progress"]("Flow 2: Token for the Fabric API...")
+            return {"outcome": "passed", "files": []}
+    monkeypatch.setattr(smoketest, "SmokeTest", Smoke)
+    monkeypatch.setattr(smoketest, "summary", lambda result: "smoke passed")
+    assert _exit(["smoke-test", "--workspace", "ws-test", "--yes"]) == 0
+    assert "\nFlow 2: Token for the Fabric API...\nsmoke passed\n" in capsys.readouterr().out
 
 
 # ---- live-test

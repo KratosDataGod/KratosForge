@@ -1,0 +1,2 @@
+-- The top two products by total revenue in each category; ties go to the product name that sorts first.
+-- Columns: category, product_name, revenue, rank_in_category. Order by category, rank_in_category.

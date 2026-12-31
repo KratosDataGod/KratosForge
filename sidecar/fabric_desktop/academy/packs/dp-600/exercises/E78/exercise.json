@@ -1,0 +1,51 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "knowledge_only",
+  "adapter": "quiz",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "mode": "guided",
+  "engine_label": "Knowledge check: you predict DAX results; nothing runs on this PC",
+  "prerequisites": [],
+  "id": "E78",
+  "title": "DAX query: TOPN and filter tables",
+  "objectives": [
+    "2.3.4"
+  ],
+  "objective_text": "Predict the rows TOPN keeps from a grouped table, including ties, and filter the table it ranks.",
+  "scenario": "Harbor Outfitters' buyers want the best-selling products, overall and for 2025, as a short DAX query they can rerun before each buying meeting.",
+  "minutes": 35,
+  "verifies": [
+    "KNOWLEDGE ONLY: you can predict which rows TOPN keeps, including ties, and where its filter belongs."
+  ],
+  "does_not_verify": [
+    "That your own DAX runs and returns these rows: nothing runs here. A graded lab in Power BI Desktop's engine (dax_lab) comes later."
+  ],
+  "expected": {
+    "description": "All 3 questions answered correctly."
+  },
+  "validation": [
+    {
+      "kind": "quiz_score",
+      "pass": "All right.",
+      "fail": "Not all right yet: work through the lesson's rows again and try again."
+    }
+  ],
+  "hints": [
+    "Total each product over both years.",
+    "Look closely at third place in 2025.",
+    "When is [Sales] computed?"
+  ],
+  "explanation": "TOPN orders the table it's given by the expression and keeps n rows plus any ties at the nth value; it doesn't sort the output. Filter the table before ranking so the values reflect the period you want.",
+  "remediation": [
+    "https://learn.microsoft.com/dax/topn-function-dax",
+    "https://learn.microsoft.com/dax/calculatetable-function-dax"
+  ],
+  "reset": "Reset clears your answers.",
+  "review_notes": [
+    "Expected values were worked out by hand from the seeded rows (WR-891 generator, private Python oracle); none was recorded from Power BI Desktop yet. dax_lab (WR-890) re-checks grading/E78/dax_lab/expected.json against the engine before the lab goes live."
+  ]
+}

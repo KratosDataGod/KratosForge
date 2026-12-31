@@ -1,0 +1,35 @@
+{
+  "_about": "A model of OneLake availability on one KQL database. onelake_availability.level is database or table. Under predictions answer true or false. rename_plan lists, in order, the steps from: turn_off, rename, turn_on.",
+  "eventhouse": "eh_network",
+  "kql_database": "kqldb_telemetry",
+  "tables": {
+    "PressureReadings": {
+      "history": "Two years of readings already loaded."
+    },
+    "ValveEvents": {
+      "history": "Eighteen months already loaded."
+    }
+  },
+  "planned": [
+    "A new table, LeakAlerts, will be created next month and must reach OneLake too.",
+    "Operations will rename ValveEvents to ValveActions next week.",
+    "A lakehouse in the analytics workspace will read the tables."
+  ],
+  "onelake_availability": {
+    "level": "database",
+    "apply_to_existing_tables": true
+  },
+  "predictions": {
+    "LeakAlerts_reaches_onelake": true,
+    "retention_also_removes_onelake_data": true,
+    "extra_storage_cost": false,
+    "rename_allowed_while_on": true,
+    "add_column_allowed_while_on": true,
+    "purge_allowed_while_on": false,
+    "history_back_after_turning_on_again": true
+  },
+  "rename_plan": [
+    "rename"
+  ],
+  "lakehouse_reads_through": "OneLake shortcut"
+}

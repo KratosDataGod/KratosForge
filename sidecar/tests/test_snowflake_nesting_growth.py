@@ -10,6 +10,7 @@ import duckdb
 import pytest
 
 from fabric_desktop import snowflake_sql as sf
+from tests.cpu_time import gc_paused
 
 
 def _nested(template: str, depth: int) -> str:
@@ -28,9 +29,10 @@ def test_each_level_adds_about_the_same(template: str) -> None:
 
 
 def test_a_deep_nest_translates_quickly() -> None:
-    started = time.thread_time()
-    sql = sf.translate(_nested("ZEROIFNULL(DIV0(LENGTH(x), 2))", 12)).duckdb_sql
-    assert time.thread_time() - started < 10 and len(sql) < 20_000
+    with gc_paused():
+        started = time.thread_time()
+        sql = sf.translate(_nested("ZEROIFNULL(DIV0(LENGTH(x), 2))", 12)).duckdb_sql
+        assert time.thread_time() - started < 10 and len(sql) < 20_000
 
 
 @pytest.mark.parametrize(("query", "want"), [

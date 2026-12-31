@@ -1,0 +1,16 @@
+import duckdb
+
+source = duckdb.sql({% pystr %}SELECT * FROM {{source|sql_ident}}{% endpystr %})
+existing = source.columns
+rank_column = {{rank_column|py}}
+if not rank_column:
+    raise ValueError("The rank column needs a name.")
+if rank_column in existing:
+    raise ValueError(f"There's already a column {rank_column!r}; pick another name for the rank.")
+{{output_name|py_ident}} = duckdb.sql({% pystr %}
+    SELECT *,
+        CASE WHEN {{order_column|sql_ident}} IS NOT NULL THEN
+            {{method|option}}() OVER ({% if partition_by %}PARTITION BY {% for c in partition_by sep ", " %}{{c|sql_ident}}{% endfor %} {% endif %}ORDER BY {{order_column|sql_ident}} {% if direction == "descending" %}DESC{% else %}ASC{% endif %} NULLS LAST)
+        END AS {{rank_column|sql_ident}}
+    FROM source
+{% endpystr %})

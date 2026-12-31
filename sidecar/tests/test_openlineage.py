@@ -12,6 +12,7 @@ from fabric_desktop import known_folders
 from fabric_desktop.meta import openlineage
 from fabric_desktop.meta.project import sql_expr
 from fabric_desktop.service import Service
+from tests.cpu_time import gc_paused
 
 
 @pytest.fixture
@@ -630,9 +631,10 @@ def test_secrets_with_a_prefixed_key_or_in_a_driver_query_are_removed(value):
 
 def test_a_long_value_is_cleaned_in_linear_time():
     import time
-    start = time.thread_time()
-    openlineage.safe_origin("a_" * 5000)  # redact.py has slow patterns of its own on longer text
-    assert time.thread_time() - start < 1.0
+    with gc_paused():
+        start = time.thread_time()
+        openlineage.safe_origin("a_" * 5000)  # redact.py has slow patterns of its own on longer text
+        assert time.thread_time() - start < 1.0
 
 
 def test_own_sources_trace_own_columns_in_order_once_each():

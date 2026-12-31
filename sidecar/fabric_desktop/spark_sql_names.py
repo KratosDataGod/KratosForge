@@ -401,6 +401,9 @@ class _Printer:
         if isinstance(node, exp.Neg):
             if isinstance(node.this, exp.Literal) and not node.this.is_string:
                 return f"-{node.this.this}"
+            if (isinstance(node.this, exp.TryCast) and set(node.this.args) <= {"this", "to", "requires_string"}
+                    and isinstance(node.this.this, exp.Literal) and not node.this.this.is_string):
+                return f"-{self.pretty(node.this)}"  # -7L: Spark's parser makes it a negative literal
             return f"(- {self.pretty(node.this)})"
         if isinstance(node, exp.BitwiseNot):
             return f"~{self.pretty(node.this)}"

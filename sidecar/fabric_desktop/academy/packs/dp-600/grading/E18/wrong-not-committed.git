@@ -1,0 +1,6 @@
+write .gitignore
+**/.pbi/localSettings.json
+**/.pbi/cache.abf
+end
+git rm --cached Sales.SemanticModel/.pbi/cache.abf Sales.SemanticModel/.pbi/localSettings.json Sales.Report/.pbi/localSettings.json
+git add .gitignore Sales.SemanticModel/.pbi/editorSettings.json

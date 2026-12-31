@@ -31,7 +31,7 @@ from concurrent.futures import Future, ThreadPoolExecutor, wait
 from pathlib import Path
 from typing import IO, Any, Callable
 
-from . import agent_status, jsonfile, policy_watch, shared_schedules, shortcut_watch
+from . import agent_status, jsonfile, keep_in_fabric, policy_watch, shared_schedules, shortcut_watch
 from .agent_config import AgentConfig
 from .audit import NOT_RECORDED, AuditLog, fails_closed
 from .audit import outcome as audit_outcome
@@ -157,6 +157,7 @@ class Agent:
         self._dropped_lock = threading.Lock()  # the shortcut check sends from its own thread
         self._missed: set[str] = set()  # shared-schedule requests already alerted as missed, this start
         self.audit = AuditLog(config.home / "audit", app="agent")
+        keep_in_fabric.use_audit_log(self.audit)  # its runs' keep-in-Fabric refusals go in the agent's trail
         self.runtime.lineage_audit = self.audit  # each run's lineage_send line (meta/lineage_push.py, WR-450)
         if config.pipeline.enabled:
             p = config.pipeline

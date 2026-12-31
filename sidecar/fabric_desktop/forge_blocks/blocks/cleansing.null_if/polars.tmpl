@@ -1,0 +1,16 @@
+import polars as pl
+
+columns = {{columns|py}}
+placeholders = {{placeholders|py}}
+for name in columns:
+    kind = {{source|py_ident}}.schema[name]
+    if kind != pl.String:
+        raise TypeError(f"Column {name!r} is {kind}, which isn't text. Pick text columns, or convert them first.")
+
+
+def cleaned(name):
+    value = pl.col(name){% if ignore_spaces %}.str.strip_chars(" "){% endif %}
+    return pl.when(value.is_in(placeholders)).then(None).otherwise(pl.col(name)).alias(name)
+
+
+{{output_name|py_ident}} = {{source|py_ident}}.with_columns([cleaned(c) for c in columns])

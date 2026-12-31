@@ -1,0 +1,54 @@
+{
+  "_about": "A model of access to the Retail Sales semantic model in the Retail BI workspace. Nobody here should join that workspace. For each person, workspace_role is null, Viewer, Contributor, Member or Admin; model_permissions is the list of semantic model permissions (Read, Build, Reshare, Write). A share always includes Read. Give each person the least access that works.",
+  "semantic_model": "Retail Sales",
+  "workspace": "Retail BI",
+  "model_permission_choices": [
+    "Read",
+    "Build",
+    "Reshare",
+    "Write"
+  ],
+  "people": {
+    "Ines": {
+      "needs": "Pricing analyst in another workspace. Builds new reports on Retail Sales in Power BI Desktop and publishes them to her own workspace.",
+      "workspace_role": null,
+      "model_permissions": [
+        "Read",
+        "Build"
+      ]
+    },
+    "Jonas": {
+      "needs": "Data quality engineer. Connects to Retail Sales through the XMLA endpoint with a DAX query tool to test measures. Changes nothing.",
+      "workspace_role": null,
+      "model_permissions": [
+        "Read",
+        "Build"
+      ]
+    },
+    "Kim": {
+      "needs": "Store manager. Opens the reports built on Retail Sales, and sometimes exports a visual's summarized data.",
+      "workspace_role": null,
+      "model_permissions": [
+        "Read",
+        "Build"
+      ]
+    },
+    "Liam": {
+      "needs": "Finance controller. Exports the underlying data from report visuals to reconcile with the ledger.",
+      "workspace_role": null,
+      "model_permissions": [
+        "Read",
+        "Build"
+      ]
+    },
+    "Mo": {
+      "needs": "Regional lead. Builds his own reports on Retail Sales and shares them with his team so they can build on the same data.",
+      "workspace_role": null,
+      "model_permissions": [
+        "Read",
+        "Build",
+        "Reshare"
+      ]
+    }
+  }
+}

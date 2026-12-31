@@ -1,0 +1,38 @@
+{
+  "_about": "A model of a TMSL refresh command sent over the XMLA endpoint. Fill connection with the workspace's XMLA connection string, write the refresh command in command (TMSL, as you'd paste it into an XMLA query window), and answer the questions in answers. Over the endpoint, a semantic model is the database, named as the model is.",
+  "facts": {
+    "workspace": "Retail Analytics, in your own tenant, on a capacity whose XMLA endpoint is set to Read Write. You're a Contributor.",
+    "semantic_model": "Retail Sales (import).",
+    "table Sales": "Partitions Sales 2026-09, Sales 2026-10, Sales 2026-11 and Sales 2026-12, one per month. No incremental refresh policy.",
+    "other tables": "Store and Date, each with one partition. Sales has calculated columns, and relationships to Store and Date.",
+    "problem": "Store 14's October and November sales were corrected in the source this morning. Those two months must be reloaded; the other months take an hour each to load and haven't changed."
+  },
+  "needs": [
+    "Reload the data of exactly the two corrected partitions.",
+    "When the command finishes, the model must be ready to query: everything that depends on the reloaded data recalculated."
+  ],
+  "connection": "powerbi://api.powerbi.com/v1.0/myorg/Retail%20Analytics",
+  "command": {
+    "refresh": {
+      "type": "full",
+      "objects": [
+        {
+          "database": "Retail Sales",
+          "table": "Sales",
+          "partition": "Sales 2026-10"
+        },
+        {
+          "database": "Retail Sales",
+          "table": "Sales",
+          "partition": "Sales 2026-11"
+        }
+      ]
+    }
+  },
+  "answers": {
+    "counts_toward_the_48_scheduled_refreshes_a_day": false,
+    "refreshes_dashboard_tile_caches": false,
+    "the_two_partitions_refresh": "in parallel",
+    "_the_two_partitions_refresh": "\"in parallel\" or \"one after the other\""
+  }
+}

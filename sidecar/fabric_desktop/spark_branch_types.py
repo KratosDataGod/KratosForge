@@ -169,8 +169,11 @@ def _kind_of(node: exp.Expr, copies: dict[int, exp.Expr]) -> Kind | None:
         copy = copy.args.get("default")
         while isinstance(copy, exp.Paren):
             copy = copy.this
-    if isinstance(copy, exp.Sub) and all(isinstance(o.type, exp.DataType) and o.type.this == _T.DATE
-                                         for o in (copy.this, copy.expression)):
+    difference = copy
+    while isinstance(difference, exp.Paren):  # (dt - dt): the parenthesis's copy holds the subtraction (WR-1364)
+        difference = difference.this
+    if isinstance(difference, exp.Sub) and all(isinstance(o.type, exp.DataType) and o.type.this == _T.DATE
+                                               for o in (difference.this, difference.expression)):
         return ("days",)  # a date minus a date: Spark's INTERVAL DAY, where sqlglot typed it a DATE (WR-1146)
     kind = copy.type if copy is not None else None
     if not isinstance(kind, exp.DataType):
@@ -387,11 +390,20 @@ def _converted(value: exp.Expr, have: Kind, want: Kind) -> exp.Expr:
         return exp.paren(_with_args(f"(LIST_TRANSFORM([fj_arg0], {_LAMBDA} -> {to}))[1]", [cast(Any, value)]))
     if want[0] == "text":
         if have[0] == "days":  # a date minus a date as Spark writes an INTERVAL DAY (WR-1161)
+            from .sql import DAYS_AS_TEXT
+            difference = value.unnest()
+            if isinstance(difference, exp.Sub):  # written out here, so spark_decimals keeps it DuckDB's count of days
+                difference.meta[DAYS_AS_TEXT] = True
             return exp.paren(_with_args("PRINTF('INTERVAL ''%d'' DAY', fj_arg0)", [cast(Any, value)]))
         if have[0] in ("double", "float", "timestamp"):
             # spark_text_cast names its value several times: it is read once, through a lambda.
             return exp.paren(_with_args(f"(LIST_TRANSFORM([fj_arg0], {_LAMBDA} -> {spark_text_cast(_LAMBDA)}))[1]",
                                         [cast(Any, value)]))
+        if have[0] == "decimal":
+            # Java's BigDecimal.toString, as Spark writes a decimal beside text with ANSI off: '0.10' for a
+            # decimal(2,2), where DuckDB wrote '.10', and '6E-8' for 0.00000006 (WR-1212)
+            from .spark_builtins_sql import decimal_text_once
+            return exp.paren(_with_args(decimal_text_once("fj_arg0", "kf_branch_t"), [cast(Any, value)]))
         return exp.cast(value, exp.DataType.build("VARCHAR"))
     if want[0] == "decimal":
         # A value past the decimal (bounded at 38 digits) is NULL with ANSI off, as Spark's cast gives it.

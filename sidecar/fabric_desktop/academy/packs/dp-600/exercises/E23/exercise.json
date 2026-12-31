@@ -1,0 +1,51 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "knowledge_only",
+  "adapter": "quiz",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "mode": "guided",
+  "engine_label": "Knowledge check: questions checked on this PC; nothing runs",
+  "prerequisites": [],
+  "id": "E23",
+  "title": "XMLA read-write: what you can deploy and what breaks Desktop download",
+  "objectives": [
+    "1.2.5"
+  ],
+  "objective_text": "Decide what the XMLA endpoint's read-write setting enables, which tools need it, which permission each kind of access takes, and what an XMLA write does to a model authored in Power BI Desktop.",
+  "scenario": "Lumen Freight's BI team wants to move its semantic models from 'publish from Desktop' to deployments with professional tools over the XMLA endpoint. Before switching, the team lead wants everyone to know what has to be turned on, who can do what, and which habits will break, such as downloading a model as a .pbix to make a quick fix.",
+  "minutes": 15,
+  "verifies": [
+    "KNOWLEDGE ONLY: you can choose the right setting, permission, tool requirement and consequence for each scenario, with the reason and source page shown afterwards."
+  ],
+  "does_not_verify": [
+    "That you can connect to or deploy over an XMLA endpoint: nothing connects, deploys or runs here. A real endpoint needs a workspace on a capacity.",
+    "Tool-specific steps in Visual Studio, Tabular Editor or SQL Server Management Studio."
+  ],
+  "expected": {
+    "description": "All 7 questions answered correctly."
+  },
+  "validation": [
+    {
+      "kind": "quiz_score",
+      "pass": "All right.",
+      "fail": "Not all right yet: reread the lesson's notes and try again."
+    }
+  ],
+  "hints": [
+    "Where does the XMLA Endpoint setting live, and what is it by default?",
+    "Sort the tools by what they do: query and browse (read) or change and deploy metadata (write). Build is a read permission.",
+    "What can XMLA metadata not carry? What does Microsoft tell you to keep after an XMLA write to a Desktop-authored model?"
+  ],
+  "explanation": "Each question's answer, reason and source page are shown after a pass or on request. In short: the XMLA endpoint is read-only by default and read-write is a capacity-wide setting; deploying and changing metadata needs read-write and Write permission (Contributor and above), while Build gives read access; XMLA metadata can create connections but not credentials; and an XMLA write to a Desktop-authored model stops it being downloaded as a .pbix, so the original file must be kept.",
+  "remediation": [
+    "https://learn.microsoft.com/fabric/enterprise/powerbi/service-premium-connect-tools"
+  ],
+  "reset": "Reset clears your answers.",
+  "review_notes": [
+    "Every claim was checked against service-premium-connect-tools on 2026-12-11: read-only by default; Read Write in the capacity's workload settings applies to all workspaces and models on it; Visual Studio, Deployment Wizard and PowerShell need read-write, SSMS queries read-only; Build is equivalent to database reader and required for XMLA read; contributors and above have Write; credentials can't be set through XMLA and processing fails until set; enable large models for XMLA writes; a write to a Desktop-authored model prevents PBIX download; powerbi://api.powerbi.com/v1.0/myorg/ URL with URI-encoded workspace names."
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "_about": "A model of OneLake security on the MarketingLH lakehouse. access maps each group to the OneLake security role you'd give it: null for no role, or {permission: Read or ReadWrite, data: [folder paths]}. Grant at the folder level that keeps working as new subfolders arrive. Then answer the predictions (true or false). The admin already deleted DefaultReader, and nobody has ReadAll.",
+  "lakehouse": "MarketingLH",
+  "folders": [
+    "Files/campaigns/2025",
+    "Files/campaigns/2026",
+    "Files/brand-assets/logos",
+    "Files/brand-assets/fonts",
+    "Files/agency-drop",
+    "Files/finance/budgets"
+  ],
+  "groups": {
+    "Brand": "Workspace Viewers. Read everything under Files/campaigns and Files/brand-assets. A new campaigns year folder appears every January.",
+    "Analysts": "Workspace Viewers. Read only Files/campaigns/2026.",
+    "Agency": "External agency staff in our tenant with Read on the lakehouse from a share. Read and write files in Files/agency-drop, nothing else.",
+    "Engineers": "Workspace Contributors who load every folder."
+  },
+  "access": {
+    "Brand": {
+      "permission": "Read",
+      "data": [
+        "Files/campaigns",
+        "Files/brand-assets"
+      ]
+    },
+    "Analysts": {
+      "permission": "Read",
+      "data": [
+        "Files/campaigns/2026"
+      ]
+    },
+    "Agency": {
+      "permission": "ReadWrite",
+      "data": [
+        "Files/agency-drop"
+      ]
+    },
+    "Engineers": {
+      "permission": "ReadWrite",
+      "data": [
+        "Files"
+      ]
+    }
+  },
+  "predictions": {
+    "analyst_can_list_files_campaigns": true,
+    "analyst_can_read_campaigns_2025": false,
+    "person_in_brand_and_analysts_reads_brand_assets": true,
+    "engineer_can_read_finance_budgets": true
+  }
+}

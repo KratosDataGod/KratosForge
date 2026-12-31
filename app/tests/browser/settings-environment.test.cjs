@@ -112,7 +112,7 @@ test("the status card shows the environment, its one status and next step, and t
   await openTab();
   assert.match(await page().locator('.page.settings [role="tab"][aria-selected="true"]').textContent(), /^Environment/);
   const text = await card().textContent();
-  assert.match(text, /KratosForge Environment.*Preview.*Where KratosForge keeps what your team shares/);
+  assert.match(text, /KratosForge Environment.*Where KratosForge keeps what your team shares/);
   assert.match(text, /Contoso data platform.*Provider.*Microsoft Fabric.*Workspace.*KratosForge.*Lakehouse.*KratosForgeLakehouse/);
   assert.match(text, /Operational database.*None yet\. Added when a feature that needs it is turned on\./);
   assert.match(await page().locator(".kfe-status").textContent(), /Connected.*Shared results are saved to the environment as they're made\..*No results wait on this PC\./);
@@ -153,7 +153,7 @@ test("Create shows the plan, stays off while a step is blocked, then creates by 
   await card().locator("button", { hasText: "Create an environment..." }).click();
   await card().getByRole("textbox", { name: "Name", exact: true }).fill("Contoso data platform");
   const providers = await card().getByRole("combobox", { name: "Provider" }).locator("option").allTextContents();
-  assert.deepStrictEqual(providers, ["Microsoft Fabric (Preview)", "Azure Databricks (not available yet)", "Snowflake (not available yet)"]);
+  assert.deepStrictEqual(providers, ["Microsoft Fabric (available)", "Azure Databricks (not available yet)", "Snowflake (not available yet)"]);
   await card().getByRole("combobox", { name: "Capacity for the new workspace" }).locator("option").first().waitFor({ state: "attached" });
   await card().locator("button", { hasText: "Show what will happen" }).click();
   await page().locator(".kfe-plan").waitFor();

@@ -1,0 +1,97 @@
+{
+  "note": "Worked out by hand from the seeded rows; to be confirmed in Power BI Desktop (dax_lab, WR-890).",
+  "ordered": false,
+  "tolerance": 1e-06,
+  "columns": [
+    "Product[Category]",
+    "Product[Product]",
+    "[Category total]",
+    "[Product total]",
+    "[Sales]",
+    "[Level]",
+    "[Share]"
+  ],
+  "rows": [
+    [
+      "Bags",
+      "Day Pack",
+      false,
+      false,
+      285.0,
+      "Product",
+      0.47107438016528924
+    ],
+    [
+      "Bags",
+      "Trail Pack",
+      false,
+      false,
+      320.0,
+      "Product",
+      0.5289256198347108
+    ],
+    [
+      "Bags",
+      null,
+      false,
+      true,
+      605.0,
+      "Category",
+      0.4230769230769231
+    ],
+    [
+      "Gear",
+      "Headlamp",
+      false,
+      false,
+      180.0,
+      "Product",
+      1.0
+    ],
+    [
+      "Gear",
+      null,
+      false,
+      true,
+      180.0,
+      "Category",
+      0.1258741258741259
+    ],
+    [
+      "Jackets",
+      "Fleece",
+      false,
+      false,
+      285.0,
+      "Product",
+      0.4418604651162791
+    ],
+    [
+      "Jackets",
+      "Rain Shell",
+      false,
+      false,
+      360.0,
+      "Product",
+      0.5581395348837209
+    ],
+    [
+      "Jackets",
+      null,
+      false,
+      true,
+      645.0,
+      "Category",
+      0.45104895104895104
+    ],
+    [
+      null,
+      null,
+      true,
+      true,
+      1430.0,
+      "Total",
+      null
+    ]
+  ]
+}

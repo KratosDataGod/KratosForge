@@ -29,7 +29,7 @@ from duckdb.experimental.spark.sql.group import GroupedData
 from sqlglot import exp
 from . import spark_aggregates, spark_builtins_sql, spark_complex, spark_sql_names, spark_windows, sql_dialects
 from . import sql as spark_sql
-from .duckdb_rows import one_row
+from .duckdb_rows import duckdb_major, one_row
 
 _ids = itertools.count()
 _log = logging.getLogger(__name__)
@@ -2348,7 +2348,7 @@ def _same(self: DataFrame, *_args: Any, **_kwargs: Any) -> DataFrame:
 
 class PivotedData:
     """``df.groupBy(...).pivot(column, values)`` then an aggregate: one column per value, each the
-    aggregate over that value's rows (``sum(x) FILTER (WHERE column = value)``)."""
+    aggregate over that value's rows (``sum(x) FILTER (WHERE column = value)``), NULL for a value with no rows."""
 
     def __init__(self, grouped: GroupedData, column: str, values: list[Any] | None):
         self._grouped, self._column, self._values = grouped, column, values
@@ -2360,12 +2360,19 @@ class PivotedData:
         values = self._values
         if values is None:  # Spark finds them, sorted
             values = sorted(r[0] for r in df.select(self._column).distinct().collect() if r[0] is not None)
+        # A value with no rows gives NULL, count too, as Spark pivots the grouped results when every aggregate
+        # gives an atomic value; beside one that gives an array (collect_list), it counts with IF(...), so 0 stays.
+        empty_null = not any(re.search(r"\b(collect_list|collect_set|array_agg|list)\s*\(", str(e.expr), re.I)
+                             for e in exprs)
         cols = []
         for v in values:
+            where = f"FILTER (WHERE {_col_sql(self._column)} = {exp.convert(v).sql('duckdb')})"
             for e in exprs:
                 name = str(v) if len(exprs) == 1 else f"{v}_{e.expr.get_name()}"
-                cols.append(_sql(f"{e.expr} FILTER (WHERE {_col_sql(self._column)} = "
-                                 f"{exp.convert(v).sql('duckdb')})").alias(name))
+                cell = f"{e.expr} {where}"
+                if empty_null:
+                    cell = f"CASE WHEN count(*) {where} = 0 THEN NULL ELSE {cell} END"
+                cols.append(_sql(cell).alias(name))
         return self._grouped.agg(*cols) if self._grouped._grouping._cols else _agg(df, *cols)
 
     def _simple(self, fn: str, *cols: str) -> DataFrame:
@@ -2882,6 +2889,44 @@ def _install_java_regex() -> None:
             setattr(F, name, _int_result(getattr(F, name)))
 
 
+# F functions whose DuckDB 1.x versions answer differently from Spark (WR-1151): negative() of a negative gives a
+# negative, sqrt of a negative stops, array_agg keeps NULLs, char of a negative or a double stops, skewness of two
+# rows is NULL, sign and the date parts have the wrong type, try_to_timestamp of a DATE doesn't bind. DuckDB 2.0's
+# own are right. On 1.x the first group runs as the Spark SQL call, which gets each one right. array_agg and
+# skewness are this module's own (WR-1060), which also run over a window, on every DuckDB.
+_DUCKDB1_CALLS = ("negative", "sqrt", "sign", "signum", "try_to_timestamp", "to_timestamp_ltz")
+_DUCKDB1_INTS = ("year", "quarter", "month", "day", "dayofmonth", "dayofweek", "dayofyear", "weekday", "weekofyear",
+                 "hour", "minute", "second", "unix_date")
+
+
+def _install_duckdb1_calls() -> None:
+    if duckdb_major() >= 2:
+        return
+    for name in _DUCKDB1_CALLS:
+        if hasattr(F, name):
+            setattr(F, name, _as_spark_call(name, getattr(F, name)))
+    for name in _DUCKDB1_INTS:
+        if hasattr(F, name):
+            setattr(F, name, _int_result(getattr(F, name)))
+    F.char = _char
+
+
+def _as_spark_call(name: str, fn: Any) -> Any:
+    """F.<name> of one column as the Spark SQL call; any other form of the call is DuckDB's, as before."""
+    @functools.wraps(fn)
+    def call(*args: Any, **kwargs: Any) -> Column:
+        if not kwargs and (len(args) == 1 or len(args) == 2 and args[1] is None):
+            return _call(f"{name}({{0}})", args[0])
+        return cast(Column, fn(*args, **kwargs))
+    return call
+
+
+def _char(col: Any) -> Column:
+    """Spark's char(n): the character n mod 256 of the whole number n (a fraction is dropped), '' for a negative."""
+    whole = f"CAST(trunc(CAST({_arg(col)} AS DOUBLE)) AS BIGINT)" if not isinstance(col, int) else str(col)
+    return _sql(f"(LIST_TRANSFORM([{whole}], lambda kf_ch: CASE WHEN kf_ch < 0 THEN '' "
+                f"ELSE chr(CAST(kf_ch % 256 AS INTEGER)) END))[1]")
+
 def _int_result(fn: Any) -> Any:
     """F.<fn> as an int, as Spark gives it (DuckDB's is a bigint)."""
     @functools.wraps(fn)
@@ -2903,6 +2948,8 @@ def install() -> None:
     for name, fn in spark_functions_more.functions().items():  # PySpark's functions DuckDB's API lacks (WR-1051)
         if not hasattr(F, name) and name not in FUNCTIONS:
             setattr(F, name, fn)
+    for name, fn in spark_functions_more.higher_order(F.array_sort).items():  # over a Python lambda (WR-1053)
+        setattr(F, name, fn)
     for name, fn in FUNCTIONS.items():
         if name in ("count", "substring", "concat", "initcap", "first", "last", "slice", "add_months",
                     "months_between", "element_at", "to_date", "to_timestamp", "ln", "log2", "pow", "factorial",
@@ -2941,6 +2988,7 @@ def install() -> None:
     for name, at in _TEXT_ARGS.items():
         if hasattr(F, name):
             setattr(F, name, _text_argument(name, at, getattr(F, name)))
+    _install_duckdb1_calls()
     _install_java_regex()
     F.lit = _double_lit(F.lit)
     _install_spark_names()  # after every other Column patch, so it names what they give

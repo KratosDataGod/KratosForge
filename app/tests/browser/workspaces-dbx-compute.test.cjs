@@ -109,8 +109,8 @@ test("1a: Compute sits after Catalog, says it only reads, and lists clusters, a 
   const rail = await page().locator(".rail-item").count();
   await openCompute();
   assert.strictEqual(await page().locator(".rail-item").count(), rail);
-  assert.deepStrictEqual(await page().locator('.dbx-views [role="tab"]').allTextContents(), ["CatalogPreview", "ComputePreview", "Synced folders", "Volumes on this PCPreview"]);
-  assert.strictEqual(await page().locator('.dbx-views [aria-selected="true"]').textContent(), "ComputePreview");
+  assert.deepStrictEqual(await page().locator('.dbx-views [role="tab"]').allTextContents(), ["Catalog", "Compute", "Jobs", "Synced folders", "Volumes on this PC"]);
+  assert.strictEqual(await page().locator('.dbx-views [aria-selected="true"]').textContent(), "Compute");
   assert.strictEqual(await page().locator('select[aria-label="Workspace"] option:checked').textContent(), "dev (adb-1234567890123456.7)");
   assert.strictEqual(await page().locator(".cmp .uc-banner").textContent(),
     "Read onlyThe workspace's clusters and SQL warehouses, read with your sign-in. Nothing here starts, stops or changes them, so reading bills no DBUs.");

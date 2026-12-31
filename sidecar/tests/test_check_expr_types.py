@@ -14,6 +14,7 @@ from fabric_desktop.meta import Engine, GateError, LocalStore, validate
 from fabric_desktop.meta import engine as engine_mod
 from fabric_desktop.meta.project import MAX_EXPR_DEPTH, MAX_EXPR_OPERATORS
 from fabric_desktop.meta.templates import init_project
+from tests.cpu_time import gc_paused
 
 DAY1, DAY2 = dt.date(2026, 10, 1), dt.date(2026, 10, 2)
 SAMPLE_CHECK = "name = \"returns_are_negative\"\nexpr = \"status <> 'returned' or amount < 0\""
@@ -353,9 +354,10 @@ def test_a_bad_regular_expression_is_refused(proj):
 ])
 def test_the_largest_expressions_the_caps_allow_are_typed_quickly(proj, expr, refused):
     with_check(proj, expr)
-    t0 = time.thread_time()
-    errs = proj.errors()
-    assert time.thread_time() - t0 < 5
+    with gc_paused():
+        t0 = time.thread_time()
+        errs = proj.errors()
+        assert time.thread_time() - t0 < 5
     assert len(errs) == 1 and refused in errs[0], errs
 
 

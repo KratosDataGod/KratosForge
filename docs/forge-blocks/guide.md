@@ -6,8 +6,28 @@ it, run it in KratosForge, in a plain Python process, in Microsoft Fabric, Datab
 its engine runs.
 No KratosForge package is needed to run it.
 
-Forge Blocks are in **Preview**. There's no notebook panel yet, because it needs an approved design. Today you
-use them from the command line. Nothing here reaches Fabric or Databricks.
+Forge Blocks are in **Preview**. Use them in a notebook (Explorer > **Blocks**), on the **Library** page
+(Ctrl+K, "Forge Blocks library") or from the command line. Nothing here reaches Fabric or Databricks.
+
+## In a notebook
+
+Open the Explorer's **Blocks** tab, search or pick a category, and choose a block. The pane on the right
+shows its settings, where it has really been run (This PC, Fabric, Databricks), and the exact code it
+writes for the engine you pick. A setting that doesn't check out is named under the form, and no code is
+shown until it does. **Insert cells** adds a Markdown cell and a code cell below the selected cell. Nothing
+runs until you run it. **Save to my library** keeps the block and its settings in My library or in a
+project library.
+
+## The Library page
+
+**My library** is on this PC. Each repository opened in Source control has a tab for its project library.
+**Standard blocks** lists every block with where it has run. A saved block shows **Up to date**,
+**Update available** (your copy never changes on its own) or **Customized**. Anything imported, or in a
+project library, shows **read before running**, and **Insert** shows its code before adding it.
+
+## From an Academy exercise
+
+On the Academy page, a DuckDB SQL exercise has **Open in notebook**. The new notebook has three cells: the task (with what Check my work proves and doesn't), the exercise's sample data, and an `answer` cell holding the starter SQL as text. The **Exercise** pane's **Check my work** reads the text in `answer` (it doesn't run the notebook) and grades it with the exercise's own checks on a fresh copy of the data, so a pass counts in your Academy progress. **Save to my library** turns on after a pass. **Before you deploy** says Checked for this PC only after a pass, and Not run yet for Fabric and Databricks, because nothing in the pane runs in the cloud.
 
 ## The first blocks
 
@@ -16,11 +36,39 @@ use them from the command line. Nothing here reaches Fabric or Databricks.
 | `quality.required_fields` | Moves rows missing a required value to a rejected table with the reason; stops when too many fail |
 | `quality.accepted_values` | Checks a column only holds values from your list |
 | `quality.unique_key` | Checks a key is unique, and rejects every row of a repeated key |
+| `quality.range_check` | Checks numbers fall between a lowest and highest value (inclusive or not) |
+| `quality.pattern_check` | Checks values match a regular expression, whole value or anywhere in it |
+| `quality.referential_integrity` | Checks each key exists in a reference table, with semi and anti joins |
+| `quality.freshness` | Checks the newest date or timestamp is no older than you allow |
+| `quality.schema_check` | Checks the expected columns and type families are there, and optionally no others |
+| `quality.quality_score` | Combines up to six checks' metrics into one score from 0 to 100 |
+| `quality.outliers` | Flags values more than a chosen number of standard deviations from the average |
 | `cleansing.deduplicate` | Keeps the latest (or earliest) row per key, and stops on ties by default |
 | `cleansing.standardize_text` | Trims, collapses spaces, changes case, blank to missing |
 | `keys.hash_key` | A SHA-256 hash key from one or more columns, the same on every engine |
 | `incremental.watermark_filter` | Only rows changed since the last watermark, and proposes the next one without saving it |
 | `operations.row_count_reconcile` | Compares rows read with rows written plus rejected |
+| `cleansing.map_values` | Recodes a text column from a list of codes, and keeps, blanks or stops on codes not in the list |
+| `cleansing.fill_missing` | Fills missing values in number or text columns with one value, and counts what it filled |
+| `cleansing.parse_numbers` | Reads numbers from text such as 1,234.50 or 1.234,50 with one strict rule, and lists what it couldn't read |
+| `cleansing.parse_dates` | Reads dates in a named format such as day/month/year, and refuses dates that don't exist |
+| `cleansing.null_if` | Turns placeholders such as N/A, NULL or a dash into real missing values in text columns |
+| `transformation.rename_columns` | Renames columns in one step, and refuses a rename that clashes |
+| `transformation.align_schema` | Puts columns in a target order, adds or refuses missing ones, drops or refuses extras |
+| `transformation.aggregate` | Groups rows and adds counts, sums, averages, minimums and maximums. A sum of nothing is missing |
+| `transformation.join` | Joins two tables on same-named keys, and stops before a repeated right key multiplies rows |
+| `transformation.rank` | Ranks rows, within groups if you like. Ties share a rank, and missing values get none |
+| `transformation.running_total` | A running total in date order, within groups if you like. Rows that tie share a total |
+| `transformation.pivot` | Turns listed values of one column into columns, summarizing a measure in each |
+| `transformation.unpivot` | Turns columns such as months into rows of name and value, keeping missing values |
+| `transformation.previous_value` | The value from an earlier or later row, within groups if you like. Stops when the order has ties |
+| `transformation.date_parts` | Year, quarter, month, day, ISO weekday, day of year and ISO week of a date |
+| `transformation.concat_columns` | Joins text or whole-number columns into one with a separator, skipping missing parts |
+| `transformation.select_columns` | Keeps the listed columns in order, or drops them, and stops when one is missing |
+| `quality.totals_reconcile` | Compares totals of number columns between source and target, per group if you like, within a tolerance |
+| `quality.profile` | One row per column with rows, missing, distinct, and min, max and mean for numbers |
+| `modeling.bridge_table` | A bridge table for many-to-many links, with a stable group key and equal weights |
+| `modeling.periodic_snapshot` | One row per entity per month or day with the change and closing balance, quiet periods included |
 
 Each block has Polars, DuckDB and PySpark versions.
 

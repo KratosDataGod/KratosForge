@@ -11,6 +11,7 @@ import duckdb
 import pytest
 
 from fabric_desktop import snowflake_sql as sf, snowflake_udf
+from tests.cpu_time import gc_paused
 
 _FORMS = [
     "SPLIT({}, ',')[0]::VARCHAR",
@@ -19,6 +20,8 @@ _FORMS = [
     "ARRAY_CONTAINS({}::VARIANT, ARRAY_CONSTRUCT(1))::VARCHAR",
     "ARRAY_CONTAINS(1::VARIANT, PARSE_JSON({}::VARCHAR))::VARCHAR",
     "ARRAY_CONTAINS('a'::VARIANT, SPLIT({}, ','))::VARCHAR",
+    # WR-1162 (fuzz round 7): && and an ARRAY_LENGTH/LIST_COUNT check of each array, 357 KB at depth 8
+    "ARRAYS_OVERLAP(ARRAY_CONSTRUCT({}), ARRAY_CONSTRUCT(TRUE))",
 ]
 
 
@@ -49,10 +52,11 @@ def test_the_time_to_rewrite_grows_linearly_with_nesting(form: str) -> None:
     # level took 2 to the 12th times as long. The 0.1 s added covers a loaded runner's noise.
     def took(depth: int) -> float:
         code = _nested(form, depth)
-        start = time.thread_time()
-        for _ in range(8):
-            sf.translate(code)
-        return time.thread_time() - start
+        with gc_paused():
+            start = time.thread_time()
+            for _ in range(8):
+                sf.translate(code)
+            return time.thread_time() - start
     four, sixteen = min(took(4) for _ in range(2)), min(took(16) for _ in range(2))
     assert sixteen < 8 * four + 0.1
 
@@ -97,3 +101,23 @@ def test_a_column_named_by_nested_calls_grows_linearly(con) -> None:
         return named
     two, four, eight = len(name(2)), len(name(4)), len(name(8))
     assert eight - four <= 2 * (four - two) + 200
+
+
+# WR-1162 (fuzz round 7): with one side a VARIANT array, ARRAYS_OVERLAP compared an INTEGER with a JSON number and
+# answered FALSE, as ARRAY_CONTAINS did before SFX-089; the other side is now made VARIANT through JSON too
+@pytest.mark.parametrize("expression, want", [
+    ("ARRAYS_OVERLAP(PARSE_JSON('[1,2]'), ARRAY_CONSTRUCT(2, 3))", True),
+    ("ARRAYS_OVERLAP(ARRAY_CONSTRUCT(1), PARSE_JSON('[1]'))", True),
+    ("ARRAYS_OVERLAP(PARSE_JSON('{\"t\":[1,2]}'):t, ARRAY_CONSTRUCT(2))", True),
+    ("ARRAYS_OVERLAP(PARSE_JSON('[\"a\"]'), ARRAY_CONSTRUCT('a'))", True),
+    ("ARRAYS_OVERLAP(PARSE_JSON('[1,2]'), ARRAY_CONSTRUCT(5))", False),
+    ("ARRAYS_OVERLAP(PARSE_JSON('[1]'), PARSE_JSON('[1]'))", True),
+    ("ARRAYS_OVERLAP(ARRAY_CONSTRUCT(1, NULL), ARRAY_CONSTRUCT(NULL))", True),
+    ("ARRAYS_OVERLAP(ARRAY_CONSTRUCT(1), ARRAY_CONSTRUCT(2))", False),
+])
+def test_arrays_overlap_with_a_variant_array_finds_numbers(expression: str, want: bool) -> None:
+    translation = sf.translate(f"SELECT {expression}")
+    assert translation.runnable, translation.first_refusal()
+    con = duckdb.connect()
+    snowflake_udf.register(con)
+    assert con.execute(translation.duckdb_sql).fetchall() == [(want,)]

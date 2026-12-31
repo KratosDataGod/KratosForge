@@ -362,11 +362,8 @@
     "confidence": "inferred"
    },
    "kf": {
-    "state": "unverified",
-    "feature": [
-     "FEAT-FAB-09"
-    ],
-    "verify": "Environment settings are read; creating one not checked"
+    "state": "native_missing",
+    "gap": "NPG-0018"
    }
   },
   {
@@ -957,7 +954,7 @@
    "surface": "notebook",
    "menu": [
     "Home",
-    "Publish to OneLake"
+    "Publish to Fabric"
    ],
    "order": 10,
    "native": null,

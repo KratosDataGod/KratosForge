@@ -1499,7 +1499,6 @@ test("engine errors written for people show their own text, and an unsure write 
   const offline = "Couldn't reach Fabric. Check the internet connection and try again.";
   // The engine's text, as fabric_api, onelake, the Databricks and Snowflake clients and others write it.
   const passed = {
-    FabricError: "POST /workspaces/x/notebooks failed with 409 ItemDisplayNameAlreadyInUse: Requested display name is already in use. Pick a name that isn't used in this workspace yet. Request id 0f6e1c2a-1111.",
     OneLakeBadReply: "OneLake didn't list Files/raw because its answer wasn't one Fabric Desktop by KratosBI can read, so nothing from it was used. Try again in a minute.",
     FileTooBig: "Files/big.parquet is over 200 MB, so it wasn't downloaded.",
     DatabricksError: "The warehouse closed the statement before its result was read. Run the cell again.",
@@ -1545,7 +1544,8 @@ test("engine errors written for people show their own text, and an unsure write 
   assert.strictEqual(say(`The server didn't answer in time. If your network uses a proxy, check that it allows this address and that the proxy Windows is set to (or HTTPS_PROXY) is right. (WriteOutcomeUnknown: ${unsure})`), unsure);
   // A write that got a 408 or 5xx (fabric_api._error with _UNSURE): "RequestTimeout" mustn't make it "try again".
   const timedOut = "POST /workspaces/x/items failed with 408 RequestTimeout: The request timed out. Fabric may or may not have done it: check in Fabric before trying again, so it isn't done twice.";
-  assert.strictEqual(say(`FabricError: ${timedOut}`), timedOut);
+  // Its request line goes under Details and the next step comes first (WR-1169).
+  assert.strictEqual(say(`FabricError: ${timedOut}`), "Fabric may or may not have done it: check in Fabric before trying again, so it isn't done twice. Fabric said: The request timed out.");
   // A Databricks statement that may have started, and the dropped uploads and commits (onelake, publish).
   const started = "Couldn't reach adb-1.azuredatabricks.net: ReadTimeout. The statement may have started on the warehouse, so it wasn't sent again: check Databricks' query history before you run the cell again.";
   assert.strictEqual(say(`DatabricksError: ${started}`), started);
@@ -1570,6 +1570,33 @@ test("engine errors written for people show their own text, and an unsure write 
   assert.strictEqual(say("This PC couldn't reach the server. If it's offline, connect and try again. If your network blocks the address, ask IT to allow it (the enterprise install guide lists them under Network access). (ConnectionError: HTTPSConnectionPool(host='api.fabric.microsoft.com', port=443): Max retries exceeded)"), offline);
   assert.strictEqual(say("ReadTimeout: HTTPSConnectionPool(host='api.fabric.microsoft.com', port=443): Read timed out. (read timeout=60)"), offline);
 });
+// WR-1169: a Fabric error starts with what to do, not "POST /workspaces/... failed with 403". The request
+// line goes under Details; Fabric's own message follows the next step, and the request id stays for support.
+test("a Fabric error says what to do first, then Fabric's message, with the request line under Details (WR-1169)", () => {
+  const src = fs.readFileSync(path.join(ui, "activity.js"), "utf8");
+  const ctx = {};
+  vm.runInNewContext(`${src.match(/function friendlyError\([\s\S]*?\n}\n/)[0]}; this.friendlyError = friendlyError;`, ctx);
+  const named = "POST /workspaces/x/notebooks failed with 409 ItemDisplayNameAlreadyInUse: Requested display name is already in use. Pick a name that isn't used in this workspace yet. Request id 0f6e1c2a-1111.";
+  const out = ctx.friendlyError(`FabricError: ${named}`);
+  assert.strictEqual(out.text, "Pick a name that isn't used in this workspace yet. Fabric said: Requested display name is already in use. Request ID 0f6e1c2a-1111.");
+  assert.strictEqual(out.details, `FabricError: ${named}`);
+  assert.doesNotMatch(out.text, /POST|failed with|\/workspaces/);
+  // A next step with a full stop inside it, after a message with full stops of its own.
+  assert.strictEqual(ctx.friendlyError("FabricError: GET /workspaces failed with 400 BadRequest: The filter is wrong. Use eq. Correct what Fabric's message names, then try again.").text,
+    "Correct what Fabric's message names, then try again. Fabric said: The filter is wrong. Use eq.");
+  assert.strictEqual(ctx.friendlyError("FabricError: POST /workspaces/w/items failed with 500: Fabric had a problem on its side. Try again, and contact support if it keeps happening.").text,
+    "Fabric had a problem on its side. Try again, and contact support if it keeps happening.");
+  // No next step it knows, or not a request line: as it was.
+  for (const m of ["POST /x failed with 400.", "Something Fabric Desktop wrote itself."]) assert.strictEqual(ctx.friendlyError(`FabricError: ${m}`).text, m);
+  // Every next step fabric_api.py writes starts the way the UI looks for.
+  const py = fs.readFileSync(path.join(__dirname, "..", "..", "sidecar", "fabric_desktop", "fabric_api.py"), "utf8");
+  const hints = [...py.match(/_HINTS = \{([\s\S]*?)\n\}/)[1].matchAll(/: "([^"]+)"/g)].map((x) => x[1]);
+  for (const name of ["_NEXT_STEP", "_UNSURE"]) hints.push(new RegExp(`^${name} = "([^"]+)"`, "m").exec(py)[1]);
+  assert.ok(hints.length >= 10, hints.join(" | "));
+  const starts = vm.runInNewContext(`${src.match(/const FABRIC_HINT_STARTS = \[[\s\S]*?\];/)[0]}; FABRIC_HINT_STARTS`);
+  for (const hint of hints) assert.ok(starts.some((st) => hint.startsWith(st)), `no FABRIC_HINT_STARTS entry for: ${hint}`);
+});
+
 
 // UX-001: the command bar's list held a null for every result that didn't start a group, and
 // replaceChildren prints a null as the text "null".
@@ -1740,7 +1767,7 @@ test("Optimize is a rail page in Fabric's old slot, and the rail stays within it
   assert.ok(!rails.includes("Fabric"), "Fabric is a Workspaces tab, not a rail page");
   assert.ok(rails.length <= 8, rails.join(", "));
   const app = fs.readFileSync(path.join(ui, "app.js"), "utf8");
-  assert.match(app, /also: \["workspace", "lakehouse", "query", "fabric", "databricks_sync", "databricks_volumes", "databricks_catalog", "databricks_compute", "snowflake_objects", "powerbi", "embedstudio"\]/);  // Databricks (sync, volumes, catalog, compute), Snowflake and Power BI are Workspaces tabs too
+  assert.match(app, /also: \["workspace", "lakehouse", "query", "fabric", "databricks_sync", "databricks_volumes", "databricks_catalog", "databricks_compute", "databricks_jobs", "snowflake_objects", "powerbi", "embedstudio"\]/);  // Databricks (sync, volumes, catalog, compute), Snowflake and Power BI are Workspaces tabs too
   assert.match(app, /label: "Fabric portal"/);  // still found with Ctrl+K
   const opt = fs.readFileSync(path.join(ui, "optimize.js"), "utf8");
   assert.match(opt, /id: "optimize", preview: true/);
@@ -5008,7 +5035,7 @@ this.payload = nbfExportPayload; this.menu = nbfExportMenu; this.b64 = nbfBase64
   const items = ctx.menu();
   assert.match(items[0].info, /new file in your Downloads folder\. A file already there is never replaced/);
   assert.deepStrictEqual(JSON.parse(JSON.stringify(items.slice(1).map((i) => i.label))), ["Jupyter notebook (.ipynb)", "Jupyter notebook with outputs (.ipynb)",
-    "Fabric source (.py)", "Databricks source (.py)", "Web page (.html)", "PDF (print to PDF)"]);
+    "Fabric notebook, Spark only (.ipynb)", "Fabric source (.py)", "Databricks source (.py)", "Web page (.html)", "PDF (print to PDF)"]);
   const bytes = new Uint8Array(70000).map((_, i) => i % 251);
   assert.strictEqual(ctx.b64(bytes.buffer), Buffer.from(bytes).toString("base64"));
   assert.match(fs.readFileSync(path.join(ui, "notebook.js"), "utf8"), /ribbonMenu\("Share", [^\n]*btn\("Save a copy", "add", \(\) => nbSaveCopyDialog\(nb\.name\)\),[^\n]*nbfExportButton\(menu\),/);
@@ -5488,7 +5515,7 @@ test("notebookutils.lakehouse and isValidToken are documented", () => {
 test("notebookutils.notebook item reads are documented", () => {
   const docs = fs.readFileSync(path.join(ui, "..", "..", "docs", "notebooks.md"), "utf8");
   assert.match(docs, /\| `notebook` items \(Preview\) \| `get`, `list` and `getDefinition` read Fabric notebook items as you/);
-  assert.match(docs, /use \*\*Publish to OneLake\*\*, which shows what it replaces first/);
+  assert.match(docs, /use \*\*Publish to Fabric\*\*, which shows what it replaces first/);
 });
 
 // notebookutils rows that read Fabric live are marked Preview until they run on a tenant.
@@ -6647,8 +6674,8 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
   const ids = new Set([...features.match(/const PREVIEW_FEATURES = \{([\s\S]*?)\n\};/)[1].matchAll(/^ {2}(\w+): "/gm)].map(([, id]) => id));
   // A "(Preview)" heading's text (without the tag) and the id that hides its screens.
   const BY_ID = {
-    runSeveral: ["Run several notebooks"], modelBpa: ["Semantic model best practices"], itemPins: ["Pinned items"], skins: ["Choosing a skin", "Notebook commands", "Look", "Color mode"],
-    validate: ["Validate a notebook"], sqlPractices: ["SQL best practices"], nbConsole: ["Scratch console"], nbReport: ["Notebook as a read-only report"], nbPresent: ["Present mode"], mdToolbar: ["Formatting Markdown cells"], sqlDiagram: ["Table diagram"], nbFormats: ["Fabric and Databricks notebook formats"],
+    deployPreview: ["Deploy"], runSeveral: ["Run several notebooks"], modelBpa: ["Semantic model best practices"], semanticShare: ["Metrics across models", "Semantic findings for Optimize"], itemPins: ["Pinned items"], skins: ["Choosing a skin", "Notebook commands", "Look", "Color mode"], nativeMenus: ["Native menus"],
+    validate: ["Validate a notebook"], forgeBlocks: ["Forge Blocks and the Library"], sqlPractices: ["SQL best practices"], nbConsole: ["Scratch console"], nbReport: ["Notebook as a read-only report"], nbPresent: ["Present mode"], mdToolbar: ["Formatting Markdown cells"], sqlDiagram: ["Table diagram"], nbFormats: ["Fabric and Databricks notebook formats"],
     sessions: ["Notebook sessions"], environments: ["Notebook environments"], deps: ["Cell dependencies and stale outputs"],
     debug: ["Variable history, watches and hidden state", "Breakpoints and stepping", "Debug a notebook"], replay: ["Failure replay bundles"],
     fabricRun: ["Run in Fabric and schedules", "W6 Publish or run a notebook in Fabric"], notebookRuns: ["Recent runs", "Notebook runs"],
@@ -6672,7 +6699,7 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
     learn: ["Learn", "Writing a Learn lesson", "Decision patterns"], academy: ["Academy"],
     engines: ["Engines and connection profiles", "Databricks SQL warehouse", "Snowflake SQL warehouse", "Databricks Connect", "Fabric Spark", "Engine picker",
       "Databricks workspace discovery", "Connection profiles in Settings",
-      "Databricks jobs and Lakeflow in Monitor", "Databricks job authoring", "Databricks pipeline updates", "Databricks DBUs in Optimize > Cost", "Compare platforms for one workload",
+      "Databricks jobs and Lakeflow in Monitor", "Databricks pipeline updates", "Databricks DBUs in Optimize > Cost", "Compare platforms for one workload",
       "Databricks workspace sync", "Databricks Asset Bundles in Source control", "Checking a Snowflake connection",
       "Snowflake objects and query history", "Snowflake warehouse credits", "Snowpark API compatibility check",
       "Snowpark on this PC", "One answer from every connection check", "Snowflake tasks, streams and dynamic tables",
@@ -6681,9 +6708,11 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
     embedStudio: ["Embed Studio"], sqlStatements: ["Several statements in one run"], sqlParams: ["Query parameters"], sqlCompare: ["Compare data"],
     sqlHistory: ["Result history and pinned results"], sqlFiles: [".sql files on this PC"],
     sqlPlatforms: ["SQL on Databricks and Snowflake", "Runs on a Databricks or Snowflake warehouse"],
+    sqlLocal: ["SQL on files on this PC", "Local data projects"],
     semanticView: ["Semantic View files", "Publish the view in Fabric"], ossie: ["Ossie file to TMDL"],
     kfEnvironment: ["KratosForge Environment"], deltaPerTable: ["Each table's own choice"], ucVolumes: ["Unity Catalog volumes on this PC"], ucCatalog: ["Unity Catalog in Workspaces"],
-    dbxCompute: ["Databricks compute"], openTabs: ["Open items as tabs"], platformParity: ["Platform parity in Settings"],
+    dbxCompute: ["Databricks compute"], dbxJobs: ["Databricks job authoring"], openTabs: ["Open items as tabs"], sfMonitor: ["Snowflake tasks, dynamic tables and loads"], platformParity: ["Platform parity in Settings"],
+    findPlatforms: ["Tables and items on every platform in Find"],
   };
   // A "(Preview)" heading with no id, and the words in its own page that say why.
   const NO_ID = {
@@ -6692,7 +6721,7 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
     "Schema changes": ["docs/metadata-guide.md", /how runs treat a table's schema, not a screen of its own/],
     "Shared schedules": ["docs/agent.md", /a setting in the agents' schedules, not a screen/],
     "On a schedule": ["docs/shortcuts.md", /a setting in the agent's `agent\.toml`, not a screen/],
-    "Local data projects": ["docs/local-data.md", /the screens for it come next/],
+    "Keep workspaces in Fabric": ["docs/security.md", /a policy setting, not a screen, so turning off Preview features doesn't hide it/],
     "Snowflake SQL on this PC": ["docs/engines.md", /No screen can pick Snowflake SQL yet/],
     "Where to run a notebook": ["docs/finops/placement-advice.md", /has no screen in the app yet/],
     "Compare with a Fabric Environment item": ["docs/notebooks.md", /a command, with no screen in the app yet/],
@@ -6700,6 +6729,8 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
     "Notebook templates for Silver and Gold": ["docs/notebook-templates.md", /There is no page in the app to pick a template/],
     "Check a bundle on this PC": ["docs/engines.md", /a command, with no screen in the app yet/],
     "Project checks in your CI pipeline": ["docs/ci.md", /a command for your pipeline, with no screen in the app/],
+    "Compare with the workspace": ["docs/ci.md", /an option of the pipeline command, with no screen in the app/],
+    "Comparing a deploy plan from your CI pipeline": ["docs/permissions.md", /runs in your pipeline, with no screen in the app/],
     "Continuous access evaluation": ["docs/permissions.md", /part of sign-in rather than a screen/],
   };
   const idOf = new Map(Object.entries(BY_ID).flatMap(([id, names]) => names.map((n) => [n, id])));
@@ -7066,6 +7097,7 @@ const FABRIC_WRITES = {
   run_notebook_fabric_step: ["fabricstep.js", "fabricStep", null],
   model_bpa_check: ["meta.js", "modelBpa", null],
   model_bpa_share: ["meta.js", "modelBpa", null], // Share with your team on the Preview-only Best practices card
+  model_semantic_share: ["meta.js", "semanticShare", null], // Share with your team on the Preview-only Metrics across models card
   cancel_fabric_run: ["activity.js", "cancelFabricRun", null],
   add_notebook_schedule: ["app.js", "schedules", null, "notebook.js"],
   delete_notebook_schedule: ["app.js", "schedules", null, "notebook.js"],
@@ -7151,6 +7183,7 @@ const FABRIC_WRITES = {
   meta_build_model: ["meta.js", "model", null, 'meta.js: ["model", "Semantic model", "model"]'],
   meta_optimize: ["meta.js", "health", null, 'meta.js: ["health", "Table health", "health"]'],
   wh_monitoring_build: ["whmonitor.js", null, null, "whmonitor.js: previewTag()"],
+  wh_running_stop: ["whmonitor.js", null, null, "whmonitor.js: previewTag()"],
   // Monitor > Fabric > Schedules: shown only with preview features on, its tab tagged Preview
   update_fabric_schedule: ["schedules.js", "schedules", null, 'app.js: ["fabric_schedules", ["Schedules", previewTag()]'],
   set_fabric_schedule_enabled: ["schedules.js", "schedules", null, 'app.js: ["fabric_schedules", ["Schedules", previewTag()]'],
@@ -7172,6 +7205,7 @@ const FABRIC_READS = {
   notebook_from_fabric: "reads a Fabric notebook into a file on this PC", shortcut_export: "a CSV in Downloads",
   xray_pause: "pauses this PC's scan",
   organization_switch: "signs the same account in to another organization (a token there); nothing in Fabric changes",
+  workload_declare_criticality: "writes one line in the table's entity file in the project folder; nothing in Fabric changes",
 };
 // Untested writes still to tag or run live. Taking one out of this list is the goal; adding one needs a reason.
 const NOT_YET = [
@@ -7802,6 +7836,160 @@ test("a pop-out window never answers the main window's close", () => {
   assert.match(academy, /beforeClose\.push\(assessPauseOnClose\)/, "a running exam is paused on close too");
 });
 
+// PB-144 (WR-1101): Databricks runs in Monitor > Runs. The sub-line says how a run started, a
+// connection that can't be read says why while the others still list, and only GET readers are used.
+test("Databricks runs in Monitor > Runs: rows, sub-lines and per-connection notes", () => {
+  const src = fs.readFileSync(path.join(ui, "dbx-monitor.js"), "utf8");
+  const part = src.slice(src.indexOf("// ---------- Databricks runs in Monitor > Runs"));
+  const ctx = { h: (tag, attrs, ...kids) => ({ tag, attrs, kids }) };
+  vm.runInNewContext(`${part}; Object.assign(this, { dbxRunSubline, dbxRunProfile, dbxRunRows, dbxRunNotes, dbxReadFailed, dbxPipelinesFailed, dbxStartedIso });`, ctx);
+  assert.strictEqual(ctx.dbxRunSubline({ kind: "job", trigger: "Periodic" }), "Job run in Databricks · scheduled");
+  assert.strictEqual(ctx.dbxRunSubline({ kind: "job", trigger: "Run_Job_Task" }), "Job run in Databricks · started by a job");
+  assert.strictEqual(ctx.dbxRunSubline({ kind: "job", trigger: "Retry" }), "Job run in Databricks · retried");
+  assert.match(src, /monitorPage\.connectionFocus = true; render\(\)/, "changing the connection asks the redraw to keep focus");
+  assert.match(fs.readFileSync(path.join(ui, "app.js"), "utf8"), /if \(monitorPage\.connectionFocus\) \{ monitorPage\.connectionFocus = false; document\.querySelector\("\.page\.monitor \.dbx-conn-slot select"\)\?\.focus\(\); \}/,
+    "the redraw puts focus back on the Connection menu");
+  assert.strictEqual(ctx.dbxRunSubline({ kind: "pipeline", trigger: "User_Action" }), "Lakeflow pipeline update in Databricks · started by hand");
+  assert.strictEqual(ctx.dbxRunSubline({ kind: "pipeline", trigger: "Full refresh" }), "Lakeflow pipeline update in Databricks · full refresh");
+  assert.strictEqual(ctx.dbxRunSubline({ kind: "job", trigger: "" }), "Job run in Databricks");
+  assert.strictEqual(ctx.dbxRunProfile({ key: "cli:dev" }), "dev");
+  assert.strictEqual(ctx.dbxRunProfile({ key: "profile:p1:c1" }), "");
+
+  const dev = { key: "cli:dev", label: "dev (Databricks CLI)" };
+  const prod = { key: "cli:prod", label: "prod (Databricks CLI)" };
+  const job = { kind: "job", id: "11", name: "nightly_sales", started: Date.UTC(2026, 11, 20, 6), took_s: 840, outcome: "failed",
+    result: "Failed at task gold_kpis", trigger: "Periodic" };
+  const upd = { kind: "pipeline", id: "u2", name: "orders_cdc", started: Date.UTC(2026, 11, 20, 5), took_s: 0, outcome: "other",
+    result: "Cancelled", trigger: "User_Action" };
+  const read = { conns: [dev, prod], results: [{ conn: dev, out: { signed_in: true, jobs: { ok: true }, pipelines: { ok: true }, rows: [job, upd] } },
+    { conn: prod, out: { signed_in: false, error: "expired", rows: [] } }] };
+  const opened = [];
+  const rows = ctx.dbxRunRows(read, (c, r) => opened.push([c.key, r.id]));
+  assert.deepStrictEqual(plain(rows.map((r) => [r.activity, r.status, r.where, r.conn, r.ranOn, r.at, r.reason])), [
+    ["nightly_sales", "failed", "databricks", "cli:dev", "Databricks · dev (Databricks CLI)", "2026-12-20T06:00:00.000Z", "Failed at task gold_kpis"],
+    ["orders_cdc", "skipped", "databricks", "cli:dev", "Databricks · dev (Databricks CLI)", "2026-12-20T05:00:00.000Z", ""]]);
+  assert.strictEqual(rows[1].pill.kids[0], "Cancelled");
+  assert.strictEqual(rows[1].tookText, "", "a pipeline update's time isn't reported");
+  assert.strictEqual(rows[1].open, null, "only job runs have a detail to read");
+  rows[0].open();
+  assert.deepStrictEqual(opened, [["cli:dev", "11"]]);
+
+  // A sign-in that expired always says so; the others' rows still list.
+  assert.deepStrictEqual(plain(ctx.dbxRunNotes(read, "any", "all").map((n) => [n.title, n.text])), [[
+    "Databricks · prod (Databricks CLI): your sign-in has expired.",
+    "Sign in again with the Databricks CLI (databricks auth login --profile prod), then select Refresh. Runs from your other connections are still listed."]]);
+  // Filtered to one connection: only its notes, and an empty list says so.
+  const empty = { conns: [dev], results: [{ conn: dev, out: { signed_in: true, jobs: { ok: true }, pipelines: { ok: true }, rows: [] } }] };
+  assert.deepStrictEqual(plain(ctx.dbxRunNotes(empty, "any", "all")), []);
+  assert.deepStrictEqual(plain(ctx.dbxRunNotes(empty, "databricks", "all").map((n) => n.text)),
+    ["No runs you started on Databricks · dev (Databricks CLI) in the last 24 hours."]);
+  assert.deepStrictEqual(plain(ctx.dbxRunNotes(read, "any", "cli:dev")), []);
+  // A list that couldn't be read names the reason and the next step.
+  const failed = { conns: [dev], results: [{ conn: dev, out: { signed_in: true, error: "Databricks refused: 403", rows: [] } }] };
+  assert.deepStrictEqual(plain(ctx.dbxRunNotes(failed, "any", "all").map((n) => [n.title, n.text])), [["Databricks · dev (Databricks CLI) runs not shown.",
+    "Couldn't read job runs. Databricks refused: 403. Select Refresh to try again. Runs from your other connections are still listed."]]);
+  const partly = { conns: [dev], results: [{ conn: dev, out: { signed_in: true, jobs: { ok: true }, pipelines: { ok: false, error: "403" }, rows: [job] } }] };
+  assert.deepStrictEqual(plain(ctx.dbxRunNotes(partly, "any", "all").map((n) => n.text)), ["Lakeflow pipeline updates aren't shown. 403. Select Refresh to try again."]);
+  assert.strictEqual(ctx.dbxPipelinesFailed("Databricks refused."), "Lakeflow pipeline updates aren't shown. Databricks refused. Select Refresh to try again.");
+  // A connection that isn't a CLI profile has no command to give, so it points at Settings.
+  const other = { key: "profile:p1:c1", label: "Sales (profile)" };
+  assert.deepStrictEqual(plain(ctx.dbxRunNotes({ conns: [other], results: [{ conn: other, out: { signed_in: false, rows: [] } }] }, "any", "all").map((n) => [n.title, n.text])), [[
+    "Databricks · Sales (profile): your sign-in has expired.",
+    "Check this connection in Settings > Connections, then select Refresh. Runs from your other connections are still listed."]]);
+  // No connection: said only while Databricks is asked for.
+  const none = { conns: [], results: [] };
+  assert.deepStrictEqual(plain(ctx.dbxRunNotes(none, "any", "all")), []);
+  assert.deepStrictEqual(plain(ctx.dbxRunNotes(none, "databricks", "all").map((n) => [n.title, n.button])), [["Runs on Databricks aren't listed.", "connections"]]);
+  assert.strictEqual(ctx.dbxRunNotes(none, "databricks", "all")[0].text,
+    "There's no Databricks connection on this PC yet. Add one in Settings > Connections to see its runs here.");
+  assert.strictEqual(ctx.dbxReadFailed(""), "Couldn't read job runs. Select Refresh to try again. Runs from your other connections are still listed.");
+
+  // Read on Monitor's draw only, with the Databricks tab's GET readers; the detail has no repair or rerun.
+  const app = fs.readFileSync(path.join(ui, "app.js"), "utf8");
+  assert.match(app, /previewShown\(\) \? dbxMonitorRuns\(\) : null/);
+  // The read is kept for redraws: only Refresh and opening Monitor again forget it.
+  assert.match(app, /if \(!document\.querySelector\("#view \.page\.monitor"\)\) forgetDbxRuns\(\);/);
+  assert.match(app, /forgetFabricActivities\(\);\n\s+forgetDbxRuns\(\);\n\s+render\(\);/);
+  assert.deepStrictEqual([...app.matchAll(/forgetDbxRuns\(\)/g)].length, 2);
+  // A start time Date can't hold shows no start and sorts last; it never throws.
+  assert.strictEqual(ctx.dbxStartedIso(Date.UTC(2026, 11, 20, 6)), "2026-12-20T06:00:00.000Z");
+  assert.strictEqual(ctx.dbxStartedIso(9e15), "");
+  assert.strictEqual(ctx.dbxStartedIso("not a time"), "");
+  assert.strictEqual(ctx.dbxStartedIso(0), "");
+  const odd = ctx.dbxRunRows({ conns: [dev], results: [{ conn: dev, out: { rows: [{ ...job, started: 9e15 }] } }] }, () => {});
+  assert.strictEqual(odd[0].at, "");
+  assert.match(app, /\.\.\.dbxRunRows\(dbxRuns, dbxRunDialog\)/);
+  assert.doesNotMatch(part, /setInterval|setTimeout/, "no background polling");
+  assert.deepStrictEqual([...part.matchAll(/rpc\("(\w+)"/g)].map((m) => m[1]).sort(), ["databricks_run", "databricks_runs", "engine_connections"]);
+  assert.doesNotMatch(part, /btn\("(Repair|Rerun|Cancel)/);
+});
+
+// S10: a lakehouse's templates only read, name their dialect in the title, and quote names in that dialect.
+test("a lakehouse's SQL templates are read-only Spark SQL and DuckDB, never T-SQL (S10)", () => {
+  const ctx = {};
+  vm.createContext(ctx);
+  vm.runInContext(`${fs.readFileSync(path.join(ui, "sqltemplates.js"), "utf8")}\nObject.assign(this, { SQL_TEMPLATES, SQL_LAKEHOUSE_TEMPLATES, SQL_LAKEHOUSE_TEMPLATE_GROUPS, sqlTemplateFill, sqlTemplateProblem, sqlTemplateParams });`, ctx);
+  const { SQL_TEMPLATES, SQL_LAKEHOUSE_TEMPLATES: lh, SQL_LAKEHOUSE_TEMPLATE_GROUPS: groups, sqlTemplateFill: fill, sqlTemplateProblem: problem } = ctx;
+  assert.strictEqual(lh.length, 10);
+  const label = { spark: "Spark SQL", duckdb: "DuckDB" };
+  for (const t of lh) {
+    assert.ok(label[t.dialect], `${t.id} has a lakehouse dialect`);
+    assert.ok(t.title.endsWith(`(${label[t.dialect]})`) && t.group === label[t.dialect], `${t.id} names its dialect`);
+    assert.match(t.sql, /^(SELECT|WITH)\b/, `${t.id} reads`);
+    assert.doesNotMatch(t.sql, /\b(INSERT|UPDATE|DELETE|MERGE|CREATE|DROP|ALTER|TRUNCATE|COPY|ATTACH|INSTALL|LOAD|SET)\b/i, `${t.id} only reads`);
+    assert.doesNotMatch(fill(t.sql, {}, t.dialect), /[[\]]|\bTOP\b|<\w+\s*,/, `${t.id} has no T-SQL quoting or placeholder left`);
+  }
+  assert.deepStrictEqual([...new Set(lh.map((t) => t.group))], [...groups]);
+  assert.ok(SQL_TEMPLATES.every((t) => !t.dialect), "the warehouse templates are T-SQL");
+  assert.ok(!SQL_TEMPLATES.some((t) => lh.some((x) => x.id === t.id)), "no template is in both lists");
+  const cols = "SELECT [<k, columns, a>] FROM t";
+  assert.strictEqual(fill(cols, { k: "a, b" }), "SELECT [a], [b] FROM t");
+  assert.strictEqual(fill("SELECT `<k, columns, a>`", { k: "a, b" }, "spark"), "SELECT `a`, `b`");
+  assert.strictEqual(fill("SELECT \"<k, columns, a>\"", { k: "a, b" }, "duckdb"), "SELECT \"a\", \"b\"");
+  assert.strictEqual(problem("sysname", "a]b"), "Use a name of up to 128 characters without ] or a line break.");
+  assert.strictEqual(problem("sysname", "a]b", "spark"), "");
+  assert.strictEqual(problem("sysname", "a`b", "spark"), "Use a name of up to 128 characters without ` or a line break.");
+  assert.strictEqual(problem("columns", "a, b\"c", "duckdb"), "List names separated by commas, without \".");
+  assert.strictEqual(fill("FROM `<t, sysname, sales>`", { t: "x` ; DROP TABLE y; --" }, "spark"), "FROM `<t, sysname, sales>`", "a value that breaks out stays a placeholder");
+});
+
+// S36: a lakehouse keeps its query history apart from a warehouse's and from its own SQL analytics endpoint's.
+test("a lakehouse's query history has a key of its own (S36)", () => {
+  const ctx = {};
+  vm.createContext(ctx);
+  const q = fs.readFileSync(path.join(ui, "query.js"), "utf8");
+  const s = fs.readFileSync(path.join(ui, "sqlhistory.js"), "utf8");
+  const plat = fs.readFileSync(path.join(ui, "sqlplatform.js"), "utf8");
+  const local = fs.readFileSync(path.join(ui, "sqllocal.js"), "utf8");
+  vm.runInContext("const SQL_PLATFORMS = { databricks: {}, snowflake: {} };\n" + /function isPlatformRef\(ref\) \{[\s\S]*?\n}\n/.exec(plat)[0] + /function isLocalRef\(ref\) \{[\s\S]*?\n}\n/.exec(local)[0] + /function isWarehouseRef\(ref\) \{[\s\S]*?\n}\n/.exec(q)[0] + /function sqlRefKey\(ref\) \{[\s\S]*?\n}\n/.exec(q)[0] +
+    /const SQL_HISTORY_PREFIX = .*\n/.exec(s)[0] + /const sqlHistoryKey = .*\n/.exec(s)[0] + "\nthis.f = sqlHistoryKey;", ctx);
+  assert.strictEqual(ctx.f({ workspace_id: "ws1", lakehouse_id: "lh1", name: "Sales" }), "fabric-desktop.sqlhistory.lh1");
+  assert.strictEqual(ctx.f({ kind: "endpoint", workspace_id: "ws1", item_id: "lh1", name: "Sales" }), "fabric-desktop.sqlhistory.endpoint.lh1");
+  assert.strictEqual(ctx.f({ kind: "warehouse", workspace_id: "ws1", item_id: "wh1", name: "WH_Gold" }), "fabric-desktop.sqlhistory.warehouse.wh1");
+  assert.strictEqual(ctx.f({ kind: "snowflake", connection: "c1", name: "WH" }), "fabric-desktop.sqlhistory.snowflake.c1");
+  assert.strictEqual(ctx.f({ kind: "local", project: "p1", name: "Sales" }), "fabric-desktop.sqlhistory.local.p1");
+  // Every connection's history is keyed by sqlRefKey, the one key scheme: no page builds its own history key.
+  assert.match(/const sqlHistoryKey = .*\n/.exec(s)[0], /\$\{SQL_HISTORY_PREFIX\}\$\{sqlRefKey\(ref\)\}/);
+  for (const f of fs.readdirSync(ui).filter((n) => n.endsWith(".js"))) {
+    const src = fs.readFileSync(path.join(ui, f), "utf8");
+    assert.doesNotMatch(src, /["'`]fabric-desktop\.sqlhistory\.(?!["'`])/, `${f} builds a history key by hand`);
+  }
+});
+
+// Native menus (native.js): every New-menu command the inventory says KratosForge has (any state but
+// native_missing) has a handler, so the menu never draws a built command as missing; and every handler
+// names a command the inventory has.
+test("every built New-menu command in the native inventory has a handler in native.js", () => {
+  const inv = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", "sidecar", "fabric_desktop", "native_commands.json"), "utf8"));
+  const src = fs.readFileSync(path.join(ui, "native.js"), "utf8");
+  const block = src.match(/const NATIVE_HANDLERS = \{([\s\S]*?)\n\};/)[1];
+  const handlers = [...block.matchAll(/^ {2}"([a-z0-9_.]+)":/gm)].map(([, id]) => id);
+  const built = inv.commands.filter((c) => c.surface === "new_item" && c.kf.state !== "native_missing").map((c) => c.id);
+  assert.deepStrictEqual(built.filter((id) => !handlers.includes(id)), [], "built commands with no handler");
+  const ids = new Set(inv.commands.map((c) => c.id));
+  assert.deepStrictEqual(handlers.filter((id) => !ids.has(id)), [], "handlers for commands the inventory doesn't have");
+});
+
 // WR-1011: a schedule on this PC that didn't run at its latest due time says Missed, and why, in place of its last result.
 test("a PC schedule that missed its due time shows a Missed pill that says why and what to do", () => {
   const s = fs.readFileSync(path.join(ui, "schedules.js"), "utf8");
@@ -7818,4 +8006,16 @@ test("a PC schedule that missed its due time shows a Missed pill that says why a
   assert.match(s, /h\("td", \{\}, s\.missed \? pcMissedPill\(s\.missed\) : scheduleRunPill\(s\.last\), /);
   assert.match(s, /btn\("Run now", "play", async \(\) => \{\n\s+if \(await attempt\(\(\) => rpc\("run_pc_schedule_now"/);  // the button the text names
   assert.match(fs.readFileSync(path.join(ui, "queue.js"), "utf8"), /missed: \["warn", "Missed"\]/);
+});
+
+// WR-1169: the notebook's publish button puts a notebook item in a Fabric workspace, so it says that.
+// "Publish to OneLake" read as writing files or tables to the lakehouse; the label is "Publish to Fabric".
+test("the notebook's publish action is named for the Fabric workspace it publishes to (WR-1169)", () => {
+  for (const f of ["notebook.js", "nbnext.js", "notebook-comments.js", "app.js"]) {
+    assert.doesNotMatch(fs.readFileSync(path.join(ui, f), "utf8"), /Publish to OneLake/, f);
+  }
+  assert.match(fs.readFileSync(path.join(ui, "notebook.js"), "utf8"), /btn\("Publish to Fabric", "publish", publishNotebook/);
+  const docs = fs.readFileSync(path.join(__dirname, "..", "..", "docs", "notebooks.md"), "utf8");
+  assert.match(docs, /^## Publish to Fabric$/m);
+  assert.doesNotMatch(docs, /Publish to OneLake/);
 });

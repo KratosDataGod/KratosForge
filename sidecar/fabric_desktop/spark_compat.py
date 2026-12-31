@@ -2348,7 +2348,7 @@ def _same(self: DataFrame, *_args: Any, **_kwargs: Any) -> DataFrame:
 
 class PivotedData:
     """``df.groupBy(...).pivot(column, values)`` then an aggregate: one column per value, each the
-    aggregate over that value's rows (``sum(x) FILTER (WHERE column = value)``)."""
+    aggregate over that value's rows (``sum(x) FILTER (WHERE column = value)``), NULL for a value with no rows."""
 
     def __init__(self, grouped: GroupedData, column: str, values: list[Any] | None):
         self._grouped, self._column, self._values = grouped, column, values
@@ -2360,12 +2360,19 @@ class PivotedData:
         values = self._values
         if values is None:  # Spark finds them, sorted
             values = sorted(r[0] for r in df.select(self._column).distinct().collect() if r[0] is not None)
+        # A value with no rows gives NULL, count too, as Spark pivots the grouped results when every aggregate
+        # gives an atomic value; beside one that gives an array (collect_list), it counts with IF(...), so 0 stays.
+        empty_null = not any(re.search(r"\b(collect_list|collect_set|array_agg|list)\s*\(", str(e.expr), re.I)
+                             for e in exprs)
         cols = []
         for v in values:
+            where = f"FILTER (WHERE {_col_sql(self._column)} = {exp.convert(v).sql('duckdb')})"
             for e in exprs:
                 name = str(v) if len(exprs) == 1 else f"{v}_{e.expr.get_name()}"
-                cols.append(_sql(f"{e.expr} FILTER (WHERE {_col_sql(self._column)} = "
-                                 f"{exp.convert(v).sql('duckdb')})").alias(name))
+                cell = f"{e.expr} {where}"
+                if empty_null:
+                    cell = f"CASE WHEN count(*) {where} = 0 THEN NULL ELSE {cell} END"
+                cols.append(_sql(cell).alias(name))
         return self._grouped.agg(*cols) if self._grouped._grouping._cols else _agg(df, *cols)
 
     def _simple(self, fn: str, *cols: str) -> DataFrame:
@@ -2941,6 +2948,8 @@ def install() -> None:
     for name, fn in spark_functions_more.functions().items():  # PySpark's functions DuckDB's API lacks (WR-1051)
         if not hasattr(F, name) and name not in FUNCTIONS:
             setattr(F, name, fn)
+    for name, fn in spark_functions_more.higher_order(F.array_sort).items():  # over a Python lambda (WR-1053)
+        setattr(F, name, fn)
     for name, fn in FUNCTIONS.items():
         if name in ("count", "substring", "concat", "initcap", "first", "last", "slice", "add_months",
                     "months_between", "element_at", "to_date", "to_timestamp", "ln", "log2", "pow", "factorial",

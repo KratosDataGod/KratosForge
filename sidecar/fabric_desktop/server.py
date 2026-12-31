@@ -25,7 +25,7 @@ from . import app_control, audit, disk_full, file_locks, net_trust, rpc_params, 
 from .redact import secrets
 from .service import Service, data_dir
 
-METHODS = {"environment", "pending_writes_left", "readiness_check", "readiness_write_test", "sign_in", "sign_out", "app_settings", "save_app_settings", "skins_list", "parity_matrix", "list_workspaces", "list_capacities", "list_lakehouses", "create_lakehouse",
+METHODS = {"environment", "pending_writes_left", "readiness_check", "readiness_write_test", "sign_in", "sign_out", "app_settings", "save_app_settings", "skins_list", "native_commands_list", "parity_matrix", "list_workspaces", "list_capacities", "list_lakehouses", "create_lakehouse",
            "catalog", "catalog_tables", "endorsements", "set_favorite", "list_items", "workspace_marks", "set_workspace_mark", "item_pins", "set_item_pin",
            "notebook_details", "notebook_batch_start", "notebook_batch", "notebook_batch_stop", "notebook_batch_fabric",
            "list_tables", "list_files", "history",
@@ -53,7 +53,7 @@ METHODS = {"environment", "pending_writes_left", "readiness_check", "readiness_w
            "meta_create_designation_workspace", "meta_keys_to_platform", "meta_keys_to_lakehouse",
            "meta_project", "meta_init", "meta_open", "meta_set_environment", "meta_create_workspace", "meta_entity", "meta_save_entity",
            "meta_new_entity", "meta_delete_entity", "meta_set_layers", "meta_set_delta_features", "meta_run", "meta_preflight", "meta_runs", "meta_runs_all", "meta_run_detail",
-           "meta_promote_check", "meta_promote", "meta_last_release", "meta_releases", "meta_rollback_preview", "meta_rollback", "meta_lineage", "meta_impact", "meta_edit_impact", "meta_openlineage_preview", "meta_openlineage_export", "meta_allow_lineage_host", "meta_keys", "meta_set_keys_workspace",
+           "meta_promote_check", "meta_promote", "meta_last_release", "meta_releases", "meta_rollback_preview", "meta_rollback", "meta_lineage", "meta_impact", "meta_edit_impact", "meta_rename_preview", "meta_rename_apply", "meta_openlineage_preview", "meta_openlineage_export", "meta_allow_lineage_host", "meta_keys", "meta_set_keys_workspace",
            "meta_new_key_table", "meta_delete_key_table", "meta_key_lookup", "meta_save_source_system",
            "meta_delete_source_system", "meta_source_read", "meta_sources_move", "meta_keys_sync", "meta_key_notebook",
            "run_notebook_in_fabric", "notebook_fabric_step_check", "notebook_vorder_cell", "run_notebook_fabric_step", "notebook_fabric_step_result", "fabric_runs", "cancel_fabric_run", "notebook_schedules", "add_notebook_schedule",
@@ -81,7 +81,8 @@ METHODS = {"environment", "pending_writes_left", "readiness_check", "readiness_w
            "xray_adopt_plan", "xray_adopt",
            "preview_table", "preview_file", "preview_notebook",
            "side_by_side_start", "side_by_side_status", "side_by_side_list", "side_by_side_cancel", "benchmark_notebooks",
-           "workloads_list", "workload_detail", "workload_assign", "workload_link", "workload_unlink",
+           "placement_advice",
+           "workloads_list", "workload_detail", "workload_assign", "workload_declare_criticality", "workload_link", "workload_unlink",
            "workload_preflight", "workload_act", "workload_capacity_use",
            "agents_list", "queue_list", "run_as_list", "incidents_list", "incidents_summary", "incidents_watch", "incidents_evaluate", "incident_acknowledge", "incident_assign", "incident_note",
            "incident_resolve",
@@ -265,6 +266,10 @@ METHODS |= NOTEBOOK_FILES_METHODS
 from .sql_templates_service import METHODS as SQL_TEMPLATE_METHODS  # noqa: E402
 
 METHODS |= SQL_TEMPLATE_METHODS
+# Forge Blocks: the notebook's Blocks panel and the Library page (forge_blocks_service.py).
+from .forge_blocks_service import METHODS as FORGE_BLOCKS_METHODS  # noqa: E402
+
+METHODS |= FORGE_BLOCKS_METHODS
 from .sql_queries_service import METHODS as SQL_QUERY_METHODS  # noqa: E402
 
 METHODS |= SQL_QUERY_METHODS
@@ -276,6 +281,10 @@ METHODS |= WH_PROJECT_METHODS
 from .warehouse_monitoring_service import METHODS as WH_MONITORING_METHODS  # noqa: E402
 
 METHODS |= WH_MONITORING_METHODS
+# Running now on a warehouse, and Stop for a session (warehouse_running_service.py).
+from .warehouse_running_service import METHODS as WH_RUNNING_METHODS  # noqa: E402
+
+METHODS |= WH_RUNNING_METHODS
 # Open in SSMS: a warehouse's server and database (warehouse_ssms_service.py).
 from .warehouse_ssms_service import METHODS as WH_SSMS_METHODS  # noqa: E402
 

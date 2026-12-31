@@ -139,7 +139,10 @@ def read_only_statements(code: str) -> list[str]:
         if isinstance(tree, exp.Select) and tree.args.get("into"):
             name = "SELECT ... INTO"
         elif isinstance(tree, exp.Query) and tree.args.get("locks"):
-            name = "SELECT ... FOR UPDATE"
+            # A row lock reads too, so it isn't called a change: it's refused because it locks what it reads.
+            lock = "FOR UPDATE" if any(x.args.get("update") for x in tree.args["locks"]) else "FOR SHARE"
+            raise Unsupported(f"SELECT ... {lock} locks the rows it reads, so it isn't a plain read. This engine "
+                              f"runs only statements that just read for now ({READ_ONLY}). Run it in Snowflake.")
         elif not query:
             name = str(tree.this).upper() if isinstance(tree, exp.Command) else _first_word(text)
             if name in ("WITH", "This statement"):
@@ -245,6 +248,7 @@ class SnowflakeSqlSession:
         self._cancelled = False
         self._closed = False
         client.stopped = lambda: self._cancelled
+        self.last_statement = ""  # the query id of the cell's last statement (the SQL page's Profile tab)
 
     @property
     def closed(self) -> bool:
@@ -319,6 +323,7 @@ class SnowflakeSqlSession:
                 if self._cancelled:
                     raise SnowflakeError("Cancelled.")
                 answer = self._run(statement)
+                self.last_statement = str(answer.get("statementHandle") or "")
             meta = answer.get("resultSetMetaData") or {}
             row_type = [c for c in meta.get("rowType") or [] if isinstance(c, dict)]
             rows = self._rows(answer, request.result_rows if whole else request.preview_rows, whole) \

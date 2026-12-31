@@ -15,8 +15,8 @@ from fabric_desktop.notebook import Kernel
 def lake(tmp_path, monkeypatch):
     root = tmp_path / "Tables"
     monkeypatch.setattr(onelake.TableRef, "uri", property(lambda self: (root / self.schema / self.table).as_posix()))
-    monkeypatch.setattr(publish_mod, "storage_options", lambda token: {})
-    monkeypatch.setattr(lakehouse, "storage_options", lambda token: {})
+    monkeypatch.setattr(publish_mod, "storage_options", lambda token, *_a, **_k: {})
+    monkeypatch.setattr(lakehouse, "storage_options", lambda token, *_a, **_k: {})
     lakehouse.attach(lakehouse.Attached("ws1", "lh1", "Sales", lambda: "tok", tmp_path))
     path = str(root / "dbo" / "orders")
     write_deltalake(path, pa.table({"id": [1, 2, 3], "v": ["a", "b", "c"]}),

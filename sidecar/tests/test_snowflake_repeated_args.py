@@ -11,6 +11,7 @@ import duckdb
 import pytest
 
 from fabric_desktop import snowflake_sql as sf, snowflake_udf
+from tests.cpu_time import gc_paused
 
 _FORMS = [
     "SPLIT({}, ',')[0]::VARCHAR",
@@ -51,10 +52,11 @@ def test_the_time_to_rewrite_grows_linearly_with_nesting(form: str) -> None:
     # level took 2 to the 12th times as long. The 0.1 s added covers a loaded runner's noise.
     def took(depth: int) -> float:
         code = _nested(form, depth)
-        start = time.thread_time()
-        for _ in range(8):
-            sf.translate(code)
-        return time.thread_time() - start
+        with gc_paused():
+            start = time.thread_time()
+            for _ in range(8):
+                sf.translate(code)
+            return time.thread_time() - start
     four, sixteen = min(took(4) for _ in range(2)), min(took(16) for _ in range(2))
     assert sixteen < 8 * four + 0.1
 

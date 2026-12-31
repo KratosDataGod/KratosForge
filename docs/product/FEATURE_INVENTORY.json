@@ -1,8 +1,8 @@
 {
   "schema_version": "1.0",
   "assessed": {
-    "commit": "5f1caa06e78ee8f1f1d0aefc5d071a54315a6ed8",
-    "date": "2026-12-21",
+    "commit": "786b7fbaad257640192e2abc14ce788a671492e7",
+    "date": "2026-12-30",
     "method": [
       "Read the source of sidecar/fabric_desktop, app/ui, app/src-tauri and .github/workflows",
       "Ran the sidecar test suite (pytest) on Linux, Python 3.13",
@@ -126,7 +126,9 @@
       "Product check 2026-12-20 11:42 at c3804c5af4b1e06e430b46fe63cf3b1912b62e13: 24 PRs merged after 8d77c92e; 3 were product data, docs audit, operations or plan PRs and the other 21 were linked by title; other rows were not re-read.",
       "Product check 2026-12-20 23:42 at f1ad9e11a4b701341323ab5a0de5d8d0fb7dead1: 11 PRs merged after c3804c5a; 1 was a product data, docs audit, operations or plan PR and the other 10 were linked by title; other rows were not re-read.",
       "Product check 2026-12-21 11:42 at 9df5898bc5bc6749ff6d6e66e6c1fa7fc54aa32c: 2 PRs merged after f1ad9e11; 0 were product data, docs audit, operations or plan PRs and the other 2 were linked by title; other rows were not re-read.",
-      "Product check 2026-12-21 23:42 at 5f1caa06e78ee8f1f1d0aefc5d071a54315a6ed8: 15 PRs merged after 9df5898b; 0 were product data, docs audit, operations or plan PRs and the other 15 were linked by title; other rows were not re-read."
+      "Product check 2026-12-21 23:42 at 5f1caa06e78ee8f1f1d0aefc5d071a54315a6ed8: 15 PRs merged after 9df5898b; 0 were product data, docs audit, operations or plan PRs and the other 15 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-28 23:42 at 2cd675872753e423beebb72dd621d13914bcde4c: 46 PRs merged after 5f1caa06; 1 was a product data, docs audit, operations or plan PR and the other 45 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-30 23:42 at 786b7fbaad257640192e2abc14ce788a671492e7: 45 PRs merged after 2cd67587; 5 were product data, docs audit, operations or plan PRs and the other 40 were linked by title; other rows were not re-read."
     ],
     "test_run": "At b7b04cc: sidecar 656 passed, 2 skipped; UI 23 passed. At 9715e28: sidecar 1405 passed, 2 skipped (428 s); UI 51 passed; browser tests not run (Playwright not installed); Rust not run (build fails on Linux, and CI has no cargo test). At be3e45b: sidecar 3926 passed, 74 skipped (1,066 s, Linux, Python 3.13); UI 285 browser tests passed (Playwright, Chromium); ui.test.cjs passed At 524e6a3: CI run 2235 on main passed every job (engine pytest, ui.test.cjs, browser tests in headless Chromium, cargo test); here, ui.test.cjs passed 284 of 284 (Linux, Node 22). At bb084c6 (2026-10-26): CI on main runs the merged PRs' tests; not re-run here."
   },
@@ -850,7 +852,8 @@
         3776,
         3789,
         3798,
-        3815
+        3815,
+        4070
       ],
       "workstream": "Enterprise readiness (FD-139)",
       "next_action": "Fix the automated audit's findings (#905), then run the Narrator and keyboard pass on Windows (PB-063 part 2).",
@@ -1250,7 +1253,8 @@
         111,
         1082,
         1410,
-        2417
+        2417,
+        4100
       ],
       "issues": [
         96
@@ -1612,6 +1616,11 @@
           "kind": "report",
           "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
           "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Table preview, also through a shortcut"
+        },
+        {
+          "kind": "report",
+          "ref": "verify-next20 run 942b1e3d00 on kf_tenant_test",
+          "note": "automated steps passed live, nothing left behind; by-hand checks open (Critic 12-28)"
         }
       ],
       "source": [
@@ -1895,6 +1904,11 @@
           "kind": "report",
           "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
           "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Daily schedule made, listed and deleted"
+        },
+        {
+          "kind": "report",
+          "ref": "verify-next20 run 942b1e3d00 on kf_tenant_test",
+          "note": "automated steps passed live, nothing left behind; by-hand checks open (Critic 12-28)"
         }
       ],
       "source": [
@@ -2027,6 +2041,11 @@
           "kind": "report",
           "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
           "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Pipelines, copy jobs and dataflows listed; definitions and runs read"
+        },
+        {
+          "kind": "report",
+          "ref": "verify-next20 run 942b1e3d00 on kf_tenant_test",
+          "note": "automated steps passed live, nothing left behind; by-hand checks open (Critic 12-28)"
         }
       ],
       "source": [
@@ -2458,6 +2477,11 @@
           "kind": "report",
           "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
           "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Shortcut made, listed with health, read through and deleted"
+        },
+        {
+          "kind": "report",
+          "ref": "verify-next20 run 942b1e3d00 on kf_tenant_test",
+          "note": "automated steps passed live, nothing left behind; by-hand checks open (Critic 12-28)"
         }
       ],
       "source": [
@@ -2524,6 +2548,11 @@
           "kind": "report",
           "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
           "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Who can read a table explained; a schema-level role saved and deleted; schema-less paths handled (#3782)"
+        },
+        {
+          "kind": "report",
+          "ref": "verify-next20 run 942b1e3d00 on kf_tenant_test",
+          "note": "automated steps passed live, nothing left behind; by-hand checks open (Critic 12-28); role write not run"
         }
       ],
       "source": [
@@ -2793,6 +2822,11 @@
           "kind": "report",
           "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
           "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Two notebooks in separate processes"
+        },
+        {
+          "kind": "report",
+          "ref": "verify-next20 run 98d76a7b69 on kf_tenant_test",
+          "note": "automated steps passed live, nothing left behind; by-hand check open (Critic 12-28)"
         }
       ],
       "source": [
@@ -3204,7 +3238,16 @@
         4060,
         4067,
         4077,
-        4086
+        4081,
+        4084,
+        4086,
+        4101,
+        4109,
+        4119,
+        4132,
+        4153,
+        4177,
+        4186
       ]
     },
     {
@@ -3913,7 +3956,9 @@
         4057,
         4066,
         4074,
-        4075
+        4075,
+        4116,
+        4155
       ],
       "workstream": "SQL development sprint",
       "next_action": "SQL editor rows are tracked by the warehouse program now (WH-08 Messages and Chart merged).",
@@ -4306,7 +4351,9 @@
         822,
         829,
         1457,
-        3728
+        3728,
+        4110,
+        4113
       ],
       "workstream": "Prove (FD-112)",
       "next_action": "Chris's SF1 local run is 65 s vs 101 s before (1.9x); keep the benchmark and retire correctness checks into Prove (PB-076).",
@@ -4455,6 +4502,11 @@
           "kind": "report",
           "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
           "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): A quarantined row replayed and merged on Test"
+        },
+        {
+          "kind": "report",
+          "ref": "verify-ga-writes run 6f4668d992 on kf_tenant_test",
+          "note": "automated steps passed live on dd9770e5b; by-hand check open (Critic 12-29)"
         }
       ],
       "source": [
@@ -4803,6 +4855,11 @@
           "kind": "report",
           "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
           "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Promote Dev to Test with the typed confirm; promote_check clean (#3773)"
+        },
+        {
+          "kind": "report",
+          "ref": "verify-ga-writes run bc3a35abe9 on kf_tenant_test",
+          "note": "automated steps passed live on dd9770e5b; by-hand check open (Critic 12-29)"
         }
       ],
       "source": [
@@ -4856,6 +4913,11 @@
           "kind": "report",
           "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
           "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Release record with a verified receipt hash"
+        },
+        {
+          "kind": "report",
+          "ref": "verify-ga-writes run bc3a35abe9 on kf_tenant_test",
+          "note": "automated steps passed live on dd9770e5b; by-hand check open (Critic 12-29)"
         }
       ],
       "source": [
@@ -4909,6 +4971,11 @@
           "kind": "report",
           "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
           "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Restore of a table version in OneLake"
+        },
+        {
+          "kind": "report",
+          "ref": "verify-ga-writes run 6f4668d992 on kf_tenant_test",
+          "note": "automated steps passed live on dd9770e5b; by-hand check open (Critic 12-29)"
         }
       ],
       "source": [
@@ -5266,6 +5333,7 @@
         4028,
         4029,
         4071,
+        4072,
         4088
       ],
       "workstream": "Staged roadmap (FD-128)",
@@ -5300,6 +5368,11 @@
           "kind": "report",
           "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
           "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Read-only scan of every visible workspace; nothing changed"
+        },
+        {
+          "kind": "report",
+          "ref": "verify-ga-writes run 6f4668d992 on kf_tenant_test",
+          "note": "automated steps passed live on dd9770e5b; by-hand check open (Critic 12-29); dry run only; vacuum job not run"
         }
       ],
       "source": [
@@ -6616,7 +6689,11 @@
         986,
         1478,
         1522,
-        1698
+        1698,
+        4082,
+        4103,
+        4114,
+        4118
       ],
       "workstream": "Workloads",
       "next_action": "Shared ownership (stage 2B); an 'on agents' view.",
@@ -6728,8 +6805,10 @@
         3353,
         3374,
         3461,
+        4052,
         4064,
-        4069
+        4069,
+        4115
       ],
       "workstream": "Workloads (FD-123)",
       "next_action": "Simplified incident management (PB-105) builds on these incidents; implementation review of PRs #125 and #127",
@@ -7805,6 +7884,11 @@
           "kind": "report",
           "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
           "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Capacity of each environment"
+        },
+        {
+          "kind": "report",
+          "ref": "verify-next20 run 942b1e3d00 on kf_tenant_test",
+          "note": "automated steps passed live, nothing left behind; by-hand checks open (Critic 12-28)"
         }
       ],
       "source": [
@@ -7995,6 +8079,11 @@
           "kind": "report",
           "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
           "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Export as .ipynb, Fabric and Databricks source; import back"
+        },
+        {
+          "kind": "report",
+          "ref": "verify-next20 run 942b1e3d00 on kf_tenant_test",
+          "note": "automated steps passed live, nothing left behind; by-hand checks open (Critic 12-28)"
         }
       ],
       "source": [
@@ -8244,6 +8333,11 @@
           "kind": "report",
           "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
           "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Fabric notebook opened, copied, deleted and restored"
+        },
+        {
+          "kind": "report",
+          "ref": "verify-next20 run 942b1e3d00 on kf_tenant_test",
+          "note": "automated steps passed live, nothing left behind; by-hand checks open (Critic 12-28)"
         }
       ],
       "source": [
@@ -8472,6 +8566,11 @@
           "kind": "report",
           "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
           "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Environment with a PyPI package attached"
+        },
+        {
+          "kind": "report",
+          "ref": "verify-next20 run 942b1e3d00 on kf_tenant_test",
+          "note": "automated steps passed live, nothing left behind; by-hand checks open (Critic 12-28); env-drift (FAB-09) not run"
         }
       ],
       "source": [
@@ -8531,6 +8630,11 @@
           "kind": "report",
           "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
           "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Sessions of two notebooks"
+        },
+        {
+          "kind": "report",
+          "ref": "verify-next20 run 942b1e3d00 on kf_tenant_test",
+          "note": "automated steps passed live, nothing left behind; by-hand checks open (Critic 12-28)"
         }
       ],
       "source": [
@@ -8645,6 +8749,11 @@
           "kind": "report",
           "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
           "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Validate names the reads and writes"
+        },
+        {
+          "kind": "report",
+          "ref": "verify-next20 run 942b1e3d00 on kf_tenant_test",
+          "note": "automated steps passed live, nothing left behind; by-hand checks open (Critic 12-28)"
         }
       ],
       "source": [
@@ -8894,6 +9003,11 @@
           "kind": "report",
           "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
           "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Local pipeline read OneLake with no Fabric job"
+        },
+        {
+          "kind": "report",
+          "ref": "verify-next20 run 942b1e3d00 on kf_tenant_test",
+          "note": "automated steps passed live, nothing left behind; by-hand checks open (Critic 12-28)"
         }
       ],
       "source": [
@@ -9039,6 +9153,11 @@
           "kind": "report",
           "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
           "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Risk check with evidence before a Fabric run"
+        },
+        {
+          "kind": "report",
+          "ref": "verify-next20 run 942b1e3d00 on kf_tenant_test",
+          "note": "automated steps passed live, nothing left behind; by-hand checks open (Critic 12-28)"
         }
       ],
       "source": [
@@ -9814,7 +9933,20 @@
         4061,
         4079,
         4085,
-        4089
+        4089,
+        4098,
+        4127,
+        4131,
+        4136,
+        4138,
+        4151,
+        4158,
+        4159,
+        4165,
+        4168,
+        4169,
+        4184,
+        4192
       ],
       "workstream": "Fabric and Databricks unified development",
       "next_action": "Screens after a mockup; never install databricks-connect into the engine (ADR-004).",
@@ -9995,7 +10127,9 @@
         3441,
         3442,
         3632,
-        3682
+        3682,
+        4091,
+        4150
       ],
       "workstream": "TMDL and OSI semantic model conversion",
       "limitations": [
@@ -10078,7 +10212,9 @@
         3210,
         3218,
         3257,
-        3409
+        3409,
+        4094,
+        4194
       ],
       "workstream": "Enterprise governance foundation; Best Practice Analyzer (checkers)",
       "limitations": [
@@ -10445,7 +10581,12 @@
         3804,
         3805,
         3822,
-        3830
+        3828,
+        3829,
+        3830,
+        3847,
+        3866,
+        4036
       ],
       "backlog": [
         "PB-119",
@@ -10605,9 +10746,18 @@
       "next_action": "The DP-600 Academy program extends it; Fabric-verified checks (ACD-014) and a Kusto emulator need Chris's go.",
       "prs": [
         3700,
+        3837,
         3841,
+        3844,
+        3888,
+        3889,
+        3898,
+        3943,
+        4004,
         4010,
-        4022
+        4022,
+        4145,
+        4211
       ]
     },
     {

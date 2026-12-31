@@ -11,6 +11,7 @@ import duckdb
 import pytest
 
 from fabric_desktop import snowflake_sql as sf, snowflake_udf
+from tests.cpu_time import gc_paused
 
 
 @pytest.fixture
@@ -75,6 +76,7 @@ def test_nested_initcap_grows_linearly(con) -> None:
     step = sizes[2] - sizes[1]
     assert sizes[4] - sizes[2] <= 2 * step + 32 and sizes[8] - sizes[4] <= 4 * step + 64
     assert _one(con, nested(3)) == ("Hello World",)
-    start = time.thread_time()
-    sf.translate(nested(32))
-    assert time.thread_time() - start < 5
+    with gc_paused():
+        start = time.thread_time()
+        sf.translate(nested(32))
+        assert time.thread_time() - start < 5

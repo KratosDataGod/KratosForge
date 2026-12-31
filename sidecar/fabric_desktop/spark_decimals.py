@@ -150,6 +150,26 @@ def _literal_type(node: exp.Literal) -> tuple[int, int] | None:
     return max(digits, len(fraction)), len(fraction)
 
 
+def _suffixed_literal(node: exp.Expr) -> tuple[str, int] | None:
+    """A whole number written with Spark's L, S or Y suffix (7L): a literal still, which Spark sizes by its digits
+    beside a decimal (DecimalType.fromLiteral), so 7L is decimal(1, 0), not a bigint's decimal(20, 0) (WR-1302).
+    sqlglot reads 7L as TRY_CAST(7 AS BIGINT) with no other argument; a cast the query writes carries them all."""
+    if (isinstance(node, exp.TryCast) and set(node.args) <= {"this", "to", "requires_string"}
+            and node.to.this in _INTEGERS):
+        number = node.this.this if isinstance(node.this, exp.Neg) else node.this  # -7L, folded to TRY_CAST(-7 ...)
+        if not isinstance(number, exp.Literal) or number.is_string:
+            return None
+        found = _literal_type(number)
+        if found is not None and not found[1]:
+            return ("int", found[0])
+    return None
+
+
+def _suffix_type(node: exp.Expr) -> int | None:
+    """The _INTEGERS precision of the type a suffixed literal names (20 for 7L), or None for any other node."""
+    return _INTEGERS[node.to.this] if _suffixed_literal(node) is not None else None  # type: ignore[attr-defined]
+
+
 def _decimal(node: exp.Expr, typed: dict[int, tuple[int, int] | tuple[str, int]], annotated: dict[int, exp.Expr]
              ) -> tuple[int, int] | tuple[str, int] | None:
     """Spark's (precision, scale) for ``node`` as a decimal operand, "int" for a whole-number column,
@@ -177,6 +197,8 @@ def _decimal(node: exp.Expr, typed: dict[int, tuple[int, int] | tuple[str, int]]
         return found if found[1] else ("int", found[0])
     if isinstance(node, exp.Neg):
         return _decimal(node.this, typed, annotated)
+    if (suffixed := _suffixed_literal(node)) is not None:
+        return suffixed
     copy = annotated.get(id(node))
     kind = copy.type if copy is not None else None
     if not isinstance(kind, exp.DataType):
@@ -384,7 +406,12 @@ def spark_decimal_types(statement: exp.Expr, conn: Any, ansi: bool = False) -> e
     as it was. median, percentile and percentile_cont of an interval are Spark's here too (WR-178), as this is
     where each Spark SQL statement is typed against its connection."""
     from .spark_aggregates import interval_quantiles
+    from .spark_builtins_sql import INTERVAL_TYPEOF, WINDOW_STRUCT, interval_typeof_names, window_time_types
     statement = interval_quantiles(statement, conn)
+    if any(n.meta.get(INTERVAL_TYPEOF) for n in statement.walk()):  # typeof(dt - dt): interval day (WR-1365)
+        statement = interval_typeof_names(statement, _schema(conn))  # type: ignore[arg-type]  # as window_time_types
+    if any(n.meta.get(WINDOW_STRUCT) for n in statement.find_all(exp.Struct)):
+        statement = window_time_types(statement, _schema(conn))  # type: ignore[arg-type]  # Expr is Expression here
     targets = _targets(statement)
     if not targets or _too_nested(targets):
         return statement
@@ -625,6 +652,14 @@ def _retype(statement: exp.Expr, targets: list[Any], schema: MappingSchema, ansi
     root = statement
     # Innermost first, so an operand that is itself rewritten has its Spark type.
     for node in reversed(targets):
+        if isinstance(node, exp.Sub) and _date_difference(node, annotated):
+            days = _with_args("TO_DAYS(CAST(fj_arg0 AS INTEGER))", [exp.paren(node.copy())])
+            days.meta[DAY_INTERVAL] = True
+            if node is root:
+                root = days
+            else:
+                node.replace(days)
+            continue
         if isinstance(node, (exp.Add, exp.Sub)) and _date_sum(node, annotated):
             day = exp.cast(exp.paren(node.copy()), exp.DataType.Type.DATE)
             if node is root:
@@ -657,6 +692,46 @@ def _retype(statement: exp.Expr, targets: list[Any], schema: MappingSchema, ansi
     return root
 
 
+DAY_INTERVAL = "kf_day_interval"
+
+
+def _is_date(node: exp.Expr, annotated: dict[int, exp.Expr]) -> bool:
+    from .sql import _known_date
+    if _known_date(node):  # type: ignore[arg-type]  # sql's helper is typed for Expression, the same nodes
+        return True
+    while isinstance(node, exp.Paren):
+        node = node.this
+    copy = annotated.get(id(node))
+    return copy is not None and copy.is_type(exp.DataType.Type.DATE)
+
+
+def _spark_cast_operand(node: exp.Expr) -> bool:
+    """Whether ``node`` is what one of sql.py's Spark casts reads: LIST_TRANSFORM([node], LAMBDA "=cast": ...),
+    with the engine's own lambda name: kf_cast as it is built, "=cast" once written out (one a query can't write)."""
+    array = node.parent
+    call = array.parent if isinstance(array, exp.Array) else None
+    lam = call.args.get("expression") if isinstance(call, exp.Transform) and call.this is array else None
+    return (isinstance(lam, exp.Lambda) and isinstance(array, exp.Array) and len(array.expressions) == 1
+            and any(i.name.startswith(("=", "kf_")) for i in lam.expressions))
+
+
+def _date_difference(node: exp.Sub, annotated: dict[int, exp.Expr]) -> bool:
+    """A date minus a date, which is an interval of days in Spark (INTERVAL '30' DAY) and a BIGINT count of days
+    in DuckDB (WR-1303). A cast of the difference to a number or to text keeps DuckDB's count: Spark's cast of an
+    interval of days to a whole number is that count, and sql._time_difference_text writes the text."""
+    from .sql import DAYS_AS_TEXT
+    if node.meta.get(DAYS_AS_TEXT):
+        return False
+    parent = node.parent
+    while isinstance(parent, exp.Paren):
+        parent = parent.parent
+    if isinstance(parent, (exp.Cast, exp.TryCast)) and not parent.to.is_type(exp.DataType.Type.INTERVAL):
+        return False
+    if _spark_cast_operand(node):
+        return False
+    return _is_date(node.this, annotated) and _is_date(node.expression, annotated)
+
+
 def _date_sum(node: exp.Add | exp.Sub, annotated: dict[int, exp.Expr]) -> bool:
     """A DATE column plus or minus an interval of years, months, weeks or days, which is a date in Spark
     and a timestamp in DuckDB (sql._date_plus_days gives a date written as one, DATE'...', its type)."""
@@ -665,7 +740,7 @@ def _date_sum(node: exp.Add | exp.Sub, annotated: dict[int, exp.Expr]) -> bool:
         return False
     pairs = [(node.this, node.expression)] + ([(node.expression, node.this)] if isinstance(node, exp.Add) else [])
     for value, interval in pairs:
-        if not _whole_days(interval):
+        if not _whole_days(interval) and not interval.unnest().meta.get(DAY_INTERVAL):
             continue
         if _known_date(value):  # DATE'...', or a sum given its date type just before this one
             return True
@@ -827,6 +902,8 @@ def _whole_rank(node: exp.Expr, found: tuple[int, int] | tuple[str, int]) -> int
     literal INT when it fits in 32 bits and BIGINT when it fits in 64 (a larger one is a decimal)."""
     while isinstance(node, exp.Paren):
         node = node.this
+    if (typed_as := _suffix_type(node)) is not None:
+        return typed_as  # 7L is a BIGINT beside a whole number, however few its digits (WR-1302)
     sign = 1
     if isinstance(node, exp.Neg) and isinstance(node.this, exp.Literal):
         node, sign = node.this, -1
@@ -1029,6 +1106,8 @@ def _implicit_decimal(node: exp.Expr, typed: dict[int, tuple[int, int] | tuple[s
     while isinstance(bare, (exp.Paren, exp.Neg)):
         bare = bare.this
     found = _decimal(node, typed, annotated)
+    if (typed_as := _suffix_type(bare)) is not None:
+        return _FOR_TYPE.get(typed_as)
     if isinstance(bare, exp.Literal) and found is not None and found[0] == "int":
         value = int(bare.this)  # a whole-number literal is an INT, or a BIGINT past an INT; longer, a decimal
         return (10, 0) if value < 2 ** 31 else (20, 0) if value < 2 ** 63 else (found[1], 0)

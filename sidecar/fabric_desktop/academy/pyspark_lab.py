@@ -472,11 +472,18 @@ def reference(pack_id: str, exercise_id: str, root: Path = registry.ROOT) -> dic
 
 def self_test(pack_id: str, exercise_id: str, root: Path = registry.ROOT) -> dict[str, Any]:
     """The reference solution must pass and every planted wrong answer must fail."""
+    ref = reference(pack_id, exercise_id, root)
+    return {"solution": self_test_one(pack_id, exercise_id, "solution", root),
+            "wrong": {n: self_test_one(pack_id, exercise_id, n, root) for n in ref["wrong"]}}
+
+
+def self_test_one(pack_id: str, exercise_id: str, answer: str, root: Path = registry.ROOT) -> dict[str, Any]:
+    """One answer of ``self_test``: ``"solution"`` or a planted wrong answer's file name. Each answer is
+    several Python processes, so a test can take them one at a time."""
     ex = exercises.get(pack_id, exercise_id, root)
     ref = reference(pack_id, exercise_id, root)
-    run = lambda answer: grade(ex, ref["setup"], ref["hidden"], answer, ref["solution"], run_reference,  # noqa: E731
-                               ref["assets"])
-    return {"solution": run(ref["solution"]), "wrong": {n: run(code) for n, code in ref["wrong"].items()}}
+    code = ref["solution"] if answer == "solution" else ref["wrong"][answer]
+    return grade(ex, ref["setup"], ref["hidden"], code, ref["solution"], run_reference, ref["assets"])
 
 
 def cleanup_package() -> None:

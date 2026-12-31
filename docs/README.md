@@ -182,6 +182,7 @@ KratosForge is new, and it's honest about what has been proven.
 | Native menus for the platform skins | Create, under the Fabric, Databricks or Snowflake skin: that platform's own New menu, with what KratosForge has and hasn't ([native-commands.md](native-commands.md#native-menus)) |
 | Schedules | Notebook ribbon, Data mesh, Monitor (on this PC and in Fabric) |
 | Side by side | Notebook ribbon (this PC and Fabric, and the TPC-H benchmark) |
+| Where-to-run advice | Notebook ribbon: the advice chip beside Runs on, with its evidence ([finops/cost-evidence.md](finops/cost-evidence.md)) |
 | Prove this notebook | Notebook ribbon (isolated runs on this PC and in Fabric, verification, receipts) |
 | Validate notebook | Notebook ribbon |
 | Notebook runs | Notebook ribbon > Schedule > Recent runs, or the Run tab ([notebooks.md](notebooks.md#recent-runs-preview)) |

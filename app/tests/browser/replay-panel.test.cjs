@@ -30,7 +30,7 @@ const WRITES = ["replay_bundle_save", "replay_bundle_open", "replay_start", "rep
 // What opening any notebook reads (notebook.js and the panels beside it), and the app's own polls.
 const NOTEBOOK_READS = ["cached_schemas", "forge_lesson_info", "list_tables", "git_notebook_info", "notebook_inputs", "notebook_comments_list",
   "notebook_syntax", "kernel_variables", "notebook_dependencies", "notebook_debug_get", "integrations_pending", "editor_pending", "git_info",
-  "governance_practice_settings"];
+  "governance_practice_settings", "placement_advice"];
 
 const WS = "3f6c2a91-7d4e-4b8a-9c15-2e7f80d4a6b3";
 const LH = "a8d51e07-36bc-4f29-8e4a-c19b7f2d05e6";

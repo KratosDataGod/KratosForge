@@ -1,0 +1,9 @@
+existing = {{source|py_ident}}.columns
+columns = {{columns|py}}
+for name in columns:
+    if name not in existing:
+        raise ValueError(f"Column {name!r} isn't in the data. Check the name, case included.")
+keep = {% if mode == "drop" %}[c for c in existing if c not in columns]{% else %}columns{% endif %}
+if not keep:
+    raise ValueError("Dropping these would leave no columns. Keep at least one.")
+{{output_name|py_ident}} = {{source|py_ident}}.select(keep)

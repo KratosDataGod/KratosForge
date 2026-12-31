@@ -28,7 +28,7 @@ import polars as pl
 if TYPE_CHECKING:
     import pyarrow as pa  # annotations only; loads import it where they need it
 
-from .. import disk_full, jsonfile, retrying
+from .. import disk_full, jsonfile, keep_in_fabric, retrying
 from ..leases import LeaseBusy
 from . import batches as batches_mod
 from . import drift as drift_mod
@@ -415,6 +415,9 @@ class Engine:
         return read_table_uri(uri, self._uri_options(uri))
 
     def _uri_options(self, uri: str) -> dict[str, str] | None:
+        """The storage options for a source address: the one place a source's options are made, so every
+        source read (a table, a link or an adopted table) is checked against Keep in Fabric first."""
+        keep_in_fabric.check(uri, "read a source table for the metadata framework on this PC")
         return self.source_options() if uri.startswith(("abfss://", "https://")) else None
 
     # ---- batches

@@ -176,7 +176,7 @@ test("Fabric's Run tab takes Fabric's name only for a checked command; its menu 
   const menu = await openRunMenu();
   assert.deepStrictEqual(menu.slice(0, 8), ["Version history", "# Run", "Run all", "  Run cells above", "  Run cells below", "Cancel all", "Stop session", "# Cell"]);
   const k = menu.indexOf("# KratosForge");
-  assert.deepStrictEqual(menu.slice(k), ["# KratosForge", "Validate", "Prove", "Publish to OneLake", "Run in Fabric"].filter((n) => menu.includes(n)), "KratosForge's own and connected commands come last");
+  assert.deepStrictEqual(menu.slice(k), ["# KratosForge", "Validate", "Prove", "Publish to Fabric", "Run in Fabric"].filter((n) => menu.includes(n)), "KratosForge's own and connected commands come last");
   assert.ok(await page().$('#menu [data-native="fabric.notebook.validate"] img.native-wolf'));
   await page().keyboard.press("Escape");
   assert.deepStrictEqual(app.errors, []);

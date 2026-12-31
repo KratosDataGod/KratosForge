@@ -1779,7 +1779,7 @@
         "docs/notebooks.md"
       ],
       "ui": {
-        "surface": "Notebook ribbon > Publish to OneLake",
+        "surface": "Notebook ribbon > Publish to Fabric",
         "preview": false
       },
       "limitations": [

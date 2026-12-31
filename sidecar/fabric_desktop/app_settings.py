@@ -102,6 +102,9 @@ Keys:
                      choose Allow on a run's "Lineage not sent" result (default: none)
     allowed_tenants  IT only: Microsoft Entra tenant ids people may sign in to; any other account is
                      signed out again (default: any)
+    allowed_tenants_fail_closed  IT only: true refuses sign-in while the tenant list can't be read (the policy
+                     file, the Group Policy key or its allowed_tenants subkey can't be read just now), instead of
+                     letting any account sign in (default false: people can still sign in, Chris 2026-10-18)
     sign_in_tenant   the organization sign-in goes to, as a tenant id or a domain like northwind.com:
                      a guest (B2B) account working in the company that invited it. Empty (default):
                      the account's own organization. Set by policy, it is fixed and Settings says IT
@@ -140,6 +143,9 @@ Keys:
                      views (KQL querysets) in Fabric; reading monitoring still works (default true)
     sql_platform_remember  the SQL page on a Databricks or Snowflake warehouse: false takes away
                      "Don't ask again", so every run there asks first (default true; policy only)
+    find_platforms   Find (Ctrl+K): false stops it listing Databricks, Snowflake and OneLake tables and
+                     items from the lists this PC read; pages, notebooks and commands are still found
+                     (default true; a Preview feature)
     wh_monitoring_auto  the workspaces whose warehouses get monitoring views without asking again,
                      by workspace id; the person adds one when they tick it on the build confirm
     wh_open_in       what opening a warehouse or SQL analytics endpoint by its name does: "kratosforge"
@@ -199,7 +205,7 @@ _REMOVED_COPY_KEPT: set[Path] = set()
 CHANNELS = ("stable", "preview")
 DEFAULTS: dict[str, Any] = {"client_id": MICROSOFT_CLIENT_ID, "channel": "stable", "show_preview": True, "support_url": "",
                             "platform": {}, "kernel_process": True, "auto_update": True, "allow_fabric_runs": True,
-                            "allow_replay_samples": True, "allowed_tenants": [], "local_retention_days": 30, "telemetry": False,
+                            "allow_replay_samples": True, "allowed_tenants": [], "allowed_tenants_fail_closed": False, "local_retention_days": 30, "telemetry": False,
                             "audit_retention_days": 0, "receipt_retention_days": 0,
                             "telemetry_connection_string": "",
                             "cell_time_limit_minutes": 0, "kernel_memory_limit_gb": 0,
@@ -210,7 +216,7 @@ DEFAULTS: dict[str, Any] = {"client_id": MICROSOFT_CLIENT_ID, "channel": "stable
 TYPES: dict[str, type | tuple[type, ...]] = {"client_id": str, "channel": str, "show_preview": bool, "support_url": str,
                                             "platform": dict, "kernel_process": bool, "auto_update": bool,
                                             "allow_fabric_runs": bool, "allow_replay_samples": bool,
-                                            "allowed_tenants": list,
+                                            "allowed_tenants": list, "allowed_tenants_fail_closed": bool,
                                             "local_retention_days": int, "telemetry": bool,
                                             "audit_retention_days": int, "receipt_retention_days": int,
                                             "telemetry_connection_string": str,
@@ -246,6 +252,10 @@ USER_KEYS += ("wh_monitoring_views", "wh_monitoring_auto")
 # run there asks first. Policy only.
 DEFAULTS["sql_platform_remember"] = True
 TYPES["sql_platform_remember"] = bool
+# Find (Ctrl+K) on every platform (app/ui/find-lists.js, PB-149): the person's switch and IT's.
+DEFAULTS["find_platforms"] = True
+TYPES["find_platforms"] = bool
+USER_KEYS += ("find_platforms",)
 # Sending lineage to a catalog (meta/lineage_push.py, WR-695): IT's off switch, and the catalog hosts the person
 # said yes to on this PC. The project only names the address; this PC decides whether it may be reached.
 DEFAULTS.update({"allow_lineage_send": True, "lineage_hosts": []})
@@ -399,7 +409,12 @@ POLICY_NEUTRAL: dict[str, str] = {
     "local_retention_days": "how long local copies of tables are kept; they can be fetched again, and the person can delete them",
     "incident_sla": "targets an incident is measured against; changes no access",
 }
-POLICY_RESTRICTS = (*RESTRICTED, "auto_update", "register_link_scheme", "integrations",
+# Off unless IT turns it on, so it isn't in RESTRICTED: a policy source that can't be read would otherwise
+# turn it on and lock everyone out, which the 2026-10-18 default rules out. A value of the wrong kind turns it
+# on (STRICTEST), as for any other restriction.
+TENANTS_FAIL_CLOSED = "allowed_tenants_fail_closed"
+STRICTEST: dict[str, Any] = {**RESTRICTED, TENANTS_FAIL_CLOSED: True}
+POLICY_RESTRICTS = (*RESTRICTED, TENANTS_FAIL_CLOSED, "auto_update", "register_link_scheme", "integrations",
                     "integrations_max_permissions", "integrations_http", "integrations_extensions",
                     "integrations_editors", "receipt_redactions", "appstudio_models", "appstudio_providers",
                     "appstudio_hosts", "appstudio_sample_rows")
@@ -631,10 +646,10 @@ def policy_fingerprint() -> dict[str, Any]:
 def _restricted(key: str, policy: dict[str, Any], error: str | None) -> bool:
     """``key`` is a restriction the policy file means to set but can't: the file is unreadable, or
     the key has the wrong kind of value."""
-    if key not in RESTRICTED:
+    if key not in STRICTEST:
         return False
-    if error:
-        return key != "allowed_tenants"  # people can still sign in and work on their PC (Chris, 2026-10-18)
+    if error:  # people can still sign in and work on their PC (Chris, 2026-10-18), unless IT chose otherwise
+        return key not in ("allowed_tenants", TENANTS_FAIL_CLOSED)
     if key not in policy:
         return False
     v = policy[key]
@@ -666,8 +681,29 @@ def package_folder_problem(folder: str) -> str | None:
     return None
 
 
+# What the problems below say about sign-in when the tenant list can't be read, and what they say instead
+# when IT chose that sign-in fails closed then (allowed_tenants_fail_closed).
+_SIGN_IN_REFUSED = "Sign-in is refused until it can be read, as IT chose with allowed_tenants_fail_closed."
+_SIGN_IN_WORDS = (("Sign-in still works, and accounts from any tenant can sign in.", _SIGN_IN_REFUSED),
+                  ("Sign-in still works.", _SIGN_IN_REFUSED),
+                  (("so the restriction it sets may not apply. Until the key can be read, allowed_tenants comes from "
+                   "the policy file or its default."), "so " + _SIGN_IN_REFUSED[0].lower() + _SIGN_IN_REFUSED[1:]))
+
+
 def policy_problems() -> list[str]:
     """What in the organization's policy file is ignored or restricted, and why; empty when all of it applies."""
+    problems = _policy_problems()
+    if not tenant_list_unreadable():
+        return problems
+    out = []
+    for problem in problems:
+        for said, instead in _SIGN_IN_WORDS:
+            problem = problem.replace(said, instead)
+        out.append(problem)
+    return out
+
+
+def _policy_problems() -> list[str]:
     from . import registry_policy
     file_data, reason, from_copy, registry, ignored = _policy_sources()
     data = {**file_data, **registry}
@@ -972,8 +1008,21 @@ def ask_it(key: str) -> str:
     return f"Ask IT to change {key} in {policy_source(key)}."
 
 
+def tenant_list_unreadable() -> bool:
+    """IT chose that sign-in fails closed (allowed_tenants_fail_closed) and the tenant list can't be read just
+    now: the policy file can't be read and no saved copy stands in, or Group Policy's key or its
+    allowed_tenants subkey can't be. Read again each time, so a passing error clears."""
+    if not value(TENANTS_FAIL_CLOSED):
+        return False
+    _, error = read_policy()
+    return bool(error) or _unknown("allowed_tenants", group_policy_unknown())
+
+
 def tenant_allowed(tenant_id: str | None) -> bool:
-    """Whether the organization lets people sign in to this tenant (any, unless policy lists some)."""
+    """Whether the organization lets people sign in to this tenant (any, unless policy lists some; none while
+    the list can't be read, when IT chose that)."""
+    if tenant_list_unreadable():
+        return False
     allowed = [t.lower() for t in value("allowed_tenants") or []]
     return not allowed or (tenant_id or "").lower() in allowed
 
@@ -991,7 +1040,7 @@ def load() -> dict[str, Any]:
     out: dict[str, Any] = {}
     for key, default in DEFAULTS.items():
         if _restricted(key, policy, error):
-            out[key] = {"value": RESTRICTED[key], "source": "policy"}
+            out[key] = {"value": STRICTEST[key], "source": "policy"}
             continue
         candidates = [("policy", policy.get(key))]
         # What Group Policy says about a LOOSENING setting is unknown: neither the environment nor the person's

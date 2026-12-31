@@ -1140,6 +1140,7 @@ function renderCreate() {
       btn("New lakehouse", "lakehouse", () => newLakehouse(), "tool hero-outline")] }) : null;
   setView(h("div", { class: hero ? "page living-head" : "page" },
     hero || h("h1", {}, "Create"), pageIntro("Items you create here run on this PC and store their data in OneLake. ", learnMore("create")),
+    typeof nativeNewMenu === "function" ? nativeNewMenu() : null,
     h("h2", {}, "Data engineering"),
     h("div", { class: "tiles" },
       tile("notebook", "Notebook", "Explore, transform and write Delta tables with Python", newNotebook),
@@ -1875,7 +1876,7 @@ async function pollSidecar(method, params, done, keepGoing) {
 const catalogPage = { data: null, tables: null, layers: {}, scope: "all", type: "all", query: "",
                       wsQuery: "", wsAll: false, sort: "name", dir: 1, open: new Set(), tab: "catalog", typeOpen: new Set(),
                       // Grouping (catalog-groups.js): none | env | solution | both, remembered on this PC.
-                      groupBy: "none", env: "all", envWs: {}, groupOpen: new Map() };
+                      groupBy: "none", env: "all", envWs: {}, groupOpen: new Map(), readAt: null };
 try { catalogPage.groupBy = localStorage.getItem("fd.catalog.groupBy") || "none"; } catch { /* not remembered: no grouping */ }
 const GROUP_BY = [["none", "None"], ["env", "Environment"], ["solution", "Solution"], ["both", "Solution, then environment"]];
 
@@ -2182,6 +2183,7 @@ async function renderOneLake() {
   if (!data || !here() || workspacesWho() !== who) return;
   cp.data = data;
   cp.tables = null;
+  cp.readAt = Date.now();  // Find (Ctrl+K) says when (find-lists.js)
   state.workspaces = data.workspaces;
   draw();
   const lakehouses = data.items.filter((r) => r.type === "Lakehouse")
@@ -2646,7 +2648,7 @@ async function publishNotebook() {
   if (!(await ensureSignedIn())) return;
   if (!nb.workspace?.workspace_id && !(await chooseNotebookWorkspace(nb, "Publish"))) return;
   const ws = nb.workspace.workspace_name;
-  const gate = await nbFabricChangeGate(nb);  // someone changed it in Fabric: they decide first
+  const gate = await nbFabricChangeGate(nb, { publish: true });  // what Fabric will get; changed in Fabric: they decide first
   if (!gate) return;
   toast(`Publishing ${nb.name} to ${ws}…`);
   let failed = false;
@@ -2755,9 +2757,47 @@ function computeReasons(reasons) {
     r.cell ? [`Cell ${r.cell} ${r.text}`, r.code ? [": ", h("code", {}, r.code)] : null] : `The notebook ${r.text}`)));
 }
 
+// ---------- Keep in Fabric (Preview) ----------
+// Workspaces IT keeps in Fabric (policy keep_in_fabric_workspaces, keep_in_fabric.py): their data is never
+// read on this PC, so work there runs in Fabric. state.settings.keep_in_fabric is the engine's summary.
+
+// {unreadable} when workspaceId's data can't be read on this PC, else null.
+function keptInFabric(workspaceId) {
+  const k = state.settings?.keep_in_fabric;
+  if (!k?.active || !workspaceId) return null;
+  if (k.every) return { unreadable: !!k.unreadable };
+  return (k.workspace_ids || []).includes(String(workspaceId).toLowerCase()) ? { unreadable: false } : null;
+}
+
+// The notebook's banner while its lakehouse is kept in Fabric and it would run on this PC: cells don't
+// start, and Run in Fabric runs it where its data is.
+function keptInFabricBanner(nb) {
+  const ref = nbLakehouse(nb);
+  const kept = ref && !nbWhere(nb).fabric && !nbOnEngine(nb) ? keptInFabric(ref.workspace_id) : null;
+  if (!kept) return null;
+  const run = h("button", { class: "tool primary kept-run", onclick: () => runInFabric() }, "Run in Fabric");
+  if (kept.unreadable) {
+    return h("div", { class: "callout kept-in-fabric warn", role: "note" }, icon("warning", 20),
+      h("div", { class: "grow kept-text" },
+        h("b", {}, "Your organization's \"Keep in Fabric\" setting couldn't be read"),
+        h("span", {}, "Until IT fixes it, no workspace's data is read on this PC. Run in Fabric still works. Details are in Settings > Help and about.")),
+      run);
+  }
+  return h("div", { class: "callout kept-in-fabric", role: "note" }, icon("lock", 20),
+    h("div", { class: "grow kept-text" },
+      h("b", {}, `${ref.workspace_name || "This workspace"} is kept in Fabric by your organization`),
+      h("span", {}, "Its data can't be read on this PC, so this notebook can't run here. Run it in Fabric instead.")),
+    run, docLink("security.md#keep-workspaces-in-fabric-preview", "Learn more"));
+}
+
 // A note at the top of the notebook when it can't run where it is set to, or how a Fabric run works.
 function computeNote(nb) {
   const slot = h("div", { class: "compute-note-slot" });
+  const kept = keptInFabricBanner(nb);
+  if (kept) {
+    slot.append(kept);
+    return slot;
+  }
   const where = nbWhere(nb);
   const check = nb.check;
   const here = check?.[where.fabric ? "fabric" : "local"];
@@ -3251,9 +3291,9 @@ registerFeature({
   ],
 });
 registerFeature({
-  id: "workspaces", rail: { label: "Workspaces", icon: "workspaces", order: 30, also: ["workspace", "lakehouse", "query", "fabric", "databricks_sync", "databricks_volumes", "databricks_catalog", "databricks_compute", "snowflake_objects", "powerbi", "embedstudio"] },
+  id: "workspaces", rail: { label: "Workspaces", icon: "workspaces", order: 30, also: ["workspace", "lakehouse", "query", "fabric", "databricks_sync", "databricks_volumes", "databricks_catalog", "databricks_compute", "databricks_jobs", "snowflake_objects", "powerbi", "embedstudio"] },
   views: { workspaces: renderWorkspaces, workspace: renderWorkspace, lakehouse: renderLakehouse, query: renderQuery,
-    databricks_sync: () => renderDatabricksSync(), databricks_catalog: () => renderDatabricksCatalog(), databricks_compute: () => renderDatabricksCompute(), snowflake_objects: () => renderSnowflakeObjects() },
+    databricks_sync: () => renderDatabricksSync(), databricks_catalog: () => renderDatabricksCatalog(), databricks_compute: () => renderDatabricksCompute(), databricks_jobs: () => renderDatabricksJobs(), snowflake_objects: () => renderSnowflakeObjects() },
 });
 registerFeature({
   id: "onelake", rail: { label: "OneLake", icon: "onelake", order: 40 }, views: { onelake: renderOneLake },

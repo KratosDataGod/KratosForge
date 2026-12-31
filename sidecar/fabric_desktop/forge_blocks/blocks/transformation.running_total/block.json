@@ -1,0 +1,140 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "transformation.running_total",
+  "version": "1.0.0",
+  "name": "Running total",
+  "description": "Adds a running total of a number column in the order of another column, within groups if you like. Rows that tie on the order get the same total, so the answer doesn't depend on row order.",
+  "category": "transformation",
+  "tags": [
+    "running total",
+    "cumulative sum",
+    "cumsum",
+    "window",
+    "year to date",
+    "balance",
+    "transformation"
+  ],
+  "purpose": "Balances, year-to-date sales and stock on hand are running totals. Defining what happens to ties and missing values once keeps the balance the same on every engine and every run.",
+  "learning_objectives": [
+    "Compute a cumulative sum with a window.",
+    "See why ties need a rule, so rows on the same date share one total.",
+    "Keep missing values from breaking a running total."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "The data to total."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output_name",
+      "kind": "dataframe",
+      "description": "The same rows with the running total column added at the end."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "source",
+      "label": "Data",
+      "type": "dataframe",
+      "default": "df",
+      "help": "The DataFrame variable to total."
+    },
+    {
+      "name": "partition_by",
+      "label": "Within groups of (optional)",
+      "type": "columns",
+      "required": false,
+      "help": "Start a new total for each combination of these. Leave empty for one total over all rows."
+    },
+    {
+      "name": "order_column",
+      "label": "In order of",
+      "type": "column",
+      "help": "Usually a date. Rows with the same value share one total. Rows with no value get no total."
+    },
+    {
+      "name": "value_column",
+      "label": "Value",
+      "type": "column",
+      "help": "The number column to add up. Missing values add nothing."
+    },
+    {
+      "name": "total_column",
+      "label": "Total column name",
+      "type": "text",
+      "default": "running_total",
+      "help": "Name for the new column."
+    },
+    {
+      "name": "output_name",
+      "label": "Result variable",
+      "type": "variable",
+      "default": "totals_df",
+      "help": "Name for the result."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.24"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "source": "transactions",
+      "partition_by": [
+        "account_id"
+      ],
+      "order_column": "posted_date",
+      "value_column": "amount",
+      "total_column": "balance"
+    }
+  },
+  "expected_results": "totals_df has balance: each account's amounts added up to and including each posted_date.",
+  "error_handling": "Stops with TypeError when the value column isn't a number, and with ValueError when the total column name is empty or already a column.",
+  "limitations": [
+    "Ties share a total, so two rows on the same day both show the day's closing total, not one after the other.",
+    "The total is missing until the first value that isn't missing.",
+    "Floating-point totals can differ in the last digits between engines."
+  ],
+  "performance": "One window over the groups; on Spark one shuffle, or a single partition when there are no groups.",
+  "security": "Column names reach the code as quoted literals.",
+  "owner": "Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "transformation-running-total"
+  ],
+  "tests": [
+    {"name": "per group, ties share a total, missing values", "config": {"source": "df", "partition_by": ["g"], "order_column": "d", "value_column": "v"}, "inputs": {"df": {"columns": {"g": "string", "d": "date", "v": "int"}, "rows": [["a", "2026-01-01", null], ["a", "2026-01-02", 5], ["a", "2026-01-02", 1], ["a", "2026-01-03", null], ["a", null, 9], ["b", "2026-01-01", 2]]}}, "expect": {"tables": {"totals_df": {"columns": ["g", "d", "v", "running_total"], "rows": [["a", "2026-01-01", null, null], ["a", "2026-01-02", 5, 6], ["a", "2026-01-02", 1, 6], ["a", "2026-01-03", null, 6], ["a", null, 9, null], ["b", "2026-01-01", 2, 2]]}}}},
+    {"name": "one total over all rows", "config": {"source": "df", "order_column": "n", "value_column": "x", "total_column": "t"}, "inputs": {"df": {"columns": {"n": "int", "x": "float"}, "rows": [[2, 0.5], [1, 0.25], [3, 1.0]]}}, "expect": {"tables": {"totals_df": {"columns": ["n", "x", "t"], "rows": [[2, 0.5, 0.75], [1, 0.25, 0.25], [3, 1.0, 1.75]]}}}},
+    {"name": "text values are refused", "config": {"source": "df", "order_column": "n", "value_column": "s"}, "inputs": {"df": {"columns": {"n": "int", "s": "string"}, "rows": [[1, "x"]]}}, "expect": {"raises": "isn't a number"}},
+    {"name": "the total can't replace a column", "config": {"source": "df", "order_column": "n", "value_column": "x", "total_column": "x"}, "inputs": {"df": {"columns": {"n": "int", "x": "int"}, "rows": [[1, 1]]}}, "expect": {"raises": "already"}}
+  ]
+}

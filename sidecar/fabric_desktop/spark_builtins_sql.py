@@ -14,14 +14,17 @@ from __future__ import annotations
 import contextvars
 import decimal
 import functools
+import logging
 import re
-from typing import Callable, cast
+from typing import Any, Callable, cast
 
 import sqlglot
 from sqlglot import exp
 
 from . import spark_time_zone
 from .spark_hash import hash_sql
+
+log = logging.getLogger(__name__)
 
 # ---- helpers
 
@@ -312,6 +315,11 @@ _KURTOSIS = "CASE WHEN COUNT(fj_arg0) < 1 OR VAR_POP(fj_arg0) = 0 THEN NULL ELSE
 # Spark's corr is NULL for fewer than two pairs or no spread on either side; DuckDB's is NaN there
 _CORR = ("CASE WHEN REGR_SXX(fj_arg0, fj_arg1) = 0 OR REGR_SYY(fj_arg0, fj_arg1) = 0 THEN NULL "
          "ELSE CORR(fj_arg0, fj_arg1) END")
+# Spark's regr_slope(y, x) is NULL when x has no spread (DuckDB's NaN), and regr_r2(y, x) NULL when y has none
+# and 1.0 when only x has none (DuckDB's are the other way round) (WR-1159)
+_REGR_SLOPE = "CASE WHEN REGR_SXX(fj_arg0, fj_arg1) = 0 THEN NULL ELSE REGR_SLOPE(fj_arg0, fj_arg1) END"
+_REGR_R2 = ("CASE WHEN REGR_SYY(fj_arg0, fj_arg1) = 0 THEN NULL WHEN REGR_SXX(fj_arg0, fj_arg1) = 0 THEN 1.0 "
+            "ELSE REGR_R2(fj_arg0, fj_arg1) END")
 
 # Generators in a select list: one row per element, columns named as Spark names them. An empty or
 # NULL array gives one row of NULLs for the _outer forms.
@@ -486,9 +494,134 @@ def _typeof(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression 
              f"(LIST_TRANSFORM([kf_b], kf_t -> {scalar}))[1] || REPEAT('>', (LENGTH(kf_x) - LENGTH(kf_b)) // 2)))[1]))[1]")
     arg = args[0].copy()
     arg.meta["kf_complex_arg"] = True  # spark_complex._mark: named from its type there
+    arg.meta[_TYPEOF_VALUE] = True  # interval_typeof_names finds the value here
     named = _with_args(whole, [arg])
     named.meta["kf_complex"] = "typeof"
+    return _interval_typeof(args[0], named)
+
+
+# Spark's interval types run over one of these, as INTERVAL DAY TO HOUR does; DuckDB has a single INTERVAL.
+_INTERVAL_UNITS = (("year", "month"), ("day", "hour", "minute", "second"))
+
+
+def _interval_parts(node: exp.Expression) -> tuple[list[str], list[exp.Sub]] | None:
+    """The fields of the interval literals (INTERVAL 1 DAY 2 HOURS: day, hour) and the subtractions of two values
+    (dt - dt) in a sum or difference of intervals; None for anything else. Each subtraction is a leaf, so the
+    SQL _interval_typeof writes from them grows with the value, not faster."""
+    while isinstance(node, (exp.Paren, exp.Neg)):
+        node = node.this
+    def unit(var: Any) -> str | None:
+        name = var.name.lower() if isinstance(var, exp.Expression) else ""
+        name = name[:-1] if name.endswith("s") else name
+        return name if any(name in family for family in _INTERVAL_UNITS) else None
+    if isinstance(node, exp.Interval):
+        written = node.args.get("unit")
+        ends = [written.this, written.expression] if isinstance(written, exp.IntervalSpan) else [written]
+        units = [unit(e) for e in ends]
+        return None if None in units else (cast(list[str], units), [])
+    if not isinstance(node, (exp.Add, exp.Sub)):
+        return None
+    left, right = _interval_parts(node.this), _interval_parts(node.expression)
+    if left is not None and right is not None:
+        return left[0] + right[0], left[1] + right[1]
+    return ([], [node]) if isinstance(node, exp.Sub) else None
+
+
+def _interval_name(units: list[str]) -> str | None:
+    family = next((f for f in _INTERVAL_UNITS if units and all(u in f for u in units)), None)
+    if family is None:
+        return None
+    first, last = min(units, key=family.index), max(units, key=family.index)
+    return f"interval {first}" if first == last else f"interval {first} to {last}"
+
+
+INTERVAL_TYPEOF = "kf_interval_typeof"  # on a typeof of a difference: Spark's names for two dates, for timestamps
+_TYPEOF_VALUE = "kf_typeof_value"
+_TIMESTAMPS = (exp.DataType.Type.TIMESTAMP, exp.DataType.Type.TIMESTAMPTZ, exp.DataType.Type.TIMESTAMPLTZ,
+               exp.DataType.Type.TIMESTAMPNTZ)
+
+
+def _interval_typeof(value: exp.Expression, named: exp.Expression) -> exp.Expression:
+    """typeof of an interval as Spark names it (interval day for dt - dt, interval day to second for ts - ts,
+    interval year to month for INTERVAL '1-2' YEAR TO MONTH), where DuckDB says interval (WR-1365). A
+    difference of two values is named by interval_typeof_names, once the operands' types are known from the
+    connection; ``named`` (DuckDB's own name) answers until then, and for anything but dates and timestamps.
+    Nothing is copied, so the SQL grows with the value."""
+    parts = _interval_parts(value)
+    if parts is None:
+        return named
+    units, subs = parts
+    if not subs:
+        name = _interval_name(units)
+        return exp.Literal.string(name) if name is not None else named
+    names = (_interval_name(units + ["day"]), _interval_name(units + ["day", "second"]))
+    if names != (None, None):
+        named.meta[INTERVAL_TYPEOF] = names
     return named
+
+
+def _time_kind(node: exp.Expr, copies: dict[int, exp.Expr]) -> str | None:
+    while isinstance(node, exp.Paren):
+        node = node.this
+    copy = copies.get(id(node))
+    if copy is None:
+        return None
+    if copy.is_type(exp.DataType.Type.DATE):
+        return "date"
+    return "timestamp" if copy.is_type(*_TIMESTAMPS) else None
+
+
+def interval_typeof_names(statement: exp.Expression, schema: Any) -> exp.Expression:
+    """Each typeof of a difference _interval_typeof marked, named as Spark names it from its operands' types
+    (``schema``, the connection's tables): interval day for two dates, interval day to second for dates and
+    timestamps. The types are read from a typed copy, so nothing is added to the SQL (WR-1365). A statement
+    that can't be typed, or an operand of another type, keeps DuckDB's name."""
+    marked = [n for n in statement.walk() if n.meta.get(INTERVAL_TYPEOF)]
+    if not marked:
+        return statement
+    found: list[tuple[exp.Expr, tuple[str | None, str | None], list[exp.Expr]]] = []
+    operands: list[exp.Expr] = []
+    for node in marked:
+        value = next((n for n in node.walk() if n.meta.get(_TYPEOF_VALUE)), None)
+        parts = _interval_parts(value) if isinstance(value, exp.Expression) else None
+        if parts is None:
+            continue
+        sides = [s for sub in parts[1] for s in (sub.this, sub.expression)]
+        for side in sides:
+            while isinstance(side, exp.Paren):
+                side = side.this
+            side.meta[_TYPEOF_SIDE] = len(operands)
+            operands.append(side)
+        found.append((node, node.meta[INTERVAL_TYPEOF], sides))
+    try:
+        from sqlglot.optimizer.annotate_types import annotate_types
+        from sqlglot.optimizer.qualify import qualify
+        copy = qualify(statement.copy(), schema=schema, dialect="spark", validate_qualify_columns=False,
+                       quote_identifiers=False, identify=False, expand_stars=False)
+        annotate_types(copy, schema=schema, dialect="spark")
+        by_mark = {n.meta[_TYPEOF_SIDE]: n for n in copy.walk() if _TYPEOF_SIDE in n.meta}
+        copies = {id(o): by_mark[i] for i, o in enumerate(operands) if i in by_mark}
+    except Exception as exc:  # noqa: BLE001 - a name only: an untyped statement keeps DuckDB's names; logged
+        log.info("Spark interval names of typeof not applied: %s: %s", type(exc).__name__, exc)
+        return statement
+    finally:
+        for operand in operands:
+            operand.meta.pop(_TYPEOF_SIDE, None)
+    root = statement
+    for node, (dates, times), sides in reversed(found):  # inner first; each is replaced by a literal
+        kinds = {_time_kind(side, copies) for side in sides}
+        name = dates if kinds == {"date"} else times if kinds <= {"date", "timestamp"} else None
+        if name is None:
+            continue
+        literal = exp.Literal.string(name)
+        if node is root:
+            root = literal
+        else:
+            node.replace(literal)
+    return root
+
+
+_TYPEOF_SIDE = "kf_typeof_side"
 
 
 def _sign(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression | None:
@@ -577,6 +710,14 @@ def java_decimal_text(a: str, plain: bool) -> str:
     power = f"(GREATEST(length({digits}), 1) - 1 - length(split_part({duck}, '.', 2)))"
     return (f"(CASE WHEN {power} >= -6 THEN {text} ELSE regexp_extract({duck}, '^-') || CASE WHEN {digits} = '' "
             f"THEN '0' ELSE regexp_replace({digits}, '^(.)(.)', '\\1.\\2') END || 'E' || CAST({power} AS VARCHAR) END)")
+
+
+def decimal_text_once(value: str, name: str) -> str:
+    """DuckDB SQL for ``value`` as text the way Spark writes a decimal with ANSI off (java_decimal_text's
+    BigDecimal.toString), with ``value`` written once and read through the lambda variable ``name``. A value that
+    isn't a decimal (text a rewrite already wrote) is DuckDB's text of it, so writing it twice changes nothing."""
+    return (f"(LIST_TRANSFORM([{value}], lambda {name}: CASE WHEN TYPEOF({name}) LIKE 'DECIMAL(%' "
+            f"THEN {java_decimal_text(name, plain=False)} ELSE CAST({name} AS VARCHAR) END))[1]")
 
 
 def java_value_text(a: str) -> str:
@@ -1033,6 +1174,24 @@ def _empty_match(pattern: str) -> bool:
 _EMPTY_TEXT_PARTS = "CASE WHEN fj_arg0 = '' THEN [''] ELSE {chars} END"
 
 
+# A pattern anchored at the start ('^a') matches only there in Java, so Spark splits off at most one part; DuckDB
+# 1.5's split matched it again at each part's start, splitting 'aaa' at every character (WR-1309).
+_SPLIT_AT_START = ("CASE WHEN fj_arg0 IS NULL OR fj_arg1 IS NULL THEN NULL WHEN REGEXP_MATCHES(fj_arg0, fj_arg1) "
+                   "THEN ['', SUBSTRING(fj_arg0, LENGTH(REGEXP_EXTRACT(fj_arg0, fj_arg1)) + 1)] ELSE [fj_arg0] END")
+
+
+def _start_anchored(pattern: exp.Expression) -> bool:
+    """A pattern written as text that can match only at the text's start: a leading ^, with no | or flags."""
+    return (isinstance(pattern, exp.Literal) and pattern.is_string and pattern.this.startswith("^")
+            and "|" not in pattern.this and "(?" not in pattern.this)
+
+
+def _limit_at_most_zero(limit: exp.Expression) -> bool:
+    if isinstance(limit, exp.Neg) and isinstance(limit.this, exp.Literal) and not limit.this.is_string:
+        return True
+    return isinstance(limit, exp.Literal) and not limit.is_string and limit.this.lstrip("-").isdigit() and int(limit.this) <= 0
+
+
 def _split(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression | None:
     """split(str, regex, limit), as Spark's: with a limit above 0, at most that many parts, the last holding
     the rest of the text (as spark_compat.split); 0 or less splits at every match."""
@@ -1043,6 +1202,8 @@ def _split(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression |
                          "nothing ran: Java and this PC split around an empty match differently. Use a pattern that "
                          "always matches a character, or run the cell in Fabric.")
     limit = node.args.get("limit")
+    if _start_anchored(pattern) and (limit is None or _limit_at_most_zero(limit)):
+        return _with_args(_SPLIT_AT_START, [node.this, pattern])
     if limit is None:
         if isinstance(pattern, exp.Literal) and pattern.is_string and pattern.this == "":
             return _read_once(_EMPTY_TEXT_PARTS.format(chars="STRING_SPLIT(fj_arg0, '')"), [node.this])
@@ -1513,7 +1674,55 @@ def _time_window(node: exp.Expression, args: list[exp.Expression]) -> exp.Expres
     if not re.fullmatch(r"(\d+\s*[a-z]+\s*)+", text) or re.search(r"mon|year", text):
         _refuse("window", "its duration isn't one this PC reads: " + _WINDOWS_HERE)(node, args)
     start = _with_args(_WINDOW_START, [args[0], exp.Literal.string(text)])
-    return _with_args(_WINDOW, [start, exp.Literal.string(text)])
+    window = _with_args(_WINDOW, [start, exp.Literal.string(text)])
+    window.meta[WINDOW_STRUCT] = True
+    return window
+
+
+WINDOW_STRUCT = "kf_window_struct"
+_WINDOW_TIME = "kf_window_time"
+_NTZ = (exp.DataType.Type.TIMESTAMP, exp.DataType.Type.TIMESTAMPNTZ)
+
+
+def window_time_types(statement: exp.Expression, schema: Any) -> exp.Expression:
+    """Spark's type for each window(time, duration)'s start and end: a timestamp_ntz for a timestamp_ntz time,
+    else a timestamp (WR-1304). _WINDOW writes them as TIMESTAMP (Spark's timestamp_ntz); a time whose type is
+    worked out, against ``schema``, to be anything but a timestamp_ntz has them cast to TIMESTAMPTZ, this PC's
+    Spark timestamp. A time whose type isn't worked out keeps TIMESTAMP, as before."""
+    windows = [n for n in statement.walk() if isinstance(n, exp.Struct) and n.meta.get(WINDOW_STRUCT)]
+    if not windows:
+        return statement
+    from sqlglot.optimizer.annotate_types import annotate_types
+    from sqlglot.optimizer.qualify import qualify
+    times: dict[int, exp.Struct] = {}
+    for i, window in enumerate(windows):
+        cast_in = next((c for c in window.find_all(exp.Cast, exp.TryCast)
+                        if c.to.is_type(exp.DataType.Type.TIMESTAMPTZ) and not isinstance(c.this, exp.Literal)), None)
+        if cast_in is None:
+            continue
+        cast_in.this.meta[_WINDOW_TIME] = i
+        times[i] = window
+    try:
+        copy = qualify(statement.copy(), schema=schema, dialect="duckdb", validate_qualify_columns=False,
+                       quote_identifiers=False, identify=False, expand_stars=False)
+        annotate_types(copy, schema=schema, dialect="duckdb")
+        typed = {n.meta[_WINDOW_TIME]: n.type for n in copy.walk() if _WINDOW_TIME in n.meta}
+    except Exception as exc:  # noqa: BLE001 - a type fix only: the windows keep TIMESTAMP; logged
+        log.info("Spark window types not applied: %s: %s", type(exc).__name__, exc)
+        typed = {}
+    finally:
+        for window in windows:
+            for node in window.walk():
+                node.meta.pop(_WINDOW_TIME, None)
+    for i, window in times.items():
+        kind = typed.get(i)
+        if not isinstance(kind, exp.DataType) or kind.this in _NTZ or kind.this == exp.DataType.Type.UNKNOWN:
+            continue
+        for field in window.expressions:
+            value = field.expression if isinstance(field, exp.PropertyEQ) else None
+            if isinstance(value, (exp.Cast, exp.TryCast)) and value.to.this in _NTZ:
+                value.set("to", exp.DataType.build("TIMESTAMPTZ"))
+    return statement
 
 
 def _is_window(node: exp.Expression) -> bool:
@@ -1593,6 +1802,14 @@ _SHIFT_UNSIGNED = ("CASE WHEN TYPEOF(fj_arg0) = 'BIGINT' THEN CAST(CASE WHEN fj_
                    "ELSE (fj_arg0::BIGINT & 4294967295) >> (fj_arg1 % 32) END AS INTEGER) END")
 _shift_unsigned = _template(_SHIFT_UNSIGNED, 2)
 
+# json_array_length and json_object_keys: NULL for text that isn't JSON, or isn't an array (an object), as in Spark;
+# DuckDB's give 0 (and []) for any other JSON, and stop the whole query on one row's malformed text (WR-1307).
+# Each reads only text its CASE has found valid, so a malformed row never reaches DuckDB's JSON functions.
+_JSON_OF_TYPE = ("CASE WHEN JSON_VALID(CAST(fj_arg0 AS VARCHAR)) THEN CASE WHEN JSON_TYPE(CAST(fj_arg0 AS VARCHAR)) = "
+                 "'{kind}' THEN CAST(fj_arg0 AS VARCHAR) END END")
+_JSON_ARRAY_LENGTH = f"CAST(JSON_ARRAY_LENGTH({_JSON_OF_TYPE.format(kind='ARRAY')}) AS INTEGER)"
+_JSON_OBJECT_KEYS = f"JSON_KEYS({_JSON_OF_TYPE.format(kind='OBJECT')})"
+
 _ANON: dict[str, Callable[..., exp.Expression | None]] = {
     **_AGGREGATES,
     "ARRAY_REPEAT": _template("CASE WHEN fj_arg1 IS NULL THEN NULL ELSE LIST_TRANSFORM(RANGE(GREATEST(fj_arg1, 0)), "
@@ -1617,6 +1834,7 @@ _ANON: dict[str, Callable[..., exp.Expression | None]] = {
     # regexp(str, regex) is rlike and regexp_like under another name: a match anywhere in str
     "REGEXP": lambda n, a: exp.RegexpLike(this=a[0].copy(), expression=a[1].copy()) if len(a) == 2 else None,
     "JSON_TUPLE": _json_tuple,
+    "JSON_ARRAY_LENGTH": _template(_JSON_ARRAY_LENGTH, 1),
     "LOG1P": _template(_LOG1P, 1),
     "LUHN_CHECK": _template(_LUHN, 1),
     "MAKE_DT_INTERVAL": _make_dt_interval,
@@ -1767,12 +1985,29 @@ def _array_remove(node: exp.Expression, args: list[exp.Expression]) -> exp.Expre
     return _with_args(_ARRAY_REMOVE_BESIDE if beside else _ARRAY_REMOVE, [node.this, node.expression])
 
 
+def _map_from_entries(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression | None:
+    """map_from_entries of an array holding a NULL entry is NULL in Spark; DuckDB stopped with "Map keys can not be
+    NULL" (WR-1362). The call stays a MAP_FROM_ENTRIES (spark_complex types it), of NULL for such an array."""
+    entries = node.this
+    if entries is None or node.meta.get(_NULL_ENTRIES):
+        return None
+    node.meta[_NULL_ENTRIES] = True
+    node.set("this", _with_args("CASE WHEN LIST_CONTAINS(LIST_TRANSFORM(fj_arg0, kf_me -> kf_me IS NULL), TRUE) "
+                                "THEN NULL ELSE fj_arg0 END", [entries]))
+    return None
+
+
+_NULL_ENTRIES = "kf_null_entries"
+
+
 def _typed() -> list[tuple[type, Callable[..., exp.Expression | None]]]:
     """Rewrites of nodes sqlglot reads into its own classes, looked up by name so a sqlglot without
     one of them still loads."""
     table: list[tuple[str, Callable[..., exp.Expression | None]]] = [
         ("ApproxQuantile", lambda n, a: exp.Anonymous(this="QUANTILE_DISC", expressions=[n.this.copy(), n.args["quantile"].copy()])),
         ("ArrayRemove", _array_remove),
+        ("MapFromEntries", _map_from_entries),
+        ("JSONKeys", lambda n, a: _with_args(_JSON_OBJECT_KEYS, [n.this]) if not n.expressions else None),
         ("Getbit", lambda n, a: _with_args("CAST((fj_arg0 >> fj_arg1) & 1 AS TINYINT)", [n.this, n.expression])),
         ("Csc", _template("1 / SIN(CAST(fj_arg0 AS DOUBLE))", 1)),
         ("Sec", _template("1 / COS(CAST(fj_arg0 AS DOUBLE))", 1)),
@@ -1838,6 +2073,8 @@ def _typed() -> list[tuple[type, Callable[..., exp.Expression | None]]]:
         ("Kurtosis", _template(_KURTOSIS, 1)),
         ("Skewness", _template(_SKEWNESS, 1)),
         ("Corr", _template(_CORR, 2)),
+        ("RegrSlope", _template(_REGR_SLOPE, 2)),
+        ("RegrR2", _template(_REGR_R2, 2)),
         ("Nanvl", _template("CASE WHEN ISNAN(CAST(fj_arg0 AS DOUBLE)) THEN CAST(fj_arg1 AS DOUBLE) "
                             "ELSE CAST(fj_arg0 AS DOUBLE) END", 2)),
         ("Negative", _template("(-fj_arg0)", 1)),
@@ -2251,6 +2488,8 @@ def _grouping_id(node: exp.Expression) -> exp.Expression | None:
             inner = item.expressions if isinstance(item, (exp.Cube, exp.Rollup, exp.GroupingSets)) else [item]
             for e in inner:
                 for c in (e.expressions if isinstance(e, exp.Tuple) else [e]):
+                    while isinstance(c, exp.Paren):  # a set of one column, (g), is g (WR-1300)
+                        c = c.this
                     if not any(c == seen for seen in columns):
                         columns.append(c)
     if not columns:

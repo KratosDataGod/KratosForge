@@ -159,6 +159,8 @@ aren't recorded.
 | `create_shortcut` | estate | workspace_id, item_id, where, name, source (given), lakehouse_name, workspace_name, target_workspace_name, note |  |
 | `databricks_billing` | engines | connection, warehouse_id, days, confirmed, job_ids | When aimed at Prod or given a go-ahead |
 | `databricks_bundle_deploy` | engines | folder, target, connection, digest, typed, allow_commands | When aimed at Prod or given a go-ahead |
+| `databricks_job_create` | engines | connection, spec (given), confirmed | When aimed at Prod or given a go-ahead |
+| `databricks_job_run` | engines | connection, job_id, confirmed, idempotency_token (given) | When aimed at Prod or given a go-ahead |
 | `databricks_sync_pair_remove` | engines | pair |  |
 | `databricks_sync_pair_save` | engines | name, connection, local, remote |  |
 | `databricks_sync_pull` | engines | pair, files |  |

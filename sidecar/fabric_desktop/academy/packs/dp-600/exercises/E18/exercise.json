@@ -1,0 +1,161 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E18",
+  "version": 1,
+  "status": "draft",
+  "title": ".gitignore for Power BI projects (cache.abf, localSettings.json)",
+  "objectives": [
+    "1.2.2"
+  ],
+  "objective_text": "Give a Power BI project's repository the .gitignore Power BI's project docs describe: ignore each item's cache.abf and localSettings.json, stop tracking the copies already committed without deleting them locally, and keep the shared editorSettings.json in Git.",
+  "scenario": "Someone put the Sales project in Git by copying the project folder into the repository with a .gitignore from an older Power BI template. Now every commit carries the semantic model's local data cache (cache.abf) and each person's localSettings.json, so teammates keep overwriting each other's settings, while the model's editorSettings.json, which the whole team is meant to share, never reaches Git.",
+  "prerequisites": [],
+  "minutes": 15,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "git_lab",
+  "engine_label": "Git on this PC, in a repository made for this exercise from a small synthetic .pbip",
+  "lesson": "lesson.md",
+  "starter": "session.git",
+  "files": [
+    "cache-abf.txt",
+    "definition.pbir",
+    "definition.pbism",
+    "editorsettings.json",
+    "model-localsettings.json",
+    "model.tmdl",
+    "old-gitignore.txt",
+    "readme.md",
+    "report-localsettings.json",
+    "sales.pbip",
+    "sales.tmdl"
+  ],
+  "repo": {
+    "commits": [
+      {
+        "branch": "main",
+        "message": "Add the Sales project",
+        "files": {
+          ".gitignore": "old-gitignore.txt",
+          "README.md": "readme.md",
+          "Sales.pbip": "sales.pbip",
+          "Sales.Report/definition.pbir": "definition.pbir",
+          "Sales.Report/.pbi/localSettings.json": "report-localsettings.json",
+          "Sales.SemanticModel/definition.pbism": "definition.pbism",
+          "Sales.SemanticModel/.pbi/cache.abf": "cache-abf.txt",
+          "Sales.SemanticModel/.pbi/localSettings.json": "model-localsettings.json",
+          "Sales.SemanticModel/.pbi/editorSettings.json": "editorsettings.json",
+          "Sales.SemanticModel/definition/model.tmdl": "model.tmdl",
+          "Sales.SemanticModel/definition/tables/Sales.tmdl": "sales.tmdl"
+        }
+      }
+    ],
+    "head": "main"
+  },
+  "datasets": [],
+  "parity": null,
+  "verifies": [
+    "Your Git session, replayed with Git on this PC, leaves main without cache.abf or either localSettings.json, with editorSettings.json and a .gitignore committed, the local copies still on disk, and a clean status: Git now ignores the files left behind."
+  ],
+  "does_not_verify": [
+    "That Power BI Desktop writes these files the same way on your PC: the files here are small synthetic stand-ins (cache.abf is text, not a real ABF backup).",
+    "Removing the files from earlier commits: they stay in the history. If a real cache held sensitive data, rewriting history is a separate job this lab doesn't do.",
+    "Line-ending and encoding settings for PBIP files (autocrlf, UTF-8 without BOM)."
+  ],
+  "expected": {
+    "description": "main: .gitignore ignores **/.pbi/localSettings.json and **/.pbi/cache.abf (or equivalent patterns) and no longer ignores editorSettings.json; cache.abf and both localSettings.json are untracked but still on disk; editorSettings.json is tracked; status clean."
+  },
+  "validation": [
+    {
+      "kind": "repo_matches",
+      "fail": "Files that belong to one person or one PC are still in Git.",
+      "pass": "cache.abf and both localSettings.json are out of Git.",
+      "rules": [
+        {
+          "file": "Sales.SemanticModel/.pbi/cache.abf",
+          "ref": "main",
+          "exists": false,
+          "why": "cache.abf is a local cached copy of the model and its data, which Power BI's docs say to exclude from source control."
+        },
+        {
+          "file": "Sales.SemanticModel/.pbi/localSettings.json",
+          "ref": "main",
+          "exists": false,
+          "why": "localSettings.json holds settings for the current user and computer only."
+        },
+        {
+          "file": "Sales.Report/.pbi/localSettings.json",
+          "ref": "main",
+          "exists": false,
+          "why": "The report has its own localSettings.json, and it's personal too."
+        }
+      ]
+    },
+    {
+      "kind": "repo_matches",
+      "fail": "The ignore rules don't cover the files you left on disk, or you deleted them.",
+      "pass": "The local files are still on this PC, and Git ignores them.",
+      "rules": [
+        {
+          "file": "Sales.SemanticModel/.pbi/cache.abf",
+          "exists": true,
+          "why": "Untrack it (git rm --cached), don't delete it: Desktop keeps using its local cache."
+        },
+        {
+          "file": "Sales.SemanticModel/.pbi/localSettings.json",
+          "exists": true,
+          "why": "Untrack it, don't delete it: it's your own settings."
+        },
+        {
+          "file": "Sales.Report/.pbi/localSettings.json",
+          "exists": true
+        },
+        {
+          "clean": true,
+          "why": "With the files still on disk, a clean status means .gitignore covers them and everything else is committed."
+        },
+        {
+          "file": ".gitignore",
+          "ref": "main",
+          "exists": true,
+          "why": "The ignore rules have to be committed so everyone who clones the repository gets them."
+        }
+      ]
+    },
+    {
+      "kind": "repo_matches",
+      "fail": "editorSettings.json still isn't shared.",
+      "pass": "editorSettings.json is in Git, and nothing ignores it any more.",
+      "rules": [
+        {
+          "file": "Sales.SemanticModel/.pbi/editorSettings.json",
+          "ref": "main",
+          "exists": true,
+          "why": "editorSettings.json is part of the model's definition, shared across users and environments."
+        },
+        {
+          "file": ".gitignore",
+          "ref": "main",
+          "not_contains": "**/.pbi/editorSettings.json",
+          "why": "Forcing the file in while the old rule stays would leave the next project's editorSettings.json ignored."
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "Start with git status and git ls-files: which .pbi files are tracked, and which one is missing?",
+    "Write .gitignore with one pattern for each file to ignore, such as **/.pbi/localSettings.json and **/.pbi/cache.abf, and drop the old editorSettings line. An ignore rule only affects files Git doesn't track yet.",
+    "git rm --cached <path> stops tracking a file but leaves it on disk. Do it for cache.abf and both localSettings.json, git add .gitignore and Sales.SemanticModel/.pbi/editorSettings.json, then git commit."
+  ],
+  "explanation": "Power BI's project docs say each item's .pbi folder holds two files that belong to one PC: localSettings.json (settings for the current user and computer) and cache.abf (a local cached copy of the model and its data), and both should be excluded from source control; the .gitignore Desktop writes ignores **/.pbi/localSettings.json and **/.pbi/cache.abf. editorSettings.json, in the same folder, is part of the model's definition and is shared, so it must not be ignored. A .gitignore only stops untracked files from being added, so files that were already committed need git rm --cached, which removes them from the index and keeps them on disk; deleting them with plain git rm would remove your local cache and settings too. A clean git status afterwards, with the files still there, proves the patterns cover them.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/developer/projects/projects-overview",
+    "https://learn.microsoft.com/power-bi/developer/projects/projects-dataset",
+    "https://learn.microsoft.com/power-bi/developer/projects/projects-git"
+  ],
+  "reset": "Reset rebuilds the repository from the exercise's history and puts the starter session back.",
+  "review_notes": [
+    "Synthetic, cut-down PBIP. cache.abf is a text stand-in so the repository can be built from text files.",
+    "Checked on Microsoft Learn 2026-12-11: projects-overview (Desktop's .gitignore content **/.pbi/localSettings.json and **/.pbi/cache.abf; created only if none exists in the folder or parent repository), projects-dataset (.pbi/localSettings.json is user- and computer-specific and should be in gitIgnore; cache.abf is a local cached copy of model and data and should be in gitIgnore; editorSettings.json is saved as part of the definition for use across users and environments)."
+  ]
+}

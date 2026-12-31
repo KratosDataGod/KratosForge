@@ -36,6 +36,7 @@ ACTIONS: dict[str, str] = {
     "governance_unassign": ALWAYS,
     "integrations_revoke_client": ALWAYS,
     "companion_remove": ALWAYS,
+    "wh_running_stop": ALWAYS,  # PB-150: KILL rolls back the session's open work
     "meta_delete_schedule": ALWAYS,
     "meta_promote": ALWAYS,
     "meta_restore": ALWAYS,

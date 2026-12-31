@@ -120,8 +120,12 @@ def _volume_root(path: str) -> str | None:
     mount folder itself (``C:\\mnt\\usb\\``) for a folder on a drive mounted into a folder. None if Windows
     can't say. The path needn't exist: Windows walks up to the part that does."""
     import ctypes
+    from ctypes import wintypes
+    get_root = ctypes.windll.kernel32.GetVolumePathNameW  # type: ignore[attr-defined]
+    get_root.argtypes = [wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD]
+    get_root.restype = wintypes.BOOL
     buf = ctypes.create_unicode_buffer(32768)
-    if not ctypes.windll.kernel32.GetVolumePathNameW(path, buf, len(buf)):  # type: ignore[attr-defined]
+    if not get_root(path, buf, len(buf)):
         return None
     return buf.value or None
 

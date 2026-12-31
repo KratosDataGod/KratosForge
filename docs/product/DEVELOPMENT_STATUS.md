@@ -3,10 +3,12 @@
 The state of development at the end of the last product management cycle. It's replaced each
 cycle, and the history is in Git. The counts come from `python docs/product/tools/product_data.py summary`.
 
-**Product check of 2026-12-28 23:42 UTC, main 2cd67587.** Covers the PRs merged from #135 to #4159.
+**Product check of 2026-12-30 23:42 UTC, main 786b7fba.** Covers the PRs merged from #135 to #4211.
 
 ## Summary
 
+- Evening check, 2026-12-30: 45 PRs merged after 2cd67587. 5 were product data or docs, and the other 40 were linked by title.
+  PB-152 moves to In progress as its build merged: the SQL page's Profile tab for Databricks and Snowflake runs (#4181). PB-145 stage 2 merged (#4162). Every feature moved out of Preview (#4178), so verification and the Stable gate's live journeys now mark what is unproven. Warehouse SQL and Monitoring tokens come through the Azure CLI sign-in app (#4100), T-SQL arithmetic types no longer give silent wrong answers (PB-106), and IT gets policies for admin writes, sign-in and audit actions (PB-124). Five write features passed their automated steps live (verify-ga-writes runs bc3a35abe9 and 6f4668d992) and stay Partially Verified until their by-hand checks are done.
 - Evening check, 2026-12-28: 46 PRs merged after 5f1caa06. 1 was product data, and the other 45 were linked by title.
   No backlog item changed state. The read-only grants review for Unity Catalog and Snowflake (PB-146, Preview) and stage 1 of project checks in a team's CI (PB-145) merged; both need a live check before acceptance. The SQL editor gained a Create tile, a Stop window fix and a native command inventory (PB-140); HASHBYTES now runs locally, one of PB-020's recorded limits (PB-106); DP-600 questions and exercises (PB-128), the Forge Blocks engine (PB-123) and new-user walkthrough fixes (PB-113) landed. PB-115's two live best practices runs on a throwaway model both stopped inside semantic-link-labs on an unrefreshed model, and a further run follows #4147. Fourteen features passed their automated steps live (verify-next20 runs 942b1e3d00 and 98d76a7b69) and stay Partially Verified until their by-hand checks are done.
 - Backlog update, 2026-12-27 (no merges since 5f1caa06): PB-020 Local Warehouse simulation is accepted with documented limitations (the product owner's card, 12:35Z): set-based warehouse T-SQL now runs on this PC in a local data project; procedural T-SQL is split out as PB-153 (Proposed). PB-002 and PB-052 are owned by the PC live test lane, and the seven tier-1 live journeys are now the Stable release gate.

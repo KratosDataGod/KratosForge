@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from fabric_desktop import logs, redact, server
+from tests.cpu_time import gc_paused
 
 CASES = [c | {"in": "".join(c["in"]) if isinstance(c["in"], list) else c["in"]}
          for c in json.loads((Path(__file__).resolve().parents[2] / "app" / "tests" / "redact-cases.json").read_text())["cases"]]
@@ -248,10 +249,11 @@ def test_long_text_is_redacted_in_linear_time(unit):
     import time
 
     text = unit * 20000
-    started = time.thread_time()
-    redact.for_support(text)
-    redact.one_line(text)
-    assert time.thread_time() - started < 3
+    with gc_paused():
+        started = time.thread_time()
+        redact.for_support(text)
+        redact.one_line(text)
+        assert time.thread_time() - started < 3
 
 
 def test_rules_that_start_later_still_find_what_they_did():

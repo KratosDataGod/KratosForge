@@ -12,6 +12,7 @@ import duckdb
 import pytest
 
 from fabric_desktop import snowflake_sql as sf
+from tests.cpu_time import gc_paused
 
 
 def value(sql: str):
@@ -90,10 +91,11 @@ def test_a_long_pattern_is_cut_in_the_refusal():
 
 
 def test_the_scan_stays_linear():
-    started = time.thread_time()
-    for pattern in ("a" * 200_000, "[" + "[." * 100_000, "\\\\" * 100_000, "{" * 100_000, "a{,}" * 50_000):
-        sf._unsupported_regex(pattern)
-    assert time.thread_time() - started < 2.0
+    with gc_paused():
+        started = time.thread_time()
+        for pattern in ("a" * 200_000, "[" + "[." * 100_000, "\\\\" * 100_000, "{" * 100_000, "a{,}" * 50_000):
+            sf._unsupported_regex(pattern)
+        assert time.thread_time() - started < 2.0
 
 
 # Rows that can still differ: RE2's answer is what runs here (docs/engines.md lists them)

@@ -362,11 +362,8 @@
     "confidence": "inferred"
    },
    "kf": {
-    "state": "unverified",
-    "feature": [
-     "FEAT-FAB-09"
-    ],
-    "verify": "Environment settings are read; creating one not checked"
+    "state": "native_missing",
+    "gap": "NPG-0018"
    }
   },
   {

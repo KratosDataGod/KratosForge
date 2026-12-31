@@ -115,7 +115,7 @@ CASES: tuple[Case, ...] = (
          "SELECT CASE WHEN 'abc  ' LIKE 'abc__' THEN 1 ELSE 0 END", "1", "live run"),
     Case("TXT-05", "WR-210", "text", "CHARINDEX with a NULL start",
          "SELECT CHARINDEX('b', 'abc', NULL)", "NULL", "live run"),
-    Case("TXT-06", "WR-210", "text", "GROUP BY counts 'a' and 'a  ' as one value (differs locally)",
+    Case("TXT-06", "WR-210", "text", "GROUP BY counts 'a' and 'a  ' as one value",
          "SELECT COUNT(*) FROM (SELECT v FROM {s}.g GROUP BY v) AS x", "1",
          setup=("CREATE TABLE {s}.g (v VARCHAR(5))",), statements=("INSERT INTO {s}.g VALUES ('a'), ('a  ')",)),
     # WR-211 arithmetic and conversion
@@ -130,7 +130,7 @@ CASES: tuple[Case, ...] = (
     Case("TBL-01", "WR-215", "tables", "CREATE TABLE AS SELECT keeps NOT NULL (differs locally)",
          "SELECT IS_NULLABLE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = '{s}' AND TABLE_NAME = 'c2'", "NO",
          setup=("CREATE TABLE {s}.c1 (id INT NOT NULL)",), statements=("CREATE TABLE {s}.c2 AS SELECT id FROM {s}.c1",)),
-    Case("TBL-02", "WR-215", "tables", "CHAR(n) is padded to n (differs locally)",
+    Case("TBL-02", "WR-215", "tables", "CHAR(n) is padded to n (matches locally since WR-1112)",
          "SELECT DATALENGTH(v) FROM {s}.ch", "5",
          setup=("CREATE TABLE {s}.ch (v CHAR(5))",), statements=("INSERT INTO {s}.ch VALUES ('ab')",)),
     Case("TBL-03", "WR-215", "tables", "Trailing blanks past a column's length are dropped (differs locally)",

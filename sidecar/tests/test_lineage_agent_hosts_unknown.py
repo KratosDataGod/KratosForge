@@ -11,7 +11,7 @@ from fabric_desktop import registry_policy
 from fabric_desktop.meta import lineage_push
 from tests.test_lineage_push import URL, Catalog, set_url, svc, this_pc  # noqa: F401
 
-UNREAD = ("Group Policy's lineage hosts couldn't be read just now, so nothing was sent to lineage.example. "
+UNREAD = ("Group Policy's lineage hosts can't be read or used just now, so nothing was sent to lineage.example. "
           "The next run tries again. If this keeps happening, ask IT to check the KratosForge policy on this PC.")
 
 

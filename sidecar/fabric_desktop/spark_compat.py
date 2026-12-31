@@ -2438,8 +2438,8 @@ def _same(self: DataFrame, *_args: Any, **_kwargs: Any) -> DataFrame:
 
 class PivotedData:
     """``df.groupBy(...).pivot(column, values)`` then an aggregate: one column per value, each the
-    aggregate over that value's rows (``sum(x) FILTER (WHERE column IS NOT DISTINCT FROM value)``), NULL where
-    the value has no rows."""
+    aggregate over that value's rows (``sum(x) FILTER (WHERE column IS NOT DISTINCT FROM value)``), NULL for a
+    value with no rows."""
 
     def __init__(self, grouped: GroupedData, column: str, values: list[Any] | None):
         self._grouped, self._column, self._values = grouped, column, values
@@ -2452,17 +2452,21 @@ class PivotedData:
         if values is None:  # Spark finds them, sorted, NULL first and named null (WR-1057)
             found = [r[0] for r in df.select(self._column).distinct().collect()]
             values = ([None] if None in found else []) + sorted(v for v in found if v is not None)
-        atomics = [_atomic_result(df, e) for e in exprs]
+        # A value with no rows gives NULL, count too, as Spark pivots the grouped results when every aggregate
+        # gives an atomic value; beside one that gives an array (collect_list), it counts with IF(...), so 0 stays
+        # (WR-1158).
+        empty_null = all(_atomic_result(df, e) for e in exprs)
         cols = []
         for v in values:
-            # NULL matches NULL, as in Spark's pivot; a cell with no rows is NULL, so a count there is NULL, not 0
-            match = f"{_col_sql(self._column)} IS NOT DISTINCT FROM {exp.convert(v).sql('duckdb')}"
+            # NULL matches NULL, as in Spark's pivot (WR-1057)
+            where = f"FILTER (WHERE {_col_sql(self._column)} IS NOT DISTINCT FROM {exp.convert(v).sql('duckdb')})"
             label = "null" if v is None else str(v)
-            for e, atomic in zip(exprs, atomics, strict=True):
+            for e in exprs:
                 name = label if len(exprs) == 1 else f"{label}_{e.expr.get_name()}"
-                filtered = f"{e.expr} FILTER (WHERE {match})"
-                cols.append(_sql(f"CASE WHEN count(*) FILTER (WHERE {match}) = 0 THEN NULL ELSE {filtered} END"
-                                 if atomic else filtered).alias(name))
+                cell = f"{e.expr} {where}"
+                if empty_null:
+                    cell = f"CASE WHEN count(*) {where} = 0 THEN NULL ELSE {cell} END"
+                cols.append(_sql(cell).alias(name))
         return self._grouped.agg(*cols) if self._grouped._grouping._cols else _agg(df, *cols)
 
     def _simple(self, fn: str, *cols: str) -> DataFrame:

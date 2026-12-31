@@ -338,7 +338,7 @@ def test_a_proof_runs_both_sides_from_pinned_inputs_without_touching_shared_tabl
     name, published = svc.fake.saved[-1]
     assert name == "Order values_proof"
     sources = ["".join(c["source"]) for c in published["cells"]]
-    assert sources[0].startswith("# Fabric Desktop setup") and "Fabric Desktop proof" in sources[1]
+    assert sources[0].startswith("# KratosForge setup") and "Fabric Desktop proof" in sources[1]
     assert not any("Fabric Desktop proof" in c["source"] for c in svc.notebooks.load("Order values")["cells"])
     # A valid receipt that names the code, inputs, environments and outputs.
     receipt = call(svc, "receipt_get", id=out["receipt_id"])["receipt"]

@@ -147,7 +147,7 @@ def test_save_a_copy_keeps_cells_and_never_replaces_a_notebook(svc):
 
 def test_opening_a_file_adds_a_copy_with_fabrics_lakehouse_and_drops_outputs(svc):
     content = json.dumps(ipynb([("code", "df = spark.read.table('dbo.orders')"), ("markdown", "# Notes"),
-                                ("code", "# Fabric Desktop setup\nimport x"), ("code", "print(1)")], LAKEHOUSE))
+                                ("code", "# KratosForge setup\nimport x"), ("code", "print(1)")], LAKEHOUSE))
     save(svc, "finance_close", "mine = 1")
     check = call(svc, "notebook_import_check", file_name=r"C:\Users\c\Downloads\finance_close.ipynb", content=content)
     assert check["name"] == "finance_close 2" and check["taken"] and check["cells"] == 3

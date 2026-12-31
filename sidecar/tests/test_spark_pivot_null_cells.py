@@ -79,3 +79,14 @@ def test_a_values_list_with_none_matches_null(t, F):
     got = t.groupBy("a").pivot("g", [None, "x"]).agg(F.count("id"))
     assert got.columns == ["a", "null", "x"]
     assert _rows(got) == [(-3, None, None), (10, None, 1), (7, 1, None), (None, None, 1)]
+
+
+def test_beside_collect_list_a_count_stays_zero(spark, F):
+    # Spark 3.5.3: beside an aggregate that gives an array, an empty cell's count is 0, not NULL (WR-1158)
+    df = spark.createDataFrame([(1, "a", 2), (1, "b", 3), (2, "a", 4), (2, None, 5)], "g int, k string, v int")
+    got = df.groupBy("g").pivot("k").agg(F.count("v"), F.collect_list("v")).orderBy("g")
+    assert got.columns == ["g", "null_count(v)", "null_collect_list(v)", "a_count(v)", "a_collect_list(v)",
+                           "b_count(v)", "b_collect_list(v)"]
+    assert [tuple(r) for r in got.collect()] == [(1, 0, [], 1, [2], 1, [3]), (2, 1, [5], 1, [4], 0, [])]
+    beside_sum = df.groupBy("g").pivot("k").agg(F.count("v"), F.sum("v")).orderBy("g")
+    assert [tuple(r) for r in beside_sum.collect()] == [(1, None, None, 1, 2, 1, 3), (2, 1, 5, 1, 4, None, None)]

@@ -553,7 +553,7 @@ def _scratch_lakehouse() -> Iterator[None]:
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp) / "Tables"
         onelake.TableRef.uri = property(lambda self: (root / self.schema / self.table).as_posix())  # type: ignore[method-assign,assignment]  # put back below
-        lakehouse.storage_options = publish.storage_options = lambda token: {}
+        lakehouse.storage_options = publish.storage_options = lambda token, *_where: {}
         try:
             lakehouse.attach(lakehouse.Attached("ws1", "lh1", "Scratch", lambda: "tok", Path(tmp)))
             yield

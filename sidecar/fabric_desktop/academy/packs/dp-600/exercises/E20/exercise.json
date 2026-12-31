@@ -1,0 +1,211 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "settings.json",
+  "reset": "Reset puts the original settings.json back.",
+  "id": "E20",
+  "title": "A deployment failed: diagnose unpaired and changed items",
+  "objectives": [
+    "1.2.3"
+  ],
+  "mode": "troubleshoot",
+  "minutes": 30,
+  "prerequisites": [
+    "E19"
+  ],
+  "objective_text": "Read a deployment pipeline's comparison of two stages, tell paired from unpaired items and changed from new ones, find the two reasons a Test-to-Production deployment failed, and fix the selection and the deployment rule.",
+  "scenario": "The Ops BI release went from Test to Production and failed. Since the stages were assigned in March, a model was renamed, a parameter was renamed, two new items arrived in Development, and another team made a report in Production with the same name as one in Test. You have the history of each item and the attempt that failed; work out what the Production stage's comparison shows, why the deployment failed, and what to deploy instead.",
+  "engine_label": "Simulation of service behaviour: a model of a deployment pipeline's pairing, comparison and deployment checks, checked on this PC",
+  "fault": {
+    "summary": "Driver report was selected without the semantic model it depends on, which isn't in Production yet, and Production's parameter rule still names Env, which was renamed Environment in the source.",
+    "symptom": "Deploying Fleet model, Fleet report and Driver report from Test to Production failed.",
+    "planted": [
+      {
+        "where": "attempt.selected",
+        "what": "Driver report without Driver model; Driver model is new and not in Production"
+      },
+      {
+        "where": "attempt.production_rules",
+        "what": "a parameter rule on Env, a parameter Fleet model no longer has"
+      }
+    ]
+  },
+  "verifies": [
+    "Simulation of service behaviour: your comparison labels and pairing for each item, the deployment selection and Production rule that fix the failure, and your answers about pairing match the deployment pipeline pages on Microsoft Learn, checked as data on this PC."
+  ],
+  "does_not_verify": [
+    "That the deployment succeeds: nothing is compared or deployed in Fabric here, and the model doesn't reproduce Fabric's error messages.",
+    "What deploying an unpaired item next to a same-name item does in the target stage: Microsoft's pages describe it in more than one way, so this lab keeps Fuel KPIs out of the release and doesn't grade it.",
+    "Folders, selective deployment of dependencies and deployment history."
+  ],
+  "expected": {
+    "description": "Fleet model, Fleet report, Depots model: Different from source, paired. Driver model, Driver report, Fuel KPIs (Test): Only in source, unpaired. Fuel KPIs (Production) and Old Mileage: Not in source; neither is overwritten or selectable. Deploy Fleet model, Fleet report, Driver model, Driver report (Depots model optional), not Fuel KPIs. Production rule: Fleet model parameter Environment = Production. Items can't be paired by hand; renaming doesn't unpair."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "fail": "A comparison label or pairing isn't what the pipeline would show.",
+      "pass": "You read the comparison the way the pipeline shows it.",
+      "rules": [
+        {
+          "path": "diagnosis.Fleet model.compare",
+          "equals": "Different from source",
+          "why": "Paired items whose definitions differ show as Different from source."
+        },
+        {
+          "path": "diagnosis.Fleet model.paired",
+          "equals": true
+        },
+        {
+          "path": "diagnosis.Fleet report.compare",
+          "equals": "Different from source"
+        },
+        {
+          "path": "diagnosis.Fleet report.paired",
+          "equals": true
+        },
+        {
+          "path": "diagnosis.Depots model.paired",
+          "equals": true,
+          "why": "Renaming paired items doesn't unpair them."
+        },
+        {
+          "path": "diagnosis.Depots model.compare",
+          "equals": "Different from source",
+          "why": "A name change counts as a difference between paired items."
+        },
+        {
+          "path": "diagnosis.Driver model.compare",
+          "equals": "Only in source",
+          "why": "A new item that isn't in the target stage yet shows as Only in source."
+        },
+        {
+          "path": "diagnosis.Driver model.paired",
+          "equals": false
+        },
+        {
+          "path": "diagnosis.Driver report.compare",
+          "equals": "Only in source"
+        },
+        {
+          "path": "diagnosis.Driver report.paired",
+          "equals": false
+        },
+        {
+          "path": "diagnosis.Fuel KPIs (Test).paired",
+          "equals": false,
+          "why": "Adding an item to a workspace that's already in a pipeline doesn't pair it with a same-name item in the next stage."
+        },
+        {
+          "path": "diagnosis.Fuel KPIs (Test).compare",
+          "equals": "Only in source"
+        },
+        {
+          "path": "production_only.Fuel KPIs (Production).compare",
+          "equals": "Not in source"
+        },
+        {
+          "path": "production_only.Fuel KPIs (Production).overwritten_by_this_deployment",
+          "equals": false,
+          "why": "Unpaired items in the target stage aren't overwritten by a deployment."
+        },
+        {
+          "path": "production_only.Old Mileage.compare",
+          "equals": "Not in source"
+        },
+        {
+          "path": "production_only.Old Mileage.can_be_selected",
+          "equals": false,
+          "why": "An item that's Not in source can't be selected for deployment and isn't affected by it."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "fail": "The deployment would still fail, or it changes something it shouldn't.",
+      "pass": "The selection carries what Driver report needs, and the rule points at the parameter that exists.",
+      "rules": [
+        {
+          "path": "fix.deploy_selection",
+          "contains": "Driver model",
+          "why": "A deployment fails when an item depends on another that isn't deployed with it and isn't in the target stage."
+        },
+        {
+          "path": "fix.deploy_selection",
+          "contains": "Driver report"
+        },
+        {
+          "path": "fix.deploy_selection",
+          "contains": "Fleet model"
+        },
+        {
+          "path": "fix.deploy_selection",
+          "contains": "Fleet report"
+        },
+        {
+          "path": "fix.deploy_selection",
+          "not_contains": "Fuel KPIs (Test)",
+          "why": "Fuel KPIs isn't part of this release."
+        },
+        {
+          "path": "fix.deploy_selection",
+          "not_contains": "Old Mileage"
+        },
+        {
+          "path": "fix.production_rules",
+          "count": 1,
+          "where": {
+            "item": "Fleet model",
+            "rule": "parameter",
+            "value": {
+              "Environment": "Production"
+            }
+          },
+          "why": "A rule whose parameter was removed from the item in the source stage isn't valid, and the deployment fails until it's set up again on the parameter that exists."
+        },
+        {
+          "path": "fix.production_rules",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "fail": "An answer about pairing isn't right.",
+      "pass": "You know how pairing works.",
+      "rules": [
+        {
+          "path": "answers.items_can_be_paired_by_hand",
+          "equals": false,
+          "why": "There's no way to pair items manually; only the pairing rules pair them."
+        },
+        {
+          "path": "answers.renaming_a_paired_item_unpairs_it",
+          "equals": false
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "Pairing happens when a workspace is assigned to a stage (by name and type) or when a deployment creates the item in the next stage. Which items existed in both stages in March?",
+    "Compare labels: a paired item with any difference, including a new name, is Different from source; a new item is Only in source; an item only in Production is Not in source.",
+    "Two separate causes stopped the deployment: one item needs another that isn't in Production and wasn't selected, and one rule points at a parameter that no longer exists."
+  ],
+  "explanation": "Items are paired when a workspace is assigned to a stage (matching name and type, with the folder as a tie-breaker) or when a deployment clones an item into the next stage; adding an item later doesn't pair it, and renaming a paired item doesn't unpair it. So Fleet model, Fleet report and the renamed Depots model are paired and show Different from source; Driver model and Driver report are new and show Only in source; Test's Fuel KPIs isn't paired with Production's same-name report, which shows Not in source alongside Old Mileage and isn't touched by the deployment. The deployment failed for two reasons: Driver report depends on Driver model, which was neither selected nor in Production, and Production's rule still names the Env parameter that was renamed in the source, which makes the rule invalid. Select Driver model too and recreate the rule on Environment. Leave Fuel KPIs out: there's no way to pair items by hand, and it belongs to another team.",
+  "remediation": [
+    "https://learn.microsoft.com/fabric/cicd/deployment-pipelines/assign-pipeline",
+    "https://learn.microsoft.com/fabric/cicd/deployment-pipelines/compare-pipeline-content",
+    "https://learn.microsoft.com/fabric/cicd/deployment-pipelines/understand-the-deployment-process",
+    "https://learn.microsoft.com/fabric/cicd/deployment-pipelines/create-rules"
+  ],
+  "review_notes": [
+    "Checked on Microsoft Learn 2026-12-11: assign-pipeline (pairing by name and type, folder as tie-breaker; a new item isn't automatically paired; renaming doesn't unpair; no manual pairing; unpaired target items aren't overwritten), compare-pipeline-content (Not in source, Different from source incl. name changes, Only in source, Same as source; Not in source can't be selected and isn't affected), understand-the-deployment-process (deployment fails when a dependency isn't deployed and isn't in the target stage), create-rules (a rule whose parameter is removed in the source stage is invalid and the deployment fails).",
+    "Deliberately not graded: what a deployment does when an unpaired item has a same-name item in the target. understand-the-deployment-process says a first deployment fails; assign-pipeline says a copy is created. The scenario keeps Fuel KPIs out of the release."
+  ]
+}

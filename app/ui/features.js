@@ -167,6 +167,7 @@ const PREVIEW_FEATURES = {
   ucCatalog: "Unity Catalog in Workspaces",
   dbxCompute: "Databricks compute",
   dbxJobs: "Databricks jobs in Workspaces",
+  sfMonitor: "Snowflake tasks, dynamic tables and loads",
   findPlatforms: "Tables and items on every platform in Find (Ctrl+K)",
   deployPreview: "Deploy preview",
 };

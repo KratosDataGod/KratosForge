@@ -1244,7 +1244,10 @@ async function renderMonitor() {
   const hubShown = hub && !POP_OUT && !fabricOut;
   // The same layout as every page with tabs (docs/ui-guidelines.md, Page layout): the title with what
   // this tab shows and its button, the tabs, the view row (pages and filters left, Refresh right), the working area.
-  const about = op ? [op.text, op.anchor] : MONITOR_ABOUT[monitorPage.panel] || MONITOR_ABOUT.runs;
+  const about = op ? [op.text, op.anchor]
+    : monitorPage.panel === "snowflake" && typeof sfMonitorOn === "function" && sfMonitorOn()
+      ? ["Your own recent Snowflake queries, and the tasks, dynamic tables and loads your role sees. Histories are read on a warehouse after you confirm", "monitor"]
+      : MONITOR_ABOUT[monitorPage.panel] || MONITOR_ABOUT.runs;
   const tabs = POP_OUT ? null : h("div", { class: "subtabs monitor-tabs", role: "tablist", "aria-label": "Monitor" }, monitorSources().map(([id, label, first]) =>
     h("button", { class: `tab${source === id ? " active" : ""}`, role: "tab", "aria-selected": String(source === id), onclick: show(first) }, label)));
   // This source's pages: Operations opens the view it was last on.

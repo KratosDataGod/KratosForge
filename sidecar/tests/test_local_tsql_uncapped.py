@@ -177,7 +177,8 @@ TEXT = {"dbo": {"t": {"a": "INTEGER", "s": "VARCHAR"}}}
     ("SELECT t.s AS s, a FROM dbo.t ORDER BY s, a", "ORDER BY RTRIM(t.s, ' ') NULLS FIRST, a NULLS FIRST"),
     # left alone: a window's result, and a SELECT DISTINCT (DuckDB orders it only by its columns)
     ("SELECT FIRST_VALUE(s) OVER (ORDER BY a) AS f, a FROM dbo.t ORDER BY f, a", "ORDER BY f NULLS FIRST, a NULLS FIRST"),
-    ("SELECT DISTINCT s, a FROM dbo.t ORDER BY s, a", "ORDER BY s NULLS FIRST, a NULLS FIRST"),
+    # WR-803: a SELECT DISTINCT of text is a GROUP BY of RTRIM(s), showing MIN(s)
+    ("SELECT DISTINCT s, a FROM dbo.t ORDER BY s, a", "ORDER BY RTRIM(MIN(s), ' ') NULLS FIRST, a NULLS FIRST"),
 ])
 def test_an_order_by_text_key_is_ordered_without_trailing_spaces(sql, order):
     assert translate(sql, TEXT)[0][0].endswith(order)
@@ -350,8 +351,10 @@ def test_an_integer_between_integers_has_no_note():
 
 def test_grouping_on_a_text_column_named_rtrim_still_has_the_grouping_note():
     columns = {"dbo": {"t": {"rtrim": "VARCHAR(5)"}}}
-    notes = translate("SELECT rtrim FROM dbo.t GROUP BY rtrim", columns)[1]
-    assert len(notes) == 1 and notes[0].startswith("T-SQL counts text that differs only in trailing spaces")
+    # WR-803: a plain text column is grouped on RTRIM(...) now, so the note is gone; a column named rtrim is still a
+    # column, and is trimmed like any other
+    sql, notes = translate("SELECT rtrim FROM dbo.t GROUP BY rtrim", columns)
+    assert notes == [] and "GROUP BY RTRIM(rtrim, ' ')" in sql[-1]
 
 
 def test_a_subquerys_alias_in_an_updates_from_isnt_its_target():

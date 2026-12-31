@@ -257,6 +257,7 @@ KratosForge is new, and it's honest about what has been proven.
 | Variable library | Data mesh > Source systems (always shown) |
 | Warehouse queries | Workspaces > a Warehouse or SQL analytics endpoint row > SQL query (the Warehouse page), and its Monitoring tab ([warehouse.md](warehouse.md#monitoring)) |
 | Messages and Chart on the SQL page | SQL query > Messages, Chart above the result ([warehouse.md](warehouse.md#results-messages-and-chart)) |
+| Metrics across models | Data mesh > Deploy > Semantic model ([semantic-model-ossie.md](semantic-model-ossie.md#semantic-findings-for-optimize)) |
 | Several SQL statements per run, a result for each | SQL query or Warehouse page, Run with several statements: a tab per statement above the result ([sql-execution.md](sql-execution.md#several-statements-in-one-run)) |
 | Query parameters (:name and {{name}}) on the SQL page | SQL query or Warehouse page, Run on a query with parameters ([sql-execution.md](sql-execution.md#query-parameters)) |
 | Open and save .sql files from the SQL page | SQL query or Warehouse page, Open .sql... and Save as .sql... in the toolbar ([sql-execution.md](sql-execution.md#sql-files-on-this-pc)) |
@@ -275,6 +276,7 @@ KratosForge is new, and it's honest about what has been proven.
 | KratosForge Environment | Settings > Environment ([user guide](user-guide.md#kratosforge-environment)) |
 | Platform parity | Settings > Platform parity ([parity](parity.md#platform-parity-in-settings-preview)) |
 | Unity Catalog in Workspaces | Workspaces > Databricks > Catalog ([engines.md](engines.md#unity-catalog-in-workspaces)) |
+| Tables and items on every platform in Find (Ctrl+K) | Find (Ctrl+K): tables and items from the OneLake catalog, Unity Catalog and Snowflake lists this PC has read ([user-guide.md](user-guide.md#tables-and-items-on-every-platform-in-find)) |
 | Databricks compute | Workspaces > Databricks > Compute: clusters and SQL warehouses, read only ([engines.md](engines.md#databricks-compute)) |
 | Unity Catalog volumes on this PC | Workspaces > Databricks > Volumes on this PC ([engines.md](engines.md#unity-catalog-volumes-on-this-pc)) |
 | VS Code pairing | Settings > Integrations > VS Code ([vscode.md](vscode.md); always shown, so a pairing that is on can always be turned off) |

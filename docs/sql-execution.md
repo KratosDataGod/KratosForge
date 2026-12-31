@@ -220,6 +220,20 @@ The SQL is kept in the app's storage on this PC only, with the same limits as a 
 
 Query history is not the result pane's **History** view (see [Result history and pinned results](#result-history-and-pinned-results-preview)). Query history keeps every run's SQL on this lakehouse until you clear it, across tabs and app restarts, and has no results. History keeps one tab's last 20 results, until the tab closes.
 
+## SQL from a template on a lakehouse
+
+With Preview features shown, the arrow beside **New SQL query** on a lakehouse's SQL page has **SQL from a template**, as on the [Warehouse page](warehouse.md#sql-from-a-template). The gallery here has two groups, **Spark SQL** and **DuckDB**, and starts on the current tab's dialect. Each title names its dialect. Every template only reads:
+
+| Template | What it reads |
+| --- | --- |
+| Top N rows | The first rows of a table, by one column |
+| Row count by group | How many rows each value of a column has |
+| Find duplicates on a key | Key values that more than one row has |
+| Null counts per column | How many rows have no value: three columns you name in Spark SQL, every column in DuckDB |
+| Latest row per key | The newest row for each key value |
+
+Fill in the fields and **Open in a new tab** puts the script in a new tab of the template's own dialect. Opening a template runs nothing. A name is written inside the dialect's quotes, `` `name` `` in Spark SQL and `"name"` in DuckDB, so a name can't hold that quote or a line break. A T-SQL template is never offered here. Your own templates are T-SQL, so the lakehouse gallery doesn't list them and has no **New template** or **Import**. Every lakehouse template is checked against its own dialect's rules of the [compatibility check](sql-compatibility.md) by the app's tests.
+
 ## Compare data (Preview)
 
 With Preview features shown, the Explorer of a lakehouse or a warehouse has **Compare data**, and a table's menu (right-click it, or press the menu key or Shift+F10) has **Compare with…**. On a warehouse, a view's menu has it too, and the Explorer shows it once the objects are listed. Compare data puts the rows of **A** beside the rows of **B**. Each is a table (every row), a warehouse's view, or a query that only reads.

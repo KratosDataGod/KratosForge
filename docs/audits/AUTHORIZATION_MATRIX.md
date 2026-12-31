@@ -128,7 +128,7 @@ Every call passes PermissionAuthorizer.check (integrations/permissions.py) befor
 | `fabric_desktop_start_pipeline_run` | `sidecar/fabric_desktop/integrations/services.py:463` | EXECUTE_LOCAL_CODE | yes | always |  |
 | `fabric_desktop_start_proof` | `sidecar/fabric_desktop/integrations/services.py:650` | MODIFY_FABRIC_ARTIFACTS | no (refused) | always |  |
 
-## 3. Engine methods that change something (498)
+## 3. Engine methods that change something (501)
 
 Reached only by the app window, over the engine's own pipe. "What it changes" and "Check" are found by reading the method and the methods it calls; "platform's check per operation" points at section 1.
 
@@ -199,14 +199,14 @@ Reached only by the app window, over the engine's own pipe. "What it changes" an
 | `cp_upgrade` | `sidecar/fabric_desktop/controlplane_service.py:378` | Fabric or OneLake | Fabric's own rights; PermissionError; confirm or approve argument; organization policy |
 | `create_lakehouse` | `sidecar/fabric_desktop/service.py:823` | Fabric or OneLake | Fabric's own rights |
 | `create_shortcut` | `sidecar/fabric_desktop/estate_service.py:287` | platform: log_shortcut_change; Fabric or OneLake | platform's check per operation; Fabric's own rights; PermissionError |
-| `databricks_billing` | `sidecar/fabric_desktop/engines_service.py:694` | Databricks, Snowflake or a Git remote | that service's own rights |
-| `databricks_bundle_deploy` | `sidecar/fabric_desktop/engines_service.py:878` | Databricks, Snowflake or a Git remote; runs code or a pipeline on this PC | that service's own rights; confirm or approve argument |
-| `databricks_job_create` | `sidecar/fabric_desktop/engines_service.py:429` | Databricks, Snowflake or a Git remote | that service's own rights; confirm or approve argument |
-| `databricks_job_run` | `sidecar/fabric_desktop/engines_service.py:441` | Databricks, Snowflake or a Git remote | that service's own rights; confirm or approve argument |
-| `databricks_sync_pair_remove` | `sidecar/fabric_desktop/engines_service.py:809` | Databricks, Snowflake or a Git remote | that service's own rights |
-| `databricks_sync_pair_save` | `sidecar/fabric_desktop/engines_service.py:797` | Databricks, Snowflake or a Git remote | that service's own rights |
-| `databricks_sync_pull` | `sidecar/fabric_desktop/engines_service.py:833` | Databricks, Snowflake or a Git remote | that service's own rights |
-| `databricks_sync_push` | `sidecar/fabric_desktop/engines_service.py:821` | Databricks, Snowflake or a Git remote | that service's own rights |
+| `databricks_billing` | `sidecar/fabric_desktop/engines_service.py:750` | Databricks, Snowflake or a Git remote | that service's own rights |
+| `databricks_bundle_deploy` | `sidecar/fabric_desktop/engines_service.py:934` | Databricks, Snowflake or a Git remote; runs code or a pipeline on this PC | that service's own rights; confirm or approve argument |
+| `databricks_job_create` | `sidecar/fabric_desktop/engines_service.py:434` | Databricks, Snowflake or a Git remote | that service's own rights; confirm or approve argument |
+| `databricks_job_run` | `sidecar/fabric_desktop/engines_service.py:446` | Databricks, Snowflake or a Git remote | that service's own rights; confirm or approve argument |
+| `databricks_sync_pair_remove` | `sidecar/fabric_desktop/engines_service.py:865` | Databricks, Snowflake or a Git remote | that service's own rights |
+| `databricks_sync_pair_save` | `sidecar/fabric_desktop/engines_service.py:853` | Databricks, Snowflake or a Git remote | that service's own rights |
+| `databricks_sync_pull` | `sidecar/fabric_desktop/engines_service.py:889` | Databricks, Snowflake or a Git remote | that service's own rights |
+| `databricks_sync_push` | `sidecar/fabric_desktop/engines_service.py:877` | Databricks, Snowflake or a Git remote | that service's own rights |
 | `databricks_volume_create` | `sidecar/fabric_desktop/databricks_volumes_service.py:96` | Databricks, Snowflake or a Git remote | that service's own rights |
 | `databricks_volume_delete` | `sidecar/fabric_desktop/databricks_volumes_service.py:172` | Databricks, Snowflake or a Git remote | that service's own rights; confirm or approve argument |
 | `databricks_volume_download` | `sidecar/fabric_desktop/databricks_volumes_service.py:152` | Databricks, Snowflake or a Git remote | that service's own rights |
@@ -225,12 +225,12 @@ Reached only by the app window, over the engine's own pipe. "What it changes" an
 | `editor_decide_write` | `sidecar/fabric_desktop/editor_service.py:219` | this PC | confirm or approve argument |
 | `editor_end_pairing` | `sidecar/fabric_desktop/editor_service.py:227` | this PC | the signed-in Windows user's own files |
 | `editor_set_enabled` | `sidecar/fabric_desktop/editor_service.py:199` | this PC | PermissionError |
-| `engine_cancel` | `sidecar/fabric_desktop/engines_service.py:1204` | this PC | the signed-in Windows user's own files |
-| `engine_close` | `sidecar/fabric_desktop/engines_service.py:1207` | this PC | the signed-in Windows user's own files |
-| `engine_connection_remove` | `sidecar/fabric_desktop/engines_service.py:943` | this PC | the signed-in Windows user's own files |
-| `engine_connection_save` | `sidecar/fabric_desktop/engines_service.py:887` | Databricks, Snowflake or a Git remote | that service's own rights |
-| `engine_select` | `sidecar/fabric_desktop/engines_service.py:1085` | Databricks, Snowflake or a Git remote | that service's own rights; PermissionError |
-| `engine_start_cell` | `sidecar/fabric_desktop/engines_service.py:1161` | runs code or a pipeline on this PC | what the code reaches is checked where it lands |
+| `engine_cancel` | `sidecar/fabric_desktop/engines_service.py:1260` | this PC | the signed-in Windows user's own files |
+| `engine_close` | `sidecar/fabric_desktop/engines_service.py:1263` | this PC | the signed-in Windows user's own files |
+| `engine_connection_remove` | `sidecar/fabric_desktop/engines_service.py:999` | this PC | the signed-in Windows user's own files |
+| `engine_connection_save` | `sidecar/fabric_desktop/engines_service.py:943` | Databricks, Snowflake or a Git remote | that service's own rights |
+| `engine_select` | `sidecar/fabric_desktop/engines_service.py:1141` | Databricks, Snowflake or a Git remote | that service's own rights; PermissionError |
+| `engine_start_cell` | `sidecar/fabric_desktop/engines_service.py:1217` | runs code or a pipeline on this PC | what the code reaches is checked where it lands |
 | `environment_attach` | `sidecar/fabric_desktop/environment_service.py:50` | runs code or a pipeline on this PC | what the code reaches is checked where it lands |
 | `environment_create` | `sidecar/fabric_desktop/environment_service.py:44` | this PC | the signed-in Windows user's own files |
 | `environment_delete` | `sidecar/fabric_desktop/environment_service.py:47` | this PC | the signed-in Windows user's own files |
@@ -586,9 +586,12 @@ Reached only by the app window, over the engine's own pipe. "What it changes" an
 | `side_by_side_start` | `sidecar/fabric_desktop/side_by_side_service.py:248` | Fabric or OneLake; runs code or a pipeline on this PC | Fabric's own rights; PermissionError; confirm or approve argument |
 | `sign_in` | `sidecar/fabric_desktop/service.py:593` | Fabric or OneLake | Fabric's own rights |
 | `sign_out` | `sidecar/fabric_desktop/service.py:586` | this PC | the signed-in Windows user's own files |
-| `snowflake_credits` | `sidecar/fabric_desktop/engines_service.py:626` | Databricks, Snowflake or a Git remote | that service's own rights; confirm or approve argument |
-| `snowflake_history` | `sidecar/fabric_desktop/engines_service.py:614` | Databricks, Snowflake or a Git remote | that service's own rights; confirm or approve argument |
-| `snowflake_query_credits` | `sidecar/fabric_desktop/engines_service.py:739` | Databricks, Snowflake or a Git remote | that service's own rights |
+| `snowflake_credits` | `sidecar/fabric_desktop/engines_service.py:682` | Databricks, Snowflake or a Git remote | that service's own rights; confirm or approve argument |
+| `snowflake_history` | `sidecar/fabric_desktop/engines_service.py:619` | Databricks, Snowflake or a Git remote | that service's own rights; confirm or approve argument |
+| `snowflake_loads` | `sidecar/fabric_desktop/engines_service.py:671` | Databricks, Snowflake or a Git remote | that service's own rights; confirm or approve argument |
+| `snowflake_query_credits` | `sidecar/fabric_desktop/engines_service.py:795` | Databricks, Snowflake or a Git remote | that service's own rights |
+| `snowflake_refreshes` | `sidecar/fabric_desktop/engines_service.py:662` | Databricks, Snowflake or a Git remote | that service's own rights; confirm or approve argument |
+| `snowflake_task_runs` | `sidecar/fabric_desktop/engines_service.py:652` | Databricks, Snowflake or a Git remote | that service's own rights; confirm or approve argument |
 | `sql_cancel` | `sidecar/fabric_desktop/service.py:1378` | this PC | the signed-in Windows user's own files |
 | `sql_compare_export` | `sidecar/fabric_desktop/service.py:1392` | this PC | the signed-in Windows user's own files |
 | `sql_compat_export` | `sidecar/fabric_desktop/service.py:1186` | this PC | the signed-in Windows user's own files |

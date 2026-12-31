@@ -128,4 +128,6 @@ def test_the_service_reads_receipts_for_the_current_code_and_changes_nothing(svc
     assert cap.permission == "READ_METADATA" and cap.status == "preview"
     assert services.get_placement_advice(svc, None, "nb")["place"] == advisor.PC
     from fabric_desktop import server
-    assert "placement_advice" not in server.METHODS  # the MCP tool calls it in-process (HD-050 slice 4)
+    # The notebook's advice chip calls it by RPC (OPT-013); it is read-only, so it isn't audited.
+    from fabric_desktop import audit
+    assert "placement_advice" in server.METHODS and not audit.audited("placement_advice")

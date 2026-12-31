@@ -54,14 +54,14 @@ test("KratosForge places no commands, so its Home ribbon is today's", { skip }, 
   await openIn("kratosforge");
   assert.strictEqual(await page().$(".skin-commands"), null);
   assert.deepStrictEqual(await page().$$eval(".ribbon .toolbar button.primary", (bs) => bs.map((b) => b.textContent.trim())), ["Run all"]);
-  assert.ok(await page().$('.ribbon .split button:has-text("Publish to OneLake")'));
+  assert.ok(await page().$('.ribbon .split button:has-text("Publish to Fabric")'));
   assert.ok(await page().$(".ribbon button[data-save]"));
   await shot("kratosforge");
 });
 
 for (const [skin, drawn] of [
   ["fabric", ["Run all", "Run cell", "Save", "More"]],
-  ["databricks", ["Run all", "Run cell", "Clear state and run all", "Publish to OneLake", "More"]],
+  ["databricks", ["Run all", "Run cell", "Clear state and run all", "Publish to Fabric", "More"]],
   ["snowflake", ["Run all", "Run", "Save", "More"]],
 ]) {
   test(`${skin}: the group is the skin's, More holds every other command, and the rest of the ribbon stays`, { skip }, async () => {
@@ -88,12 +88,12 @@ for (const [skin, drawn] of [
     // Publish keeps its options: its chevron when placed, Change publish workspace after it under More.
     assert.strictEqual(await page().$('.ribbon .toolbar > button[aria-label="Publish options"]'), null, "no orphan chevron");
     if (ids.includes("notebook.publish")) {
-      await page().click('.ribbon .skin-commands .split button[aria-label="Publish to OneLake options"]');
+      await page().click('.ribbon .skin-commands .split button[aria-label="Publish to Fabric options"]');
       assert.ok((await page().$$eval("#menu button", (bs) => bs.map((b) => b.textContent.trim()))).includes("Change workspace…"));
       await page().keyboard.press("Escape");
     } else {
       const items = await more();
-      assert.strictEqual(items[items.indexOf("Publish to OneLake") + 1], "Change publish workspace...");
+      assert.strictEqual(items[items.indexOf("Publish to Fabric") + 1], "Change publish workspace...");
     }
     assert.strictEqual(await page().$('.ribbon .toolbar > button[data-save]'), null, "Save isn't on the ribbon twice");
     if (axeSource) assert.deepStrictEqual(await axeFindings(page(), ".ribbon"), []);
@@ -106,7 +106,7 @@ test("a failed cell takes the primary slot and the skin's last button drops into
   assert.deepStrictEqual(await group(), ["Go to the failed cell", "Run all", "Run cell", "Clear state and run all", "More"]);
   assert.deepStrictEqual(await page().$$eval(".ribbon .skin-commands button.primary", (bs) => bs.map((b) => b.textContent.trim())), ["Go to the failed cell"]);
   await shot("databricks-failed");
-  assert.ok((await more()).includes("Publish to OneLake"));
+  assert.ok((await more()).includes("Publish to Fabric"));
 });
 
 test("a placed command that can't run stays in place, focusable, and says why when chosen", { skip }, async () => {
@@ -137,7 +137,7 @@ test("a keyboard user keeps their place when a run starts and ends", { skip }, a
 test("the command bar lists the skin's commands first, under its names, and still finds them by their own", { skip }, async () => {
   await openIn("databricks");
   const actions = await page().evaluate(() => paletteItems("").filter((i) => i.group === "Actions").map((i) => i.label));
-  assert.deepStrictEqual(actions.slice(0, 4), ["Run all", "Run cell", "Clear state and run all", "Publish to OneLake"]);
+  assert.deepStrictEqual(actions.slice(0, 4), ["Run all", "Run cell", "Clear state and run all", "Publish to Fabric"]);
   const found = await page().evaluate(() => paletteItems("Restart the kernel").filter((i) => i.group === "Actions").map((i) => i.label));
   assert.deepStrictEqual(found, ["Clear state and run all"]);
   // Back in KratosForge the command keeps its own name.

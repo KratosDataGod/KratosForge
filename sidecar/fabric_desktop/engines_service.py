@@ -50,6 +50,10 @@ Every other engine runs through one ``engines.sessions.SessionManager``:
   answer is ``needs_confirm`` with the warehouse's state from SHOW WAREHOUSES (no warehouse used). With
   it, the query runs under a confirmed RemoteAuthorization for that account and warehouse, unless the
   profile's execution policy refuses (``never``) or already allows the Snowflake SQL engine.
+- ``snowflake_tasks`` and ``snowflake_dynamic_tables`` are Monitor > Snowflake's Tasks and Dynamic tables
+  (Preview): SHOW as the connection's role, no warehouse. ``snowflake_task_runs``, ``snowflake_refreshes``
+  and ``snowflake_loads`` read their histories with one SELECT on the warehouse, confirmed like
+  ``snowflake_history`` (engines/snowflake_monitor.py). None of them runs, resumes or refreshes anything.
 - ``engine_start_cell`` and ``engine_poll_cell`` run one cell at a time per notebook, like
   ``start_cell`` and ``poll_cell``; ``engine_cancel`` and ``engine_close`` stop them.
 
@@ -85,8 +89,9 @@ METHODS = {"engine_catalog", "engine_connections", "engine_prepare", "engine_sel
             "snowflake_check", "connection_check", "databricks_catalog", "databricks_catalog_item", "databricks_compute",
            "databricks_job_validate", "databricks_job_create", "databricks_job_run", "databricks_jobs_named",
            "snowflake_query_credits", "snowpark_api_check",
-           "snowflake_objects", "snowflake_object", "access_platform_grants", "snowflake_history", "snowflake_credits",
-           "snowflake_warehouses"}
+            "snowflake_objects", "snowflake_object", "access_platform_grants", "snowflake_history", "snowflake_credits",
+            "snowflake_tasks", "snowflake_dynamic_tables", "snowflake_task_runs", "snowflake_refreshes", "snowflake_loads",
+            "snowflake_warehouses"}
 # One JobAuthoring per workspace and sign-in for the life of the process. Each confirmed call makes its own
 # grant (authorization.confirmed), so the single-use step is the app's confirm dialog with its busy guard,
 # as for every confirmed action; JobAuthoring's spent set only stops one grant object being used twice.
@@ -634,6 +639,57 @@ class EnginesMixin:
         snowflake_history._bounded(hours, 1, snowflake_history.MAX_HOURS, "The time window in hours")
         return self._snowflake_read(connection, bool(confirmed), lambda conn, authorization, client:
                                     snowflake_history.query_history(conn, authorization, hours=hours, client=client),
+                                    remembered=bool(remembered))
+
+    def _snowflake_show(self, connection: str, read: Any) -> dict[str, Any]:
+        """A Monitor > Snowflake list read with SHOW as the connection's role, with no warehouse."""
+        from .engines import snowflake_auth, snowflake_remote
+        conn, _, _ = self._snowflake_connection(connection)
+        try:
+            out = read(conn, self._snowflake_client(conn))
+        except (snowflake_auth.SnowflakeAuthError, snowflake_remote.SnowflakeError) as exc:
+            return {"ok": False, "items": [], "error": redact.secrets(str(exc))}
+        return redact.walk(out | {"ok": True, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
+
+    def snowflake_tasks(self, connection: str) -> dict[str, Any]:
+        """Monitor > Snowflake > Tasks (Preview): every task the role sees, from SHOW TASKS. No warehouse,
+        and never a task's SQL."""
+        from .engines import snowflake_monitor
+        return self._snowflake_show(connection, snowflake_monitor.tasks)
+
+    def snowflake_dynamic_tables(self, connection: str) -> dict[str, Any]:
+        """Monitor > Snowflake > Dynamic tables (Preview): SHOW DYNAMIC TABLES. No warehouse."""
+        from .engines import snowflake_monitor
+        return self._snowflake_show(connection, snowflake_monitor.dynamic_tables)
+
+    def snowflake_task_runs(self, connection: str, hours: int = 24, confirmed: bool = False,
+                            remembered: bool = False) -> dict[str, Any]:
+        """Task runs of the last ``hours`` (TASK_HISTORY): one SELECT on the connection's warehouse, so
+        nothing runs without ``confirmed`` or a policy that allows it."""
+        from .engines import snowflake_monitor
+        hours = snowflake_monitor._hours(int(hours))
+        return self._snowflake_read(connection, bool(confirmed), lambda conn, authorization, client:
+                                    snowflake_monitor.task_runs(conn, authorization, client, hours),
+                                    remembered=bool(remembered))
+
+    def snowflake_refreshes(self, connection: str, hours: int = 24, confirmed: bool = False,
+                            remembered: bool = False) -> dict[str, Any]:
+        """Dynamic table refreshes of the last ``hours`` (DYNAMIC_TABLE_REFRESH_HISTORY), as task runs are."""
+        from .engines import snowflake_monitor
+        hours = snowflake_monitor._hours(int(hours))
+        return self._snowflake_read(connection, bool(confirmed), lambda conn, authorization, client:
+                                    snowflake_monitor.refreshes(conn, authorization, client, hours),
+                                    remembered=bool(remembered))
+
+    def snowflake_loads(self, connection: str, table: str, hours: int = 24, confirmed: bool = False,
+                        remembered: bool = False) -> dict[str, Any]:
+        """COPY INTO and Snowpipe loads into ``table`` (DATABASE.SCHEMA.TABLE) of the last ``hours``
+        (COPY_HISTORY), as task runs are."""
+        from .engines import snowflake_monitor
+        hours = snowflake_monitor._hours(int(hours))
+        snowflake_monitor.table_literal(table)   # refuses a name it can't read before anything is sent
+        return self._snowflake_read(connection, bool(confirmed), lambda conn, authorization, client:
+                                    snowflake_monitor.loads(conn, authorization, table, client, hours),
                                     remembered=bool(remembered))
 
     def snowflake_credits(self, connection: str, days: int = 30, confirmed: bool = False) -> dict[str, Any]:

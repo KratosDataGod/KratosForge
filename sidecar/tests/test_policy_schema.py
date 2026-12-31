@@ -95,3 +95,20 @@ def test_a_templates_number_box_takes_only_numbers_the_app_accepts():
                 assert app_settings.DEFAULTS[st.key] == 0 and not app_settings._in_range(st.key, 1), st.key
         elif st.high < policy_schema.DWORD_MAX:
             assert not app_settings._in_range(st.key, st.high + 1), st.key
+
+
+def test_every_setting_has_a_written_name_for_group_policy():
+    # PF-41: the name an administrator sees in Group Policy and Intune is written for them, one per setting,
+    # never the key turned into words ("Motion wolf").
+    from fabric_desktop import app_settings, policy_schema
+
+    titles = policy_schema._TITLES
+    assert set(titles) == set(app_settings.POLICY_KEYS)
+    assert len(set(titles.values())) == len(titles), "two settings share a name"
+    for key, title in titles.items():
+        assert title and title == title.strip() and "_" not in title and len(title) <= 80, (key, title)
+        assert title != key.replace("_", " ").capitalize(), (key, title)
+    adml = policy_schema.adml()
+    for st in policy_schema.settings():
+        if st.kind != "json":
+            assert f'<string id="{st.key}">{policy_schema._x(titles[st.key])}</string>' in adml

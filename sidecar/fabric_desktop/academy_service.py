@@ -44,10 +44,7 @@ class AcademyMixin:
             cert = registry.certification(pid)
             out.append({"pack": registry.pack(pid), "certification": cert, "coverage": registry.coverage(cert),
                         "exercises": [_summary(e) for e in exercises.exercises(pid)]})
-        # Planned packs by name only, so the header's picker can list them as coming (they never open).
-        planned = [{"id": pid, "title": str(registry.certification(pid).get("title") or pid)}
-                   for pid in registry.pack_ids() if pid not in registry.learner_pack_ids()]
-        return {"packs": out, "planned": planned}
+        return {"packs": out}
 
     def academy_exercise(self, pack_id: str, exercise_id: str) -> dict[str, Any]:
         """One exercise as the learner sees it: scenario, requirements, lesson, resources, how it's checked,

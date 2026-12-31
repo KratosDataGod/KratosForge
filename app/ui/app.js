@@ -1891,7 +1891,7 @@ async function pollSidecar(method, params, done, keepGoing) {
 const catalogPage = { data: null, tables: null, layers: {}, scope: "all", type: "all", query: "",
                       wsQuery: "", wsAll: false, sort: "name", dir: 1, open: new Set(), tab: "catalog", typeOpen: new Set(),
                       // Grouping (catalog-groups.js): none | env | solution | both, remembered on this PC.
-                      groupBy: "none", env: "all", envWs: {}, groupOpen: new Map() };
+                      groupBy: "none", env: "all", envWs: {}, groupOpen: new Map(), readAt: null };
 try { catalogPage.groupBy = localStorage.getItem("fd.catalog.groupBy") || "none"; } catch { /* not remembered: no grouping */ }
 const GROUP_BY = [["none", "None"], ["env", "Environment"], ["solution", "Solution"], ["both", "Solution, then environment"]];
 
@@ -2198,6 +2198,7 @@ async function renderOneLake() {
   if (!data || !here() || workspacesWho() !== who) return;
   cp.data = data;
   cp.tables = null;
+  cp.readAt = Date.now();  // Find (Ctrl+K) says when (find-lists.js)
   state.workspaces = data.workspaces;
   draw();
   const lakehouses = data.items.filter((r) => r.type === "Lakehouse")
@@ -2662,7 +2663,7 @@ async function publishNotebook() {
   if (!(await ensureSignedIn())) return;
   if (!nb.workspace?.workspace_id && !(await chooseNotebookWorkspace(nb, "Publish"))) return;
   const ws = nb.workspace.workspace_name;
-  const gate = await nbFabricChangeGate(nb);  // someone changed it in Fabric: they decide first
+  const gate = await nbFabricChangeGate(nb, { publish: true });  // what Fabric will get; changed in Fabric: they decide first
   if (!gate) return;
   toast(`Publishing ${nb.name} to ${ws}...`);
   let failed = false;

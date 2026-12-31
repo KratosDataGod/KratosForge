@@ -78,9 +78,14 @@ for row in range(row_count):
     for name, kind, arg in columns:
         missing = kind != "id" and rng.random() * 100 < null_pct
         value = make_value(kind, arg, row)
-        values[name] = None if missing else value
+        values[f"c{len(values)}"] = None if missing else value
     data.append(values)
 
-# Rows go in as one list parameter; DuckDB unpacks each into columns, so no column name is written into SQL.
-{{frame_name|py_ident}} = duckdb.sql("SELECT unnest($data, recursive := true)", params={"data": data})
+# Rows go in as one list parameter, keyed c0, c1, ... by position; DuckDB unpacks each into columns, and
+# each is cast to its kind's type and given its name, so no column name is written into SQL, and a column
+# that came out all missing still has its kind's type rather than the INTEGER of a bare NULL.
+TYPES = {"id": "BIGINT", "int": "BIGINT", "float": "DOUBLE", "text": "VARCHAR", "choice": "VARCHAR",
+         "bool": "BOOLEAN", "date": "DATE", "timestamp": "TIMESTAMP"}
+{{frame_name|py_ident}} = duckdb.sql("SELECT unnest($data, recursive := true)", params={"data": data}).select(
+    *[duckdb.ColumnExpression(f"c{i}").cast(duckdb.sqltype(TYPES[kind])).alias(name) for i, (name, kind, _) in enumerate(columns)])
 print({{frame_name|py_ident}}.shape)

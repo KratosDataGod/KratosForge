@@ -612,3 +612,28 @@ def test_step_stand_ins_are_fixed_and_fresh_per_test():
         verify._step("fails")(1)
     with pytest.raises(ValueError, match="unknown test step"):
         verify._step("print")
+
+
+@pytest.mark.parametrize("engine", ["polars", "duckdb", "pyspark"])
+def test_synthetic_data_types_each_column_by_its_kind_even_when_all_missing(engine):
+    """Every engine types a synthetic column by its kind, not by its values: with every value missing,
+    DuckDB used to make text, flag and date columns INTEGER (the type of a bare NULL)."""
+    if engine == "pyspark" and not _apache_spark():
+        pytest.skip("Apache Spark isn't installed here")
+    columns = ["id: id", "n: int 1..9", "x: float 0..1", "s: text 3", "c: choice a|b", "b: bool", "d: date 2026-01-01..2026-12-31",
+               "t: timestamp 2026-01-01T00:00:00..2026-01-02T00:00:00", "a b: int 1..2", 'q"uote: text 2']
+    kinds = {"id": "int", "n": "int", "x": "float", "s": "text", "c": "text", "b": "bool", "d": "date", "t": "ts", "a b": "int", 'q"uote': "text"}
+    ns: dict = {}
+    exec(fb.generate("operations.synthetic_data", {"columns": columns, "rows": 3, "null_pct": 100}, engine)["code"], ns)  # noqa: S102
+    df = ns["synthetic_df"]
+    if engine == "polars":
+        got = {k: str(v) for k, v in df.schema.items()}
+        types = {"int": "Int64", "float": "Float64", "text": "String", "bool": "Boolean", "date": "Date", "ts": "Datetime(time_unit='us', time_zone=None)"}
+    elif engine == "duckdb":
+        got = dict(zip(df.columns, map(str, df.types)))
+        types = {"int": "BIGINT", "float": "DOUBLE", "text": "VARCHAR", "bool": "BOOLEAN", "date": "DATE", "ts": "TIMESTAMP"}
+    else:
+        got = {f.name: f.dataType.simpleString() for f in df.schema.fields}
+        types = {"int": "bigint", "float": "double", "text": "string", "bool": "boolean", "date": "date", "ts": "timestamp_ntz"}
+    assert list(got) == list(kinds)
+    assert got == {n: types[k] for n, k in kinds.items()}

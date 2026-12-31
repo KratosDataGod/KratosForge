@@ -123,7 +123,7 @@
   "limitations": [
     "Values are independent and uniform: no correlations between columns and no realistic distributions.",
     "Rows are made in Python before the engine sees them, so millions of rows take a while and need memory.",
-    "Column names can't contain a colon. DuckDB stores small whole numbers as INTEGER rather than BIGINT."
+    "Column names can't contain a colon."
   ],
   "performance": "Python generates each value, then one engine call builds the frame; about a second per hundred thousand rows of a few columns.",
   "security": "Uses only Python's pseudo-random generator, never real data; not for keys or anything that must be unpredictable.",

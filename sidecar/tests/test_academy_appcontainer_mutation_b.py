@@ -263,8 +263,9 @@ def test_a_replaced_package_entry_thats_a_link_is_never_granted(granting, monkey
         pytest.skip("this account can't make a symbolic link")
     ac.grant_runtime(None, "S-1", None, granting.data)
     assert granting.calls == [(granting.b, True)]
-    monkeypatch.setattr(ac.os.path, "islink", lambda p: False)   # a junction reads as no link
-    monkeypatch.setattr(ac.os.path, "isjunction", lambda p: Path(p) == granting.a)
+    paths = own_module(monkeypatch, ac, "os.path")
+    monkeypatch.setattr(paths, "islink", lambda p: False)   # a junction reads as no link
+    monkeypatch.setattr(paths, "isjunction", lambda p: Path(p) == granting.a)
     granting.calls.clear()
     ac.grant_runtime(None, "S-1", None, granting.data)
     assert granting.calls == [(granting.b, True)]

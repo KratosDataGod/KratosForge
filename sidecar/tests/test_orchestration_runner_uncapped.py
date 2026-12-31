@@ -232,3 +232,18 @@ def test_steps_still_waiting_for_a_slot_at_a_cancel_end_cancelled_without_starti
     assert r.state == "cancelled"
     assert {a["name"]: (a["state"], a["attempts"]) for a in r.to_json()["activities"]} == {
         "A": ("cancelled", 0), "B": ("cancelled", 0)}
+
+
+def test_a_mock_for_the_parents_step_doesnt_refuse_a_child_pipeline():
+    """WR-1291: a child run gets the run's mocks; one naming the parent's step refused the child at run time
+    ("There is no activity 'Ingest' to mock"), so any run with a mock and an Execute Pipeline failed."""
+    child = pipeline(wait("Child A"), name="c")
+    for waits in (True, False):
+        text = pipeline(act("Ingest", "Copy"), act("Run child", "ExecutePipeline", ("Ingest",),
+                                                   pipeline={"referenceName": "c"}, waitOnCompletion=waits))
+        r = PipelineRun(loads(text), children={"c": child}, mocks={"Ingest": {}}, wait_scale=0).run()
+        assert r.state == "succeeded", (waits, r.to_json()["activities"])
+        assert r.to_json()["activities"][-1]["child_run"]["state"] == "succeeded"
+    # The top-level run still says when a mock names no activity of it.
+    problems = PipelineRun(loads(pipeline(wait("W"))), mocks={"Nothing": {}}).check()
+    assert [p["message"] for p in problems] == ["There is no activity 'Nothing' to mock."]

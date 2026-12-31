@@ -85,3 +85,21 @@ def test_no_module_reads_a_delta_tables_history_directly():
                 if ast.unparse(node.func.value) not in NOT_DELTA and id(node) not in listed:
                     found.append(f"{path.relative_to(PKG)}:{node.lineno} {ast.unparse(node.func.value)}.history()")
     assert found == []
+
+
+def test_no_test_reads_a_delta_tables_history_directly():
+    """The same for the tests (WR-921): on 1.7 a test that reads a DeltaTable(...).history() generator twice
+    sees nothing the second time, so an all(...) over it passes whatever the commits say. Tests read it through
+    delta_history.history, or list(...) it. Only receivers written as DeltaTable(...) are checked: a delta-spark
+    DeltaTable.forPath(...) (the learner's and Spark's own API) answers a DataFrame, not a generator."""
+    found = []
+    for path in sorted(pathlib.Path(__file__).parent.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        listed = {id(n.args[0]) for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+                  and n.func.id == "list" and len(n.args) == 1}
+        for node in ast.walk(tree):
+            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "history"
+                    and isinstance(node.func.value, ast.Call) and isinstance(node.func.value.func, ast.Name)
+                    and node.func.value.func.id == "DeltaTable" and id(node) not in listed):
+                found.append(f"{path.name}:{node.lineno}")
+    assert found == []

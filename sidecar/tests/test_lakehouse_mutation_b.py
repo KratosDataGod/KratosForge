@@ -14,6 +14,7 @@ import pytest
 from deltalake import DeltaTable
 from deltalake.exceptions import TableNotFoundError
 
+from fabric_desktop import delta_history
 from fabric_desktop import lakehouse, write_queue
 from tests.module_time import own_time
 from tests.test_spark_writer import lake  # noqa: F401 - a fixture
@@ -89,7 +90,7 @@ def test_a_version_the_table_hasnt_got_is_a_plain_message(lake):  # noqa: F811
 
 
 def test_describe_history_gives_the_commit_time_in_utc_and_its_parameters_as_json(lake):  # noqa: F811
-    [raw] = DeltaTable(str(lake / "dbo" / "sales")).history()
+    [raw] = delta_history.history(DeltaTable(str(lake / "dbo" / "sales")))
     [row] = lakehouse.table_history("dbo.sales").to_dicts()
     when = datetime.fromtimestamp(raw["timestamp"] / 1000, timezone.utc).replace(tzinfo=None)
     assert row["timestamp"] == when

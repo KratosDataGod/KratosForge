@@ -84,7 +84,7 @@ async function check(name) {
 test("the list has one Check per connection, the Fabric sign-in first, and nothing checked yet", { skip }, async () => {
   await openTab();
   const card = page().locator(".cx-checks");
-  assert.match(await card.textContent(), /^Connections.*Preview.*Add connection\.\.\..*Each check reads who you are and what you may do\. It starts no job, resumes no warehouse and uses no compute\./);
+  assert.match(await card.textContent(), /^Connections.*Add connection\.\.\..*Each check reads who you are and what you may do\. It starts no job, resumes no warehouse and uses no compute\./);
   assert.deepStrictEqual(await page().locator(".cx-check-list thead th").allTextContents(), ["Connection", "Platform", "Last check", "Check"]);
   const rows = await page().locator(".cx-check-list tbody tr").evaluateAll((trs) => trs.map((tr) => [...tr.cells].slice(0, 3).map((c) => c.textContent)));
   assert.deepStrictEqual(rows, [

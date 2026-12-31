@@ -12,7 +12,7 @@
 const sfState = {
   conns: null, connection: "", who: "", filter: "", filterTyped: null,
   // Workspaces > Snowflake: the tree, keyed by "db" and "db/schema", and the object on the right.
-  open: {}, lists: {}, pick: null, detail: null, notice: null,
+  open: {}, lists: {}, pick: null, detail: null, notice: null, reveal: null,
   history: { hours: 24, read: null, error: "", reading: false, query: null },
   credits: { read: null, error: "", reading: false },
 };
@@ -83,6 +83,23 @@ async function renderSnowflakeObjects() {
   if (!conns.length) { body.replaceChildren(sfNoConnection()); return; }
   sfObjectsDraw(body);
   if (!sfState.lists[""]) sfLoad(body, "", { kind: "databases" });
+  sfRevealPick(body);
+}
+
+// A table or view Find (Ctrl+K) opened (find-lists.js): its database and schema are open, their lists are read
+// if they aren't yet, and it's picked, as a click on it in the tree would.
+function sfRevealPick(body) {
+  const r = sfState.reveal;
+  sfState.reveal = null;
+  if (!r || !sfState.connection) return;
+  const key = `${r.database}/${r.schema}`;
+  Object.assign(sfState.open, { [r.database]: true, [key]: true });
+  if (!sfState.lists[r.database]) sfLoad(body, r.database, { kind: "schemas", database: r.database });
+  if (!sfState.lists[`${key}/tables`]) {
+    sfLoad(body, `${key}/tables`, { kind: "tables", database: r.database, schema: r.schema });
+    sfLoad(body, `${key}/views`, { kind: "views", database: r.database, schema: r.schema });
+  }
+  sfOpenObject(body, { database: r.database, schema: r.schema, name: r.name, view: !!r.view });
 }
 
 function sfRole() {
@@ -130,6 +147,12 @@ async function sfLoad(body, key, params, more = false) {
     .catch((err) => ({ ok: false, error: friendlyError(err).text, items: [] }));
   if (who !== sfState.who) return;
   sfState.lists[key] = out.ok ? { items: [...(more ? was?.items || [] : []), ...out.items], next: out.next } : { items: [], error: out.error };
+  // Find (Ctrl+K) finds the tables and views read here, every page of them (find-lists.js, PB-149).
+  if (out.ok && (params.kind === "tables" || params.kind === "views")) {
+    const c = (sfState.conns || []).find((x) => x.key === conn);
+    findRecord("snowflake", { key: conn, name: c?.name || conn, role: c?.role || "" }, who,
+      { kind: params.kind, database: params.database, schema: params.schema, prefix }, sfState.lists[key].items);
+  }
   if (!out.ok && params.kind === "schemas") sfState.notice = { key, text: out.error };
   sfObjectsDraw(body);
 }
@@ -221,6 +244,13 @@ function sfQuoted(name) {
   return /^[A-Z_][A-Z0-9_$]*$/.test(name) ? name : `"${name.replace(/"/g, '""')}"`;
 }
 
+// The SQL page's ref for the connection on screen (sqlplatform.js, WR-1091): its warehouse, if it names one.
+function sfSqlRef() {
+  const c = (sfState.conns || []).find((x) => x.key === sfState.connection);
+  if (!c?.warehouse) return null;
+  return { kind: "snowflake", connection: c.key, name: c.warehouse, conn_name: c.name, where: c.account, role: c.role, warehouse: c.warehouse };
+}
+
 function sfDetail(body) {
   const notice = sfState.notice;
   if (notice) return h("section", { class: "card pad sf-detail" }, sfStatus("wrn", "Not visible", notice.text));
@@ -252,7 +282,8 @@ function sfDetail(body) {
       h("div", { class: "table-wrap" }, h("table", { class: "list sf-cols" },
         h("thead", {}, h("tr", {}, h("th", {}, "Name"), h("th", {}, "Type"))),
         h("tbody", {}, cols.items.map((c) => h("tr", {}, h("td", { class: "mono" }, c.name), h("td", { class: "mono" }, sfType(c)))), moreRow(2)))),
-      h("div", { class: "sf-btns" }, copy));
+      sqlPlatformTablePreview(sfState, sfSqlRef(), [pick.database, pick.schema, pick.name]),
+      h("div", { class: "sf-btns" }, sqlPlatformOpenButton(sfSqlRef(), [pick.database, pick.schema, pick.name]), copy));
   }
   return h("section", { class: "card pad sf-detail" },
     h("div", { class: "row" }, h("h2", { class: "grow mono" }, full), h("span", { class: "pill-s neu" }, SF_KIND[o.kind] || "Table")),
@@ -263,7 +294,8 @@ function sfDetail(body) {
       h("thead", {}, h("tr", {}, h("th", {}, "Name"), h("th", {}, "Type"), h("th", {}, "Null"), h("th", {}, "Comment"))),
       h("tbody", {}, cols.items.map((c) => h("tr", {}, h("td", { class: "mono" }, c.name), h("td", { class: "mono" }, sfType(c)),
         h("td", {}, c.nullable ? "Yes" : "No"), h("td", {}, c.comment))), moreRow(4)))),
-    h("div", { class: "sf-btns" }, copy,
+    sqlPlatformTablePreview(sfState, sfSqlRef(), [pick.database, pick.schema, pick.name]),
+    h("div", { class: "sf-btns" }, sqlPlatformOpenButton(sfSqlRef(), [pick.database, pick.schema, pick.name]), copy,
       btn("Copy a SELECT", null, () => copySelect(`SELECT * FROM ${sfQuoted(pick.database)}.${sfQuoted(pick.schema)}.${sfQuoted(pick.name)} LIMIT 100;`,
         "a Snowflake worksheet"), "tool outline")));
 }

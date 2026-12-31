@@ -8,7 +8,11 @@ or ``uses`` something. It doesn't check expressions or contexts.
 A runner must be a named image (ubuntu-24.04, windows-2025-vs2026), never a ``-latest`` label: GitHub
 moves those to a new image on its own schedule, and the move to Ubuntu 26.04 turned every pull
 request's browser tests red at once. ``${{ matrix.<key> }}`` is checked against each value the
-job's matrix gives that key.
+job's matrix gives that key. A job may also choose a self-hosted runner with
+``${{ <condition> && fromJSON('["self-hosted", ...]') || matrix.<key> }}``; any job that can reach a
+self-hosted runner must have ``github.event.pull_request.head.repo.full_name == github.repository`` (or
+``github.event_name != 'pull_request' || ...`` with it) as a top-level ``&&`` term of that condition,
+is never in a pull_request_target workflow, and uses no ``secrets.*`` and no ``environment``.
 
 It also holds the workflows to four supply-chain and token rules:
 - Every action is pinned to a full commit (``owner/repo@<40 hex>``), or is a local ``./`` action or a
@@ -26,6 +30,7 @@ Usage: python .github/scripts/check_workflows.py [folder]   (default: .github/wo
 
 from __future__ import annotations
 
+import json
 import re
 import sys
 from pathlib import Path
@@ -35,6 +40,60 @@ import yaml
 
 
 _MATRIX = re.compile(r"^\$\{\{\s*matrix\.([A-Za-z0-9_-]+)\s*\}\}$")
+# A runner choice: ${{ <condition> && fromJSON('["self-hosted", ...]') || matrix.<key> }}. The labels are
+# the listed ones plus every value of the matrix key.
+_CHOICE = re.compile(r"^\$\{\{(?P<cond>.*)&&\s*fromJSON\('(?P<labels>\[[^']*\])'\)\s*\|\|\s*matrix\.(?P<key>[A-Za-z0-9_-]+)\s*\}\}$", re.S)
+# What a self-hosted choice's condition must hold: a pull request's branch is in this repository, so a
+# fork's code (the repository is public) never runs on the maintainer's machine.
+# It must be one of the top-level && terms, alone or as "not a pull request, or the same repository", so
+# no || elsewhere in the condition can step around it.
+_SAME_REPO = "github.event.pull_request.head.repo.full_name == github.repository"
+_GUARDS = {_SAME_REPO, f"github.event_name != 'pull_request' || {_SAME_REPO}"}
+
+
+def _split(cond: str, op: str) -> list[str]:
+    """The parts of an expression between top-level ``op`` (outside brackets and quotes)."""
+    out, depth, quote, start = [], 0, False, 0
+    for i, ch in enumerate(cond):
+        if ch == "'":
+            quote = not quote
+        elif not quote and ch == "(":
+            depth += 1
+        elif not quote and ch == ")":
+            depth -= 1
+        elif not quote and depth == 0 and cond.startswith(op, i):
+            out.append(cond[start:i])
+            start = i + len(op)
+    out.append(cond[start:])
+    return out
+
+
+def _terms(cond: str) -> list[str]:
+    """The top-level && terms of an expression, each without its outer brackets and spacing.
+
+    Empty when the expression has a top-level ||: && binds tighter, so "a || b && guard" is
+    "a || (b && guard)" and holds without the guard. Such a condition has no terms to trust."""
+    if len(_split(cond, "||")) > 1:
+        return []
+    return [_unwrap(term) for term in _split(cond, "&&")]
+
+
+def _unwrap(term: str) -> str:
+    """The term without spacing and without brackets that wrap all of it: "((a || b))" is "a || b"."""
+    term = " ".join(term.split())
+    while term.startswith("(") and _closing(term) == len(term) - 1:
+        term = " ".join(term[1:-1].split())
+    return term
+
+
+def _closing(text: str) -> int:
+    """Where the bracket that opens ``text`` closes, or -1."""
+    depth = 0
+    for at, ch in enumerate(text):
+        depth += (ch == "(") - (ch == ")")
+        if depth == 0:
+            return at
+    return -1
 _PINNED = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}$")
 _DIGEST = re.compile(r"^docker://[^@\s]+@sha256:[0-9a-f]{64}$")
 # What a ${{ }} inside a script must not name: the event's text (titles, branch names, comments) and
@@ -47,8 +106,18 @@ _UNTRUSTED = re.compile(r"\bgithub\s*(\.\s*(event|head_ref)\b|\[\s*['\"](event|h
 def runners(job: dict[str, Any]) -> list[str] | None:
     """The runner labels a job can run on, or None when its runs-on can't be read without running it."""
     runs_on = job.get("runs-on")
-    labels = runs_on if isinstance(runs_on, list) else [runs_on]
     out: list[str] = []
+    choice = _CHOICE.match(runs_on.strip()) if isinstance(runs_on, str) else None
+    if choice:
+        try:
+            listed = json.loads(choice["labels"])
+        except ValueError:
+            return None
+        if not isinstance(listed, list) or not all(isinstance(v, str) for v in listed):
+            return None
+        out += listed
+        runs_on = f"${{{{ matrix.{choice['key']} }}}}"
+    labels = runs_on if isinstance(runs_on, list) else [runs_on]
     for label in labels:
         found = _MATRIX.match(label) if isinstance(label, str) else None
         if found:
@@ -109,6 +178,15 @@ def problems(path: Path) -> list[str]:
             labels = runners(job)
             if labels is None:
                 out.append(f"{where}: runs-on can't be checked; name the image or use ${{{{ matrix.<key> }}}}")
+            if labels and "self-hosted" in labels:
+                choice = _CHOICE.match(job["runs-on"].strip()) if isinstance(job["runs-on"], str) else None
+                if target or not choice or not _GUARDS & set(_terms(choice["cond"])):
+                    out.append(f"{where} can run on a self-hosted runner without the same-repository check "
+                               f"({_SAME_REPO}) as a top-level && term; a fork's pull request must never reach it")
+                # The runner is a person's PC: a job there gets no secret and no deployment environment.
+                if "environment" in job or re.search(r"\bsecrets\s*[.\[]", yaml.safe_dump(job)):
+                    out.append(f"{where} can run on a self-hosted runner and uses secrets or an environment; "
+                               "jobs with secrets (release, promote, signing) stay on hosted runners")
             for label in labels or []:
                 if label.endswith("-latest"):
                     out.append(f"{where} runs on {label}, which GitHub moves to new images on its own; "

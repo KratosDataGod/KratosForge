@@ -5,6 +5,7 @@ import pyarrow as pa
 import pytest
 from deltalake import DeltaTable, write_deltalake
 
+from fabric_desktop import delta_history
 from fabric_desktop import lakehouse, onelake
 from fabric_desktop import publish as publish_mod
 from fabric_desktop.fabric_run import compute_check
@@ -15,8 +16,8 @@ from fabric_desktop.notebook import Kernel
 def lake(tmp_path, monkeypatch):
     root = tmp_path / "Tables"
     monkeypatch.setattr(onelake.TableRef, "uri", property(lambda self: (root / self.schema / self.table).as_posix()))
-    monkeypatch.setattr(publish_mod, "storage_options", lambda token: {})
-    monkeypatch.setattr(lakehouse, "storage_options", lambda token: {})
+    monkeypatch.setattr(publish_mod, "storage_options", lambda token, *_a, **_k: {})
+    monkeypatch.setattr(lakehouse, "storage_options", lambda token, *_a, **_k: {})
     monkeypatch.setattr(lakehouse, "_setting", lambda key, default: default)
     lakehouse.attach(lakehouse.Attached("ws1", "lh1", "Sales", lambda: "tok", tmp_path))
     write_deltalake(str(root / "dbo" / "sales"), pa.table({"id": [1, 2, 3], "region": ["EU", "US", "EU"],
@@ -51,7 +52,7 @@ def test_merge_updates_deletes_and_inserts_in_one_commit(lake):
     assert rows(lake) == [{"id": 1, "region": "EU", "amount": 10.0}, {"id": 2, "region": "US", "amount": 25.0},
                           {"id": 4, "region": "APAC", "amount": 40.0}]
     table = DeltaTable(str(lake / "dbo" / "sales"))
-    assert table.version() == before + 1 and table.history(1)[0]["operation"] == "MERGE"
+    assert table.version() == before + 1 and delta_history.history(table, 1)[0]["operation"] == "MERGE"
 
 
 def test_merge_star_clauses_and_not_matched_by_source(lake):
@@ -117,7 +118,7 @@ def test_a_table_fabric_couldnt_read_after_the_change_is_left_alone(lake, monkey
 def test_with_preview_features_off_merge_runs_in_fabric_only(lake, monkeypatch):
     monkeypatch.setattr(lakehouse, "_setting", lambda key, default: False if key == "show_preview" else default)
     out, text = run(UPDATES + "spark.sql('MERGE INTO sales t USING updates s ON t.id = s.id WHEN MATCHED THEN DELETE')")
-    assert out["status"] == "error" and "Preview features are off" in text
+    assert out["status"] == "error" and "turned off by your organization's policy" in text
     assert len(rows(lake)) == 3
 
 
@@ -327,7 +328,7 @@ def test_update_and_delete_change_the_table_in_one_commit_each(lake):
     assert out["status"] == "ok" and "'num_affected_rows': 1" in text, text
     assert [r["id"] for r in rows(lake)] == [1, 2]
     table = DeltaTable(str(lake / "dbo" / "sales"))
-    assert table.version() == before + 2 and [h["operation"] for h in table.history(2)] == ["DELETE", "UPDATE"]
+    assert table.version() == before + 2 and [h["operation"] for h in delta_history.history(table, 2)] == ["DELETE", "UPDATE"]
 
 
 def test_a_sql_cell_and_the_delta_table_builder_update_and_delete(lake):
@@ -356,7 +357,7 @@ def test_update_and_delete_are_refused_where_merge_is(lake, monkeypatch):
     monkeypatch.setattr(lakehouse, "_setting", lambda key, default: False if key == "show_preview" else default)
     for statement in ("UPDATE sales SET amount = 0", "DELETE FROM sales"):
         out, text = run(f"spark.sql({statement!r})")
-        assert out["status"] == "error" and "Preview features are off" in text, text
+        assert out["status"] == "error" and "turned off by your organization's policy" in text, text
     assert [r["amount"] for r in rows(lake)] == [10.0, 20.0, 30.0]
 
 

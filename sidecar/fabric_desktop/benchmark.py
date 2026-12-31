@@ -22,6 +22,7 @@ data and queries but are not audited TPC-H results.
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -762,7 +763,8 @@ def table_name(schema, table):
     return f"{schema}.{table}" if lakehouse.has_schemas() else f"{schema}_{table}"
 '''
 
-_WRITE = '''
+# The write cell before WR-833, which a notebook added earlier still has: is_benchmark takes it too.
+_WRITE_BEFORE_WR833 = '''
 try:
     for table in TABLES:
         started = time.perf_counter()
@@ -775,6 +777,27 @@ try:
         print(f"{table_name(schema, table)} in {time.perf_counter() - started:.1f} s")
 finally:
     clean_up()  # written or not, the generated data is deleted
+'''
+
+_WRITE = '''
+keep = False
+try:
+    for table in TABLES:
+        started = time.perf_counter()
+        # A relation's reader: DuckDB 2.0 warns that one over an executed result copies every row again.
+        result = con.sql(f"SELECT * FROM {table}")
+        reader = (getattr(result, "to_arrow_reader", None) or result.fetch_record_batch)(batch_rows)  # newer, older DuckDB
+        # The whole table as one write: one commit, its batches never all in memory at once. On this PC
+        # it uploads in the background while the next table is read; the cell ends when all are in.
+        lakehouse.write_table(reader, table_name(schema, table))
+        print(f"{table_name(schema, table)} in {time.perf_counter() - started:.1f} s")
+except PermissionError as refused:
+    # A Prod write waits for its typed name and wrote nothing: the data stays for the run after it
+    keep = type(refused).__name__ == "ProdConfirmNeeded"
+    raise
+finally:
+    if not keep:
+        clean_up()  # written or not, the generated data is deleted
 '''
 
 _LOAD = '''
@@ -881,6 +904,137 @@ queries = list(range(1, 23))
         _code(_SAVE),
     ]
     return {DATA_NOTEBOOK: data, BENCHMARK_NOTEBOOK: bench}
+
+
+def _parameters(source: str) -> dict[str, Any] | None:
+    """A parameter cell's values by name, or None when it is anything but assignments of plain literals."""
+    import ast
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return None
+    values: dict[str, Any] = {}
+    for stmt in tree.body:
+        if not (isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name)):
+            return None
+        v = stmt.value
+        if (isinstance(v, ast.Call) and isinstance(v.func, ast.Name) and v.func.id == "list" and len(v.args) == 1
+                and not v.keywords and isinstance(v.args[0], ast.Call) and isinstance(v.args[0].func, ast.Name)
+                and v.args[0].func.id == "range" and not v.args[0].keywords and 1 <= len(v.args[0].args) <= 2
+                and all(isinstance(a, ast.Constant) and type(a.value) is int for a in v.args[0].args)):
+            bounds: list[int] = [a.value for a in v.args[0].args  # list(range(1, 23))
+                                 if isinstance(a, ast.Constant) and isinstance(a.value, int)]
+            if len(bounds) == 2 and bounds[1] - bounds[0] > 1000 or len(bounds) == 1 and bounds[0] > 1000:
+                return None
+            values[stmt.targets[0].id] = list(range(*bounds))
+            continue
+        try:
+            values[stmt.targets[0].id] = ast.literal_eval(v)
+        except (ValueError, TypeError, SyntaxError, RecursionError, MemoryError):
+            return None
+    return values
+
+
+def _same_kind(value: Any, default: Any) -> bool:
+    if isinstance(default, bool) or isinstance(value, bool):
+        return type(value) is type(default)
+    if isinstance(default, (int, float)):
+        return isinstance(value, (int, float))
+    if isinstance(default, list):
+        return isinstance(value, list) and all(_same_kind(v, default[0]) for v in value) if default else value == []
+    return type(value) is type(default)
+
+
+def is_benchmark(name: str, cells: list[dict[str, Any]]) -> bool:
+    """Whether ``cells`` are the benchmark notebook ``name`` as KratosForge writes it, with only its parameter
+    values changed: every code cell's code the same, in order (Markdown may differ), and the parameter cell
+    assigning the same names plain values of the same kind, its tables a subset of TABLES and its queries
+    among the 22. Side by side writes real tables, so it runs only these (PB-076)."""
+    want = [c for c in notebooks().get(name, []) if c["type"] == "code"]
+    have = [c for c in cells if isinstance(c, dict) and c.get("type") != "markdown"]
+    if not want or len(have) != len(want):
+        return False
+    for w, c in zip(want, have, strict=True):
+        source = str(c.get("source") or "").strip("\n")
+        if c.get("type") != "code":
+            return False
+        if "parameters" not in ((w.get("meta") or {}).get("tags") or []):
+            if source.strip() not in (w["source"].strip(), *_EARLIER_CODE.get(w["source"].strip(), ())):
+                return False
+            continue
+        values, defaults = _parameters(source), _parameters(w["source"])
+        if values is None or defaults is None or set(values) != set(defaults):
+            return False
+        if not all(_same_kind(values[k], defaults[k]) for k in defaults) or not parameters_ok(values):
+            return False
+    return True
+
+
+# Code cells as earlier versions wrote them, still taken as the benchmark's (a notebook already added keeps them).
+_EARLIER_CODE = {_WRITE.strip(): (_WRITE_BEFORE_WR833.strip(),)}
+
+
+def writes(name: str, values: dict[str, Any]) -> list[str] | None:
+    """The tables benchmark notebook ``name`` writes with these parameter values, as ``schema.table`` (in a
+    lakehouse without schemas, ``schema_table``): TPC-H data writes each of TABLES into ``schema``, TPC-H benchmark
+    each chosen query's answer into ``output_schema``. None when the values don't say (side by side then asks
+    as for code it can't read)."""
+    if not parameters_ok(values):
+        return None
+    if name == DATA_NOTEBOOK:
+        schema, tables = values.get("schema"), values.get("TABLES")
+        if not isinstance(schema, str) or not isinstance(tables, list):
+            return None
+        return sorted(f"{schema}.{t}" for t in set(tables))
+    if name == BENCHMARK_NOTEBOOK:
+        schema, queries = values.get("output_schema"), values.get("queries")
+        if not isinstance(schema, str) or not isinstance(queries, list):
+            return None
+        return sorted(f"{schema}.q{n:02d}" for n in set(queries))
+    return None
+
+
+def schemaless_note(tables: list[str]) -> str:
+    """How the tables are named in a lakehouse created without schemas, where schema.table is schema_table."""
+    first = tables[0].replace(".", "_", 1) if tables else ""
+    return f"In a lakehouse without schemas they're named {first} and so on." if first else ""
+
+
+def parameter_values(name: str, cells: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The values benchmark notebook ``name``'s parameter cell assigns in ``cells`` (the code cell at the place
+    the benchmark has its parameter cell, as is_benchmark pairs them), or None when it can't be read."""
+    want = [c for c in notebooks().get(name, []) if c["type"] == "code"]
+    have = [c for c in cells if isinstance(c, dict) and c.get("type") != "markdown"]
+    at = next((i for i, w in enumerate(want) if "parameters" in ((w.get("meta") or {}).get("tags") or [])), None)
+    if at is None or at >= len(have):
+        return None
+    return _parameters(str(have[at].get("source") or ""))
+
+
+# Where a benchmark's tables go: a schema (or, in a lakehouse without schemas, a table-name prefix) whose name
+# starts with tpch for the data and bench for the answers, so a run never writes over tables like dbo.orders.
+_SCHEMA_PREFIX = {"schema": "tpch", "output_schema": "bench"}
+MAX_SCALE_FACTOR = 100
+
+
+def parameters_ok(values: dict[str, Any]) -> bool:
+    """Whether a benchmark's parameter values (from its cell or the Parameters bar) keep it to the benchmark's
+    own tables and size: schemas named tpch... and bench..., tables among TABLES, queries among the 22, a scale
+    factor above 0 and at most MAX_SCALE_FACTOR, and a positive batch size."""
+    for key, prefix in _SCHEMA_PREFIX.items():
+        if key in values and not (isinstance(values[key], str)
+                                  and re.fullmatch(rf"{prefix}[A-Za-z0-9_]{{0,60}}", values[key], re.IGNORECASE)):
+            return False
+    if "TABLES" in values and not (isinstance(values["TABLES"], list) and set(values["TABLES"]) <= set(TABLES)):
+        return False
+    if "queries" in values and not (isinstance(values["queries"], list)
+                                    and all(type(q) is int and 1 <= q <= 22 for q in values["queries"])):
+        return False
+    sf = values.get("scale_factor", 1)
+    if isinstance(sf, bool) or not isinstance(sf, (int, float)) or not 0 < sf <= MAX_SCALE_FACTOR:
+        return False
+    rows = values.get("batch_rows", 1)
+    return type(rows) is int and rows > 0
 
 
 def write(folder: str | Path) -> list[Path]:

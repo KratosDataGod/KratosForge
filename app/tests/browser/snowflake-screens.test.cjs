@@ -117,7 +117,7 @@ async function openObjects() {
 test("3a: a table's rows, size, owner, clustering and columns, read with SHOW and no warehouse", { skip }, async () => {
   app.calls.length = 0;
   await openObjects();
-  assert.match(await shown().locator('.page [role="tab"][aria-selected="true"]').textContent(), /^Snowflake.*Preview/);
+  assert.match(await shown().locator('.page [role="tab"][aria-selected="true"]').textContent(), /^Snowflake/);
   assert.strictEqual(await shown().locator('select[aria-label="Connection"] option:checked').textContent(), "analytics (contoso-xy12345)");
   assert.strictEqual(await shown().locator('input[aria-label="Filter"]').getAttribute("placeholder"), "Starts with (case sensitive)");
   assert.match(await shown().locator(".sf-note").textContent(), /^Read with SHOW as role ANALYST\. No warehouse is used, so nothing resumes and no credits are used\.$/);
@@ -129,12 +129,14 @@ test("3a: a table's rows, size, owner, clustering and columns, read with SHOW an
   assert.match(await d.locator("h2").textContent(), /^SALES_DB\.PUBLIC\.ORDERS$/);
   assert.deepStrictEqual(await d.locator("dl dt, dl dd").allTextContents(),
     ["Rows", "48,213,904", "Size", "3.1 GB", "Owner", "SYSADMIN", "Created", "2025-03-14", "Clustered by", "(ORDER_DATE)"]);
-  assert.match(await d.locator("h3").textContent(), /^Columns \(9\)$/);
+  assert.match(await d.locator("h3").first().textContent(), /^Columns \(9\)$/);
   const rows = await d.locator("tbody tr").evaluateAll((trs) => trs.map((tr) => [...tr.cells].map((c) => c.textContent)));
   assert.deepStrictEqual(rows.slice(0, 4), [["ORDER_ID", "NUMBER(38,0)", "No", ""], ["CUSTOMER_ID", "NUMBER(38,0)", "No", ""],
     ["ORDER_DATE", "DATE", "No", ""], ["AMOUNT", "NUMBER(12,2)", "Yes", "Gross, in USD"]]);
   assert.match(rows[4][0], /^… 5 more/);
-  assert.deepStrictEqual(await d.locator(".sf-btns button").allTextContents(), ["Copy name", "Copy a SELECT"]);
+  // WR-1091 (Preview): Open in SQL editor and Preview rows on the connection's warehouse; nothing runs until a click.
+  assert.deepStrictEqual(await d.locator(".sf-btns button").allTextContents(), ["Open in SQL editor", "Copy name", "Copy a SELECT"]);
+  assert.deepStrictEqual(await d.locator(".sql-platform-preview button").allTextContents(), ["Preview rows"]);
   assert.match(await shown().locator(".sf-tree").textContent(), /Tables2\+.*ORDERS.*CUSTOMERS.*More….*Views1.*V_ORDERS_DAILY/);
   assert.ok(!app.calls.some((c) => /snowflake_(history|credits)/.test(c.method)), "nothing ran on a warehouse");
   await shot("3a-sf-table.png");
@@ -396,7 +398,7 @@ test("5a: credits aren't read until you ask; the section sits after the Databric
     const dbx = document.querySelector(".dbx-cost"), sf = document.querySelector(".sf-credits");
     return !!dbx && !!(dbx.compareDocumentPosition(sf) & Node.DOCUMENT_POSITION_FOLLOWING);
   }), "after the Databricks section");
-  assert.match(await card.locator(".row").first().textContent(), /^Snowflake creditsPreviewConnection.*Read credits\.\.\.$/);
+  assert.match(await card.locator(".row").first().textContent(), /^Snowflake credits\s*Connection.*Read credits\.\.\.$/);
   assert.strictEqual(await card.locator(".sf-read-note").textContent(),
     "Credits each warehouse used per day, from Snowflake's own metering. Reading them is a query, so it runs on a warehouse and uses credits itself.");
   assert.strictEqual(await card.locator(".sf-status").textContent(),

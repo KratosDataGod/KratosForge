@@ -83,6 +83,12 @@ def environment(work: Path, parent: dict[str, str] | None = None) -> dict[str, s
         # delta-rs and Polars too little room under the 1 GiB limit: one of their allocations failed and
         # Rust aborted the learner's script (SIGABRT). The system pool reserves nothing up front.
         env["ARROW_DEFAULT_MEMORY_POOL"] = "system"
+        # Each thread's stack counts too. delta-rs's tokio runtime started a worker per CPU besides its
+        # blocking threads, and Polars's jemalloc 9 background threads of 8 MiB each: Academy exercise E80
+        # reserved 830-860 MiB, and aborted the same way once in a while when a busy PC pushed it past
+        # 1 GiB (WR-1002). With 2 tokio workers and no jemalloc background threads it reserves about 650.
+        env["TOKIO_WORKER_THREADS"] = "2"
+        env["_RJEM_MALLOC_CONF"] = "background_thread:false"
     return env
 
 

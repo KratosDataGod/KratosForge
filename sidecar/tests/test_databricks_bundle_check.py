@@ -18,6 +18,7 @@ import pytest
 
 from fabric_desktop import cli
 from fabric_desktop.engines.databricks_bundle_check import ERROR, WARNING, Finding, validate
+from tests.cpu_time import gc_paused
 
 
 def write(root: Path, files: dict[str, str]) -> Path:
@@ -1221,9 +1222,10 @@ def test_an_alias_bomb_is_refused_quickly_with_its_line(tmp_path):
     lines += [f"a{i}: &a{i} [{', '.join([f'*a{i - 1}'] * 9)}]\n" for i in range(1, 10)]
     write(tmp_path, {"databricks.yml": "".join(lines)})
     assert len("".join(lines)) < 1000
-    started = time.thread_time()
-    findings = validate(tmp_path)
-    assert time.thread_time() - started < 1
+    with gc_paused():
+        started = time.thread_time()
+        findings = validate(tmp_path)
+        assert time.thread_time() - started < 1
     assert [(f.severity, f.line, f.column) for f in findings] == [(ERROR, 3, 5)]
     assert findings[0].message == ("YAML anchors and aliases (&name, *name) aren't read here. Write the values out "
                                    "in full.")

@@ -12,7 +12,7 @@ This page is that plan. It was read against main `e9e8e3e8b` (2026-11-13), and r
   notebooks, Databricks notebooks, Hex. SQL editors: SSMS 21/22, Azure Data Studio and its successor
   the VS Code MSSQL extension (Azure Data Studio was retired in February 2026), DataGrip, DBeaver,
   Snowflake Snowsight.
-- **Competitor columns** come from each product's public documentation and common use as of
+- **Other products' columns** come from each product's public documentation and common use as of
   November 2026. They were not re-read or re-tested for this page, and products change fast (Azure Data
   Studio was retired this year), so a dated correction to any cell is welcome. **Y** has it, **P** has part of it (or only
   through a common extension), **N** doesn't.
@@ -33,22 +33,23 @@ This page is that plan. It was read against main `e9e8e3e8b` (2026-11-13), and r
 | Group | Counted rows | Have | Partial | Gap | Score |
 | --- | --- | --- | --- | --- | --- |
 | Notebook | 54 | 54 | 0 | 0 | 100% |
-| SQL editor | 45 | 39 | 4 | 2 | 91% |
-| **Both** | **99** | **93** | **4** | **2** | **96%** |
+| SQL editor | 45 | 41 | 2 | 2 | 93% |
+| **Both** | **99** | **95** | **2** | **2** | **97%** |
 
 On 2026-11-28 every row marked Have was checked against the code on main. Ten didn't hold as written
 and moved back: N09, N12, N19, N22 and N45 to Partial; S10, S36 and S37 to Partial (on the warehouse
 and SQL endpoint pages, not the lakehouse page); and S41 to Gap. Before the audit this table read 98%.
-Since then N12 (#3432), N45 (#3433), N22 (#3462), N09 (#3463) and N19 (#3511) are back to Have, and S37 is
-Have again now that the lakehouse SQL page has saved queries too.
+Since then N12 (#3432), N45 (#3433), N22 (#3462), N09 (#3463) and N19 (#3511) are back to Have, and S37 and
+S10 and S36 are Have again now that the lakehouse SQL page has saved queries, query history and templates too.
 
 Every notebook row is Have again. The SQL editor's editing is strong (dialects, schema-aware suggestions, hover and
 signature help, Format SQL and a compatibility check that none of the others have), and its results
 grid now sorts, filters, resizes, opens and copies over every row, with several statements and
 result sets per run. Compare data (S34) now compares the rows of two tables or queries on this PC, on the lakehouse and
-warehouse SQL pages, in Preview. Its open rows are templates and history on the lakehouse page (S10, S36), running
+warehouse SQL pages, in Preview. Its open rows are running
 queries (S41, needs a mockup), and three rows that need Chris's decision: open transactions across runs
-(S18), editing rows in the grid (S35) and other engines (S42).
+(S18), editing rows in the grid (S35) and the rest of other engines (S42: Databricks SQL and Snowflake now run
+there, reads only, in Preview; SQL Server and Postgres remain).
 
 ## Notebook matrix
 
@@ -132,7 +133,7 @@ Products: SSMS, ADS = Azure Data Studio / VS Code MSSQL, DG = DataGrip, DBv = DB
 | S07 | Hover a table, column or function for its details | P | Y | Y | Y | Y | Have | hover cards for tables, columns and functions in Spark SQL, T-SQL and DuckDB (#2598) |
 | S08 | Go to (peek) definition of a table, view or procedure | Y | Y | Y | Y | N | Have | F12 opens a table, view, procedure or function in the Explorer (#2610, #2915); Alt+F12 peeks at its definition and opens it as a script (#2915) |
 | S09 | Rename an alias everywhere | N | N | Y | N | N | Not counted | one product |
-| S10 | Snippets and templates | Y | Y | Y | Y | P | Partial | templates (`sqltemplates.js`) on the warehouse and SQL endpoint pages only; none on the lakehouse page, and no editor snippets |
+| S10 | Snippets and templates | Y | Y | Y | Y | P | Have | templates (`sqltemplates.js`) on the warehouse, SQL endpoint and lakehouse SQL pages; on a lakehouse, read-only Spark SQL and DuckDB templates and no T-SQL (Preview); no editor snippets apart from templates |
 | S11 | Signature help for functions | P | Y | Y | P | P | Have | signature help for functions (#2598) |
 | S12 | Run all or the selection; F5 and Ctrl+Enter | Y | Y | Y | Y | Y | Have | #2406 |
 | S13 | Run the statement under the cursor | N | P | Y | Y | Y | Have | Ctrl+Shift+Enter runs the statement at the cursor (#2582) |
@@ -158,13 +159,13 @@ Products: SSMS, ADS = Azure Data Studio / VS Code MSSQL, DG = DataGrip, DBv = DB
 | S33 | Schema compare and deploy | Y | Y | Y | Y | N | Have | `whproject.js` |
 | S34 | Data compare between two tables | Y | N | Y | Y | N | Have | Explorer › Compare data, or a table's menu › Compare with, on the lakehouse and warehouse SQL pages: two tables or queries, rows matched on key columns, number tolerances, read only, compared on this PC (a warehouse's runs in Fabric, after a confirm), Preview (`sqlcompare.js`, `sql_compare.py`) |
 | S35 | Edit rows in the result grid | Y | N | Y | Y | N | Gap | writes to lakehouse tables are guarded; needs a decision |
-| S36 | Query history with search | P | Y | Y | Y | Y | Partial | `whHistory` with search (`sqlhistory.js`) on the warehouse and SQL endpoint pages only |
+| S36 | Query history with search | P | Y | Y | Y | Y | Have | `whHistory` with search (`sqlhistory.js`) on the warehouse, SQL endpoint and lakehouse SQL pages; on a lakehouse it is the Explorer's Query history tab, without query insights (Preview) |
 | S37 | Saved and shared queries | Y | Y | Y | Y | Y | Have | `sqlqueries.js` on the warehouse, SQL endpoint and lakehouse SQL pages; a lakehouse lists only the queries saved on it (Preview) |
 | S38 | Open and save .sql files on disk | Y | Y | Y | Y | P | Have | open and save `.sql` files on this PC, Preview (#2799) |
 | S39 | Estimated plan, drawn | Y | Y | Y | Y | P | Have | warehouse (`sqlplan.js`); lakehouse queries on this PC through DuckDB EXPLAIN, Preview (#2604) |
 | S40 | Actual plan or profile after a run | Y | Y | Y | Y | Y | Have | Profile runs a lakehouse query under EXPLAIN ANALYZE and shows the Query profile, Preview (#2604) |
 | S41 | Running queries; stop someone's | Y | N | P | Y | Y | Gap | `whmonitor.js` (Preview) reads completed queries only; no live list of running queries and no way to stop someone's |
-| S42 | Connect to other engines (SQL Server, Postgres, Snowflake, Databricks SQL) | P | P | Y | Y | N | Partial | lakehouse, SQL endpoint, warehouse and local project only |
+| S42 | Connect to other engines (SQL Server, Postgres, Snowflake, Databricks SQL) | P | P | Y | Y | N | Partial | Runs on picker adds Databricks SQL warehouses and Snowflake warehouses, reads only (`sqlplatform.js`, Preview, WR-1091); SQL Server and Postgres not yet |
 | S43 | SQL notebooks mixing SQL and Markdown | N | Y | N | N | Y | Have | notebooks with `%%sql` |
 | S44 | SSMS-style keys beyond F5 (Ctrl+R, Ctrl+Shift+U/L) | Y | Y | Y | Y | P | Have | F5, Ctrl+Enter, Shift+Alt+F, Ctrl+R, Ctrl+Shift+U/L (#2583) |
 | S45 | Dark mode | Y | Y | Y | Y | Y | Have | as N60 (#2585) |
@@ -214,7 +215,7 @@ Wave 1 closes 24 Gap rows and 11 Partial rows. Afterwards: 94.5 of 99 rows, **95
 | Presentation (slide) mode | N49 | Lower use |
 | Data compare between two tables | S34 | Builds on the result grid and several result sets |
 | Edit rows in the result grid | S35 | Writes to lakehouse and warehouse tables are guarded on purpose; needs Chris's decision and a Security read |
-| Connect to other engines (Azure SQL Database first) | S42 | Needs a Security read (token audience, SQL auth) and Chris's go; the Azure SQL query editor check ranked it first |
+| Connect to other engines (Azure SQL Database first) | S42 | Databricks SQL and Snowflake are built (WR-1091, Preview); Azure SQL Database needs a Security read (token audience, SQL auth) and Chris's go |
 
 ## Execution plan
 

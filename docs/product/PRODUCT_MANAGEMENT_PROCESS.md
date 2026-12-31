@@ -22,8 +22,8 @@ tracks their items in the backlog by id, flags overlaps, and ranks everything on
 | Step | What happens | Who | Output |
 | ---: | --- | --- | --- |
 | 1 | **Re-take the inventory.** Pull main, run the engine, UI and Rust tests, smoke the engine and CLI, compare docs with code, record the commit. Fold in tenant results reported since the last cycle | Master product | `FEATURE_INVENTORY.json` with a new `assessed` block |
-| 2 | **Collect inputs.** Users' issues and Discussions ideas, implementation reviews, tenant smoke results, each workstream's plan changes, competitor changes | Master product, workstreams | Notes in the cycle's thread |
-| 3 | **Refresh the competitive matrix.** Re-read each source, update dates and classifications | Master product | `COMPETITIVE_CAPABILITY_MATRIX.md` |
+| 2 | **Collect inputs.** Users' issues and Discussions ideas, implementation reviews, tenant smoke results, each workstream's plan changes, changes in related platforms and tools | Master product, workstreams | Notes in the cycle's thread |
+| 3 | **Refresh the platform capability matrix.** Re-read each source, update dates and classifications | Master product | `COMPETITIVE_CAPABILITY_MATRIX.md` |
 | 4 | **Update the backlog.** Add items for new gaps; deduplicate against every program's plan; route owned work to its program by id | Master product, with each workstream confirming its rows | `PRODUCT_BACKLOG.json` |
 | 5 | **Score and prioritize.** Workstreams propose scores for their items; master product normalizes them on one scale; run `product_data.py all` | Master product | `PRIORITIZED_ROADMAP.md` |
 | 6 | **Check architecture alignment.** For each P0/P1 item: does it fit the shell-engine-RPC architecture, the AI principle (no embedded AI), the no-app-registration rule, the Preview rule, the rail limit, OneLake safety? Conflicts go to the product owner | Master product | Notes on the items; decisions requested |

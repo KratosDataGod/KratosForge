@@ -26,7 +26,7 @@ Tick **Allow changes** at the top of the Warehouse page to let **Run** change th
    Here a workspace's environment comes only from your metadata project (**Data mesh > Environments and promote**), never from its name: a workspace that isn't Dev, Test or Prod there is treated like Prod, even one named `Sales Test`, so it asks for the name and deploys only what's in Git.
 4. The script runs in one transaction, in batches split at `GO` lines. If a statement fails, or you press **Stop**, nothing is kept. **Messages** and the **History** tab show how many rows changed and that it was committed, and the explorer lists the objects again.
 
-A script you wrote as one transaction, `BEGIN TRAN` on its first line and `COMMIT` on its last, runs the same way: those two lines are what the run does anyway. If a batch fails, the error says which one, and nothing is kept. `SET XACT_ABORT ON` or `OFF` in the script doesn't change that. With `OFF`, the warehouse goes on to the next statement after some run-time errors (dividing by zero, a value that doesn't convert), but the run still ends with that error and nothing is kept.
+A script you wrote as one transaction, `BEGIN TRAN` on its first line and `COMMIT` on its last, runs the same way: those two lines are what the run does anyway. If a batch fails, the error says which one, and nothing is kept. `SET XACT_ABORT ON` or `OFF` in the script doesn't change that. A divide by zero stops the batch at that statement in a warehouse (live run of 2026-12-07), and the run ends with that error, so nothing is kept.
 
 Some things are never run, even when changes are allowed: any other `BEGIN TRAN`, `COMMIT` or `ROLLBACK` (the run is the transaction), dynamic SQL, `EXECUTE AS`, permissions (`GRANT`, `REVOKE`, `DENY`, roles and users, which are managed in Fabric), `USE` and other databases, `COPY INTO` and `BULK INSERT` (loads files and isn't run from the SQL page; see [Loading data with T-SQL](sql-compatibility.md#loading-data-with-t-sql)) and database DDL. A script with one of these says which statement and why, and nothing is sent. A procedure's body is checked when you create it here, but a procedure already in the warehouse runs as it was written. The full list is in [SQL execution](sql-execution.md#changes-on-a-warehouse-wh-10).
 
@@ -145,6 +145,7 @@ Pick a template, fill in its fields (schema, table, columns and the like) and wa
 - **On a SQL analytics endpoint**, which only reads, the gallery offers only the templates that work there: views, functions, procedures, security and data quality checks.
 - **A template that changes the warehouse runs only through Allow changes.** Most templates create or change objects or data. Run refuses them until you tick **Allow changes**, then shows what the script changes and asks you to confirm (typing the warehouse's name in Prod). See [Changing the warehouse](#changing-the-warehouse).
 - Every template is checked against the Fabric Warehouse rules of the [compatibility check](sql-compatibility.md) by the app's tests. Two say *Review* (Truncate and reload, Dynamic data masking) and two *Not verified* (time travel's `OPTION (FOR TIMESTAMP AS OF ...)` and `CREATE SECURITY POLICY`, which the checker can't read).
+- A lakehouse's SQL page has a gallery of its own, with Spark SQL and DuckDB templates only. It never offers these T-SQL templates. See [SQL from a template on a lakehouse](sql-execution.md#sql-from-a-template-on-a-lakehouse).
 
 ### Your own templates
 
@@ -197,7 +198,7 @@ A query saved on a lakehouse's SQL page (see [Saved queries on a lakehouse](sql-
 
 The explorer's **History** tab has two parts.
 
-**This PC's runs** lists every query you ran on this warehouse from the app, newest first: its first line of SQL (skipping comments), when it ran, how it ended (Succeeded, Failed, Stopped, Timed out), how long it took and how many rows it returned. Hover a failed run to see why: the first line of its error, with quoted text and numbers taken out, since an error can echo values from your data, and the batch that failed when it was a script of several. Click one to open its SQL in a new tab; it doesn't run again until you press **Run**. **Filter by text or table** narrows the list. The SQL is kept in the app's storage on this PC only (up to 200 runs per warehouse, 20,000 characters of SQL each, and about 1 MB across all warehouses: past that, or when the app's storage is full, the oldest runs go first, so open tabs always keep their room), never in the engine's logs or the audit trail. **Clear history** removes them after asking; saved queries and open tabs stay.
+**This PC's runs** lists every query you ran on this warehouse from the app, newest first: its first line of SQL (skipping comments), when it ran, how it ended (Succeeded, Failed, Stopped, Timed out), how long it took and how many rows it returned. Hover a failed run to see why: the first line of its error, with quoted text and numbers taken out, since an error can echo values from your data, and the batch that failed when it was a script of several. Click one to open its SQL in a new tab; it doesn't run again until you press **Run**. **Filter by text or table** narrows the list. The SQL is kept in the app's storage on this PC only (up to 200 runs per warehouse, 20,000 characters of SQL each, and about 1 MB across all warehouses: past that, or when the app's storage is full, the oldest runs go first, so open tabs always keep their room), never in the engine's logs or the audit trail. **Clear history** removes them after asking; saved queries and open tabs stay. A lakehouse's SQL page has the same list as its **Query history** tab, without query insights (see [Query history on a lakehouse](sql-execution.md#query-history-on-a-lakehouse)).
 
 **Query insights from Fabric** reads Fabric's own record of everyone's queries on the warehouse, from its [queryinsights views](https://learn.microsoft.com/en-us/fabric/data-warehouse/query-insights):
 
@@ -238,6 +239,16 @@ A queryset counts as the app's only when its description is the one the app writ
 **Who runs what** is people data: it lists each person's sign-in name with how many queries they ran, how many failed and their CPU time, as Fabric records them for anyone who can read the monitoring database. The queryset's tab of the same name shows the same to everyone in the workspace who can open it.
 
 Monitoring sent to another workspace's Eventhouse isn't found yet: the tab looks only in the warehouse's own workspace. Not yet checked on a tenant: whether Microsoft's sign-in app gets a Kusto token (see [Permissions](permissions.md)), and the claim in `Identity` that names a person (the views try `upn`, then `unique_name`, then the object id).
+
+### Running now
+
+**Running now**, first among the tab's views, shows what runs on this warehouse at this moment. It works with or without workspace monitoring, because it reads the warehouse itself: [`sys.dm_exec_requests` joined to `sys.dm_exec_sessions`](https://learn.microsoft.com/fabric/data-warehouse/monitor-using-dmv), as you, on a short connection of its own (one login try of 15 seconds, and 30 seconds at most for each statement), every 15 seconds while the view is open (**Pause updates** stops that). It also lists a session that holds an open transaction with nothing running, the usual cause of [blocking](https://learn.microsoft.com/fabric/data-warehouse/troubleshoot-query-blocking). A blocked row says which session it waits on, and the blocking row says how many wait on it.
+
+Fabric shows a workspace Admin everyone's requests, and anyone else only their own. The view says which one you see.
+
+**Stop** (Admins only, as Fabric allows only them to run `KILL`) ends the whole session and rolls back the work it hasn't committed. The confirm names the person, how long the session ran, and the queries waiting on it. Before `KILL` runs, the app reads the session again on a connection of its own, never the editor's. If the session has ended, nothing is stopped. If it now belongs to someone else, it isn't stopped. In a workspace marked Prod on this PC, you type the warehouse's name to confirm. While warehouse changes are turned off (Settings > SQL, or your organization's `sql_warehouse_writes` policy), the list still shows but has no **Stop**, and the engine refuses a stop before it connects. Every stop is written to this PC's audit log first, and if that line can't be written, nothing is stopped. This app's own query shows **Cancel in editor**, which opens the Query tab, because `KILL` can't stop the session that runs it.
+
+The view shows each request's `command` as Fabric gives it. Whether that's the full statement text on a Fabric warehouse isn't checked on a tenant yet.
 
 ## Open in SSMS
 
@@ -296,7 +307,7 @@ The run found two bugs, both fixed since:
 
 Still not checked on a tenant:
 
-- **The app's own Azure SQL sign-in.** The app had no saved Azure SQL sign-in to use without asking, so the run used the Azure CLI's sign-in instead. Fabric accepted that token, but whether Microsoft's sign-in app can get a token for `https://database.windows.net/user_impersonation` is still unknown ([permissions](permissions.md)).
+- **The app's own Azure SQL sign-in.** The app had no saved Azure SQL sign-in to use without asking, so the run used the Azure CLI's sign-in instead, and Fabric accepted that token. Microsoft's Fabric CLI sign-in app was later refused that token (AADSTS65002, live runs on 2026-10-30 and 2026-12-07), so with the default sign-in the app now gets it from the Azure CLI's sign-in app, for the same account ([permissions](permissions.md)). Not yet tried through the app on a live tenant.
 - **The Monitoring tab** (WH-19): see [Monitoring](#monitoring-preview).
 
 ## The plan

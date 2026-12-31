@@ -26,7 +26,7 @@ from . import delta_profile, delta_read, maintenance, runlog
 from .fabric_api import FabricClient
 from .jobs import Job, run_local
 from .leases import LeaseLost, LocalBackend, check_held, onelake_table_lease, table_lease
-from .onelake import TableRef, storage_options
+from .onelake import TableRef, lakehouse_table_ref, storage_options
 from .redact import describe
 from .retrying import data_upload_dropped, log_commit_dropped, write_token_refused
 from . import delta_history
@@ -79,11 +79,32 @@ def stage_locally(data: pa.Table, root: Path, *parts: str) -> DeltaTable:
 
 
 def resolve_target(job: Job, fabric: FabricClient) -> TableRef:
+    """The job's target table: Tables/<schema>/<table> in a lakehouse with schemas, Tables/<table> in one
+    without (WR-828: a job wrote Tables/dbo/<table> there, a folder Fabric doesn't list), as a notebook's
+    lakehouse.write_table addresses it (onelake.lakehouse_table_ref). A lakehouse the job creates has schemas."""
     t = job.target
     lakehouse = fabric.find_lakehouse(t.workspace_id, t.lakehouse)
     if lakehouse is None:
         lakehouse = fabric.create_lakehouse(t.workspace_id, t.lakehouse)
-    return TableRef(t.workspace_id, lakehouse["id"], t.schema, t.table)
+        schemas = True  # FabricClient.create_lakehouse creates it with schemas
+    else:
+        schemas = _has_schemas(fabric, t.workspace_id, lakehouse)
+    return lakehouse_table_ref(t.workspace_id, lakehouse["id"], t.lakehouse, schemas, t.schema, t.table)
+
+
+def _has_schemas(fabric: FabricClient, workspace_id: str, lakehouse: dict[str, Any]) -> bool:
+    """Whether ``lakehouse`` has schemas: Fabric gives a defaultSchema only for one created with them. Its
+    properties are read from the lakehouse itself when the list didn't carry them. A failed lookup raises:
+    guessing wrong puts the table in the wrong folder, so nothing is written."""
+    props = lakehouse.get("properties")
+    if not isinstance(props, dict):
+        try:
+            props = fabric.get_lakehouse(workspace_id, lakehouse["id"]).get("properties") or {}
+        except Exception as exc:
+            raise RuntimeError(f"Couldn't ask Fabric whether {lakehouse.get('displayName') or 'the lakehouse'} uses "
+                               f"schemas ({describe(exc)}), so its table folder isn't known. Nothing was "
+                               "written; run the job again.") from exc
+    return bool(props.get("defaultSchema"))
 
 
 SCHEMA_MODES = ("auto", "overwrite", "merge", None)
@@ -175,7 +196,7 @@ def publish(data: Any, ref: TableRef, mode: str, storage_token: str | Callable[[
     lease. delta-rs gets one token for the whole write; if OneLake refuses it partway through and
     nothing was committed, WriteTokenExpired is raised and the write can be sent again."""
     token: Callable[[], str] = storage_token if callable(storage_token) else (lambda: storage_token)
-    opts = storage_options(token())
+    opts = storage_options(token(), ref.uri, "write a table from this PC")
     how = resolve_schema_mode(mode, schema_mode)
     committed: DeltaTable | None = None
     try:
@@ -208,10 +229,10 @@ def publish(data: Any, ref: TableRef, mode: str, storage_token: str | Callable[[
                     raise commit_outcome_unknown(f"{ref.schema}.{ref.table}") from exc
                 raise
             # A current token for the load after the commit: a long write may have outlasted the first one.
-            committed = table if table is not None else DeltaTable(ref.uri, storage_options=storage_options(token()))
+            committed = table if table is not None else DeltaTable(ref.uri, storage_options=storage_options(token(), ref.uri))
             table = committed
             # Under the lease still: the log cleanup the commit's checkpoint left, keeping what time travel reads.
-            maintenance.after_write(ref.uri, before, committed, storage_options(token()))
+            maintenance.after_write(ref.uri, before, committed, storage_options(token(), ref.uri))
     except LeaseLost:
         if committed is None:
             raise
@@ -244,7 +265,7 @@ def _after_refusal(ref: TableRef, before: int | None, token: Callable[[], str], 
                                 "expired during a long upload). Nothing was committed.")
     now: object = _UNKNOWN
     try:
-        now = DeltaTable(ref.uri, storage_options=storage_options(token())).version()
+        now = DeltaTable(ref.uri, storage_options=storage_options(token(), ref.uri)).version()
     except TableNotFoundError:
         now = None
     except Exception as check:  # noqa: BLE001 - the version can't be read, so the outcome isn't known

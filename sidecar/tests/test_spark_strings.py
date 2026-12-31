@@ -10,6 +10,8 @@ UNVERIFIED live.
 
 from __future__ import annotations
 
+import re
+
 import json
 from pathlib import Path
 
@@ -191,9 +193,7 @@ REFUSED = [
     (r"regexp_replace('ab', '(a)', '${x}')", "a group the pattern doesn't name"),
     (r"regexp_replace('ab', 'a', 'b\\')", "ends in a \\"),
     (r"regexp_replace('aaa', 'a', 'b', 0)", "position is 0"),
-    (r"regexp_extract('100', '(\\d+)', 3)", "asks for group 3, and the pattern has 1 group"),
     (r"regexp_extract('100', '(\\d+)', -1)", "group index is -1"),
-    (r"regexp_extract_all('a1', '(\\d)', 2)", "asks for group 2"),
     (r"split_part('a,b', ',', 0)", "index can't be 0"),
 ]
 
@@ -203,6 +203,18 @@ def test_what_re2_cant_read_is_refused_by_name(case, why):
     with pytest.raises(ValueError) as caught:
         sql.duckdb_sql(sql.parse(f"SELECT {case}")[0])
     assert why in str(caught.value) and "nothing ran" in str(caught.value), str(caught.value)
+
+
+@pytest.mark.parametrize(("case", "why"), [
+    (r"regexp_extract('100', '(\\d+)', 3)", "asks for group 3, and the pattern has 1 group"),
+    (r"regexp_extract_all('a1', '(\\d)', 2)", "asks for group 2"),
+])
+def test_a_group_past_the_pattern_stops_where_a_row_matches(case, why):
+    # WR-1361: as in Spark, only a row that matches stops; one that doesn't is '' (or [])
+    with pytest.raises(Exception, match=re.escape(why)):
+        sql.run(f"SELECT {case}")
+    empty = sql.run(f"SELECT {case.replace("'100'", "'x'").replace("'a1'", "'x'")} AS v").to_pylist()[0]["v"]
+    assert empty in ("", [])
 
 
 def test_a_replacement_from_the_data_with_a_dollar_or_backslash_stops_by_name(kernel):
@@ -237,7 +249,8 @@ STILL_DIFFERS = {
     "`\\b` next to a letter outside ASCII": "SELECT rlike(s, '\\\\bé') FROM t",
     "`split` with a pattern that can match no text": "SELECT split(s, 'x*') FROM t",
     "a replacement taken from the data": "SELECT regexp_replace(s, 'a', r) FROM t",
-    "`concat_ws` with an array column": "SELECT concat_ws(',', a) FROM t",
+    # was "`concat_ws` with an array column": SQL joins an array column's elements as Spark does now
+    "Any array in the DataFrame API's `F.concat_ws`": "",
     "A pattern in the DataFrame API given as a column": "",
     "`F.split_part` with an empty delimiter": "",
     "`F.upper` of `'ß'`": "",  # SQL upper('ß') gives Spark's SS since #3050

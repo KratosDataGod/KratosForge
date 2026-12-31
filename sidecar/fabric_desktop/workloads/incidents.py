@@ -18,7 +18,8 @@ Document, contract 1::
         "opened_at", "opened_store_at", "last_seen_at", "occurrences", "opened_by",
         "owner", "acknowledged_by", "acknowledged_at",
         "resolved_at", "resolved_by", "resolution": "recovered" | "resolved" | "cleared",
-        "team", "criticality", "classification": {"category", "label", "hint", "retry_helps"},
+        "team", "criticality", "criticality_source": "declared" | "assigned" | "",
+        "classification": {"category", "label", "hint", "retry_helps"},
         "escalated_at", "escalated_to", "notes": [{"at", "by", "text"}],
         "number": "INC-PROD-0042", "source": "detected" | "reported",
         "priority": "P1".."P4", "priority_source": "policy" | "person",
@@ -55,7 +56,7 @@ import datetime as dt
 import json
 import time
 import uuid
-from typing import Any, Callable
+from typing import Any, Callable, Collection
 
 KEY = "incidents/incidents.json"
 CONTRACT = 1
@@ -135,6 +136,38 @@ def _follow_policy(inc: dict[str, Any], at: str, by: str) -> None:
             _event(inc, at, by, "priority", f"{before} → {want} by policy")
 
 
+CRITICALITY_RANK = {"declared": 2, "assigned": 1}  # where a criticality came from; anything else ranks 0
+
+
+def _follow_signal(inc: dict[str, Any], s: dict[str, Any], at: str, by: str) -> bool:
+    """Bring an active incident's criticality, owner and team in line with a signal seen now; True
+    when anything changed. A criticality is taken when the signal has one and its source ranks at
+    least as high as the stored one's ("declared" in the entity file over "assigned" in the app),
+    so an evaluator that doesn't know the app's assignments (the agent) never takes one back, and
+    the priority then follows it by policy. An owner a person assigned stays."""
+    changed = False
+    crit, source = str(s.get("criticality") or ""), str(s.get("criticality_source") or "")
+    if crit and crit != (inc.get("criticality") or "") and \
+            CRITICALITY_RANK.get(source, 0) >= CRITICALITY_RANK.get(str(inc.get("criticality_source") or ""), 0):
+        _event(inc, at, by, "criticality", f"{inc.get('criticality') or 'none'} → {crit}")
+        inc.update(criticality=crit, criticality_source=source)
+        _follow_policy(inc, at, by)
+        changed = True
+    elif crit and crit == inc.get("criticality") and \
+            CRITICALITY_RANK.get(source, 0) > CRITICALITY_RANK.get(str(inc.get("criticality_source") or ""), 0):
+        inc["criticality_source"] = source  # the same value, now from a higher source
+        changed = True
+    owner = str(s.get("owner") or "")
+    if owner and owner != inc.get("owner") and not any(e.get("what") == "assigned" for e in inc.get("events") or []):
+        inc["owner"] = owner
+        changed = True
+    team = str(s.get("team") or "")
+    if team and team != inc.get("team"):
+        inc["team"] = team
+        changed = True
+    return changed
+
+
 def _numbered(doc: dict[str, Any]) -> None:
     """Give every incident without a number one, oldest first, from the document's counter."""
     missing = sorted((i for i in doc["incidents"] if not i.get("number")), key=lambda i: i.get("opened_at") or "")
@@ -212,16 +245,19 @@ class IncidentLog:
         raise Conflict("The incident list kept changing while it was being updated; try again.")
 
     def sync(self, signals: builtins.list[dict[str, Any]], *, evaluated: bool | set[str] | frozenset[str],
-             by: str) -> builtins.list[dict[str, Any]]:
+             by: str, unseen: Collection[str] = ()) -> builtins.list[dict[str, Any]]:
         """Bring the document in line with what an evaluation saw.
 
         ``signals`` are the problems seen now ({kind, workload, name, title, text, evidence,
         evidence_id}). ``evaluated`` says whether the environment could be read: when it couldn't,
         nothing is resolved as recovered. It can also be the set of kinds that were evaluated, so a
-        source that couldn't be read (the agent records, say) doesn't recover its incidents. Returns the changes this write made, each
+        source that couldn't be read (the agent records, say) doesn't recover its incidents. ``unseen``
+        are workloads the evaluation read no run of (evaluate.unseen): no evidence isn't recovery, so
+        their incidents stay as they are. Returns the changes this write made, each
         {"change": "opened" | "reopened" | "recovered", "incident": ...}, for notifying."""
         now = _iso(self.clock())
         checked = (lambda kind: evaluated) if isinstance(evaluated, bool) else (lambda kind: kind in evaluated)
+        unseen = frozenset(unseen)
 
         def apply(doc: dict[str, Any]) -> list[dict[str, Any]] | None:
             changes: list[dict[str, Any]] = []
@@ -237,6 +273,7 @@ class IncidentLog:
                 cur = by_key.get(key)
                 evidence_id = str(s.get("evidence_id") or "")
                 if cur and cur["state"] in ACTIVE:
+                    touched = _follow_signal(cur, s, now, by) or touched
                     if evidence_id and evidence_id != cur.get("evidence_id"):
                         cur["occurrences"] = int(cur.get("occurrences") or 1) + 1
                         cur.update(evidence_id=evidence_id, evidence=s.get("evidence") or {}, text=s.get("text", ""),
@@ -259,6 +296,7 @@ class IncidentLog:
                        "owner": s.get("owner") or "", "acknowledged_by": None, "acknowledged_at": None,
                        "resolved_at": None, "resolved_by": None, "resolution": None,
                        "team": s.get("team") or "", "criticality": s.get("criticality") or "",
+                       "criticality_source": (s.get("criticality_source") or "") if s.get("criticality") else "",
                        "classification": s.get("classification"), "escalated_at": None, "escalated_to": None,
                        "notes": [], "source": "detected"}
                 _follow_policy(inc, now, by)
@@ -267,7 +305,7 @@ class IncidentLog:
                 by_key[key] = inc
                 changes.append({"change": "reopened" if cur else "opened", "incident": inc})
             for key, inc in by_key.items():
-                if key in seen or inc["state"] not in ACTIVE or inc["kind"] == "reported":
+                if key in seen or inc["state"] not in ACTIVE or inc["kind"] == "reported" or inc.get("workload") in unseen:
                     continue
                 # A telemetry incident clears once the environment reads again; a workload one
                 # recovers only after an evaluation that could read the environment.

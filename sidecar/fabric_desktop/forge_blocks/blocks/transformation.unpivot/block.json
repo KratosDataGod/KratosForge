@@ -1,0 +1,142 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "transformation.unpivot",
+  "version": "1.0.0",
+  "name": "Unpivot columns into rows",
+  "description": "Turns columns such as Jan, Feb and Mar into rows with one column for the name and one for the value, keeping missing values, the same way on every engine.",
+  "category": "transformation",
+  "tags": [
+    "unpivot",
+    "melt",
+    "long",
+    "stack",
+    "columns to rows",
+    "transformation"
+  ],
+  "purpose": "Spreadsheets arrive wide, with one column per month or per measure. Models and charts want them long. Unpivoting with an explicit column list turns new columns into an error instead of silently missing data.",
+  "learning_objectives": [
+    "Reshape wide data into long rows.",
+    "Decide which columns identify a row and which hold values.",
+    "Keep missing values as rows so nothing disappears."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "The wide data."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output_name",
+      "kind": "dataframe",
+      "description": "The id columns, then the name column, then the value column. There's one row per value column per input row."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "source",
+      "label": "Data",
+      "type": "dataframe",
+      "default": "df",
+      "help": "The DataFrame variable to unpivot."
+    },
+    {
+      "name": "id_columns",
+      "label": "Columns that identify a row",
+      "type": "columns",
+      "help": "Repeated on every output row."
+    },
+    {
+      "name": "value_columns",
+      "label": "Columns to turn into rows",
+      "type": "columns",
+      "help": "All of the same type."
+    },
+    {
+      "name": "name_column",
+      "label": "Name column",
+      "type": "text",
+      "default": "attribute",
+      "help": "Holds which column each value came from."
+    },
+    {
+      "name": "value_column",
+      "label": "Value column",
+      "type": "text",
+      "default": "value",
+      "help": "Holds the values."
+    },
+    {
+      "name": "output_name",
+      "label": "Result variable",
+      "type": "variable",
+      "default": "long_df",
+      "help": "Name for the long data."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.0"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.4"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "source": "budget",
+      "id_columns": [
+        "cost_center"
+      ],
+      "value_columns": [
+        "jan",
+        "feb",
+        "mar"
+      ],
+      "name_column": "month",
+      "value_column": "amount"
+    }
+  },
+  "expected_results": "long_df has cost_center, month and amount: three rows per cost center.",
+  "error_handling": "Stops with ValueError when a column is in both lists or a new column name clashes, and TypeError when the value columns' types differ.",
+  "limitations": [
+    "Value columns must share one type. Cast them first otherwise.",
+    "Row order isn't guaranteed."
+  ],
+  "performance": "Multiplies the row count by the number of value columns; no shuffle.",
+  "security": "Column names reach the code as quoted literals.",
+  "owner": "Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "transformation-unpivot"
+  ],
+  "tests": [
+    {"name": "months into rows, missing values kept", "config": {"source": "df", "id_columns": ["cc"], "value_columns": ["jan", "feb"], "name_column": "month", "value_column": "amount"}, "inputs": {"df": {"columns": {"cc": "string", "jan": "int", "feb": "int", "note": "string"}, "rows": [["a", 1, null, "x"], ["b", 3, 4, "y"]]}}, "expect": {"tables": {"long_df": {"columns": ["cc", "month", "amount"], "rows": [["a", "jan", 1], ["a", "feb", null], ["b", "jan", 3], ["b", "feb", 4]]}}}},
+    {"name": "different types are refused", "config": {"source": "df", "id_columns": ["cc"], "value_columns": ["a", "b"]}, "inputs": {"df": {"columns": {"cc": "string", "a": "int", "b": "string"}, "rows": [["x", 1, "2"]]}}, "expect": {"raises": "same type"}},
+    {"name": "a column can't be in both lists", "config": {"source": "df", "id_columns": ["a"], "value_columns": ["a"]}, "inputs": {"df": {"columns": {"a": "int"}, "rows": [[1]]}}, "expect": {"raises": "both"}},
+    {"name": "new names can't clash with id columns", "config": {"source": "df", "id_columns": ["value"], "value_columns": ["a"]}, "inputs": {"df": {"columns": {"value": "int", "a": "int"}, "rows": [[1, 2]]}}, "expect": {"raises": "clash"}}
+  ]
+}

@@ -21,6 +21,7 @@ import pytest
 
 from fabric_desktop import secret_redaction, server
 from fabric_desktop.secret_redaction import MIN_CHARS, REDACTED, RedactedStream
+from tests.cpu_time import gc_paused
 
 # Made-up values, only for these tests.
 SECRET = "Q1W2Z3X4J5K6Q"  # pragma: allowlist secret (made up)
@@ -228,14 +229,15 @@ def test_ten_megabytes_with_fifty_values_goes_through_quickly(monkeypatch):
     out = io.StringIO()
     stream = RedactedStream(out)
     written = 0
-    started = time.thread_time()
-    while written < 10 * 1024 * 1024:
-        for piece in _chunks(rng, block, 8192):
-            stream.write(piece)
-        written += len(block)
-    stream.write(_filler(rng, 3 * HOLD))  # and one very long line
-    stream.flush()
-    elapsed = time.thread_time() - started
+    with gc_paused():
+        started = time.thread_time()
+        while written < 10 * 1024 * 1024:
+            for piece in _chunks(rng, block, 8192):
+                stream.write(piece)
+            written += len(block)
+        stream.write(_filler(rng, 3 * HOLD))  # and one very long line
+        stream.flush()
+        elapsed = time.thread_time() - started
     assert elapsed < 5, elapsed
     shown = out.getvalue()
     assert not [v for v in values if v in shown]

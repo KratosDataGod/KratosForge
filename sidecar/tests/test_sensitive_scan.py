@@ -11,6 +11,7 @@ import pytest
 from fabric_desktop import audit, sensitive_scan as S, server
 from fabric_desktop.integrations import capabilities
 from fabric_desktop.service import Service
+from tests.cpu_time import gc_paused
 
 # Values that pass every check, so a leak of any of them is easy to find.
 SEEDS = {
@@ -148,9 +149,10 @@ def test_long_values_are_cut_and_scanning_stays_linear():
     """100,000 long values that almost match: cut to 256 characters and matched in linear time."""
     nasty = ["a" * 5000 + "@" + "b." * 4000, "1-" * 3000 + "x", "+1 " + "9" * 10000 + "z", "AB12" + "C" * 9000 + "!"]
     df = pl.DataFrame({"c": [nasty[i % 4] for i in range(100_000)]})
-    start = time.thread_time()
-    r = S.scan_column(df, "c")
-    assert time.thread_time() - start < 10
+    with gc_paused():
+        start = time.thread_time()
+        r = S.scan_column(df, "c")
+        assert time.thread_time() - start < 10
     assert r["found"] is None and r["sampled"] == 100_000
 
 

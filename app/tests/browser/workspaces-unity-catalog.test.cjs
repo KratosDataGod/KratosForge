@@ -89,7 +89,7 @@ test("6a: Catalog sits beside Synced folders, says it's the workspace's, and sho
   await openCatalog();
   assert.strictEqual(await page().locator(".rail-item").count(), rail);
   assert.match(await page().locator('.subtabs [role="tab"][aria-selected="true"]').textContent(), /^Databricks/);
-  assert.deepStrictEqual(await page().locator(".dbx-views [role=\"tab\"]").allTextContents(), ["Catalog", "Compute", "Synced folders", "Volumes on this PC"]);
+  assert.deepStrictEqual(await page().locator(".dbx-views [role=\"tab\"]").allTextContents(), ["Catalog", "Compute", "Jobs", "Synced folders", "Volumes on this PC"]);
   assert.strictEqual(await page().locator(".dbx-views [aria-selected=\"true\"]").textContent(), "Catalog");
   assert.strictEqual(await page().locator('select[aria-label="Workspace"] option:checked').textContent(), "dev (adb-1234567890123456.7)");
   assert.strictEqual(await page().locator(".uc-banner").textContent(),

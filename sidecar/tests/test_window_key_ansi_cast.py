@@ -13,6 +13,7 @@ import sqlglot
 
 from fabric_desktop import databricks_coverage, sql
 from fabric_desktop.engines.local_sql import _databricks
+from tests.cpu_time import gc_paused
 
 T = "FROM VALUES ('1'), ('2'), ('2') AS t(x)"
 BAD = "FROM VALUES ('1'), ('a') AS t(x)"
@@ -96,9 +97,10 @@ def test_many_stopping_keys_grow_the_sql_in_line():
     code = f"SELECT rank() OVER (PARTITION BY {keys} ORDER BY {keys}) FROM VALUES ('1') AS t(s)"
     statement = _databricks(code)[-1]
     before = len(statement.sql("duckdb"))
-    started = time.thread_time()
-    written = sql._window_keys_without_error(statement).sql("duckdb")
-    assert time.thread_time() - started < 10
+    with gc_paused():
+        started = time.thread_time()
+        written = sql._window_keys_without_error(statement).sql("duckdb")
+        assert time.thread_time() - started < 10
     assert len(written) < 2.5 * before
     assert rows(code) == [[1]]
 

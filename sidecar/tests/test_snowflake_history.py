@@ -18,6 +18,7 @@ from fabric_desktop.engines import snowflake_remote as sr
 from fabric_desktop.engines import snowflake_warehouse as sw
 from fabric_desktop.engines.authorization import RemoteNotAuthorized
 from fabric_desktop.engines.contract import Unsupported
+from tests.cpu_time import gc_paused
 
 HOST = "https://myorg-myaccount.snowflakecomputing.com"
 TOKEN = "tok-" + "abc123" * 4
@@ -287,7 +288,8 @@ def test_only_the_credential_value_goes_and_what_follows_it_stays():
 def test_a_long_run_of_comments_is_read_quickly(head, run):
     import time
     text = head + run * 2000
-    started = time.thread_time()
-    sh._cut(text, 2000)
-    sh._row({"query_text": text, "error_message": text}, 2000)
-    assert time.thread_time() - started < 1.0
+    with gc_paused():
+        started = time.thread_time()
+        sh._cut(text, 2000)
+        sh._row({"query_text": text, "error_message": text}, 2000)
+        assert time.thread_time() - started < 1.0

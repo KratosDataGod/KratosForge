@@ -32,7 +32,7 @@ from typing import Any
 from .orchestration.adapters import ActivityFailed
 from .orchestration.definition import Activity
 from .pipeline_script import LocalScripts
-from .onelake import read_storage_options, table_uri
+from .onelake import short_reads, table_uri
 from .redact import describe
 
 LOOKUP_ROWS = 5000                 # Fabric's Lookup returns at most this many rows
@@ -328,4 +328,4 @@ def _type_name(t: Any) -> str:
 def _short(options: dict[str, str]) -> dict[str, str]:
     """OneLake's short read limits for a Lookup or Get Metadata (#1303's read_storage_options): an
     offline PC fails the activity within about a minute instead of retrying for up to 30 (#1448)."""
-    return read_storage_options(options["bearer_token"]) if "bearer_token" in options else options
+    return short_reads(options)

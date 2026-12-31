@@ -292,7 +292,7 @@ class OneLakeTables:
 
     def __init__(self, token: str):
         self.files = FileStore(lambda: token)
-        self.options = read_storage_options(token)
+        self.token = token
 
     def list(self, workspace_id: str, lakehouse_id: str, directory: str) -> list[dict[str, Any]]:
         return self.files.list(workspace_id, lakehouse_id, directory)
@@ -304,10 +304,11 @@ class OneLakeTables:
 
         uri = TableRef(workspace_id, lakehouse_id, schema or "dbo", table, flat=schema is None).uri
         try:
-            loaded = DeltaTable(uri, storage_options=self.options)
+            options = read_storage_options(self.token, uri, "read a table's log for the Estate X-ray")
+            loaded = DeltaTable(uri, storage_options=options)
         except TableNotFoundError:
             return {"exists": False}, []
-        return maintenance.health(uri, self.options, table=loaded), delta_profile.features_used(loaded)
+        return maintenance.health(uri, options, table=loaded), delta_profile.features_used(loaded)
 
 
 class ListingBudgetSpent(Exception):

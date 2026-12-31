@@ -97,8 +97,8 @@ def test_a_backup_of_a_profile_with_an_awkward_name_restores(profile, tmp_path):
 def test_a_local_delta_table_under_an_awkward_profile_writes_and_reads(profile, monkeypatch):
     root = profile / "AppData" / "Local" / "FabricDesktop" / "lakehouses" / "Tables"
     monkeypatch.setattr(onelake.TableRef, "uri", property(lambda self: (root / self.schema / self.table).as_posix()))
-    monkeypatch.setattr(publish_mod, "storage_options", lambda token: {})
-    monkeypatch.setattr(lakehouse, "storage_options", lambda token: {})
+    monkeypatch.setattr(publish_mod, "storage_options", lambda token, *_a, **_k: {})
+    monkeypatch.setattr(lakehouse, "storage_options", lambda token, *_a, **_k: {})
     work = profile / "AppData" / "Local" / "FabricDesktop" / "work"
     lakehouse.attach(lakehouse.Attached("ws1", "lh1", "Sales", lambda: "tok", work, history_file=work / "history.jsonl"))
     try:

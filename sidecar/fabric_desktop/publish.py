@@ -196,7 +196,7 @@ def publish(data: Any, ref: TableRef, mode: str, storage_token: str | Callable[[
     lease. delta-rs gets one token for the whole write; if OneLake refuses it partway through and
     nothing was committed, WriteTokenExpired is raised and the write can be sent again."""
     token: Callable[[], str] = storage_token if callable(storage_token) else (lambda: storage_token)
-    opts = storage_options(token())
+    opts = storage_options(token(), ref.uri, "write a table from this PC")
     how = resolve_schema_mode(mode, schema_mode)
     committed: DeltaTable | None = None
     try:
@@ -229,10 +229,10 @@ def publish(data: Any, ref: TableRef, mode: str, storage_token: str | Callable[[
                     raise commit_outcome_unknown(f"{ref.schema}.{ref.table}") from exc
                 raise
             # A current token for the load after the commit: a long write may have outlasted the first one.
-            committed = table if table is not None else DeltaTable(ref.uri, storage_options=storage_options(token()))
+            committed = table if table is not None else DeltaTable(ref.uri, storage_options=storage_options(token(), ref.uri))
             table = committed
             # Under the lease still: the log cleanup the commit's checkpoint left, keeping what time travel reads.
-            maintenance.after_write(ref.uri, before, committed, storage_options(token()))
+            maintenance.after_write(ref.uri, before, committed, storage_options(token(), ref.uri))
     except LeaseLost:
         if committed is None:
             raise
@@ -265,7 +265,7 @@ def _after_refusal(ref: TableRef, before: int | None, token: Callable[[], str], 
                                 "expired during a long upload). Nothing was committed.")
     now: object = _UNKNOWN
     try:
-        now = DeltaTable(ref.uri, storage_options=storage_options(token())).version()
+        now = DeltaTable(ref.uri, storage_options=storage_options(token(), ref.uri)).version()
     except TableNotFoundError:
         now = None
     except Exception as check:  # noqa: BLE001 - the version can't be read, so the outcome isn't known

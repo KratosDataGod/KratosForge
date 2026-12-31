@@ -658,8 +658,13 @@ def test_stopping_cancels_phones_still_being_served_and_waits_two_seconds(monkey
     link = _link()
     monkeypatch.setattr(L, "asyncio", Spy())
     link._session = session  # type: ignore[method-assign]
-    asyncio.run(link._main())
-    assert cancelled == [True] and waited == [2]
+
+    async def main_then_check() -> None:
+        await link._main()
+        assert cancelled == [True]  # cancelled by stopping, not by asyncio.run's clean-up
+
+    asyncio.run(main_then_check())
+    assert waited == [2]
     quiet = _link(enabled=lambda: False)
     t0 = time.monotonic()
     monkeypatch.setattr(L, "BACKOFF", (0.01,))

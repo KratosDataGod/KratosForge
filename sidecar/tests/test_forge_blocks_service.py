@@ -11,6 +11,7 @@ import pytest
 from fabric_desktop import audit, server
 from fabric_desktop import forge_blocks_service as fbs
 from fabric_desktop.service import Service
+from tests.cpu_time import gc_paused
 
 CONFIG = {"source": "customers", "columns": ["customer_id", "email"]}
 
@@ -170,6 +171,7 @@ def test_finding_the_answer_cell_stays_linear_on_blank_lines():
     import time
 
     from fabric_desktop.academy import notebook_starter as ns
-    start = time.thread_time()  # CPU time of this thread, not wall clock
-    assert ns.answer_from(["\n" * 200_000, " \n" * 200_000, "    " * 100_000, 'answer = "SELECT 1"']) == "SELECT 1"
-    assert time.thread_time() - start < 2  # the old pattern took minutes here
+    with gc_paused():
+        start = time.thread_time()  # CPU time of this thread, not wall clock
+        assert ns.answer_from(["\n" * 200_000, " \n" * 200_000, "    " * 100_000, 'answer = "SELECT 1"']) == "SELECT 1"
+        assert time.thread_time() - start < 2  # the old pattern took minutes here

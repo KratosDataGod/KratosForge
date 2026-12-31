@@ -443,7 +443,7 @@ def table_version(table: str, lh: Attached) -> int:
     """The latest Delta version of ``table`` in ``lh``, read from its log. Not a read a replay keeps,
     and it doesn't wait on a cell's writes: the notebook screen asks it to mark stale cells (deps.js)."""
     ref = table_ref(table, lh)
-    return int(DeltaTable(ref.uri, storage_options=storage_options(lh.storage_token())).version())
+    return int(DeltaTable(ref.uri, storage_options=storage_options(lh.storage_token(), ref.uri)).version())
 
 
 def _open_table(table: str, record: bool = True) -> DeltaTable:
@@ -456,7 +456,7 @@ def _open_table(table: str, record: bool = True) -> DeltaTable:
                           lambda uri, version: DeltaTable(uri, version=version, storage_options=p.options()))
         except ProofTableMissing as e:
             raise TableNotFoundError(str(e)) from None
-    opts = storage_options(_current().storage_token())
+    opts = storage_options(_current().storage_token(), ref.uri, "read a table in a notebook on this PC")
     try:
         opened = DeltaTable(ref.uri, storage_options=opts)
         if record:
@@ -808,7 +808,7 @@ def change_table(change: Any, source: pa.Table | None = None) -> ChangeResult:
             raise TableNotFoundError(str(exc)) from None
         uri = p.write_location(ref.schema, ref.table, "append", seed)  # "append": the pinned version comes first
     else:
-        opts = storage_options(lh.storage_token())
+        opts = storage_options(lh.storage_token(), ref.uri, "write a table from a notebook on this PC")
         uri = ref.uri
         if (queue := _queue()) is not None:
             queue.wait()  # in order with the cell's writes still uploading
@@ -888,7 +888,7 @@ def maintain_table(table: str, operation: str, *, where: list[tuple[str, str, An
                              "table's versions. Prove the notebook without it, or restore in the app first.")
         return MaintenanceResult(name_, operation, -1, {}, [], note=f"{operation.upper()} changes no rows, so in a "
                                  "proof it does nothing here and the proof's copy is left as it is.")
-    opts = storage_options(lh.storage_token())
+    opts = storage_options(lh.storage_token(), ref.uri, f"run {operation.upper()} from a notebook on this PC")
     if (queue := _queue()) is not None:
         queue.wait()  # after the cell's own writes still uploading
     # One OPTIMIZE, VACUUM or RESTORE of a table at a time on this PC: two OPTIMIZEs at once duplicate rows

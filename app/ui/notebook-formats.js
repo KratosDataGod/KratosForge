@@ -7,6 +7,7 @@
 const NBF_EXPORTS = [
   { format: "ipynb", label: "Jupyter notebook (.ipynb)" },
   { format: "ipynb_outputs", label: "Jupyter notebook with outputs (.ipynb)" },
+  { format: "fabric_ipynb", label: "Fabric notebook, Spark only (.ipynb)" },
   { format: "fabric_py", label: "Fabric source (.py)" },
   { format: "databricks_py", label: "Databricks source (.py)" },
   { format: "html", label: "Web page (.html)" },

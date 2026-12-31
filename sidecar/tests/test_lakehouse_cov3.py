@@ -19,8 +19,8 @@ from fabric_desktop.publish import WriteTokenExpired
 def lake(tmp_path, monkeypatch):
     root = tmp_path / "Tables"
     monkeypatch.setattr(onelake.TableRef, "uri", property(lambda self: (root / self.schema / self.table).as_posix()))
-    monkeypatch.setattr(publish_mod, "storage_options", lambda token: {})
-    monkeypatch.setattr(lakehouse, "storage_options", lambda token: {})
+    monkeypatch.setattr(publish_mod, "storage_options", lambda token, *_a, **_k: {})
+    monkeypatch.setattr(lakehouse, "storage_options", lambda token, *_a, **_k: {})
     lakehouse.attach(lakehouse.Attached("ws1", "lh1", "Sales", lambda: "tok", tmp_path / "work",
                                         history_file=tmp_path / "history.jsonl"))
     yield root

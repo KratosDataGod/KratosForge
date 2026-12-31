@@ -16,6 +16,7 @@ import pytest
 
 from fabric_desktop import sql
 from fabric_desktop.notebook import Kernel
+from tests.cpu_time import gc_paused
 
 
 @pytest.fixture(scope="module")
@@ -343,9 +344,10 @@ def _stacked(spark, depth: int) -> None:
 def test_a_retype_past_four_levels_of_arrays_is_refused_and_four_run_quickly(spark):
     import time
     _stacked(spark, 5)
-    started = time.thread_time()  # DuckDB binds the query on this thread
-    assert row(spark, "SELECT coalesce(d, s) FROM kf_deep4") == ([[[["1.5"]]]],)
-    assert time.thread_time() - started < 10  # each level doubled DuckDB's bind time; 13 levels took 37 s
+    with gc_paused():
+        started = time.thread_time()  # DuckDB binds the query on this thread
+        assert row(spark, "SELECT coalesce(d, s) FROM kf_deep4") == ([[[["1.5"]]]],)
+        assert time.thread_time() - started < 10  # each level doubled DuckDB's bind time; 13 levels took 37 s
     with pytest.raises(Exception, match=r"nest more than 4 deep .* so nothing ran\. Cast the values to one type"):
         spark.sql("SELECT coalesce(d, s) FROM kf_deep5").collect()
 

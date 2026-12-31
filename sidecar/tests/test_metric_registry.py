@@ -255,7 +255,8 @@ def test_shows_finds_the_value_but_not_digits_inside_a_fingerprint():
 def test_divides_alternate_result_check_holds_when_a_fingerprint_holds_the_digits(monkeypatch):
     """A fingerprint that happens to hold the literal's digits is not the value shown."""
     from fabric_desktop import keyed_fingerprint, metric_registry
-    monkeypatch.setattr(keyed_fingerprint, "digest", lambda text: "f49876572dce" if "9" in text else "a12345b0c0de")
+    holds_98765, holds_12345 = "f49876572dce", "a12345b0c0de"  # pragma: allowlist secret (made-up fingerprints)
+    monkeypatch.setattr(keyed_fingerprint, "digest", lambda text: holds_98765 if "9" in text else holds_12345)
     rows = metric_registry.metrics({
         side: _avg_model([{"name": "avg", "expression": f"DIVIDE(SUM('orders'[amount]), COUNTROWS('orders'), {alt})"}])
         for side, alt in (("a", 98765), ("b", 12345))})

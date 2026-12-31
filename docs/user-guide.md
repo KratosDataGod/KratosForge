@@ -45,6 +45,18 @@ Press **Ctrl+K** anywhere, or click the search box. Type a few letters to find:
 
 Use the arrow keys and **Enter**, or click. **Esc** closes it. Actions for preview features only show when preview features are on.
 
+#### Tables and items on every platform in Find (Preview)
+
+While preview features are shown, the bar is called **Find** and also finds tables and items on Fabric, Databricks and Snowflake, each labelled with its platform:
+
+- **Fabric**: items and lakehouse tables in the [OneLake catalog](#onelake), once you've opened it.
+- **Databricks**: tables, views and volumes in a schema you've opened in Workspaces > Databricks > [Catalog](engines.md#unity-catalog-in-workspaces-preview).
+- **Snowflake**: tables and views in a schema you've opened in Workspaces > [Snowflake](engines.md#snowflake-in-workspaces-monitor-and-optimize-cost-preview).
+
+It searches only the lists this PC has already read in this session. Nothing is sent as you type, and the lists aren't saved to disk. The chips under the box (**All**, **This PC**, **Fabric**, **Databricks**, **Snowflake**, **Pages and commands**) keep one kind of result. **Enter** opens a table where its own page shows it. For a Unity Catalog or Snowflake table on a connection with a SQL warehouse, **Shift+Enter**, or **Open in SQL editor** beside it, opens a new SQL tab with a SELECT on it, as **Open in SQL editor** on its page does. Below the list, the bar says when each platform's lists were read. **Read lists again** sends the same reads those pages send for Unity Catalog and Snowflake: GETs and SHOW, so no cluster or warehouse starts. The OneLake catalog reads its own lists on its page. A connection that Settings points at another workspace, account or role, and a change of Fabric account, drop what was read before.
+
+To keep Find to pages, notebooks and commands, turn off **Find tables on every platform** in **Settings > Advanced**. Your organization can turn it off for everyone with the `find_platforms` policy ([Azure setup](azure-setup.md)).
+
 ### Using the keyboard
 
 - **Tab** moves through the window, with a ring around whatever has focus. The first Tab offers **Skip to content**, which jumps past the top bar and the rail.
@@ -434,6 +446,10 @@ A data product's page groups what it offers into **Tables**, **Semantic models**
 ### Direct Lake fallback risk
 
 **Data mesh > Deploy > Semantic model** has a **Direct Lake fallback risk** card (Preview). Pick a model and a capacity, then **Check now**: it says whether the model will fall back to DirectQuery, might, or is within the capacity's Direct Lake limits, and which table decides it. Each table shows its rows, Parquet files and row groups against the limits, and opens to show each check, its evidence, the fix and a forecast of when it passes a limit at its current growth. Pick another capacity to judge the same numbers again without reading anything. The card also lists columns the Delta table no longer has, types Direct Lake can't read, and, when you tick the box, relationship keys that aren't unique and fact rows whose key has no match. Everything is predicted from metadata on this PC: it reads the model's definition from Fabric and each table's Delta log from OneLake, starts no Fabric job and runs no query, though reading from OneLake uses capacity. Every check, the forecast and the limits per capacity are in [Direct Lake fallback risk](direct-lake-check.md).
+
+### Metrics across models
+
+**Data mesh > Deploy > Semantic model** has a **Metrics across models** card under the best practices check. **Share with your team…** reads every semantic model in the workspace from Fabric, read only, and looks for a metric defined more than one way, measures that share one expression under different names, and tables copied into several models. Before anything is shared, a dialog shows how many of each it found and exactly what would go to the central Optimize lakehouse: model, table and metric names and ids, with no expression text. Confirm and the findings show in **Optimize > Opportunities** for everyone who can read that lakehouse. Duplicates are inferred from expressions and names, so check them before you merge anything, and no finding claims a saving. A model that can't be read is named and left out, and the check is marked partial. One check reads at most 200 models. With more, **Choose models…** picks the ones that should share metrics. Sharing needs a central lakehouse you can write to (**Settings > Optimize lakehouses**). See [Semantic findings for Optimize](semantic-model-ossie.md#semantic-findings-for-optimize).
 
 ### Data dictionary
 

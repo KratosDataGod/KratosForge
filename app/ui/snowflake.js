@@ -591,7 +591,7 @@ function sfMonReveal(box) {
   if (!full || m.view !== "tasks" || !list) return;
   m.reveal = null;
   const row = list.ok ? [...box.querySelectorAll("tr[data-task]")].find((tr) => tr.dataset.task === full) : null;
-  if (!row) { if (list.ok) announce(`${full} isn't in the tasks list any more.`); return; }
+  if (!row) { if (list.ok) announce(`${full} isn't in the tasks list any more. This is the current list.`); return; }
   row.classList.add("picked");
   row.setAttribute("tabindex", "-1");
   row.scrollIntoView({ block: "nearest" });

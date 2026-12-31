@@ -763,7 +763,8 @@ def table_name(schema, table):
     return f"{schema}.{table}" if lakehouse.has_schemas() else f"{schema}_{table}"
 '''
 
-_WRITE = '''
+# The write cell before WR-833, which a notebook added earlier still has: is_benchmark takes it too.
+_WRITE_BEFORE_WR833 = '''
 try:
     for table in TABLES:
         started = time.perf_counter()
@@ -776,6 +777,27 @@ try:
         print(f"{table_name(schema, table)} in {time.perf_counter() - started:.1f} s")
 finally:
     clean_up()  # written or not, the generated data is deleted
+'''
+
+_WRITE = '''
+keep = False
+try:
+    for table in TABLES:
+        started = time.perf_counter()
+        # A relation's reader: DuckDB 2.0 warns that one over an executed result copies every row again.
+        result = con.sql(f"SELECT * FROM {table}")
+        reader = (getattr(result, "to_arrow_reader", None) or result.fetch_record_batch)(batch_rows)  # newer, older DuckDB
+        # The whole table as one write: one commit, its batches never all in memory at once. On this PC
+        # it uploads in the background while the next table is read; the cell ends when all are in.
+        lakehouse.write_table(reader, table_name(schema, table))
+        print(f"{table_name(schema, table)} in {time.perf_counter() - started:.1f} s")
+except PermissionError as refused:
+    # A Prod write waits for its typed name and wrote nothing: the data stays for the run after it
+    keep = type(refused).__name__ == "ProdConfirmNeeded"
+    raise
+finally:
+    if not keep:
+        clean_up()  # written or not, the generated data is deleted
 '''
 
 _LOAD = '''
@@ -937,7 +959,7 @@ def is_benchmark(name: str, cells: list[dict[str, Any]]) -> bool:
         if c.get("type") != "code":
             return False
         if "parameters" not in ((w.get("meta") or {}).get("tags") or []):
-            if source.strip() != w["source"].strip():
+            if source.strip() not in (w["source"].strip(), *_EARLIER_CODE.get(w["source"].strip(), ())):
                 return False
             continue
         values, defaults = _parameters(source), _parameters(w["source"])
@@ -946,6 +968,47 @@ def is_benchmark(name: str, cells: list[dict[str, Any]]) -> bool:
         if not all(_same_kind(values[k], defaults[k]) for k in defaults) or not parameters_ok(values):
             return False
     return True
+
+
+# Code cells as earlier versions wrote them, still taken as the benchmark's (a notebook already added keeps them).
+_EARLIER_CODE = {_WRITE.strip(): (_WRITE_BEFORE_WR833.strip(),)}
+
+
+def writes(name: str, values: dict[str, Any]) -> list[str] | None:
+    """The tables benchmark notebook ``name`` writes with these parameter values, as ``schema.table`` (in a
+    lakehouse without schemas, ``schema_table``): TPC-H data writes each of TABLES into ``schema``, TPC-H benchmark
+    each chosen query's answer into ``output_schema``. None when the values don't say (side by side then asks
+    as for code it can't read)."""
+    if not parameters_ok(values):
+        return None
+    if name == DATA_NOTEBOOK:
+        schema, tables = values.get("schema"), values.get("TABLES")
+        if not isinstance(schema, str) or not isinstance(tables, list):
+            return None
+        return sorted(f"{schema}.{t}" for t in set(tables))
+    if name == BENCHMARK_NOTEBOOK:
+        schema, queries = values.get("output_schema"), values.get("queries")
+        if not isinstance(schema, str) or not isinstance(queries, list):
+            return None
+        return sorted(f"{schema}.q{n:02d}" for n in set(queries))
+    return None
+
+
+def schemaless_note(tables: list[str]) -> str:
+    """How the tables are named in a lakehouse created without schemas, where schema.table is schema_table."""
+    first = tables[0].replace(".", "_", 1) if tables else ""
+    return f"In a lakehouse without schemas they're named {first} and so on." if first else ""
+
+
+def parameter_values(name: str, cells: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The values benchmark notebook ``name``'s parameter cell assigns in ``cells`` (the code cell at the place
+    the benchmark has its parameter cell, as is_benchmark pairs them), or None when it can't be read."""
+    want = [c for c in notebooks().get(name, []) if c["type"] == "code"]
+    have = [c for c in cells if isinstance(c, dict) and c.get("type") != "markdown"]
+    at = next((i for i, w in enumerate(want) if "parameters" in ((w.get("meta") or {}).get("tags") or [])), None)
+    if at is None or at >= len(have):
+        return None
+    return _parameters(str(have[at].get("source") or ""))
 
 
 # Where a benchmark's tables go: a schema (or, in a lakehouse without schemas, a table-name prefix) whose name

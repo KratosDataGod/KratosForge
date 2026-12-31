@@ -1,0 +1,586 @@
+{
+ "schema": "kratosforge/academy-question@1",
+ "objective": "3.2.2",
+ "questions": [
+  {
+   "id": "3.2.2-q1",
+   "type": "single",
+   "stem": "Which pattern makes a measure faster and is a documented DAX best practice?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Repeating the same subexpression instead of a variable"
+    },
+    {
+     "id": "b",
+     "text": "Using FILTER over a whole table as a CALCULATE filter argument"
+    },
+    {
+     "id": "c",
+     "text": "Filtering columns instead of tables in CALCULATE"
+    },
+    {
+     "id": "d",
+     "text": "Using IFERROR around every division"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "Column filters let the storage engine do the work; table filters with FILTER (b) iterate the table and are slower. DIVIDE is preferred over IFERROR (d). Repeated subexpressions (a) are what variables remove.",
+   "source": "https://learn.microsoft.com/dax/best-practices/dax-avoid-avoid-filter-as-filter-argument",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.2-q2",
+   "type": "single",
+   "stem": "Why prefer DIVIDE(x, y) over IFERROR(x / y, BLANK())?",
+   "options": [
+    {
+     "id": "a",
+     "text": "DIVIDE rounds the result to the column's format string precision"
+    },
+    {
+     "id": "b",
+     "text": "IFERROR can't be used inside measures, only in calculated columns"
+    },
+    {
+     "id": "c",
+     "text": "DIVIDE returns zero instead of blank, which keeps totals correct"
+    },
+    {
+     "id": "d",
+     "text": "DIVIDE checks the denominator first, so there's no error to trap"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "DIVIDE checks the denominator before dividing, so there's no error to trap; Microsoft recommends it over IFERROR. It doesn't round (a). IFERROR works in measures (b) but traps errors after the fact. DIVIDE returns blank by default, or an alternate result you pass (c).",
+   "source": "https://learn.microsoft.com/dax/best-practices/dax-divide-function-operator",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.2-q3",
+   "type": "single",
+   "stem": "A measure uses SUMX(Sales, IF(RELATED(Product[Category]) = \"Bikes\", Sales[Amount])) and is slow on a 500-million-row table. What's the better rewrite?",
+   "options": [
+    {
+     "id": "a",
+     "text": "CALCULATE(SUM(Sales[Amount]), Product[Category] = \"Bikes\")"
+    },
+    {
+     "id": "b",
+     "text": "SUMX(FILTER(Sales, RELATED(Product[Category]) = \"Bikes\"), Sales[Amount])"
+    },
+    {
+     "id": "c",
+     "text": "A calculated column with the IF, then SUM it"
+    },
+    {
+     "id": "d",
+     "text": "AVERAGEX instead of SUMX"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "A column filter in CALCULATE lets the storage engine filter by category before summing, instead of evaluating IF and RELATED on every row. (b) still iterates every row. (c) adds memory and refresh cost and still isn't needed. (d) changes the result.",
+   "source": "https://learn.microsoft.com/dax/best-practices/dax-avoid-avoid-filter-as-filter-argument",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.2-q4",
+   "type": "single",
+   "stem": "Which measure follows DAX guidance for counting order rows?",
+   "options": [
+    {
+     "id": "a",
+     "text": "SUMX(Sales, 1)"
+    },
+    {
+     "id": "b",
+     "text": "COUNT(Sales[OrderID])"
+    },
+    {
+     "id": "c",
+     "text": "COUNTROWS(Sales)"
+    },
+    {
+     "id": "d",
+     "text": "COUNTA(Sales[OrderID])"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "COUNTROWS counts table rows directly and states the intent; COUNT and COUNTA count non-blank values of a column, which can differ and is less clear. (b) and (d) skip rows where OrderID is blank. (a) works but iterates for no reason.",
+   "source": "https://learn.microsoft.com/dax/best-practices/dax-countrows",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.2-q5",
+   "type": "single",
+   "stem": "Which pattern is the recommended way to return the single selected region, or BLANK when there isn't exactly one?",
+   "options": [
+    {
+     "id": "a",
+     "text": "FIRSTNONBLANK(Geo[Region], 1)"
+    },
+    {
+     "id": "b",
+     "text": "MAX(Geo[Region])"
+    },
+    {
+     "id": "c",
+     "text": "IF(HASONEVALUE(Geo[Region]), VALUES(Geo[Region]))"
+    },
+    {
+     "id": "d",
+     "text": "SELECTEDVALUE(Geo[Region])"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "SELECTEDVALUE does the HASONEVALUE check and returns the value, or BLANK, in one function, which is simpler and the documented best practice. (c) gives the same result with more code. (a) returns a value even when several regions are selected. (b) also returns a value when many are selected.",
+   "source": "https://learn.microsoft.com/dax/best-practices/dax-selectedvalue",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.2-q6",
+   "type": "single",
+   "stem": "A Profit Margin measure is written as DIVIDE([Profit], [Sales], 0). In a table grouped by 18,000 customers, why is it slow?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Returning 0 instead of BLANK makes every customer appear, even those with no sales"
+    },
+    {
+     "id": "b",
+     "text": "Measures can't use other measures"
+    },
+    {
+     "id": "c",
+     "text": "The third argument forces a calculated column"
+    },
+    {
+     "id": "d",
+     "text": "DIVIDE is slower than the / operator in every case"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "Visuals drop rows where measures are BLANK; returning 0 turns a sparse result into a dense one, so all customers are retrieved and rendered. (d) is wrong: DIVIDE is recommended when the denominator can be zero or BLANK. (b) is wrong. (c) is wrong: no column is created.",
+   "source": "https://learn.microsoft.com/dax/best-practices/dax-avoid-converting-blank",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.2-q7",
+   "type": "single",
+   "stem": "A measure is written CALCULATE([Sales], FILTER('Product', 'Product'[Color] = \"Red\")). It must keep returning blank when a Color slicer is set to Blue, but run faster. Which rewrite fits?",
+   "options": [
+    {
+     "id": "a",
+     "text": "CALCULATE([Sales], KEEPFILTERS('Product'[Color] = \"Red\"))"
+    },
+    {
+     "id": "b",
+     "text": "CALCULATE([Sales], 'Product'[Color] = \"Red\")"
+    },
+    {
+     "id": "c",
+     "text": "CALCULATE([Sales], FILTER(ALL('Product'), 'Product'[Color] = \"Red\"))"
+    },
+    {
+     "id": "d",
+     "text": "CALCULATE([Sales], 'Product'[Color] = \"Red\", ALL('Product'))"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "A Boolean filter argument is more efficient than FILTER over a table, and KEEPFILTERS makes it intersect with the slicer instead of replacing it, so Blue plus Red gives blank as before. (b) is wrong because a plain Boolean filter replaces the Color slicer and shows Red sales. (c) is wrong because ALL removes every Product filter and still iterates the whole table. (d) is wrong because ALL also removes the slicer, so Red sales always show.",
+   "source": "https://learn.microsoft.com/dax/best-practices/dax-avoid-filter-as-filter-argument",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.2-q8",
+   "type": "single",
+   "stem": "Which filter argument for CALCULATE still needs FILTER, because it can't be written as a Boolean expression?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Products whose Category is not \"Bikes\""
+    },
+    {
+     "id": "b",
+     "text": "Products whose Color is \"Red\" or \"Black\""
+    },
+    {
+     "id": "c",
+     "text": "Products whose List Price is above 1,000"
+    },
+    {
+     "id": "d",
+     "text": "Products whose [Profit] measure is above zero"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "A Boolean filter expression can't reference a measure, so a test on [Profit] needs FILTER to evaluate the measure for each product. (b) is wrong because an OR or IN test on one column is a valid Boolean filter. (c) is wrong because comparing one column to a constant is a valid Boolean filter. (a) is wrong because a not-equal test on one column is a valid Boolean filter too.",
+   "source": "https://learn.microsoft.com/dax/best-practices/dax-avoid-filter-as-filter-argument",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.2-q9",
+   "type": "multiple",
+   "stem": "Which two expressions can't be used as a Boolean filter argument of CALCULATE? Choose two.",
+   "options": [
+    {
+     "id": "a",
+     "text": "'Sales'[Quantity] > 'Product'[Reorder Level]"
+    },
+    {
+     "id": "b",
+     "text": "'Product'[Color] IN { \"Red\", \"Black\" }"
+    },
+    {
+     "id": "c",
+     "text": "'Product'[List Price] >= 1000"
+    },
+    {
+     "id": "d",
+     "text": "'Product'[Margin %] > [Target Margin]"
+    }
+   ],
+   "answer": [
+    "a",
+    "d"
+   ],
+   "explanation": "Boolean filter expressions can't reference columns from more than one table and can't reference a measure; those cases need FILTER. (b) is wrong because an IN list over one column is allowed. (c) is wrong because comparing one column with a constant is allowed.",
+   "source": "https://learn.microsoft.com/dax/best-practices/dax-avoid-filter-as-filter-argument",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.2-q10",
+   "type": "single",
+   "stem": "A measure computes [Sales PY] twice, once in an IF test and once in the result. What does storing it in a variable change?",
+   "options": [
+    {
+     "id": "a",
+     "text": "The variable is cached for the whole report, so other visuals reuse its value"
+    },
+    {
+     "id": "b",
+     "text": "The expression is evaluated once and reused, which can cut the work by about half"
+    },
+    {
+     "id": "c",
+     "text": "The variable ignores the visual's filters, so the result can change in each cell"
+    },
+    {
+     "id": "d",
+     "text": "The expression moves to the storage engine, which runs it in parallel threads"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "A variable is evaluated once where it's defined and then reused, so the repeated expression runs once instead of twice. (a) is wrong because a variable lives only inside one evaluation of the measure. (c) is wrong because the variable is evaluated in the filter context where it's defined, which here is the cell's. (d) is wrong because variables don't decide which engine does the work.",
+   "source": "https://learn.microsoft.com/dax/best-practices/dax-variables",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.2-q11",
+   "type": "single",
+   "stem": "A measure is written VAR AllSales = [Sales] RETURN CALCULATE(AllSales, 'Product'[Color] = \"Red\"). What does it return in a table cell?",
+   "options": [
+    {
+     "id": "a",
+     "text": "The same value as [Sales] in that cell"
+    },
+    {
+     "id": "b",
+     "text": "Sales for red products only in that cell"
+    },
+    {
+     "id": "c",
+     "text": "Sales for red products across all cells"
+    },
+    {
+     "id": "d",
+     "text": "An error, because a variable can't be filtered"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "A variable is evaluated once, outside the filters that RETURN later applies, so CALCULATE can't change a value that's already computed. (b) is wrong because the Red filter would only apply if [Sales] were referenced inside CALCULATE. (c) is wrong because neither the variable nor CALCULATE removes the cell's filters. (d) is wrong because the expression is valid; it just ignores the filter.",
+   "source": "https://learn.microsoft.com/dax/best-practices/dax-variables",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.2-q12",
+   "type": "order",
+   "stem": "A long measure with several variables returns a wrong total. Put the debugging steps the variables guidance supports in order.",
+   "options": [
+    {
+     "id": "a",
+     "text": "Change RETURN so it returns that one variable"
+    },
+    {
+     "id": "b",
+     "text": "Restore the original RETURN expression"
+    },
+    {
+     "id": "c",
+     "text": "Break the logic into variables, one step each"
+    },
+    {
+     "id": "d",
+     "text": "Check the variable's value in a table visual"
+    }
+   ],
+   "answer": [
+    "c",
+    "a",
+    "d",
+    "b"
+   ],
+   "explanation": "Splitting the logic into variables first gives you named steps. Returning one variable at a time shows its value, which you check in a visual against what you expect. When each step is right, restore the RETURN expression.",
+   "source": "https://learn.microsoft.com/dax/best-practices/dax-variables",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.2-q13",
+   "type": "single",
+   "stem": "A measure is written IF(ISERROR([Margin]), 0, [Margin]) to hide errors. What does the DAX guidance recommend instead?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Set the Margin column's Is Nullable property to Off so errors become blank values"
+    },
+    {
+     "id": "b",
+     "text": "Swap ISERROR for IFERROR, which has no extra cost because it checks for the error in a single function"
+    },
+    {
+     "id": "c",
+     "text": "Stop the error from happening with a test such as IF or DIVIDE, rather than trapping it"
+    },
+    {
+     "id": "d",
+     "text": "Wrap the expression in KEEPFILTERS so errors are removed before the IF test runs"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "IFERROR and ISERROR can force extra storage engine scans, so the guidance is to write the measure so the error can't happen, for example by testing the denominator or using DIVIDE. (b) is wrong because IFERROR has the same cost. (a) is wrong because Is Nullable Off makes a refresh fail when the column has blanks; it doesn't turn errors into blanks. (d) is wrong because KEEPFILTERS changes how filters combine, not how errors are handled.",
+   "source": "https://learn.microsoft.com/dax/best-practices/dax-error-functions",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.2-q14",
+   "type": "hotarea",
+   "stem": "Complete the two measures so they follow DAX best practices: the first keeps any Color slicer, and the second counts order lines.",
+   "snippet_label": "DAX measures",
+   "snippet": "Red Sales Kept =\nCALCULATE ( [Sales], {{1}} ( 'Product'[Color] = \"Red\" ) )\n\nOrder Lines =\n{{2}} ( Sales )",
+   "parts": [
+    {
+     "label": "Function that keeps the existing Color filter",
+     "options": [
+      {
+       "id": "a",
+       "text": "ALL"
+      },
+      {
+       "id": "b",
+       "text": "REMOVEFILTERS"
+      },
+      {
+       "id": "c",
+       "text": "VALUES"
+      },
+      {
+       "id": "d",
+       "text": "KEEPFILTERS"
+      }
+     ]
+    },
+    {
+     "label": "Function that counts the table's rows",
+     "options": [
+      {
+       "id": "a",
+       "text": "SUMX"
+      },
+      {
+       "id": "b",
+       "text": "COUNTX"
+      },
+      {
+       "id": "c",
+       "text": "COUNTROWS"
+      },
+      {
+       "id": "d",
+       "text": "DISTINCTCOUNT"
+      }
+     ]
+    }
+   ],
+   "answer": [
+    "d",
+    "c"
+   ],
+   "explanation": "KEEPFILTERS makes the Boolean filter intersect with the slicer, so a Blue selection still gives blank. REMOVEFILTERS and ALL drop filters, and VALUES isn't a Boolean wrapper. COUNTROWS counts a table's rows and is the recommended way to count rows; COUNTX and SUMX need an expression, and DISTINCTCOUNT takes a column.",
+   "source": "https://learn.microsoft.com/dax/best-practices/dax-avoid-filter-as-filter-argument",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.2-q15",
+   "type": "matching",
+   "stem": "Match each DAX pattern to the function the best-practice guidance suggests in its place.",
+   "options": [
+    {
+     "id": "a",
+     "text": "DIVIDE"
+    },
+    {
+     "id": "b",
+     "text": "COUNTROWS"
+    },
+    {
+     "id": "c",
+     "text": "SELECTEDVALUE"
+    },
+    {
+     "id": "d",
+     "text": "KEEPFILTERS"
+    }
+   ],
+   "parts": [
+    {
+     "text": "IF(HASONEVALUE(Region[Name]), VALUES(Region[Name]))"
+    },
+    {
+     "text": "IF([Sales] = 0, BLANK(), [Profit] / [Sales])"
+    },
+    {
+     "text": "COUNT(Sales[OrderKey]) to count order rows"
+    },
+    {
+     "text": "FILTER('Product', 'Product'[Color] = \"Red\") as a CALCULATE argument"
+    }
+   ],
+   "answer": [
+    "c",
+    "a",
+    "b",
+    "d"
+   ],
+   "explanation": "SELECTEDVALUE returns the single value in context, or blank, in one function. DIVIDE handles a zero or blank denominator without an IF. COUNTROWS counts rows directly and doesn't depend on a column having no blanks. A Boolean filter wrapped in KEEPFILTERS is more efficient than FILTER over the whole table and still respects existing filters.",
+   "source": "https://learn.microsoft.com/dax/best-practices/dax-selectedvalue",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.2-q16",
+   "type": "yesno",
+   "stem": "For each statement about DAX counting and division functions, choose Yes if it is true.",
+   "parts": [
+    {
+     "text": "COUNT(Sales[OrderID]) and COUNTROWS(Sales) always return the same value"
+    },
+    {
+     "text": "SELECTEDVALUE can return an alternate result when more than one value is in context"
+    },
+    {
+     "text": "DIVIDE returns BLANK when the denominator is zero and no alternate result is given"
+    }
+   ],
+   "answer": [
+    "no",
+    "yes",
+    "yes"
+   ],
+   "explanation": "COUNT skips blanks, so it matches COUNTROWS only when the column has no blanks; COUNTROWS is also more efficient. SELECTEDVALUE takes an optional alternate result for when the column doesn't have exactly one value. DIVIDE returns BLANK, or the alternate result you pass, when the denominator is zero.",
+   "source": "https://learn.microsoft.com/dax/best-practices/dax-countrows",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.2-q17",
+   "type": "yesno",
+   "stem": "For each statement about DAX variables, choose Yes if it is true.",
+   "parts": [
+    {
+     "text": "A variable can be referenced by later variables in the same measure"
+    },
+    {
+     "text": "A variable is evaluated again each time RETURN refers to it"
+    },
+    {
+     "text": "Variables can replace EARLIER in calculated column expressions"
+    }
+   ],
+   "answer": [
+    "yes",
+    "no",
+    "yes"
+   ],
+   "explanation": "Later variables can use earlier ones, which lets you build a calculation step by step. A variable is evaluated once and its value is reused, however many times it's referenced. Because a variable keeps the value from the outer row context, it removes the need for EARLIER.",
+   "source": "https://learn.microsoft.com/dax/best-practices/dax-variables",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.2-q18",
+   "type": "single",
+   "stem": "A model column has Is Nullable set to Off, and the next source load includes a blank in that column. What happens when the model refreshes?",
+   "options": [
+    {
+     "id": "a",
+     "text": "The refresh succeeds, and the blank row is quietly left out of the table"
+    },
+    {
+     "id": "b",
+     "text": "The refresh fails, and the data loaded before it stays in the model"
+    },
+    {
+     "id": "c",
+     "text": "The refresh succeeds, and the blank is stored as zero in that column"
+    },
+    {
+     "id": "d",
+     "text": "The refresh fails, and the table is left empty until it's fixed"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "With Is Nullable Off, a blank in the column makes the refresh fail, and the model keeps the data from the last good refresh. (a) is wrong because rows aren't dropped quietly; the refresh stops. (c) is wrong because blanks aren't converted. (d) is wrong because a failed refresh doesn't clear the earlier data.",
+   "source": "https://learn.microsoft.com/dax/best-practices/dax-error-functions",
+   "version": 1,
+   "status": "draft"
+  }
+ ]
+}

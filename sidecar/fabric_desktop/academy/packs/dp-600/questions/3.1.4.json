@@ -1,0 +1,845 @@
+{
+ "schema": "kratosforge/academy-question@1",
+ "objective": "3.1.4",
+ "questions": [
+  {
+   "id": "3.1.4-q1",
+   "type": "single",
+   "stem": "Which measure returns the weighted average unit price (total revenue divided by total quantity)?",
+   "options": [
+    {
+     "id": "a",
+     "text": "AVERAGE(Sales[UnitPrice])"
+    },
+    {
+     "id": "b",
+     "text": "DIVIDE(SUMX(Sales, Sales[Quantity] * Sales[UnitPrice]), SUM(Sales[Quantity]))"
+    },
+    {
+     "id": "c",
+     "text": "AVERAGEX(Sales, Sales[UnitPrice] * Sales[Quantity]) / DISTINCTCOUNT(Sales[ProductKey])"
+    },
+    {
+     "id": "d",
+     "text": "DIVIDE(SUM(Sales[UnitPrice]), COUNTROWS(Sales)) * DIVIDE(SUM(Sales[Quantity]), SUM(Sales[Quantity]))"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "The iterator multiplies quantity by price row by row, and dividing by total quantity weights each price by volume; DIVIDE also handles zero quantity. (a) is a simple average that ignores volume. (c) divides average line revenue by a product count, which isn't a price. (d) multiplies a simple average by 1.",
+   "source": "https://learn.microsoft.com/dax/sumx-function-dax",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.4-q2",
+   "type": "single",
+   "stem": "Why rewrite this measure with a variable? IF([Sales] - [Sales PY] > 0, [Sales] - [Sales PY], BLANK())",
+   "options": [
+    {
+     "id": "a",
+     "text": "The rewrite changes the result for negative differences to zero"
+    },
+    {
+     "id": "b",
+     "text": "Variables are required whenever a measure uses IF with two branches"
+    },
+    {
+     "id": "c",
+     "text": "The difference is computed once and the code reads better"
+    },
+    {
+     "id": "d",
+     "text": "Variables are re-evaluated in the filter context of each place they're used"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "A variable stores the result of [Sales] - [Sales PY] once, so the engine doesn't compute it twice, and the measure reads more clearly. Variables aren't required (b). They're evaluated where they're defined, not where they're used (d). The result doesn't change (a).",
+   "source": "https://learn.microsoft.com/dax/best-practices/dax-variables",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.4-q3",
+   "type": "single",
+   "stem": "A measure must show sales for red products only, keeping any other filters from the report. Which filter argument is best practice?",
+   "options": [
+    {
+     "id": "a",
+     "text": "CALCULATE([Sales], ALL(Product))"
+    },
+    {
+     "id": "b",
+     "text": "[Sales] * (SELECTEDVALUE(Product[Color]) = \"Red\")"
+    },
+    {
+     "id": "c",
+     "text": "CALCULATE([Sales], FILTER(Product, Product[Color] = \"Red\"))"
+    },
+    {
+     "id": "d",
+     "text": "CALCULATE([Sales], KEEPFILTERS(Product[Color] = \"Red\"))"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "A Boolean column filter is efficient, and KEEPFILTERS intersects it with an existing Color filter instead of replacing it. Filtering the whole Product table with FILTER (c) is the pattern Microsoft advises against, because it's slower and can produce unexpected results. ALL (a) removes product filters. (b) returns blank whenever several colours are in context.",
+   "source": "https://learn.microsoft.com/dax/best-practices/dax-avoid-avoid-filter-as-filter-argument",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.4-q4",
+   "type": "single",
+   "stem": "A calculated column in the Customer table is written as CALCULATE(SUM(Sales[Amount])). What does it return for each customer?",
+   "options": [
+    {
+     "id": "a",
+     "text": "That customer's sales, because CALCULATE turns the current row into a filter"
+    },
+    {
+     "id": "b",
+     "text": "An error, because CALCULATE can't be used in a calculated column"
+    },
+    {
+     "id": "c",
+     "text": "Blank, because a calculated column has no filter context to evaluate"
+    },
+    {
+     "id": "d",
+     "text": "The total of all customers' sales on every row of the Customer table"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "In a row context, CALCULATE performs context transition: the current customer row becomes a filter, so SUM sees only that customer's sales. (d) is what SUM(Sales[Amount]) returns without CALCULATE: the grand total on every row. (b) is wrong: CALCULATE is allowed in calculated columns. (c) is wrong: context transition gives the row a filter context, so there is a value.",
+   "source": "https://learn.microsoft.com/dax/calculate-function-dax",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.4-q5",
+   "type": "hotarea",
+   "stem": "Complete the measure that returns the share of each product's sales in the total of all products visible in the report (respecting slicers).",
+   "explanation": "ALLSELECTED removes the product filter coming from the visual's rows while keeping slicer and page filters, so each row is divided by the total the reader sees. ALL would ignore slicers; VALUES would keep the current product. DIVIDE handles a zero total.",
+   "source": "https://learn.microsoft.com/dax/allselected-function-dax",
+   "snippet": "Share :=\nVAR _sales = [Sales]\nVAR _total = CALCULATE([Sales], {{1}}(Product))\nRETURN {{2}}(_sales, _total)",
+   "snippet_label": "DAX measure",
+   "parts": [
+    {
+     "label": "Function that removes the visual's product filter but keeps slicers",
+     "options": [
+      {
+       "id": "a",
+       "text": "ALL"
+      },
+      {
+       "id": "b",
+       "text": "ALLSELECTED"
+      },
+      {
+       "id": "c",
+       "text": "VALUES"
+      }
+     ]
+    },
+    {
+     "label": "Safe division",
+     "options": [
+      {
+       "id": "a",
+       "text": "DIVIDE"
+      },
+      {
+       "id": "b",
+       "text": "QUOTIENT"
+      },
+      {
+       "id": "c",
+       "text": "MOD"
+      }
+     ]
+    }
+   ],
+   "answer": [
+    "b",
+    "a"
+   ],
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.4-q6",
+   "type": "single",
+   "stem": "Sales has Quantity and UnitPrice columns but no revenue column. Which measure returns revenue correctly at every level of a report without adding a column?",
+   "options": [
+    {
+     "id": "a",
+     "text": "SUM(Sales[Quantity]) * SUM(Sales[UnitPrice])"
+    },
+    {
+     "id": "b",
+     "text": "SUMX(Sales, Sales[Quantity] * Sales[UnitPrice])"
+    },
+    {
+     "id": "c",
+     "text": "AVERAGE(Sales[UnitPrice]) * COUNTROWS(Sales)"
+    },
+    {
+     "id": "d",
+     "text": "CALCULATE(SUM(Sales[Quantity]), Sales[UnitPrice])"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "SUMX iterates the rows in the filter context, multiplies quantity by price per row, then sums, so totals are right at any level. (a) multiplies two totals, which is wrong as soon as more than one row is in context. (c) ignores quantity. (d) isn't a valid filter and doesn't multiply by price.",
+   "source": "https://learn.microsoft.com/dax/sumx-function-dax",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.4-q7",
+   "type": "single",
+   "stem": "A measure must show the previous month's sales next to each month in a visual sorted by month. Which window function returns the row one position before the current one?",
+   "options": [
+    {
+     "id": "a",
+     "text": "INDEX"
+    },
+    {
+     "id": "b",
+     "text": "WINDOW"
+    },
+    {
+     "id": "c",
+     "text": "OFFSET"
+    },
+    {
+     "id": "d",
+     "text": "RANKX"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "OFFSET returns a row at a position relative to the current row, so OFFSET(-1, ...) gives the previous month. (a) INDEX returns a row at an absolute position, such as the first or last. (b) WINDOW returns a range of rows, used for moving totals. (d) RANKX returns a rank number, not a row.",
+   "source": "https://learn.microsoft.com/dax/offset-function-dax",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.4-q8",
+   "type": "single",
+   "stem": "In a matrix with Category and Subcategory on rows, a measure should show % of parent only on Subcategory rows and BLANK on Category rows and the total. Which test identifies a Subcategory row?",
+   "options": [
+    {
+     "id": "a",
+     "text": "HASONEVALUE(Product[Category])"
+    },
+    {
+     "id": "b",
+     "text": "ISBLANK(Product[Subcategory])"
+    },
+    {
+     "id": "c",
+     "text": "ISFILTERED(Product[Subcategory])"
+    },
+    {
+     "id": "d",
+     "text": "ISINSCOPE(Product[Subcategory])"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "ISINSCOPE returns TRUE when the column is a grouping level in the current visual row, which is exactly how to tell hierarchy levels apart. (c) is TRUE whenever a slicer or filter touches Subcategory, even on totals. (a) is TRUE on Category rows too. (b) checks a value, not the visual level.",
+   "source": "https://learn.microsoft.com/dax/isinscope-function-dax",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.4-q9",
+   "type": "single",
+   "stem": "% of total should divide each product's sales by the total of the products the reader has selected in slicers, ignoring the product on each row. Which denominator does that?",
+   "options": [
+    {
+     "id": "a",
+     "text": "CALCULATE([Sales], ALLSELECTED(Product))"
+    },
+    {
+     "id": "b",
+     "text": "CALCULATE([Sales], REMOVEFILTERS())"
+    },
+    {
+     "id": "c",
+     "text": "CALCULATE([Sales], VALUES(Product[Name]))"
+    },
+    {
+     "id": "d",
+     "text": "CALCULATE([Sales], ALL(Product))"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "ALLSELECTED removes the row's product filter but keeps filters that come from outside the visual, such as slicers. (d) removes every product filter, including slicers, so it divides by all products. (b) removes all filters in the model. (c) keeps the row's filter, so every row shows 100%.",
+   "source": "https://learn.microsoft.com/dax/allselected-function-dax",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.4-q10",
+   "type": "single",
+   "stem": "What does this measure return? VAR s = [Sales] RETURN CALCULATE(s, ALL('Date'))",
+   "options": [
+    {
+     "id": "a",
+     "text": "Sales for all dates"
+    },
+    {
+     "id": "b",
+     "text": "Sales in the current filter context"
+    },
+    {
+     "id": "c",
+     "text": "An error, because variables can't be used inside CALCULATE"
+    },
+    {
+     "id": "d",
+     "text": "BLANK"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "A variable is evaluated once, in the context where it's defined, and then acts as a constant; CALCULATE can't change it. (a) would need CALCULATE([Sales], ALL('Date')) with the measure inside. (c) is wrong: variables are allowed in CALCULATE. (d) is wrong: the constant is returned.",
+   "source": "https://learn.microsoft.com/dax/best-practices/dax-variables",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.4-q11",
+   "type": "single",
+   "stem": "A report has a slicer set to Color = Blue. What does CALCULATE([Sales], Product[Color] = \"Red\") return?",
+   "options": [
+    {
+     "id": "a",
+     "text": "BLANK, because Blue and Red don't overlap"
+    },
+    {
+     "id": "b",
+     "text": "Blue sales, because a slicer selection always wins over a filter written inside a measure's CALCULATE"
+    },
+    {
+     "id": "c",
+     "text": "Red sales, because the filter argument replaces the existing filter on Color"
+    },
+    {
+     "id": "d",
+     "text": "Blue plus red sales"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "A boolean filter argument in CALCULATE overwrites existing filters on the same column, so the slicer's Blue is replaced by Red. (a) is what KEEPFILTERS would give. (b) is wrong: CALCULATE's filter arguments win over the outer filter on that column. (d) is wrong: filters don't add values.",
+   "source": "https://learn.microsoft.com/dax/calculate-function-dax",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.4-q12",
+   "type": "single",
+   "stem": "Same slicer, Color = Blue. What does CALCULATE([Sales], KEEPFILTERS(Product[Color] = \"Red\")) return?",
+   "options": [
+    {
+     "id": "a",
+     "text": "BLANK, because the Red filter is intersected with the existing Blue filter"
+    },
+    {
+     "id": "b",
+     "text": "Red sales"
+    },
+    {
+     "id": "c",
+     "text": "Blue sales"
+    },
+    {
+     "id": "d",
+     "text": "An error, because KEEPFILTERS needs a table"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "KEEPFILTERS adds the new filter to the existing one instead of replacing it; Blue and Red together match no product. (b) is what plain CALCULATE does. (c) ignores the Red filter. (d) is wrong: KEEPFILTERS accepts a boolean filter expression.",
+   "source": "https://learn.microsoft.com/dax/keepfilters-function-dax",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.4-q13",
+   "type": "single",
+   "stem": "A table visual lists Product[Name]. Which measure ranks each product by sales among all products?",
+   "options": [
+    {
+     "id": "a",
+     "text": "RANKX(VALUES(Product[Name]), [Sales])"
+    },
+    {
+     "id": "b",
+     "text": "RANKX(Product, Product[Name])"
+    },
+    {
+     "id": "c",
+     "text": "COUNTROWS(FILTER(Product, [Sales] > 0))"
+    },
+    {
+     "id": "d",
+     "text": "RANKX(ALL(Product[Name]), [Sales])"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "ALL removes the visual's filter on Name so each product is ranked against every product. (a) only sees the current product, so every rank is 1. (b) ranks by the name text, not sales. (c) counts products that sold.",
+   "source": "https://learn.microsoft.com/dax/rankx-function-dax",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.4-q14",
+   "type": "single",
+   "stem": "A card should show the target only when exactly one region is selected, and BLANK otherwise. Which test fits?",
+   "options": [
+    {
+     "id": "a",
+     "text": "IF(ISFILTERED(Region[Name]), [Target])"
+    },
+    {
+     "id": "b",
+     "text": "IF(HASONEVALUE(Region[Name]), [Target])"
+    },
+    {
+     "id": "c",
+     "text": "IF(COUNTROWS(ALL(Region)) = 1, [Target])"
+    },
+    {
+     "id": "d",
+     "text": "IF(ISBLANK([Target]), BLANK(), [Target])"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "HASONEVALUE is TRUE when the column has exactly one value in the current context. (a) is TRUE for any filter, including two regions. (c) counts all regions, ignoring the selection. (d) just returns the target unchanged.",
+   "source": "https://learn.microsoft.com/dax/hasonevalue-function-dax",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.4-q15",
+   "type": "single",
+   "stem": "Two regions are selected in a slicer. What does SELECTEDVALUE(Region[Name], \"All regions\") return?",
+   "options": [
+    {
+     "id": "a",
+     "text": "The first region alphabetically"
+    },
+    {
+     "id": "b",
+     "text": "BLANK"
+    },
+    {
+     "id": "c",
+     "text": "\"All regions\""
+    },
+    {
+     "id": "d",
+     "text": "Both names joined with a comma"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "SELECTEDVALUE returns the alternate result when the column doesn't have exactly one value. (a) isn't how it picks. (b) is what it returns with no alternate result given. (d) is what CONCATENATEX would build.",
+   "source": "https://learn.microsoft.com/dax/selectedvalue-function-dax",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.4-q16",
+   "type": "single",
+   "stem": "A slicer filters Product[Category] only. Inside a measure, what does ISFILTERED(Product[Color]) return?",
+   "options": [
+    {
+     "id": "a",
+     "text": "FALSE, because Color isn't filtered directly, although it is cross-filtered"
+    },
+    {
+     "id": "b",
+     "text": "TRUE, because Category filters the Product table"
+    },
+    {
+     "id": "c",
+     "text": "TRUE only if a color also appears in the visual's rows or columns, because ISFILTERED reads the visual's grouping"
+    },
+    {
+     "id": "d",
+     "text": "An error, because Color isn't in the visual"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "ISFILTERED is TRUE only for a direct filter on that column; a filter on another column of the same table makes ISCROSSFILTERED TRUE instead. (b) describes ISCROSSFILTERED. (c) isn't how it's evaluated. (d) is wrong: any column can be tested.",
+   "source": "https://learn.microsoft.com/dax/isfiltered-function-dax",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.4-q17",
+   "type": "single",
+   "stem": "Which call returns the rows from the first month up to the current month of a visual, for a running total?",
+   "options": [
+    {
+     "id": "a",
+     "text": "OFFSET(-1, ALLSELECTED('Date'[Month]), ORDERBY('Date'[Month]))"
+    },
+    {
+     "id": "b",
+     "text": "INDEX(1, ALLSELECTED('Date'[Month]), ORDERBY('Date'[Month]))"
+    },
+    {
+     "id": "c",
+     "text": "RANKX(ALLSELECTED('Date'[Month]), [Sales])"
+    },
+    {
+     "id": "d",
+     "text": "WINDOW(1, ABS, 0, REL, ALLSELECTED('Date'[Month]), ORDERBY('Date'[Month]))"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "WINDOW from the first row (1, ABS) to the current row (0, REL) returns all months up to the current one. (a) returns only the previous month. (b) returns only the first month. (c) returns a number, not rows.",
+   "source": "https://learn.microsoft.com/dax/window-function-dax",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.4-q18",
+   "type": "single",
+   "stem": "Which expression returns the month with the highest sales, as a table of one row?",
+   "options": [
+    {
+     "id": "a",
+     "text": "TOPN(1, 'Date', [Sales], ASC)"
+    },
+    {
+     "id": "b",
+     "text": "INDEX(1, ALL('Date'[Month]), ORDERBY([Sales], DESC))"
+    },
+    {
+     "id": "c",
+     "text": "MAXX(ALL('Date'[Month]), [Sales])"
+    },
+    {
+     "id": "d",
+     "text": "OFFSET(1, ALL('Date'[Month]), ORDERBY([Sales], DESC))"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "INDEX(1, ...) returns the row at position 1 of the relation sorted by sales descending. (a) sorts ascending, so it returns the lowest. (c) returns the highest sales value, not the month. (d) is relative to the current row, not the first position.",
+   "source": "https://learn.microsoft.com/dax/index-function-dax",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.4-q19",
+   "type": "single",
+   "stem": "In SUMX(Customer, [Sales]), why does [Sales] return each customer's own sales on each iteration?",
+   "options": [
+    {
+     "id": "a",
+     "text": "SUMX filters the Sales table by the customer's name"
+    },
+    {
+     "id": "b",
+     "text": "Measures ignore row context, so it returns the grand total on every row, and SUMX adds those totals together for each customer it iterates"
+    },
+    {
+     "id": "c",
+     "text": "The measure reference runs inside an implicit CALCULATE, which turns the current row into a filter (context transition)"
+    },
+    {
+     "id": "d",
+     "text": "SUMX copies the Customer table into Sales before iterating"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "A measure reference is wrapped in CALCULATE, so the iterator's row context on Customer becomes a filter context: context transition. (a) is not a mechanism. (b) would be true for a plain column aggregation without CALCULATE, not for a measure. (d) is not how iterators work.",
+   "source": "https://learn.microsoft.com/dax/calculate-function-dax",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.4-q20",
+   "type": "single",
+   "stem": "Some Sales rows have ProductKeys missing from Product. Which function lists Product[Category] values without the extra blank row?",
+   "options": [
+    {
+     "id": "a",
+     "text": "VALUES(Product[Category])"
+    },
+    {
+     "id": "b",
+     "text": "ALL(Product[Category])"
+    },
+    {
+     "id": "c",
+     "text": "FILTER(Product, TRUE())"
+    },
+    {
+     "id": "d",
+     "text": "DISTINCT(Product[Category])"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "DISTINCT doesn't return the blank row the engine adds for unmatched keys; VALUES does. (a) includes the blank row. (b) also includes it. (c) returns whole rows, and isn't a list of distinct categories.",
+   "source": "https://learn.microsoft.com/dax/values-function-dax",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.4-q21",
+   "type": "single",
+   "stem": "What does DIVIDE([Profit], [Sales], 0) return for a product whose Sales is 0?",
+   "options": [
+    {
+     "id": "a",
+     "text": "0"
+    },
+    {
+     "id": "b",
+     "text": "BLANK"
+    },
+    {
+     "id": "c",
+     "text": "An error"
+    },
+    {
+     "id": "d",
+     "text": "Infinity"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "The third argument is the alternate result returned when the denominator is zero. (b) is what DIVIDE returns without an alternate result. (c) is what the / operator can raise in some contexts. (d) is not returned by DIVIDE.",
+   "source": "https://learn.microsoft.com/dax/divide-function-dax",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.4-q22",
+   "type": "single",
+   "stem": "Which measure counts customers who placed more than five orders in the current filter context?",
+   "options": [
+    {
+     "id": "a",
+     "text": "CALCULATE(COUNTROWS(Customer), FILTER(Sales, Sales[Quantity] > 5))"
+    },
+    {
+     "id": "b",
+     "text": "COUNTROWS(FILTER(VALUES(Customer[CustomerKey]), [Orders] > 5))"
+    },
+    {
+     "id": "c",
+     "text": "COUNTX(Customer, [Orders] > 5)"
+    },
+    {
+     "id": "d",
+     "text": "DISTINCTCOUNT(Sales[CustomerKey]) - 5"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "FILTER iterates the customers in context and keeps those whose [Orders] (via context transition) is above five; COUNTROWS counts them. (a) counts customers with any sale line of more than five units, not more than five orders. (c) counts the TRUE/FALSE results, so every customer counts. (d) is arithmetic on a count, not a condition.",
+   "source": "https://learn.microsoft.com/dax/filter-function-dax",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.4-q23",
+   "type": "single",
+   "stem": "Which function clears filters inside CALCULATE but, unlike ALL, can't be used to return a table?",
+   "options": [
+    {
+     "id": "a",
+     "text": "ALLSELECTED"
+    },
+    {
+     "id": "b",
+     "text": "KEEPFILTERS"
+    },
+    {
+     "id": "c",
+     "text": "REMOVEFILTERS"
+    },
+    {
+     "id": "d",
+     "text": "VALUES"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "REMOVEFILTERS only clears filters; it can't return a table the way ALL can. (a) keeps filters from outside the visual and can return a table. (b) intersects filters instead of clearing them. (d) returns the values in context.",
+   "source": "https://learn.microsoft.com/dax/removefilters-function-dax",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.4-q24",
+   "type": "hotarea",
+   "stem": "Complete the measure that returns a running total of sales from the first month to the current month in a visual sorted by month.",
+   "explanation": "WINDOW returns a range of rows; starting at the absolute first row and ending at relative position 0 (the current row) gives a running total. OFFSET and INDEX return a single row. Ending at -1 would leave out the current month, and 1 would include the next one.",
+   "source": "https://learn.microsoft.com/dax/window-function-dax",
+   "snippet": "Running Sales :=\nCALCULATE (\n    [Sales],\n    {{1}} ( 1, ABS, {{2}}, REL, ALLSELECTED ( 'Date'[Month] ), ORDERBY ( 'Date'[Month], ASC ) )\n)",
+   "snippet_label": "DAX measure",
+   "parts": [
+    {
+     "label": "Function that returns a range of rows",
+     "options": [
+      {
+       "id": "a",
+       "text": "OFFSET"
+      },
+      {
+       "id": "b",
+       "text": "WINDOW"
+      },
+      {
+       "id": "c",
+       "text": "INDEX"
+      }
+     ]
+    },
+    {
+     "label": "End of the range, relative to the current row",
+     "options": [
+      {
+       "id": "a",
+       "text": "-1"
+      },
+      {
+       "id": "b",
+       "text": "1"
+      },
+      {
+       "id": "c",
+       "text": "0"
+      }
+     ]
+    }
+   ],
+   "answer": [
+    "b",
+    "c"
+   ],
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.4-q25",
+   "type": "single",
+   "stem": "A running total built with WINDOW must restart each year. Which argument do you add?",
+   "options": [
+    {
+     "id": "a",
+     "text": "ORDERBY('Date'[Year])"
+    },
+    {
+     "id": "b",
+     "text": "KEEPFILTERS('Date'[Year])"
+    },
+    {
+     "id": "c",
+     "text": "MATCHBY('Date'[Year])"
+    },
+    {
+     "id": "d",
+     "text": "PARTITIONBY('Date'[Year])"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "PARTITIONBY splits the relation so the window is computed within each year. (a) only changes the sort. (b) is a CALCULATE modifier, not a window argument. (c) identifies rows uniquely; it doesn't restart the window.",
+   "source": "https://learn.microsoft.com/dax/window-function-dax",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.4-q26",
+   "type": "matching",
+   "stem": "Match each requirement to the DAX function that meets it.",
+   "explanation": "SUMX iterates and sums an expression row by row. OFFSET returns a row relative to the current one. ISINSCOPE tells which hierarchy level is grouped in the visual. TREATAS applies values from one column as a filter on another.",
+   "source": "https://learn.microsoft.com/dax/offset-function-dax",
+   "options": [
+    {
+     "id": "a",
+     "text": "SUMX"
+    },
+    {
+     "id": "b",
+     "text": "ISINSCOPE"
+    },
+    {
+     "id": "c",
+     "text": "OFFSET"
+    },
+    {
+     "id": "d",
+     "text": "TREATAS"
+    }
+   ],
+   "parts": [
+    {
+     "text": "Multiply quantity by price on each row, then total it"
+    },
+    {
+     "text": "Return the previous row's value in a visual sorted by month"
+    },
+    {
+     "text": "Show a value only on the Subcategory level of a matrix hierarchy"
+    },
+    {
+     "text": "Apply the selected categories as a filter on a table with no relationship"
+    }
+   ],
+   "answer": [
+    "a",
+    "c",
+    "b",
+    "d"
+   ],
+   "version": 1,
+   "status": "draft"
+  }
+ ]
+}

@@ -8,7 +8,7 @@ import uuid
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from . import lakehouse, preview
+from . import keep_in_fabric, lakehouse, preview, schema_cache
 from .onelake import FileStore, FileTooBig
 from .retention import PREVIEWS
 
@@ -25,6 +25,13 @@ def preview_dest(folder: Path, path: str) -> Path:
 
 class PreviewMixin:
     def preview_table(self, lakehouse_ref: dict[str, str], table: str, limit: int = preview.ROWS) -> dict[str, Any]:
+        refused = keep_in_fabric.refusal_for(lakehouse_ref.get("workspace_id", ""), "preview a table on this PC")
+        if refused is not None:
+            # Kept in Fabric by policy: no rows. The columns only where this PC already knew them (the
+            # schema cache), since reading them now would read the table's log.
+            known = schema_cache.load(self.root, lakehouse_ref.get("lakehouse_id", ""))["columns"].get(table)  # type: ignore[attr-defined]
+            columns = [c for c in known if isinstance(c, dict)] if isinstance(known, list) else []
+            return {"kind": "kept_in_fabric", "unreadable": refused.unreadable, "columns": columns}
         self._attach(lakehouse_ref)  # type: ignore[attr-defined]
         return preview.table_preview(lakehouse.open_table(table), limit)
 

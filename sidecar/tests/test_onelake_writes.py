@@ -363,7 +363,7 @@ def test_uploads_get_time_for_a_slow_line():
     import os
 
     from fabric_desktop import onelake
-    opts = onelake.storage_options("tok")
+    opts = onelake.storage_options("tok", "abfss://ws@onelake.dfs.fabric.microsoft.com/lh")
     assert opts["timeout"] == "600s" and opts["retry_timeout"] == "1800s"  # a part's tries outlast one try
     assert os.environ["DELTARS_MAX_CONCURRENCY_TASKS"] == "4"
     assert int(os.environ["DELTARS_MAX_IN_FLIGHT_UPLOAD_BYTES"]) == 256 * 1024 * 1024

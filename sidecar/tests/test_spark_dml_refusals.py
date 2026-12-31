@@ -29,16 +29,15 @@ DUP = "spark.createDataFrame([(1, 5.0), (1, 6.0)], 'id INT, amount DOUBLE').crea
 MULTIPLE = ("[DELTA_MULTIPLE_SOURCE_ROW_MATCHING_TARGET_ROW_IN_MERGE] More than one source row matches the same row "
             "of sales ({}), so which one changes it is undefined. Delta refuses this MERGE in Fabric and Databricks "
             "too, and nothing was changed.")
-PREVIEW_OFF = ("{} on this PC is a Preview feature, and Preview features are off in Settings or by your "
-               "organization's policy. Run the cell in Fabric.")
+PREVIEW_OFF = "{} on this PC is turned off by your organization's policy. Run the cell in Fabric."
 
 
 @pytest.fixture
 def lake(tmp_path, monkeypatch):
     root = tmp_path / "Tables"
     monkeypatch.setattr(onelake.TableRef, "uri", property(lambda self: (root / self.schema / self.table).as_posix()))
-    monkeypatch.setattr(publish_mod, "storage_options", lambda token: {})
-    monkeypatch.setattr(lakehouse, "storage_options", lambda token: {})
+    monkeypatch.setattr(publish_mod, "storage_options", lambda token, *_a, **_k: {})
+    monkeypatch.setattr(lakehouse, "storage_options", lambda token, *_a, **_k: {})
     monkeypatch.setattr(lakehouse, "_setting", lambda key, default: default)
     lakehouse.attach(lakehouse.Attached("ws1", "lh1", "Sales", lambda: "tok", tmp_path))
     write_deltalake(str(root / "dbo" / "sales"), pa.table({"id": pa.array([1, 2, 3], pa.int32()),
@@ -207,7 +206,7 @@ def test_with_preview_off(lake, monkeypatch, code, what):
 def test_the_sql_line_magic_with_preview_off(lake, monkeypatch):
     preview_off(monkeypatch)
     refused(lake, "%sql DELETE FROM sales", "This MERGE, UPDATE or DELETE runs in Fabric only: on this PC they change "
-            "tables of the attached lakehouse, with Preview features on.")
+            "tables of the attached lakehouse, unless your organization's policy turns that off.")
 
 
 @pytest.mark.parametrize("statement", [

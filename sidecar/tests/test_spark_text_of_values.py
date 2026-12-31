@@ -27,6 +27,7 @@ import pytest
 
 from fabric_desktop import sql
 from fabric_desktop.notebook import Kernel
+from tests.cpu_time import gc_paused
 
 
 @pytest.fixture(scope="module")
@@ -298,10 +299,11 @@ def test_places_past_any_size_that_rounds_are_refused_by_name_at_once(call):
     # '1e999999999' as a whole number took minutes and gigabytes; decimal and fmod errors escaped (Security, #3833)
     import time
 
-    started = time.thread_time()
-    with pytest.raises(ValueError, match=r"only from numbers written in the query .*so nothing ran"):
-        sql.parse(f"SELECT round(0.285D, {call})")
-    assert time.thread_time() - started < 1
+    with gc_paused():
+        started = time.thread_time()
+        with pytest.raises(ValueError, match=r"only from numbers written in the query .*so nothing ran"):
+            sql.parse(f"SELECT round(0.285D, {call})")
+        assert time.thread_time() - started < 1
 
 
 @pytest.mark.parametrize(("call", "places"), [("CAST(CAST('1e50' AS DECIMAL(38,0)) AS STRING)", "NULL"),

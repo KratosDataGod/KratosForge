@@ -5,7 +5,7 @@
 // are billed. It's the workspace's catalog, never this PC's: a banner says so, and nothing here is cached
 // or merged with a local table. Catalog, Synced folders (dbx-sync.js) and Volumes on this PC (dbx-volumes.js) share the Databricks tab.
 
-const ucState = { conns: null, connection: "", who: "", open: {}, lists: {}, pick: null, detail: null, notice: null };
+const ucState = { conns: null, connection: "", who: "", open: {}, lists: {}, pick: null, detail: null, notice: null, reveal: null };
 
 const ucHostShort = (host) => String(host || "").replace(/^https?:\/\//, "").replace(/\.azuredatabricks\.net\/?$/, "").replace(/\/$/, "");
 const ucConnName = (c) => String(c.key || "").split(":").pop() || c.label || c.key;
@@ -20,6 +20,21 @@ async function renderDatabricksCatalog() {
   ucUse(ucState.conns.some((c) => c.key === ucState.connection) ? ucState.connection : ucState.conns[0]?.key || "");
   ucDraw(body);
   if (ucState.connection && !ucState.lists[""]) ucLoad(body, "", { kind: "catalogs" });
+  ucRevealPick(body);
+}
+
+// A table, view or volume Find (Ctrl+K) opened (find-lists.js): its catalog and schema are open, their lists
+// are read if they aren't yet, and it's picked, as a click on it in the tree would.
+function ucRevealPick(body) {
+  const r = ucState.reveal;
+  ucState.reveal = null;
+  if (!r || !ucState.connection) return;
+  const key = `${r.catalog}/${r.schema}`;
+  Object.assign(ucState.open, { [r.catalog]: true, [key]: true });
+  if (!ucState.lists[r.catalog]) ucLoad(body, r.catalog, { kind: "schemas", catalog: r.catalog });
+  if (!ucState.lists[`${key}/tables`]) ucLoad(body, `${key}/tables`, { kind: "tables", catalog: r.catalog, schema: r.schema });
+  if (!ucState.lists[`${key}/volumes`]) ucLoad(body, `${key}/volumes`, { kind: "volumes", catalog: r.catalog, schema: r.schema });
+  ucOpen(body, { catalog: r.catalog, schema: r.schema, name: r.name, volume: !!r.volume, kind: r.kind });
 }
 
 // The tree belongs to the workspace and sign-in it was read with. Settings can point a connection at
@@ -87,6 +102,11 @@ async function ucLoad(body, key, params) {
     .catch((err) => ({ ok: false, error: friendlyError(err).text }));
   if (who !== ucState.who) return;
   ucState.lists[key] = out.ok ? { items: out.value || [], note: out.note || "" } : { items: [], error: ucRefusal(out, params), status: out.status };
+  // Find (Ctrl+K) finds the tables, views and volumes read here (find-lists.js, PB-149).
+  if (out.ok && (params.kind === "tables" || params.kind === "volumes")) {
+    const c = (ucState.conns || []).find((x) => x.key === conn);
+    findRecord("databricks", { key: conn, name: c ? ucConnName(c) : conn }, who, params, out.value || []);
+  }
   if (!out.ok && params.kind === "schemas") Object.assign(ucState, { notice: { key, tone: "wrn", pill: out.status === 403 ? "No access" : "Not read", text: ucRefusal(out, params) }, pick: null, detail: null });
   ucDraw(body);
 }

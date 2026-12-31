@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated": "2026-12-21",
+  "updated": "2026-12-28",
   "scoring": {
     "benefit_weights": {
       "developer_value": 0.25,
@@ -965,7 +965,8 @@
         "No local T-SQL engine in the repo",
         "Set-based warehouse T-SQL runs on this PC in a local data project with dialect = \"tsql\": TOP, brackets, APPLY, #temp tables, GO, CREATE TABLE, CTAS and views, INSERT, UPDATE, DELETE and MERGE, translated for DuckDB and following T-SQL where the answers differ; docs/tsql-functions.md lists 144 functions and statements that give T-SQL's answer, 23 refused by name and 11 not yet checked (on main at 5f1caa06)",
         "Limits: procedural T-SQL (DECLARE and variables, IF, WHILE, BEGIN ... END, CREATE PROCEDURE and FUNCTION, EXEC) is refused and runs in Fabric, filed as PB-153; the Warehouse page itself runs in Fabric; HASHBYTES (WR-1032) and JSON_MODIFY (WR-1033) are being built; OPENJSON is refused and not yet queued",
-        "Accepted with Documented Limitations (Chris 'Yes, accept with limits', 2026-12-27 12:35Z): set-based warehouse T-SQL runs on this PC; procedural T-SQL (PB-153), the Warehouse page's own runs, OPENJSON, and HASHBYTES and JSON_MODIFY (being built) stay in Fabric for now"
+        "Accepted with Documented Limitations (Chris 'Yes, accept with limits', 2026-12-27 12:35Z): set-based warehouse T-SQL runs on this PC; procedural T-SQL (PB-153), the Warehouse page's own runs, OPENJSON, and HASHBYTES and JSON_MODIFY (being built) stay in Fabric for now",
+        "Of the limits recorded at acceptance, HASHBYTES now runs on this PC (#4116, WR-1032) on main at 2cd67587"
       ],
       "features": [
         "FEAT-FAB-11"
@@ -2781,7 +2782,8 @@
         "Narrator checklist rows for Platform parity, Connections Check and Databricks Catalog (#3562) on main at d5980e9d",
         "Narrator checklist rows checked against the accessibility tree, 10 rows automated, catalog tree names and Check announcement fixed (#3650, #3672, WR-656, WR-657); EA-030 still needs Chris's Narrator pass on main at d126dc08",
         "Settings actions found with Ctrl+K (#3775, WR-519); Power BI find box keeps focus (#3776, WR-520); no page shows null or undefined as text (#3789, WR-524) on main at c4b71696",
-        "No stray null under Quiet hours (#3798, WR-523); axe checks a lakehouse table's menu (#3815, WR-527) on main at aff1deb3"
+        "No stray null under Quiet hours (#3798, WR-523); axe checks a lakehouse table's menu (#3815, WR-527) on main at aff1deb3",
+        "Keyboard and focus gaps in the debugger and notebook runs (#4070, WR-539..542) on main at 2cd67587"
       ],
       "features": [
         "FEAT-SHL-07",
@@ -2859,7 +2861,8 @@
         3776,
         3789,
         3798,
-        3815
+        3815,
+        4070
       ],
       "issues": [
         880,
@@ -3449,7 +3452,8 @@
       "evidence": [
         "side_by_side.py",
         "PR #114 merged",
-        "Started on Chris's go (card tap 2026-12-03 23:45Z, 'Start the 5 P2 items only', and his PB-076 card); Side by side runs only the TPC-H benchmark and Prove checks your notebooks, past runs stay listed (#3728) on main at 1af5fa7e"
+        "Started on Chris's go (card tap 2026-12-03 23:45Z, 'Start the 5 P2 items only', and his PB-076 card); Side by side runs only the TPC-H benchmark and Prove checks your notebooks, past runs stay listed (#3728) on main at 1af5fa7e",
+        "Side by side lists every table it writes, and one typed name allows both runs in Prod (#4113, WR-831, WR-832) on main at 2cd67587"
       ],
       "features": [
         "FEAT-PRV-06"
@@ -3481,7 +3485,8 @@
         "priority": "P2"
       },
       "prs": [
-        3728
+        3728,
+        4113
       ]
     },
     {
@@ -4811,7 +4816,8 @@
         "Browser tests for untested app.js, settings.js and App Studio Fabric lines (#4040, WR-1005); tests for the newest FLOAT and interval rewrites (#4033, WR-1004); mutation batches 799-803 (#4042) and 836-842 (#4037); the picomatch audit exception renewed to 2027-01-17 (#4024) on main at 8d77c92e",
         "Mutation batches 844-852 (#4048, #4049); docs build checks run in preflight batches (#4056); the MCP call and approver-thread tests made deterministic (#4053, #4046); main's lint fixed (#4059) on main at c3804c5a",
         "Mutation batches 805, 807, 809, 854 and 856-858 (#4078, #4068, #4080) on main at f1ad9e11",
-        "DAX readers timed on the reading thread (#4104, WR-1018); a local run that hits an unexpected error ends failed, and NotStarted Fabric runs stay listed (#4073, WR-1009) on main at 5f1caa06"
+        "DAX readers timed on the reading thread (#4104, WR-1018); a local run that hits an unexpected error ends failed, and NotStarted Fabric runs stay listed (#4073, WR-1009) on main at 5f1caa06",
+        "Schedules show a missed PC run (#4103, WR-1011), find a run's thread by the whole run id (#4118, WR-1028) and keep wall-clock deadlines across daylight saving (#4082, WR-1010); the Workloads view reads each table's own runs (#4114, WR-1027); timeouts and shutdown waits never read above their limit (#4112, #4126); SQLite failures carry the extended code (#4130); run records change only under the run's lock (#4117); timing tests pause garbage collection (#4107); signed out, Monitor's pipeline runs ask to sign in (#4139); the pillow advisory exception to 2027-01-21 (#4134) on main at 2cd67587"
       ],
       "features": [
         "FEAT-SHL-09",
@@ -5660,7 +5666,19 @@
         4073,
         4078,
         4080,
-        4104
+        4082,
+        4103,
+        4104,
+        4107,
+        4108,
+        4112,
+        4114,
+        4117,
+        4118,
+        4126,
+        4130,
+        4134,
+        4139
       ],
       "issues": [
         910,
@@ -5866,7 +5884,8 @@
         "A part-read spark.conn result no longer blocks the notebook Spark session on DuckDB 2.0 (#3977, WR-932); a double past FLOAT's range cast to FLOAT is Infinity, as in Spark (#3967, WR-931) on main at 7daff588",
         "Text beside a number typed as Spark ANSI does (#4039, WR-933); .over(w) only on one aggregate call (#4044, WR-934); an aggregate with FILTER over a window is refused (#4041, WR-1050); percentile of an empty percentage array is NULL (#4035, WR-199) on main at c3804c5a",
         "Spark's answers for months_between seconds, nested double functions and partial timestamp text (#4060, WR-937..939) on main at f1ad9e11",
-        "PySpark functions DuckDB's Spark API lacks added to notebook F (#4077, WR-1051); skewness, kurtosis, corr and array_agg over a window and in groups (#4067, WR-1060); an interval in a set operation beside a star's text (#4086, WR-1081) on main at 5f1caa06"
+        "PySpark functions DuckDB's Spark API lacks added to notebook F (#4077, WR-1051); skewness, kurtosis, corr and array_agg over a window and in groups (#4067, WR-1060); an interval in a set operation beside a star's text (#4086, WR-1081) on main at 5f1caa06",
+        "Set operation and call types from fuzz round 7 typed as Spark (#4119); createDataFrame and F functions answer as Spark on DuckDB 1.x (#4109, WR-1150, WR-1151); bround and the Spark SQL branch type as Spark (#4084); F.from_json, schema_of_json, from_csv and schema_of_csv (#4081, WR-1052); pmod with a literal divisor (#4101, WR-1084) on main at 2cd67587"
       ],
       "features": [
         "FEAT-NB-04",
@@ -6227,7 +6246,12 @@
         4060,
         4067,
         4077,
-        4086
+        4081,
+        4084,
+        4086,
+        4101,
+        4109,
+        4119
       ]
     },
     {
@@ -6360,7 +6384,8 @@
         "Stage 4 reports screen built (Preview): Monitor > KratosForge > Operations > Incidents > Reports, beside Board, shows incidents_measures for one environment over 7, 30 or 90 days (summary, one row per priority, No target, Nothing to measure and None judged yet, never 0), from the UX mockup Chris approved on 2026-11-24 with ticket integration left out. Stage 5, opening tickets in ServiceNow or Jira Service Management, still waits on Chris's go and a Security read",
         "SLA report screen under Reports, beside Board (#3353, stage 4, Preview); data health failure tests fixed three bugs (#3374) on main at f679a9ca",
         "Data health proves the list checks four tables at a time (#3461) on main at c8511f1b",
-        "Incident checks read each table's own runs, so a busy project can't recover a broken table (#4064); an agent-opened incident says why criticality isn't set (#4069, WR-453) on main at 5f1caa06"
+        "Incident checks read each table's own runs, so a busy project can't recover a broken table (#4064); an agent-opened incident says why criticality isn't set (#4069, WR-453) on main at 5f1caa06",
+        "A promised table that never loaded opens a late incident, and criticality changes reach open incidents (#4115, WR-1008) on main at 2cd67587"
       ],
       "features": [
         "FEAT-OPS-02"
@@ -6421,7 +6446,8 @@
         3374,
         3461,
         4064,
-        4069
+        4069,
+        4115
       ]
     },
     {
@@ -6467,7 +6493,8 @@
         "Grouping and totals (#3974, WR-746) and date parts and the current time (#3964, WR-744) give Fabric's answer locally; DATEADD of a datetime2(7) value works on DuckDB 2.0.1 (#3968, WR-798) on main at 7daff588",
         "Math functions, GREATEST and LEAST (#4034, WR-747) and statements and operators (#4038, WR-748) give T-SQL's answers; DATEADD past 9999 is Msg 517 (#4032, WR-799); Msg 174, 189 and 10759 print Level 15 (#4030, WR-794) on main at c3804c5a",
         "APPROX_COUNT_DISTINCT and NEWID give T-SQL's answers locally (#4057, WR-749) on main at f1ad9e11",
-        "datetime2(n) and time(n) keep n digits of a second (#4075, WR-800); text comparisons built with + and T-SQL int types for LEN, CASE, COALESCE (#4074, WR-801, WR-802, WR-804); DELETE with a second FROM refused as a Fabric Warehouse does (#4066, WR-1031) on main at 5f1caa06"
+        "datetime2(n) and time(n) keep n digits of a second (#4075, WR-800); text comparisons built with + and T-SQL int types for LEN, CASE, COALESCE (#4074, WR-801, WR-802, WR-804); DELETE with a second FROM refused as a Fabric Warehouse does (#4066, WR-1031) on main at 5f1caa06",
+        "HASHBYTES gives T-SQL's bytes on the local engine (#4116, WR-1032) on main at 2cd67587"
       ],
       "features": [
         "FEAT-FAB-11",
@@ -6649,7 +6676,8 @@
         4057,
         4066,
         4074,
-        4075
+        4075,
+        4116
       ],
       "mandatory": "none",
       "state": "In progress",
@@ -7036,7 +7064,8 @@
         "Semantic findings for Optimize: metric conflicts, duplicate measures and tables (#3632, OSSIE-009a, engine only) on main at d126dc08",
         "Semantic findings preview and share through the Optimize consent step, engine methods (#3682, OSSIE-009a) on main at 40082b8f",
         "Inventory row FEAT-META-20 added with tests run in this check (WR-904) on main at 56edebf6",
-        "The generated Direct Lake model marks each dimension's surrogate key as its key column (#3969) on main at bad58eec"
+        "The generated Direct Lake model marks each dimension's surrogate key as its key column (#3969) on main at bad58eec",
+        "Update model keeps measures, tables and relationships added in Fabric (#4150); TMDL round trips keep expressions, calculation group selection expressions, role and perspective order, any-case keywords and member types (#4091) on main at 2cd67587"
       ],
       "features": [
         "FEAT-META-19",
@@ -7100,7 +7129,9 @@
         3495,
         3632,
         3682,
-        3969
+        3969,
+        4091,
+        4150
       ],
       "mandatory": "none",
       "computed": {
@@ -7117,7 +7148,8 @@
       "problem": "Pages open on information and settings, so people hunt for the next thing to do.",
       "capability": "Owned and specified by the action-first thread (AF-1..AF-5); not restated here. AF-1 adds a shared action framework, the action-first standard and a baseline.",
       "evidence": [
-        "AF-1 merged as #722"
+        "AF-1 merged as #722",
+        "New-user walkthrough fixes: new installs skip the rename splash and What's new (#4099); Home asks to sign in once and setup errors skip replay bundles (#4111, WR-1184, WR-1185); the first notebook's no-lakehouse error offers Add data items (#4121, WR-1181) on main at 2cd67587"
       ],
       "features": [
         "FEAT-SHL-04"
@@ -7148,7 +7180,10 @@
         760,
         776,
         865,
-        1147
+        1147,
+        4099,
+        4111,
+        4121
       ],
       "mandatory": "none",
       "state": "In progress",
@@ -7234,7 +7269,8 @@
         "Review follow-ups to #3003 and #2913: DM002 CONVERT and the live test's model.bpa (#3218) on main at a73ebb71",
         "A model's last best-practice check appears in Optimize > Opportunities (#3257, model_bpa_share) on main at be5ef815",
         "The smoke test says it leaves out model.bpa, and two share rules are pinned in tests (#3409) on main at 42631cfc",
-        "Live run d5a5fbc4f2cd on kf_tenant_test from Chris's PC, 2026-12-14, main 7dbf5841: 17 of 18 checks passed (tokens, workspace, lakehouse, OneLake read and write, Delta write, append, merge, error handling, notebook publish, Run in Fabric) and cleanup removed everything; the BPA step could not start because the test workspace has no semantic model"
+        "Live run d5a5fbc4f2cd on kf_tenant_test from Chris's PC, 2026-12-14, main 7dbf5841: 17 of 18 checks passed (tokens, workspace, lakehouse, OneLake read and write, Delta write, append, merge, error handling, notebook publish, Run in Fabric) and cleanup removed everything; the BPA step could not start because the test workspace has no semantic model",
+        "Live runs on kf_tenant_test from the product owner's PC with a throwaway Direct Lake model (cards 2026-12-27 13:53Z and 2026-12-28 18:00Z): run 199ea83fe695 and run f463897fb067 on main 5f1caa06 passed 17 of 18 checks; the best practices check failed both times inside semantic-link-labs (check_fallback_reason, np.vectorize on an empty result) on a model that was never refreshed; the second run's refresh was refused because the app's sign-in reads semantic models only; both models and lakehouses were deleted and the workspace matched its 9-item baseline. #4147 (WR-1271) reports a rule that fails in semantic-link-labs as not evaluated; a further run follows it"
       ],
       "features": [
         "FEAT-GOV-09",
@@ -7895,14 +7931,17 @@
       "prs": [
         1722,
         2247,
-        2612
+        2612,
+        3828,
+        3829
       ],
       "problem": "Learn v1 covers the first rule catalog and paths only.",
       "capability": "New rule batches, Profile v2 and the professional report (LX-11 to LX-16); the platform comparison lessons moved to PB-126.",
       "evidence": [
         "Split from PB-119 on 2026-11-01; nothing built. Each slice needs Chris's go before it is built",
         "2026-11-02: the platform comparison lessons (Databricks and Snowflake porting) moved to PB-126 (LM-26 to LM-29, LAB-08, LAB-09); rule batches and Profile v2 stay here",
-        "Profile v2 started: Impact tab, goals with a development roadmap and the report as PDF (#1722) on main at 9b7848eb"
+        "Profile v2 started: Impact tab, goals with a development roadmap and the report as PDF (#1722) on main at 9b7848eb",
+        "Forge Blocks: program docs (#3828, WR-850) and an engine with 8 tested blocks, generated code, an asset library and a CLI (#3829, WR-851) on main at 2cd67587"
       ],
       "features": [
         "FEAT-DEV-04"
@@ -7991,7 +8030,8 @@
         "App errors mask values a notebook read from secrets (#3801, WR-436); Fabric run times without a zone read as UTC (#3793, WR-441); separate-promoter check and release records set up sign-in first (#3794, WR-442) on main at aff1deb3",
         "Retention deletes keep the 30-day floor themselves (#3963, WR-448) on main at bad58eec",
         "Settings warns when the SQL temp folder is not on a fixed local drive (#3971, WR-449); three more policy settings apply only from an admin-only source (#3962, WR-446) on main at 7daff588",
-        "Policy audit records name the settings they leave out (#4063) on main at f1ad9e11"
+        "Policy audit records name the settings they leave out (#4063) on main at f1ad9e11",
+        "A trust-widening Group Policy list that can't be read as a list counts as unknown (#4102, WR-456) on main at 2cd67587"
       ],
       "features": [
         "FEAT-SHL-01"
@@ -8306,7 +8346,8 @@
         3962,
         3963,
         3971,
-        4063
+        4063,
+        4102
       ],
       "issues": [],
       "computed": {
@@ -8631,7 +8672,14 @@
         3805,
         3822,
         3830,
+        3837,
         3841,
+        3844,
+        3866,
+        3888,
+        3889,
+        3943,
+        4004,
         4010,
         4022
       ],
@@ -8675,7 +8723,8 @@
         "DP-700 learner copy in US spelling (#3700); Academy now has its own inventory row, FEAT-DEV-05 (WR-904) on main at 56edebf6",
         "Fewer learner threads in the Academy sandbox, so E80 fits under the 1 GiB limit (#4010, WR-1002) on main at c31b8fb6",
         "Academy exercise standard fields, DAX/KQL/TMDL snippets and extra exercises (#4022, WR-882) on main at c3804c5a",
-        "DP-600 questions for Maintain a data analytics solution (#3841, WR-884) on main at f1ad9e11"
+        "DP-600 questions for Maintain a data analytics solution (#3841, WR-884) on main at f1ad9e11",
+        "DP-600 coverage matrix and curriculum plan (#3837, WR-880); DP-600 questions for semantic models, Prepare data and Query and analyze data (#3844, #3888, #3889); 21 draft DP-600 DAX exercises (#3943, WR-891); Academy Path: choose a certification (#3866, WR-756); the DP-700 study guide change (#4004) on main at 2cd67587"
       ],
       "features": [
         "FEAT-DEV-04",
@@ -9426,7 +9475,8 @@
         "Snowflake arrays, VARIANT arrays and INSERT OVERWRITE run locally (#4047, WR-1040..1043); Databricks zero divisor inside a division and in pmod stops (#4045, WR-988, WR-989); intervals beside text in UNION columns and compares (#4031, WR-986) on main at c3804c5a",
         "Databricks SQL UNION column with text takes the other type (#4058, WR-987); negated interval, make_dt_interval and interval sums beside text typed as Spark does (#4061, WR-996); tests for the Snowflake and Spark call-typing lines (#4079, WR-1017) on main at f1ad9e11",
         "A number beside a text column and arrays beside other values typed as Spark (#4085, WR-995); pmod binds its dividend outside lambdas so rewrites grow linearly on DuckDB 2.0 (#4089, WR-1020) on main at 9df5898b",
-        "The SQL page runs on Databricks SQL and Snowflake warehouses, sending only reads (#4054, WR-1091, Preview; #4051, WR-1090) on main at 5f1caa06"
+        "The SQL page runs on Databricks SQL and Snowflake warehouses, sending only reads (#4054, WR-1091, Preview; #4051, WR-1090) on main at 5f1caa06",
+        "Native command inventory with states A to G for Fabric, Databricks and Snowflake (#4136, WR-1250); Stop just before a platform query starts, FOR SHARE wording and explorer tab keys (#4151, WR-1092); Create's SQL query tile asks where the query runs (#4131, WR-1182); Snowflake fuzz round 6 fixes and nesting time tests (#4098, WR-1072..1077; #4127, WR-1166; #4159) on main at 2cd67587"
       ],
       "features": [
         "FEAT-EXT-05"
@@ -9555,7 +9605,13 @@
         4061,
         4079,
         4085,
-        4089
+        4089,
+        4098,
+        4127,
+        4131,
+        4136,
+        4151,
+        4159
       ],
       "computed": {
         "benefit": 3.8,
@@ -9624,7 +9680,8 @@
       "capability": "Owned and specified by the commercialization program (docs/product/commercial/: README, backlog WR-900 to WR-919, providers and risks; Chris's master prompt 2026-12-11 19:08Z, cmsg_018T4o2pQdpbLBNhHpgVNNGpF7t8ycvisvCqUDCeouYbGt, 'begin Phase 1 immediately'); not restated here. The commercial catalog (sidecar/fabric_desktop/commercial/catalog.json) maps every inventory row exactly once; everything stays Community Preview and nothing is gated.",
       "evidence": [
         "Started on Chris's master prompt (2026-12-11 19:08Z, 'begin Phase 1 immediately'); commercial catalog, feature registry and entitlement interface, Community Preview with nothing gated (#3880, WR-900 to WR-903); the six WR-904 inventory rows mapped in the catalog (#3899) on main at 44fd4347",
-        "Commercial readiness evidence report (#3936, WR-912) on main at 99893e08"
+        "Commercial readiness evidence report (#3936, WR-912) on main at 99893e08",
+        "Signed licence documents and the billing boundary (#4135, WR-913, WR-914) on main at 2cd67587"
       ],
       "features": [],
       "acceptance": [
@@ -9653,7 +9710,8 @@
       "prs": [
         3880,
         3899,
-        3936
+        3936,
+        4135
       ],
       "computed": {
         "benefit": 2.9,
@@ -9784,7 +9842,8 @@
         "Capability gap review for teams that build and test their daily work in KratosForge before carrying it to Fabric, Databricks or Snowflake, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card",
         "Project tests gate promote (FEAT-GOV-02) and the command-line interface (FEAT-EXT-01) exist; no CI guide or example pipeline is in docs/",
         "Approved to plan and build on the product owner's card, 2026-12-21 00:30Z (Chris 'Yes, plan and build PB-145'); any new screen gets a mockup and card first",
-        "Build open: project checks and a deploy plan in a team's CI pipeline, stage 1 (#4093, open PR)"
+        "Build open: project checks and a deploy plan in a team's CI pipeline, stage 1 (#4093, open PR)",
+        "Stage 1 merged: project checks and a deploy plan in a team's CI pipeline (#4093, WR-1102); stages 2 and 3 to follow on main at 2cd67587"
       ],
       "features": [
         "FEAT-EXT-01",
@@ -9834,7 +9893,8 @@
         "Capability gap review for teams that build and test their daily work in KratosForge before carrying it to Fabric, Databricks or Snowflake, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card",
         "Fabric workspace roles and OneLake data access roles are reviewed in sidecar/fabric_desktop/access.py (FEAT-ONE-04); no Unity Catalog or Snowflake grants are read",
         "Approved to plan and build on the product owner's card, 2026-12-21 00:30Z (Chris 'Yes, plan and build PB-146'): read-only; any new screen gets a mockup and card first",
-        "Build open: read-only grants review for Unity Catalog and Snowflake (#4092, open PR)"
+        "Build open: read-only grants review for Unity Catalog and Snowflake (#4092, open PR)",
+        "Build merged: read-only grants review for Unity Catalog and Snowflake (#4092, WR-1103, Preview); needs a live read and the product owner's acceptance on main at 2cd67587"
       ],
       "features": [
         "FEAT-ONE-04"

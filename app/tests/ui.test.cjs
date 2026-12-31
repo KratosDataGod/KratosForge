@@ -1499,7 +1499,6 @@ test("engine errors written for people show their own text, and an unsure write 
   const offline = "Couldn't reach Fabric. Check the internet connection and try again.";
   // The engine's text, as fabric_api, onelake, the Databricks and Snowflake clients and others write it.
   const passed = {
-    FabricError: "POST /workspaces/x/notebooks failed with 409 ItemDisplayNameAlreadyInUse: Requested display name is already in use. Pick a name that isn't used in this workspace yet. Request id 0f6e1c2a-1111.",
     OneLakeBadReply: "OneLake didn't list Files/raw because its answer wasn't one Fabric Desktop by KratosBI can read, so nothing from it was used. Try again in a minute.",
     FileTooBig: "Files/big.parquet is over 200 MB, so it wasn't downloaded.",
     DatabricksError: "The warehouse closed the statement before its result was read. Run the cell again.",
@@ -1545,7 +1544,8 @@ test("engine errors written for people show their own text, and an unsure write 
   assert.strictEqual(say(`The server didn't answer in time. If your network uses a proxy, check that it allows this address and that the proxy Windows is set to (or HTTPS_PROXY) is right. (WriteOutcomeUnknown: ${unsure})`), unsure);
   // A write that got a 408 or 5xx (fabric_api._error with _UNSURE): "RequestTimeout" mustn't make it "try again".
   const timedOut = "POST /workspaces/x/items failed with 408 RequestTimeout: The request timed out. Fabric may or may not have done it: check in Fabric before trying again, so it isn't done twice.";
-  assert.strictEqual(say(`FabricError: ${timedOut}`), timedOut);
+  // Its request line goes under Details and the next step comes first (WR-1169).
+  assert.strictEqual(say(`FabricError: ${timedOut}`), "Fabric may or may not have done it: check in Fabric before trying again, so it isn't done twice. Fabric said: The request timed out.");
   // A Databricks statement that may have started, and the dropped uploads and commits (onelake, publish).
   const started = "Couldn't reach adb-1.azuredatabricks.net: ReadTimeout. The statement may have started on the warehouse, so it wasn't sent again: check Databricks' query history before you run the cell again.";
   assert.strictEqual(say(`DatabricksError: ${started}`), started);
@@ -1570,6 +1570,33 @@ test("engine errors written for people show their own text, and an unsure write 
   assert.strictEqual(say("This PC couldn't reach the server. If it's offline, connect and try again. If your network blocks the address, ask IT to allow it (the enterprise install guide lists them under Network access). (ConnectionError: HTTPSConnectionPool(host='api.fabric.microsoft.com', port=443): Max retries exceeded)"), offline);
   assert.strictEqual(say("ReadTimeout: HTTPSConnectionPool(host='api.fabric.microsoft.com', port=443): Read timed out. (read timeout=60)"), offline);
 });
+// WR-1169: a Fabric error starts with what to do, not "POST /workspaces/... failed with 403". The request
+// line goes under Details; Fabric's own message follows the next step, and the request id stays for support.
+test("a Fabric error says what to do first, then Fabric's message, with the request line under Details (WR-1169)", () => {
+  const src = fs.readFileSync(path.join(ui, "activity.js"), "utf8");
+  const ctx = {};
+  vm.runInNewContext(`${src.match(/function friendlyError\([\s\S]*?\n}\n/)[0]}; this.friendlyError = friendlyError;`, ctx);
+  const named = "POST /workspaces/x/notebooks failed with 409 ItemDisplayNameAlreadyInUse: Requested display name is already in use. Pick a name that isn't used in this workspace yet. Request id 0f6e1c2a-1111.";
+  const out = ctx.friendlyError(`FabricError: ${named}`);
+  assert.strictEqual(out.text, "Pick a name that isn't used in this workspace yet. Fabric said: Requested display name is already in use. Request ID 0f6e1c2a-1111.");
+  assert.strictEqual(out.details, `FabricError: ${named}`);
+  assert.doesNotMatch(out.text, /POST|failed with|\/workspaces/);
+  // A next step with a full stop inside it, after a message with full stops of its own.
+  assert.strictEqual(ctx.friendlyError("FabricError: GET /workspaces failed with 400 BadRequest: The filter is wrong. Use eq. Correct what Fabric's message names, then try again.").text,
+    "Correct what Fabric's message names, then try again. Fabric said: The filter is wrong. Use eq.");
+  assert.strictEqual(ctx.friendlyError("FabricError: POST /workspaces/w/items failed with 500: Fabric had a problem on its side. Try again, and contact support if it keeps happening.").text,
+    "Fabric had a problem on its side. Try again, and contact support if it keeps happening.");
+  // No next step it knows, or not a request line: as it was.
+  for (const m of ["POST /x failed with 400.", "Something Fabric Desktop wrote itself."]) assert.strictEqual(ctx.friendlyError(`FabricError: ${m}`).text, m);
+  // Every next step fabric_api.py writes starts the way the UI looks for.
+  const py = fs.readFileSync(path.join(__dirname, "..", "..", "sidecar", "fabric_desktop", "fabric_api.py"), "utf8");
+  const hints = [...py.match(/_HINTS = \{([\s\S]*?)\n\}/)[1].matchAll(/: "([^"]+)"/g)].map((x) => x[1]);
+  for (const name of ["_NEXT_STEP", "_UNSURE"]) hints.push(new RegExp(`^${name} = "([^"]+)"`, "m").exec(py)[1]);
+  assert.ok(hints.length >= 10, hints.join(" | "));
+  const starts = vm.runInNewContext(`${src.match(/const FABRIC_HINT_STARTS = \[[\s\S]*?\];/)[0]}; FABRIC_HINT_STARTS`);
+  for (const hint of hints) assert.ok(starts.some((st) => hint.startsWith(st)), `no FABRIC_HINT_STARTS entry for: ${hint}`);
+});
+
 
 // UX-001: the command bar's list held a null for every result that didn't start a group, and
 // replaceChildren prints a null as the text "null".
@@ -5488,7 +5515,7 @@ test("notebookutils.lakehouse and isValidToken are documented", () => {
 test("notebookutils.notebook item reads are documented", () => {
   const docs = fs.readFileSync(path.join(ui, "..", "..", "docs", "notebooks.md"), "utf8");
   assert.match(docs, /\| `notebook` items \(Preview\) \| `get`, `list` and `getDefinition` read Fabric notebook items as you/);
-  assert.match(docs, /use \*\*Publish to OneLake\*\*, which shows what it replaces first/);
+  assert.match(docs, /use \*\*Publish to Fabric\*\*, which shows what it replaces first/);
 });
 
 // notebookutils rows that read Fabric live are marked Preview until they run on a tenant.
@@ -7977,4 +8004,16 @@ test("a PC schedule that missed its due time shows a Missed pill that says why a
   assert.match(s, /h\("td", \{\}, s\.missed \? pcMissedPill\(s\.missed\) : scheduleRunPill\(s\.last\), /);
   assert.match(s, /btn\("Run now", "play", async \(\) => \{\n\s+if \(await attempt\(\(\) => rpc\("run_pc_schedule_now"/);  // the button the text names
   assert.match(fs.readFileSync(path.join(ui, "queue.js"), "utf8"), /missed: \["warn", "Missed"\]/);
+});
+
+// WR-1169: the notebook's publish button puts a notebook item in a Fabric workspace, so it says that.
+// "Publish to OneLake" read as writing files or tables to the lakehouse; the label is "Publish to Fabric".
+test("the notebook's publish action is named for the Fabric workspace it publishes to (WR-1169)", () => {
+  for (const f of ["notebook.js", "nbnext.js", "notebook-comments.js", "app.js"]) {
+    assert.doesNotMatch(fs.readFileSync(path.join(ui, f), "utf8"), /Publish to OneLake/, f);
+  }
+  assert.match(fs.readFileSync(path.join(ui, "notebook.js"), "utf8"), /btn\("Publish to Fabric", "publish", publishNotebook/);
+  const docs = fs.readFileSync(path.join(__dirname, "..", "..", "docs", "notebooks.md"), "utf8");
+  assert.match(docs, /^## Publish to Fabric$/m);
+  assert.doesNotMatch(docs, /Publish to OneLake/);
 });

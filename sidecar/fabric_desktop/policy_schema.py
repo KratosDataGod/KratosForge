@@ -280,7 +280,7 @@ _TITLES: dict[str, str] = {
     "allow_tenant_admin_writes": "Allow organization-wide changes in Fabric",
     "allowed_run_workspaces": "Workspaces Fabric runs may start in",
     "allowed_capacities": "Capacities Fabric runs may use",
-    "keep_in_fabric_workspaces": "Workspaces whose data stays in Fabric (Preview)",
+    "keep_in_fabric_workspaces": "Workspaces whose data stays in Fabric",
     "find_platforms": "Let Find list platform tables and items",
     "local_retention_days": "Days to keep unused local copies of lakehouse data",
     "telemetry": "Send usage data",

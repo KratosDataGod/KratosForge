@@ -269,6 +269,7 @@ KratosForge is new, and it's honest about what has been proven.
 | Markdown toolbar and preview | Notebook > the toolbar above a Markdown cell you're editing ([notebooks.md](notebooks.md#formatting-markdown-cells-preview)) |
 | Table diagram on the SQL page | SQL query > Explorer > Diagram ([user-guide.md](user-guide.md#table-diagram-preview)) |
 | The SQL page on Databricks and Snowflake warehouses | SQL query or Warehouse page, Runs on; Open in SQL editor and Preview rows on a Unity Catalog or Snowflake table ([user-guide.md](user-guide.md#sql-on-databricks-and-snowflake-preview)) |
+| The SQL page on files on this PC, with no sign-in | Create > SQL query, On this PC · no sign-in; Runs on on the SQL page ([user-guide.md](user-guide.md#sql-on-files-on-this-pc)) |
 | SQL best practices | SQL query or Warehouse page, Best practices chip beside Compatibility, for T-SQL ([sql-best-practices.md](sql-best-practices.md)) |
 | New build banner | Below the top bar while KratosForge is open; Settings > Updates ([user-guide.md](user-guide.md#a-new-build-while-the-app-is-open-preview)) |
 | Quarantine replay | Entity page, quarantined rows: Replay and Discard (always shown) |

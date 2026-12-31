@@ -6708,6 +6708,7 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
     embedStudio: ["Embed Studio"], sqlStatements: ["Several statements in one run"], sqlParams: ["Query parameters"], sqlCompare: ["Compare data"],
     sqlHistory: ["Result history and pinned results"], sqlFiles: [".sql files on this PC"],
     sqlPlatforms: ["SQL on Databricks and Snowflake", "Runs on a Databricks or Snowflake warehouse"],
+    sqlLocal: ["SQL on files on this PC", "Local data projects"],
     semanticView: ["Semantic View files", "Publish the view in Fabric"], ossie: ["Ossie file to TMDL"],
     kfEnvironment: ["KratosForge Environment"], deltaPerTable: ["Each table's own choice"], ucVolumes: ["Unity Catalog volumes on this PC"], ucCatalog: ["Unity Catalog in Workspaces"],
     dbxCompute: ["Databricks compute"], dbxJobs: ["Databricks job authoring"], sfMonitor: ["Snowflake tasks, dynamic tables and loads"], platformParity: ["Platform parity in Settings"],
@@ -6720,7 +6721,6 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
     "Schema changes": ["docs/metadata-guide.md", /how runs treat a table's schema, not a screen of its own/],
     "Shared schedules": ["docs/agent.md", /a setting in the agents' schedules, not a screen/],
     "On a schedule": ["docs/shortcuts.md", /a setting in the agent's `agent\.toml`, not a screen/],
-    "Local data projects": ["docs/local-data.md", /the screens for it come next/],
     "Keep workspaces in Fabric": ["docs/security.md", /a policy setting, not a screen, so turning off Preview features doesn't hide it/],
     "Snowflake SQL on this PC": ["docs/engines.md", /No screen can pick Snowflake SQL yet/],
     "Where to run a notebook": ["docs/finops/placement-advice.md", /has no screen in the app yet/],
@@ -7960,12 +7960,14 @@ test("a lakehouse's query history has a key of its own (S36)", () => {
   const q = fs.readFileSync(path.join(ui, "query.js"), "utf8");
   const s = fs.readFileSync(path.join(ui, "sqlhistory.js"), "utf8");
   const plat = fs.readFileSync(path.join(ui, "sqlplatform.js"), "utf8");
-  vm.runInContext("const SQL_PLATFORMS = { databricks: {}, snowflake: {} };\n" + /function isPlatformRef\(ref\) \{[\s\S]*?\n}\n/.exec(plat)[0] + /function isWarehouseRef\(ref\) \{[\s\S]*?\n}\n/.exec(q)[0] + /function sqlRefKey\(ref\) \{[\s\S]*?\n}\n/.exec(q)[0] +
+  const local = fs.readFileSync(path.join(ui, "sqllocal.js"), "utf8");
+  vm.runInContext("const SQL_PLATFORMS = { databricks: {}, snowflake: {} };\n" + /function isPlatformRef\(ref\) \{[\s\S]*?\n}\n/.exec(plat)[0] + /function isLocalRef\(ref\) \{[\s\S]*?\n}\n/.exec(local)[0] + /function isWarehouseRef\(ref\) \{[\s\S]*?\n}\n/.exec(q)[0] + /function sqlRefKey\(ref\) \{[\s\S]*?\n}\n/.exec(q)[0] +
     /const SQL_HISTORY_PREFIX = .*\n/.exec(s)[0] + /const sqlHistoryKey = .*\n/.exec(s)[0] + "\nthis.f = sqlHistoryKey;", ctx);
   assert.strictEqual(ctx.f({ workspace_id: "ws1", lakehouse_id: "lh1", name: "Sales" }), "fabric-desktop.sqlhistory.lh1");
   assert.strictEqual(ctx.f({ kind: "endpoint", workspace_id: "ws1", item_id: "lh1", name: "Sales" }), "fabric-desktop.sqlhistory.endpoint.lh1");
   assert.strictEqual(ctx.f({ kind: "warehouse", workspace_id: "ws1", item_id: "wh1", name: "WH_Gold" }), "fabric-desktop.sqlhistory.warehouse.wh1");
   assert.strictEqual(ctx.f({ kind: "snowflake", connection: "c1", name: "WH" }), "fabric-desktop.sqlhistory.snowflake.c1");
+  assert.strictEqual(ctx.f({ kind: "local", project: "p1", name: "Sales" }), "fabric-desktop.sqlhistory.local.p1");
   // Every connection's history is keyed by sqlRefKey, the one key scheme: no page builds its own history key.
   assert.match(/const sqlHistoryKey = .*\n/.exec(s)[0], /\$\{SQL_HISTORY_PREFIX\}\$\{sqlRefKey\(ref\)\}/);
   for (const f of fs.readdirSync(ui).filter((n) => n.endsWith(".js"))) {

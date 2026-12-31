@@ -140,6 +140,21 @@
    ]
   },
   {
+   "path": "tmdl/pbi_style.SemanticModel",
+   "kind": "tmdl",
+   "what": "TMDL folder laid out as Power BI Desktop writes it: perspectives, a calculation group with selection expressions, translations, a KPI, a variation, a refresh policy, roles with a column permission, a query group and one-line expressions.",
+   "expect": {
+    "export": "ok",
+    "round_trip": "same",
+    "tmdl": "ok",
+    "semantic_view": "valid",
+    "parity_l1": "Structurally compatible but behavior unverified"
+   },
+   "notes": [
+    "Reads back to the same model, and a second save is byte-identical to the first (WR-1130..1132)."
+   ]
+  },
+  {
    "path": "versions/v03_star.yaml",
    "kind": "ossie",
    "what": "Ossie 0.3.0.dev0: read and checked, never converted.",

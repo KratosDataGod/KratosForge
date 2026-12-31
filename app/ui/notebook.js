@@ -211,7 +211,8 @@ function renderNotebook() {
   const runAllBtn = btn("Run all", "play", () => { if (state.kernel !== "busy") runAll(); }, "tool primary",
     { "aria-disabled": busy ? "true" : null, "data-run": true, "data-run-all": true });
   runAllBtn.querySelector("svg").classList.add("play");
-  const cancelBtn = btn("Cancel", "stop", cancelRun, "tool", { disabled: !busy, "data-stop": true,
+  const nl = typeof nativeLabel === "function" ? nativeLabel : (l) => l;  // native.js: the platform's name (Preview)
+  const cancelBtn = btn(nl("Cancel"), "stop", cancelRun, "tool", { disabled: !busy, "data-stop": true,
     title: "Stop the running cell. Variables from earlier cells are kept." });
   const where = nbWhere(nb);
   const fabricMode = where.fabric;
@@ -259,9 +260,9 @@ function renderNotebook() {
       btn("Find and replace", "search", () => openFind(true), "tool", { title: "Find and replace in every cell (Ctrl+H)" }),
       btn("Format notebook", "code", formatNotebook, "tool", { title: FORMAT_NOTEBOOK_TITLE }),
       h("div", { class: "sep" }), btn("Clear all outputs", "clear", clearOutputs)],
-    run: [runAllBtn, btn("Run cell", "play", () => runCell(selectedCell()), "tool", localOnlyAttrs({ disabled: busy, "data-run": true })),
-      btn("Run all above", "up", runAbove, "tool", localOnlyAttrs({ disabled: busy, "data-run": true })),
-      btn("Run cell and below", "down", runBelow, "tool", localOnlyAttrs({ disabled: busy, "data-run": true })),
+    run: [typeof nativeRunMenuButton === "function" ? nativeRunMenuButton() : null, runAllBtn, btn("Run cell", "play", () => runCell(selectedCell()), "tool", localOnlyAttrs({ disabled: busy, "data-run": true })),
+      btn(nl("Run all above"), "up", runAbove, "tool", localOnlyAttrs({ disabled: busy, "data-run": true })),
+      btn(nl("Run cell and below"), "down", runBelow, "tool", localOnlyAttrs({ disabled: busy, "data-run": true })),
       btn("Run selected cells", "play", runSelectedCells, "tool", localOnlyAttrs({ disabled: busy, "data-run": true,
         title: "Run the cells you selected with Shift+click or Shift+Up/Down, in order" })),
       depsRunButton(nb, localOnlyAttrs({ disabled: busy, "data-run": true })), cancelBtn, ...engineCtl(), sbsToggle(nb), validateToggle(nb), proveToggle(nb), h("div", { class: "sep" }),
@@ -298,7 +299,7 @@ function renderNotebook() {
       h("div", { class: "toolbar" }, toolbars[state.ribbonTab])),
     ...[nbNextLine(nb)].filter(Boolean),  // replaceChildren would write "null"
     h("div", { class: "nb-body" }, state.showExplorer ? renderExplorer() : null, cells,
-      state.showVariables ? renderVariables() : null, consolePanel(nb), commentsPanel(nb), practicesPanel(nb), runsPanel(nb), provePanel(nb), validatePanel(nb)),
+      state.showVariables ? renderVariables() : null, consolePanel(nb), commentsPanel(nb), practicesPanel(nb), forgeBlockPanel(nb), forgeLessonPanel(nb), runsPanel(nb), provePanel(nb), validatePanel(nb)),
     h("footer", { class: "statusbar" },
       h("span", {}, h("span", { class: `dot ${state.kernel}` }), kernelLabel()),
       sessionsButton(), environmentButton(nb),
@@ -365,11 +366,14 @@ function renderExplorer() {
   const fromLocations = nbData(state.notebook).from === "locations";
   const tab = (id, label) => h("button", { class: `tab${state.explorerTab === id ? " active" : ""}`, role: "tab",
     "aria-selected": String(state.explorerTab === id), onclick: () => { state.explorerTab = id; renderNotebook(); } }, label);
-  const tabs = h("div", { class: "explorer-tabs", role: "tablist", "aria-label": "Explorer" }, tab("data", "Data items"), tab("outline", "Outline"), tab("resources", "Resources"), tab("notebooks", "Notebooks"));
+  const tabs = h("div", { class: "explorer-tabs", role: "tablist", "aria-label": "Explorer" }, tab("data", "Data items"), tab("outline", "Outline"), tab("resources", "Resources"), tab("notebooks", "Notebooks"),
+    forgeBlocksShown() ? tab("blocks", "Blocks") : null);  // forge-blocks.js (Preview)
   const content = h("div", { class: "explorer-content" });
 
   if (state.explorerTab === "outline") {
     content.append(renderOutline());
+  } else if (state.explorerTab === "blocks" && forgeBlocksShown()) {
+    content.append(fbExplorer());
   } else if (state.explorerTab === "notebooks") {
     content.append(nbExplorerNotebooks());  // grouped by folder (notebook-files.js)
   } else if (state.explorerTab === "resources") {
@@ -1233,6 +1237,7 @@ function renderOutput(o, cell) {
   if (o.type === "widget") return renderWidgetOutput(o, cell);  // ipywidgets.js
   if (o.type === "fabric_step") return fabricStepOutput(o, cell);  // fabricstep.js
   if (o.type === "error" && cell && limitStop(o)) return limitOutput(o, cell);
+  if (o.type === "error" && noLakehouseError(o)) return noLakehouseOutput(o);
   if (o.type === "error") {
     return h("div", { class: "output error" }, h("div", { class: "ename" }, `${o.ename}: ${o.evalue}`),
       o.traceback ? h("details", {}, h("summary", {}, "Traceback"), h("pre", {}, o.traceback)) : null);
@@ -1285,6 +1290,22 @@ function limitOutput(o, cell) {
       kind === "time" ? btn("Run again without the limit", "play", () => runCell(cell, { timeLimit: false }), "tool outline small") : null,
       kind === "memory" && typeof depsOn === "function" && depsOn() ? btn("Run stale cells", "restart", () => runStale(state.notebook), "tool outline small") : null,
       btn("Open Settings", "settings", () => go("settings"), "tool outline small")));
+}
+
+// A cell that read or wrote a table with no lakehouse attached (lakehouse.py _current, kernel_proc.py):
+// the first error a new notebook usually meets (WR-1181), so it says why and offers Add data items,
+// which asks for sign-in first when signed out. The output keeps its ename and evalue for find and export.
+function noLakehouseError(o) {
+  return /^No lakehouse is attached\b/.test(o.evalue || "");
+}
+
+function noLakehouseOutput(o) {
+  return h("div", { class: "output error no-lakehouse" },
+    h("b", {}, "This cell reads or writes a table, and no lakehouse is attached."),
+    h("div", {}, "Tables are written to a lakehouse in OneLake. Attach one and run the cell again. Code that doesn't read or write tables runs without one."),
+    h("div", { class: "row wrap" }, btn("Add data items", "lakehouse", openDataItems, "tool primary small"),
+      state.user ? null : h("span", { class: "muted-text small" }, "Signed out? It asks you to sign in first.")),
+    o.traceback ? h("details", {}, h("summary", {}, "Traceback"), h("pre", {}, o.traceback)) : null);
 }
 
 // HTML output is untrusted (anyone can write a notebook), so it never runs in the app's origin.
@@ -1937,6 +1958,10 @@ function cellFx(cell) {
 // next one too unless the last command was Continue.
 async function runCells(cells, { debug = false } = {}) {
   const nb = state.notebook;
+  if (keptInFabricBanner(nb)) {  // app.js: its data stays in Fabric, so no cell starts here
+    toast("This notebook's lakehouse is kept in Fabric by your organization. Use Run in Fabric.", true);
+    return;
+  }
   const code = cells.filter((c) => c.type === "code" && c.source.trim() && !c.meta?.frozen);
   if (!(await fabricStepPrecheck(nb, code))) return;  // fabricstep.js: before any cell runs
   if (!debug) dbgRemoteNote(nb, code);  // debugging.js: says so when breakpoints can't pause there

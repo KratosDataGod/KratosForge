@@ -1,0 +1,6 @@
+DEFINE
+    MEASURE Sales[Avg Price] =
+        DIVIDE ( SUMX ( Sales, Sales[Qty] * Sales[UnitPrice] ), SUM ( Sales[Qty] ) )
+EVALUATE
+SUMMARIZECOLUMNS ( 'Product'[Category], "Avg Price", [Avg Price] )
+ORDER BY 'Product'[Category]

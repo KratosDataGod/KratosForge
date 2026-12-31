@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-28",
+  "updated": "2026-12-31",
   "about": "Ledger of WR story ids: each lane (a lead thread or a long-running member thread) owns blocks of ids, so two lanes never give two stories the same id. A lane takes its next id from its own block; where a lane lists next, that is the next id to use. A smaller block inside a larger one belongs to its own lane. queues.py check fails when a queued story's id is outside its workstream's lanes, or when one id names two stories. Exceptions record past collisions, which keep their ids: never rename a merged story's id.",
   "lanes": [
     {
@@ -9,8 +9,8 @@
       "thread": "Local data engine and OneLake publishing",
       "workstream": "local-exec",
       "blocks": [{"first": "WR-100", "last": "WR-199"}, {"first": "WR-920", "last": "WR-939"}, {"first": "WR-1060", "last": "WR-1069"}, {"first": "WR-833", "last": "WR-834"}, {"first": "WR-1104", "last": "WR-1104"}, {"first": "WR-1150", "last": "WR-1159"}, {"first": "WR-1300", "last": "WR-1309"}, {"first": "WR-1360", "last": "WR-1369"}],
-      "next": "WR-1363",
-      "note": "WR-123 to WR-129 were never used and stay free. WR-100 to WR-189 are used up; WR-920 to WR-939 granted 12-11 (WR-921 = DeltaTable.history() test sweep, WR-922 = WR-171 corpus regression test, WR-923 to WR-925 = its gaps, WR-926 to WR-928 = DataFrame window fixes, WR-929 = float text, WR-930 = a user's coalesce around count_if, WR-931 = a double past FLOAT's range cast to FLOAT, WR-932 = a part-read spark.conn result, WR-933 = Databricks SQL text among numbers in CASE/coalesce, WR-934 = F.expr median over a window, WR-935 = review nits, WR-936 to WR-939 = fuzz round 5 date, time and rounding findings). WR-1060 to WR-1069 granted 12-19 (WR-1063 = moment aggregate templates reading their argument more than once, WR-1064 = Databricks SQL corr with no spread under ANSI, WR-1065 to WR-1068 = text and number result types found by mutation testing). WR-1060 to WR-1069 used: WR-1060 = #4067, WR-1061 and WR-1062 = #4084, WR-1069 = text in arithmetic read as Spark's double (it takes Databricks parity's WR-1086 cases). WR-1150 to WR-1159 granted 12-21 for DuckDB 1.x parity (the app ships 1.5.6): WR-1150 and WR-1151 = #4109, WR-1152 = text in math functions and numeric aggregates. WR-833 and WR-834 sit inside the PC live test block: the TPC-H write keeps its data while Prod waits for its typed name, and a timed-out lease renewal keeps the lease (#4110). WR-1104 = PB-147 stateful streaming on this PC (Chris approved planning and building it on 12-21). WR-1150 to WR-1159 are used up: WR-1152 to WR-1155 are built on branches, WR-1156 = the publish setup cell (#4153), WR-1157 to WR-1159 = fuzz round 8. WR-1300 to WR-1309 granted 12-27 for fuzz round 8 (WR-1300 to WR-1306 Spark SQL answers, WR-1307 to WR-1309 JSON and split from round 8c); WR-1360 to WR-1369 granted 12-27 for the rest of round 8c (WR-1360 transform's index type, WR-1361 regexp_extract past the pattern's groups, WR-1362 map_from_entries with a NULL entry). All round 8 ids sit on one branch."
+      "next": "WR-1366",
+      "note": "WR-123 to WR-129 were never used and stay free. WR-100 to WR-189 are used up; WR-920 to WR-939 granted 12-11 (WR-921 = DeltaTable.history() test sweep, WR-922 = WR-171 corpus regression test, WR-923 to WR-925 = its gaps, WR-926 to WR-928 = DataFrame window fixes, WR-929 = float text, WR-930 = a user's coalesce around count_if, WR-931 = a double past FLOAT's range cast to FLOAT, WR-932 = a part-read spark.conn result, WR-933 = Databricks SQL text among numbers in CASE/coalesce, WR-934 = F.expr median over a window, WR-935 = review nits, WR-936 to WR-939 = fuzz round 5 date, time and rounding findings). WR-1060 to WR-1069 granted 12-19 (WR-1063 = moment aggregate templates reading their argument more than once, WR-1064 = Databricks SQL corr with no spread under ANSI, WR-1065 to WR-1068 = text and number result types found by mutation testing). WR-1060 to WR-1069 used: WR-1060 = #4067, WR-1061 and WR-1062 = #4084, WR-1069 = text in arithmetic read as Spark's double (it takes Databricks parity's WR-1086 cases). WR-1150 to WR-1159 granted 12-21 for DuckDB 1.x parity (the app ships 1.5.6): WR-1150 and WR-1151 = #4109, WR-1152 = text in math functions and numeric aggregates. WR-833 and WR-834 sit inside the PC live test block: the TPC-H write keeps its data while Prod waits for its typed name, and a timed-out lease renewal keeps the lease (#4110). WR-1104 = PB-147 stateful streaming on this PC (Chris approved planning and building it on 12-21). WR-1150 to WR-1159 are used up: WR-1152 to WR-1155 are built on branches, WR-1156 = the publish setup cell (#4153), WR-1157 to WR-1159 = fuzz round 8. WR-1300 to WR-1309 granted 12-27 for fuzz round 8 (WR-1300 to WR-1306 Spark SQL answers, WR-1307 to WR-1309 JSON and split from round 8c); WR-1360 to WR-1369 granted 12-27 for the rest of round 8c (WR-1360 transform's index type, WR-1361 regexp_extract past the pattern's groups, WR-1362 map_from_entries with a NULL entry). All round 8 ids sit on one branch. WR-1363 = Publish shows what Fabric will get (#4186); WR-1364 and WR-1365 = #4212."
     },
     {
       "key": "local-engine-b",
@@ -69,7 +69,7 @@
       "thread": "Finish governance follow-ups",
       "workstream": "enterprise",
       "blocks": [{"first": "WR-400", "last": "WR-499"}, {"first": "WR-1103", "last": "WR-1103"}],
-      "next": "WR-459",
+      "next": "WR-460",
       "note": "WR-450 to WR-456 used: #4028, #4029, #4063, #4069, #4071, #4052 (WR-455), #4102 (WR-456). WR-1103 = PB-146 access review across Databricks and Snowflake (#4092). WR-457 = policy keys for tenant-admin writes and run allowlists. WR-458 = audit action names and a collector recipe."
     },
     {
@@ -87,8 +87,8 @@
       "thread": "Codebase audit and hardening",
       "workstream": "platform",
       "blocks": [{"first": "WR-600", "last": "WR-699"}, {"first": "WR-940", "last": "WR-969"}, {"first": "WR-1000", "last": "WR-1029"}, {"first": "WR-1164", "last": "WR-1166"}, {"first": "WR-1190", "last": "WR-1209"}],
-      "next": "WR-1198",
-      "note": "WR-600 to WR-699 are used up; WR-940 to WR-969 granted 12-12. WR-940 to WR-969 are used up. WR-1000 to WR-1029 granted 12-15 to the Platform lanes (Codebase audit, Coverage, Release management); smaller blocks inside it belong to Lineage (WR-1006, WR-1012), Workload management (WR-1007 to WR-1011, WR-1027, WR-1028) and Lakehouse optimize (WR-1022 to WR-1025). WR-1029 = GC pause while timing (#4088), WR-1164 = the GC-pause sweep (#4107), WR-1165 = run records change under the run's lock (#4117), WR-1166 = the Snowflake nesting time test interleaves its depths. WR-1190 to WR-1209 granted at the 12-21 review. WR-1190 = #4125, WR-1191 = #4126, WR-1192 = a run that stops on an error cancels the activities it started, WR-1193 = #4130, WR-1194 = #4139, WR-1195 = signing out clears Monitor's cached runs, WR-1196 = the capacity picker, WR-1197 = two flake fixes."
+      "next": "WR-1203",
+      "note": "WR-600 to WR-699 are used up; WR-940 to WR-969 granted 12-12. WR-940 to WR-969 are used up. WR-1000 to WR-1029 granted 12-15 to the Platform lanes (Codebase audit, Coverage, Release management); smaller blocks inside it belong to Lineage (WR-1006, WR-1012), Workload management (WR-1007 to WR-1011, WR-1027, WR-1028) and Lakehouse optimize (WR-1022 to WR-1025). WR-1029 = GC pause while timing (#4088), WR-1164 = the GC-pause sweep (#4107), WR-1165 = run records change under the run's lock (#4117), WR-1166 = the Snowflake nesting time test interleaves its depths. WR-1190 to WR-1209 granted at the 12-21 review. WR-1190 = #4125, WR-1191 = #4126, WR-1192 = a run that stops on an error cancels the activities it started, WR-1193 = #4130, WR-1194 = #4139, WR-1195 = signing out clears Monitor's cached runs, WR-1196 = the capacity picker, WR-1197 = two flake fixes. WR-1195 = #4185, WR-1199 = #4193, WR-1202 = #4217."
     },
     {
       "key": "academy-program",
@@ -113,7 +113,7 @@
       "name": "Commercialization and product growth",
       "thread": "Build KratosForge commercialization foundation",
       "workstream": "platform",
-      "blocks": [{"first": "WR-900", "last": "WR-919"}, {"first": "WR-1240", "last": "WR-1249"}],
+      "blocks": [{"first": "WR-900", "last": "WR-919"}],
       "next": "WR-904",
       "note": "WR-900 is the commercial catalog and feature registry (sidecar/fabric_desktop/commercial/catalog.json). WR-901 is licence states, WR-902 the entitlement interface and operating modes, WR-903 the program docs (docs/product/commercial/). WR-904 onward are planned in docs/product/commercial/backlog.md. WR-1240 to WR-1249 granted 12-27 by the CEO thread for the issuer adapter, activation screen and issuer hosting."
     },
@@ -180,7 +180,7 @@
       "thread": "Review UI parity with Fabric, Databricks and Snowflake",
       "workstream": "devex",
       "blocks": [{"first": "WR-1090", "last": "WR-1099"}, {"first": "WR-1144", "last": "WR-1144"}],
-      "next": "WR-1094",
+      "next": "WR-1098",
       "note": "Granted 12-20. WR-1090 = #4051, WR-1091 = #4054, WR-1144 = PB-152. WR-1091 = #4054, WR-1092 = #4151, WR-1093 = #4165."
     },
     {
@@ -206,16 +206,16 @@
       "name": "SQL parity",
       "thread": "Lakehouse SQL page parity",
       "workstream": "fabric",
-      "blocks": [{"first": "WR-1143", "last": "WR-1143"}, {"first": "WR-1145", "last": "WR-1145"}],
-      "note": "WR-1143 = query history on the lakehouse SQL page (#4095), WR-1145 = SQL templates (#4096)."
+      "blocks": [{"first": "WR-1143", "last": "WR-1143"}, {"first": "WR-1145", "last": "WR-1145"}, {"first": "WR-1371", "last": "WR-1371"}],
+      "note": "WR-1143 = query history on the lakehouse SQL page (#4095), WR-1145 = SQL templates (#4096). WR-1371 = editing rows in the SQL grid, Fabric warehouse only, granted 12-28."
     },
     {
       "key": "central-platform",
       "name": "Central platform",
       "thread": "Central platform",
       "workstream": "platform",
-      "blocks": [{"first": "WR-1102", "last": "WR-1102"}],
-      "note": "WR-1102 = PB-145 project checks and a deploy plan in a team's CI pipeline (stage 1 #4093)."
+      "blocks": [{"first": "WR-1102", "last": "WR-1102"}, {"first": "WR-1370", "last": "WR-1370"}],
+      "note": "WR-1102 = PB-145 project checks and a deploy plan in a team's CI pipeline (stage 1 #4093). WR-1370 = a headless notebook run for CI (#4196), granted 12-28."
     },
     {
       "key": "new-user-walkthrough",
@@ -271,12 +271,12 @@
       "note": "Granted 12-27 by the Orchestrator. WR-1105 = one docs page of where a local run differs from Fabric (#4143)."
     },
     {
-      "key": "persona-fixes",
-      "name": "Persona audit fixes",
-      "thread": "Persona audit",
+      "key": "customer-fixes",
+      "name": "Customer-facing fixes",
+      "thread": "Customer-facing fixes",
       "workstream": "devex",
-      "blocks": [{"first": "WR-1106", "last": "WR-1107"}],
-      "note": "Granted 12-27 by the Orchestrator. WR-1106 = #4144 (an enterprise install page's stale update-channel clause), WR-1107 = #4145 (the Databricks Academy empty state)."
+      "blocks": [{"first": "WR-1106", "last": "WR-1107"}, {"first": "WR-1374", "last": "WR-1374"}],
+      "note": "Granted 12-27 by the Orchestrator. WR-1106 = #4144 (an enterprise install page's stale update-channel clause), WR-1107 = #4145 (the Databricks Academy empty state). WR-1374 = Report a problem says it opens a public issue, with diagnostics off by default (#4198), granted 12-28."
     },
     {
       "key": "coverage",
@@ -285,6 +285,31 @@
       "workstream": "platform",
       "blocks": [{"first": "WR-1108", "last": "WR-1108"}],
       "note": "WR-1108 = Coverage's branch cov51 (granted 12-27). Coverage's earlier ids are in Platform's block (WR-1026)."
+    },
+    {
+      "key": "commercial-2",
+      "name": "Commercialization: licence issuing and checkout",
+      "thread": "Build KratosForge commercialization foundation",
+      "workstream": "platform",
+      "blocks": [{"first": "WR-1240", "last": "WR-1249"}],
+      "next": "WR-1241",
+      "note": "Granted 2026-12-27. WR-1240 is the licence issuer hosting note (docs/product/commercial/issuer-hosting.md). WR-1241 is the Paddle issuer adapter behind the billing boundary (sandbox only)."
+    },
+    {
+      "key": "live-sign-in",
+      "name": "Live sign-in",
+      "thread": "Fix live sign-in for SQL and KQL",
+      "workstream": "platform",
+      "blocks": [{"first": "WR-1372", "last": "WR-1373"}],
+      "note": "Granted 12-28. WR-1372 and WR-1373 = switching between saved work accounts, engine and UI in one PR (#4201)."
+    },
+    {
+      "key": "orchestrator",
+      "name": "Orchestrator",
+      "thread": "Run product operations and PR routing",
+      "workstream": "platform",
+      "blocks": [{"first": "WR-1375", "last": "WR-1375"}],
+      "note": "Granted 12-28. WR-1375 = every Preview feature moves to general availability (#4178)."
     }
   ],
   "exceptions": [

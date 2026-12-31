@@ -57,23 +57,23 @@ A side program is a separate thread's work that Chris approved under one workstr
 
 ### Story ids
 
-WR story ids come from a ledger, [story-ids.json](story-ids.json), so two lanes never give two stories the same id. Each lane owns blocks of ids and takes its next id from them; a smaller block inside a larger one belongs to its own lane. The table shows the ledger at the 2026-12-28 weekly review; the ledger wins where they differ. A lane with no next asks the orchestrator for its next id. The next unallocated block starts at WR-1370.
+WR story ids come from a ledger, [story-ids.json](story-ids.json), so two lanes never give two stories the same id. Each lane owns blocks of ids and takes its next id from them; a smaller block inside a larger one belongs to its own lane. The table shows the ledger on 2026-12-31, after the 2026-12-28 weekly review; the ledger wins where they differ. A lane with no next asks the orchestrator for its next id. The next unallocated block starts at WR-1376.
 
 | Lane | Workstream | Ids | Next |
 | --- | --- | --- | --- |
-| Local engine | Local Execution | WR-100 to WR-199, WR-833 to WR-834, WR-920 to WR-939, WR-1060 to WR-1069, WR-1104, WR-1150 to WR-1159, WR-1300 to WR-1309, WR-1360 to WR-1369 | WR-1363 |
+| Local engine | Local Execution | WR-100 to WR-199, WR-833 to WR-834, WR-920 to WR-939, WR-1060 to WR-1069, WR-1104, WR-1150 to WR-1159, WR-1300 to WR-1309, WR-1360 to WR-1369 | WR-1366 |
 | Local engine B | Local Execution | WR-190 to WR-199, WR-1050 to WR-1059, WR-1310 to WR-1319 | WR-1310 |
 | Notebook parity | Developer Experience | WR-130 to WR-139 | ask the orchestrator |
 | Warehouse | Microsoft Fabric | WR-200 to WR-269, WR-700 to WR-749, WR-790 to WR-809, WR-1110 to WR-1119, WR-1142, WR-1320 to WR-1329 | WR-1323 |
 | Warehouse B | Microsoft Fabric | WR-740 to WR-749, WR-1030 to WR-1039, WR-1163, WR-1330 to WR-1339 | WR-1331 |
 | SQL translator | Microsoft Fabric | WR-270 to WR-299 | ask the orchestrator |
 | Dbx parity | Databricks and Snowflake | WR-300 to WR-399, WR-970 to WR-999, WR-1080 to WR-1089, WR-1100, WR-1141, WR-1146 to WR-1149, WR-1160 to WR-1161, WR-1210 to WR-1229 | WR-1222 |
-| Governance | Enterprise Services | WR-400 to WR-499, WR-1103 | WR-459 |
+| Governance | Enterprise Services | WR-400 to WR-499, WR-1103 | WR-460 |
 | DevEx | Developer Experience | WR-500 to WR-599 | WR-550 |
-| Platform | Platform Engineering | WR-600 to WR-699, WR-940 to WR-969, WR-1000 to WR-1029, WR-1164 to WR-1166, WR-1190 to WR-1209 | WR-1198 |
+| Platform | Platform Engineering | WR-600 to WR-699, WR-940 to WR-969, WR-1000 to WR-1029, WR-1164 to WR-1166, WR-1190 to WR-1209 | WR-1203 |
 | Academy program | Developer Experience | WR-750 to WR-769 | WR-761 |
 | App Studio program | Developer Experience | WR-770 to WR-789 | WR-780 |
-| Commercialization and product growth | Platform Engineering | WR-900 to WR-919, WR-1240 to WR-1249 | WR-904 |
+| Commercialization and product growth | Platform Engineering | WR-900 to WR-919 | WR-904 |
 | PC live test | Platform Engineering | WR-810 to WR-849 | ask the orchestrator |
 | Forge Blocks | Developer Experience | WR-850 to WR-879 | ask the orchestrator |
 | Academy DP-600 | Developer Experience | WR-880 to WR-899 | ask the orchestrator |
@@ -81,19 +81,22 @@ WR story ids come from a ledger, [story-ids.json](story-ids.json), so two lanes 
 | Workload management | Enterprise Services | WR-1007 to WR-1011, WR-1027 to WR-1028, WR-1101 | ask the orchestrator |
 | Lineage | Enterprise Services | WR-1006, WR-1012, WR-1140, WR-1167 | ask the orchestrator |
 | Lakehouse optimize | Microsoft Fabric | WR-831 to WR-832, WR-1022 to WR-1025 | ask the orchestrator |
-| UI parity | Developer Experience | WR-1090 to WR-1099, WR-1144 | WR-1094 |
+| UI parity | Developer Experience | WR-1090 to WR-1099, WR-1144 | WR-1098 |
 | Best Practice Analyzer | Microsoft Fabric | WR-1120 to WR-1129, WR-1270 to WR-1279, WR-1340 to WR-1359 | WR-1341 |
 | TMDL | Microsoft Fabric | WR-1130 to WR-1139 | WR-1136 |
-| SQL parity | Microsoft Fabric | WR-1143, WR-1145 | ask the orchestrator |
-| Central platform | Platform Engineering | WR-1102 | ask the orchestrator |
+| SQL parity | Microsoft Fabric | WR-1143, WR-1145, WR-1371 | ask the orchestrator |
+| Central platform | Platform Engineering | WR-1102, WR-1370 | ask the orchestrator |
 | New-user walkthrough | Developer Experience | WR-1180 to WR-1189 | WR-1188 |
 | Native platform UI fidelity | Developer Experience | WR-1250 to WR-1269 | WR-1251 |
 | Notebook debugger | Developer Experience | WR-1169, WR-1290 to WR-1299 | WR-1292 |
 | Accessibility B | Developer Experience | WR-1109, WR-1168, WR-1280 to WR-1289 | WR-1281 |
 | Databricks training | Developer Experience | WR-1230 to WR-1239 | WR-1232 |
 | Where local runs differ from Fabric | Developer Experience | WR-1105 | ask the orchestrator |
-| Persona audit fixes | Developer Experience | WR-1106 to WR-1107 | ask the orchestrator |
+| Customer-facing fixes | Developer Experience | WR-1106 to WR-1107, WR-1374 | ask the orchestrator |
 | Coverage | Platform Engineering | WR-1108 | ask the orchestrator |
+| Commercialization: licence issuing and checkout | Platform Engineering | WR-1240 to WR-1249 | WR-1241 |
+| Live sign-in | Platform Engineering | WR-1372 to WR-1373 | ask the orchestrator |
+| Orchestrator | Platform Engineering | WR-1375 | ask the orchestrator |
 
 `queues.py check` fails when a WR id in [workstreams.json](workstreams.json) is in no block, when a queued story's id is outside the blocks of its workstream's lanes, or when one id names two stories (two `new_stories` entries, or a slot or side-program title that starts with an id another story already has). Each error names the id and both places. Past collisions keep their ids and are recorded under `exceptions` with a note: WR-250 to WR-259 (Warehouse and the SQL translator) and WR-410 (the capacity hard stop and Governance's audit story). A lane's `next`, where set, must be in its own blocks. A new lane, or a lane that runs out of ids, gets a block in the ledger before its first story.
 
@@ -106,7 +109,7 @@ WR story ids come from a ledger, [story-ids.json](story-ids.json), so two lanes 
 
 ## Weekly review (Mondays)
 
-1. **About 15:17 UTC, automatic:** the [Weekly review workflow](https://github.com/KratosDataGod/KratosForge/actions/workflows/weekly-review.yml) runs `queues.py report` and opens an issue labelled `weekly-review`: PRs merged and opened, main CI, open PRs, story issues by status, the queue table, the queue check and the token note.
+1. **About 15:17 UTC, automatic:** the [Weekly review workflow](https://github.com/KratosDataGod/KratosForge/actions/workflows/weekly-review.yml) runs `queues.py report` and opens an issue labelled `weekly-review`: PRs merged and opened, main CI, open PRs, story issues by status, the queue table, the queue check and the token note. The issue is titled by that week's Monday, so a run that starts late (or a second one) updates it, and the open issues of earlier weeks are closed.
 2. **17:00 UTC, scheduled Claude task:** the orchestrator thread reads that issue and does the review: audit merged work, reconcile feature status against the code, find defects and debt, look for Fabric, Databricks and Snowflake opportunities, reprioritize, write new stories, refill every queue, update the [roadmap](roadmap.md) and post the next seven days of assignments. It comments the recommendations and the decisions for Chris on the issue and messages each lead.
 
 The twice-daily product check (11:42 and 23:42 UTC) keeps reconciling the inventory between reviews. Docs are audited every 50 merged PRs.

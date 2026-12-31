@@ -27,7 +27,7 @@ from .errors import NotSetUp
 from .fabric_api import MAINTENANCE_BUSY, FabricClient, FabricError, definition_text
 from .fabric_compute import BUNDLE_DIR, RESULTS_DIR, RUNNER, bundle_files, bundle_hash, run_parameters, runner_ipynb
 from .leases import LeaseBusy
-from .fabric_run import TERMINAL, describe_schedule, fabric_ipynb, schedule_configuration, uses_local_module, uses_spark
+from .fabric_run import TERMINAL, describe_schedule, fabric_ipynb, publish_preview, schedule_configuration, uses_local_module, uses_spark
 from .meta.engine import Engine, RunResult, apply_clean
 from .meta.project import ENVIRONMENTS, GateError, validate
 from .meta import keys as keys_mod
@@ -351,14 +351,15 @@ class CloudMixin:
         """Before Publish or Run in Fabric: whether the Fabric item changed since this app last
         published it, what changed there and what changed here. Reads only."""
         lakehouse_ref = lakehouse_ref or location_ref
+        preview = {"preview": publish_preview(cells, lakehouse_ref)}  # what Fabric will get, for the Publish dialog
         try:
             ws = self._publish_workspace(name, lakehouse_ref, workspace)
         except ValueError:
-            return {"changed": False, "known": False}
+            return {"changed": False, "known": False} | preview
         schemas = (self._schemas_enabled(lakehouse_ref["workspace_id"], lakehouse_ref["lakehouse_id"])  # type: ignore[attr-defined]
                    if lakehouse_ref else True)
         change = self._fabric_change(name, ws["workspace_id"], fabric_ipynb(cells, lakehouse_ref, schemas))
-        return change | {"known": True} if change else {"changed": False, "known": False}
+        return (change | {"known": True} if change else {"changed": False, "known": False}) | preview
 
     def run_notebook_in_fabric(self, name: str, cells: list[dict[str, Any]], lakehouse_ref: dict[str, str] | None,
                                compute: str | None = None, workspace: dict[str, str] | None = None,

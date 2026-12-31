@@ -273,6 +273,47 @@ def fabric_ipynb(cells: list[dict[str, Any]], lakehouse: dict[str, Any] | None,
     return nb
 
 
+def publish_preview(cells: list[dict[str, Any]], lakehouse: dict[str, Any] | None) -> dict[str, Any]:
+    """What Fabric will get when the notebook is published (fabric_ipynb), cell by cell, for the Publish dialog.
+
+    ``kind`` is "python" or "spark", as published. Each entry of ``cells`` is marked "added" (the setup cell),
+    "changed" or "same". ``position`` numbers the notebook's own cells as the editor does, Markdown too.
+    A changed cell has ``before`` and ``after`` and a ``change`` code naming what Fabric reads differently:
+    "python_sql" (%%sql in a Python notebook becomes lakehouse.sql), "sqldf" (a later cell uses _sqldf),
+    "sql_magic" (``df = %sql`` or a bare %sql line), "markdown" (%md), "python_header" (%python dropped) or
+    "header" (a Databricks header, with ``from`` and ``to``). ``local_module`` lists the cells that import
+    fabric_desktop, which Export > Fabric notebook, Spark only refuses. Reads only."""
+    module = bool(lakehouse) and uses_local_module(cells)
+    python = module and not uses_spark(cells)
+    first = [magics.fabric_cell(c) for c in cells]
+    second = fabric_sql_magics(first, spark=not python)
+    third = [_sql_cell(c["source"], c.get("cell_id")) if python and _is_sql(c) else c for c in second]
+    out: list[dict[str, Any]] = []
+    if module:
+        lines = shim_cell(lakehouse or {}, True)["source"].split("\n")
+        out.append({"mark": "added", "type": "code", "source": "\n".join(lines[:4] + ["..."])})
+    for n, (c, a, b, d) in enumerate(zip(cells, first, second, third, strict=True), 1):
+        entry: dict[str, Any] = {"position": n, "type": c.get("type") or "code",
+                                 "language": "markdown" if c.get("type") == "markdown" else magics.cell(c.get("source", "")).language}
+        if d.get("source", "") == c.get("source", "") and d.get("type") == c.get("type"):
+            out.append(entry | {"mark": "same", "source": c.get("source", "")})
+            continue
+        if d is not b:
+            change: dict[str, Any] = {"change": "python_sql"}
+        elif b.get("source") != a.get("source"):
+            change = {"change": "sqldf" if b.get("source", "").startswith("_sqldf = ") else "sql_magic"}
+        elif a.get("type") == "markdown":
+            change = {"change": "markdown"}
+        else:
+            header = magics.cell(c.get("source", "")).header
+            change = ({"change": "python_header"} if magics.cell(c.get("source", "")).language == "python"
+                      else {"change": "header", "from": header, "to": a.get("source", "").split("\n", 1)[0].strip()})
+        out.append(entry | change | {"mark": "changed", "before": c.get("source", ""), "after": d.get("source", ""),
+                                     "after_type": d.get("type") or "code"})
+    return {"kind": "python" if python else "spark", "cells": out,
+            "local_module": [n for n, c in enumerate(cells, 1) if c.get("type") != "markdown" and uses_local_module([c])]}
+
+
 def fabric_sql_magics(cells: list[dict[str, Any]], spark: bool, every: bool = False) -> list[dict[str, Any]]:
     """Fabric has %%sql cells but neither ``df = %sql ...`` nor ``_sqldf`` (magics.py, the kernel's
     _run_sql): those become ``spark.sql`` calls (``lakehouse.sql`` in a Python notebook), and a

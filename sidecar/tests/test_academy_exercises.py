@@ -39,13 +39,33 @@ def test_bundled_exercises_have_no_problems():
     assert exercises.ids(PACK) == pinned_ids()
 
 
-@pytest.mark.parametrize("eid", exercises.ids(PACK))
+# A PySpark exercise runs each answer in Python processes of its own (C1 takes over 100 s in all), so its
+# answers are tests of their own, each well inside the per-test time limit on a slow runner.
+PYSPARK = [e for e in exercises.ids(PACK) if exercises.get(PACK, e)["adapter"] == "pyspark_lab"]
+
+
+@pytest.mark.parametrize("eid", [e for e in exercises.ids(PACK) if e not in PYSPARK])
 def test_reference_passes_and_every_wrong_answer_fails(eid):
     result = exercises.self_test(PACK, eid)
     assert result["solution"]["passed"], result["solution"]
     assert len(result["wrong"]) >= 2
     for name, r in result["wrong"].items():
         assert not r["passed"], f"{eid} {name} should fail"
+        assert all(c["detail"] for c in r["results"])
+
+
+@pytest.mark.parametrize("eid", PYSPARK)
+def test_a_pyspark_exercise_plants_at_least_two_wrong_answers(eid):
+    assert len(pyspark_lab.reference(PACK, eid)["wrong"]) >= 2
+
+
+@pytest.mark.parametrize("eid,answer", [(e, a) for e in PYSPARK for a in ["solution", *pyspark_lab.reference(PACK, e)["wrong"]]])
+def test_a_pyspark_reference_passes_and_each_wrong_answer_fails(eid, answer):
+    r = pyspark_lab.self_test_one(PACK, eid, answer)
+    if answer == "solution":
+        assert r["passed"], r
+    else:
+        assert not r["passed"], f"{eid} {answer} should fail"
         assert all(c["detail"] for c in r["results"])
 
 

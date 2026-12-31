@@ -229,9 +229,11 @@ def test_ci_credentials_dont_reach_the_notebook(tmp_path, capsys, monkeypatch):
         monkeypatch.setenv(name, "x")
     monkeypatch.setenv("HTTPS_PROXY", "http://user:pw@proxy:8080")  # pragma: allowlist secret (a made-up proxy password)
     monkeypatch.setenv("KEEP_ME", "1")
+    # Only the credential variables: a runner also sets harmless ACTIONS_* ones, such as ACTIONS_ORCHESTRATION_ID.
+    names = sorted({n.upper() for n in nb_run.CREDENTIAL_ENV})
     nb = notebook(tmp_path / "e.ipynb", code(
-        "import os\nleft = sorted(k for k in os.environ if k.upper().startswith(('ACTIONS_', 'SYSTEM_', 'AZURE_', "
-        "'ARM_', 'IDENTITY_', 'GITHUB_TOKEN')))\nassert left == [], left\n"
+        f"import os\nleft = sorted(k for k in os.environ if k.upper() in {names!r} or k.upper().startswith("
+        f"{nb_run.CREDENTIAL_ENV_PREFIXES!r}))\nassert left == [], left\n"
         "assert os.environ['KEEP_ME'] == '1' and os.environ['HTTPS_PROXY'] == 'http://proxy:8080'"))
     code_, rep = run([str(nb)], capsys)
     assert code_ == 0, rep

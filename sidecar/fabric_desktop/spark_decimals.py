@@ -406,8 +406,10 @@ def spark_decimal_types(statement: exp.Expr, conn: Any, ansi: bool = False) -> e
     as it was. median, percentile and percentile_cont of an interval are Spark's here too (WR-178), as this is
     where each Spark SQL statement is typed against its connection."""
     from .spark_aggregates import interval_quantiles
-    from .spark_builtins_sql import WINDOW_STRUCT, window_time_types
+    from .spark_builtins_sql import INTERVAL_TYPEOF, WINDOW_STRUCT, interval_typeof_names, window_time_types
     statement = interval_quantiles(statement, conn)
+    if any(n.meta.get(INTERVAL_TYPEOF) for n in statement.walk()):  # typeof(dt - dt): interval day (WR-1365)
+        statement = interval_typeof_names(statement, _schema(conn))  # type: ignore[arg-type]  # as window_time_types
     if any(n.meta.get(WINDOW_STRUCT) for n in statement.find_all(exp.Struct)):
         statement = window_time_types(statement, _schema(conn))  # type: ignore[arg-type]  # Expr is Expression here
     targets = _targets(statement)

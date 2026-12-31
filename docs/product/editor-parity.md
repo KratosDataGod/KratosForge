@@ -33,20 +33,20 @@ This page is that plan. It was read against main `e9e8e3e8b` (2026-11-13), and r
 | Group | Counted rows | Have | Partial | Gap | Score |
 | --- | --- | --- | --- | --- | --- |
 | Notebook | 54 | 54 | 0 | 0 | 100% |
-| SQL editor | 45 | 40 | 3 | 2 | 92% |
-| **Both** | **99** | **94** | **3** | **2** | **96%** |
+| SQL editor | 45 | 41 | 2 | 2 | 93% |
+| **Both** | **99** | **95** | **2** | **2** | **97%** |
 
 On 2026-11-28 every row marked Have was checked against the code on main. Ten didn't hold as written
 and moved back: N09, N12, N19, N22 and N45 to Partial; S10, S36 and S37 to Partial (on the warehouse
 and SQL endpoint pages, not the lakehouse page); and S41 to Gap. Before the audit this table read 98%.
 Since then N12 (#3432), N45 (#3433), N22 (#3462), N09 (#3463) and N19 (#3511) are back to Have, and S37 and
-S10 are Have again now that the lakehouse SQL page has saved queries and templates too.
+S10 and S36 are Have again now that the lakehouse SQL page has saved queries, query history and templates too.
 
 Every notebook row is Have again. The SQL editor's editing is strong (dialects, schema-aware suggestions, hover and
 signature help, Format SQL and a compatibility check that none of the others have), and its results
 grid now sorts, filters, resizes, opens and copies over every row, with several statements and
 result sets per run. Compare data (S34) now compares the rows of two tables or queries on this PC, on the lakehouse and
-warehouse SQL pages, in Preview. Its open rows are history on the lakehouse page (S36), running
+warehouse SQL pages, in Preview. Its open rows are running
 queries (S41, needs a mockup), and three rows that need Chris's decision: open transactions across runs
 (S18), editing rows in the grid (S35) and the rest of other engines (S42: Databricks SQL and Snowflake now run
 there, reads only, in Preview; SQL Server and Postgres remain).
@@ -159,7 +159,7 @@ Products: SSMS, ADS = Azure Data Studio / VS Code MSSQL, DG = DataGrip, DBv = DB
 | S33 | Schema compare and deploy | Y | Y | Y | Y | N | Have | `whproject.js` |
 | S34 | Data compare between two tables | Y | N | Y | Y | N | Have | Explorer › Compare data, or a table's menu › Compare with, on the lakehouse and warehouse SQL pages: two tables or queries, rows matched on key columns, number tolerances, read only, compared on this PC (a warehouse's runs in Fabric, after a confirm), Preview (`sqlcompare.js`, `sql_compare.py`) |
 | S35 | Edit rows in the result grid | Y | N | Y | Y | N | Gap | writes to lakehouse tables are guarded; needs a decision |
-| S36 | Query history with search | P | Y | Y | Y | Y | Partial | `whHistory` with search (`sqlhistory.js`) on the warehouse and SQL endpoint pages only |
+| S36 | Query history with search | P | Y | Y | Y | Y | Have | `whHistory` with search (`sqlhistory.js`) on the warehouse, SQL endpoint and lakehouse SQL pages; on a lakehouse it is the Explorer's Query history tab, without query insights (Preview) |
 | S37 | Saved and shared queries | Y | Y | Y | Y | Y | Have | `sqlqueries.js` on the warehouse, SQL endpoint and lakehouse SQL pages; a lakehouse lists only the queries saved on it (Preview) |
 | S38 | Open and save .sql files on disk | Y | Y | Y | Y | P | Have | open and save `.sql` files on this PC, Preview (#2799) |
 | S39 | Estimated plan, drawn | Y | Y | Y | Y | P | Have | warehouse (`sqlplan.js`); lakehouse queries on this PC through DuckDB EXPLAIN, Preview (#2604) |

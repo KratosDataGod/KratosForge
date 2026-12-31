@@ -1401,7 +1401,8 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
         elif isinstance(node, exp.DateFromParts):
             _date_from_parts(node)
         elif isinstance(node, exp.Add):
-            a, b = info.this.type, info.expression.type
+            # WR-1163: through brackets, so ('5' + LEFT(a, 1)) + 1 sees the text the inner + was typed as
+            a, b = info.this.unnest().type, info.expression.unnest().type
             if _texty(info.this) and (_texty(info.expression) or _null(info.expression)) or _null(info.this) \
                     and _texty(info.expression):
                 # string-concatenation-transact-sql: with CONCAT_NULL_YIELDS_NULL ON, a warehouse's setting, text +
@@ -1411,7 +1412,7 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
                         node.set(side, exp.cast(exp.null(), "VARCHAR"))
                 node.replace(exp.DPipe(this=node.this, expression=node.expression, safe=False))
                 if not _is(info.type, _TEXT):  # WR-1163: so a + around it joins text too ('[' + LEFT(a, 1) + ']')
-                    info.type = (a if _is(a, _TEXT) else b).copy()
+                    info.type = exp.DataType.build("VARCHAR")
             elif _is(a, _TEXT) and _is(b, _NUMBERS):
                 # A number outranks text in T-SQL: '1' + 1 is 2 (and 'x' + 1 is an error).
                 assert b is not None

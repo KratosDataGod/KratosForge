@@ -60,3 +60,35 @@ def test_a_number_in_the_chain_adds(engine, sql, want):
 def test_text_that_isnt_a_number_stops_with_tsqls_error(engine):
     with pytest.raises(Exception, match="Conversion failed when converting the varchar value 'x' to data type int"):
         engine.execute("SELECT 1 + LEFT('2', 1) + 'x' FROM dbo.s", dialect="tsql")
+
+
+@pytest.fixture(scope="module")
+def numbers(tmp_path_factory):
+    local = LocalData(tmp_path_factory.mktemp("plus_numbers") / "app" / "local-data")
+    engine = local.engine(local.create("PlusNumbers")["id"])
+    engine.execute("CREATE TABLE dbo.t (a VARCHAR(10), n VARCHAR(10), i INT)", dialect="tsql")
+    engine.execute("INSERT INTO dbo.t VALUES ('abc', NULL, 2)", dialect="tsql")
+    yield engine
+    local.close_all()
+
+
+@pytest.mark.parametrize("sql, want", [
+    ("SELECT ISNULL(LEFT(n, 1), '7') + 1 FROM dbo.t", 8),  # ISNULL's text, made a number for + 1
+    ("SELECT ('5' + LEFT('7', 1)) + 1 FROM dbo.t", 58),  # the bracketed + joins text, then '57' + 1
+    ("SELECT ('5' + LEFT(a, 0)) + i FROM dbo.t", 7),
+    ("SELECT ('7' + NULL) + 1 FROM dbo.t", None),
+    ("SELECT ('[' + LEFT(a, 1)) + ']' FROM dbo.t", "[a]"),
+])
+def test_text_from_a_chain_or_isnull_meets_a_number_as_tsql_gives(numbers, sql, want):
+    assert first(numbers, sql) == want
+
+
+@pytest.mark.parametrize("sql, value", [
+    ("SELECT ISNULL(LEFT(a, 1), 'q') + 1 FROM dbo.t", "a"),
+    ("SELECT (LEFT(a, 1) + 'x') + i FROM dbo.t", "ax"),
+])
+def test_text_that_isnt_a_number_stops_with_msg_245(numbers, sql, value):
+    with pytest.raises(Exception) as caught:
+        first(numbers, sql)
+    assert str(caught.value).startswith(
+        f"Msg 245, Level 16: Conversion failed when converting the varchar value '{value}' to data type int.")

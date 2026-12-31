@@ -1211,7 +1211,15 @@ function advancedSection(s, locked, limitRow) {
   return foldable("settings.advanced", h("h2", {}, "Advanced"), [
     h("p", { class: "muted-text small" }, "Most people never need these: your own app registration, and the limits notebooks and SQL queries run with on this PC. ",
       learnMore("advanced-settings")),
-    signInGroup, kernel, onelake, exerciseSandboxSection(), sql].filter(Boolean), { start: true, cls: "card pad advanced" });
+    signInGroup, kernel, onelake, exerciseSandboxSection(), sql,
+    // Find (Ctrl+K) on every platform (find-lists.js, PB-149): its own switch, which IT can fix (find_platforms).
+    s.find_platforms && previewShown() ? settingRow("Find tables on every platform",
+      "Find (Ctrl+K) also lists Databricks, Snowflake and OneLake tables and items that this PC has already read. When it's off, Find shows only pages, notebooks and commands.",
+      h("label", { class: "switch" }, h("input", { type: "checkbox", checked: s.find_platforms.value !== false ? true : null, disabled: locked("find_platforms") ? true : null,
+        "aria-label": "Find tables on every platform",
+        onchange: async (e) => { if (await saveSettings({ find_platforms: e.target.checked })) render(); } }),
+      h("span", {}, s.find_platforms.value !== false ? "On" : "Off")),
+      fixedBy(s, "find_platforms")) : null].filter(Boolean), { start: true, cls: "card pad advanced" });
 }
 
 // PB-131: Academy exercise scripts run in a Windows AppContainer, which KratosForge lets read its

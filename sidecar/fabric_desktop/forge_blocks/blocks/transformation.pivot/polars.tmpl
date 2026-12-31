@@ -1,0 +1,30 @@
+import polars as pl
+
+index = {{index|py}}
+values = {{values|py}}
+repeated = sorted({v for v in values if values.count(v) > 1})
+if repeated:
+    raise ValueError(f"These values are listed more than once: {repeated}")
+clash = sorted(set(values) & set(index))
+if clash:
+    raise ValueError(f"These values are already row column names: {clash}")
+pivot_column, measure = {{pivot_column|py}}, {{measure|py}}
+{% if summary == "sum" %}dtype = {{source|py_ident}}.schema[measure]
+if not dtype.is_numeric():
+    raise TypeError(f"Column {measure!r} is {dtype}, which isn't a number, so it can't be summed.")
+{% endif %}
+key = pl.col(pivot_column).cast(pl.String)
+
+
+def cell(value):
+    picked = pl.col(measure).filter(key == value)
+{% if summary == "sum" %}    return pl.when(picked.count() > 0).then(picked.sum())  # an empty cell is missing, as on DuckDB and Spark
+{% endif %}{% if summary == "count" %}    return picked.count().cast(pl.Int64)
+{% endif %}{% if summary == "min" %}    return picked.min()
+{% endif %}{% if summary == "max" %}    return picked.max()
+{% endif %}
+
+{{output_name|py_ident}} = {{source|py_ident}}.group_by(index).agg([cell(v).alias(v) for v in values])
+unlisted_rows = {{source|py_ident}}.filter(~key.is_in(values) | key.is_null()).height
+{{metrics_name|py_ident}} = {"rows": {{source|py_ident}}.height, "unlisted_rows": unlisted_rows}
+print({{metrics_name|py_ident}})

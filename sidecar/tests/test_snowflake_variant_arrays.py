@@ -13,6 +13,7 @@ import duckdb
 import pytest
 
 from fabric_desktop import snowflake_sql as sf, snowflake_udf
+from tests.cpu_time import gc_paused
 
 T = ("(SELECT PARSE_JSON('{\"tags\":[\"vip\",\"new\"],\"n\":[1,2.5,-3],\"o\":[{\"a\":1}],\"e\":[],"
      "\"obj\":{\"k\":1},\"s\":\"text\"}') v) t")
@@ -91,9 +92,10 @@ def test_nesting_grows_linearly() -> None:
     sizes = [len(sf.translate(nested(d)).duckdb_sql) for d in range(2, 8)]
     steps = [b - a for a, b in zip(sizes, sizes[1:], strict=False)]
     assert max(steps) <= 1.2 * min(steps) + 40, sizes
-    started = time.thread_time()
-    sf.translate(nested(10))
-    assert time.thread_time() - started < 10
+    with gc_paused():
+        started = time.thread_time()
+        sf.translate(nested(10))
+        assert time.thread_time() - started < 10
 
 
 # Review of #4047: what each kind of VARIANT _plainly_variant reads, one case per branch, and the JSON null the

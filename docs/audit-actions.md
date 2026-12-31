@@ -566,6 +566,7 @@ aren't recorded.
 | `wh_monitoring_view` | warehouse_monitoring | database_workspace_id, database_id, warehouse_id, view, window |  |
 | `wh_project_save` | warehouse_project | repo, folder, path, text (given), expect |  |
 | `wh_project_write` | warehouse_project | repo, objects, folder, create, replace, dry_run | When aimed at Prod or given a go-ahead |
+| `wh_running_stop` | warehouse_running | workspace_id, item_id, session, who, kind, confirm, confirm_name | Always |
 | `wizard_create` | prove | template, values (given), lakehouse_ref, name |  |
 | `workload_act` | workload | id, action, env, schedule_id, job_id | When aimed at Prod |
 | `workload_assign` | workload | id, changes (given) |  |

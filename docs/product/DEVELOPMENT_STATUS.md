@@ -3,10 +3,12 @@
 The state of development at the end of the last product management cycle. It's replaced each
 cycle, and the history is in Git. The counts come from `python docs/product/tools/product_data.py summary`.
 
-**Product check of 2026-12-21 23:42 UTC, main 5f1caa06.** Covers the PRs merged from #135 to #4104.
+**Product check of 2026-12-28 23:42 UTC, main 2cd67587.** Covers the PRs merged from #135 to #4159.
 
 ## Summary
 
+- Evening check, 2026-12-28: 46 PRs merged after 5f1caa06. 1 was product data, and the other 45 were linked by title.
+  No backlog item changed state. The read-only grants review for Unity Catalog and Snowflake (PB-146, Preview) and stage 1 of project checks in a team's CI (PB-145) merged; both need a live check before acceptance. The SQL editor gained a Create tile, a Stop window fix and a native command inventory (PB-140); HASHBYTES now runs locally, one of PB-020's recorded limits (PB-106); DP-600 questions and exercises (PB-128), the Forge Blocks engine (PB-123) and new-user walkthrough fixes (PB-113) landed. PB-115's two live best practices runs on a throwaway model both stopped inside semantic-link-labs on an unrefreshed model, and a further run follows #4147. Fourteen features passed their automated steps live (verify-next20 runs 942b1e3d00 and 98d76a7b69) and stay Partially Verified until their by-hand checks are done.
 - Backlog update, 2026-12-27 (no merges since 5f1caa06): PB-020 Local Warehouse simulation is accepted with documented limitations (the product owner's card, 12:35Z): set-based warehouse T-SQL now runs on this PC in a local data project; procedural T-SQL is split out as PB-153 (Proposed). PB-002 and PB-052 are owned by the PC live test lane, and the seven tier-1 live journeys are now the Stable release gate.
 - Evening check, 2026-12-21: 15 PRs merged after 9df5898b, all linked by title.
   PB-144 moves to In progress as its build opened (#4105, Preview), out of draft on the product owner's card. The SQL page now runs reads on Databricks SQL and Snowflake warehouses (PB-140, Preview). More Spark and T-SQL answers match the platforms (PB-103, PB-106), incident checks read each table's own runs (PB-105), and lineage holds back sends while IT's host list can't be read (PB-081).

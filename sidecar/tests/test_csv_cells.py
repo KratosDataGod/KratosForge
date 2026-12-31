@@ -154,6 +154,11 @@ CALLS_A_WRITER = re.compile(r"(\bcsv\.writer|\bcsv\.DictWriter|\bCSVWriter|\.wri
 DATA_FILES = {
     "spark_local.py": "DataFrame.write.csv on this PC: a Spark data file, written as Fabric's Spark writes it",
     "spark_stream.py": "a streaming query's CSV sink: a Spark data file, written as Fabric's Spark writes it",
+    "academy/packs/dp-600/grading/E35/solution.py": "DP-600 E35 lab script: the learner's rejected rows, a lab output the grader reads, not an export",
+    "academy/packs/dp-600/grading/E35/wrong-bad-amount-kept-empty.py": "DP-600 E35 lab script: the learner's rejected rows, a lab output the grader reads, not an export",
+    "academy/packs/dp-600/grading/E35/wrong-channel-dropped.py": "DP-600 E35 lab script: the learner's rejected rows, a lab output the grader reads, not an export",
+    "academy/packs/dp-600/grading/E35/wrong-day-two-overwrites.py": "DP-600 E35 lab script: the learner's rejected rows, a lab output the grader reads, not an export",
+    "academy/packs/dp-600/grading/E35/wrong-everything-as-text.py": "DP-600 E35 lab script: the learner's rejected rows, a lab output the grader reads, not an export",
 }
 
 

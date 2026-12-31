@@ -244,7 +244,7 @@ def validate(data: Any) -> list[dict[str, Any]]:
         kf_raw = rec.get("kf")
         kf: dict[str, Any] = kf_raw if isinstance(kf_raw, dict) else {}
         # A KratosForge extra has no platform command behind it; a command that needs a connection may have
-        # one (Run in Fabric) or not (Publish to OneLake).
+        # one (Run in Fabric) or not (Publish to Fabric).
         if kf.get("state") not in ("exclusive", "cloud") or rec.get("native") is not None:
             _native(rec, where, problems)
         _kf(rec, where, problems)

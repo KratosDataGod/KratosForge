@@ -20,6 +20,7 @@ from sqlglot import exp
 from sqlglot.errors import ParseError, TokenError
 from sqlglot.tokens import TokenType
 
+_MAP_TYPE = re.compile(r"(?i)\s*map\s*<")  # a from_json schema that reads a map (not a field named map...)
 _NAME = "fd_spark_name"     # meta: the function name as written
 _TEXT = "fd_spark_text"     # meta: a constant as written
 _BEFORE = "fd_spark_before"  # meta: the word written before a constant (DATE in DATE '2024-01-01')
@@ -400,6 +401,9 @@ class _Printer:
         if isinstance(node, exp.Neg):
             if isinstance(node.this, exp.Literal) and not node.this.is_string:
                 return f"-{node.this.this}"
+            if (isinstance(node.this, exp.TryCast) and set(node.this.args) <= {"this", "to", "requires_string"}
+                    and isinstance(node.this.this, exp.Literal) and not node.this.this.is_string):
+                return f"-{self.pretty(node.this)}"  # -7L: Spark's parser makes it a negative literal
             return f"(- {self.pretty(node.this)})"
         if isinstance(node, exp.BitwiseNot):
             return f"~{self.pretty(node.this)}"
@@ -562,7 +566,9 @@ class _Printer:
             return self.pretty(args[0])  # Spark writes a cast it made (double(x)) as its value; CAST is one written
         if name in ("first", "last", "first_value", "last_value") and len(args) == 2 and isinstance(args[1], exp.Boolean):
             args = args[:1]
-        if name == "from_json":
+        if name == "from_json" and len(args) >= 2 and args[1].is_string and _MAP_TYPE.match(args[1].name):
+            return "entries"  # Spark 3.5 and 4.0 name a from_json read as a map so (WR-1052)
+        if name in ("from_json", "from_csv"):
             args = args[:1]
         if name == "array_sort" and len(args) == 1:
             return f"array_sort({self.pretty(args[0])}, {_SORTED_ARRAY})"

@@ -1,0 +1,4 @@
+perspective Executive
+
+	perspectiveTable Sales
+		perspectiveMeasure 'Total Sales'

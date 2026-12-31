@@ -1,0 +1,76 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E50",
+  "version": 1,
+  "status": "draft",
+  "title": "Conformed product dimension for sales and inventory",
+  "objectives": [
+    "2.2.3"
+  ],
+  "objective_text": "Build one product dimension that both the sales fact and the inventory fact use, from two systems that spell product codes and categories differently, so sales and stock line up by category.",
+  "scenario": "Sales uses codes like SKU-001 and category names; the warehouse system uses 001 and one-letter category codes, and it stocks a product that hasn't sold yet. Merchandising wants units sold next to stock on hand by category.",
+  "prerequisites": [],
+  "minutes": 30,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "duckdb_lab",
+  "engine_label": "DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "starter.sql",
+  "verifies": [
+    "Your SQL ran on this PC with DuckDB; dim_product has one row per product from both systems, so sales and stock agree by category."
+  ],
+  "does_not_verify": [
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ.",
+    "Keeping the two systems' codes in sync over time, which a master data process owns."
+  ],
+  "datasets": [],
+  "expected": {
+    "tables": {
+      "dim_product": {
+        "columns": [
+          "sku",
+          "product_name",
+          "category"
+        ],
+        "unique": [
+          "sku"
+        ]
+      }
+    },
+    "result": "Units sold and stock on hand by category."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "ordered": true,
+      "pass": "Units sold and stock line up by category.",
+      "fail": "Check the Pump (stocked, never sold), and that no product counts twice."
+    },
+    {
+      "kind": "table_shape",
+      "table": "dim_product",
+      "unique": [
+        "sku"
+      ],
+      "not_null": [
+        "category"
+      ],
+      "pass": "One row per product, each with a category.",
+      "fail": "A product is in dim_product twice or has no category."
+    }
+  ],
+  "hints": [
+    "Inventory products become 'SKU-' || item_code, with their category from category_codes.",
+    "Add inventory products only when sales_products doesn't already have the sku.",
+    "The Pump is only in inventory, but it still needs a row, or its stock falls out of Accessories."
+  ],
+  "explanation": "Both facts join the same dim_product, so category means the same thing on both sides and the drill-across lines up. The Pump only exists in inventory; without its row, Accessories shows 20 on hand instead of 27. Taking every product from both systems without removing the overlap doubles Road 200 and the Helmet, and leaving inventory's codes untranslated puts the Pump under 'A'.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/guidance/star-schema",
+    "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area"
+  ],
+  "reset": "Reset drops dim_product and restores the source and fact tables.",
+  "parity": null
+}

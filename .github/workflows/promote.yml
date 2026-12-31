@@ -235,7 +235,7 @@ jobs:
             fi
             gh release upload stable version.json --clobber
             gh api -X PATCH "repos/$GH_REPO/git/refs/tags/stable" -f sha="$COMMIT" -F force=true
-            gh release edit stable --notes "$NOTES" --latest
+            gh release edit stable --title "KratosForge (stable)" --notes "$NOTES" --latest
           else
             gh release create stable kratosforge.exe fabric-desktop.exe fabric-desktop-engine.zip "${UPDATE_ZIP[@]}" "${SBOMS_AND_MSI[@]}" version.json \
               --title "KratosForge (stable)" \
@@ -246,7 +246,7 @@ jobs:
           # CI never deletes a build that was on Stable, so Stable can always go back to it.
           # Only the title changes; the build's files and version.json stay as CI published them.
           if gh release view "build-${COMMIT::12}" > /dev/null 2>&1; then
-            gh release edit "build-${COMMIT::12}" --title "Fabric Desktop by KratosBI (build ${COMMIT::7}, promoted to Stable)"
+            gh release edit "build-${COMMIT::12}" --title "KratosForge (build ${COMMIT::7}, promoted to Stable)"
           else
             echo "::warning::build-${COMMIT::12} has no release of its own (published before per-build releases), so it can't be kept for rollback."
           fi

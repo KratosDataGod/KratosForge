@@ -1,0 +1,2359 @@
+{
+ "schema": "kratosforge.native-commands/1",
+ "checked": "2026-12-27",
+ "commands": [
+  {
+   "id": "fabric.navigation.home",
+   "platform": "fabric",
+   "surface": "navigation",
+   "menu": [
+    "Home"
+   ],
+   "order": 1,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/fabric/fundamentals/fabric-home",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "unverified",
+    "page": "home",
+    "verify": "Home's sections (recent, favorites, learn) not compared with Fabric Home"
+   }
+  },
+  {
+   "id": "fabric.navigation.workspaces",
+   "platform": "fabric",
+   "surface": "navigation",
+   "menu": [
+    "Workspaces"
+   ],
+   "order": 2,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/fabric/fundamentals/fabric-home",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "unverified",
+    "page": "workspaces",
+    "feature": [
+     "FEAT-FAB-02"
+    ],
+    "verify": "Object explorer and multiple open workspaces not compared"
+   }
+  },
+  {
+   "id": "fabric.navigation.onelake_catalog",
+   "platform": "fabric",
+   "surface": "navigation",
+   "menu": [
+    "OneLake catalog"
+   ],
+   "order": 3,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/fabric/fundamentals/fabric-home",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_partial",
+    "page": "onelake",
+    "feature": [
+     "FEAT-ONE-01"
+    ],
+    "label": "OneLake",
+    "limits": "Explore only: the catalog's Govern and Secure tabs aren't there."
+   }
+  },
+  {
+   "id": "fabric.navigation.monitor",
+   "platform": "fabric",
+   "surface": "navigation",
+   "menu": [
+    "Monitor"
+   ],
+   "order": 4,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/fabric/fundamentals/fabric-home",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "unverified",
+    "page": "monitor",
+    "feature": [
+     "FEAT-OPS-03"
+    ],
+    "verify": "Monitor shows the Monitoring hub embedded plus this PC's runs; filters not compared"
+   }
+  },
+  {
+   "id": "fabric.navigation.real_time",
+   "platform": "fabric",
+   "surface": "navigation",
+   "menu": [
+    "Real-Time"
+   ],
+   "order": 5,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/fabric/fundamentals/fabric-home",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0001"
+   }
+  },
+  {
+   "id": "fabric.navigation.workloads",
+   "platform": "fabric",
+   "surface": "navigation",
+   "menu": [
+    "Workloads"
+   ],
+   "order": 6,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/fabric/fundamentals/fabric-home",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0002"
+   }
+  },
+  {
+   "id": "fabric.navigation.create",
+   "platform": "fabric",
+   "surface": "navigation",
+   "menu": [
+    "Create"
+   ],
+   "order": 7,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/fabric/fundamentals/fabric-home",
+    "checked": "2026-12-27",
+    "confidence": "inferred"
+   },
+   "kf": {
+    "state": "native_partial",
+    "page": "create",
+    "feature": [
+     "FEAT-FAB-03",
+     "FEAT-NB-01"
+    ],
+    "limits": "Offers 4 of Fabric's item types (Notebook, Lakehouse, Pipeline, App Studio)."
+   }
+  },
+  {
+   "id": "fabric.new_item.copy_job",
+   "platform": "fabric",
+   "surface": "new_item",
+   "menu": [
+    "Get data",
+    "Copy job"
+   ],
+   "order": 1,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/fabric/fundamentals/create-items-in-workspaces",
+    "checked": "2026-12-27",
+    "confidence": "inferred"
+   },
+   "kf": {
+    "state": "unverified",
+    "feature": [
+     "FEAT-FAB-10"
+    ],
+    "verify": "Copy jobs page exists; not offered from Create"
+   }
+  },
+  {
+   "id": "fabric.new_item.dataflow_gen2",
+   "platform": "fabric",
+   "surface": "new_item",
+   "menu": [
+    "Get data",
+    "Dataflow Gen2"
+   ],
+   "order": 2,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/fabric/fundamentals/create-items-in-workspaces",
+    "checked": "2026-12-27",
+    "confidence": "inferred"
+   },
+   "kf": {
+    "state": "unverified",
+    "feature": [
+     "FEAT-FAB-10"
+    ],
+    "verify": "Dataflows page exists; not offered from Create"
+   }
+  },
+  {
+   "id": "fabric.new_item.eventstream",
+   "platform": "fabric",
+   "surface": "new_item",
+   "menu": [
+    "Get data",
+    "Eventstream"
+   ],
+   "order": 3,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/fabric/fundamentals/create-items-in-workspaces",
+    "checked": "2026-12-27",
+    "confidence": "inferred"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0011"
+   }
+  },
+  {
+   "id": "fabric.new_item.mirrored_database",
+   "platform": "fabric",
+   "surface": "new_item",
+   "menu": [
+    "Get data",
+    "Mirrored database"
+   ],
+   "order": 4,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/fabric/fundamentals/create-items-in-workspaces",
+    "checked": "2026-12-27",
+    "confidence": "inferred"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0012"
+   }
+  },
+  {
+   "id": "fabric.new_item.pipeline",
+   "platform": "fabric",
+   "surface": "new_item",
+   "menu": [
+    "Get data",
+    "Pipeline"
+   ],
+   "order": 5,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/fabric/fundamentals/create-items-in-workspaces",
+    "checked": "2026-12-27",
+    "confidence": "inferred"
+   },
+   "kf": {
+    "state": "native_partial",
+    "feature": [
+     "FEAT-ORC-07"
+    ],
+    "limits": "Opens a pipeline that exists in Fabric. It can't create a new one."
+   }
+  },
+  {
+   "id": "fabric.new_item.eventhouse",
+   "platform": "fabric",
+   "surface": "new_item",
+   "menu": [
+    "Store data",
+    "Eventhouse"
+   ],
+   "order": 1,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/fabric/fundamentals/create-items-in-workspaces",
+    "checked": "2026-12-27",
+    "confidence": "inferred"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0014"
+   }
+  },
+  {
+   "id": "fabric.new_item.lakehouse",
+   "platform": "fabric",
+   "surface": "new_item",
+   "menu": [
+    "Store data",
+    "Lakehouse"
+   ],
+   "order": 2,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/fabric/fundamentals/create-items-in-workspaces",
+    "checked": "2026-12-27",
+    "confidence": "inferred"
+   },
+   "kf": {
+    "state": "cloud",
+    "feature": [
+     "FEAT-FAB-03"
+    ],
+    "connection": "fabric"
+   }
+  },
+  {
+   "id": "fabric.new_item.sql_database",
+   "platform": "fabric",
+   "surface": "new_item",
+   "menu": [
+    "Store data",
+    "SQL database"
+   ],
+   "order": 3,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/fabric/fundamentals/create-items-in-workspaces",
+    "checked": "2026-12-27",
+    "confidence": "inferred"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0015"
+   }
+  },
+  {
+   "id": "fabric.new_item.warehouse",
+   "platform": "fabric",
+   "surface": "new_item",
+   "menu": [
+    "Store data",
+    "Warehouse"
+   ],
+   "order": 4,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/fabric/fundamentals/create-items-in-workspaces",
+    "checked": "2026-12-27",
+    "confidence": "inferred"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0013"
+   }
+  },
+  {
+   "id": "fabric.new_item.environment",
+   "platform": "fabric",
+   "surface": "new_item",
+   "menu": [
+    "Prepare data",
+    "Environment"
+   ],
+   "order": 1,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/fabric/fundamentals/create-items-in-workspaces",
+    "checked": "2026-12-27",
+    "confidence": "inferred"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0018"
+   }
+  },
+  {
+   "id": "fabric.new_item.notebook",
+   "platform": "fabric",
+   "surface": "new_item",
+   "menu": [
+    "Prepare data",
+    "Notebook"
+   ],
+   "order": 2,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/fabric/fundamentals/create-items-in-workspaces",
+    "checked": "2026-12-27",
+    "confidence": "inferred"
+   },
+   "kf": {
+    "state": "unverified",
+    "feature": [
+     "FEAT-NB-01"
+    ],
+    "verify": "Creates a notebook on this PC; Fabric's create dialog not compared"
+   }
+  },
+  {
+   "id": "fabric.new_item.spark_job_definition",
+   "platform": "fabric",
+   "surface": "new_item",
+   "menu": [
+    "Prepare data",
+    "Spark job definition"
+   ],
+   "order": 3,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/fabric/fundamentals/create-items-in-workspaces",
+    "checked": "2026-12-27",
+    "confidence": "inferred"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0016"
+   }
+  },
+  {
+   "id": "fabric.new_item.experiment",
+   "platform": "fabric",
+   "surface": "new_item",
+   "menu": [
+    "Analyze and train data",
+    "Experiment"
+   ],
+   "order": 1,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/fabric/fundamentals/create-items-in-workspaces",
+    "checked": "2026-12-27",
+    "confidence": "inferred"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0017"
+   }
+  },
+  {
+   "id": "fabric.new_item.kql_queryset",
+   "platform": "fabric",
+   "surface": "new_item",
+   "menu": [
+    "Analyze and train data",
+    "KQL queryset"
+   ],
+   "order": 2,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/fabric/fundamentals/create-items-in-workspaces",
+    "checked": "2026-12-27",
+    "confidence": "inferred"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0019"
+   }
+  },
+  {
+   "id": "fabric.new_item.ml_model",
+   "platform": "fabric",
+   "surface": "new_item",
+   "menu": [
+    "Analyze and train data",
+    "ML model"
+   ],
+   "order": 3,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/fabric/fundamentals/create-items-in-workspaces",
+    "checked": "2026-12-27",
+    "confidence": "inferred"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0017"
+   }
+  },
+  {
+   "id": "fabric.new_item.activator",
+   "platform": "fabric",
+   "surface": "new_item",
+   "menu": [
+    "Track data",
+    "Activator"
+   ],
+   "order": 1,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/fabric/fundamentals/create-items-in-workspaces",
+    "checked": "2026-12-27",
+    "confidence": "inferred"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0020"
+   }
+  },
+  {
+   "id": "fabric.new_item.real_time_dashboard",
+   "platform": "fabric",
+   "surface": "new_item",
+   "menu": [
+    "Track data",
+    "Real-Time Dashboard"
+   ],
+   "order": 2,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/fabric/fundamentals/create-items-in-workspaces",
+    "checked": "2026-12-27",
+    "confidence": "inferred"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0021"
+   }
+  },
+  {
+   "id": "fabric.new_item.paginated_report",
+   "platform": "fabric",
+   "surface": "new_item",
+   "menu": [
+    "Visualize data",
+    "Paginated report"
+   ],
+   "order": 1,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/fabric/fundamentals/create-items-in-workspaces",
+    "checked": "2026-12-27",
+    "confidence": "inferred"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0022"
+   }
+  },
+  {
+   "id": "fabric.new_item.report",
+   "platform": "fabric",
+   "surface": "new_item",
+   "menu": [
+    "Visualize data",
+    "Report"
+   ],
+   "order": 2,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/fabric/fundamentals/create-items-in-workspaces",
+    "checked": "2026-12-27",
+    "confidence": "inferred"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0022"
+   }
+  },
+  {
+   "id": "fabric.new_item.semantic_model",
+   "platform": "fabric",
+   "surface": "new_item",
+   "menu": [
+    "Visualize data",
+    "Semantic model"
+   ],
+   "order": 3,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/fabric/fundamentals/create-items-in-workspaces",
+    "checked": "2026-12-27",
+    "confidence": "inferred"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0023"
+   }
+  },
+  {
+   "id": "fabric.new_item.user_data_functions",
+   "platform": "fabric",
+   "surface": "new_item",
+   "menu": [
+    "Develop data",
+    "User data functions"
+   ],
+   "order": 1,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/fabric/fundamentals/create-items-in-workspaces",
+    "checked": "2026-12-27",
+    "confidence": "inferred"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0025"
+   }
+  },
+  {
+   "id": "fabric.new_item.variable_library",
+   "platform": "fabric",
+   "surface": "new_item",
+   "menu": [
+    "Develop data",
+    "Variable library"
+   ],
+   "order": 2,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/fabric/fundamentals/create-items-in-workspaces",
+    "checked": "2026-12-27",
+    "confidence": "inferred"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0026"
+   }
+  },
+  {
+   "id": "fabric.new_item.notebook_from_template",
+   "platform": "fabric",
+   "surface": "new_item",
+   "menu": [
+    "Prepare data",
+    "Notebook from a template"
+   ],
+   "order": 10,
+   "native": null,
+   "kf": {
+    "state": "exclusive",
+    "feature": [
+     "FEAT-NB-10"
+    ],
+    "value": "Starts a notebook from a checked template with its tests and proof contract"
+   }
+  },
+  {
+   "id": "fabric.notebook.run_all",
+   "platform": "fabric",
+   "surface": "notebook",
+   "menu": [
+    "Run",
+    "Run all"
+   ],
+   "order": 1,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/fabric/data-engineering/author-execute-notebook",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "unverified",
+    "action": "notebook.run_all",
+    "feature": [
+     "FEAT-NB-02"
+    ],
+    "verify": "Runs on this PC; Fabric runs on a Spark session"
+   }
+  },
+  {
+   "id": "fabric.notebook.run_cells_above",
+   "platform": "fabric",
+   "surface": "notebook",
+   "menu": [
+    "Run",
+    "Run all",
+    "Run cells above"
+   ],
+   "order": 1,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/fabric/data-engineering/author-execute-notebook",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "unverified",
+    "feature": [
+     "FEAT-NB-02"
+    ],
+    "label": "Run all above",
+    "verify": "Order and errors matched with Fabric's not checked"
+   }
+  },
+  {
+   "id": "fabric.notebook.run_cells_below",
+   "platform": "fabric",
+   "surface": "notebook",
+   "menu": [
+    "Run",
+    "Run all",
+    "Run cells below"
+   ],
+   "order": 2,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/fabric/data-engineering/author-execute-notebook",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "unverified",
+    "feature": [
+     "FEAT-NB-02"
+    ],
+    "label": "Run cell and below",
+    "verify": "Order and errors matched with Fabric's not checked"
+   }
+  },
+  {
+   "id": "fabric.notebook.cancel_all",
+   "platform": "fabric",
+   "surface": "notebook",
+   "menu": [
+    "Run",
+    "Cancel all"
+   ],
+   "order": 2,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/fabric/data-engineering/author-execute-notebook",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_partial",
+    "feature": [
+     "FEAT-NB-02"
+    ],
+    "label": "Cancel",
+    "limits": "Stops the running cell. Cells waiting in the queue aren't listed."
+   }
+  },
+  {
+   "id": "fabric.notebook.stop_session",
+   "platform": "fabric",
+   "surface": "notebook",
+   "menu": [
+    "Run",
+    "Stop session"
+   ],
+   "order": 3,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/fabric/data-engineering/author-execute-notebook",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_partial",
+    "feature": [
+     "FEAT-NB-22"
+    ],
+    "label": "Restart kernel",
+    "limits": "Restarts this PC's kernel. There is no Spark session to stop."
+   }
+  },
+  {
+   "id": "fabric.notebook.run_cell",
+   "platform": "fabric",
+   "surface": "notebook",
+   "menu": [
+    "Cell",
+    "Run cell"
+   ],
+   "order": 1,
+   "shortcut": "Ctrl+Enter",
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/fabric/data-engineering/author-execute-notebook",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "unverified",
+    "action": "notebook.run_cell",
+    "feature": [
+     "FEAT-NB-02"
+    ],
+    "verify": "Shortcut and output placement not compared"
+   }
+  },
+  {
+   "id": "fabric.notebook.run_selected_code",
+   "platform": "fabric",
+   "surface": "notebook",
+   "menu": [
+    "Cell",
+    "Run cell",
+    "Run selected code"
+   ],
+   "order": 1,
+   "shortcut": "Ctrl+Shift+Enter",
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/fabric/data-engineering/author-execute-notebook",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "unverified",
+    "feature": [
+     "FEAT-NB-02"
+    ],
+    "verify": "Partial-cell run exists; not compared"
+   }
+  },
+  {
+   "id": "fabric.notebook.variables",
+   "platform": "fabric",
+   "surface": "notebook",
+   "menu": [
+    "View",
+    "Variables"
+   ],
+   "order": 1,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/fabric/data-engineering/author-execute-notebook",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "unverified",
+    "feature": [
+     "FEAT-NB-08"
+    ],
+    "verify": "Columns (name, type, length, value) not compared"
+   }
+  },
+  {
+   "id": "fabric.notebook.key_bindings",
+   "platform": "fabric",
+   "surface": "notebook",
+   "menu": [
+    "View",
+    "Key bindings"
+   ],
+   "order": 2,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/fabric/data-engineering/author-execute-notebook",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "unverified",
+    "label": "Keyboard shortcuts",
+    "verify": "Fabric's command and edit mode keys not all checked",
+    "where": "Keyboard shortcuts dialog (?)"
+   }
+  },
+  {
+   "id": "fabric.notebook.mode_switcher",
+   "platform": "fabric",
+   "surface": "notebook",
+   "menu": [
+    "Mode",
+    "Develop, Run only, Edit, View"
+   ],
+   "order": 1,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/fabric/data-engineering/how-to-use-notebook",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0030"
+   }
+  },
+  {
+   "id": "fabric.notebook.version_history",
+   "platform": "fabric",
+   "surface": "notebook",
+   "menu": [
+    "Version history"
+   ],
+   "order": 1,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/fabric/data-engineering/how-to-use-notebook",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "unverified",
+    "feature": [
+     "FEAT-NB-14"
+    ],
+    "label": "Versions",
+    "verify": "Checkpoint restore and save as copy not compared"
+   }
+  },
+  {
+   "id": "fabric.notebook.validate",
+   "platform": "fabric",
+   "surface": "notebook",
+   "menu": [
+    "Run",
+    "Validate"
+   ],
+   "order": 10,
+   "native": null,
+   "kf": {
+    "state": "exclusive",
+    "action": "notebook.validate",
+    "feature": [
+     "FEAT-NB-24"
+    ],
+    "value": "Finds problems before anything runs"
+   }
+  },
+  {
+   "id": "fabric.notebook.prove",
+   "platform": "fabric",
+   "surface": "notebook",
+   "menu": [
+    "Run",
+    "Prove"
+   ],
+   "order": 11,
+   "native": null,
+   "kf": {
+    "state": "exclusive",
+    "feature": [
+     "FEAT-PRV-01"
+    ],
+    "value": "Checks a notebook's outputs against rules and keeps a receipt"
+   }
+  },
+  {
+   "id": "fabric.notebook.run_in_fabric",
+   "platform": "fabric",
+   "surface": "notebook",
+   "menu": [
+    "Run",
+    "Run in Fabric"
+   ],
+   "order": 12,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/fabric/data-engineering/author-execute-notebook",
+    "checked": "2026-12-27",
+    "confidence": "inferred"
+   },
+   "kf": {
+    "state": "cloud",
+    "action": "notebook.run_in_fabric",
+    "feature": [
+     "FEAT-FAB-07"
+    ],
+    "connection": "fabric"
+   }
+  },
+  {
+   "id": "fabric.notebook.publish",
+   "platform": "fabric",
+   "surface": "notebook",
+   "menu": [
+    "Home",
+    "Publish to OneLake"
+   ],
+   "order": 10,
+   "native": null,
+   "kf": {
+    "state": "cloud",
+    "action": "notebook.publish",
+    "feature": [
+     "FEAT-FAB-06"
+    ],
+    "connection": "fabric"
+   }
+  },
+  {
+   "id": "databricks.navigation.workspace",
+   "platform": "databricks",
+   "surface": "navigation",
+   "menu": [
+    "Workspace"
+   ],
+   "order": 1,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/workspace/navigate-workspace",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_partial",
+    "page": "workspaces",
+    "label": "Workspace",
+    "limits": "Opens KratosForge's Workspaces page. The Databricks workspace browser isn't there."
+   }
+  },
+  {
+   "id": "databricks.navigation.recents",
+   "platform": "databricks",
+   "surface": "navigation",
+   "menu": [
+    "Recents"
+   ],
+   "order": 2,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/workspace/navigate-workspace",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "unverified",
+    "page": "home",
+    "verify": "Home is relabeled Recents; it isn't a recents list"
+   }
+  },
+  {
+   "id": "databricks.navigation.catalog",
+   "platform": "databricks",
+   "surface": "navigation",
+   "menu": [
+    "Catalog"
+   ],
+   "order": 3,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/workspace/navigate-workspace",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_partial",
+    "page": "onelake",
+    "feature": [
+     "FEAT-ONE-01"
+    ],
+    "limits": "Unity Catalog names are browsed in Preview. Catalog Explorer's tabs aren't there."
+   }
+  },
+  {
+   "id": "databricks.navigation.jobs_pipelines",
+   "platform": "databricks",
+   "surface": "navigation",
+   "menu": [
+    "Jobs & Pipelines"
+   ],
+   "order": 4,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/workspace/navigate-workspace",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_partial",
+    "page": "monitor",
+    "label": "Jobs and pipelines",
+    "limits": "Job runs and pipeline updates are read in Monitor > Databricks (Preview)."
+   }
+  },
+  {
+   "id": "databricks.navigation.compute",
+   "platform": "databricks",
+   "surface": "navigation",
+   "menu": [
+    "Compute"
+   ],
+   "order": 5,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/workspace/navigate-workspace",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_partial",
+    "where": "Workspaces > Compute",
+    "limits": "Read only, and under Workspaces instead of the sidebar."
+   }
+  },
+  {
+   "id": "databricks.navigation.discover",
+   "platform": "databricks",
+   "surface": "navigation",
+   "menu": [
+    "Discover"
+   ],
+   "order": 6,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/workspace/navigate-workspace",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0040"
+   }
+  },
+  {
+   "id": "databricks.navigation.marketplace",
+   "platform": "databricks",
+   "surface": "navigation",
+   "menu": [
+    "Marketplace"
+   ],
+   "order": 7,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/workspace/navigate-workspace",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0041"
+   }
+  },
+  {
+   "id": "databricks.navigation.dashboards",
+   "platform": "databricks",
+   "surface": "navigation",
+   "menu": [
+    "Analytics",
+    "Dashboards"
+   ],
+   "order": 1,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/workspace/navigate-workspace",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0043"
+   }
+  },
+  {
+   "id": "databricks.navigation.genie_agents",
+   "platform": "databricks",
+   "surface": "navigation",
+   "menu": [
+    "Analytics",
+    "Genie Agents"
+   ],
+   "order": 2,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/workspace/navigate-workspace",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0044"
+   }
+  },
+  {
+   "id": "databricks.navigation.alerts",
+   "platform": "databricks",
+   "surface": "navigation",
+   "menu": [
+    "Analytics",
+    "Alerts"
+   ],
+   "order": 3,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/workspace/navigate-workspace",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0045"
+   }
+  },
+  {
+   "id": "databricks.navigation.visual_data_prep",
+   "platform": "databricks",
+   "surface": "navigation",
+   "menu": [
+    "Analytics",
+    "Visual Data Prep"
+   ],
+   "order": 4,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/workspace/navigate-workspace",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0047"
+   }
+  },
+  {
+   "id": "databricks.navigation.sql_editor",
+   "platform": "databricks",
+   "surface": "navigation",
+   "menu": [
+    "Lakehouse",
+    "SQL Editor"
+   ],
+   "order": 1,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/workspace/navigate-workspace",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "unverified",
+    "feature": [
+     "FEAT-SQL-01"
+    ],
+    "where": "SQL page, Runs on a Databricks SQL warehouse (Preview)",
+    "verify": "Reads only; live run not recorded"
+   }
+  },
+  {
+   "id": "databricks.navigation.queries",
+   "platform": "databricks",
+   "surface": "navigation",
+   "menu": [
+    "Lakehouse",
+    "Queries"
+   ],
+   "order": 2,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/workspace/navigate-workspace",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_partial",
+    "feature": [
+     "FEAT-SQL-01"
+    ],
+    "limits": "Saved queries are kept on this PC per connection."
+   }
+  },
+  {
+   "id": "databricks.navigation.query_history",
+   "platform": "databricks",
+   "surface": "navigation",
+   "menu": [
+    "Lakehouse",
+    "Query History"
+   ],
+   "order": 3,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/workspace/navigate-workspace",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "unverified",
+    "feature": [
+     "FEAT-SQL-01"
+    ],
+    "verify": "History is this PC's; the warehouse's own history isn't read"
+   }
+  },
+  {
+   "id": "databricks.navigation.sql_warehouses",
+   "platform": "databricks",
+   "surface": "navigation",
+   "menu": [
+    "Lakehouse",
+    "SQL Warehouses"
+   ],
+   "order": 4,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/workspace/navigate-workspace",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0042"
+   }
+  },
+  {
+   "id": "databricks.navigation.runs",
+   "platform": "databricks",
+   "surface": "navigation",
+   "menu": [
+    "Data Engineering",
+    "Runs"
+   ],
+   "order": 1,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/workspace/navigate-workspace",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "unverified",
+    "page": "monitor",
+    "verify": "Monitor > Databricks reads job runs (Preview)"
+   }
+  },
+  {
+   "id": "databricks.navigation.data_ingestion",
+   "platform": "databricks",
+   "surface": "navigation",
+   "menu": [
+    "Data Engineering",
+    "Data Ingestion"
+   ],
+   "order": 2,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/workspace/navigate-workspace",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0046"
+   }
+  },
+  {
+   "id": "databricks.navigation.playground",
+   "platform": "databricks",
+   "surface": "navigation",
+   "menu": [
+    "AI/ML",
+    "Playground"
+   ],
+   "order": 1,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/workspace/navigate-workspace",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0050"
+   }
+  },
+  {
+   "id": "databricks.navigation.agents",
+   "platform": "databricks",
+   "surface": "navigation",
+   "menu": [
+    "AI/ML",
+    "Agents"
+   ],
+   "order": 2,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/workspace/navigate-workspace",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0050"
+   }
+  },
+  {
+   "id": "databricks.navigation.ai_gateway",
+   "platform": "databricks",
+   "surface": "navigation",
+   "menu": [
+    "AI/ML",
+    "AI Gateway"
+   ],
+   "order": 3,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/workspace/navigate-workspace",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0050"
+   }
+  },
+  {
+   "id": "databricks.navigation.experiments",
+   "platform": "databricks",
+   "surface": "navigation",
+   "menu": [
+    "AI/ML",
+    "Experiments"
+   ],
+   "order": 4,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/workspace/navigate-workspace",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0050"
+   }
+  },
+  {
+   "id": "databricks.navigation.features",
+   "platform": "databricks",
+   "surface": "navigation",
+   "menu": [
+    "AI/ML",
+    "Features"
+   ],
+   "order": 5,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/workspace/navigate-workspace",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0050"
+   }
+  },
+  {
+   "id": "databricks.navigation.models",
+   "platform": "databricks",
+   "surface": "navigation",
+   "menu": [
+    "AI/ML",
+    "Models"
+   ],
+   "order": 6,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/workspace/navigate-workspace",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0050"
+   }
+  },
+  {
+   "id": "databricks.navigation.serving",
+   "platform": "databricks",
+   "surface": "navigation",
+   "menu": [
+    "AI/ML",
+    "Serving"
+   ],
+   "order": 7,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/workspace/navigate-workspace",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0050"
+   }
+  },
+  {
+   "id": "databricks.new_item.notebook",
+   "platform": "databricks",
+   "surface": "new_item",
+   "menu": [
+    "Notebook"
+   ],
+   "order": 1,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/workspace/navigate-workspace",
+    "checked": "2026-12-27",
+    "confidence": "inferred"
+   },
+   "kf": {
+    "state": "unverified",
+    "feature": [
+     "FEAT-NB-26"
+    ],
+    "verify": "Creates a notebook on this PC"
+   }
+  },
+  {
+   "id": "databricks.new_item.query",
+   "platform": "databricks",
+   "surface": "new_item",
+   "menu": [
+    "Query"
+   ],
+   "order": 2,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/workspace/navigate-workspace",
+    "checked": "2026-12-27",
+    "confidence": "inferred"
+   },
+   "kf": {
+    "state": "unverified",
+    "feature": [
+     "FEAT-SQL-01"
+    ],
+    "verify": "New SQL query is a draft (Create > SQL query)"
+   }
+  },
+  {
+   "id": "databricks.new_item.dashboard",
+   "platform": "databricks",
+   "surface": "new_item",
+   "menu": [
+    "Dashboard"
+   ],
+   "order": 3,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/workspace/navigate-workspace",
+    "checked": "2026-12-27",
+    "confidence": "inferred"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0043"
+   }
+  },
+  {
+   "id": "databricks.new_item.alert",
+   "platform": "databricks",
+   "surface": "new_item",
+   "menu": [
+    "Alert"
+   ],
+   "order": 4,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/workspace/navigate-workspace",
+    "checked": "2026-12-27",
+    "confidence": "inferred"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0045"
+   }
+  },
+  {
+   "id": "databricks.new_item.job",
+   "platform": "databricks",
+   "surface": "new_item",
+   "menu": [
+    "Job"
+   ],
+   "order": 5,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/workspace/navigate-workspace",
+    "checked": "2026-12-27",
+    "confidence": "inferred"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0054"
+   }
+  },
+  {
+   "id": "databricks.new_item.etl_pipeline",
+   "platform": "databricks",
+   "surface": "new_item",
+   "menu": [
+    "ETL pipeline"
+   ],
+   "order": 6,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/workspace/navigate-workspace",
+    "checked": "2026-12-27",
+    "confidence": "inferred"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0051"
+   }
+  },
+  {
+   "id": "databricks.new_item.git_folder",
+   "platform": "databricks",
+   "surface": "new_item",
+   "menu": [
+    "Git folder"
+   ],
+   "order": 7,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/workspace/navigate-workspace",
+    "checked": "2026-12-27",
+    "confidence": "inferred"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0053"
+   }
+  },
+  {
+   "id": "databricks.new_item.cluster",
+   "platform": "databricks",
+   "surface": "new_item",
+   "menu": [
+    "Cluster"
+   ],
+   "order": 8,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/workspace/navigate-workspace",
+    "checked": "2026-12-27",
+    "confidence": "inferred"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0052"
+   }
+  },
+  {
+   "id": "databricks.new_item.sql_warehouse",
+   "platform": "databricks",
+   "surface": "new_item",
+   "menu": [
+    "SQL warehouse"
+   ],
+   "order": 9,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/workspace/navigate-workspace",
+    "checked": "2026-12-27",
+    "confidence": "inferred"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0042"
+   }
+  },
+  {
+   "id": "databricks.new_item.add_or_upload_data",
+   "platform": "databricks",
+   "surface": "new_item",
+   "menu": [
+    "Add or upload data"
+   ],
+   "order": 10,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/workspace/navigate-workspace",
+    "checked": "2026-12-27",
+    "confidence": "inferred"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0046"
+   }
+  },
+  {
+   "id": "databricks.new_item.experiment",
+   "platform": "databricks",
+   "surface": "new_item",
+   "menu": [
+    "Experiment"
+   ],
+   "order": 11,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/workspace/navigate-workspace",
+    "checked": "2026-12-27",
+    "confidence": "inferred"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0050"
+   }
+  },
+  {
+   "id": "databricks.new_item.model",
+   "platform": "databricks",
+   "surface": "new_item",
+   "menu": [
+    "Model"
+   ],
+   "order": 12,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/workspace/navigate-workspace",
+    "checked": "2026-12-27",
+    "confidence": "inferred"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0050"
+   }
+  },
+  {
+   "id": "databricks.new_item.notebook_from_template",
+   "platform": "databricks",
+   "surface": "new_item",
+   "menu": [
+    "Notebook from a template"
+   ],
+   "order": 20,
+   "native": null,
+   "kf": {
+    "state": "exclusive",
+    "feature": [
+     "FEAT-NB-10"
+    ],
+    "value": "Starts a notebook from a checked template"
+   }
+  },
+  {
+   "id": "databricks.notebook.run_all",
+   "platform": "databricks",
+   "surface": "notebook",
+   "menu": [
+    "Run all"
+   ],
+   "order": 1,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/notebooks/run-notebook",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "unverified",
+    "action": "notebook.run_all",
+    "feature": [
+     "FEAT-NB-26"
+    ],
+    "verify": "Runs on this PC; Databricks runs on attached compute"
+   }
+  },
+  {
+   "id": "databricks.notebook.run_all_above",
+   "platform": "databricks",
+   "surface": "notebook",
+   "menu": [
+    "Cell",
+    "Run all above"
+   ],
+   "order": 1,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/notebooks/run-notebook",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "unverified",
+    "feature": [
+     "FEAT-NB-26"
+    ],
+    "verify": "Batch vs per-cell error behaviour (DBR 14+) not matched"
+   }
+  },
+  {
+   "id": "databricks.notebook.run_all_below",
+   "platform": "databricks",
+   "surface": "notebook",
+   "menu": [
+    "Cell",
+    "Run all below"
+   ],
+   "order": 2,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/notebooks/run-notebook",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "unverified",
+    "feature": [
+     "FEAT-NB-26"
+    ],
+    "label": "Run cell and below",
+    "verify": "Includes the current cell, as Databricks does; error behaviour not matched"
+   }
+  },
+  {
+   "id": "databricks.notebook.run_cell",
+   "platform": "databricks",
+   "surface": "notebook",
+   "menu": [
+    "Cell",
+    "Run cell"
+   ],
+   "order": 0,
+   "shortcut": "Shift+Enter",
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/notebooks/run-notebook",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "unverified",
+    "action": "notebook.run_cell",
+    "feature": [
+     "FEAT-NB-26"
+    ],
+    "verify": "Not compared"
+   }
+  },
+  {
+   "id": "databricks.notebook.interrupt",
+   "platform": "databricks",
+   "surface": "notebook",
+   "menu": [
+    "Run",
+    "Interrupt execution"
+   ],
+   "order": 1,
+   "shortcut": "I I",
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/notebooks/run-notebook",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_partial",
+    "feature": [
+     "FEAT-NB-26"
+    ],
+    "label": "Cancel",
+    "limits": "Stops the running cell. The I I shortcut isn't there."
+   }
+  },
+  {
+   "id": "databricks.notebook.clear_state_run_all",
+   "platform": "databricks",
+   "surface": "notebook",
+   "menu": [
+    "Run",
+    "Clear state and run all"
+   ],
+   "order": 2,
+   "native": {
+    "status": "ga",
+    "doc": "https://learn.microsoft.com/azure/databricks/notebooks/run-notebook",
+    "checked": "2026-12-27",
+    "confidence": "inferred"
+   },
+   "kf": {
+    "state": "unverified",
+    "action": "notebook.restart_run_all",
+    "feature": [
+     "FEAT-NB-26"
+    ],
+    "verify": "Native menu item name not confirmed in current docs"
+   }
+  },
+  {
+   "id": "databricks.notebook.validate",
+   "platform": "databricks",
+   "surface": "notebook",
+   "menu": [
+    "Validate"
+   ],
+   "order": 10,
+   "native": null,
+   "kf": {
+    "state": "exclusive",
+    "action": "notebook.validate",
+    "feature": [
+     "FEAT-NB-24"
+    ],
+    "value": "Finds problems before anything runs"
+   }
+  },
+  {
+   "id": "snowflake.navigation.projects",
+   "platform": "snowflake",
+   "surface": "navigation",
+   "menu": [
+    "Work with data",
+    "Projects"
+   ],
+   "order": 1,
+   "native": {
+    "status": "ga",
+    "doc": "https://docs.snowflake.com/en/user-guide/snowsight-navigation",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_partial",
+    "page": "home",
+    "label": "Worksheets",
+    "limits": "Labeled Worksheets. Snowsight now calls it Projects > Workspaces."
+   }
+  },
+  {
+   "id": "snowflake.navigation.ingestion",
+   "platform": "snowflake",
+   "surface": "navigation",
+   "menu": [
+    "Work with data",
+    "Ingestion"
+   ],
+   "order": 2,
+   "native": {
+    "status": "ga",
+    "doc": "https://docs.snowflake.com/en/user-guide/snowsight-navigation",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_partial",
+    "page": "create",
+    "label": "Load and create",
+    "limits": "Opens Create. Add data, Openflow and Copy history aren't there."
+   }
+  },
+  {
+   "id": "snowflake.navigation.transformation",
+   "platform": "snowflake",
+   "surface": "navigation",
+   "menu": [
+    "Work with data",
+    "Transformation"
+   ],
+   "order": 3,
+   "native": {
+    "status": "ga",
+    "doc": "https://docs.snowflake.com/en/user-guide/snowsight-navigation",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0060"
+   }
+  },
+  {
+   "id": "snowflake.navigation.ai_ml",
+   "platform": "snowflake",
+   "surface": "navigation",
+   "menu": [
+    "Work with data",
+    "AI & ML"
+   ],
+   "order": 4,
+   "native": {
+    "status": "ga",
+    "doc": "https://docs.snowflake.com/en/user-guide/snowsight-navigation",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0061"
+   }
+  },
+  {
+   "id": "snowflake.navigation.monitoring",
+   "platform": "snowflake",
+   "surface": "navigation",
+   "menu": [
+    "Work with data",
+    "Monitoring"
+   ],
+   "order": 5,
+   "native": {
+    "status": "ga",
+    "doc": "https://docs.snowflake.com/en/user-guide/snowsight-navigation",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "unverified",
+    "page": "monitor",
+    "verify": "Monitor > Snowflake reads your own recent queries (Preview)"
+   }
+  },
+  {
+   "id": "snowflake.navigation.marketplace",
+   "platform": "snowflake",
+   "surface": "navigation",
+   "menu": [
+    "Work with data",
+    "Marketplace"
+   ],
+   "order": 6,
+   "native": {
+    "status": "ga",
+    "doc": "https://docs.snowflake.com/en/user-guide/snowsight-navigation",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0041"
+   }
+  },
+  {
+   "id": "snowflake.navigation.catalog",
+   "platform": "snowflake",
+   "surface": "navigation",
+   "menu": [
+    "Horizon Catalog",
+    "Catalog"
+   ],
+   "order": 1,
+   "native": {
+    "status": "ga",
+    "doc": "https://docs.snowflake.com/en/user-guide/snowsight-navigation",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_partial",
+    "page": "onelake",
+    "label": "Data",
+    "limits": "Labeled Data. Snowsight now calls it Catalog."
+   }
+  },
+  {
+   "id": "snowflake.navigation.data_sharing",
+   "platform": "snowflake",
+   "surface": "navigation",
+   "menu": [
+    "Horizon Catalog",
+    "Data sharing"
+   ],
+   "order": 2,
+   "native": {
+    "status": "ga",
+    "doc": "https://docs.snowflake.com/en/user-guide/snowsight-navigation",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0062"
+   }
+  },
+  {
+   "id": "snowflake.navigation.governance_security",
+   "platform": "snowflake",
+   "surface": "navigation",
+   "menu": [
+    "Horizon Catalog",
+    "Governance & security"
+   ],
+   "order": 3,
+   "native": {
+    "status": "ga",
+    "doc": "https://docs.snowflake.com/en/user-guide/snowsight-navigation",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0063"
+   }
+  },
+  {
+   "id": "snowflake.navigation.compute",
+   "platform": "snowflake",
+   "surface": "navigation",
+   "menu": [
+    "Manage",
+    "Compute"
+   ],
+   "order": 1,
+   "native": {
+    "status": "ga",
+    "doc": "https://docs.snowflake.com/en/user-guide/snowsight-navigation",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0064"
+   }
+  },
+  {
+   "id": "snowflake.navigation.admin",
+   "platform": "snowflake",
+   "surface": "navigation",
+   "menu": [
+    "Manage",
+    "Admin"
+   ],
+   "order": 2,
+   "native": {
+    "status": "ga",
+    "doc": "https://docs.snowflake.com/en/user-guide/snowsight-navigation",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0065"
+   }
+  },
+  {
+   "id": "snowflake.new_item.sql_file",
+   "platform": "snowflake",
+   "surface": "new_item",
+   "menu": [
+    "Add New",
+    "SQL File"
+   ],
+   "order": 1,
+   "native": {
+    "status": "ga",
+    "doc": "https://docs.snowflake.com/en/user-guide/ui-snowsight/workspaces-working",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "unverified",
+    "feature": [
+     "FEAT-SQL-01"
+    ],
+    "verify": "SQL page on a Snowflake warehouse (Preview), reads only"
+   }
+  },
+  {
+   "id": "snowflake.new_item.file",
+   "platform": "snowflake",
+   "surface": "new_item",
+   "menu": [
+    "Add New",
+    "File"
+   ],
+   "order": 2,
+   "native": {
+    "status": "ga",
+    "doc": "https://docs.snowflake.com/en/user-guide/ui-snowsight/workspaces-working",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0066"
+   }
+  },
+  {
+   "id": "snowflake.new_item.folder",
+   "platform": "snowflake",
+   "surface": "new_item",
+   "menu": [
+    "Add New",
+    "Folder"
+   ],
+   "order": 3,
+   "native": {
+    "status": "ga",
+    "doc": "https://docs.snowflake.com/en/user-guide/ui-snowsight/workspaces-working",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0066"
+   }
+  },
+  {
+   "id": "snowflake.new_item.upload_files",
+   "platform": "snowflake",
+   "surface": "new_item",
+   "menu": [
+    "Add New",
+    "Upload Files"
+   ],
+   "order": 4,
+   "native": {
+    "status": "ga",
+    "doc": "https://docs.snowflake.com/en/user-guide/ui-snowsight/workspaces-working",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0066"
+   }
+  },
+  {
+   "id": "snowflake.new_item.upload_folder",
+   "platform": "snowflake",
+   "surface": "new_item",
+   "menu": [
+    "Add New",
+    "Upload Folder"
+   ],
+   "order": 5,
+   "native": {
+    "status": "ga",
+    "doc": "https://docs.snowflake.com/en/user-guide/ui-snowsight/workspaces-working",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0066"
+   }
+  },
+  {
+   "id": "snowflake.sql_editor.run_selected",
+   "platform": "snowflake",
+   "surface": "sql_editor",
+   "menu": [
+    "Run selected"
+   ],
+   "order": 1,
+   "shortcut": "Ctrl+Enter",
+   "native": {
+    "status": "ga",
+    "doc": "https://docs.snowflake.com/en/user-guide/ui-snowsight/workspaces-working",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "unverified",
+    "feature": [
+     "FEAT-SQL-01"
+    ],
+    "verify": "Ctrl+Enter runs the selection or the whole query here"
+   }
+  },
+  {
+   "id": "snowflake.sql_editor.run_all",
+   "platform": "snowflake",
+   "surface": "sql_editor",
+   "menu": [
+    "Run all"
+   ],
+   "order": 2,
+   "shortcut": "Ctrl+Shift+Enter",
+   "native": {
+    "status": "ga",
+    "doc": "https://docs.snowflake.com/en/user-guide/ui-snowsight/workspaces-working",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_partial",
+    "feature": [
+     "FEAT-SQL-01"
+    ],
+    "limits": "Ctrl+Shift+Enter runs only the current statement in KratosForge, not all."
+   }
+  },
+  {
+   "id": "snowflake.sql_editor.format_sql",
+   "platform": "snowflake",
+   "surface": "sql_editor",
+   "menu": [
+    "More options",
+    "Format SQL"
+   ],
+   "order": 1,
+   "shortcut": "Ctrl+Alt+O",
+   "native": {
+    "status": "ga",
+    "doc": "https://docs.snowflake.com/en/user-guide/ui-snowsight/workspaces-working",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_partial",
+    "feature": [
+     "FEAT-SQL-01"
+    ],
+    "limits": "Format SQL is Shift+Alt+F in KratosForge."
+   }
+  },
+  {
+   "id": "snowflake.sql_editor.query_history",
+   "platform": "snowflake",
+   "surface": "sql_editor",
+   "menu": [
+    "Query history"
+   ],
+   "order": 3,
+   "shortcut": "Ctrl+Shift+H",
+   "native": {
+    "status": "ga",
+    "doc": "https://docs.snowflake.com/en/user-guide/ui-snowsight/workspaces-working",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_partial",
+    "feature": [
+     "FEAT-SQL-01"
+    ],
+    "limits": "History is this PC's, without the shortcut."
+   }
+  },
+  {
+   "id": "snowflake.sql_editor.chart",
+   "platform": "snowflake",
+   "surface": "sql_editor",
+   "menu": [
+    "Results",
+    "Chart"
+   ],
+   "order": 1,
+   "native": {
+    "status": "ga",
+    "doc": "https://docs.snowflake.com/en/user-guide/ui-snowsight/workspaces-working",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "unverified",
+    "feature": [
+     "FEAT-SQL-01"
+    ],
+    "verify": "Chart types (bar, line, area, pie, heatmap, scorecard, map) not compared"
+   }
+  },
+  {
+   "id": "snowflake.sql_editor.column_stats",
+   "platform": "snowflake",
+   "surface": "sql_editor",
+   "menu": [
+    "Results",
+    "Show column stats"
+   ],
+   "order": 2,
+   "native": {
+    "status": "ga",
+    "doc": "https://docs.snowflake.com/en/user-guide/ui-snowsight/workspaces-working",
+    "checked": "2026-12-27",
+    "confidence": "documented"
+   },
+   "kf": {
+    "state": "native_missing",
+    "gap": "NPG-0067"
+   }
+  },
+  {
+   "id": "snowflake.sql_editor.check_on_this_pc",
+   "platform": "snowflake",
+   "surface": "sql_editor",
+   "menu": [
+    "Check on this PC"
+   ],
+   "order": 10,
+   "native": null,
+   "kf": {
+    "state": "exclusive",
+    "value": "Checks Snowflake SQL on this PC before it reaches a warehouse",
+    "where": "SQL page > Check on this PC"
+   }
+  }
+ ]
+}

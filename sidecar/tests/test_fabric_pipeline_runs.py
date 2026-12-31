@@ -38,12 +38,34 @@ class FakeFabric:
                 {"id": "j1", "status": "InProgress", "startTimeUtc": "2026-10-23T06:00:00Z", "endTimeUtc": None}]
 
 
+class Account:
+    """A sign-in as Monitor sees it: who, in which organization, and a saved token (none signed out)."""
+
+    def __init__(self, user=None, tenant="t1"):
+        self.user, self.tenant = user, tenant if user else None
+
+    def silent_token(self, scopes):
+        return "tok" if self.user else None
+
+    def signed_in_user(self):
+        return self.user
+
+    def signed_in_tenant(self):
+        return self.tenant
+
+    def fabric_token(self):
+        raise AssertionError("an interactive sign-in was started")
+
+    def sign_out(self):
+        self.user = self.tenant = None
+
+
 @pytest.fixture
 def svc(tmp_path, monkeypatch):
     FakeFabric.calls = []
     for mod in (fpr, schedule_service):
         monkeypatch.setattr(mod, "FabricClient", FakeFabric)
-    monkeypatch.setattr(Service, "auth", property(lambda self: type("A", (), {"fabric_token": lambda _s: "tok"})()))
+    monkeypatch.setattr(Service, "auth", property(lambda self: Account("ana@contoso.com")))
     return Service(root=tmp_path / "app")
 
 
@@ -135,12 +157,92 @@ def test_a_history_that_cant_be_read_is_one_missed_read_and_the_scan_finishes(sv
     assert out["missed"] == 1 and [r["job_id"] for r in out["runs"]] == ["j2", "j1"] and "error" not in out
 
 
-def test_signed_out_says_so(svc, monkeypatch):
-    def no_token(_s):
-        raise RuntimeError("Sign in first")
-    monkeypatch.setattr(Service, "auth", property(lambda self: type("A", (), {"fabric_token": no_token})()))
+def test_a_token_that_cant_be_read_says_why(svc, monkeypatch):
+    class NoClient(Account):
+        def silent_token(self, scopes):
+            raise RuntimeError("No client ID configured")
+    monkeypatch.setattr(Service, "auth", property(lambda self: NoClient("ana@contoso.com")))
     out = svc.fabric_pipeline_runs()
-    assert out["pending"] is False and "Sign in first" in out["error"]
+    assert out["pending"] is False and "No client ID configured" in out["error"]
+
+
+def test_signed_out_asks_to_sign_in_and_never_opens_a_sign_in(svc, monkeypatch):
+    """CPC-006: Monitor opens with this. Signed out it answers at once with signed_out, keeps nothing (so
+    the scan starts once signed in) and never asks for a token that could open a sign-in window."""
+    asked = []
+
+    class SignedOut(Account):
+        def silent_token(self, scopes):
+            asked.append(scopes)
+            return None
+
+        def fabric_token(self):
+            raise AssertionError("an interactive sign-in was started")
+
+    monkeypatch.setattr(Service, "auth", property(lambda self: SignedOut()))
+    out = svc.fabric_pipeline_runs()
+    assert out == {"pending": False, "runs": [], "scope": {"all_workspaces": False, "workspace_ids": []}, "signed_out": True}
+    assert asked == [fpr.FABRIC_SCOPES] and FakeFabric.calls == []
+    assert svc._fabric_pipeline_runs is None  # nothing kept: signed in, the next call scans
+    monkeypatch.setattr(Service, "auth", property(lambda self: Account("ana@contoso.com")))
+    assert _settled(svc, all_workspaces=True)["runs"]
+
+
+def _signed_in_as(monkeypatch, account):
+    monkeypatch.setattr(Service, "auth", property(lambda self: account))
+
+
+def test_after_sign_out_the_earlier_scan_is_never_shown(svc, monkeypatch):
+    """WR-1195: Monitor asks again without refresh; the runs read before Sign out aren't the answer."""
+    ana = Account("ana@contoso.com")
+    _signed_in_as(monkeypatch, ana)
+    assert _settled(svc, all_workspaces=True)["runs"]
+    svc.sign_out()
+    assert svc._fabric_pipeline_runs is None
+    assert svc.fabric_pipeline_runs(all_workspaces=True) == {"pending": False, "runs": [], "signed_out": True,
+                                          "scope": {"all_workspaces": True, "workspace_ids": []}}
+
+
+def test_signed_out_elsewhere_the_earlier_scan_is_never_shown(svc, monkeypatch):
+    """Signed out without this engine's Sign out (another window, or the saved sign-in removed)."""
+    _signed_in_as(monkeypatch, Account("ana@contoso.com"))
+    assert _settled(svc, all_workspaces=True)["runs"]
+    _signed_in_as(monkeypatch, Account())
+    out = svc.fabric_pipeline_runs(all_workspaces=True)
+    assert out["signed_out"] is True and out["runs"] == []
+    assert svc._fabric_pipeline_runs is None
+
+
+@pytest.mark.parametrize("other", [Account("ben@contoso.com"), Account("ana@contoso.com", tenant="t2")],
+                         ids=["another account", "another organization"])
+def test_another_account_or_organization_starts_its_own_scan(svc, monkeypatch, other):
+    _signed_in_as(monkeypatch, Account("ana@contoso.com"))
+    assert _settled(svc, all_workspaces=True)["runs"]
+    FakeFabric.calls = []
+    _signed_in_as(monkeypatch, other)
+    first = svc.fabric_pipeline_runs(all_workspaces=True)
+    assert first["pending"] is True and first["runs"] == []  # not the earlier account's list
+    assert "account" not in first and _settled(svc, all_workspaces=True)["runs"] and FakeFabric.calls
+
+
+def test_a_scan_that_ends_after_sign_out_or_a_switch_is_not_kept(svc, monkeypatch):
+    scope = {"all_workspaces": False, "workspace_ids": []}
+    ana, ben = ["ana@contoso.com", "t1"], ["ben@contoso.com", "t1"]
+    done = {"pending": False, "runs": [{"job_id": "j9"}], "scope": scope, "account": ana}
+    svc._fabric_pipeline_runs = None  # signed out while ana's scan ran
+    svc._set_pipeline_runs(done)
+    _signed_in_as(monkeypatch, Account())
+    assert svc.fabric_pipeline_runs()["signed_out"] is True and svc._fabric_pipeline_runs is None
+    svc._set_pipeline_runs(done)
+    _signed_in_as(monkeypatch, Account("ben@contoso.com"))
+    with monkeypatch.context() as m:  # ben's scan starts instead of showing ana's
+        m.setattr(fpr.threading, "Thread", lambda **kw: type("T", (), {"start": lambda self: None})())
+        assert svc.fabric_pipeline_runs() == {"pending": True, "runs": [], "scope": scope}
+    svc._fabric_pipeline_runs = {"pending": True, "runs": [], "scope": scope, "account": ben}  # ben's scan started
+    svc._set_pipeline_runs(done)
+    assert svc._fabric_pipeline_runs["account"] == ben and svc._fabric_pipeline_runs["pending"] is True
+    svc._set_pipeline_runs({**done, "account": ben})
+    assert svc._fabric_pipeline_runs["runs"] == [{"job_id": "j9"}]
 
 
 class FakeSession:

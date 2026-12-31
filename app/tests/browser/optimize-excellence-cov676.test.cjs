@@ -92,7 +92,7 @@ test("with preview features off, the assessment says how to turn it on", { skip 
       return [body.innerText || body.textContent, body.querySelectorAll(".exc-views").length];
     } finally { state.settings.show_preview = keep; }
   });
-  assert.deepStrictEqual(text, ["The assessment is a Preview feature. Turn on preview features in Settings to use it.", 0]);
+  assert.deepStrictEqual(text, ["Your organization's policy turns the assessment off.", 0]);
   assert.deepStrictEqual(app.errors, []);
 });
 

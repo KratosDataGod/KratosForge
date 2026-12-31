@@ -63,7 +63,7 @@ test("Impact's Export OpenLineage says what it writes and leaves out, then expor
   await page().evaluate((n) => impactDialog(n, "amount"), NAME);
   const impact = dialog(`Impact of a change: ${NAME}`);
   await impact.locator(".impact-tiles").waitFor();
-  await impact.getByRole("button", { name: "Export OpenLineage..." }).click();
+  await impact.getByRole("button", { name: "Export OpenLineage…" }).click();
   const d = dialog("Export lineage as OpenLineage");
   await d.waitFor();
   assert.strictEqual(await impact.count(), 0, "Impact closes first");

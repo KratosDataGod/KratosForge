@@ -14,6 +14,7 @@ import pytest
 from fabric_desktop import agent_config, cli
 from fabric_desktop.meta.templates import init_project
 from test_agent import config_text
+from tests.cpu_time import gc_paused
 
 
 @pytest.fixture(autouse=True)
@@ -429,9 +430,10 @@ def test_ipynb_source_lines_stays_linear_on_a_big_notebook():
               "source": [f"value_{c}_{n} = {n} * 2  # some code\n" for n in range(400)]} for c in range(200)]
     text = json.dumps({"cells": cells}, indent=1)
     assert len(text) > 2_000_000
-    started = time.thread_time()
-    lines = _ipynb_source_lines(text)
-    assert time.thread_time() - started < 5  # about 0.5 s; counting from the top for each line took minutes
+    with gc_paused():
+        started = time.thread_time()
+        lines = _ipynb_source_lines(text)
+        assert time.thread_time() - started < 5  # about 0.5 s; counting from the top for each line took minutes
     assert len(lines) == 200 and lines[-1][-1] == text.count("\n", 0, text.rindex('"value_199_399')) + 1
 
 

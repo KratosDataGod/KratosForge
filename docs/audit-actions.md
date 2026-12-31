@@ -76,6 +76,7 @@ Written by the engine, the command line and the headless agent, not as an engine
 | `editor_write_approved` | VS Code | A write from VS Code that you allowed. | notebook, target |
 | `editor_write_denied` | VS Code | A write from VS Code that you refused. | notebook, target |
 | `fabric_run_finished` | Fabric | How a Fabric job this app started ended, once it ends: `ok`, or `error` with `failed`, `cancelled` or `refused`. | job_id, kind, name, workspace_id, item_id, status |
+| `keep_in_fabric_refused` | policy | A read of a workspace's data on this PC that IT's Keep in Fabric policy refused (`refused`), at most once a minute for the same workspace and action. No data is recorded. | workspace_id, purpose, unreadable |
 | `lineage_send` | metadata | A metadata run's lineage sent to the team's catalog: `ok`, or `error` with `partial` or `failed`. | env, catalog_host, tables, sent, not_sent, reasons |
 | `notebook_maintenance` | notebooks | OPTIMIZE, VACUUM or RESTORE run from notebook code: `started` first, or `error` with `refused`. The cell's own line shows its code only as `(given)`. | operation, workspace_id, table |
 | `notice_not_delivered` | workloads | A Teams or email notice that couldn't be sent, or messages dropped from its outbox. Addresses are taken out of the error. | outbox, queued, dropped, unconfirmed, waiting, lost |
@@ -106,6 +107,8 @@ aren't recorded.
 | `academy_exam_pause` | academy_exam | session_id |  |
 | `academy_exam_start` | academy_exam | pack, kind, domain, objectives, timed |  |
 | `academy_explanation` | academy | pack_id, exercise_id |  |
+| `academy_plan_make` | academy | pack_id, hours_per_week, target, template | When aimed at Prod |
+| `academy_plan_remove` | academy | pack_id |  |
 | `academy_readiness_export` | academy | pack_id |  |
 | `academy_reset` | academy | pack_id, exercise_id |  |
 | `academy_sandbox_remove_grants` | academy | nothing |  |
@@ -162,6 +165,8 @@ aren't recorded.
 | `create_shortcut` | estate | workspace_id, item_id, where, name, source (given), lakehouse_name, workspace_name, target_workspace_name, note |  |
 | `databricks_billing` | engines | connection, warehouse_id, days, confirmed, job_ids | When aimed at Prod or given a go-ahead |
 | `databricks_bundle_deploy` | engines | folder, target, connection, digest, typed, allow_commands | When aimed at Prod or given a go-ahead |
+| `databricks_job_create` | engines | connection, spec (given), confirmed | When aimed at Prod or given a go-ahead |
+| `databricks_job_run` | engines | connection, job_id, confirmed, idempotency_token (given) | When aimed at Prod or given a go-ahead |
 | `databricks_sync_pair_remove` | engines | pair |  |
 | `databricks_sync_pair_save` | engines | name, connection, local, remote |  |
 | `databricks_sync_pull` | engines | pair, files |  |
@@ -358,6 +363,8 @@ aren't recorded.
 | `meta_profile` | cloud | name, env, source (given) | When aimed at Prod |
 | `meta_promote` | meta | source (given), target, confirm_name | Always |
 | `meta_publish_varlib` | estate | env | When aimed at Prod |
+| `meta_rename_apply` | meta | name, column, new_name, fingerprints |  |
+| `meta_rename_preview` | meta | name, column, new_name |  |
 | `meta_replay` | dataops | name, env, ids, edits | When aimed at Prod |
 | `meta_restore` | estate | name, env, version, reason, confirm_name | Always |
 | `meta_rollback` | meta | env, version, confirm_name | Always |

@@ -76,6 +76,7 @@ Written by the engine, the command line and the headless agent, not as an engine
 | `editor_write_approved` | VS Code | A write from VS Code that you allowed. | notebook, target |
 | `editor_write_denied` | VS Code | A write from VS Code that you refused. | notebook, target |
 | `fabric_run_finished` | Fabric | How a Fabric job this app started ended, once it ends: `ok`, or `error` with `failed`, `cancelled` or `refused`. | job_id, kind, name, workspace_id, item_id, status |
+| `keep_in_fabric_refused` | policy | A read of a workspace's data on this PC that IT's Keep in Fabric policy refused (`refused`), at most once a minute for the same workspace and action. No data is recorded. | workspace_id, purpose, unreadable |
 | `lineage_send` | metadata | A metadata run's lineage sent to the team's catalog: `ok`, or `error` with `partial` or `failed`. | env, catalog_host, tables, sent, not_sent, reasons |
 | `notebook_maintenance` | notebooks | OPTIMIZE, VACUUM or RESTORE run from notebook code: `started` first, or `error` with `refused`. The cell's own line shows its code only as `(given)`. | operation, workspace_id, table |
 | `notice_not_delivered` | workloads | A Teams or email notice that couldn't be sent, or messages dropped from its outbox. Addresses are taken out of the error. | outbox, queued, dropped, unconfirmed, waiting, lost |

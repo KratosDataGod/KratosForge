@@ -597,14 +597,15 @@ def _how_real(records: list[dict[str, Any]]) -> dict[str, Any]:
     iterations count once), how many ran on this PC and which used a mock instead. A child pipeline's
     activities count as the run's own, as its record says. Marked inactive is named too: it didn't run.
     An activity a condition skipped, or that never started, isn't one that ran (Fabric wouldn't run it
-    either), so only how many there were is kept, so the numbers add up."""
+    either), so only how many there were is kept, so the numbers add up. Mocked and inactive list names
+    once each, so a child's step that shares a name with a parent's step is listed once (counts are by path)."""
     ran: dict[str, bool] = {}
     unrun: set[str] = set()
     mocked: list[str] = []
     inactive: list[str] = []
     real = total = skipped = 0
     for r in records:
-        how, path = r.get("executed_by"), r.get("path") or r.get("name")
+        how, path = r.get("executed_by"), str(r.get("path") or r.get("name"))
         if how == "inactive" and r["name"] not in inactive:
             inactive.append(r["name"])
         if how == "not_started":
@@ -631,7 +632,7 @@ def _how_real(records: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def real_note(how: dict[str, Any]) -> str:
-    """The run's first note: how many activities ran for real, and which didn't."""
+    """The run's note on how many activities ran for real, and which didn't (after the note on where it ran)."""
     text = (f"{how['real']} of {how['ran']} activit{'y' if how['ran'] == 1 else 'ies'} ran for real on this PC."
             if how["ran"] else "No activity ran.")
     if how["mocked"]:

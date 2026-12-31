@@ -118,7 +118,7 @@ test("a cancelled run's activities say which were cancelled and which never star
 test("a local run's summary says how many of its activities ran for real", { skip }, async () => {
   const kids = await open("pl_real");
   assert.match(kids[1], /^Mocked\s+Copy orders · Copy data/);
-  assert.match(await run("pl_real").innerText(), /2 of 2 activities ran, 1 for real/);
+  assert.match(await run("pl_real").innerText(), /2 of 2 activities ran · 1 of 2 ran for real/);
   assert.doesNotMatch(await run("pl_cancelled").innerText(), /for real/, "a record without the count says nothing about it");
 });
 

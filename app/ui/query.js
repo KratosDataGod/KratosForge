@@ -70,6 +70,7 @@ function sqlRefKey(ref) {
 function openSqlQuery(ref) {
   sqlPracticePolicies = null;  // policies may have changed since the last visit
   if (!isPlatformRef(ref)) sqlPage.fabricRef = ref;  // what "Runs on" offers to go back to
+  if (!isPlatformRef(ref) && !isWarehouseRef(ref)) sqlRecentAdd(ref);  // Create > SQL query lists it (newsql.js)
   if (sqlRefKey(sqlPage.ref) !== sqlRefKey(ref)) {
     Object.assign(sqlPage, { ref, tabs: loadQueryTabs(ref), active: 0, tables: null, cols: {}, open: {}, pending: {},
       catalog: null, whOpen: null, whFocus: null, whFilter: "" });
@@ -538,8 +539,9 @@ function renderQuery() {
       sqlResultHistoryAdd(tab, { id: status.id, at: startedAt, sql: query, rows: status.rows ?? 0, seconds: status.seconds ?? null,
         multi: tab.multi ? { units: tab.multi.units, change: tab.multi.change } : null, params: used, pinned: false });
     }
-    // WH-07: each run that reached the engine goes into this PC's history for the warehouse.
-    if (wh && status?.state) {
+    // WH-07: each run that reached the engine goes into this PC's history for the warehouse. S36
+    // (Preview): a lakehouse's runs go into its own, with Preview features shown.
+    if ((wh || previewShown()) && status?.state) {
       sqlHistoryAdd(ref, { at: startedAt, sql: query, state: status.state, seconds: status.seconds ?? null, rows: status.rows ?? null,
         change: change || undefined, affected: change ? status.affected ?? null : undefined,
         error: status.state === "completed" ? undefined : sqlHistoryError(status.error),
@@ -1306,7 +1308,7 @@ function renderQuery() {
     // On a lakehouse, Plan and Profile are DuckDB's (S39, S40), Preview like Messages and Chart.
     const localExplainOn = !wh && !plat && previewShown() && runsHere();
     const extra = [...(wh || previewShown() ? ["messages", "chart"] : []), ...(wh || localExplainOn ? ["plan"] : []),
-      ...(localExplainOn ? ["profile"] : []), ...(previewShown() && PREVIEW_FEATURES.sqlHistory ? ["history"] : [])];
+      ...(localExplainOn || (plat && previewShown()) ? ["profile"] : []), ...(previewShown() && PREVIEW_FEATURES.sqlHistory ? ["history"] : [])];
     const view = extra.includes(tab.view) ? tab.view : "results";
     const viewTab = (id, label) => {
       const b = h("button", { role: "tab", class: `sql-view${view === id ? " on" : ""}`, "aria-selected": String(view === id),
@@ -1318,7 +1320,7 @@ function renderQuery() {
       extra.includes("plan") ? viewTab("plan", "Plan") : null, extra.includes("profile") ? viewTab("profile", "Profile") : null,
       extra.includes("history") ? viewTab("history", "History") : null),
       h("span", { class: `sql-pill ${pill[0]}` }, pill[1]), h("span", { class: "muted-text sql-run-msg" }, tab.error ? "" : msg),
-      ex && (st === "running" || st === "queued") ? btn("Stop", "stop", stop, "tool small", { title: "Stop this query. Only its own process ends." }) : null,
+      ex && (st === "running" || st === "queued") ? btn("Stop", "stop", stop, "tool small", { title: "Stop this query. Only its own process ends.", "data-run-cancel": "" }) : null,
       tab.ranNotice && r && !busy ? h("span", { class: "sql-local-note", role: "note" }, tab.ranNotice) : null,
       h("span", { class: "spacer" }),
       x ? h("span", { class: "muted-text sql-export-progress", role: "status" },
@@ -1347,6 +1349,8 @@ function renderQuery() {
       grid.replaceChildren(historyView());
     } else if (view === "plan" && !wh) {
       grid.replaceChildren(sqlLocalPlanView(tab.localPlan, { busy: tab.planning, ask: () => localExplain("plan") }));
+    } else if (view === "profile" && plat) {
+      grid.replaceChildren(sqlPlatformProfileView(tab, ex));  // PB-152: read from the warehouse when the tab opens
     } else if (view === "profile") {
       grid.replaceChildren(renderQueryProfile({ qprofile: tab.localProfile ||= { data: null, busy: false, error: null, gone: false },
         fetch: () => localExplain("profile") }));
@@ -1563,7 +1567,7 @@ function renderQuery() {
     const worst = counts.Error ? "error" : counts.Warning ? "warning" : "";
     practicesChip.className = `sql-practices-chip${worst ? ` ${worst}` : ""}`;
     practicesChip.setAttribute("aria-expanded", String(compatOpen() && tab.sqlPane === "practices"));
-    practicesChip.replaceChildren(r?.failed ? "Best practices: check failed" : sqlPracticeLabel({ findings: shown }), previewTag(), icon("chevronDown", 14));
+    practicesChip.replaceChildren(r?.failed ? "Best practices: check failed" : sqlPracticeLabel({ findings: shown }), icon("chevronDown", 14));
   }
   // The engine's outcome decides the chip, so SQL it couldn't verify or didn't check never reads as clean.
   const compatStatus = () => {
@@ -1591,7 +1595,7 @@ function renderQuery() {
               : ["ok", "No known problems"];
     compatChip.className = `sql-compat-chip${cls ? ` ${cls}` : ""}`;
     compatChip.setAttribute("aria-expanded", String(compatOpen()));
-    compatChip.replaceChildren(text, previewShown() ? previewTag() : "", icon("chevronDown", 14));
+    compatChip.replaceChildren(text, icon("chevronDown", 14));
   }
   // WH-09: Fabric's estimated plan for the query (or the selection), without running it. It has a
   // run of its own, so the tab's results stay as they were.
@@ -1834,8 +1838,10 @@ function renderQuery() {
     saveQueryTabs();
     renderQuery();
   };
+  // S36 (Preview): the lakehouse page's Query history: this PC's runs on this lakehouse, with a filter.
+  // It sits in the Explorer, apart from the result pane's History, which keeps one tab's results.
   const whRuns = wh ? whHistory(ref, { open: (name, text) => openTab(name, text), insight: openInsight })
-    : plat ? whHistory(ref, { open: (name, text) => openTab(name, text), insight: null }) : null;
+    : plat || previewShown() ? whHistory(ref, { open: (name, text) => openTab(name, text), insight: null }) : null;
   const saveQuery = async (asNew) => {
     const file = await saveSqlQuery(ref, tab, asNew);
     if (!file) return;
@@ -1954,14 +1960,17 @@ function renderQuery() {
   };
   const whProj = wh && ref.kind === "warehouse" ? (p.whProjectView = whProject(ref, { open: openProjectFile })) : null;
   const saveFile = async () => { if (await whProjectSave(tab)) { saveQueryTabs(); whProj?.refresh(); } };
-  const lhViews = !wh && !plat && savedOn ? ["queries"] : [];  // the lakehouse page's explorer views, besides Explorer
+  const lhViews = !wh && !plat && savedOn ? ["queries", "history"] : [];  // the lakehouse page's explorer views, besides Explorer
   const asideView = plat ? (["queries", "history"].includes(p.whAside) ? p.whAside : "explorer")
     : wh ? (["queries", "history", ...(whProj ? ["project"] : [])].includes(p.whAside) ? p.whAside : "explorer")
     : lhViews.includes(p.whAside) ? p.whAside : "explorer";
+  // Roving tabindex: only the selected view is in the Tab order; the arrow keys move between them (app.js).
   const asideTab = (id, label) => h("button", { role: "tab", class: `sql-view${asideView === id ? " on" : ""}`, "aria-selected": String(asideView === id),
-    onclick: () => { p.whAside = id; renderQuery(); } }, label);
+    tabindex: asideView === id ? "0" : "-1",
+    // renderQuery focuses the editor: give focus back to the view that was picked, as the result tabs do.
+    onclick: () => { p.whAside = id; renderQuery(); document.querySelector(".sql-views[aria-label=\"Explorer views\"] [role=tab][aria-selected=true]")?.focus(); } }, label);
   p.whRedraw = plat ? () => { whSaved.draw(); whRuns.draw(); if (here()) editor.refresh(); } : wh ? () => { whTree.draw(); whSaved.draw(); whRuns.draw(); whProj?.draw(); if (here()) editor.refresh(); }
-    : savedOn ? () => { whSaved.draw(); if (here()) editor.refresh(); } : null;
+    : savedOn ? () => { whSaved.draw(); whRuns?.draw(); if (here()) editor.refresh(); } : null;
   const lhSaveButtons = () => savedOn ? [
     btn("Save query", "save", () => saveQuery(false), "tool", { title: tab.file ? `Save to ${tab.file.name} in ${tab.file.place === "mine" ? "My queries" : tab.file.place_label}` : "Save this tab as a .sql file in My queries or a Git repository" }),
     tab.file ? btn("Save as new", null, () => saveQuery(true), "tool") : null] : [];
@@ -1983,7 +1992,7 @@ function renderQuery() {
       ...fileButtons(),
       btn("Open in Fabric", "open", () => openInFabric(fabricLink)),
       whSsmsButton(ref, () => editor.text()),
-      btn("Monitoring", "monitor", () => whMonitorOpen(ref), "tool", { title: "Fabric's workspace monitoring for this warehouse, and its monitoring views (Preview)" }),
+      btn("Monitoring", "monitor", () => whMonitorOpen(ref), "tool", { title: "Fabric's workspace monitoring for this warehouse, and its monitoring views" }),
       h("span", { class: "spacer" }),
       whChangesSwitch(ref, () => renderQuery()),
       h("span", { class: `sql-capacity-note${whChangesTicked(ref) ? " changes" : ""}`, role: "note",
@@ -2031,10 +2040,12 @@ function renderQuery() {
       sqlExplorerStrip(explorerOpen), h("aside", { class: "explorer sql-explorer", hidden: !explorerOpen },
         lhViews.length ? h("div", { class: "explorer-head sql-views-head" },
           h("div", { class: "sql-views", role: "tablist", "aria-label": "Explorer views" },
-            asideTab("explorer", "Explorer"), lhViews.includes("queries") ? asideTab("queries", "Queries") : null),
+            asideTab("explorer", "Explorer"), lhViews.includes("queries") ? asideTab("queries", "Queries") : null,
+            lhViews.includes("history") ? asideTab("history", "Query history") : null),
           sqlExplorerHide())
           : h("div", { class: "explorer-head" }, "Explorer", sqlExplorerHide()),
         asideView === "queries" ? whSaved.el : null,
+        asideView === "history" ? whRuns.el : null,
         asideView !== "explorer" ? null : h("div", { class: "tree-row", style: "margin:4px 8px 0;font-weight:600;cursor:default" }, icon("lakehouse", 16),
           h("span", { class: "label" }, ref.name)),
         asideView !== "explorer" ? null : tablesBox),

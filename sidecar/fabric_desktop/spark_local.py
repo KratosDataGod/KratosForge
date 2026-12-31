@@ -675,7 +675,7 @@ _SCHEMA_EVOLUTION_WORDS = re.compile(r"(?<!\s)\s+WITH\s+SCHEMA\s+EVOLUTION\b", r
 def change_runs_here(query: str, lakehouse_name: str | None = None) -> bool:
     """Whether ``query`` is a change this PC runs (PB-015): one MERGE INTO, UPDATE or DELETE of a
     table of the attached lakehouse, named table or schema.table (or with the attached lakehouse's
-    name in front), with Preview features on. A change to another lakehouse (a Data mesh template's
+    name in front), unless the organization's policy turns that off. A change to another lakehouse (a Data mesh template's
     keys MERGE, LH_Keys.keys.customer) still runs in Fabric only. ``lakehouse_name``: the notebook's
     own lakehouse, for a check made with none attached (fabric_run.compute_check)."""
     import sqlglot
@@ -702,7 +702,7 @@ def change_runs_here(query: str, lakehouse_name: str | None = None) -> bool:
 # added here without an entry, so Runs on can't say "runs on this PC" for code this PC refuses.
 CHECKED_REFUSALS = {
     "_check_options": "an option saveAsTable or insertInto doesn't take, by its literal name (writer_option_refusal)",
-    "_preview_on": "change_runs_here, with Preview features off",
+    "_preview_on": "change_runs_here, with show_preview turned off by the organization's policy",
     "schema": "read.schema() given a string (READ_SCHEMA_TEXT)",
     "_no_schema": "read.schema() on a read of a table or text files (READ_SCHEMA_ON)",
     "_statement": "sql_refusal: INSERT with PARTITION or REPLACE WHERE",
@@ -764,9 +764,10 @@ REFUSED_CODE: list[tuple["re.Pattern[str] | _OnOneLine", str]] = [
     (re.compile(r"\.applyInPandasWithState\s*\("),
      "calls applyInPandasWithState, which this PC's Spark refuses: state across a stream's micro-batches runs in Fabric"),
 ]
-# DeltaTable maintenance (spark_maint, Preview): runs on this PC only with Preview features on (_preview_on).
+# DeltaTable maintenance (spark_maint): runs on this PC unless the organization's policy sets show_preview to
+# false (_preview_on).
 DELTA_MAINTENANCE = ("restoreToVersion", "restoreToTimestamp", "vacuum", "optimize")
-MAINTENANCE_PREVIEW_TEXT = "runs {}, which this PC runs only with Preview features on"
+MAINTENANCE_PREVIEW_TEXT = "runs {}, which your organization's policy turns off on this PC"
 READ_SCHEMA_TEXT = "gives read.schema() a DDL string, which this PC's Spark refuses (give it a StructType)"
 READ_SCHEMA_ON = "applies read.schema() to a read of {}, which this PC's Spark refuses (leave it out and cast the columns after)"
 READ_FORMATS = ("delta", "csv", "json", "parquet", "text")
@@ -1024,11 +1025,10 @@ def _auto_merge_on(session: Any) -> bool:
 
 
 def _preview_on(what: str) -> None:
-    """Changing a table in place on this PC is in Preview (PB-015): with Preview features off
-    (Settings, or the organization's policy) it runs in Fabric only, as before."""
+    """Changing a table in place on this PC (PB-015) runs here unless the organization's policy sets
+    show_preview to false (people can't turn it off themselves since WR-1375); then it runs in Fabric only."""
     if not lakehouse._setting("show_preview", True):
-        raise NotImplementedError(f"{what} on this PC is a Preview feature, and Preview features are off in Settings "
-                                  "or by your organization's policy. Run the cell in Fabric.")
+        raise NotImplementedError(f"{what} on this PC is turned off by your organization's policy. Run the cell in Fabric.")
 
 
 def _store_assign(data: pa.Table, table: str) -> pa.Table:
@@ -2013,17 +2013,31 @@ def _nan(value: Any) -> bool:
     return isinstance(value, float) and value != value
 
 
+def _naive_stamp(value: Any, kind: Any) -> bool:
+    """A datetime with no time zone in a TimestampType field, which DuckDB 1.x's duckdb.Value can't make a TIMESTAMP
+    WITH TIME ZONE of: createDataFrame([(datetime(...),)], "ts timestamp") stopped with "Could not convert
+    'datetime' to type TIMESTAMP WITH TIME ZONE" (WR-1150). Spark reads it in the session's time zone."""
+    return isinstance(value, datetime.datetime) and value.tzinfo is None and type(kind).__name__ == "TimestampType"
+
+
 def _keeping_nan(combine: Any) -> Any:
     """DuckDB 1.x's createDataFrame with a schema makes each value a duckdb.Value of the field's type,
     which turns a float NaN into NULL (DuckDB 2.0 keeps it). A NaN field is passed as the float itself
     instead, and the frame is cast to the schema's types afterwards, so Spark's NaN stays NaN. (A NaN
-    inside an array or struct still becomes NULL on DuckDB 1.x: its parameters do the same.)"""
+    inside an array or struct still becomes NULL on DuckDB 1.x: its parameters do the same.) A datetime with
+    no time zone in a timestamp field is passed as it is too (_naive_stamp), and the cast reads it in the
+    connection's time zone, as DuckDB 2.0 does."""
     def combined(data: Any, schema: Any) -> list[Any]:
         rows = list(data)
         values = combine(rows, schema)
-        if not any(isinstance(row, (list, tuple)) and any(_nan(v) for v in row) for row in rows):
+        kinds = [field.dataType for field in schema]
+
+        def raw(value: Any, kind: Any) -> bool:
+            return _nan(value) or _naive_stamp(value, kind)
+        if not any(isinstance(row, (list, tuple)) and any(raw(v, k) for v, k in zip(row, kinds, strict=False))
+                   for row in rows):
             return values
-        return [[raw if _nan(raw) else made for raw, made in zip(row, made_row, strict=False)]
+        return [[value if raw(value, kind) else made for value, made, kind in zip(row, made_row, kinds, strict=False)]
                 if isinstance(row, (list, tuple)) else made_row for row, made_row in zip(rows, values, strict=True)]
     return combined
 

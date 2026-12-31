@@ -1078,8 +1078,9 @@ async function renderHome() {
       const total = problems + late;
       summary.textContent = [
         total ? `${total} ${total === 1 ? "thing needs" : "things need"} your attention`
-          // Signed out, Fabric wasn't checked at all: say how to change that, not that all is well.
-          : !state.user ? "Sign in so KratosForge can check Fabric. Notebooks run on this PC either way"
+          // Signed out, Fabric wasn't checked at all, so don't say all is well. Home asks to sign in once:
+          // the status strip's Sign in, or with it hidden the sign-in callout (which says notebooks run here).
+          : !state.user ? (ready ? "Notebooks run on this PC either way" : "Fabric isn't checked until you sign in")
           : unread.length ? "Nothing found that needs your attention" : "Nothing needs your attention",
         live.length ? `${live.length} running` : "",
         unread.length && state.user ? `couldn't check ${unread.join(", ")}` : "",
@@ -1139,9 +1140,11 @@ function renderCreate() {
       btn("New lakehouse", "lakehouse", () => newLakehouse(), "tool hero-outline")] }) : null;
   setView(h("div", { class: hero ? "page living-head" : "page" },
     hero || h("h1", {}, "Create"), pageIntro("Items you create here run on this PC and store their data in OneLake. ", learnMore("create")),
+    typeof nativeNewMenu === "function" ? nativeNewMenu() : null,
     h("h2", {}, "Data engineering"),
     h("div", { class: "tiles" },
       tile("notebook", "Notebook", "Explore, transform and write Delta tables with Python", newNotebook),
+      tile("code", "SQL query", "Query a lakehouse's tables with SQL, run on this PC", () => newSqlQueryDialog()),  // WR-1182 (newsql.js)
       preview("wizard", tile("notebook", "Notebook from a template", "Templates to load, clean, check, model and compare data, with checks and a proof contract", openWizard)),
       preview("replay", tile("history", "Open replay bundle", "Run a notebook that failed again, up to the failed cell, against the same table versions", replayOpenDialog)),
       tile("lakehouse", "Lakehouse", "Store tables and files in OneLake, organized by schema", () => newLakehouse()),
@@ -1326,6 +1329,8 @@ async function renderMonitor() {
     pipelines.error ? `Pipeline runs not shown: they couldn't be read (${pipelines.error.replace(/\.$/, "")})` : "",
     fabricPipelineRunNote(fabricPipelines),
   ].filter(Boolean).join(" · ");
+  // Signed out, the engine reads no Fabric runs and opens no sign-in (CPC-006): Sign in is offered here.
+  if (fabricPipelines?.signed_out) note.append(" ", btn("Sign in", null, async () => { if (await signIn()) render(); }, "tool link small"));
   // The Fabric pipeline scan runs in the background: ask only for it until it's done, then draw Runs again.
   clearTimeout(monitorPage.fabricPipelinesTimer);
   const wait = monitorPage.fabricPipelinesWait = (monitorPage.fabricPipelinesWait || 0) + 1;  // a newer draw takes over
@@ -2227,7 +2232,7 @@ async function newLakehouse(ws) {
   if (!(await ensureSignedIn())) return;
   if (!ws) {
     const workspaces = await loadWorkspaces();
-    ws = await pickWorkspace(workspaces);
+    ws = await pickWorkspace(workspaces, { needsCapacity: true });
     if (!ws) return;
   }
   const name = await askText("New lakehouse", `Name (created in ${ws.displayName} with schemas enabled)`, "", "Create",
@@ -2242,12 +2247,26 @@ async function newLakehouse(ws) {
   return lh ? lakehouseRef(ws, lh) : null;
 }
 
-function pickWorkspace(workspaces, { title = "Choose a workspace", selected = null, okLabel = "Next", note = null } = {}) {
+// needsCapacity: what's made there needs a Fabric capacity (a lakehouse). Fabric lists capacityId only for a
+// workspace on one; the others are listed but can't be chosen, so the person isn't left with Fabric's refusal.
+function pickWorkspace(workspaces, { title = "Choose a workspace", selected = null, okLabel = "Next", note = null, needsCapacity = false } = {}) {
   return new Promise((resolve) => {
-    const select = h("select", {}, workspaces.map((w) => h("option", { value: w.id, selected: w.id === selected }, w.displayName)));
-    showDialog(title, h("div", {}, note ? h("p", { class: "text" }, note) : null, h("label", { class: "field" }, "Workspace", select)), [
+    const usable = (w) => !needsCapacity || !!w.capacityId;
+    const select = h("select", {}, workspaces.map((w) => h("option", { value: w.id, selected: w.id === selected && usable(w), disabled: !usable(w) },
+      usable(w) ? w.displayName : `${w.displayName} (no capacity)`)));
+    const none = !workspaces.some(usable);
+    const capacityNote = workspaces.every(usable) ? null : h("p", { class: "text muted-text" }, none
+      ? "None of your workspaces is on a Fabric capacity, so a lakehouse can't be created yet. Assign a capacity to a workspace in Fabric, then try again."
+      : "Workspaces marked (no capacity) can't hold a lakehouse yet. Pick another, or assign a capacity to that workspace in Fabric.");
+    if (capacityNote) {  // read with the select, so a screen reader hears why options or Next are off
+      capacityNote.id = "pick-workspace-capacity-note";
+      select.setAttribute("aria-describedby", capacityNote.id);
+    }
+    const next = btn(okLabel, null, () => { resolve(workspaces.find((w) => w.id === select.value && usable(w)) || null); closeDialog(); }, "tool primary");
+    if (none) next.disabled = true;
+    showDialog(title, h("div", {}, note ? h("p", { class: "text" }, note) : null, h("label", { class: "field" }, "Workspace", select), capacityNote), [
       btn("Cancel", null, () => { resolve(null); closeDialog(); }, "tool outline"),
-      btn(okLabel, null, () => { resolve(workspaces.find((w) => w.id === select.value)); closeDialog(); }, "tool primary"),
+      next,
     ], () => resolve(null));
   });
 }
@@ -2628,7 +2647,7 @@ async function publishNotebook() {
   if (!(await ensureSignedIn())) return;
   if (!nb.workspace?.workspace_id && !(await chooseNotebookWorkspace(nb, "Publish"))) return;
   const ws = nb.workspace.workspace_name;
-  const gate = await nbFabricChangeGate(nb);  // someone changed it in Fabric: they decide first
+  const gate = await nbFabricChangeGate(nb, { publish: true });  // what Fabric will get; changed in Fabric: they decide first
   if (!gate) return;
   toast(`Publishing ${nb.name} to ${ws}...`);
   let failed = false;
@@ -2667,7 +2686,7 @@ function computeMenu(nb) {
     { info: "Where Run all runs this notebook." },
     option("local", "This PC (no Fabric job)", "desktop"),
     previewShown() || where.choice === "fabric"
-      ? option("fabric", `Fabric${nbLakehouse(nb) ? ` (${publishWorkspaceName(nb)})` : " (attach a lakehouse first)"} · Preview`, "cloud") : null,
+      ? option("fabric", `Fabric${nbLakehouse(nb) ? ` (${publishWorkspaceName(nb)})` : " (attach a lakehouse first)"}`, "cloud") : null,
     option("default", `Same as ${env} (${where.envFabric ? "Fabric" : "this PC"})`, "sync"),
     { info: `Python ${state.python || "3"} on this PC. Fabric runs publish the notebook first.` },
     ...(where.fabric ? [] : oneLakeWritesMenu(nb)),

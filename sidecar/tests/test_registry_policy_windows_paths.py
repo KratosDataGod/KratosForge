@@ -137,11 +137,11 @@ def test_read_all_uses_the_registry_on_windows(windows):
     assert any("allowed_tenants couldn't be read" in p and "may not apply" in p for p in problems)
 
 
-def test_an_unreadable_list_that_restricts_nothing_is_kept_as_it_is():
+def test_an_unreadable_list_that_restricts_nothing_takes_its_default():
     out, problems, unknown = registry_policy.read_all(lambda: ({}, {"wh_monitoring_auto": OSError(5, "denied")}))
 
     assert out == {} and unknown == frozenset({"wh_monitoring_auto"})
-    assert len(problems) == 1 and "kept as it is" in problems[0]
+    assert len(problems) == 1 and "takes its default" in problems[0]
 
 
 def test_off_windows_nothing_is_read_or_opened(monkeypatch):

@@ -12,6 +12,7 @@ import duckdb
 import pytest
 
 from fabric_desktop import snowflake_sql as sf, snowflake_udf
+from tests.cpu_time import gc_paused
 
 _QUARTERS = ["'2023_Q1'", "'2023_Q2'", "'2023_Q3'", "'2023_Q4'"]
 
@@ -126,6 +127,7 @@ def test_the_rewrite_grows_linearly_with_the_number_of_pivots(con) -> None:
     step = sizes[4] - sizes[2]
     assert sizes[8] - sizes[4] <= 2 * step + 64 and sizes[16] - sizes[8] <= 4 * step + 128
     assert _run(con, _joined(2))[1] == [(9,)]
-    start = time.thread_time()
-    sf.translate(_joined(32))
-    assert time.thread_time() - start < 5
+    with gc_paused():
+        start = time.thread_time()
+        sf.translate(_joined(32))
+        assert time.thread_time() - start < 5

@@ -155,7 +155,7 @@ They take definitions as text, up to 1 MB. In the app, the **Pipelines** page ru
 
 ## Schedules
 
-A pipeline in a `<name>.DataPipeline` folder can run on a schedule on this PC. Windows Task Scheduler starts each run, like the notebook schedules: the app can be closed, but the PC must be on and you signed in to Windows.
+A pipeline in a `<name>.DataPipeline` folder can run on a schedule on this PC. Windows Task Scheduler starts each run, like the notebook schedules: the app can be closed, but the PC must be on and you signed in to Windows. Add one with the `fabric-desktop pipeline schedule` command ([how to run a command on a PC](../install.md#use-the-command-line)).
 
 ```powershell
 fabric-desktop pipeline schedule .\pl_orders_daily.DataPipeline --at 06:00 --mocks .\mocks.json --param region=emea

@@ -9,6 +9,13 @@ Its spec, version 0.2.0.dev0, is still a draft and may change.
 It lives on **Data mesh > Deploy > Semantic model**, in the Open Semantic Interchange
 card under the Direct Lake one. It shows only while Settings shows preview features.
 
+**What KratosForge covers for Power BI.** It builds and updates a Direct Lake model over a
+layer (`SM_<Layer>`, see the [metadata guide](metadata-guide.md)), reads and writes a model's
+TMDL and `model.bim`, converts models to and from Ossie and checks them
+([Best practices](semantic-model-best-practices.md), [Direct Lake check](direct-lake-check.md)).
+It has no DAX query pane and no DAX or TMDL editor, and it doesn't edit reports. Write measures
+and queries in Power BI Desktop or in Fabric, and KratosForge works alongside them.
+
 ## Export to Ossie
 
 Pick a semantic model in the environment's workspace (Test or Prod). KratosForge reads its
@@ -625,13 +632,16 @@ A row is governed only when the caller passes its (source, table, name) in `gove
 and nothing is inferred governed. No row or report holds expression text, row-level security filter text or role
 members: an expression is its length and keyed fingerprint, and other text is cut to 80 characters.
 
-## Semantic findings for Optimize (engine only)
+## Semantic findings for Optimize
 
 `semantic_share.analysis_rows(models, checked_at=...)` (OSSIE-009a; `sidecar/fabric_desktop/semantic_share.py`)
 turns the metric registry's results into the input of the shared Optimize lakehouse's `record_analysis`: one run,
 every model as an item, and one finding and one recommendation for each model a problem touches. Each model is
 given with its workspace id, item id, display name and definition. It reads only what it's given and writes
-nothing. There's no screen yet. Two engine methods share it through the Optimize lakehouse's own consent step:
+nothing. On screen it's the **Metrics across models** card on **Data mesh > Deploy > Semantic model**:
+**Share with your team…** asks first, in a dialog with the count per rule and the consent step's own sentence,
+and **Choose models…** appears when the workspace has more models than one check reads. Two engine methods
+share it through the Optimize lakehouse's own consent step:
 
 | Method | What it does | Changes |
 | --- | --- | --- |
@@ -914,6 +924,18 @@ members and permissions, and no expression or format text.
   the object is named. Line breaks also include the characters other editors break lines on
   (U+2028, U+2029, U+0085, vertical tab, form feed and the file, group and record separators),
   and values holding them are written fenced (in JSON linguistic metadata, as `\u` escapes).
+- The writer follows Microsoft's TMDL reference for delimiters: every expression goes after `=`,
+  even on one line (a partition's `source`, a KPI's `targetExpression`, `statusExpression` and
+  `trendExpression`, a refresh policy's `sourceExpression` and `pollingExpression`), and `:` is
+  only for other values. A calculation group's `noSelectionExpression` and
+  `multipleOrEmptySelectionExpression`, and a partition's `dataCoverageDefinition`, are read and
+  written as objects, with their `formatStringDefinition` one level deeper. `model.tmdl` keeps the
+  order of tables, cultures, roles and perspectives with `ref` lines (roles and perspectives only
+  when there are two or more, as Power BI Desktop writes them). Saving a model a second time gives
+  the same bytes as the first.
+- Keywords, property names and enum values are read in any case, as Microsoft's reader takes them
+  (`Table`, `DataType: Int64`), and written in camelCase. A role member's type and a data source's
+  type after `=` are kept; any other value after `=` on an object that has none is named in the report.
 - Writing an Ossie file as TMDL into the project never follows a link or junction. Each file is
   written whole and swapped in. Only `.tmdl` files under `definition/` that the model no longer
   has are removed, and the preview lists them first. Table, role, perspective and culture names never become file names as they are:

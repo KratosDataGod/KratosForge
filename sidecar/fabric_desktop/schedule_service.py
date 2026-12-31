@@ -124,8 +124,9 @@ def _pid_alive(pid: Any, identity: Any = None) -> bool:
 
 
 def _run_thread_alive(run_id: str) -> bool:
-    """Whether the thread running a local pipeline run (pipeline_service's pipeline-run-<id>) is alive."""
-    name = f"pipeline-run-{run_id[:8]}"
+    """Whether the thread running a local pipeline run (pipeline_service's pipeline-run-<id>) is alive. The
+    whole id, so another run whose id starts the same way can't keep this one waiting."""
+    name = f"pipeline-run-{run_id}"
     return any(t.name == name and t.is_alive() for t in threading.enumerate())
 
 

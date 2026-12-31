@@ -63,7 +63,7 @@ def test_check_name_gives_the_name_back():
 
 
 def test_a_short_read_fails_within_a_minute():
-    assert O.read_storage_options("tok") == {
+    assert O.read_storage_options("tok", "abfss://ws@onelake.dfs.fabric.microsoft.com/lh") == {
         "bearer_token": "tok", "use_fabric_endpoint": "true", "timeout": "60s", "connect_timeout": "10s",
         "retry_timeout": "60s", "max_retries": "2"}
 

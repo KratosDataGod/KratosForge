@@ -1,0 +1,25 @@
+table 'Freight'
+	lineageTag: t-freight
+
+	calculationGroup
+		precedence: 100
+
+		calculationItem 'Add freight' = SELECTEDMEASURE() + 100
+			ordinal: 0
+
+	column 'Freight option'
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Name
+		sortByColumn: Ordinal
+		lineageTag: c-freight-option
+
+	column Ordinal
+		dataType: int64
+		isHidden
+		summarizeBy: sum
+		sourceColumn: Ordinal
+		lineageTag: c-freight-option-ordinal
+
+	partition 'Freight' = calculationGroup
+		mode: import

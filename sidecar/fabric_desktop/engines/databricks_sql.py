@@ -88,7 +88,7 @@ DATABRICKS_SQL = EngineDescriptor(
     requirements=("An Azure Databricks workspace with Unity Catalog", "A SQL warehouse, and CAN USE on it",
                   "Unity Catalog privileges on the data",
                   "A sign-in: the Databricks CLI (databricks auth login) or a service principal's secret reference"),
-    limitations=("Preview: tested against fakes of the documented APIs, not yet against a live workspace.",
+    limitations=("Tested against fakes of the documented APIs, not yet against a live workspace.",
                  "A statement sent to a stopped warehouse starts it; the warehouse bills DBUs while it runs.",
                  "Results come back inline: over 25 MB the warehouse refuses them, so add a LIMIT.",
                  ("Only the last statement's result is shown, and only from its first result chunk (a whole "
@@ -467,9 +467,13 @@ class DatabricksSqlSession:
         self._clock = clock
         self._max_seconds = max_seconds
         self._lock = threading.Lock()
+        # Taken around starting a cell and around Cancel, so a Cancel can't land between the cell taking
+        # _lock and clearing _cancelled (it would answer True and then be wiped).
+        self._flag = threading.Lock()
         self._statement = ""
         self._cancelled = False
         self._closed = False
+        self.last_statement = ""  # the statement id of the cell's last statement (the SQL page's Profile tab)
         client.stopped = lambda: self._cancelled
         info = client.warehouse(warehouse_id)
         self.warehouse_name = str(info.get("name") or warehouse_id)
@@ -499,6 +503,7 @@ class DatabricksSqlSession:
         started = self._clock()
         reply = self._client.submit(body)
         self._statement = str(reply.get("statement_id") or "")
+        self.last_statement = self._statement
         if not isinstance(reply.get("status"), dict):
             reply["status"] = {}
         if not self._statement and reply["status"].get("state") not in TERMINAL:
@@ -568,9 +573,10 @@ class DatabricksSqlSession:
         if not statements:
             raise Unsupported("The cell has no SQL to run.")
         self._check_reads(statements)
-        if not self._lock.acquire(blocking=False):
-            raise RuntimeError("A cell is already running in this session. Wait for it, or Cancel it.")
-        self._cancelled = False
+        with self._flag:
+            if not self._lock.acquire(blocking=False):
+                raise RuntimeError("A cell is already running in this session. Wait for it, or Cancel it.")
+            self._cancelled = False
         started = time.perf_counter()
         try:
             reply: dict[str, Any] = {}
@@ -684,9 +690,10 @@ class DatabricksSqlSession:
         return CellResult("ok", outputs, seconds, table.num_rows, self.engine, table=table)
 
     def cancel(self) -> bool:
-        if not self._lock.locked():
-            return False
-        self._cancelled = True
+        with self._flag:
+            if not self._lock.locked():
+                return False
+            self._cancelled = True
         if self._statement:
             try:
                 self._client.cancel(self._statement)

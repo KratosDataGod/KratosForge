@@ -1,0 +1,107 @@
+{
+  "_about": "A model of the Retail BI deployment pipeline's deployment rules. rules lists one rule per entry as {stage, item, rule, value, created_by}: rule is \"data source\" (value {server, database}) or \"parameter\" (value {parameter name: value}); created_by is the person who creates it. answers takes the values named in each comment.",
+  "stages": [
+    "Development",
+    "Test",
+    "Production"
+  ],
+  "items": {
+    "Store Sales": "Semantic model, owned by Ines. Imports from SQL Server, server sql-dev.retail.example, database StoreSales, typed straight into the query (no parameters).",
+    "Budget": "Semantic model, owned by Ines. Imports from Azure SQL; the server name comes from its parameter ServerName (sql-dev.retail.example in Development), database Budget.",
+    "Web Analytics": "Semantic model, owned by Jon. Imports from a web API whose address is its parameter ApiBaseUrl (https://api-dev.retail.example in Development).",
+    "Invoice Run": "Paginated report, owned by Jon. Its data source is a direct SQL Server connection string to sql-dev.retail.example, database Billing (not a Power Query connection)."
+  },
+  "people": {
+    "Ines": "Owns Store Sales and Budget. Admin of the pipeline.",
+    "Jon": "Owns Web Analytics and Invoice Run. Admin of the pipeline.",
+    "Kai": "Admin of the pipeline and of every stage's workspace. Owns no items."
+  },
+  "needs": [
+    "Test reads sql-test.retail.example and https://api-test.retail.example; Production reads sql-prod.retail.example and https://api.retail.example. Database names don't change.",
+    "Development keeps reading the development sources."
+  ],
+  "rules": [
+    {
+      "stage": "Test",
+      "item": "Store Sales",
+      "rule": "data source",
+      "value": {
+        "server": "sql-test.retail.example",
+        "database": "StoreSales"
+      },
+      "created_by": "Kai"
+    },
+    {
+      "stage": "Test",
+      "item": "Budget",
+      "rule": "parameter",
+      "value": {
+        "ServerName": "sql-test.retail.example"
+      },
+      "created_by": "Kai"
+    },
+    {
+      "stage": "Test",
+      "item": "Web Analytics",
+      "rule": "parameter",
+      "value": {
+        "ApiBaseUrl": "https://api-test.retail.example"
+      },
+      "created_by": "Kai"
+    },
+    {
+      "stage": "Test",
+      "item": "Invoice Run",
+      "rule": "data source",
+      "value": {
+        "server": "sql-test.retail.example",
+        "database": "Billing"
+      },
+      "created_by": "Kai"
+    },
+    {
+      "stage": "Production",
+      "item": "Store Sales",
+      "rule": "data source",
+      "value": {
+        "server": "sql-prod.retail.example",
+        "database": "StoreSales"
+      },
+      "created_by": "Kai"
+    },
+    {
+      "stage": "Production",
+      "item": "Budget",
+      "rule": "parameter",
+      "value": {
+        "ServerName": "sql-prod.retail.example"
+      },
+      "created_by": "Kai"
+    },
+    {
+      "stage": "Production",
+      "item": "Web Analytics",
+      "rule": "parameter",
+      "value": {
+        "ApiBaseUrl": "https://api.retail.example"
+      },
+      "created_by": "Kai"
+    },
+    {
+      "stage": "Production",
+      "item": "Invoice Run",
+      "rule": "data source",
+      "value": {
+        "server": "sql-prod.retail.example",
+        "database": "Billing"
+      },
+      "created_by": "Kai"
+    }
+  ],
+  "answers": {
+    "rules_take_effect": "on the next deployment to that stage",
+    "_rules_take_effect": "\"when saved\" or \"on the next deployment to that stage\"",
+    "if_ServerName_is_removed_from_Budget_in_Development": "the deployment fails",
+    "_if_ServerName_is_removed_from_Budget_in_Development": "\"the rule is ignored\", \"the deployment fails\" or \"the rule moves to the new data source\""
+  }
+}

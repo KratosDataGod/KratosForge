@@ -26,6 +26,7 @@ import pytest
 from fabric_desktop import sql
 from fabric_desktop.engines import registry
 from fabric_desktop.engines.contract import CellRequest, SessionConfig
+from tests.cpu_time import gc_paused
 
 DIALECTS = ["snowflake", "spark", "databricks"]
 SLOW = 5.0
@@ -129,9 +130,10 @@ def test_spark_url_decode_reads_a_signed_escape_as_java_does(session):
 
 def test_nested_spark_url_decode_stays_small():
     # each level wrote its argument five times: 30 levels were 5 ** 30 copies
-    start = time.thread_time()
-    text = sql.duckdb_sql(sql.parse("SELECT " + "url_decode(" * 30 + "'a%2B'" + ")" * 30, "spark")[0])
-    assert len(text) < 2000 and time.thread_time() - start < SLOW
+    with gc_paused():
+        start = time.thread_time()
+        text = sql.duckdb_sql(sql.parse("SELECT " + "url_decode(" * 30 + "'a%2B'" + ")" * 30, "spark")[0])
+        assert len(text) < 2000 and time.thread_time() - start < SLOW
 
 
 def test_nested_spark_url_decode_runs(session):

@@ -1,0 +1,23 @@
+table Region
+	lineageTag: t-region
+
+	column Region
+		dataType: string
+		isKey
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Region]
+		lineageTag: c-region-region
+
+	partition Region = calculated
+		mode: import
+		source = ```
+				DATATABLE(
+					"Region", STRING,
+					{
+					{"East"},
+					{"West"},
+					{"North"}
+					}
+				)
+				```

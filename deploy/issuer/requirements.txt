@@ -1,0 +1,5 @@
+# Azure Functions host for the licence issuer (sandbox). Pinned lower bounds; the host installs these.
+azure-functions>=1.21
+azure-data-tables>=12.6
+azure-identity>=1.19
+cryptography>=42

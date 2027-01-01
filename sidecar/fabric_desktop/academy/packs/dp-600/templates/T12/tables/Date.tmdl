@@ -1,0 +1,70 @@
+/// One row per day for 2025 and 2026, full years with no gaps. Mark it as the date table in Power BI Desktop after you copy it in.
+table Date
+	lineageTag: 0f12aa12-1c2d-4e3f-8a4b-000000000001
+
+	column Date
+		dataType: dateTime
+		isKey
+		formatString: Long Date
+		summarizeBy: none
+		sourceColumn: Date
+		lineageTag: 0f12aa12-1c2d-4e3f-8a4b-000000000002
+
+	column Year
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: Year
+		lineageTag: 0f12aa12-1c2d-4e3f-8a4b-000000000003
+
+	column Quarter
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Quarter
+		lineageTag: 0f12aa12-1c2d-4e3f-8a4b-000000000004
+
+	column 'Month Number'
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: Month Number
+		lineageTag: 0f12aa12-1c2d-4e3f-8a4b-000000000005
+
+	column Month
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Month
+		sortByColumn: 'Month Number'
+		lineageTag: 0f12aa12-1c2d-4e3f-8a4b-000000000006
+
+	hierarchy Calendar
+		lineageTag: 0f12aa12-1c2d-4e3f-8a4b-000000000007
+
+		level Year
+			column: Year
+			lineageTag: 0f12aa12-1c2d-4e3f-8a4b-000000000008
+
+		level Quarter
+			column: Quarter
+			lineageTag: 0f12aa12-1c2d-4e3f-8a4b-000000000009
+
+		level Month
+			column: Month
+			lineageTag: 0f12aa12-1c2d-4e3f-8a4b-000000000010
+
+		level Date
+			column: Date
+			lineageTag: 0f12aa12-1c2d-4e3f-8a4b-000000000011
+
+	partition Date = m
+		mode: import
+		source =
+				let
+				    Days = List.Dates(#date(2025, 1, 1), 730, #duration(1, 0, 0, 0)),
+				    AsTable = Table.FromList(Days, Splitter.SplitByNothing(), {"Date"}),
+				    Typed = Table.TransformColumnTypes(AsTable, {{"Date", type date}}),
+				    WithYear = Table.AddColumn(Typed, "Year", each Date.Year([Date]), Int64.Type),
+				    WithQuarter = Table.AddColumn(WithYear, "Quarter", each "Q" & Text.From(Date.QuarterOfYear([Date])), type text),
+				    WithMonthNo = Table.AddColumn(WithQuarter, "Month Number", each Date.Month([Date]), Int64.Type),
+				    WithMonth = Table.AddColumn(WithMonthNo, "Month", each Date.ToText([Date], "MMM"), type text)
+				in
+				    WithMonth

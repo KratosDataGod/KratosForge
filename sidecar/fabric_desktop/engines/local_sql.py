@@ -486,10 +486,8 @@ class DuckDBSession(_SqlSession):
             from ..databricks_builtins_sql import ansi_float_widening
             # WR-983: a FLOAT / 2, + 1.5 or = 0.1 is a DOUBLE in Spark SQL too
             statements = [ansi_float_widening(s, self._con, ansi=False) for s in statements]
-            from ..spark_branch_types import spark_branch_types
-            # WR-995: CASE, if, coalesce and nvl take Spark's one type for their values, as a notebook's spark.sql
-            # does (sql._decimal_types): a number and a STRING column are text, where DuckDB stopped
-            statements = [spark_branch_types(s, self._con) for s in statements]
+            # CASE, if, coalesce and nvl take Spark's one type for their values in _branch_types below (WR-1062,
+            # WR-995): a number and a STRING column are text, where DuckDB stopped
         try:
             # Spark's (and Databricks') decimal result types, from the session's tables as they are now: a
             # table the same cell creates isn't there yet, so a statement reading it keeps DuckDB's types
@@ -502,13 +500,19 @@ class DuckDBSession(_SqlSession):
             raise Unsupported(_databricks_wording(str(exc)) if dialect == "databricks" else str(exc)) from None
 
     def _branch_types(self, statement: Any, dialect: str) -> Any:
-        """Databricks SQL's (ANSI) result types for CASE, if, coalesce and nvl2 with text among numbers: a BIGINT
-        or a DOUBLE, the text cast as Spark casts it, where DuckDB kept the number's own type and rounded '2.5'
-        to 3 (WR-933). Spark SQL here keeps DuckDB's, as before."""
-        if dialect != "databricks":
-            return statement
+        """Spark's result types for CASE, if, coalesce, nvl2 and UNION with text among numbers, as a notebook's
+        spark.sql gives them: Databricks SQL's (ANSI) a BIGINT or a DOUBLE, the text cast as Spark casts it (WR-933);
+        Spark SQL's a STRING (WR-1062). DuckDB kept the number's own type, so '2.5' was rounded to 3, and a mix
+        Spark stops on (true beside 1) answered."""
         from ..spark_branch_types import spark_branch_types
-        return spark_branch_types(statement, self._con, ansi=True)
+        statement = spark_branch_types(statement, self._con, ansi=dialect == "databricks")
+        if dialect == "spark":
+            from ..spark_text_compare import spark_text_comparisons
+            # WR-1213: text compared with a number as Spark SQL compares them, after the branch types as a notebook's
+            # spark.sql does (sql._decimal_types): 1 IN ('1.0', 'x') compares text, so it is false, where DuckDB read
+            # '1.0' as 1
+            statement = spark_text_comparisons(statement, self._con)
+        return statement
 
     def _read_volumes(self, statements: list[Any]) -> list[Any]:
         """read_files('/Volumes/...') and csv.`/Volumes/...` read now, each as a table of this cell's own; the
@@ -530,8 +534,9 @@ class DuckDBSession(_SqlSession):
         In both, an array, map or struct holding a decimal cast to STRING is written as Spark writes it (WR-163)."""
         from ..spark_complex import spark_complex_types
         return spark_complex_types(statement, self._con,
-                                   kinds=("to_json_or_duckdb", "text", "bool_cast", "reverse", "ansi_index", *_MAP_FORMS) if dialect == "databricks"
-                                   else ("to_json", "int_shift", "text", "bool_cast", "reverse", *_MAP_FORMS))
+                                   kinds=("to_json_or_duckdb", "text", "bool_cast", "reverse", "ansi_index", "typeof",
+                                          *_MAP_FORMS) if dialect == "databricks"
+                                   else ("to_json", "int_shift", "text", "bool_cast", "reverse", "typeof", *_MAP_FORMS))
 
     def _run(self, request: CellRequest) -> tuple[pa.Table | None, int]:
         try:
@@ -570,9 +575,10 @@ class DuckDBSession(_SqlSession):
         self._con.execute("SET TimeZone = 'UTC'")
         try:
             return self._execute(code, request)
-        except duckdb.ConversionException as exc:
+        except (duckdb.ConversionException, OSError) as exc:
             # Databricks SQL runs with ANSI mode on: a CAST that can't be made stops it with Spark's error class
-            # (CAST_INVALID_INPUT, CAST_OVERFLOW) where DuckDB gives its own conversion error (WR-175)
+            # (CAST_INVALID_INPUT, CAST_OVERFLOW) where DuckDB gives its own conversion error (WR-175). DuckDB 2
+            # raises one met while its Arrow reader streams rows as pyarrow's OSError, with the same text
             from ..databricks_errors import spark_cast_error
             spark = spark_cast_error(str(exc)) if request.dialect == "databricks" else None
             if spark is None:

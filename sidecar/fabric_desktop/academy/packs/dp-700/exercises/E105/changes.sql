@@ -1,0 +1,2 @@
+-- E105: retire dbo.vw_SalesLegacy and add dbo.vw_SalesByCustomer.
+-- A file section gives a file its whole new text: -- file: <path>. A delete section removes one: -- delete: <path>

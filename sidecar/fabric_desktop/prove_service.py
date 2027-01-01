@@ -31,7 +31,7 @@ from .notebook import check_watches, leaf_name
 from .fabric_run import TERMINAL, fabric_ipynb
 from .kernel_proc import ProcessKernel
 from .measure import RunMeter
-from .onelake import FileStore, TableRef, check_name, lakehouse_root, read_storage_options, storage_options, table_uri
+from .onelake import FileStore, TableRef, check_name, lakehouse_root, read_storage_options, short_reads, storage_options, table_uri
 from .proof_runtime import PROOF_ROOT
 from .redact import describe
 from .side_by_side import machine
@@ -280,7 +280,7 @@ class ProveMixin:
         flat = not self._schemas_enabled(row["workspace_id"], row["lakehouse_id"])  # type: ignore[attr-defined]
         uri = TableRef(row["workspace_id"], row["lakehouse_id"], schema, table, flat=flat).uri
         try:
-            opened = DeltaTable(uri, version=row["version"], storage_options=read_storage_options(token))
+            opened = DeltaTable(uri, version=row["version"], storage_options=read_storage_options(token, uri))
             return delta_read.head(opened, replay.SAMPLE_ROWS)
         except OSError as exc:  # delta-rs raises OSError when OneLake doesn't answer
             raise ConnectionError(SAMPLE_UNREACHABLE) from exc
@@ -428,7 +428,7 @@ class ProveMixin:
 
         def opts() -> dict[str, str]:  # two small reads on the ordered lane: OneLake's short read limits (#1303)
             o = options()
-            return read_storage_options(o["bearer_token"]) if "bearer_token" in o else o
+            return short_reads(o)
         try:
             row["latest"] = DeltaTable(uri, storage_options=opts()).version()
             delta_read.head(DeltaTable(uri, version=t["version"], storage_options=opts()), 1)
@@ -659,7 +659,7 @@ class ProveMixin:
 
     def _proof_location(self, lakehouse_ref: dict[str, str]) -> tuple[str, Callable[[], dict[str, str]]]:
         root = lakehouse_root(lakehouse_ref["workspace_id"], lakehouse_ref["lakehouse_id"])
-        return root, lambda: storage_options(self.auth.storage_token())  # type: ignore[attr-defined]
+        return root, lambda: storage_options(self.auth.storage_token(), root)  # type: ignore[attr-defined]
 
     def _proof_tables(self, lakehouse_ref: dict[str, str]) -> Any:
         """The lakehouse's tables and their versions (side_by_side_service.OneLakeTables)."""

@@ -1,0 +1,7 @@
+relationship 0f19aa19-1c2d-4e3f-8a4b-000000000060
+	fromColumn: 'Inventory Transaction'.TransactionDate
+	toColumn: Date.Date
+
+relationship 0f19aa19-1c2d-4e3f-8a4b-000000000061
+	fromColumn: 'Inventory Transaction'.ProductKey
+	toColumn: Product.ProductKey

@@ -72,7 +72,7 @@ function workloadsPanel() {
   const box = h("div", { class: "wl-panel" }, h("p", { class: "muted-text monitor-empty" }, "Reading your workloads..."));
   loadWorkloads(box, false);
   return h("div", { class: "mon-how" }, withHowItWorks(box, howItWorks("monitor.workloads", {
-    reads: "Your project's metadata entities, notebooks on this PC, pipelines on this PC (the Git folders this PC opened, its schedules and local run records; Preview), and the pipelines, notebooks and Spark job definitions in the workspaces the app works in (pinned, your environments' and the ones your notebooks publish to), with their run records and Fabric's job history. Never your whole tenant. It reads when this view opens and when you press Refresh.",
+    reads: "Your project's metadata entities, notebooks on this PC, pipelines on this PC (the Git folders this PC opened, its schedules and local run records), and the pipelines, notebooks and Spark job definitions in the workspaces the app works in (pinned, your environments' and the ones your notebooks publish to), with their run records and Fabric's job history. Never your whole tenant. It reads when this view opens and when you press Refresh.",
     changes: "Nothing from the list. On a workload's page, Edit changes its owner, criticality and tags on this PC, and Run, Retry and Cancel the run first say which environment, where it runs, as whom and what it writes.",
     results: "Ownership, tags, links and the action log stay on this PC in workloads.sqlite and aren't shared with your team yet. When there's a platform, each action and change is also written to its audit (Platform > Govern > Audit) with who, where, before, after and how it ended; until the platform takes a line, this PC keeps it and sends it again. A run you start writes where that environment's runs always write.",
     more: [["Not observed is not failing", "When your sign-in has expired or a workspace refuses access, a workload shows Not observed with the reason, never Failing. Its last reading shows as Cached, then Stale after an hour."]],
@@ -109,7 +109,7 @@ async function loadWorkloads(box, refresh) {
       current = r.group_key;
       const g = groups.get(current) || { label: current, count: 0, health: {} };
       const bad = ["failing", "late", "attention"].filter((x) => g.health?.[x]).map((x) => `${g.health[x]} ${x === "attention" ? "need attention" : x}`);
-      rows.push(h("tr", { class: "wl-group" }, h("td", { colspan: 7 }, h("b", {}, g.label), current === "pipelines" ? [" ", previewTag()] : null,
+      rows.push(h("tr", { class: "wl-group" }, h("td", { colspan: 7 }, h("b", {}, g.label),
         h("span", { class: "muted-text small" }, ` · ${g.count} ${g.count === 1 ? "workload" : "workloads"}${bad.length ? ` · ${bad.join(", ")}` : ""}`))));
     }
     rows.push(workloadRow(r));
@@ -153,7 +153,7 @@ function workloadRow(r) {
   return h("tr", { class: "click", onclick: () => openWorkload(r.id) },
     h("td", {}, healthPill(r.health, r.health_label)),
     h("td", {}, h("div", {}, h("b", {}, r.name)),
-      h("div", { class: "muted-text small" }, [r.kind_label, r.description].filter(Boolean).join(" · "), r.preview ? [" ", previewTag()] : null),
+      h("div", { class: "muted-text small" }, [r.kind_label, r.description].filter(Boolean).join(" · ")),
       head ? h("div", { class: head.level === "failing" ? "reason" : "muted-text small" }, head.title, head.text ? `: ${head.text}` : "") : null),
     h("td", {}, ownerLine(r.owners), r.criticality ? h("div", { class: "muted-text small" }, `${r.criticality.value} criticality`) : null),
     h("td", {}, deploymentChips(r.deployments)),
@@ -185,7 +185,7 @@ async function renderWorkload() {
     h("div", { class: "row wrap wl-head" },
       h("div", { class: "grow" },
         h("h1", {}, w.name, " ", healthPill(w.health, w.health_label), preview("workloads", h("span", {}))),
-        h("p", { class: "sub" }, workloadSubtitle(w), w.preview ? [" ", previewTag()] : null, " ", learnMore("workloads-preview")),
+        h("p", { class: "sub" }, workloadSubtitle(w), " ", learnMore("workloads-preview")),
         capabilityChips(w.capabilities)),
       h("div", { class: "row" },
         primary ? btn(`Retry${primary.env ? ` in ${ENV_LABEL[primary.env] || primary.env}` : ""}`,
@@ -196,7 +196,7 @@ async function renderWorkload() {
       h("section", { class: "card pad" }, h("h2", {}, "Health and readiness"), findingsList(w),
         h("div", { class: "muted-text small wl-ready" }, `Readiness: ${w.readiness.label}`)),
       h("section", { class: "card pad" }, h("div", { class: "row" }, h("h2", { class: "grow" }, "Ownership"),
-        btn("Edit", "person", () => ownershipDialog(w), "tool link small")), ownershipTable(w))),
+        btn("Edit", "person", () => ownershipDialog(w), "tool link small wl-own-edit")), ownershipTable(w))),
     workloadIncidentsCard(w),
     workloadCapacityCard(w),
     h("section", { class: "card pad" }, h("h2", {}, "Deployments"), deploymentsTable(w)),
@@ -349,12 +349,54 @@ function ownershipTable(w) {
         : h("span", { class: "muted-text" }, "Not set")),
       h("td", { class: "muted-text small" }, x ? (x.source === "declared" ? x.where : "on this PC") : ""));
   });
+  const c = w.criticality;
+  const declared = c?.source === "declared";
+  const unused = declared && c.local && c.local !== c.value ? c.local : "";  // WR-455: the project's value wins
   rows.push(h("tr", {}, h("td", { class: "muted-text" }, "Criticality"),
-    h("td", {}, w.criticality?.value || h("span", { class: "muted-text" }, "Not set")),
-    h("td", { class: "muted-text small" }, w.criticality ? "on this PC" : "")));
+    h("td", {}, c?.value ? [c.value, unused ? " " : null, unused ? h("span", { class: "pill-s neu" }, `(${wlCap(unused)} on this PC isn't used)`) : null]
+      : h("span", { class: "muted-text" }, "Not set")),
+    h("td", { class: "muted-text small" }, c ? (declared ? c.where : "on this PC") : "")));
   if ((w.tags || []).length) rows.push(h("tr", {}, h("td", { class: "muted-text" }, "Tags"), h("td", {}, w.tags.join(", ")), h("td", {})));
+  // WR-455: an agent can't see a criticality kept on this PC, so offer to declare it in the project.
+  const agentsBlind = w.kind === "meta_entity" && c?.source === "assigned" && c.file;
   return h("div", {}, h("table", { class: "mini" }, h("tbody", {}, rows)),
-    h("p", { class: "muted-text small" }, "Roles in the project's files win and are changed there. Others are kept on this PC only."));
+    agentsBlind ? h("div", { class: "callout git-warn small wl-declare", role: "note" },
+      h("div", {}, h("strong", {}, "Agents can't see this criticality."),
+        ` It's kept on this PC only, so incidents agents open for ${w.name} get no criticality and may rank below this app's `
+        + "incidents for the same table. Declare it in the project so everyone uses the same value."),
+      h("span", { class: "spacer" }), btn("Declare in the project", null, () => declareCriticalityDialog(w), "tool outline")) : null,
+    h("p", { class: "muted-text small" }, "Roles in the project's files win and are changed there. Others are kept on this PC only."),
+    unused ? h("p", { class: "muted-text small" }, `The declared value wins in the app and in agents. To clear ${wlCap(unused)} on this PC, use Edit.`) : null);
+}
+
+const wlCap = (s) => s ? s[0].toUpperCase() + s.slice(1) : s;
+
+// WR-455: write the criticality kept on this PC into the table's entity file, under [objectives], so the app
+// and agents use one value. The engine runs the project's save check first; nothing is sent anywhere.
+function declareCriticalityDialog(w) {
+  const value = w.criticality.value;
+  const file = w.criticality.file;
+  const remove = h("input", { type: "checkbox", checked: true });
+  const declare = async () => {
+    const next = await attempt(() => rpc("workload_declare_criticality", { id: w.id, criticality: value, remove_local: remove.checked }),
+      "Not declared");
+    if (next) {
+      closeDialog(); wlPage.detail = next; render();
+      // The callout and its button are gone after the redraw: keep keyboard focus in the Ownership card.
+      document.querySelector(".wl-own-edit")?.focus();
+      toast(`Declared in ${file}. Commit and push it on the Git page.`);
+    }
+  };
+  showDialog("Declare criticality in the project?", h("div", { class: "wl-form" },
+    h("p", { class: "text" }, "This adds one line to the table's entity file. Nothing is sent anywhere. Commit and push it on the "
+      + "Git page as usual, and agents use it from their next check after it's merged."),
+    h("table", { class: "mini" }, h("tbody", {},
+      h("tr", {}, h("td", { class: "muted-text" }, "File"), h("td", {}, h("code", {}, file))),
+      h("tr", {}, h("td", { class: "muted-text" }, "Change"), h("td", {}, h("pre", { class: "wl-diff" }, "[objectives]\n",
+        h("span", { class: "wl-diff-add" }, `+ criticality = "${value}"`)))),
+      h("tr", {}, h("td", { class: "muted-text" }, "Checks"), h("td", {}, "The project's save check runs before it's written.")))),
+    h("label", { class: "check" }, remove, " Also remove the copy on this PC")),
+  [btn("Cancel", null, closeDialog, "tool outline"), btn(`Declare ${wlCap(value)}`, null, declare, "tool primary")]);
 }
 
 function ownershipDialog(w) {
@@ -366,11 +408,17 @@ function ownershipDialog(w) {
     inputs[role] = h("input", { value: x?.value || "", disabled: declared ? true : null,
       placeholder: role === "team" ? "A team or group" : "A name or email" });
     return h("label", { class: "field" }, label, inputs[role],
-      declared ? h("span", { class: "muted-text small" }, `Set in the ${x.where}. Change it there.`) : null);
+      declared ? h("span", { class: "muted-text small" }, `Set in ${x.where}. Change it there.`) : null);
   });
-  const crit = h("select", {}, h("option", { value: "" }, "Not set"),
-    ["critical", "high", "standard", "low"].map((c) => h("option", { value: c, selected: w.criticality?.value === c ? true : null },
-      c[0].toUpperCase() + c.slice(1))));
+  // WR-455: a criticality the entity file declares wins. Edit then only clears a copy still kept on this PC.
+  const declaredCrit = w.criticality?.source === "declared" ? w.criticality : null;
+  const localCrit = declaredCrit ? declaredCrit.local || "" : w.criticality?.value || "";
+  const crit = h("select", { disabled: declaredCrit && !localCrit ? true : null }, h("option", { value: "" }, "Not set"),
+    ["critical", "high", "standard", "low"].map((c) => h("option", { value: c,
+      selected: (declaredCrit && !localCrit ? declaredCrit.value : localCrit) === c ? true : null }, c[0].toUpperCase() + c.slice(1))));
+  const critNote = !declaredCrit ? null : h("span", { class: "muted-text small" }, localCrit
+    ? `Set in ${declaredCrit.where}, which wins. Clear this to remove the copy on this PC.`
+    : `Set in ${declaredCrit.where}. Change it there.`);
   const tags = h("input", { value: (w.tags || []).join(", "), placeholder: "finance, daily" });
   const save = async () => {
     const changes = {};
@@ -379,7 +427,7 @@ function ownershipDialog(w) {
       const value = inputs[role].value.trim();
       if (value !== (o[role]?.value || "")) changes[role] = value;
     }
-    if (crit.value !== (w.criticality?.value || "")) changes.criticality = crit.value;
+    if (!crit.disabled && crit.value !== localCrit) changes.criticality = crit.value;
     const tagList = tags.value.split(",").map((t) => t.trim()).filter(Boolean);
     if (tagList.join(",") !== (w.tags || []).join(",")) changes.tags = tagList;
     if (!Object.keys(changes).length) return closeDialog();
@@ -387,7 +435,8 @@ function ownershipDialog(w) {
     if (next) { closeDialog(); wlPage.detail = next; render(); toast("Saved on this PC."); }
   };
   showDialog(`Ownership of ${w.name}`, h("div", { class: "wl-form" }, fields,
-    h("label", { class: "field" }, "Criticality", crit), h("label", { class: "field" }, "Tags, separated by commas", tags),
+    h("label", { class: "field" }, declaredCrit && localCrit ? "Criticality on this PC" : "Criticality", crit, critNote),
+    h("label", { class: "field" }, "Tags, separated by commas", tags),
     h("p", { class: "muted-text small" }, "Kept on this PC. Clear a box to remove it. Each change is recorded with your name.")),
   [btn("Cancel", null, closeDialog, "tool outline"), btn("Save", null, save, "tool primary")]);
 }
@@ -568,15 +617,17 @@ function yourWorkloadsCard() {
     if (!box.isConnected) return;
     const rows = data.rows || [];
     const unowned = (data.views || []).find((v) => v.id === "unowned")?.count || 0;
+    // Signed out, Home already offers sign-in once; this card doesn't ask again (WR-547).
+    // With nothing it can show yet, it leaves Home altogether.
+    if (!data.user && !rows.length && !unowned) { box.remove(); return; }
     const counts = {};
     for (const r of rows) counts[r.health] = (counts[r.health] || 0) + 1;
     const order = ["failing", "late", "attention", "unknown", "healthy", "idle"];
     const labels = { failing: "Failing", late: "Late", attention: "Need attention", unknown: "Not observed", healthy: "Healthy", idle: "No recorded runs" };
     const problems = rows.filter((r) => ["failing", "late", "attention"].includes(r.health)).slice(0, 4);
     const next = h("div", {},
-      h("p", { class: "muted-text small" }, data.user
-        ? `You own ${data.total}: declared in project files or assigned on this PC.`
-        : "Sign in so KratosForge knows which workloads are yours."),
+      data.user ? h("p", { class: "muted-text small" },
+        `You own ${data.total}, declared in project files or assigned on this PC.`) : null,
       rows.length ? h("div", { class: "row wrap wl-counts" }, order.filter((k) => counts[k]).map((k) =>
         h("button", { class: "chip", onclick: () => { wlPage.view = k === "unknown" || k === "healthy" || k === "idle" ? "mine" : "attention"; wlPage.offset = 0; backToWorkloads(); } },
           `${counts[k]} ${labels[k]}`))) : null,
@@ -591,7 +642,7 @@ function yourWorkloadsCard() {
       unowned ? h("div", { class: "callout" }, icon("person", 20),
         h("span", {}, `${unowned} ${unowned === 1 ? "workload has" : "workloads have"} no owner, so nobody is told when ${unowned === 1 ? "it fails" : "they fail"}.`),
         h("span", { class: "spacer" }), btn("Review", null, () => { wlPage.view = "unowned"; wlPage.offset = 0; backToWorkloads(); }, "tool outline")) : null,
-      !rows.length && !unowned ? h("p", { class: "muted-text" }, "Nothing is assigned to you yet. Open a workload in Monitor > KratosForge > Operations > Workloads to set its owner.") : null);
+      data.user && !rows.length && !unowned ? h("p", { class: "muted-text" }, "Nothing is assigned to you yet. Open a workload in Monitor > KratosForge > Operations > Workloads to set its owner.") : null);
     body.replaceWith(next);
   };
   return box;

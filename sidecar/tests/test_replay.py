@@ -649,10 +649,10 @@ def _unreachable(monkeypatch, endpoint, **overrides):
 
 def test_a_sample_read_reads_with_short_limits_not_the_upload_ones(tmp_path, monkeypatch):
     from fabric_desktop import onelake
-    opts = onelake.read_storage_options("tok")
+    opts = onelake.read_storage_options("tok", "abfss://ws@onelake.dfs.fabric.microsoft.com/lh")
     assert opts["connect_timeout"] == "10s" and opts["timeout"] == "60s" and opts["retry_timeout"] == "60s"
     assert opts["max_retries"] == "2" and opts["bearer_token"] == "tok" and opts["use_fabric_endpoint"] == "true"
-    assert onelake.storage_options("tok")["retry_timeout"] == "1800s"  # uploads keep theirs
+    assert onelake.storage_options("tok", "abfss://ws@onelake.dfs.fabric.microsoft.com/lh")["retry_timeout"] == "1800s"  # uploads keep theirs
 
 
 def test_saving_a_sample_while_offline_fails_fast_and_saves_nothing(tmp_path, monkeypatch):
@@ -741,6 +741,6 @@ def test_a_replays_version_check_reads_with_the_short_limits(tmp_path, monkeypat
         seen.append(storage_options)
         raise OSError("OneLake didn't answer")
     monkeypatch.setattr(deltalake, "DeltaTable", opened)
-    row = s._replay_table({"table": "dbo.sales", "version": 1}, "abfss://ws1@x/lh1", lambda: onelake.storage_options("tok"), False)
+    row = s._replay_table({"table": "dbo.sales", "version": 1}, "abfss://ws1@x/lh1", lambda: onelake.storage_options("tok", "abfss://ws@onelake.dfs.fabric.microsoft.com/lh"), False)
     assert row["readable"] is False and row["why"] == "The table can't be opened: OSError"
     assert seen and all(o["retry_timeout"] == "60s" and o["bearer_token"] == "tok" for o in seen)

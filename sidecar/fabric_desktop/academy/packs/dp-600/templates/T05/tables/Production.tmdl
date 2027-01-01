@@ -1,0 +1,101 @@
+/// Production fact: one row per machine, shift, product and day. Import mode. Summarize it through the measures.
+table Production
+	lineageTag: 5c0e0005-1a2b-4c3d-8e4f-000000000040
+
+	/// Every unit started, good or scrapped.
+	measure Units = SUM(Production[UnitsProduced])
+		formatString: #,##0
+		displayFolder: Output
+		lineageTag: 5c0e0005-1a2b-4c3d-8e4f-000000000041
+
+	measure 'Scrap Units' = SUM(Production[ScrapUnits])
+		formatString: #,##0
+		displayFolder: Output
+		lineageTag: 5c0e0005-1a2b-4c3d-8e4f-000000000042
+
+	measure 'Good Units' = [Units] - [Scrap Units]
+		formatString: #,##0
+		displayFolder: Output
+		lineageTag: 5c0e0005-1a2b-4c3d-8e4f-000000000043
+
+	measure 'Machine Hours' = DIVIDE(SUM(Production[MachineMinutes]), 60)
+		formatString: #,##0.0
+		displayFolder: Output
+		lineageTag: 5c0e0005-1a2b-4c3d-8e4f-000000000044
+
+	/// DIVIDE returns blank, not an error, when nothing was produced.
+	measure 'Scrap Rate' = DIVIDE([Scrap Units], [Units])
+		formatString: 0.0%
+		displayFolder: Quality
+		lineageTag: 5c0e0005-1a2b-4c3d-8e4f-000000000045
+
+	/// The quality part of an OEE-style score. Good units as a share of all units started.
+	measure Yield = DIVIDE([Good Units], [Units])
+		formatString: 0.0%
+		displayFolder: Quality
+		lineageTag: 5c0e0005-1a2b-4c3d-8e4f-000000000046
+
+	measure 'Units per Machine Hour' = DIVIDE([Units], [Machine Hours])
+		formatString: #,##0.0
+		displayFolder: Output
+		lineageTag: 5c0e0005-1a2b-4c3d-8e4f-000000000047
+
+	column ProductionDate
+		dataType: dateTime
+		isHidden
+		summarizeBy: none
+		sourceColumn: ProductionDate
+		lineageTag: 5c0e0005-1a2b-4c3d-8e4f-000000000048
+
+	column MachineKey
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: MachineKey
+		lineageTag: 5c0e0005-1a2b-4c3d-8e4f-000000000049
+
+	column ShiftKey
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: ShiftKey
+		lineageTag: 5c0e0005-1a2b-4c3d-8e4f-000000000050
+
+	column ProductKey
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: ProductKey
+		lineageTag: 5c0e0005-1a2b-4c3d-8e4f-000000000051
+
+	column UnitsProduced
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: UnitsProduced
+		lineageTag: 5c0e0005-1a2b-4c3d-8e4f-000000000052
+
+	column ScrapUnits
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: ScrapUnits
+		lineageTag: 5c0e0005-1a2b-4c3d-8e4f-000000000053
+
+	column MachineMinutes
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: MachineMinutes
+		lineageTag: 5c0e0005-1a2b-4c3d-8e4f-000000000054
+
+	partition Production = m
+		mode: import
+		source =
+				#table(type table [ProductionDate = date, MachineKey = Int64.Type, ShiftKey = Int64.Type, ProductKey = Int64.Type,
+				                   UnitsProduced = Int64.Type, ScrapUnits = Int64.Type, MachineMinutes = Int64.Type],
+				    {{#date(2025, 3, 3), 1, 1, 1, 500, 10, 420},
+				     {#date(2025, 3, 3), 1, 2, 1, 450, 18, 420},
+				     {#date(2025, 3, 3), 2, 1, 2, 300, 6, 400},
+				     {#date(2025, 3, 4), 2, 2, 2, 350, 14, 380},
+				     {#date(2025, 3, 4), 3, 1, 3, 400, 12, 300}})

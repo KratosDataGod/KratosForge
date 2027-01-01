@@ -47,16 +47,18 @@ async function sqlPlatformConnections() {
 
 // "Runs on" at the head of the SQL page. Only with Preview on: without it the page is as it was.
 function sqlRunsOnPicker(ref) {
-  if (!sqlPlatformsOn()) return null;
+  const localOn = typeof sqlLocalOn === "function" && sqlLocalOn();
+  if (!sqlPlatformsOn() && !localOn) return null;
   const plat = isPlatformRef(ref);
-  const label = plat ? `${ref.name} · ${ref.where}` : `${ref.name} · ${isWarehouseRef(ref) ? "Fabric" : "This PC"}`;
+  const label = plat ? `${ref.name} · ${ref.where}` : isLocalRef(ref) ? `${sqlLocalLabel(ref)} · this PC`
+    : `${ref.name} · ${isWarehouseRef(ref) ? "Fabric" : "This PC"}`;
   return h("button", { class: "tool sql-runs-on", "aria-haspopup": "menu", "aria-expanded": "false", "data-menu-key": "sql-runs-on",
     title: "Where this page's queries run", onclick: (e) => sqlRunsOnMenu(e.currentTarget, ref) },
   "Runs on: ", h("b", {}, label), icon("chevronDown", 14));
 }
 
 async function sqlRunsOnMenu(anchor, ref) {
-  const conns = await sqlPlatformConnections();
+  const conns = sqlPlatformsOn() ? await sqlPlatformConnections() : [];
   if (!anchor.isConnected) return;
   const fabric = sqlPage.fabricRef;
   const items = [];
@@ -65,16 +67,24 @@ async function sqlRunsOnMenu(anchor, ref) {
     items.push({ info: wh ? "Fabric" : "This PC" },
       { label: `${fabric.name} · ${wh ? "warehouse, uses capacity" : "Fabric lakehouse, runs on this PC"}`, action: () => openSqlQuery(fabric) });
   }
+  // WR-1094 (Preview): files on this PC or the scratch database, with no sign-in (sqllocal.js).
+  if (typeof sqlLocalOn === "function" && sqlLocalOn()) {
+    const mine = sqlPage.localRef;
+    items.push({ info: "This PC · no sign-in" });
+    if (mine) items.push({ label: `${sqlLocalLabel(mine)}${sqlRefKey(mine) === sqlRefKey(ref) ? " (open)" : ""}`, action: () => openSqlQuery(mine) });
+    items.push({ label: "Files in a folder…", action: async () => { const path = await sqlLocalPickFolder(); if (path) sqlLocalOpen(() => sqlLocalFolderRef(path), "Couldn't open that folder"); } },
+      { label: "Empty scratch database", action: () => sqlLocalOpen(sqlLocalScratchRef, "Couldn't open the scratch database") });
+  }
   for (const kind of Object.keys(SQL_PLATFORMS)) {
     const mine = conns.filter((c) => c.kind === kind);
     if (!mine.length) continue;
-    items.push({ info: `${SQL_PLATFORMS[kind].name} (Preview)` });
+    items.push({ info: SQL_PLATFORMS[kind].name });
     for (const c of mine) {
       items.push({ label: `${c.name} · ${c.where}${c.role ? ` · ${c.role}` : ""}${sqlRefKey(c) === sqlRefKey(ref) ? " (open)" : ""}`,
         action: () => openSqlQuery(c) });
     }
   }
-  items.push({ label: "Add a connection in Settings > Connections", action: () => { state.settingsTab = "connections"; go("settings"); } });
+  if (sqlPlatformsOn()) items.push({ label: "Add a connection in Settings > Connections", action: () => { state.settingsTab = "connections"; go("settings"); } });
   showMenu(anchor, items);
 }
 
@@ -266,4 +276,69 @@ function sqlPlatformOpenButton(ref, parts) {
   if (!ref?.warehouse || !sqlPlatformsOn()) return null;
   return btn("Open in SQL editor", null, () => sqlPlatformOpenTable(ref, parts), "tool primary",
     { title: `A new SQL tab with a SELECT on this table, running on ${ref.name}` });
+}
+
+// PB-152: the Profile tab of a run on a Databricks or Snowflake warehouse (platform_sql_profile). Read
+// from the warehouse only when the tab opens, once per run; kept on the tab while it shows the same run.
+function sqlPlatformProfileView(tab, ex) {
+  const pad = (...kids) => h("p", { class: "muted-text", style: "padding:12px 16px" }, ...kids);
+  if (!ex || ex.target !== "platform" || ex.state !== "completed") {
+    return pad("Run the query to see its profile. It's read from the warehouse when you open this tab.");
+  }
+  if (!ex.platform?.statement) return pad("This run has no profile because the warehouse gave it no statement ID.");
+  const q = tab.platProfile?.run === ex.id ? tab.platProfile : (tab.platProfile = { run: ex.id, data: null, busy: false, error: null });
+  // Snowflake reads the profile with one more SELECT on the warehouse, which can resume it and uses credits, so
+  // it reads only after Read profile, whose label says so. Databricks reads query history (no compute) at once.
+  const snow = ex.platform.platform === "snowflake";
+  const wh = ex.platform.warehouse || "the warehouse";
+  const box = h("div", { class: "qprofile sql-platform-profile", tabindex: "-1", role: "region", "aria-label": "Profile" });
+  const redraw = () => box.replaceChildren(...draw().filter(Boolean));
+  // Focus moves with what the person clicked (Read profile, Try again): to the box while it reads, so the
+  // status is under focus, then to Try again if it failed, or stays on the box with the profile.
+  const read = (clicked = false) => {
+    q.busy = true; q.error = null; q.ask = false; redraw();
+    if (clicked) box.focus();
+    rpc("platform_sql_profile", { run_id: ex.id, confirmed: snow && clicked }).then((res) => {
+      q.busy = false;
+      if (res.ok) q.data = res;
+      else if (res.needs_confirm) q.ask = true;
+      else q.error = res.error || "The warehouse didn't give this run's profile.";
+      if (!box.isConnected) return;
+      redraw();
+      if (res.ok) announce("Profile read");  // an error is a role=alert of its own: said once
+      if (clicked && (q.error || q.ask)) box.querySelector("button")?.focus();
+    }, (err) => {
+      q.busy = false; q.error = friendlyError(err).text;
+      if (box.isConnected) { redraw(); if (clicked) box.querySelector("button")?.focus(); }
+    });
+  };
+  const seconds = (s) => (s < 10 ? `${(Math.round(s * 10) / 10).toFixed(1)} s` : `${Math.round(s)} s`);
+  const value = (t) => t.text ?? (t.bytes != null ? sizeText(t.bytes) : t.count != null ? t.count.toLocaleString() : t.seconds != null ? seconds(t.seconds) : "");
+  const draw = () => {
+    if (q.busy) return [h("p", { class: "muted-text", role: "status" }, "Reading the profile from the warehouse…")];
+    if (q.error) {
+      return [h("div", { class: "callout sql-platform-profile-warn", role: "alert" }, h("p", {}, q.error)),
+        h("div", {}, btn("Try again", null, () => read(true), "tool outline small"))];
+    }
+    if (q.ask) {
+      return [h("p", { id: "sql-profile-ask" }, `Reading the profile runs one more query on ${wh}. It uses credits, and resumes ${wh} if it's suspended.`),
+        h("div", {}, btn("Read profile", null, () => read(true), "tool primary small", { "aria-describedby": "sql-profile-ask" }))];
+    }
+    const p = q.data;
+    if (!p) return [];
+    const stat = (t) => h("div", { class: "qprofile-stat" }, h("span", {}, t.label), h("b", {}, value(t)));
+    const steps = p.steps.length ? [h("h3", {}, "Steps, most time first"), h("div", { class: "out-table-scroll" }, h("table", {},
+      h("thead", {}, h("tr", {}, h("th", {}, "#"), h("th", {}, "Operator"), h("th", {}, "Share of time"), h("th", { class: "n" }, "Rows out"), h("th", {}, "Notes"))),
+      h("tbody", {}, p.steps.map((s) => h("tr", {}, h("td", {}, String(s.id ?? "")), h("td", { class: "mono" }, s.name),
+        h("td", {}, h("span", { class: "qprofile-bar", "aria-hidden": "true", style: `width:${Math.max(2, Math.round(s.share * 1.4))}px` }), h("span", { class: "muted-text" }, ` ${s.share}%`)),
+        h("td", { class: "n" }, s.rows == null ? "" : s.rows.toLocaleString()), h("td", { class: "muted-text" }, s.note || "")))))),
+      p.more_steps ? h("p", { class: "muted-text small" }, "Only the first 200 steps are listed.") : null] : [];
+    const facts = p.facts.length ? h("dl", { class: "sql-platform-facts" }, ...p.facts.flatMap((f) => [h("dt", {}, f.label), h("dd", {}, value(f))])) : null;
+    return [h("div", { class: "qprofile-stats" }, ...p.tiles.map(stat)), facts, ...steps,
+      h("div", { class: "qprofile-head" }, h("span", { class: "muted-text small grow" }, p.source),
+        p.link ? h("a", { href: "#", onclick: (e) => { e.preventDefault(); openLink(p.link); } }, p.link_label) : null)];
+  };
+  if (snow && !q.data && !q.busy && !q.error) q.ask = true;
+  if (!q.data && !q.busy && !q.error && !q.ask) read(); else redraw();
+  return box;
 }

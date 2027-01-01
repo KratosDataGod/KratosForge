@@ -1,0 +1,50 @@
+/// Budget fact at month grain. MonthStart is the first day of the month, so it relates to Date[Date] like the GL does. Report budget by month or above.
+table Budget
+	lineageTag: 0f02aa10-1c2d-4e3f-8a4b-000000000050
+
+	/// Blank when a single day is in the filter, so a daily visual doesn't show the whole month on day 1.
+	measure Budget =
+			IF(
+			    NOT ISFILTERED('Date'[Date]),
+			    SUMX(Budget, Budget[Amount] * RELATED(Account[Sign]))
+			)
+		formatString: #,##0.00
+		displayFolder: Finance
+		lineageTag: 0f02aa10-1c2d-4e3f-8a4b-000000000051
+
+	column MonthStart
+		dataType: dateTime
+		isHidden
+		summarizeBy: none
+		sourceColumn: MonthStart
+		lineageTag: 0f02aa10-1c2d-4e3f-8a4b-000000000052
+
+	column AccountKey
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: AccountKey
+		lineageTag: 0f02aa10-1c2d-4e3f-8a4b-000000000053
+
+	column CostCenterKey
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: CostCenterKey
+		lineageTag: 0f02aa10-1c2d-4e3f-8a4b-000000000054
+
+	column Amount
+		dataType: decimal
+		isHidden
+		summarizeBy: none
+		sourceColumn: Amount
+		lineageTag: 0f02aa10-1c2d-4e3f-8a4b-000000000055
+
+	partition Budget = m
+		mode: import
+		source =
+				let
+				    OneMonth = {{1, 10, 1100}, {2, 10, 250}, {3, 10, 400}, {3, 20, 250}, {4, 20, 200}, {5, 20, 100}},
+				    Rows = List.Transform(OneMonth, each {#date(2026, 1, 1)} & _) & List.Transform(OneMonth, each {#date(2026, 2, 1)} & _)
+				in
+				    #table(type table [MonthStart = date, AccountKey = Int64.Type, CostCenterKey = Int64.Type, Amount = Currency.Type], Rows)

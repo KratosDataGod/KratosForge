@@ -1,0 +1,7 @@
+relationship 21bb2121-1c2d-4e3f-8a4b-000000000060
+	fromColumn: Sales.OrderDate
+	toColumn: Date.Date
+
+relationship 21bb2121-1c2d-4e3f-8a4b-000000000061
+	fromColumn: Sales.ProductKey
+	toColumn: Product.ProductKey

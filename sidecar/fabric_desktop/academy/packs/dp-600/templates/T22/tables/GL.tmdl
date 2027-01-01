@@ -1,0 +1,82 @@
+/// General ledger fact: one row per posting, by date and account number. Amounts are positive natural balances. The statement layout applies the sign.
+table GL
+	lineageTag: 0f22aa10-1c2d-4e3f-8a4b-000000000020
+
+	/// Signed sum of the detail lines in filter context. Each line sums GL amounts in its account range and applies its sign.
+	measure 'Detail Amount' =
+			SUMX(
+			    FILTER('Statement Line', 'Statement Line'[Type] = "Detail"),
+			    VAR FromAccount = 'Statement Line'[Account From]
+			    VAR ToAccount = 'Statement Line'[Account To]
+			    VAR LineSign = 'Statement Line'[Sign]
+			    RETURN
+			        LineSign
+			            * CALCULATE(
+			                SUM(GL[Amount]),
+			                GL[AccountNumber] >= FromAccount,
+			                GL[AccountNumber] <= ToAccount
+			            )
+			)
+		formatString: #,0.00
+		isHidden
+		displayFolder: Statement
+		lineageTag: 0f22aa10-1c2d-4e3f-8a4b-000000000021
+
+	/// One measure for every statement line. SWITCH on the line type picks the calculation. Blank on the total row, where no single line is in context.
+	measure 'Statement Amount' =
+			VAR LineType = SELECTEDVALUE('Statement Line'[Type])
+			VAR LineOrder = SELECTEDVALUE('Statement Line'[Order])
+			VAR RunningTotal =
+			    CALCULATE([Detail Amount], REMOVEFILTERS('Statement Line'), 'Statement Line'[Order] < LineOrder)
+			VAR Revenue =
+			    CALCULATE([Detail Amount], REMOVEFILTERS('Statement Line'), 'Statement Line'[Line] = "Revenue")
+			RETURN
+			    SWITCH(
+			        LineType,
+			        "Detail", [Detail Amount],
+			        "Subtotal", RunningTotal,
+			        "Percent", DIVIDE(RunningTotal, Revenue)
+			    )
+		displayFolder: Statement
+		lineageTag: 0f22aa10-1c2d-4e3f-8a4b-000000000022
+
+		formatStringDefinition = SELECTEDVALUE('Statement Line'[Format String], "#,0.00")
+
+	column PostingDate
+		dataType: dateTime
+		isHidden
+		summarizeBy: none
+		sourceColumn: PostingDate
+		lineageTag: 0f22aa10-1c2d-4e3f-8a4b-000000000023
+
+	column AccountNumber
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: AccountNumber
+		lineageTag: 0f22aa10-1c2d-4e3f-8a4b-000000000024
+
+	column Amount
+		dataType: decimal
+		isHidden
+		summarizeBy: none
+		sourceColumn: Amount
+		lineageTag: 0f22aa10-1c2d-4e3f-8a4b-000000000025
+
+	partition GL = m
+		mode: import
+		source =
+				#table(type table [PostingDate = date, AccountNumber = Int64.Type, Amount = Currency.Type],
+				    {{#date(2026, 1, 31), 4010, 10000},
+				     {#date(2026, 1, 31), 4020, 2000},
+				     {#date(2026, 1, 31), 5010, 6000},
+				     {#date(2026, 1, 31), 6010, 2500},
+				     {#date(2026, 1, 31), 6020, 1000},
+				     {#date(2026, 1, 31), 7010, 200},
+				     {#date(2026, 1, 31), 7510, 500},
+				     {#date(2026, 2, 28), 4010, 12000},
+				     {#date(2026, 2, 28), 4020, 3000},
+				     {#date(2026, 2, 28), 5010, 7000},
+				     {#date(2026, 2, 28), 6010, 2500},
+				     {#date(2026, 2, 28), 6020, 1000},
+				     {#date(2026, 2, 28), 7010, 200},
+				     {#date(2026, 2, 28), 7510, 900}})
